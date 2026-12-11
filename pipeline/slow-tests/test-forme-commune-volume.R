@@ -124,15 +124,50 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     "CREATE SCHEMA ", DBI::dbQuoteIdentifier(admin, schema))))
   con <- v2_connexion_test(schema)
   installer_schema_v2(con)
+  # Format 2 (#1399 revue) : les sept colonnes d'appartenance sont
+  # présentes (le chargeur écrit la table territory entière) ; les lignes
+  # synthétiques portent NA — ce fixture ne passe pas par le validateur de
+  # fichier, il charge la base pour la publication. Les lignes admin et
+  # zonage ajoutées après les 1 268 communes ne sont PAS dans
+  # `tous_territoires` : le volume mesuré reste 1 268 cibles, inchangé.
   territoire <- data.frame(
     reference_position = seq.int(0L, nb - 1L),
     territory_type = "commune", territory_id = ordre,
     name = paste("Territoire", seq_len(nb)),
     department_id = "22", epci_id = NA_character_,
     density_class_code = NA_character_, littoral_code = NA_character_,
+    aav_id = NA_character_, aav_category_code = "30",
+    uu_id = NA_character_, uu_category_code = "H",
+    bv_id = NA_character_, bv_category_code = NA_character_,
+    ze_id = NA_character_,
     stringsAsFactors = FALSE)
-  charger_reference_v2(con, territoire, "slow-v1",
-                       list(list(set_id = "tous_territoires", membres = ordre)))
+  lignes_extra <- data.frame(
+    reference_position = nb + seq.int(0L, 8L),
+    territory_type = c("epci", "departement", "region", "aav", "aav",
+                       "uu", "uu", "bv", "bv"),
+    territory_id = c("200000001", "22", "53", "042", "520", "29301",
+                     "22351", "22001", "29019"),
+    name = paste("Territoire annexe", seq_len(9L)),
+    department_id = c("22", "22", rep(NA_character_, 7L)),
+    epci_id = NA_character_,
+    density_class_code = NA_character_, littoral_code = NA_character_,
+    aav_id = NA_character_, aav_category_code = NA_character_,
+    uu_id = NA_character_, uu_category_code = NA_character_,
+    bv_id = NA_character_, bv_category_code = NA_character_,
+    ze_id = NA_character_,
+    stringsAsFactors = FALSE)
+  territoire <- rbind(territoire, lignes_extra)
+  # Les huit jeux, membres en POSITIONS (format 2) ; `tous_territoires`
+  # porte les seules 1 268 cibles de la forme volume.
+  charger_reference_v2(con, territoire, "slow-v1", list(
+    list(set_id = "tous_territoires", membres = seq.int(0L, nb - 1L)),
+    list(set_id = "communes", membres = seq.int(0L, nb - 1L)),
+    list(set_id = "epci", membres = nb),
+    list(set_id = "departements", membres = nb + 1L),
+    list(set_id = "region", membres = nb + 2L),
+    list(set_id = "aav", membres = nb + 3L:4L),
+    list(set_id = "uu", membres = nb + 5L:6L),
+    list(set_id = "bv", membres = nb + 7L:8L)))
   t_publish <- chronometre("publish en base (une transaction)",
                       publier_forme_v2(con, res$chemin, hash_attendu = res$hash))
   expect_lt(t_publish$duree, 110)

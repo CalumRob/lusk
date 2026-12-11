@@ -107,13 +107,20 @@ statut_prix_habitat <- function(valeur, n) {
 # `denominateur` est aligné sur les lignes des agregats (calculé par la
 # définition de la ressource depuis ses colonnes — connu, univers…),
 # réindexé ici sur le jeu comme les numérateurs.
-cellules_parts_habitat <- function(agregats, ordre_cibles, axe, cles,
+cellules_parts_habitat <- function(agregats, jeu_reference, axe, cles,
                                    colonnes_numerateur, denominateur) {
-  lignes <- lignes_par_cibles(agregats, ordre_cibles)
-  den <- as.numeric(denominateur)[match(ordre_cibles, agregats$code)]
+  jeu_reference <- valider_jeu_reference(jeu_reference)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
+  # Le dénominateur arrive aligné sur les lignes des agregats : il se
+  # réindexe sur le couple (type, code), jamais sur le code nu (#1399).
+  den <- as.numeric(denominateur)[match(
+    cle_territoire(jeu_reference$types_cibles, jeu_reference$ordre_cibles),
+    cle_territoire(as.character(agregats$type), as.character(agregats$code)))]
   blocs <- Map(function(cle, colonne) {
     st <- statut_part(lignes[[colonne]], den)
-    bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
+    bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                       type = jeu_reference$types_cibles,
+                       stringsAsFactors = FALSE)
     bloc[[axe]] <- cle
     bloc$numerateur <- st$numerateur
     bloc$denominateur <- st$denominateur
@@ -153,13 +160,13 @@ ressource_mix_logements <- function(agregats, jeu_reference, vintages) {
                             "mix_logements")
   list(
     cellules = cellules_parts_habitat(
-      agregats, jeu_reference$ordre_cibles, "categorie", cles, colonnes,
+      agregats, jeu_reference, "categorie", cles, colonnes,
       denominateur = as.numeric(agregats$logements)),
     descripteur = descripteur_ressource(
       "mix_logements", "%", TRUE,
       list(list(name = "categorie", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -173,13 +180,13 @@ ressource_statut <- function(agregats, jeu_reference, vintages) {
                             "statut")
   list(
     cellules = cellules_parts_habitat(
-      agregats, jeu_reference$ordre_cibles, "categorie", cles, colonnes,
+      agregats, jeu_reference, "categorie", cles, colonnes,
       denominateur = as.numeric(agregats$logements_principales)),
     descripteur = descripteur_ressource(
       "statut", "%", TRUE,
       list(list(name = "categorie", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -195,13 +202,13 @@ ressource_age_du_bati <- function(agregats, jeu_reference, vintages) {
   connu <- rowSums(agregats[, colonnes, drop = FALSE])
   list(
     cellules = cellules_parts_habitat(
-      agregats, jeu_reference$ordre_cibles, "tranche", cles, colonnes,
+      agregats, jeu_reference, "tranche", cles, colonnes,
       denominateur = as.numeric(connu)),
     descripteur = descripteur_ressource(
       "age_du_bati", "%", TRUE,
       list(list(name = "tranche", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -216,13 +223,13 @@ ressource_type <- function(agregats, jeu_reference, vintages) {
   univers <- rowSums(agregats[, colonnes, drop = FALSE])
   list(
     cellules = cellules_parts_habitat(
-      agregats, jeu_reference$ordre_cibles, "categorie", cles, colonnes,
+      agregats, jeu_reference, "categorie", cles, colonnes,
       denominateur = as.numeric(univers)),
     descripteur = descripteur_ressource(
       "type", "%", TRUE,
       list(list(name = "categorie", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -254,13 +261,14 @@ ressource_part_passoires <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, c("dpe_fg_n", "dpe_n"),
                             "part_passoires")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   st <- statut_dpe_habitat(lignes$dpe_fg_n, lignes$dpe_n)
   sources <- sources_depuis_vintages(MANIFEST_HABITAT_DPE$id, vintages)
-  deps <- deps_par_territoire(agregats, ordre)
+  deps <- deps_par_territoire(agregats, jeu_reference)
   jeux <- jeux_distincts(jeux_dpe_par_cible(deps, sources))
   cellules <- data.frame(
     cible = ordre,
+    type = jeu_reference$types_cibles,
     numerateur = st$numerateur,
     denominateur = st$denominateur,
     statut = st$statut,
@@ -272,7 +280,7 @@ ressource_part_passoires <- function(agregats, jeu_reference, vintages) {
     descripteur = descripteur_ressource("part_passoires", "%", TRUE, list(),
                                         jeu_reference, sources,
                                         jeux$source_sets,
-                                        derivation_repool(niveaux_remplis_jeu(jeu_reference), "dpe_rows"))
+                                        derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference), "dpe_rows"))
   )
 }
 
@@ -287,13 +295,15 @@ ressource_distribution_dpe <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, c(colonnes, "dpe_n"),
                             "distribution_dpe")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   sources <- sources_depuis_vintages(MANIFEST_HABITAT_DPE$id, vintages)
-  deps <- deps_par_territoire(agregats, ordre)
+  deps <- deps_par_territoire(agregats, jeu_reference)
   jeux <- jeux_distincts(jeux_dpe_par_cible(deps, sources))
   blocs <- Map(function(cle, colonne) {
     st <- statut_dpe_habitat(lignes[[colonne]], lignes$dpe_n)
-    bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
+    bloc <- data.frame(cible = ordre,
+                       type = jeu_reference$types_cibles,
+                       stringsAsFactors = FALSE)
     bloc$classe_dpe <- cle
     bloc$numerateur <- st$numerateur
     bloc$denominateur <- st$denominateur
@@ -307,7 +317,7 @@ ressource_distribution_dpe <- function(agregats, jeu_reference, vintages) {
       "distribution_dpe", "%", TRUE,
       list(list(name = "classe_dpe", keys = ETIQUETTES_DPE_V2)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_repool(niveaux_remplis_jeu(jeu_reference), "dpe_rows"))
+      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference), "dpe_rows"))
   )
 }
 
@@ -336,9 +346,9 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, c(colonnes_pool, colonnes_annees),
                             "prix_m2")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   sources <- sources_depuis_vintages(MANIFEST_HABITAT_DVF$id, vintages)
-  deps <- deps_par_territoire(agregats, ordre)
+  deps <- deps_par_territoire(agregats, jeu_reference)
 
   # Les ensembles de sources par (coordonnée, cible) : millésime de la
   # coordonnée × départements contributeurs de la cible (pool = union
@@ -364,7 +374,9 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
       n <- lignes[[paste0("prix_m2_", cle, "_n")]]
     }
     st <- statut_prix_habitat(valeur, n)
-    bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
+    bloc <- data.frame(cible = ordre,
+                       type = jeu_reference$types_cibles,
+                       stringsAsFactors = FALSE)
     bloc$annee <- cle
     bloc$valeur <- st$valeur
     bloc$statut <- st$statut
@@ -379,6 +391,6 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
       "prix_m2", "€/m²", FALSE,
       list(list(name = "annee", keys = cles)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_repool(niveaux_remplis_jeu(jeu_reference), "dvf_transactions"))
+      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference), "dvf_transactions"))
   )
 }

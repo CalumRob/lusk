@@ -16,8 +16,10 @@ charger_reference_v2 <- function(con, territoire, version, ensembles) {
   territoire <- territoire[order(territoire$reference_position), , drop = FALSE]
   if (!identical(as.integer(territoire$reference_position),
                  seq.int(0L, nrow(territoire) - 1L)) ||
-      anyDuplicated(territoire$territory_id)) {
-    stop("charger_reference_v2 : positions 0..n-1 uniques et ids uniques attendus",
+      anyDuplicated(cle_territoire(territoire$territory_type,
+                                    territoire$territory_id))) {
+    stop("charger_reference_v2 : positions 0..n-1 uniques et couples ",
+         "(type, id) uniques attendus (#1399)",
          call. = FALSE)
   }
   if (as.integer(DBI::dbGetQuery(
@@ -32,15 +34,16 @@ charger_reference_v2 <- function(con, territoire, version, ensembles) {
               list(version))
   DBI::dbWriteTable(con, "territory", territoire[, colonnes],
                     append = TRUE, row.names = FALSE)
-  position_de <- stats::setNames(territoire$reference_position,
-                                 territoire$territory_id)
+  # Les membres sont des positions de référence (format 2, #1399).
   for (i in seq_along(ensembles)) {
     jeu <- ensembles[[i]]
     membres <- jeu$membres
-    inconnus <- setdiff(membres, names(position_de))
-    if (length(inconnus) || anyDuplicated(membres)) {
-      stop("charger_reference_v2 : membres inconnus ou en doublon dans « ",
-           jeu$set_id, " »", call. = FALSE)
+    if (!is.numeric(membres) || length(membres) < 1L || anyNA(membres) ||
+        any(membres != floor(membres)) ||
+        any(membres < 0L | membres >= nrow(territoire)) ||
+        anyDuplicated(membres)) {
+      stop("charger_reference_v2 : membres (positions) invalides ou en ",
+           "doublon dans « ", jeu$set_id, " »", call. = FALSE)
     }
     v2_executer(con, "INSERT INTO target_set (target_set_id, set_id) VALUES ($1, $2)",
                 list(as.integer(i), jeu$set_id))
@@ -48,7 +51,7 @@ charger_reference_v2 <- function(con, territoire, version, ensembles) {
       con, "target_set_member",
       data.frame(target_set_id = as.integer(i),
                  set_position = seq.int(0L, length(membres) - 1L),
-                 reference_position = as.integer(position_de[membres]),
+                 reference_position = as.integer(membres),
                  stringsAsFactors = FALSE),
       append = TRUE, row.names = FALSE)
   }

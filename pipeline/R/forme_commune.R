@@ -115,11 +115,14 @@ slug_forme <- function(x, nom) {
 }
 
 valider_ordre_cibles <- function(ordre_cibles) {
+  # L'unicité se juge sur le COUPLE (type, cible) (#1399) : le même code nu
+  # peut revenir sous un autre type (commune 22001 / bv 22001). Ce contrôle
+  # ne voit que les codes — l'unicité de couple vit dans
+  # valider_forme_commune(), qui reçoit les types.
   if (!is.character(ordre_cibles) || length(ordre_cibles) < 1L ||
       anyNA(ordre_cibles) || any(!nzchar(ordre_cibles)) ||
-      any(grepl("\r", ordre_cibles, fixed = TRUE)) ||
-      anyDuplicated(ordre_cibles)) {
-    fail_forme("ordre_cibles doit être un vecteur de chaînes uniques non vides")
+      any(grepl("\r", ordre_cibles, fixed = TRUE))) {
+    fail_forme("ordre_cibles doit être un vecteur de chaînes non vides")
   }
   ordre_cibles
 }
@@ -482,28 +485,22 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles,
                                   types_cibles) {
   ordre_cibles <- valider_ordre_cibles(ordre_cibles)
   nb <- length(ordre_cibles)
-  # Complétude de la dérivation (#1407) : INCONDITIONNELLE — types_cibles
-  # est requis (aucun défaut), chaque niveau rempli doit être déclaré et
-  # aucun niveau déclaré ne doit être hors du jeu. C'est la propriété
-  # qu'un défaut ne peut pas avoir ; un appelant qui omet le contexte
-  # échoue bruyamment (argument manquant), jamais en silence.
+  # types_cibles est requis (aucun défaut) : un appelant qui omet le
+  # contexte échoue bruyamment (argument manquant), jamais en silence.
+  # La complétude de la dérivation (loi A, #1399) se juge plus bas, sur
+  # les cellules elles-mêmes : un niveau est REMPLI quand il porte un fait.
   if (!is.character(types_cibles) || length(types_cibles) != nb ||
       anyNA(types_cibles) || any(!nzchar(types_cibles))) {
     fail_forme("types_cibles : un type par cible, aligné sur l'ordre des cibles")
   }
-  niveaux_remplis <- unique(types_cibles)
-  niveaux_declares <- names(descripteur$derivation)
-  manquants <- setdiff(niveaux_remplis, niveaux_declares)
-  if (length(manquants)) {
-    fail_forme("derivation incomplète : niveau(x) rempli(s) sans ",
-               "déclaration de dérivation : ",
-               paste(manquants, collapse = ", "),
-               " — déclarer chaque niveau, aucun défaut n'est appliqué")
-  }
-  en_trop <- setdiff(niveaux_declares, niveaux_remplis)
-  if (length(en_trop)) {
-    fail_forme("derivation : niveau(x) déclaré(s) hors du jeu : ",
-               paste(en_trop, collapse = ", "))
+  # Identité = (type, cible) (#1399) : le couple désigne la cible ;
+  # le code nu seul peut se répéter d'un type à l'autre.
+  cles_cibles <- cle_territoire(types_cibles, ordre_cibles)
+  if (anyDuplicated(cles_cibles)) {
+    fautives <- unique(cles_cibles[duplicated(cles_cibles)])
+    fail_forme("ordre_cibles : couple(s) (type, cible) en doublon : ",
+               paste(gsub("\r", ":", fautives, fixed = TRUE),
+                     collapse = ", "))
   }
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   if (!is.list(forme) || is.data.frame(forme)) {
@@ -511,7 +508,7 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles,
   }
   champs_autorises <- c("descripteur", "combos", "valeurs", "numerateurs",
                         "denominators", "statuts",
-                        "source_set_indexes", "ordre_cibles")
+                        "source_set_indexes", "ordre_cibles", "types_cibles")
   inconnus <- setdiff(names(forme), champs_autorises)
   if (length(inconnus)) {
     fail_forme("champ(s) inconnu(s) dans la forme alignée : ",
@@ -700,13 +697,39 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles,
     combos <- data.frame(lapply(combos, as.character),
                          stringsAsFactors = FALSE)
   }
+  # Complétude de la dérivation — LOI A (#1399, amende ADR-0054 décision
+  # 3) : un niveau est REMPLI quand il porte un fait (≥1 cellule dont le
+  # statut n'est pas not_available). Requis = les niveaux remplis ;
+  # admis = tout niveau déclaré présent dans le jeu, même entièrement
+  # not_available (la règle existe, la donnée est absente). Le contrôle
+  # reste inconditionnel et vectorisé sur les cellules ; types_cibles
+  # reste requis. Une ressource qui ne calcule pas un niveau du jeu le
+  # publie not_available sans le déclarer — jamais un niveau hérité de
+  # l'univers des types.
+  niveaux_declares <- names(descripteur$derivation)
+  if (is.null(niveaux_declares)) niveaux_declares <- character(0)
+  niveaux_presents <- unique(types_cibles)
+  remplis <- unique(types_cibles[colSums(statuts_m != "not_available") > 0])
+  manquants <- setdiff(remplis, niveaux_declares)
+  if (length(manquants)) {
+    fail_forme("derivation incomplète : niveau(x) rempli(s) sans ",
+               "déclaration de dérivation : ",
+               paste(manquants, collapse = ", "),
+               " — déclarer chaque niveau, aucun défaut n'est appliqué")
+  }
+  en_trop <- setdiff(niveaux_declares, niveaux_presents)
+  if (length(en_trop)) {
+    fail_forme("derivation : niveau(x) déclaré(s) hors du jeu : ",
+               paste(en_trop, collapse = ", "))
+  }
   list(descripteur = c(descripteur,
                        list(sources = sources_gardees,
                             source_sets = jeux_gardes)),
        combos = combos,
        valeurs = valeurs_m, numerateurs = numerateurs_m,
        denominators = denominateurs_m, statuts = statuts_m,
-       source_set_indexes = indexes_m, ordre_cibles = ordre_cibles)
+       source_set_indexes = indexes_m, ordre_cibles = ordre_cibles,
+       types_cibles = types_cibles)
 }
 
 # --- Pivot long → aligné (vectoriel, une seule fois) ---------------------------
@@ -725,6 +748,11 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
     c("numerateur", "denominateur")
   } else "valeur"
   attendues <- c("cible", noms_axes, numeriques, "statut", "jeu")
+  # La colonne `type` (#1399) désigne le niveau de chaque ligne longue :
+  # l'identité est le couple (type, cible). Elle est OPTIONNELLE seulement
+  # quand l'ordre des cibles ne répète aucun code nu entre types — sinon
+  # la ligne serait ambiguë et le pivot la refuse bruyamment ci-dessous.
+  attendues <- c(attendues, "type")
   if (isTRUE(descripteur$composable) && "valeur" %in% names(cellules)) {
     fail_forme("en composable, numerateur et denominateur sont requis et valeur absent")
   }
@@ -733,7 +761,7 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
     fail_forme("colonne(s) inconnue(s) dans les cellules : ",
                paste(inconnues, collapse = ", "))
   }
-  manquantes <- setdiff(attendues, names(cellules))
+  manquantes <- setdiff(setdiff(attendues, "type"), names(cellules))
   if (length(manquantes)) {
     fail_forme("colonne(s) manquante(s) dans les cellules : ",
                paste(manquantes, collapse = ", "))
@@ -744,8 +772,20 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
                "descripteur$source_sets requis — provenance déclarée ",
                "vectoriellement, colonne « jeu » par cellule")
   }
-  rang_cible <- match(colonne_caractere(cellules, "cible"), ordre_cibles)
   cible <- colonne_caractere(cellules, "cible")
+  if ("type" %in% names(cellules)) {
+    type_lignes <- colonne_caractere(cellules, "type")
+    cles_lignes <- cle_territoire(type_lignes, cible)
+    rang_cible <- match(cles_lignes, cle_territoire(types_cibles, ordre_cibles))
+  } else {
+    if (anyDuplicated(ordre_cibles)) {
+      fail_forme("cellules longues : colonne « type » requise — l'ordre ",
+                 "des cibles répète un code nu sous plusieurs types ",
+                 "et la cible seule serait ambiguë")
+    }
+    cles_lignes <- cible
+    rang_cible <- match(cible, ordre_cibles)
+  }
   if (anyNA(rang_cible)) {
     hors <- unique(cible[is.na(rang_cible)])
     fail_forme("cible hors de l'ordre des cibles : ",
@@ -802,7 +842,7 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
   } else {
     rep("", nrow(cellules))
   }
-  if (anyDuplicated(paste(cible, clefs, sep = "\r"))) {
+  if (anyDuplicated(paste(cles_lignes, clefs, sep = "\r"))) {
     fail_forme("doublon de cellule (cible, combinaison)")
   }
   if (!setequal(unique(clefs), clefs_valides) ||
@@ -997,6 +1037,11 @@ forme_longue <- function(canon) {
   noms_axes <- names(canon$combos)
   long <- data.frame(cible = rep(canon$ordre_cibles, ncombo),
                      stringsAsFactors = FALSE)
+  # Le type de chaque cible (#1399) quand la forme le porte : sans lui,
+  # une cible répétée entre types serait ambiguë dans le dépliage.
+  if (!is.null(canon$types_cibles)) {
+    long$type <- rep(canon$types_cibles, ncombo)
+  }
   for (nom in noms_axes) {
     long[[nom]] <- rep(as.character(canon$combos[[nom]]), each = nb)
   }

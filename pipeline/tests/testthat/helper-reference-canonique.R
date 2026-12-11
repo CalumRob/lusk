@@ -32,6 +32,22 @@ reference_v2_theme_test <- function(agregats, repertoire) {
   ref$bv_category_code <- ifelse(ref$type == "commune", "00",
                                   NA_character_)
   ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
+  # #1399 PR1 : les communes mini portent les codes zonage ci-dessus —
+  # la référence mini pose donc leurs lignes zonage (≥1 membre chacune),
+  # dérivées des codes posés, jamais d'une seconde liste.
+  lignes_zones <- do.call(dplyr::bind_rows, lapply(
+    Filter(function(d) !is.na(d$niveau), ZONAGES_APPARTENANCE),
+    function(d) {
+      codes <- unique(ref[[d$colonne_sortie_id]][ref$type == "commune"])
+      codes <- codes[!is.na(codes)]
+      ligne <- ref[0, , drop = FALSE]
+      ligne[rep(1L, length(codes)), ] <- NA_character_
+      ligne$territoire <- codes
+      ligne$type <- d$niveau
+      ligne$nom <- paste0("Zonage fixture ", codes)
+      ligne
+    }))
+  ref <- dplyr::bind_rows(ref, lignes_zones)
   ecrire_reference_v2(reference_v2_depuis_canonique(ref),
                       repertoire = repertoire)
 }

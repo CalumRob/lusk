@@ -77,7 +77,8 @@ calculer les niveaux zonage (somme ou moyenne pondérée de communes), un
 chiffre publié ne dit plus sa provenance par sa seule présence. Le champ
 `derivation` du descripteur déclare, **par niveau**, comment le chiffre
 de ce niveau a été obtenu. Un niveau = un type de territoire de la
-Référence (`commune`, `epci`, `departement`, `region` aujourd'hui).
+Référence (`commune`, `epci`, `departement`, `region`, `aav`, `uu`,
+`bv` — les trois zonages depuis #1399).
 
 ```json
 "derivation": {
@@ -113,14 +114,22 @@ Règles :
 - **Aucun défaut, aucune héritage.** Chaque niveau rempli déclare son
   mode ; `weight` accompagne `weighted_mean` et lui seul, `grain`
   accompagne `repool` et lui seul — tout autre champ est refusé.
-- **Complétude machine-vérifiée, inconditionnelle.** `ecrire_forme_commune()`
+- **Complétude machine-vérifiée, inconditionnelle — loi A (#1399).**
+  Un niveau est **rempli quand il porte un fait** : au moins une cellule
+  dont le statut n'est pas `not_available`. `ecrire_forme_commune()`
   refuse un descripteur qui remplit un niveau sans le déclarer, ou qui
-  déclare un niveau hors du jeu. Les types des cibles sont un argument
+  déclare un niveau **hors du jeu** (pas un type du jeu). Un niveau
+  déclaré mais entièrement `not_available` est **admis** : la règle
+  existe, la donnée est absente. Le contrôle lit les cellules
+  elles-mêmes, vectoriellement. Les types des cibles restent un argument
   **requis** (aucun défaut) à tous les points d'entrée : les omettre est
   un refus bruyant, jamais un passage silencieux. En production ils
   viennent de la référence elle-même (le jeu du graphe, la référence
   vivante de `publish`). Un niveau rempli ne peut pas passer en silence —
-  c'est la propriété qu'un défaut ne peut pas avoir.
+  c'est la propriété qu'un défaut ne peut pas avoir. Un producteur qui
+  ne calcule pas un niveau du jeu (les zonages avant opt-in) le publie
+  `not_available` sans le déclarer — jamais un niveau hérité de
+  l'univers des types.
 - Une ressource qui ne remplit aucun niveau déclare un objet vide et
   publie `not_available` partout.
 - L'ordre canonique des niveaux dans le descripteur est l'ordre des types
@@ -137,9 +146,12 @@ Composantes) ; DPE habitat (2) et `prix_m2` = `repool` à **tous** les
 niveaux, commune comprise (grains `dpe_rows` / `dvf_transactions`) — la
 source publie des lignes, pas des figures par territoire. Aucune
 ressource actuelle ne déclare `weighted_mean` : le mode existe dans le
-vocabulaire, pas encore dans les faits. Un futur niveau (zonage, #1399)
-n'entre dans la déclaration d'une ressource que si elle le remplit :
-aucune déclaration héritée de l'univers des types.
+vocabulaire, pas encore dans les faits. Les niveaux zonage (#1399)
+n'entrent dans la déclaration d'une ressource que si elle les calcule
+(les types des cibles couverts par ses lignes d'agregats, appariés sur
+le couple (type, code)) : les producteurs existants publient
+`not_available` en `aav`/`uu`/`bv` sans les déclarer, valeurs inchangées
+ailleurs.
 
 ## La forme canonique en mémoire : alignée
 
@@ -169,7 +181,10 @@ L'écrivain accepte trois entrées, une seule validation derrière :
   d'index dans `sources`, éventuellement nommée), et chaque ligne nomme son
   jeu dans la colonne `jeu` : un entier (index 1-based dans `source_sets`)
   ou, si `source_sets` est une liste nommée, le nom du jeu. Jamais de
-  tableau par cellule.
+  tableau par cellule. La cible s'identifie par le **couple (type, cible)**
+  (#1399) : la colonne `type` la porte ; elle n'est omissible que si
+  l'ordre des cibles ne répète aucun code nu entre types — sinon le pivot
+  refuse bruyamment la ligne ambiguë.
 
 Ni libellés, ni thèmes, ni direction, ni wording : ce sont des choix de
 l'application. Aucun nom de forme de stockage.
@@ -208,15 +223,15 @@ avec son `courant.txt`.
 
 Le Parquet : une ligne par territoire, dans l'ordre produit par
 l'adaptateur — canonicalisation par blocs de type (`commune`, `epci`,
-`departement`, `region`) puis `territory_id` en collation C (l'ordre du
-producteur actuel et de l'export #1353 ; preuve par comparaison en PR3) —
-colonnes dans l'ordre :
+`departement`, `region`, `aav`, `uu`, `bv`) puis `territory_id` en
+collation C (l'ordre du producteur actuel et de l'export #1353 ; preuve
+par comparaison en PR3) — colonnes dans l'ordre :
 
 | colonne | type | sens |
 |---|---|---|
 | `reference_position` | entier | position 0-based dense — l'ordre d'alignement |
-| `territory_type` | chaîne | `commune`, `epci`, `departement`, `region` |
-| `territory_id` | chaîne | code communal, SIREN d'EPCI, code de département, `53` |
+| `territory_type` | chaîne | `commune`, `epci`, `departement`, `region`, `aav`, `uu`, `bv` |
+| `territory_id` | chaîne | code communal, SIREN d'EPCI, code de département, `53`, ou code INSEE verbatim du zonage (AAV 3 chiffres, UU 5 caractères, BV code de commune-pôle) — l'identité est le couple (type, id), le même code nu peut exister sous plusieurs types |
 | `name` | chaîne | Nom de référence (fait versionné : un renommage est une nouvelle version) |
 | `department_id` | chaîne ou `NULL` | département d'appartenance (pour un EPCI : sa pluralité de population) |
 | `epci_id` | chaîne ou `NULL` | EPCI de la commune ; `NULL` pour les communes sans EPCI (les îles) et les non-communes |
@@ -240,16 +255,35 @@ des partitions sans état hors : un code absent sur une commune est une
 épingle cassée, refusée par le producteur avant publication. Les libellés
 de catégories restent côté application.
 
+**Contrat des lignes zonage (`aav`/`uu`/`bv`, #1399).** Une ligne zonage
+porte son code INSEE verbatim, le libellé de la feuille zonage de la même
+base épinglée (`AAV2020`/`UU2020`/`BV2022`, colonnes `LIBAAV2020` /
+`LIBUU2020` / `LIBBV2022`) et `NULL` partout ailleurs : `department_id`
+et `epci_id` sont `NULL` (un périmètre statistique n'a pas de parent
+administratif — décision propriétaire 2026-12-11), densité, littoral et
+les sept appartenances sont `NULL` — y compris la colonne de son propre
+zonage : la ligne BV `35238` porte `bv_id = NULL`, son identité est le
+couple (`bv`, `35238`). Le code porté par une commune (`aav_id`/`uu_id`/
+`bv_id`) désigne la ligne du type de sa colonne, et chaque zonage a au
+moins une commune membre (intégrité typée du validateur, pilotée par le
+descripteur des zonages). Les codes hors (`000` AAV, `<DEP>000` UU) ne
+sont jamais des lignes. La ZE2020 n'a pas de ligne : elle reste
+l'appartenance `ze_id` des communes. Périmètre breton : les zonages avec
+au moins une commune membre de la référence (≈46 AAV / 206 UU / 135 BV).
+
 Ce sont exactement les colonnes de la table `territory` (v2-schema.sql).
 Ni les libellés de densité ni le classement source littoral ne sont portés :
 les libellés sont de la présentation liée au code par l'application, le
 classement est un détail de la source.
 
-Le descripteur JSON : `format_version` (1), `reference_version`,
+Le descripteur JSON : `format_version` (2), `reference_version`,
 `territory_count`, `sets` — chaque Ensemble de cibles : `set_id` et
-`members` dans l'ordre du jeu (l'ordre de la référence restreint au jeu) ;
-exactement les cinq jeux requis : `tous_territoires`, `communes`, `epci`,
-`departements`, `region` — et `sources` : exactement les neuf versions d'entrée
+`members` = **positions de référence** (entiers 0-based, format 2
+#1399) dans l'ordre du jeu (l'ordre de la référence restreint au jeu) :
+la position désigne la ligne, donc le couple (type, id), sans ambiguïté
+quand le même code nu existe sous deux types ;
+exactement les huit jeux requis : `tous_territoires`, `communes`, `epci`,
+`departements`, `region`, `aav`, `uu`, `bv` — et `sources` : exactement les neuf versions d'entrée
 (base INSEE des EPCI, grille de densité, liste littorale DREAL, snapshot
 des noms Geo-API, épingle de population RP2023, compositions communales
 INSEE AAV2020/UU2020/BV2022/ZE2020 au 01/01/2025), chacune
@@ -264,16 +298,18 @@ littoral et les sept appartenances géographiques — `NULL` = champ vide),
 puis par jeu une ligne `S` et une ligne `M` par
 membre (positions dans le jeu et dans la référence) — les jeux sérialisés
 dans l'ordre canonique des slugs (`tous_territoires`, `communes`, `epci`,
-`departements`, `region`), quel que soit l'ordre déclaré au descripteur —
+`departements`, `region`, `aav`, `uu`, `bv`), quel que soit l'ordre déclaré au descripteur —
+les positions rendent le flux non ambigu même quand un code nu se répète
+entre types (commune `35238` / bv `35238`) —
 en UTF-8, TAB comme séparateur, LF partout. Elle ne dépend que des faits : deux constructions
 de la même référence donnent la même version, tout changement de fait en
 donne une nouvelle. La version v1 `ec2d980c…` du tableau
 `territory_reference` n'est jamais réutilisée.
 
-`valider_reference_v2()` est l'unique validation (positions denses, ids
-uniques, contrat d'appartenance par type avec classifications obligatoires
-des communes, intégrité des appartenances dans le fichier, jeux dans
-l'ordre des positions déclarées, exactement les cinq jeux et les neuf
+`valider_reference_v2()` est l'unique validation (positions denses, couples
+(type, id) uniques, contrat d'appartenance par type avec classifications obligatoires
+des communes et contrat zonage ci-dessus, intégrité des appartenances dans le fichier, jeux dans
+l'ordre des positions déclarées, exactement les huit jeux et les neuf
 sources, version requise et recalculée). La canonicalisation de l'ordre
 est l'affaire de l'adaptateur, pas du validateur : celui-ci vérifie des
 positions denses 0..n-1 et la cohérence de la version avec le contenu.

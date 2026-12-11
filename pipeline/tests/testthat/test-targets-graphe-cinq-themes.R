@@ -146,6 +146,22 @@ test_that("forme_reference_territoires : la commande du graphe s'exécute — ad
     ze_id = c("5303", NA, "5305", NA, "5303", NA, "5305", NA),
     stringsAsFactors = FALSE
   )
+  # #1399 PR1 : les lignes zonage dont les communes ci-dessus portent les
+  # codes (chaque zonage ≥1 membre, contrat du validateur).
+  lignes_zones <- tibble::tibble(
+    territoire = c("042", "520", "29301", "22351",
+                   "29019", "22119", "22001", "29083"),
+    type = c("aav", "aav", "uu", "uu", "bv", "bv", "bv", "bv"),
+    nom = paste0("Zonage fixture ", territoire),
+    departement = NA_character_, epci = NA_character_,
+    classe_densite_code = NA_character_,
+    littoral_code = NA_character_,
+    aav_id = NA_character_, aav_category_code = NA_character_,
+    uu_id = NA_character_, uu_category_code = NA_character_,
+    bv_id = NA_character_, bv_category_code = NA_character_,
+    ze_id = NA_character_)
+  reference_canonique <- dplyr::bind_rows(reference_canonique,
+                                          lignes_zones)
   repertoire <- tempfile("formes-reference-1358-")
   withr::local_envvar(LUSK_FORMES_COMMUNES = repertoire)
 

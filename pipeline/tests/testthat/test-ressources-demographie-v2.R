@@ -101,7 +101,7 @@ test_that("densite : population 2023 / superficie, composable sans axe", {
                c(104L, 97L, 98L, 47L, 107L, 109L, 178L))
   expect_true(res$descripteur$composable)
   expect_length(res$descripteur$axes, 0L)
-  expect_named(res$cellules, c("cible", "numerateur", "denominateur",
+  expect_named(res$cellules, c("cible", "type", "numerateur", "denominateur",
                                "statut", "jeu"))
 
   # Communes (test-indicateurs-densite.R) : 2000/10, 400/8, 3000/20 x2.
@@ -121,7 +121,33 @@ test_that("densite : population 2023 / superficie, composable sans axe", {
 
   recu <- ronde_demographie_v2(res, fx$jeu)
   expect_equal(recu$lignes, 1L)
-  expect_equal(recu$elements, 9L)
+  expect_equal(recu$elements, 12L)
+})
+
+test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages not_available", {
+  # Le re-épinglage des hashes (#1399 PR1) ne se fait qu'avec cette preuve :
+  # le même builder sur le jeu SANS zonages (les cibles d'origine) et sur le
+  # jeu complet du fixture — lignes historiques identiques (valeurs,
+  # statuts, jeux), lignes zonage toutes not_available sans nombres,
+  # dérivation identique (aucun niveau zonage déclaré).
+  fx <- demographie_v2_fixture()
+  garde <- !(fx$jeu$types_cibles %in% c("aav", "uu", "bv"))
+  jeu_sans <- list(ordre_cibles = fx$jeu$ordre_cibles[garde],
+                   types_cibles = fx$jeu$types_cibles[garde],
+                   reference_version = fx$jeu$reference_version)
+  res_sans <- ressource_densite(fx$agregats, jeu_sans, fx$vintages)
+  res_avec <- ressource_densite(fx$agregats, fx$jeu, fx$vintages)
+  lignes_admin <- res_avec$cellules$type %in%
+    c("commune", "epci", "departement", "region")
+  expect_identical(res_avec$cellules[lignes_admin, , drop = FALSE],
+                   res_sans$cellules)
+  expect_identical(res_avec$descripteur$derivation,
+                   res_sans$descripteur$derivation)
+  lignes_zonage <- res_avec$cellules[!lignes_admin, , drop = FALSE]
+  expect_equal(nrow(lignes_zonage), 3L)
+  expect_true(all(lignes_zonage$statut == "not_available"))
+  expect_true(all(is.na(lignes_zonage$numerateur)))
+  expect_true(all(is.na(lignes_zonage$denominateur)))
 })
 
 test_that("structure_age : 7 tranches x 2 sexes sur la somme des 14 cellules (Q7)", {
@@ -135,7 +161,7 @@ test_that("structure_age : 7 tranches x 2 sexes sur la somme des 14 cellules (Q7
                              keys = c("lt15", "15_24", "25_39", "40_54",
                                       "55_64", "65_79", "80_plus")),
                         list(name = "sexe", keys = c("F", "M"))))
-  expect_equal(nrow(res$cellules), 14L * 9L)
+  expect_equal(nrow(res$cellules), 14L * 12L)
 
   # 22001 : lt15_F 204 sur la somme des cellules (2000 sur le fixture).
   f15 <- cellule_demographie_v2(res, "22001", "tranche", "lt15", "sexe", "F")
@@ -290,7 +316,7 @@ test_that("population : ressource valeur par millésime, années découvertes de
   expect_identical(res$descripteur$resource_id, "population")
   expect_identical(res$descripteur$unit, "hab.")
   expect_false(res$descripteur$composable)
-  expect_named(res$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  expect_named(res$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
   # Sur le fixture : les trois millésimes épinglés, dans l'ordre.
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee",
@@ -307,12 +333,12 @@ test_that("population : ressource valeur par millésime, années découvertes de
 
   recu <- ronde_demographie_v2(res, fx$jeu)
   expect_equal(recu$lignes, 3L)
-  expect_equal(recu$elements, 3L * 9L)
+  expect_equal(recu$elements, 3L * 12L)
 
   # Une colonne population_<année> supplémentaire dans les agregats devient
   # une clé `annee` (le pivot générique, #1359) — année synthétique.
   agregats <- tibble::tibble(
-    code = "99001", population = 2000, population_1968 = 1500,
+    code = "99001", type = "commune", population = 2000, population_1968 = 1500,
     population_precedente = 1900, population_1975 = 1600)
   jeu <- list(ordre_cibles = "99001", types_cibles = "commune",
               reference_version = "test-v1")
@@ -349,15 +375,21 @@ test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Hi
   expect_true(num(nat, "200000001") > 0 && num(mig, "200000001") > 0)
   expect_true(num(nat, "200000002") == 0 && num(mig, "200000002") == 0)
   expect_true(num(nat, "53") > 0 && num(mig, "53") > 0)
-  # Aucune cible du fixture n'est sans taux mesuré.
-  expect_true(all(nat$cellules$statut == "measured"))
-  expect_true(all(mig$cellules$statut == "measured"))
+  # Aucune cible administrative du fixture n'est sans taux mesuré ; les
+  # zonages du jeu (#1399) sont dense not_available, jamais mesurés.
+  admin <- c("commune", "epci", "departement", "region")
+  expect_true(all(nat$cellules$statut[nat$cellules$type %in% admin] ==
+                    "measured"))
+  expect_true(all(mig$cellules$statut[mig$cellules$type %in% admin] ==
+                    "measured"))
+  expect_true(all(nat$cellules$statut[!nat$cellules$type %in% admin] ==
+                    "not_available"))
 
   # Cas mixte reconstruit en lignes d'agregats (22004/-228/+309 et
   # 22006/+50/-250, ex-test-histoires.R) : les signes opposés survivent
   # comme numérateurs négatif/positif des deux ressources.
   agregats <- tibble::tibble(
-    code = c("22004", "22006"),
+    code = c("22004", "22006"), type = c("commune", "commune"),
     population = c(1962, 1800),
     population_precedente = c(1881, 2000),
     naissances = c(400, 450),
@@ -477,7 +509,7 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
   # 99004 : une cellule d'âge NA -> dénominateur Σ NA -> pyramide entière
   # not_available ; les autres ressources restent mesurées.
   agregats <- tibble::tibble(
-    code = c("99001", "99002", "99004"),
+    code = c("99001", "99002", "99004"), type = rep("commune", 3L),
     population = c(0, 1000, 1400),
     population_1968 = c(0, 500, 700),
     population_precedente = c(0, 900, 1000),
@@ -664,7 +696,8 @@ test_that("nombres hérités v1 : compléments communes/départements des trois 
   # Un dénominateur NA (commune sans population 1968 — l'ancien cas
   # « évolution NA acceptée » de test-validate.R) : not_available sans
   # nombres, jamais un ratio fabriqué.
-  agregats_na <- tibble::tibble(code = "99001", population = 1000,
+  agregats_na <- tibble::tibble(code = "99001", type = "commune",
+                                population = 1000,
                                 population_1968 = NA_real_)
   jeu_na <- list(ordre_cibles = "99001", types_cibles = "commune",
                  reference_version = "test-v1")
@@ -782,8 +815,8 @@ test_that("taux hérités v1 : le cas 22005 à naturel nul (ex-test-histoires.R)
   # lisait « attire-meurt » est supprimée avec la fonction d'Histoire).
   fx <- demographie_v2_fixture()
   agregats <- tibble::tibble(
-    code = "22005", population = 2000, population_precedente = 1900,
-    naissances = 400, deces = 400)
+    code = "22005", type = "commune", population = 2000,
+    population_precedente = 1900, naissances = 400, deces = 400)
   jeu <- list(ordre_cibles = "22005", types_cibles = "commune",
               reference_version = "test-v1")
   nat <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)

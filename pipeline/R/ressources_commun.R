@@ -33,9 +33,9 @@ valider_jeu_reference <- function(jeu_reference) {
   ordre <- jeu_reference$ordre_cibles
   version <- jeu_reference$reference_version
   if (!is.character(ordre) || length(ordre) < 1L || anyNA(ordre) ||
-      any(!nzchar(ordre)) || anyDuplicated(ordre)) {
+      any(!nzchar(ordre))) {
     fail_ressource_v2(
-      "jeu_reference$ordre_cibles : vecteur de cibles uniques non vides attendu")
+      "jeu_reference$ordre_cibles : vecteur de cibles non vides attendu")
   }
   if (!is.character(version) || length(version) != 1L || is.na(version) ||
       !nzchar(version)) {
@@ -54,6 +54,15 @@ valider_jeu_reference <- function(jeu_reference) {
       "jeu_reference$types_cibles : un type par cible, aligné sur l'ordre, ",
       "requis")
   }
+  # Identité = (type, cible) (#1399) : le couple doit être unique — le
+  # code nu seul peut se répéter entre types (commune 22001 / bv 22001).
+  cles <- cle_territoire(types, ordre)
+  if (anyDuplicated(cles)) {
+    fail_ressource_v2(
+      "jeu_reference : couple(s) (type, cible) en doublon : ",
+      paste(gsub("\r", ":", unique(cles[duplicated(cles)]), fixed = TRUE),
+            collapse = ", "))
+  }
   list(ordre_cibles = ordre, types_cibles = unname(types),
        reference_version = version)
 }
@@ -61,26 +70,43 @@ valider_jeu_reference <- function(jeu_reference) {
 # Les lignes des agregats réindexées sur l'ordre du jeu : une cible du
 # jeu absente des agregats reçoit une ligne entièrement NA — c'est le
 # remplissage dense (not_available), jamais une ligne inventée. En
-# revanche, un code DUPLIQUÉ dans les agregats ou HORS du jeu est un
-# refus bruyant nommant le code : match() prendrait la première ligne
-# et jetterait les autres en silence — un fait ne se devine pas.
-lignes_par_cibles <- function(agregats, ordre_cibles) {
+# revanche, un COUPLE (type, code) DUPLIQUÉ dans les agregats ou HORS du
+# jeu est un refus bruyant nommant le couple (#1399 : l'identité est le
+# couple, le code nu peut se répéter entre types) : match() prendrait la
+# première ligne et jetterait les autres en silence — un fait ne se
+# devine pas. Les agregats DOIVENT porter `type` : sans lui, un code nu
+# ne désigne rien (#1399) — refus, jamais un repli.
+lignes_par_cibles <- function(agregats, jeu_reference) {
+  jeu_reference <- valider_jeu_reference(jeu_reference)
+  if (!all(c("code", "type") %in% names(agregats))) {
+    fail_ressource_v2("agregats sans colonne « type » : l'identité est le ",
+                      "couple (type, code), le code nu ne désigne rien ",
+                      "(colonnes présentes : ",
+                      paste(names(agregats), collapse = ", "), ")")
+  }
   codes <- as.character(agregats$code)
-  if (anyNA(codes)) {
-    fail_ressource_v2("code(s) NA dans les agregats : ",
-                      sum(is.na(codes)), " ligne(s) sans code")
+  types_agregats <- as.character(agregats$type)
+  if (anyNA(codes) || anyNA(types_agregats)) {
+    fail_ressource_v2("code(s)/type(s) NA dans les agregats : ",
+                      sum(is.na(codes) | is.na(types_agregats)),
+                      " ligne(s) sans identité complète")
   }
-  doublons <- unique(codes[duplicated(codes)])
+  cles_agregats <- cle_territoire(types_agregats, codes)
+  doublons <- unique(cles_agregats[duplicated(cles_agregats)])
   if (length(doublons)) {
-    fail_ressource_v2("code(s) en double dans les agregats : ",
-                      paste(doublons, collapse = ", "))
+    fail_ressource_v2("couple(s) (type, code) en double dans les agregats : ",
+                      paste(gsub("\r", ":", doublons, fixed = TRUE),
+                            collapse = ", "))
   }
-  hors_jeu <- setdiff(unique(codes), ordre_cibles)
+  cles_jeu <- cle_territoire(jeu_reference$types_cibles,
+                             jeu_reference$ordre_cibles)
+  hors_jeu <- setdiff(unique(cles_agregats), cles_jeu)
   if (length(hors_jeu)) {
-    fail_ressource_v2("code(s) hors de l'ordre des cibles dans les agregats : ",
-                      paste(hors_jeu, collapse = ", "))
+    fail_ressource_v2("couple(s) (type, code) hors du jeu dans les agregats : ",
+                      paste(gsub("\r", ":", hors_jeu, fixed = TRUE),
+                            collapse = ", "))
   }
-  agregats[match(ordre_cibles, codes), , drop = FALSE]
+  agregats[match(cles_jeu, cles_agregats), , drop = FALSE]
 }
 
 colonnes_requises <- function(agregats, colonnes, resource_id) {
@@ -216,43 +242,53 @@ statut_valeur <- function(valeur) {
 }
 
 # --- Départements contributeurs et jeux de sources ------------------------------
-# deps_par_territoire(agregats, ordre_cibles) : les départements
+# deps_par_territoire(agregats, jeu_reference) : les départements
 # contributeurs de chaque cible, dérivés des lignes COMMUNES des
 # agregats (leur département et leur EPCI réels) — jamais de la
 # pluralité départementale du squelette, qui est une règle de nommage
 # (compute.R), pas une provenance. Commune -> son département ; EPCI ->
 # les départements distincts de ses communes membres ; département ->
-# lui-même ; région (et cible absente des agregats, qui n'a aucun fait
-# à provenance près) -> tous les départements présents dans les
-# agregats. Résultat : liste nommée (ordre du jeu) de vecteurs triés.
+# lui-même ; région et zonages non calculés (cible absente des agregats,
+# qui n'a aucun fait à provenance près) -> tous les départements
+# présents dans les agregats. L'identité est le couple (type, code)
+# (#1399) : les clés d'appariement passent par cle_territoire().
+# Résultat : liste nommée par couple (ordre du jeu) de vecteurs triés.
 # Né habitat (#1361) et généralisé ici #1362 PR1 (Milieux consomme la
 # même opération pour ses jeux par îlot OCS-GE — une implémentation).
-deps_par_territoire <- function(agregats, ordre_cibles) {
+deps_par_territoire <- function(agregats, jeu_reference) {
+  jeu_reference <- valider_jeu_reference(jeu_reference)
   communes <- agregats[!is.na(agregats$type) & agregats$type == "commune", ,
                        drop = FALSE]
-  dep_commune <- stats::setNames(as.character(communes$departement),
-                                 as.character(communes$code))
+  dep_commune <- stats::setNames(
+    as.character(communes$departement),
+    cle_territoire(rep("commune", nrow(communes)),
+                   as.character(communes$code)))
   # split() écarte les communes sans EPCI (epci NA) : elles n'appartiennent
   # à aucun EPCI et ne créent aucun jeu fantôme — elles comptent aux
   # niveaux département/région (M13 Milieux, même mécanique habitat).
-  deps_epci <- lapply(
+  deps_epci_bruts <- lapply(
     split(as.character(communes$departement), as.character(communes$epci)),
     function(dd) sort(unique(dd)))
+  deps_epci <- stats::setNames(
+    deps_epci_bruts,
+    cle_territoire(rep("epci", length(deps_epci_bruts)),
+                   names(deps_epci_bruts)))
   tous_deps <- sort(unique(as.character(communes$departement)))
-  type_par_cible <- stats::setNames(as.character(agregats$type),
-                                    as.character(agregats$code))
-  res <- lapply(ordre_cibles, function(cible) {
-    if (cible %in% names(dep_commune)) return(unname(dep_commune[cible]))
-    type_cible <- if (cible %in% names(type_par_cible)) {
-      unname(type_par_cible[cible])
-    } else {
-      NA_character_
+  cles_jeu <- cle_territoire(jeu_reference$types_cibles,
+                             jeu_reference$ordre_cibles)
+  res <- lapply(seq_along(cles_jeu), function(i) {
+    cible <- jeu_reference$ordre_cibles[[i]]
+    type_cible <- jeu_reference$types_cibles[[i]]
+    if (type_cible == "commune" && cles_jeu[[i]] %in% names(dep_commune)) {
+      return(unname(dep_commune[cles_jeu[[i]]]))
     }
     if (identical(type_cible, "departement")) return(cible)
-    if (cible %in% names(deps_epci)) return(deps_epci[[cible]])
+    if (type_cible == "epci" && cles_jeu[[i]] %in% names(deps_epci)) {
+      return(deps_epci[[cles_jeu[[i]]]])
+    }
     tous_deps
   })
-  names(res) <- ordre_cibles
+  names(res) <- cles_jeu
   res
 }
 
@@ -293,12 +329,13 @@ index_sources <- function(ids_attendus, sources) {
 # Leurs modes et noms de champs requis viennent de cette table, jamais
 # d'une énumération recopiée.
 #
-# `niveaux` = les niveaux que la ressource REMPLIT réellement (les types
-# uniques du jeu de référence validé, passé par le builder) — jamais
-# l'univers des types de la référence. Un futur type (zonage, #1399)
-# n'entre dans la carte que si la ressource le remplit et le passe :
-# aucune déclaration héritée, aucun défaut, et la complétude de
-# l'écrivain refuse tout niveau rempli non déclaré.
+# `niveaux` = les niveaux que la ressource CALCULE réellement : les types
+# des cibles du jeu que les lignes des agregats couvrent (loi A, #1399) —
+# jamais les types du jeu entier, jamais l'univers des types de la
+# référence. Un niveau du jeu sans ligne d'agregats est publié
+# not_available sans déclaration : aucune déclaration héritée, aucun
+# défaut, et la complétude de l'écrivain (loi A) refuse tout niveau
+# rempli non déclaré tout en admettant la déclaration d'un niveau vide.
 #
 # Glossaire (corrigé par la revue #1407) : `source` = la source publie ce
 # chiffre pour ce territoire ; la sommation sur les cellules-coordonnées
@@ -308,13 +345,28 @@ index_sources <- function(ids_attendus, sources) {
 # grain de LIGNES plus fin que le territoire (médiane des transactions
 # DVF, poids des lignes DPE) est `repool` à TOUS les niveaux, commune
 # comprise — `derivation_repool()` ne fait donc aucune exception communale.
-niveaux_remplis_jeu <- function(jeu_reference) {
-  niveaux <- unique(as.character(jeu_reference$types_cibles))
-  if (!length(niveaux)) {
-    fail_ressource_v2("derivation : aucun niveau rempli dans le jeu — ",
-                      "types_cibles requis et non vides")
+# Les niveaux CALCULÉS par le producteur : les types des cibles du jeu
+# couvertes par une ligne des agregats (appariement sur le couple
+# (type, code) via cle_territoire), rendus dans l'ordre canonique des
+# types de la référence. Les agregats sans colonne `type` sont refusés
+# (même discipline que lignes_par_cibles : le code nu ne désigne rien).
+niveaux_calcules_agregats <- function(agregats, jeu_reference) {
+  jeu_reference <- valider_jeu_reference(jeu_reference)
+  if (!all(c("code", "type") %in% names(agregats))) {
+    fail_ressource_v2("agregats sans colonne « type » : les niveaux ",
+                      "calculés se lisent sur le couple (type, code)")
   }
-  niveaux
+  cles_jeu <- cle_territoire(jeu_reference$types_cibles,
+                             jeu_reference$ordre_cibles)
+  cles_agregats <- cle_territoire(as.character(agregats$type),
+                                  as.character(agregats$code))
+  couverts <- cles_jeu %in% cles_agregats
+  if (!any(couverts)) {
+    fail_ressource_v2("derivation : aucun niveau calculé — les agregats ",
+                      "ne couvrent aucune cible du jeu")
+  }
+  niveaux <- unique(jeu_reference$types_cibles[couverts])
+  REFERENCE_V2_TYPES[REFERENCE_V2_TYPES %in% niveaux]
 }
 
 derivation_somme_communes <- function(niveaux) {

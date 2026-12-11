@@ -346,6 +346,70 @@ test_that("derivation completeness: a filled level without declaration is refuse
                "types_cibles")
 })
 
+test_that("loi A (#1399) : un niveau zonage non rempli n'exige aucune déclaration", {
+  rep <- file.path(tempdir(), "forme-loi-a")
+  # Jeu étendu : la cible bv 22001 partage son code nu avec la commune.
+  ordre_bv <- c(ordre_mini, "22001")
+  types_bv <- c(types_mini, "bv")
+  cellules_na <- avec_jeu(tibble::tibble(
+    cible = ordre_bv, type = types_bv,
+    valeur = c(1, 2, 3, NA_real_, 5, NA_real_),
+    statut = c("measured", "measured", "measured", "suppressed",
+               "measured", "not_available")))
+  # bv entièrement not_available et non déclaré : ACCEPTÉ (aucun fait).
+  res <- ecrire_forme_commune(cellules_na, desc_complet(), ordre_bv,
+                              types_bv, repertoire = rep)
+  expect_identical(res$elements, 6L)
+  # bv déclaré mais vide : ACCEPTÉ aussi (la règle existe, donnée absente).
+  d_bv <- desc_simple(derivation = c(derivation_complete_mini,
+                                     list(bv = list(mode = "sum"))))
+  expect_no_error(ecrire_forme_commune(cellules_na, desc_complet(d_bv),
+                                       ordre_bv, types_bv, repertoire = rep))
+  # bv rempli (un fait) sans déclaration : REFUSÉ, nommant le niveau.
+  cellules_fait <- cellules_na
+  cellules_fait$valeur[6] <- 9
+  cellules_fait$statut[6] <- "measured"
+  expect_error(ecrire_forme_commune(cellules_fait, desc_complet(),
+                                    ordre_bv, types_bv, repertoire = rep),
+               "bv")
+  # Le même fait déclaré passe.
+  expect_no_error(ecrire_forme_commune(cellules_fait, desc_complet(d_bv),
+                                       ordre_bv, types_bv, repertoire = rep))
+  # Couple (type, cible) en doublon dans l'ordre : refus — le code nu
+  # répété sous un AUTRE type (ci-dessus) est lui accepté.
+  cellules_doublon <- cellules_na
+  cellules_doublon$type[6] <- "commune"
+  expect_error(ecrire_forme_commune(
+    cellules_doublon, desc_complet(), ordre_bv,
+    c(types_mini, "commune"), repertoire = rep),
+    "doublon")
+})
+
+test_that("pivot long (#1399) : la colonne type désambiguïse les codes répétés", {
+  rep <- file.path(tempdir(), "forme-pivot-type")
+  ordre_bv <- c(ordre_mini, "22001")
+  types_bv <- c(types_mini, "bv")
+  cellules <- avec_jeu(tibble::tibble(
+    cible = ordre_bv, type = types_bv,
+    valeur = c(1, 2, 3, 4, 5, 6),
+    statut = rep("measured", 6)))
+  d_bv <- desc_simple(derivation = c(derivation_complete_mini,
+                                     list(bv = list(mode = "sum"))))
+  res <- ecrire_forme_commune(cellules, desc_complet(d_bv), ordre_bv,
+                              types_bv, repertoire = rep)
+  lu <- lire_forme_commune(res$chemin, ordre_bv, types_bv)
+  expect_identical(as.vector(lu$valeurs), c(1, 2, 3, 4, 5, 6))
+  # Sans colonne type, le même ordre répété rend la cible ambiguë : refus.
+  expect_error(ecrire_forme_commune(cellules[, names(cellules) != "type"],
+                                    desc_complet(d_bv), ordre_bv, types_bv,
+                                    repertoire = rep),
+               "colonne « type » requise")
+  # Le dépliage long porte le type de chaque cible.
+  lg <- forme_longue(lu)
+  expect_identical(lg$type, types_bv)
+  expect_identical(lg$cible, ordre_bv)
+})
+
 test_that("derivation vocabulary is closed: invented mode, missing weight/grain, forbidden extras (#1407)", {
   rep <- file.path(tempdir(), "forme-derivation-vocabulaire")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))

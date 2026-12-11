@@ -148,6 +148,18 @@ appartenances_cible <- tar_target_raw(
 )
 appartenances_sym <- as.name("appartenances_geographiques")
 
+# #1399 PR1 : les feuilles zonage (AAV2020/UU2020/BV2022) des mêmes zips
+# épinglés — les libellés des lignes zonage de la référence. Lues une fois,
+# elles entrent dans la dimension par le même symbole que les compositions.
+zones_appartenances_cible <- tar_target_raw(
+  "zones_appartenances",
+  bquote({
+    sources_appartenances
+    lire_zones_appartenances(.(CACHE_RUN))
+  })
+)
+zones_appartenances_sym <- as.name("zones_appartenances")
+
 # #1056 (option B) : la référence des territoires est une DIMENSION construite
 # UNE fois depuis la base INSEE épinglée (1 202 communes, îles incluses), les
 # deux classifications et le canon des noms publics — indépendamment des faits
@@ -162,11 +174,13 @@ reference_canonique_cible <- tar_target_raw(
     classes_densite
     classes_littoral
     appartenances_geographiques
+    zones_appartenances
     reference_territoires_canonique(
       lire_epci(fichier_epci_extrait),
       classes_densite = classes_densite,
       classes_littoral = classes_littoral,
       appartenances_geographiques = appartenances_geographiques,
+      zones_appartenances = zones_appartenances,
       noms_epci_geo_api = lire_noms_epci_geo_api(fichier_epci_geo_api)
     )
   })
@@ -1167,6 +1181,7 @@ list(
   classes_littoral_cible,
   sources_appartenances_cible,
   appartenances_cible,
+  zones_appartenances_cible,
   reference_canonique_cible,
   forme_reference_cible,
   grappes,

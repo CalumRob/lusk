@@ -137,6 +137,7 @@ reference_territoires_canonique <- function(base_epci,
                                             classes_densite = NULL,
                                             classes_littoral = NULL,
                                             appartenances_geographiques = NULL,
+                                            zones_appartenances = NULL,
                                             population = NULL,
                                             noms_epci_geo_api = NULL) {
   squelette <- squelette_territoires_canonique(
@@ -148,6 +149,13 @@ reference_territoires_canonique <- function(base_epci,
     classes_littoral = classes_littoral,
     appartenances_geographiques = appartenances_geographiques
   )
+  # #1399 PR1 : les lignes zonage (aav/uu/bv) s'ajoutent APRÈS les
+  # classifications — leurs codes retenus se lisent sur les communes du
+  # squelette classifié. Sans feuilles zonage, la forme de transition
+  # historique (sans niveaux zonage) est conservée telle quelle.
+  if (!is.null(zones_appartenances)) {
+    squelette <- ajouter_zones_reference(squelette, zones_appartenances)
+  }
   reference_territoires(squelette)
 }
 
@@ -203,11 +211,15 @@ reference_territoires_canonique_du_cache <- function(cache,
   # cache — un zip épinglé absent est une erreur nommée (`lire_appartenance()`),
   # jamais la forme de transition historique gardée par densité/littoral.
   appartenances_geographiques <- lire_appartenances(cache)
+  # #1399 PR1 : les feuilles zonage des mêmes zips épinglés — un zip
+  # absent est l'erreur nommée du seam, jamais des niveaux amputés.
+  zones_appartenances <- lire_zones_appartenances(cache)
   reference_territoires_canonique(
     lire_epci(chemin_base),
     classes_densite = classes_densite,
     classes_littoral = classes_littoral,
     appartenances_geographiques = appartenances_geographiques,
+    zones_appartenances = zones_appartenances,
     noms_epci_geo_api = noms_epci_geo_api
   )
 }

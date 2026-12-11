@@ -62,10 +62,11 @@
 # payloads v1 étaient refusées par validations_milieux, qui meurt avec le
 # payload). Les colonnes OCS-GE absentes des agregats sont un refus
 # bruyant nommant les colonnes (Q-M7), jamais le repli NA silencieux de
-# v1. Aucun niveau zonage rempli en #1362 : les helpers de dérivation ne
-# déclarent que les niveaux réellement remplis du jeu
-# (niveaux_remplis_jeu) — un futur type (AAV/UU/BV, #1399) n'entrera dans
-# la déclaration qu'opt-in par ressource.
+# v1. Aucun niveau zonage rempli : les helpers de dérivation ne déclarent
+# que les niveaux que le producteur CALCULE (les types des cibles du jeu
+# couvertes par les agregats — niveaux_calcules_agregats, loi A #1399) ;
+# les zonages du jeu sont publiés not_available sans déclaration, et un
+# futur remplissage zonage serait opt-in par ressource.
 
 # Les trois ressources du thème, dans l'ordre des décisions (#1362) — le
 # registre que le graphe (PR2) boucle pour générer les cibles finales
@@ -162,9 +163,11 @@ jeux_etat_milieux <- function(deps, rang, sources) {
 # sources déjà résolu par cellule : une ligne par (clé, cible) dans
 # l'ordre déclaré des clés puis l'ordre du jeu. Numérateur, dénominateur
 # et jeu arrivent alignés sur les lignes réindexées du jeu.
-cellules_part_milieux <- function(ordre_cibles, st, jeu, axe = NULL,
+cellules_part_milieux <- function(jeu_reference, st, jeu, axe = NULL,
                                   cle = NULL) {
-  bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
+  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                     type = jeu_reference$types_cibles,
+                     stringsAsFactors = FALSE)
   if (!is.null(axe)) bloc[[axe]] <- cle
   bloc$numerateur <- st$numerateur
   bloc$denominateur <- st$denominateur
@@ -179,8 +182,9 @@ cellules_part_milieux <- function(ordre_cibles, st, jeu, axe = NULL,
 # est CALCULÉ depuis les polygones OCS-GE intersectés avec les limites
 # communales (pondération surfacique, patch M2 inclus) — la source ne
 # publie AUCUN chiffre par territoire, donc `repool` (grain
-# `ocsge_polygons`) à TOUS les niveaux, commune comprise, comme le
-# SIRENE d'économie. `conso_enaf_annuel` et `part_surface_consoenaf` sont
+# `ocsge_polygons`) aux niveaux CALCULÉS, commune comprise, comme le
+# SIRENE d'économie — rien aux zonages non calculés (loi A, #1399).
+# `conso_enaf_annuel` et `part_surface_consoenaf` sont
 # des faits de SOURCE publiés au grain commune par Cerema (la conversion
 # m² -> ha est une conversion d'unité, pas une dérivation) — `source` en
 # commune, `sum` de communes au-dessus (derivation_somme_communes, le
@@ -207,22 +211,22 @@ ressource_artif_par_habitant <- function(agregats, jeu_reference, vintages) {
                     c("artif_m2", "artif_m3", "pop_debut", "pop_fin"),
                     "artif_par_habitant")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   sources <- sources_depuis_vintages(
     c(IDS_OCSGE_ARTIFICIALISATION, IDS_OCSGE_PATCH_CORRECTIF,
       "serie_historique"),
     vintages)
-  deps <- deps_par_territoire(agregats, ordre)
+  deps <- deps_par_territoire(agregats, jeu_reference)
   ensembles_m2 <- jeux_etat_milieux(deps, "M2", sources)
   ensembles_m3 <- jeux_etat_milieux(deps, "M3", sources)
   jeux <- jeux_distincts(c(ensembles_m2, ensembles_m3))
   n <- length(ordre)
   blocs <- list(
     cellules_part_milieux(
-      ordre, statut_part(lignes$artif_m2, lignes$pop_debut),
+      jeu_reference, statut_part(lignes$artif_m2, lignes$pop_debut),
       jeux$jeu[seq_len(n)], axe = "etat", cle = "M2"),
     cellules_part_milieux(
-      ordre, statut_part(lignes$artif_m3, lignes$pop_fin),
+      jeu_reference, statut_part(lignes$artif_m3, lignes$pop_fin),
       jeux$jeu[n + seq_len(n)], axe = "etat", cle = "M3")
   )
   list(
@@ -231,7 +235,7 @@ ressource_artif_par_habitant <- function(agregats, jeu_reference, vintages) {
       "artif_par_habitant", "m²/hab", TRUE,
       list(list(name = "etat", keys = c("M2", "M3"))),
       jeu_reference, sources, jeux$source_sets,
-      derivation_repool(niveaux_remplis_jeu(jeu_reference), "ocsge_polygons"))
+      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference), "ocsge_polygons"))
   )
 }
 
@@ -268,10 +272,12 @@ ressource_conso_enaf_annuel <- function(agregats, jeu_reference, vintages) {
       "les colonnes présentes (finding M9), jamais codé en dur")
   }
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   blocs <- Map(function(cle, colonne) {
     st <- statut_valeur(lignes[[colonne]])
-    bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
+    bloc <- data.frame(cible = ordre,
+                       type = jeu_reference$types_cibles,
+                       stringsAsFactors = FALSE)
     bloc$annee <- cle
     bloc$valeur <- st$valeur
     bloc$statut <- st$statut
@@ -285,7 +291,7 @@ ressource_conso_enaf_annuel <- function(agregats, jeu_reference, vintages) {
       list(list(name = "annee", keys = names(mapping))),
       jeu_reference,
       sources_depuis_vintages("consoenaf", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -305,16 +311,16 @@ ressource_part_surface_consoenaf <- function(agregats, jeu_reference, vintages) 
   colonnes_requises(agregats, c("naf21art25", "surfcom2025"),
                     "part_surface_consoenaf")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_milieux(
-      ordre,
+      jeu_reference,
       statut_part(lignes$naf21art25,
                   as.numeric(lignes$surfcom2025) / M2_PAR_HA_MILIEUX),
       jeu = rep(1L, length(ordre))),
     descripteur = descripteur_ressource(
       "part_surface_consoenaf", "%", TRUE, list(), jeu_reference,
       sources_depuis_vintages("consoenaf", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
