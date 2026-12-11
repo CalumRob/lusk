@@ -66,6 +66,18 @@ SEUIL_EFFECTIF_TRAVAIL <- 5L
 # NA — jamais une chaîne de vocabulaire.
 CLASSEMENTS_DORTITOIRE <- c("dortoir-profond", "pole-emploi", "equilibre")
 
+# lignes_effectifs_salaries_flores ---------------------------------------------
+# Le PÉRIMÈTRE « effectifs salariés au lieu de travail » de la table Flores
+# A88 : mesure « effectifs_salaries », secteurs ≠ _T (le total _T
+# double-compterait la somme des divisions). UNE définition partagée par la
+# somme ci-dessous et par le drapeau K de la couche 1b v2
+# (construire_agregats_economie, theme_economie.R) — revue #1413 N3 : le
+# périmètre du total et celui de son secret ne peuvent pas diverger.
+lignes_effectifs_salaries_flores <- function(flores_a88) {
+  flores_a88 %>%
+    dplyr::filter(measure == "effectifs_salaries", activity_code != "_T")
+}
+
 # agreger_effectifs_travail -----------------------------------------------------
 # L'emploi salarié au LIEU DE TRAVAIL par commune : la table Flores A88 (gate B),
 # mesure « effectifs_salaries », secteurs ≠ _T (le total _T double-compterait la
@@ -74,8 +86,7 @@ CLASSEMENTS_DORTITOIRE <- c("dortoir-profond", "pole-emploi", "equilibre")
 # (le contrat du reshape) : une commune avec une cellule K reçoit une somme NA
 # et ne peut pas être classée (elle est rapportée, pas inventée).
 agreger_effectifs_travail <- function(flores_a88) {
-  flores_a88 %>%
-    dplyr::filter(measure == "effectifs_salaries", activity_code != "_T") %>%
+  lignes_effectifs_salaries_flores(flores_a88) %>%
     dplyr::group_by(commune) %>%
     dplyr::summarise(workplace = sum(value), .groups = "drop")
 }

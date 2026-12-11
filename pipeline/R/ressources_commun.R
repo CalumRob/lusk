@@ -137,7 +137,7 @@ sources_depuis_vintages <- function(ids, vintages) {
   )
 }
 
-# --- Statut de part (composable sans seuil) -------------------------------------
+# --- Statut de part (composable, plancher communal optionnel) -------------------
 # statut_part(numerateur, denominateur) : le mapping measured/not_available
 # des parts SANS seuil de suppression — l'opération unique des parts de
 # stock habitat et des ratios démographie (revue #1401 S1, une seule
@@ -150,14 +150,45 @@ sources_depuis_vintages <- function(ids, vintages) {
 # deux côtés. Sur des données finies les deux formes coïncident, épinglé
 # par les hash de contenu habitat (test-ressources-habitat-v2.R).
 # Numérateur nul ou négatif : mesuré (zéro et déclin sont des faits).
-statut_part <- function(numerateur, denominateur) {
+#
+# Plancher communal OPTIONNEL (revue #1413 N2) : `seuil` + `en_commune`
+# (vecteur logique aligné sur les lignes, typiquement types == "commune"
+# du jeu validé) — en commune seulement, un dénominateur fini avec
+# 0 < n < seuil devient `suppressed` sans nombres (le dénominateur est
+# lui-même le petit nombre protégé) ; hors commune, aucun plancher (les
+# comptes des communes supprimées vivent dans les sommes d'agrégats).
+# Les deux paramètres vont ensemble ou pas du tout : un seul fourni est
+# un refus bruyant. Sans seuil (défaut NULL), le mapping est EXACTEMENT
+# celui des consommateurs historiques habitat/démographie — mêmes
+# sorties, épinglées par leurs hash de contenu inchangés. Un seul
+# prédicat « mesuré » partagé : les statuts à seuil propres à un thème
+# (DPE habitat) gardent leur forme historique épinglée, inchangée.
+statut_part <- function(numerateur, denominateur, seuil = NULL,
+                        en_commune = NULL) {
   numerateur <- as.numeric(numerateur)
   denominateur <- as.numeric(denominateur)
   mesure <- is.finite(numerateur) & is.finite(denominateur) & denominateur > 0
+  supprime <- rep(FALSE, length(mesure))
+  if (!is.null(seuil) || !is.null(en_commune)) {
+    if (is.null(seuil) || is.null(en_commune) ||
+        length(seuil) != 1L || !is.finite(seuil) || seuil <= 0 ||
+        !(length(en_commune) %in% c(1L, length(mesure)))) {
+      fail_ressource_v2(
+        "statut_part : seuil (un nombre fini > 0) et en_commune (vecteur ",
+        "logique aligné sur les lignes) vont ensemble — fournir les deux ",
+        "ou aucun")
+    }
+    en_commune <- rep_len(as.logical(en_commune), length(mesure))
+    en_commune <- !is.na(en_commune) & en_commune
+    supprime <- en_commune & is.finite(denominateur) &
+      denominateur > 0 & denominateur < seuil
+    mesure <- mesure & !supprime
+  }
   list(
     numerateur = ifelse(mesure, numerateur, NA_real_),
     denominateur = ifelse(mesure, denominateur, NA_real_),
-    statut = ifelse(mesure, "measured", "not_available")
+    statut = ifelse(mesure, "measured",
+                    ifelse(supprime, "suppressed", "not_available"))
   )
 }
 
