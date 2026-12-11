@@ -983,7 +983,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-toolbar__main > .ed-panel { flex: 1 1 100%; }
 /* Tailles du texte : grille fixe 5 colonnes = deux rangées dans les 210 px de la boîte (#1400 r5). */
 .ed-size-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 210px; max-width: 100%; }
-.ed-size-grid .ed-btn { min-width: 0; padding: 0 2px; }
+.ed-size-grid .ed-btn { min-width: 0; padding: 0 2px; font-size: 11px; line-height: 1.2; }
 .ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-panel--colors { align-items: flex-start; }
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }

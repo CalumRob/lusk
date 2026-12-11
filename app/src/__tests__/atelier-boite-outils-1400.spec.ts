@@ -284,6 +284,9 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
     expect(grille!.querySelectorAll('[data-taille-option]')).toHaveLength(10)
     const src = fs.readFileSync(path.resolve(__dirname, '../atelier/EditorToolbar.vue'), 'utf8')
     expect(src).toMatch(/\.ed-size-grid\s*\{[^}]*grid-template-columns:\s*repeat\(5/)
+    // Boutons en 11 px pour tenir en deux rangées à toute largeur de boîte (#1400 r6).
+    expect(src).toMatch(/\.ed-size-grid \.ed-btn\s*\{[^}]*font-size:\s*11px/)
+    expect(src).toMatch(/\.ed-size-grid \.ed-btn\s*\{[^}]*min-width:\s*0/)
   })
 })
 
