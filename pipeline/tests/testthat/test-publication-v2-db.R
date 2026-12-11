@@ -1139,6 +1139,142 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
                    sort(RESSOURCES_ECONOMIE))
 })
 
+test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que les cibles agregats_milieux / forme_<id> du graphe
+  # (PR2) : l'agrégateur couche 1 `construire_territoires_milieux` sur le
+  # fixture territorial OCS-GE commité du VRAI builder bout-en-bout
+  # (`communes_fixture_milieux_ocsge`, helper-milieux.R — celui des tests
+  # PR1, patchs M2 déposés comme le cache réel), le jeu lu dans le fichier
+  # de référence mini (via lire_reference_v2_jeu), la table des vintages du
+  # thème, le builder de chaque ressource PAR SYMBOLE, puis l'écrivain
+  # unique. La référence mini couvre exactement les territoires du fixture
+  # et vient du seam partagé `reference_v2_theme_test`
+  # (helper-reference-canonique.R) : aucun fixture de référence propre à ce
+  # fichier.
+  agregats <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
+  f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+  vintages <- vintages_milieux()
+
+  builders <- list(
+    artif_par_habitant = ressource_artif_par_habitant,
+    conso_enaf_annuel = ressource_conso_enaf_annuel,
+    part_surface_consoenaf = ressource_part_surface_consoenaf
+  )
+  # Chaque ressource réelle du producteur : fichier relu contre base relue —
+  # forme alignée identique (identical()), descripteur canoniquement égal,
+  # hash de contenu égal, reference_version égale (v2t_verifier, l'égalité
+  # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
+  # palier fondation ci-dessus — pas dupliqués ici.
+  resultats <- list()
+  lus <- list()
+  for (id in RESSOURCES_MILIEUX) {
+    res <- builders[[id]](agregats, jeu, vintages)
+    resultats[[id]] <- res
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
+    expect_identical(recu$resource_id, id)
+    publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+    lus[[id]] <- v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
+  }
+
+  # Les faits milieux propres à ce palier, au-delà de l'égalité
+  # fichier ↔ base (les nombres sont ceux épinglés bout-en-bout en PR1
+  # sur le même fixture) :
+  cellule_milieux_t2 <- function(res, cible, axe = NULL, cle = NULL) {
+    sel <- res$cellules$cible == cible
+    if (!is.null(axe)) sel <- sel & res$cellules[[axe]] == cle
+    bloc <- res$cellules[sel, , drop = FALSE]
+    expect_equal(nrow(bloc), 1L)
+    bloc
+  }
+  jeu_resolu_t2 <- function(res, cible, axe, cle) {
+    lignes <- res$cellules[res$cellules$cible == cible &
+                             res$cellules[[axe]] == cle, ]
+    idx <- res$descripteur$source_sets[[lignes$jeu[1L]]]
+    res$descripteur$sources$source_id[idx]
+  }
+
+  # - `conso_enaf_annuel` est la ressource VALEUR à axe `annee` (les 14
+  #   années du fichier Cerema épinglé) ; le NA de 29003 se propage à ses
+  #   niveaux — EPCI Y, département 29, région — en `not_available` SANS
+  #   valeur (finding M6 : aucune somme partielle), y compris sur la forme
+  #   relue en base ;
+  annuel <- resultats$conso_enaf_annuel
+  expect_false(annuel$descripteur$composable)
+  expect_identical(annuel$descripteur$axes,
+                   list(list(name = "annee",
+                             keys = as.character(2011:2024))))
+  expect_named(annuel$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  a2021 <- cellule_milieux_t2(annuel, "22001", "annee", "2021")
+  expect_identical(a2021$statut, "measured")
+  expect_equal(a2021$valeur, 6)
+  for (code in c("29003", "200000002", "29", "53")) {
+    bloc <- annuel$cellules[annuel$cellules$cible == code, ]
+    expect_equal(nrow(bloc), 14L, info = code)
+    expect_true(all(bloc$statut == "not_available"), info = code)
+    expect_true(all(is.na(bloc$valeur)), info = code)
+  }
+  col_region <- match("53", jeu$ordre_cibles)
+  expect_identical(lus$conso_enaf_annuel$forme$statuts[1L, col_region],
+                   "not_available")
+  expect_true(is.na(lus$conso_enaf_annuel$forme$valeurs[1L, col_region]))
+
+  # - `artif_par_habitant` porte l'axe `etat` (rangs M2/M3) avec ses jeux de
+  #   sources PAR ÎLOT : l'archive OCS-GE du département contributeur pour
+  #   le rang, le patch correctif M2 là où il est appliqué (22/29/56, jamais
+  #   le 35), `serie_historique` partout — les nombres corrigés par le patch
+  #   (22002 M2 = 300, pas 400) survivent à l'aller-retour ;
+  artif <- resultats$artif_par_habitant
+  expect_true(artif$descripteur$composable)
+  expect_identical(artif$descripteur$axes,
+                   list(list(name = "etat", keys = c("M2", "M3"))))
+  expect_named(artif$cellules,
+               c("cible", "etat", "numerateur", "denominateur", "statut", "jeu"))
+  m2_22002 <- cellule_milieux_t2(artif, "22002", "etat", "M2")
+  expect_identical(m2_22002$statut, "measured")
+  expect_equal(m2_22002$numerateur, 300)
+  expect_equal(m2_22002$denominateur, 1200)
+  serie <- "serie_historique"
+  expect_setequal(jeu_resolu_t2(artif, "22001", "etat", "M2"),
+                  c("ocsge_artificialisation_22_2021",
+                    "ocsge_patch_correctif_22", serie))
+  expect_setequal(jeu_resolu_t2(artif, "22001", "etat", "M3"),
+                  c("ocsge_artificialisation_22_2025", serie))
+  expect_setequal(jeu_resolu_t2(artif, "35001", "etat", "M2"),
+                  c("ocsge_artificialisation_35_2020", serie))
+  expect_setequal(jeu_resolu_t2(artif, "53", "etat", "M2"),
+                  c("ocsge_artificialisation_22_2021",
+                    "ocsge_artificialisation_29_2021",
+                    "ocsge_artificialisation_35_2020",
+                    "ocsge_artificialisation_56_2022",
+                    "ocsge_patch_correctif_22", "ocsge_patch_correctif_29",
+                    "ocsge_patch_correctif_56", serie))
+
+  # - `part_surface_consoenaf` (le scalaire de classement, publié) : le
+  #   numérateur naf21art25 verbatim sur la surface convertie m² -> ha,
+  #   et le NA de 29003 propagé jusqu'à la région, sans nombres.
+  part <- resultats$part_surface_consoenaf
+  expect_true(part$descripteur$composable)
+  expect_length(part$descripteur$axes, 0L)
+  p22001 <- cellule_milieux_t2(part, "22001")
+  expect_equal(p22001$numerateur, 23.3202)
+  expect_equal(p22001$denominateur, 5031.1729)
+  pregion <- cellule_milieux_t2(part, "53")
+  expect_identical(pregion$statut, "not_available")
+  expect_true(is.na(pregion$numerateur) && is.na(pregion$denominateur))
+
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id),
+                   sort(RESSOURCES_MILIEUX))
+})
+
 test_that("aucun schéma v2t_* ne survit au fichier", {
   v2_garde_locale()
   admin <- v2_connexion_test("public")

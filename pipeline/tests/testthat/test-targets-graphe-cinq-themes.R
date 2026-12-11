@@ -339,17 +339,22 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
   }
 
   # Aucune collision de nom forme_<id> entre thèmes : les 7 ids démographie,
-  # les 7 ids habitat, les 4 ids économie (#1360 PR2) et
-  # `reference_territoires` sont disjoints (18 ressources au total), et ce
-  # sont EXACTEMENT les cibles forme_ du graphe complet.
+  # les 7 ids habitat, les 4 ids économie (#1360 PR2), les 3 ids milieux
+  # (#1362 PR2) et `reference_territoires` sont disjoints (21 ressources au
+  # total), et ce sont EXACTEMENT les cibles forme_ du graphe complet.
   expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT), 0L)
   expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_ECONOMIE), 0L)
   expect_length(intersect(RESSOURCES_HABITAT, RESSOURCES_ECONOMIE), 0L)
+  expect_length(intersect(RESSOURCES_MILIEUX, RESSOURCES_DEMOGRAPHIE), 0L)
+  expect_length(intersect(RESSOURCES_MILIEUX, RESSOURCES_HABITAT), 0L)
+  expect_length(intersect(RESSOURCES_MILIEUX, RESSOURCES_ECONOMIE), 0L)
   expect_false("reference_territoires" %in%
                  c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
-                   RESSOURCES_ECONOMIE))
+                   RESSOURCES_ECONOMIE, RESSOURCES_MILIEUX))
+  expect_length(c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
+                  RESSOURCES_ECONOMIE, RESSOURCES_MILIEUX), 21L)
   id_formes <- paste0("forme_", c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
-                                 RESSOURCES_ECONOMIE,
+                                 RESSOURCES_ECONOMIE, RESSOURCES_MILIEUX,
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -544,7 +549,7 @@ test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR
   expect_true("forme_reference_territoires" %in% noms)
 })
 
-test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes habitat/démographie sont inchangées octet pour octet (#1360 PR2, Q-E6)", {
+test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes habitat/démographie/économie restent inchangées octet pour octet (#1360 PR2, Q-E6 ; épingle milieux #1362 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   withr::local_envvar(LUSK_THEMES = "")
@@ -560,7 +565,21 @@ test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes 
                    "{\n     brut_habitat\n     construire_territoires_habitat(brut_habitat)\n }")
   expect_identical(commande("agregats_demographie"),
                    "{\n     brut_demographie\n     build_territoires(brut_demographie)\n }")
-  # Les formes habitat/démographie gardent leur composition exacte
+  # En #1362 PR2, le câblage milieux (une seule entrée : brut_milieux, voir
+  # le bloc fonctionnel ci-dessous) ne touche ni la grappe partagée ni les
+  # commandes des trois producteurs déjà câblés : la commande économie —
+  # avec ses trois entrées tracées nommées de #1360 PR2 — est elle aussi
+  # épinglée octet pour octet (chaîne capturée sur origin/main avant ce
+  # câblage, retour de ligne du déparse compris).
+  expect_identical(commande("agregats_economie"),
+                   paste0("{\n     brut_economie\n     base_epci_economie\n",
+                          "     artefact_egss_economie\n",
+                          "     correspondance_naf_a17_economie\n",
+                          "     construire_agregats_economie(brut_economie, ",
+                          "base_epci = base_epci_economie, \n",
+                          "         artefact = artefact_egss_economie, ",
+                          "correspondance = correspondance_naf_a17_economie)\n }"))
+  # Les formes habitat/démographie/économie gardent leur composition exacte
   # (espaces retirés : aucune dépendance ni appel ne bouge).
   for (id in RESSOURCES_HABITAT) {
     expect_true(grepl(
@@ -573,6 +592,13 @@ test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes 
     expect_true(grepl(
       paste0("ressource_", id,
              "(agregats_demographie,jeu,vintages_table_demographie)"),
+      gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
+      info = id)
+  }
+  for (id in RESSOURCES_ECONOMIE) {
+    expect_true(grepl(
+      paste0("ressource_", id,
+             "(agregats_economie,jeu,vintages_table_economie)"),
       gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
       info = id)
   }
@@ -729,6 +755,156 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
 
     res <- builders[[id]](agregats, jeu,
                           environnement$vintages_table_economie)
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, jeu$types_cibles,
+                                 repertoire = tempfile("formes-directes-"))
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles,
+                                       jeu$types_cibles)
+    expect_identical(forme_graphe, recu$forme, info = id)
+    expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
+  }
+})
+
+test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblés sur leurs entrées", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  # L'intermédiaire couche 1b + une cible de fichier par ressource du
+  # registre milieux (PR1), seulement quand milieux est sélectionné.
+  # PR2 ne retire rien du chemin v1 : le descripteur ne déclare pas encore
+  # le trait `forme_commune_v2` (PR3), donc payload_milieux reste câblé
+  # par grappe_theme — les formes v2 vivent À CÔTÉ, aucune cible de
+  # publication en base.
+  expect_true(all(c("agregats_milieux",
+                    paste0("forme_", RESSOURCES_MILIEUX)) %in% noms))
+  expect_true("payload_milieux" %in% noms)
+
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+
+  # L'agrégateur couche 1b est `construire_territoires_milieux(brut)` — un
+  # seul argument, la sortie couche 1 existante : TOUTES les lectures de
+  # cache (archives OCS-GE et patchs M2, géométrie, base EPCI, série
+  # historique) vivent en amont, dans la construction de `brut_milieux`
+  # (construire_donnees_milieux, suivie par fichiers_milieux) — exactement
+  # les entrées tracées qui alimentent payload_milieux aujourd'hui. La
+  # commande exacte ci-dessous (bloc fonctionnel) épingle l'absence de
+  # toute entrée supplémentaire ; aucune lecture de chemin cachée dans
+  # l'agrégateur ne peut donc échapper au graphe.
+  expect_true("brut_milieux" %in% dependances("agregats_milieux"),
+              info = "agregats_milieux ne dépend pas de brut_milieux")
+  for (id in RESSOURCES_MILIEUX) {
+    cible <- paste0("forme_", id)
+    for (dep in c("agregats_milieux", "forme_reference_territoires",
+                  "vintages_table_milieux")) {
+      expect_true(dep %in% dependances(cible),
+                  info = paste(cible, "ne dépend pas de", dep))
+    }
+  }
+})
+
+test_that("milieux non sélectionné : aucune cible forme milieux (#1362 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "habitat")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  expect_false("agregats_milieux" %in% noms)
+  expect_false(any(paste0("forme_", RESSOURCES_MILIEUX) %in% noms))
+  # La sélection habitat seule câble toujours ses formes, et la référence
+  # v2 reste publiée quel que soit le thème sélectionné.
+  expect_true(all(c("agregats_habitat",
+                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+  expect_true("forme_reference_territoires" %in% noms)
+})
+
+test_that("les commandes forme milieux du graphe s'exécutent — builder par symbole, écrivain unique (#1362 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+
+  # (a) Structure : l'intermédiaire appelle construire_territoires_milieux
+  # PAR SYMBOLE sur le seul brut_milieux — la commande EXACTE, sans entrée
+  # supplémentaire nommée (le défaut de grappe_formes_communes, comme
+  # habitat/démographie) : les lectures OCS-GE/EPCI/géométrie restent
+  # tracées en amont par fichiers_milieux -> brut_milieux, le même chemin
+  # que payload_milieux. Chaque forme lit le jeu dans le fichier de
+  # référence, appelle SON builder par symbole sur les trois entrées
+  # nommées, puis l'écrivain unique.
+  expect_identical(commande("agregats_milieux"),
+                   "{\n     brut_milieux\n     construire_territoires_milieux(brut_milieux)\n }")
+  for (id in RESSOURCES_MILIEUX) {
+    cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
+    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(paste0("ressource_", id,
+                             "(agregats_milieux,jeu,vintages_table_milieux)"),
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
+      cmd, fixed = TRUE), info = id)
+  }
+
+  # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
+  # le fixture territorial OCS-GE commité (helper-milieux.R — le VRAI
+  # builder bout-en-bout, celui des tests PR1) : toutes les entrées sont
+  # résolues AVANT de changer de répertoire (les chemins du fixture sont
+  # relatifs au répertoire des tests) ; l'écrivain par défaut du graphe
+  # écrit sous data/formes_communes (relatif) : l'évaluation tourne depuis
+  # un répertoire temporaire — jamais le cache du dépôt.
+  brut_milieux <- withr::with_dir(file.path(racine, "tests", "testthat"),
+                                  communes_fixture_milieux_ocsge())
+
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$brut_milieux <- brut_milieux
+  invisible(capture.output(
+    agregats <- eval(parse(text = commande("agregats_milieux"))[[1L]],
+                     envir = environnement)
+  ))
+  expect_identical(agregats, construire_territoires_milieux(brut_milieux))
+
+  # La référence mini vient du seam partagé (helper-reference-canonique.R,
+  # celui de `milieux_v2_fixture` en PR1) : aucun fixture de référence
+  # propre à ce fichier.
+  recu_ref <- reference_v2_theme_test(
+    agregats, repertoire = tempfile("ref-milieux-graphe-"))
+  environnement$agregats_milieux <- agregats
+  environnement$forme_reference_territoires <- recu_ref$chemin
+  environnement$vintages_table_milieux <- vintages_milieux()
+  jeu <- lire_reference_v2_jeu(recu_ref$chemin)
+
+  dossier_travail <- tempfile("graphe-milieux-")
+  dir.create(dossier_travail, recursive = TRUE)
+  withr::local_dir(dossier_travail)
+
+  builders <- list(
+    artif_par_habitant = ressource_artif_par_habitant,
+    conso_enaf_annuel = ressource_conso_enaf_annuel,
+    part_surface_consoenaf = ressource_part_surface_consoenaf
+  )
+  for (id in RESSOURCES_MILIEUX) {
+    invisible(capture.output(
+      chemin <- eval(
+        parse(text = commande(paste0("forme_", id)))[[1L]],
+        envir = environnement)
+    ))
+    expect_length(chemin, 1L)
+    expect_true(file.exists(chemin), info = id)
+
+    # La forme produite par la commande du graphe est IDENTIQUE à celle de
+    # la composition directe builder + écrivain unique (mêmes entrées).
+    res <- builders[[id]](agregats, jeu,
+                          environnement$vintages_table_milieux)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
