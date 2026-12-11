@@ -311,11 +311,14 @@ test_that("derivation : la table auditée par ressource et par niveau (#1407)", 
   fx <- habitat_v2_fixture()
   somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
                 departement = list(mode = "sum"), region = list(mode = "sum"))
-  repool_dpe <- list(commune = list(mode = "source"),
+  # Repool à TOUS les niveaux, commune comprise (revue #1407) : la source
+  # publie des lignes (transactions DVF, diagnostics DPE), pas des
+  # figures par territoire — le producteur les calcule depuis les lignes.
+  repool_dpe <- list(commune = list(mode = "repool", grain = "dpe_rows"),
                      epci = list(mode = "repool", grain = "dpe_rows"),
                      departement = list(mode = "repool", grain = "dpe_rows"),
                      region = list(mode = "repool", grain = "dpe_rows"))
-  repool_dvf <- list(commune = list(mode = "source"),
+  repool_dvf <- list(commune = list(mode = "repool", grain = "dvf_transactions"),
                      epci = list(mode = "repool", grain = "dvf_transactions"),
                      departement = list(mode = "repool", grain = "dvf_transactions"),
                      region = list(mode = "repool", grain = "dvf_transactions"))
@@ -339,6 +342,36 @@ test_that("derivation : la table auditée par ressource et par niveau (#1407)", 
     canon <- ronde_habitat_v2(res, fx$jeu)$forme
     expect_identical(canon$descripteur$derivation, attendu[[id]], info = id)
   }
+})
+
+test_that("derivation : les helpers ne déclarent que les niveaux remplis, jamais l'univers des types (#1407 fix)", {
+  # Un jeu qui ne remplit que la commune : la carte du builder ne déclare
+  # que la commune — un futur type de référence (zonage #1399) n'entre
+  # que si la ressource le remplit et le passe (opt-in par ressource).
+  fx <- habitat_v2_fixture()
+  agregats <- fx$agregats[fx$agregats$code %in% c("22001", "22002"), ]
+  jeu_communes <- list(ordre_cibles = agregats$code,
+                       types_cibles = agregats$type,
+                       reference_version = "test-v1")
+  mix <- ressource_mix_logements(agregats, jeu_communes, fx$vintages)
+  expect_identical(mix$descripteur$derivation,
+                   list(commune = list(mode = "source")))
+  prix <- ressource_prix_m2(agregats, jeu_communes, fx$vintages)
+  expect_identical(prix$descripteur$derivation,
+                   list(commune = list(mode = "repool",
+                                       grain = "dvf_transactions")))
+  # L'écriture contre ces seuls types passe (complétude exacte).
+  recu <- ecrire_forme_commune(mix$cellules, mix$descripteur,
+                               jeu_communes$ordre_cibles,
+                               repertoire = tempfile("formes-habitat-optin-"),
+                               types_cibles = jeu_communes$types_cibles)
+  expect_identical(recu$forme$descripteur$derivation,
+                   list(commune = list(mode = "source")))
+  # Et les helpers eux-mêmes : la carte suit les niveaux passés, point.
+  expect_identical(names(derivation_somme_communes(c("epci", "region"))),
+                   c("epci", "region"))
+  expect_identical(names(derivation_repool(c("commune"), "dvf_transactions")),
+                   "commune")
 })
 
 test_that("sources et jeux : RP unique, DPE par département, DVF par année", {
@@ -449,6 +482,7 @@ test_that("dénominateurs nuls et cible absente : not_available dense, jamais fa
   )
   # 99003 est dans le jeu mais absente des agregats.
   jeu <- list(ordre_cibles = c("99001", "99002", "99003"),
+              types_cibles = rep("commune", 3L),
               reference_version = "test-v1")
   vintages <- vintages_habitat()
 
@@ -518,7 +552,8 @@ test_that("région synthétique quatre départements : jeux DPE (4) et DVF pool 
     prix_m2_2024_median = 500, prix_m2_2024_n = 20,
     prix_m2_2025_median = 500, prix_m2_2025_n = 20
   )
-  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
+              reference_version = "test-v1")
   vintages <- vintages_habitat()
 
   # Résolution d'un jeu depuis le descripteur du builder (sans écrire).
@@ -576,7 +611,8 @@ test_that("provenance stricte : vintage dupliqué et département sans source re
     dpe_poids_A = 36, dpe_poids_B = 0, dpe_poids_C = 0, dpe_poids_D = 0,
     dpe_poids_E = 0, dpe_poids_F = 4, dpe_poids_G = 0
   )
-  jeu <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  jeu <- list(ordre_cibles = "99001", types_cibles = "commune",
+              reference_version = "test-v1")
   expect_error(ressource_part_passoires(agregats, jeu, fx$vintages),
                "dpe_99")
   expect_error(ressource_distribution_dpe(agregats, jeu, fx$vintages),
@@ -602,6 +638,7 @@ test_that("bornes de suppression épinglées : DPE n=30 mesuré, prix n=9/10", {
     prix_m2_2025_median = c(700, 800), prix_m2_2025_n = c(10L, 9L)
   )
   jeu <- list(ordre_cibles = c("99010", "99011"),
+              types_cibles = rep("commune", 2L),
               reference_version = "test-v1")
   vintages <- vintages_habitat()
 
@@ -819,10 +856,10 @@ test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descript
       masque = "f17012ed00021ca1358fb5beba36086fe0891e29deda01e1d97b2f774bc80a2e"),
     prix_m2 = list(
       parquet = "7f9903b193c25e82531f3a9c5c0c6cbf7785e8b56600e736535a50192f579f5d",
-      masque = "2b9f4cb38725bdf390de3f475d10959a0049669a4e7d11278d561131c491a08e"),
+      masque = "7b7c968164ea072254173c4f69b143f0d839fc44167dfcf53ae67f80387ebbb6"),
     distribution_dpe = list(
       parquet = "cca41dc89446f22869ec85a48167634d686717ef856f946e7adf5bf7c322e832",
-      masque = "d0ed529eec20dce5cc233d306b18fa3a4a3960c45854ef0659c0ddf8ba713126"))
+      masque = "15e5991ea3080253c53fe30d54a4bae92597f576c083b6b3082aedddbdf33d32"))
   for (id in names(builders)) {
     res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
     recu <- ronde_habitat_v2(res, fx$jeu)

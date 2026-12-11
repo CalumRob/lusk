@@ -219,7 +219,7 @@ ressource_mix_logements <- function(agregats, jeu_reference, vintages) {
       "mix_logements", "%", TRUE,
       list(list(name = "categorie", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -239,7 +239,7 @@ ressource_statut <- function(agregats, jeu_reference, vintages) {
       "statut", "%", TRUE,
       list(list(name = "categorie", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -261,7 +261,7 @@ ressource_age_du_bati <- function(agregats, jeu_reference, vintages) {
       "age_du_bati", "%", TRUE,
       list(list(name = "tranche", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -282,7 +282,7 @@ ressource_type <- function(agregats, jeu_reference, vintages) {
       "type", "%", TRUE,
       list(list(name = "categorie", keys = cles)), jeu_reference,
       sources_depuis_vintages("logements", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -292,11 +292,12 @@ ressource_type <- function(agregats, jeu_reference, vintages) {
 # partagé descripteur_ressource (ressources_commun.R) : les quatre versions
 # de pulls départementaux (`sources` déjà projetées par le builder pour
 # calculer ses jeux) et les jeux par cible.
-# Dérivation auditée (#1407) : agreger_dpe_par_territoire somme les POIDS
-# des lignes DPE étendues à chaque territoire — le chiffre d'un niveau
-# agrégé se recalcule depuis les lignes, il ne se somme pas depuis les
-# communes (même mécanisme que prix_m2, bien que les poids se composent) :
-# derivation_repool("dpe_rows") aux niveaux agrégés, source en commune.
+# Dérivation auditée (#1407, glossaire corrigé en revue) :
+# agreger_dpe_par_territoire somme les POIDS des lignes DPE étendues à
+# chaque territoire — la source publie des lignes DPE, pas des totaux par
+# territoire : le chiffre se calcule depuis un grain de lignes plus fin
+# que le territoire, donc repool ("dpe_rows") à TOUS les niveaux, commune
+# comprise (même mécanisme que prix_m2, bien que les poids se composent).
 # Constat d'audit (#1407, non corrigé ici — la correction changerait des
 # valeurs publiées) : etendre_points écarte les communes sans EPCI avant
 # l'extension, donc les DPE (et DVF) des communes-îles ne contribuent à
@@ -329,7 +330,7 @@ ressource_part_passoires <- function(agregats, jeu_reference, vintages) {
     descripteur = descripteur_ressource("part_passoires", "%", TRUE, list(),
                                         jeu_reference, sources,
                                         jeux$source_sets,
-                                        derivation_repool("dpe_rows"))
+                                        derivation_repool(niveaux_remplis_jeu(jeu_reference), "dpe_rows"))
   )
 }
 
@@ -364,18 +365,19 @@ ressource_distribution_dpe <- function(agregats, jeu_reference, vintages) {
       "distribution_dpe", "%", TRUE,
       list(list(name = "classe_dpe", keys = ETIQUETTES_DPE_V2)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_repool("dpe_rows"))
+      derivation_repool(niveaux_remplis_jeu(jeu_reference), "dpe_rows"))
   )
 }
 
 # --- La ressource prix/m² -------------------------------------------------------
 
 # prix_m2 : la médiane publiée comme valeur seule (non composable,
-# ADR-0053). Dérivation auditée (#1407) : la médiane ne se compose pas
-# depuis les médianes communales — agreger_dvf_par_territoire recalcule
-# la médiane des transactions DVF brutes à chaque territoire :
-# derivation_repool("dvf_transactions") aux niveaux agrégés, source en
-# commune. C'est le contre-exemple permanent d'ADR-0054 : tout défaut
+# ADR-0053). Dérivation auditée (#1407, glossaire corrigé en revue) : la
+# médiane ne se compose pas depuis les médianes communales, et la source
+# publie des transactions, pas des médianes par territoire —
+# agreger_dvf_par_territoire recalcule la médiane des transactions DVF
+# brutes à chaque territoire : repool ("dvf_transactions") à TOUS les
+# niveaux, commune comprise. C'est le contre-exemple permanent d'ADR-0054 : tout défaut
 # (« somme des communes ») serait faux ici. Les coordonnées sont les millésimes DVF de la fenêtre
 # glissante (ANNEE_DVF) précédés de `pool`, la médiane poolée sur toute
 # la fenêtre — la valeur de tête de la fiche, coordonnée à part entière
@@ -435,6 +437,6 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
       "prix_m2", "€/m²", FALSE,
       list(list(name = "annee", keys = cles)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_repool("dvf_transactions"))
+      derivation_repool(niveaux_remplis_jeu(jeu_reference), "dvf_transactions"))
   )
 }

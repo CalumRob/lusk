@@ -120,7 +120,7 @@ ressource_densite <- function(agregats, jeu_reference, vintages) {
     descripteur = descripteur_ressource(
       "densite", "hab/km²", TRUE, list(), jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -161,7 +161,7 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
            list(name = "sexe", keys = SEXES_STRUCTURE_AGE)),
       jeu_reference,
       sources_depuis_vintages("age_detail", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -185,7 +185,7 @@ ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
       list(list(name = "periode", keys = CLE_PERIODE_EVOLUTION_LONGUE)),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -203,7 +203,7 @@ ressource_taille_menages <- function(agregats, jeu_reference, vintages) {
     descripteur = descripteur_ressource(
       "taille_menages", "pers./ménage", TRUE, list(), jeu_reference,
       sources_depuis_vintages("menages", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -230,7 +230,7 @@ ressource_taux_solde_naturel <- function(agregats, jeu_reference, vintages) {
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -259,7 +259,7 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -316,6 +316,6 @@ ressource_population <- function(agregats, jeu_reference, vintages) {
       list(list(name = "annee", keys = names(mapping))),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes())
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }

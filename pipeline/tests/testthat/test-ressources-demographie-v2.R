@@ -313,7 +313,8 @@ test_that("population : ressource valeur par millésime, années découvertes de
   agregats <- tibble::tibble(
     code = "99001", population = 2000, population_1968 = 1500,
     population_precedente = 1900, population_1975 = 1600)
-  jeu <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  jeu <- list(ordre_cibles = "99001", types_cibles = "commune",
+              reference_version = "test-v1")
   res2 <- ressource_population(agregats, jeu, fx$vintages)
   expect_identical(res2$descripteur$axes[[1]]$keys,
                    c("1968", "1975", "2017", "2023"))
@@ -361,7 +362,9 @@ test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Hi
     naissances = c(400, 450),
     deces = c(628, 400)
   )
-  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  jeu <- list(ordre_cibles = agregats$code,
+              types_cibles = rep("commune", length(agregats$code)),
+              reference_version = "test-v1")
   nat2 <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)
   mig2 <- ressource_taux_solde_migratoire(agregats, jeu, fx$vintages)
   expect_equal(cellule_demographie_v2(
@@ -498,6 +501,7 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
   agregats$age_65_79_F[1] <- 0; agregats$age_65_79_M[1] <- 0
   agregats$age_80_plus_F[1] <- 0; agregats$age_80_plus_M[1] <- 0
   jeu <- list(ordre_cibles = c("99001", "99002", "99003", "99004"),
+              types_cibles = rep("commune", 4L),
               reference_version = "test-v1")
   vintages <- fx$vintages
 
@@ -661,7 +665,8 @@ test_that("nombres hérités v1 : compléments communes/départements des trois 
   # nombres, jamais un ratio fabriqué.
   agregats_na <- tibble::tibble(code = "99001", population = 1000,
                                 population_1968 = NA_real_)
-  jeu_na <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  jeu_na <- list(ordre_cibles = "99001", types_cibles = "commune",
+                 reference_version = "test-v1")
   ev_na <- ressource_evolution_population(agregats_na, jeu_na, fx$vintages)
   cell_na <- cellule_demographie_v2(ev_na, "99001", "periode",
                                     CLE_PERIODE_EVOLUTION_LONGUE)
@@ -778,7 +783,8 @@ test_that("taux hérités v1 : le cas 22005 à naturel nul (ex-test-histoires.R)
   agregats <- tibble::tibble(
     code = "22005", population = 2000, population_precedente = 1900,
     naissances = 400, deces = 400)
-  jeu <- list(ordre_cibles = "22005", reference_version = "test-v1")
+  jeu <- list(ordre_cibles = "22005", types_cibles = "commune",
+              reference_version = "test-v1")
   nat <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)
   mig <- ressource_taux_solde_migratoire(agregats, jeu, fx$vintages)
   cn <- cellule_demographie_v2(nat, "22005", "periode", CLE_PERIODE_TRAJECTOIRE)
