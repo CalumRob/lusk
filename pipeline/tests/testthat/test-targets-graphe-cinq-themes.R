@@ -331,12 +331,17 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
   }
 
   # Aucune collision de nom forme_<id> entre thèmes : les 7 ids démographie,
-  # les 7 ids habitat et `reference_territoires` sont disjoints, et ce sont
-  # EXACTEMENT les cibles forme_ du graphe complet.
+  # les 7 ids habitat, les 4 ids économie (#1360 PR2) et
+  # `reference_territoires` sont disjoints (18 ressources au total), et ce
+  # sont EXACTEMENT les cibles forme_ du graphe complet.
   expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT), 0L)
+  expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_ECONOMIE), 0L)
+  expect_length(intersect(RESSOURCES_HABITAT, RESSOURCES_ECONOMIE), 0L)
   expect_false("reference_territoires" %in%
-                 c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT))
+                 c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
+                   RESSOURCES_ECONOMIE))
   id_formes <- paste0("forme_", c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
+                                 RESSOURCES_ECONOMIE,
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -439,6 +444,274 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
     # la composition directe builder + écrivain unique (mêmes entrées).
     res <- builders[[id]](agregats, jeu,
                           environnement$vintages_table_demographie)
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, jeu$types_cibles,
+                                 repertoire = tempfile("formes-directes-"))
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles,
+                                       jeu$types_cibles)
+    expect_identical(forme_graphe, recu$forme, info = id)
+    expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
+  }
+})
+
+test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câblés sur leurs entrées tracées", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  # L'intermédiaire couche 1b + une cible de fichier par ressource du
+  # registre économie (PR1), seulement quand économie est sélectionné.
+  # Le seam v1 `publier` reste en place jusqu'à PR3 : payload_economie
+  # reste absent POUR CETTE RAISON (pas par le trait forme_commune_v2,
+  # que le descripteur économie ne déclare pas encore).
+  expect_true(all(c("agregats_economie", "base_epci_economie",
+                    "fichier_egss_economie", "artefact_egss_economie",
+                    "fichier_naf_a17_economie",
+                    "correspondance_naf_a17_economie",
+                    paste0("forme_", RESSOURCES_ECONOMIE)) %in% noms))
+  expect_false("payload_economie" %in% noms)
+
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+
+  # La base EPCI entre comme SYMBOLE tracé : la cible valeur lit le fichier
+  # extrait partagé par lire_epci — jamais un chemin lu dans l'agrégateur.
+  expect_true("fichier_epci_extrait" %in% dependances("base_epci_economie"),
+              info = "base_epci_economie ne dépend pas de fichier_epci_extrait")
+  # Les artefacts épinglés EGSS / NAF→A17 entrent comme cibles de fichiers
+  # inst/extdata suivies par contenu (le précédent fichier_epci_geo_api /
+  # épingles raccordement) : l'artefact construit dépend de SON fichier.
+  expect_true("fichier_egss_economie" %in%
+                dependances("artefact_egss_economie"))
+  expect_true("fichier_naf_a17_economie" %in%
+                dependances("correspondance_naf_a17_economie"))
+  # L'entrée supplémentaire générique (Q-E6) : chaque symbole nommé est une
+  # dépendance de agregats_economie, à côté du brut du thème.
+  for (dep in c("brut_economie", "base_epci_economie",
+                "artefact_egss_economie",
+                "correspondance_naf_a17_economie")) {
+    expect_true(dep %in% dependances("agregats_economie"),
+                info = paste("agregats_economie ne dépend pas de", dep))
+  }
+  for (id in RESSOURCES_ECONOMIE) {
+    cible <- paste0("forme_", id)
+    for (dep in c("agregats_economie", "forme_reference_territoires",
+                  "vintages_table_economie")) {
+      expect_true(dep %in% dependances(cible),
+                  info = paste(cible, "ne dépend pas de", dep))
+    }
+  }
+})
+
+test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "habitat")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  expect_false("agregats_economie" %in% noms)
+  expect_false(any(paste0("forme_", RESSOURCES_ECONOMIE) %in% noms))
+  expect_false(any(c("base_epci_economie", "fichier_egss_economie",
+                     "artefact_egss_economie", "fichier_naf_a17_economie",
+                     "correspondance_naf_a17_economie") %in% noms))
+  # La sélection habitat seule câble toujours ses formes, et la référence
+  # v2 reste publiée quel que soit le thème sélectionné.
+  expect_true(all(c("agregats_habitat",
+                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+  expect_true("forme_reference_territoires" %in% noms)
+})
+
+test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes habitat/démographie sont inchangées octet pour octet (#1360 PR2, Q-E6)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+
+  # Les commandes EXACTES capturées sur origin/main avant la
+  # généralisation (le manifeste les rend avec cette indentation) : le
+  # défaut `entrees_agregateur = list()` les régénère à l'identique —
+  # aucun symbole nu supplémentaire, aucun argument nommé ajouté.
+  expect_identical(commande("agregats_habitat"),
+                   "{\n     brut_habitat\n     construire_territoires_habitat(brut_habitat)\n }")
+  expect_identical(commande("agregats_demographie"),
+                   "{\n     brut_demographie\n     build_territoires(brut_demographie)\n }")
+  # Les formes habitat/démographie gardent leur composition exacte
+  # (espaces retirés : aucune dépendance ni appel ne bouge).
+  for (id in RESSOURCES_HABITAT) {
+    expect_true(grepl(
+      paste0("ressource_", id,
+             "(agregats_habitat,jeu,vintages_table_habitat)"),
+      gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
+      info = id)
+  }
+  for (id in RESSOURCES_DEMOGRAPHIE) {
+    expect_true(grepl(
+      paste0("ressource_", id,
+             "(agregats_demographie,jeu,vintages_table_demographie)"),
+      gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
+      info = id)
+  }
+})
+
+test_that("grappe_formes_communes : les entrées supplémentaires sont des symboles nommés, refusés sinon (#1360 PR2, Q-E6)", {
+  env <- charger_pieces_graphe("grappe_formes_communes")
+  env$tar_target_raw <- targets::tar_target_raw
+
+  # Symboles nommés valides : aucun refus (la commande générée est prouvée
+  # sur le graphe réel dans le bloc fonctionnel ci-dessous).
+  expect_silent(env$grappe_formes_communes(
+    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    entrees_agregateur = list(base_epci = as.name("base_epci_economie"))))
+
+  # Sans nom, en double, ou non-symbole (une expression ou une chaîne
+  # échapperaient au suivi de dépendances de targets) : refus bruyant
+  # nommant le paramètre — jamais une entrée silencieusement ignorée.
+  expect_error(env$grappe_formes_communes(
+    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    entrees_agregateur = list(as.name("base_epci_economie"))),
+    "entrees_agregateur")
+  expect_error(env$grappe_formes_communes(
+    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    entrees_agregateur = list(base_epci = as.name("a"),
+                              base_epci = as.name("b"))),
+    "entrees_agregateur")
+  expect_error(env$grappe_formes_communes(
+    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    entrees_agregateur = list(base_epci = quote(lire_epci(fichier_epci_extrait)))),
+    "entrees_agregateur")
+  expect_error(env$grappe_formes_communes(
+    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    entrees_agregateur = list(base_epci = "base_epci_economie")),
+    "entrees_agregateur")
+})
+
+test_that("les commandes forme économie du graphe s'exécutent — entrées tracées par symbole, écrivain unique (#1360 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+  propre <- function(nom) gsub("\\s+", "", commande(nom))
+
+  # (a) Structure : l'agrégateur est appelé PAR SYMBOLE sur brut_economie
+  # et sur ses entrées SUPPLÉMENTAIRES NOMMÉES (Q-E6) — la base EPCI est
+  # lue par lire_epci dans SA cible valeur, les artefacts épinglés sont
+  # construits depuis LEUR fichier inst/extdata tracé par contenu ;
+  # chaque forme garde la composition habitat/démographie.
+  expect_true(grepl("lire_epci(fichier_epci_extrait)",
+                    propre("base_epci_economie"), fixed = TRUE))
+  expect_true(grepl('system.file("extdata",EGSS_ARTEFACT_FICHIER,package="lusk")',
+                    propre("fichier_egss_economie"), fixed = TRUE))
+  expect_true(grepl("artefact_egss(fichier_egss_economie)",
+                    propre("artefact_egss_economie"), fixed = TRUE))
+  expect_true(grepl('system.file("extdata",NAF_A17_ARTEFACT_FICHIER,package="lusk")',
+                    propre("fichier_naf_a17_economie"), fixed = TRUE))
+  expect_true(grepl("artefact_naf_a17(fichier_naf_a17_economie)",
+                    propre("correspondance_naf_a17_economie"), fixed = TRUE))
+  expect_true(grepl(
+    "construire_agregats_economie(brut_economie,base_epci=base_epci_economie,artefact=artefact_egss_economie,correspondance=correspondance_naf_a17_economie)",
+    propre("agregats_economie"), fixed = TRUE))
+  for (id in RESSOURCES_ECONOMIE) {
+    cmd <- propre(paste0("forme_", id))
+    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(paste0("ressource_", id,
+                             "(agregats_economie,jeu,vintages_table_economie)"),
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
+      cmd, fixed = TRUE), info = id)
+  }
+
+  # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées
+  # sur le fixture couche 1 partagé (helper-fixture-economie.R — celui
+  # des tests PR1 et du tier-2) : l'évaluation tourne depuis un
+  # répertoire temporaire — jamais le cache du dépôt.
+  donnees <- donnees_economie_v2_agregats()
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$brut_economie <- donnees
+  environnement$base_epci_economie <- base_epci_economie
+  environnement$artefact_egss_economie <- artefact_egss()
+  environnement$correspondance_naf_a17_economie <- artefact_naf_a17()
+  invisible(capture.output(
+    agregats <- eval(parse(text = commande("agregats_economie"))[[1L]],
+                     envir = environnement)
+  ))
+  expect_identical(agregats, construire_agregats_economie(
+    donnees, base_epci_economie, artefact_egss(), artefact_naf_a17()))
+
+  # Les commandes des épingles sont évaluées telles quelles : le fichier
+  # tracé résout vers le CSV inst/extdata réel, et l'artefact construit
+  # depuis CE chemin est identique à l'artefact par défaut.
+  environnement$fichier_egss_economie <- eval(
+    parse(text = commande("fichier_egss_economie"))[[1L]],
+    envir = environnement)
+  expect_true(file.exists(environnement$fichier_egss_economie))
+  expect_identical(
+    eval(parse(text = commande("artefact_egss_economie"))[[1L]],
+         envir = environnement),
+    artefact_egss())
+  environnement$fichier_naf_a17_economie <- eval(
+    parse(text = commande("fichier_naf_a17_economie"))[[1L]],
+    envir = environnement)
+  expect_true(file.exists(environnement$fichier_naf_a17_economie))
+  expect_identical(
+    eval(parse(text = commande("correspondance_naf_a17_economie"))[[1L]],
+         envir = environnement),
+    artefact_naf_a17())
+
+  # La référence mini vient du seam partagé : les agregats économie ne
+  # portent pas `nom` (PR1 les a restreints aux comptes), le squelette
+  # PARTAGÉ le dérive de la même base EPCI (poids n_etablissements, celui
+  # de construire_agregats_economie) — aucun fixture de référence propre
+  # à ce fichier.
+  communes_ref <- dplyr::transmute(
+    base_epci_economie,
+    code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
+    nom_epci = LIBEPCI,
+    n_etablissements = agregats$n_etablissements[match(CODGEO,
+                                                       agregats$code)])
+  territoires_ref <- squelette_territoires(communes_ref,
+                                           poids = "n_etablissements")
+  expect_identical(sort(as.character(territoires_ref$code)),
+                   sort(as.character(agregats$code)))
+  recu_ref <- reference_v2_theme_test(
+    territoires_ref, repertoire = tempfile("ref-economie-graphe-"))
+  environnement$agregats_economie <- agregats
+  environnement$forme_reference_territoires <- recu_ref$chemin
+  environnement$vintages_table_economie <- vintages_economie()
+  jeu <- lire_reference_v2_jeu(recu_ref$chemin)
+
+  dossier_travail <- tempfile("graphe-economie-")
+  dir.create(dossier_travail, recursive = TRUE)
+  withr::local_dir(dossier_travail)
+
+  builders <- list(
+    effectifs_salaries = ressource_effectifs_salaries,
+    chomage = ressource_chomage,
+    eco_activites = ressource_eco_activites,
+    structure_etablissements = ressource_structure_etablissements
+  )
+  for (id in RESSOURCES_ECONOMIE) {
+    invisible(capture.output(
+      chemin <- eval(
+        parse(text = commande(paste0("forme_", id)))[[1L]],
+        envir = environnement)
+    ))
+    expect_length(chemin, 1L)
+    expect_true(file.exists(chemin), info = id)
+
+    res <- builders[[id]](agregats, jeu,
+                          environnement$vintages_table_economie)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
