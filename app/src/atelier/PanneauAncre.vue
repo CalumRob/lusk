@@ -1,0 +1,116 @@
+<script setup lang="ts">
+/**
+ * Panneau ancré de la boîte à outils (#1391 retour propriétaire) : un seul
+ * mécanisme pour tous les panneaux de l'EditorToolbar. Le panneau reste
+ * dans le flux DOM de la boîte (fermeture, Échap et focus inchangés) mais
+ * se pose en surimpression fixe, à droite de son déclencheur, entièrement
+ * dans le viewport — bascule à gauche ou au-dessus quand la droite ne
+ * suffit pas (barre téléphone pleine largeur), jamais rogné par le
+ * défilement du slot.
+ *
+ * Choix de comportement : sur défilement extérieur (slot ou page) le
+ * panneau se referme ; sur redimensionnement de la fenêtre il se replace.
+ * Le défilement interne du panneau lui-même (panneau haut) ne le referme pas.
+ */
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+
+import { positionPanneau } from './panneauAncrePosition'
+
+const props = withDefaults(defineProps<{
+  ouvert: boolean
+  /** L'élément déclencheur capturé à l'ouverture (bouton portant `data-popover`). */
+  ancre: HTMLElement | null
+  /** Panneau large (sélecteur de Teintes) : largeur fixe bornée au viewport. */
+  large?: boolean
+}>(), { large: false })
+
+const emit = defineEmits<{ fermer: [] }>()
+
+const el = ref<HTMLElement | null>(null)
+const stylePos = ref<Record<string, string>>({ visibility: 'hidden' })
+
+function placer(): void {
+  const panneau = el.value
+  if (!panneau) return
+  // Sans déclencheur mesurable (montage détaché en test), le panneau se borne au viewport.
+  const ancre = props.ancre?.isConnected ? props.ancre : null
+  const r = ancre
+    ? ancre.getBoundingClientRect()
+    : { left: 0, right: 0, top: 0, bottom: 0 }
+  const { left, top } = positionPanneau(
+    { left: r.left, right: r.right, top: r.top, bottom: r.bottom },
+    panneau.offsetWidth,
+    panneau.offsetHeight,
+    window.innerWidth,
+    window.innerHeight,
+  )
+  stylePos.value = { left: `${left}px`, top: `${top}px`, visibility: 'visible' }
+}
+
+function surDefilement(ev: Event): void {
+  // Le défilement interne du panneau ne le referme pas ; tout autre défilement oui.
+  if (el.value && ev.target instanceof Node && el.value.contains(ev.target)) return
+  emit('fermer')
+}
+function surRedimensionnement(): void { placer() }
+
+function brancher(): void {
+  window.addEventListener('resize', surRedimensionnement)
+  window.addEventListener('scroll', surDefilement, true)
+}
+function debrancher(): void {
+  window.removeEventListener('resize', surRedimensionnement)
+  window.removeEventListener('scroll', surDefilement, true)
+}
+
+watch(() => props.ouvert, async (estOuvert) => {
+  if (!estOuvert) { debrancher(); return }
+  stylePos.value = { visibility: 'hidden' }
+  await nextTick()
+  placer()
+  brancher()
+  // Le focus entre dans le panneau (Échap y reste pris en charge, voir plus bas).
+  el.value?.focus({ preventScroll: true })
+}, { immediate: true })
+
+onBeforeUnmount(debrancher)
+
+function surEchap(): void {
+  emit('fermer')
+  props.ancre?.focus({ preventScroll: true })
+}
+</script>
+
+<template>
+  <div
+    v-if="ouvert"
+    ref="el"
+    class="panneau-ancre"
+    :class="{ 'panneau-ancre--large': large }"
+    :style="stylePos"
+    tabindex="-1"
+    @keydown.escape.stop="surEchap"
+  >
+    <slot />
+  </div>
+</template>
+
+<style scoped>
+.panneau-ancre {
+  position: fixed;
+  z-index: 300;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 10px;
+  box-sizing: border-box;
+  background: var(--editorial-paper, var(--paper, #fff));
+  border: 1px solid var(--editorial-page-border-color, #ddd);
+  border-radius: 2px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  color: var(--editorial-ink, var(--ink, #1b1b1b));
+}
+.panneau-ancre--large { width: min(20rem, calc(100vw - 24px)); }
+.panneau-ancre:focus { outline: none; }
+</style>

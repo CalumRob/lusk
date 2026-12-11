@@ -311,9 +311,13 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
     await w.find('[aria-label="Taille du texte"]').trigger('click')
     const panel = w.find('[data-taille-option="10"]').element.closest('.ed-panel') as HTMLElement
     const main = w.find('.ed-toolbar__main').element
-    expect(panel.parentElement).toBe(main)
+    // Surimpression ancrée (#1391 retour) : l'enveloppe fixe vit dans le flux
+    // principal juste après le groupe du bouton ; le panneau la remplit.
+    const enveloppe = panel.closest('.panneau-ancre') as HTMLElement
+    expect(enveloppe).not.toBeNull()
+    expect(enveloppe.parentElement).toBe(main)
     const enfants = [...main.children]
-    const idxPanel = enfants.indexOf(panel)
+    const idxPanel = enfants.indexOf(enveloppe)
     const idxGroupe = enfants.findIndex((el) => el.querySelector?.('[aria-label="Taille du texte"]'))
     expect(idxPanel).toBe(idxGroupe + 1)
     expect(w.find('.ed-toolbar__context--figure').element.contains(panel)).toBe(false)
@@ -349,9 +353,12 @@ describe('Boîte à outils — interligne (#1400)', () => {
     await w.find('[aria-label="Interligne"]').trigger('click')
     const panel = w.find('[data-interligne-option="1.5"]').element.closest('.ed-panel') as HTMLElement
     const main = w.find('.ed-toolbar__main').element
-    expect(panel.parentElement).toBe(main)
+    // Surimpression ancrée (#1391 retour) : enveloppe fixe dans le flux principal.
+    const enveloppe = panel.closest('.panneau-ancre') as HTMLElement
+    expect(enveloppe).not.toBeNull()
+    expect(enveloppe.parentElement).toBe(main)
     const enfants = [...main.children]
-    const idxPanel = enfants.indexOf(panel)
+    const idxPanel = enfants.indexOf(enveloppe)
     const idxGroupe = enfants.findIndex((el) => el.querySelector?.('[aria-label="Justifier"]'))
     expect(idxPanel).toBe(idxGroupe + 1)
     expect(w.find('.ed-toolbar__context--figure').element.contains(panel)).toBe(false)
