@@ -24,15 +24,15 @@ import CahierScatterCloud from './marks/CahierScatterCloud.vue'
 import type { CahierFigureSpec } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
-  composeFigure, type FigureAxis, type FigureModel,
+  composeFigure, lignesInfobulleNuage, type FigureAxis, type FigureModel,
 } from './grammar'
 import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
   FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
-  FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL,
-  FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
+  FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
+  SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
 } from '../content'
 import { sourceEvidence } from './sources'
 import type { Territoire } from '@/payload/types'
@@ -83,12 +83,6 @@ const modele = computed<FigureModel>(() => composeFigure({
 const regionId = computed(() => `${props.uid}-nuage`)
 
 const territoires = computed(() => new Map(modele.value.points.map((point) => [point.key, point.territory])))
-const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
-
-function valeur(value: number, unite: string | null): string {
-  const texte = nombre.format(value)
-  return unite ? `${texte} ${unite}` : texte
-}
 
 const sourceTexteDerive = computed(() => {
   if (props.erreur) return ''
@@ -134,10 +128,8 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   return {
     title: territoire?.nom ?? point.key,
     subtitle: NOMS_TYPES[modele.value.level],
-    rows: [
-      { label: FIGURE_X_LABEL, value: valeur(point.x, modele.value.axes.x?.unit ?? null), tone: 'neutral' },
-      { label: FIGURE_Y_LABEL, value: valeur(point.y, modele.value.axes.y?.unit ?? null), tone: 'neutral' },
-    ],
+    // Même constructeur qu'en Modifier (FigureNodeView) : les lectures ne divergent jamais.
+    rows: lignesInfobulleNuage(modele.value, Boolean(props.figure.encodings.colour), point),
   }
 }
 

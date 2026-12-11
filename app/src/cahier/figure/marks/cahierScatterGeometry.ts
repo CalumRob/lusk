@@ -31,7 +31,15 @@ export interface CahierScatterReference {
 export interface CahierScatterTooltipContent {
   readonly title: string
   readonly subtitle?: string
-  readonly rows: readonly { readonly label: string; readonly value: string; readonly tone: 'neutral' }[]
+  readonly rows: readonly {
+    readonly label: string
+    readonly value: string
+    readonly tone: 'neutral'
+    readonly ariaLabel?: string
+    readonly marker?: 'dot' | 'slash'
+    readonly markerColor?: string
+    readonly markerRing?: string
+  }[]
 }
 
 export interface CahierScatterTooltipAnchor {

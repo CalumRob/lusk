@@ -2,8 +2,8 @@
  * Boîte à outils du Cahier (#1400) : la police courante (ou rien), la taille
  * en panneau plutôt qu'en pas à pas, et l'interligne en attribut de paragraphe.
  */
-import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DOMWrapper, mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,16 +24,39 @@ import DocumentEditor from '@/atelier/DocumentEditor.vue'
 
 const editorStub = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 
+const hotes: HTMLElement[] = []
+const montages: Array<{ unmount: () => void }> = []
 function monterToolbar(extra: Record<string, unknown> = {}) {
   ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-  return mount(EditorToolbar, {
+  const hote = document.createElement('div')
+  document.body.appendChild(hote)
+  hotes.push(hote)
+  const wrapper = mount(EditorToolbar, {
+    attachTo: hote,
     props: {
       editor: editorStub, inTable: false, canUndo: false, canRedo: false,
       isBold: false, isItalic: false, isUnderline: false, isBullet: false, isOrdered: false,
       ...extra,
     },
   })
+  montages.push(wrapper)
+  return wrapper
 }
+
+/** Les panneaux sont téléportés au body (#1391 retour) : on les lit dans le document. */
+function panneauFindAll(sel: string) {
+  return [...document.querySelectorAll(sel)].map((el) => new DOMWrapper(el as HTMLElement))
+}
+function panneauFind(sel: string) {
+  const el = document.querySelector(sel)
+  if (!el) throw new Error(`panneau introuvable : ${sel}`)
+  return new DOMWrapper(el as HTMLElement)
+}
+afterEach(() => {
+  // Démontage propre (les panneaux téléportés appartiennent à ces instances).
+  montages.splice(0).forEach((w) => w.unmount())
+  hotes.splice(0).forEach((h) => h.remove())
+})
 
 async function settle() {
   for (let i = 0; i < 3; i++) await nextTick()
@@ -267,27 +290,27 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
     expect(bouton.classes()).toContain('ed-btn')
     expect(bouton.find('svg').exists()).toBe(true)
     await bouton.trigger('click')
-    const options = w.findAll('[data-taille-option]')
+    const options = panneauFindAll('[data-taille-option]')
     expect(options.map((o) => o.attributes('data-taille-option'))).toEqual(['10', '12', '14', '16', '18', '20', '24', '28', '36', '48'])
     expect(options.find((o) => o.attributes('data-taille-option') === '20')!.attributes('aria-pressed')).toBe('true')
     expect(options.find((o) => o.attributes('data-taille-option') === '24')!.attributes('aria-pressed')).toBe('false')
     await options.find((o) => o.attributes('data-taille-option') === '24')!.trigger('click')
     expect(w.emitted('setFontSize')![0]).toEqual([24])
-    expect(w.findAll('[data-taille-option]')).toHaveLength(0)
+    expect(panneauFindAll('[data-taille-option]')).toHaveLength(0)
   })
 
   it('le panneau se referme à Échap et au clic extérieur', async () => {
     const w = monterToolbar({ fontSize: null })
     const bouton = w.find('[aria-label="Taille du texte"]')
     await bouton.trigger('click')
-    expect(w.findAll('[data-taille-option]').length).toBeGreaterThan(0)
+    expect(panneauFindAll('[data-taille-option]').length).toBeGreaterThan(0)
     await w.find('.ed-toolbar').trigger('keydown', { key: 'Escape' })
-    expect(w.findAll('[data-taille-option]')).toHaveLength(0)
+    expect(panneauFindAll('[data-taille-option]')).toHaveLength(0)
     await bouton.trigger('click')
-    expect(w.findAll('[data-taille-option]').length).toBeGreaterThan(0)
+    expect(panneauFindAll('[data-taille-option]').length).toBeGreaterThan(0)
     document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await nextTick()
-    expect(w.findAll('[data-taille-option]')).toHaveLength(0)
+    expect(panneauFindAll('[data-taille-option]')).toHaveLength(0)
   })
 
   it('le bouton taille est juste à côté de la boîte de police', () => {
@@ -309,13 +332,12 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
   it('le panneau taille suit son bouton dans le flux principal, avant la section Figure (#1400 r5)', async () => {
     const w = monterToolbar({ isFigure: true })
     await w.find('[aria-label="Taille du texte"]').trigger('click')
-    const panel = w.find('[data-taille-option="10"]').element.closest('.ed-panel') as HTMLElement
-    const main = w.find('.ed-toolbar__main').element
-    expect(panel.parentElement).toBe(main)
-    const enfants = [...main.children]
-    const idxPanel = enfants.indexOf(panel)
-    const idxGroupe = enfants.findIndex((el) => el.querySelector?.('[aria-label="Taille du texte"]'))
-    expect(idxPanel).toBe(idxGroupe + 1)
+    const panel = panneauFind('[data-taille-option="10"]').element.closest('.ed-panel') as HTMLElement
+    // Surimpression ancrée téléportée (#1391 retour) : l'enveloppe vit au body,
+    // au-dessus de la page, jamais dans le flux de la boîte.
+    const enveloppe = panel.closest('.panneau-ancre') as HTMLElement
+    expect(enveloppe).not.toBeNull()
+    expect(enveloppe.parentElement).toBe(document.body)
     expect(w.find('.ed-toolbar__context--figure').element.contains(panel)).toBe(false)
     // Grille fixe : 5 colonnes, donc deux rangées pour les 10 tailles.
     const grille = panel.querySelector('.ed-size-grid')
@@ -347,40 +369,38 @@ describe('Boîte à outils — interligne (#1400)', () => {
   it('le panneau interligne suit son groupe dans le flux principal, avant la section Figure (#1400 r5)', async () => {
     const w = monterToolbar({ isFigure: true })
     await w.find('[aria-label="Interligne"]').trigger('click')
-    const panel = w.find('[data-interligne-option="1.5"]').element.closest('.ed-panel') as HTMLElement
-    const main = w.find('.ed-toolbar__main').element
-    expect(panel.parentElement).toBe(main)
-    const enfants = [...main.children]
-    const idxPanel = enfants.indexOf(panel)
-    const idxGroupe = enfants.findIndex((el) => el.querySelector?.('[aria-label="Justifier"]'))
-    expect(idxPanel).toBe(idxGroupe + 1)
+    const panel = panneauFind('[data-interligne-option="1.5"]').element.closest('.ed-panel') as HTMLElement
+    // Surimpression ancrée téléportée (#1391 retour) : enveloppe au body.
+    const enveloppe = panel.closest('.panneau-ancre') as HTMLElement
+    expect(enveloppe).not.toBeNull()
+    expect(enveloppe.parentElement).toBe(document.body)
     expect(w.find('.ed-toolbar__context--figure').element.contains(panel)).toBe(false)
   })
 
   it('le panneau énumère l’échelle, marque la valeur courante et émet le choix', async () => {
     const w = monterToolbar({ lineHeight: '1.5' })
     await w.find('[aria-label="Interligne"]').trigger('click')
-    const options = w.findAll('[data-interligne-option]')
+    const options = panneauFindAll('[data-interligne-option]')
     expect(options.map((o) => o.attributes('data-interligne-option'))).toEqual(['', '1', '1.15', '1.3', '1.5', '2'])
     expect(options[0].text()).toBe('Aucune')
     expect(options.find((o) => o.attributes('data-interligne-option') === '1.5')!.attributes('aria-pressed')).toBe('true')
     expect(options[0].attributes('aria-pressed')).toBe('false')
     await options.find((o) => o.attributes('data-interligne-option') === '2')!.trigger('click')
     expect(w.emitted('setLineHeight')![0]).toEqual(['2'])
-    expect(w.findAll('[data-interligne-option]')).toHaveLength(0)
+    expect(panneauFindAll('[data-interligne-option]')).toHaveLength(0)
   })
 
   it('« Aucune » émet null ; en sélection mélangée, aucune option n’est pressée', async () => {
     const w = monterToolbar({ lineHeight: null })
     await w.find('[aria-label="Interligne"]').trigger('click')
-    const aucune = w.find('[data-interligne-option=""]')
+    const aucune = panneauFind('[data-interligne-option=""]')
     expect(aucune.attributes('aria-pressed')).toBe('true')
     await aucune.trigger('click')
     expect(w.emitted('setLineHeight')![0]).toEqual([null])
 
     const mixte = monterToolbar({ lineHeight: null, lineHeightMixed: true })
     await mixte.find('[aria-label="Interligne"]').trigger('click')
-    for (const o of mixte.findAll('[data-interligne-option]')) {
+    for (const o of panneauFindAll('[data-interligne-option]')) {
       expect(o.attributes('aria-pressed')).toBe('false')
     }
   })

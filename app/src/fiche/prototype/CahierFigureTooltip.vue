@@ -83,6 +83,15 @@ function comparisonAria(comparison: CahierTooltipComparison): string {
   return comparison.ariaLabel ?? groupeCompareAria(comparison.value, comparison.rankAria ?? comparison.rank)
 }
 
+/** Le glyphe d'une rangée : fond de la marque, anneau optionally (point focal). */
+function markerStyle(row: CahierTooltipRow): Record<string, string> | undefined {
+  if (!row.markerColor && !row.markerRing) return undefined
+  return {
+    ...(row.markerColor ? { background: row.markerColor } : {}),
+    ...(row.markerRing ? { border: `2px solid ${row.markerRing}`, boxSizing: 'border-box' } : {}),
+  }
+}
+
 function rowAriaLabel(row: CahierTooltipRow): string {
   const focal = row.ariaLabel ?? `${row.label} : ${row.value}`
   return row.comparison ? `${focal}. ${comparisonAria(row.comparison)}` : focal
@@ -131,7 +140,7 @@ function rankExtreme(comparison: CahierTooltipComparison): boolean {
             v-else
             class="cahier-figure-tooltip-marker"
             :class="row.marker ? `cahier-figure-tooltip-marker--${row.marker}` : undefined"
-            :style="row.markerColor ? { background: row.markerColor } : undefined"
+            :style="markerStyle(row)"
             aria-hidden="true"
           />
           <span class="cahier-figure-tooltip-label">{{ row.label }}</span>

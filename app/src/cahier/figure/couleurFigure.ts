@@ -11,7 +11,7 @@
  */
 
 import type { FigureModel } from './grammar'
-import { PRESETS_PALETTES_CATEGORIELLES } from './echellesCouleur'
+import { paletteCategorielleParDefaut } from './echellesCouleur'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
 export type TypeCouleurFigure = 'numerique' | 'categoriel'
@@ -22,9 +22,9 @@ export interface CategorieCouleur {
   color: string
 }
 
-/** La palette catégorielle par défaut : celle du Nuage, partagée (#1336, #1369). */
+/** La palette catégorielle par défaut : Pale10 alterné (#1391), partagée. */
 export function paletteCategorielleFigure(): readonly string[] {
-  return PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
+  return paletteCategorielleParDefaut().colors
 }
 
 /**

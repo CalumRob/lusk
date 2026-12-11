@@ -392,6 +392,33 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
     expect(out2.bounds).toEqual([10, 20, 30, 40, 50])
   })
 
+  it('nombre de classes libre 3–10 (#1391 retour) : 10 classes rendent 10 bandes, 3 classes divergentes gardent le centre en borne', async () => {
+    const { computeNumericColourScale, echelleNumerique } = await import('../cahier/figure/grammar')
+    const v = values(0, 10, 20)
+    const dix = computeNumericColourScale(v, {
+      preset: 'chaine', kind: 'sequentielle', mode: 'classes', classes: 10, colors: ['#ffffff', '#000000'],
+    }, 'Test')!
+    expect(dix.legend.bands).toHaveLength(10)
+    expect(dix.bounds).toHaveLength(11)
+    expect(dix.bounds[0]).toBe(0)
+    expect(dix.bounds.at(-1)).toBe(20)
+    expect(dix.legend.ticks).toHaveLength(11)
+    expect(echelleNumerique(0, 20, {
+      preset: 'chaine', kind: 'sequentielle', mode: 'classes', classes: 10, colors: ['#ffffff', '#000000'],
+    }).colors).toHaveLength(10)
+
+    const trois = computeNumericColourScale(new Map([['a', -10], ['b', 0], ['c', 10]]), {
+      preset: 'chaine', kind: 'divergente', mode: 'classes', classes: 3,
+      colors: ['#000000', '#808080', '#ffffff'], center: { kind: 'milieu' },
+    }, 'Test')!
+    expect(trois.legend.bands).toHaveLength(3)
+    expect(trois.bounds).toHaveLength(4)
+    // Le centre (milieu de l'étendue = 0) reste une borne de classe, au moins une classe par côté.
+    expect(trois.bounds).toContain(0)
+    expect(trois.legend.bands[0]!.to).toBeLessThanOrEqual(0)
+    expect(trois.legend.bands.at(-1)!.from).toBeGreaterThanOrEqual(0)
+  })
+
   it('en classes un point porte la couleur de sa classe ; en continu, celle de sa valeur', async () => {
     const { computeNumericColourScale } = await import('../cahier/figure/grammar')
     const v = values(10, 14, 26, 50)
