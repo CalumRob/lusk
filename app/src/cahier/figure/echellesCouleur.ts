@@ -217,32 +217,6 @@ export function echelleAvecKind(kind: FigureColourScaleKind, base: FigureColourS
     : echelleAvecArrets([first, last], 'sequentielle', effective)
 }
 
-/** Une échelle depuis un préréglage historique : sa chaîne migrée, kind porté. */
-export function echelleDepuisPreset(preset: PresetEchelleCouleur, base?: FigureColourScale | null): FigureColourScale {
-  const scale = echelleAvecArrets(preset.colors, preset.kind, base)
-  return { ...scale, preset: PRESET_CHAINE }
-}
-
-/**
- * Une chaîne libre (l'ancien `personnalise`) : le kind vient de la base
- * résolue quand elle le porte, sinon 3 arrêts = divergente (lecture
- * historique), 4–5 = séquentielle composée.
- */
-export function echellePersonnalisee(colors: readonly string[], base?: FigureColourScale | null): FigureColourScale {
-  const previous = base ? echelleEffective(base) : ECHELLE_COULEUR_DEFAUT
-  const kind: FigureColourScaleKind = base?.kind === 'divergente' || base?.kind === 'sequentielle'
-    ? base.kind
-    : colors.length === 3
-      ? 'divergente'
-      : 'sequentielle'
-  return echelleAvecArrets(colors, kind, previous)
-}
-
-/** Les teintes de la chaîne, pour le sélecteur partagé (tous les arrêts). */
-export function teintesPersonnalisees(scale: FigureColourScale): string[] {
-  return teintesDeLaChaine(scale)
-}
-
 /* --------------------------------------------------- ensembles catégoriels */
 
 export interface PresetPaletteCategorielle {

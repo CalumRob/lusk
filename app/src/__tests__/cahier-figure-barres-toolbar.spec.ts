@@ -7,7 +7,7 @@ import { DOMWrapper, mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
-import { atomeForte, atomePale } from '@/couleurs/atomes'
+import { atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 
@@ -319,6 +319,11 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     // Le panneau de catégorie est téléporté au body, ancré sur son bouton (#1391 retour).
     expect(panneauFind('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
     expect(panneauFind('[aria-label="Couleur de catégorie"]').element.closest('.panneau-ancre')?.parentElement).toBe(document.body)
+    // Une catégorie se colore aussi depuis n'importe quel atome accepté (#1391 retour).
+    const atomeChoisi = panneauFind('[aria-label="Couleur de catégorie"] [data-atome="mobilite-forte"]')
+    expect(atomeChoisi.attributes('title')).toContain(valeurAtome('mobilite', 'forte')!)
+    await atomeChoisi.trigger('click')
+    expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', valeurAtome('mobilite', 'forte')])
   })
 
   it('les panneaux de couleur sont DANS la section Couleurs ; divergent et Continu se règlent sur un Nuage numérique (#1369)', async () => {

@@ -844,10 +844,12 @@ const encodingLabel = (enc: FigureEncoding): string => {
                       <span>{{ cat.label }}</span>
                     </button>
                   </div>
-                  <PanneauAncre :ouvert="Boolean(isFigure && ouvert === 'figureCategory' && categorieOuverte)" :ancre="declencheur" @fermer="ouvert = ''">
+                  <PanneauAncre large :ouvert="Boolean(isFigure && ouvert === 'figureCategory' && categorieOuverte)" :ancre="declencheur" @fermer="ouvert = ''">
                   <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
-                    <div class="ed-swatches">
-                      <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
+                    <div class="ed-category-atomes">
+                      <div v-for="famille in FAMILLES_ATOMES" :key="famille.id" class="ed-atomes__famille">
+                        <button v-for="atome in famille.atomes" :key="atome.id" type="button" class="ed-swatch" :data-atome="atome.id" :style="{ background: atome.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="atome.ariaLabel" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${atome.ariaLabel}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, atome.value))" />
+                      </div>
                     </div>
                     <div class="ed-panel__actions">
                       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
@@ -1129,6 +1131,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-atomes__personnalise-rang { display: flex; justify-content: flex-end; padding-top: 2px; }
 .ed-atomes__personnalise { font-size: 11px; }
 .ed-atomes__personnalise input[type="color"] { width: 24px; height: 24px; }
+.ed-category-atomes { display: grid; gap: 6px; width: 100%; min-width: 0; }
 .ed-presets--strips { grid-template-columns: minmax(0, 1fr); }
 .ed-preset--strip { padding: 6px; }
 @media (max-width: 760px) {

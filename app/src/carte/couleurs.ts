@@ -24,6 +24,7 @@
 
 import {
   ANCRE_CORAIL_VOITURE,
+  ANCRE_MARQUE,
   ANCRAGES_THEMES_ATOMES,
   COULEUR_ZERO_CLAIR,
   atomeForte,
@@ -39,7 +40,7 @@ export const ANCRAGES_THEMES: Record<Theme, string> = ANCRAGES_THEMES_ATOMES
 /** The programmes tab's anchor — the brand anchor
  *  (tokens.css --brand-500) : the cross-theme tab runs on the general brand
  *  ramp, like the fiche's Aperçu. */
-export const ANCRAGE_PROGRAMMES = '#57726F'
+export const ANCRAGE_PROGRAMMES = ANCRE_MARQUE
 
 /** The neutral fill: territory masks in Aperçu + no-data territories.
  *  Un vert-gris clair — lightened (issue #68) so it sits back against the

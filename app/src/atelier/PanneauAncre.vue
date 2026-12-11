@@ -101,7 +101,8 @@ function surEchap(): void {
 <style scoped>
 .panneau-ancre {
   position: fixed;
-  z-index: var(--z-popover, 1300);
+  /* Jeton toujours chargé (main.ts importe tokens.css) : pas de repli littéral. */
+  z-index: var(--z-popover);
   width: max-content;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
