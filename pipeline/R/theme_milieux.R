@@ -1885,47 +1885,21 @@ verifier_descripteur_milieux <- function(descripteur) {
 }
 
 # theme_milieux ---------------------------------------------------------------
-# Le descripteur du thème Milieux : la même forme de contrat que
-# theme_demographie() / theme_habitat(), avec les pièces du thème. Le
-# descripteur est validé à la construction (verifier_descripteur_milieux) :
-# un membre manquant échoue là où il est construit, jamais plus tard dans la
-# machinerie.
+# Le descripteur du thème Milieux : les pièces du graphe (manifeste,
+# vintages, constructions) + le trait v2. Les ressources sont déclarées dans
+# RESSOURCES_MILIEUX (ressources_milieux.R) et câblées par
+# grappe_formes_communes (_targets.R).
 theme_milieux <- function() {
-  descripteur <- list(
+  list(
     theme = "milieux",
     manifest = MANIFEST_MILIEUX,
-    indicateurs = INDICATEURS_MILIEUX,
-    apercu = APERCU_MILIEUX,
     vintages = vintages_milieux,
     construire_donnees = construire_donnees_milieux,
     construire_territoires = construire_territoires_milieux,
-    construire_indicateurs = construire_indicateurs_milieux,
-    construire_apercu = construire_apercu_milieux,
-    scalaires = scalaires_milieux,
-    # la désirabilité par clé (ADR-0015, l'audit ordinal de l'issue #368) —
-    # AUCUNE clé ne se repose sur le défaut high-is-good : low-is-good —
-    # l'intensité d'état (la surface artificialisée par habitant, classée par
-    # l'état final M3), la part de surface consommée (le scalaire de la série
-    # annuelle) et la trajectoire par habitant (le ratio M3/M2 — la lecture
-    # de la Story, jamais une clé du registre) : moins de terre artificialisée
-    # et moins de consommation valent mieux pour le milieu (ADR-0014/0017).
-    directions = list(
-      artif_par_habitant = "low",
-      conso_enaf_annuel = "low",
-      trajectoire_artif_par_habitant = "low"
-    ),
-    compute_histoires = compute_histoires_milieux,
-    validations = validations_milieux,
-    # les ids RETIRÉS du manifeste par l'amendement #243 : les quatre
-    # différentielles OCS-GE (ocsge_artificialisation_22/29/35/56) sorties au
-    # profit des huit archives d'état millésimées — le run les retire de la
-    # table partagée des vintages au merge (fusionner_vintages, jamais laissées
-    # estampiller « fraîche » à côté de leur remplaçante)
-    retire_vintages = c(
-      "ocsge_artificialisation_22", "ocsge_artificialisation_29",
-      "ocsge_artificialisation_35", "ocsge_artificialisation_56"
-    )
+    # #1362 PR3 : les faits du thème sont publiés comme formes communes v2
+    # (ADR-0053) — `grappe_theme` saute le target payload_<thème> quand ce
+    # trait est TRUE (défaut FALSE pour les thèmes historiques : champ
+    # absent, isTRUE le lit FALSE).
+    forme_commune_v2 = TRUE
   )
-  verifier_descripteur_milieux(descripteur)
-  descripteur
 }

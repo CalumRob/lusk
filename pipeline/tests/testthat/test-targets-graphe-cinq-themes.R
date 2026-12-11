@@ -51,11 +51,12 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # du champ `publier` — sans le trait, grappe_theme créerait un target
   # payload_economie) : payload_economie reste absent, MAIS désormais par
   # le trait, plus par le seam — et aucune cible du seam publier économie
-  # ne subsiste dans les commandes. Le payload Milieux (dernier thème
-  # classique) reste câblé.
-  expect_true("payload_milieux" %in% noms)
+  # ne subsiste dans les commandes. #1362 PR3 : Milieux déclare le même
+  # trait (dernier thème classique) — payload_milieux est absent PAR LE
+  # TRAIT et la branche payload classique de grappe_theme est retirée dans
+  # le même commit : aucun des cinq thèmes n'a de target payload_<thème>.
   expect_false(any(c("payload_demographie", "payload_habitat",
-                     "payload_economie") %in% noms))
+                     "payload_economie", "payload_milieux") %in% noms))
   expect_false("payload_mobilite" %in% noms)
   expect_false(any(grepl("publier_economie|construire_payload_economie|construire_analytiques_economie",
                          manifeste$command)))
@@ -791,13 +792,12 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
 
   # L'intermédiaire couche 1b + une cible de fichier par ressource du
   # registre milieux (PR1), seulement quand milieux est sélectionné.
-  # PR2 ne retire rien du chemin v1 : le descripteur ne déclare pas encore
-  # le trait `forme_commune_v2` (PR3), donc payload_milieux reste câblé
-  # par grappe_theme — les formes v2 vivent À CÔTÉ, aucune cible de
-  # publication en base.
+  # #1362 PR3 : le descripteur déclare le trait `forme_commune_v2` —
+  # payload_milieux est absent PAR LE TRAIT (dernier thème classique
+  # retiré) ; les formes v2 sont le seul chemin de faits du thème.
   expect_true(all(c("agregats_milieux",
                     paste0("forme_", RESSOURCES_MILIEUX)) %in% noms))
-  expect_true("payload_milieux" %in% noms)
+  expect_false("payload_milieux" %in% noms)
 
   reseau <- reseau_graphe()
   aretes <- reseau$edges
@@ -807,8 +807,7 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
   # seul argument, la sortie couche 1 existante : TOUTES les lectures de
   # cache (archives OCS-GE et patchs M2, géométrie, base EPCI, série
   # historique) vivent en amont, dans la construction de `brut_milieux`
-  # (construire_donnees_milieux, suivie par fichiers_milieux) — exactement
-  # les entrées tracées qui alimentent payload_milieux aujourd'hui. La
+  # (construire_donnees_milieux, suivie par fichiers_milieux). La
   # commande exacte ci-dessous (bloc fonctionnel) épingle l'absence de
   # toute entrée supplémentaire ; aucune lecture de chemin cachée dans
   # l'agrégateur ne peut donc échapper au graphe.
@@ -853,8 +852,8 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
   # PAR SYMBOLE sur le seul brut_milieux — la commande EXACTE, sans entrée
   # supplémentaire nommée (le défaut de grappe_formes_communes, comme
   # habitat/démographie) : les lectures OCS-GE/EPCI/géométrie restent
-  # tracées en amont par fichiers_milieux -> brut_milieux, le même chemin
-  # que payload_milieux. Chaque forme lit le jeu dans le fichier de
+  # tracées en amont par fichiers_milieux -> brut_milieux. Chaque forme
+  # lit le jeu dans le fichier de
   # référence, appelle SON builder par symbole sur les trois entrées
   # nommées, puis l'écrivain unique.
   expect_identical(commande("agregats_milieux"),
@@ -943,9 +942,10 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
 
   # #1041 : la classification littorale est réellement CÂBLÉE dans les
   # commandes, pas seulement nommée dans le manifeste. Tous les producteurs de
-  # référence la reçoivent. #1359 PR3 : le payload démographie est retiré
-  # (trait v2) — Milieux est le payload classique restant à câbler.
-  for (cible in c("payload_milieux")) {
+  # référence la reçoivent. #1362 PR3 : plus aucun payload de thème n'existe
+  # dans le graphe — la classification vit dans la référence canonique
+  # partagée, câblée dans sa commande.
+  for (cible in c("reference_canonique")) {
     expect_true(grepl("classes_littoral", commande(cible), fixed = TRUE),
                 info = cible)
   }
