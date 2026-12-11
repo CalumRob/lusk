@@ -21,6 +21,7 @@
  * nouveau hexadécimal dans les composants.
  */
 
+import { NOMS_THEMES } from '@/fiche/onglets'
 import type { Theme } from '@/payload/types'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
 
@@ -211,12 +212,12 @@ function atomeNeutre(id: string, label: string, value: string): AtomeCouleur {
  * cartes et le gris chaud du centre).
  */
 export const FAMILLES_ATOMES: readonly FamilleAtomes[] = [
-  familleTeintee('mobilite', 'Mobilité', ANCRAGES_THEMES_ATOMES.mobilite),
-  familleTeintee('demographie', 'Démographie', ANCRAGES_THEMES_ATOMES.demographie),
-  familleTeintee('habitat', 'Habitat', ANCRAGES_THEMES_ATOMES.habitat),
-  familleTeintee('economie', 'Économie', ANCRAGES_THEMES_ATOMES.economie),
-  familleTeintee('milieux', 'Milieux', ANCRAGES_THEMES_ATOMES.milieux),
-  familleTeintee('programmes', 'Programmes', ANCRAGES_THEMES_ATOMES.programmes),
+  familleTeintee('mobilite', NOMS_THEMES.mobilite, ANCRAGES_THEMES_ATOMES.mobilite),
+  familleTeintee('demographie', NOMS_THEMES.demographie, ANCRAGES_THEMES_ATOMES.demographie),
+  familleTeintee('habitat', NOMS_THEMES.habitat, ANCRAGES_THEMES_ATOMES.habitat),
+  familleTeintee('economie', NOMS_THEMES.economie, ANCRAGES_THEMES_ATOMES.economie),
+  familleTeintee('milieux', NOMS_THEMES.milieux, ANCRAGES_THEMES_ATOMES.milieux),
+  familleTeintee('programmes', NOMS_THEMES.programmes, ANCRAGES_THEMES_ATOMES.programmes),
   familleTeintee('marque', 'Marque', ANCRE_MARQUE),
   familleTeintee('corail-voiture', 'Corail / voiture', ANCRE_CORAIL_VOITURE),
   familleTeintee('transit', 'Transit', ANCRE_TRANSIT),
