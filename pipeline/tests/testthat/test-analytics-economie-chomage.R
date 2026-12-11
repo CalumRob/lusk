@@ -389,29 +389,6 @@ test_that("le schéma de la table : commune × 1 taux, colonnes du contrat, dét
   expect_identical(d1, d2)
 })
 
-test_that("persister_chomage_economie : table + rapport de suppression sous data/processed/economie/", {
-  sortie <- tempfile("chomage-")
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  res <- construire_chomage_economie(
-    normaliser_chomage(charger_fixture_chomage(), epci_chomage_mini)$table
-  )
-
-  persister_chomage_economie(res, sortie = sortie)
-
-  expect_true(file.exists(file.path(sortie, "chomage_economie.rds")))
-  expect_true(file.exists(file.path(sortie, "chomage_economie_suppression.rds")))
-  expect_identical(readr::read_rds(file.path(sortie, "chomage_economie.rds")),
-                   res$table)
-  expect_identical(
-    readr::read_rds(file.path(sortie, "chomage_economie_suppression.rds")),
-    res$suppression
-  )
-  # la cible par défaut est le dossier Économie/Emploi des données processées
-  # (data/ étant gitignoré, seul le chemin est vérifié — jamais public/)
-  expect_match(as.character(formals(persister_chomage_economie)$sortie),
-               "data/processed/economie")
-})
-
 # Le verrou « données réelles » (la table rp_chomage et le taux sur les 1202
 # communes — le worktree pipeline/data/, gitignoré) vit désormais dans le
 # graphe targets (verif_economie_chomage, _targets.R — le run de l'issue

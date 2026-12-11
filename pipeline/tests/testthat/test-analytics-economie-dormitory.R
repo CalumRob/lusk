@@ -26,25 +26,10 @@ fixture_flores_dortoir <- function() {
     "22002", "22", "01", "effectifs_salaries", 100, "A",
     "22002", "22", "45", "effectifs_salaries", 60, "A",
     "22002", "22", "_T", "effectifs_salaries", 160, "A",
-    # 22003 : 15 salariés -> ratio exactement 0.15 (borne basse)
-    "22003", "22", "01", "effectifs_salaries", 15, "A",
-    "22003", "22", "_T", "effectifs_salaries", 15, "A",
-    # 22004 : 150 salariés -> ratio exactement 1.5 (borne haute)
-    "22004", "22", "01", "effectifs_salaries", 150, "A",
-    "22004", "22", "_T", "effectifs_salaries", 150, "A",
-    # 22005 : 20 + 30 = 50 salariés -> ratio 0.5 (le milieu)
+    # 22005 : 20 + 30 = 50 salariés
     "22005", "22", "01", "effectifs_salaries", 20, "A",
     "22005", "22", "35", "effectifs_salaries", 30, "A",
     "22005", "22", "_T", "effectifs_salaries", 50, "A",
-    # 22006 : 4 salariés < 5 -> commune SOUS le plancher gate D
-    "22006", "22", "01", "effectifs_salaries", 4, "A",
-    "22006", "22", "_T", "effectifs_salaries", 4, "A",
-    # 22007 : 10 salariés, mais zéro actif résident -> ratio non défini
-    "22007", "22", "01", "effectifs_salaries", 10, "A",
-    "22007", "22", "_T", "effectifs_salaries", 10, "A",
-    # 22008 : présente côté travail, ABSENTE côté résidence -> perspective absente
-    "22008", "22", "01", "effectifs_salaries", 8, "A",
-    "22008", "22", "_T", "effectifs_salaries", 8, "A",
     # 22009 : une cellule NON DIFFUSÉE (statut K, valeur NA) -> la somme devient
     # NA, jamais convertie en zéro observé (le contrat du reshape)
     "22009", "22", "01", "effectifs_salaries", 5, "A",

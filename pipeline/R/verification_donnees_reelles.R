@@ -595,9 +595,13 @@ verifier_eco_activites_economie_reel <- function(donnees) {
 # `construire_agregats_economie` sur les tables normalisées réelles :
 # les comptes verrouillés des tables sources (SIRENE, Flores A38/A88, RP
 # Chômage — rp_emploi a quitté le thème, décision Q-E5), les 1 268 codes
-# (1 202 communes, 61 EPCI, 4 départements, 1 région), les composantes des
-# quatre ressources présentes et finies, Σ des 17 postes A17 = total mappé
-# à chaque territoire, et les ratios recomposés depuis les composantes
+# (1 202 communes, 61 EPCI,
+# 4 départements, 1 région), les composantes des quatre ressources
+# présentes et finies, le tripwire d'exclusions A17 sur le snapshot réel
+# (tout code APET hors de la correspondance épinglée au-delà de l'inconnue
+# déclarée « 00.00Z » échoue bruyamment — revue PR3 S2 : l'ancien Σ A17 =
+# total mappé était tautologique, le total ÉTANT cette somme par
+# construction), et les ratios recomposés depuis les composantes
 # (chômage, éco-activités) dans [0, 1]. Les formes elles-mêmes sont prouvées
 # par le round-trip tier-2 et les tests de graphe (le verrou ne reçoit que
 # le brut du thème et le chemin de la base EPCI, jamais la référence v2).
@@ -642,10 +646,31 @@ verifier_economie_e2e_reel <- function(donnees, base_epci) {
   verifier_vrai(all(unlist(comptes, use.names = FALSE) >= 0),
                 "Économie e2e", "un compte négatif dans les agregats réels")
 
-  # Σ des 17 postes A17 = total mappé, à chaque territoire (D6)
-  verifier_vrai(all(rowSums(agregats[, colonnes_etab, drop = FALSE]) ==
-                      agregats$etab_total_mappe),
-                "Économie e2e", "Σ postes A17 différent du total mappé")
+  # Tripwire d'exclusions A17 sur le snapshot réel (règle de l'ancien
+  # verifier_exclusions_a17, réhébergée ici — revue PR3 S2) : le mapper est
+  # rejoué sur la vraie table (même implémentation que la couche 1b, jamais
+  # recopiée) et tout code APET exclu au-delà de l'inconnue déclarée
+  # « 00.00Z » échoue en le nommant — une coupe SIRENE introduisant des
+  # sous-classes absentes de la correspondance épinglée ne doit jamais
+  # disparaître en silence des comptes structure. « 00.00Z », si elle est
+  # présente, ne porte qu'UN établissement (constat 2026-08-21) ; absente
+  # (coupe 2026-10), le meilleur cas est l'ensemble vide.
+  exclusions <- mapper_activites_a17(
+    agreger_sirene_par_activite(donnees$sirene_snapshot))$exclusions
+  codes_exclus <- sort(unique(exclusions$activity_code))
+  inconnus <- setdiff(codes_exclus, "00.00Z")
+  verifier_vrai(length(inconnus) == 0L, "Économie e2e — exclusions A17",
+                paste0("code(s) APET hors correspondance NAF rév. 2 → A17 ",
+                       "épinglée : ", paste(inconnus, collapse = ", "),
+                       " — coupe SIRENE ou artefact à réviser, jamais ",
+                       "une chute silencieuse hors de la structure"))
+  if ("00.00Z" %in% codes_exclus) {
+    verifier_egale(sum(exclusions$n[exclusions$activity_code == "00.00Z"]), 1L,
+                   "Économie e2e — l'inconnue 00.00Z ne porte qu'un seul établissement")
+  }
+  verifier_vrai(all(grepl("naf2_na17_2008", exclusions$motif)),
+                "Économie e2e — exclusions A17",
+                "un motif d'exclusion hors artefact épinglé naf2_na17_2008")
 
   # les ratios se recomposent depuis les composantes, dans [0, 1]
   verifier_vrai(all(agregats$population_active > 0),

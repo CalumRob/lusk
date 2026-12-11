@@ -16,8 +16,7 @@
 # A17 publiées, par la loi unique de lecture. Le seuil
 # SEUIL_PLANCHER_COMMUNES_LQ survit comme plancher communal de la ressource
 # structure (un Statut `suppressed` en commune sous 5 établissements
-# mappés, appliqué dans ressources_economie.R), plus comme exclusion du
-# calcul analytique.
+# mappés, appliqué dans ressources_economie.R) — son seul consommateur.
 
 # SEUIL_PLANCHER_COMMUNES_LQ ---------------------------------------------------
 # Le plancher de commune gate D (décision 2026-08-05), survécu en PR3 comme
@@ -37,16 +36,16 @@ SEUIL_PLANCHER_COMMUNES_LQ <- 5
 agreger_sirene_par_activite <- function(snapshot) {
   manquantes <- setdiff(c("commune", "activity_code", "value"), names(snapshot))
   if (length(manquantes) > 0) {
-    stop("Analyse LQ — le snapshot doit porter les colonnes commune, ",
+    stop("Comptage SIRENE — le snapshot doit porter les colonnes commune, ",
          "activity_code et value (manquantes : ",
          paste(manquantes, collapse = ", "), ").", call. = FALSE)
   }
   if (any(is.na(snapshot$commune) | is.na(snapshot$activity_code))) {
-    stop("Analyse LQ — commune ou activity_code manquant dans le snapshot.",
+    stop("Comptage SIRENE — commune ou activity_code manquant dans le snapshot.",
          call. = FALSE)
   }
   if (any(is.na(snapshot$value) | snapshot$value <= 0)) {
-    stop("Analyse LQ — value doit être positive (le snapshot ne porte que des ",
+    stop("Comptage SIRENE — value doit être positive (le snapshot ne porte que des ",
          "cellules observées).", call. = FALSE)
   }
 

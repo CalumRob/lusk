@@ -40,8 +40,8 @@ load_fixture_sirene <- function() {
 }
 
 # fixture_lq_analytique --------------------------------------------------------
-# Le mini snapshot normalisé de l'analyse LQ (partagé par
-# test-analytics-economie-lq.R et test-analytics-economie-territoires.R) : 15
+# Le mini snapshot normalisé du comptage SIRENE (consommé par
+# test-analytics-economie-lq.R) : 15
 # lignes, commune × code APE × tranche. Après regroupement des tranches :
 #   22001 : 01.11Z = 2 · 47.11A = 3 · 86.10Z = 5 · 00.00Z = 1   (total 11)
 #   29001 : 01.11Z = 4 · 47.11A = 1 · 86.10Z = 5               (total 10)

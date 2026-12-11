@@ -104,18 +104,3 @@ construire_chomage_economie <- function(rp_chomage) {
   )
 }
 
-# persister_chomage_economie ----------------------------------------------------
-# Persiste l'artefact analytique sous le dossier Économie/Emploi des données
-# processées (data/processed/economie/, gitignoré — JAMAIS public/) : la table
-# `chomage_economie.rds` (commune × 1 taux, la persistance du gate G) et son
-# rapport de suppression `chomage_economie_suppression.rds` (même forme de
-# sidecar que sirene_snapshot_exclusions.rds — la suppression reste visible,
-# jamais silencieuse).
-persister_chomage_economie <- function(resultat,
-                                       sortie = "data/processed/economie") {
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-  readr::write_rds(resultat$table, file.path(sortie, "chomage_economie.rds"))
-  readr::write_rds(resultat$suppression,
-                   file.path(sortie, "chomage_economie_suppression.rds"))
-  invisible(resultat)
-}

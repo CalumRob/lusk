@@ -36,8 +36,9 @@
 # (commune × code APE × tranche d'effectifs), ventilée par la tranche pour que
 # la taille reste une VALEUR atomique par ligne (le contrat du thème la
 # retient). Les cellules non observées (0 établissement) n'existent pas ; le
-# profilage (todo 7) et les futurs agrégats (LQ, matrice M) regroupent à la
-# demande — sum(value) par commune × code APE redonne le comptage du grain fin.
+# profilage (todo 7) et la couche 1b v2 regroupent à la demande —
+# sum(value) par commune × code APE redonne le comptage du grain fin
+# (agreger_sirene_par_activite, analytics_economie_lq.R).
 
 # Les champs du vocabulaire ODS NON épinglés par le manifeste mais portés par
 # la normalisation : la tranche d'effectifs (métadonnée, en LIBELLÉS ODS) et

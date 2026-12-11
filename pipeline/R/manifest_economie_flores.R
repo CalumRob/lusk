@@ -20,8 +20,9 @@
 #   - Rechargement le 27/08/2026 en géographie 2026 ; données fin 2024.
 #
 # Ce sont des FRAGMENTS de manifeste « par source » (convention vague 2, issue
-# #13) : le manifeste du thème Économie/Emploi concatènera ces deux lignes avec
-# SIRENE (todo 1) et RP Emploi (todo 3). DEUX ids et DEUX caches distincts —
+# #13) : le manifeste du thème Économie/Emploi concatène ces deux lignes avec
+# SIRENE (todo 1) et RP Chômage (rp_emploi a quitté le thème en #1360 PR3).
+# DEUX ids et DEUX caches distincts —
 # jamais une seule ligne « Flores » : chaque nomenclature garde SON contrat.
 # Chaque source garde SON vintage (2024), SA date de référence (fin 2024) et SA
 # date de publication (27/08/2026) — AUCUN alignement de date entre sources,
