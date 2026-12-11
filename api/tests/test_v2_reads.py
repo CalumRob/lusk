@@ -92,6 +92,23 @@ def build_world():
                  None, "30", None, "H", "22119", "20", "5305"),
             ]},
             "vide": {"id": 3, "size": 0, "members": []},
+            # #1399 PR2: the three zonage sets. A zonage row carries its
+            # verbatim INSEE code and NULL in every membership/parent
+            # field (department_id NULL included). The bv code 29001
+            # deliberately collides with commune 29001 above — identity
+            # is the (type, id) pair (cle_territoire, #1417).
+            "aav": {"id": 4, "size": 1, "members": [
+                ("aav", "042", "Aire de Brest (fixture)", None, None,
+                 None, None, None, None, None, None, None, None, None),
+            ]},
+            "uu": {"id": 5, "size": 1, "members": [
+                ("uu", "29301", "Unité de Brest (fixture)", None, None,
+                 None, None, None, None, None, None, None, None, None),
+            ]},
+            "bv": {"id": 6, "size": 1, "members": [
+                ("bv", "29001", "Bassin de Brest (fixture)", None, None,
+                 None, None, None, None, None, None, None, None, None),
+            ]},
         },
         "resources": {
             "densite": {
@@ -406,6 +423,66 @@ def test_targets_unknown_set_is_404():
     assert caught.value.status == 404
     assert caught.value.code == "target_set_not_found"
     assert conn.cell_fetch_calls == []
+
+
+def test_targets_zonage_sets_carry_the_per_type_contract():
+    # #1399 PR2: aav/uu/bv are territory levels with their own sets; a zonage
+    # row carries its INSEE code verbatim and its type-paired name, and NULL
+    # everywhere else (department_id NULL by owner decision 2026-12-11).
+    reader, _conn, _world = make_reader()
+    expected = {
+        "aav": ("aav", "042", "Aire de Brest (fixture)"),
+        "uu": ("uu", "29301", "Unité de Brest (fixture)"),
+        # Same bare code as commune 29001 in tous_territoires: identity is
+        # the (type, id) pair, never the bare code (#1417 cle_territoire).
+        "bv": ("bv", "29001", "Bassin de Brest (fixture)"),
+    }
+    for set_id, (territory_type, territory_id, name) in expected.items():
+        body = reader.targets(set_id)
+        assert body["set_id"] == set_id
+        assert body["reference_version"] == REF
+        (member,) = body["members"]
+        assert (member["territory_type"], member["territory_id"]) == \
+            (territory_type, territory_id), set_id
+        assert member["name"] == name, set_id
+        for field in ("department_id", "epci_id", "density_class_code",
+                      "littoral_code", "aav_id", "aav_category_code",
+                      "uu_id", "uu_category_code", "bv_id",
+                      "bv_category_code", "ze_id"):
+            assert member[field] is None, (set_id, field)
+
+
+def test_targets_ze_is_not_a_territory_level():
+    # ZE2020 stays a commune membership (ze_id), never a level or a set.
+    reader, _conn, _world = make_reader()
+    with pytest.raises(TargetSetNotFoundError):
+        reader.targets("ze")
+
+
+def test_values_zonage_slots_are_not_available_and_shaped():
+    # #1399 PR2: a forme on tous_territoires carries the zonage slots
+    # (here one bv appended after the admin members, Law A not_available);
+    # the values route shapes them like any other slot — null value,
+    # not_available status, verbatim source index — never dropped.
+    reader, conn, world = make_reader()
+    bv_member = ("bv", "29001", "Bassin de Brest (fixture)", None, None,
+                 None, None, None, None, None, None, None, None, None)
+    world["sets"]["tous_territoires"]["members"].append(bv_member)
+    world["sets"]["tous_territoires"]["size"] = 4
+    world["resources"]["densite"]["element_count"] = 4
+    world["resources"]["densite"]["cells"] = [
+        ([], [12.5, None, 0.0, None], None, None, [1, 3, 1, 3],
+         [11, 11, 11, 11])]
+    body = reader.values("densite")
+    (row,) = body["rows"]
+    assert row["values"] == [12.5, None, 0.0, None]
+    assert row["statuses"] == ["measured", "not_available", "measured",
+                               "not_available"]
+    assert row["source_set_indexes"] == [1, 1, 1, 1]
+    pairs = [(m["territory_type"], m["territory_id"])
+             for m in reader.targets("tous_territoires")["members"]]
+    assert ("commune", "29001") in pairs and ("bv", "29001") in pairs \
+        and pairs[-1] == ("bv", "29001")
 
 
 # --- Values: shapes ------------------------------------------------------------------
