@@ -48,7 +48,8 @@ cellule_demographie_v2 <- function(res, cible, axe = NULL, cle = NULL,
 ronde_demographie_v2 <- function(res, jeu) {
   recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                jeu$ordre_cibles,
-                               repertoire = tempfile("formes-demographie-"))
+                               repertoire = tempfile("formes-demographie-"),
+                               types_cibles = jeu$types_cibles)
   expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
                    recu$forme)
   recu
@@ -376,6 +377,27 @@ test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Hi
     mig2, "22006", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, -250)
 })
 
+test_that("derivation : les sept ressources déclarent source en commune, somme aux autres niveaux (#1407)", {
+  fx <- demographie_v2_fixture()
+  somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
+                departement = list(mode = "sum"), region = list(mode = "sum"))
+  builders <- list(
+    densite = ressource_densite,
+    structure_age = ressource_structure_age,
+    evolution_population = ressource_evolution_population,
+    taille_menages = ressource_taille_menages,
+    taux_solde_naturel = ressource_taux_solde_naturel,
+    taux_solde_migratoire = ressource_taux_solde_migratoire,
+    population = ressource_population
+  )
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    expect_identical(res$descripteur$derivation, somme, info = id)
+    canon <- ronde_demographie_v2(res, fx$jeu)$forme
+    expect_identical(canon$descripteur$derivation, somme, info = id)
+  }
+})
+
 test_that("les descripteurs ne portent que des faits (champs exacts, unités, jeux de sources)", {
   fx <- demographie_v2_fixture()
   builders <- list(
@@ -407,7 +429,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
     expect_true(setequal(names(res$descripteur),
                          c("resource_id", "unit", "composable", "axes",
                            "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version")),
+                           "source_sets", "reference_version", "derivation")),
                 info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)

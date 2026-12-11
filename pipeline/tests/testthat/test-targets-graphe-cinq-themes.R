@@ -228,7 +228,7 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
                              "(agregats_habitat,jeu,vintages_table_habitat)"),
                       cmd, fixed = TRUE), info = id)
     expect_true(grepl(
-      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles)$chemin",
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,types_cibles=jeu$types_cibles)$chemin",
       cmd, fixed = TRUE), info = id)
   }
 
@@ -383,7 +383,7 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
                              "(agregats_demographie,jeu,vintages_table_demographie)"),
                       cmd, fixed = TRUE), info = id)
     expect_true(grepl(
-      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles)$chemin",
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,types_cibles=jeu$types_cibles)$chemin",
       cmd, fixed = TRUE), info = id)
   }
 

@@ -38,7 +38,20 @@ valider_jeu_reference <- function(jeu_reference) {
     fail_ressource_v2(
       "jeu_reference$reference_version : une seule chaîne non vide attendue")
   }
-  list(ordre_cibles = ordre, reference_version = version)
+  # Les types des cibles (#1407), quand le jeu les porte : un par cible,
+  # alignés sur l'ordre — ils servent au contrôle de complétude de la
+  # dérivation à l'écriture, jamais devinés.
+  types <- jeu_reference$types_cibles
+  if (!is.null(types)) {
+    if (!is.character(types) || length(types) != length(ordre) ||
+        anyNA(types) || any(!(types %in% REFERENCE_V2_TYPES))) {
+      fail_ressource_v2(
+        "jeu_reference$types_cibles : un type par cible, aligné sur l'ordre")
+    }
+  }
+  jeu <- list(ordre_cibles = ordre, reference_version = version)
+  if (!is.null(types)) jeu$types_cibles <- unname(types)
+  jeu
 }
 
 # Les lignes des agregats réindexées sur l'ordre du jeu : une cible du
@@ -148,6 +161,39 @@ statut_part <- function(numerateur, denominateur) {
   )
 }
 
+# --- Déclaration de dérivation (#1407, ADR-0054) --------------------------------
+# Les deux helpers partagés des builders — une seule implémentation par
+# dérivation, jamais deux producteurs écrivant leur propre `sum` : le
+# vocabulaire fermé et sa validation vivent dans forme_commune.R
+# (MODES_DERIVATION, valider_derivation_forme), ces helpers ne font que
+# composer la carte par niveau des types de la référence. Le niveau
+# commune est `source` dans les deux (le gloss D3 : la sommation sur les
+# cellules-coordonnées propres de la ressource est sa définition, pas une
+# dérivation) ; les autres niveaux suivent le helper. Un futur type de
+# niveau (zonage, #1399) n'est couvert par aucun helper : la complétude de
+# l'écrivain refusera tant que le producteur ne l'aura pas déclaré — c'est
+# voulu, aucun défaut ne comble.
+derivation_somme_communes <- function() {
+  stats::setNames(
+    lapply(REFERENCE_V2_TYPES, function(niveau) {
+      if (niveau == "commune") list(mode = "source") else list(mode = "sum")
+    }),
+    REFERENCE_V2_TYPES)
+}
+
+derivation_repool <- function(grain) {
+  grain <- slug_forme(grain, "derivation_repool$grain")
+  stats::setNames(
+    lapply(REFERENCE_V2_TYPES, function(niveau) {
+      if (niveau == "commune") {
+        list(mode = "source")
+      } else {
+        list(mode = "repool", grain = grain)
+      }
+    }),
+    REFERENCE_V2_TYPES)
+}
+
 # --- Assembleur de descripteur --------------------------------------------------
 # descripteur_ressource(...) : l'unique assemblage de la liste du
 # descripteur (revue #1401 S2) — les champs exacts de la Forme commune,
@@ -157,7 +203,8 @@ statut_part <- function(numerateur, denominateur) {
 # list(1L) pour les sources nationales d'un seul jeu, jeux par cible
 # (DPE/DVF habitat) via le paramètre.
 descripteur_ressource <- function(resource_id, unit, composable, axes,
-                                  jeu_reference, sources, source_sets) {
+                                  jeu_reference, sources, source_sets,
+                                  derivation) {
   list(
     resource_id = resource_id,
     unit = unit,
@@ -167,6 +214,10 @@ descripteur_ressource <- function(resource_id, unit, composable, axes,
     target_set = "tous_territoires",
     reference_version = jeu_reference$reference_version,
     sources = sources,
-    source_sets = source_sets
+    source_sets = source_sets,
+    # La dérivation par niveau, requise sans défaut (#1407) : structure
+    # validée ici (fail-fast au build), complétude jugée par l'écrivain
+    # contre les types du jeu.
+    derivation = valider_derivation_forme(derivation)
   )
 }

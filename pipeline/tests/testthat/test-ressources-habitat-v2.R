@@ -43,7 +43,8 @@ cellule_habitat_v2 <- function(res, cible, axe = NULL, cle = NULL) {
 ronde_habitat_v2 <- function(res, jeu) {
   recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                jeu$ordre_cibles,
-                               repertoire = tempfile("formes-habitat-"))
+                               repertoire = tempfile("formes-habitat-"),
+                               types_cibles = jeu$types_cibles)
   expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
                    recu$forme)
   recu
@@ -289,7 +290,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts)", {
     expect_true(setequal(names(res$descripteur),
                          c("resource_id", "unit", "composable", "axes",
                            "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version")),
+                           "source_sets", "reference_version", "derivation")),
                 info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
@@ -303,6 +304,40 @@ test_that("les descripteurs ne portent que des faits (champs exacts)", {
                  c("source_id", "vintage_id", "observation_date",
                    "publication_date", "license", "attribution"),
                  info = id)
+  }
+})
+
+test_that("derivation : la table auditée par ressource et par niveau (#1407)", {
+  fx <- habitat_v2_fixture()
+  somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
+                departement = list(mode = "sum"), region = list(mode = "sum"))
+  repool_dpe <- list(commune = list(mode = "source"),
+                     epci = list(mode = "repool", grain = "dpe_rows"),
+                     departement = list(mode = "repool", grain = "dpe_rows"),
+                     region = list(mode = "repool", grain = "dpe_rows"))
+  repool_dvf <- list(commune = list(mode = "source"),
+                     epci = list(mode = "repool", grain = "dvf_transactions"),
+                     departement = list(mode = "repool", grain = "dvf_transactions"),
+                     region = list(mode = "repool", grain = "dvf_transactions"))
+  attendu <- list(mix_logements = somme, statut = somme, age_du_bati = somme,
+                  type = somme, part_passoires = repool_dpe,
+                  distribution_dpe = repool_dpe, prix_m2 = repool_dvf)
+  builders <- list(
+    mix_logements = ressource_mix_logements,
+    statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati,
+    type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe,
+    prix_m2 = ressource_prix_m2
+  )
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    expect_identical(res$descripteur$derivation, attendu[[id]], info = id)
+    # L'aller-retour complet (types du jeu passés à l'écrivain) passe la
+    # complétude et relit la même déclaration.
+    canon <- ronde_habitat_v2(res, fx$jeu)$forme
+    expect_identical(canon$descripteur$derivation, attendu[[id]], info = id)
   }
 })
 
@@ -775,16 +810,19 @@ test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descript
   builders <- list(mix_logements = ressource_mix_logements,
                    prix_m2 = ressource_prix_m2,
                    distribution_dpe = ressource_distribution_dpe)
+  # #1407 : le champ derivation entre dans le descripteur — les masques
+  # bougent (fait nouveau déclaré), les octets parquet des trois formes
+  # sont inchangés (aucune valeur émise n'a bougé).
   epingles <- list(
     mix_logements = list(
       parquet = "8f54fe9b13d24f981e5bd67e3c80cf0d076741942fc527cc75531e0be6488c37",
-      masque = "366fb59b179d46a44797c96293156010a0e12ccb859491d1e48094893c805b99"),
+      masque = "f17012ed00021ca1358fb5beba36086fe0891e29deda01e1d97b2f774bc80a2e"),
     prix_m2 = list(
       parquet = "7f9903b193c25e82531f3a9c5c0c6cbf7785e8b56600e736535a50192f579f5d",
-      masque = "45b37ddab6cbf798c5920699048bf72b2dd39044422d491d8b4b52302d9e5a83"),
+      masque = "2b9f4cb38725bdf390de3f475d10959a0049669a4e7d11278d561131c491a08e"),
     distribution_dpe = list(
       parquet = "cca41dc89446f22869ec85a48167634d686717ef856f946e7adf5bf7c322e832",
-      masque = "65b13a2b6968c1a962cf9e4dcca3594246ae29ec9a7c52145e02f8ae97f3832c"))
+      masque = "d0ed529eec20dce5cc233d306b18fa3a4a3960c45854ef0659c0ddf8ba713126"))
   for (id in names(builders)) {
     res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
     recu <- ronde_habitat_v2(res, fx$jeu)

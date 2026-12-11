@@ -927,6 +927,12 @@ lire_reference_v2_jeu <- function(chemin, set_id = "tous_territoires") {
                       set_id, " » (reçu : ",
                       paste(slugs, collapse = ", "), ")")
   }
+  # Les types des cibles, alignés sur membres (#1407) : la complétude de la
+  # déclaration de dérivation du descripteur se juge contre eux à
+  # l'écriture — l'écrivain ne devine jamais un niveau depuis un code.
+  types <- canon$territoires$territory_type[
+    match(jeux[[i]]$membres, canon$territoires$territory_id)]
   list(ordre_cibles = jeux[[i]]$membres,
+       types_cibles = types,
        reference_version = canon$descripteur$reference_version)
 }
