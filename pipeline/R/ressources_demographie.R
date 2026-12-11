@@ -57,16 +57,10 @@ RESSOURCES_DEMOGRAPHIE <- c("densite", "structure_age",
 # numérateur et dénominateur finis et dénominateur > 0, numérateur nul ou
 # négatif compris ; sinon not_available sans nombres (Q6).
 
-# Ressource valeur (`population`) : mesuré ssi la valeur est finie —
-# une population nulle est un fait, pas une absence.
-statut_valeur_demographie <- function(valeur) {
-  valeur <- as.numeric(valeur)
-  mesure <- is.finite(valeur)
-  list(
-    valeur = ifelse(mesure, valeur, NA_real_),
-    statut = ifelse(mesure, "measured", "not_available")
-  )
-}
+# Ressource valeur (`population`) : mesuré ssi la valeur est finie — le
+# mapping partagé statut_valeur (ressources_commun.R), aucune règle propre
+# au thème (une population nulle est un fait, pas une absence) ; aucune
+# copie locale (#1362 revue S1).
 
 # Le dénominateur commun des deux taux : durée (fenêtre épinglée du pivot)
 # x population moyenne ((POP préc. + POP cour.) / 2, convention INSEE).
@@ -305,7 +299,7 @@ ressource_population <- function(agregats, jeu_reference, vintages) {
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   mapping <- colonnes_population_par_annee(agregats)
   blocs <- Map(function(cle, colonne) {
-    st <- statut_valeur_demographie(lignes[[colonne]])
+    st <- statut_valeur(lignes[[colonne]])
     bloc <- data.frame(cible = ordre,
                        type = jeu_reference$types_cibles,
                        stringsAsFactors = FALSE)

@@ -6,8 +6,12 @@
 # implémentation du jeu de référence, de la réindexation dense, de la
 # projection des vintages, du mapping de statut sans seuil et de
 # l'assemblage du descripteur, jamais deux copies par thème. Les helpers
-# propres à un thème (statuts de suppression habitat, départements
-# contributeurs…) restent dans le fichier du thème.
+# propres à un thème (statuts de suppression habitat…) restent dans le
+# fichier du thème. Depuis #1362 PR1, les départements contributeurs
+# par territoire (deps_par_territoire, nés habitat), la déduplication
+# des jeux de sources (jeux_distincts) et la résolution des index de
+# sources (index_sources) sont eux aussi partagés — une seule
+# implémentation, habitat et Milieux les consomment tels quels.
 #
 # Contrat commun des builders (voir ressources_habitat.R) :
 #   agregats      : intermédiaire territorial du thème — réindexé ici sur
@@ -216,6 +220,105 @@ statut_part <- function(numerateur, denominateur, seuil = NULL,
     statut = ifelse(mesure, "measured",
                     ifelse(supprime, "suppressed", "not_available"))
   )
+}
+
+# --- Statut de valeur (ressource valeur, sans seuil ni cause) ---------------------
+# statut_valeur(valeur) : le mapping measured/not_available d'une valeur
+# seule — mesuré ssi la valeur est finie (0 compris : un compte nul est
+# un fait, pas une absence) ; sinon not_available sans nombre. L'opération
+# unique des ressources valeur SANS règle propre au thème (population
+# démographie, conso_enaf_annuel milieux) — née en double copie dans les
+# deux fichiers, généralisée ici (#1362, revue S1) : jamais deux copies.
+# Les mappings de valeur à cause (effectifs_salaries économie : NA avec
+# drapeau K = suppressed — autre entrée, autre opération) et à seuil
+# (habitat DPE/prix) gardent leur fonction propre au thème.
+statut_valeur <- function(valeur) {
+  valeur <- as.numeric(valeur)
+  mesure <- is.finite(valeur)
+  list(
+    valeur = ifelse(mesure, valeur, NA_real_),
+    statut = ifelse(mesure, "measured", "not_available")
+  )
+}
+
+# --- Départements contributeurs et jeux de sources ------------------------------
+# deps_par_territoire(agregats, jeu_reference) : les départements
+# contributeurs de chaque cible, dérivés des lignes COMMUNES des
+# agregats (leur département et leur EPCI réels) — jamais de la
+# pluralité départementale du squelette, qui est une règle de nommage
+# (compute.R), pas une provenance. Commune -> son département ; EPCI ->
+# les départements distincts de ses communes membres ; département ->
+# lui-même ; région et zonages non calculés (cible absente des agregats,
+# qui n'a aucun fait à provenance près) -> tous les départements
+# présents dans les agregats. L'identité est le couple (type, code)
+# (#1399) : les clés d'appariement passent par cle_territoire().
+# Résultat : liste nommée par couple (ordre du jeu) de vecteurs triés.
+# Né habitat (#1361) et généralisé ici #1362 PR1 (Milieux consomme la
+# même opération pour ses jeux par îlot OCS-GE — une implémentation).
+deps_par_territoire <- function(agregats, jeu_reference) {
+  jeu_reference <- valider_jeu_reference(jeu_reference)
+  communes <- agregats[!is.na(agregats$type) & agregats$type == "commune", ,
+                       drop = FALSE]
+  dep_commune <- stats::setNames(
+    as.character(communes$departement),
+    cle_territoire(rep("commune", nrow(communes)),
+                   as.character(communes$code)))
+  # split() écarte les communes sans EPCI (epci NA) : elles n'appartiennent
+  # à aucun EPCI et ne créent aucun jeu fantôme — elles comptent aux
+  # niveaux département/région (M13 Milieux, même mécanique habitat).
+  deps_epci_bruts <- lapply(
+    split(as.character(communes$departement), as.character(communes$epci)),
+    function(dd) sort(unique(dd)))
+  deps_epci <- stats::setNames(
+    deps_epci_bruts,
+    cle_territoire(rep("epci", length(deps_epci_bruts)),
+                   names(deps_epci_bruts)))
+  tous_deps <- sort(unique(as.character(communes$departement)))
+  cles_jeu <- cle_territoire(jeu_reference$types_cibles,
+                             jeu_reference$ordre_cibles)
+  res <- lapply(seq_along(cles_jeu), function(i) {
+    cible <- jeu_reference$ordre_cibles[[i]]
+    type_cible <- jeu_reference$types_cibles[[i]]
+    if (type_cible == "commune" && cles_jeu[[i]] %in% names(dep_commune)) {
+      return(unname(dep_commune[cles_jeu[[i]]]))
+    }
+    if (identical(type_cible, "departement")) return(cible)
+    if (type_cible == "epci" && cles_jeu[[i]] %in% names(deps_epci)) {
+      return(deps_epci[[cles_jeu[[i]]]])
+    }
+    tous_deps
+  })
+  names(res) <- cles_jeu
+  res
+}
+
+# jeux_distincts(ensembles) : déduplique une liste d'ensembles d'index
+# de sources (vecteurs triés) dans l'ordre de première apparition et
+# rend l'index de jeu de chaque élément — le `source_sets` du descripteur
+# et la colonne `jeu` du long, sans tableau par cellule. (Né habitat
+# sous le nom jeux_distincts_habitat, généralisé ici #1362 PR1.)
+jeux_distincts <- function(ensembles) {
+  clefs <- vapply(ensembles, function(s) paste(as.integer(s), collapse = ","),
+                  "")
+  clefs_uniques <- unique(clefs)
+  list(
+    source_sets = ensembles[match(clefs_uniques, clefs)],
+    jeu = match(clefs, clefs_uniques)
+  )
+}
+
+# index_sources(ids_attendus, sources) : les index des versions
+# demandées dans le dictionnaire des sources, triés — refus bruyant
+# nommant les versions absentes : un match() NA ne doit jamais
+# disparaître dans un tri (provenance perdue en silence). (Né habitat
+# sous le nom index_sources_habitat, généralisé ici #1362 PR1.)
+index_sources <- function(ids_attendus, sources) {
+  idx <- match(ids_attendus, sources$source_id)
+  if (anyNA(idx)) {
+    fail_ressource_v2("version(s) de source absente(s) du dictionnaire : ",
+                      paste(ids_attendus[is.na(idx)], collapse = ", "))
+  }
+  sort(idx)
 }
 
 # --- Déclaration de dérivation (#1407, ADR-0054) --------------------------------

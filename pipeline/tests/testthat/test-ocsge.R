@@ -260,6 +260,37 @@ test_that("extraire_gpkg_ocsge : le .7z — l'étape MANUELLE documentée, idemp
 
 # Le builder (construire_donnees_ocsge) ----------------------------------------
 
+# deposer_patchs_sans_effet : les archives des patchs correctifs M2
+# (22/29/56) d'un cache complet de builder — depuis #1362 (finding M2
+# corrigé), un patch attendu absent du cache arrête le build : le cache
+# du fixture porte donc ses patchs comme le run réel. Chaque patch est
+# une subdivision RAS du premier polygone (OCSGE0000001) de l'archive M2
+# de son département : aucune inversion, delta nul — les valeurs
+# assertées restent celles des états (le patch qui CORRIGE est prouvé
+# dans test-patch-correctif.R).
+deposer_patchs_sans_effet <- function(cache, extrait) {
+  for (dep in c("22", "29", "56")) {
+    id <- paste0("ocsge_patch_correctif_", dep)
+    ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+    millesime <- as.integer(ligne$vintage)
+    writeBin(mini_7z(), file.path(cache, ligne$fichier))
+    chemin <- file.path(extrait, sub("[.]7z$", ".gpkg", ligne$fichier))
+    couche <- sf::st_sf(
+      id_ocs = "OCSGE0000001", code_cs = "CS1.1.1.1", code_us = "US5",
+      millesime = as.character(millesime), source = "calcul", ossature = 0,
+      id_origine = "NC", code_or = "NC", cs_corr = "RAS", us_corr = "RAS",
+      os_corr = "RAS", decoup_geo = 0,
+      geometry = sf::st_sfc(
+        sf::st_polygon(list(polygone_rectangle(20, 20, 30, 30))),
+        crs = 2154))
+    if (file.exists(chemin)) unlink(chemin)
+    sf::st_write(couche, chemin,
+                 layer = paste0("PATCH_CORR_D0", dep, "_", millesime),
+                 quiet = TRUE)
+  }
+  invisible(cache)
+}
+
 test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque département SES deux millésimes, agrégés par commune et persistés", {
   racine <- tempfile("ocsge-run-")
   cache <- file.path(racine, "raw")
@@ -293,6 +324,10 @@ test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque dé
       )
     }
   }
+
+  # les patchs correctifs M2 du cache complet (sans effet — voir
+  # deposer_patchs_sans_effet) : leur absence arrêterait le build (#1362)
+  deposer_patchs_sans_effet(cache, extrait)
 
   communes <- fixture_communes_ocsge()  # une commune par département
   agg <- construire_donnees_ocsge(cache = cache, communes = communes,
@@ -385,6 +420,10 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
       )
     }
   }
+
+  # les patchs correctifs M2 du cache complet (sans effet — voir
+  # deposer_patchs_sans_effet) : leur absence arrêterait le build (#1362)
+  deposer_patchs_sans_effet(cache, extrait)
 
   communes <- fixture_communes_ocsge(codes = c("22001", "35001"))
   agg <- construire_donnees_ocsge(cache = cache, communes = communes,

@@ -785,18 +785,32 @@ construire_donnees_ocsge <- function(cache = "data/raw",
     }
     # le PATCH CORRECTIF du millésime initial (issue #243, amendement ADR-0017)
     # : appliqué à l'archive d'état du millésime qu'il corrige (le vintage du
-    # patch épinglé au manifeste) quand l'archive du patch est dans le cache.
-    # Le 35 n'a pas de patch ; le M3 (le millésime suivant) non plus. La
-    # bascule « au niveau matrice sur les polygones qui inversent le statut »
-    # est l'approximation DOCUMENTÉE (Méthodes + le commentaire d'ingestion) ;
-    # un patch absent laisse l'état TEL QUE publié par l'IGN (jamais re-dérivé).
+    # patch épinglé au manifeste). Le 35 n'a pas de patch ; le M3 (le
+    # millésime suivant) non plus. La bascule « au niveau matrice sur les
+    # polygones qui inversent le statut » est l'approximation DOCUMENTÉE
+    # (Méthodes + le commentaire d'ingestion). Depuis #1362 (finding M2
+    # corrigé, décision owner) : un département ATTENDU avec un patch
+    # (22/29/56 au millésime corrigé) dont l'archive du patch est ABSENTE du
+    # cache arrête le build bruyamment, en nommant le département et le
+    # patch — jamais un M2 non corrigé publié en silence (l'ancien
+    # comportement « si le patch est là » sous-corrigeait M2 jusqu'à ~2 %
+    # du stock départemental sans aucun refus). Le 35, sans patch par
+    # conception, passe inchangé.
     patch_id <- paste0("ocsge_patch_correctif_", parts$departement)
     patch_ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == patch_id, ]
     if (nrow(patch_ligne) == 1L &&
-        parts$millesime == as.integer(patch_ligne$vintage) &&
-        file.exists(file.path(cache, patch_ligne$fichier))) {
-      patch_gpkg <- extraire_gpkg_ocsge(
-        file.path(cache, patch_ligne$fichier), extrait)
+        parts$millesime == as.integer(patch_ligne$vintage)) {
+      patch_fichier <- file.path(cache, patch_ligne$fichier)
+      if (!file.exists(patch_fichier)) {
+        stop("Le patch correctif M2 ", patch_id, " est attendu pour le ",
+             "département ", parts$departement, " (millésime ",
+             parts$millesime, ") mais son archive est absente du cache (",
+             patch_fichier, ") — un M2 non corrigé ne se publie jamais en ",
+             "silence (#1362, finding M2) : fournir l'archive du patch ",
+             "(le manifeste l'épingle) ou retirer l'archive d'état du ",
+             "cache.", call. = FALSE)
+      }
+      patch_gpkg <- extraire_gpkg_ocsge(patch_fichier, extrait)
       correction <- appliquer_patch_correctif(
         etat_brut, lire_patch_correctif(patch_gpkg))
       etat$artif <- etat$artif + correction
