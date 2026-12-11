@@ -306,8 +306,10 @@ test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages n
     lignes_admin <- res_avec$cellules$type %in%
       c("commune", "epci", "departement", "region")
     lignes_hist <- res_avec$cellules[lignes_admin, , drop = FALSE]
+    lignes_sans <- res_sans$cellules
     rownames(lignes_hist) <- NULL
-    expect_identical(lignes_hist, res_sans$cellules, info = id)
+    rownames(lignes_sans) <- NULL
+    expect_identical(lignes_hist, lignes_sans, info = id)
     expect_identical(res_avec$descripteur$derivation,
                      res_sans$descripteur$derivation, info = id)
     expect_false(any(c("aav", "uu", "bv") %in%
