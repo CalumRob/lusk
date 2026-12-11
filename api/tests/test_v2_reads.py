@@ -78,13 +78,18 @@ def build_world():
         "statuses": list(STATUSES),
         "sets": {
             "tous_territoires": {"id": 1, "size": 3, "members": [
-                ("commune", "29001", "Alpha", "29", "242900077", None, "C"),
-                ("commune", "29002", "Beta", "29", None, "2", None),
-                ("epci", "242900077", "Gamma Agglo", None, None, None, None),
+                ("commune", "29001", "Alpha", "29", "242900077", None, "C",
+                 "042", "20", "29301", "C", "29019", "00", "5303"),
+                ("commune", "29002", "Beta", "29", None, "2", None,
+                 None, "30", None, "H", "22119", "20", "5305"),
+                ("epci", "242900077", "Gamma Agglo", None, None, None, None,
+                 None, None, None, None, None, None, None),
             ]},
             "communes": {"id": 2, "size": 2, "members": [
-                ("commune", "29001", "Alpha", "29", "242900077", None, "C"),
-                ("commune", "29002", "Beta", "29", None, "2", None),
+                ("commune", "29001", "Alpha", "29", "242900077", None, "C",
+                 "042", "20", "29301", "C", "29019", "00", "5303"),
+                ("commune", "29002", "Beta", "29", None, "2", None,
+                 None, "30", None, "H", "22119", "20", "5305"),
             ]},
             "vide": {"id": 3, "size": 0, "members": []},
         },
@@ -321,6 +326,27 @@ def test_catalogue_shape_is_verbatim_descriptor_plus_row_facts():
     }
 
 
+def test_derivation_is_served_verbatim_from_the_stored_descriptor():
+    # #1407 : la déclaration de dérivation par niveau vit dans le
+    # descripteur stocké et ressort telle quelle (catalogue comme
+    # values) — l'API ne la recalcule ni ne la complète jamais.
+    derivation = {
+        "commune": {"mode": "source"},
+        "epci": {"mode": "repool", "grain": "dvf_transactions"},
+        "departement": {"mode": "weighted_mean", "weight": "population"},
+        "region": {"mode": "sum"},
+    }
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["derivation"] = derivation
+    reader, _conn, _world = make_reader(world)
+    body = reader.catalogue()
+    densite = next(e for e in body["resources"]
+                   if e["descriptor"]["resource_id"] == "densite")
+    assert densite["descriptor"]["derivation"] == derivation
+    prepared = reader.resolve_values("densite")
+    assert prepared.descriptor["derivation"] == derivation
+
+
 def test_catalogue_keeps_a_stale_resource_listed_with_its_old_version():
     world = build_world()
     world["resources"]["densite"]["reference_version"] = "ref-old"
@@ -354,13 +380,22 @@ def test_targets_members_in_set_order_with_null_memberships():
     assert body["members"] == [
         {"territory_type": "commune", "territory_id": "29001", "name": "Alpha",
          "department_id": "29", "epci_id": "242900077",
-         "density_class_code": None, "littoral_code": "C"},
+         "density_class_code": None, "littoral_code": "C",
+         "aav_id": "042", "aav_category_code": "20",
+         "uu_id": "29301", "uu_category_code": "C",
+         "bv_id": "29019", "bv_category_code": "00", "ze_id": "5303"},
         {"territory_type": "commune", "territory_id": "29002", "name": "Beta",
          "department_id": "29", "epci_id": None,
-         "density_class_code": "2", "littoral_code": None},
+         "density_class_code": "2", "littoral_code": None,
+         "aav_id": None, "aav_category_code": "30",
+         "uu_id": None, "uu_category_code": "H",
+         "bv_id": "22119", "bv_category_code": "20", "ze_id": "5305"},
         {"territory_type": "epci", "territory_id": "242900077", "name": "Gamma Agglo",
          "department_id": None, "epci_id": None,
-         "density_class_code": None, "littoral_code": None},
+         "density_class_code": None, "littoral_code": None,
+         "aav_id": None, "aav_category_code": None,
+         "uu_id": None, "uu_category_code": None,
+         "bv_id": None, "bv_category_code": None, "ze_id": None},
     ]
 
 

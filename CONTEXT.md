@@ -340,11 +340,11 @@ A reader-written expression bound to one variable of a figure (x, y, size or col
 _Avoid_: indicateur calculé (suggests producer authority), indice, score
 
 **Catégorie territoriale**:
-What a commune *is* according to a producer-owned classification — its **Classe de densité communale**, its **Classification littorale communale**, later its position within an aire d'attraction. Usable as a filter and as a categorical colour.
+What a commune *is* according to a producer-owned classification — its **Classe de densité communale**, its **Classification littorale communale**, its category within its aire d'attraction (AAV2020 `CATEAAV2020`), its statut within its unité urbaine (`STATUT_COM_UU`), and its category within its bassin de vie (`TYPE_COMMUNE_BV2022`, #1397). Usable as a filter and as a categorical colour.
 _Avoid_: contexte (taken by Contexte de comparaison), type de commune, profil
 
 **Appartenance territoriale**:
-What a commune *belongs to* — its département, its EPCI, later its aire d'attraction or unité urbaine. Usable as a filter and as a categorical colour.
+What a commune *belongs to* — its département, its EPCI, its aire d'attraction (AAV2020), its unité urbaine (UU2020), its bassin de vie (BV2022) and its zone d'emploi (ZE2020) (#1397). Hors attraction / hors unité urbaine publishes a NULL code with the hors category preserved (`30` / `H`); bassin de vie and zone d'emploi have no hors state — their code is mandatory on every commune. Usable as a filter and as a categorical colour.
 _Avoid_: contexte (taken by Contexte de comparaison), périmètre (the EPCI's Breton part already uses it), parent
 
 **Filtre de population**:

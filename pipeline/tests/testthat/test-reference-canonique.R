@@ -142,12 +142,12 @@ test_that("tous les thèmes publient une référence octet-pour-octet identique"
     classes_littoral = littoral_canonique_1056()
   )
 
-  # Les DEUX chemins de payload (compute_payload partagé et seam publier d'un
-  # thème) reçoivent la même dimension canonique et la publient telle quelle.
-  p1 <- compute_payload(
-    load_fixture(), theme = theme_demographie(),
-    classes_littoral = littoral_canonique_1056(), reference = reference
-  )
+  # Les DEUX chemins de payload restants (compute_payload partagé — Milieux,
+  # et seam publier d'Économie) reçoivent la même dimension canonique et la
+  # publient telle quelle. #1359 PR3 : Démographie n'a plus de payload v1
+  # (trait forme_commune_v2, comme Habitat #1361 PR3) — son chemin
+  # compute_payload est retiré d'ici ; la référence canonique elle-même est
+  # inchangée et reste assertée ci-dessous via les deux producteurs restants.
   p2 <- compute_payload(
     communes_fixture_milieux_ocsge(), theme = theme_milieux(),
     classes_littoral = littoral_canonique_1056(), reference = reference
@@ -158,10 +158,9 @@ test_that("tous les thèmes publient une référence octet-pour-octet identique"
     classes_littoral = littoral_canonique_1056(), reference = reference
   )
 
-  expect_identical(p1$territoires, reference)
   expect_identical(p2$territoires, reference)
   expect_identical(p3$territoires, reference)
-  expect_identical(p1$territoires, p3$territoires)
+  expect_identical(p2$territoires, p3$territoires)
 })
 
 # Fail closed : un désaccord entre squelette et classification est bruyant.
@@ -201,7 +200,9 @@ test_that("un désaccord squelette/classification échoue fort", {
 test_that("chaque producteur de payload échoue fort sans référence canonique", {
   msg <- "[Rr]éférence territoriale canonique absente"
 
-  expect_error(compute_payload(load_fixture()), msg)
+  # #1359 PR3 : Démographie n'a plus de producteur de payload — le chemin
+  # compute_payload est représenté par Milieux (thème obligatoire explicite,
+  # plus de défaut démographie dans compute_payload/compute_payload_test).
   expect_error(compute_payload(
     communes_fixture_milieux_ocsge(), theme = theme_milieux()
   ), msg)
@@ -255,13 +256,13 @@ test_that("construire_payload_mobilite publie la même référence canonique", {
 test_that("Programmes ne publie AUCUNE référence de territoire", {
   # Le sixième thème n'a pas de table `territoires` dans son payload (il ne
   # publie que membres + subventions et lit la référence servie). Le critère
-  # « chaque thème publie la même référence » s'applique donc aux CINQ voies
+  # « chaque thème publie la même référence » s'applique donc aux voies
   # qui ont un payload de territoires, pas à publier_programmes.
   expect_false("reference" %in% names(formals(publier_programmes)))
   # Son assembleur ne construit que membres + subventions (jamais de table
   # `territoires`) : aucun contrat de référence à verrouiller de son côté.
   # La preuve est structurelle — publier_programmes n'a pas de payload de
-  # territoires à comparer avec les cinq autres voies.
+  # territoires à comparer avec les autres voies.
   expect_type(publier_programmes, "closure")
 })
 

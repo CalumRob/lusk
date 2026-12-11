@@ -97,6 +97,13 @@ cellules_part_demographie <- function(ordre_cibles, numerateur, denominateur,
 # descripteur_ressource (ressources_commun.R) : un jeu de sources unique
 # (list(1L)) — le jeu fidèle de CHAQUE cellule, mesurée ou vide
 # (numérateur et dénominateur puisent dans le même ensemble).
+# Dérivation auditée (#1407) : agreger_territoires_demographie somme les
+# comptes communaux par niveau (commune = ligne source, EPCI/département/
+# région = somme des communes) et chaque builder ne fait que trancher des
+# Composantes de ces comptes — les sept ressources déclarent donc
+# derivation_somme_communes(), le helper partagé. Aucune part n'est
+# sommée en ratios : taux et parts sont des ratios de Composantes dont
+# numérateur et dénominateur sont eux-mêmes des sommes de communes.
 
 # --- Les ressources -------------------------------------------------------------
 
@@ -112,7 +119,8 @@ ressource_densite <- function(agregats, jeu_reference, vintages) {
       ordre, lignes$population, lignes$superficie_km2),
     descripteur = descripteur_ressource(
       "densite", "hab/km²", TRUE, list(), jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages), list(1L))
+      sources_depuis_vintages("serie_historique", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -152,7 +160,8 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
       list(list(name = "tranche", keys = cles),
            list(name = "sexe", keys = SEXES_STRUCTURE_AGE)),
       jeu_reference,
-      sources_depuis_vintages("age_detail", vintages), list(1L))
+      sources_depuis_vintages("age_detail", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -175,7 +184,8 @@ ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
       "evolution_population", "%", TRUE,
       list(list(name = "periode", keys = CLE_PERIODE_EVOLUTION_LONGUE)),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages), list(1L))
+      sources_depuis_vintages("serie_historique", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -192,7 +202,8 @@ ressource_taille_menages <- function(agregats, jeu_reference, vintages) {
       ordre, lignes$population_menages, lignes$menages),
     descripteur = descripteur_ressource(
       "taille_menages", "pers./ménage", TRUE, list(), jeu_reference,
-      sources_depuis_vintages("menages", vintages), list(1L))
+      sources_depuis_vintages("menages", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -218,7 +229,8 @@ ressource_taux_solde_naturel <- function(agregats, jeu_reference, vintages) {
       "taux_solde_naturel", "‰/an", TRUE,
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages), list(1L))
+      sources_depuis_vintages("serie_historique", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -246,7 +258,8 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
       "taux_solde_migratoire", "‰/an", TRUE,
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages), list(1L))
+      sources_depuis_vintages("serie_historique", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }
 
@@ -302,6 +315,7 @@ ressource_population <- function(agregats, jeu_reference, vintages) {
       "population", "hab.", FALSE,
       list(list(name = "annee", keys = names(mapping))),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages), list(1L))
+      sources_depuis_vintages("serie_historique", vintages), list(1L),
+      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
   )
 }

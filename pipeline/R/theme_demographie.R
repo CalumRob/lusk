@@ -6,13 +6,16 @@
 # (theme_habitat(), ...) avec la même forme de descripteur — le squelette
 # partagé ne change pas quand un thème arrive.
 #
-# Le descripteur porte : le nom du thème (la colonne `theme` du payload et le
-# nom des fichiers publiés), le manifeste des sources, la table déclarative
-# des indicateurs ET celle des clés de l'Aperçu (issue #32), le builder de
+# #1359 PR3 : le descripteur ne porte plus que les pièces du graphe et de
+# la couche intermédiaire — le manifeste des sources, le builder de
 # vintages, la construction des données, la construction de la table des
-# territoires (squelette partagé + colonnes d'agrégation du thème), les
-# constructeurs d'indicateurs et d'Aperçu, les scalaires de classement, le
-# calcul de l'Histoire et les validations spécifiques au thème.
+# territoires (l'intermédiaire partagé `agregats_demographie` : squelette
+# partagé + colonnes d'agrégation du thème, comptes bruts) et le trait
+# `forme_commune_v2 = TRUE` qui retire le target payload v1 de
+# `grappe_theme`. Les définitions de ressources v2 vivent dans
+# ressources_demographie.R ; les anciens constructeurs d'indicateurs v1
+# (parts publiées, scalaire des moins de 20 ans, rangs, directions,
+# validations, Aperçu, Histoires) sont supprimés avec le payload.
 
 # MANIFEST_DEMOGRAPHIE ---------------------------------------------------------
 # La table des sources vérifiées (docs/research/rp-dossier-complet.md). Deux
@@ -50,7 +53,7 @@ MANIFEST_DEMOGRAPHIE <- tibble::tribble(
   "INSEE — Population par sexe et âge (PRINC)",
   "https://api.insee.fr/melodi/file/DS_RP_POPULATION_PRINC/DS_RP_POPULATION_PRINC_2023_CSV_FR",
   "DS_RP_POPULATION_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
-  "Structure par âge : 7 tranches exhaustives + agrégats (dont Y_LT20, moins de 20 ans)",
+  "Structure par âge : 7 tranches exhaustives, par sexe (F / M)",
   "cron", "fichier",
   "epci",
   "INSEE — Base des EPCI à fiscalité propre au 01/01/2025",
@@ -60,51 +63,18 @@ MANIFEST_DEMOGRAPHIE <- tibble::tribble(
   "cron", "fichier"
 )
 
-# INDICATEURS_DEMOGRAPHIE ------------------------------------------------------
-# La table déclarative des indicateurs du thème (issue #9) : chaque clé du
-# payload y est déclarée avec ses sources (ids du manifeste), sa source de
-# référence et sa multiplicité. La source de référence est DÉCLARÉE, jamais
-# inférée : la règle est « la source du composant signature de l'indicateur,
-# jamais un dénominateur partagé » — structure_age prend ses tranches de
-# PRINC (age_detail) mais son dénominateur (la population) de la série
-# historique : sa référence est age_detail.
-INDICATEURS_DEMOGRAPHIE <- tibble::tibble(
-  key = c("densite", "structure_age", "evolution_1968", "taille_menages"),
-  libelle = c(
-    "Densité de population",
-    "Structure par âge",
-    "Évolution de la population depuis 1968",
-    "Taille moyenne des ménages"
-  ),
-  sources = list(
-    "serie_historique",
-    c("age_detail", "serie_historique"),
-    "serie_historique",
-    "menages"
-  ),
-  source_reference = c("serie_historique", "age_detail",
-                       "serie_historique", "menages"),
-  # structure_age : 7 tranches × 2 sexes (F / M) = 14 lignes par territoire
-  # (issue #390). La multiplicité devient 14 — la validation générique la
-  # vérifie, et le schéma générique porte désormais la colonne `sex`.
-  multiplicite = c(1L, 14L, 1L, 1L)
-)
-
 # Le contrat FIXE de la structure par âge (issue #390) -------------------------
-# LA source de vérité des tranches et des sexes : le pivot des sources, le
-# constructeur d'indicateur ET la validation lisent ces mêmes vecteurs. Les
-# tranches attendues sont DÉCLARÉES, jamais dérivées de ce que la donnée porte —
-# c'est exactement ce qui permet d'attraper une tranche entièrement absente
-# (ses deux sexes manquants), qu'une attente dérivée laisserait passer sans un
-# mot, publiant une pyramide avec un étage en moins.
+# LA source de vérité des tranches et des sexes : le pivot des sources
+# (pivoter_age) et le builder v2 `ressource_structure_age` lisent ces mêmes
+# vecteurs. Les tranches attendues sont DÉCLARÉES, jamais dérivées de ce
+# que la donnée porte — c'est exactement ce qui permet d'attraper une
+# tranche entièrement absente (ses deux sexes manquants), qu'une attente
+# dérivée laisserait passer sans un mot, publiant une pyramide avec un
+# étage en moins.
 
 # Les codes AGE de la source PRINC, dans l'ordre du contrat.
 AGE_CODES_STRUCTURE <- c("Y_LT15", "Y15T24", "Y25T39", "Y40T54", "Y55T64",
                          "Y65T79", "Y_GE80")
-
-# Les sept tranches d'âge publiées (la colonne `detail` du payload).
-TRANCHES_STRUCTURE_AGE <- c("<15", "15-24", "25-39", "40-54", "55-64",
-                            "65-79", "80+")
 
 # Les racines de colonnes de la table des territoires, tranche par tranche.
 COLS_STRUCTURE_AGE <- c("age_lt15", "age_15_24", "age_25_39", "age_40_54",
@@ -136,8 +106,8 @@ COLS_STRUCTURE_AGE_SEXE <- paste0(
 # on ne garde que les mesures et périodes du contrat.
 
 # Les millésimes RP épinglés du pivot de la série historique : LA source
-# unique des bornes temporelles du thème — le pivot, la fenêtre de l'Histoire
-# (PERIODE_TRAJECTOIRE) et les clés `periode`/`annee` des ressources v2
+# unique des bornes temporelles du thème — le pivot, la fenêtre inter-
+# recensement (PERIODE_TRAJECTOIRE) et les clés `periode`/`annee` des ressources v2
 # (ressources_demographie.R, #1359) dérivent tous d'ici, jamais de littéraux
 # recopiés. Le pivot conserve en outre TOUT millésime POP présent dans le
 # fichier épinglé (colonnes population_<année>) : la liste réelle s'atteste
@@ -151,10 +121,12 @@ ANNEE_POP_COURANTE <- 2023L
 # builders v2 le lisent ici, jamais recopié en littéral.
 COL_POP_DEBUT <- paste0("population_", ANNEE_POP_DEBUT)
 
-# PERIODE_TRAJECTOIRE : la fenêtre inter-recensement que l'Histoire lit — les
-# DEUX mêmes millésimes (POP 2017 -> POP 2023, 6 ans) que le taux / 6 et la
-# population moyenne d'ADR-0011. Publiée à côté des taux, pour que l'app date
-# le titre de la trajectoire depuis le payload (jamais un littéral de l'app).
+# PERIODE_TRAJECTOIRE : la fenêtre inter-recensement (POP 2017 -> POP 2023,
+# 6 ans) — les DEUX mêmes millésimes que le taux / 6 et la population
+# moyenne d'ADR-0011. La clé `periode` v2 des taux en dérive ci-dessous ;
+# les builders la lisent, jamais un littéral recopié (#1359 PR3 :
+# l'ancienne publication de la fenêtre dans le payload d'Histoire est
+# supprimée avec lui).
 PERIODE_TRAJECTOIRE <- paste0(ANNEE_POP_PRECEDENTE, "-", ANNEE_POP_COURANTE)
 
 # La clé `periode` v2 de la même fenêtre (trait d'union -> underscore) et sa
@@ -231,12 +203,14 @@ pivoter_menages <- function(long) {
 }
 
 # pivoter_age -----------------------------------------------------------------
-# Population par sexe et âge (PRINC) : les 7 tranches exhaustives, déclinées par
-# sexe (F / M), plus l'agrégat moins de 20 ans (Y_LT20, sexe total _T) qui sert
-# au rang scalaire. Issue #390 : la pyramide réelle a besoin des parts par sexe,
-# donc on RETIENT F et M (le filtre historique ne gardait que _T) et on dérive
-# les totaux (F + M) pour les consommateurs qui n'éclatent pas par sexe
-# (l'aperçu part 65+, la somme des tranches = population).
+# Population par sexe et âge (PRINC) : les 7 tranches exhaustives, déclinées
+# par sexe (F / M). Issue #390 : la pyramide réelle a besoin des parts par
+# sexe, donc on RETIENT F et M et on dérive les totaux (F + M) en couche 1.
+# #1359 PR3 : l'agrégat Y_LT20 (sexe total _T) n'est plus extrait — il ne
+# servait qu'au scalaire de rang v1 de structure_age (age_lt20 /
+# population), supprimé avec le payload ; la pyramide v2 lit les 14
+# couples âge×sexe et le rang devient une lecture d'app (décision
+# owner #1359 Q3 : pas de ressource part_moins_20_ans).
 pivoter_age <- function(long) {
   bandes_sexe <- long %>%
     dplyr::filter(
@@ -289,75 +263,6 @@ pivoter_age <- function(long) {
          paste(incompletes, collapse = ", "), ".", call. = FALSE)
   }
 
-  # agrégat moins de 20 ans (sexe total _T) — le rang scalaire de structure_age
-  # reste sur la part TOTALE des moins de 20 ans (issue #390 : inchangé). C'est
-  # un agrégat INDÉPENDANT des 14 parts par sexe : il chevauche les tranches
-  # « <15 » et « 15-24 », il n'en est pas la somme.
-  y_lt20_source <- long %>%
-    dplyr::filter(
-      GEO_OBJECT == "COM",
-      SEX == "_T", TIME_PERIOD == 2023, OBS_STATUS == "A",
-      AGE == "Y_LT20"
-    ) %>%
-    dplyr::select(GEO, AGE, OBS_VALUE)
-
-  # La garde de complétude PAR COMMUNE (révision revue, issue #390) : la garde
-  # historique ci-dessous ne regardait que la présence GLOBALE de la colonne
-  # « Y_LT20 ». Or, comme pour les 14 couples âge×sexe, le pivot produit une
-  # colonne dès qu'UNE commune porte la ligne — une commune qui perd SA ligne
-  # Y_LT20 (fichier localement troué, statut non « A » sur sa seule ligne) voit
-  # sa cellule devenir NA, tandis que la colonne persiste grâce aux autres
-  # communes. Pire : une commune qui en porte DEUX (doublon d'inclusion K/W mal
-  # nettoyé) ferait de la colonne une liste, et la cellule de CETTE commune
-  # échapperait à tout test de valeur finie. Le rang « moins de 20 ans » de
-  # CETTE commune n'existerait pas — mieux vaut le dire nommément que publier
-  # un scalaire estropié. On exige donc que CHAQUE GEO retenu pour la donnée
-  # d'âge (ceux de bandes_sexe, qui ont passé la garde des 14 couples) porte
-  # EXACTEMENT UNE ligne Y_LT20 valide — SEX = « _T », 2023, OBS_STATUS = « A »,
-  # valeur non NA — et on nomme la (les) commune(s) fautive(s) (sans ligne /
-  # lignes en double / valeur manquante).
-  geos_age <- bandes_sexe$GEO
-
-  compte_y_lt20 <- y_lt20_source %>%
-    dplyr::group_by(GEO) %>%
-    dplyr::summarise(
-      n = dplyr::n(),
-      na = sum(is.na(OBS_VALUE)),
-      .groups = "drop"
-    )
-
-  geos_sans      <- setdiff(geos_age, compte_y_lt20$GEO)   # aucune ligne Y_LT20
-  geos_dupliques <- compte_y_lt20$GEO[compte_y_lt20$n > 1]  # lignes en trop
-  geos_na        <- compte_y_lt20$GEO[compte_y_lt20$na > 0]  # valeur manquante
-
-  if (length(geos_sans) > 0 || length(geos_dupliques) > 0 ||
-      length(geos_na) > 0) {
-    defauts <- c(
-      if (length(geos_sans) > 0)
-        paste0("sans ligne : ", paste(geos_sans, collapse = ", ")),
-      if (length(geos_dupliques) > 0)
-        paste0("lignes en double : ", paste(geos_dupliques, collapse = ", ")),
-      if (length(geos_na) > 0)
-        paste0("valeur manquante : ", paste(geos_na, collapse = ", "))
-    )
-    stop("Source PRINC incomplète : l'agrégat des moins de 20 ans (AGE = ",
-         "« Y_LT20 », SEX = « _T », 2023, OBS_STATUS = « A ») doit compter ",
-         "exactement une ligne valide par commune retenue — ",
-         paste(defauts, collapse = " ; "), ".", call. = FALSE)
-  }
-
-  # La garde globale (défensive) : la colonne doit exister quel que soit le
-  # découpage — elle l'est dès lors que chaque GEO retenu a sa ligne, mais mieux
-  # vaut le dire que renommer dans le vide si la source entière perd l'agrégat.
-  moins20 <- y_lt20_source %>%
-    tidyr::pivot_wider(id_cols = GEO, names_from = AGE, values_from = OBS_VALUE)
-  if (!"Y_LT20" %in% names(moins20)) {
-    stop("Source PRINC incomplète : l'agrégat des moins de 20 ans (AGE = ",
-         "« Y_LT20 », SEX = « _T ») est absent — le rang scalaire de la ",
-         "structure par âge en dépend.", call. = FALSE)
-  }
-  moins20 <- dplyr::rename(moins20, age_lt20 = Y_LT20)
-
   # Y_LT15_F -> age_lt15_F, ... : le renommage dérive des MÊMES vecteurs du
   # contrat que la garde ci-dessus (une seule source de vérité, jamais deux
   # listes de 14 noms à garder synchrones à la main).
@@ -372,15 +277,16 @@ pivoter_age <- function(long) {
   age <- bandes_sexe %>%
     dplyr::rename(dplyr::all_of(renommage))
 
-  # totaux par tranche (F + M) — les consommateurs qui n'éclatent pas par sexe
-  # (l'aperçu part 65+, la somme des tranches = population)
+  # totaux par tranche (F + M) : la somme F+M de chaque tranche, portée
+  # par la couche 1 comme les autres comptes (la ressource v2
+  # structure_age lit les colonnes par sexe et somme elle-même).
   for (i in seq_along(COLS_STRUCTURE_AGE)) {
     age[[COLS_STRUCTURE_AGE[i]]] <-
       age[[paste0(COLS_STRUCTURE_AGE[i], "_F")]] +
       age[[paste0(COLS_STRUCTURE_AGE[i], "_M")]]
   }
 
-  dplyr::left_join(age, moins20, by = "GEO")
+  age
 }
 
 # assembler_communes ----------------------------------------------------------
@@ -407,7 +313,7 @@ assembler_communes <- function(serie, menages, age, epci) {
                   population_precedente,
                   superficie_km2, naissances, deces,
                   age_lt15, age_15_24, age_25_39, age_40_54,
-                  age_55_64, age_65_79, age_80_plus, age_lt20,
+                  age_55_64, age_65_79, age_80_plus,
                   age_lt15_F, age_15_24_F, age_25_39_F, age_40_54_F,
                   age_55_64_F, age_65_79_F, age_80_plus_F,
                   age_lt15_M, age_15_24_M, age_25_39_M, age_40_54_M,
@@ -491,7 +397,7 @@ COLONNES_DEMOGRAPHIE <- c(
   "population", COL_POP_DEBUT, "population_precedente",
   "superficie_km2", "naissances", "deces",
   "age_lt15", "age_15_24", "age_25_39", "age_40_54",
-  "age_55_64", "age_65_79", "age_80_plus", "age_lt20",
+  "age_55_64", "age_65_79", "age_80_plus",
   "age_lt15_F", "age_15_24_F", "age_25_39_F", "age_40_54_F",
   "age_55_64_F", "age_65_79_F", "age_80_plus_F",
   "age_lt15_M", "age_15_24_M", "age_25_39_M", "age_40_54_M",
@@ -544,7 +450,7 @@ agreger_territoires_demographie <- function(communes, squelette) {
 # Une ligne par territoire (communes + agrégats EPCI / département / région),
 # mêmes colonnes partout : le squelette partagé + les colonnes d'agrégation du
 # thème. L'astuce du module profond : une fois que chaque territoire est une
-# ligne d'une seule table, les constructeurs d'indicateurs s'appliquent
+# ligne d'une seule table, les builders de ressources v2 s'appliquent
 # uniformément — ils n'ont pas à savoir quel type de territoire ils calculent.
 build_territoires <- function(communes, noms_epci_geo_api = NULL) {
   squelette <- squelette_territoires(
@@ -552,310 +458,6 @@ build_territoires <- function(communes, noms_epci_geo_api = NULL) {
     noms_epci_geo_api = noms_epci_geo_api
   )
   agreger_territoires_demographie(communes, squelette)
-}
-
-# Les constructeurs d'indicateurs ---------------------------------------------
-# Mêmes entrées (la table des territoires), mêmes sorties : une table longue
-# code, key, detail, value, unit. Chaque indicateur est un petit module pur —
-# la structure que les thèmes suivants réutiliseront. `detail` ne sert qu'aux
-# indicateurs multi-valeurs (structure par âge : une ligne par tranche) ; il
-# est NA pour les indicateurs scalaires.
-
-indicator_densite <- function(territoires) {
-  tibble::tibble(
-    code = territoires$code,
-    key = "densite",
-    detail = NA_character_,
-    value = territoires$population / territoires$superficie_km2,
-    unit = "hab/km²"
-  )
-}
-
-indicator_structure_age <- function(territoires) {
-  # 7 tranches exhaustives × 2 sexes (F / M) — issue #390 : la pyramide réelle
-  # porte une ligne par (tranche, sexe), le `detail` restant la tranche d'âge et
-  # `sex` le sexe. Chaque part est la part de la population totale (population),
-  # donc les 14 parts somment à 1 par territoire.
-  # le lookup dérive des vecteurs du contrat (COLS_STRUCTURE_AGE_SEXE /
-  # TRANCHES_STRUCTURE_AGE / SEXES_STRUCTURE_AGE) : une seule source de vérité
-  lookup <- tibble::tibble(
-    col = COLS_STRUCTURE_AGE_SEXE,
-    detail = rep(TRANCHES_STRUCTURE_AGE, times = length(SEXES_STRUCTURE_AGE)),
-    sex = rep(SEXES_STRUCTURE_AGE, each = length(TRANCHES_STRUCTURE_AGE))
-  )
-
-  territoires %>%
-    tidyr::pivot_longer(cols = dplyr::all_of(COLS_STRUCTURE_AGE_SEXE),
-                        names_to = "col", values_to = "effectif") %>%
-    dplyr::left_join(lookup, by = "col") %>%
-    dplyr::mutate(
-      key = "structure_age",
-      value = effectif / population,
-      unit = "%"
-    ) %>%
-    dplyr::select(code, key, detail, sex, value, unit)
-}
-
-indicator_evolution <- function(territoires) {
-  tibble::tibble(
-    code = territoires$code,
-    key = "evolution_1968",
-    detail = NA_character_,
-    value = (territoires$population - territoires[[COL_POP_DEBUT]]) /
-      territoires[[COL_POP_DEBUT]],
-    unit = "%"
-  )
-}
-
-indicator_taille_menages <- function(territoires) {
-  tibble::tibble(
-    code = territoires$code,
-    key = "taille_menages",
-    detail = NA_character_,
-    # Population des ménages / nombre de ménages (définition INSEE — les
-    # collectivités ne comptent pas dans la taille moyenne des ménages).
-    value = territoires$population_menages / territoires$menages,
-    unit = "pers./ménage"
-  )
-}
-
-# construire_indicateurs_demographie : le thème déclare SES constructeurs —
-# la liste nommée des tables longues que compute_payload() assemble.
-construire_indicateurs_demographie <- function(territoires) {
-  list(
-    densite = indicator_densite(territoires),
-    structure_age = indicator_structure_age(territoires),
-    evolution_1968 = indicator_evolution(territoires),
-    taille_menages = indicator_taille_menages(territoires)
-  )
-}
-
-# Les scalaires de classement du thème ----------------------------------------
-# Le scalaire classé par indicateur : la valeur elle-même, sauf la structure
-# par âge classée par la part des moins de 20 ans (agrégat Y_LT20, présent
-# dans les données ; documenté, Méthodes). Un thème déclare ici le scalaire de
-# SES indicateurs multi-valeurs ; les scalaires héritent de la valeur.
-scalaires_demographie <- list(
-  structure_age = function(territoires) {
-    territoires$age_lt20 / territoires$population
-  }
-)
-
-# compute_histoires_demographie -----------------------------------------------
-# L'Histoire « Trajectoire démographique » — une décomposition, une lecture
-# par quadrant de taux (ADR-0011, docs/themes/demographie.md).
-#
-# Décompose la variation récente de population en deux soldes :
-#   solde naturel    = naissances - décès
-#   solde migratoire = variation totale - solde naturel (le résidu)
-# puis exprime chacun en taux annuel pour mille habitants :
-#   taux_solde = solde / 6 ans / population moyenne x 1000
-#   (population moyenne = (POP 2017 + POP 2023) / 2, convention INSEE).
-# La lecture est le signe seul des deux taux — les quatre quadrants du plan
-# (zéro compte négatif), rien de relatif à la région :
-#   attire-renouvelle  (naturel > 0  × migratoire > 0)
-#   attire-meurt       (naturel <= 0 × migratoire > 0)
-#   vide-meurt         (naturel <= 0 × migratoire <= 0)
-#   vide-renouvelle    (naturel > 0  × migratoire <= 0)
-# Les soldes bruts restent publiés à côté des taux. Règle déterministe
-# documentée (Méthodes).
-compute_histoires_demographie <- function(territoires) {
-  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
-  soldes <- territoires %>%
-    dplyr::mutate(
-      solde_naturel = naissances - deces,
-      solde_migratoire = (population - population_precedente) - (naissances - deces),
-      population_moyenne = (population_precedente + population) / 2,
-      # Les deux forces lues par l'histoire sont des TAUX annuels pour mille
-      # habitants (INSEE) — solde / 6 ans / population moyenne x 1000 — jamais
-      # les soldes bruts (ADR-0011).
-      taux_solde_naturel = solde_naturel / 6 / population_moyenne * 1000,
-      taux_solde_migratoire = solde_migratoire / 6 / population_moyenne * 1000,
-      # Quatre lectures = les quatre quadrants du plan des deux taux ; signe
-      # seul (zéro compte négatif), rien de relatif à la région (ADR-0011).
-      classification = dplyr::case_when(
-        taux_solde_naturel > 0 & taux_solde_migratoire > 0 ~ "attire-renouvelle",
-        taux_solde_naturel <= 0 & taux_solde_migratoire > 0 ~ "attire-meurt",
-        taux_solde_naturel <= 0 & taux_solde_migratoire <= 0 ~ "vide-meurt",
-        taux_solde_naturel > 0 & taux_solde_migratoire <= 0 ~ "vide-renouvelle"
-      )
-    ) %>%
-    dplyr::transmute(
-      territoire = code,
-      type = type,
-      theme = "demographie",
-      story_key = "trajectoire-demographique",
-      periode = PERIODE_TRAJECTOIRE,
-      solde_naturel,
-      solde_migratoire,
-      taux_solde_naturel,
-      taux_solde_migratoire,
-      classification
-    )
-}
-
-# Les validations spécifiques au thème ----------------------------------------
-# Les vérifications de valeur propres à Démographie (point 7) : le thème les
-# déclare, validate_payload() les exécute après ses vérifications génériques.
-# Un thème suivant déclare les siennes dans son module.
-#
-# La liste est NOMMÉE : validate_payload l'itère par valeur (les noms ne changent
-# rien à l'exécution), mais un nom rend chaque garde adressable — les tests
-# peuvent viser LA validation du contrat âge×sexe sans passer par les gardes
-# génériques qui, elles, parlent souvent les premières.
-validations_demographie <- list(
-  # densité : finie et positive partout
-  densite_positive = function(payload) {
-    dens <- payload$indicateurs$value[payload$indicateurs$key == "densite"]
-    if (any(!is.finite(dens) | dens <= 0)) {
-      stop("Payload invalide : densité non finie ou non positive.", call. = FALSE)
-    }
-    invisible(payload)
-  },
-  # structure par âge : les parts somment à 1 par territoire
-  parts_age_somment_a_1 = function(payload) {
-    parts <- stats::aggregate(
-      value ~ territoire,
-      payload$indicateurs[payload$indicateurs$key == "structure_age", ],
-      sum
-    )
-    if (any(abs(parts$value - 1) > 1e-6)) {
-      stop("Payload invalide : les parts d'âge ne somment pas à 1.", call. = FALSE)
-    }
-    invisible(payload)
-  },
-  # structure par âge (issue #390) : le produit cartésien tranche × sexe doit
-  # être COMPLET, SANS DOUBLON et SANS INTRUS — les SEPT tranches DÉCLARÉES
-  # (TRANCHES_STRUCTURE_AGE) × {F, M} = 14 paires par territoire.
-  #
-  # Les tranches attendues sont le CONTRAT, jamais une dérivation de ce que le
-  # payload porte : c'est ce qui permet d'attraper une tranche entièrement
-  # absente (ses deux sexes manquants d'un coup) — une attente dérivée de
-  # l'observé la trouverait « cohérente » et publierait une pyramide amputée
-  # d'un étage, sans un mot.
-  contrat_age_sexe = function(payload) {
-    sa <- payload$indicateurs[payload$indicateurs$key == "structure_age", ]
-    if (nrow(sa) == 0) return(invisible(payload))
-
-    # la colonne `sex` est le contrat : son absence est une dérive de schéma
-    if (!"sex" %in% names(sa)) {
-      stop("Payload invalide : structure_age n'a pas de colonne `sex` — la ",
-           "structure par âge est éclatée par sexe (F / M).", call. = FALSE)
-    }
-
-    # 1. tout sexe hors {F, M} — y compris NA (représentation mixte sexe/null,
-    # un payload à moitié migré) et « _T » (le total n'est pas une ligne)
-    invalides <- unique(sa$sex[is.na(sa$sex) | !(sa$sex %in% SEXES_STRUCTURE_AGE)])
-    if (length(invalides) > 0) {
-      stop("Payload invalide : structure_age porte un sexe hors contrat (",
-           paste(ifelse(is.na(invalides), "NA", invalides), collapse = ", "),
-           ") — attendus : ", paste(SEXES_STRUCTURE_AGE, collapse = ", "), ".",
-           call. = FALSE)
-    }
-
-    # 2. toute tranche hors des sept déclarées
-    intruses <- setdiff(unique(sa$detail), TRANCHES_STRUCTURE_AGE)
-    if (length(intruses) > 0) {
-      stop("Payload invalide : structure_age porte une tranche hors contrat (",
-           paste(intruses, collapse = ", "), ") — attendues : ",
-           paste(TRANCHES_STRUCTURE_AGE, collapse = ", "), ".", call. = FALSE)
-    }
-
-    # 3. le produit cartésien FIXE, par territoire : chaque paire exactement une
-    # fois, et le compte exact (aucune ligne en trop)
-    paires_attendues <- paste(
-      rep(TRANCHES_STRUCTURE_AGE, times = length(SEXES_STRUCTURE_AGE)),
-      rep(SEXES_STRUCTURE_AGE, each = length(TRANCHES_STRUCTURE_AGE))
-    )
-    attendu <- length(paires_attendues)
-    for (code in unique(sa$territoire)) {
-      lignes <- sa[sa$territoire == code, ]
-      paires <- paste(lignes$detail, lignes$sex)
-      if (any(duplicated(paires))) {
-        stop("Payload invalide : structure_age a des paires âge×sexe en double ",
-             "pour ", code, " (",
-             paste(unique(paires[duplicated(paires)]), collapse = ", "), ").",
-             call. = FALSE)
-      }
-      manquantes <- setdiff(paires_attendues, paires)
-      if (length(manquantes) > 0) {
-        stop("Payload invalide : structure_age a des paires âge×sexe manquantes ",
-             "pour ", code, " (", paste(manquantes, collapse = ", "), ").",
-             call. = FALSE)
-      }
-      if (nrow(lignes) != attendu) {
-        stop("Payload invalide : structure_age a ", nrow(lignes),
-             " lignes au lieu de ", attendu, " pour ", code, " (",
-             length(TRANCHES_STRUCTURE_AGE), " tranches × ",
-             length(SEXES_STRUCTURE_AGE), " sexes).", call. = FALSE)
-      }
-    }
-    invisible(payload)
-  }
-)
-
-# APERCU_DEMOGRAPHIE -----------------------------------------------------------
-# La table déclarative des clés de l'Aperçu du thème (issue #32, ADR-0007) :
-# chaque clé y est déclarée avec sa multiplicité (une ligne par territoire —
-# la validation générique la vérifie). La table `apercu` du payload est
-# PARTAGÉE entre les thèmes (comme la référence) ; chaque thème déclare SES
-# clés — le gating par thème : les clés des thèmes non construits sont
-# absentes de la table, jamais un « under construction » (ADR-0007). Les
-# valeurs se dérivent des MÊMES colonnes que les indicateurs du thème (jamais
-# une seconde source de chiffres) : population et densité de la série
-# historique, part 65+ des tranches 65-79 + 80+ de la structure par âge.
-APERCU_DEMOGRAPHIE <- tibble::tibble(
-  key = c("population", "densite", "part_65_plus"),
-  libelle = c(
-    "Population",
-    "Densité de population",
-    "Part des 65 ans et plus"
-  ),
-  multiplicite = c(1L, 1L, 1L)
-)
-
-# Les constructeurs de l'Aperçu du thème --------------------------------------
-# Même forme que les constructeurs d'indicateurs : une table longue
-# code, key, value, unit par clé — assemble_apercu (compute.R) les lie en la
-# table du contrat (territoire | type | key | value | unit).
-
-apercu_population <- function(territoires) {
-  tibble::tibble(
-    code = territoires$code,
-    key = "population",
-    value = territoires$population,
-    unit = "hab."
-  )
-}
-
-apercu_densite <- function(territoires) {
-  tibble::tibble(
-    code = territoires$code,
-    key = "densite",
-    value = territoires$population / territoires$superficie_km2,
-    unit = "hab/km²"
-  )
-}
-
-apercu_part_65_plus <- function(territoires) {
-  tibble::tibble(
-    code = territoires$code,
-    key = "part_65_plus",
-    # la part 65+ se lit sur les tranches exhaustives de la structure par âge
-    # (65-79 + 80+), le dénominateur étant la population — la même source que
-    # l'indicateur structure_age, jamais une seconde paire de chiffres.
-    value = (territoires$age_65_79 + territoires$age_80_plus) /
-      territoires$population,
-    unit = "%"
-  )
-}
-
-construire_apercu_demographie <- function(territoires) {
-  list(
-    population = apercu_population(territoires),
-    densite = apercu_densite(territoires),
-    part_65_plus = apercu_part_65_plus(territoires)
-  )
 }
 
 # Le builder de vintages du thème ---------------------------------------------
@@ -866,34 +468,21 @@ vintages_demographie <- function() {
 }
 
 # theme_demographie -----------------------------------------------------------
-# Le descripteur du thème : tout ce que la machinerie partagée doit savoir
-# pour faire tourner Démographie sans jamais nommer le thème. La forme du
-# contrat pour les thèmes suivants — theme_habitat() et ses sœurs livrent la
-# même liste avec leurs propres pièces.
+# Le descripteur du thème Démographie : les pièces du graphe (manifeste,
+# vintages, constructions) + le trait v2. Les ressources sont déclarées
+# dans RESSOURCES_DEMOGRAPHIE (ressources_demographie.R) et câblées par
+# grappe_formes_communes (_targets.R).
 theme_demographie <- function() {
   list(
     theme = "demographie",
     manifest = MANIFEST_DEMOGRAPHIE,
-    indicateurs = INDICATEURS_DEMOGRAPHIE,
-    apercu = APERCU_DEMOGRAPHIE,
     vintages = vintages_demographie,
     construire_donnees = construire_donnees_brut,
     construire_territoires = build_territoires,
-    construire_indicateurs = construire_indicateurs_demographie,
-    construire_apercu = construire_apercu_demographie,
-    scalaires = scalaires_demographie,
-    # la désirabilité par clé (ADR-0015, l'audit ordinal de l'issue #368) —
-    # AUCUNE clé ne se repose sur le défaut high-is-good : les quatre
-    # indicateurs Démographie déclarent TOUS leur direction (la densité, la
-    # jeunesse de la structure par âge, la croissance et la taille moyenne des
-    # ménages sont high-is-good — la plus grande valeur est la meilleure).
-    directions = list(
-      densite = "high",
-      structure_age = "high",
-      evolution_1968 = "high",
-      taille_menages = "high"
-    ),
-    compute_histoires = compute_histoires_demographie,
-    validations = validations_demographie
+    # #1359 PR3 : les faits du thème sont publiés comme formes communes v2
+    # (ADR-0053) — `grappe_theme` saute le target payload_<thème> quand ce
+    # trait est TRUE (défaut FALSE pour les thèmes historiques : champ
+    # absent, isTRUE le lit FALSE).
+    forme_commune_v2 = TRUE
   )
 }

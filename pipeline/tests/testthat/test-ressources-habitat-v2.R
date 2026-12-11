@@ -8,23 +8,16 @@
 # séparément, plus le Statut de Cellule de chaque cellule.
 
 # --- Le jeu de test : agregats du fixture + référence mini publiée en
-# fichier (seam de test référence_territoires_theme_test -> adaptateur
-# v2 -> ecrire_reference_v2 -> lire_reference_v2_jeu). Les deux colonnes
-# de classification sont posées à valeur constante : l'adaptateur v2
-# les exige (R4, #1358), le fixture habitat n'en porte pas — ce sont des
-# faits de la référence mini, pas des faits habitat.
+# fichier via le seam partagé `reference_v2_theme_test`
+# (helper-reference-canonique.R — le seul endroit qui pose les neuf
+# colonnes de classification de la référence mini).
 habitat_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
     agregats <- construire_territoires_habitat(load_fixture_habitat())
-    ref <- reference_territoires_theme_test(agregats)
-    ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                      NA_character_)
-    ref$littoral_code <- ifelse(ref$type == "commune", "NC",
-                                NA_character_)
-    recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                                    repertoire = tempfile("ref-habitat-"))
+    recu_ref <- reference_v2_theme_test(
+      agregats, repertoire = tempfile("ref-habitat-"))
     cache <<- list(
       agregats = agregats,
       jeu = lire_reference_v2_jeu(recu_ref$chemin),
@@ -50,10 +43,29 @@ cellule_habitat_v2 <- function(res, cible, axe = NULL, cle = NULL) {
 ronde_habitat_v2 <- function(res, jeu) {
   recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                jeu$ordre_cibles,
-                               repertoire = tempfile("formes-habitat-"))
-  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
+                               repertoire = tempfile("formes-habitat-"),
+                               types_cibles = jeu$types_cibles)
+  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
+                                      jeu$types_cibles),
                    recu$forme)
   recu
+}
+
+# Le descripteur masqué de sa version de référence (#1397, revue #1402) : le
+# champ reference_version est remplacé par une constante avant hachage, pour
+# que l'épingle du CHEMIN descripteur ne bouge pas quand la référence gagne
+# un champ — la version elle-même est vérifiée structurellement, jamais en
+# littéral (voir le test d'épingles ci-dessous).
+masquer_version_descripteur <- function(chemin) {
+  txt <- paste(readLines(chemin, warn = FALSE), collapse = "\n")
+  masque <- sub('"reference_version":\\s*"[0-9a-f]{64}"',
+                '"reference_version": "masquee"', txt)
+  if (identical(masque, txt)) {
+    stop("masquer_version_descripteur : aucun champ reference_version ",
+         "séparable dans ", chemin, ".", call. = FALSE)
+  }
+  paste(as.character(openssl::sha256(charToRaw(enc2utf8(masque)))),
+        collapse = "")
 }
 
 # Le jeu de sources résolu d'une cellule de la forme canonique relue.
@@ -279,7 +291,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts)", {
     expect_true(setequal(names(res$descripteur),
                          c("resource_id", "unit", "composable", "axes",
                            "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version")),
+                           "source_sets", "reference_version", "derivation")),
                 info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
@@ -294,6 +306,73 @@ test_that("les descripteurs ne portent que des faits (champs exacts)", {
                    "publication_date", "license", "attribution"),
                  info = id)
   }
+})
+
+test_that("derivation : la table auditée par ressource et par niveau (#1407)", {
+  fx <- habitat_v2_fixture()
+  somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
+                departement = list(mode = "sum"), region = list(mode = "sum"))
+  # Repool à TOUS les niveaux, commune comprise (revue #1407) : la source
+  # publie des lignes (transactions DVF, diagnostics DPE), pas des
+  # figures par territoire — le producteur les calcule depuis les lignes.
+  repool_dpe <- list(commune = list(mode = "repool", grain = "dpe_rows"),
+                     epci = list(mode = "repool", grain = "dpe_rows"),
+                     departement = list(mode = "repool", grain = "dpe_rows"),
+                     region = list(mode = "repool", grain = "dpe_rows"))
+  repool_dvf <- list(commune = list(mode = "repool", grain = "dvf_transactions"),
+                     epci = list(mode = "repool", grain = "dvf_transactions"),
+                     departement = list(mode = "repool", grain = "dvf_transactions"),
+                     region = list(mode = "repool", grain = "dvf_transactions"))
+  attendu <- list(mix_logements = somme, statut = somme, age_du_bati = somme,
+                  type = somme, part_passoires = repool_dpe,
+                  distribution_dpe = repool_dpe, prix_m2 = repool_dvf)
+  builders <- list(
+    mix_logements = ressource_mix_logements,
+    statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati,
+    type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe,
+    prix_m2 = ressource_prix_m2
+  )
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    expect_identical(res$descripteur$derivation, attendu[[id]], info = id)
+    # L'aller-retour complet (types du jeu passés à l'écrivain) passe la
+    # complétude et relit la même déclaration.
+    canon <- ronde_habitat_v2(res, fx$jeu)$forme
+    expect_identical(canon$descripteur$derivation, attendu[[id]], info = id)
+  }
+})
+
+test_that("derivation : les helpers ne déclarent que les niveaux remplis, jamais l'univers des types (#1407 fix)", {
+  # Un jeu qui ne remplit que la commune : la carte du builder ne déclare
+  # que la commune — un futur type de référence (zonage #1399) n'entre
+  # que si la ressource le remplit et le passe (opt-in par ressource).
+  fx <- habitat_v2_fixture()
+  agregats <- fx$agregats[fx$agregats$code %in% c("22001", "22002"), ]
+  jeu_communes <- list(ordre_cibles = agregats$code,
+                       types_cibles = agregats$type,
+                       reference_version = "test-v1")
+  mix <- ressource_mix_logements(agregats, jeu_communes, fx$vintages)
+  expect_identical(mix$descripteur$derivation,
+                   list(commune = list(mode = "source")))
+  prix <- ressource_prix_m2(agregats, jeu_communes, fx$vintages)
+  expect_identical(prix$descripteur$derivation,
+                   list(commune = list(mode = "repool",
+                                       grain = "dvf_transactions")))
+  # L'écriture contre ces seuls types passe (complétude exacte).
+  recu <- ecrire_forme_commune(mix$cellules, mix$descripteur,
+                               jeu_communes$ordre_cibles,
+                               repertoire = tempfile("formes-habitat-optin-"),
+                               types_cibles = jeu_communes$types_cibles)
+  expect_identical(recu$forme$descripteur$derivation,
+                   list(commune = list(mode = "source")))
+  # Et les helpers eux-mêmes : la carte suit les niveaux passés, point.
+  expect_identical(names(derivation_somme_communes(c("epci", "region"))),
+                   c("epci", "region"))
+  expect_identical(names(derivation_repool(c("commune"), "dvf_transactions")),
+                   "commune")
 })
 
 test_that("sources et jeux : RP unique, DPE par département, DVF par année", {
@@ -404,6 +483,7 @@ test_that("dénominateurs nuls et cible absente : not_available dense, jamais fa
   )
   # 99003 est dans le jeu mais absente des agregats.
   jeu <- list(ordre_cibles = c("99001", "99002", "99003"),
+              types_cibles = rep("commune", 3L),
               reference_version = "test-v1")
   vintages <- vintages_habitat()
 
@@ -473,7 +553,8 @@ test_that("région synthétique quatre départements : jeux DPE (4) et DVF pool 
     prix_m2_2024_median = 500, prix_m2_2024_n = 20,
     prix_m2_2025_median = 500, prix_m2_2025_n = 20
   )
-  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
+              reference_version = "test-v1")
   vintages <- vintages_habitat()
 
   # Résolution d'un jeu depuis le descripteur du builder (sans écrire).
@@ -531,7 +612,8 @@ test_that("provenance stricte : vintage dupliqué et département sans source re
     dpe_poids_A = 36, dpe_poids_B = 0, dpe_poids_C = 0, dpe_poids_D = 0,
     dpe_poids_E = 0, dpe_poids_F = 4, dpe_poids_G = 0
   )
-  jeu <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  jeu <- list(ordre_cibles = "99001", types_cibles = "commune",
+              reference_version = "test-v1")
   expect_error(ressource_part_passoires(agregats, jeu, fx$vintages),
                "dpe_99")
   expect_error(ressource_distribution_dpe(agregats, jeu, fx$vintages),
@@ -557,6 +639,7 @@ test_that("bornes de suppression épinglées : DPE n=30 mesuré, prix n=9/10", {
     prix_m2_2025_median = c(700, 800), prix_m2_2025_n = c(10L, 9L)
   )
   jeu <- list(ordre_cibles = c("99010", "99011"),
+              types_cibles = rep("commune", 2L),
               reference_version = "test-v1")
   vintages <- vintages_habitat()
 
@@ -746,27 +829,48 @@ test_that("compléments migrés des indicateurs v1 : agrégats de stock et prix"
   }
 })
 
-test_that("mix_logements : hash de contenu épinglé avant le déménagement des helpers partagés (#1359)", {
-  # Épinglé sur origin/main AVANT le déménagement des helpers génériques
-  # habitat -> ressources_commun.R (#1359 PR1, Q8) : les builders habitat
-  # appellent les versions partagées, les formes produites ne bougent pas
-  # d'un octet (hash = SHA-256 parquet + descripteur, déterministe).
+test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descripteur masqué, version structurelle (#1359, #1397)", {
+  # Avant #1397 PR1, trois hashes combinés (parquet + descripteur) épinglaient
+  # les formes AVANT le déménagement des helpers génériques habitat ->
+  # ressources_commun.R (#1359 PR1, Q8) et l'unification des assembleurs de
+  # descripteur (#1401 review S2) : mix_logements 244e39af…, prix_m2 e89d26a8…,
+  # distribution_dpe 3fe0df62…. #1397 a donné sept colonnes de plus à la
+  # référence mini du fixture : sa version a bougé (d3ee244c… -> 1db21691…),
+  # donc les hashes combinés ont bougé SANS qu'aucun fait bouge. Preuve
+  # calculée sur l'arbre d'origine (cbac9713, avant #1397) et sur l'arbre
+  # courant : les octets parquet ci-dessous (SHA-256 du parquet seul) et les
+  # descripteurs masqués de leur reference_version sont IDENTIQUES des deux
+  # côtés — seul le champ version a bougé. Les épingles sont donc scindées :
+  # parquet (la garde durable #1359), descripteur masqué (la garde #1401 du
+  # chemin descripteur, prix_m2/distribution_dpe inclus), et la version
+  # vérifiée structurellement contre le jeu du fixture — jamais en littéral.
   fx <- habitat_v2_fixture()
-  res <- ressource_mix_logements(fx$agregats, fx$jeu, fx$vintages)
-  recu <- ronde_habitat_v2(res, fx$jeu)
-  expect_identical(
-    recu$hash,
-    "244e39af9f521e1c8547f51bae90ba48e789bfc96e5e361cdfb8b1e543ba9a54")
-  # Mêmes épingles pour prix_m2 (descripteur en ligne du builder) et
-  # distribution_dpe (descripteur DPE à jeux par cible), calculés sur le
-  # même head avant l'unification des assembleurs de descripteur (#1401
-  # review S2) : les chemins descripteur ne doivent pas bouger d'un octet.
-  res_prix <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
-  expect_identical(
-    ronde_habitat_v2(res_prix, fx$jeu)$hash,
-    "e89d26a8530bc1eda8f2afabf64034a68eb7bece795ec54b002eaf2ec4ac8022")
-  res_dist <- ressource_distribution_dpe(fx$agregats, fx$jeu, fx$vintages)
-  expect_identical(
-    ronde_habitat_v2(res_dist, fx$jeu)$hash,
-    "3fe0df62c38f63de8ae118ab236cc22fb7b4c32b5ca35a8c3f092df74526a50f")
+  builders <- list(mix_logements = ressource_mix_logements,
+                   prix_m2 = ressource_prix_m2,
+                   distribution_dpe = ressource_distribution_dpe)
+  # #1407 : le champ derivation entre dans le descripteur — les masques
+  # bougent (fait nouveau déclaré), les octets parquet des trois formes
+  # sont inchangés (aucune valeur émise n'a bougé).
+  epingles <- list(
+    mix_logements = list(
+      parquet = "8f54fe9b13d24f981e5bd67e3c80cf0d076741942fc527cc75531e0be6488c37",
+      masque = "f17012ed00021ca1358fb5beba36086fe0891e29deda01e1d97b2f774bc80a2e"),
+    prix_m2 = list(
+      parquet = "7f9903b193c25e82531f3a9c5c0c6cbf7785e8b56600e736535a50192f579f5d",
+      masque = "7b7c968164ea072254173c4f69b143f0d839fc44167dfcf53ae67f80387ebbb6"),
+    distribution_dpe = list(
+      parquet = "cca41dc89446f22869ec85a48167634d686717ef856f946e7adf5bf7c322e832",
+      masque = "15e5991ea3080253c53fe30d54a4bae92597f576c083b6b3082aedddbdf33d32"))
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    recu <- ronde_habitat_v2(res, fx$jeu)
+    expect_identical(sha256_fichier(recu$chemin), epingles[[id]]$parquet,
+                     info = paste(id, "parquet"))
+    expect_identical(masquer_version_descripteur(recu$descripteur_chemin),
+                     epingles[[id]]$masque,
+                     info = paste(id, "descripteur masqué"))
+    expect_identical(recu$forme$descripteur$reference_version,
+                     fx$jeu$reference_version,
+                     info = paste(id, "version de référence"))
+  }
 })

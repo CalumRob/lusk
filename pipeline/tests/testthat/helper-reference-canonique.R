@@ -9,6 +9,33 @@ reference_territoires_theme_test <- function(territoires) {
   reference_territoires(territoires)
 }
 
+# La référence mini d'un thème publiée en forme v2 (fichier) : les neuf
+# colonnes de classification posées à valeur constante (densité, littoral,
+# sept appartenances #1397) — l'adaptateur v2 les exige (R4, #1358), ce
+# sont des faits de la référence mini, pas du thème. UN seul endroit les
+# pose pour toutes les fixtures de thème (démographie et habitat) :
+# jamais recopiées par fichier de test.
+reference_v2_theme_test <- function(agregats, repertoire) {
+  ref <- reference_territoires_theme_test(agregats)
+  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
+                                    NA_character_)
+  ref$littoral_code <- ifelse(ref$type == "commune", "NC",
+                              NA_character_)
+  # #1397 PR1 : constantes sur les communes, NA ailleurs (ZE sans catégorie).
+  ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
+  ref$aav_category_code <- ifelse(ref$type == "commune", "20",
+                                  NA_character_)
+  ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
+  ref$uu_category_code <- ifelse(ref$type == "commune", "C",
+                                 NA_character_)
+  ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
+  ref$bv_category_code <- ifelse(ref$type == "commune", "00",
+                                  NA_character_)
+  ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
+  ecrire_reference_v2(reference_v2_depuis_canonique(ref),
+                      repertoire = repertoire)
+}
+
 # Une base EPCI synthétique couvrant EXACTEMENT l'univers communal épinglé.
 # Les deux îles n'ont pas d'EPCI ; les communes des fixtures gardent leurs
 # SIREN (les faits les citent). Sert aux seams de run_pipeline qui ne déposent
@@ -82,7 +109,10 @@ reference_cache_seam_test <- function(cache, noms_epci_geo_api = NULL) {
   ))
 }
 
-compute_payload_test <- function(data, theme = theme_demographie(),
+# #1359 PR3 : plus de défaut démographie — le thème est une entrée
+# obligatoire (Démographie n'a plus de payload v1) ; les appelants passent
+# explicitement theme_milieux() (thème classique restant).
+compute_payload_test <- function(data, theme,
                                  vintages = NULL, noms_epci_geo_api = NULL,
                                  classes_densite = NULL,
                                  classes_littoral = NULL) {

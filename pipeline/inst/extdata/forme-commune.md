@@ -65,7 +65,81 @@ JSON, faits seuls :
   (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
   entrée est la liste triée des index dans `sources` d'un jeu utilisé ;
 - `reference_version` — la version de la Référence territoriale vivante sur
-  laquelle les listes sont alignées.
+  laquelle les listes sont alignées ;
+- `derivation` — la déclaration de dérivation par niveau de territoire :
+  pour chaque niveau rempli, comment le chiffre de ce niveau a été obtenu
+  (voir la section suivante). Requis, sans valeur par défaut.
+
+## La dérivation par niveau (#1407, ADR-0054)
+
+Depuis que la relaxation d'ADR-0053 décision 3 permet au pipeline de
+calculer les niveaux zonage (somme ou moyenne pondérée de communes), un
+chiffre publié ne dit plus sa provenance par sa seule présence. Le champ
+`derivation` du descripteur déclare, **par niveau**, comment le chiffre
+de ce niveau a été obtenu. Un niveau = un type de territoire de la
+Référence (`commune`, `epci`, `departement`, `region` aujourd'hui).
+
+```json
+"derivation": {
+  "commune":     {"mode": "source"},
+  "epci":        {"mode": "sum"},
+  "departement": {"mode": "repool", "grain": "dvf_transactions"},
+  "region":      {"mode": "weighted_mean", "weight": "population"}
+}
+```
+
+Vocabulaire fermé — quatre modes, nommés pour leurs entrées (une seule
+déclaration dans le code : `MODES_DERIVATION`, `forme_commune.R`) :
+
+| mode | sens |
+|---|---|
+| `source` | la source **publie ce chiffre pour ce territoire** |
+| `sum` | somme des chiffres des **communes membres** du territoire — jamais d'un niveau intermédiaire : un département est la somme de ses communes, pas de ses EPCI |
+| `weighted_mean` | moyenne sur les communes membres, pondérée par le poids déclaré (`weight`, requis) |
+| `repool` | recalculé depuis un grain de lignes plus fin déclaré (`grain`, requis), à **tous les niveaux** où le producteur calcule depuis des lignes plus fines que le territoire, commune comprise : `prix_m2` depuis les transactions DVF brutes, presets AEDAR depuis les lignes d'adresses (`address_rows`) |
+
+Précision de lecture (`source` vs `repool`) : la sommation sur les
+cellules-coordonnées propres de la ressource (divisions NAF, APET ×
+tranche d'effectifs, tranches d'âge — des axes du **même** territoire)
+est la **définition** de la ressource, présente à tous les niveaux, et
+n'est pas une dérivation. Un chiffre calculé depuis un grain de **lignes**
+plus fin que le territoire (transactions, diagnostics) est `repool` à
+tous les niveaux, commune comprise : des lignes sont une observation
+plus fine, pas un axe du territoire. Le champ répond à « d'où vient le
+chiffre de ce territoire », pas à « quelle arithmétique a tourné en dernier ».
+
+Règles :
+
+- **Aucun défaut, aucune héritage.** Chaque niveau rempli déclare son
+  mode ; `weight` accompagne `weighted_mean` et lui seul, `grain`
+  accompagne `repool` et lui seul — tout autre champ est refusé.
+- **Complétude machine-vérifiée, inconditionnelle.** `ecrire_forme_commune()`
+  refuse un descripteur qui remplit un niveau sans le déclarer, ou qui
+  déclare un niveau hors du jeu. Les types des cibles sont un argument
+  **requis** (aucun défaut) à tous les points d'entrée : les omettre est
+  un refus bruyant, jamais un passage silencieux. En production ils
+  viennent de la référence elle-même (le jeu du graphe, la référence
+  vivante de `publish`). Un niveau rempli ne peut pas passer en silence —
+  c'est la propriété qu'un défaut ne peut pas avoir.
+- Une ressource qui ne remplit aucun niveau déclare un objet vide et
+  publie `not_available` partout.
+- L'ordre canonique des niveaux dans le descripteur est l'ordre des types
+  de la Référence (les futurs niveaux ensuite, alphabétiques) : le JSON
+  stocké en base (`jsonb`) ne préserve pas l'ordre des clés, la
+  canonicalisation rend la forme relue identique à la forme fichier.
+- Le champ est servi **verbatim** par l'API v2 (fait de la ressource,
+  stocké dans le descripteur publié) — jamais recalculé côté serveur.
+
+Audit des 14 ressources actuelles (#1407) : démographie (7) et stock RP
+habitat (4) = `source` en commune, `sum` aux autres niveaux (le graphe
+somme les comptes communaux publiés, les ratios restent des ratios de
+Composantes) ; DPE habitat (2) et `prix_m2` = `repool` à **tous** les
+niveaux, commune comprise (grains `dpe_rows` / `dvf_transactions`) — la
+source publie des lignes, pas des figures par territoire. Aucune
+ressource actuelle ne déclare `weighted_mean` : le mode existe dans le
+vocabulaire, pas encore dans les faits. Un futur niveau (zonage, #1399)
+n'entre dans la déclaration d'une ressource que si elle le remplit :
+aucune déclaration héritée de l'univers des types.
 
 ## La forme canonique en mémoire : alignée
 
@@ -148,6 +222,23 @@ colonnes dans l'ordre :
 | `epci_id` | chaîne ou `NULL` | EPCI de la commune ; `NULL` pour les communes sans EPCI (les îles) et les non-communes |
 | `density_class_code` | chaîne ou `NULL` | classe de densité 1–7, obligatoire sur les communes, `NULL` ailleurs |
 | `littoral_code` | chaîne ou `NULL` | `C`/`NC`, obligatoire sur les communes, `NULL` ailleurs |
+| `aav_id` | chaîne ou `NULL` | code AAV2020 (3 chiffres) ; `NULL` hors attraction des villes, obligatoire sinon, `NULL` sur les non-communes |
+| `aav_category_code` | chaîne ou `NULL` | `CATEAAV2020` 11/12/13/20/30 (`30` = hors attraction), obligatoire sur les communes, `NULL` ailleurs |
+| `uu_id` | chaîne ou `NULL` | code UU2020 (5 chiffres) ; `NULL` hors unité urbaine, obligatoire sinon, `NULL` sur les non-communes |
+| `uu_category_code` | chaîne ou `NULL` | `STATUT_COM_UU` B/C/H/I (`H` = hors unité urbaine), obligatoire sur les communes, `NULL` ailleurs |
+| `bv_id` | chaîne ou `NULL` | code BV2022 (code de la commune-pôle, Corse `2A`/`2B` comprise), obligatoire sur les communes, `NULL` ailleurs |
+| `bv_category_code` | chaîne ou `NULL` | `TYPE_COMMUNE_BV2022` 00/11/12/20, obligatoire sur les communes, `NULL` ailleurs |
+| `ze_id` | chaîne ou `NULL` | code ZE2020 (4 chiffres), obligatoire sur les communes, `NULL` ailleurs |
+
+Les quatre appartenances géographiques (#1397) viennent des bases INSEE de
+composition communale au 01/01/2025 épinglées par SHA-256 (AAV2020, UU2020,
+BV2022, ZE2020), une base par zonage, propriétaire de son code et de sa
+catégorie. L'état hors n'existe que pour l'AAV (code `000` au fichier,
+catégorie `30`) et l'UU (code `<DEP>000`, statut `H`) : il se publie en code
+`NULL` avec la catégorie hors préservée — jamais l'inverse. BV et ZE sont
+des partitions sans état hors : un code absent sur une commune est une
+épingle cassée, refusée par le producteur avant publication. Les libellés
+de catégories restent côté application.
 
 Ce sont exactement les colonnes de la table `territory` (v2-schema.sql).
 Ni les libellés de densité ni le classement source littoral ne sont portés :
@@ -158,17 +249,19 @@ Le descripteur JSON : `format_version` (1), `reference_version`,
 `territory_count`, `sets` — chaque Ensemble de cibles : `set_id` et
 `members` dans l'ordre du jeu (l'ordre de la référence restreint au jeu) ;
 exactement les cinq jeux requis : `tous_territoires`, `communes`, `epci`,
-`departements`, `region` — et `sources` : exactement les cinq versions d'entrée
+`departements`, `region` — et `sources` : exactement les neuf versions d'entrée
 (base INSEE des EPCI, grille de densité, liste littorale DREAL, snapshot
-des noms Geo-API, épingle de population RP2023), chacune
+des noms Geo-API, épingle de population RP2023, compositions communales
+INSEE AAV2020/UU2020/BV2022/ZE2020 au 01/01/2025), chacune
 `{source_id, vintage_id, observation_date, publication_date, license,
 attribution}` comme pour une ressource. Les sources documentent les faits
 dans le sidecar seul ; elles ne vivent pas en base.
 
 La version (`reference_version`, stockée dans `reference_info.version`) est
 le SHA-256 hex du flux canonique : en-tête `lusk-reference-v2`, une ligne
-`T` par territoire (position, type, id, nom, les quatre appartenances —
-`NULL` = champ vide), puis par jeu une ligne `S` et une ligne `M` par
+`T` par territoire (position, type, id, nom, département, EPCI, densité,
+littoral et les sept appartenances géographiques — `NULL` = champ vide),
+puis par jeu une ligne `S` et une ligne `M` par
 membre (positions dans le jeu et dans la référence) — les jeux sérialisés
 dans l'ordre canonique des slugs (`tous_territoires`, `communes`, `epci`,
 `departements`, `region`), quel que soit l'ordre déclaré au descripteur —
@@ -180,7 +273,7 @@ donne une nouvelle. La version v1 `ec2d980c…` du tableau
 `valider_reference_v2()` est l'unique validation (positions denses, ids
 uniques, contrat d'appartenance par type avec classifications obligatoires
 des communes, intégrité des appartenances dans le fichier, jeux dans
-l'ordre des positions déclarées, exactement les cinq jeux et les cinq
+l'ordre des positions déclarées, exactement les cinq jeux et les neuf
 sources, version requise et recalculée). La canonicalisation de l'ordre
 est l'affaire de l'adaptateur, pas du validateur : celui-ci vérifie des
 positions denses 0..n-1 et la cohérence de la version avec le contenu.

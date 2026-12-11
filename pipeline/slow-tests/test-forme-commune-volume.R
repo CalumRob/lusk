@@ -52,7 +52,11 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     valid_combinations = list(
       list(typequ = typequs, measure = mesures),
       list(typequ = "ensemble", measure = synthese)),
-    target_set = "tous_territoires", reference_version = "slow-v1")
+    target_set = "tous_territoires", reference_version = "slow-v1",
+    # Dérivation (#1407) : les 1 268 cibles synthétiques sont toutes des
+    # communes (cf. territory_type plus bas) — repool depuis les lignes
+    # d'adresses au seul niveau rempli.
+    derivation = list(commune = list(mode = "repool", grain = "address_rows")))
   forme <- list(
     descripteur = c(descripteur,
                     list(sources = sources, source_sets = list(1L, c(1L, 2L)))),
@@ -68,15 +72,17 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
   }
 
   repertoire <- file.path(tempdir(), "forme-volume")
+  types_cibles <- rep("commune", nb)
   t_ecriture <- chronometre("écriture (aligné direct)",
-                     ecrire_forme_commune(forme, repertoire = repertoire))
+                     ecrire_forme_commune(forme, types_cibles = types_cibles,
+                                          repertoire = repertoire))
   res <- t_ecriture$valeur
   expect_identical(res$lignes, ncombo)
   expect_identical(as.numeric(res$elements), as.numeric(ncells))
   expect_lt(t_ecriture$duree, 20)
 
   t_lecture <- chronometre("relecture fichier + validation",
-                    lire_forme_commune(res$chemin, ordre))
+                    lire_forme_commune(res$chemin, ordre, types_cibles))
   lu <- t_lecture$valeur
   expect_identical(lu, res$forme)
   expect_lt(t_lecture$duree, 20)

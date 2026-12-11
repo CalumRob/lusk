@@ -86,7 +86,7 @@ test_that("les ids attendus couvrent TOUS les manifestes téléchargés par le g
   manifestes <- c(
     lapply(themes, function(t) t$manifest),
     list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-         MANIFEST_PROGRAMMES_COMPLET)
+         MANIFEST_APPARTENANCES, MANIFEST_PROGRAMMES_COMPLET)
   )
   ids <- ids_digests_publication(manifestes = manifestes)
   for (m in manifestes) expect_true(all(m$id %in% ids))

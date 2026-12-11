@@ -4,92 +4,80 @@
 # les données réelles (l'INSEE change de format entre vagues — c'est ce qui
 # a tué les anciens fichiers per-département). Appelée à la sortie de
 # compute_payload : un payload invalide fait échouer le pipeline bruyamment.
+#
+# #1359 PR3 : Démographie n'a plus de payload v1 (trait `forme_commune_v2`) —
+# les gardes GÉNÉRIQUES ci-dessous sont relues sur le payload Milieux
+# (thème classique restant, tables explicites : validate_payload n'a plus
+# de défaut démographie). Supprimés avec leur sujet démographie :
+#   - parts d'âge sommant à 1 et densité positive (validations_demographie) :
+#     les sommes se ré-assertent au niveau Composantes dans
+#     test-ressources-demographie-v2.R (Σ numérateurs = dénominateur) ;
+#   - le fixture cassé « somment pas » à la sortie de compute_payload ;
+#   - l'évolution NA acceptée : l'équation v2 est not_available, assertée
+#     dans test-ressources-demographie-v2.R ;
+#   - l'estampille hors source de référence (structure_age série vs PRINC) :
+#     la provenance par descripteur est assertée dans le même fichier v2 ;
+#   - les clés d'apercu manquante/non déclarée/doublon : l'apercu Milieux
+#     est vide par gating, comme toutes les tables APERCU_* restantes —
+#     les branches clés du §5ter (compute.R) n'ont plus aucun véhicule
+#     atteignable, ni en test ni en production ; ce sont des gardes du
+#     code v1, retirées avec les thèmes v1 restants. Seules la présence
+#     et la forme de la table restent exercées (contrat Milieux + bloc
+#     « table absente » conservé ci-dessous).
+
+payload_validate_milieux <- function() {
+  compute_payload_test(communes_fixture_payload_milieux(),
+                       theme = theme_milieux())
+}
+
+valider_milieux <- function(p, vintages = vintages_milieux()) {
+  validate_payload(p,
+                   indicateurs = INDICATEURS_MILIEUX,
+                   vintages = vintages,
+                   validations = validations_milieux,
+                   apercu = APERCU_MILIEUX)
+}
 
 test_that("validate_payload : le payload du fixture est valide", {
-  p <- compute_payload_test(load_fixture())
-  expect_no_error(validate_payload(p))
+  p <- payload_validate_milieux()
+  expect_no_error(valider_milieux(p))
 })
 
-test_that("validate_payload : des parts d'âge qui ne somment pas à 1 -> erreur", {
-  p <- compute_payload_test(load_fixture())
-  p$indicateurs$value[p$indicateurs$key == "structure_age" &
-                        p$indicateurs$detail == "<15"] <- 0.9
-  # les validations de VALEUR sont déclarées par le thème (issue #13) — on les
-  # passe explicitement à la validation générique
-  expect_error(validate_payload(p, validations = validations_demographie),
-               "somment pas")
-})
-
-test_that("validate_payload : une densité non positive -> erreur", {
-  p <- compute_payload_test(load_fixture())
-  p$indicateurs$value[p$indicateurs$key == "densite"][1] <- -1
-  expect_error(validate_payload(p, validations = validations_demographie),
-               "densité")
-})
-
-test_that("validate_payload : un rang hors de [0, 1] -> erreur", {
-  p <- compute_payload_test(load_fixture())
+test_that("validate_payload : un rang hors de l'ordinal -> erreur", {
+  p <- payload_validate_milieux()
   p$indicateurs$rang_reg[1] <- 1.5
-  expect_error(validate_payload(p), "rang")
+  expect_error(valider_milieux(p), "rang")
 })
 
 test_that("validate_payload : une ligne en double -> erreur", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$indicateurs <- rbind(p$indicateurs, p$indicateurs[1, ])
-  expect_error(validate_payload(p), "double")
+  expect_error(valider_milieux(p), "double")
 })
 
 test_that("validate_payload : une clé d'indicateur absente -> erreur", {
-  p <- compute_payload_test(load_fixture())
-  p$indicateurs <- p$indicateurs[p$indicateurs$key != "densite", ]
-  expect_error(validate_payload(p), "densite")
-})
-
-test_that("compute_payload valide à la sortie : un fixture cassé échoue fort", {
-  fx <- load_fixture()
-  fx$age_lt15_F[1] <- fx$age_lt15_F[1] + 500  # les parts d'âge ne somment plus à 1
-  expect_error(compute_payload_test(fx), "somment pas")
-})
-
-test_that("validate_payload : une évolution NA reste acceptée (point 2)", {
-  # une commune sans population_1968 -> évolution NA : c'est un cas légitime,
-  # pas une corruption — la validation ne doit pas le rejeter.
-  fx <- load_fixture()
-  fx$population_1968[fx$code == "22001"] <- NA
-  expect_no_error(compute_payload_test(fx))
+  p <- payload_validate_milieux()
+  p$indicateurs <- p$indicateurs[p$indicateurs$key != "conso_enaf_annuel", ]
+  expect_error(valider_milieux(p), "conso_enaf_annuel")
 })
 
 test_that("validate_payload : une clé non déclarée dans INDICATEURS_<theme> -> erreur (issue #9)", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$indicateurs$key[1] <- "superficie"  # jamais déclaré dans la table
-  expect_error(validate_payload(p), "non déclarée")
-})
-
-test_that("validate_payload : une estampille hors source de référence -> erreur (issue #9)", {
-  p <- compute_payload_test(load_fixture())
-  # structure_age déclare age_detail (PRINC) ; une estampille série historique
-  # est une fraude à la fraîcheur — la validation doit la rejeter.
-  p$indicateurs$vintage_source[p$indicateurs$key == "structure_age"] <-
-    "INSEE — Série historique du recensement"
-  expect_error(validate_payload(p), "source de référence")
+  expect_error(valider_milieux(p), "non déclarée")
 })
 
 test_that("validate_payload : un vintage falsifié (version) -> erreur (issue #9)", {
-  p <- compute_payload_test(load_fixture())
-  p$indicateurs$vintage_version[p$indicateurs$key == "densite"] <- "2024"
-  expect_error(validate_payload(p), "source de référence")
+  p <- payload_validate_milieux()
+  p$indicateurs$vintage_version[p$indicateurs$key == "conso_enaf_annuel"] <- "2024"
+  expect_error(valider_milieux(p), "source de référence")
 })
 
 test_that("validate_payload : une source de référence absente des vintages -> erreur", {
-  p <- compute_payload_test(load_fixture())
-  v <- vintages_demographie()
-  v <- v[v$id != "age_detail", ]  # la référence de structure_age disparaît
-  expect_error(validate_payload(p, vintages = v), "absente des vintages")
-})
-
-test_that("validate_payload : les estampilles du fixture égalent les vintages déclarés", {
-  p <- compute_payload_test(load_fixture())
-  expect_no_error(validate_payload(p, vintages = vintages_demographie()))
+  p <- payload_validate_milieux()
+  v <- vintages_milieux()
+  v <- v[v$id != "consoenaf", ]  # la référence de conso_enaf_annuel disparaît
+  expect_error(valider_milieux(p, vintages = v), "absente des vintages")
 })
 
 test_that("validate_payload : un fait SANS AUCUNE horloge (référence ET publication NA) -> erreur (#408, le miroir de l'app)", {
@@ -100,32 +88,32 @@ test_that("validate_payload : un fait SANS AUCUNE horloge (référence ET public
   # l'app (le miroir exact, TOUTE ligne d'indicateurs publiée). Le cas se
   # produit quand le vintage déclaré LUI-MÊME perd ses deux horloges (l'état
   # pré-pull d'une base roulante) et que les estampilles le suivent fidèlement.
-  p <- compute_payload_test(load_fixture())
-  v <- vintages_demographie()
-  cle_ref <- INDICATEURS_DEMOGRAPHIE$source_reference[
-    INDICATEURS_DEMOGRAPHIE$key == "structure_age"]
+  p <- payload_validate_milieux()
+  v <- vintages_milieux()
+  cle_ref <- INDICATEURS_MILIEUX$source_reference[
+    INDICATEURS_MILIEUX$key == "conso_enaf_annuel"]
   v$date_reference[v$id == cle_ref] <- NA_character_
   v$date_publication[v$id == cle_ref] <- NA_character_
-  lignes <- p$indicateurs$key == "structure_age"
+  lignes <- p$indicateurs$key == "conso_enaf_annuel"
   p$indicateurs$vintage_date_reference[lignes] <- NA_character_
   p$indicateurs$vintage_date_publication[lignes] <- NA_character_
 
-  expect_error(validate_payload(p, vintages = v), "au moins une horloge")
+  expect_error(valider_milieux(p, vintages = v), "au moins une horloge")
 
   # le cas valide symétrique : UNE seule horloge manquante reste légitime —
   # la référence absente (base roulante) passe comme la publication absente
-  p <- compute_payload_test(load_fixture())
-  v <- vintages_demographie()
+  p <- payload_validate_milieux()
+  v <- vintages_milieux()
   v$date_reference[v$id == cle_ref] <- NA_character_
-  lignes <- p$indicateurs$key == "structure_age"
+  lignes <- p$indicateurs$key == "conso_enaf_annuel"
   p$indicateurs$vintage_date_reference[lignes] <- NA_character_
-  expect_no_error(validate_payload(p, vintages = v))
+  expect_no_error(valider_milieux(p, vintages = v))
 })
 
 test_that("validate_payload : une colonne epci manquante -> erreur (issue #32)", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$territoires$epci <- NULL
-  expect_error(validate_payload(p), "epci")
+  expect_error(valider_milieux(p), "epci")
 })
 
 test_that("validate_payload : une commune sans EPCI est ACCEPTÉE (fix sans-objet, issue #131)", {
@@ -133,13 +121,13 @@ test_that("validate_payload : une commune sans EPCI est ACCEPTÉE (fix sans-obje
   # Ouessant) n'ont pas d'EPCI — la base INSEE les code « ZZZZZZZZZ »,
   # normalisé en NA à la lecture : une commune sans EPCI est légitime, jamais
   # une faute (l'inversion du §5bis, décidée 2026-08-06)
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$territoires$epci[p$territoires$type == "commune"][1] <- NA_character_
-  expect_no_error(validate_payload(p))
+  expect_no_error(valider_milieux(p))
 })
 
 test_that("validate_payload : une ligne EPCI qui ne porte pas un vrai SIREN -> erreur (fix #131)", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   # le code de la première EPCI devient un code fantôme (pas 9 chiffres — le
   # « ZZZZZZZZZ » de la base INSEE n'est pas un SIREN). La référentielle reste
   # INTACTE (le territoire renommé, la colonne epci des communes, les faits
@@ -148,50 +136,31 @@ test_that("validate_payload : une ligne EPCI qui ne porte pas un vrai SIREN -> e
   p$territoires$territoire[p$territoires$territoire == epci_ancien] <- "12345"
   p$territoires$epci[p$territoires$epci == epci_ancien] <- "12345"
   p$indicateurs$territoire[p$indicateurs$territoire == epci_ancien] <- "12345"
-  p$apercu$territoire[p$apercu$territoire == epci_ancien] <- "12345"
-  expect_error(validate_payload(p), "SIREN")
+  expect_error(valider_milieux(p), "SIREN")
 })
 
 test_that("validate_payload : un agrégat portant un EPCI -> erreur (issue #32)", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$territoires$epci[p$territoires$territoire == "53"] <- "200000001"
-  expect_error(validate_payload(p), "EPCI")
+  expect_error(valider_milieux(p), "EPCI")
 })
 
 test_that("validate_payload : un EPCI de commune inconnu de la référence -> erreur", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$territoires$epci[p$territoires$territoire == "22001"] <- "999999999"
-  expect_error(validate_payload(p), "inconnu")
+  expect_error(valider_milieux(p), "inconnu")
 })
 
 test_that("validate_payload : la table apercu absente -> erreur (issue #32)", {
-  p <- compute_payload_test(load_fixture())
+  p <- payload_validate_milieux()
   p$apercu <- NULL
-  expect_error(validate_payload(p), "apercu")
-})
-
-test_that("validate_payload : une clé apercu manquante -> erreur (issue #32)", {
-  p <- compute_payload_test(load_fixture())
-  p$apercu <- p$apercu[p$apercu$key != "densite", ]
-  expect_error(validate_payload(p), "manquantes")
-})
-
-test_that("validate_payload : une clé apercu non déclarée -> erreur (issue #32)", {
-  p <- compute_payload_test(load_fixture())
-  p$apercu$key[1] <- "superficie"
-  expect_error(validate_payload(p), "non déclarée")
-})
-
-test_that("validate_payload : un doublon apercu (territoire × clé) -> erreur", {
-  p <- compute_payload_test(load_fixture())
-  p$apercu <- rbind(p$apercu, p$apercu[1, ])
-  expect_error(validate_payload(p), "double")
+  expect_error(valider_milieux(p), "apercu")
 })
 
 test_that("`%||%` accepte une valeur de longueur > 1 (jamais un is.na() scalaire)", {
-  # #1354 : le `%||%` du paquet est le repli des m�tadonn�es et de la validation.
+  # #1354 : le `%||%` du paquet est le repli des métadonnées et de la validation.
   # R >= 4.4 fait une ERREUR d'un `is.na(a)` de longueur > 1 dans `||` : le
-  # repli doit garder la valeur enti�re.
+  # repli doit garder la valeur entière.
   expect_identical(c("a", "b") %||% "repli", c("a", "b"))
   expect_identical(NA %||% "repli", "repli")
   expect_identical(character() %||% "repli", "repli")

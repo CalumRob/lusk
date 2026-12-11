@@ -136,6 +136,7 @@ squelette_territoires_canonique <- function(base_epci, population = NULL,
 reference_territoires_canonique <- function(base_epci,
                                             classes_densite = NULL,
                                             classes_littoral = NULL,
+                                            appartenances_geographiques = NULL,
                                             population = NULL,
                                             noms_epci_geo_api = NULL) {
   squelette <- squelette_territoires_canonique(
@@ -144,7 +145,8 @@ reference_territoires_canonique <- function(base_epci,
   squelette <- appliquer_classifications_communales(
     squelette,
     classes_densite = classes_densite,
-    classes_littoral = classes_littoral
+    classes_littoral = classes_littoral,
+    appartenances_geographiques = appartenances_geographiques
   )
   reference_territoires(squelette)
 }
@@ -197,10 +199,15 @@ reference_territoires_canonique_du_cache <- function(cache,
   } else {
     NULL
   }
+  # #1397 : les quatre appartenances sont OBLIGATOIRES sur la référence du
+  # cache — un zip épinglé absent est une erreur nommée (`lire_appartenance()`),
+  # jamais la forme de transition historique gardée par densité/littoral.
+  appartenances_geographiques <- lire_appartenances(cache)
   reference_territoires_canonique(
     lire_epci(chemin_base),
     classes_densite = classes_densite,
     classes_littoral = classes_littoral,
+    appartenances_geographiques = appartenances_geographiques,
     noms_epci_geo_api = noms_epci_geo_api
   )
 }

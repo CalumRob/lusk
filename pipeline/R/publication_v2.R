@@ -259,12 +259,16 @@ v2_lire_reference_info <- function(con) {
   as.character(ref$version[[1]])
 }
 
-v2_lire_membres_jeu <- function(con, target_set_id) {
+v2_lire_membres_jeu <- function(con, target_set_id, avec_types = FALSE) {
   membres <- v2_lire(con, paste0(
-    "SELECT t.territory_id FROM target_set_member m ",
+    "SELECT t.territory_id, t.territory_type FROM target_set_member m ",
     "JOIN territory t ON t.reference_position = m.reference_position ",
     "WHERE m.target_set_id = $1 ORDER BY m.set_position"),
     list(as.integer(target_set_id)))
+  if (avec_types) {
+    return(list(ordre_cibles = as.character(membres$territory_id),
+                types_cibles = as.character(membres$territory_type)))
+  }
   as.character(membres$territory_id)
 }
 
@@ -276,7 +280,9 @@ v2_lire_jeu_par_slug <- function(con, set_id) {
     fail_v2("Ensemble de cibles inconnu en base : « ", set_id, " »")
   }
   id <- as.integer(jeu$target_set_id[[1]])
-  list(target_set_id = id, ordre_cibles = v2_lire_membres_jeu(con, id))
+  membres <- v2_lire_membres_jeu(con, id, avec_types = TRUE)
+  list(target_set_id = id, ordre_cibles = membres$ordre_cibles,
+       types_cibles = membres$types_cibles)
 }
 
 v2_lire_jeu_par_id <- function(con, target_set_id) {
@@ -287,8 +293,10 @@ v2_lire_jeu_par_id <- function(con, target_set_id) {
     fail_v2("Ensemble de cibles introuvable en base : id ",
             target_set_id)
   }
+  membres <- v2_lire_membres_jeu(con, target_set_id, avec_types = TRUE)
   list(set_id = as.character(jeu$set_id[[1]]),
-       ordre_cibles = v2_lire_membres_jeu(con, target_set_id))
+       ordre_cibles = membres$ordre_cibles,
+       types_cibles = membres$types_cibles)
 }
 
 v2_lire_statuts <- function(con) {
@@ -305,6 +313,7 @@ contexte_v2 <- function(con, descripteur) {
   list(version_vivante = v2_lire_reference_info(con),
        target_set_id = jeu$target_set_id,
        ordre_cibles = jeu$ordre_cibles,
+       types_cibles = jeu$types_cibles,
        codes_statut = stats::setNames(statuts$code, statuts$label))
 }
 
@@ -351,7 +360,7 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
   }
   desc_brut <- jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE)
   requis <- c("resource_id", "unit", "composable", "axes", "target_set",
-              "sources", "source_sets", "reference_version")
+              "sources", "source_sets", "reference_version", "derivation")
   if (!all(requis %in% names(desc_brut))) {
     fail_v2("descripteur incomplet : champs requis absents")
   }
@@ -379,7 +388,7 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     }
     # La validation complète du fichier, contre l'ordre vivant du jeu :
     # c'est lire_forme_commune (forme alignée) qui tranche, rien d'autre.
-    canon <- lire_forme_commune(chemin, ctx$ordre_cibles)
+    canon <- lire_forme_commune(chemin, ctx$ordre_cibles, ctx$types_cibles)
     nb_cibles <- length(ctx$ordre_cibles)
     ncombo <- nrow(canon$combos)
     recu_local <- list(resource_id = descripteur$resource_id, hash = hash,
@@ -1114,7 +1123,8 @@ lire_ressource_v2 <- function(con, resource_id) {
     forme_brute$valeurs <- matrice_depuis_litteraux(
       as.character(cellules$vals), nb, "values")
   }
-  canon <- valider_forme_commune(forme_brute, descripteur, ordre_cibles)
+  canon <- valider_forme_commune(forme_brute, descripteur, ordre_cibles,
+                                 jeu$types_cibles)
   list(resource_id = resource_id, forme = canon, descripteur = desc_db,
        content_hash = as.character(res$content_hash[[1]]),
        reference_version = as.character(res$reference_version[[1]]),

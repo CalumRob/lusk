@@ -21,11 +21,12 @@
 # « La référence territoriale ») :
 #   - Parquet : une ligne par territoire, colonnes dans l'ordre
 #     reference_position (0-based), territory_type, territory_id, name,
-#     department_id, epci_id, density_class_code, littoral_code — exactement
-#     les colonnes de la table `territory` (v2-schema.sql).
+#     department_id, epci_id, density_class_code, littoral_code, puis les
+#     sept colonnes d'appartenances géographiques (#1397 PR1 ; la table
+#     `territory` de v2-schema.sql porte exactement ces colonnes, PR2).
 #   - Descripteur JSON : format_version, reference_version,
 #     territory_count, sets (chaque jeu : set_id + membres dans l'ordre du
-#     jeu), sources (les cinq entrées de provenance, §sources_reference_v2).
+#     jeu), sources (les neuf entrées de provenance, §sources_reference_v2).
 #   - Ordre canonique : blocs de type (commune, epci, departement, region)
 #     puis territory_id en collation C — égal à l'ordre du producteur
 #     canonique actuel et à l'export #1353 (preuve PR3).
@@ -38,6 +39,10 @@
 # non-communes portent NA. Les libellés de densité et le classement source
 # littoral (Mer/Estuaire) ne sont PAS portés (R2) : présentation et détail
 # de source, jamais des faits de la référence.
+# Appartenances géographiques (#1397 PR1) : toute commune porte sa catégorie
+# AAV (11/12/13/20/30), son statut UU (B/C/H/I), sa catégorie BV
+# (00/11/12/20) et ses codes BV/ZE ; le code AAV/UU est NULL exactement dans
+# l'état hors (30 / H). Les non-communes portent NA partout.
 
 fail_reference_v2 <- function(...) stop("Référence v2 : ", ..., call. = FALSE)
 
@@ -49,9 +54,15 @@ REFERENCE_V2_SLUG_PAR_TYPE <- c(commune = "communes", epci = "epci",
                                 departement = "departements",
                                 region = "region")
 
+# Les colonnes de la table de référence : l'identité territoriale, puis la
+# tranche des appartenances géographiques — composée depuis
+# COLONNES_APPARTENANCES (appartenances_geographiques.R), jamais re-listée
+# ici : une seule liste de noms dans le code, le descripteur des zonages
+# reste la seule déclaration des domaines/formats/règles hors.
 REFERENCE_V2_COLONNES <- c("reference_position", "territory_type",
                            "territory_id", "name", "department_id",
-                           "epci_id", "density_class_code", "littoral_code")
+                           "epci_id", "density_class_code", "littoral_code",
+                           COLONNES_APPARTENANCES)
 
 REFERENCE_V2_FORMAT <- 1L
 
@@ -95,7 +106,8 @@ ensembles_canoniques_reference <- function(ensembles) {
 }
 
 # SHA-256 hex du flux canonique : ligne d'en-tête, une ligne T par territoire
-# (position, type, id, nom, les quatre appartenances — NA = champ vide),
+# (position, type, id, nom, département, EPCI, densité, littoral et les sept
+# appartenances géographiques — NA = champ vide),
 # puis par jeu — sérialisés dans l'ordre canonique des slugs
 # (REFERENCE_V2_SETS_REQUIS), quel que soit l'ordre déclaré — une ligne S
 # et une ligne M par membre (position dans le jeu, position dans la
@@ -104,15 +116,13 @@ ensembles_canoniques_reference <- function(ensembles) {
 # vintage requalifiée à faits égaux ne périme aucune ressource).
 version_canonique_reference <- function(territoires, ensembles) {
   ensembles <- ensembles_canoniques_reference(ensembles)
-  lignes_t <- paste("T", territoires$reference_position,
-                    champ_ou_vide(territoires$territory_type),
-                    champ_ou_vide(territoires$territory_id),
-                    champ_ou_vide(territoires$name),
-                    champ_ou_vide(territoires$department_id),
-                    champ_ou_vide(territoires$epci_id),
-                    champ_ou_vide(territoires$density_class_code),
-                    champ_ou_vide(territoires$littoral_code),
-                    sep = "\t")
+  champs_t <- c("territory_type", "territory_id", "name", "department_id",
+                "epci_id", "density_class_code", "littoral_code",
+                COLONNES_APPARTENANCES)
+  lignes_t <- do.call(paste, c(
+    list("T", territoires$reference_position),
+    lapply(champs_t, function(nom) champ_ou_vide(territoires[[nom]])),
+    list(sep = "\t")))
   position_de <- stats::setNames(territoires$reference_position,
                                  territoires$territory_id)
   lignes_sets <- unlist(lapply(ensembles, function(jeu) {
@@ -323,6 +333,11 @@ normaliser_territoires_reference <- function(territoires) {
   epci <- chaine("epci_id", FALSE)
   densite <- chaine("density_class_code", FALSE)
   littoral <- chaine("littoral_code", FALSE)
+  # Les sept colonnes d'appartenances, lues par les noms du descripteur
+  # (COLONNES_APPARTENANCES) — aucune liste de noms dupliquée ici.
+  appartenances <- stats::setNames(
+    lapply(COLONNES_APPARTENANCES, function(nom) chaine(nom, FALSE)),
+    COLONNES_APPARTENANCES)
   inconnus <- setdiff(unique(type), REFERENCE_V2_TYPES)
   if (length(inconnus)) {
     fail_reference_v2("territory_type inconnu : ",
@@ -360,12 +375,56 @@ normaliser_territoires_reference <- function(territoires) {
     fail_reference_v2("code littoral hors domaine C/NC pour : ",
                       paste(littoral_inconnu, collapse = ", "))
   }
+  porte_appartenance <- rep(FALSE, length(id))
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    porte_appartenance <- porte_appartenance |
+      !is.na(appartenances[[colonne_app]])
+  }
   non_commune_classee <- id[!est_commune & (!is.na(densite) |
-                                            !is.na(littoral))]
+                                            !is.na(littoral) |
+                                            porte_appartenance)]
   if (length(non_commune_classee)) {
-    fail_reference_v2("classification (densité/littoral) portée par un ",
-                      "non-commune : ",
+    fail_reference_v2("classification (densité/littoral/appartenances) ",
+                      "portée par un non-commune : ",
                       paste(non_commune_classee, collapse = ", "))
+  }
+  # Appartenances géographiques (#1397 PR1) : catégories obligatoires sur
+  # chaque commune, domaines fermés ; codes BV/ZE obligatoires ; code AAV/UU
+  # NULL exactement dans l'état hors porté par la catégorie.
+  defaut_app <- function(cond, message) {
+    fautifs <- id[est_commune & cond]
+    if (length(fautifs)) {
+      fail_reference_v2(message, " : ",
+                        paste(fautifs, collapse = ", "))
+    }
+  }
+  # Piloté par ZONAGES_APPARTENANCE : domaines, formats et règle hors sont
+  # ceux du descripteur (une seule déclaration) ; les libellés de refus
+  # aussi. Un zonage ajouté au descripteur est validé sans toucher ce fichier.
+  for (d in ZONAGES_APPARTENANCE) {
+    code_app <- appartenances[[d$colonne_sortie_id]]
+    if (isTRUE(d$code_requis)) {
+      defaut_app(is.na(code_app),
+                 paste0("commune sans code de ", d$nom_requis,
+                        " (obligatoire)"))
+    }
+    defaut_app(!is.na(code_app) & !grepl(d$format_code, code_app),
+               paste0("code ", d$etiquette_code, " mal formé ",
+                      d$precision_format))
+    if (!is.na(d$colonne_sortie_categorie)) {
+      cat_app <- appartenances[[d$colonne_sortie_categorie]]
+      defaut_app(is.na(cat_app) | !(cat_app %in% d$domaine_categorie),
+                 paste0(d$etiquette_categorie, " hors domaine ",
+                        paste(d$domaine_categorie, collapse = "/"),
+                        " (obligatoire)"))
+      if (d$regle_hors$type != "aucune") {
+        defaut_app(is.na(code_app) != (cat_app == d$regle_hors$categorie) |
+                     (!is.na(code_app) & appartenance_hors(d, code_app)),
+                   paste0("code ", d$etiquette_code, " incohérent avec ",
+                          d$article_categorie, " (NULL ⇔ hors ",
+                          d$regle_hors$categorie, ")"))
+      }
+    }
   }
   # Les appartenances par type.
   defaut <- function(cond_global, cond_ligne, ...) {
@@ -402,7 +461,7 @@ normaliser_territoires_reference <- function(territoires) {
     fail_reference_v2("epci_id ne désignant aucun EPCI du fichier pour : ",
                       paste(faux_epci, collapse = ", "))
   }
-  data.frame(
+  champs <- list(
     reference_position = seq.int(0L, nrow(terr) - 1L),
     territory_type = type,
     territory_id = id,
@@ -410,9 +469,12 @@ normaliser_territoires_reference <- function(territoires) {
     department_id = departement,
     epci_id = epci,
     density_class_code = densite,
-    littoral_code = littoral,
-    stringsAsFactors = FALSE
+    littoral_code = littoral
   )
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    champs[[colonne_app]] <- appartenances[[colonne_app]]
+  }
+  do.call(data.frame, c(champs, list(stringsAsFactors = FALSE)))
 }
 
 # Le cœur UNIQUE de validation/normalisation : territoires + descripteur
@@ -420,7 +482,7 @@ normaliser_territoires_reference <- function(territoires) {
 # égaler celle recalculée (64 hex) — c'est le contrôle d'intégrité qui rend
 # un fichier falsifié illisible ; l'adaptateur la calcule par la fonction
 # de production avant d'appeler le validateur (aucun chemin sans version).
-# Exactement les cinq Ensembles de cibles et les cinq sources de
+# Exactement les cinq Ensembles de cibles et les neuf sources de
 # l'adaptateur sont requis (ensembles, ordre libre).
 normaliser_reference_v2 <- function(territoires, descripteur) {
   if (!is.list(descripteur) || is.data.frame(descripteur)) {
@@ -467,7 +529,7 @@ normaliser_reference_v2 <- function(territoires, descripteur) {
   ids_sources <- vapply(sources, `[[`, "", "source_id")
   ids_attendus <- ids_sources_reference_v2()
   if (anyDuplicated(ids_sources) || !setequal(ids_sources, ids_attendus)) {
-    fail_reference_v2("descripteur$sources : exactement les cinq sources ",
+    fail_reference_v2("descripteur$sources : exactement les neuf sources ",
                       "attendues (", paste(ids_attendus, collapse = ", "),
                       ") ; reçu : ", paste(ids_sources, collapse = ", "))
   }
@@ -512,10 +574,11 @@ valider_reference_v2 <- function(reference) {
   normaliser_reference_v2(reference$territoires, reference$descripteur)
 }
 
-# --- Les cinq sources de provenance -------------------------------------------
+# --- Les neuf sources de provenance -------------------------------------------
 # Dérivées des constantes existantes, jamais recomputées ni inventées :
-# les trois manifestes (epci INSEE, grille de densité, liste littorale
-# DREAL) fournissent id/vintage/dates/licence ; le snapshot Geo-API donne
+# les manifestes (epci INSEE, grille de densité, liste littorale DREAL, les
+# quatre appartenances #1397) fournissent id/vintage/dates/licence ; le
+# snapshot Geo-API donne
 # sa date de récupération ; l'épingle de population communale donne son
 # année par son nom de fichier épinglé. Attribution : aucune constante ne
 # la déclare pour ces sources — NA honnête. L'épingle de population n'a ni
@@ -572,18 +635,20 @@ entree_source_population_pin <- function() {
        license = NA_character_, attribution = NA_character_)
 }
 
-# LA liste des cinq source_id requis — définie une seule fois, partagée par
-# l'adaptateur (qui construit ces cinq entrées) et le validateur (qui les
-# exige exactement). Les deux ids dérivés le sont des constantes de nom de
-# fichier épinglé (tige du nom), jamais des littéraux répétés.
+# LA liste des neuf source_id requis — définie une seule fois, partagée par
+# l'adaptateur (qui construit ces neuf entrées) et le validateur (qui les
+# exige exactement). Les ids dérivés le sont des constantes existantes (tiges
+# de noms de fichiers épinglés, descripteur des appartenances #1397), jamais
+# des littéraux répétés.
 ids_sources_reference_v2 <- function() {
   c("epci", "classe_densite_communale", "classe_littorale_communale",
     sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
-    sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER))
+    sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER),
+    vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"))
 }
 
 sources_reference_v2 <- function() {
-  list(
+  c(list(
     entree_source_manifest(MANIFEST_DEMOGRAPHIE, "epci"),
     entree_source_manifest(MANIFEST_CLASSES_DENSITE,
                            "classe_densite_communale"),
@@ -591,7 +656,9 @@ sources_reference_v2 <- function() {
                            "classe_littorale_communale"),
     entree_source_epci_geo_api(),
     entree_source_population_pin()
-  )
+  ), lapply(ZONAGES_APPARTENANCE, function(d) {
+    entree_source_manifest(MANIFEST_APPARTENANCES, d$id)
+  }))
 }
 
 # --- Adaptateur depuis la référence canonique du producteur -------------------
@@ -601,7 +668,8 @@ sources_reference_v2 <- function() {
 # colonnes territoire/type/nom/departement/epci, plus les classifications
 # classe_densite_code et littoral_code quand elles sont appliquées).
 # La forme de transition SANS colonnes de classification est refusée (R4) :
-# une référence v2 sans densité/littoral serait un appauvrissement silencieux.
+# une référence v2 sans densité/littoral/appartenances serait un
+# appauvrissement silencieux.
 # Les colonnes de libellés et le classement source littoral, si présents,
 # sont ignorés (R2 — jamais portés). L'ordre est canonicalisé ici (blocs de
 # type, puis id en collation C) et les positions assignées ; la pluralité
@@ -613,7 +681,8 @@ reference_v2_depuis_canonique <- function(reference) {
                       "reference_territoires())")
   }
   requis <- c("territoire", "type", "nom", "departement", "epci",
-              "classe_densite_code", "littoral_code")
+              "classe_densite_code", "littoral_code",
+              COLONNES_APPARTENANCES)
   manquants <- setdiff(requis, names(reference))
   if (length(manquants)) {
     fail_reference_v2("référence canonique sans classification(s) : ",
@@ -632,6 +701,11 @@ reference_v2_depuis_canonique <- function(reference) {
     littoral_code = as.character(reference$littoral_code),
     stringsAsFactors = FALSE
   )
+  # Les sept appartenances, par les noms du descripteur (même ordre, mêmes
+  # valeurs qu'une énumération locale).
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    terr[[colonne_app]] <- as.character(reference[[colonne_app]])
+  }
   rang <- match(terr$territory_type, REFERENCE_V2_TYPES)
   if (anyNA(rang)) {
     fail_reference_v2("type de territoire inconnu dans la référence ",
@@ -853,6 +927,12 @@ lire_reference_v2_jeu <- function(chemin, set_id = "tous_territoires") {
                       set_id, " » (reçu : ",
                       paste(slugs, collapse = ", "), ")")
   }
+  # Les types des cibles, alignés sur membres (#1407) : la complétude de la
+  # déclaration de dérivation du descripteur se juge contre eux à
+  # l'écriture — l'écrivain ne devine jamais un niveau depuis un code.
+  types <- canon$territoires$territory_type[
+    match(jeux[[i]]$membres, canon$territoires$territory_id)]
   list(ordre_cibles = jeux[[i]]$membres,
+       types_cibles = types,
        reference_version = canon$descripteur$reference_version)
 }
