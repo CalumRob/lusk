@@ -54,7 +54,8 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
   # faits sont des formes communes v2, descripteur fermé) — exclusion
   # explicite, jamais un trou silencieux dans le scan. #1359 PR3 : même
   # exclusion pour Démographie ; #1360 PR3 : même exclusion pour Économie.
-  producteurs <- lapply(setdiff(slugs_themes_app(), c("habitat", "demographie", "economie")), function(theme) {
+  # #1362 PR3 : même exclusion pour Milieux (dernier payload classique retiré).
+  producteurs <- lapply(setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux")), function(theme) {
     stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
                     paste(theme, "indicateurs", sep = "/"))
   })

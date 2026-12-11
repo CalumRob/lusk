@@ -10,8 +10,10 @@
 # (les builders de sources assemblés en une liste nommée) et la construction
 # des agregats (`construire_agregats_economie`, la couche 1b v2 lue par les
 # quatre builders de ressources_economie.R), plus le trait
-# `forme_commune_v2 = TRUE` qui retire le target payload v1 de
-# `grappe_theme`. Le seam de publication `publier` (issue #97) et toute la
+# `forme_commune_v2 = TRUE` DÉCLARATIF (la branche payload classique de
+# `grappe_theme` est supprimée en #1362 PR3 — plus aucun dispatch ne le
+# lit ; il reste asserté par les tests de forme exacte). Le seam de
+# publication `publier` (issue #97) et toute la
 # chaîne v1 (indicateurs, rangs, directions, validations, aperçu, Histoire
 # top-5, payload) sont supprimés dans le MÊME commit que l'ajout du trait :
 # sans lui, `grappe_theme` créerait un target `payload_economie` appelant
@@ -358,7 +360,9 @@ construire_agregats_economie <- function(donnees, base_epci,
 # (le seam de publication #97) sont ATOMIQUES : sans le trait,
 # `grappe_theme` créerait un target `payload_economie` appelant
 # `compute_payload(brut_economie, theme = theme_economie(), …)` — un
-# descripteur qui ne colle plus au chemin classique. Avec le trait, aucun
+# descripteur qui ne colle plus au chemin classique (#1362 PR3 :
+# compute_payload et la branche payload de grappe_theme sont depuis
+# supprimés). Avec le trait, aucun
 # target payload n'existe pour ce thème, comme habitat et démographie ;
 # la publication des quatre ressources reste la commande explicite
 # `publish <id>` de l'owner (jamais une cible du graphe).

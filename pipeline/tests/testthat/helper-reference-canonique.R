@@ -96,60 +96,6 @@ reference_canonique_minimale_test <- function() {
   reference_territoires_canonique(base_epci_canonique_test())
 }
 
-# Seam de CACHE pour les tests de run_pipeline : ils mockent `lire_epci` avec
-# leur propre base de fixture (4 communes) et vérifient des noms/ comptes
-# attachés à CETTE base. Le mock du cache doit donc dériver la référence de la
-# même base mockée — jamais du référentiel réel 1 202 communes. C'est un test-
-# only helper : aucun producteur de production ne l'appelle.
-reference_cache_seam_test <- function(cache, noms_epci_geo_api = NULL) {
-  # Le mapping Geo API réel ne connaît pas les SIREN synthétiques des fixtures :
-  # on garde les LIBEPCI de la base mockée (le contrat public est hors boucle).
-  chemin <- file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")
-  # Les seams mockent souvent `lire_epci` SANS déposer le fichier : on tente
-  # d'abord le lecteur (mocké ou réel), puis la base synthétique du helper
-  # (jamais les lignes de faits du thème).
-  base <- tryCatch(
-    lire_epci(chemin),
-    error = function(e) base_epci_canonique_test()
-  )
-  communes <- tibble::tibble(
-    code = as.character(base$CODGEO),
-    nom = as.character(base$LIBGEO),
-    departement = as.character(base$DEP),
-    epci = as.character(base$EPCI),
-    nom_epci = as.character(base$LIBEPCI),
-    population = rep(1, nrow(base))
-  )
-  reference_territoires(squelette_territoires(
-    communes, poids = "population", noms_epci_geo_api = NULL
-  ))
-}
-
-# #1359 PR3 : plus de défaut démographie — le thème est une entrée
-# obligatoire (Démographie n'a plus de payload v1) ; les appelants passent
-# explicitement theme_milieux() (thème classique restant).
-compute_payload_test <- function(data, theme,
-                                 vintages = NULL, noms_epci_geo_api = NULL,
-                                 classes_densite = NULL,
-                                 classes_littoral = NULL) {
-  territoires <- theme$construire_territoires(data)
-  if (!is.null(noms_epci_geo_api)) {
-    territoires <- appliquer_noms_epci_geo_api(territoires, noms_epci_geo_api)
-  }
-  territoires <- appliquer_classifications_communales(
-    territoires,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral
-  )
-  compute_payload(
-    data, theme = theme, vintages = vintages,
-    noms_epci_geo_api = noms_epci_geo_api,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral,
-    reference = reference_territoires_theme_test(territoires)
-  )
-}
-
 construire_payload_mobilite_test <- function(analytiques, base_epci, vintages,
                                              noms_epci_geo_api = NULL,
                                              classes_densite = NULL,

@@ -51,11 +51,13 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # du champ `publier` — sans le trait, grappe_theme créerait un target
   # payload_economie) : payload_economie reste absent, MAIS désormais par
   # le trait, plus par le seam — et aucune cible du seam publier économie
-  # ne subsiste dans les commandes. Le payload Milieux (dernier thème
-  # classique) reste câblé.
-  expect_true("payload_milieux" %in% noms)
+  # ne subsiste dans les commandes. #1362 PR3 : Milieux déclare le même
+  # trait DÉCLARATIF (dernier thème classique) — payload_milieux est
+  # absent car la branche payload classique de grappe_theme est supprimée
+  # dans le même commit (plus aucun dispatch ne lit le trait) : aucun des
+  # cinq thèmes n'a de target payload_<thème>.
   expect_false(any(c("payload_demographie", "payload_habitat",
-                     "payload_economie") %in% noms))
+                     "payload_economie", "payload_milieux") %in% noms))
   expect_false("payload_mobilite" %in% noms)
   expect_false(any(grepl("publier_economie|construire_payload_economie|construire_analytiques_economie",
                          manifeste$command)))
@@ -791,13 +793,13 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
 
   # L'intermédiaire couche 1b + une cible de fichier par ressource du
   # registre milieux (PR1), seulement quand milieux est sélectionné.
-  # PR2 ne retire rien du chemin v1 : le descripteur ne déclare pas encore
-  # le trait `forme_commune_v2` (PR3), donc payload_milieux reste câblé
-  # par grappe_theme — les formes v2 vivent À CÔTÉ, aucune cible de
-  # publication en base.
+  # #1362 PR3 : le descripteur déclare le trait `forme_commune_v2`
+  # (DÉCLARATIF — la branche payload classique est supprimée, plus aucun
+  # dispatch ne le lit) — payload_milieux est absent (dernier thème
+  # classique retiré) ; les formes v2 sont le seul chemin de faits.
   expect_true(all(c("agregats_milieux",
                     paste0("forme_", RESSOURCES_MILIEUX)) %in% noms))
-  expect_true("payload_milieux" %in% noms)
+  expect_false("payload_milieux" %in% noms)
 
   reseau <- reseau_graphe()
   aretes <- reseau$edges
@@ -807,8 +809,7 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
   # seul argument, la sortie couche 1 existante : TOUTES les lectures de
   # cache (archives OCS-GE et patchs M2, géométrie, base EPCI, série
   # historique) vivent en amont, dans la construction de `brut_milieux`
-  # (construire_donnees_milieux, suivie par fichiers_milieux) — exactement
-  # les entrées tracées qui alimentent payload_milieux aujourd'hui. La
+  # (construire_donnees_milieux, suivie par fichiers_milieux). La
   # commande exacte ci-dessous (bloc fonctionnel) épingle l'absence de
   # toute entrée supplémentaire ; aucune lecture de chemin cachée dans
   # l'agrégateur ne peut donc échapper au graphe.
@@ -853,8 +854,8 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
   # PAR SYMBOLE sur le seul brut_milieux — la commande EXACTE, sans entrée
   # supplémentaire nommée (le défaut de grappe_formes_communes, comme
   # habitat/démographie) : les lectures OCS-GE/EPCI/géométrie restent
-  # tracées en amont par fichiers_milieux -> brut_milieux, le même chemin
-  # que payload_milieux. Chaque forme lit le jeu dans le fichier de
+  # tracées en amont par fichiers_milieux -> brut_milieux. Chaque forme
+  # lit le jeu dans le fichier de
   # référence, appelle SON builder par symbole sur les trois entrées
   # nommées, puis l'écrivain unique.
   expect_identical(commande("agregats_milieux"),
@@ -943,9 +944,10 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
 
   # #1041 : la classification littorale est réellement CÂBLÉE dans les
   # commandes, pas seulement nommée dans le manifeste. Tous les producteurs de
-  # référence la reçoivent. #1359 PR3 : le payload démographie est retiré
-  # (trait v2) — Milieux est le payload classique restant à câbler.
-  for (cible in c("payload_milieux")) {
+  # référence la reçoivent. #1362 PR3 : plus aucun payload de thème n'existe
+  # dans le graphe — la classification vit dans la référence canonique
+  # partagée, câblée dans sa commande.
+  for (cible in c("reference_canonique")) {
     expect_true(grepl("classes_littoral", commande(cible), fixed = TRUE),
                 info = cible)
   }
@@ -1093,8 +1095,11 @@ test_that("la fabrique réelle construit la famille de cibles d'un descripteur a
   noms <- vapply(grappe, function(t) t$settings$name, character(1))
   expect_true(all(
     c("sources_jetable", "fichiers_jetable", "brut_jetable",
-      "vintages_table_jetable", "payload_jetable") %in% noms
+      "vintages_table_jetable") %in% noms
   ))
+  # #1362 PR3 : la branche payload de grappe_theme est retirée — même un
+  # descripteur jouet sans trait ni seam ne reçoit plus de target payload.
+  expect_false("payload_jetable" %in% noms)
 })
 
 # Les deux portes FIXTURES ------------------------------------------------------
@@ -1111,30 +1116,29 @@ test_that("un deuxième thème se câble dans le mini-graphe par la seule liste 
 
   # les DEUX grappes ont tourné — le thème « futur » (toy2) n'a demandé aucun
   # édit à la fabrique (seulement sa pièce dans le paquet et sa ligne dans la
-  # liste des descripteurs). Le CONTENU EXACT des deux payloads prouve que
-  # CHAQUE thème a tourné avec SES propres pièces (compute du descripteur -
-  # toy2 applique son multiplicateur ×7, jamais les pièces de toy : c'est le
-  # seam de dispatch que le graphe réel exploite). La publication v1 est
-  # retirée (#1354) : on lit le payload, plus un fichier publié.
-  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
-  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
+  # liste des descripteurs). Le CONTENU EXACT des deux bruts prouve que
+  # CHAQUE thème a tourné avec SES propres pièces (son fichier d'entrée, sa
+  # colonne — jamais les pièces de l'autre : c'est le seam de dispatch que
+  # le graphe réel exploite). #1362 PR3 : la fabrique ne crée plus de
+  # target payload (comme la vraie grappe_theme) — on lit les bruts.
+  expect_identical(targets::tar_read(brut_toy)$base, c(1L, 2L, 3L))
+  expect_identical(targets::tar_read(brut_toy2)$base2, c(1L, 2L, 3L))
 })
 
 test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro édit de la fabrique — EXÉCUTÉ", {
   # la preuve « futur thème » de bout en bout : un thème de plus se câble par
   # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces -
   # la fabrique (grappe_mini) ne change pas. Le mini-graphe EXÉCUTE le thème :
-  # son payload porte SON multiplicateur (×11) sur SON fichier d'entrée
-  # (entree3.txt = 10/20/30 → 110/220/330).
+  # son brut porte SON fichier d'entrée (entree3.txt = 10/20/30).
   projet <- installer_mini_projet_multi(themes = c("toy", "toy2", "jetable"))
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
 
-  expect_identical(targets::tar_read(payload_jetable)$double, c(110, 220, 330))
+  expect_identical(targets::tar_read(brut_jetable)$base3, c(10L, 20L, 30L))
   # les thèmes historiques tournent toujours
-  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
-  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
+  expect_identical(targets::tar_read(brut_toy)$base, c(1L, 2L, 3L))
+  expect_identical(targets::tar_read(brut_toy2)$base2, c(1L, 2L, 3L))
 })
 
 test_that("sémantique de skip par thème : un changement de pièce de toy ne touche pas toy2", {
@@ -1149,6 +1153,6 @@ test_that("sémantique de skip par thème : un changement de pièce de toy ne to
   editer_fonction_toypkg(projet, "base = base$base,", "base = base$base + 100L,")
 
   perimes <- targets::tar_outdated(callr_function = NULL)
-  expect_true(all(c("brut_toy", "payload_toy") %in% perimes))
-  expect_false(any(c("brut_toy2", "payload_toy2") %in% perimes))
+  expect_true("brut_toy" %in% perimes)
+  expect_false("brut_toy2" %in% perimes)
 })
