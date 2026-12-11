@@ -134,7 +134,7 @@ test_that("un EPCI à cheval sur deux départements prend la pluralité de popul
     age_lt15 = c(200, 400), age_15_24 = c(100, 300),
     age_25_39 = c(200, 400), age_40_54 = c(200, 400),
     age_55_64 = c(150, 200), age_65_79 = c(100, 200),
-    age_80_plus = c(50, 100), age_lt20 = c(300, 500),
+    age_80_plus = c(50, 100),
     # les tranches par sexe (issue #390) : F + M = la tranche totale — le
     # schéma COMPLET du thème, exigé par all_of(COLONNES_DEMOGRAPHIE)
     age_lt15_F = c(100, 200), age_15_24_F = c(50, 150),
@@ -169,7 +169,7 @@ test_that("un EPCI à cheval ex æquo prend le plus petit département (règle v
     age_lt15 = c(200, 200), age_15_24 = c(100, 100),
     age_25_39 = c(200, 200), age_40_54 = c(200, 200),
     age_55_64 = c(150, 150), age_65_79 = c(100, 100),
-    age_80_plus = c(50, 50), age_lt20 = c(300, 300),
+    age_80_plus = c(50, 50),
     # les tranches par sexe (issue #390) : F + M = la tranche totale
     age_lt15_F = c(100, 100), age_15_24_F = c(50, 50),
     age_25_39_F = c(100, 100), age_40_54_F = c(100, 100),

@@ -231,29 +231,32 @@ test_that("la publication refuse un crosswalk incomplet, dupliqué, inconnu ou n
 
 test_that("la référence territoriale conserve le littoral et sa provenance", {
   source <- source_littorale("22001")
-  payload <- compute_payload_test(load_fixture(), classes_littoral = source)
+  # #1359 PR3 : Démographie n'a plus de payload — la classification se lit
+  # au niveau de la référence construite sur les agregats démographie (la
+  # même projection que compute_payload produisait dans sa table
+  # territoires).
+  territoires <- appliquer_classifications_communales(
+    build_territoires(load_fixture()), classes_littoral = source
+  )
+  reference <- reference_territoires(territoires)
 
   expect_true(all(c("littoral_code", "littoral_classement_source") %in%
-                    names(payload$territoires)))
-  communes <- payload$territoires$type == "commune"
-  expect_true(all(payload$territoires$littoral_code[communes] %in% c("C", "NC")))
+                    names(reference)))
+  communes <- reference$type == "commune"
+  expect_true(all(reference$littoral_code[communes] %in% c("C", "NC")))
   expect_equal(
-    payload$territoires$littoral_code[
-      payload$territoires$territoire == "22001"],
+    reference$littoral_code[reference$territoire == "22001"],
     "C"
   )
   expect_equal(
-    payload$territoires$littoral_code[
-      payload$territoires$territoire == "22002"],
+    reference$littoral_code[reference$territoire == "22002"],
     "NC"
   )
-  expect_true(all(is.na(
-    payload$territoires$littoral_code[!communes]
-  )))
+  expect_true(all(is.na(reference$littoral_code[!communes])))
 
   # L'écriture de publication v1 est retirée (#1354) : le sidecar est produit
   # par sa fonction producteur et vérifié directement.
-  sidecar <- metadata_reference_territoriale(payload$territoires)
+  sidecar <- metadata_reference_territoriale(reference)
   expect_true("classe_littorale_communale" %in% names(sidecar$source_records))
   expect_match(sidecar$source_records$classe_littorale_communale$sha256,
                "^[0-9a-f]{64}$")
@@ -273,14 +276,19 @@ test_that("chaque producteur de thème conserve la classification littorale", {
   }
   source <- source_littorale("22001")
 
-  expect_littoral(compute_payload_test(
-    load_fixture(), classes_littoral = source
-  )$territoires)
+  # #1359 PR3 : Démographie n'a plus de payload — sa branche se lit sur la
+  # référence construite sur ses agregats (même projection que son ancienne
+  # table territoires de payload).
+  expect_littoral(reference_territoires(
+    appliquer_classifications_communales(
+      build_territoires(load_fixture()), classes_littoral = source
+    )
+  ))
   # #1361 PR3 : Habitat n'a plus de payload — la classification littorale
   # vit dans la référence territoriale partagée (test-classes-littoral /
   # référence canonique ci-dessus et test-reference-*), plus dans un
   # payload de thème. L'assertion habitat est retirée avec lui ; les
-  # autres producteurs (démographie, milieux, économie) restent couverts.
+  # autres producteurs (milieux, économie) restent couverts par leur payload.
   expect_littoral(compute_payload_test(
     communes_fixture_milieux_ocsge(), theme = theme_milieux(),
     classes_littoral = source

@@ -26,14 +26,8 @@
 
 # Five-commune contract fixture: retain mono-département 22/29 cases and the
 # transfrontalier 35+56 EPCI, while dropping two communes that add no new law.
-communes_fixture_payload_milieux <- local({
-  source <- NULL
-  function() {
-    if (is.null(source)) source <<- communes_fixture_milieux_ocsge()
-    source[source$code %in% c("22001", "29001", "29003", "35001", "56001"), ,
-           drop = FALSE]
-  }
-})
+# #1359 PR3 : le fixture vit dans helper-milieux.R (partagé avec
+# test-validate.R, véhicule générique après le retrait du payload démographie).
 
 test_that("le payload Milieux couvre chaque territoire du fixture", {
   payload <- compute_payload_test(communes_fixture_payload_milieux(),

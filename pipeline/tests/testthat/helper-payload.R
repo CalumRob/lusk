@@ -42,11 +42,13 @@ verifier_non_derivee <- function(parquet, json, nom) {
 }
 
 # payload_producteur_fixture ----------------------------------------------------
-# Fixture seam des tests : les cinq thèmes sans Parquet de faits thématique sont
+# Fixture seam des tests : les thèmes sans Parquet de faits thématique sont
 # produits par leurs builders avec les fixtures d'entrée déjà présentes dans
-# testthat. Mobilité reste l'unique exception avec ses Parquets conservés
-# (#619). Programmes reprend ses deux Parquets d'entrée conservés puis appelle
-# le vrai builder des faits ; aucun ancien JSON numérique ni RDS de secours.
+# testthat (Démographie et Habitat, formes v2 uniquement, refusent
+# bruyamment ci-dessous depuis #1359/#1361 PR3). Mobilité reste l'unique
+# exception avec ses Parquets conservés (#619). Programmes reprend ses deux
+# Parquets d'entrée conservés puis appelle le vrai builder des faits ;
+# aucun ancien JSON numérique ni RDS de secours.
 payload_producteur_fixture <- function(
     theme,
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
@@ -56,7 +58,12 @@ payload_producteur_fixture <- function(
     stop("Unknown producer fixture theme: ", theme, call.=FALSE)
 
   switch(theme,
-    demographie = compute_payload_test(load_fixture()),
+    # #1359 PR3 : Démographie n'a plus de payload v1 (trait `forme_commune_v2`,
+    # faits publiés comme formes communes). Les scans génériques qui
+    # bouclent sur les thèmes excluent donc explicitement demographie ; un
+    # appel direct reste un refus bruyant, jamais un trou silencieux.
+    demographie = stop("Demographie payload retired (#1359 PR3): v2 formes only",
+                       call. = FALSE),
     # #1361 PR3 : Habitat n'a plus de payload v1 (trait `forme_commune_v2`,
     # faits publiés comme formes communes). Les scans génériques qui
     # bouclent sur les thèmes excluent donc explicitement habitat ; un

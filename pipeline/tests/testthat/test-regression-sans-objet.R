@@ -1,7 +1,7 @@
 # test-regression-sans-objet ---------------------------------------------------
 # LE GATE DE RÉGRESSION du fix « Sans objet » (issue #131, décision 2026-08-06).
 #
-# Ce que le gate certifie : le payload Démographie et les agregats Habitat
+# Ce que le gate certifie : les agregats Démographie et les agregats Habitat
 # (#1361 PR3 : plus de payload habitat) ne changent QUE par le retrait des
 # lignes « Sans objet » — rien d'autre. Le fix touche la
 # machinerie PARTAGÉE (lire_epci normalise le code « ZZZZZZZZZ » de la base
@@ -28,14 +28,14 @@
 #      TOUT le reste — communes, EPCIs réels, départements, région, colonnes
 #      de mesure — est octet-pour-octet identique à l'ancien monde débarrassé
 #      du fantôme ;
-#   3. le post-change (payload Démographie ; agregats Habitat) ne laisse
+#   3. le post-change (agregats Démographie ; agregats Habitat) ne laisse
 #      traîner nulle part « Sans objet » / « ZZZZZZZZZ » et porte les îles
 #      en communes sans EPCI.
 # Les lignes non-îles sont comparées au niveau de la TABLE DES TERRITOIRES du
-# thème (build_territoires / construire_territoires_habitat) : c'est l'unique
-# source dont dérivent indicateurs, histoires et aperçu — leur identité
-# octet-pour-octet garantit celle du payload entier (les constructeurs sont des
-# fonctions pures de cette table).
+# thème (build_territoires / construire_territoires_habitat) : c'est
+# l'intermédiaire dont dérivent les ressources v2 (#1359 PR3 : plus de
+# payload démographie) — leur identité octet-pour-octet garantit celle des
+# formes entières (les builders sont des fonctions pures de cette table).
 
 # --- La matière partagée : les trois îles et la normalisation des communes ---
 
@@ -55,18 +55,18 @@ iles_demographie <- function() {
     ~population, ~population_1968, ~population_precedente, ~superficie_km2,
     ~naissances, ~deces,
     ~age_lt15, ~age_15_24, ~age_25_39, ~age_40_54, ~age_55_64, ~age_65_79,
-    ~age_80_plus, ~age_lt20, ~population_menages, ~menages,
+    ~age_80_plus, ~population_menages, ~menages,
     ~age_lt15_F, ~age_15_24_F, ~age_25_39_F, ~age_40_54_F, ~age_55_64_F,
     ~age_65_79_F, ~age_80_plus_F, ~age_lt15_M, ~age_15_24_M, ~age_25_39_M,
     ~age_40_54_M, ~age_55_64_M, ~age_65_79_M, ~age_80_plus_M,
     "22016", "Île-de-Bréhat", "22", "ZZZZZZZZZ", "Sans objet",
-    350, 300, 340, 3.1, 2, 4, 40, 30, 50, 60, 80, 50, 40, 70, 340, 180,
+    350, 300, 340, 3.1, 2, 4, 40, 30, 50, 60, 80, 50, 40, 340, 180,
     20, 15, 25, 30, 40, 25, 20, 20, 15, 25, 30, 40, 25, 20,
     "29083", "Île-de-Sein", "29", "ZZZZZZZZZ", "Sans objet",
-    260, 300, 270, 0.6, 1, 4, 25, 20, 35, 40, 60, 45, 35, 45, 255, 140,
+    260, 300, 270, 0.6, 1, 4, 25, 20, 35, 40, 60, 45, 35, 255, 140,
     13, 10, 18, 20, 30, 23, 18, 12, 10, 17, 20, 30, 22, 17,
     "29155", "Ouessant", "29", "ZZZZZZZZZ", "Sans objet",
-    820, 900, 830, 15.6, 5, 12, 90, 70, 120, 140, 180, 130, 90, 160, 800, 420,
+    820, 900, 830, 15.6, 5, 12, 90, 70, 120, 140, 180, 130, 90, 800, 420,
     45, 35, 60, 70, 90, 65, 45, 45, 35, 60, 70, 90, 65, 45
   )
 }
@@ -165,15 +165,15 @@ test_that("squelette_territoires : le retrait du fantôme est le SEUL delta (tou
 
 # --- 2. Le gate Démographie ----------------------------------------------------
 
-test_that("Démographie : le payload ne change que par le retrait du fantôme « Sans objet » (issue #131)", {
+test_that("Démographie : les agregats ne changent que par le retrait du fantôme « Sans objet » (issue #131, #1359 PR3)", {
   brutes <- dplyr::bind_rows(
     dplyr::mutate(load_fixture(), departement = as.character(departement)),
     iles_demographie()
   )
   normalisees <- normaliser_epci_communes(brutes)
 
-  # le delta au niveau de la TABLE DES TERRITOIRES (d'où dérivent indicateurs,
-  # histoires et aperçu — des fonctions pures de cette table) : l'ancien monde
+  # le delta au niveau de la TABLE DES TERRITOIRES (d'où dérivent les
+  # ressources v2 — des fonctions pures de cette table) : l'ancien monde
   # moins le fantôme, epci des îles à null = le nouveau monde, octet-pour-octet
   ancien <- build_territoires(brutes)
   nouveau <- build_territoires(normalisees)
@@ -184,26 +184,29 @@ test_that("Démographie : le payload ne change que par le retrait du fantôme «
     dplyr::arrange(code)
   expect_identical(delta, nouveau %>% dplyr::arrange(code))
 
-  # le payload post-change (le chemin réel : normalisation + compute + validation)
-  payload <- compute_payload_test(normalisees, theme = theme_demographie())
-
-  # aucune trace de « Sans objet » / « ZZZZZZZZZ » nulle part dans le payload
-  expect_false(any(grepl("Sans objet|ZZZZZZZZZ", unlist(payload))))
-  # les trois îles sont des communes avec epci = null
+  # #1359 PR3 : Démographie n'a plus de payload v1 — le gate se lit sur
+  # l'intermédiaire `agregats_demographie` (build_territoires normalisées,
+  # source des ressources v2), sans trace du fantôme et avec les îles en
+  # communes sans EPCI (même lecture que le gate Habitat ci-dessous).
+  tab <- nouveau
+  expect_false(any(grepl("Sans objet|ZZZZZZZZZ", unlist(tab))))
   for (ile in ILES_BRETAGNE) {
-    ligne <- payload$territoires[payload$territoires$territoire == ile, ]
+    ligne <- tab[tab$code == ile, ]
+    expect_equal(nrow(ligne), 1L, info = ile)
     expect_equal(ligne$type, "commune", info = ile)
     expect_true(is.na(ligne$epci), info = ile)
   }
   # seuls les EPCIs RÉELS existent (jamais le fantôme)
-  expect_setequal(payload$territoires$territoire[payload$territoires$type == "epci"],
-                  c("200000001", "200000002"))
+  expect_setequal(tab$code[tab$type == "epci"], c("200000001", "200000002"))
   # aucune commune n'est perdue : le fixture + les trois îles
-  expect_equal(sum(payload$territoires$type == "commune"),
+  expect_equal(sum(tab$type == "commune"),
                nrow(load_fixture()) + length(ILES_BRETAGNE))
-  # les îles portent leurs indicateurs (une densité calculée, jamais un trou)
-  expect_true(is.finite(valeur_payload(payload, "22016", "densite")$value))
-  expect_true(is.finite(valeur_payload(payload, "29155", "evolution_1968")$value))
+  # les îles portent leurs comptes (une densité calculable et un
+  # millésime 1968 présent, jamais un trou de ligne)
+  ile16 <- tab[tab$code == "22016", ]
+  expect_true(is.finite(ile16$population / ile16$superficie_km2))
+  ile55 <- tab[tab$code == "29155", ]
+  expect_true(is.finite(ile55$population) && is.finite(ile55[[COL_POP_DEBUT]]))
 })
 
 # --- 3. Le gate Habitat --------------------------------------------------------

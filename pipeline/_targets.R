@@ -363,7 +363,8 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   # #97 - Économie, Mobilité, Programmes) n'a PAS de target compute : son seam
   # produit le payload lui-même (sans écriture depuis #1354) — dispatch PAR
   # TRAIT (is.function(theme$publier)), jamais un nom de thème. Même dispatch
-  # pour le trait `forme_commune_v2` (#1361 PR3 — Habitat) : le thème.v2 n'a
+  # pour le trait `forme_commune_v2` (#1361 PR3 — Habitat ; #1359 PR3 —
+  # Démographie) : le thème.v2 n'a
   # PAS de target payload, ses ressources sont publiées comme formes communes
   # (grappe_formes_communes) ; le trait absent vaut FALSE (isTRUE), donc les
   # thèmes historiques — et les descripteurs jouets des tests — gardent leur
@@ -479,9 +480,9 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # (`construire_territoires_habitat` / `build_territoires`, tous deux un
 # argument : le brut du thème) et le registre des ressources varient. Une
 # seule grappe paramétrée par ces trois faits : aucun second mécanisme.
-# Le target payload v1 d'habitat n'existe plus : le descripteur déclare le
-# trait `forme_commune_v2` et `grappe_theme` le saute (#1361 PR3). Celui de
-# démographie reste câblé en PR2 (#1359) — son retrait est PR3.
+# Les targets payload v1 d'habitat et de démographie n'existent plus : leurs
+# descripteurs déclarent le trait `forme_commune_v2` et `grappe_theme` les
+# saute (#1361 PR3, #1359 PR3).
 # Chaque grappe n'est câblée que quand son slug est dans le run
 # (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
 # restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
@@ -953,7 +954,8 @@ grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
 # seulement quand démographie est dans le run. Agrégateur couche 1 :
 # `build_territoires(brut_demographie)` — la sortie couche 1 existante de
 # theme_demographie.R, appelée par symbole, aucun nouveau calcul. Le
-# payload v1 démographie reste câblé par grappe_theme en PR2 (retrait PR3).
+# Le payload v1 démographie n'existe plus : le trait `forme_commune_v2`
+# le retire de grappe_theme (#1359 PR3).
 grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
   grappe_formes_communes("demographie",
                          as.name("build_territoires"),
