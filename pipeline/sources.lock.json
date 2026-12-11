@@ -360,16 +360,6 @@
     "date_reference": "2024-12-31"
   },
   {
-    "source_id": "rp_emploi",
-    "url": "https://api.insee.fr/melodi/file/DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP/DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP_2023_CSV_FR",
-    "sha256": "cde7a8dcbeef10f9df23bb86dc07f86375af73610795f78d9470a77d00f738b0",
-    "bytes": 78999893,
-    "acquired_at": "2026-11-18",
-    "vintage_basis": "declaree",
-    "vintage": "2023",
-    "date_reference": "2023-01-01"
-  },
-  {
     "source_id": "rp_chomage",
     "url": "https://api.insee.fr/melodi/file/DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR",
     "sha256": "f51238c0fad35faec851a02c868e711c0270eb7daeac04819d791a0f4a90b60f",

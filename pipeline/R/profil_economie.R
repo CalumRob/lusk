@@ -2,14 +2,15 @@
 # Le profilage et la validation « commune d'abord » du thème Économie/Emploi
 # (plan economie-pipeline-contracts, todo 7 ; docs/themes/economie-emploi.md
 # §Pipeline notes — étape 3 « profile »). Il s'exécute indépendamment pour
-# CHAQUE table normalisée (sirene_snapshot, flores_a38, flores_a88, rp_emploi)
-# et produit, pour chacune, une preuve déterministe du contrat : couverture
-# communale (communes présentes / attendues depuis LE référentiel partagé
-# qu'utilisent les normalisateurs — lire_epci), comptes de lignes, couverture
-# des activités, comportement des cellules (zéro OBSERVÉ / cellule omise /
+# CHAQUE table normalisée profilée (sirene_snapshot, flores_a38, flores_a88
+# — rp_emploi a quitté le thème en #1360 PR3, décision Q-E5) et produit,
+# pour chacune, une preuve déterministe du contrat : couverture communale
+# (communes présentes / attendues depuis LE référentiel partagé qu'utilisent
+# les normalisateurs — lire_epci), comptes de lignes, couverture des
+# activités, comportement des cellules (zéro OBSERVÉ / cellule omise /
 # valeur manquante — jamais confondus), suppression (diffusion partielle
-# SIRENE, statuts d'observation Flores K/W, exclusions RP), exclusions
-# d'éligibilité SIRENE, et résumés de sparsité / fiabilité.
+# SIRENE, statuts d'observation Flores K/W), exclusions d'éligibilité
+# SIRENE, et résumés de sparsité / fiabilité.
 #
 # Deux engagements du plan (acceptance criteria du todo 7) :
 #   - DÉTERMINISME : le rapport d'une table est une liste de tibbles purement
@@ -29,11 +30,12 @@
 # sous pipeline/data/processed/ (le dossier data/ reste gitignoré).
 
 # TABLES_ECONOMIE_PROFIL --------------------------------------------------------
-# Les quatre tables profilées, dans l'ordre du contrat (une section de rapport
+# Les trois tables profilées, dans l'ordre du contrat (une section de rapport
 # par table, jamais de table fusionnée). L'ordre est figé : le rapport agrégé
-# est déterministe.
+# est déterministe. #1360 PR3 : rp_emploi retiré avec sa section de profil
+# (la source a quitté le thème, décision Q-E5).
 TABLES_ECONOMIE_PROFIL <- c(
-  "sirene_snapshot", "flores_a38", "flores_a88", "rp_emploi"
+  "sirene_snapshot", "flores_a38", "flores_a88"
 )
 
 # STATUTS_OBSERVATION_FLORES ----------------------------------------------------
@@ -55,7 +57,7 @@ NOTE_FIABILITE_FLORES <- paste0(
 )
 
 # valider_communes_table --------------------------------------------------------
-# La validation « commune d'abord » partagée par les quatre profils : toutes
+# La validation « commune d'abord » partagée par les trois profils : toutes
 # les communes d'une table normalisée doivent être des codes COG 5 chiffres du
 # référentiel breton partagé (lire_epci). C'est LE garde-fou référentiel du
 # profilage — une commune corrompue (format invalide) ou hors référentiel
@@ -351,93 +353,8 @@ profil_table_flores <- function(resultat, reference) {
   )
 }
 
-# profil_table_emploi_rp --------------------------------------------------------
-# Le profil de la table rp_emploi (normaliser_emploi_rp, todo 6) : une ligne
-# par commune bretonne × secteur natif du RP — l'emploi au lieu de RÉSIDENCE,
-# source de validation indépendante. Le statut de suppression de la source
-# (OBS_STATUS ≠ 'A') est filtré au pivot du contrat : il n'en subsiste AUCUNE
-# ligne dans la table — le rapport le dit explicitement (la table RP est une
-# source de validation, jamais un payload ; les exclusions EMPLT / hors
-# Bretagne sont rapportées par le normalisateur).
-profil_table_emploi_rp <- function(resultat, reference, nom_table = "rp_emploi") {
-  table <- resultat$table
-  exclusions <- resultat$exclusions
-
-  valider_communes_table(table, reference, nom_table)
-  valider_vocabulaire(table, "measure", MESURE_RP_EMPLOI,
-                      nom_table, "mesure")
-  valider_vocabulaire(table, "concept", CONCEPT_RP_EMPLOI,
-                      nom_table, "concept")
-
-  n_communes <- dplyr::n_distinct(table$commune)
-  n_activites <- dplyr::n_distinct(table$activity_code)
-  potentielles <- n_communes * n_activites
-  observees <- nrow(table)
-  zero_observe <- sum(table$value == 0, na.rm = TRUE)
-  manquantes <- sum(is.na(table$value))
-  omises <- potentielles - observees
-
-  list(
-    couverture = couverture_communes(table$commune, reference),
-    comptes = tibble::tibble(
-      metric = c(
-        "lignes", "communes", "activites_distinctes",
-        "mesures_distinctes", "valeur_totale_brute"
-      ),
-      valeur = c(
-        observees, n_communes, n_activites,
-        dplyr::n_distinct(table$measure), sum(table$value, na.rm = TRUE)
-      )
-    ),
-    cellules = tibble::tibble(
-      statut_cellule = c(
-        "potentielles", "observees", "zero_observe", "manquantes", "omises"
-      ),
-      lignes = c(potentielles, observees, zero_observe, manquantes, omises)
-    ),
-    # le statut de suppression de la source est filtré au pivot — la table
-    # n'en porte aucune ligne : le tibble vide est la preuve explicite
-    suppression = tibble::tibble(statut = character(), lignes = integer()),
-    exclusions = dplyr::bind_rows(
-      tibble::tibble(motif = "total", lignes = nrow(exclusions)),
-      compter_par(exclusions, "motif") %>%
-        dplyr::rename(motif = statut)
-    ),
-    sparsite = tibble::tibble(
-      metric = c(
-        "densite_cellules", "valeur_max", "valeur_moyenne",
-        "part_zero_observe", "part_manquante"
-      ),
-      valeur = c(
-        if (potentielles > 0) observees / potentielles else NA_real_,
-        if (observees > 0) max(table$value, na.rm = TRUE) else NA_real_,
-        if (observees > 0) mean(table$value, na.rm = TRUE) else NA_real_,
-        if (observees > 0) zero_observe / observees else NA_real_,
-        if (observees > 0) manquantes / observees else NA_real_
-      )
-    ),
-    fiabilite = tibble::tibble(
-      cle = c(
-        "source", "vintage", "concept", "mesure", "note_suppression"
-      ),
-      valeur = c(
-        paste(unique(table$source), collapse = ","),
-        paste(unique(table$vintage), collapse = ","),
-        paste(unique(table$concept), collapse = ","),
-        paste(unique(table$measure), collapse = ","),
-        paste0(
-          "Le statut de suppression de la source (OBS_STATUS ≠ 'A') est ",
-          "filtré au pivot du contrat — la table rp_emploi n'en porte aucune ",
-          "ligne ; l'emploi au lieu de travail (mesure non résidente) est ",
-          "exclu et rapporté, jamais relabellé en emploi résident"
-        )
-      )
-    )
-  )
-}
-
 # profil_economie ---------------------------------------------------------------
-# L'acte « profiler » du thème : les QUATRE tables normalisées (les listes
+# L'acte « profiler » du thème : les TROIS tables normalisées (les listes
 # {table, exclusions} renvoyées par les normalisateurs) + LE référentiel
 # partagé (lire_epci — la MÊME référence que les jointures) -> la preuve
 # profilée, une section par table. La référence doit porter CODGEO (la clé
@@ -464,8 +381,7 @@ profil_economie <- function(tables, reference, cible = NULL) {
   profil <- list(
     sirene_snapshot = profil_table_sirene(tables$sirene_snapshot, reference),
     flores_a38 = profil_table_flores(tables$flores_a38, reference),
-    flores_a88 = profil_table_flores(tables$flores_a88, reference),
-    rp_emploi = profil_table_emploi_rp(tables$rp_emploi, reference)
+    flores_a88 = profil_table_flores(tables$flores_a88, reference)
   )
 
   if (!is.null(cible)) ecrire_profil_economie(profil, cible)

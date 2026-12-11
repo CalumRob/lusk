@@ -236,8 +236,10 @@ test_that("un OSM sans timestamp lisible retombe sur la date de téléchargement
 })
 
 test_that("une source declaree garde son vintage de contrat", {
+  # #1360 PR3 : l'id fixture était « rp_emploi » (source quittée du thème) —
+  # un id synthétique neutre exerce la même règle declaree.
   r <- resoudre_source(
-    id = "rp_emploi", url = "https://example.invalid/rp",
+    id = "source_declaree_fixture", url = "https://example.invalid/rp",
     fichier = "rp.bin", cache = tempfile("cache-declaree-"), lock = lock_fixture(),
     horloge = as.Date("2027-01-01"), vintage_basis = "declaree",
     vintage_declare = "2023", reference_declaree = "2023-01-01",

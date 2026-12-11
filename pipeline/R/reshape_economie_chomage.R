@@ -33,9 +33,9 @@
 # juin 2026) : chômage AU SENS DU RECENSEMENT — PAS la mesure BIT de l'enquête
 # Emploi, PAS la mesure administrative France Travail/DARES, PAS les taux
 # localisés. La table est une perspective censitaire indépendante : elle ne
-# fusionne pas avec l'emploi au lieu de résidence de rp_emploi (le fichier
-# ACT4/ACT5 ne porte aucun chômage — vérifié sur le réel), ni avec l'emploi au
-# lieu de travail de Flores.
+# fusionne pas avec l'emploi au lieu de résidence (le fichier ACT4/ACT5 ne
+# porte aucun chômage — vérifié sur le réel), ni avec l'emploi au lieu de
+# travail de Flores.
 # Le lecteur CSV partagé (lire_csv_long) et la base des EPCI bretonne
 # (lire_epci — LE référentiel, la jointure filtre) sont réutilisés ;
 # filter_bretagne reste la garde explicite du schéma.
@@ -49,9 +49,9 @@ CONCEPT_RP_CHOMAGE <- "Chômage au sens du recensement (15-64 ans, population ac
 
 # MESURES_RP_CHOMAGE ------------------------------------------------------------
 # Le vocabulaire fermé des mesures du chômage — les modalités EMPSTA_ENQ du
-# contrat, nommées dans la langue du thème (même vocabulaire que rp_emploi pour
-# les actifs occupés ; la table rp_chomage porte la tranche 15-64 ans, jamais
-# confondue avec les actifs occupés 15 ans ou plus de rp_emploi) :
+# contrat, nommées dans la langue du thème (la table rp_chomage porte la
+# tranche 15-64 ans — ses actifs_occupes ne se confondent jamais avec les
+# actifs occupés 15 ans ou plus du fichier ACT4/ACT5) :
 #   - "2"   -> chomeurs          (le NUMÉRATEUR du taux) ;
 #   - "1"   -> actifs_occupes    (partie du dénominateur) ;
 #   - "1T2" -> population_active (le DÉNOMINATEUR — la population active).

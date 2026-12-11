@@ -86,9 +86,12 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
 
 test_that("structure : published est un chemin littéral, sans cible de publication", {
   env <- pieces_graphe_raccordement()
+  # #1360 PR3 : le vérificateur fixture était verifier_rangs_economie_reel,
+  # retiré avec les rangs — un vérificateur économie survivant exerce la
+  # même mécanique (path « published » lu dans args, jamais appelé ici).
   env$VERIFICATIONS_RUN$economie <- list(list(
     slug = "economie_published_fixture",
-    verifier = verifier_rangs_economie_reel,
+    verifier = verifier_chomage_economie_reel,
     args = list(payload = "published")
   ))
 

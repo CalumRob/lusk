@@ -938,9 +938,9 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
 # — et ce que le run branche : construire_analytiques, publier). `directions`
 # est requis depuis l'audit ordinal de l'issue #368 : chaque clé classée
 # déclare SA désirabilité (ADR-0015) — un descripteur sans déclaration se
-# reposerait sur le défaut high-is-good. La même idée que
-# MEMBRES_DESCRIPTEUR_ECONOMIE : un descripteur incomplet échoue FORT, en
-# nommant le membre fautif.
+# reposerait sur le défaut high-is-good. Même idée que l'ancien contrat de
+# forme économie (retiré en #1360 PR3 avec le seam `publier`) : un
+# descripteur incomplet échoue FORT, en nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_MOBILITE <- c(
   "theme", "manifest", "vintages", "construire_donnees",
   "construire_analytiques", "publier", "directions",

@@ -287,14 +287,13 @@ test_that("chaque producteur de thème conserve la classification littorale", {
   # #1361 PR3 : Habitat n'a plus de payload — la classification littorale
   # vit dans la référence territoriale partagée (test-classes-littoral /
   # référence canonique ci-dessus et test-reference-*), plus dans un
-  # payload de thème. L'assertion habitat est retirée avec lui ; les
-  # autres producteurs (milieux, économie) restent couverts par leur payload.
+  # payload de thème. L'assertion habitat est retirée avec lui.
+  # #1360 PR3 : même retrait pour Économie (trait `forme_commune_v2`, seam
+  # `publier` retiré) — la classification littorale vit dans la référence
+  # partagée, couverte ci-dessus. Le payload Milieux (dernier thème
+  # classique) reste le véhicule de cette assertion générique.
   expect_littoral(compute_payload_test(
     communes_fixture_milieux_ocsge(), theme = theme_milieux(),
-    classes_littoral = source
-  )$territoires)
-  expect_littoral(construire_payload_economie_test(
-    fixture_analytiques_economie(), base_epci_economie, vintages_economie(),
     classes_littoral = source
   )$territoires)
 })

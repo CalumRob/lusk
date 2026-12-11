@@ -3,12 +3,13 @@
 # (todo 7, plan economie-pipeline-contracts ; docs/themes/economie-emploi.md
 # §Pipeline notes — étape 3 « profile »). Le profilage consomme les sorties
 # des normalisateurs (todos 4-6) — les FIXTURES des normalisateurs sont le
-# seam d'entrée — et produit, pour chacune des quatre tables, une preuve
+# seam d'entrée — et produit, pour chacune des trois tables profilées
+# (#1360 PR3 : rp_emploi a quitté le thème, décision Q-E5), une preuve
 # déterministe : couverture communale contre LE référentiel partagé,
 # comptes de lignes, couverture des activités, comportement des cellules
 # (zéro OBSERVÉ / cellule omise / valeur manquante — jamais confondus),
 # suppression (SIRENE n'en porte aucune — la diffusion n'est pas retenue ;
-# statuts K/W Flores ; exclusions RP),
+# statuts K/W Flores),
 # exclusions d'éligibilité SIRENE et résumés de sparsité / fiabilité.
 #
 # Les acceptances du todo 7, verrouillées ici :
@@ -36,10 +37,6 @@ fixture_flores_profil_a38 <- function() {
 
 fixture_flores_profil_a88 <- function() {
   lire_csv_long(testthat::test_path("fixtures", "flores-a88-fixture.csv"))
-}
-
-fixture_emploi_rp_profil <- function() {
-  lire_csv_long(testthat::test_path("fixtures", "rp-emploi-fixture.csv"))
 }
 
 # LE référentiel partagé du profilage : la base EPCI bretonne (lire_epci) —
@@ -74,9 +71,9 @@ dictionnaire_a88_profil <- c(
   "_T" = "Total"
 )
 
-# construire_tables_profil : les QUATRE tables normalisées — les listes
-# {table, exclusions} renvoyées par les normalisateurs des todos 4-6, dans
-# l'ordre du contrat. C'est l'entrée exacte du profilage.
+# construire_tables_profil : les TROIS tables profilées — les listes
+# {table, exclusions} renvoyées par les normalisateurs, dans l'ordre du
+# contrat. C'est l'entrée exacte du profilage.
 construire_tables_profil <- function() {
   list(
     sirene_snapshot = normaliser_sirene_snapshot(fixture_sirene_profil()),
@@ -85,8 +82,7 @@ construire_tables_profil <- function() {
     ),
     flores_a88 = normaliser_flores_a88(
       fixture_flores_profil_a88(), reference_profil, dictionnaire_a88_profil
-    ),
-    rp_emploi = normaliser_emploi_rp(fixture_emploi_rp_profil(), reference_profil)
+    )
   )
 }
 
@@ -111,8 +107,8 @@ valeur_suppression <- function(profil, table, statut) {
 test_that("profil_economie : une section de rapport par table, dans l'ordre du contrat", {
   profil <- profil_economie(construire_tables_profil(), reference_profil)
 
-  # les quatre tables du contrat, dans l'ordre — jamais une table fusionnée
-  expect_named(profil, c("sirene_snapshot", "flores_a38", "flores_a88", "rp_emploi"))
+  # les trois tables du contrat, dans l'ordre — jamais une table fusionnée
+  expect_named(profil, c("sirene_snapshot", "flores_a38", "flores_a88"))
   # chaque section porte le même squelette de rapport
   for (id in names(profil)) {
     expect_named(profil[[id]], c(
@@ -136,12 +132,12 @@ test_that("la couverture communale contre le référentiel partagé (commune-fir
   expect_equal(valeur_metric(profil, "sirene_snapshot", "couverture",
                              "communes_inconnues"), 0)
 
-  # Flores A38/A88 et RP : 22001 et 29001 présentes ; 35001 et 56001 absentes
+  # Flores A38/A88 : 22001 et 29001 présentes ; 35001 et 56001 absentes
   # (le référentiel attend plus de communes que les fixtures n'en couvrent) ;
   # AUCUNE commune inconnue — toutes les lignes normalisées joignent le
   # référentiel breton (l'acceptance : « all normalized rows pass
   # commune/reference checks »)
-  for (id in c("flores_a38", "flores_a88", "rp_emploi")) {
+  for (id in c("flores_a38", "flores_a88")) {
     expect_equal(valeur_metric(profil, id, "couverture", "communes_reference"), 4)
     expect_equal(valeur_metric(profil, id, "couverture", "communes_presentes"), 2)
     expect_equal(valeur_metric(profil, id, "couverture", "communes_absentes"), 2)
@@ -165,9 +161,6 @@ test_that("comptes déterministes : lignes, communes, activités, mesures, total
 
   # Flores A88 : 22 lignes, 2 communes, 8 divisions, 2 mesures
   expect_equal(profil$flores_a88$comptes$valeur, c(22, 2, 8, 2, 389))
-
-  # RP emploi : 12 lignes (2 communes × 6 secteurs natifs), 1 mesure
-  expect_equal(profil$rp_emploi$comptes$valeur, c(12, 2, 6, 1, 1569.4))
 })
 
 test_that("les cellules distinguent zéro observé, omis, manquant — jamais confondus", {
@@ -188,10 +181,6 @@ test_that("les cellules distinguent zéro observé, omis, manquant — jamais co
   # Flores A88 : même distinction, sans la dimension tranche — 32
   # potentielles (2 × 8 × 2), 22 observées, 1 zéro, 1 manquant, 10 omises
   expect_equal(profil$flores_a88$cellules$lignes, c(32, 22, 1, 1, 10))
-
-  # RP emploi : le croisement commune × secteur est complet dans la fixture
-  # (12 = 12) — ni zéro, ni manquant, ni omission
-  expect_equal(profil$rp_emploi$cellules$lignes, c(12, 12, 0, 0, 0))
 })
 
 test_that("la suppression est comptée là où la source la porte, et nommée", {
@@ -219,17 +208,6 @@ test_that("la suppression est comptée là où la source la porte, et nommée", 
   expect_equal(valeur_suppression(profil, "flores_a88", "A"), 20)
   expect_equal(valeur_suppression(profil, "flores_a88", "K"), 1)
   expect_equal(valeur_suppression(profil, "flores_a88", "W"), 1)
-
-  # RP emploi : le statut de suppression de la source (OBS_STATUS ≠ 'A') est
-  # filtré au pivot du contrat — le rapport le dit EXPLICITEMENT par un
-  # tibble vide (la distinction « supprimé » n'existe pas dans la table)
-  expect_equal(nrow(profil$rp_emploi$suppression), 0)
-  expect_match(
-    profil$rp_emploi$fiabilite$valeur[
-      profil$rp_emploi$fiabilite$cle == "note_suppression"
-    ],
-    "filtré au pivot"
-  )
 })
 
 test_that("les exclusions sont agrégées par motif, total en tête", {
@@ -263,14 +241,6 @@ test_that("les exclusions sont agrégées par motif, total en tête", {
     expect_true(any(grepl("période hors contrat", motifs)))
     expect_true(any(grepl("forme juridique hors contrat", motifs)))
   }
-
-  # RP : 2 exclusions — la commune hors Bretagne et l'emploi au lieu de
-  # travail (EMPLT), exclu et rapporté, jamais relabellé en emploi résident
-  expect_equal(profil$rp_emploi$exclusions$lignes[
-    profil$rp_emploi$exclusions$motif == "total"
-  ], 2)
-  expect_true(any(grepl("Bretagne", profil$rp_emploi$exclusions$motif)))
-  expect_true(any(grepl("EMPLT", profil$rp_emploi$exclusions$motif)))
 })
 
 test_that("les résumés de sparsité / fiabilité sont déterministes", {
@@ -289,10 +259,6 @@ test_that("les résumés de sparsité / fiabilité sont déterministes", {
   # Flores A88 : 22/32, max 112, moyenne 389/21
   expect_equal(profil$flores_a88$sparsite$valeur,
                c(22 / 32, 112, 389 / 21, 1 / 22, 1 / 22, 1 / 22))
-
-  # RP : densité complète (12/12), max 500, moyenne 1569.4/12
-  expect_equal(profil$rp_emploi$sparsite$valeur,
-               c(1, 500, 1569.4 / 12, 0, 0))
 
   # l'avertissement de fiabilité Flores est répété dans le rapport (la source
   # elle-même met en garde sur les données communales)
@@ -459,12 +425,12 @@ test_that("échec bruyant : une table absente ou une référence sans CODGEO", {
   tables <- construire_tables_profil()
 
   # une table du contrat manque -> l'erreur nomme la table absente
-  sans_rp <- tables[names(tables) != "rp_emploi"]
-  expect_error(profil_economie(sans_rp, reference_profil), "rp_emploi")
+  sans_table <- tables[names(tables) != "flores_a88"]
+  expect_error(profil_economie(sans_table, reference_profil), "flores_a88")
 
   # une table inattendue -> l'erreur la nomme
   avec_extra <- tables
-  avec_extra$autre_table <- avec_extra$rp_emploi
+  avec_extra$autre_table <- avec_extra$flores_a88
   expect_error(profil_economie(avec_extra, reference_profil), "autre_table")
 
   # la référence sans la colonne CODGEO (la clé des jointures) est refusée

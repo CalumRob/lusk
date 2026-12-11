@@ -12,13 +12,15 @@
 # 121 040 685 octets), page insee.fr « Emploi-Population active en 2023 »
 # (https://www.insee.fr/fr/statistiques/9002680), table EMP T4 « Chômage (au
 # sens du recensement) des 15-64 ans » et « Formules Emploi – Population
-# active » (formules_emp.pdf). ⚠️ Le fichier ACT4/ACT5 déjà ingéré (rp_emploi,
-# DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP) ne porte AUCUN chômage — vérifié sur le
-# fichier réel le 2026-08-05 : EMPSTA_ENQ n'y expose que la modalité "1"
-# (14,9 M lignes). Une source sœur EST requise : DS_RP_EMPLOI_LR_PRINC.
+# active » (formules_emp.pdf). ⚠️ Le fichier ACT4/ACT5 de l'emploi au lieu
+# de résidence (DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP) ne porte AUCUN chômage —
+# vérifié sur le fichier réel le 2026-08-05 : EMPSTA_ENQ n'y expose que la
+# modalité "1" (14,9 M lignes). Une source dédiée EST requise :
+# DS_RP_EMPLOI_LR_PRINC. (#1360 PR3 : ce fichier ACT4/ACT5 — l'ancienne
+# source rp_emploi — a quitté le thème avec la chaîne dortoir, Q-E5.)
 #
 # C'est un FRAGMENT de manifeste « par source » (convention vague 2, issue #13),
-# même squelette que MANIFEST_ECONOMIE_RP : une seule source, mode « cron »
+# même squelette que les autres fragments Économie : une seule source, mode « cron »
 # (téléchargement direct sans clé — même famille melodi que Démographie), type
 # « fichier » (URL -> fichier, intégrité vérifiée).
 #
@@ -37,15 +39,15 @@ MANIFEST_ECONOMIE_CHOMAGE <- tibble::tribble(
   "INSEE — Population active et chômage (dossier complet, principaux indicateurs, exploitation principale)",
   "https://api.insee.fr/melodi/file/DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR",
   "DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-07-15", "lov2",
-  "Chômage au sens du recensement (dossier complet, principaux indicateurs, exploitation principale — table EMP T4 des 15-64 ans) : part de la population active résidente au chômage, par commune ; concept CENSITAIRE (recensement — PAS la mesure BIT de l'enquête Emploi, PAS la mesure administrative France Travail/DARES, PAS les taux localisés) ; taux INSEE = chômeurs (EMPSTA_ENQ==\"2\") / population active (EMPSTA_ENQ==\"1T2\"), actifs occupés = \"1\" ; filtres exacts GEO_OBJECT=COM × RP_MEASURE=POP (mesure résidente — l'emploi au lieu de travail est exclu, jamais relabellé) × SEX=_T × OBS_STATUS=A × TIME_PERIOD=2023 × EDUC=_T × AGE=Y15T64 ; clé commune GEO, filtre Bretagne DEPT_BRETAGNE ; source sœur du fichier ACT4/ACT5 (rp_emploi, qui ne porte aucun chômage) — tables jamais fusionnées",
+  "Chômage au sens du recensement (dossier complet, principaux indicateurs, exploitation principale — table EMP T4 des 15-64 ans) : part de la population active résidente au chômage, par commune ; concept CENSITAIRE (recensement — PAS la mesure BIT de l'enquête Emploi, PAS la mesure administrative France Travail/DARES, PAS les taux localisés) ; taux INSEE = chômeurs (EMPSTA_ENQ==\"2\") / population active (EMPSTA_ENQ==\"1T2\"), actifs occupés = \"1\" ; filtres exacts GEO_OBJECT=COM × RP_MEASURE=POP (mesure résidente — l'emploi au lieu de travail est exclu, jamais relabellé) × SEX=_T × OBS_STATUS=A × TIME_PERIOD=2023 × EDUC=_T × AGE=Y15T64 ; clé commune GEO, filtre Bretagne DEPT_BRETAGNE ; ces tables EMP T4 ne portent que le chômage censitaire — jamais fusionnées avec l'emploi au lieu de résidence",
   "cron", "fichier"
 )
 
 # verifier_contrat_rp_chomage ----------------------------------------------------
-# Le vérificateur du contrat (même forme que verifier_contrat_rp_emploi) :
-# retourne un vecteur de problèmes (vide si le contrat est valide). Il définit
-# ce que « le contrat rp_chomage » exige : une seule source, un id unique et
-# hors des ids déjà réservés (rp_emploi, flores_a38/flores_a88), une URL
+# Le vérificateur du contrat : retourne un vecteur de problèmes (vide si le
+# contrat est valide). Il définit ce que « le contrat rp_chomage » exige :
+# une seule source, un id unique et hors des ids déjà réservés
+# (flores_a38/flores_a88), une URL
 # officielle INSEE épinglée, le concept censitaire (recensement — jamais BIT,
 # jamais France Travail/DARES comme mesure de l'indicateur), les filtres du
 # taux (GEO_OBJECT=COM, DEPT_BRETAGNE, EMPSTA_ENQ, Y15T64), et les métadonnées
@@ -67,7 +69,7 @@ verifier_contrat_rp_chomage <- function(contrat) {
   }
   if (!identical(contrat$id, "rp_chomage")) {
     problemes <- c(problemes,
-                   "id : le contrat doit être 'rp_chomage' (unique, hors rp_emploi et Flores)")
+                   "id : le contrat doit être 'rp_chomage' (unique, hors Flores)")
   }
   if (anyNA(contrat$source) || anyNA(contrat$fichier)) {
     problemes <- c(problemes, "source ou fichier absent")

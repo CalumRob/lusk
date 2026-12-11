@@ -134,28 +134,6 @@ compute_payload_test <- function(data, theme,
   )
 }
 
-construire_payload_economie_test <- function(analytiques, base_epci, vintages,
-                                             noms_epci_geo_api = NULL,
-                                             classes_densite = NULL,
-                                             classes_littoral = NULL) {
-  territoires <- construire_territoires_economie(base_epci, analytiques)
-  if (!is.null(noms_epci_geo_api)) {
-    territoires <- appliquer_noms_epci_geo_api(territoires, noms_epci_geo_api)
-  }
-  territoires <- appliquer_classifications_communales(
-    territoires,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral
-  )
-  construire_payload_economie(
-    analytiques, base_epci, vintages,
-    noms_epci_geo_api = noms_epci_geo_api,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral,
-    reference = reference_territoires_theme_test(territoires)
-  )
-}
-
 construire_payload_mobilite_test <- function(analytiques, base_epci, vintages,
                                              noms_epci_geo_api = NULL,
                                              classes_densite = NULL,
