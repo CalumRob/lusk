@@ -316,9 +316,9 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     ;(personnalisee.element as HTMLInputElement).value = '#abcdef'
     await personnalisee.trigger('change')
     expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#abcdef'])
-    // Le panneau de catégorie vit DANS la section Couleurs, jamais flottant (#1369).
-    const section = w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
+    // Le panneau de catégorie est téléporté au body, ancré sur son bouton (#1391 retour).
     expect(panneauFind('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
+    expect(panneauFind('[aria-label="Couleur de catégorie"]').element.closest('.panneau-ancre')?.parentElement).toBe(document.body)
   })
 
   it('les panneaux de couleur sont DANS la section Couleurs ; divergent et Continu se règlent sur un Nuage numérique (#1369)', async () => {
