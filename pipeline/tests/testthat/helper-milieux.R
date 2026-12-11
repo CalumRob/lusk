@@ -100,6 +100,9 @@ grille_communes_ocsge <- list(
 #   29001 : 800 -> 1200 (29, 2021/2024)          la renaturation MESURÉE :
 #   29002 : 800 -> 800  (29, 2021/2024)          M3 < M2, les deux > 0)
 #   29003 : 500 -> 700  (29, 2021/2024)
+# (valeurs des GPKG d'état ; APRÈS le patch correctif M2 appliqué à
+# l'ingestion — le cache complet les dépose depuis #1362 : 22002 M2
+# 400 -> 300, 56001 M2 800 -> 600 dans la table des communes.)
 polygones_etat_ocsge_territoire <- list(
   "22" = list(
     fenetre = c(2021, 2025),
@@ -228,13 +231,18 @@ fixture_limites_ocsge <- function(codes = names(grille_communes_ocsge)) {
 }
 
 # cache_ocsge_milieux : le cache COMPLET du fixture OCS-GE territorial (issue
-# #237, amendé par #243) — la fixture CONSOENAF à SEPT communes, la série
-# historique à sept communes (déposée extraite, la forme que le builder lit),
-# les HUIT archives d'état OCS-GE (le .7z de signature valide au nom exact du
-# manifeste + le GPKG déjà extrait par l'étape manuelle documentée — le motif
-# du test du builder #234) et le référentiel géométrique partagé
-# communes_limites.geojson sur la même grille. Zéro réseau : tout est généré
-# ou copié depuis les fixtures.
+# #237, amendé par #243, patchs requis depuis #1362) — la fixture CONSOENAF à
+# SEPT communes, la série historique à sept communes (déposée extraite, la
+# forme que le builder lit), les HUIT archives d'état OCS-GE (le .7z de
+# signature valide au nom exact du manifeste + le GPKG déjà extrait par
+# l'étape manuelle documentée — le motif du test du builder #234), les TROIS
+# archives du patch correctif M2 (22/29/56 — depuis le finding M2 corrigé
+# #1362, un cache d'états sans ses patchs attendus arrête le build : le
+# fixture est fidèle au cache de production, qui télécharge le manifeste
+# entier) et le référentiel géométrique partagé communes_limites.geojson sur
+# la même grille. Zéro réseau : tout est généré ou copié depuis les fixtures.
+# Les valeurs M2 des communes après correction : 22002 400 -> 300,
+# 56001 800 -> 600 (les autres inchangées — voir les polygones ci-dessous).
 cache_ocsge_milieux <- function() {
   cache <- tempfile("cache-milieux-ocsge-")
   dir.create(cache)
@@ -265,6 +273,11 @@ cache_ocsge_milieux <- function() {
   }
   sf::st_write(fixture_limites_ocsge(),
                file.path(cache, "communes_limites.geojson"), quiet = TRUE)
+  # les patchs correctifs M2 (22/29/56) font partie du cache complet :
+  # depuis #1362, leur absence arrête le build (finding M2) — le fixture
+  # territorial les dépose comme le run réel (ajouter_patchs_fixture,
+  # défini plus bas dans ce helper).
+  ajouter_patchs_fixture(cache)
   cache
 }
 
@@ -401,7 +414,9 @@ ajouter_patchs_fixture <- function(cache) {
 
 # cache_ocsge_milieux_patche : le cache du fixture territorial AVEC les trois
 # patchs correctifs M2 (22/29/56) — le chemin complet du run réel (les états +
-# leur correction), pour les tests du patch (issue #243).
+# leur correction), pour les tests du patch (issue #243). Depuis #1362,
+# cache_ocsge_milieux() dépose déjà les patchs (finding M2) : ce seam reste
+# le nom des tests du patch et réaffirme le dépôt (idempotent).
 cache_ocsge_milieux_patche <- function() {
   cache <- cache_ocsge_milieux()
   ajouter_patchs_fixture(cache)

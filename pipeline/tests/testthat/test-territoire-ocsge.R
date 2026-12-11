@@ -24,9 +24,13 @@
 # m² (vérifiées à la main sur les polygones de
 # polygones_etat_ocsge_territoire) —
 #   22001 : 400 -> 1200 (22, 2021/2025)   35001 : 400 -> 400 (35, 2020/2023)
-#   22002 : 400 -> 800  (22, 2021/2025)   56001 : 800 -> 600 (56, 2022/2024)
+#   22002 : 300 -> 800  (22, 2021/2025)   56001 : 600 -> 600 (56, 2022/2024)
 #   29001 : 800 -> 1200 (29, 2021/2024)   29003 : 500 -> 700 (29, 2021/2024)
 #   29002 : 800 -> 800  (29, 2021/2024)
+# (M2 CORRIGÉ par le patch correctif depuis #1362 : le cache du fixture
+# dépose les patchs 22/29/56 comme le run réel — 22002 M2 400 -> 300,
+# 56001 M2 800 -> 600 ; avant #1362 le fixture sans patchs publiait les
+# valeurs non corrigées.)
 #
 # La table des territoires porte les valeurs en m² — l'unité native de
 # l'ingestion ; la conversion en hectares se fait au moment de construire le
@@ -123,8 +127,9 @@ test_that("les communes portent LEURS propres valeurs (mono-département), des S
   expect_equal(t("22001")$artif_m2, 400)
   expect_equal(t("22001")$artif_m3, 1200)
   expect_equal(t("22001")$periode_artif, "2021-2025")
-  # 22002 : 400 -> 800 (la moitié du polygone qui traverse)
-  expect_equal(t("22002")$artif_m2, 400)
+  # 22002 : 300 -> 800 (la moitié du polygone qui traverse, M2 corrigé par
+  # le patch — la subdivision inversée retire 100 m², #1362)
+  expect_equal(t("22002")$artif_m2, 300)
   expect_equal(t("22002")$artif_m3, 800)
   expect_equal(t("22002")$periode_artif, "2021-2025")
   # 29001 : les valeurs de SON département (29 : 2021/2024), jamais celles du 22
@@ -144,9 +149,9 @@ test_that("les communes portent LEURS propres valeurs (mono-département), des S
   expect_equal(t("35001")$artif_m2, 400)
   expect_equal(t("35001")$artif_m3, 400)
   expect_equal(t("35001")$periode_artif, "2020-2023")
-  # 56001 : la renaturation MESURÉE — l'état DIMINUE (800 -> 600), les deux
-  # états strictement positifs (un stock n'est jamais 0)
-  expect_equal(t("56001")$artif_m2, 800)
+  # 56001 : M2 corrigé par le patch (800 -> 600, #1362) -> M3 600 — les
+  # deux états strictement positifs (un stock n'est jamais 0)
+  expect_equal(t("56001")$artif_m2, 600)
   expect_equal(t("56001")$artif_m3, 600)
   expect_equal(t("56001")$periode_artif, "2022-2024")
   # flux_net a QUITTÉ la table (le DIFF est sorti — amendement #243)
@@ -157,11 +162,11 @@ test_that("les agrégats : EPCI/département/région = la SOMME naïve des membr
   territoires <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
   t <- function(code) territoires[territoires$code == code, ]
 
-  # EPCI X (mono-département 22) : 22001 + 22002
-  expect_equal(t("200000001")$artif_m2, 400 + 400)
+  # EPCI X (mono-département 22) : 22001 + 22002 (M2 corrigé : 400 + 300)
+  expect_equal(t("200000001")$artif_m2, 400 + 300)
   expect_equal(t("200000001")$artif_m3, 1200 + 800)
   # le département 22 suit ses communes
-  expect_equal(t("22")$artif_m2, 800)
+  expect_equal(t("22")$artif_m2, 700)
   expect_equal(t("22")$artif_m3, 2000)
   # EPCI Y : 29001 + 29002 + 29003 (toutes portent leurs états)
   expect_equal(t("200000002")$artif_m2, 800 + 800 + 500)
@@ -169,11 +174,11 @@ test_that("les agrégats : EPCI/département/région = la SOMME naïve des membr
   # le département 29 suit ses communes
   expect_equal(t("29")$artif_m2, 2100)
   expect_equal(t("29")$artif_m3, 2700)
-  # EPCI Z (transfrontalier 35+56) : la somme des deux membres
-  expect_equal(t("200000003")$artif_m2, 400 + 800)
+  # EPCI Z (transfrontalier 35+56) : la somme des deux membres (M2 corrigé)
+  expect_equal(t("200000003")$artif_m2, 400 + 600)
   expect_equal(t("200000003")$artif_m3, 400 + 600)
-  # la région : les sept communes
-  expect_equal(t("53")$artif_m2, 400 + 400 + 800 + 800 + 500 + 400 + 800)
+  # la région : les sept communes (M2 corrigé aux 22/56)
+  expect_equal(t("53")$artif_m2, 400 + 300 + 800 + 800 + 500 + 400 + 600)
   expect_equal(t("53")$artif_m3, 1200 + 800 + 1200 + 800 + 700 + 400 + 600)
 })
 
@@ -307,7 +312,7 @@ test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel e
   # la fusion est ABSORBÉE : 22002 porte les états des polygones de 22999
   # (l'archive 22 les agrège sous le code traduit — la re-somme avant la
   # jointure), jamais NA
-  expect_equal(communes$artif_m2[communes$code == "22002"], 400)
+  expect_equal(communes$artif_m2[communes$code == "22002"], 300)
   expect_equal(communes$artif_m3[communes$code == "22002"], 800)
   expect_equal(communes$artif_m2[communes$code == "22001"], 400)
   expect_equal(communes$artif_m3[communes$code == "22001"], 1200)
