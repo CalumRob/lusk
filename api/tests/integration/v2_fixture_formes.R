@@ -81,9 +81,9 @@ zones <- data.frame(
   department_id = NA_character_, epci_id = NA_character_,
   density_class_code = NA_character_, littoral_code = NA_character_,
   stringsAsFactors = FALSE)
-for (colonne_app in COLONNES_APPARTENANCES) {
-  zones[[colonne_app]] <- NA_character_
-}
+# Les sept appartenances sont posées sur les 13 lignes par la boucle
+# unique ci-dessous (NA sur les zonages) — pas avant ce rbind (8 colonnes
+# des deux côtés).
 territoire <- rbind(territoire, zones)
 # Les sept appartenances (#1397 PR2), composées depuis l'unique
 # déclaration ; 22002 hors AAV/UU (codes NA, catégories 30/H) ; les sept
@@ -272,6 +272,7 @@ mat_aedar[6, 2] <- NA_real_
 st_aedar <- matrix("not_available", nrow = 6, ncol = length(tous))
 st_aedar[, 1:6] <- "measured"
 st_aedar[1, 3] <- "suppressed"
+st_aedar[4, 6] <- "not_available"
 st_aedar[6, 2] <- "unsupported"
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
