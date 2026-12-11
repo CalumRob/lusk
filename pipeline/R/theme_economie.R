@@ -152,6 +152,39 @@ construire_analytiques_economie <- function(donnees, base_epci, artefact,
   )
 }
 
+# completer_communes_agregats_economie ------------------------------------------
+# La complétion aux communes de la base EPCI fournie (couche 1b, Q-E3/D2) :
+# une ligne par commune de la base, dans l'ordre de la base. Le remplissage
+# nommé (colonne -> valeur) ne vaut que pour les communes ABSENTES de la
+# table — une commune présente garde ses comptes tels quels, y compris un
+# NA : un NA présent empoisonne ses agrégats au decliner (jamais de somme
+# partielle, jamais transformé en 0 — revue #1413, should-fix spec : le
+# remplissage par is.na() précédent convertissait silencieusement un NA
+# présent en 0). Une commune de source hors de la base fournie est un
+# refus nommant le code (les reshapes joignent déjà la base : un tel code
+# est une rupture de contrat, jamais un agrégat fantôme). Helper de
+# niveau module (testé directement) plutôt que closure locale.
+completer_communes_agregats_economie <- function(table, base_epci,
+                                                 remplissage = list()) {
+  communes_base <- unique(as.character(base_epci$CODGEO))
+  codes_table <- unique(as.character(table$commune))
+  hors_base <- setdiff(codes_table, communes_base)
+  if (length(hors_base)) {
+    stop("Agregats économie — commune(s) hors de la base EPCI fournie : ",
+         paste(hors_base, collapse = ", "),
+         " (les tables de sources joignent déjà la base ; un code hors ",
+         "base est une rupture de contrat, jamais un agrégat fantôme).",
+         call. = FALSE)
+  }
+  presentes <- communes_base %in% codes_table
+  complete <- dplyr::left_join(
+    tibble::tibble(commune = communes_base), table, by = "commune")
+  for (colonne in names(remplissage)) {
+    complete[[colonne]][!presentes] <- remplissage[[colonne]]
+  }
+  complete
+}
+
 # construire_agregats_economie ---------------------------------------------------
 # La couche 1b du producteur v2 (#1360 PR1, ADR-0053) : les COMPTES BRUTS par
 # territoire dont les builders de ressources_economie.R ont besoin — là où
@@ -160,7 +193,7 @@ construire_analytiques_economie <- function(donnees, base_epci, artefact,
 # comptes : aucun taux, aucune part, aucun rang (les ratios naissent des
 # Composantes, côté app). Fonction PURE : `donnees` est la liste de
 # construire_donnees_economie et `base_epci` la base des EPCI fournie en
-# ARGUMENT (la forme de lire_epci : CODGEO/EPCI/DEP) — jamais lue par chemin
+# ARGUMENT (la forme de lire_epci : CODGEO/LIBGEO/EPCI/LIBEPCI/DEP) — jamais lue par chemin
 # dans la fonction (Q-E6 : un fichier lu par chemin serait invisible à
 # l'invalidation du graphe ; le câblage du graphe est PR2). Les artefacts
 # épinglés EGSS / NAF→A17 sont injectables par paramètre (défaut : les
@@ -184,7 +217,10 @@ construire_analytiques_economie <- function(donnees, base_epci, artefact,
 # somme déclarée). Une commune absente du snapshot SIRENE entre à 0 : le
 # snapshot ne porte que des cellules observées, l'absence y EST un zéro
 # d'établissements (pas un inconnu), donc les sommes restent complètes.
-# Une commune de source hors de la base fournie est un refus nommant le
+# Le remplissage ne vaut que pour les communes ABSENTES de chaque table :
+# une ligne présente garde ses comptes, y compris un NA, qui empoisonne
+# alors ses agrégats (completer_communes_agregats_economie, testé
+# directement). Une commune de source hors de la base fournie est un refus nommant le
 # code (les reshapes joignent déjà la base : un tel code est une rupture
 # de contrat, jamais un agrégat fantôme).
 #
@@ -198,9 +234,11 @@ construire_analytiques_economie <- function(donnees, base_epci, artefact,
 # somme recalculée (D7). Les deux dénominateurs « total d'établissements »
 # restent des faits distincts (D6) : `n_etablissements` (éco, non-mappés
 # inclus) et `etab_total_mappe` (structure, Σ des 17 postes) — jamais
-# aliasés. Sortie : une ligne par territoire (communes de la base, leurs
-# EPCI, leurs départements, « 53 »), colonnes code/type/epci/departement +
-# les comptes, triée par bloc de type puis code.
+# aliasés. L'identité (code/type/epci/departement) vient du squelette
+# PARTAGÉ squelette_territoires (compute.R, poids n_etablissements) —
+# jamais re-dérivée ici (revue #1413 S1). Sortie : une ligne par territoire
+# (communes de la base, leurs EPCI, leurs départements, « 53 »), colonnes
+# code/type/epci/departement + les comptes, triée par bloc de type puis code.
 construire_agregats_economie <- function(donnees, base_epci,
                                          artefact = artefact_egss(),
                                          correspondance = artefact_naf_a17()) {
@@ -212,7 +250,8 @@ construire_agregats_economie <- function(donnees, base_epci,
          " (rp_emploi et flores_a38 ne sont pas requis : les ressources v2 ",
          "ne lisent ni le dortoir ni la LQ-Flores).", call. = FALSE)
   }
-  colonnes_base <- setdiff(c("CODGEO", "EPCI", "DEP"), names(base_epci))
+  colonnes_base <- setdiff(c("CODGEO", "LIBGEO", "EPCI", "LIBEPCI", "DEP"),
+                           names(base_epci))
   if (length(colonnes_base)) {
     stop("Agregats économie — colonne(s) absente(s) de la base EPCI fournie : ",
          paste(colonnes_base, collapse = ", "), ".", call. = FALSE)
@@ -225,43 +264,19 @@ construire_agregats_economie <- function(donnees, base_epci,
          call. = FALSE)
   }
 
-  # Complétion aux communes de la base (voir l'en-tête) : une ligne par
-  # commune de la base, les comptes absents valant le remplissage nommé
-  # colonne par colonne (NA par défaut) — les lignes présentes gardent
-  # leurs comptes, y compris leurs NA (un K reste un NA, jamais un 0).
-  completer_communes <- function(table, remplissage = list()) {
-    communes_base <- unique(as.character(base_epci$CODGEO))
-    hors_base <- setdiff(unique(as.character(table$commune)), communes_base)
-    if (length(hors_base)) {
-      stop("Agregats économie — commune(s) hors de la base EPCI fournie : ",
-           paste(hors_base, collapse = ", "),
-           " (les tables de sources joignent déjà la base ; un code hors ",
-           "base est une rupture de contrat, jamais un agrégat fantôme).",
-           call. = FALSE)
-    }
-    complete <- dplyr::left_join(
-      tibble::tibble(commune = communes_base), table, by = "commune")
-    for (colonne in names(remplissage)) {
-      complete[[colonne]] <- ifelse(
-        is.na(complete[[colonne]]), remplissage[[colonne]],
-        complete[[colonne]])
-    }
-    complete
-  }
-
   # Éco (T3) : seuls les comptes survivent — la part communale et la
   # partition 100 %/partiel restent dans la table green v1.
   eco_communes <- construire_eco_activites_economie(
     donnees$sirene_snapshot, artefact)$table
-  eco <- completer_communes(
-    eco_communes[c("commune", "n_eco", "n_etablissements")],
+  eco <- completer_communes_agregats_economie(
+    eco_communes[c("commune", "n_eco", "n_etablissements")], base_epci,
     remplissage = list(n_eco = 0, n_etablissements = 0))
 
   # Chômage (T5) : chômeurs et population active PUBLIÉE (1T2) — la colonne
   # actifs_occupes du pivot RP ne traverse jamais (D7).
   chomage_communes <- construire_chomage_economie(donnees$rp_chomage)$table
-  chomage <- completer_communes(
-    chomage_communes[c("commune", "chomeurs", "population_active")])
+  chomage <- completer_communes_agregats_economie(
+    chomage_communes[c("commune", "chomeurs", "population_active")], base_epci)
 
   # Effectifs au lieu de travail (Flores A88) : la somme des divisions
   # (mesure effectifs_salaries, ≠ _T), NA préservé sur cellule K — plus le
@@ -274,9 +289,7 @@ construire_agregats_economie <- function(donnees, base_epci,
          "indistinguable d'une absence de commune.", call. = FALSE)
   }
   travail <- agreger_effectifs_travail(flores)
-  contamines <- flores %>%
-    dplyr::filter(.data$measure == "effectifs_salaries",
-                  .data$activity_code != "_T") %>%
+  contamines <- lignes_effectifs_salaries_flores(flores) %>%
     dplyr::group_by(.data$commune) %>%
     dplyr::summarise(
       effectifs_salaries_k_contamine = as.numeric(
@@ -286,8 +299,8 @@ construire_agregats_economie <- function(donnees, base_epci,
     dplyr::transmute(travail, commune,
                      effectifs_salaries = .data$workplace),
     contamines, by = "commune")
-  effectifs <- completer_communes(
-    effectifs_communes,
+  effectifs <- completer_communes_agregats_economie(
+    effectifs_communes, base_epci,
     remplissage = list(effectifs_salaries_k_contamine = 0))
 
   # Structure A17 : l'agrégation par activité puis le mapping officiel
@@ -317,8 +330,8 @@ construire_agregats_economie <- function(donnees, base_epci,
   remplissage_structure <- stats::setNames(
     as.list(rep(0, length(colonnes_etab) + 1L)),
     c(colonnes_etab, "etab_total_mappe"))
-  structure <- completer_communes(
-    large[c("commune", colonnes_etab, "etab_total_mappe")],
+  structure <- completer_communes_agregats_economie(
+    large[c("commune", colonnes_etab, "etab_total_mappe")], base_epci,
     remplissage = remplissage_structure)
 
   # Une déclinaison par jeu de mesures (l'UNIQUE mécanique d'agrégation,
@@ -358,37 +371,47 @@ construire_agregats_economie <- function(donnees, base_epci,
   agregats <- Reduce(function(a, b) dplyr::full_join(a, b, by = "code"), blocs)
   agregats$code <- as.character(agregats$code)
 
-  # Identité du territoire : le type se lit dans l'appartenance à la base
-  # (commune ∈ CODGEO, EPCI ∈ EPCI, département ∈ DEP, « 53 » = région) —
-  # disjoints par construction en Bretagne. epci/departement portent
-  # l'appartenance des communes ; NA aux niveaux qui n'en ont pas un seul
-  # (un EPCI peut chevaucher plusieurs départements).
-  communes_base <- unique(as.character(base_epci$CODGEO))
-  epcis_base <- unique(as.character(base_epci$EPCI))
-  epcis_base <- epcis_base[!is.na(epcis_base)]
-  deps_base <- unique(as.character(base_epci$DEP))
-  type <- ifelse(
-    agregats$code %in% communes_base, "commune",
-    ifelse(agregats$code %in% epcis_base, "epci",
-           ifelse(agregats$code %in% deps_base, "departement",
-                  ifelse(agregats$code == "53", "region", NA_character_))))
-  if (anyNA(type)) {
-    stop(paste0("Agregats économie — type de territoire indéterminable ",
-                "pour le(s) code(s) : ",
-                paste(agregats$code[is.na(type)], collapse = ", "), "."),
+  # Identité du territoire : le squelette PARTAGÉ (compute.R) — la même
+  # fonction que celle des agregats habitat/démographie et du
+  # construire_territoires_economie v1 de ce fichier (revue #1413 S1 : plus
+  # de seconde dérivation code/type/epci/departement ici). Le poids de la
+  # pluralité départementale est `n_etablissements` — le poids historique
+  # du thème (le `n_c` SIRENE du squelette v1), lu dans la table éco
+  # complétée (un NA de compte présent y est ramené à 0 POUR LE POIDS
+  # seul, règle de nommage du squelette ; les comptes publiés des blocs
+  # gardent leur NA). Sémantique partagée épinglée par les tests : lignes
+  # EPCI epci = NA + departement de pluralité pondérée, lignes département
+  # departement = code, région sans epci ni departement.
+  communes_squelette <- base_epci %>%
+    dplyr::transmute(
+      code = as.character(.data$CODGEO), nom = .data$LIBGEO,
+      departement = as.character(.data$DEP),
+      epci = as.character(.data$EPCI), nom_epci = .data$LIBEPCI) %>%
+    dplyr::left_join(
+      dplyr::transmute(
+        eco, code = .data$commune,
+        n_etablissements = dplyr::coalesce(.data$n_etablissements, 0)),
+      by = "code")
+  squelette <- squelette_territoires(communes_squelette,
+                                     poids = "n_etablissements")
+  codes_squelette <- as.character(squelette$code)
+  if (anyNA(codes_squelette) || anyDuplicated(codes_squelette)) {
+    stop(paste0("Agregats économie — code(s) manquant(s) ou en double dans ",
+                "le squelette partagé des territoires."),
          call. = FALSE)
   }
-  epci_par_code <- stats::setNames(as.character(base_epci$EPCI),
-                                   as.character(base_epci$CODGEO))
-  dep_par_code <- stats::setNames(as.character(base_epci$DEP),
-                                  as.character(base_epci$CODGEO))
-  agregats$type <- type
-  agregats$epci <- ifelse(
-    type == "commune", unname(epci_par_code[agregats$code]),
-    ifelse(type == "epci", agregats$code, NA_character_))
-  agregats$departement <- ifelse(
-    type == "commune", unname(dep_par_code[agregats$code]),
-    ifelse(type == "departement", agregats$code, NA_character_))
+  if (!setequal(codes_squelette, agregats$code)) {
+    stop(paste0(
+      "Agregats économie — les territoires du squelette partagé et ceux ",
+      "des comptes déclinés divergent (squelette sans comptes : ",
+      paste(setdiff(codes_squelette, agregats$code), collapse = ", "),
+      " ; comptes sans squelette : ",
+      paste(setdiff(agregats$code, codes_squelette), collapse = ", "), ")."),
+      call. = FALSE)
+  }
+  agregats <- dplyr::left_join(
+    squelette[c("code", "type", "epci", "departement")], agregats,
+    by = "code")
 
   agregats <- dplyr::select(
     agregats, "code", "type", "epci", "departement",

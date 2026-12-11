@@ -106,41 +106,26 @@ statut_effectifs_economie <- function(valeur, k_contamine) {
   )
 }
 
-# Parts SIRENE sous plancher communal (eco_activites, structure) : en
-# COMMUNE seulement, un dénominateur fini avec 0 < n < seuil est
-# `suppressed` sans nombres — le dénominateur est lui-même le petit nombre
-# protégé (règle stricte #1356 Q2). Aux autres niveaux, aucun plancher :
-# mesuré dès que numérateur et dénominateur sont finis et le dénominateur
-# > 0, les comptes des communes supprimées ÉTANT INCLUS dans les sommes
-# (Q-E1/D1 — la somme publiée d'un EPCI peut donc différer de la loi de
-# pooling de l'app sur les seules communes mesurées ; divergence vide sur
-# les données réelles épinglées, portée par les fixtures). Un dénominateur
-# nul ou manquant = not_available ; un numérateur nul = mesuré. UNE
-# implémentation pour les deux ressources SIRENE, paramétrée par le seuil
-# de chacune (le plancher éco sur n_etablissements, le plancher LQ sur le
-# total mappé) — jamais deux copies.
-statut_part_plancher_economie <- function(numerateur, denominateur, type,
-                                          seuil) {
-  numerateur <- as.numeric(numerateur)
-  denominateur <- as.numeric(denominateur)
-  en_commune <- !is.na(type) & type == "commune"
-  sous_plancher <- en_commune & is.finite(denominateur) &
-    denominateur > 0 & denominateur < seuil
-  mesure <- is.finite(numerateur) & is.finite(denominateur) &
-    denominateur > 0 & !sous_plancher
-  list(
-    numerateur = ifelse(mesure, numerateur, NA_real_),
-    denominateur = ifelse(mesure, denominateur, NA_real_),
-    statut = ifelse(mesure, "measured",
-                    ifelse(sous_plancher, "suppressed", "not_available"))
-  )
-}
+# Parts SIRENE sous plancher communal (eco_activites, structure) : le
+# mapping partagé statut_part (ressources_commun.R) avec son plancher
+# optionnel — `seuil` + `en_commune` (types du jeu validé == "commune") :
+# en commune seulement, 0 < n < seuil = suppressed sans nombres (le
+# dénominateur est lui-même le petit nombre protégé) ; aux autres
+# niveaux, aucun plancher, les comptes des communes supprimées ÉTANT
+# INCLUS dans les sommes (Q-E1/D1 — la somme publiée d'un EPCI peut donc
+# différer de la loi de pooling de l'app sur les seules communes
+# mesurées ; divergence vide sur les données réelles épinglées, portée
+# par les fixtures). Un dénominateur nul ou manquant = not_available ;
+# un numérateur nul = mesuré. UNE implémentation partagée pour les deux
+# ressources SIRENE, paramétrée par le seuil de chacune (le plancher éco
+# sur n_etablissements, le plancher LQ sur le total mappé) — revue #1413
+# N2 : plus de prédicat « mesuré » recopié dans ce fichier.
 
 # --- Assemblage du long ---------------------------------------------------------
 # Le long d'une ressource composable sans axe ou à un axe à clé unique :
 # une ligne par cible dans l'ordre du jeu. Numérateur, dénominateur et
-# statut arrivent déjà calculés (statut_part ou statut_part_plancher)
-# et alignés sur les lignes réindexées du jeu.
+# statut arrivent déjà calculés (statut_part partagé, avec ou sans son
+# plancher optionnel) et alignés sur les lignes réindexées du jeu.
 cellules_part_economie <- function(ordre_cibles, st, axe = NULL, cle = NULL) {
   bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
   if (!is.null(axe)) bloc[[axe]] <- cle
@@ -219,7 +204,7 @@ ressource_chomage <- function(agregats, jeu_reference, vintages) {
 # (EGSS, count-all — l'intermédiaire porte le compte, gate H) sur tous les
 # établissements actifs du snapshot, `00.00Z` inclus au dénominateur et
 # jamais au numérateur. Plancher communal SEUIL_ETABLISSEMENTS_GREEN sur
-# le dénominateur, en commune seulement (statut_part_plancher_economie).
+# le dénominateur, en commune seulement (statut_part partagé, seuil).
 ressource_eco_activites <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   colonnes_requises(agregats, c("n_eco", "n_etablissements"), "eco_activites")
@@ -228,9 +213,9 @@ ressource_eco_activites <- function(agregats, jeu_reference, vintages) {
   list(
     cellules = cellules_part_economie(
       ordre,
-      statut_part_plancher_economie(lignes$n_eco, lignes$n_etablissements,
-                                    jeu_reference$types_cibles,
-                                    SEUIL_ETABLISSEMENTS_GREEN)),
+      statut_part(lignes$n_eco, lignes$n_etablissements,
+                  seuil = SEUIL_ETABLISSEMENTS_GREEN,
+                  en_commune = jeu_reference$types_cibles == "commune")),
     descripteur = descripteur_ressource(
       "eco_activites", "%", TRUE, list(), jeu_reference,
       sources_depuis_vintages("sirene_snapshot", vintages), list(1L),
@@ -264,10 +249,9 @@ ressource_structure_etablissements <- function(agregats, jeu_reference,
   blocs <- Map(function(cle, colonne) {
     cellules_part_economie(
       ordre,
-      statut_part_plancher_economie(lignes[[colonne]],
-                                    lignes$etab_total_mappe,
-                                    jeu_reference$types_cibles,
-                                    SEUIL_PLANCHER_COMMUNES_LQ),
+      statut_part(lignes[[colonne]], lignes$etab_total_mappe,
+                  seuil = SEUIL_PLANCHER_COMMUNES_LQ,
+                  en_commune = jeu_reference$types_cibles == "commune"),
       axe = "activite", cle = cle)
   }, cles, colonnes)
   list(
