@@ -533,7 +533,11 @@ files with the real `ecrire_forme_commune()` writer — plain value, composable
 with an honest numerator, composable float8 edges (`-0.0`, `5e-324`, xmax, `1e308`, `1/3`),
 one-axis distribution, annual series, mini AEDAR-like (two axes + valid-
 combination blocks, incl. an `ensemble` block) and the two-source composable
-case — installs the v2 schema and loads the fixture reference/sets with the
+case. Since #1399 PR2 the fixture reference is format 2 with zonage rows
+(bv `22001` colliding with commune `22001` as a bare code): all eight
+target sets are loaded as reference positions, the `tous_territoires`
+formes carry `not_available` zonage slots, and the zonage sets are asserted
+by (type, id) pair with `department_id` NULL — installs the v2 schema and loads the fixture reference/sets with the
 existing `charger_reference_v2()` test helper, then writes `expected.json`
 (descriptor, hash, slot-for-slot rows with source triples, target-set order;
 numerics as exact `%.17g` tokens). The test publishes each resource through

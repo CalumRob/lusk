@@ -215,6 +215,29 @@ def test_targets_body_pinned_field_by_field_with_cache_headers():
     assert_not_modified(again, expected_etag)
 
 
+def test_targets_zonage_set_served_by_pair_identity():
+    # #1399 PR2 (route layer): /targets/bv serves the zonage row keyed by
+    # its (territory_type, territory_id) pair — the bv code 29001 collides
+    # with commune 29001, so a bare-code body would be ambiguous — with
+    # department_id NULL (owner decision 2026-12-11). ze is not a level.
+    client, _pool, _conn, _world = make_client()
+    response = client.get("/api/v2/targets/bv")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["set_id"] == "bv"
+    (member,) = body["members"]
+    assert (member["territory_type"], member["territory_id"]) == \
+        ("bv", "29001")
+    assert member["name"] == "Bassin de Brest (fixture)"
+    assert member["department_id"] is None
+    assert member["epci_id"] is None
+    assert response.headers["cache-control"] == CACHE
+
+    ze = client.get("/api/v2/targets/ze")
+    assert ze.status_code == 404
+    assert detail(ze)["code"] == "target_set_not_found"
+
+
 def test_targets_unknown_set_is_404_and_empty_set_is_200():
     client, _pool, _conn, _world = make_client()
     missing = client.get("/api/v2/targets/nowhere")

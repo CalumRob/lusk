@@ -398,6 +398,55 @@ def test_targets_order_matches_manifest(roundtrip):
         assert body["members"] == expected_members, set_id
 
 
+def test_targets_zonage_sets_by_pair_with_null_parents(roundtrip):
+    # #1399 PR2: the three zonage sets are served; every member is keyed
+    # by its (territory_type, territory_id) pair — the bv 22001 collides
+    # with commune 22001 as a bare code — and carries department_id NULL
+    # (owner decision 2026-12-11) with every membership field NULL.
+    # ze is not a level and answers the typed 404.
+    zonage_types = {"aav", "uu", "bv"}
+    assert zonage_types <= set(roundtrip.manifest["targets"])
+    for set_id in sorted(zonage_types):
+        response = roundtrip.client.get(f"/api/v2/targets/{set_id}")
+        assert response.status_code == 200, set_id
+        body = response.json()
+        assert body["members"] == roundtrip.manifest["targets"][set_id]
+        for member in body["members"]:
+            assert member["territory_type"] == set_id
+            assert member["name"]
+            for field in ("department_id", "epci_id", "density_class_code",
+                          "littoral_code", "aav_id", "aav_category_code",
+                          "uu_id", "uu_category_code", "bv_id",
+                          "bv_category_code", "ze_id"):
+                assert member[field] is None, (set_id, field)
+    bv_pairs = {(m["territory_type"], m["territory_id"])
+                for m in roundtrip.manifest["targets"]["bv"]}
+    assert ("bv", "22001") in bv_pairs
+    ze = roundtrip.client.get("/api/v2/targets/ze")
+    assert ze.status_code == 404
+    assert ze.json()["detail"]["code"] == "target_set_not_found"
+
+
+def test_values_tous_zonage_slots_not_available_shaped(roundtrip):
+    # #1399 PR2: part_passoires lives on tous_territoires, whose order now
+    # carries the zonage targets; their slots are shaped like any other
+    # (null numerics, not_available, verbatim source index) — never
+    # dropped, never zero-filled.
+    tous = roundtrip.manifest["targets"]["tous_territoires"]
+    zonage_at = [index for index, member in enumerate(tous)
+                 if member["territory_type"] in ("aav", "uu", "bv")]
+    assert len(zonage_at) == 7
+    response = roundtrip.client.get("/api/v2/values/part_passoires")
+    assert response.status_code == 200
+    (row,) = response.json()["rows"]
+    assert len(row["statuses"]) == len(tous)
+    for index in zonage_at:
+        assert row["statuses"][index] == "not_available"
+        assert row["numerators"][index] is None
+        assert row["denominators"][index] is None
+        assert row["source_set_indexes"][index] >= 1
+
+
 def test_values_match_manifest_slot_for_slot(roundtrip):
     for resource_id, expected in roundtrip.by_id.items():
         response = roundtrip.client.get(f"/api/v2/values/{resource_id}")

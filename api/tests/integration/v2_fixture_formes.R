@@ -65,31 +65,72 @@ territoire <- data.frame(
   littoral_code = c("NC", "NC", "C", NA_character_, NA_character_,
                     NA_character_),
   stringsAsFactors = FALSE)
+# #1399 PR2 : les lignes zonage des codes portés par les communes
+# ci-dessous — dont le bv 22001, même code nu que la commune 22001
+# (l'identité est le couple (type, id), cle_territoire()) ; NULL partout
+# ailleurs (department_id NULL inclus, décision propriétaire 2026-12-11).
+zones <- data.frame(
+  reference_position = 6:12,
+  territory_type = c("aav", "aav", "uu", "uu", "bv", "bv", "bv"),
+  territory_id = c("042", "520", "22351", "29301", "22001", "22119",
+                   "29019"),
+  name = c("Aire de Brest (fixture tier-B)", "Aire de Lamballe (fixture tier-B)",
+           "Unité de Lamballe (fixture tier-B)", "Unité de Brest (fixture tier-B)",
+           "Bassin d'Allineuc (fixture tier-B)", "Bassin de Lamballe (fixture tier-B)",
+           "Bassin de Brest (fixture tier-B)"),
+  department_id = NA_character_, epci_id = NA_character_,
+  density_class_code = NA_character_, littoral_code = NA_character_,
+  stringsAsFactors = FALSE)
+# Les sept appartenances sont posées sur les 13 lignes par la boucle
+# unique ci-dessous (NA sur les zonages) — pas avant ce rbind (8 colonnes
+# des deux côtés).
+territoire <- rbind(territoire, zones)
 # Les sept appartenances (#1397 PR2), composées depuis l'unique
-# déclaration ; 22002 hors AAV/UU (codes NA, catégories 30/H).
-appartenances_fixture <- stats::setNames(list(
-  c("520", NA_character_, "042", NA_character_, NA_character_,
-    NA_character_),
-  c("11", "30", "20", NA_character_, NA_character_, NA_character_),
-  c("22351", NA_character_, "29301", NA_character_, NA_character_,
-    NA_character_),
-  c("B", "H", "C", NA_character_, NA_character_, NA_character_),
-  c("22001", "22119", "29019", NA_character_, NA_character_,
-    NA_character_),
-  c("11", "20", "00", NA_character_, NA_character_, NA_character_),
-  c("5305", "5305", "5303", NA_character_, NA_character_,
-    NA_character_)), COLONNES_APPARTENANCES)
+# déclaration ; 22002 hors AAV/UU (codes NA, catégories 30/H) ; les sept
+# lignes zonage portent NA partout (#1399 PR2).
+appartenances_fixture <- stats::setNames(lapply(list(
+  c("520", NA_character_, "042"),
+  c("11", "30", "20"),
+  c("22351", NA_character_, "29301"),
+  c("B", "H", "C"),
+  c("22001", "22119", "29019"),
+  c("11", "20", "00"),
+  c("5305", "5305", "5303")), function(v) {
+    c(v, rep(NA_character_, 3), rep(NA_character_, 7))
+  }), COLONNES_APPARTENANCES)
 for (colonne_app in COLONNES_APPARTENANCES) {
   territoire[[colonne_app]] <- appartenances_fixture[[colonne_app]]
 }
 
-tous <- c("22001", "22002", "29001", "200000001", "22", "53")
-# Ordre du jeu volontairement ≠ ordre de la référence (prouve l'alignement
-# sur la position dans le jeu, pas sur la position de référence).
+tous <- territoire$territory_id
+types_tous <- territoire$territory_type
+# Les types zonage viennent du descripteur (#1399) — jamais recopiés :
+# les slots zonage des formes ci-dessous sont `not_available` (loi A).
+types_zonage <- vapply(
+  Filter(function(d) !is.na(d$niveau), ZONAGES_APPARTENANCE),
+  `[[`, "", "niveau")
+nb_zonage <- sum(types_tous %in% types_zonage)
+pad_num <- function(v) c(v, rep(NA_real_, nb_zonage))
+pad_statut <- function(s) c(s, rep("not_available", nb_zonage))
+na_zonage_num <- rep(NA_real_, nb_zonage)
+na_zonage_statut <- rep("not_available", nb_zonage)
+# Ordre du jeu communes volontairement ≠ ordre de la référence (prouve
+# l'alignement sur la position dans le jeu, pas sur la position de
+# référence).
 communes <- c("29001", "22001", "22002")
 version_ref <- "tierb-v1"
-ensembles <- list(list(set_id = "tous_territoires", membres = tous),
-                  list(set_id = "communes", membres = communes))
+# Format 2 (#1399 PR2) : membres en POSITIONS de référence, huit Ensembles
+# dérivés des constantes (types + slugs) — l'union inclut les zonages.
+ensembles <- list(list(set_id = "tous_territoires",
+                       membres = territoire$reference_position))
+for (type_jeu in REFERENCE_V2_TYPES) {
+  membres_type <- territoire$reference_position[
+    territoire$territory_type == type_jeu]
+  if (identical(type_jeu, "commune")) membres_type <- c(2L, 0L, 1L)
+  ensembles[[length(ensembles) + 1L]] <- list(
+    set_id = unname(REFERENCE_V2_SLUG_PAR_TYPE[[type_jeu]]),
+    membres = membres_type)
+}
 
 Sys.setenv(LUSK_V2_SCHEMA = "public")
 admin <- connexion_v2()
@@ -127,7 +168,8 @@ desc_base <- function(resource_id, composable = FALSE, axes = list(),
                       valid_combinations = NULL,
                       target_set = "tous_territoires", unit = "%") {
   # Dérivation requise (#1407) : complète pour le jeu nommé — le jeu
-  # `communes` ne déclare que le niveau commune.
+  # `communes` ne déclare que le niveau commune. Sur `tous_territoires`,
+  # les zonages restent non déclarés et `not_available` (loi A, #1399).
   derivation <- if (identical(target_set, "communes")) {
     list(commune = list(mode = "source"))
   } else {
@@ -148,77 +190,99 @@ specs <- list()
 # 1. Valeur simple, sans axe, sur le jeu `communes` (ordre propre du jeu).
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = communes,
+    cible = communes, type = rep("commune", length(communes)),
     valeur = c(10.5, 20.25, NA_real_),
     statut = c("measured", "measured", "suppressed"))),
   descripteur = desc_complet(
     desc_base("densite", target_set = "communes", unit = "hab/km2")),
-  ordre = communes)
+  ordre = communes, types = rep("commune", length(communes)))
 
-# 2. Composable au numérateur honnête (dont un zéro mesuré), sans axe.
+# 2. Composable au numérateur honnête (dont un zéro mesuré), sans axe ;
+# slots zonage `not_available` sans nombres (#1399 PR2).
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = tous,
-    numerateur = c(12.5, 0, NA_real_, NA_real_, 7, 100),
-    denominateur = c(50, 30, NA_real_, NA_real_, 35, 1000),
-    statut = c("measured", "measured", "suppressed", "not_available",
-               "measured", "measured"))),
+    cible = tous, type = types_tous,
+    numerateur = pad_num(c(12.5, 0, NA_real_, NA_real_, 7, 100)),
+    denominateur = pad_num(c(50, 30, NA_real_, NA_real_, 35, 1000)),
+    statut = pad_statut(c("measured", "measured", "suppressed",
+                          "not_available", "measured", "measured")))),
   descripteur = desc_complet(
     desc_base("part_passoires", composable = TRUE)),
-  ordre = tous)
+  ordre = tous, types = types_tous)
 
 # 3. Bords float8 en composable, acceptés par l'écrivain : -0, plus petit
 #    subnormal, xmax, grand fini, 1/3 en numérateurs (dénominateurs > 0,
 #    ratios finis) — l'aller-retour doit être bit-exact.
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = tous,
-    numerateur = c(-0.0, 5e-324, .Machine$double.xmax, 1e308, 1/3, 2.5),
-    denominateur = c(2, 1, 1, 1e308, 3, 1),
-    statut = rep("measured", 6))),
+    cible = tous, type = types_tous,
+    numerateur = pad_num(c(-0.0, 5e-324, .Machine$double.xmax, 1e308, 1/3,
+                           2.5)),
+    denominateur = pad_num(c(2, 1, 1, 1e308, 3, 1)),
+    statut = pad_statut(rep("measured", 6)))),
   descripteur = desc_complet(
     desc_base("bords_float", composable = TRUE, unit = "index")),
-  ordre = tous)
+  ordre = tous, types = types_tous)
 
 # 4. Distribution à un axe.
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = rep(tous, 3),
+    cible = rep(tous, 3), type = rep(types_tous, 3),
     classe_dpe = rep(c("A", "B", "C"), each = length(tous)),
-    valeur = c(as.numeric(1:17), NA_real_),
-    statut = c(rep("measured", 17), "unsupported"))),
+    valeur = c(as.numeric(1:6), na_zonage_num,
+               as.numeric(7:12), na_zonage_num,
+               as.numeric(13:17), NA_real_, na_zonage_num),
+    statut = c(rep("measured", 6), na_zonage_statut,
+               rep("measured", 6), na_zonage_statut,
+               rep("measured", 5), "unsupported", na_zonage_statut))),
   descripteur = desc_complet(desc_base(
     "distribution_dpe",
     axes = list(list(name = "classe_dpe", keys = c("A", "B", "C"))),
     unit = "logements")),
-  ordre = tous)
+  ordre = tous, types = types_tous)
 
 # 5. Série annuelle à un axe.
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = rep(tous, 3),
+    cible = rep(tous, 3), type = rep(types_tous, 3),
     annee = rep(c("2022", "2023", "2024"), each = length(tous)),
-    valeur = c(as.numeric(1:17), NA_real_),
-    statut = c(rep("measured", 17), "not_published"))),
+    valeur = c(as.numeric(1:6), na_zonage_num,
+               as.numeric(7:12), na_zonage_num,
+               as.numeric(13:17), NA_real_, na_zonage_num),
+    statut = c(rep("measured", 6), na_zonage_statut,
+               rep("measured", 6), na_zonage_statut,
+               rep("measured", 5), "not_published", na_zonage_statut))),
   descripteur = desc_complet(desc_base(
     "conso_enaf_annuel",
     axes = list(list(name = "annee", keys = c("2022", "2023", "2024"))),
     unit = "ha"),
     sources = v_source("consoenaf", "2025", observation_date = "2025-01-01")),
-  ordre = tous)
+  ordre = tous, types = types_tous)
 
 # 6. AEDAR-like miniature : deux axes, blocs de combinaisons valides dont
-#    un bloc `ensemble` disjoint du bloc par TYPEQU.
+#    un bloc `ensemble` disjoint du bloc par TYPEQU. Valeurs admin 1..36
+#    (6 par combinaison), slots zonage NA/`not_available` (#1399 PR2) ;
+#    les trois remplacements historiques gardent leur cible admin :
+#    combo 1 / cible 3 `suppressed`, combo 4 / région `not_available`,
+#    combo 6 / cible 2 `unsupported`.
+mat_aedar <- matrix(NA_real_, nrow = 6, ncol = length(tous))
+mat_aedar[, 1:6] <- matrix(as.numeric(1:36), nrow = 6, byrow = TRUE)
+mat_aedar[1, 3] <- NA_real_; mat_aedar[4, 6] <- NA_real_
+mat_aedar[6, 2] <- NA_real_
+st_aedar <- matrix("not_available", nrow = 6, ncol = length(tous))
+st_aedar[, 1:6] <- "measured"
+st_aedar[1, 3] <- "suppressed"
+st_aedar[4, 6] <- "not_available"
+st_aedar[6, 2] <- "unsupported"
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = rep(tous, 6),
+    cible = rep(tous, 6), type = rep(types_tous, 6),
     typequ = rep(c("A104", "A104", "B201", "B201", "ensemble", "ensemble"),
                  each = length(tous)),
     measure = rep(c("m1", "m2", "m1", "m2", "s1", "s2"),
                   each = length(tous)),
-    valeur = replace(as.numeric(1:36), c(3L, 24L, 32L), NA_real_),
-    statut = replace(rep("measured", 36), c(3L, 24L, 32L),
-                     c("suppressed", "not_available", "unsupported")))),
+    valeur = as.vector(t(mat_aedar)),
+    statut = as.vector(t(st_aedar)))),
   descripteur = desc_complet(desc_base(
     "aedar_mini",
     axes = list(list(name = "typequ", keys = c("A104", "B201", "ensemble")),
@@ -228,24 +292,24 @@ specs[[length(specs) + 1L]] <- list(
       list(typequ = "ensemble", measure = c("s1", "s2"))),
     unit = "count"),
     sources = src_aedar),
-  ordre = tous)
+  ordre = tous, types = types_tous)
 
 # 7. Composable à deux sources : numérateur source A (dpe_22), dénominateur
 #    source B (rp_insee) ; exactement UN slot porte le jeu à 2 membres.
 specs[[length(specs) + 1L]] <- list(
   cellules = avec_jeu(tibble::tibble(
-    cible = tous,
-    numerateur = c(120, 45, NA_real_, 7, NA_real_, 100),
-    denominateur = c(300, 90, NA_real_, 35, NA_real_, 1000),
-    statut = c("measured", "measured", "suppressed", "measured",
-               "not_published", "measured")),
-    jeu = c(1L, 2L, 1L, 1L, 1L, 1L)),
+    cible = tous, type = types_tous,
+    numerateur = pad_num(c(120, 45, NA_real_, 7, NA_real_, 100)),
+    denominateur = pad_num(c(300, 90, NA_real_, 35, NA_real_, 1000)),
+    statut = pad_statut(c("measured", "measured", "suppressed", "measured",
+                          "not_published", "measured"))),
+    jeu = c(1L, 2L, 1L, 1L, 1L, 1L, rep(1L, nb_zonage))),
   descripteur = desc_complet(
     desc_base("logements_par_habitant", composable = TRUE,
               unit = "logement/habitant"),
     sources = rbind(src_dpe, src_rp),
     source_sets = list(1L, c(1L, 2L))),
-  ordre = tous)
+  ordre = tous, types = types_tous)
 
 # --- Manifeste attendu -------------------------------------------------------------
 
@@ -293,8 +357,10 @@ lignes_attendues <- function(res) {
   })
 }
 
-membre_attendu <- function(id) {
-  r <- territoire[territoire$territory_id == id, , drop = FALSE]
+# Par POSITION de référence (format 2) — jamais par code nu : le bv 22001
+# et la commune 22001 partagent le même code (#1399 PR2).
+membre_attendu <- function(position) {
+  r <- territoire[territoire$reference_position == position, , drop = FALSE]
   champ <- function(nom) {
     v <- as.character(r[[nom]][1])
     if (is.na(v)) NA_character_ else v
@@ -315,10 +381,9 @@ membre_attendu <- function(id) {
 
 ressources <- list()
 for (spec in specs) {
-  # Les types viennent de la référence fixture elle-même (jamais devinés
-  # depuis les codes) — l'écrivain les exige désormais (#1407 fix).
-  types_spec <- territoire$territory_type[
-    match(spec$ordre, territoire$territory_id)]
+  # Les types viennent de la spec (jamais devinés depuis les codes nus —
+  # ambigus entre types depuis #1399) ; l'écrivain les exige (#1407 fix).
+  types_spec <- spec$types
   res <- ecrire_forme_commune(spec$cellules, spec$descripteur,
                               spec$ordre, types_spec, repertoire)
   ressources[[length(ressources) + 1L]] <- list(

@@ -237,6 +237,37 @@ v2t_verifier <- function(con, res, ordre, types_cibles = NULL) {
   invisible(lu)
 }
 
+# #1399 PR2 : les slots zonage d'une forme publiée existent (le jeu les
+# porte) mais restent `not_available` sans nombre et SANS entrée de
+# dérivation (loi A : rempli = porte un fait ; déclaré-vide serait admis,
+# les producteurs actuels ne déclarent pas les zonages non calculés).
+# Les types zonage viennent du descripteur des zonages (niveau non NA),
+# jamais d'une liste recopiée ici.
+v2t_types_zonage <- vapply(
+  Filter(function(d) !is.na(d$niveau), ZONAGES_APPARTENANCE),
+  `[[`, "", "niveau")
+
+v2t_non_rempli_zonages <- function(lu, types_cibles) {
+  for (type_zonage in v2t_types_zonage) {
+    expect_true(type_zonage %in% types_cibles,
+                info = paste0("jeu sans cible ", type_zonage))
+  }
+  cols <- which(types_cibles %in% v2t_types_zonage)
+  expect_gt(length(cols), 0L)
+  expect_true(all(lu$forme$statuts[, cols, drop = FALSE] ==
+                    "not_available"))
+  for (champ in c("valeurs", "numerateurs", "denominators")) {
+    matrice <- lu$forme[[champ]]
+    if (!is.null(matrice)) {
+      expect_true(all(is.na(matrice[, cols, drop = FALSE])),
+                  info = champ)
+    }
+  }
+  expect_false(any(names(lu$forme$descripteur$derivation) %in%
+                     v2t_types_zonage))
+  invisible(lu)
+}
+
 # --- publish-reference (#1358 PR2) ---------------------------------------------
 # Fichier synthétique construit avec l'écrivain PR1 depuis l'adaptateur
 # (8 territoires : une île sans EPCI, un EPCI de pluralité « 29 » portée
@@ -734,6 +765,60 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
   expect_identical(as.integer(DBI::dbGetQuery(
     s$con, "SELECT count(*)::int n FROM target_set_member")$n),
     sum(vapply(attendu$descripteur$sets, function(j) length(j$membres), 0L)))
+  # #1399 PR2 : les huit Ensembles vivent en base, exactement ceux de la
+  # constante portée (REFERENCE_V2_SETS_REQUIS — jamais une liste recopiée
+  # dans ce fichier) ; chaque jeu par type ne contient que son type, et
+  # l'union compte le même nombre par type que le fichier.
+  slugs_db <- DBI::dbGetQuery(s$con, "SELECT set_id FROM target_set")$set_id
+  expect_identical(sort(as.character(slugs_db)),
+                   sort(REFERENCE_V2_SETS_REQUIS))
+  comptes_db <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT ts.set_id AS set_id, t.territory_type AS territory_type, ",
+    "count(*)::int AS n FROM target_set_member m ",
+    "JOIN target_set ts ON ts.target_set_id = m.target_set_id ",
+    "JOIN territory t ON t.reference_position = m.reference_position ",
+    "GROUP BY ts.set_id, t.territory_type"))
+  nb_type_fichier <- function(tp) {
+    as.integer(sum(attendu$territoires$territory_type == tp))
+  }
+  for (type_jeu in REFERENCE_V2_TYPES) {
+    slug <- unname(REFERENCE_V2_SLUG_PAR_TYPE[[type_jeu]])
+    lignes <- comptes_db[comptes_db$set_id == slug, , drop = FALSE]
+    expect_identical(sort(unique(as.character(lignes$territory_type))),
+                     type_jeu, info = slug)
+    expect_identical(as.integer(lignes$n[[1]]), nb_type_fichier(type_jeu),
+                     info = slug)
+    lignes_union <- comptes_db[comptes_db$set_id == "tous_territoires" &
+                                 comptes_db$territory_type == type_jeu, ]
+    expect_identical(as.integer(lignes_union$n[[1]]),
+                     nb_type_fichier(type_jeu),
+                     info = paste0("tous_territoires/", type_jeu))
+  }
+  # Contrat par type en base (#1399) : une ligne zonage porte son code
+  # verbatim et NULL partout ailleurs — département et EPCI compris
+  # (décision propriétaire 2026-12-11) ; identité = le couple (type, id),
+  # le bv 22001 coexiste avec la commune 22001.
+  terr_db <- lu$territoires
+  lignes_zonage <- terr_db[terr_db$territory_type %in% v2t_types_zonage, ,
+                           drop = FALSE]
+  expect_gt(nrow(lignes_zonage), 0L)
+  for (colonne_nulle in c("department_id", "epci_id", "density_class_code",
+                          "littoral_code", COLONNES_APPARTENANCES)) {
+    expect_true(all(is.na(lignes_zonage[[colonne_nulle]])),
+                info = colonne_nulle)
+  }
+  expect_true(all(nzchar(lignes_zonage$name)))
+  expect_true(any(lignes_zonage$territory_type == "bv" &
+                    lignes_zonage$territory_id == "22001"))
+  expect_true(any(terr_db$territory_type == "commune" &
+                    terr_db$territory_id == "22001"))
+  # Décision propriétaire #1399 : publish-reference accepte un niveau
+  # qu'aucune ressource ne sert encore — les trois Ensembles zonage
+  # existent alors qu'aucune ressource n'est publiée dans ce schéma.
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM resource")$n), 0L)
+  expect_true(all(unname(REFERENCE_V2_SLUG_PAR_TYPE[v2t_types_zonage]) %in%
+                    as.character(slugs_db)))
 
   # Chemin rapide : même fichier, aucun changement dans les tables.
   avant <- v2t_dump_reference(s$con)
@@ -936,6 +1021,11 @@ test_that("publish-reference : ids pré-positionnés hors ordre, lecture canoniq
   expect_identical(unname(map_ids[c("communes", "tous_territoires", "region",
                                     "epci", "departements")]),
                    c(1L, 2L, 3L, 4L, 5L))
+  # #1399 PR2 : les Ensembles zonage absents du pré-positionnement sont
+  # alloués frais (jamais un id réutilisé), dans l'ordre canonique des
+  # slugs du fichier — aav, uu, bv après les cinq administratifs.
+  slugs_zonage <- unname(REFERENCE_V2_SLUG_PAR_TYPE[v2t_types_zonage])
+  expect_identical(unname(map_ids[slugs_zonage]), c(6L, 7L, 8L))
   # …mais le lecteur rend les ensembles dans l'ordre canonique des slugs
   # et la version recalculée (définie sur cet ordre) passe telle quelle.
   lu <- lire_reference_publiee_v2(s$con)
@@ -1005,6 +1095,11 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
     publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
     v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
   }
+
+  # #1399 PR2 : la référence mini porte les zonages (helper PR1) — la
+  # forme relue en base porte leurs slots `not_available` sans nombre.
+  v2t_non_rempli_zonages(lire_ressource_v2(s$con, "mix_logements"),
+                         jeu$types_cibles)
 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
@@ -1078,6 +1173,10 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
                       cellules$numerateur < 0),
                 info = id)
   }
+
+  # #1399 PR2 : slots zonage relus en base — `not_available`, sans nombre.
+  v2t_non_rempli_zonages(lire_ressource_v2(s$con, "densite"),
+                         jeu$types_cibles)
 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
@@ -1198,6 +1297,10 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
                                    structure$cellules$activite == "C2", ]
   expect_identical(c2_22001$statut, "measured")
   expect_equal(c2_22001$numerateur, 0)
+
+  # #1399 PR2 : slots zonage relus en base — `not_available`, sans nombre.
+  v2t_non_rempli_zonages(lire_ressource_v2(s$con, "effectifs_salaries"),
+                         jeu$types_cibles)
 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
@@ -1334,6 +1437,10 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   pregion <- cellule_milieux_t2(part, "53")
   expect_identical(pregion$statut, "not_available")
   expect_true(is.na(pregion$numerateur) && is.na(pregion$denominateur))
+
+  # #1399 PR2 : slots zonage relus en base — `not_available`, sans nombre.
+  v2t_non_rempli_zonages(lire_ressource_v2(s$con, "conso_enaf_annuel"),
+                         jeu$types_cibles)
 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
