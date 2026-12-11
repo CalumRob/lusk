@@ -95,7 +95,7 @@ test_that("pivoter_menages : ménages et population des ménages", {
   expect_equal(m$population_menages[m$GEO == "22001"], 1950)
 })
 
-test_that("pivoter_age : les 7 tranches × 2 sexes (les totaux _T et Y_LT20 sont ignorés, #1359 PR3)", {
+test_that("pivoter_age : les 7 tranches × 2 sexes et les totaux par tranche (F+M dérivés)", {
   a <- pivoter_age(age_mini)
 
   expect_setequal(names(a), c("GEO", "age_lt15", "age_15_24", "age_25_39",

@@ -954,7 +954,8 @@ grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
 # seulement quand démographie est dans le run. Agrégateur couche 1 :
 # `build_territoires(brut_demographie)` — la sortie couche 1 existante de
 # theme_demographie.R, appelée par symbole, aucun nouveau calcul. Le
-# payload v1 démographie reste câblé par grappe_theme en PR2 (retrait PR3).
+# Le payload v1 démographie n'existe plus : le trait `forme_commune_v2`
+# le retire de grappe_theme (#1359 PR3).
 grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
   grappe_formes_communes("demographie",
                          as.name("build_territoires"),

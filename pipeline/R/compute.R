@@ -2,7 +2,7 @@
 # Étape 3 : calcul. Dérive les indicateurs de la fiche, les rangs-en-contexte.
 # Le SEAM de test : compute_payload() — la forme tabulaire du payload
 # (trois tables : indicateurs + territoires + apercu) est le contrat
-# (test-contract-payload.R).
+# (test-contract-payload-milieux.R).
 # Issue #13 : la machinerie ici est partagée — elle ne nomme jamais le thème.
 # Tout ce qui diffère d'un thème à l'autre (la table INDICATEURS_<theme>, la
 # construction des territoires, les constructeurs d'indicateurs, les scalaires
@@ -463,8 +463,9 @@ verifier_horloges_vintage <- function(indicateurs) {
 # du payload doit y être déclarée, avec la bonne multiplicité) et sur la table
 # des vintages (chaque estampille doit égaler le vintage de la source de
 # référence déclarée). Issue #13 : les vérifications de VALEUR propres au
-# thème (densité positive, parts qui somment à 1...) sont déclarées par le
-# thème et exécutées après les vérifications génériques.
+# thème (ex. consommation annuelle négative ou intensité négative chez
+# Milieux...) sont déclarées par le thème et exécutées après les
+# vérifications génériques.
 # #1359 PR3 : plus de défaut démographie — les tables déclaratives du thème
 # (`indicateurs`, `vintages`, `apercu`) sont des entrées OBLIGATOIRES,
 # passées explicitement par chaque producteur (compute_payload ci-dessous,
@@ -660,6 +661,7 @@ validate_payload <- function(payload,
          paste(non_siren, collapse = ", "), ".", call. = FALSE)
   }
 
+  # NOTE (#1359 PR3) : APERCU_* restantes toutes vides — branches clés sans véhicule atteignable, gardes v1 retirées avec les thèmes v1.
   # 5ter. la table apercu (issue #32, ADR-0007) : présente, la forme du
   # contrat, une ligne par (territoire × clé) — chaque clé déclarée par le
   # thème (sa table APERCU_<theme>), chaque territoire couvert, aucune clé

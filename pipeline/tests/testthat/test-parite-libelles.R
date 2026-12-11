@@ -29,8 +29,8 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
 
     declarees <- unlist(meta$indicator_labels, use.names = TRUE)
     # #1048 (slice 2) : le catalogue Mobilité est RÉTRÉCI aux 17 clés que le
-    # producteur publie encore — la parité est stricte pour les six thèmes,
-    # sans exception ni sur-ensemble toléré.
+    # producteur publie encore — la parité est stricte pour les quatre thèmes
+    # encore en payload v1, sans exception ni sur-ensemble toléré.
     expect_identical(
       sort(declarees),
       sort(libelles_registre),

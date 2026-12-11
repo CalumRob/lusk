@@ -18,8 +18,12 @@
 #   - l'estampille hors source de référence (structure_age série vs PRINC) :
 #     la provenance par descripteur est assertée dans le même fichier v2 ;
 #   - les clés d'apercu manquante/non déclarée/doublon : l'apercu Milieux
-#     est vide par gating — la garde §5ter reste exercée sur la table vide
-#     (contrat Milieux) et sur la table absente (bloc conservé ci-dessous).
+#     est vide par gating, comme toutes les tables APERCU_* restantes —
+#     les branches clés du §5ter (compute.R) n'ont plus aucun véhicule
+#     atteignable, ni en test ni en production ; ce sont des gardes du
+#     code v1, retirées avec les thèmes v1 restants. Seules la présence
+#     et la forme de la table restent exercées (contrat Milieux + bloc
+#     « table absente » conservé ci-dessous).
 
 payload_validate_milieux <- function() {
   compute_payload_test(communes_fixture_payload_milieux(),
@@ -132,7 +136,6 @@ test_that("validate_payload : une ligne EPCI qui ne porte pas un vrai SIREN -> e
   p$territoires$territoire[p$territoires$territoire == epci_ancien] <- "12345"
   p$territoires$epci[p$territoires$epci == epci_ancien] <- "12345"
   p$indicateurs$territoire[p$indicateurs$territoire == epci_ancien] <- "12345"
-  p$apercu$territoire[p$apercu$territoire == epci_ancien] <- "12345"
   expect_error(valider_milieux(p), "SIREN")
 })
 
