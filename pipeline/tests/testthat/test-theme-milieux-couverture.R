@@ -208,6 +208,18 @@ test_that("ressources v2 : l'île est measured en artif, not_available en consom
   expect_identical(part$descripteur$derivation$region, list(mode = "sum"))
   expect_identical(artif$descripteur$derivation$commune,
                    list(mode = "repool", grain = "ocsge_polygons"))
+
+  # Aller-retour fichier sur les trois ressources de ce fixture (l'île
+  # comprise) — la forme relue est identique à la forme écrite.
+  for (res in list(artif, annuel, part)) {
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles,
+                                 repertoire = tempfile("formes-couverture-"),
+                                 types_cibles = jeu$types_cibles)
+    expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
+                                        jeu$types_cibles),
+                     recu$forme)
+  }
 })
 
 test_that("construire_donnees_milieux : une commune de la base absente du fichier Cerema survit, couverte = FALSE, OCS-GE mesuré", {
@@ -314,4 +326,16 @@ test_that("construire_donnees_milieux : une commune de la base absente du fichie
   expect_equal(x_part$statut, "measured")
   expect_equal(x_part$numerateur, 33.3202)
   expect_equal(x_part$denominateur, 6531.1729)
+
+  # Le jeu de la référence mini porte les 8 ensembles (#1399) : les zonages
+  # restent not_available sans déclaration, l'île comprise dans le dense.
+  expect_true(setequal(unique(jeu$types_cibles),
+                       c("commune", "epci", "departement", "region",
+                         "aav", "uu", "bv")))
+  for (res in list(artif, annuel, part)) {
+    zonage <- res$cellules$type %in% c("aav", "uu", "bv")
+    expect_true(all(res$cellules$statut[zonage] == "not_available"))
+    expect_false(any(c("aav", "uu", "bv") %in%
+                       names(res$descripteur$derivation)))
+  }
 })
