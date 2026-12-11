@@ -26,7 +26,9 @@ import {
   FIGURE_ECHELLE_SEQUENTIELLE_LABEL, FIGURE_ECHELLE_DIVERGENTE_LABEL,
   FIGURE_PALETTES_LABEL, FIGURE_PERSONNALISE_LABEL, FIGURE_TEINTES_PANEL_LABEL,
   FIGURE_RENDU_LABEL, FIGURE_TEINTES_LABEL, FIGURE_TEINTE_BAS_LABEL,
-  FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL, FIGURE_TEINTE_MILIEU_LABEL,
+  FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL,
+  FIGURE_ATOME_FORTE_LABEL, FIGURE_ATOME_MOYENNE_LABEL, FIGURE_ATOME_PALE_LABEL,
+  FIGURE_AJOUTER_ARRET_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
@@ -44,11 +46,12 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
 const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import {
-  CLASSES_ECHELLE, couleursEchelle, echelleDepuisPreset, echelleEffective, echellePersonnalisee,
-  estDivergente, PRESETS_ECHELLES_SEQUENTIELLES, PRESETS_ECHELLES_DIVERGENTES,
-  PRESETS_PALETTES_CATEGORIELLES, PRESET_PERSONNALISE, teintesPersonnalisees,
-  type PresetEchelleCouleur,
+  CLASSES_ECHELLE, MAX_ARRETS_SEQUENTIELLE, echelleAvecArrets, echelleAvecKind,
+  echelleEffective, estDivergente,
+  PRESETS_PALETTES_CATEGORIELLES, teintesDeLaChaine,
+  type PresetPaletteCategorielle,
 } from '@/cahier/figure/echellesCouleur'
+import { FAMILLES_ATOMES } from '@/couleurs/atomes'
 import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import { INTERLIGNES, PADDINGS_CELLULE } from '@/cahier/document'
@@ -223,16 +226,17 @@ const encodagesRequis = computed<readonly FigureEncoding[]>(() =>
 const figureColourCell = computed(() => figureSpec.value?.encodings.colour ?? null)
 const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? null)
 
-/* ------------------------------------------------- échelles de couleur (#1336) */
+/* ------------------------------------------------- échelles de couleur (#1336, #1391) */
 
-/** L'échelle en vigueur : celle du document, sinon le défaut affiché. */
+/** L'échelle en vigueur, résolue en chaîne : celle du document, sinon le défaut affiché. */
 const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
-const paletteEchelle = computed(() => couleursEchelle(echelle.value))
+const echelleKind = computed(() => echelle.value.kind ?? 'sequentielle')
 /** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. Une Figure de Barres est toujours catégorielle (#1369). */
 const categoriel = computed(() => props.figureColourType === 'categoriel' || estFigureBarres.value)
-const teintesPerso = computed(() => teintesPersonnalisees(echelle.value))
-const teinteActive = ref(0)
+const teintesPerso = computed(() => teintesDeLaChaine(echelle.value))
+/** L'arrêt dont la grille d'atomes est dépliée sous sa rangée (#1391). */
+const arretOuvert = ref<number | null>(null)
 const reglagesOuverts = ref(false)
 
 /** La même échelle que la Figure : la barre de la boîte à outils ne diverge jamais. */
@@ -245,15 +249,33 @@ const barreCouleurs = computed(() => (categoriel.value
   ? (props.figureCategories ?? []).map((categorie) => categorie.color)
   : modeleBarre.value.colors))
 
-function apercuPreset(preset: PresetEchelleCouleur): string[] {
-  return Array.from({ length: 5 }, (_, i) => couleurAuRang(preset.colors, 0.5, (i + 0.5) / 5))
-}
 function changerEchelle(scale: unknown, categories: Record<string, string> | null = null) {
   emit('setFigureColours', { scale, categories })
 }
-function choisirPreset(preset: PresetEchelleCouleur) {
-  changerEchelle(echelleDepuisPreset(preset, echelle.value))
-  ouvert.value = ''
+/** Séquentielle ↔ divergente (#1391) : premier/dernier arrêts conservés, centre gris chaud inséré ou retiré. */
+function changerKind(kind: 'sequentielle' | 'divergente') {
+  if (kind === echelleKind.value) return
+  arretOuvert.value = null
+  changerEchelle(echelleAvecKind(kind, echelle.value))
+}
+/** Un arrêt de plus, inséré avant « Fin » au mélange de ses voisins, grille ouverte dessus. */
+function ajouterArret() {
+  const colors = [...teintesPerso.value]
+  if (echelleDivergente.value || colors.length >= MAX_ARRETS_SEQUENTIELLE) return
+  const position = ((colors.length - 2) / (colors.length - 1) + 1) / 2
+  const milieu = couleurAuRang(colors, 0.5, position, 'sequentielle')
+  const next = [...colors.slice(0, -1), milieu, colors[colors.length - 1]!]
+  arretOuvert.value = next.length - 2
+  changerEchelle(echelleAvecArrets(next, 'sequentielle', echelle.value))
+}
+/** Un arrêt médian retiré (jamais Début ni Fin, jamais le centre d'une divergente). */
+function retirerArret(index: number) {
+  const colors = teintesPerso.value.filter((_, i) => i !== index)
+  arretOuvert.value = null
+  changerEchelle(echelleAvecArrets(colors, echelleKind.value, echelle.value))
+}
+function basculerArret(index: number) {
+  arretOuvert.value = arretOuvert.value === index ? null : index
 }
 function choisirClasses(classes: number) {
   changerEchelle({ ...echelle.value, mode: 'classes', classes })
@@ -271,13 +293,17 @@ function onCentreValeur(ev: Event) {
   const v = Number((ev.target as HTMLInputElement).value)
   if (Number.isFinite(v)) choisirCentre('value', v)
 }
-function choisirPersonnalise() {
-  changerEchelle(echellePersonnalisee(paletteEchelle.value, echelle.value))
-}
 function setTeinte(index: number, color: string) {
   const colors = [...teintesPerso.value]
   colors[index] = color
-  changerEchelle(echellePersonnalisee(colors, echelle.value))
+  changerEchelle(echelleAvecArrets(colors, echelleKind.value, echelle.value))
+}
+/** L'ensemble catégoriel actuellement appliqué aux catégories : sa rangée est ceinturée. */
+function paletteSelectionnee(preset: PresetPaletteCategorielle): boolean {
+  const categories = props.figureCategories ?? []
+  if (!categories.length || !preset.colors.length) return false
+  return categories.every((categorie, index) =>
+    categorie.color.toLowerCase() === preset.colors[index % preset.colors.length]!.toLowerCase())
 }
 function choisirPalette(presetId: string) {
   const preset = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === presetId)
@@ -302,8 +328,12 @@ function teinteHex(color: string | undefined, fallback: string): string {
   return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : fallback
 }
 function libelleTeinte(index: number): string {
-  if (!echelleDivergente.value) return index === 0 ? FIGURE_TEINTE_DEBUT_LABEL : FIGURE_TEINTE_FIN_LABEL
-  return [FIGURE_TEINTE_BAS_LABEL, FIGURE_TEINTE_MILIEU_LABEL, FIGURE_TEINTE_HAUT_LABEL][index] ?? ''
+  if (echelleDivergente.value) {
+    return [FIGURE_TEINTE_BAS_LABEL, FIGURE_MILIEU_LABEL, FIGURE_TEINTE_HAUT_LABEL][index] ?? ''
+  }
+  if (index === 0) return FIGURE_TEINTE_DEBUT_LABEL
+  if (index === teintesPerso.value.length - 1) return FIGURE_TEINTE_FIN_LABEL
+  return FIGURE_TEINTE_ARRET_LABEL
 }
 const centre = computed<import('@/cahier/figure/types').FigureColourScaleCenter>(() => echelle.value.center ?? { kind: 'milieu' })
 const valeurCentre = computed(() => (centre.value.kind === 'value' ? centre.value.value : 0))
@@ -653,86 +683,105 @@ const encodingLabel = (enc: FigureEncoding): string => {
 
                 <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
                   <template v-if="!categoriel">
-                    <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
-                    <div class="ed-presets">
-                      <button
-                        v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
-                        :key="preset.id"
-                        type="button"
-                        class="ed-preset"
-                        :aria-pressed="echelle.preset === preset.id"
-                        @mousedown.prevent
-                        @click="choisirPreset(preset)"
-                      >
-                        <span class="ed-preset__label">{{ preset.label }}</span>
-                        <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-                      </button>
+                    <div class="ed-segmented" role="group" :aria-label="FIGURE_TEINTES_LABEL">
+                      <button type="button" class="ed-btn ed-btn--text" data-echelle-kind="sequentielle" :aria-pressed="echelleKind === 'sequentielle'" @mousedown.prevent @click="changerKind('sequentielle')">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</button>
+                      <button type="button" class="ed-btn ed-btn--text" data-echelle-kind="divergente" :aria-pressed="echelleKind === 'divergente'" @mousedown.prevent @click="changerKind('divergente')">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</button>
                     </div>
-                    <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
-                    <div class="ed-presets">
-                      <button
-                        v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
-                        :key="preset.id"
-                        type="button"
-                        class="ed-preset"
-                        :aria-pressed="echelle.preset === preset.id"
-                        @mousedown.prevent
-                        @click="choisirPreset(preset)"
-                      >
-                        <span class="ed-preset__label">{{ preset.label }}</span>
-                        <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-                      </button>
+                    <div class="ed-arrets">
+                      <div v-for="(teinte, index) in teintesPerso" :key="index" class="ed-arret">
+                        <div class="ed-arret__rang">
+                          <button
+                            type="button"
+                            class="ed-btn ed-btn--text ed-arret__stop"
+                            :data-arret="index"
+                            :aria-expanded="arretOuvert === index"
+                            :aria-label="libelleTeinte(index)"
+                            @mousedown.prevent
+                            @click="basculerArret(index)"
+                          >
+                            {{ libelleTeinte(index) }} <span class="ed-swatch ed-swatch--inline" :style="{ background: teinte }"></span>
+                          </button>
+                          <button
+                            v-if="!echelleDivergente && index > 0 && index < teintesPerso.length - 1"
+                            type="button"
+                            class="ed-btn ed-btn--text ed-arret__retirer"
+                            :data-retirer-arret="index"
+                            :aria-label="`${FIGURE_RETIRER_ARRET_LABEL} : ${libelleTeinte(index)}`"
+                            :title="FIGURE_RETIRER_ARRET_LABEL"
+                            @mousedown.prevent
+                            @click="retirerArret(index)"
+                          >×</button>
+                        </div>
+                        <div v-if="arretOuvert === index" class="ed-atomes" role="group" :aria-label="libelleTeinte(index)">
+                          <div class="ed-atomes__cols" aria-hidden="true">
+                            <span></span><span>{{ FIGURE_ATOME_PALE_LABEL }}</span><span>{{ FIGURE_ATOME_MOYENNE_LABEL }}</span><span>{{ FIGURE_ATOME_FORTE_LABEL }}</span>
+                          </div>
+                          <div v-for="famille in FAMILLES_ATOMES" :key="famille.id" class="ed-atomes__famille">
+                            <span class="ed-atomes__famille-label">{{ famille.label }}</span>
+                            <span v-if="famille.id !== 'neutres'" class="ed-atomes__teintes">
+                              <button
+                                v-for="atome in famille.atomes"
+                                :key="atome.id"
+                                type="button"
+                                class="ed-swatch"
+                                :data-atome="atome.id"
+                                :style="{ background: atome.value, outline: teinte.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
+                                :title="atome.ariaLabel"
+                                :aria-label="atome.ariaLabel"
+                                @mousedown.prevent
+                                @click="setTeinte(index, atome.value)"
+                              />
+                            </span>
+                            <span v-else class="ed-atomes__neutres">
+                              <button
+                                v-for="atome in famille.atomes"
+                                :key="atome.id"
+                                type="button"
+                                class="ed-swatch"
+                                :data-atome="atome.id"
+                                :style="{ background: atome.value, outline: teinte.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
+                                :title="atome.ariaLabel"
+                                :aria-label="atome.ariaLabel"
+                                @mousedown.prevent
+                                @click="setTeinte(index, atome.value)"
+                              />
+                              <label class="ed-custom-color ed-atomes__personnalise" :title="FIGURE_PERSONNALISE_LABEL">{{ FIGURE_PERSONNALISE_LABEL }}<input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" /></label>
+                            </span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
+                    <button
+                      v-if="!echelleDivergente && teintesPerso.length < MAX_ARRETS_SEQUENTIELLE"
+                      type="button"
+                      class="ed-btn ed-btn--text ed-arret__ajouter"
+                      data-ajouter-arret
+                      @mousedown.prevent
+                      @click="ajouterArret"
+                    >{{ FIGURE_AJOUTER_ARRET_LABEL }}</button>
                   </template>
                   <template v-else>
-                    <span class="ed-panel__label">{{ FIGURE_PALETTES_LABEL }}</span>
-                    <div class="ed-presets">
+                    <div class="ed-presets ed-presets--strips">
                       <button
                         v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
                         :key="palette.id"
                         type="button"
-                        class="ed-preset"
+                        class="ed-preset ed-preset--strip"
+                        :data-palette-categorielle="palette.id"
+                        :aria-label="palette.label"
+                        :aria-pressed="paletteSelectionnee(palette)"
                         @mousedown.prevent
                         @click="choisirPalette(palette.id)"
                       >
-                        <span class="ed-preset__label">{{ palette.label }}</span>
                         <EchelleCouleurBar :colors="palette.colors" compact />
                       </button>
                     </div>
-                  </template>
-
-                  <button
-                    type="button"
-                    class="ed-preset ed-preset--custom"
-                    :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
-                    @mousedown.prevent
-                    @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
-                  >{{ FIGURE_PERSONNALISE_LABEL }}</button>
-                  <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
-                    <div class="ed-swatches">
-                      <button
-                        v-for="c in COULEURS_PREDEFINIES"
-                        :key="c.value"
-                        type="button"
-                        class="ed-swatch"
-                        :style="{ background: c.value }"
-                        :title="c.label"
-                        :aria-label="`${libelleTeinte(teinteActive)} : ${c.label}`"
-                        @mousedown.prevent
-                        @click="setTeinte(teinteActive, c.value)"
-                      />
-                    </div>
-                    <div class="ed-segmented ed-segmented--three">
-                      <button v-for="(teinte, index) in teintesPerso" :key="index" type="button" class="ed-btn ed-btn--text" :aria-pressed="teinteActive === index" @mousedown.prevent @click="teinteActive = index">
-                        {{ libelleTeinte(index) }} <span class="ed-swatch ed-swatch--inline" :style="{ background: teinte }"></span>
-                      </button>
-                    </div>
-                    <div class="ed-scale__colors">
-                      <label v-for="(teinte, index) in teintesPerso" :key="index" class="ed-custom-color">
-                        {{ libelleTeinte(index) }}
-                        <input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" />
-                      </label>
-                    </div>
+                    <button
+                      type="button"
+                      class="ed-preset ed-preset--custom"
+                      @mousedown.prevent
+                      @click="ouvrirPersonnaliseCategoriel()"
+                    >{{ FIGURE_PERSONNALISE_LABEL }}</button>
                   </template>
                 </div>
 
@@ -1023,6 +1072,25 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-field__input--fluide { width: 100%; max-width: 100%; }
 .ed-scale__colors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .ed-scale__colors .ed-custom-color { display: grid; gap: 2px; justify-items: start; font-size: 12px; color: var(--editorial-muted, var(--muted, #666)); }
+/* Chaîne d'arrêts (#1391) : rangées d'arrêts, grille d'atomes dépliée sous la rangée. */
+.ed-arrets { display: grid; gap: 4px; width: 100%; min-width: 0; }
+.ed-arret { display: grid; gap: 4px; min-width: 0; }
+.ed-arret__rang { display: flex; align-items: center; gap: 4px; }
+.ed-arret__stop { justify-content: flex-start; }
+.ed-arret__stop[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
+.ed-arret__retirer { color: var(--editorial-muted, var(--muted, #666)); }
+.ed-arret__ajouter { justify-self: start; }
+.ed-atomes { display: grid; gap: 3px; width: 100%; min-width: 0; box-sizing: border-box; padding: 6px; border: 1px solid var(--editorial-page-border-color, #ddd); }
+.ed-atomes__cols, .ed-atomes__famille { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
+.ed-atomes__cols { grid-template-columns: 84px repeat(3, minmax(0, 1fr)); font-size: 10px; color: var(--editorial-muted, var(--muted, #666)); }
+.ed-atomes__cols span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-atomes__famille-label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-atomes__teintes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.ed-atomes__neutres { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.ed-atomes__personnalise { font-size: 11px; }
+.ed-atomes__personnalise input[type="color"] { width: 24px; height: 24px; }
+.ed-presets--strips { grid-template-columns: minmax(0, 1fr); }
+.ed-preset--strip { padding: 6px; }
 @media (max-width: 760px) {
   .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }
   .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }

@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
-import { PRESETS_ECHELLES_DIVERGENTES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import { atomeForte, atomePale } from '@/couleurs/atomes'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 
@@ -196,15 +197,19 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     const w = monter(specBarres(), { figureCategories: categories, figureColourType: 'categoriel' })
     expect(w.text()).toContain('Couleurs')
     await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
-    // La barre de palette ouvre les préréglages catégoriels partagés.
+    // La barre de palette ouvre les ensembles catégoriels : rangées sans nom
+    // visible (#1391), libellé technique en aria-label.
     await w.find('.ed-scale__barre').trigger('click')
-    const lusk = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'lusk')!
-    await w.findAll('.ed-preset').find((b) => b.text().includes('Lusk'))!.trigger('click')
+    const pale10 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale10-alterne')!
+    const bande = w.find('[data-palette-categorielle="pale10-alterne"]')
+    expect(bande.attributes('aria-label')).toBe('Pâle alterné, 10 couleurs')
+    expect(bande.text()).toBe('')
+    await bande.trigger('click')
     expect(w.emitted('setFigureColours')!.at(-1)).toEqual([{
       scale: null,
       categories: {
-        'cle-voiture': lusk.colors[0],
-        'cle-velo': lusk.colors[1],
+        'cle-voiture': pale10.colors[0],
+        'cle-velo': pale10.colors[1],
       },
     }])
 
@@ -231,24 +236,29 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await w.find('.ed-scale__barre').trigger('click')
     expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
 
-    const divergent = PRESETS_ECHELLES_DIVERGENTES.find((p) => p.id === 'corail-indigo')!
-    await w.findAll('.ed-preset').find((b) => b.text().includes(divergent.label))!.trigger('click')
+    // Séquentielle → divergente (#1391) : la chaîne Marque par défaut garde
+    // ses bouts et reçoit le gris chaud au centre. Le panneau reste ouvert :
+    // les arrêts se composent sur place.
+    await w.find('[data-echelle-kind="divergente"]').trigger('click')
     const apresPreset = (w.emitted('setFigureColours')!.at(-1)![0] as any)
     expect(apresPreset.categories).toBeNull()
-    expect(apresPreset.scale).toMatchObject({ preset: 'corail-indigo', mode: 'classes' })
-    // Le panneau se referme sur le choix, la section reste la place des réglages.
-    expect(w.find('.ed-panel--echelle').exists()).toBe(false)
+    expect(apresPreset.scale).toMatchObject({
+      preset: 'chaine', kind: 'divergente', mode: 'classes',
+      colors: [atomePale('#57726F'), '#cdccc7', atomeForte('#57726F')],
+      center: { kind: 'milieu' },
+    })
+    expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
 
     await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresPreset.scale } } } })
     await w.findAll('.ed-segmented button').find((b) => b.text().trim() === 'Continu')!.trigger('click')
     const apresContinu = (w.emitted('setFigureColours')!.at(-1)![0] as any)
-    expect(apresContinu.scale).toMatchObject({ preset: 'corail-indigo', mode: 'continu' })
+    expect(apresContinu.scale).toMatchObject({ preset: 'chaine', kind: 'divergente', mode: 'continu' })
 
     await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresContinu.scale } } } })
     await w.find('button.ed-reglages').trigger('click')
     await w.findAll('.ed-segmented button').find((b) => b.text().trim().startsWith('Zéro'))!.trigger('click')
     const apresCentre = (w.emitted('setFigureColours')!.at(-1)![0] as any)
-    expect(apresCentre.scale).toMatchObject({ preset: 'corail-indigo', mode: 'continu', center: { kind: 'zero' } })
+    expect(apresCentre.scale).toMatchObject({ preset: 'chaine', kind: 'divergente', mode: 'continu', center: { kind: 'zero' } })
     // Aucun panneau de couleur hors de la section.
     expect(w.findAll('.ed-panel--colors').every((p) => p.exists())).toBe(true)
     expect(sectionCouleurs().findAll('.ed-panel--colors').length).toBeGreaterThanOrEqual(w.findAll('.ed-panel--colors').length)
