@@ -95,7 +95,7 @@ test_that("chaque territoire publie l'état M2/M3 (m²/hab) et la série annuell
   expect_equal(etat("29003", "2024")$value, 700 / 500)
   expect_equal(etat("35001", "2020")$value, 400 / 4800)
   expect_equal(etat("35001", "2023")$value, 400 / 5200)
-  expect_equal(etat("56001", "2022")$value, 800 / 2900)  # la renaturation
+  expect_equal(etat("56001", "2022")$value, 600 / 2900)  # M2 corrigé (#1362)
   expect_equal(etat("56001", "2024")$value, 600 / 3100)  # MESURÉE (M3 < M2)
   # les agrégats : les états somment (EPCI X = 22001 -> M2 400 m²,
   # M3 1200 m²), l'intensité se lit sur la population du niveau.
@@ -105,7 +105,7 @@ test_that("chaque territoire publie l'état M2/M3 (m²/hab) et la série annuell
   expect_equal(etat("22", "2025")$value, 1200 / 2400)
   expect_equal(etat("35", "2020")$value, 400 / 4800)
   expect_equal(etat("35", "2023")$value, 400 / 5200)
-  expect_equal(etat("56", "2022")$value, 800 / 2900)
+  expect_equal(etat("56", "2022")$value, 600 / 2900)
   expect_equal(etat("56", "2024")$value, 600 / 3100)
   # EPCI Y / département 29 : 29001 + 29003 (toutes portent leurs états
   # depuis l'amendement #243)
@@ -113,8 +113,8 @@ test_that("chaque territoire publie l'état M2/M3 (m²/hab) et la série annuell
   expect_equal(etat("200000002", "2024")$value, 1900 / 3450)
   expect_equal(etat("29", "2021")$value, 1300 / 3600)
   expect_equal(etat("29", "2024")$value, 1900 / 3450)
-  # la région : les cinq communes
-  expect_equal(etat("53", "M2")$value, 2900 / 13500)
+  # la région : les cinq communes (M2 corrigé au 56 depuis #1362)
+  expect_equal(etat("53", "M2")$value, 2700 / 13500)
   expect_equal(etat("53", "M3")$value, 4100 / 14150)
   # l'unité du contrat : m²/hab pour l'état, partout
   expect_true(all(valeur_payload(payload, "22001",

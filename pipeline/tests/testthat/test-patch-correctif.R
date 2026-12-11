@@ -178,10 +178,23 @@ test_that("construire_donnees_milieux : le patch correctif M2 corrige les états
   expect_equal(communes$artif_m2[communes$code == "35001"], 400)
 })
 
-test_that("construire_donnees_milieux : sans patch dans le cache, les états restent TELS QUE publiés par l'IGN", {
-  # le cache SANS patchs (le chemin du run avant #243 final) : les valeurs du
-  # fixture territorial d'origine — jamais une correction inventée
-  communes <- communes_fixture_milieux_ocsge()
-  expect_equal(communes$artif_m2[communes$code == "22002"], 400)
-  expect_equal(communes$artif_m2[communes$code == "56001"], 800)
+test_that("construire_donnees_milieux : un patch M2 attendu mais absent du cache arrête le build bruyamment (#1362, finding M2)", {
+  # Avant #1362, un cache sans l'archive du patch publiait le M2 NON
+  # corrigé en silence (22002 M2 400, 56001 M2 800). Depuis la correction
+  # du finding M2, un département attendu avec un patch (22/29/56 au
+  # millésime corrigé) dont l'archive est absente arrête le build en
+  # nommant le patch — jamais un M2 sous-corrigé silencieux. Le 35, sans
+  # patch par conception, passe inchangé (le test bout-en-bout ci-dessus
+  # le prouve : 35001 M2 400 sur le cache complet).
+  cache <- cache_ocsge_milieux()
+  on.exit(unlink(cache, recursive = TRUE))
+  ligne_patch <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == "ocsge_patch_correctif_29", ]
+  unlink(file.path(cache, ligne_patch$fichier))
+
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,
+                        .package = "lusk")
+  expect_error(
+    construire_donnees_milieux(cache = cache, sortie = tempfile(fileext = ".rds")),
+    "ocsge_patch_correctif_29"
+  )
 })

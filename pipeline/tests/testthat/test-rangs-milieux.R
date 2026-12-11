@@ -35,7 +35,7 @@ test_that("artif_par_habitant : classé TEL QUEL sur l'état à M3 (m²/hab, jam
   expect_equal(valeur_payload(p, "22001", "artif_par_habitant", "2025")$value,
                1200 / 2400)
   expect_equal(valeur_payload(p, "56001", "artif_par_habitant", "2022")$value,
-               800 / 2900)
+               600 / 2900)  # M2 corrigé par le patch (#1362)
   expect_equal(valeur_payload(p, "56001", "artif_par_habitant", "2024")$value,
                600 / 3100)
   expect_equal(valeur_payload(p, "29003", "artif_par_habitant", "2024")$value,
@@ -69,7 +69,7 @@ test_that("artif_par_habitant : classé TEL QUEL sur l'état à M3 (m²/hab, jam
 test_that("artif_par_habitant : les DEUX lignes du territoire partagent le rang de l'état à M3", {
   p <- compute_payload_test(communes_fixture_milieux_ocsge(), theme = theme_milieux())
 
-  # 56001 : M2 vaut 800/2900, M3 vaut 600/3100 — les VALEURS diffèrent, les
+  # 56001 : M2 vaut 600/2900 (corrigé, #1362), M3 vaut 600/3100 — les VALEURS diffèrent, les
   # RANGS sont ceux de l'état final (M3), identiques sur les deux lignes
   m2 <- valeur_payload(p, "56001", "artif_par_habitant", "2022")
   m3 <- valeur_payload(p, "56001", "artif_par_habitant", "2024")

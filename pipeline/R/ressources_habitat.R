@@ -42,80 +42,20 @@ RESSOURCES_HABITAT <- c("mix_logements", "statut", "age_du_bati", "type",
 ETIQUETTES_DPE_V2 <- c("A", "B", "C", "D", "E", "F", "G")
 
 # Les helpers génériques des builders (jeu de référence, réindexation
-# dense, colonnes requises, projection des vintages) vivent dans
-# ressources_commun.R (#1359 PR1, Q8) : une seule implémentation,
-# partagée avec la Démographie — aucun wrapper ici.
-
-# deps_par_territoire(agregats, ordre_cibles) : les départements
-# contributeurs de chaque cible, dérivés des lignes COMMUNES des
-# agregats (leur département et leur EPCI réels) — jamais de la
-# pluralité départementale du squelette, qui est une règle de nommage
-# (compute.R), pas une provenance. Commune -> son département ; EPCI ->
-# les départements distincts de ses communes membres ; département ->
-# lui-même ; région (et cible absente des agregats, qui n'a aucun fait
-# à provenance près) -> tous les départements présents dans les
-# agregats. Résultat : liste nommée (ordre du jeu) de vecteurs triés.
-deps_par_territoire <- function(agregats, ordre_cibles) {
-  communes <- agregats[!is.na(agregats$type) & agregats$type == "commune", ,
-                       drop = FALSE]
-  dep_commune <- stats::setNames(as.character(communes$departement),
-                                 as.character(communes$code))
-  # split() écarte les communes sans EPCI (epci NA) : elles n'appartiennent
-  # à aucun EPCI et ne créent aucun jeu fantôme.
-  deps_epci <- lapply(
-    split(as.character(communes$departement), as.character(communes$epci)),
-    function(dd) sort(unique(dd)))
-  tous_deps <- sort(unique(as.character(communes$departement)))
-  type_par_cible <- stats::setNames(as.character(agregats$type),
-                                    as.character(agregats$code))
-  res <- lapply(ordre_cibles, function(cible) {
-    if (cible %in% names(dep_commune)) return(unname(dep_commune[cible]))
-    type_cible <- if (cible %in% names(type_par_cible)) {
-      unname(type_par_cible[cible])
-    } else {
-      NA_character_
-    }
-    if (identical(type_cible, "departement")) return(cible)
-    if (cible %in% names(deps_epci)) return(deps_epci[[cible]])
-    tous_deps
-  })
-  names(res) <- ordre_cibles
-  res
-}
-
-# jeux_distincts(ensembles) : déduplique une liste d'ensembles d'index
-# de sources (vecteurs triés) dans l'ordre de première apparition et
-# rend l'index de jeu de chaque élément — le `source_sets` du descripteur
-# et la colonne `jeu` du long, sans tableau par cellule.
-jeux_distincts_habitat <- function(ensembles) {
-  clefs <- vapply(ensembles, function(s) paste(as.integer(s), collapse = ","),
-                  "")
-  clefs_uniques <- unique(clefs)
-  list(
-    source_sets = ensembles[match(clefs_uniques, clefs)],
-    jeu = match(clefs, clefs_uniques)
-  )
-}
+# dense, colonnes requises, projection des vintages, départements
+# contributeurs, déduplication des jeux, index des sources) vivent dans
+# ressources_commun.R (#1359 PR1, Q8 ; généralisés à Milieux #1362 PR1) :
+# une seule implémentation, partagée avec les autres producteurs —
+# aucun wrapper ici, aucune copie locale.
 
 # Les jeux DPE d'un territoire : un index par département contributeur,
-# dans le dictionnaire des quatre pulls (MANIFEST_HABITAT_DPE).
+# dans le dictionnaire des quatre pulls (MANIFEST_HABITAT_DPE). La
+# résolution des index est le helper partagé index_sources
+# (ressources_commun.R) — jamais une seconde copie locale.
 jeux_dpe_par_cible <- function(deps, sources) {
   lapply(deps, function(dd) {
-    index_sources_habitat(paste0("dpe_", dd), sources)
+    index_sources(paste0("dpe_", dd), sources)
   })
-}
-
-# Les index des versions demandées dans le dictionnaire des sources,
-# triés — refus bruyant nommant les versions absentes : un match() NA
-# ne doit jamais disparaître dans un tri (provenance perdue en silence).
-index_sources_habitat <- function(ids_attendus, sources) {
-  idx <- match(ids_attendus, sources$source_id)
-  if (anyNA(idx)) {
-    fail_ressource_v2("version(s) de source absente(s) du dictionnaire : ",
-                           paste(ids_attendus[is.na(idx)],
-                                 collapse = ", "))
-  }
-  sort(idx)
 }
 
 # --- Statuts ------------------------------------------------------------------
@@ -318,7 +258,7 @@ ressource_part_passoires <- function(agregats, jeu_reference, vintages) {
   st <- statut_dpe_habitat(lignes$dpe_fg_n, lignes$dpe_n)
   sources <- sources_depuis_vintages(MANIFEST_HABITAT_DPE$id, vintages)
   deps <- deps_par_territoire(agregats, ordre)
-  jeux <- jeux_distincts_habitat(jeux_dpe_par_cible(deps, sources))
+  jeux <- jeux_distincts(jeux_dpe_par_cible(deps, sources))
   cellules <- data.frame(
     cible = ordre,
     numerateur = st$numerateur,
@@ -350,7 +290,7 @@ ressource_distribution_dpe <- function(agregats, jeu_reference, vintages) {
   lignes <- lignes_par_cibles(agregats, ordre)
   sources <- sources_depuis_vintages(MANIFEST_HABITAT_DPE$id, vintages)
   deps <- deps_par_territoire(agregats, ordre)
-  jeux <- jeux_distincts_habitat(jeux_dpe_par_cible(deps, sources))
+  jeux <- jeux_distincts(jeux_dpe_par_cible(deps, sources))
   blocs <- Map(function(cle, colonne) {
     st <- statut_dpe_habitat(lignes[[colonne]], lignes$dpe_n)
     bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
@@ -407,13 +347,13 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
     lapply(deps, function(dd) {
       ids <- paste0("dvf_", rep(annees_coord, each = length(dd)),
                     "_dep", rep(dd, length(annees_coord)))
-      index_sources_habitat(ids, sources)
+      index_sources(ids, sources)
     })
   }
   ensembles <- lapply(cles, function(cle) {
     ensembles_par_bloc(if (cle == "pool") annees else cle)
   })
-  jeux <- jeux_distincts_habitat(unlist(ensembles, recursive = FALSE))
+  jeux <- jeux_distincts(unlist(ensembles, recursive = FALSE))
 
   blocs <- Map(function(cle) {
     if (cle == "pool") {
