@@ -25,11 +25,21 @@ avec_jeu <- function(df, jeu = 1L) {
   df
 }
 
+# Les types des cinq cibles mini (ordre_mini) — le jeu de complétude de la
+# dérivation (#1407) se juge contre eux quand l'écrivain les reçoit.
+types_mini <- c("commune", "commune", "epci", "departement", "region")
+
+derivation_complete_mini <- list(
+  commune = list(mode = "source"), epci = list(mode = "sum"),
+  departement = list(mode = "sum"), region = list(mode = "sum"))
+
 desc_simple <- function(resource_id = "densite", composable = FALSE, axes = list(),
-                        valid_combinations = NULL, target_set = "tous_territoires") {
+                        valid_combinations = NULL, target_set = "tous_territoires",
+                        derivation = derivation_complete_mini) {
   list(resource_id = resource_id, unit = "%", composable = composable,
        axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = "test-v1")
+       target_set = target_set, reference_version = "test-v1",
+       derivation = derivation)
 }
 
 desc_complet <- function(base = desc_simple(), sources = v_dpe,
@@ -291,6 +301,86 @@ test_that("descriptor refusals: shape, axes, blocks", {
   refus_attendu(cellules, d, "bloc")
   d <- desc_simple(valid_combinations = list(list()))
   refus_attendu(cellules, d, "aucun axe")
+})
+
+test_that("derivation round-trips verbatim and is served in the descriptor JSON (#1407)", {
+  rep <- file.path(tempdir(), "forme-derivation-rt")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  derivation <- list(
+    commune = list(mode = "source"),
+    epci = list(mode = "weighted_mean", weight = "population"),
+    departement = list(mode = "repool", grain = "dvf_transactions"),
+    region = list(mode = "sum"))
+  res <- ecrire_forme_commune(cellules,
+                              desc_complet(desc_simple(derivation = derivation)),
+                              ordre_mini, rep, types_cibles = types_mini)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_cibles = types_mini)
+  expect_identical(lu$descripteur$derivation, derivation)
+  desc_json <- jsonlite::fromJSON(res$descripteur_chemin, simplifyVector = FALSE)
+  expect_identical(desc_json$derivation$epci$mode, "weighted_mean")
+  expect_identical(desc_json$derivation$epci$weight, "population")
+  expect_identical(desc_json$derivation$departement$grain, "dvf_transactions")
+  expect_null(desc_json$derivation$commune$weight)
+  expect_null(desc_json$derivation$region$grain)
+})
+
+test_that("derivation completeness: a filled level without declaration is refused (#1407)", {
+  rep <- file.path(tempdir(), "forme-derivation-completude")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  # epci rempli mais non déclaré : refus nommant le niveau — aucun défaut.
+  d <- desc_simple(derivation = derivation_complete_mini[c("commune", "departement", "region")])
+  expect_error(ecrire_forme_commune(cellules, desc_complet(d), ordre_mini, rep,
+                                    types_cibles = types_mini),
+               "epci")
+  # Un jeu qui ne remplit que le niveau commune ne déclare que lui — la
+  # complétude se juge contre le jeu réel, jamais devinée depuis les codes.
+  d_communes <- desc_simple(derivation = list(commune = list(mode = "source")))
+  res <- ecrire_forme_commune(cellules, desc_complet(d_communes), ordre_mini, rep,
+                              types_cibles = rep("commune", 5))
+  expect_identical(res$elements, 5L)
+  # Niveau déclaré hors du jeu : refus symétrique.
+  d2 <- desc_simple(derivation = c(derivation_complete_mini,
+                                  list(aav = list(mode = "sum"))))
+  expect_error(ecrire_forme_commune(cellules, desc_complet(d2), ordre_mini, rep,
+                                    types_cibles = types_mini),
+               "hors du jeu")
+  # Types incohérents avec l'ordre : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep,
+                                    types_cibles = types_mini[-1]),
+               "types_cibles")
+})
+
+test_that("derivation vocabulary is closed: invented mode, missing weight/grain, forbidden extras (#1407)", {
+  rep <- file.path(tempdir(), "forme-derivation-vocabulaire")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  avec_mode <- function(entree) {
+    d <- derivation_complete_mini; d$epci <- entree; desc_simple(derivation = d)
+  }
+  # Terme inventé : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "magic"))),
+                                    ordre_mini, rep), "mode")
+  # weighted_mean sans poids déclaré : refus ; repool sans grain : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "weighted_mean"))),
+                                    ordre_mini, rep), "weight")
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "repool"))),
+                                    ordre_mini, rep), "grain")
+  # Poids sur un sum, grain sur une source : refus (déclaration mensongère).
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "sum", weight = "population"))),
+                                    ordre_mini, rep), "weight")
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "source", grain = "dvf_transactions"))),
+                                    ordre_mini, rep), "grain")
+  # Champ inconnu dans l'entrée : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "sum", commentaire = "x"))),
+                                    ordre_mini, rep), "inconnu")
+  # Niveau sans nom / en double : refus.
+  d_sans_nom <- derivation_complete_mini; d_sans_nom$epci <- NULL
+  d_sans_nom[[length(d_sans_nom) + 1L]] <- list(mode = "sum")
+  expect_error(ecrire_forme_commune(cellules, desc_complet(desc_simple(derivation = d_sans_nom)),
+                                    ordre_mini, rep), "nommer")
+  # Derivation absente du descripteur : refus (champ requis, aucun défaut).
+  d_absente <- desc_simple(); d_absente$derivation <- NULL
+  expect_error(ecrire_forme_commune(cellules, desc_complet(d_absente), ordre_mini, rep),
+               "derivation")
 })
 
 test_that("long cell refusals: targets, grid, statuses, numerics, jeu/sources", {
