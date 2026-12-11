@@ -67,9 +67,15 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     await w.find('[data-arret="0"]').trigger('click')
     const grille = w.find('.ed-atomes')
     expect(grille.exists()).toBe(true)
-    expect(grille.text()).toContain('Pâle')
-    expect(grille.text()).toContain('Moyenne')
-    expect(grille.text()).toContain('Forte')
+    // Aucun nom visible dans la grille (#1391 retour propriétaire) : ni les
+    // familles ni les niveaux ne s'affichent ; tout est porté par les
+    // infobulles et aria-label des pastilles. Seule la tuile libre se lit.
+    expect(grille.text()).not.toContain('Mobilité')
+    expect(grille.text()).not.toContain('Pâle')
+    expect(grille.text()).not.toContain('Moyenne')
+    expect(grille.text()).not.toContain('Forte')
+    expect(grille.findAll('.ed-atomes__famille')).toHaveLength(13)
+    expect(grille.text()).toContain('Personnalisé…')
     const mobilitePale = grille.find('[data-atome="mobilite-pale"]')
     expect(mobilitePale.attributes('aria-label')).toBe('Mobilité, pâle')
     expect(mobilitePale.attributes('title')).toBe('Mobilité, pâle')

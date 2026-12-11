@@ -27,7 +27,6 @@ import {
   FIGURE_PERSONNALISE_LABEL, FIGURE_TEINTES_PANEL_LABEL,
   FIGURE_RENDU_LABEL, FIGURE_TEINTES_LABEL, FIGURE_TEINTE_BAS_LABEL,
   FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL,
-  FIGURE_ATOME_FORTE_LABEL, FIGURE_ATOME_MOYENNE_LABEL, FIGURE_ATOME_PALE_LABEL,
   FIGURE_AJOUTER_ARRET_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
@@ -713,40 +712,22 @@ const encodingLabel = (enc: FigureEncoding): string => {
                           >×</button>
                         </div>
                         <div v-if="arretOuvert === index" class="ed-atomes" role="group" :aria-label="libelleTeinte(index)">
-                          <div class="ed-atomes__cols" aria-hidden="true">
-                            <span></span><span>{{ FIGURE_ATOME_PALE_LABEL }}</span><span>{{ FIGURE_ATOME_MOYENNE_LABEL }}</span><span>{{ FIGURE_ATOME_FORTE_LABEL }}</span>
-                          </div>
                           <div v-for="famille in FAMILLES_ATOMES" :key="famille.id" class="ed-atomes__famille">
-                            <span class="ed-atomes__famille-label">{{ famille.label }}</span>
-                            <span v-if="famille.id !== 'neutres'" class="ed-atomes__teintes">
-                              <button
-                                v-for="atome in famille.atomes"
-                                :key="atome.id"
-                                type="button"
-                                class="ed-swatch"
-                                :data-atome="atome.id"
-                                :style="{ background: atome.value, outline: teinte.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
-                                :title="atome.ariaLabel"
-                                :aria-label="atome.ariaLabel"
-                                @mousedown.prevent
-                                @click="setTeinte(index, atome.value)"
-                              />
-                            </span>
-                            <span v-else class="ed-atomes__neutres">
-                              <button
-                                v-for="atome in famille.atomes"
-                                :key="atome.id"
-                                type="button"
-                                class="ed-swatch"
-                                :data-atome="atome.id"
-                                :style="{ background: atome.value, outline: teinte.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
-                                :title="atome.ariaLabel"
-                                :aria-label="atome.ariaLabel"
-                                @mousedown.prevent
-                                @click="setTeinte(index, atome.value)"
-                              />
-                              <label class="ed-custom-color ed-atomes__personnalise" :title="FIGURE_PERSONNALISE_LABEL">{{ FIGURE_PERSONNALISE_LABEL }}<input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" /></label>
-                            </span>
+                            <button
+                              v-for="atome in famille.atomes"
+                              :key="atome.id"
+                              type="button"
+                              class="ed-swatch"
+                              :data-atome="atome.id"
+                              :style="{ background: atome.value, outline: teinte.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
+                              :title="atome.ariaLabel"
+                              :aria-label="atome.ariaLabel"
+                              @mousedown.prevent
+                              @click="setTeinte(index, atome.value)"
+                            />
+                          </div>
+                          <div class="ed-atomes__personnalise-rang">
+                            <label class="ed-custom-color ed-atomes__personnalise" :title="FIGURE_PERSONNALISE_LABEL">{{ FIGURE_PERSONNALISE_LABEL }}<input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" /></label>
                           </div>
                         </div>
                       </div>
@@ -1080,13 +1061,13 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-arret__stop[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
 .ed-arret__retirer { color: var(--editorial-muted, var(--muted, #666)); }
 .ed-arret__ajouter { justify-self: start; }
-.ed-atomes { display: grid; gap: 3px; width: 100%; min-width: 0; box-sizing: border-box; padding: 6px; border: 1px solid var(--editorial-page-border-color, #ddd); }
-.ed-atomes__cols, .ed-atomes__famille { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
-.ed-atomes__cols { grid-template-columns: 58px repeat(3, minmax(0, 1fr)); font-size: 8px; color: var(--editorial-muted, var(--muted, #666)); }
-.ed-atomes__cols span { overflow: visible; white-space: nowrap; }
-.ed-atomes__famille-label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-atomes__teintes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.ed-atomes__neutres { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+/* Grille d'atomes en flux (#1391, retour propriétaire) : pleine largeur du
+   panneau, aucun nom visible — rangées par famille (pâle, moyenne, forte de
+   gauche à droite ; les neutres en rangée propre), libellés portés par les
+   infobulles et aria-label des pastilles. Rien ne dépasse la boîte. */
+.ed-atomes { display: grid; gap: 6px; width: 100%; min-width: 0; box-sizing: border-box; padding: 6px; border: 1px solid var(--editorial-page-border-color, #ddd); }
+.ed-atomes__famille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; justify-items: center; min-width: 0; }
+.ed-atomes__personnalise-rang { display: flex; justify-content: flex-end; padding-top: 2px; }
 .ed-atomes__personnalise { font-size: 11px; }
 .ed-atomes__personnalise input[type="color"] { width: 24px; height: 24px; }
 .ed-presets--strips { grid-template-columns: minmax(0, 1fr); }
