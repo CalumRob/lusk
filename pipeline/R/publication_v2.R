@@ -259,9 +259,13 @@ v2_lire_reference_info <- function(con) {
   as.character(ref$version[[1]])
 }
 
+# Les membres d'un jeu lus en base : avec_types = ordre + types des
+# cibles (alignement des formes) ; sinon les POSITIONS de référence —
+# la forme des ensembles du descripteur (format 2, #1399), sans id nu.
 v2_lire_membres_jeu <- function(con, target_set_id, avec_types = FALSE) {
   membres <- v2_lire(con, paste0(
-    "SELECT t.territory_id, t.territory_type FROM target_set_member m ",
+    "SELECT t.territory_id, t.territory_type, m.reference_position ",
+    "FROM target_set_member m ",
     "JOIN territory t ON t.reference_position = m.reference_position ",
     "WHERE m.target_set_id = $1 ORDER BY m.set_position"),
     list(as.integer(target_set_id)))
@@ -269,7 +273,7 @@ v2_lire_membres_jeu <- function(con, target_set_id, avec_types = FALSE) {
     return(list(ordre_cibles = as.character(membres$territory_id),
                 types_cibles = as.character(membres$territory_type)))
   }
-  as.character(membres$territory_id)
+  as.integer(membres$reference_position)
 }
 
 v2_lire_jeu_par_slug <- function(con, set_id) {
@@ -840,14 +844,13 @@ publier_reference_v2 <- function(con, chemin, descripteur_chemin = NULL,
           v2_executer(con, "DELETE FROM target_set WHERE set_id = $1",
                       list(slug))
         }
-        position_de <- stats::setNames(terr$reference_position,
-                                       terr$territory_id)
+        # Les membres du fichier sont des positions (format 2, #1399) :
+        # la ligne target_set_member les porte telles quelles.
         lignes_membres <- do.call(rbind, lapply(desc$sets, function(jeu) {
           data.frame(
             target_set_id = as.integer(unname(id_par_slug[jeu$set_id])),
             set_position = seq.int(0L, length(jeu$membres) - 1L),
-            reference_position = as.integer(unname(
-              position_de[jeu$membres])),
+            reference_position = as.integer(jeu$membres),
             stringsAsFactors = FALSE)
         }))
         rownames(lignes_membres) <- NULL
@@ -933,7 +936,8 @@ lire_reference_publiee_v2 <- function(con) {
   slugs <- vapply(ensembles, `[[`, "", "set_id")
   if (!setequal(slugs, REFERENCE_V2_SETS_REQUIS)) {
     fail_v2("Ensembles de cibles publiés incohérents : exactement les ",
-            "cinq requis (", paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
+            mot_nombre_fr(length(REFERENCE_V2_SETS_REQUIS)),
+            " requis (", paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
             ") ; reçu : ", paste(slugs, collapse = ", "))
   }
   # Lecture par target_set_id ci-dessus, rendu dans l'ordre canonique.

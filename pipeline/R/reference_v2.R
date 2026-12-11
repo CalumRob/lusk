@@ -561,7 +561,7 @@ normaliser_territoires_reference <- function(territoires) {
 # égaler celle recalculée (64 hex) — c'est le contrôle d'intégrité qui rend
 # un fichier falsifié illisible ; l'adaptateur la calcule par la fonction
 # de production avant d'appeler le validateur (aucun chemin sans version).
-# Exactement les cinq Ensembles de cibles et les neuf sources de
+# Exactement les Ensembles requis et les neuf sources de
 # l'adaptateur sont requis (ensembles, ordre libre).
 normaliser_reference_v2 <- function(territoires, descripteur) {
   if (!is.list(descripteur) || is.data.frame(descripteur)) {
@@ -819,7 +819,7 @@ reference_v2_depuis_canonique <- function(reference) {
   # La version est requise et cohérente (validateur strict) : l'adaptateur
   # normalise les pièces, calcule la version par la fonction de production,
   # puis passe par le validateur complet — aucun chemin sans version. Les
-  # cinq jeux dérivés ci-dessus sont ceux que le validateur exige
+  # jeux dérivés ci-dessus sont ceux que le validateur exige
   # exactement : un type absent de l'entrée fait donc refuser la forme.
   terr_n <- normaliser_territoires_reference(terr)
   ensembles_n <- normaliser_ensembles_reference(ensembles, terr_n)
