@@ -41,16 +41,24 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
       info = paste("famille de targets du thème", theme)
     )
   }
-  # les thèmes classiques (sans seam publier) ont un target compute ; Économie
-  # et Mobilité (qui EXPOSENT publier) n'en ont pas — leur seam produit le
-  # payload, le même dispatch que run_pipeline. #1361 PR3 : Habitat déclare
-  # le trait `forme_commune_v2` — son payload v1 est retiré du graphe (ses
-  # faits vivent dans les formes forme_<id>). #1359 PR3 : Démographie
-  # déclare le même trait — payload_demographie est retiré à son tour, le
-  # payload Milieux (dernier thème classique) reste câblé.
+  # les thèmes classiques (sans seam publier) ont un target compute ; Mobilité
+  # (qui EXPOSE publier) n'en a pas — son seam produit le payload, le même
+  # dispatch que run_pipeline. #1361 PR3 : Habitat déclare le trait
+  # `forme_commune_v2` — son payload v1 est retiré du graphe (ses faits
+  # vivent dans les formes forme_<id>). #1359 PR3 : Démographie déclare le
+  # même trait — payload_demographie est retiré à son tour. #1360 PR3 :
+  # Économie déclare le même trait (dans le MÊME commit que la suppression
+  # du champ `publier` — sans le trait, grappe_theme créerait un target
+  # payload_economie) : payload_economie reste absent, MAIS désormais par
+  # le trait, plus par le seam — et aucune cible du seam publier économie
+  # ne subsiste dans les commandes. Le payload Milieux (dernier thème
+  # classique) reste câblé.
   expect_true("payload_milieux" %in% noms)
-  expect_false(any(c("payload_demographie", "payload_habitat") %in% noms))
-  expect_false(any(c("payload_economie", "payload_mobilite") %in% noms))
+  expect_false(any(c("payload_demographie", "payload_habitat",
+                     "payload_economie") %in% noms))
+  expect_false("payload_mobilite" %in% noms)
+  expect_false(any(grepl("publier_economie|construire_payload_economie|construire_analytiques_economie",
+                         manifeste$command)))
 
   # Issue #890 : la génération planifiée des modèles de lecture est retirée du
   # graphe — aucune cible par thème (modeles_lecture_<thème>), aucun manifeste
@@ -464,15 +472,24 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
 
   # L'intermédiaire couche 1b + une cible de fichier par ressource du
   # registre économie (PR1), seulement quand économie est sélectionné.
-  # Le seam v1 `publier` reste en place jusqu'à PR3 : payload_economie
-  # reste absent POUR CETTE RAISON (pas par le trait forme_commune_v2,
-  # que le descripteur économie ne déclare pas encore).
+  # #1360 PR3 : le descripteur économie déclare le trait `forme_commune_v2`
+  # et n'expose plus `publier` — payload_economie est absent PAR LE TRAIT
+  # (même mécanique qu'habitat/démographie), ses formes v2 restent câblées.
   expect_true(all(c("agregats_economie", "base_epci_economie",
                     "fichier_egss_economie", "artefact_egss_economie",
                     "fichier_naf_a17_economie",
                     "correspondance_naf_a17_economie",
                     paste0("forme_", RESSOURCES_ECONOMIE)) %in% noms))
   expect_false("payload_economie" %in% noms)
+  expect_true(isTRUE(theme_economie()$forme_commune_v2))
+  expect_null(theme_economie()$publier)
+  # Les verrous dont le sujet survit restent câblés ; ceux de la chaîne
+  # LQ/rangs/dortoir (supprimée, Q-E4/Q-E5) sont retirés avec elle.
+  expect_true(all(c("verif_economie_chomage", "verif_economie_eco_activites",
+                    "verif_economie_e2e") %in% noms))
+  expect_false(any(c("verif_economie_dortoir", "verif_economie_lq",
+                     "verif_economie_lq_flores",
+                     "verif_economie_rangs") %in% noms))
 
   reseau <- reseau_graphe()
   aretes <- reseau$edges
