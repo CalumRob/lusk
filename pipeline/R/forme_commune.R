@@ -55,29 +55,40 @@ STATUTS_DE_CELLULE <- c("measured", "suppressed", "not_available", "unsupported"
                         "not_published")
 
 # Le vocabulaire fermé de la déclaration de dérivation (#1407, ADR-0054) :
-# UNE seule déclaration, consommée par le validateur ci-dessous et par les
-# helpers des builders (ressources_commun.R) — jamais une seconde liste.
-#   - source : la source publie à ce niveau ; le chiffre est celui de la
-#     source pour ce territoire. La sommation sur les cellules-coordonnées
-#     propres de la ressource (divisions NAF, APET × tranche, tranches
-#     d'âge) est la DÉFINITION de la ressource, présente à tous les niveaux,
-#     et n'est pas une dérivation : le champ dit d'où vient le chiffre DE CE
-#     territoire, pas quelle arithmétique a tourné en dernier (glossaire
-#     D3 de la note de design économie #1360).
+# UNE seule table — mode -> champs requis / champs interdits — consommée
+# par le validateur ci-dessous, le lecteur JSON et les helpers des
+# builders (ressources_commun.R) : jamais une seconde liste. Un cinquième
+# mode est UNE ligne de cette table.
+#   - source : la source PUBLIE ce chiffre pour ce territoire. La
+#     sommation sur les cellules-coordonnées propres de la ressource
+#     (divisions NAF, APET × tranche, tranches d'âge) est la DÉFINITION
+#     de la ressource, présente à tous les niveaux, et n'est pas une
+#     dérivation : des cellules sont un axe du MÊME territoire.
 #   - sum : somme des chiffres des COMMUNES membres du territoire — jamais
 #     d'un niveau intermédiaire (un département est la somme de ses
 #     communes, pas de ses EPCI).
 #   - weighted_mean : moyenne sur les communes membres, pondérée par le
 #     poids DÉCLARÉ (`weight`, requis).
-#   - repool : recalculé depuis un grain plus fin DÉCLARÉ (`grain`,
-#     requis) parce que la statistique ne se compose pas — prix_m2 depuis
-#     les transactions DVF brutes, presets AEDAR depuis les lignes
-#     d'adresses.
+#   - repool : recalculé depuis un grain de lignes plus fin DÉCLARÉ
+#     (`grain`, requis) — à TOUS les niveaux, commune comprise, quand le
+#     producteur calcule le chiffre depuis des lignes plus fines que le
+#     territoire (médiane des transactions DVF, poids des lignes DPE) :
+#     des lignes sont une observation plus fine, pas un axe du territoire.
 # Aucun défaut nulle part : chaque niveau rempli déclare sa dérivation, et
 # l'écrivain refuse un descripteur qui remplit un niveau sans la déclarer
-# (contrôle de complétude de valider_forme_commune, quand les types des
-# cibles sont fournis).
-MODES_DERIVATION <- c("source", "sum", "weighted_mean", "repool")
+# (contrôle de complétude de valider_forme_commune — les types des cibles
+# y sont requis, jamais optionnels).
+DERIVATIONS_MODES <- list(
+  source = list(requis = character(0), interdits = c("weight", "grain")),
+  sum = list(requis = character(0), interdits = c("weight", "grain")),
+  weighted_mean = list(requis = "weight", interdits = "grain"),
+  repool = list(requis = "grain", interdits = "weight")
+)
+MODES_DERIVATION <- names(DERIVATIONS_MODES)
+CHAMPS_DERIVATION <- unique(c(
+  "mode",
+  unlist(lapply(DERIVATIONS_MODES, `[[`, "requis"), use.names = FALSE),
+  unlist(lapply(DERIVATIONS_MODES, `[[`, "interdits"), use.names = FALSE)))
 
 COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "valeurs", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
@@ -145,34 +156,33 @@ valider_derivation_forme <- function(derivation) {
     if (!is.list(entree) || is.data.frame(entree)) {
       fail_forme(nom, " doit être une liste list(mode, [weight|grain])")
     }
-    inconnus <- setdiff(names(entree), c("mode", "weight", "grain"))
+    inconnus <- setdiff(names(entree), CHAMPS_DERIVATION)
     if (length(inconnus)) {
       fail_forme(nom, " : champ inconnu : ", paste(inconnus, collapse = ", "))
     }
     mode <- entree$mode
     if (!is.character(mode) || length(mode) != 1L || is.na(mode) ||
         !(mode %in% MODES_DERIVATION)) {
-      fail_forme(nom, "$mode doit être l'un des quatre modes (",
+      fail_forme(nom, "$mode doit être l'un des modes déclarés (",
                  paste(MODES_DERIVATION, collapse = ", "), ") : reçu « ",
                  if (length(mode) == 1L) mode else "<absent ou multiple>", " »")
     }
-    requis <- switch(mode, weighted_mean = "weight", repool = "grain",
-                     NULL)
-    interdit <- switch(mode, weighted_mean = "grain", repool = "weight",
-                       source = c("weight", "grain"), sum = c("weight", "grain"))
-    if (!is.null(requis) && !(requis %in% names(entree))) {
-      fail_forme(nom, " : mode « ", mode, " » exige « ", requis,
-                 " » déclaré")
+    # La table unique dit les champs requis et interdits du mode.
+    spec <- DERIVATIONS_MODES[[mode]]
+    manquants <- setdiff(spec$requis, names(entree))
+    if (length(manquants)) {
+      fail_forme(nom, " : mode « ", mode, " » exige « ",
+                 paste(manquants, collapse = ", "), " » déclaré")
     }
-    presents_interdits <- intersect(interdit, names(entree))
+    presents_interdits <- intersect(spec$interdits, names(entree))
     if (length(presents_interdits)) {
       fail_forme(nom, " : mode « ", mode, " » n'admet pas « ",
                  paste(presents_interdits, collapse = ", "), " »")
     }
     entree_norm <- list(mode = mode)
-    if (!is.null(requis)) {
-      entree_norm[[requis]] <- slug_forme(entree[[requis]],
-                                          paste0(nom, "$", requis))
+    for (champ in spec$requis) {
+      entree_norm[[champ]] <- slug_forme(entree[[champ]],
+                                         paste0(nom, "$", champ))
     }
     norm[[niveau]] <- entree_norm
   }
@@ -1040,10 +1050,11 @@ descripteur_depuis_json <- function(desc) {
   derivation <- if (is.null(desc$derivation)) NULL else stats::setNames(
     lapply(names(desc$derivation), function(niveau) {
       e <- desc$derivation[[niveau]]
-      entree <- list(mode = if (is.list(e)) e$mode else NULL)
-      if (is.list(e) && !is.null(e$weight)) entree$weight <- e$weight
-      if (is.list(e) && !is.null(e$grain)) entree$grain <- e$grain
-      entree
+      # Les champs admissibles viennent de la table unique
+      # (CHAMPS_DERIVATION) — jamais d'une seconde énumération ici ; la
+      # validation de base normalise ensuite (mode d'abord).
+      if (!is.list(e)) return(list(mode = NULL))
+      e[intersect(names(e), CHAMPS_DERIVATION)]
     }), names(desc$derivation))
   list(resource_id = desc$resource_id, unit = desc$unit,
        composable = desc$composable, axes = axes,
