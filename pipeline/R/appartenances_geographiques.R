@@ -15,6 +15,14 @@
 # feuille, la colonne de code, la colonne de catégorie éventuelle et la
 # règle hors.
 #
+# Les quatre feuilles de composition sont NATIONALES (34 875 communes) :
+# le normaliseur restreint d'abord les lignes à DEPT_BRETAGNE (colonne DEP,
+# même geste que lire_epci()) et compte les lignes écartées
+# (attribut `n_lignes_hors_portee`). Après cette restriction seulement, un
+# code breton absent de l'univers épinglé est un vrai désaccord d'univers
+# (commune créée ou fusionnée depuis l'épingle) — refus bruyant, codes
+# nommés, miroir des `surnumeraires` de la référence canonique.
+#
 # Contrat de sortie (miroir du crosswalk littoral) : les codes restent des
 # codes nus, les libellés restent côté application. Hors attraction /
 # hors unité urbaine : code NULL (NA), la catégorie du fichier (`30` / `H`)
@@ -66,6 +74,7 @@ ZONAGES_APPARTENANCE <- list(
     feuille = "Composition_communale",
     skip = 5L,
     colonne_commune = "CODGEO",
+    colonne_departement = "DEP",
     colonne_code = "AAV2020",
     colonne_categorie = "CATEAAV2020",
     colonne_sortie_id = "aav_id",
@@ -98,6 +107,7 @@ ZONAGES_APPARTENANCE <- list(
     feuille = "Composition_communale",
     skip = 5L,
     colonne_commune = "CODGEO",
+    colonne_departement = "DEP",
     colonne_code = "UU2020",
     colonne_categorie = "STATUT_COM_UU",
     colonne_sortie_id = "uu_id",
@@ -130,6 +140,7 @@ ZONAGES_APPARTENANCE <- list(
     feuille = "Composition_communale",
     skip = 5L,
     colonne_commune = "CODGEO",
+    colonne_departement = "DEP",
     colonne_code = "BV2022",
     colonne_categorie = "TYPE_COMMUNE_BV2022",
     colonne_sortie_id = "bv_id",
@@ -163,6 +174,7 @@ ZONAGES_APPARTENANCE <- list(
     feuille = "Composition_communale",
     skip = 5L,
     colonne_commune = "CODGEO",
+    colonne_departement = "DEP",
     colonne_code = "ZE2020",
     colonne_categorie = NA_character_,
     colonne_sortie_id = "ze_id",
@@ -277,14 +289,22 @@ lire_appartenances <- function(cache) {
 
 # normaliser_appartenance ---------------------------------------------------------
 # LE normaliseur pur d'un zonage : aucune lecture de fichier, aucun réseau.
-# Valide la base brute contre l'univers communal épinglé et produit le
-# crosswalk DU zonage (code_commune + code de sortie [+ catégorie]), la
-# normalisation hors appliquée : le code sentinelle du fichier (`000` AAV,
-# `<DEP>000` UU) devient NA, la catégorie hors (`30` / `H`) est préservée.
-# Une couverture exacte est exigée : chaque commune canonique présente une
-# fois, aucun fantôme. Pour BV/ZE (sans hors), un code absent est une
-# épingle cassée — refus bruyant ; pour AAV/UU, la ligne doit exister aussi
-# (le code sentinelle y est un fait du fichier, pas un blanc).
+# La base brute est NATIONALE : elle est d'abord restreinte aux départements
+# bretons (colonne département du descripteur, `DEP %in% DEPT_BRETAGNE`,
+# même geste que `lire_epci()`) et le nombre de lignes écartées est porté
+# par l'attribut `n_lignes_hors_portee` du crosswalk — jamais un écart
+# silencieux. Les refus qui suivent ne voient que le champ ainsi restreint :
+# un code en département breton absent de l'univers épinglé reste un
+# fantôme refusé (vrai désaccord d'univers), une ligne hors Bretagne ne
+# l'est jamais. Valide ensuite la base ainsi restreinte contre l'univers
+# communal épinglé et produit le crosswalk DU zonage (code_commune + code
+# de sortie [+ catégorie]), la normalisation hors appliquée : le code
+# sentinelle du fichier (`000` AAV, `<DEP>000` UU) devient NA, la catégorie
+# hors (`30` / `H`) est préservée. Une couverture exacte est exigée :
+# chaque commune canonique présente une fois, aucun fantôme. Pour BV/ZE
+# (sans hors), un code absent est une épingle cassée — refus bruyant ; pour
+# AAV/UU, la ligne doit exister aussi (le code sentinelle y est un fait du
+# fichier, pas un blanc).
 normaliser_appartenance <- function(brut, descripteur, communes) {
   prefixe <- paste0("Appartenance ", descripteur$id, " invalide : ")
   echouer <- function(...) stop(prefixe, ..., call. = FALSE)
@@ -292,6 +312,10 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
     echouer("base brute attendue (tableau de la feuille de composition).")
   }
   requis <- c(descripteur$colonne_commune, descripteur$colonne_code)
+  if (!is.null(descripteur$colonne_departement) &&
+      !is.na(descripteur$colonne_departement)) {
+    requis <- c(requis, descripteur$colonne_departement)
+  }
   if (!is.na(descripteur$colonne_categorie)) {
     requis <- c(requis, descripteur$colonne_categorie)
   }
@@ -306,6 +330,20 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
   if (nrow(brut) == 0L) {
     echouer("base brute vide : aucune commune.")
   }
+  # Restriction au champ AVANT tout refus d'univers (miroir de
+  # `dplyr::filter(DEP %in% DEPT_BRETAGNE)` dans `lire_epci()`) : les lignes
+  # nationales hors Bretagne sont le cas normal du fichier, pas des
+  # fantômes. Le compte écarté voyage en attribut du crosswalk produit.
+  if (is.null(descripteur$colonne_departement) ||
+      is.na(descripteur$colonne_departement)) {
+    echouer("colonne département absente du descripteur : restriction ",
+            "impossible sur une base nationale.")
+  }
+  departements <- trimws(as.character(
+    brut[[descripteur$colonne_departement]]))
+  dans_le_champ <- departements %in% DEPT_BRETAGNE
+  n_lignes_hors_portee <- sum(!dans_le_champ)
+  brut <- brut[dans_le_champ, , drop = FALSE]
   codes_commune <- trimws(as.character(brut[[descripteur$colonne_commune]]))
   if (anyDuplicated(codes_commune)) {
     doublons <- unique(codes_commune[duplicated(codes_commune)])
@@ -319,6 +357,8 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
     echouer("code communal source mal formé : ",
             paste(unique(mal_formes), collapse = ", "), ".")
   }
+  # Après restriction au champ, un fantôme est en département breton mais
+  # hors de l'univers épinglé : un vrai désaccord d'univers, refusé bruyant.
   fantomes <- setdiff(codes_commune, communes)
   if (length(fantomes) > 0L) {
     echouer("code(s) communal(aux) hors de l'univers épinglé : ",
@@ -389,6 +429,7 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
   if (!is.null(categorie)) {
     crosswalk[[descripteur$colonne_sortie_categorie]] <- categorie[ordre]
   }
+  attr(crosswalk, "n_lignes_hors_portee") <- as.integer(n_lignes_hors_portee)
   crosswalk
 }
 
