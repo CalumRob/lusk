@@ -84,10 +84,10 @@ RESSOURCES_MILIEUX <- c("artif_par_habitant", "conso_enaf_annuel",
 M2_PAR_HA_MILIEUX <- 10000
 
 # Les helpers génériques des builders (jeu de référence, réindexation
-# dense, colonnes requises, projection des vintages, statut de part sans
-# seuil, assembleur de descripteur, helpers de dérivation, départements
-# contributeurs, jeux distincts, index des sources) vivent dans
-# ressources_commun.R : une seule implémentation, partagée avec
+# dense, colonnes requises, projection des vintages, statuts de part et
+# de valeur sans seuil, assembleur de descripteur, helpers de dérivation,
+# départements contributeurs, jeux distincts, index des sources) vivent
+# dans ressources_commun.R : une seule implémentation, partagée avec
 # l'habitat, la démographie et l'économie — aucun wrapper ici.
 
 # --- Statuts ------------------------------------------------------------------
@@ -98,17 +98,12 @@ M2_PAR_HA_MILIEUX <- 10000
 # Q-M6) ; sinon not_available sans nombres.
 
 # Ressource valeur (`conso_enaf_annuel`) : mesuré ssi la valeur est finie —
-# une consommation nulle est un fait (Cerema remplit 0,0 où rien n'a été
-# consommé), jamais une absence ; une valeur négative serait mesurée telle
-# quelle (aucune règle de négativité dans le builder — verrou PR3, Q-M6).
-statut_valeur_milieux <- function(valeur) {
-  valeur <- as.numeric(valeur)
-  mesure <- is.finite(valeur)
-  list(
-    valeur = ifelse(mesure, valeur, NA_real_),
-    statut = ifelse(mesure, "measured", "not_available")
-  )
-}
+# le mapping partagé statut_valeur (ressources_commun.R) : une
+# consommation nulle est un fait mesuré (Cerema remplit 0,0 où rien n'a
+# été consommé), jamais une absence ; une valeur négative serait mesurée
+# telle quelle (aucune règle de négativité dans le builder — verrou PR3,
+# Q-M6). Aucune copie locale : une seule implémentation partagée
+# (#1362 revue S1).
 
 # --- Bornes OCS-GE et jeux de l'état --------------------------------------------
 # bornes_ocsge_milieux() : pour chaque département, l'archive d'état du
@@ -275,7 +270,7 @@ ressource_conso_enaf_annuel <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, ordre)
   blocs <- Map(function(cle, colonne) {
-    st <- statut_valeur_milieux(lignes[[colonne]])
+    st <- statut_valeur(lignes[[colonne]])
     bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
     bloc$annee <- cle
     bloc$valeur <- st$valeur

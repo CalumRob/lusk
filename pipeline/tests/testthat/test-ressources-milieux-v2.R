@@ -178,7 +178,7 @@ test_that("conso_enaf_annuel : série annuelle ha 2011-2024, NA propagé aux niv
     expect_equal(cell$valeur, unname(attendues[[an]]), info = an)
     expect_equal(cell$statut, "measured", info = an)
   }
-  # EPCI X 2021 = 22001 (6) + 22002 (2) ; 22002 2023 = 2,5 (25000 m²).
+  # EPCI X 2021 = 22001 (6) + 22002 (2) ; 22002 2023 = 2 (20000 m²).
   expect_equal(cellule_milieux_v2(res, "200000001", "annee", "2021")$valeur, 8)
   expect_equal(cellule_milieux_v2(res, "22002", "annee", "2023")$valeur, 2)
 
@@ -452,17 +452,18 @@ test_that("part_surface_consoenaf : la conversion m² -> ha est une constante no
 
 test_that("artif_par_habitant : bords de statut à la main — 0 mesuré, dénominateur nul/absent not_available (Q-M6)", {
   agregats <- tibble::tibble(
-    code = c("99001", "99002"),
-    type = c("commune", "commune"),
-    departement = c("22", "29"),
-    epci = c(NA_character_, NA_character_),
-    artif_m2 = c(0, NA_real_),
-    artif_m3 = c(50, 10),
-    pop_debut = c(100, 100),
-    pop_fin = c(0, NA_real_)
+    code = c("99001", "99002", "200000099"),
+    type = c("commune", "commune", "epci"),
+    departement = c("22", "29", "22"),
+    epci = c(NA_character_, NA_character_, NA_character_),
+    artif_m2 = c(0, NA_real_, NA_real_),
+    artif_m3 = c(50, 10, 80),
+    pop_debut = c(100, 100, 500),
+    pop_fin = c(0, NA_real_, 400)
   )
   # 99003 est dans le jeu mais absente des agregats : remplissage dense.
-  jeu <- jeu_milieux_v2(c("99001", "99002", "99003"), rep("commune", 3L))
+  jeu <- jeu_milieux_v2(c("99001", "99002", "99003", "200000099"),
+                        c(rep("commune", 3L), "epci"))
   res <- ressource_artif_par_habitant(agregats, jeu, vintages_milieux())
   # Stock géométrique nul : mesuré (un 0 produit par la géométrie est un
   # fait — la positivité des stocks réels est un verrou PR3, pas un Statut).
@@ -478,6 +479,15 @@ test_that("artif_par_habitant : bords de statut à la main — 0 mesuré, dénom
                "not_available")
   expect_equal(cellule_milieux_v2(res, "99002", "etat", "M3")$statut,
                "not_available")
+  # Agrégat empoisonné (M6) : la ligne EPCI porte le NA propagé par les
+  # sommes de l'intermédiaire sur M2 seul — not_available sur ce rang,
+  # mesuré sur l'autre (aucune somme partielle, rang par rang).
+  agg_m2 <- cellule_milieux_v2(res, "200000099", "etat", "M2")
+  expect_equal(agg_m2$statut, "not_available")
+  expect_true(is.na(agg_m2$numerateur))
+  agg_m3 <- cellule_milieux_v2(res, "200000099", "etat", "M3")
+  expect_equal(agg_m3$numerateur, 80); expect_equal(agg_m3$denominateur, 400)
+  expect_equal(agg_m3$statut, "measured")
   # Cible absente : dense not_available sur les deux états — avec le jeu
   # fidèle région-large (tous les départements présents + patchs + série).
   for (et in c("M2", "M3")) {

@@ -196,6 +196,25 @@ statut_part <- function(numerateur, denominateur, seuil = NULL,
   )
 }
 
+# --- Statut de valeur (ressource valeur, sans seuil ni cause) ---------------------
+# statut_valeur(valeur) : le mapping measured/not_available d'une valeur
+# seule — mesuré ssi la valeur est finie (0 compris : un compte nul est
+# un fait, pas une absence) ; sinon not_available sans nombre. L'opération
+# unique des ressources valeur SANS règle propre au thème (population
+# démographie, conso_enaf_annuel milieux) — née en double copie dans les
+# deux fichiers, généralisée ici (#1362, revue S1) : jamais deux copies.
+# Les mappings de valeur à cause (effectifs_salaries économie : NA avec
+# drapeau K = suppressed — autre entrée, autre opération) et à seuil
+# (habitat DPE/prix) gardent leur fonction propre au thème.
+statut_valeur <- function(valeur) {
+  valeur <- as.numeric(valeur)
+  mesure <- is.finite(valeur)
+  list(
+    valeur = ifelse(mesure, valeur, NA_real_),
+    statut = ifelse(mesure, "measured", "not_available")
+  )
+}
+
 # --- Départements contributeurs et jeux de sources ------------------------------
 # deps_par_territoire(agregats, ordre_cibles) : les départements
 # contributeurs de chaque cible, dérivés des lignes COMMUNES des
