@@ -82,6 +82,10 @@ ZONAGES_APPARTENANCE <- list(
     colonne_categorie = "CATEAAV2020",
     colonne_sortie_id = "aav_id",
     colonne_sortie_categorie = "aav_category_code",
+    # #1399 : ce zonage est aussi un NIVEAU de la référence (type de
+    # territoire) — une seule déclaration, pilote lignes zonage du
+    # producteur, contrat du validateur et intégrité typée.
+    niveau = "aav",
     format_code = "^[0-9]{3}$",
     domaine_categorie = c("11", "12", "13", "20", "30"),
     code_requis = FALSE,
@@ -115,6 +119,7 @@ ZONAGES_APPARTENANCE <- list(
     colonne_categorie = "STATUT_COM_UU",
     colonne_sortie_id = "uu_id",
     colonne_sortie_categorie = "uu_category_code",
+    niveau = "uu",
     format_code = "^[0-9]{5}$",
     domaine_categorie = c("B", "C", "H", "I"),
     code_requis = FALSE,
@@ -148,6 +153,7 @@ ZONAGES_APPARTENANCE <- list(
     colonne_categorie = "TYPE_COMMUNE_BV2022",
     colonne_sortie_id = "bv_id",
     colonne_sortie_categorie = "bv_category_code",
+    niveau = "bv",
     format_code = FORMAT_CODE_COMMUNE,
     domaine_categorie = c("00", "11", "12", "20"),
     code_requis = TRUE,
@@ -182,6 +188,8 @@ ZONAGES_APPARTENANCE <- list(
     colonne_categorie = NA_character_,
     colonne_sortie_id = "ze_id",
     colonne_sortie_categorie = NA_character_,
+    # ZE : appartenance communale seulement, aucun niveau (#1399).
+    niveau = NA_character_,
     format_code = "^[0-9]{4}$",
     domaine_categorie = character(0),
     code_requis = TRUE,

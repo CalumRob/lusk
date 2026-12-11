@@ -46,13 +46,42 @@
 
 fail_reference_v2 <- function(...) stop("Référence v2 : ", ..., call. = FALSE)
 
-REFERENCE_V2_TYPES <- c("commune", "epci", "departement", "region")
+# L'identité territoriale est le couple (type, id) (#1399, décision
+# propriétaire 2026-12-11 — aligné sur `UNIQUE (territory_type,
+# territory_id)` du schéma v2) : un code nu peut exister sous plusieurs
+# types (le BV 35238 est la commune-pôle 35238). `cle_territoire()` est
+# LA fabrique de clé du couple — tout appariement type+id du code passe
+# par elle, jamais par un paste() local.
+cle_territoire <- function(type, id) {
+  paste(as.character(type), as.character(id), sep = "\r")
+}
+
+# Le mot français d'un petit nombre, pour les refus qui nomment le compte
+# exact des Ensembles requis (une seule énumération).
+mot_nombre_fr <- function(n) {
+  mots <- c("zéro", "un", "deux", "trois", "quatre", "cinq", "six",
+            "sept", "huit", "neuf", "dix")
+  if (length(n) != 1L || is.na(n) || n < 0L || n > length(mots) - 1L) {
+    return(as.character(n))
+  }
+  mots[[as.integer(n) + 1L]]
+}
+
+# Les types de territoires : les quatre administratifs, puis les trois
+# zonages du #1399 (AAV/UU/BV — la ZE reste une appartenance communale,
+# pas un niveau). L'ordre est canonique : blocs de l'adaptateur, ordre
+# de la déclaration de dérivation, comptes de l'écrivain.
+REFERENCE_V2_TYPES <- c("commune", "epci", "departement", "region",
+                        "aav", "uu", "bv")
 
 # Le slug d'Ensemble de cibles par type de territoire (R1) : l'union
-# `tous_territoires` vient en tête, puis un jeu par type présent.
+# `tous_territoires` vient en tête, puis un jeu par type présent. Les
+# slugs zonage reprennent le nom du type, comme `epci`/`region` le
+# faisaient déjà pour les administratifs courts.
 REFERENCE_V2_SLUG_PAR_TYPE <- c(commune = "communes", epci = "epci",
                                 departement = "departements",
-                                region = "region")
+                                region = "region",
+                                aav = "aav", uu = "uu", bv = "bv")
 
 # Les colonnes de la table de référence : l'identité territoriale, puis la
 # tranche des appartenances géographiques — composée depuis
@@ -64,17 +93,21 @@ REFERENCE_V2_COLONNES <- c("reference_position", "territory_type",
                            "epci_id", "density_class_code", "littoral_code",
                            COLONNES_APPARTENANCES)
 
-REFERENCE_V2_FORMAT <- 1L
+# Format 2 (#1399) : les membres des Ensembles du descripteur sont des
+# positions de référence (entiers), plus des ids nus — l'identité (type,
+# id) rendait l'id nu ambigu dans l'union. Un fichier format 1 est refusé.
+REFERENCE_V2_FORMAT <- 2L
 
 # L'identifiant de répertoire sous data/formes_communes/ (vocabulaire du
 # producteur : reference_territoires_canonique).
 REFERENCE_V2_REPERTOIRE_ID <- "reference_territoires"
 
-# Les cinq Ensembles de cibles requis, exactement (R1) — ensemble, pas un
+# Les huit Ensembles de cibles requis, exactement (R1) — ensemble, pas un
 # ordre : le descripteur peut les déclarer dans n'importe quel ordre, et la
-# version les suit dans l'ordre déclaré.
+# version les suit dans l'ordre déclaré. L'union `tous_territoires` inclut
+# les zonages comme les autres types (décision propriétaire 2026-12-11).
 REFERENCE_V2_SETS_REQUIS <- c("tous_territoires", "communes", "epci",
-                              "departements", "region")
+                              "departements", "region", "aav", "uu", "bv")
 
 # --- Flux canonique et version ------------------------------------------------
 
@@ -90,7 +123,7 @@ champ_ou_vide <- function(x) {
 }
 
 # L'ordre canonique des Ensembles de cibles : celui de
-# REFERENCE_V2_SETS_REQUIS. Exactement les cinq jeux sont requis (même
+# REFERENCE_V2_SETS_REQUIS. Exactement les jeux requis le sont (même
 # refus que le validateur) ; l'ordre déclaré par un descripteur ne change
 # ni la version ni la forme canonique rendue — seule l'identité des jeux
 # compte, jamais leur ordre de listing.
@@ -98,7 +131,9 @@ ensembles_canoniques_reference <- function(ensembles) {
   slugs <- vapply(ensembles, function(jeu) as.character(jeu$set_id[[1]]), "")
   if (length(slugs) != length(REFERENCE_V2_SETS_REQUIS) ||
       anyDuplicated(slugs) || !setequal(slugs, REFERENCE_V2_SETS_REQUIS)) {
-    fail_reference_v2("exactement les cinq Ensembles de cibles requis (",
+    fail_reference_v2("exactement les ",
+                      mot_nombre_fr(length(REFERENCE_V2_SETS_REQUIS)),
+                      " Ensembles de cibles requis (",
                       paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
                       ") ; reçu : ", paste(slugs, collapse = ", "))
   }
@@ -123,12 +158,13 @@ version_canonique_reference <- function(territoires, ensembles) {
     list("T", territoires$reference_position),
     lapply(champs_t, function(nom) champ_ou_vide(territoires[[nom]])),
     list(sep = "\t")))
-  position_de <- stats::setNames(territoires$reference_position,
-                                 territoires$territory_id)
+  # Les membres SONT des positions de référence (format 2) : les lignes M
+  # les portent telles quelles — aucun id nu n'entre dans le flux, donc
+  # aucun couple (type, id) ne peut s'y confondre.
   lignes_sets <- unlist(lapply(ensembles, function(jeu) {
     c(paste("S", jeu$set_id, sep = "\t"),
       paste("M", seq.int(0L, length(jeu$membres) - 1L),
-            unname(position_de[jeu$membres]), sep = "\t"))
+            as.integer(jeu$membres), sep = "\t"))
   }), use.names = FALSE)
   flux <- paste0(paste(c("lusk-reference-v2", lignes_t, lignes_sets),
                        collapse = "\n"), "\n")
@@ -229,17 +265,18 @@ normaliser_sources_reference <- function(sources) {
   })
 }
 
-# Les Ensembles de cibles : slugs uniques valides, membres existants, sans
-# doublon, dans l'ordre de la référence restreint au jeu (positions
-# strictement croissantes — jamais un ordre déclaré à croire sur parole).
+# Les Ensembles de cibles : slugs uniques valides, membres = positions de
+# référence (format 2, #1399) existantes, sans doublon, dans l'ordre de la
+# référence restreint au jeu (positions strictement croissantes — jamais
+# un ordre déclaré à croire sur parole). Une position désigne la ligne,
+# donc le couple (type, id) sans ambiguïté — l'id nu, lui, peut se répéter
+# d'un type à l'autre (commune 22001 / bv 22001).
 normaliser_ensembles_reference <- function(ensembles, territoires) {
   if (!is.list(ensembles) || is.data.frame(ensembles) ||
       length(ensembles) < 1L) {
     fail_reference_v2("descripteur$sets : liste des Ensembles de cibles ",
                       "requise (non vide)")
   }
-  position_de <- stats::setNames(territoires$reference_position,
-                                 territoires$territory_id)
   slugs <- character(0)
   sortie <- list()
   for (i in seq_along(ensembles)) {
@@ -254,23 +291,25 @@ normaliser_ensembles_reference <- function(ensembles, territoires) {
     }
     slugs <- c(slugs, slug)
     membres <- jeu$membres
-    if (!is.character(membres) || length(membres) < 1L || anyNA(membres) ||
-        any(!nzchar(membres))) {
+    if (!is.numeric(membres) || is.list(membres) ||
+        length(membres) < 1L || anyNA(membres) ||
+        any(membres != floor(membres))) {
       fail_reference_v2("sets[[", i, "]] (« ", slug,
-                        " ») : membres = vecteur de chaînes non vide attendu")
+                        " ») : membres = vecteur de positions entières ",
+                        "non vide attendu (format 2)")
     }
+    membres <- as.integer(membres)
     if (anyDuplicated(membres)) {
       fail_reference_v2("sets[[", i, "]] (« ", slug,
                         " ») : membre en doublon")
     }
-    inconnus <- setdiff(membres, names(position_de))
-    if (length(inconnus)) {
+    inconnues <- membres[membres < 0L | membres >= nrow(territoires)]
+    if (length(inconnues)) {
       fail_reference_v2("sets[[", i, "]] (« ", slug,
                         " ») : membre(s) hors de la référence : ",
-                        paste(inconnus, collapse = ", "))
+                        paste(inconnues, collapse = ", "))
     }
-    positions <- unname(position_de[membres])
-    if (is.unsorted(positions)) {
+    if (is.unsorted(membres)) {
       fail_reference_v2("sets[[", i, "]] (« ", slug,
                         " ») : membres hors de l'ordre de la référence")
     }
@@ -345,9 +384,15 @@ normaliser_territoires_reference <- function(territoires) {
                       " — attendu : ",
                       paste(REFERENCE_V2_TYPES, collapse = ", "))
   }
-  if (anyDuplicated(id)) {
-    fail_reference_v2("territory_id en doublon : ",
-                      paste(unique(id[duplicated(id)]), collapse = ", "))
+  # Identité = (type, id) (#1399) : le même code nu sous deux types
+  # coexiste (commune 22001 / bv 22001) ; le doublon refusé est le couple.
+  cles <- cle_territoire(type, id)
+  if (anyDuplicated(cles)) {
+    fautives <- unique(id[duplicated(cles)])
+    fautifs_types <- unique(type[duplicated(cles)])
+    fail_reference_v2("couple (type, territory_id) en doublon : ",
+                      paste(paste0(fautifs_types, ":", fautives),
+                            collapse = ", "))
   }
   # Contrat par type (§1.3 de la note #1358) : la classification est une
   # propriété des communes (R4), chaque appartenance non NULL pointe un
@@ -448,6 +493,40 @@ normaliser_territoires_reference <- function(territoires) {
          "département portant un epci_id")
   defaut(type == "region", !is.na(departement) | !is.na(epci),
          "région portant une appartenance (département/EPCI requis NA)")
+  # Contrat zonage (#1399, piloté par le descripteur : `niveau` non NA) :
+  # un zonage est un périmètre statistique — department_id/epci_id NULL
+  # (décision propriétaire 2026-12-11), classifications déjà NULL par le
+  # refus non-commune ci-dessus, nom non vide exigé partout. Intégrité
+  # typée : le code porté par une commune (aav_id/uu_id/bv_id) désigne une
+  # ligne du type de SA colonne, et chaque zonage a ≥1 commune membre.
+  for (d in ZONAGES_APPARTENANCE) {
+    if (is.na(d$niveau)) next
+    defaut(type == d$niveau, !is.na(departement),
+           paste0("zonage portant un département (", d$etiquette_code,
+                  ", department_id requis NA)"))
+    defaut(type == d$niveau, !is.na(epci),
+           paste0("zonage portant un EPCI (", d$etiquette_code,
+                  ", epci_id requis NA)"))
+    codes_communes <- appartenances[[d$colonne_sortie_id]][est_commune]
+    ids_zonage <- id[type == d$niveau]
+    pendants <- id[est_commune]
+    pendants <- pendants[!is.na(codes_communes) &
+                           !(codes_communes %in% ids_zonage)]
+    if (length(pendants)) {
+      fail_reference_v2("code ", d$etiquette_code,
+                        " ne désignant aucun zonage du fichier : ",
+                        paste(paste0(pendants, "→", codes_communes[
+                          !is.na(codes_communes) &
+                            !(codes_communes %in% ids_zonage)]),
+                              collapse = ", "))
+    }
+    orphelins <- setdiff(ids_zonage, codes_communes)
+    if (length(orphelins)) {
+      fail_reference_v2("zonage ", d$etiquette_code,
+                        " sans commune membre : ",
+                        paste(orphelins, collapse = ", "))
+    }
+  }
   # Intégrité référentielle interne.
   ids_dep <- id[type == "departement"]
   faux_dep <- id[!is.na(departement) & !(departement %in% ids_dep)]
@@ -517,8 +596,9 @@ normaliser_reference_v2 <- function(territoires, descripteur) {
   ensembles <- normaliser_ensembles_reference(descripteur$sets, terr)
   slugs <- vapply(ensembles, `[[`, "", "set_id")
   if (!setequal(slugs, REFERENCE_V2_SETS_REQUIS)) {
-    fail_reference_v2("descripteur$sets : exactement les cinq Ensembles ",
-                      "de cibles requis (",
+    fail_reference_v2("descripteur$sets : exactement les ",
+                      mot_nombre_fr(length(REFERENCE_V2_SETS_REQUIS)),
+                      " Ensembles de cibles requis (",
                       paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
                       ") ; reçu : ", paste(slugs, collapse = ", "))
   }
@@ -721,12 +801,14 @@ reference_v2_depuis_canonique <- function(reference) {
     stringsAsFactors = FALSE
   )
   rownames(terr) <- NULL
+  # Les membres sont les POSITIONS assignées ci-dessus (format 2) :
+  # l'ordre canonique les rend croissantes dans chaque jeu.
   ensembles <- list(list(
     set_id = "tous_territoires",
-    membres = terr$territory_id
+    membres = terr$reference_position
   ))
   for (type in REFERENCE_V2_TYPES) {
-    membres <- terr$territory_id[terr$territory_type == type]
+    membres <- terr$reference_position[terr$territory_type == type]
     if (length(membres)) {
       ensembles <- c(ensembles, list(list(
         set_id = unname(REFERENCE_V2_SLUG_PAR_TYPE[[type]]),
@@ -760,7 +842,7 @@ descripteur_json_reference <- function(canon) {
     reference_version = d$reference_version,
     territory_count = d$territory_count,
     sets = lapply(d$sets, function(jeu) {
-      list(set_id = jeu$set_id, members = I(jeu$membres))
+      list(set_id = jeu$set_id, members = I(as.integer(jeu$membres)))
     }),
     sources = lapply(d$sources, function(s) {
       list(source_id = s$source_id, vintage_id = s$vintage_id,
@@ -820,7 +902,9 @@ ecrire_reference_v2 <- function(reference,
       " : ", nrow(canon$territoires), " territoires (communes=",
       comptes[["commune"]], ", epci=", comptes[["epci"]],
       ", departements=", comptes[["departement"]],
-      ", region=", comptes[["region"]], "), ",
+      ", region=", comptes[["region"]],
+      ", aav=", comptes[["aav"]], ", uu=", comptes[["uu"]],
+      ", bv=", comptes[["bv"]], "), ",
       length(d$sets), " ensembles\n", sep = "")
   list(chemin = final, descripteur_chemin = final_json, hash = hash,
        reference_version = d$reference_version,
@@ -893,7 +977,7 @@ lire_reference_v2 <- function(chemin) {
   brut <- nanoparquet::read_parquet(chemin)
   ensembles <- lapply(desc$sets, function(jeu) {
     list(set_id = jeu$set_id,
-         membres = as.character(unlist(jeu$members)))
+         membres = suppressWarnings(as.integer(unlist(jeu$members))))
   })
   sources <- lapply(desc$sources, function(s) {
     list(source_id = s$source_id, vintage_id = s$vintage_id,
@@ -927,12 +1011,11 @@ lire_reference_v2_jeu <- function(chemin, set_id = "tous_territoires") {
                       set_id, " » (reçu : ",
                       paste(slugs, collapse = ", "), ")")
   }
-  # Les types des cibles, alignés sur membres (#1407) : la complétude de la
-  # déclaration de dérivation du descripteur se juge contre eux à
-  # l'écriture — l'écrivain ne devine jamais un niveau depuis un code.
-  types <- canon$territoires$territory_type[
-    match(jeux[[i]]$membres, canon$territoires$territory_id)]
-  list(ordre_cibles = jeux[[i]]$membres,
-       types_cibles = types,
+  # Les membres sont des positions (format 2) : l'ordre et les types des
+  # cibles se lisent par la position — jamais par l'id nu, ambigu entre
+  # types (#1399). Les types alimentent la complétude de dérivation.
+  rangs <- match(jeux[[i]]$membres, canon$territoires$reference_position)
+  list(ordre_cibles = canon$territoires$territory_id[rangs],
+       types_cibles = canon$territoires$territory_type[rangs],
        reference_version = canon$descripteur$reference_version)
 }
