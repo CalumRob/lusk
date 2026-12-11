@@ -1,0 +1,309 @@
+/**
+ * La composition d'une Figure de type Nuage (#1272), module Nuage (#1375).
+ *
+ * Même loi que les Barres pour les valeurs : une Cellule se lit dans sa
+ * cohorte, au niveau de ses lignes, et une valeur absente est comptée
+ * « non tracée », jamais tracée comme zéro. Ce module possède les règles
+ * propres au Nuage (filtre focal/groupe, couleur par attribut de référence,
+ * résolution des repères) ; le noyau commun est lu dans ../core/.
+ */
+
+import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
+import { cellKey } from '@/atelier/state'
+import { celluleStatusReason } from '@/payload/celluleStatus'
+import { valeurAffichage } from '@/payload/selectors'
+import type { Territoire } from '@/payload/types'
+
+import {
+  FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
+  FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
+  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
+} from '../../content'
+import { computeNumericColourScale } from '../core/echelleNumerique'
+import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../core/cohortes'
+import type { CohortIndexMap } from '../core/cohortes'
+import type {
+  ComposeFigureInput, FigureAxis, FigureColourLegend, FigureLegendEntry, FigureModel,
+  FigureNonTracee, FigurePoint, FigureTerritory,
+} from '../core/types'
+import type { FigureDiscoveryResource } from '../discovery'
+import { ECHELLE_COULEUR_DEFAUT, paletteCategorielleParDefaut } from '../echellesCouleur'
+import { attributReference, categoriesReference, indexReference, type CategorieReference } from '../referencesCouleur'
+import type { FigureRepere, FigureRepereAxis } from '../repere/types'
+import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
+import type { CahierFigureSpec, FigureLevel } from '../types'
+
+interface ColourResolution {
+  value: number | null
+  reason: string | null
+}
+
+function resolveColour(
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
+  level: FigureLevel,
+  territory: { territoire: string },
+  cohorts: CohortIndexMap,
+): ColourResolution {
+  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+  if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
+  if (cohort.availability.status === 'publication_unavailable') return { value: null, reason: FIGURE_REASON_PUBLICATION }
+  if (cohort.availability.status === 'unsupported_shape') return { value: null, reason: FIGURE_REASON_SHAPE }
+  const row = cohort.rows.get(territory.territoire)
+  if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
+  if (row.value === null) return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
+  return { value: row.value, reason: null }
+}
+
+function resourceOf(
+  discovery: readonly FigureDiscoveryResource[],
+  resourceId: string,
+): FigureDiscoveryResource | undefined {
+  return discovery.find((resource) => resource.resource_id === resourceId)
+}
+
+function territoryIdentity(territory: Territoire): FigureTerritory {
+  return { id: territory.territoire, type: territory.type, nom: territory.nom }
+}
+
+/** Toutes les Cellules liées d'un Nuage, dans un ordre stable, sans doublon. */
+export function cellulesDuNuage(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+  const cells: NonNullable<CahierFigureSpec['encodings']['x']>[] = []
+  const seen = new Set<string>()
+  for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
+    const cell = spec.encodings[encoding]
+    if (!cell) continue
+    // Une Couleur référence ne se lit pas : aucune cohorte à planifier (#1369 r17).
+    if ('kind' in cell) continue
+    const key = cellKey(cell)
+    if (seen.has(key)) continue
+    seen.add(key)
+    cells.push(cell)
+  }
+  return cells
+}
+
+function axis(
+  encoding: 'x' | 'y',
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
+  spec: CahierFigureSpec,
+  discovery: readonly FigureDiscoveryResource[],
+  values: readonly number[],
+): FigureAxis {
+  const resource = resourceOf(discovery, cell.resource)
+  const defaultTitle = celluleTitreAxe(resource, cell)
+  const override = spec.texts[encoding]
+  const domain = domaineIncluantZero(values)
+  return {
+    encoding,
+    cell,
+    title: override || defaultTitle,
+    defaultTitle,
+    generated: !override,
+    visible: spec.display.axisTitles,
+    unit: celluleUnit(resource, cell),
+    minimum: domain.minimum,
+    maximum: domain.maximum,
+  }
+}
+
+/** Starts a generated title's second clause in lower case, unless it is an acronym. */
+function minusculeInitiale(text: string): string {
+  if (!text) return text
+  const first = text.charAt(0)
+  const second = text.charAt(1)
+  if (second && second === second.toLocaleUpperCase('fr-FR') && second !== second.toLocaleLowerCase('fr-FR')) {
+    return text
+  }
+  return first.toLocaleLowerCase('fr-FR') + text.slice(1)
+}
+
+/**
+ * Compose le modèle d'une Figure de type Nuage : le dispatch par type vit
+ * dans `grammar.ts`. Le Préréglage n'est pas lu : seuls les
+ * `mark` et `encodings` décident du rendu, ce qui garde les Préréglages en
+ * données au-dessus de la grammaire.
+ */
+export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
+  const { spec, reference, cohorts: admitted, discovery } = input
+  const level = spec.rows.level
+  const focusTerritoryId = input.focusTerritoryId ?? null
+  const rows = reference
+    .filter((territory) => territory.type === level)
+    .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
+  const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
+  const index = indexCohorts(admitted)
+  const xCell = spec.encodings.x
+  const yCell = spec.encodings.y
+  const colourSource = spec.encodings.colour
+  const colourReference = colourSource && 'kind' in colourSource ? attributReference(colourSource.attribute) : undefined
+  const colourCell = colourSource && !('kind' in colourSource) ? colourSource : undefined
+  const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
+  const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined
+  const colourResource = colourCell ? resourceOf(discovery, colourCell.resource) : undefined
+  const xUnit = xCell ? celluleUnit(xResource, xCell) : null
+  const yUnit = yCell ? celluleUnit(yResource, yCell) : null
+  const colourUnit = colourCell ? celluleUnit(colourResource, colourCell) : null
+  const points: FigurePoint[] = []
+  const nonTracees: FigureNonTracee[] = []
+  const colourValuesByKey = new Map<string, number>()
+  // Couleur référence (#1369 r17) : catégorie résolue par territoire, sans lecture.
+  const referenceParId = colourReference ? indexReference(reference) : null
+  const colourCategoryByKey = new Map<string, CategorieReference>()
+  // Une échelle de couleur existe dès que Couleur est posée : l'échelle
+  // enregistrée, sinon le défaut (une palette catégorielle choisie l'emporte).
+  // Des catégories stockées ne peuvent viser que la variable courante : éditer
+  // la Couleur purge `colours` (#1369 r15, specApresEditionFigure).
+  const categories = spec.colours?.categories
+  const hasCategories = Boolean(categories && Object.keys(categories).length)
+  const colourScale = colourCell
+    ? (spec.colours?.scale ?? (hasCategories ? undefined : ECHELLE_COULEUR_DEFAUT))
+    : undefined
+
+  for (const territory of rows) {
+    const identity = territoryIdentity(territory)
+    const reasons: string[] = []
+    let x: number | null = null
+    let y: number | null = null
+    let colourValue: number | undefined
+    if (xCell) {
+      const resolved = resolveCohortValue(xCell, level, territory.territoire, index)
+      x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
+      if (resolved.reason) {
+        reasons.push(`${celluleTexte(xResource, xCell)} : ${resolved.reason}`)
+      }
+    }
+    if (yCell) {
+      const resolved = resolveCohortValue(yCell, level, territory.territoire, index)
+      y = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
+      if (resolved.reason) {
+        reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
+      }
+    }
+    if (colourCell && colourScale) {
+      const resolved = resolveColour(colourCell, level, territory, index)
+      if (resolved.value !== null && Number.isFinite(resolved.value)) {
+        colourValue = valeurAffichage(resolved.value, colourUnit)
+      }
+      // Missing/non-numeric colour value must not exclude a plotted x/y point (#1336).
+    }
+    if (!reasons.length && x !== null && y !== null) {
+      if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(territory.territoire, colourValue)
+      if (colourReference && referenceParId) {
+        const categorie = colourReference.resolve(territory, referenceParId)
+        if (categorie) colourCategoryByKey.set(territory.territoire, categorie)
+      }
+      points.push({ key: territory.territoire, territory: identity, x, y,
+        isFocal: focusTerritoryId === territory.territoire,
+        ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}),
+        ...(colourCategoryByKey.has(territory.territoire) ? { colourKey: colourCategoryByKey.get(territory.territoire)!.key } : {}) })
+    } else {
+      nonTracees.push({ territory: identity, reasons })
+    }
+  }
+
+  const axes: FigureModel['axes'] = {}
+  if (xCell) axes.x = axis('x', xCell, spec, discovery, points.map((point) => point.x))
+  if (yCell) axes.y = axis('y', yCell, spec, discovery, points.map((point) => point.y))
+
+  const xText = xCell ? celluleTitreFigure(xResource, xCell) : null
+  const yText = yCell ? celluleTitreFigure(yResource, yCell) : null
+  const generatedTitle = yText && xText
+    ? `${yText} selon ${minusculeInitiale(xText)}`
+    : yText ?? xText ?? FIGURE_TITRE_VIDE
+  const titleOverride = spec.texts.title
+  const subtitleTexte = spec.texts.subtitle?.trim() || null
+  const legende = spec.texts.legend?.trim() || PLURIELS_NIVEAUX[level]
+  const sources = sourcesOfCells(cellulesDuNuage(spec), level, cohorts)
+
+  let colourLegend: FigureColourLegend | undefined
+  const legendEntries: FigureLegendEntry[] = []
+  if (colourScale && colourCell) {
+    const scaleTitle = celluleTitreAxe(colourResource, colourCell)
+    const computed = computeNumericColourScale(colourValuesByKey, colourScale, scaleTitle, colourUnit)
+    if (computed) {
+      for (const point of points) {
+        const color = computed.pointColors.get(point.key)
+        if (color) point.fill = color
+      }
+      colourLegend = computed.legend
+      for (const band of computed.legend.bands) {
+        legendEntries.push({ key: band.key, label: band.label, marker: 'dot', color: band.color })
+      }
+    }
+  }
+  if (colourReference && !colourLegend) {
+    // Une branche, un mécanisme (#1369 r17) : catégories présentes dans l'ordre
+    // du registre, palette catégorielle partagée par rang, couleurs choisies
+    // par clé quand l'auteur les a nommées. Sans attribut résolu : pas de remplissage.
+    const presentes = categoriesReference(colourReference, reference, level)
+      .filter((categorie) => [...colourCategoryByKey.values()].some((v) => v.key === categorie.key))
+    if (presentes.length) {
+      const palette = paletteCategorielleParDefaut().colors
+      const personnalisees = spec.colours?.categories ?? {}
+      const couleurDe = new Map(presentes.map((categorie, rang) => [
+        categorie.key,
+        personnalisees[categorie.key] ?? palette[rang % Math.max(1, palette.length)] ?? '',
+      ]))
+      for (const point of points) {
+        const categorie = colourCategoryByKey.get(point.key)
+        const couleur = categorie ? couleurDe.get(categorie.key) : undefined
+        if (couleur) point.fill = couleur
+      }
+      for (const categorie of presentes) {
+        legendEntries.push({ key: categorie.key, label: categorie.label, marker: 'dot', color: couleurDe.get(categorie.key) })
+      }
+    }
+  }
+  if (!legendEntries.length) {
+    legendEntries.push({ key: 'series', label: legende, marker: 'dot' })
+  }
+
+  // Les repères par axe (#1369 r15) : aucun libellé par défaut — sans libellé
+  // écrit, seule la ligne se dessine ; l'emplacement fait foi pour l'axe.
+  // Variable (#1369 r16) : lu sur le territoire du Cahier ; sans territoire ou
+  // sans valeur servie, aucun repère — jamais une constante de repli.
+  const resoudreRepere = (repere: FigureRepere | undefined, axe: FigureRepereAxis) => {
+    if (!repere) return undefined
+    const libelle = repere.label?.trim()
+    let value: number
+    if ('value' in repere) {
+      value = repere.value
+    } else {
+      const focal = input.cahierTerritory ?? null
+      if (!focal) return undefined
+      const lecture = resolveCohortValue(repere.cellule, focal.type as FigureLevel, focal.territoire, index)
+      if (lecture.value === null || !Number.isFinite(lecture.value)) return undefined
+      const ressource = resourceOf(discovery, repere.cellule.resource)
+      value = valeurAffichage(lecture.value, celluleUnit(ressource, repere.cellule))
+    }
+    return { value, ...(libelle ? { label: libelle } : {}), axis: axe }
+  }
+  const repereX = resoudreRepere(spec.reperes?.x, 'x')
+  const repereY = resoudreRepere(spec.reperes?.y, 'y')
+  const reperesResolus = (repereX || repereY)
+    ? { ...(repereX ? { x: repereX } : {}), ...(repereY ? { y: repereY } : {}) }
+    : undefined
+
+  return {
+    mark: spec.mark,
+    level,
+    title: titleOverride || generatedTitle,
+    titleGenerated: !titleOverride,
+    titleVisible: spec.display.title,
+    subtitle: subtitleTexte,
+    subtitleVisible: spec.display.subtitle === true,
+    titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
+    subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,
+    axes,
+    points,
+    nonTracees: { count: nonTracees.length, rows: nonTracees },
+    legend: {
+      visible: spec.display.legend,
+      entries: legendEntries,
+    },
+    ...(colourLegend ? { colourLegend } : {}),
+    ...(reperesResolus ? { reperes: reperesResolus } : {}),
+    sources: { visible: spec.display.sources, entries: sources },
+    emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
+  }
+}

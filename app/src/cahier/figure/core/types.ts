@@ -1,0 +1,125 @@
+/**
+ * Le noyau commun des Figures (#1375) : les types du modèle rendu, partagés
+ * par tous les types de Figure, et l'entrée de composition.
+ *
+ * Aucune règle propre à un type ici : le Nuage et les Barres composent chacun
+ * leur modèle dans leur module et importent ces formes. Le dispatch par type
+ * vit dans ../grammar.ts.
+ */
+
+import type { AdmittedCohort, CohortSource } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+
+import type { FigureBarsModel } from '../barres/types'
+import type { FigureDiscoveryResource } from '../discovery'
+import type { FigureRepereAxis } from '../repere/types'
+import type {
+  CahierFigureSpec, FigureAlignment, FigureColourScaleKind, FigureColourScaleMode,
+  FigureLevel, FigureMark,
+} from '../types'
+
+export interface FigureTerritory {
+  id: string
+  type: string
+  nom: string
+}
+
+export interface FigureAxis {
+  encoding: 'x' | 'y'
+  cell: CahierFigureSpec['encodings']['x']
+  /** Le titre montré : la surcharge de l'auteur, ou le défaut. */
+  title: string
+  defaultTitle: string
+  /** Vrai quand le titre vient encore des variables. */
+  generated: boolean
+  visible: boolean
+  /** L'unité déclarée par le producteur, ou null. */
+  unit: string | null
+  minimum: number
+  maximum: number
+}
+
+export interface FigurePoint {
+  key: string
+  territory: FigureTerritory
+  x: number
+  y: number
+  isFocal: boolean
+  /** Valeur numérique de Couleur (affichée) quand l'échelle numérique s'applique. */
+  colourValue?: number
+  /** Clé de catégorie quand la Couleur est catégorielle/référence (#1369 r18). */
+  colourKey?: string
+  fill?: string
+}
+
+export interface FigureNonTracee {
+  territory: FigureTerritory
+  reasons: readonly string[]
+}
+
+export interface FigureLegendEntry {
+  key: string
+  label: string
+  marker: 'dot' | 'square'
+  color?: string
+}
+
+export interface FigureColourBand {
+  key: string
+  label: string
+  color: string
+  from: number
+  to: number
+}
+
+export interface FigureColourLegend {
+  kind: FigureColourScaleKind
+  mode: FigureColourScaleMode
+  title: string
+  /** L'unité de la variable de Couleur, pour le seuil choisi. */
+  unit?: string | null
+  bands: readonly FigureColourBand[]
+  colors: readonly string[]
+  ticks: readonly number[]
+  tickLabels: readonly string[]
+  /** Where each tick sits along the ramp (0–1) when the ticks are not evenly spread. */
+  tickPositions?: readonly number[]
+  note?: string
+}
+
+
+
+export interface FigureModel {
+  mark: FigureMark
+  level: FigureLevel
+  title: string
+  titleGenerated: boolean
+  titleVisible: boolean
+  subtitle: string | null
+  subtitleVisible: boolean
+  titleAlign: FigureAlignment
+  subtitleAlign: FigureAlignment
+  axes: { x?: FigureAxis; y?: FigureAxis }
+  points: readonly FigurePoint[]
+  nonTracees: { count: number; rows: readonly FigureNonTracee[] }
+  legend: { visible: boolean; entries: readonly FigureLegendEntry[] }
+  colourLegend?: FigureColourLegend
+  sources: { visible: boolean; entries: readonly CohortSource[] }
+  emptyText: string | null
+  /** La part Barres quand la Figure en est une (#1369) ; absente pour un Nuage. */
+  bars?: FigureBarsModel
+  /** Les repères résolus du Nuage, un par axe (#1369 r15) ; `label` absent = ligne seule. */
+  reperes?: { x?: { value: number; label?: string; axis: FigureRepereAxis }; y?: { value: number; label?: string; axis: FigureRepereAxis } }
+}
+
+export interface ComposeFigureInput {
+  spec: CahierFigureSpec
+  reference: readonly Territoire[]
+  cohorts: readonly AdmittedCohort[]
+  discovery: readonly FigureDiscoveryResource[]
+  focusTerritoryId?: string | null
+  /** Identités du groupe de comparaison actif ; null garde la cohorte entière. */
+  groupTerritoryIds?: ReadonlySet<string> | null
+  /** Le territoire du Cahier : défaut des segments liés au Cahier (#1369). */
+  cahierTerritory?: Territoire | null
+}

@@ -1,10 +1,8 @@
 /**
- * Les helpers purs partagés par les types de Figure (#1369).
- *
- * Extraits de `grammar.ts` sans changement de règle : l'index des cohortes,
- * la résolution d'une valeur de Cellule et le domaine d'un axe. Le Nuage les
- * importe comme avant ; une Figure de Barres les lit par le même module,
- * jamais par une copie.
+ * Le noyau « cohortes » des Figures (#1369, rangé sous `core/` en #1375) :
+ * l'index des cohortes, la résolution d'une valeur de Cellule, les sources
+ * servies d'un ensemble de Cellules et le domaine d'un axe. Nuage et Barres
+ * les lisent par ce seul module, jamais par une copie.
  */
 
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
@@ -13,8 +11,8 @@ import { celluleStatusReason } from '@/payload/celluleStatus'
 import {
   FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW, FIGURE_REASON_NOT_ACQUIRED,
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
-} from '../content'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from './types'
+} from '../../content'
+import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 
 /** La résolution d'une Cellule : sa valeur, ou la raison de son absence. */
 export interface Resolution {
