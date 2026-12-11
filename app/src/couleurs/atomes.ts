@@ -195,14 +195,15 @@ function familleTeintee(id: string, label: string, ancre: string): FamilleAtomes
       id: `${id}-${niveau}`,
       familleId: id,
       niveau,
-      ariaLabel: `${label}, ${LIBELLES_NIVEAUX[niveau]}`,
+      // Infobulle et nom accessible portent la valeur résolue (#1391 retour).
+      ariaLabel: `${label}, ${LIBELLES_NIVEAUX[niveau]} — ${valeurs[niveau]}`,
       value: valeurs[niveau],
     })),
   }
 }
 
 function atomeNeutre(id: string, label: string, value: string): AtomeCouleur {
-  return { id, familleId: 'neutres', niveau: 'neutre', ariaLabel: label, value }
+  return { id, familleId: 'neutres', niveau: 'neutre', ariaLabel: `${label} — ${value}`, value }
 }
 
 /**

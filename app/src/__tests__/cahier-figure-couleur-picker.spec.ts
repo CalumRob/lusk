@@ -56,7 +56,11 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(w.find('[data-echelle-kind="sequentielle"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('false')
     const arretes = w.findAll('[data-arret]')
-    expect(arretes.map((b) => b.attributes('aria-label'))).toEqual(['Début', 'Fin'])
+    // La rangée porte la valeur courante de l'arrêt, infobulle et nom accessible.
+    expect(arretes.map((b) => b.attributes('aria-label'))).toEqual([
+      `Début — ${atomePale('#57726F')}`, `Fin — ${atomeForte('#57726F')}`,
+    ])
+    expect(arretes[0]!.attributes('title')).toBe(`Début — ${atomePale('#57726F')}`)
     expect(w.find('[data-ajouter-arret]').text()).toContain('Ajouter un arrêt')
     expect(w.find('[data-retirer-arret]').exists()).toBe(false)
   })
@@ -77,8 +81,8 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(grille.findAll('.ed-atomes__famille')).toHaveLength(13)
     expect(grille.text()).toContain('Personnalisé…')
     const mobilitePale = grille.find('[data-atome="mobilite-pale"]')
-    expect(mobilitePale.attributes('aria-label')).toBe('Mobilité, pâle')
-    expect(mobilitePale.attributes('title')).toBe('Mobilité, pâle')
+    expect(mobilitePale.attributes('aria-label')).toBe(`Mobilité, pâle — ${valeurAtome('mobilite', 'pale')}`)
+    expect(mobilitePale.attributes('title')).toBe(`Mobilité, pâle — ${valeurAtome('mobilite', 'pale')}`)
     await mobilitePale.trigger('click')
     const scale = derniereEchelle(w)
     expect(scale).toMatchObject({ preset: 'chaine', kind: 'sequentielle' })
@@ -98,7 +102,11 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
 
     await w.setProps({ figureAttrs: { spec: specNuage(trois) } })
     expect(w.find('[data-arret="1"]').attributes('aria-expanded')).toBe('true')
-    expect(w.findAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual(['Début', 'Arrêt', 'Fin'])
+    expect(w.findAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
+      `Début — ${trois.colors[0]}`, `Arrêt — ${trois.colors[1]}`, `Fin — ${trois.colors[2]}`,
+    ])
+    // Le titre de l'arrêt suit sa valeur courante après alimentation par le parent.
+    expect(w.find('[data-arret="1"]').attributes('title')).toBe(`Arrêt — ${trois.colors[1]}`)
     await w.find('[data-retirer-arret="1"]').trigger('click')
     expect(derniereEchelle(w).colors).toEqual([atomePale('#57726F'), atomeForte('#57726F')])
 
@@ -143,12 +151,15 @@ describe('sélecteur en chaîne — divergente (#1391)', () => {
     }))
     await ouvrirPanneau(w)
     expect(w.find('[data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('true')
-    expect(w.findAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual(['Bas', 'Centre', 'Haut'])
+    expect(w.findAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
+      'Bas — #000000', 'Centre — #cdccc7', 'Haut — #ffffff',
+    ])
     expect(w.find('[data-ajouter-arret]').exists()).toBe(false)
     expect(w.find('[data-retirer-arret]').exists()).toBe(false)
     await w.find('[data-arret="1"]').trigger('click')
     const grisChaud = w.find('.ed-atomes [data-atome="neutres-gris-chaud"]')
-    expect(grisChaud.attributes('aria-label')).toBe('Gris chaud')
+    expect(grisChaud.attributes('aria-label')).toBe('Gris chaud — #cdccc7')
+    expect(grisChaud.attributes('title')).toBe('Gris chaud — #cdccc7')
     await grisChaud.trigger('click')
     const scale = derniereEchelle(w)
     expect(scale).toMatchObject({ kind: 'divergente', center: { kind: 'milieu' } })
@@ -170,6 +181,12 @@ describe('sélecteur catégoriel — cinq rangées sans nom visible (#1391)', ()
     for (const bande of bandes) expect(bande.text()).toBe('')
     expect(w.find('[data-palette-categorielle="pale10-alterne"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-palette-categorielle="actuelle"]').attributes('aria-pressed')).toBe('false')
+    // Infobulles : les couleurs de l'ensemble sur sa rangée, l'hexadécimal de
+    // chaque catégorie sur sa pastille des « Catégories ».
+    expect(w.find('[data-palette-categorielle="pale10-alterne"]').attributes('title'))
+      .toContain(`Pâle alterné, 10 couleurs — ${pale10.colors.join(' ')}`)
+    const boutonsCate = w.findAll('.ed-btn--category')
+    expect(boutonsCate[0]!.attributes('title')).toBe(`A — ${categories[0]!.color}`)
     await w.find('[data-palette-categorielle="pale8-alterne"]').trigger('click')
     const pale8 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale8-alterne')!
     expect((w.emitted('setFigureColours')!.at(-1)![0] as any)).toEqual({

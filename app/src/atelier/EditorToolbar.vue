@@ -694,7 +694,8 @@ const encodingLabel = (enc: FigureEncoding): string => {
                             class="ed-btn ed-btn--text ed-arret__stop"
                             :data-arret="index"
                             :aria-expanded="arretOuvert === index"
-                            :aria-label="libelleTeinte(index)"
+                            :title="`${libelleTeinte(index)} — ${teinte}`"
+                            :aria-label="`${libelleTeinte(index)} — ${teinte}`"
                             @mousedown.prevent
                             @click="basculerArret(index)"
                           >
@@ -749,6 +750,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                         type="button"
                         class="ed-preset ed-preset--strip"
                         :data-palette-categorielle="palette.id"
+                        :title="`${palette.label} — ${palette.colors.join(' ')}`"
                         :aria-label="palette.label"
                         :aria-pressed="paletteSelectionnee(palette)"
                         @mousedown.prevent
@@ -803,7 +805,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 <div v-else-if="(figureCategories?.length ?? 0) > 0" class="ed-field">
                   <span class="ed-panel__label">{{ FIGURE_CATEGORIES_LABEL }}</span>
                   <div class="ed-group ed-group--categories" :aria-label="FIGURE_CATEGORIES_LABEL">
-                    <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
+                    <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :title="`${cat.label} — ${cat.color}`" :aria-label="`${cat.label} — ${cat.color}`" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
                       <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
                       <span>{{ cat.label }}</span>
                     </button>

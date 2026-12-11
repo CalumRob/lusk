@@ -50,6 +50,8 @@ describe('atomes — un seul propriétaire, trois niveaux par famille de teinte'
       expect(pale!.ariaLabel).toContain('pâle')
       expect(moyenne!.ariaLabel).toContain('moyenne')
       expect(forte!.ariaLabel).toContain('forte')
+      // L'infobulle porte la valeur résolue de l'atome (#1391 retour).
+      for (const atome of famille.atomes) expect(atome.ariaLabel).toContain(` — ${atome.value}`)
     }
     expect(atomePale('#C98F6E')).toBe(melangerOklab('#C98F6E', PAPIER, 0.28))
     expect(atomeForte('#C98F6E')).toBe(melangerOklab('#C98F6E', FONCE, 0.62))
@@ -68,6 +70,8 @@ describe('atomes — un seul propriétaire, trois niveaux par famille de teinte'
       expect(neutres).toContain(attendu)
     }
     expect(COULEUR_CENTRE_DEFAUT).toBe('#cdccc7')
+    const grisChaud = FAMILLES_ATOMES.find((f) => f.id === 'neutres')!.atomes.find((a) => a.id === 'neutres-gris-chaud')!
+    expect(grisChaud.ariaLabel).toBe('Gris chaud — #cdccc7')
     expect(ATOMES.some((a) => a.value.toLowerCase() === '#cdccc7')).toBe(true)
   })
 })
