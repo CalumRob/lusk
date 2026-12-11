@@ -666,11 +666,22 @@ test_that("construire_agregats_economie : les comptes bruts par territoire, aucu
   expect_equal(valeur_agregats_v2(agregats, "22001", "epci"), "200000001")
   expect_equal(valeur_agregats_v2(agregats, "22001", "departement"), "22")
   expect_equal(valeur_agregats_v2(agregats, "29001", "departement"), "29")
-  expect_true(is.na(valeur_agregats_v2(agregats, "200000001", "departement")))
+  # Identité du squelette PARTAGÉ (revue #1413 S1) : la ligne EPCI porte
+  # epci = NA (la colonne epci ne concerne que les communes) et son
+  # département de pluralité pondéré par n_etablissements — ici chaque
+  # EPCI est mono-départemental, donc 22 / 29 sans ambiguïté.
+  expect_true(is.na(valeur_agregats_v2(agregats, "200000001", "epci")))
+  expect_equal(valeur_agregats_v2(agregats, "200000001", "departement"), "22")
+  expect_equal(valeur_agregats_v2(agregats, "200000002", "departement"), "29")
+  expect_equal(valeur_agregats_v2(agregats, "22", "departement"), "22")
+  expect_true(is.na(valeur_agregats_v2(agregats, "22", "epci")))
   expect_true(is.na(valeur_agregats_v2(agregats, "53", "epci")))
+  expect_true(is.na(valeur_agregats_v2(agregats, "53", "departement")))
 
   # Effectifs : 22001 = 1 + 1 = 2 (le _T = 999 et la mesure etablissements
-  # = 50 sont hors somme — port du fixture dortoir) ; 29001 = 15.
+  # = 50 sont hors somme — même mécanisme que le fixture dortoir (le _T et
+  # la mesure etablissements exclus de la somme), aux valeurs du §7.1(b) :
+  # 22001 effectifs 2) ; 29001 = 15.
   expect_equal(valeur_agregats_v2(agregats, "22001", "effectifs_salaries"), 2)
   expect_equal(valeur_agregats_v2(agregats, "29001", "effectifs_salaries"), 15)
   # 22002 absente de Flores : NA avec drapeau K nul — jamais un 0 deviné.
@@ -707,7 +718,9 @@ test_that("construire_agregats_economie : les comptes bruts par territoire, aucu
   expect_true(is.na(valeur_agregats_v2(agregats, "53", "population_active")))
 
   # Éco : 22001 = 4/10 (le 00.00Z est au dénominateur, jamais au
-  # numérateur — port du fixture green 22006) ; 22002 = 1/4 ; 29002 absente
+  # numérateur — même mécanisme que le fixture green 22006 (4 verts + 1
+  # inconnue), miniature ici à 10 établissements : 4 verts, 5 GZ, 1
+  # inconnue) ; 22002 = 1/4 ; 29002 absente
   # de SIRENE = 0/0 (zéro observé : le snapshot ne porte que des cellules).
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_eco"), 4)
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_etablissements"), 10)
@@ -855,4 +868,87 @@ test_that("construire_agregats_economie : refus bruyants (données manquantes, h
   # rp_emploi ni flores_a38 — découplage D5) produit les codes de cette
   # base — aucun chemin de fichier n'est lu dans la fonction.
   expect_true("base_epci" %in% names(formals(construire_agregats_economie)))
+})
+
+# --- Revue #1413 : complétion sans NA→0, identité du squelette partagé,
+# prédicat de part partagé avec plancher optionnel. -----------------------------
+
+test_that("completer_communes_agregats_economie : absente remplie, présente garde son NA (Q-E3)", {
+  base <- tibble::tibble(CODGEO = c("22001", "22002", "29001"))
+  # 22001 PRÉSENTE avec des comptes NA (snapshot corrompu) : son NA doit
+  # survivre — il empoisonnera ses agrégats au decliner, jamais transformé
+  # en 0 (une somme partielle déguisée). 22002 présente normale gardée.
+  # 29001 ABSENTE de la table : le remplissage 0 s'applique (zéro SIRENE).
+  table <- tibble::tibble(commune = c("22001", "22002"),
+                          n_eco = c(NA_real_, 4),
+                          n_etablissements = c(NA_real_, 4))
+  complete <- completer_communes_agregats_economie(
+    table, base, remplissage = list(n_eco = 0, n_etablissements = 0))
+  expect_identical(complete$commune, c("22001", "22002", "29001"))
+  expect_true(is.na(complete$n_eco[complete$commune == "22001"]))
+  expect_true(is.na(complete$n_etablissements[complete$commune == "22001"]))
+  expect_equal(complete$n_eco[complete$commune == "22002"], 4)
+  expect_equal(complete$n_eco[complete$commune == "29001"], 0)
+  expect_equal(complete$n_etablissements[complete$commune == "29001"], 0)
+  # Sans remplissage nommé (chômage, effectifs) : NA des deux côtés —
+  # présente NA et absente restent toutes deux inconnues.
+  complete_na <- completer_communes_agregats_economie(table, base)
+  expect_true(is.na(complete_na$n_eco[complete_na$commune == "22001"]))
+  expect_true(is.na(complete_na$n_eco[complete_na$commune == "29001"]))
+  # Hors base : refus nommant le code (rappel direct du mécanisme).
+  hors <- rbind(table, tibble::tibble(commune = "99999", n_eco = 1,
+                                      n_etablissements = 1))
+  expect_error(completer_communes_agregats_economie(hors, base), "99999")
+})
+
+test_that("statut_part : plancher optionnel en commune seulement, défaut inchangé pour les autres thèmes", {
+  # Sans seuil : le comportement historique habitat/démographie — un
+  # dénominateur 4 est mesuré, un numérateur nul est mesuré, NA = absent.
+  sans <- statut_part(c(1, 0, NA_real_), c(4, 10, 10))
+  expect_identical(sans$statut, c("measured", "measured", "not_available"))
+  expect_equal(sans$numerateur, c(1, 0, NA_real_))
+  # Avec seuil = 5 en commune : 0 < n < 5 supprimé sans nombres, n = 5
+  # mesuré, et hors commune (agrégat) aucun plancher — un dénominateur 3
+  # y reste mesuré (les comptes des communes supprimées y sont inclus).
+  avec <- statut_part(c(1, 2, 2), c(4, 5, 3), seuil = 5,
+                      en_commune = c(TRUE, TRUE, FALSE))
+  expect_identical(avec$statut, c("suppressed", "measured", "measured"))
+  expect_true(is.na(avec$numerateur[1L]))
+  expect_true(is.na(avec$denominateur[1L]))
+  expect_equal(avec$numerateur[3L], 2)
+  expect_equal(avec$denominateur[3L], 3)
+  # Seuil sans le vecteur de communes (ou l'inverse) : refus bruyant.
+  expect_error(statut_part(1, 4, seuil = 5), "en_commune")
+  expect_error(statut_part(1, 4, en_commune = TRUE), "en_commune")
+})
+
+test_that("identité : l'EPCI transdépartemental prend son département de pluralité pondérée (squelette partagé)", {
+  # Deux communes de départements différents dans le même EPCI : 3
+  # établissements en 22, 10 en 29 — le squelette partagé attribue l'EPCI
+  # au département de pluralité du poids économie (n_etablissements).
+  base_cross <- tibble::tibble(
+    CODGEO = c("22001", "29001"), LIBGEO = c("Commune A1", "Commune B"),
+    EPCI = "200000099", LIBEPCI = "EPCI transdépartemental",
+    DEP = c("22", "29"), REG = "53")
+  donnees <- list(
+    sirene_snapshot = tibble::tibble(
+      commune = c("22001", "29001"),
+      activity_code = "37.00Z",
+      activity_label = "Assainissement",
+      value = c(3L, 10L)),
+    flores_a88 = tibble::tibble(
+      commune = c("22001", "29001"), activity_code = "01",
+      measure = "effectifs_salaries", value = 1,
+      statut_observation = "A"),
+    rp_chomage = tibble::tibble(
+      commune = rep(c("22001", "29001"), each = 3),
+      departement = rep(c("22", "29"), each = 3),
+      measure = rep(c("chomeurs", "actifs_occupes", "population_active"), 2),
+      value = rep(c(1, 9, 10), 2))
+  )
+  agregats <- construire_agregats_economie(donnees, base_cross)
+  expect_equal(valeur_agregats_v2(agregats, "200000099", "departement"), "29")
+  expect_true(is.na(valeur_agregats_v2(agregats, "200000099", "epci")))
+  expect_equal(valeur_agregats_v2(agregats, "200000099", "type"), "epci")
+  expect_equal(valeur_agregats_v2(agregats, "200000099", "n_etablissements"), 13)
 })
