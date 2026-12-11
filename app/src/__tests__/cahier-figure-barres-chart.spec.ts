@@ -205,7 +205,7 @@ describe('CahierBarChart', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), height: 'normal', yTitle: 'Unité' } })
     const boite = wrapper.emitted('geometry')!.at(-1)![0] as { plotHeight: number; bottomMargin: number }
     expect(boite.plotHeight).toBeGreaterThan(100)
-    expect(boite.bottomMargin).toBeGreaterThanOrEqual(44)
+    expect(boite.bottomMargin).toBeGreaterThanOrEqual(36)
   })
 
   it('« Étiquettes inclinées » tourne les noms à −45° en Colonnes seulement', () => {

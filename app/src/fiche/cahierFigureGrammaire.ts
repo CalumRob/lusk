@@ -21,7 +21,7 @@ export type CahierFigureGeometry = {
 export const CAHIER_FIGURE_GEOMETRY = {
   width: 820,
   height: 340,
-  margin: { top: 38, right: 26, bottom: 44, left: 64 },
+  margin: { top: 38, right: 26, bottom: 36, left: 64 },
 } as const
 
 export const CAHIER_FIGURE_RAIL = {
@@ -52,7 +52,7 @@ export function deriveCahierFigureGeometry(
 /** Summary plots reserve a wider left rail for readable group labels. */
 export const CAHIER_SUMMARY_PLOT_FRAME = {
   width: CAHIER_FIGURE_GEOMETRY.width,
-  margin: { top: 38, right: 26, bottom: 44, left: 220 },
+  margin: { top: 38, right: 26, bottom: 36, left: 220 },
 } as const
 
 function percent(value: number, total: number): string {

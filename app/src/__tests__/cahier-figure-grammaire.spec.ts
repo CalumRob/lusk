@@ -49,8 +49,8 @@ describe('grammaire des graduations du Cahier', () => {
     const equipment = layoutCahierSummaryPlot(2, 3)
     const types = layoutCahierSummaryPlot(2, 4)
 
-    expect(equipment.geometry.height).toBe(326)
-    expect(types.geometry.height).toBe(386)
+    expect(equipment.geometry.height).toBe(318)
+    expect(types.geometry.height).toBe(378)
     expect(equipment.rowPitch).toBe(types.rowPitch)
     expect(equipment.groupCenters[1]! - equipment.groupCenters[0]!).toBe(114)
     expect(types.groupCenters[1]! - types.groupCenters[0]!).toBe(144)

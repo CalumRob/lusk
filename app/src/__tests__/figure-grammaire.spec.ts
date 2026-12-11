@@ -58,7 +58,7 @@ describe('figureGrammaire — le socle géométrique du Cahier', () => {
     expect(CAHIER_FIGURE_GEOMETRY).toEqual({
       width: 820,
       height: 340,
-      margin: { top: 38, right: 26, bottom: 44, left: 64 },
+      margin: { top: 38, right: 26, bottom: 36, left: 64 },
     })
   })
 
@@ -67,7 +67,7 @@ describe('figureGrammaire — le socle géométrique du Cahier', () => {
       left: '7.80%',
       right: '3.17%',
       top: '11.18%',
-      bottom: '12.94%',
+      bottom: '10.59%',
     })
   })
 
