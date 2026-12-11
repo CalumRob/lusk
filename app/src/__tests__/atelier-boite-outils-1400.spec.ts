@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
-import { valeurPoliceNormalisee } from '@/cahier/fonts'
+import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { documentInvalidPath, INTERLIGNES } from '@/cahier/document'
 import { convertLegacyCahier } from '@/cahier/conversion'
@@ -150,6 +150,9 @@ describe('Boîte à outils — police courante (#1400)', () => {
     expect(valeurPoliceNormalisee('"Mozilla Headline Variable", sans-serif')).toBe(HEADLINE)
     expect(valeurPoliceNormalisee('"Fira Code Variable", ui-monospace, monospace')).toBe(FIRA)
     expect(valeurPoliceNormalisee('var(--font-fira-code), monospace')).toBe(FIRA)
+    // Pas de préfixe inverse : « Mozilla » seul ne désigne aucune police déclarée (#1400 r8).
+    expect(policeDeclareeDepuisValeur('Mozilla')).toBeNull()
+    expect(valeurPoliceNormalisee('Mozilla')).toBe('Mozilla')
 
     const docBrute = {
       type: 'doc',
@@ -213,6 +216,42 @@ describe('Boîte à outils — police courante (#1400)', () => {
       spy.mockRestore()
       wrapper.unmount()
     }
+  })
+
+  it('sélection entière : les attributs mélangés rendent null, les uniformes résolvent (#1400 r8)', async () => {
+    const rouge = '#b3261e'
+    const docMixte = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Alpha ', marks: [
+          { type: 'textStyle', attrs: { fontFamily: FIRA, fontSize: '20px', color: rouge } },
+          { type: 'highlight', attrs: { color: '#fff59d' } },
+        ] }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Beta ', marks: [
+          { type: 'textStyle', attrs: { fontFamily: HEADLINE, fontSize: '20px', color: rouge } },
+        ] }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Gamma', marks: [
+          { type: 'textStyle', attrs: { fontSize: '20px', color: rouge } },
+        ] }] },
+      ],
+    }
+    const { wrapper, vm, ed } = await monterEditeur(docMixte)
+    // Curseur dans « Alpha » : couleur et surlignage uniformes au caret.
+    ed.commands.setTextSelection({ from: 3, to: 3 })
+    await settle()
+    expect(vm.toolbarState.textColor).toBe(rouge)
+    expect(vm.toolbarState.highlightColor).toBe('#fff59d')
+    // Sélection entière : police mélangée (Fira/Headline/sans) → null ;
+    // surlignage présent puis absent → null ; taille et couleur uniformes → résolues.
+    ed.commands.selectAll()
+    await settle()
+    expect(vm.toolbarState.fontFamily).toBeNull()
+    expect(vm.toolbarState.highlightColor).toBeNull()
+    expect(vm.toolbarState.fontSize).toBe('20px')
+    expect(vm.toolbarState.textColor).toBe(rouge)
+    expect(vm.toolbarState.lineHeight).toBeNull()
+    expect(vm.toolbarState.lineHeightMixed).toBe(false)
+    wrapper.unmount()
   })
 })
 

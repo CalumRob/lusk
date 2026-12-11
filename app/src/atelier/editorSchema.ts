@@ -103,6 +103,9 @@ declare module '@tiptap/core' {
       setHighlight: (color: string | null) => ReturnType
       unsetHighlight: () => ReturnType
     }
+    cahierLineHeight: {
+      setLineHeight: (lineHeight: string | null) => ReturnType
+    }
     cahierTable: {
       scinderColonnes: () => ReturnType
       scinderLignes: () => ReturnType

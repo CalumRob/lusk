@@ -26,14 +26,15 @@ function clePolice(valeur: string): string {
   return v.toLowerCase().replace(/^--?font-/, '').replace(/[\s_-]+/g, ' ').trim()
 }
 
+/** Les clés normalisées des polices déclarées, calculées une fois au chargement (#1400 r8). */
+const POLICES_AVEC_CLES: readonly { police: PoliceDeclaree; cles: readonly string[] }[] =
+  POLICES_DECLAREES.map((p) => ({ police: p, cles: [p.cssValue, p.label, p.token].map(clePolice) }))
+
 function policePourCle(cle: string): PoliceDeclaree | undefined {
   if (!cle) return undefined
-  return POLICES_DECLAREES.find((p) =>
-    [p.cssValue, p.label, p.token].some((src) => {
-      const k = clePolice(src)
-      // Égalité, ou préfixe sur un mot entier (« Mozilla Text Variable » → Mozilla Text).
-      return cle === k || cle.startsWith(k + ' ') || k.startsWith(cle + ' ')
-    }))
+  // Égalité, ou préfixe sur un mot entier (« Mozilla Text Variable » → Mozilla Text).
+  // Jamais l'inverse : « Mozilla » seul ne désigne aucune police déclarée.
+  return POLICES_AVEC_CLES.find(({ cles }) => cles.some((k) => cle === k || cle.startsWith(k + ' ')))?.police
 }
 
 /**

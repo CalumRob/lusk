@@ -131,9 +131,14 @@ export function tailleTexteLabel(px: number): string {
   return `${TAILLE_TEXTE_LABEL} : ${px}`
 }
 
+/** La valeur d'un interligne à l'écran, virgule française (« 1,5 »). */
+export function interligneValeurLabel(valeur: string): string {
+  return valeur.replace('.', ',')
+}
+
 /** Un interligne nommé (« Interligne : 1,5 »), virgule française à l'écran. */
 export function interligneLabel(valeur: string | null): string {
-  return valeur === null ? `${INTERLIGNE_LABEL} : ${INTERLIGNE_AUCUNE_LABEL}` : `${INTERLIGNE_LABEL} : ${valeur.replace('.', ',')}`
+  return valeur === null ? `${INTERLIGNE_LABEL} : ${INTERLIGNE_AUCUNE_LABEL}` : `${INTERLIGNE_LABEL} : ${interligneValeurLabel(valeur)}`
 }
 
 

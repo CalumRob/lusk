@@ -19,7 +19,7 @@ import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
-  INTERLIGNE_AUCUNE_LABEL, INTERLIGNE_LABEL, POLICE_LABEL, TAILLE_TEXTE_LABEL, interligneLabel, tailleTexteLabel,
+  INTERLIGNE_AUCUNE_LABEL, INTERLIGNE_LABEL, POLICE_LABEL, TAILLE_TEXTE_LABEL, interligneLabel, interligneValeurLabel, tailleTexteLabel,
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
@@ -456,7 +456,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <span class="ed-panel__label">{{ INTERLIGNE_LABEL }}</span>
         <div class="ed-group">
           <button type="button" class="ed-btn ed-btn--text" data-interligne-option="" :aria-pressed="!lineHeightMixed && !lineHeight" :title="interligneLabel(null)" :aria-label="interligneLabel(null)" @mousedown.prevent @click="pick(() => emit('setLineHeight', null))">{{ INTERLIGNE_AUCUNE_LABEL }}</button>
-          <button v-for="lh in INTERLIGNES" :key="lh" type="button" class="ed-btn ed-btn--text" :data-interligne-option="lh" :aria-pressed="!lineHeightMixed && lineHeight === lh" :title="interligneLabel(lh)" :aria-label="interligneLabel(lh)" @mousedown.prevent @click="pick(() => emit('setLineHeight', lh))">{{ lh.replace('.', ',') }}</button>
+          <button v-for="lh in INTERLIGNES" :key="lh" type="button" class="ed-btn ed-btn--text" :data-interligne-option="lh" :aria-pressed="!lineHeightMixed && lineHeight === lh" :title="interligneLabel(lh)" :aria-label="interligneLabel(lh)" @mousedown.prevent @click="pick(() => emit('setLineHeight', lh))">{{ interligneValeurLabel(lh) }}</button>
         </div>
       </div>
 

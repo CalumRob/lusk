@@ -147,29 +147,21 @@ const isItalic = computed(() => { void selTick.value; return editor.value?.isAct
 const isUnderline = computed(() => { void selTick.value; return editor.value?.isActive('underline') ?? false })
 const isBullet = computed(() => { void selTick.value; return editor.value?.isActive('bulletList') ?? false })
 const isOrdered = computed(() => { void selTick.value; return editor.value?.isActive('orderedList') ?? false })
-const textColor = computed(() => { void selTick.value; return (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null })
-const highlightColor = computed(() => { void selTick.value; return (editor.value?.getAttributes('highlight')?.color as string | null) ?? null })
 /**
- * La valeur d'un attribut `textStyle` à la sélection (#1400) : sur une étendue,
- * la valeur commune à tous les textes — `null` dès que les valeurs (ou
- * l'absence) se mélangent, car `getAttributes` seul ne tranche pas les mélanges.
+ * Scan unique de la sélection (#1400 r8) : police, taille, couleurs et
+ * interligne en une seule traversée pilotée par le tick synchrone `selTick`
+ * (r3, sans rAF). Dès qu'un attribut diverge entre les nœuds touchés, on cesse
+ * de le résoudre (plus de `getComputedStyle` pour lui) ; la traversée s'arrête
+ * dès que tout a divergé. Uniforme → la valeur commune ; mélangé → `null`
+ * (police/couleurs/tailles), interligne mélangé signalé à part.
  *
- * Au curseur fermé (#1400 r2), les marques de gauche ne suffisent pas : un clic
- * sur la première lettre d'un mot stylé pose le curseur *avant* ce mot, et
- * `getAttributes` y rend les marques du texte précédent (sans police). On lit
- * donc les deux voisins : à défaut de marques stockées divergentes (le clic a
- * recopié celles de la position ; un choix explicite dans la boîte, lui, les
- * diverge), la valeur posée vient du texte adjacent de gauche, sinon de droite.
- *
- * Sans marque de police (#1400 r4), la boîte montre la police *rendue* : le
- * `font-family` computé de l'élément DOM au curseur (ou de chaque texte de
- * l'étendue), rattaché aux polices déclarées — une police hors registre rend
- * la boîte vide. Sur une étendue, tous les textes doivent résoudre vers la
- * même police déclarée, par marque ou par rendu, sinon vide aussi.
- *
- * La réévaluation vient du tick synchrone `selTick` (chaque transaction), pas
- * seulement du `reactiveState` débouncé en double rAF de Tiptap/Vue (#1400 r3) ;
- * les lectures de style computé ont lieu dans ces computed, au fil du curseur.
+ * Au curseur fermé (r2/r4) : marques stockées divergentes d'abord (choix
+ * explicite dans la boîte), sinon texte adjacent de gauche puis de droite —
+ * un clic sur la première lettre d'un mot stylé pose le curseur *avant* ce
+ * mot, où `getAttributes` rendrait les marques précédentes. Sans marque de
+ * police, la police *rendue* (style computé de l'élément au curseur) rattachée
+ * aux polices déclarées ; hors registre → vide. Sur une étendue, chaque texte
+ * se résout marque → rendu pour la police, aux marques seules pour le reste.
  */
 
 /** L'élément DOM portant un nœud de texte (son parent s'il est textuel). */
@@ -191,76 +183,113 @@ function policeCalculeePourElement(el: Element | null): string | null {
   }
   return policeDeclareeDepuisValeur(stack)?.cssValue ?? null
 }
-function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | null {
+interface ScanSelection {
+  fontFamily: string | null
+  fontSize: string | null
+  textColor: string | null
+  highlightColor: string | null
+  lineHeight: string | null
+  lineHeightMixed: boolean
+}
+
+const scanSelection = computed((): ScanSelection => {
   void selTick.value
   const ed = editor.value
-  if (!ed) return null
-  const normalisee = (v: string | null | undefined): string | null =>
-    attr === 'fontFamily' ? valeurPoliceNormalisee(v) : (v ?? null)
-  const valeurDesMarques = (marks: readonly Mark[]): string | null => {
-    const mark = marks.find((m) => m.type.name === 'textStyle')
-    return normalisee(mark?.attrs?.[attr] as string | null | undefined)
+  if (!ed) return { fontFamily: null, fontSize: null, textColor: null, highlightColor: null, lineHeight: null, lineHeightMixed: true }
+  const attrMarque = (marks: readonly Mark[], type: string, attr: string): string | null => {
+    const mark = marks.find((m) => m.type.name === type)
+    return (mark?.attrs?.[attr] as string | null | undefined) ?? null
   }
-  const valeurDuNoeud = (node: PMNode | null | undefined): string | null =>
-    node?.isText ? valeurDesMarques(node.marks) : null
+  const normalisee = (type: string, attr: string, v: string | null): string | null =>
+    type === 'textStyle' && attr === 'fontFamily' ? valeurPoliceNormalisee(v) : v
+  const duNoeud = (node: PMNode | null | undefined, type: string, attr: string): string | null =>
+    node?.isText ? normalisee(type, attr, attrMarque(node.marks, type, attr)) : null
+  const interligneDe = (node: PMNode): string | null => {
+    const v = node.attrs.lineHeight as string | null | undefined
+    return v == null ? null : String(v)
+  }
   const sel = ed.state.selection
   if (sel.empty) {
     const $from = sel.$from
-    const stockee = normalisee(ed.getAttributes('textStyle')?.[attr] as string | null | undefined)
-    const tete = valeurDesMarques($from.marks())
-    const marque = stockee !== tete ? stockee : (valeurDuNoeud($from.nodeBefore) ?? valeurDuNoeud($from.nodeAfter) ?? stockee)
-    if (attr !== 'fontFamily') return marque
-    if (marque) return policeDeclareeDepuisValeur(marque)?.cssValue ?? null
-    let el: Element | null = null
-    try { el = elementDeNoeudDom(ed.view.domAtPos($from.pos).node) } catch { el = null }
-    return policeCalculeePourElement(el)
-  }
-  const valeurs = new Set<string | null>()
-  ed.state.doc.nodesBetween(sel.from, sel.to, (node, pos) => {
-    if (!node.isText) return true
-    const marque = valeurDesMarques(node.marks)
-    if (attr !== 'fontFamily') { valeurs.add(marque); return true }
-    if (marque) { valeurs.add(policeDeclareeDepuisValeur(marque)?.cssValue ?? null); return true }
-    let el: Element | null = null
-    try { el = elementDeNoeudDom(ed.view.nodeDOM(pos)) } catch { el = null }
-    if (!el) { try { el = elementDeNoeudDom(ed.view.domAtPos(pos).node) } catch { el = null } }
-    valeurs.add(policeCalculeePourElement(el))
-    return true
-  })
-  if (valeurs.size !== 1) return null
-  return [...valeurs][0] ?? null
-}
-const fontSize = computed(() => textStyleAttrSurSelection('fontSize'))
-const fontFamily = computed(() => textStyleAttrSurSelection('fontFamily'))
-/**
- * L'interligne des paragraphes touchés (#1400) : la valeur commune, ou rien
- * quand les paragraphes posent des valeurs différentes (sélection mélangée).
- * Sans paragraphe touché (titre, Figure…), l'état est mélangé : rien n'est pressé.
- */
-const lineHeightState = computed((): { lineHeight: string | null; mixed: boolean } => {
-  void selTick.value
-  const ed = editor.value
-  if (!ed) return { lineHeight: null, mixed: true }
-  const sel = ed.state.selection
-  const paragraphes: PMNode[] = []
-  if (sel.empty) {
-    for (let d = sel.$from.depth; d > 0; d--) {
-      const node = sel.$from.node(d)
-      if (node.type.name === 'paragraph') { paragraphes.push(node); break }
+    const auCurseur = (type: string, attr: string): string | null => {
+      const stockee = normalisee(type, attr, (ed.getAttributes(type)?.[attr] as string | null | undefined) ?? null)
+      const tete = normalisee(type, attr, attrMarque($from.marks(), type, attr))
+      if (stockee !== tete) return stockee
+      return duNoeud($from.nodeBefore, type, attr) ?? duNoeud($from.nodeAfter, type, attr) ?? stockee
     }
-  } else {
-    ed.state.doc.nodesBetween(sel.from, sel.to, (node) => {
-      if (node.type.name === 'paragraph') paragraphes.push(node)
-      return true
-    })
+    const marquePolice = auCurseur('textStyle', 'fontFamily')
+    let police: string | null
+    if (marquePolice) police = policeDeclareeDepuisValeur(marquePolice)?.cssValue ?? null
+    else {
+      let el: Element | null = null
+      try { el = elementDeNoeudDom(ed.view.domAtPos($from.pos).node) } catch { el = null }
+      police = policeCalculeePourElement(el)
+    }
+    let interligne: string | null = null
+    let interligneMelange = true
+    for (let d = $from.depth; d > 0; d--) {
+      const node = $from.node(d)
+      if (node.type.name === 'paragraph') { interligne = interligneDe(node); interligneMelange = false; break }
+    }
+    return {
+      fontFamily: police,
+      fontSize: auCurseur('textStyle', 'fontSize'),
+      textColor: auCurseur('textStyle', 'color'),
+      highlightColor: auCurseur('highlight', 'color'),
+      lineHeight: interligne,
+      lineHeightMixed: interligneMelange,
+    }
   }
-  if (!paragraphes.length) return { lineHeight: null, mixed: true }
-  const valeurs = new Set(paragraphes.map((p) => (p.attrs.lineHeight as string | null | undefined) ?? null))
-  if (valeurs.size !== 1) return { lineHeight: null, mixed: true }
-  return { lineHeight: [...valeurs][0] ?? null, mixed: false }
+  type Cle = 'fontFamily' | 'fontSize' | 'textColor' | 'highlightColor' | 'lineHeight'
+  const diverge: Record<Cle, boolean> = { fontFamily: false, fontSize: false, textColor: false, highlightColor: false, lineHeight: false }
+  const resolu: Record<Cle, string | null | undefined> = { fontFamily: undefined, fontSize: undefined, textColor: undefined, highlightColor: undefined, lineHeight: undefined }
+  const toutDivergent = () => diverge.fontFamily && diverge.fontSize && diverge.textColor && diverge.highlightColor && diverge.lineHeight
+  const note = (cle: Cle, valeur: string | null) => {
+    if (diverge[cle]) return
+    if (resolu[cle] === undefined) resolu[cle] = valeur
+    else if (resolu[cle] !== valeur) diverge[cle] = true
+  }
+  const walk = (node: PMNode, pos: number): void => {
+    if (toutDivergent()) return
+    const fin = pos + node.nodeSize
+    if (fin <= sel.from || pos >= sel.to) return
+    if (node.type.name === 'paragraph' && !diverge.lineHeight) note('lineHeight', interligneDe(node))
+    if (node.isText) {
+      if (!diverge.textColor) note('textColor', attrMarque(node.marks, 'textStyle', 'color'))
+      if (!diverge.highlightColor) note('highlightColor', attrMarque(node.marks, 'highlight', 'color'))
+      if (!diverge.fontSize) note('fontSize', attrMarque(node.marks, 'textStyle', 'fontSize'))
+      if (!diverge.fontFamily) {
+        const marqueBrute = attrMarque(node.marks, 'textStyle', 'fontFamily')
+        let valeur: string | null
+        if (marqueBrute !== null) valeur = policeDeclareeDepuisValeur(marqueBrute)?.cssValue ?? null
+        else {
+          let el: Element | null = null
+          try { el = elementDeNoeudDom(ed.view.nodeDOM(pos)) } catch { el = null }
+          if (!el) { try { el = elementDeNoeudDom(ed.view.domAtPos(pos).node) } catch { el = null } }
+          valeur = policeCalculeePourElement(el)
+        }
+        note('fontFamily', valeur)
+      }
+      return
+    }
+    node.forEach((child, offset) => { if (!toutDivergent()) walk(child, pos + 1 + offset) })
+  }
+  walk(ed.state.doc, 0)
+  return {
+    fontFamily: diverge.fontFamily ? null : (resolu.fontFamily ?? null),
+    fontSize: diverge.fontSize ? null : (resolu.fontSize ?? null),
+    textColor: diverge.textColor ? null : (resolu.textColor ?? null),
+    highlightColor: diverge.highlightColor ? null : (resolu.highlightColor ?? null),
+    lineHeight: diverge.lineHeight ? null : (resolu.lineHeight ?? null),
+    lineHeightMixed: diverge.lineHeight || resolu.lineHeight === undefined,
+  }
 })
-const lineHeight = computed(() => lineHeightState.value.lineHeight)
-const lineHeightMixed = computed(() => lineHeightState.value.mixed)
+const fontFamily = computed(() => scanSelection.value.fontFamily)
+const fontSize = computed(() => scanSelection.value.fontSize)
+const textColor = computed(() => scanSelection.value.textColor)
+const highlightColor = computed(() => scanSelection.value.highlightColor)
+const lineHeight = computed(() => scanSelection.value.lineHeight)
+const lineHeightMixed = computed(() => scanSelection.value.lineHeightMixed)
 const textAlign = computed(() => {
   void selTick.value
   const ed = editor.value
@@ -590,7 +619,7 @@ const toolbarActions = {
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
   setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
-  setLineHeight: (lh: string | null) => (editor.value?.chain().focus() as any).setLineHeight(lh).run(),
+  setLineHeight: (lh: string | null) => editor.value?.chain().focus().setLineHeight(lh).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
     const ed = editor.value
