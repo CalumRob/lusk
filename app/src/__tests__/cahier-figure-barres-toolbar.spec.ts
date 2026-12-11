@@ -47,9 +47,37 @@ beforeEach(() => {
   ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 })
 
+/** Ouvre une section de la boîte (fermées par défaut depuis #1391 retour, sauf Données). */
+async function ouvrirSection(w: ReturnType<typeof monter>, nom: string): Promise<void> {
+  const bouton = w.findAll('button.ed-btn--section').find((b) => b.text().includes(nom))
+  if (bouton) await bouton.trigger('click')
+}
+
 describe('EditorToolbar — Figure de Barres (#1369)', () => {
-  it('montre les options de barres et cache les rangées d’encodages', () => {
+  const monteRacine = () => monter(specBarres())
+  const monteRacineNuage = () => monter({
+    prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+    encodings: { x: cell, y: cell, colour: cell }, display: displayedByDefault(), texts: {},
+  })
+
+  it('au montage, seule « Données » est dépliée — ni Barres ni Ligne de repère, et elles basculent indépendamment (#1391 retour)', async () => {
+    const expandues = (w: ReturnType<typeof monter>) => w.findAll('button.ed-btn--section')
+      .filter((b) => b.attributes('aria-expanded') === 'true')
+      .map((b) => b.text().trim())
+    const barres = monteRacine()
+    expect(expandues(barres)).toEqual(['Données'])
+    const nuage = monteRacineNuage()
+    expect(expandues(nuage)).toEqual(['Données'])
+    // Chaque section bascule indépendamment, sans en ouvrir d'autre.
+    await ouvrirSection(barres, 'Barres')
+    expect(expandues(barres)).toEqual(['Données', 'Barres'])
+    await ouvrirSection(barres, 'Ligne de repère')
+    expect(expandues(barres)).toEqual(['Données', 'Barres', 'Ligne de repère'])
+  })
+  it('montre les options de barres et cache les rangées d’encodages', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-barres-modifier]').text()).toBe('Modifier')
     expect(w.text()).not.toContain('Modifier les barres')
     expect(w.text()).toContain('Trier par valeur')
@@ -62,6 +90,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('bascule Lignes / Colonnes et le tri par valeur, par boutons d’icônes nommés', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     const lignes = w.find('[data-orientation-barres="lignes"]')
     expect(lignes.attributes('aria-label')).toBe('Lignes')
     expect(lignes.attributes('title')).toBe('Lignes')
@@ -86,6 +116,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe de mesure, puis l\'éteint (#1369 r15)', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-repere="valeur"]').exists()).toBe(false)
     expect(w.find('[data-repere="libelle"]').exists()).toBe(false)
     await w.setProps({ figureBarsAxis: { minimum: 0, maximum: 100 } })
@@ -93,6 +125,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await w.find('[data-repere-bascule="y"]').trigger('click')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 50, axis: 'y' } } }])
     const allumee = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await ouvrirSection(allumee, 'Barres')
+    await ouvrirSection(allumee, 'Ligne de repère')
     expect(allumee.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
     await allumee.find('[data-repere-bascule="y"]').trigger('click')
     expect(allumee.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: null } }])
@@ -100,6 +134,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('allumée, la ligne montre la valeur avec l\'unité et un libellé avec son exemple', async () => {
     const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
     expect(w.text()).toContain('Valeur (%)')
     const champ = w.find('[data-repere="valeur"]')
@@ -121,6 +157,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('un champ de valeur vidé ne retire pas la ligne et restaure la valeur (#1369)', async () => {
     const w = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = ''
     await champ.trigger('change')
@@ -130,6 +168,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('la valeur est un champ texte libre fr-FR : virgule et espaces commettent, le reste restaure (#1369)', async () => {
     const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     const champ = w.find('[data-repere="valeur"]')
     expect(champ.attributes('type')).toBe('text')
     expect(champ.attributes('inputmode')).toBe('decimal')
@@ -137,6 +177,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await champ.trigger('change')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 1234.5, label: 'Cible', axis: 'y' } } }])
     const w2 = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await ouvrirSection(w2, 'Barres')
+    await ouvrirSection(w2, 'Ligne de repère')
     const champ2 = w2.find('[data-repere="valeur"]')
     ;(champ2.element as HTMLInputElement).value = 'abc'
     await champ2.trigger('change')
@@ -146,6 +188,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('la largeur des barres se règle en trois presets, Moyennes par défaut (#1369)', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-largeur-barre="moyenne"]').attributes('aria-pressed')).toBe('true')
     await w.find('[data-largeur-barre="large"]').trigger('click')
     await w.find('[data-largeur-barre="fine"]').trigger('click')
@@ -154,6 +198,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('« Afficher » : des boutons toggle aria-pressed, aucune case native (#1369 r16)', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Afficher'))!.trigger('click')
     expect(w.find('[data-afficher="title"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-afficher="subtitle"]').attributes('aria-pressed')).toBe('false')
@@ -166,6 +212,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('le nom et la couleur des barres se choisissent par boutons segmentés, sans liste native', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-section-barres] select').exists()).toBe(false)
     await w.find('[data-nom-source="territoire"]').trigger('click')
     await w.find('[data-couleur-source="territoire"]').trigger('click')
@@ -176,16 +224,23 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('chaque mode de tri émet son changement', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     for (const tri of ['descendant', 'ascendant', 'manuel']) await w.find(`[data-tri="${tri}"]`).trigger('click')
     expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).sort)).toEqual(['descendant', 'ascendant', 'manuel'])
   })
 
-  it('n’offre l’échelle 0–100 % que pour une unité « % »', () => {
-    expect(monter(specBarres()).text()).toContain('Échelle 0–100 %')
+  it('n’offre l’échelle 0–100 % que pour une unité « % »', async () => {
+    const avecPourcent = monter(specBarres())
+    await ouvrirSection(avecPourcent, 'Barres')
+    await ouvrirSection(avecPourcent, 'Ligne de repère')
+    expect(avecPourcent.text()).toContain('Échelle 0–100 %')
     const sansPourcent = monter({
       ...specBarres(),
       bars: { ...specBarres().bars!, bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
     })
+    await ouvrirSection(sansPourcent, 'Barres')
+    await ouvrirSection(sansPourcent, 'Ligne de repère')
     expect(sansPourcent.text()).not.toContain('Échelle 0–100 %')
   })
 
@@ -195,6 +250,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       { key: 'cle-velo', label: 'Vélo', color: '#222222' },
     ]
     const w = monter(specBarres(), { figureCategories: categories, figureColourType: 'categoriel' })
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.text()).toContain('Couleurs')
     await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
     // La barre de palette ouvre les ensembles catégoriels : rangées sans nom
@@ -231,6 +288,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       encodings: { x: cell, y: cell, colour: cell }, display: displayedByDefault(), texts: {},
     }
     const w = monter(nuageCouleur, { figureColourType: 'numerique', figureColourDomain: { min: 0, max: 100 } })
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
     const sectionCouleurs = () => w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
     await w.find('.ed-scale__barre').trigger('click')
@@ -268,20 +327,26 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
     const w = monter(specBarres())
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     const bascule = w.find('[data-etiquettes-inclinees]')
     expect(bascule.attributes('aria-pressed')).toBe('false')
     await bascule.trigger('click')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ inclineLabels: true }])
     const lignes = monter(specBarres({ orientation: 'lignes' }))
+    await ouvrirSection(lignes, 'Barres')
+    await ouvrirSection(lignes, 'Ligne de repère')
     expect(lignes.find('[data-etiquettes-inclinees]').exists()).toBe(false)
   })
 
-  it('le Nuage garde ses rangées d’encodages et n’a pas d’options de barres', () => {
+  it('le Nuage garde ses rangées d’encodages et n’a pas d’options de barres', async () => {
     const nuage: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: cell }, display: displayedByDefault(), texts: {},
     }
     const w = monter(nuage)
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.text()).toContain('X :')
     expect(w.text()).not.toContain('Trier par valeur')
   })
@@ -292,6 +357,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
     }
     const w = monter(nuage, { figureYAxis: { minimum: 0, maximum: 100 }, figureXAxis: { minimum: 0, maximum: 200 } })
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-section-repere]').exists()).toBe(true)
     const blocY = () => w.find('[data-repere-bloc="y"]')
     const blocX = () => w.find('[data-repere-bloc="x"]')
@@ -321,6 +388,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       figureYAxis: { minimum: 0, maximum: 100 },
       figureXAxis: { minimum: 0, maximum: 200 },
     })
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-repere-bascule="x"]').attributes('aria-pressed')).toBe('false')
     expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
     await w.find('[data-repere-bascule="x"]').trigger('click')
@@ -330,12 +399,16 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['y', null])
     // Les Barres n'ont qu'un bloc : celui de l'axe de mesure.
     const barres = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await ouvrirSection(barres, 'Barres')
+    await ouvrirSection(barres, 'Ligne de repère')
     expect(barres.find('[data-repere-bloc="y"]').exists()).toBe(true)
     expect(barres.find('[data-repere-bloc="x"]').exists()).toBe(false)
   })
 
   it('un repère variable montre sa Cellule, se retire en fixe, et « Variable » ouvre le choix (#1369 r16)', async () => {
     const w = monter(specBarres({ reperes: { y: { cellule: cell, label: 'Cible' } } }), { figureBarsAxis: { minimum: 0, maximum: 100 } })
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
     const bloc = w.find('[data-repere-bloc="y"]')
     expect(bloc.text()).toContain('Accès en voiture')
     expect(bloc.find('[data-repere="valeur"]').exists()).toBe(false)
@@ -346,6 +419,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ reperes: { y: { value: 50, label: 'Cible', axis: 'y' } } }])
 
     const fixe = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await ouvrirSection(fixe, 'Barres')
+    await ouvrirSection(fixe, 'Ligne de repère')
     await fixe.find('[data-repere-bloc="y"] [data-repere-source="variable"]').trigger('click')
     expect(fixe.emitted('choisirVariableRepere')![0]).toEqual(['y'])
     expect(fixe.emitted('setFigureBars')).toBeUndefined()

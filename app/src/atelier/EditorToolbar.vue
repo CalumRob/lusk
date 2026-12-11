@@ -115,7 +115,8 @@ const emit = defineEmits<{
 }>()
 
 const ouvert = ref('')
-const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees', 'barres', 'repere']))
+/** Seule « Données » naît ouverte (#1391 retour) : Barres, Afficher, Mise en page, Couleurs et Ligne de repère fermées au chargement. */
+const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees']))
 const figurePanelOpen = ref(false)
 const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
