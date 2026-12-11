@@ -480,22 +480,61 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # (`construire_territoires_habitat` / `build_territoires`, tous deux un
 # argument : le brut du thème) et le registre des ressources varient. Une
 # seule grappe paramétrée par ces trois faits : aucun second mécanisme.
+# Économie (#1360 PR2, Q-E6) : son agrégateur couche 1b a besoin, outre le
+# brut, de la base EPCI et des artefacts épinglés EGSS / NAF→A17 — des
+# entrées SUPPLÉMENTAIRES NOMMÉES (`entrees_agregateur`, liste nommée de
+# SYMBOLES de cibles, jamais d'expressions ni de chemins : un symbole nommé
+# est passé comme argument nommé de l'agrégateur ET porte la dépendance au
+# graphe). Le paramètre est générique — demain l'appartenance à un zonage
+# (#1399) s'y branche de la même façon, sans mécanisme propre à l'EPCI.
+# Défaut `list()` : la commande `agregats_<slug>` est alors BYTE-IDENTIQUE
+# à celle d'habitat/démographie avant généralisation (épinglé par les
+# tests de graphe #1360 PR2). Les cibles relais que nomment les symboles
+# supplémentaires sont créées par le site de câblage du thème
+# (`entrees_agregats_economie` ci-dessous pour l'économie).
 # Les targets payload v1 d'habitat et de démographie n'existent plus : leurs
 # descripteurs déclarent le trait `forme_commune_v2` et `grappe_theme` les
-# saute (#1361 PR3, #1359 PR3).
+# saute (#1361 PR3, #1359 PR3). Économie garde son seam `publier` jusqu'à
+# PR3 : payload_economie reste absent pour cette raison-là, ses formes v2
+# sont câblées à côté (aucune cible de publication en base).
 # Chaque grappe n'est câblée que quand son slug est dans le run
 # (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
 # restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
-grappe_formes_communes <- function(slug, agregateur, ressources) {
+grappe_formes_communes <- function(slug, agregateur, ressources,
+                                   entrees_agregateur = list()) {
+  if (!is.list(entrees_agregateur)) {
+    stop("grappe_formes_communes — entrees_agregateur doit être une liste ",
+         "nommée de symboles de cibles (nom = paramètre de l'agrégateur).",
+         call. = FALSE)
+  }
+  if (length(entrees_agregateur)) {
+    noms_entrees <- names(entrees_agregateur)
+    if (is.null(noms_entrees) || any(!nzchar(noms_entrees)) ||
+        anyDuplicated(noms_entrees) ||
+        !all(vapply(entrees_agregateur, is.symbol, logical(1)))) {
+      stop("grappe_formes_communes — entrees_agregateur : chaque entrée ",
+           "doit être un SYMBOLE nommé (nom unique non vide = paramètre de ",
+           "l'agrégateur) ; une expression ou une chaîne échapperait au ",
+           "suivi de dépendances de targets.", call. = FALSE)
+    }
+  }
   agregats <- as.name(paste0("agregats_", slug))
   brut <- as.name(paste0("brut_", slug))
   forme_reference <- as.name("forme_reference_territoires")
   vintages <- as.name(paste0("vintages_table_", slug))
 
+  commande_agregats <- if (!length(entrees_agregateur)) {
+    bquote({ .(brut); .(agregateur)(.(brut)) })
+  } else {
+    appel_agregateur <- as.call(c(list(agregateur, brut),
+                                  entrees_agregateur))
+    as.call(c(list(as.name("{"), brut), entrees_agregateur,
+              list(appel_agregateur)))
+  }
   cibles <- list(
     tar_target_raw(
       as.character(agregats),
-      bquote({ .(brut); .(agregateur)(.(brut)) })
+      commande_agregats
     )
   )
   for (id in ressources) {
@@ -518,6 +557,53 @@ grappe_formes_communes <- function(slug, agregateur, ressources) {
     ))
   }
   cibles
+}
+
+# entrees_agregats_economie ------------------------------------------------------
+# Les entrées tracées de `construire_agregats_economie` (#1360 PR2,
+# obligations de câblage de la revue PR1 #1413) : chaque entrée que
+# l'agrégateur consomme est une cible visiblement dépendue au graphe —
+#   - `base_epci_economie` : la base EPCI lue par `lire_epci` dans SA
+#     commande depuis le fichier extrait partagé (`fichier_epci_extrait`,
+#     cible de fichiers déjà câblée pour la référence canonique) — jamais
+#     un chemin lu dans l'agrégateur (Q-E6) ;
+#   - les artefacts épinglés EGSS / NAF→A17 : leurs CSV inst/extdata sont
+#     des cibles format = "file" (`fichier_egss_economie`,
+#     `fichier_naf_a17_economie` — le précédent fichier_epci_geo_api et les
+#     épingles raccordement de grappe_theme : fraîcheur PAR CONTENU), et
+#     les artefacts construits (`artefact_egss_economie`,
+#     `correspondance_naf_a17_economie`) reçoivent CE chemin tracé en
+#     argument. Les défauts `artefact_egss()` / `artefact_naf_a17()` de
+#     l'agrégateur restent pour les appelants hors graphe (tests) : le
+#     graphe les passe toujours explicitement, donc aucune lecture de
+#     fichier épinglé ne se cache dans la commande agregats_economie.
+entrees_agregats_economie <- function() {
+  list(
+    tar_target_raw(
+      "base_epci_economie",
+      bquote({ fichier_epci_extrait; lire_epci(fichier_epci_extrait) })
+    ),
+    tar_target_raw(
+      "fichier_egss_economie",
+      bquote(system.file("extdata", EGSS_ARTEFACT_FICHIER,
+                         package = "lusk")),
+      format = "file"
+    ),
+    tar_target_raw(
+      "artefact_egss_economie",
+      bquote(artefact_egss(fichier_egss_economie))
+    ),
+    tar_target_raw(
+      "fichier_naf_a17_economie",
+      bquote(system.file("extdata", NAF_A17_ARTEFACT_FICHIER,
+                         package = "lusk")),
+      format = "file"
+    ),
+    tar_target_raw(
+      "correspondance_naf_a17_economie",
+      bquote(artefact_naf_a17(fichier_naf_a17_economie))
+    )
+  )
 }
 
 # Les verrous « données réelles » (issue #329 US 13/14 — ticket #342) ----------
@@ -965,6 +1051,29 @@ grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
   list()
 }
 
+# #1360 PR2 : les formes communes économie, même grappe partagée —
+# seulement quand économie est dans le run. Agrégateur couche 1b :
+# `construire_agregats_economie(brut_economie, base_epci = …,
+# artefact = …, correspondance = …)` — les entrées supplémentaires
+# nommées (Q-E6) sont les cibles tracées de `entrees_agregats_economie`
+# ci-dessus (base EPCI lue depuis le fichier extrait partagé, artefacts
+# épinglés construits depuis leurs fichiers inst/extdata suivis par
+# contenu). Le seam `publier` et l'absence de payload_economie sont
+# inchangés jusqu'à PR3 ; aucune cible de publication en base.
+grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
+  c(entrees_agregats_economie(),
+    grappe_formes_communes(
+      "economie",
+      as.name("construire_agregats_economie"),
+      RESSOURCES_ECONOMIE,
+      entrees_agregateur = list(
+        base_epci = as.name("base_epci_economie"),
+        artefact = as.name("artefact_egss_economie"),
+        correspondance = as.name("correspondance_naf_a17_economie"))))
+} else {
+  list()
+}
+
 # `paste0("verif_", character(0))` recyclerait le préfixe en une cible
 # « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
 # de ce type. Le même helper sert au thème Programmes du run complet.
@@ -1036,6 +1145,7 @@ list(
   grappes,
   grappes_habitat_formes,
   grappes_demographie_formes,
+  grappes_economie_formes,
   verifications,
   publication_programmes
 )

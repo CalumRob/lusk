@@ -104,8 +104,13 @@ lire_naf_a17 <- function(chemin = NULL) {
 # licence, note) + la table épinglée. Construit à la demande — la table est
 # relue et REVÉRIFIÉE à chaque appel : un artefact corrompu sur disque échoue
 # au moment où il est consommé, jamais plus tard.
-artefact_naf_a17 <- function() {
-  table <- lire_naf_a17()
+# `chemin` explicite (#1360 PR2) : le graphe targets passe le fichier
+# épinglé inst/extdata TRACÉ PAR CONTENU (cible format = "file") plutôt
+# que de laisser la lecture se cacher dans le défaut — même posture que
+# lire_noms_epci_geo_api(fichier_epci_geo_api). Défaut NULL = la ressource
+# épinglée du paquet, inchangée pour les appelants hors graphe.
+artefact_naf_a17 <- function(chemin = NULL) {
+  table <- lire_naf_a17(chemin)
 
   list(
     id = "naf2_na17_2008",
