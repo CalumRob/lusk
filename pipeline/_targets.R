@@ -667,8 +667,13 @@ VERIFICATIONS_RUN <- list(
     list(slug = "milieux_serie_historique",
          verifier = verifier_serie_historique_reel,
          args = list(zip = "serie_historique")),
-    list(slug = "milieux_histoires",
-         verifier = verifier_milieux_histoires_reel,
+    # #1362 PR3 : milieux_histoires est retravaillé en milieux_agregats —
+    # plus d'Histoire à verrouiller (compute_histoires_milieux supprimé) ;
+    # le verrou lit les agregats (couverture, fenêtre, positivité des
+    # états, non-négativité des consommations). Les deux verrous sources
+    # ci-dessus gardent leurs sujets couche 1a inchangés.
+    list(slug = "milieux_agregats",
+         verifier = verifier_milieux_agregats_reel,
          sur_brut = TRUE)
   ),
   # #1360 PR3 : sept verrous économie à l'origine ; quatre sont retirés
