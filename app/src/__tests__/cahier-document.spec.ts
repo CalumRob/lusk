@@ -144,10 +144,14 @@ describe('Schema document - figure couleurs.scale (#1336)', () => {
     expect(documentInvalidPath(withScale({ preset: 'personnalise', mode: 'classes', classes: 6, colors: ['#fff', '#000'] }))).toBeNull()
     expect(documentInvalidPath(withScale({ preset: 'personnalise', mode: 'classes', classes: 4, colors: ['#00f', '#fff', '#f00'], center: { kind: 'milieu' } }))).toBeNull()
     expect(documentInvalidPath(withScale({ preset: 'corail-indigo', mode: 'classes', classes: 5, center: { kind: 'zero' } }))).toBeNull()
+    // Nombre de classes libre dans 3–10 (#1391 retour propriétaire).
+    expect(documentInvalidPath(withScale({ preset: 'terracotta', mode: 'classes', classes: 3 }))).toBeNull()
+    expect(documentInvalidPath(withScale({ preset: 'terracotta', mode: 'classes', classes: 10 }))).toBeNull()
+    expect(documentInvalidPath(withScale({ preset: 'terracotta', mode: 'classes', classes: 11 }))).toContain('colours.scale.classes')
   })
 
   it('refuse une échelle avec mauvaises bornes/couleurs', () => {
-    const bad = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 3 } } } } }] }
+    const bad = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 2 } } } } }] }
     expect(documentInvalidPath(bad)).toContain('colours.scale.classes')
   })
 

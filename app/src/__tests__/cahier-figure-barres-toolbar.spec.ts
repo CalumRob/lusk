@@ -250,7 +250,9 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
 
     await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresPreset.scale } } } })
-    await w.findAll('.ed-segmented button').find((b) => b.text().trim() === 'Continu')!.trigger('click')
+    // Continu vit dans le sélecteur de classes : l'option ∞ (#1391 retour).
+    await w.find('[data-classes-bouton]').trigger('click')
+    await w.find('[data-classes-option="infini"]').trigger('click')
     const apresContinu = (w.emitted('setFigureColours')!.at(-1)![0] as any)
     expect(apresContinu.scale).toMatchObject({ preset: 'chaine', kind: 'divergente', mode: 'continu' })
 

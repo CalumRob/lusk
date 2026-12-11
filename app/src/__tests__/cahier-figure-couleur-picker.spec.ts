@@ -119,6 +119,52 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(cinq.findAll('[data-retirer-arret]')).toHaveLength(3)
   })
 
+  it('nombre de classes : bouton « 5 » ouvrant le panneau 3–10 + ∞, choix 10 émis et panneau refermé (#1391 retour)', async () => {
+    const w = monter(specNuage())
+    await ouvrirPanneau(w)
+    const bouton = w.find('[data-classes-bouton]')
+    expect(bouton.text()).toContain('5')
+    expect(bouton.attributes('aria-expanded')).toBe('false')
+    // Le segmenté « Rendu » a disparu : Classes/Continu vit dans ce sélecteur.
+    expect(w.text()).not.toContain('Rendu')
+    await bouton.trigger('click')
+    expect(bouton.attributes('aria-expanded')).toBe('true')
+    const options = w.findAll('[data-classes-option]')
+    expect(options.map((o) => o.attributes('data-classes-option'))).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', 'infini'])
+    expect(w.find('[data-classes-option="5"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-classes-option="10"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-classes-option="infini"]').text()).toBe('∞')
+    await w.find('[data-classes-option="10"]').trigger('click')
+    expect(derniereEchelle(w)).toMatchObject({ mode: 'classes', classes: 10 })
+    expect(w.find('[data-classes-option="10"]').exists()).toBe(false)
+  })
+
+  it('∞ applique le continu et se marque ; un nombre depuis ∞ revient aux classes', async () => {
+    const w = monter(specNuage())
+    await ouvrirPanneau(w)
+    await w.find('[data-classes-bouton]').trigger('click')
+    await w.find('[data-classes-option="infini"]').trigger('click')
+    expect(derniereEchelle(w)).toMatchObject({ mode: 'continu' })
+    expect(w.find('[data-classes-option="infini"]').exists()).toBe(false)
+
+    await w.setProps({ figureAttrs: { spec: specNuage(derniereEchelle(w)) } })
+    expect(w.find('[data-classes-bouton]').text()).toContain('∞')
+    await w.find('[data-classes-bouton]').trigger('click')
+    expect(w.find('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-classes-option="5"]').trigger('click')
+    expect(derniereEchelle(w)).toMatchObject({ mode: 'classes', classes: 5 })
+  })
+
+  it('une figure stockée en continu affiche ∞ sur le bouton', async () => {
+    const w = monter(specNuage({
+      preset: 'chaine', kind: 'sequentielle', mode: 'continu', classes: 6,
+      colors: ['#ffffff', '#000000'],
+    }))
+    await ouvrirPanneau(w)
+    expect(w.find('[data-classes-bouton]').text()).toContain('∞')
+  })
+
   it('la dernière tuile « Personnalisé… » ouvre la pipette native pour cet arrêt', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)

@@ -94,8 +94,8 @@ export const IDS_PRESETS_ECHELLES: readonly string[] = [
   PRESET_CHAINE, PRESET_PERSONNALISE, ...IDS_PRESETS_HISTORIQUES,
 ]
 
-/** Le nombre de classes offert par le sélecteur segmenté (défaut : 5). */
-export const CLASSES_ECHELLE = [4, 5, 6] as const
+/** Les nombres de classes offerts par le sélecteur (défaut : 5 ; ∞ = continu, porté par le mode). */
+export const CLASSES_ECHELLE = [3, 4, 5, 6, 7, 8, 9, 10] as const
 
 /** L'échelle affichée quand l'auteur n'en a pas encore choisi une : Marque pâle → forte. */
 export const ECHELLE_COULEUR_DEFAUT: FigureColourScale = {

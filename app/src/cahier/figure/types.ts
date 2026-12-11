@@ -84,8 +84,8 @@ export type FigureColourScaleKind = (typeof FIGURE_COLOUR_SCALE_KINDS)[number]
 export const FIGURE_COLOUR_SCALE_MODES = ['classes', 'continu'] as const
 export type FigureColourScaleMode = (typeof FIGURE_COLOUR_SCALE_MODES)[number]
 
-/** Les classes offertes : un choix fermé, jamais un nombre libre. */
-export const FIGURE_COLOUR_SCALE_CLASSES = [4, 5, 6] as const
+/** Les classes offertes : un choix fermé de 3 à 10 (#1391 retour), jamais un nombre libre hors bornes. */
+export const FIGURE_COLOUR_SCALE_CLASSES = [3, 4, 5, 6, 7, 8, 9, 10] as const
 export type FigureColourScaleClasses = (typeof FIGURE_COLOUR_SCALE_CLASSES)[number]
 
 export const FIGURE_COLOUR_SCALE_CENTRE_KINDS = ['milieu', 'zero', 'value'] as const

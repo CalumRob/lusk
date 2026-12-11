@@ -21,11 +21,11 @@ import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
   INTERLIGNE_AUCUNE_LABEL, INTERLIGNE_LABEL, POLICE_LABEL, TAILLE_TEXTE_LABEL, interligneLabel, interligneValeurLabel, tailleTexteLabel,
   FIGURE_CHOISIR_LABEL,
-  FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
+  FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_INFINI_LABEL, FIGURE_CLASSES_NOMBRE_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
   FIGURE_ECHELLE_SEQUENTIELLE_LABEL, FIGURE_ECHELLE_DIVERGENTE_LABEL,
   FIGURE_PERSONNALISE_LABEL, FIGURE_TEINTES_PANEL_LABEL,
-  FIGURE_RENDU_LABEL, FIGURE_TEINTES_LABEL, FIGURE_TEINTE_BAS_LABEL,
+  FIGURE_TEINTES_LABEL, FIGURE_TEINTE_BAS_LABEL,
   FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL,
   FIGURE_AJOUTER_ARRET_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
@@ -770,16 +770,28 @@ const encodingLabel = (enc: FigureEncoding): string => {
 
                 <template v-if="!categoriel">
                   <div class="ed-field">
-                    <span class="ed-panel__label">{{ FIGURE_RENDU_LABEL }}</span>
-                    <div class="ed-segmented">
-                      <button type="button" class="ed-btn ed-btn--text" :aria-pressed="echelle.mode === 'classes'" @mousedown.prevent @click="choisirMode('classes')">{{ FIGURE_CLASSES_LABEL }}</button>
-                      <button type="button" class="ed-btn ed-btn--text" :aria-pressed="echelle.mode === 'continu'" @mousedown.prevent @click="choisirMode('continu')">{{ FIGURE_CONTINU_LABEL }}</button>
+                    <div class="ed-classes__rang">
+                      <span class="ed-panel__label">{{ FIGURE_CLASSES_NOMBRE_LABEL }}</span>
+                      <button
+                        type="button"
+                        class="ed-btn ed-btn--text ed-classes__bouton"
+                        data-classes-bouton
+                        :aria-haspopup="true"
+                        :aria-expanded="ouvert === 'figureClasses'"
+                        :aria-label="FIGURE_CLASSES_NOMBRE_LABEL"
+                        :title="FIGURE_CLASSES_NOMBRE_LABEL"
+                        @mousedown.prevent
+                        @click="basculer('figureClasses')"
+                      >
+                        {{ echelle.mode === 'continu' ? FIGURE_CLASSES_INFINI_LABEL : echelle.classes }}
+                        <component :is="ouvert === 'figureClasses' ? ChevronDown : ChevronRight" :size="14" aria-hidden="true" />
+                      </button>
                     </div>
-                  </div>
-                  <div v-if="echelle.mode === 'classes'" class="ed-field">
-                    <span class="ed-panel__label">{{ FIGURE_CLASSES_NOMBRE_LABEL }}</span>
-                    <div class="ed-segmented">
-                      <button v-for="n in CLASSES_ECHELLE" :key="n" type="button" class="ed-btn ed-btn--text" :aria-pressed="echelle.classes === n" @mousedown.prevent @click="choisirClasses(n)">{{ n }}</button>
+                    <div v-if="ouvert === 'figureClasses'" class="ed-panel ed-panel--classes" role="group" :aria-label="FIGURE_CLASSES_NOMBRE_LABEL">
+                      <div class="ed-size-grid">
+                        <button v-for="n in CLASSES_ECHELLE" :key="n" type="button" class="ed-btn ed-btn--text" :data-classes-option="n" :aria-pressed="echelle.mode === 'classes' && echelle.classes === n" :aria-label="`${FIGURE_CLASSES_NOMBRE_LABEL} : ${n}`" @mousedown.prevent @click="pick(() => choisirClasses(n))">{{ n }}</button>
+                        <button type="button" class="ed-btn ed-btn--text" data-classes-option="infini" :aria-pressed="echelle.mode === 'continu'" :aria-label="FIGURE_CLASSES_INFINI_LABEL" :title="FIGURE_CLASSES_INFINI_LABEL" @mousedown.prevent @click="pick(() => choisirMode('continu'))">{{ FIGURE_CLASSES_INFINI_LABEL }}</button>
+                      </div>
                     </div>
                   </div>
                   <div v-if="echelleDivergente" class="ed-field">
@@ -1063,6 +1075,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-arret__stop[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
 .ed-arret__retirer { color: var(--editorial-muted, var(--muted, #666)); }
 .ed-arret__ajouter { justify-self: start; }
+.ed-classes__rang { display: flex; align-items: center; gap: 8px; }
+.ed-classes__bouton { border: 1px solid var(--editorial-page-border-color, #ddd); min-width: 52px; justify-content: space-between; }
+.ed-panel--classes { width: 100%; }
 /* Grille d'atomes en flux (#1391, retour propriétaire) : pleine largeur du
    panneau, aucun nom visible — rangées par famille (pâle, moyenne, forte de
    gauche à droite ; les neutres en rangée propre), libellés portés par les
