@@ -25,11 +25,21 @@ avec_jeu <- function(df, jeu = 1L) {
   df
 }
 
+# Les types des cinq cibles mini (ordre_mini) — le jeu de complétude de la
+# dérivation (#1407) se juge contre eux quand l'écrivain les reçoit.
+types_mini <- c("commune", "commune", "epci", "departement", "region")
+
+derivation_complete_mini <- list(
+  commune = list(mode = "source"), epci = list(mode = "sum"),
+  departement = list(mode = "sum"), region = list(mode = "sum"))
+
 desc_simple <- function(resource_id = "densite", composable = FALSE, axes = list(),
-                        valid_combinations = NULL, target_set = "tous_territoires") {
+                        valid_combinations = NULL, target_set = "tous_territoires",
+                        derivation = derivation_complete_mini) {
   list(resource_id = resource_id, unit = "%", composable = composable,
        axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = "test-v1")
+       target_set = target_set, reference_version = "test-v1",
+       derivation = derivation)
 }
 
 desc_complet <- function(base = desc_simple(), sources = v_dpe,
@@ -50,12 +60,12 @@ test_that("plain value without axis round-trips exactly (densite miniature)", {
   cellules <- long_simple(c(10.5, 20.25, 30, NA_real_, 40),
                           c("measured", "measured", "measured", "suppressed",
                             "measured"))
-  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep)
+  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, types_mini, rep)
   expect_true(file.exists(res$chemin))
   expect_true(file.exists(res$descripteur_chemin))
   expect_identical(res$lignes, 1L)
   expect_identical(res$elements, 5L)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(lu$valeurs,
                    mat_attendu(c(10.5, 20.25, 30, NA_real_, 40)))
   expect_identical(lu$statuts, mat_attendu(
@@ -80,8 +90,8 @@ test_that("composable with a real numerator round-trips exactly", {
     denominateur = c(50, 30, NA_real_, 35, 1000),
     statut = c("measured", "measured", "suppressed", "measured", "measured")))
   desc <- desc_complet(desc_simple("part_passoires", composable = TRUE))
-  res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  res <- ecrire_forme_commune(cellules, desc, ordre_mini, types_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(lu$numerateurs,
                    mat_attendu(c(12.5, 0, NA_real_, 7, 100)))
   expect_identical(lu$denominators,
@@ -102,8 +112,8 @@ test_that("combined sources: a cell can carry a two-source set (jeu column)", {
     jeu = c(1L, 1L, 2L, 1L, 1L))
   desc <- desc_complet(desc_simple("logements_par_habitant", composable = TRUE),
                        sources = sources_2, source_sets = list(1L, c(1L, 2L)))
-  res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  res <- ecrire_forme_commune(cellules, desc, ordre_mini, types_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(lu$descripteur$sources, sources_2)
   # ordre canonique : première apparition en lecture par ligne (jeu 1 d'abord)
   expect_identical(lu$descripteur$source_sets, list(1L, c(1L, 2L)))
@@ -126,9 +136,9 @@ test_that("one-axis distribution round-trips exactly (classes A-C)", {
     statut = c(rep("measured", 6), "not_available", rep("measured", 8))))
   res <- ecrire_forme_commune(cellules,
                               desc_complet(desc_simple("distribution_dpe", axes = axes)),
-                              ordre_mini, rep)
+                              ordre_mini, types_mini, rep)
   expect_identical(res$lignes, 3L)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(lu$combos$classe_dpe, c("A", "B", "C"))
   expect_identical(lu$valeurs, mat_attendu(
     c(1, 2, 3, 4, 5, 6, NA_real_, 8, 9, 10, 11, 12, 13, 14, 15), ncol = 5))
@@ -146,8 +156,8 @@ test_that("annual series round-trips exactly (annees 2022-2024)", {
   d <- desc_simple("conso_enaf_annuel", axes = axes); d$unit <- "ha"
   res <- ecrire_forme_commune(cellules,
                               desc_complet(d, sources = v_conso),
-                              ordre_mini, rep)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+                              ordre_mini, types_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(lu$combos$annee, c("2022", "2023", "2024"))
   expect_identical(lu$valeurs, mat_attendu(as.numeric(1:15), ncol = 5))
   expect_identical(lu$descripteur$sources, v_conso)
@@ -173,9 +183,9 @@ test_that("two-block combinations round-trip exactly (AEDAR miniature)", {
     statut = rep("measured", 30)))
   d <- desc_simple("aedar", axes = axes, valid_combinations = blocs)
   d$unit <- "count"
-  res <- ecrire_forme_commune(cellules, desc_complet(d), ordre_mini, rep)
+  res <- ecrire_forme_commune(cellules, desc_complet(d), ordre_mini, types_mini, rep)
   expect_identical(res$lignes, 6L)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(lu$combos$typequ,
                    c("A104", "A104", "B201", "B201", "ensemble", "ensemble"))
   expect_identical(lu$combos$measure, c("m1", "m2", "m1", "m2", "s1", "s2"))
@@ -190,17 +200,17 @@ test_that("aligned direct input gives the same hash as the long pivot", {
   rep1 <- file.path(tempdir(), "forme-na-long")
   rep2 <- file.path(tempdir(), "forme-na-align")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
-  r1 <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep1)
-  lu <- lire_forme_commune(r1$chemin, ordre_mini)
-  r2 <- ecrire_forme_commune(lu, repertoire = rep2)
+  r1 <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, types_mini, rep1)
+  lu <- lire_forme_commune(r1$chemin, ordre_mini, types_mini)
+  r2 <- ecrire_forme_commune(lu, types_cibles = types_mini, repertoire = rep2)
   expect_identical(r2$hash, r1$hash)
-  expect_identical(lire_forme_commune(r2$chemin, ordre_mini), lu)
+  expect_identical(lire_forme_commune(r2$chemin, ordre_mini, types_mini), lu)
   # tableau aligné (colonnes matricielles) : même forme canonique
   tab <- data.frame(row.names = 1L, stringsAsFactors = FALSE)
   tab$valeurs <- I(lu$valeurs)
   tab$statuts <- I(lu$statuts)
   tab$source_set_indexes <- I(lu$source_set_indexes)
-  r3 <- ecrire_forme_commune(tab, lu$descripteur, ordre_mini,
+  r3 <- ecrire_forme_commune(tab, lu$descripteur, ordre_mini, types_mini,
                              file.path(tempdir(), "forme-na-tab"))
   expect_identical(r3$hash, r1$hash)
 })
@@ -210,16 +220,16 @@ test_that("same input gives the same hash, shuffled long input too, existing kep
   rep2 <- file.path(tempdir(), "forme-determinisme-2")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   r1 <- ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
-                             ordre_mini, rep1)
+                             ordre_mini, types_mini, rep1)
   octets1 <- readBin(r1$chemin, "raw", file.info(r1$chemin)$size)
   r1bis <- ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
-                                ordre_mini, rep1)
+                                ordre_mini, types_mini, rep1)
   expect_identical(r1bis$hash, r1$hash)
   expect_identical(readBin(r1$chemin, "raw", file.info(r1$chemin)$size), octets1)
   expect_identical(length(list.files(dirname(r1$chemin), pattern = "\\.parquet$")), 1L)
   melange <- cellules[c(3, 1, 5, 2, 4), ]
   r2 <- ecrire_forme_commune(melange, desc_complet(desc_simple("densite")),
-                             ordre_mini, rep2)
+                             ordre_mini, types_mini, rep2)
   expect_identical(r2$hash, r1$hash)
   expect_identical(readLines(file.path(rep1, "densite", "courant.txt"))[[1]], r1$hash)
 })
@@ -228,9 +238,9 @@ test_that("a changed descriptor gives a new hash (hash covers both files)", {
   rep <- file.path(tempdir(), "forme-hash-descripteur")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   d1 <- desc_simple("densite")
-  r1 <- ecrire_forme_commune(cellules, desc_complet(d1), ordre_mini, rep)
+  r1 <- ecrire_forme_commune(cellules, desc_complet(d1), ordre_mini, types_mini, rep)
   d2 <- d1; d2$unit <- "pour mille"
-  r2 <- ecrire_forme_commune(cellules, desc_complet(d2), ordre_mini, rep)
+  r2 <- ecrire_forme_commune(cellules, desc_complet(d2), ordre_mini, types_mini, rep)
   expect_false(identical(r2$hash, r1$hash))
   expect_true(file.exists(r1$chemin))
   expect_true(file.exists(r2$chemin))
@@ -241,10 +251,10 @@ test_that("no staging file survives a refusal on an inconsistent existing file",
   rep <- file.path(tempdir(), "forme-staging")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   r1 <- ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
-                             ordre_mini, rep)
+                             ordre_mini, types_mini, rep)
   writeBin(charToRaw("corrompu"), r1$chemin)
   expect_error(ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
-                                    ordre_mini, rep),
+                                    ordre_mini, types_mini, rep),
                "incohérent")
   restants <- list.files(dirname(r1$chemin), all.files = TRUE)
   expect_identical(sort(setdiff(restants, c(".", ".."))),
@@ -258,7 +268,7 @@ complet_si_absent <- function(d) {
 }
 refus_attendu <- function(cellules, desc, motif) {
   expect_error(
-    ecrire_forme_commune(cellules, complet_si_absent(desc), ordre_mini,
+    ecrire_forme_commune(cellules, complet_si_absent(desc), ordre_mini, types_mini,
                          file.path(tempdir(), "forme-refus")),
     motif
   )
@@ -293,6 +303,96 @@ test_that("descriptor refusals: shape, axes, blocks", {
   refus_attendu(cellules, d, "aucun axe")
 })
 
+test_that("derivation round-trips verbatim and is served in the descriptor JSON (#1407)", {
+  rep <- file.path(tempdir(), "forme-derivation-rt")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  derivation <- list(
+    commune = list(mode = "source"),
+    epci = list(mode = "weighted_mean", weight = "population"),
+    departement = list(mode = "repool", grain = "dvf_transactions"),
+    region = list(mode = "sum"))
+  res <- ecrire_forme_commune(cellules,
+                              desc_complet(desc_simple(derivation = derivation)),
+                              ordre_mini, types_mini, repertoire = rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_cibles = types_mini)
+  expect_identical(lu$descripteur$derivation, derivation)
+  desc_json <- jsonlite::fromJSON(res$descripteur_chemin, simplifyVector = FALSE)
+  expect_identical(desc_json$derivation$epci$mode, "weighted_mean")
+  expect_identical(desc_json$derivation$epci$weight, "population")
+  expect_identical(desc_json$derivation$departement$grain, "dvf_transactions")
+  expect_null(desc_json$derivation$commune$weight)
+  expect_null(desc_json$derivation$region$grain)
+})
+
+test_that("derivation completeness: a filled level without declaration is refused (#1407)", {
+  rep <- file.path(tempdir(), "forme-derivation-completude")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  # epci rempli mais non déclaré : refus nommant le niveau — aucun défaut.
+  d <- desc_simple(derivation = derivation_complete_mini[c("commune", "departement", "region")])
+  expect_error(ecrire_forme_commune(cellules, desc_complet(d), ordre_mini, types_mini, repertoire = rep),
+               "epci")
+  # Un jeu qui ne remplit que le niveau commune ne déclare que lui — la
+  # complétude se juge contre le jeu réel, jamais devinée depuis les codes.
+  d_communes <- desc_simple(derivation = list(commune = list(mode = "source")))
+  res <- ecrire_forme_commune(cellules, desc_complet(d_communes), ordre_mini, rep("commune", 5), repertoire = rep)
+  expect_identical(res$elements, 5L)
+  # Niveau déclaré hors du jeu : refus symétrique.
+  d2 <- desc_simple(derivation = c(derivation_complete_mini,
+                                  list(aav = list(mode = "sum"))))
+  expect_error(ecrire_forme_commune(cellules, desc_complet(d2), ordre_mini, types_mini, repertoire = rep),
+               "hors du jeu")
+  # Types incohérents avec l'ordre : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(), ordre_mini, types_mini[-1], repertoire = rep),
+               "types_cibles")
+})
+
+test_that("derivation vocabulary is closed: invented mode, missing weight/grain, forbidden extras (#1407)", {
+  rep <- file.path(tempdir(), "forme-derivation-vocabulaire")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  avec_mode <- function(entree) {
+    d <- derivation_complete_mini; d$epci <- entree; desc_simple(derivation = d)
+  }
+  # Terme inventé : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "magic"))),
+                                    ordre_mini, types_mini, rep), "mode")
+  # weighted_mean sans poids déclaré : refus ; repool sans grain : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "weighted_mean"))),
+                                    ordre_mini, types_mini, rep), "weight")
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "repool"))),
+                                    ordre_mini, types_mini, rep), "grain")
+  # Poids sur un sum, grain sur une source : refus (déclaration mensongère).
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "sum", weight = "population"))),
+                                    ordre_mini, types_mini, rep), "weight")
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "source", grain = "dvf_transactions"))),
+                                    ordre_mini, types_mini, rep), "grain")
+  # Champ inconnu dans l'entrée : refus.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(avec_mode(list(mode = "sum", commentaire = "x"))),
+                                    ordre_mini, types_mini, rep), "inconnu")
+  # Niveau sans nom / en double : refus.
+  d_sans_nom <- derivation_complete_mini; d_sans_nom$epci <- NULL
+  d_sans_nom[[length(d_sans_nom) + 1L]] <- list(mode = "sum")
+  expect_error(ecrire_forme_commune(cellules, desc_complet(desc_simple(derivation = d_sans_nom)),
+                                    ordre_mini, types_mini, rep), "nommer")
+  # Derivation absente du descripteur : refus (champ requis, aucun défaut).
+  d_absente <- desc_simple(); d_absente$derivation <- NULL
+  expect_error(ecrire_forme_commune(cellules, desc_complet(d_absente), ordre_mini, types_mini, rep),
+               "derivation")
+})
+
+test_that("types_cibles is required at every entry point: omitting it fails loudly (#1407 fix)", {
+  rep <- file.path(tempdir(), "forme-types-requis")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  # Aucun défaut : un appelant qui omet le contexte obtient un refus
+  # bruyant (argument manquant), jamais un passage silencieux.
+  expect_error(ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep),
+               "types_cibles")
+  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, types_mini, rep)
+  expect_error(lire_forme_commune(res$chemin, ordre_mini), "types_cibles")
+  expect_error(valider_forme_commune(res$forme, res$forme$descripteur,
+                                     ordre_mini),
+               "types_cibles")
+})
+
 test_that("long cell refusals: targets, grid, statuses, numerics, jeu/sources", {
   base <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   desc <- desc_simple()
@@ -309,7 +409,7 @@ test_that("long cell refusals: targets, grid, statuses, numerics, jeu/sources", 
   c1 <- base; c1$jeu <- 99L; refus_attendu(c1, desc, "jeu")
   c1 <- base; c1$colonne_inconnue <- 1; refus_attendu(c1, desc, "inconnue")
   # provenance déclarée : absente, version en double, jeu vide, index hors sources
-  expect_error(ecrire_forme_commune(base, desc_simple(), ordre_mini,
+  expect_error(ecrire_forme_commune(base, desc_simple(), ordre_mini, types_mini,
                                     file.path(tempdir(), "forme-refus-sans-src")),
                "sources")
   d2 <- desc_complet(sources = rbind(v_dpe, v_dpe))
@@ -367,11 +467,11 @@ test_that("NaN is refused everywhere; a measured ratio must be finite", {
 test_that("aligned refusals: duplicate/missing combination, words, numerics", {
   rep <- file.path(tempdir(), "forme-align-refus")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
-  r1 <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep)
-  lu <- lire_forme_commune(r1$chemin, ordre_mini)
+  r1 <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, types_mini, rep)
+  lu <- lire_forme_commune(r1$chemin, ordre_mini, types_mini)
   ecrire_refus <- function(modifier, motif) {
     f <- modifier(lu)
-    expect_error(ecrire_forme_commune(f, repertoire = file.path(
+    expect_error(ecrire_forme_commune(f, types_cibles = types_mini, repertoire = file.path(
       tempdir(), "forme-align-refus-w")), motif)
   }
   # doublon : deux lignes de combinaisonidentiques (sans axe, grille = 1 ligne)
@@ -399,8 +499,8 @@ test_that("named source sets: jeu as character names (long input)", {
   cellules$jeu <- c("a", "b", "a", "b", "a")
   d <- desc_complet(sources = sources_2,
                     source_sets = list(a = 1L, b = c(1L, 2L)))
-  res <- ecrire_forme_commune(cellules, d, ordre_mini, rep)
-  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  res <- ecrire_forme_commune(cellules, d, ordre_mini, types_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
   expect_identical(as.vector(lu$source_set_indexes), c(1L, 2L, 1L, 2L, 1L))
   expect_identical(lu$descripteur$source_sets, list(1L, c(1L, 2L)))
 })
@@ -408,9 +508,9 @@ test_that("named source sets: jeu as character names (long input)", {
 test_that("reader refusals on tampered files and wrong target order", {
   rep <- file.path(tempdir(), "forme-tampered")
   cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
-  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep)
-  expect_error(lire_forme_commune(res$chemin, ordre_mini[-1]), "alignées")
-  expect_error(lire_forme_commune(file.path(rep, "absent.parquet"), ordre_mini), "introuvable")
+  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, types_mini, rep)
+  expect_error(lire_forme_commune(res$chemin, ordre_mini[-1], types_mini[-1]), "alignées")
+  expect_error(lire_forme_commune(file.path(rep, "absent.parquet"), ordre_mini, types_mini), "introuvable")
 
   copie_tampered <- function(nom, modifier_parquet = NULL, modifier_desc = NULL) {
     dir <- file.path(tempdir(), nom); dir.create(dir, showWarnings = FALSE)
@@ -426,19 +526,19 @@ test_that("reader refusals on tampered files and wrong target order", {
     p
   }
   p <- copie_tampered("tamper-extra", function(b) { b$colonne_en_trop <- "x"; b })
-  expect_error(lire_forme_commune(p, ordre_mini), "en trop")
+  expect_error(lire_forme_commune(p, ordre_mini, types_mini), "en trop")
   p <- copie_tampered("tamper-longueur", function(b) {
     b$values[[1]] <- b$values[[1]][-1]; b })
-  expect_error(lire_forme_commune(p, ordre_mini), "alignées")
+  expect_error(lire_forme_commune(p, ordre_mini, types_mini), "alignées")
   p <- copie_tampered("tamper-index", function(b) {
     b$source_set_indexes[[1]][1] <- 99L; b })
-  expect_error(lire_forme_commune(p, ordre_mini), "jeux")
+  expect_error(lire_forme_commune(p, ordre_mini, types_mini), "jeux")
   p <- copie_tampered("tamper-statut", function(b) {
     b$statuses[[1]][1] <- "bogus"; b })
-  expect_error(lire_forme_commune(p, ordre_mini), "Statut")
+  expect_error(lire_forme_commune(p, ordre_mini, types_mini), "Statut")
   p <- copie_tampered("tamper-descripteur", modifier_desc = function(d) {
     d$unit <- NULL; d })
-  expect_error(lire_forme_commune(p, ordre_mini), "incomplet")
+  expect_error(lire_forme_commune(p, ordre_mini, types_mini), "incomplet")
 })
 
 test_that("v2-schema.sql seeds cellule_status and declares the §1 tables", {

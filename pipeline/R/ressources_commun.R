@@ -38,7 +38,20 @@ valider_jeu_reference <- function(jeu_reference) {
     fail_ressource_v2(
       "jeu_reference$reference_version : une seule chaîne non vide attendue")
   }
-  list(ordre_cibles = ordre, reference_version = version)
+  # Les types des cibles (#1407) : REQUIS — un par cible, alignés sur
+  # l'ordre, dans le vocabulaire des types de la référence. Ils servent
+  # aux helpers de dérivation (les niveaux réellement remplis) et au
+  # contrôle de complétude à l'écriture ; un jeu sans types est un refus
+  # bruyant, jamais un niveau deviné.
+  types <- jeu_reference$types_cibles
+  if (is.null(types) || !is.character(types) || length(types) != length(ordre) ||
+      anyNA(types) || any(!(types %in% REFERENCE_V2_TYPES))) {
+    fail_ressource_v2(
+      "jeu_reference$types_cibles : un type par cible, aligné sur l'ordre, ",
+      "requis")
+  }
+  list(ordre_cibles = ordre, types_cibles = unname(types),
+       reference_version = version)
 }
 
 # Les lignes des agregats réindexées sur l'ordre du jeu : une cible du
@@ -148,6 +161,66 @@ statut_part <- function(numerateur, denominateur) {
   )
 }
 
+# --- Déclaration de dérivation (#1407, ADR-0054) --------------------------------
+# Les deux helpers partagés des builders — une seule implémentation par
+# dérivation, jamais deux producteurs écrivant leur propre `sum` : le
+# vocabulaire fermé (la table DERIVATIONS_MODES et sa validation) vit dans
+# forme_commune.R, ces helpers ne font que composer la carte par niveau.
+# Leurs modes et noms de champs requis viennent de cette table, jamais
+# d'une énumération recopiée.
+#
+# `niveaux` = les niveaux que la ressource REMPLIT réellement (les types
+# uniques du jeu de référence validé, passé par le builder) — jamais
+# l'univers des types de la référence. Un futur type (zonage, #1399)
+# n'entre dans la carte que si la ressource le remplit et le passe :
+# aucune déclaration héritée, aucun défaut, et la complétude de
+# l'écrivain refuse tout niveau rempli non déclaré.
+#
+# Glossaire (corrigé par la revue #1407) : `source` = la source publie ce
+# chiffre pour ce territoire ; la sommation sur les cellules-coordonnées
+# propres de la ressource (divisions NAF, APET × tranche, tranches
+# d'âge — un axe du MÊME territoire) est sa définition, pas une
+# dérivation. En revanche un chiffre que le producteur calcule depuis un
+# grain de LIGNES plus fin que le territoire (médiane des transactions
+# DVF, poids des lignes DPE) est `repool` à TOUS les niveaux, commune
+# comprise — `derivation_repool()` ne fait donc aucune exception communale.
+niveaux_remplis_jeu <- function(jeu_reference) {
+  niveaux <- unique(as.character(jeu_reference$types_cibles))
+  if (!length(niveaux)) {
+    fail_ressource_v2("derivation : aucun niveau rempli dans le jeu — ",
+                      "types_cibles requis et non vides")
+  }
+  niveaux
+}
+
+derivation_somme_communes <- function(niveaux) {
+  niveaux <- unique(as.character(niveaux))
+  if (!length(niveaux)) {
+    fail_ressource_v2("derivation_somme_communes : niveaux requis et non vides")
+  }
+  stats::setNames(
+    lapply(niveaux, function(niveau) {
+      if (niveau == "commune") list(mode = "source") else list(mode = "sum")
+    }),
+    niveaux)
+}
+
+derivation_repool <- function(niveaux, grain) {
+  niveaux <- unique(as.character(niveaux))
+  if (!length(niveaux)) {
+    fail_ressource_v2("derivation_repool : niveaux requis et non vides")
+  }
+  champ <- DERIVATIONS_MODES$repool$requis[[1]]
+  grain <- slug_forme(grain, paste0("derivation_repool$", champ))
+  stats::setNames(
+    lapply(niveaux, function(niveau) {
+      entree <- list(mode = "repool")
+      entree[[champ]] <- grain
+      entree
+    }),
+    niveaux)
+}
+
 # --- Assembleur de descripteur --------------------------------------------------
 # descripteur_ressource(...) : l'unique assemblage de la liste du
 # descripteur (revue #1401 S2) — les champs exacts de la Forme commune,
@@ -157,7 +230,8 @@ statut_part <- function(numerateur, denominateur) {
 # list(1L) pour les sources nationales d'un seul jeu, jeux par cible
 # (DPE/DVF habitat) via le paramètre.
 descripteur_ressource <- function(resource_id, unit, composable, axes,
-                                  jeu_reference, sources, source_sets) {
+                                  jeu_reference, sources, source_sets,
+                                  derivation) {
   list(
     resource_id = resource_id,
     unit = unit,
@@ -167,6 +241,10 @@ descripteur_ressource <- function(resource_id, unit, composable, axes,
     target_set = "tous_territoires",
     reference_version = jeu_reference$reference_version,
     sources = sources,
-    source_sets = source_sets
+    source_sets = source_sets,
+    # La dérivation par niveau, requise sans défaut (#1407) : structure
+    # validée ici (fail-fast au build), complétude jugée par l'écrivain
+    # contre les types du jeu.
+    derivation = valider_derivation_forme(derivation)
   )
 }

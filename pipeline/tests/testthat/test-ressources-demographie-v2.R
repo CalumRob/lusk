@@ -48,8 +48,10 @@ cellule_demographie_v2 <- function(res, cible, axe = NULL, cle = NULL,
 ronde_demographie_v2 <- function(res, jeu) {
   recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                jeu$ordre_cibles,
-                               repertoire = tempfile("formes-demographie-"))
-  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
+                               repertoire = tempfile("formes-demographie-"),
+                               types_cibles = jeu$types_cibles)
+  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
+                                      jeu$types_cibles),
                    recu$forme)
   recu
 }
@@ -312,7 +314,8 @@ test_that("population : ressource valeur par millésime, années découvertes de
   agregats <- tibble::tibble(
     code = "99001", population = 2000, population_1968 = 1500,
     population_precedente = 1900, population_1975 = 1600)
-  jeu <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  jeu <- list(ordre_cibles = "99001", types_cibles = "commune",
+              reference_version = "test-v1")
   res2 <- ressource_population(agregats, jeu, fx$vintages)
   expect_identical(res2$descripteur$axes[[1]]$keys,
                    c("1968", "1975", "2017", "2023"))
@@ -360,7 +363,9 @@ test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Hi
     naissances = c(400, 450),
     deces = c(628, 400)
   )
-  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  jeu <- list(ordre_cibles = agregats$code,
+              types_cibles = rep("commune", length(agregats$code)),
+              reference_version = "test-v1")
   nat2 <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)
   mig2 <- ressource_taux_solde_migratoire(agregats, jeu, fx$vintages)
   expect_equal(cellule_demographie_v2(
@@ -374,6 +379,27 @@ test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Hi
     nat2, "22006", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, 50)
   expect_equal(cellule_demographie_v2(
     mig2, "22006", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, -250)
+})
+
+test_that("derivation : les sept ressources déclarent source en commune, somme aux autres niveaux (#1407)", {
+  fx <- demographie_v2_fixture()
+  somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
+                departement = list(mode = "sum"), region = list(mode = "sum"))
+  builders <- list(
+    densite = ressource_densite,
+    structure_age = ressource_structure_age,
+    evolution_population = ressource_evolution_population,
+    taille_menages = ressource_taille_menages,
+    taux_solde_naturel = ressource_taux_solde_naturel,
+    taux_solde_migratoire = ressource_taux_solde_migratoire,
+    population = ressource_population
+  )
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    expect_identical(res$descripteur$derivation, somme, info = id)
+    canon <- ronde_demographie_v2(res, fx$jeu)$forme
+    expect_identical(canon$descripteur$derivation, somme, info = id)
+  }
 })
 
 test_that("les descripteurs ne portent que des faits (champs exacts, unités, jeux de sources)", {
@@ -407,7 +433,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
     expect_true(setequal(names(res$descripteur),
                          c("resource_id", "unit", "composable", "axes",
                            "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version")),
+                           "source_sets", "reference_version", "derivation")),
                 info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
@@ -476,6 +502,7 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
   agregats$age_65_79_F[1] <- 0; agregats$age_65_79_M[1] <- 0
   agregats$age_80_plus_F[1] <- 0; agregats$age_80_plus_M[1] <- 0
   jeu <- list(ordre_cibles = c("99001", "99002", "99003", "99004"),
+              types_cibles = rep("commune", 4L),
               reference_version = "test-v1")
   vintages <- fx$vintages
 
@@ -639,7 +666,8 @@ test_that("nombres hérités v1 : compléments communes/départements des trois 
   # nombres, jamais un ratio fabriqué.
   agregats_na <- tibble::tibble(code = "99001", population = 1000,
                                 population_1968 = NA_real_)
-  jeu_na <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  jeu_na <- list(ordre_cibles = "99001", types_cibles = "commune",
+                 reference_version = "test-v1")
   ev_na <- ressource_evolution_population(agregats_na, jeu_na, fx$vintages)
   cell_na <- cellule_demographie_v2(ev_na, "99001", "periode",
                                     CLE_PERIODE_EVOLUTION_LONGUE)
@@ -756,7 +784,8 @@ test_that("taux hérités v1 : le cas 22005 à naturel nul (ex-test-histoires.R)
   agregats <- tibble::tibble(
     code = "22005", population = 2000, population_precedente = 1900,
     naissances = 400, deces = 400)
-  jeu <- list(ordre_cibles = "22005", reference_version = "test-v1")
+  jeu <- list(ordre_cibles = "22005", types_cibles = "commune",
+              reference_version = "test-v1")
   nat <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)
   mig <- ressource_taux_solde_migratoire(agregats, jeu, fx$vintages)
   cn <- cellule_demographie_v2(nat, "22005", "periode", CLE_PERIODE_TRAJECTOIRE)

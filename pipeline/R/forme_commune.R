@@ -9,7 +9,10 @@
 #     Cellule), `source_set_indexes` (1-based dans descripteur$source_sets).
 #   - un descripteur JSON `<hash>.descriptor.json` à côté : les faits seuls
 #     (resource_id, unit, composable, axes, valid_combinations, target_set,
-#     sources, source_sets, reference_version).
+#     sources, source_sets, reference_version, derivation) — derivation
+#     déclare par niveau comment le chiffre de ce niveau a été obtenu
+#     (source/sum/weighted_mean/repool, vocabulaire fermé MODES_DERIVATION,
+#     aucun défaut ; voir le commentaire de la constante).
 #   - dans la base v2, `coordinate text[]` porte les clés préfixées par l'axe
 #     (« typequ:A104 ») ; le préfixe est ajouté par `publish`, jamais ici.
 #
@@ -51,6 +54,42 @@
 STATUTS_DE_CELLULE <- c("measured", "suppressed", "not_available", "unsupported",
                         "not_published")
 
+# Le vocabulaire fermé de la déclaration de dérivation (#1407, ADR-0054) :
+# UNE seule table — mode -> champs requis / champs interdits — consommée
+# par le validateur ci-dessous, le lecteur JSON et les helpers des
+# builders (ressources_commun.R) : jamais une seconde liste. Un cinquième
+# mode est UNE ligne de cette table.
+#   - source : la source PUBLIE ce chiffre pour ce territoire. La
+#     sommation sur les cellules-coordonnées propres de la ressource
+#     (divisions NAF, APET × tranche, tranches d'âge) est la DÉFINITION
+#     de la ressource, présente à tous les niveaux, et n'est pas une
+#     dérivation : des cellules sont un axe du MÊME territoire.
+#   - sum : somme des chiffres des COMMUNES membres du territoire — jamais
+#     d'un niveau intermédiaire (un département est la somme de ses
+#     communes, pas de ses EPCI).
+#   - weighted_mean : moyenne sur les communes membres, pondérée par le
+#     poids DÉCLARÉ (`weight`, requis).
+#   - repool : recalculé depuis un grain de lignes plus fin DÉCLARÉ
+#     (`grain`, requis) — à TOUS les niveaux, commune comprise, quand le
+#     producteur calcule le chiffre depuis des lignes plus fines que le
+#     territoire (médiane des transactions DVF, poids des lignes DPE) :
+#     des lignes sont une observation plus fine, pas un axe du territoire.
+# Aucun défaut nulle part : chaque niveau rempli déclare sa dérivation, et
+# l'écrivain refuse un descripteur qui remplit un niveau sans la déclarer
+# (contrôle de complétude de valider_forme_commune — les types des cibles
+# y sont requis, jamais optionnels).
+DERIVATIONS_MODES <- list(
+  source = list(requis = character(0), interdits = c("weight", "grain")),
+  sum = list(requis = character(0), interdits = c("weight", "grain")),
+  weighted_mean = list(requis = "weight", interdits = "grain"),
+  repool = list(requis = "grain", interdits = "weight")
+)
+MODES_DERIVATION <- names(DERIVATIONS_MODES)
+CHAMPS_DERIVATION <- unique(c(
+  "mode",
+  unlist(lapply(DERIVATIONS_MODES, `[[`, "requis"), use.names = FALSE),
+  unlist(lapply(DERIVATIONS_MODES, `[[`, "interdits"), use.names = FALSE)))
+
 COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "valeurs", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
   "statuts", "statuses", "provenance", "jeu", "source_id", "vintage_id",
@@ -85,6 +124,78 @@ valider_ordre_cibles <- function(ordre_cibles) {
   ordre_cibles
 }
 
+# La déclaration de dérivation par niveau (#1407) : une liste nommée
+# niveau -> list(mode, [weight], [grain]). Structure seulement ici — la
+# complétude (chaque niveau rempli est déclaré, aucun niveau déclaré n'est
+# hors du jeu) se juge dans valider_forme_commune contre les types des
+# cibles, quand ils sont fournis. weight est requis ssi weighted_mean,
+# grain requis ssi repool ; les deux sont interdits sinon — une
+# déclaration qui nomme un poids ou un grain inexistant mentirait.
+valider_derivation_forme <- function(derivation) {
+  if (!is.list(derivation) || is.data.frame(derivation)) {
+    fail_forme("descripteur$derivation doit être une liste nommée par niveau")
+  }
+  if (!length(derivation)) {
+    return(stats::setNames(list(), character(0)))
+  }
+  niveaux <- names(derivation)
+  if (is.null(niveaux) || anyNA(niveaux) || any(!nzchar(niveaux))) {
+    fail_forme("descripteur$derivation : chaque entrée doit nommer son niveau")
+  }
+  if (anyDuplicated(niveaux)) {
+    fail_forme("descripteur$derivation : niveau en double : ",
+               paste(unique(niveaux[duplicated(niveaux)]), collapse = ", "))
+  }
+  for (niveau in niveaux) {
+    slug_forme(niveau, paste0("descripteur$derivation[[\"", niveau, "\"]]"))
+  }
+  norm <- list()
+  for (niveau in niveaux) {
+    entree <- derivation[[niveau]]
+    nom <- paste0("descripteur$derivation[[\"", niveau, "\"]]")
+    if (!is.list(entree) || is.data.frame(entree)) {
+      fail_forme(nom, " doit être une liste list(mode, [weight|grain])")
+    }
+    inconnus <- setdiff(names(entree), CHAMPS_DERIVATION)
+    if (length(inconnus)) {
+      fail_forme(nom, " : champ inconnu : ", paste(inconnus, collapse = ", "))
+    }
+    mode <- entree$mode
+    if (!is.character(mode) || length(mode) != 1L || is.na(mode) ||
+        !(mode %in% MODES_DERIVATION)) {
+      fail_forme(nom, "$mode doit être l'un des modes déclarés (",
+                 paste(MODES_DERIVATION, collapse = ", "), ") : reçu « ",
+                 if (length(mode) == 1L) mode else "<absent ou multiple>", " »")
+    }
+    # La table unique dit les champs requis et interdits du mode.
+    spec <- DERIVATIONS_MODES[[mode]]
+    manquants <- setdiff(spec$requis, names(entree))
+    if (length(manquants)) {
+      fail_forme(nom, " : mode « ", mode, " » exige « ",
+                 paste(manquants, collapse = ", "), " » déclaré")
+    }
+    presents_interdits <- intersect(spec$interdits, names(entree))
+    if (length(presents_interdits)) {
+      fail_forme(nom, " : mode « ", mode, " » n'admet pas « ",
+                 paste(presents_interdits, collapse = ", "), " »")
+    }
+    entree_norm <- list(mode = mode)
+    for (champ in spec$requis) {
+      entree_norm[[champ]] <- slug_forme(entree[[champ]],
+                                         paste0(nom, "$", champ))
+    }
+    norm[[niveau]] <- entree_norm
+  }
+  # Ordre canonique des niveaux : l'ordre des types de la référence, puis
+  # les autres (futurs zonages) par ordre alphabétique. Le JSON stocké en
+  # base (jsonb) ne préserve pas l'ordre des clés d'objet — sans cette
+  # canonicalisation, la forme relue en base ne serait jamais identique à
+  # la forme fichier.
+  connus <- REFERENCE_V2_TYPES[REFERENCE_V2_TYPES %in% niveaux]
+  autres <- sort(setdiff(niveaux, REFERENCE_V2_TYPES))
+  norm[c(connus, autres)]
+}
+
 # Descripteur de base : champs exacts, axes bien formés, blocs de combinaisons
 # valides. Retourne une copie normalisée. (Les champs sources/source_sets du
 # descripteur COMPLET sont traités par descripteur_complet_entree() et la
@@ -92,7 +203,7 @@ valider_ordre_cibles <- function(ordre_cibles) {
 valider_descripteur_forme <- function(descripteur) {
   if (!is.list(descripteur)) fail_forme("le descripteur doit être une liste")
   champs <- c("resource_id", "unit", "composable", "axes", "valid_combinations",
-              "target_set", "reference_version")
+              "target_set", "reference_version", "derivation")
   inconnus <- setdiff(names(descripteur), champs)
   if (length(inconnus)) {
     fail_forme("champ inconnu dans le descripteur : ",
@@ -174,7 +285,8 @@ valider_descripteur_forme <- function(descripteur) {
   list(resource_id = descripteur$resource_id, unit = descripteur$unit,
        composable = descripteur$composable, axes = axes_norm,
        valid_combinations = blocs_norm, target_set = descripteur$target_set,
-       reference_version = descripteur$reference_version)
+       reference_version = descripteur$reference_version,
+       derivation = valider_derivation_forme(descripteur$derivation))
 }
 
 # Les combinaisons valides comme table, triées par la position de chaque clé
@@ -366,9 +478,33 @@ slot_suffixe <- function(cond) {
 # matrices, sources triées et réduites aux versions utilisées, jeux réduits
 # aux jeux utilisés (ordre de première apparition ligne par ligne), index
 # remappés.
-valider_forme_commune <- function(forme, descripteur, ordre_cibles) {
+valider_forme_commune <- function(forme, descripteur, ordre_cibles,
+                                  types_cibles) {
   ordre_cibles <- valider_ordre_cibles(ordre_cibles)
   nb <- length(ordre_cibles)
+  # Complétude de la dérivation (#1407) : INCONDITIONNELLE — types_cibles
+  # est requis (aucun défaut), chaque niveau rempli doit être déclaré et
+  # aucun niveau déclaré ne doit être hors du jeu. C'est la propriété
+  # qu'un défaut ne peut pas avoir ; un appelant qui omet le contexte
+  # échoue bruyamment (argument manquant), jamais en silence.
+  if (!is.character(types_cibles) || length(types_cibles) != nb ||
+      anyNA(types_cibles) || any(!nzchar(types_cibles))) {
+    fail_forme("types_cibles : un type par cible, aligné sur l'ordre des cibles")
+  }
+  niveaux_remplis <- unique(types_cibles)
+  niveaux_declares <- names(descripteur$derivation)
+  manquants <- setdiff(niveaux_remplis, niveaux_declares)
+  if (length(manquants)) {
+    fail_forme("derivation incomplète : niveau(x) rempli(s) sans ",
+               "déclaration de dérivation : ",
+               paste(manquants, collapse = ", "),
+               " — déclarer chaque niveau, aucun défaut n'est appliqué")
+  }
+  en_trop <- setdiff(niveaux_declares, niveaux_remplis)
+  if (length(en_trop)) {
+    fail_forme("derivation : niveau(x) déclaré(s) hors du jeu : ",
+               paste(en_trop, collapse = ", "))
+  }
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   if (!is.list(forme) || is.data.frame(forme)) {
     fail_forme("forme alignée attendue (liste) : voir forme-commune.md")
@@ -578,7 +714,8 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles) {
 # Provenance déclarée dans le descripteur d'entrée : `sources` (tableau) et
 # `source_sets` (liste de vecteurs d'index dans `sources`, éventuellement
 # nommée — alors `jeu` est le nom). `jeu` entier = index dans `source_sets`.
-pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles) {
+pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
+                                 types_cibles) {
   if (!is.data.frame(cellules) || nrow(cellules) < 1L) {
     fail_forme("les cellules longues doivent être un tableau non vide")
   }
@@ -690,7 +827,7 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles) {
   } else {
     forme$valeurs <- en_matrice(num)
   }
-  valider_forme_commune(forme, descripteur, ordre_cibles)
+  valider_forme_commune(forme, descripteur, ordre_cibles, types_cibles)
 }
 
 # --- Forme alignée depuis un tableau aligné ------------------------------------
@@ -699,7 +836,7 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles) {
 # valeurs | numerateurs+denominators (matrices ou listes de lignes),
 # statuts, source_set_indexes. La provenance vient du descripteur complet.
 forme_alignee_depuis_tableau <- function(cellules, descripteur_complet,
-                                         ordre_cibles) {
+                                         ordre_cibles, types_cibles) {
   descripteur <- descripteur_complet$base
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   if (is.null(descripteur_complet$sources) ||
@@ -726,7 +863,7 @@ forme_alignee_depuis_tableau <- function(cellules, descripteur_complet,
     fail_forme("colonne(s) inconnue(s) dans la forme alignée : ",
                paste(inconnues, collapse = ", "))
   }
-  valider_forme_commune(forme, descripteur, ordre_cibles)
+  valider_forme_commune(forme, descripteur, ordre_cibles, types_cibles)
 }
 
 # --- Descripteur complet du fichier (JSON) depuis la forme canonique ----------
@@ -749,7 +886,8 @@ descripteur_json_forme <- function(canon) {
       lapply(d$valid_combinations, function(b) lapply(b, I)),
     target_set = d$target_set, sources = sources_json,
     source_sets = lapply(d$source_sets, function(s) I(as.integer(s))),
-    reference_version = d$reference_version)
+    reference_version = d$reference_version,
+    derivation = lapply(d$derivation, function(e) e))
 }
 
 # Lignes d'une matrice en liste de vecteurs (une ligne = une combinaison).
@@ -759,7 +897,7 @@ lignes_matrice <- function(m) {
 }
 
 ecrire_forme_commune <- function(cellules, descripteur = NULL,
-                                 ordre_cibles = NULL,
+                                 ordre_cibles = NULL, types_cibles,
                                  repertoire = file.path("data", "formes_communes")) {
   if (is.list(cellules) && !is.data.frame(cellules) &&
       "statuts" %in% names(cellules)) {
@@ -785,7 +923,7 @@ ecrire_forme_commune <- function(cellules, descripteur = NULL,
         !identical(ordre_cibles, cellules$ordre_cibles)) {
       fail_forme("ordre_cibles incohérent avec la forme alignée")
     }
-    canon <- valider_forme_commune(cellules, base_in, ordre_use)
+    canon <- valider_forme_commune(cellules, base_in, ordre_use, types_cibles)
   } else if (is.data.frame(cellules) && "cible" %in% names(cellules)) {
     if (is.null(descripteur)) {
       fail_forme("descripteur requis pour des cellules longues")
@@ -795,7 +933,7 @@ ecrire_forme_commune <- function(cellules, descripteur = NULL,
     }
     canon <- pivoter_forme_longue(
       cellules, descripteur_complet_entree(descripteur),
-      valider_ordre_cibles(ordre_cibles))
+      valider_ordre_cibles(ordre_cibles), types_cibles)
   } else if (is.data.frame(cellules)) {
     if (is.null(descripteur)) {
       fail_forme("descripteur complet requis pour une forme alignée en tableau")
@@ -805,7 +943,7 @@ ecrire_forme_commune <- function(cellules, descripteur = NULL,
     }
     canon <- forme_alignee_depuis_tableau(
       cellules, descripteur_complet_entree(descripteur),
-      valider_ordre_cibles(ordre_cibles))
+      valider_ordre_cibles(ordre_cibles), types_cibles)
   } else {
     fail_forme("entrée non reconnue : liste alignée ou tableau ",
                "(long avec « cible », ou aligné) attendu")
@@ -902,10 +1040,23 @@ descripteur_depuis_json <- function(desc) {
       stats::setNames(lapply(noms, function(nm) vecteur(b[[nm]])), noms)
     })
   }
+  # derivation JSON (objet niveau -> {mode, [weight], [grain]}) ramenée à
+  # la liste qu'attend la validation — champs absents = absents, jamais
+  # inventés ; un descripteur sans derivation est refusé par la validation
+  # de base (champ requis, aucun défaut).
+  derivation <- if (is.null(desc$derivation)) NULL else stats::setNames(
+    lapply(names(desc$derivation), function(niveau) {
+      e <- desc$derivation[[niveau]]
+      # Les champs admissibles viennent de la table unique
+      # (CHAMPS_DERIVATION) — jamais d'une seconde énumération ici ; la
+      # validation de base normalise ensuite (mode d'abord).
+      if (!is.list(e)) return(list(mode = NULL))
+      e[intersect(names(e), CHAMPS_DERIVATION)]
+    }), names(desc$derivation))
   list(resource_id = desc$resource_id, unit = desc$unit,
        composable = desc$composable, axes = axes,
        valid_combinations = blocs, target_set = desc$target_set,
-       reference_version = desc$reference_version)
+       reference_version = desc$reference_version, derivation = derivation)
 }
 
 # sources JSON → tableau (vecteurs par champ, dates ISO laissées en texte :
@@ -935,7 +1086,7 @@ jeux_depuis_json <- function(jeux_desc) {
   })
 }
 
-lire_forme_commune <- function(chemin, ordre_cibles) {
+lire_forme_commune <- function(chemin, ordre_cibles, types_cibles) {
   if (!file.exists(chemin)) fail_forme("Forme commune introuvable : ", chemin)
   ordre_cibles <- valider_ordre_cibles(ordre_cibles)
   chemin_desc <- sub("\\.parquet$", ".descriptor.json", chemin)
@@ -947,7 +1098,7 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   }
   desc <- jsonlite::fromJSON(chemin_desc, simplifyVector = FALSE)
   requis <- c("resource_id", "unit", "composable", "axes", "target_set",
-              "sources", "source_sets", "reference_version")
+              "sources", "source_sets", "reference_version", "derivation")
   if (!all(requis %in% names(desc))) {
     fail_forme("descripteur incomplet : champs requis absents")
   }
@@ -981,5 +1132,5 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   } else {
     forme$valeurs <- brut$values
   }
-  valider_forme_commune(forme, descripteur, ordre_cibles)
+  valider_forme_commune(forme, descripteur, ordre_cibles, types_cibles)
 }

@@ -151,7 +151,8 @@ test_that("DPE attesté : l'horloge d'acquisition atteint le descripteur v2 (#11
   v <- vintages_habitat(cache = cache)
 
   agregats <- construire_territoires_habitat(load_fixture_habitat())
-  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
+              reference_version = "test-v1")
   res <- ressource_part_passoires(agregats, jeu, v)
   src <- res$descripteur$sources
   expect_setequal(src$source_id, MANIFEST_HABITAT_DPE$id)
