@@ -454,3 +454,104 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
     expect(model.nonTracees.rows.some((r) => r.reasons.some((raison) => raison.includes('non acquise')))).toBe(true)
   })
 })
+
+/* -------------------------------------------------------------- Barres */
+
+const voiture = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
+const discoveryBarres = [
+  ...discoveryNuage,
+  {
+    resource_id: 'acces_voiture', label: 'Accès en voiture', unit: '%',
+    cellule: { coordinates: [{ name: 'mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }] }], default_point: { mode: 'voiture' } },
+  },
+] as any
+
+const cohortsBarres: AdmittedCohort[] = [
+  cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]]),
+  cohorte(voiture, 'region', [['53', 0.99]]),
+  cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+]
+
+type BarreSpec = CahierFigureSpec['bars']
+function specBarres(filtre?: FiltreExpression, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpec {
+  return {
+    prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
+    encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+    texts: {}, ...(filtre ? { filtre } : {}),
+    bars: {
+      bars: barsList ?? [
+        { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+        { segments: [{ cell: voiture, territory: { kind: 'cahier' } }] },
+      ],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false,
+      nameSource: 'territoire', colourSource: 'territoire',
+    },
+  }
+}
+const communeARef = reference.find((t) => t.territoire === '22001')!
+const composerBarres = (spec: CahierFigureSpec, cohorts = cohortsBarres) =>
+  composeFigure({ spec, reference, cohorts, discovery: discoveryBarres, cahierTerritory: communeARef })
+const pop10000: FiltreExpression = pred({ condition: { kind: 'au-moins', valeur: 10_000 } })
+
+describe('filtre Barres — membres seulement, jamais la liste', () => {
+  it('Bretagne recalculée sur les communes > 10 000 : 40, jamais la publiée 99', () => {
+    const model = composerBarres(specBarres(pop10000))
+    const [bretagne, commune] = model.bars!.bars
+    expect(model.bars!.bars.map((b) => b.territory?.id)).toEqual(['53', '22001'])
+    expect(bretagne!.total).toBe(40) // moyenne des passantes 20 et 60 (%)
+    expect(bretagne!.segments[0]).toMatchObject({ value: 40, passingMembers: 2, memberTotal: 3 })
+    // Segment au niveau propre du prédicat : valeur publiée intacte.
+    expect(commune!.total).toBe(10)
+    expect(commune!.segments[0]!.passingMembers).toBeUndefined()
+    expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
+  })
+
+  it('prédicat au niveau propre : la barre reste, même quand le territoire échoue au filtre', () => {
+    const model = composerBarres(specBarres(pop10000, [
+      { segments: [{ cell: voiture, territory: { kind: 'cahier' } }] },
+    ]))
+    expect(model.bars!.bars).toHaveLength(1)
+    expect(model.bars!.bars[0]!.total).toBe(10) // 22001 fait 5 000 hab. : aucune exclusion en Barres
+    expect(model.bars!.bars[0]!.missing).toBe(false)
+  })
+
+  it('segment filtré incomputable : absent honnête, jamais la valeur non filtrée', () => {
+    const sansMembres = cohortsBarres.filter((c) => !(c.cell.resource === 'acces_voiture' && c.level === 'commune'))
+    const model = composerBarres(specBarres(pop10000, [
+      { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+    ]), sansMembres)
+    const barre = model.bars!.bars[0]!
+    expect(barre.missing).toBe(true)
+    expect(barre.total).toBeNull()
+    expect(barre.segments[0]!.value).toBeNull()
+    expect(barre.segments[0]!.reason).toBeTruthy()
+    expect(model.legend.entries[0]!.label).toContain('(non disponible)')
+  })
+
+  it('aucun passant : segment absent, barre toujours à sa place', () => {
+    const personne = pred({ condition: { kind: 'au-moins', valeur: 999_999 } })
+    const model = composerBarres(specBarres(personne))
+    expect(model.bars!.bars.map((b) => b.territory?.id)).toEqual(['53', '22001'])
+    expect(model.bars!.bars[0]!.missing).toBe(true)
+    expect(model.bars!.bars[0]!.segments[0]!.value).toBeNull()
+    expect(model.bars!.bars[0]!.segments[0]!.reason).toContain('Aucun membre')
+  })
+
+  it('sous-titre Barres : verbalisation auto visible, écrit gagne', () => {
+    const auto = composerBarres(specBarres(pop10000))
+    expect(auto.subtitleVisible).toBe(true)
+    expect(auto.subtitle).toContain('population')
+    const ecrit = composerBarres({
+      ...specBarres(pop10000),
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      texts: { subtitle: 'Bretonnes au-dessus de 10 000 habitants' },
+    })
+    expect(ecrit.subtitle).toBe('Bretonnes au-dessus de 10 000 habitants')
+  })
+
+  it('sans filtre : valeurs publiées Bretagne 99 et commune 10, inchangées', () => {
+    const model = composerBarres(specBarres())
+    expect(model.bars!.bars.map((b) => b.total)).toEqual([99, 10])
+    expect(model.subtitle).toBeNull()
+  })
+})
