@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
+import { composeFigure } from '../cahier/figure/grammar'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
   analyserFiltrePourCible, conditionTriFiltre, effetPredicatFiltre, evaluerFiltre,
   predicatsFiltre, recalculerValeurSurPassants, verbaliserFiltre,
@@ -303,5 +305,152 @@ describe('filtre — verbalisation du sous-titre auto', () => {
     const texte = verbaliserFiltre(groupe('et', [rural, pop]), ctx) ?? ''
     expect(texte).not.toMatch(/\d+ communes/)
     expect(texte).not.toMatch(/retenu/)
+  })
+})
+
+/* -------------------------------------------------------------- Nuage */
+
+const indX = { resource: 'ind_x', coordinates: {} }
+const indY = { resource: 'ind_y', coordinates: {} }
+const popCellule = { resource: 'population', coordinates: {} }
+
+const discoveryNuage = [
+  { resource_id: 'ind_x', label: 'Indicateur X', unit: '', sources: [], allowed_levels: ['commune', 'epci'] },
+  { resource_id: 'ind_y', label: 'Indicateur Y', unit: '', sources: [], allowed_levels: ['commune', 'epci'] },
+  { resource_id: 'population', label: 'Population', unit: 'hab.', sources: [], allowed_levels: ['commune', 'epci'] },
+] as any
+
+const cohortsNuage: AdmittedCohort[] = [
+  cohorte(indX, 'commune', [['22001', 10], ['22002', 20], ['29001', 30]]),
+  cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', 3]]),
+  cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+  cohorte(indX, 'epci', [['200000001', 999], ['200000002', 888]]),
+  cohorte(indY, 'epci', [['200000001', 99], ['200000002', 88]]),
+  cohorte(popCellule, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
+]
+
+const specNuage: CahierFigureSpec = {
+  prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+  encodings: { x: indX, y: indY },
+  display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+  texts: {},
+}
+const composerNuage = (spec: CahierFigureSpec, extra: { group?: Set<string> | null; focal?: string | null } = {}) =>
+  composeFigure({
+    spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage,
+    groupTerritoryIds: extra.group ?? null, focusTerritoryId: extra.focal ?? null,
+  })
+const ruralSeulement: FiltreExpression = {
+  kind: 'predicat',
+  source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
+  condition: { kind: 'dans', valeurs: ['7'] },
+}
+const pop20000: FiltreExpression = pred() // population ≥ 20 000, commune
+
+describe('filtre Nuage — inclusion des lignes', () => {
+  it('rural seulement, sans densité en encodage : exclues cachées, jamais non tracées', () => {
+    const model = composerNuage({ ...specNuage, filtre: ruralSeulement })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '29001'])
+    expect(model.nonTracees.count).toBe(0)
+    expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
+  })
+
+  it('communes > 20 000 via une Cellule non tracée (ni X, ni Y, ni Couleur)', () => {
+    const model = composerNuage({ ...specNuage, filtre: pop20000 })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22002', '29001'])
+    expect(model.nonTracees.count).toBe(0)
+    expect(model.points.map((p) => [p.x, p.y])).toEqual([[20, 2], [30, 3]])
+  })
+
+  it('sans filtre : comportement inchangé, aucun sous-titre généré', () => {
+    const model = composerNuage(specNuage)
+    expect(model.points).toHaveLength(3)
+    expect(model.subtitle).toBeNull()
+    expect(model.subtitleVisible).toBe(false)
+    expect(model.filterInfo?.verbalisation ?? null).toBeNull()
+  })
+
+  it('sous-titre auto : verbalisation visible tant que le filtre existe', () => {
+    const model = composerNuage({ ...specNuage, filtre: ruralSeulement })
+    expect(model.subtitleVisible).toBe(true)
+    expect(model.subtitle).toContain('Rural dispersé')
+  })
+
+  it('sous-titre écrit : il gagne sur la verbalisation, et reste régi par l’affichage', () => {
+    const ecrit = composerNuage({
+      ...specNuage, filtre: ruralSeulement,
+      display: { ...specNuage.display, subtitle: true }, texts: { subtitle: 'Mon sous-titre maison' },
+    })
+    expect(ecrit.subtitle).toBe('Mon sous-titre maison')
+    expect(ecrit.subtitleVisible).toBe(true)
+    const cache = composerNuage({
+      ...specNuage, filtre: ruralSeulement, texts: { subtitle: 'Mon sous-titre maison' },
+    })
+    expect(cache.subtitle).toBe('Mon sous-titre maison')
+    expect(cache.subtitleVisible).toBe(false)
+  })
+
+  it('filtre retiré : la ligne générée disparaît', () => {
+    const avec = composerNuage({ ...specNuage, filtre: ruralSeulement })
+    const sans = composerNuage({ ...specNuage, filtre: undefined })
+    expect(avec.subtitle).toBeTruthy()
+    expect(sans.subtitle).toBeNull()
+    expect(sans.subtitleVisible).toBe(false)
+  })
+})
+
+describe('filtre Nuage — composition avec le groupe de comparaison', () => {
+  it('(groupe ∪ focal) ∩ filtre : le focal passant reste en évidence', () => {
+    const groupeIds = new Set(['22001', '22002'])
+    const model = composerNuage({ ...specNuage, filtre: ruralSeulement }, { group: groupeIds, focal: '22001' })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22001'])
+    expect(model.points.find((p) => p.isFocal)?.key).toBe('22001')
+  })
+
+  it('focal échouant le filtre : absent, aucun point focal', () => {
+    const groupeIds = new Set(['22001', '22002'])
+    const model = composerNuage({ ...specNuage, filtre: pop20000 }, { group: groupeIds, focal: '22001' })
+    expect(model.points.map((p) => p.key)).toEqual(['22002'])
+    expect(model.points.some((p) => p.isFocal)).toBe(false)
+    expect(model.nonTracees.rows.map((r) => r.territory.id)).not.toContain('22001')
+  })
+})
+
+describe('filtre Nuage — membres et EPCI entiers', () => {
+  const specEpci: CahierFigureSpec = { ...specNuage, rows: { kind: 'level', level: 'epci' } }
+
+  it('points EPCI recalculés sur les communes passantes seulement', () => {
+    const model = composerNuage({ ...specEpci, filtre: pop20000 })
+    const parCle = new Map(model.points.map((p) => [p.key, p]))
+    // EPCI X : seule 22002 passe (> 20 000) → valeurs de 22002, jamais les publiées 999/99.
+    expect(parCle.get('200000001')).toMatchObject({ x: 20, y: 2 })
+    // EPCI Y : 29001 passe → ses valeurs.
+    expect(parCle.get('200000002')).toMatchObject({ x: 30, y: 3 })
+    expect(model.nonTracees.count).toBe(0)
+  })
+
+  it('EPCI entiers inclus/exclus par un prédicat au niveau EPCI', () => {
+    const epciPop: FiltreExpression = pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
+    const model = composerNuage({ ...specEpci, filtre: epciPop })
+    expect(model.points.map((p) => p.key)).toEqual(['200000001'])
+    // Niveau propre : valeur publiée intacte, aucun recalcul.
+    expect(model.points[0]).toMatchObject({ x: 999, y: 99 })
+    expect(model.nonTracees.count).toBe(0)
+  })
+
+  it('prédicat EPCI sur lignes communes : sans effet, valeurs et comptes inchangés', () => {
+    const epciPop: FiltreExpression = pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
+    const model = composerNuage({ ...specNuage, filtre: epciPop })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '22002', '29001'])
+  })
+
+  it('membres incomputables : ligne non tracée avec la raison du filtre, jamais la valeur publiée', () => {
+    const sansMembres = cohortsNuage.filter((c) => !(c.cell.resource === 'ind_x' && c.level === 'commune'))
+    const model = composeFigure({
+      spec: { ...specEpci, filtre: pop20000 }, reference, cohorts: sansMembres, discovery: discoveryNuage,
+    })
+    expect(model.points).toEqual([])
+    expect(model.nonTracees.count).toBe(2)
+    expect(model.nonTracees.rows.some((r) => r.reasons.some((raison) => raison.includes('non acquise')))).toBe(true)
   })
 })
