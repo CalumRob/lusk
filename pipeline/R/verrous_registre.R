@@ -20,9 +20,7 @@
 #               NOM EXPLICITE d'une cible du graphe (jamais les anciennes
 #               sentinelles "epci"/"raccordement", refusées par le contrat :
 #               "epci" résoudrait vers le zip `fichier_epci`), la sentinelle
-#               "published" (le parquet commis nommé par `published`) ou la
-#               sentinelle "cache" (le répertoire cache du graphe, transmis
-#               littéralement, #1430) ;
+#               "published" (le parquet commis nommé par `published`) ;
 #   sources   : les ids de source EXPLICITES de l'attribution d'échec
 #               (#1103, lock_attribution.R) — lus tels quels, jamais dérivés
 #               d'un manifeste de thème ; les sentinelles d'arguments en sont
@@ -36,7 +34,9 @@
 #
 # Les 12 verrous gardent slugs, vérifieurs, arguments, ordre des sources
 # d'attribution et commandes byte-identiques à l'ex-VERIFICATIONS_RUN
-# (avant S5) — épinglé par test-verrous-registre.R sur le graphe complet.
+# (avant S5) — épinglé par test-verrous-registre.R sur le graphe complet —
+# sauf `mobilite_e2e`, dont la commande perd son argument cache le
+# 2026-12-13 avec la partie payload v1 retirée du verrou (#1363).
 
 # verifier_contrat_registre_verrous ---------------------------------------------
 # Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
@@ -45,7 +45,7 @@
 # un nom fautif refusait déjà bruyamment à la construction via l'ancien
 # résolveur de symboles, supprimé en S6),
 # arguments classés sans ambiguïté (id de source XOR cible déclarée XOR
-# sentinelle published/cache), et SYMÉTRIE complète des dépendances et de
+# sentinelle published), et SYMÉTRIE complète des dépendances et de
 # l'attribution (revue #1436 S-1) : toute cible consommée (donnees, argument
 # cible, fichier_<id> d'un argument source) figure dans deps, tout argument
 # source figure dans sources, et toute dep est consommée — jamais dormante.
@@ -154,11 +154,11 @@ verifier_contrat_registre_verrous <- function(registre,
                        "(fichier_epci_extrait, raccordement_mobilite)"))
       }
       classes <- c(valeur %in% ids_sources, valeur %in% entree$deps,
-                   valeur %in% c("published", "cache"))
+                   identical(valeur, "published"))
       if (sum(classes) != 1L) {
         manquer(paste0("verrou ", slug, " : argument « ", valeur,
                        " » ni source du registre, ni cible déclarée, ",
-                       "ni sentinelle published/cache"))
+                       "ni sentinelle published"))
       }
       if (isTRUE(classes[[1L]])) {
         # symétrie (revue #1436 S-1) : la cible fichier_<id> consommée par cet
@@ -249,11 +249,11 @@ registre_verrous <- function() {
       slug = "mobilite_e2e",
       verifier = "verifier_mobilite_e2e_reel",
       donnees = "brut_mobilite",
-      # cache = le répertoire cache DU GRAPHE, transmis littéralement — le
-      # seam de référence lit ses épingles dedans ; jamais dérivé d'un
-      # chemin de fichier (#1430).
+      # Plus d'argument cache (2026-12-13, #1363) : il ne servait qu'à lire
+      # la référence du payload v1 retiré du verrou — la sentinelle « cache »
+      # (#1430) disparaît avec lui, plus aucun verrou ne l'utilise.
       args = list(base_epci = "fichier_epci_extrait",
-                  raccordement = "raccordement_mobilite", cache = "cache"),
+                  raccordement = "raccordement_mobilite"),
       sources = c(
         "logements", "osm_reseaux", "ocsge_artificialisation_22_2025",
         "ocsge_artificialisation_29_2024", "ocsge_artificialisation_35_2023",

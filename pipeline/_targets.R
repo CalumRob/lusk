@@ -632,8 +632,7 @@ entrees_agregats_programmes <- function(cache = CACHE_RUN) {
 # ou le brut déjà calculé par le graphe (`donnees`, l'ex-`sur_brut` nommé par
 # le registre), ou une cible nommée explicitement (`fichier_epci_extrait`,
 # `raccordement_mobilite`), ou un littéral (le parquet publié de la sentinelle
-# "published", le répertoire cache de la sentinelle "cache" transmise
-# littéralement, #1430). Passer la cible en argument EST la dépendance ; le
+# "published"). Passer la cible en argument EST la dépendance ; le
 # vérifieur est appelé PAR SYMBOLE (le nom du registre inséré par as.name() —
 # le suivi d'imports hashe son corps et ses dépendances transitives).
 # Issue #1103 : le verrou est enveloppé — une dérive de données est RAPPORTÉE
@@ -665,10 +664,6 @@ grappe_verrous <- function(registre = registre_verrous(),
         # le parquet publié nommé par le registre, lu sans dépendre d'un
         # écrivain (#1354) : un littéral file.path(sortie, …), jamais une cible.
         appels[[param]] <- file.path(sortie, v$published)
-      } else if (identical(id, "cache")) {
-        # le répertoire cache DU GRAPHE, transmis littéralement (même
-        # mécanique que "published") — jamais dérivé d'un chemin de fichier.
-        appels[[param]] <- cache
       } else if (id %in% v$deps) {
         # une cible nommée explicitement par le registre (le contrat garantit
         # que ce n'est pas aussi un id de source) : le symbole EST la dépendance.

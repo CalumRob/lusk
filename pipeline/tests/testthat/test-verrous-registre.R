@@ -8,7 +8,8 @@
 # Les commandes des 12 verrous restent BYTE-IDENTIQUES à origin/main (avant S5) :
 # les gabarits épinglés ci-dessous ont été capturés sur le manifeste du graphe
 # complet avant le refactoring (cache/sortie de la lecture structurelle
-# remplacés par des jetons).
+# remplacés par des jetons) — sauf `verif_mobilite_e2e`, qui perd son argument
+# cache le 2026-12-13 avec la partie payload v1 retirée du verrou (#1363).
 
 slugs_attendus <- c(
   "mobilite_passage_cog", "mobilite_amenagements", "mobilite_raccordement",
@@ -283,10 +284,13 @@ commandes_verrous_attendues <- function() {
       'list(artefact=raccordement_mobilite,',
       'payload="<<SORTIE>>/indicateurs_mobilite.parquet"),character(0)',
       suffixe),
+    # 2026-12-13 (#1363) : plus d'argument cache — la partie payload v1 du
+    # verrou est retirée, la sentinelle « cache » avec elle. Le <<CACHE>> du
+    # suffixe reste : c'est le répertoire des digests de l'attribution.
     verif_mobilite_e2e = paste0(
       'verifier_avec_attribution(verifier_mobilite_e2e_reel,',
       'list(donnees=brut_mobilite,base_epci=fichier_epci_extrait,',
-      'raccordement=raccordement_mobilite,cache="<<CACHE>>"),',
+      'raccordement=raccordement_mobilite),',
       'c("logements","osm_reseaux","ocsge_artificialisation_22_2025",',
       '"ocsge_artificialisation_29_2024","ocsge_artificialisation_35_2023",',
       '"ocsge_artificialisation_56_2024","amenagements_cyclables",',
@@ -345,7 +349,7 @@ normaliser_commande_verif <- function(commande) {
   x
 }
 
-test_that("le graphe complet câble les 12 verrous aux commandes inchangées (avant S5)", {
+test_that("le graphe complet câble les 12 verrous aux commandes épinglées (inchangées avant S5, mobilite_e2e sans cache depuis #1363)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 

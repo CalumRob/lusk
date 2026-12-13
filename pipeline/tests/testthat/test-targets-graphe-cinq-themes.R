@@ -176,7 +176,7 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_true(grepl("fichier_logements", commande("brut_mobilite"), fixed = TRUE))
 })
 
-test_that("verif_mobilite_e2e : la commande du graphe transmet son cache au verrou (#1430)", {
+test_that("verif_mobilite_e2e : la commande du graphe ne transmet plus de cache au verrou (#1363)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -185,16 +185,17 @@ test_that("verif_mobilite_e2e : la commande du graphe transmet son cache au verr
                    manifeste$command[manifeste$name == "verif_mobilite_e2e"])
   # les littéraux de chemins sont déparsés avec des antislashs échappés
   commande <- gsub("\\\\+", "/", commande)
-  # le cache de la lecture structurelle est un tempfile AYANT TOUT SAUF le nom
-  # « raw » (helper-targets-structure) : s'il passe, le cache transmis est
-  # celui du graphe pour N'IMPORTE quel LUSK_CACHE — jamais un nom deviné
-  cache_graphe <- gsub("\\", "/", entree_graphe_structure()$chemins$cache,
-                       fixed = TRUE)
-  expect_true(grepl(paste0('cache="', cache_graphe, '"'), commande, fixed = TRUE))
-  expect_false(grepl('cache="data/raw"', commande, fixed = TRUE))
-  # la sentinelle « cache » n'est pas un id de source : elle ne doit pas fuiter
-  # dans le vecteur d'attribution du verrou
+  # Décision owner du 2026-12-13 (#1363) : la partie payload v1 du verrou est
+  # retirée — son argument cache (la sentinelle « cache » du registre, #1430)
+  # disparaît de la commande. Reste le cache POSITIONNEL de
+  # verifier_avec_attribution (les digests d'attribution), jamais un
+  # argument nommé cache= du vérifieur.
+  expect_false(grepl("cache=", commande, fixed = TRUE))
   expect_false(grepl('"cache"', commande, fixed = TRUE))
+  # ses entrées analytiques restent câblées par symbole
+  expect_true(grepl("donnees=brut_mobilite", commande, fixed = TRUE))
+  expect_true(grepl("base_epci=fichier_epci_extrait", commande, fixed = TRUE))
+  expect_true(grepl("raccordement=raccordement_mobilite", commande, fixed = TRUE))
 })
 
 test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
