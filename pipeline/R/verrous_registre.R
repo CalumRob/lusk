@@ -1,0 +1,309 @@
+# verrous_registre ---------------------------------------------------------------
+# Le registre PLAT des verrous « données réelles » (issue #1424 S5) : UNE
+# entrée par verrou, assemblée À L'APPEL par registre_verrous() — même
+# discipline que sources_registre() (S1) et registre_ressources() (S3) :
+# aucun objet registre au chargement du paquet, l'ordre alphabétique de
+# chargement ne compte jamais. Remplace l'imbrication par thème
+# VERIFICATIONS_RUN de _targets.R : aucune clé de thème nulle part — la
+# sélection d'un run restreint (LUSK_THEMES, jusqu'à sa retraite en S6) se
+# dérive des dépendances déclarées (grappe_verrous, _targets.R), jamais
+# d'une étiquette de thème.
+#
+# Une entrée = faits de câblage seulement (données plates, aucune fonction) :
+#   slug      : le verrou `verif_<slug>` du graphe (inchangé) ;
+#   verifier  : le SYMBOLE du vérifieur `verifier_*_reel` — le graphe
+#               l'insère par as.name() (discipline by-symbol, _targets.R) ;
+#   donnees   : la cible dont la valeur est passée en `donnees=` (l'ex-
+#               `sur_brut` : le brut déjà calculé par le graphe), ou NULL ;
+#   args      : la liste nommée des autres arguments du vérifieur — valeur =
+#               un id de source du registre (la cible `fichier_<id>`), le
+#               NOM EXPLICITE d'une cible du graphe (jamais les anciennes
+#               sentinelles "epci"/"raccordement", refusées par le contrat :
+#               "epci" résoudrait vers le zip `fichier_epci`), la sentinelle
+#               "published" (le parquet commis nommé par `published`) ou la
+#               sentinelle "cache" (le répertoire cache du graphe, transmis
+#               littéralement, #1430) ;
+#   sources   : les ids de source EXPLICITES de l'attribution d'échec
+#               (#1103, lock_attribution.R) — lus tels quels, jamais dérivés
+#               d'un manifeste de thème ; les sentinelles d'arguments en sont
+#               exclues (elles n'y entrent que si le verrou les lit comme
+#               sources réelles via son brut : epci chez milieux_agregats) ;
+#   deps      : les cibles du graphe dont le verrou dépend — TOUTES doivent
+#               exister dans le graphe du run pour que `verif_<slug>` y soit
+#               câblé (sélection dérivée des dépendances, S5) ;
+#   published : le nom du parquet publié lu par la sentinelle "published"
+#               (file.path(sortie, published)), NULL sinon.
+#
+# Les 12 verrous gardent slugs, vérifieurs, arguments, ordre des sources
+# d'attribution et commandes byte-identiques à l'ex-VERIFICATIONS_RUN
+# (avant S5) — épinglé par test-verrous-registre.R sur le graphe complet.
+
+# verifier_contrat_registre_verrous ---------------------------------------------
+# Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
+# thème), slugs uniques, vérifieur nommé, arguments classés sans ambiguïté
+# (id de source XOR cible déclarée XOR sentinelle published/cache), sources
+# toutes du registre des sources, dépendances non vides, uniques et toutes
+# consommées (donnée ou argument — jamais une dépendance dormante), parquet
+# publié présent si et seulement si la sentinelle "published" est utilisée.
+# Toute violation arrête bruyamment en nommant la valeur fautive.
+verifier_contrat_registre_verrous <- function(registre,
+                                              sources = sources_registre()) {
+  manquer <- function(detail) {
+    stop("Contrat du registre des verrous violé — ", detail, call. = FALSE)
+  }
+  if (!is.list(registre) || !length(registre)) {
+    manquer("le registre doit être une liste non vide d'entrées")
+  }
+  verifier_contrat_sources(sources)
+  ids_sources <- sources$id
+  chaine_nommee <- function(nom, slug) {
+    manquer(paste0("verrou ", slug, " : champ `", nom,
+                   "` doit être une seule chaîne non vide"))
+  }
+  slugs <- character(0)
+  for (entree in registre) {
+    if (!is.list(entree) ||
+        !identical(names(entree),
+                   c("slug", "verifier", "donnees", "args", "sources",
+                     "deps", "published"))) {
+      manquer(paste0("entrée malformée (slug, verifier, donnees, args, ",
+                     "sources, deps, published attendus)"))
+    }
+    slug <- entree$slug
+    if (!is.character(slug) || length(slug) != 1L || is.na(slug) ||
+        !nzchar(slug)) {
+      chaine_nommee("slug", "?")
+    }
+    slugs <- c(slugs, slug)
+    if (!is.character(entree$verifier) || length(entree$verifier) != 1L ||
+        is.na(entree$verifier) || !nzchar(entree$verifier)) {
+      chaine_nommee("verifier", slug)
+    }
+    if (!is.null(entree$donnees) &&
+        (!is.character(entree$donnees) || length(entree$donnees) != 1L ||
+         is.na(entree$donnees) || !nzchar(entree$donnees))) {
+      chaine_nommee("donnees", slug)
+    }
+    if (!is.character(entree$sources) || anyNA(entree$sources) ||
+        any(entree$sources == "") || anyDuplicated(entree$sources)) {
+      manquer(paste0("verrou ", slug,
+                     " : sources doit être un vecteur d'ids uniques"))
+    }
+    inconnues <- setdiff(entree$sources, ids_sources)
+    if (length(inconnues)) {
+      manquer(paste0("verrou ", slug, " : source(s) hors registre : ",
+                     paste(inconnues, collapse = ", ")))
+    }
+    if (!is.character(entree$deps) || !length(entree$deps) ||
+        anyNA(entree$deps) || any(entree$deps == "") ||
+        anyDuplicated(entree$deps)) {
+      manquer(paste0("verrou ", slug,
+                     " : deps doit être un vecteur non vide de cibles uniques"))
+    }
+    if (!is.null(entree$donnees) && !(entree$donnees %in% entree$deps)) {
+      manquer(paste0("verrou ", slug, " : donnees ", entree$donnees,
+                     " hors deps"))
+    }
+    if (!is.list(entree$args) ||
+        (length(entree$args) > 0L &&
+         (is.null(names(entree$args)) || any(!nzchar(names(entree$args))) ||
+          anyDuplicated(names(entree$args))))) {
+      manquer(paste0("verrou ", slug,
+                     " : args doit être une liste nommée (noms uniques)"))
+    }
+    deps_utilisees <- entree$donnees
+    for (valeur in entree$args) {
+      if (!is.character(valeur) || length(valeur) != 1L || is.na(valeur) ||
+          !nzchar(valeur)) {
+        chaine_nommee("args", slug)
+      }
+      if (valeur %in% c("epci", "raccordement")) {
+        manquer(paste0("verrou ", slug, " : sentinelle d'argument « ", valeur,
+                       " » refusée — déclarer la cible par son nom ",
+                       "(fichier_epci_extrait, raccordement_mobilite)"))
+      }
+      classes <- c(valeur %in% ids_sources, valeur %in% entree$deps,
+                   valeur %in% c("published", "cache"))
+      if (sum(classes) != 1L) {
+        manquer(paste0("verrou ", slug, " : argument « ", valeur,
+                       " » ni source du registre, ni cible déclarée, ",
+                       "ni sentinelle published/cache"))
+      }
+      if (isTRUE(classes[[1L]])) {
+        deps_utilisees <- c(deps_utilisees,
+                            paste0("fichier_",
+                                   gsub("-", "_", valeur, fixed = TRUE)))
+      } else if (isTRUE(classes[[2L]])) {
+        deps_utilisees <- c(deps_utilisees, valeur)
+      }
+    }
+    dormantes <- setdiff(entree$deps, deps_utilisees)
+    if (length(dormantes)) {
+      manquer(paste0("verrou ", slug, " : dépendance(s) non consommée(s) : ",
+                     paste(dormantes, collapse = ", ")))
+    }
+    if (!is.null(entree$published) &&
+        (!is.character(entree$published) || length(entree$published) != 1L ||
+         is.na(entree$published) || !nzchar(entree$published))) {
+      chaine_nommee("published", slug)
+    }
+    a_published <- any(vapply(entree$args, function(v) identical(v, "published"),
+                              logical(1)))
+    if (a_published && is.null(entree$published)) {
+      manquer(paste0("verrou ", slug,
+                     " : argument published sans nom de parquet publié"))
+    }
+    if (!a_published && !is.null(entree$published)) {
+      manquer(paste0("verrou ", slug,
+                     " : published déclaré sans argument published"))
+    }
+  }
+  if (anyDuplicated(slugs)) {
+    manquer(paste0("slug dupliqué : ",
+                   paste(unique(slugs[duplicated(slugs)]), collapse = ", ")))
+  }
+  TRUE
+}
+
+# registre_verrous ------------------------------------------------------------------
+# Les 12 entrées, assemblées à l'appel dans l'ordre de l'ex-VERIFICATIONS_RUN
+# (mobilité, milieux, économie, programmes). Le contrat rejoue à chaque appel
+# contre sources_registre().
+registre_verrous <- function() {
+  declare <- function(slug, verifier, donnees = NULL, args = list(),
+                      sources, deps, published = NULL) {
+    list(slug = slug, verifier = verifier, donnees = donnees, args = args,
+         sources = sources, deps = deps, published = published)
+  }
+  registre <- list(
+    declare(
+      slug = "mobilite_passage_cog",
+      verifier = "verifier_passage_cog_reel",
+      args = list(zip = "cog_passage"),
+      sources = c("cog_passage"),
+      deps = c("fichier_cog_passage")
+    ),
+    declare(
+      slug = "mobilite_amenagements",
+      verifier = "verifier_amenagements_cyclables_reel",
+      args = list(parquet = "amenagements_cyclables", zip_cog = "cog_passage"),
+      sources = c("amenagements_cyclables", "cog_passage"),
+      deps = c("fichier_amenagements_cyclables", "fichier_cog_passage")
+    ),
+    declare(
+      slug = "mobilite_raccordement",
+      verifier = "verifier_raccordement_reel",
+      # artefact = la cible raccordement_mobilite (sa fraîcheur, jamais un
+      # re-routage) ; payload = le parquet Mobilité COMMIS, lu sans dépendre
+      # d'un écrivain depuis #1354.
+      args = list(artefact = "raccordement_mobilite", payload = "published"),
+      sources = character(0),
+      deps = c("raccordement_mobilite"),
+      published = "indicateurs_mobilite.parquet"
+    ),
+    declare(
+      slug = "mobilite_e2e",
+      verifier = "verifier_mobilite_e2e_reel",
+      donnees = "brut_mobilite",
+      # cache = le répertoire cache DU GRAPHE, transmis littéralement — le
+      # seam de référence lit ses épingles dedans ; jamais dérivé d'un
+      # chemin de fichier (#1430).
+      args = list(base_epci = "fichier_epci_extrait",
+                  raccordement = "raccordement_mobilite", cache = "cache"),
+      sources = c(
+        "logements", "osm_reseaux", "ocsge_artificialisation_22_2025",
+        "ocsge_artificialisation_29_2024", "ocsge_artificialisation_35_2023",
+        "ocsge_artificialisation_56_2024", "amenagements_cyclables",
+        "communes_limites", "korrigo", "bornes-recharges",
+        "stationnement-velo", "bpe_b316", "cog_passage", "sncf_voyageurs",
+        "dila_bdl"
+      ),
+      deps = c("brut_mobilite", "fichier_epci_extrait",
+               "raccordement_mobilite")
+    ),
+    declare(
+      slug = "milieux_consoenaf",
+      verifier = "verifier_consoenaf_reel",
+      args = list(fichier = "consoenaf"),
+      sources = c("consoenaf"),
+      deps = c("fichier_consoenaf")
+    ),
+    declare(
+      slug = "milieux_serie_historique",
+      verifier = "verifier_serie_historique_reel",
+      args = list(zip = "serie_historique"),
+      sources = c("serie_historique"),
+      deps = c("fichier_serie_historique")
+    ),
+    # #1362 PR3 : milieux_agregats (ex-milieux_histoires) lit le brut Milieux
+    # déjà calculé ; ses sources d'attribution sont les 14 ids du manifeste
+    # Milieux historique, epci en tête.
+    declare(
+      slug = "milieux_agregats",
+      verifier = "verifier_milieux_agregats_reel",
+      donnees = "brut_milieux",
+      sources = c(
+        "epci", "consoenaf", "serie_historique",
+        "ocsge_artificialisation_22_2021", "ocsge_artificialisation_22_2025",
+        "ocsge_artificialisation_29_2021", "ocsge_artificialisation_29_2024",
+        "ocsge_artificialisation_35_2020", "ocsge_artificialisation_35_2023",
+        "ocsge_artificialisation_56_2022", "ocsge_artificialisation_56_2024",
+        "ocsge_patch_correctif_22", "ocsge_patch_correctif_29",
+        "ocsge_patch_correctif_56"
+      ),
+      deps = c("brut_milieux")
+    ),
+    # #1360 PR3 : economie_chomage et economie_eco_activites inchangés
+    # (builders couche 1b survivants) ; economie_e2e retravaillé sur les
+    # agrégats v2. Quatre verrous économie retirés avec leur sujet supprimé
+    # (dortoir, LQ SIRENE, LQ-Flores, rangs) ne réapparaissent pas.
+    declare(
+      slug = "economie_chomage",
+      verifier = "verifier_chomage_economie_reel",
+      donnees = "brut_economie",
+      sources = c("sirene_snapshot", "flores_a38", "flores_a88", "rp_chomage"),
+      deps = c("brut_economie")
+    ),
+    declare(
+      slug = "economie_eco_activites",
+      verifier = "verifier_eco_activites_economie_reel",
+      donnees = "brut_economie",
+      sources = c("sirene_snapshot", "flores_a38", "flores_a88", "rp_chomage"),
+      deps = c("brut_economie")
+    ),
+    declare(
+      slug = "economie_e2e",
+      verifier = "verifier_economie_e2e_reel",
+      donnees = "brut_economie",
+      args = list(base_epci = "fichier_epci_extrait"),
+      sources = c("sirene_snapshot", "flores_a38", "flores_a88", "rp_chomage"),
+      deps = c("brut_economie", "fichier_epci_extrait")
+    ),
+    # #1364 PR2 : les deux verrous programmes, mêmes slugs, fonctions et
+    # arguments qu'hier ; leurs fichier_<id> n'existent que sur le run
+    # complet — la sélection dérivée des dépendances les y gate donc déjà.
+    declare(
+      slug = "subventions",
+      verifier = "verifier_subventions_reel",
+      args = list(scdl = "subventions_scdl",
+                  base_epci = "fichier_epci_extrait"),
+      sources = c("subventions_scdl"),
+      deps = c("fichier_subventions_scdl", "fichier_epci_extrait")
+    ),
+    declare(
+      slug = "programmes",
+      verifier = "verifier_programmes_reel",
+      args = list(acv = "acv", pvd = "pvd", crte = "crte",
+                  ti = "territoires_industrie", ort = "ort",
+                  scdl = "subventions_scdl",
+                  base_epci = "fichier_epci_extrait"),
+      sources = c("acv", "pvd", "crte", "territoires_industrie", "ort",
+                  "subventions_scdl"),
+      deps = c("fichier_acv", "fichier_pvd", "fichier_crte",
+               "fichier_territoires_industrie", "fichier_ort",
+               "fichier_subventions_scdl", "fichier_epci_extrait")
+    )
+  )
+  verifier_contrat_registre_verrous(registre)
+  registre
+}

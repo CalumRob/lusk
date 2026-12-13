@@ -11,21 +11,6 @@
 
 NOM_ATTRIBUTIONS <- "verif-attributions.json"
 
-# sources_verification ----------------------------------------------------------
-# The per-lock input source ids: the `args` ids (excluding sentinelles) or,
-# for `sur_brut`, every source of the theme manifest.
-sources_verification <- function(spec, manifest = NULL) {
-  ids <- character(0)
-  if (isTRUE(spec$sur_brut) && !is.null(manifest)) {
-    ids <- c(ids, as.character(manifest$id))
-  }
-  for (param in names(spec$args)) {
-    id <- spec$args[[param]]
-    if (!id %in% c("epci", "raccordement", "published", "cache")) ids <- c(ids, id)
-  }
-  unique(ids)
-}
-
 # attribuer_echec_lock ----------------------------------------------------------
 attribuer_echec_lock <- function(ids_sources, digests = list(), lock = NULL) {
   registre <- lire_lock(lock)

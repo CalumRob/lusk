@@ -261,7 +261,7 @@ commandes_verrous_attendues <- function() {
 normaliser_commande_verif <- function(commande) {
   chemins <- entree_graphe_structure()$chemins
   x <- gsub("\\s+", "", commande)
-  x <- gsub("\\", "/", x, fixed = TRUE)
+  x <- gsub("\\\\+", "/", x)
   x <- gsub(gsub("\\", "/", chemins$cache, fixed = TRUE), "<<CACHE>>", x,
             fixed = TRUE)
   x <- gsub(gsub("\\", "/", chemins$sortie, fixed = TRUE), "<<SORTIE>>", x,
@@ -291,7 +291,7 @@ test_that("le graphe complet câble les 12 verrous aux commandes inchangées (av
   attendues <- commandes_verrous_attendues()
   for (nom in names(attendues)) {
     commande <- manifeste$command[manifeste$name == nom]
-    expect_length(commande, 1L, info = nom)
+    expect_identical(length(commande), 1L, info = nom)
     expect_identical(normaliser_commande_verif(commande), attendues[[nom]],
                      info = nom)
   }
