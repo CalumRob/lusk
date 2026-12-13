@@ -77,12 +77,12 @@ jeu_resolu_v2 <- function(canon, ligne, cible) {
 }
 
 test_that("le registre déclare les 7 ressources dans l'ordre de l'inventaire", {
-  expect_identical(RESSOURCES_HABITAT,
+  expect_identical(ids_ressources_registre("habitat"),
                    c("mix_logements", "statut", "age_du_bati", "type",
                      "part_passoires", "distribution_dpe", "prix_m2"))
   # Chaque id du registre a sa définition ressource_<id> dans le paquet :
   # le graphe (PR2) génère les cibles forme_<id> par symbole sur ce nom.
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ids_ressources_registre("habitat")) {
     fn <- paste0("ressource_", id)
     trouve <- tryCatch(
       is.function(getFromNamespace(fn, "lusk")),

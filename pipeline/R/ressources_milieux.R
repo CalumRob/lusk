@@ -68,11 +68,8 @@
 # les zonages du jeu sont publiés not_available sans déclaration, et un
 # futur remplissage zonage serait opt-in par ressource.
 
-# Les trois ressources du thème, dans l'ordre des décisions (#1362) — le
-# registre que le graphe (PR2) boucle pour générer les cibles finales
-# forme_<resource_id>.
-RESSOURCES_MILIEUX <- c("artif_par_habitant", "conso_enaf_annuel",
-                        "part_surface_consoenaf")
+# Les ressources du thème vivent dans le registre unique
+# (ressources_registre.R, #1424 S3).
 
 # La conversion m² -> ha de CETTE couche (finding M11) : `surfcom2025`
 # voyage en m² depuis le fichier Cerema (jamais convertie au reshape —

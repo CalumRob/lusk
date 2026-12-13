@@ -355,7 +355,7 @@ construire_agregats_economie <- function(donnees, base_epci,
 # theme_habitat() / theme_demographie() — les pièces du graphe
 # (theme/manifest/vintages/construire_donnees), l'intermédiaire couche 1b
 # (`construire_territoires` = construire_agregats_economie, la fonction que
-# grappe_formes_communes appelle par symbole dans _targets.R) et le trait
+# grappe_formes appelle par symbole dans _targets.R) et le trait
 # `forme_commune_v2 = TRUE`. Le trait et la suppression du champ `publier`
 # (le seam de publication #97) sont ATOMIQUES : sans le trait,
 # `grappe_theme` créerait un target `payload_economie` appelant

@@ -467,8 +467,8 @@ vintages_demographie <- function() {
 # theme_demographie -----------------------------------------------------------
 # Le descripteur du thème Démographie : les pièces du graphe (manifeste,
 # vintages, constructions) + le trait v2. Les ressources sont déclarées
-# dans RESSOURCES_DEMOGRAPHIE (ressources_demographie.R) et câblées par
-# grappe_formes_communes (_targets.R).
+# dans le registre unique (ressources_registre.R, #1424 S3) et câblées par
+# grappe_formes (_targets.R).
 theme_demographie <- function() {
   list(
     theme = "demographie",

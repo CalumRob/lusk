@@ -86,12 +86,12 @@ builders_milieux_v2 <- list(
 )
 
 test_that("le registre déclare les 3 ressources dans l'ordre des décisions (#1362)", {
-  expect_identical(RESSOURCES_MILIEUX,
+  expect_identical(ids_ressources_registre("milieux"),
                    c("artif_par_habitant", "conso_enaf_annuel",
                      "part_surface_consoenaf"))
   # Chaque id du registre a sa définition ressource_<id> : le graphe (PR2)
   # génère les cibles forme_<id> par symbole sur ce nom.
-  for (id in RESSOURCES_MILIEUX) {
+  for (id in ids_ressources_registre("milieux")) {
     fn <- paste0("ressource_", id)
     expect_true(exists(fn, envir = environment(), inherits = TRUE) &&
                   is.function(get(fn, envir = environment(), inherits = TRUE)),

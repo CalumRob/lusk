@@ -44,7 +44,8 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son thème (S2)",
                  info = paste("ancienne famille absente :", theme))
   }
   # Programmes, sur un run COMPLET, suit la même règle sur ses six sources
-  attendus_prog <- paste0("fichier_", MANIFEST_PROGRAMMES_COMPLET$id)
+  attendus_prog <- paste0("fichier_",
+                          suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id))
   expect_true(all(attendus_prog %in% dependances("vintages_table_programmes")))
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
 })

@@ -30,11 +30,8 @@
 # jeu), dense sur tout le jeu : une cible absente des agregats porte des
 # Cellules not_available sans nombres, jamais supprimée ni fabriquée à 0.
 
-# Les sept ressources du thème, dans l'ordre de l'inventaire (#1361
-# note §1) — le registre que le graphe (PR2) boucle pour générer les
-# cibles finales forme_<resource_id>.
-RESSOURCES_HABITAT <- c("mix_logements", "statut", "age_du_bati", "type",
-                        "part_passoires", "distribution_dpe", "prix_m2")
+# Les ressources du thème vivent dans le registre unique
+# (ressources_registre.R, #1424 S3).
 
 # Les étiquettes DPE dans l'ordre de la complétion de
 # agreger_dpe_par_territoire (theme_habitat.R) — l'axe `classe_dpe` de

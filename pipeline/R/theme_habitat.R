@@ -357,8 +357,8 @@ vintages_habitat <- function(cache = "data/raw") {
 # theme_habitat ---------------------------------------------------------------
 # Le descripteur du thème Habitat : les pièces du graphe (manifeste,
 # vintages, constructions) + le trait v2. Les ressources sont déclarées dans
-# RESSOURCES_HABITAT (ressources_habitat.R) et câblées par
-# grappe_formes_communes (_targets.R).
+# le registre unique (ressources_registre.R, #1424 S3) et câblées par
+# grappe_formes (_targets.R).
 theme_habitat <- function() {
   list(
     theme = "habitat",
