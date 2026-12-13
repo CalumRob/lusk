@@ -241,7 +241,8 @@ test_that("assembler_communes + build_territoires : les millésimes POP extra vo
   )
   expect_equal(brut$population_1975[brut$code == "22001"], 1600)
 
-  agg <- build_territoires(brut)
+  agg <- build_territoires(
+    brut, squelette_canonique_depuis_communes_test(brut, brut$population))
   # Région = somme des communes bretonnes du millésime extra.
   expect_equal(agg$population_1975[agg$code == "53"], 1600 + 2500)
   # 29001 n'a pas le millésime 1982 : la somme propage NA, jamais un partiel.

@@ -175,8 +175,14 @@ test_that("Démographie : les agregats ne changent que par le retrait du fantôm
   # le delta au niveau de la TABLE DES TERRITOIRES (d'où dérivent les
   # ressources v2 — des fonctions pures de cette table) : l'ancien monde
   # moins le fantôme, epci des îles à null = le nouveau monde, octet-pour-octet
-  ancien <- build_territoires(brutes)
-  nouveau <- build_territoires(normalisees)
+  # S4 : chaque monde reçoit SON squelette canonique (épingle = poids
+  # historique du thème — le fantôme n'existe que dans l'ancien)
+  ancien <- build_territoires(
+    brutes, squelette_canonique_depuis_communes_test(brutes,
+                                                     brutes$population))
+  nouveau <- build_territoires(
+    normalisees, squelette_canonique_depuis_communes_test(normalisees,
+                                                          normalisees$population))
   delta <- ancien %>%
     dplyr::filter(code != "ZZZZZZZZZ") %>%
     dplyr::mutate(epci = dplyr::if_else(code %in% ILES_BRETAGNE,
@@ -226,8 +232,14 @@ test_that("Habitat : les agregats ne changent que par le retrait du fantôme « 
 
   # le delta au niveau de la table des intermédiaire Habitat (squelette partagé
   # + agrégats RP/DVF/DPE) : identique, à l'exception du fantôme retiré
-  ancien <- construire_territoires_habitat(brutes)
-  nouveau <- construire_territoires_habitat(normalisees)
+  # S4 : chaque monde reçoit SON squelette canonique (épingle =
+  # logements — le fantôme n'existe que dans l'ancien)
+  ancien <- construire_territoires_habitat(
+    brutes, squelette_canonique_depuis_communes_test(brutes$communes,
+                                                     brutes$communes$logements))
+  nouveau <- construire_territoires_habitat(
+    normalisees, squelette_canonique_depuis_communes_test(
+      normalisees$communes, normalisees$communes$logements))
   delta <- ancien %>%
     dplyr::filter(code != "ZZZZZZZZZ") %>%
     dplyr::mutate(epci = dplyr::if_else(code %in% ILES_BRETAGNE,

@@ -4,16 +4,26 @@
 # SIREN. Point 6 : un EPCI à cheval sur plusieurs départements est attribué au
 # département qui détient la pluralité de sa population (règle documentée,
 # décision 2026-08-03).
+# Issue #1424 S4 : le squelette vient du canonique — les fixtures le
+# bâtissent depuis leurs communes (épingle = population du fixture,
+# helper-reference-canonique.R), exactement le squelette historique.
+bt_depuis <- function(communes, noms_epci_geo_api = NULL) {
+  build_territoires(
+    communes,
+    squelette_canonique_depuis_communes_test(
+      communes, communes$population,
+      noms_epci_geo_api = noms_epci_geo_api))
+}
 
 test_that("les communes gardent leur nom et leur code", {
-  bt <- build_territoires(load_fixture())
+  bt <- bt_depuis(load_fixture())
   communes <- bt[bt$type == "commune", ]
   expect_setequal(communes$code, c("22001", "22002", "29001", "29002"))
   expect_setequal(communes$nom, c("Commune A1", "Commune D", "Commune B", "Commune C"))
 })
 
 test_that("les EPCIs portent leur LIBEPCI, pas leur SIREN", {
-  bt <- build_territoires(load_fixture())
+  bt <- bt_depuis(load_fixture())
   epcis <- bt[bt$type == "epci", ]
   # le code reste le SIREN (identifiant), le nom devient le LIBEPCI
   expect_setequal(epcis$code, c("200000001", "200000002"))
@@ -27,7 +37,7 @@ test_that("les EPCIs portent le nom Geo API épinglé quand le mapping est fourn
     "200000002" = "CC EPCI Y"
   )
 
-  bt <- build_territoires(load_fixture(), noms_epci_geo_api = noms)
+  bt <- bt_depuis(load_fixture(), noms_epci_geo_api = noms)
   epcis <- bt[bt$type == "epci", ]
 
   expect_setequal(epcis$nom, c("CA EPCI X", "CC EPCI Y"))
@@ -37,7 +47,7 @@ test_that("le mapping Geo API refuse un EPCI attendu manquant", {
   noms <- c("200000001" = "CA EPCI X")
 
   expect_error(
-    build_territoires(load_fixture(), noms_epci_geo_api = noms),
+    bt_depuis(load_fixture(), noms_epci_geo_api = noms),
     "absent"
   )
 })
@@ -50,7 +60,7 @@ test_that("le mapping Geo API refuse un code inattendu", {
   )
 
   expect_error(
-    build_territoires(load_fixture(), noms_epci_geo_api = noms),
+    bt_depuis(load_fixture(), noms_epci_geo_api = noms),
     "inattendu"
   )
 })
@@ -63,7 +73,7 @@ test_that("le mapping Geo API refuse les codes dupliqués", {
   )
 
   expect_error(
-    build_territoires(load_fixture(), noms_epci_geo_api = noms),
+    bt_depuis(load_fixture(), noms_epci_geo_api = noms),
     "doublon"
   )
 })
@@ -88,7 +98,7 @@ test_that("le canon Geo API couvre exactement les EPCIs du payload publié", {
 })
 
 test_that("les départements portent leur vrai nom INSEE (issue #115), la région son étiquette", {
-  bt <- build_territoires(load_fixture())
+  bt <- bt_depuis(load_fixture())
   expect_equal(bt$nom[bt$type == "departement"], c("Côtes-d'Armor", "Finistère"))
   expect_false(any(grepl("^Département ", bt$nom[bt$type == "departement"])))
   expect_equal(bt$nom[bt$type == "region"], "Bretagne")
@@ -110,7 +120,7 @@ test_that("les EPCIs n'appartiennent à aucun EPCI — la colonne epci ne concer
   # (SIREN) de chaque commune ; les lignes EPCI / département / région portent
   # NA (miroir de `departement`). Sans l'écrasement explicite, le
   # group_by(epci) ferait « s'appartenir » chaque EPCI à lui-même.
-  bt <- build_territoires(load_fixture())
+  bt <- bt_depuis(load_fixture())
   expect_equal(bt$epci[bt$type == "commune"],
                c("200000001", "200000001", "200000002", "200000002"))
   expect_true(all(is.na(bt$epci[bt$type != "commune"])))
@@ -147,7 +157,7 @@ test_that("un EPCI à cheval sur deux départements prend la pluralité de popul
     age_80_plus_M = c(25, 50),
     population_menages = c(980, 1950), menages = c(420, 900)
   )
-  bt <- build_territoires(mini)
+  bt <- bt_depuis(mini)
   epci_z <- bt[bt$type == "epci" & bt$code == "200000003", ]
   expect_equal(epci_z$departement, "29")
 })
@@ -181,7 +191,7 @@ test_that("un EPCI à cheval ex æquo prend le plus petit département (règle v
     age_80_plus_M = c(25, 25),
     population_menages = c(980, 980), menages = c(420, 420)
   )
-  bt <- build_territoires(mini)
+  bt <- bt_depuis(mini)
   epci_w <- bt[bt$type == "epci" & bt$code == "200000004", ]
   expect_equal(epci_w$departement, "22")
 })

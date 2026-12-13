@@ -46,7 +46,7 @@ communes_sans_couverture <- function() {
 }
 
 test_that("agreger_territoires_milieux : hors couverture exclue des sommes de consommation, jamais 0 ni poison", {
-  territoires <- construire_territoires_milieux(communes_sans_couverture())
+  territoires <- construire_territoires_milieux_fixture(communes_sans_couverture())
   t <- function(code, type = NULL) {
     bloc <- territoires[territoires$code == code, ]
     if (!is.null(type)) bloc <- bloc[bloc$type == type, ]
@@ -114,7 +114,7 @@ test_that("agreger_territoires_milieux : une valeur NA DANS la source (commune c
     artif_m2 = c(200, 70, 400),
     artif_m3 = c(300, 80, 500)
   )
-  territoires <- construire_territoires_milieux(communes)
+  territoires <- construire_territoires_milieux_fixture(communes)
   t <- function(code, type) {
     bloc <- territoires[territoires$code == code & territoires$type == type, ]
     expect_equal(nrow(bloc), 1L, info = paste(code, type))
@@ -137,7 +137,7 @@ test_that("agreger_territoires_milieux : une valeur NA DANS la source (commune c
 })
 
 test_that("ressources v2 : l'île est measured en artif, not_available en consommation ; ses niveaux sont measured sur les couverts", {
-  agregats <- construire_territoires_milieux(communes_sans_couverture())
+  agregats <- construire_territoires_milieux_fixture(communes_sans_couverture())
   jeu <- list(
     ordre_cibles = agregats$code,
     types_cibles = agregats$type,
@@ -294,7 +294,7 @@ test_that("construire_donnees_milieux : une commune de la base absente du fichie
   # Bout-en-bout v2 : l'île mesurée en artif, not_available en consommation ;
   # l'EPCI X et le département 22 mesurés sur les couverts (inchangés) ;
   # la région reste empoisonnée par 29003 (couverte, NA dans la source).
-  agregats <- construire_territoires_milieux(communes)
+  agregats <- construire_territoires_milieux_fixture(communes)
   recu_ref <- reference_v2_theme_test(agregats,
                                       repertoire = tempfile("ref-ile-"))
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)

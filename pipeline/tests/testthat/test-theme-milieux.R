@@ -52,7 +52,7 @@ test_that("construire_donnees_milieux : le builder assemble les communes bretonn
 
 test_that("construire_territoires_milieux : le squelette partagé — communes + EPCIs + départements + région", {
   communes <- communes_fixture_milieux()
-  territoires <- construire_territoires_milieux(communes)
+  territoires <- construire_territoires_milieux_fixture(communes)
 
   # 5 communes + 2 EPCIs + 2 départements + la région = 9 territoires
   expect_equal(nrow(territoires), 5L + 2L + 2L + 1L)

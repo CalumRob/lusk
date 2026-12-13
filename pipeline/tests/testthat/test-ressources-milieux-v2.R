@@ -26,7 +26,12 @@ milieux_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
-    agregats <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
+    # S4 : squelette canonique du fixture (épingle = conso coalescée —
+    # le squelette historique du thème, octet pour octet)
+    fx <- communes_fixture_milieux_ocsge()
+    agregats <- construire_territoires_milieux(
+      fx, squelette_canonique_depuis_communes_test(
+        fx, dplyr::coalesce(fx$naf11art25, 0)))
     recu_ref <- reference_v2_theme_test(
       agregats, repertoire = tempfile("ref-milieux-"))
     cache <<- list(

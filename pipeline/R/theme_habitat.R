@@ -302,12 +302,13 @@ agreger_dpe_par_territoire <- function(dpe, communes) {
 # thème (stock RP sommé + points DVF/DPE agrégés par territoire). Une fois que
 # chaque territoire est une ligne d'une seule table, les définitions de
 # ressources v2 (ressources_habitat.R) en tranchent les Cellules uniformément.
-construire_territoires_habitat <- function(donnees) {
+construire_territoires_habitat <- function(donnees, squelette) {
   communes <- donnees$communes
-  # la table RP Logements ne porte pas la population : la pluralité
-  # départementale d'un EPCI est pesée par SON stock de logements
-  # (le « poids » du thème — même règle, autre mesure)
-  squelette <- squelette_territoires(communes, poids = "logements")
+  # Issue #1424 S4 (Q5 option A) : le squelette est le squelette
+  # CANONIQUE partagé (cible `squelette_canonique`, pluralité par la
+  # population épinglée de la référence) — plus de dérivation depuis
+  # les communes RP au poids « logements ». Les mesures du thème sont
+  # jointes dessus par code (couverture du producteur inchangée).
 
   agreger_territoires_habitat(communes, squelette) %>%
     dplyr::left_join(

@@ -445,15 +445,16 @@ agreger_territoires_demographie <- function(communes, squelette) {
 
 # build_territoires -----------------------------------------------------------
 # Une ligne par territoire (communes + agrégats EPCI / département / région),
-# mêmes colonnes partout : le squelette partagé + les colonnes d'agrégation du
-# thème. L'astuce du module profond : une fois que chaque territoire est une
-# ligne d'une seule table, les builders de ressources v2 s'appliquent
-# uniformément — ils n'ont pas à savoir quel type de territoire ils calculent.
-build_territoires <- function(communes, noms_epci_geo_api = NULL) {
-  squelette <- squelette_territoires(
-    communes,
-    noms_epci_geo_api = noms_epci_geo_api
-  )
+# mêmes colonnes partout : le squelette CANONIQUE fourni + les colonnes
+# d'agrégation du thème, jointes dessus par code. Issue #1424 S4 (Q5
+# option A) : l'univers et la pluralité départementale viennent du
+# squelette canonique partagé (cible `squelette_canonique` du graphe,
+# population épinglée de la référence) — le thème ne dérive plus son
+# squelette de ses communes avec son propre poids. L'astuce du module
+# profond : une fois que chaque territoire est une ligne d'une seule
+# table, les builders de ressources v2 s'appliquent uniformément — ils
+# n'ont pas à savoir quel type de territoire ils calculent.
+build_territoires <- function(communes, squelette) {
   agreger_territoires_demographie(communes, squelette)
 }
 

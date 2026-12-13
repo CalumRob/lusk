@@ -20,7 +20,11 @@ demographie_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
-    agregats <- build_territoires(load_fixture())
+    # S4 : squelette canonique du fixture (épingle = population du
+    # fixture — le squelette historique du thème, octet pour octet)
+    fx <- load_fixture()
+    agregats <- build_territoires(
+      fx, squelette_canonique_depuis_communes_test(fx, fx$population))
     recu_ref <- reference_v2_theme_test(
       agregats, repertoire = tempfile("ref-demographie-"))
     cache <<- list(

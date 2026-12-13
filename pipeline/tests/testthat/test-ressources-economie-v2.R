@@ -630,12 +630,19 @@ test_that("codes doublés ou hors jeu et colonnes manquantes : refus bruyant", {
 # (jamais lue par chemin — Q-E6), et les cas couverts (D5/D6/D7, Q-E3) y
 # sont énumérés une fois.
 
+# S4 : le squelette canonique du fixture économie (épingle constante —
+# les EPCIs du fixture sont monodépartementaux, la pluralité est la
+# même qu'avec le poids historique).
+squelette_economie_fixture <- squelette_canonique_depuis_base_test(
+  base_epci_economie)
+
 agregats_economie_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
     cache <<- construire_agregats_economie(donnees_economie_v2_agregats(),
-                                           base_epci_economie)
+                                           base_epci_economie,
+                                           squelette = squelette_economie_fixture)
     cache
   }
 })
@@ -669,10 +676,10 @@ test_that("construire_agregats_economie : les comptes bruts par territoire, aucu
   expect_equal(valeur_agregats_v2(agregats, "22001", "epci"), "200000001")
   expect_equal(valeur_agregats_v2(agregats, "22001", "departement"), "22")
   expect_equal(valeur_agregats_v2(agregats, "29001", "departement"), "29")
-  # Identité du squelette PARTAGÉ (revue #1413 S1) : la ligne EPCI porte
-  # epci = NA (la colonne epci ne concerne que les communes) et son
-  # département de pluralité pondéré par n_etablissements — ici chaque
-  # EPCI est mono-départemental, donc 22 / 29 sans ambiguïté.
+  # Identité du squelette CANONIQUE (revue #1413 S1, S4 pour la source) :
+  # la ligne EPCI porte epci = NA (la colonne epci ne concerne que les
+  # communes) et son département de pluralité — ici chaque EPCI est
+  # mono-départemental, donc 22 / 29 sans ambiguïté.
   expect_true(is.na(valeur_agregats_v2(agregats, "200000001", "epci")))
   expect_equal(valeur_agregats_v2(agregats, "200000001", "departement"), "22")
   expect_equal(valeur_agregats_v2(agregats, "200000002", "departement"), "29")
@@ -813,7 +820,8 @@ test_that("construire_agregats_economie : count-all EGSS (une classe partielle c
     activity_label = "Machines agricoles", value = 5L)
   donnees$flores_a88 <- donnees$flores_a88[donnees$flores_a88$commune == "22001", ]
   donnees$rp_chomage <- donnees$rp_chomage[donnees$rp_chomage$commune == "22001", ]
-  agregats <- construire_agregats_economie(donnees, base_epci_economie)
+  agregats <- construire_agregats_economie(
+    donnees, base_epci_economie, squelette = squelette_economie_fixture)
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_eco"), 5)
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_etablissements"), 5)
 })
@@ -829,7 +837,8 @@ test_that("commune aux seuls établissements non mappés : éco mesurée 0/6, st
     activity_label = "Activité inconnue", value = 6L)
   donnees$flores_a88 <- donnees$flores_a88[donnees$flores_a88$commune == "22001", ]
   donnees$rp_chomage <- donnees$rp_chomage[donnees$rp_chomage$commune == "22001", ]
-  agregats <- construire_agregats_economie(donnees, base_epci_economie)
+  agregats <- construire_agregats_economie(
+    donnees, base_epci_economie, squelette = squelette_economie_fixture)
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_eco"), 0)
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_etablissements"), 6)
   expect_equal(valeur_agregats_v2(agregats, "22001", "etab_total_mappe"), 0)
@@ -848,14 +857,16 @@ test_that("commune aux seuls établissements non mappés : éco mesurée 0/6, st
 test_that("construire_agregats_economie : refus bruyants (données manquantes, hors base, K muet)", {
   donnees <- donnees_economie_v2_agregats()
   sans_rp <- donnees[names(donnees) != "rp_chomage"]
-  expect_error(construire_agregats_economie(sans_rp, base_epci_economie),
-               "rp_chomage")
+  expect_error(construire_agregats_economie(
+    sans_rp, base_epci_economie, squelette = squelette_economie_fixture),
+    "rp_chomage")
   # Sans la colonne de statut d'observation, un K serait invisible : refus
   # nommant la colonne, jamais une absence devinée.
   sans_statut <- donnees
   sans_statut$flores_a88$statut_observation <- NULL
-  expect_error(construire_agregats_economie(sans_statut, base_epci_economie),
-               "statut_observation")
+  expect_error(construire_agregats_economie(
+    sans_statut, base_epci_economie, squelette = squelette_economie_fixture),
+    "statut_observation")
   # Une commune de source hors de la base passée en argument : refus
   # nommant le code (les reshapes joignent déjà la base — un code hors base
   # est une rupture de contrat, jamais un agrégat fantôme).
@@ -864,13 +875,16 @@ test_that("construire_agregats_economie : refus bruyants (données manquantes, h
     hors_base$sirene_snapshot,
     tibble::tibble(commune = "99999", activity_code = "37.00Z",
                    activity_label = "Fantôme", value = 1L))
-  expect_error(construire_agregats_economie(hors_base, base_epci_economie),
-               "99999")
+  expect_error(construire_agregats_economie(
+    hors_base, base_epci_economie, squelette = squelette_economie_fixture),
+    "99999")
   # La base vient de l'ARGUMENT (Q-E6) : la signature la nomme, le fixture
   # ci-dessus (base synthétique en argument, liste de 3 tables sans
   # rp_emploi ni flores_a38 — découplage D5) produit les codes de cette
   # base — aucun chemin de fichier n'est lu dans la fonction.
   expect_true("base_epci" %in% names(formals(construire_agregats_economie)))
+  # S4 : le squelette canonique est aussi un argument (jamais dérivé ici)
+  expect_true("squelette" %in% names(formals(construire_agregats_economie)))
 })
 
 # --- Revue #1413 : complétion sans NA→0, identité du squelette partagé,
@@ -925,10 +939,12 @@ test_that("statut_part : plancher optionnel en commune seulement, défaut inchan
   expect_error(statut_part(1, 4, en_commune = TRUE), "en_commune")
 })
 
-test_that("identité : l'EPCI transdépartemental prend son département de pluralité pondérée (squelette partagé)", {
+test_that("identité : l'EPCI transdépartemental prend le département de pluralité du squelette canonique fourni (S4)", {
   # Deux communes de départements différents dans le même EPCI : 3
-  # établissements en 22, 10 en 29 — le squelette partagé attribue l'EPCI
-  # au département de pluralité du poids économie (n_etablissements).
+  # établissements en 22, 10 en 29 — mais l'épingle canonique du
+  # squelette fourni penche pour le 22 (100 contre 10) : l'identité de
+  # l'EPCI suit le squelette canonique (issue #1424 S4, Q5 option A),
+  # jamais le poids économie `n_etablissements`.
   base_cross <- tibble::tibble(
     CODGEO = c("22001", "29001"), LIBGEO = c("Commune A1", "Commune B"),
     EPCI = "200000099", LIBEPCI = "EPCI transdépartemental",
@@ -949,8 +965,11 @@ test_that("identité : l'EPCI transdépartemental prend son département de plur
       measure = rep(c("chomeurs", "actifs_occupes", "population_active"), 2),
       value = rep(c(1, 9, 10), 2))
   )
-  agregats <- construire_agregats_economie(donnees, base_cross)
-  expect_equal(valeur_agregats_v2(agregats, "200000099", "departement"), "29")
+  squelette_cross <- squelette_canonique_depuis_base_test(
+    base_cross, poids = c(100, 10))
+  agregats <- construire_agregats_economie(
+    donnees, base_cross, squelette = squelette_cross)
+  expect_equal(valeur_agregats_v2(agregats, "200000099", "departement"), "22")
   expect_true(is.na(valeur_agregats_v2(agregats, "200000099", "epci")))
   expect_equal(valeur_agregats_v2(agregats, "200000099", "type"), "epci")
   expect_equal(valeur_agregats_v2(agregats, "200000099", "n_etablissements"), 13)

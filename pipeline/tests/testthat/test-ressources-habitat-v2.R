@@ -15,7 +15,12 @@ habitat_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
-    agregats <- construire_territoires_habitat(load_fixture_habitat())
+    # S4 : squelette canonique du fixture (épingle = logements — le
+    # squelette historique du thème, octet pour octet)
+    fx <- load_fixture_habitat()
+    agregats <- construire_territoires_habitat(
+      fx, squelette_canonique_depuis_communes_test(fx$communes,
+                                                  fx$communes$logements))
     recu_ref <- reference_v2_theme_test(
       agregats, repertoire = tempfile("ref-habitat-"))
     cache <<- list(
