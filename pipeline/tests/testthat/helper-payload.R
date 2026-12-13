@@ -44,12 +44,10 @@ verifier_non_derivee <- function(parquet, json, nom) {
 # payload_producteur_fixture ----------------------------------------------------
 # Fixture seam des tests : les thèmes sans Parquet de faits thématique sont
 # produits par leurs builders avec les fixtures d'entrée déjà présentes dans
-# testthat (Démographie, Habitat, Économie et Milieux, formes v2 uniquement,
-# refusent bruyamment ci-dessous depuis #1359/#1361/#1360/#1362 PR3). Mobilité
-# reste l'unique exception avec ses Parquets conservés (#619). Programmes
-# reprend ses deux
-# Parquets d'entrée conservés puis appelle le vrai builder des faits ;
-# aucun ancien JSON numérique ni RDS de secours.
+# testthat (Démographie, Habitat, Économie, Milieux et Programmes, formes v2
+# uniquement, refusent bruyamment ci-dessous depuis #1359/#1361/#1360/#1362/
+# #1364 PR3). Mobilité reste l'unique exception avec ses Parquets conservés
+# (#619) ; aucun ancien JSON numérique ni RDS de secours.
 payload_producteur_fixture <- function(
     theme,
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
@@ -87,15 +85,13 @@ payload_producteur_fixture <- function(
     mobilite = list(
       indicateurs=nanoparquet::read_parquet(
         file.path(public, "indicateurs_mobilite.parquet"))),
-    programmes = {
-      membres_path <- file.path(public, "programmes_membres.parquet")
-      subventions_path <- file.path(public, "programmes_subventions.parquet")
-      if (!file.exists(membres_path) || !file.exists(subventions_path))
-        stop("Retained Programmes producer Parquets are required", call.=FALSE)
-      list(indicateurs=construire_indicateurs_programmes(
-        nanoparquet::read_parquet(membres_path),
-        nanoparquet::read_parquet(subventions_path)))
-    }
+    # #1364 PR3 : Programmes n'a plus de payload v1 (faits publiés comme
+    # formes communes v2, seam `publier` retiré, Parquets retenus supprimés).
+    # Les scans génériques qui bouclent sur les thèmes excluent donc
+    # explicitement programmes ; un appel direct reste un refus bruyant,
+    # jamais un trou silencieux.
+    programmes = stop("Programmes payload retired (#1364 PR3): v2 formes only",
+                       call. = FALSE)
   )
 }
 

@@ -7,8 +7,8 @@
 # verrous (`verif_programmes`, `verif_subventions`) dans le registre commun
 # des verrous. La chaîne bespoke `programmes_publication()` (et sa cible
 # `publie_programmes`) est SUPPRIMÉE : plus aucune cible de publication v1
-# pour programmes dans le graphe (le seam `publier_programmes` survit hors
-# graphe jusqu'à PR3, qui le retire avec les faits et les parquets).
+# pour programmes dans le graphe. #1364 PR3 : le seam `publier_programmes`
+# lui-même est supprimé avec les faits et les Parquets retenus.
 #
 # Programmes n'est PAS un slug THEMES_RUN (décision #1364 Q-P5 superseded
 # par #1424) : sa grappe est portée par le run COMPLET (LUSK_THEMES vide) —

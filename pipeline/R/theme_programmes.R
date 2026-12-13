@@ -27,14 +27,13 @@
 #     un territoire inconnu, un double badge ou une ligne cassée échouent FORT
 #     (PRD #162, user story 19 : la dérive ne doit jamais atteindre la fiche
 #     silencieusement) ;
-#   - le SEAM de publication : publier_programmes, câblé — le chaînon
-#     (construire_analytiques_programmes) calcule la table des adhésions, la
-#     valide et la persiste sous data/processed/programmes/ ; le seam ASSEMBLE
-#     le payload complet (les adhésions + les agrégats de subventions du ticket
-#     #176, via les signatures documentées de subventions.R) et publie les
-#     parquets PAR TABLE (ecrire_parquets_programmes — le contrat
-#     « 404 = table absente », le précédent apercu #116 — issue #178 ; la
-#     projection navigateur programmes.json est RETIRÉE depuis #893) ;
+#   - la couche 1b v2 : construire_agregats_programmes pivote les adhésions
+#     et les montants SCDL en UNE table territoriale large, consommée par les
+#     builders de ressources_programmes.R (formes communes v2, ADR-0053).
+#     Le seam v1 (publier_programmes et son chaînon, les faits
+#     theme_programmes_faits.R et les Parquets retenus public/data/
+#     programmes_*.parquet) est RETIRÉ (#1364 PR3) — plus aucune écriture
+#     .rds ni payload v1 ;
 #   - le manifeste COMPLET du run : MANIFEST_PROGRAMMES_COMPLET — les CINQ
 #     sources ANCT/DGALN du manifeste #175 + la source SCDL des subventions
 #     (#176), pour que le téléchargement, le rapport de run et la table
@@ -461,7 +460,9 @@ COLONNES_RESERVEES_AGREGATS_PROGRAMMES <- c(
 # abandon). Fonction PURE : donnees (les cinq tables normalisées),
 # conventions (la table normalisée SCDL), base_epci (la forme de lire_epci)
 # et vintages entrent en ARGUMENTS — jamais un chemin de cache lu ici
-# (le seam publier_programmes, qui lit la base par chemin, meurt en PR3).
+# (la base EPCI et les conventions sont des cibles tracées par contenu du
+# graphe depuis #1364 PR2 ; l'ancien seam qui lisait la base par chemin
+# littéral est retiré en PR3).
 #
 # La matrice d'ancrage vit ICI, en données : mem_acv/mem_pvd/mem_crte/
 # mem_ti/mem_ort valent 0/1 aux types ancrés du programme (commune ← ACV,
@@ -815,114 +816,20 @@ verifier_membres_programmes <- function(membres, base_epci, vintages) {
   invisible(membres)
 }
 
-# construire_analytiques_programmes ---------------------------------------------
-# Le chaînon du thème : le calcul des lignes d'adhésion (construire_membres_
-# programmes) — les tables en mémoire et la base partagée des EPCI en entrée —
-# validé (verifier_membres_programmes) et persisté sous le dossier analytique
-# du run (data/processed/programmes/). Retourne la liste des tables
-# analytiques, la forme que le seam de publication consomme.
-construire_analytiques_programmes <- function(donnees, base_epci,
-                                              vintages = NULL,
-                                              sortie = "data/processed/programmes") {
-  if (is.null(vintages)) vintages <- vintages_programmes()
-  membres <- construire_membres_programmes(donnees, base_epci, vintages)
-  verifier_membres_programmes(membres, base_epci, vintages)
-
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-  readr::write_rds(membres, file.path(sortie, "membres_programmes.rds"))
-
-  list(membres = membres)
-}
-
-# publier_programmes -----------------------------------------------------------
-# Le seam du thème (issue #178) : lit le référentiel partagé (base_epci du
-# cache), enchaîne les DEUX calculs du payload `programmes` (ADR-0013) —
-#   - les LIGNES D'ADHÉSION (ticket #175) : construire_analytiques_programmes
-#     (le chaînon, validé, persisté sous data/processed/programmes/) ;
-#   - les AGRÉGATS DE SUBVENTIONS (ticket #176) : les signatures documentées de
-#     subventions.R — construire_donnees_subventions (l'ingestion SCDL depuis
-#     le cache, par l'id du manifeste) puis construire_analytiques_subventions
-#     (le calcul, estampillé hebdomadaire) ;
-# — assemble le payload `list(membres, subventions)` et calcule les faits du
-# sixième thème (#408) en mémoire. Depuis #1354 il ne publie plus les parquets
-# (l'écriture v1 est retirée) : il retourne le payload.
-publier_programmes <- function(donnees, cache = "data/raw", vintages = NULL,
-                               sortie = "public/data",
-                               sortie_analytiques = file.path(dirname(cache),
-                                                              "processed",
-                                                              "programmes")) {
-  if (is.null(vintages)) vintages <- vintages_programmes()
-
-  base_epci <- lire_epci(file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"))
-
-  # les adhésions (ticket #175) : le chaînon analytique, validé et persisté
-  analytiques <- construire_analytiques_programmes(donnees, base_epci, vintages,
-                                                   sortie = sortie_analytiques)
-  membres <- analytiques$membres
-
-  # les agrégats de subventions (ticket #176) : l'ingestion SCDL puis le calcul
-  conventions <- construire_donnees_subventions(cache = cache)$conventions
-  subventions <- construire_analytiques_subventions(conventions, base_epci,
-                                                    vintages)
-  readr::write_rds(subventions,
-                   file.path(sortie_analytiques, "subventions_programmes.rds"))
-
-  payload <- list(membres = membres, subventions = subventions)
-
-  # L'écriture de publication v1 est retirée (#1354) : ce seam ne produit plus
-  # que le payload.
-
-  # les faits du sixième thème (#408) restent disponibles dans le payload en
-  # mémoire ; aucune projection navigateur.
-  indicateurs_theme <- construire_indicateurs_programmes(membres, subventions)
-  payload$indicateurs <- indicateurs_theme
-
-  payload
-}
-
-# MEMBRES_DESCRIPTEUR_PROGRAMMES ------------------------------------------------
-# Les membres requis du descripteur — le contrat de FORME du thème (ce que la
-# machinerie partagée consomme : theme, manifest, vintages, construire_donnees
-# — et ce que le seam de publication branche : construire_analytiques,
-# publier). La même idée que MEMBRES_DESCRIPTEUR_MOBILITE : un descripteur
-# incomplet échoue FORT, en nommant le membre fautif.
-MEMBRES_DESCRIPTEUR_PROGRAMMES <- c(
-  "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier"
-)
-
-# verifier_descripteur_programmes ------------------------------------------------
-# La validation de FORME du descripteur : tout membre requis manquant fait
-# échouer la validation bruyamment, en nommant le membre fautif. Exécutée par
-# theme_programmes() sur son propre résultat et par les tests sur des fixtures
-# négatives.
-verifier_descripteur_programmes <- function(descripteur) {
-  manquants <- setdiff(MEMBRES_DESCRIPTEUR_PROGRAMMES, names(descripteur))
-  if (length(manquants) > 0) {
-    stop("Descripteur Programmes invalide — membre(s) requis manquant(s) : ",
-         paste(manquants, collapse = ", "), ".", call. = FALSE)
-  }
-  invisible(TRUE)
-}
-
 # theme_programmes ---------------------------------------------------------------
-# Le descripteur du thème Programmes et subventions : la même forme de contrat
-# que theme_mobilite() / theme_economie(), avec les pièces du thème. Depuis
-# #408, le thème est le SIXIÈME du contrat : il expose `metadata` comme les
-# cinq autres — run_pipeline publie SON theme_programmes.json (le canon
-# épinglé, le registre d'histoires vide) après la publication des faits. Le
-# descripteur est validé à la construction (verifier_descripteur_programmes) :
-# un membre manquant échoue là où il est construit, jamais plus tard dans la
-# machinerie.
+# Le descripteur du thème Programmes et subventions : exactement les membres
+# que la machinerie partagée lit encore — grappe_theme consomme theme,
+# manifest, vintages et construire_donnees (les formes v2 vivent dans le
+# registre de ressources, câblées par grappe_formes_communes). #1364 PR3 :
+# les membres v1 (`publier`, `construire_analytiques`) et leur validation de
+# forme sont retirés avec le seam ; aucun trait n'est ajouté (le trait
+# `forme_commune_v2` des descripteurs historiques est déclaratif et mort,
+# retiré par #1424 S6).
 theme_programmes <- function() {
-  descripteur <- list(
+  list(
     theme = "programmes",
     manifest = MANIFEST_PROGRAMMES_COMPLET,
     vintages = vintages_programmes,
-    construire_donnees = construire_donnees_programmes,
-    construire_analytiques = construire_analytiques_programmes,
-    publier = publier_programmes
+    construire_donnees = construire_donnees_programmes
   )
-  verifier_descripteur_programmes(descripteur)
-  descripteur
 }

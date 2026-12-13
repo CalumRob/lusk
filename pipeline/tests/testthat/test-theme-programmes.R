@@ -458,10 +458,15 @@ test_that("construire_membres_programmes : un sigle inconnu n'existe pas — les
 
 # 3. Le descripteur du thème -----------------------------------------------------
 
-test_that("theme_programmes : le descripteur porte les membres requis du contrat", {
+test_that("theme_programmes : le descripteur porte exactement les membres lus par grappe_theme", {
   th <- theme_programmes()
 
-  expect_named(th, MEMBRES_DESCRIPTEUR_PROGRAMMES)
+  # #1364 PR3 : le seam v1 est retiré — plus de `publier` ni de
+  # `construire_analytiques` ; le descripteur ne porte que ce que la
+  # machinerie partagée lit encore (theme, manifest, vintages,
+  # construire_donnees), sans trait `forme_commune_v2` (déclaratif mort,
+  # retiré par #1424 S6).
+  expect_named(th, c("theme", "manifest", "vintages", "construire_donnees"))
   expect_equal(th$theme, "programmes")
   # le manifeste du run est le manifeste COMPLET : les cinq sources ANCT/DGALN
   # (#175) + la source SCDL des subventions (#176) — le téléchargement, le
@@ -469,19 +474,10 @@ test_that("theme_programmes : le descripteur porte les membres requis du contrat
   expect_identical(th$manifest, MANIFEST_PROGRAMMES_COMPLET)
   expect_true(is.function(th$vintages))
   expect_true(is.function(th$construire_donnees))
-  expect_true(is.function(th$construire_analytiques))
-  expect_true(is.function(th$publier))
-  expect_true(verifier_descripteur_programmes(th))
-})
-
-test_that("verifier_descripteur_programmes : un membre requis manquant échoue bruyamment", {
-  th <- theme_programmes()
-  for (membre in MEMBRES_DESCRIPTEUR_PROGRAMMES) {
-    defectueux <- th[setdiff(names(th), membre)]
-    expect_error(verifier_descripteur_programmes(defectueux), membre,
-                 info = membre)
-  }
-  expect_error(verifier_descripteur_programmes(list()), "manquant")
+  expect_false(exists("publier_programmes", envir = asNamespace("lusk"),
+                      inherits = FALSE))
+  expect_false(exists("construire_analytiques_programmes",
+                      envir = asNamespace("lusk"), inherits = FALSE))
 })
 
 test_that("vintages_programmes : six sources (les cinq ANCT/DGALN + la SCDL), chacune avec SA référence et SA publication", {
@@ -516,11 +512,15 @@ test_that("vintages_programmes : six sources (les cinq ANCT/DGALN + la SCDL), ch
   expect_true(!is.na(scdl$date_publication))
 })
 
-test_that("publier_programmes : le seam de publication est câblé (plus un stub)", {
-  # un appel sans données échoue pour une raison de DONNÉES (cache absent),
-  # jamais sur un message de stub — la même garde que publier_mobilite
-  expect_false(grepl("stub", tryCatch(
-    publier_programmes(list()),
-    error = function(e) conditionMessage(e)
-  )))
+test_that("payload_producteur_fixture : Programmes refuse bruyamment (payload v1 retiré, #1364 PR3)", {
+  # Le seam v1 et ses Parquets retenus sont supprimés : un appel direct
+  # reste un refus bruyant, jamais un trou silencieux — le motif habitat/
+  # démographie/économie/milieux. Les scans génériques excluent explicitement
+  # programmes (test-parite-libelles).
+  expect_error(payload_producteur_fixture("programmes"),
+               "Programmes payload retired")
+  expect_false(file.exists(file.path(
+    pkgload::pkg_path(), "..", "public", "data", "programmes_membres.parquet")))
+  expect_false(file.exists(file.path(
+    pkgload::pkg_path(), "..", "public", "data", "programmes_subventions.parquet")))
 })

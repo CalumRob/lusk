@@ -26,7 +26,9 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
   # ne porte que sur les thèmes encore en payload v1.
   # #1362 PR3 : même retrait pour Milieux (INDICATEURS_MILIEUX supprimé
   # avec le dernier payload classique — descripteur v2 facts-only).
-  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux"))) {
+  # #1364 PR3 : même retrait pour Programmes (INDICATEURS_PROGRAMMES
+  # supprimé avec le seam `publier` — descripteur v2 facts-only).
+  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux", "programmes"))) {
     meta <- lire_metadata_app(theme)
     registre <- get(paste0("INDICATEURS_", toupper(theme)))
     libelles_registre <- stats::setNames(registre$libelle, registre$key)

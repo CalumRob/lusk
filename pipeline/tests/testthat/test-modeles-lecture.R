@@ -1,6 +1,6 @@
 # Les générations de modèles (#890/#891) et leurs artefacts (#900) sont retirés.
 # Le contrôle des anciennes projections bâtiment est retiré avec la rampe
-# (#912) ; l'adaptateur Programmes reste utilisé par projection_programmes.
+# (#912) ; l'adaptateur Programmes est retiré avec le payload v1 (#1364 PR3).
 
 test_that("la génération planifiée des modèles de lecture est retirée du paquet (#890)", {
   ns <- asNamespace("lusk")
@@ -32,9 +32,11 @@ test_that("le rafraîchissement manuel depuis les JSON publiés est retiré (#89
   expect_false(any(grepl("publier_modeles_territoire_depuis_json", texte, fixed = TRUE)))
 })
 
-test_that("l'adaptateur Programmes reste dans son module propriétaire", {
-  expect_true(exists("construire_payload_territoire_programmes",
-                     envir = asNamespace("lusk"), inherits = FALSE))
+test_that("l'adaptateur Programmes est retiré avec le payload v1 (#1364 PR3)", {
+  expect_false(exists("construire_payload_territoire_programmes",
+                      envir = asNamespace("lusk"), inherits = FALSE))
+  expect_false(exists("construire_indicateurs_programmes",
+                      envir = asNamespace("lusk"), inherits = FALSE))
 })
 
 test_that("le module modeles_lecture.R et les artefacts commités sont retirés (#900)", {
