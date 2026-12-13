@@ -396,6 +396,63 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
+test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, #1424 S6)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+
+  # la clôture amont de la liste cron (cibles_cron(), graphe_cron.R) dans le
+  # graphe COMPLET : c'est exactement l'ensemble que construisait l'ancien
+  # run restreint aux trois producteurs légers — formes, verrous, sources,
+  # bruts, agrégats, relais économie et chaîne du référentiel partagé, rien
+  # de Mobilité, Milieux (hors le verrou série historique) ni Programmes.
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  amont <- function(cibles) {
+    vus <- cibles
+    file <- cibles
+    while (length(file)) {
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
+      vus <- c(vus, suivants)
+      file <- suivants
+    }
+    intersect(vus, stems)
+  }
+  cloture <- amont(cibles_cron())
+  expect_length(cloture, 123L)
+  expect_true(all(cibles_cron() %in% cloture))
+  expect_false(any(c("brut_milieux", "agregats_milieux",
+                     "vintages_table_milieux", "brut_mobilite",
+                     "vintages_table_mobilite", "raccordement_mobilite",
+                     "brut_programmes", "agregats_programmes",
+                     "vintages_table_programmes",
+                     "conventions_subventions_programmes",
+                     "source_cog_passage", "fichier_cog_passage",
+                     "source_consoenaf", "fichier_consoenaf",
+                     "source_acv", "fichier_acv") %in% cloture))
+  expect_false(any(grepl("^pin_", cloture)))
+  expect_setequal(grep("^verif_", cloture, value = TRUE),
+                  c("verif_milieux_serie_historique",
+                    "verif_economie_chomage",
+                    "verif_economie_eco_activites",
+                    "verif_economie_e2e"))
+  # les sources tirées sont exactement celles des trois agrégats légers et du
+  # référentiel partagé (plus les fichiers épinglés des relais économie et du
+  # référentiel lui-même).
+  agregats <- registre_agregats()
+  ids_legers <- unique(c(
+    agregats$demographie$sources, agregats$habitat$sources,
+    agregats$economie$sources, "epci", MANIFEST_CLASSES_DENSITE$id,
+    MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id))
+  sources_attendues <- c(
+    paste0("source_", suffixe_cible_source(ids_legers)),
+    paste0("fichier_", suffixe_cible_source(ids_legers)),
+    "fichier_epci_geo_api", "fichier_epci_extrait",
+    "fichier_egss_economie", "fichier_naf_a17_economie")
+  expect_setequal(grep("^(source_|fichier_)", cloture, value = TRUE),
+                  sources_attendues)
+})
+
 test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
