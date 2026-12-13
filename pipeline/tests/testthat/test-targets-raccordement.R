@@ -27,7 +27,7 @@
 pieces_graphe_raccordement <- function() {
   arbres <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
   noms <- c("attributs_nuls", "meme_fonction_paquet", "symbole_ns",
-            "suffixe_source_cible", "symbole_fichier", "grappe_theme",
+            "symbole_fichier", "grappe_theme",
             "grappe_verrous")
   defs <- arbres[vapply(arbres, function(a) {
     is.call(a) && identical(a[[1]], as.name("<-")) &&

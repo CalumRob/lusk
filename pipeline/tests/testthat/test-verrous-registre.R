@@ -208,7 +208,7 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
 # Sélection dérivée des dépendances (unité, grappe_verrous de _targets.R) -------
 charger_pieces_verrous <- function() {
   env <- charger_pieces_graphe(
-    c("suffixe_source_cible", "symbole_fichier", "grappe_verrous"))
+    c("symbole_fichier", "grappe_verrous"))
   assign("tar_target_raw", get("tar_target_raw", asNamespace("targets")),
          envir = env)
   env

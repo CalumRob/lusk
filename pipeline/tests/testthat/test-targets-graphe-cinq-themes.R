@@ -1365,7 +1365,7 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
 
 test_that("la fabrique réelle construit la famille de cibles d'un descripteur arbitraire (la structure « futur thème »)", {
   env <- charger_pieces_graphe(c("attributs_nuls", "meme_fonction_paquet",
-                                 "symbole_ns", "suffixe_source_cible",
+                                 "symbole_ns",
                                  "symbole_fichier", "grappe_theme"))
   # les pièces targets (hors baseenv — l'environnement de charger_pieces_graphe)
   env$tar_target_raw <- targets::tar_target_raw
