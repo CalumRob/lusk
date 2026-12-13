@@ -556,6 +556,43 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     expect(model.bars!.bars.map((b) => b.total)).toEqual([99, 10])
     expect(model.subtitle).toBeNull()
   })
+
+  it('repère variable filtré : recalculé sur les passantes, jamais la publiée agrégée', () => {
+    const spec = specBarres(pop10000)
+    const avecRepere: CahierFigureSpec = {
+      ...spec,
+      bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
+    }
+    const model = composeFigure({
+      spec: avecRepere, reference, cohorts: cohortsBarres, discovery: discoveryBarres, cahierTerritory: null,
+    })
+    // Région par défaut, filtre communes > 10 000 : moyenne affichée de 20 et 60 = 40, jamais 99.
+    expect(model.bars!.repere).toEqual({ value: 40, axis: 'y' })
+  })
+
+  it('repère variable incomputable sous filtre : aucun repère, jamais la valeur non filtrée', () => {
+    const spec = specBarres(pop10000)
+    const avecRepere: CahierFigureSpec = {
+      ...spec,
+      bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
+    }
+    const sansMembres = cohortsBarres.filter((c) => !(c.cell.resource === 'acces_voiture' && c.level === 'commune'))
+    const model = composeFigure({
+      spec: avecRepere, reference, cohorts: sansMembres, discovery: discoveryBarres, cahierTerritory: null,
+    })
+    expect(model.bars!.repere).toBeNull()
+  })
+
+  it('repère variable au niveau propre du prédicat : valeur publiée intacte', () => {
+    const spec = specBarres(pop10000)
+    const avecRepere: CahierFigureSpec = {
+      ...spec,
+      bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
+    }
+    // Cahier = commune 22001 : prédicat commune = niveau propre du repère → inchangé (10 %, pas un recalcul).
+    const model = composerBarres(avecRepere)
+    expect(model.bars!.repere).toEqual({ value: 10, axis: 'y' })
+  })
 })
 
 /* ------------------------------------------------- plan de lecture et sources */
