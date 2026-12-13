@@ -74,15 +74,11 @@ if (nzchar(selection)) {
 }
 
 # Les symboles PAR SOURCE (issue #1424 S2). Le nom d'une cible est
-# `source_<id>` / `fichier_<id>` — les deux ids à trait d'union du registre
-# (`bornes-recharges`, `stationnement-velo`) y deviennent `bornes_recharges`
-# / `stationnement_velo` : un trait d'union ne peut pas vivre dans un symbole
-# R nu (il se lirait comme une soustraction dans les commandes). Les ids
+# `source_<id>` / `fichier_<id>` ; la conversion id -> suffixe de cible vit
+# dans le paquet (`suffixe_source_cible`, sources_registre.R — définition
+# unique partagée avec le contrat des verrous, revue #1436 N-3). Les ids
 # sources eux-mêmes restent inchangés partout où ils sont des DONNÉES
 # (registre, commandes `sources_pour(...)`, digests).
-suffixe_source_cible <- function(id) {
-  gsub("-", "_", as.character(id), fixed = TRUE)
-}
 symbole_source_telechargee <- function(id) {
   as.name(paste0("source_", suffixe_source_cible(id)))
 }
@@ -741,9 +737,10 @@ entrees_agregats_programmes <- function(cache = CACHE_RUN) {
 # (source partagée Démographie/Milieux, le verrou ne lit que ce fichier). Les
 # verrous Programmes gardent leur gate du run complet par leurs propres
 # dépendances : leurs `fichier_<id>` n'existent que lorsque les sources
-# Programmes sont sélectionnées (run complet).
+# Programmes sont sélectionnées (run complet). `cibles_existantes` est REQUIS
+# (revue #1436 N-5) : l'oublier câblerait zéro verrou en silence.
 grappe_verrous <- function(registre = registre_verrous(),
-                           cibles_existantes = character(0),
+                           cibles_existantes,
                            cache = CACHE_RUN, sortie = SORTIE_RUN) {
   cibles <- list()
   for (v in registre) {

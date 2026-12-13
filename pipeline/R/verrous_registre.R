@@ -40,12 +40,17 @@
 
 # verifier_contrat_registre_verrous ---------------------------------------------
 # Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
-# thème), slugs uniques, vérifieur nommé, arguments classés sans ambiguïté
-# (id de source XOR cible déclarée XOR sentinelle published/cache), sources
-# toutes du registre des sources, dépendances non vides, uniques et toutes
-# consommées (donnée ou argument — jamais une dépendance dormante), parquet
-# publié présent si et seulement si la sentinelle "published" est utilisée.
-# Toute violation arrête bruyamment en nommant la valeur fautive.
+# thème), slugs uniques, vérifieur existant du namespace dont les formels sont
+# exactement `donnees` (si présent) + les noms de `args` (revue #1436 N-1 —
+# l'ancien `symbole_ns` refusait bruyamment un nom fautif à la construction),
+# arguments classés sans ambiguïté (id de source XOR cible déclarée XOR
+# sentinelle published/cache), et SYMÉTRIE complète des dépendances et de
+# l'attribution (revue #1436 S-1) : toute cible consommée (donnees, argument
+# cible, fichier_<id> d'un argument source) figure dans deps, tout argument
+# source figure dans sources, et toute dep est consommée — jamais dormante.
+# Sources toutes du registre des sources ; parquet publié présent si et
+# seulement si la sentinelle "published" est utilisée. Toute violation arrête
+# bruyamment en nommant la valeur fautive.
 verifier_contrat_registre_verrous <- function(registre,
                                               sources = sources_registre()) {
   manquer <- function(detail) {
@@ -79,6 +84,17 @@ verifier_contrat_registre_verrous <- function(registre,
         is.na(entree$verifier) || !nzchar(entree$verifier)) {
       chaine_nommee("verifier", slug)
     }
+    # existence (revue #1436 N-1) : le nom est inséré par as.name() dans la
+    # commande du graphe, jamais résolu avant le run — un nom fautif doit
+    # refuser ICI, à l'assemblage, comme le faisait symbole_ns.
+    verifieur <- tryCatch(
+      getFromNamespace(entree$verifier, "lusk"),
+      error = function(e) NULL
+    )
+    if (!is.function(verifieur)) {
+      manquer(paste0("verrou ", slug, " : vérifieur inexistant dans le ",
+                     "namespace lusk : ", entree$verifier))
+    }
     if (!is.null(entree$donnees) &&
         (!is.character(entree$donnees) || length(entree$donnees) != 1L ||
          is.na(entree$donnees) || !nzchar(entree$donnees))) {
@@ -111,6 +127,20 @@ verifier_contrat_registre_verrous <- function(registre,
       manquer(paste0("verrou ", slug,
                      " : args doit être une liste nommée (noms uniques)"))
     }
+    # les arguments déclarés sont exactement les formels du vérifieur
+    # (revue #1436 N-1) : donnees en tête quand il est présent, puis les
+    # noms de args dans l'ordre — un paramètre renommé refuse à l'assemblage.
+    formels <- names(formals(verifieur))
+    if (is.null(formels)) formels <- character(0)
+    attendus <- c(if (!is.null(entree$donnees)) "donnees",
+                  names(entree$args))
+    if (is.null(attendus)) attendus <- character(0)
+    if (!identical(formels, attendus)) {
+      manquer(paste0("verrou ", slug, " : arguments déclarés (",
+                     paste(attendus, collapse = ", "),
+                     ") ≠ formels du vérifieur ", entree$verifier, " (",
+                     paste(formels, collapse = ", "), ")"))
+    }
     deps_utilisees <- entree$donnees
     for (valeur in entree$args) {
       if (!is.character(valeur) || length(valeur) != 1L || is.na(valeur) ||
@@ -130,9 +160,22 @@ verifier_contrat_registre_verrous <- function(registre,
                        "ni sentinelle published/cache"))
       }
       if (isTRUE(classes[[1L]])) {
-        deps_utilisees <- c(deps_utilisees,
-                            paste0("fichier_",
-                                   gsub("-", "_", valeur, fixed = TRUE)))
+        # symétrie (revue #1436 S-1) : la cible fichier_<id> consommée par cet
+        # argument doit être déclarée dans deps (sinon la sélection dérivée
+        # câblerait un verrou référençant une cible absente) et l'id doit
+        # figurer dans sources (l'ancienne dérivation y mettait toujours
+        # tout argument source non sentinelle). Conversion id -> suffixe :
+        # suffixe_source_cible(), définition unique partagée avec le graphe.
+        cible_fichier <- paste0("fichier_", suffixe_source_cible(valeur))
+        if (!(cible_fichier %in% entree$deps)) {
+          manquer(paste0("verrou ", slug, " : l'argument source ", valeur,
+                         " exige la cible ", cible_fichier, " dans deps"))
+        }
+        if (!(valeur %in% entree$sources)) {
+          manquer(paste0("verrou ", slug, " : l'argument source ", valeur,
+                         " absent de sources (attribution)"))
+        }
+        deps_utilisees <- c(deps_utilisees, cible_fichier)
       } else if (isTRUE(classes[[2L]])) {
         deps_utilisees <- c(deps_utilisees, valeur)
       }
