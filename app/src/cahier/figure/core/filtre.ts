@@ -18,7 +18,7 @@
 
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
-import { moyenneDesValeurs, moyennePoolee, type Groupe } from '@/comparaison/loi'
+import { moyenneDesValeurs, moyennePoolee } from '@/comparaison/loi'
 import { valeurAffichage } from '@/payload/selectors'
 import type { Territoire } from '@/payload/types'
 
@@ -350,7 +350,7 @@ export function recalculerValeurSurPassants(
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason }
   }
-  const groupe: Groupe = []
+  const groupe: number[] = []
   const valeurs: (number | null)[] = []
   const numerateurs: (number | null)[] = []
   const denominateurs: (number | null)[] = []

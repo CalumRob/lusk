@@ -114,10 +114,13 @@ const sourceValeur = computed(() => {
   if (!p) return ''
   return p.source.kind === 'reference' ? `reference:${p.source.attribut}` : `cellule:${p.source.cellule.resource}`
 })
-const ressourcePredicat = computed(() =>
-  predicat.value?.source.kind === 'cellule'
-    ? props.discovery.find((r) => r.resource_id === predicat.value!.source.cellule.resource) ?? null
-    : null)
+const ressourcePredicat = computed(() => {
+  const p = predicat.value
+  if (!p) return null
+  const source = p.source
+  if (source.kind !== 'cellule') return null
+  return props.discovery.find((r) => r.resource_id === source.cellule.resource) ?? null
+})
 const cellulesOptions = computed(() => props.discovery
   .filter((r) => r.cellule)
   .filter((r) => !recherche.value || matchesText(recherche.value, `${r.label} ${r.resource_id}`))

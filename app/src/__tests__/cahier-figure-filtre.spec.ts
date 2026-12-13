@@ -16,7 +16,7 @@ import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
   analyserFiltrePourCible, conditionTriFiltre, effetPredicatFiltre, evaluerFiltre,
   predicatsFiltre, recalculerValeurSurPassants, verbaliserFiltre,
-  type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
+  type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
 import type { Territoire } from '@/payload/types'
 
@@ -94,7 +94,7 @@ describe('filtre — logique à trois valeurs (Kleene)', () => {
 
 describe('filtre — conditions sur une observation', () => {
   it('in-set catégoriel : présent dedans = Oui, présent dehors = Non, absent = Inconnu', () => {
-    const cond = { kind: 'dans', valeurs: ['7', '5'] } as const
+    const cond: FiltreCondition = { kind: 'dans', valeurs: ['7', '5'] }
     expect(conditionTriFiltre(cond, '7')).toBe('oui')
     expect(conditionTriFiltre(cond, '1')).toBe('non')
     expect(conditionTriFiltre(cond, null)).toBe('inconnu')
