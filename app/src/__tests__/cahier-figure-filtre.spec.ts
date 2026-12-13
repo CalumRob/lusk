@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
-import { composeFigure } from '../cahier/figure/grammar'
+import { cellulesLiees, composeFigure, figureSources } from '../cahier/figure/grammar'
+import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
@@ -553,5 +554,53 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     const model = composerBarres(specBarres())
     expect(model.bars!.bars.map((b) => b.total)).toEqual([99, 10])
     expect(model.subtitle).toBeNull()
+  })
+})
+
+/* ------------------------------------------------- plan de lecture et sources */
+
+const clesLectures = (spec: CahierFigureSpec, niveauCahier?: any) =>
+  figureReads(spec, niveauCahier).map((r) => `${r.cell.resource}|${r.level}`).sort()
+
+describe('filtre — plan de lecture', () => {
+  it('cellulesLiees joint les Cellules de prédicat, récursivement', () => {
+    const expr = groupe('et', [pop20000, groupe('ou', [ruralSeulement])])
+    const liees = cellulesLiees({ ...specNuage, filtre: expr }).map((c) => c.resource)
+    expect(liees).toContain('population')
+    expect(liees).toContain('ind_x')
+  })
+
+  it('Nuage commune : prédicat lu à son niveau, une fois', () => {
+    expect(clesLectures({ ...specNuage, filtre: pop20000 }))
+      .toEqual(['ind_x|commune', 'ind_y|commune', 'population|commune'])
+  })
+
+  it('changer un seuil sur une Cellule déjà lue ne change pas le plan (aucune requête)', () => {
+    const avant = clesLectures({ ...specNuage, filtre: pop20000 })
+    const apres = clesLectures({ ...specNuage, filtre: pred({ condition: { kind: 'au-moins', valeur: 5_000 } }) })
+    expect(apres).toEqual(avant)
+  })
+
+  it('Nuage EPCI sur prédicat commune : encodages relus au niveau membre pour le recalcul', () => {
+    const specEpci: CahierFigureSpec = { ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000 }
+    expect(clesLectures(specEpci)).toEqual([
+      'ind_x|commune', 'ind_x|epci', 'ind_y|commune', 'ind_y|epci', 'population|commune',
+    ])
+  })
+
+  it('Barres Bretagne sur prédicat commune : segment relu au niveau membre, prédicat au sien', () => {
+    const cles = clesLectures(specBarres(pop10000), 'commune')
+    expect(cles).toContain('acces_voiture|region') // segment Bretagne publié (voisin non filtré)
+    expect(cles).toContain('acces_voiture|commune') // recalcul sur les passantes
+    expect(cles).toContain('population|commune') // prédicat
+  })
+
+  it('les sources servies incluent la Cellule de prédicat', () => {
+    const popAvecSource: AdmittedCohort = {
+      ...cohorte(popCellule, 'commune', [['22001', 5_000]]),
+      values: [{ territory: '22001', type: 'commune', nom: 'Commune A', value: 5_000, status: 'measured', sources: [{ sourceId: 'src-pop', name: 'Source population' }] }],
+    }
+    const sources = figureSources({ ...specNuage, filtre: pop20000 }, [...cohortsNuage, popAvecSource])
+    expect(sources.map((s) => s.sourceId)).toContain('src-pop')
   })
 })
