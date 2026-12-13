@@ -10,7 +10,7 @@
  * même règle.
  */
 
-import type { FigureModel } from './grammar'
+import type { FigureModel } from './core/types'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 

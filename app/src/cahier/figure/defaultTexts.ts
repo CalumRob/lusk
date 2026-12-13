@@ -8,7 +8,7 @@ import type { CohortSource } from '@/atelier/types'
 import {
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL,
 } from '../content'
-import type { FigureModel } from './grammar'
+import type { FigureModel } from './core/types'
 
 /** Les rôles éditables, dans l'ordre des nœuds du document. */
 export const RÔLES_TEXTE_FIGURE = ['title', 'subtitle', 'x', 'y', 'legend', 'source'] as const
