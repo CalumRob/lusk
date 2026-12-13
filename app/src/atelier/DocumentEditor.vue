@@ -23,7 +23,8 @@ import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, figureFiltreMembresLabel, figureFiltreRetenuLabel } from '@/cahier/content'
+import type { FiltreExpression } from '@/cahier/figure/core/filtre'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -534,6 +535,24 @@ const figureXAxis = computed<{ minimum: number; maximum: number } | null>(() => 
     : null
 })
 
+/** L'aperçu vivant du filtre (#1089) : retenues du Nuage, passants des segments filtrés des Barres. */
+const figureFilterPreview = computed<string | null>(() => {
+  const modele = selectedFigureModel()
+  if (!modele?.filterInfo?.verbalisation) return null
+  if (modele.bars) {
+    const parties: string[] = []
+    for (const barre of modele.bars.bars) {
+      for (const segment of barre.segments) {
+        if (segment.passingMembers !== undefined) {
+          parties.push(figureFiltreMembresLabel(segment.passingMembers, segment.memberTotal ?? 0))
+        }
+      }
+    }
+    return parties.length ? [...new Set(parties)].join(' · ') : null
+  }
+  return figureFiltreRetenuLabel(modele.filterInfo.retenues, modele.filterInfo.total)
+})
+
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
@@ -589,6 +608,8 @@ const toolbarState = computed(() => ({
   figureBarsAxis: figureBarsAxis.value,
   figureYAxis: figureYAxis.value,
   figureXAxis: figureXAxis.value,
+  figureReference: figureCtx?.reference.value ?? null,
+  figureFilterPreview: figureFilterPreview.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -725,6 +746,19 @@ const toolbarActions = {
     else delete spec.reperes
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
+  /** Le filtre de population (#1089) : l'arbre de la boîte à outils, écrit tel quel dans la spec. */
+  setFigureFilter: (filtre: FiltreExpression | null) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    if (filtre) spec.filtre = filtre
+    else delete spec.filtre
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    // Le sous-titre auto suit la verbalisation (ou disparaît avec le filtre).
+    syncFigureDefaults(ed)
+  },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
     if (!ed) return
@@ -784,6 +818,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-y-axis="figureYAxis"
         :figure-x-axis="figureXAxis"
         :figure-discovery="figureCtx?.discovery.value ?? []"
+        :figure-reference="figureCtx?.reference.value ?? []"
+        :figure-filter-preview="figureFilterPreview"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -823,6 +859,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
         @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
+        @set-figure-filter="(v: FiltreExpression | null) => toolbarActions.setFigureFilter(v)"
       />
     </div>
   </div>

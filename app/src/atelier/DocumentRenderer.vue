@@ -262,7 +262,7 @@ const CahierDocNodes = defineComponent({
               '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
             },
             'data-hide-title': !show.title ? '' : undefined,
-            'data-hide-subtitle': !show.subtitle ? '' : undefined,
+            'data-hide-subtitle': !show.subtitle && !model.subtitleVisible ? '' : undefined,
             'data-hide-axes': !show.axisTitles ? '' : undefined,
             'data-hide-legend': !show.legend ? '' : undefined,
             'data-colour-scale': model.colourLegend ? '' : undefined,

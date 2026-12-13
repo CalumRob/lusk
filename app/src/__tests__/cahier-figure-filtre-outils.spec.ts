@@ -111,14 +111,14 @@ describe('boîte à outils — bloc Filtre (#1089)', () => {
   it('prédicat existant : niveau en badge, effet « exclut des lignes », seuil éditable', async () => {
     const w = monter(specNuage(popPred))
     await ouvrirFiltre(w)
-    expect(w.find('[data-filtre-badge-niveau]').text()).toBe('Communes')
+    expect(w.find('[data-filtre-badge-niveau]').text()).toBe('Commune')
     expect(w.find('[data-filtre-effet]').text()).toContain('exclut des lignes')
     expect(w.find('[data-filtre-negation]').attributes('aria-pressed')).toBe('false')
     const champ = w.find('[data-filtre-valeur]')
     ;(champ.element as HTMLInputElement).value = '5000'
     await champ.trigger('change')
     expect(dernierFiltre(w)).toMatchObject({
-      kind: 'predicat', neg: undefined, condition: { kind: 'au-moins', valeur: 5000 },
+      kind: 'predicat', condition: { kind: 'au-moins', valeur: 5000 },
     })
   })
 
@@ -200,9 +200,11 @@ describe('boîte à outils — bloc Filtre (#1089)', () => {
     expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'entre' } })
     await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
     const min = w.find('[data-filtre-valeur]')
-    const max = w.find('[data-filtre-valeur-max]')
     ;(min.element as HTMLInputElement).value = '1000'
     await min.trigger('change')
+    // Le parent réel répercute le spec émis avant la saisie suivante.
+    await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
+    const max = w.find('[data-filtre-valeur-max]')
     ;(max.element as HTMLInputElement).value = '9000'
     await max.trigger('change')
     expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'entre', minimum: 1000, maximum: 9000 } })

@@ -5,7 +5,7 @@ import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
-  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Filter, GripVertical, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -15,6 +15,9 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import BlocFiltre from '@/cahier/figure/filtre/BlocFiltre.vue'
+import type { FiltreExpression } from '@/cahier/figure/core/filtre'
+import type { Territoire } from '@/payload/types'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
@@ -30,7 +33,7 @@ import {
   FIGURE_AJOUTER_ARRET_LABEL, FIGURE_ARRETS_MAX_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
-  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
+  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL,
   FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
@@ -87,6 +90,10 @@ const props = defineProps<{
   figureYAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe X d'un Nuage : son repère peut basculer dessus (#1369 r15). */
   figureXAxis?: { minimum: number; maximum: number } | null
+  /** La référence territoriale : catégories des prédicats de référence (#1089). */
+  figureReference?: readonly Territoire[]
+  /** L'aperçu vivant du filtre dans le contexte de l'auteur (#1089). */
+  figureFilterPreview?: string | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -112,6 +119,7 @@ const emit = defineEmits<{
   setFigureBars: [change: ChangementBarres]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
   choisirVariableRepere: [axe: 'x' | 'y']
+  setFigureFilter: [filtre: FiltreExpression | null]
 }>()
 
 const ouvert = ref('')
@@ -616,6 +624,26 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="barsSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerBarres({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <div class="ed-figure-section-wrap">
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('filtre')" @mousedown.prevent @click="basculerSection('filtre')">
+              <Filter :size="14" />
+              <span class="ed-section-name">{{ FIGURE_SECTION_FILTRE_LABEL }}</span>
+              <component :is="sectionOuverte('filtre') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('filtre') && figureSpec" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_FILTRE_LABEL">
+              <BlocFiltre
+                racine
+                :noeud="figureSpec.filtre ?? null"
+                :niveau-lignes="figureSpec.rows.level"
+                :mode="estFigureBarres ? 'barres' : 'nuage'"
+                :discovery="(figureDiscovery ?? []) as any"
+                :reference="figureReference ?? []"
+                :apercu="figureFilterPreview ?? null"
+                @change="emit('setFigureFilter', $event)"
+              />
             </div>
           </div>
 

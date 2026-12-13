@@ -195,7 +195,7 @@ watch(
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
     if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastColoursKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.reperes ?? null])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.reperes ?? null, s.filtre ?? null])
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
@@ -319,7 +319,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-align="align"
     :data-hauteur="height"
     :data-hide-title="!display.title ? '' : undefined"
-    :data-hide-subtitle="!display.subtitle ? '' : undefined"
+    :data-hide-subtitle="!display.subtitle && !modele?.subtitleVisible ? '' : undefined"
     :data-hide-axes="!display.axisTitles ? '' : undefined"
     :data-hide-legend="!display.legend ? '' : undefined"
     :data-colour-scale="modele?.colourLegend ? '' : undefined"
