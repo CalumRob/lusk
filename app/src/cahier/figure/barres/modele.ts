@@ -304,10 +304,23 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     }
     const resolu = resoudreTerritoire({ kind: 'cahier' }, cahier, reference)
     if (!resolu) return null
+    const ressource = resourceForCell(discovery, repereMesure.cellule.resource)
+    const uniteRepere = celluleUnit(ressource, repereMesure.cellule)
+    // Filtre de population (#1089 revue item 4) : le repère variable suit la
+    // même loi que les segments — recalculé sur les passantes quand son
+    // territoire agrège depuis le niveau d'un prédicat, sinon valeur publiée ;
+    // incomputable sous filtre ⇒ aucun repère, jamais l'agrégat non filtré.
+    const analyseFiltre = analyserFiltrePourCible(spec.filtre, resolu.territoire, 'barres', contexteFiltre)
+    if (analyseFiltre.effet === 'membres') {
+      if (analyseFiltre.passants.length === 0) return null
+      const recalcule = recalculerValeurSurPassants(repereMesure.cellule, analyseFiltre, contexteFiltre)
+      if (recalcule.valeur === null || !Number.isFinite(recalcule.valeur)) return null
+      const valeur = valeurAffichage(recalcule.valeur, uniteRepere)
+      return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
+    }
     const lecture = resolveCohortValue(repereMesure.cellule, resolu.niveau, resolu.territoire.territoire, index)
     if (lecture.value === null || !Number.isFinite(lecture.value)) return null
-    const ressource = resourceForCell(discovery, repereMesure.cellule.resource)
-    const valeur = valeurAffichage(lecture.value, celluleUnit(ressource, repereMesure.cellule))
+    const valeur = valeurAffichage(lecture.value, uniteRepere)
     return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
   })()
   if (repereResoluBarres) valeurs.push(repereResoluBarres.value)
