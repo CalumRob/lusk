@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
+import { cahierFigures, parseCahier } from '../cahier/cahier'
 import { cellulesLiees, composeFigure, figureSources } from '../cahier/figure/grammar'
 import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
@@ -602,5 +603,125 @@ describe('filtre — plan de lecture', () => {
     }
     const sources = figureSources({ ...specNuage, filtre: pop20000 }, [...cohortsNuage, popAvecSource])
     expect(sources.map((s) => s.sourceId)).toContain('src-pop')
+  })
+})
+
+/* ------------------------------------------- schéma du document (#1089 revue item 1) */
+
+describe('filtre — schéma fermé du document, aller-retour réel', () => {
+  const cahierAvecFiltre = (filtre: unknown) => ({
+    schemaVersion: 3,
+    id: 'cahier-filtre',
+    title: 'Cahier filtré',
+    pages: [{
+      id: 'page-1',
+      title: 'Page',
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'figure',
+          attrs: {
+            id: 'fig-1',
+            spec: {
+              prereglage: 'nuage', mark: 'point',
+              rows: { kind: 'level', level: 'commune' },
+              encodings: { x: indX, y: indY },
+              display: { title: true, axisTitles: true, legend: true, sources: true },
+              texts: {},
+              filtre,
+            },
+          },
+        }],
+      },
+    }],
+  })
+  const arbreImbrique: FiltreExpression = {
+    kind: 'groupe', operateur: 'et', enfants: [
+      { kind: 'predicat', source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
+      {
+        kind: 'groupe', operateur: 'ou', neg: true, enfants: [
+          { kind: 'predicat', source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 1_000, maximum: 20_000 }, neg: true },
+        ],
+      },
+    ],
+  }
+
+  it('un Cahier filtré imbriqué survit à parseCahier (le chemin de rechargement réel)', () => {
+    const relu = parseCahier(cahierAvecFiltre(arbreImbrique))
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(cahierFigures(relu.cahier)[0]?.filtre).toEqual(arbreImbrique)
+  })
+
+  it('arbre altéré : kind de nœud inconnu refusé et nommé', () => {
+    const relu = parseCahier(cahierAvecFiltre({ kind: 'bidon', enfants: [] }))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('bidon')
+    expect(relu.detail).toContain('figure.filtre')
+  })
+
+  it('condition inconnue refusée et nommée', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' },
+      condition: { kind: 'presque', valeur: 3 },
+    }))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('presque')
+  })
+
+  it('attribut de référence inconnu refusé et nommé', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'attribut-bidon', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: ['x'] },
+    }))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('attribut-bidon')
+  })
+
+  it('opérateur de groupe inconnu refusé et nommé', () => {
+    const relu = parseCahier(cahierAvecFiltre({ kind: 'groupe', operateur: 'xor', enfants: [pop20000] }))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('xor')
+  })
+
+  it('Cellule de prédicat mal formée refusée', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: { resource: 'population', coordinates: { detail: 42 } }, niveau: 'commune' },
+      condition: { kind: 'au-moins', valeur: 1 },
+    }))
+    expect(relu.ok).toBe(false)
+  })
+
+  it('entre inversé refusé et nommé', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' },
+      condition: { kind: 'entre', minimum: 20_000, maximum: 1_000 },
+    }))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('minimum')
+  })
+
+  it('clé inconnue dans le prédicat refusée', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' },
+      condition: { kind: 'au-moins', valeur: 1 },
+      bidon: true,
+    }))
+    expect(relu.ok).toBe(false)
+  })
+
+  it('sans filtre : le Cahier reste accepté comme avant', () => {
+    const relu = parseCahier(cahierAvecFiltre(undefined))
+    expect(relu.ok).toBe(true)
   })
 })
