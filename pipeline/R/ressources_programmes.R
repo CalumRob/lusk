@@ -74,8 +74,9 @@
 # couverture que commune/epci — les zonages restent not_available sans
 # déclaration.
 
-# Ressources non expédiées : pas encore au registre — PR2 (#1364)
-# ajoutera les entrées.
+# Ressources expédiées depuis PR2 (#1364) : les entrées du registre des
+# ressources (ressources_registre.R, agregats_programmes) les câblent au
+# graphe — voir _targets.R, grappe_formes.
 
 # Le grain de lignes des deux ressources de subventions : la source publie
 # des LIGNES de conventions (commune × domaine × année), pas des totaux par

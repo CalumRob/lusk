@@ -1151,8 +1151,9 @@ verifier_subventions_reel <- function(scdl, base_epci) {
 # par (territoire × sigle), les estampilles vintage de SA source) — la RÈGLE,
 # jamais un compte figé pour la partie dérivée. Les agrégats de subventions
 # du payload partagé sont vérifiés par verifier_subventions_reel. TOUS les
-# chemins arrivent en arguments (résolus par le manifeste — la REGISTRE
-# VERIFICATIONS_PROGRAMMES de _targets.R), jamais un nom de fichier en dur.
+# chemins arrivent en arguments (résolus par le manifeste — le registre
+# VERIFICATIONS_RUN$programmes de _targets.R, #1364 PR2), jamais un nom de
+# fichier en dur.
 verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
                                      base_epci) {
   donnees <- list(
