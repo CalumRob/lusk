@@ -158,6 +158,18 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_true(grepl('download_sources(sources_pour("epci")',
                     gsub("\\s+", "", commande("source_epci")), fixed = TRUE))
   expect_true(grepl("source_epci", commande("fichier_epci"), fixed = TRUE))
+  # L'extraction EPCI suit le CONTENU du zip : elle dépend de la cible
+  # fichier_epci (format = "file", elle-même ordonnée après source_epci),
+  # jamais directement du téléchargement (une nouvelle édition du zip
+  # doit invalider fichier_epci_extrait et tout son aval).
+  # (frontière de mot : `fichier_epci_extrait`/`fichier_epci_geo_api`
+  # ne doivent pas passer pour la cible fichier_epci)
+  expect_true(grepl("(^|[^A-Za-z0-9_])fichier_epci([^A-Za-z0-9_]|$)",
+                    commande("fichier_epci_extrait")),
+              info = "fichier_epci_extrait ne dépend pas de fichier_epci")
+  expect_false(grepl("(^|[^A-Za-z0-9_])source_epci([^A-Za-z0-9_]|$)",
+                     commande("fichier_epci_extrait")),
+               info = "fichier_epci_extrait dépend encore directement de source_epci")
   expect_true(grepl("fichier_epci", commande("brut_habitat"), fixed = TRUE))
   expect_true(grepl("fichier_logements", commande("brut_habitat"), fixed = TRUE))
   expect_true(grepl("fichier_logements", commande("brut_mobilite"), fixed = TRUE))
@@ -406,13 +418,13 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     # producteur, jamais le brut/l'agrégat/les vintages d'un autre
     # producteur, jamais une forme d'un autre producteur.
     ids_attendus <- unique(c(prod$manifest, ids_partages))
-    # la cible fichier_epci n'est amont que si le manifeste du producteur
-    # déclare epci (habitat/démographie/milieux) ; l'économie ne tire que
-    # source_epci, via fichier_epci_extrait.
-    ids_fichier <- unique(c(prod$manifest, setdiff(ids_partages, "epci")))
+    # fichier_epci est amont de TOUS les producteurs : directement pour
+    # ceux qui déclarent epci (habitat/démographie/milieux), via
+    # fichier_epci_extrait (qui en dépend par contenu) pour l'économie —
+    # une nouvelle édition du zip invalide chaque forme.
     sources_attendues <- c(
       paste0("source_", suffixe_cible_source(ids_attendus)),
-      paste0("fichier_", suffixe_cible_source(ids_fichier)),
+      paste0("fichier_", suffixe_cible_source(ids_attendus)),
       "fichier_epci_geo_api", "fichier_epci_extrait", prod$relais)
     sources_amont <- grep("^(source_|fichier_)", amont_forme, value = TRUE)
     expect_identical(sort(sources_amont), sort(sources_attendues), info = slug)
