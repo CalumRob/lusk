@@ -3,9 +3,9 @@
 # deuxième source du thème Habitat (issue #15). Convention de la vague 2 :
 # chaque source Habitat vit dans SON fragment (DVF ici ; RP Logements et DPE
 # dans d'autres tickets), portant SON manifeste et SA construction de données.
-# Le module theme_habitat() assemblera les trois fragments quand le thème sera
-# complet. Comme theme_demographie(), ce fichier ne touche pas à la machinerie
-# partagée (download/compute/publish) : il la consomme.
+# Le module Habitat assemble les trois fragments dans MANIFEST_HABITAT,
+# consommé par le graphe via le registre des sources. Ce fichier ne touche pas
+# à la machinerie partagée (download/compute/publish) : il la consomme.
 
 # Le manifeste ---------------------------------------------------------------
 # Un fichier par département par année, pour CHAQUE année de la fenêtre

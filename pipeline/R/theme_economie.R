@@ -1,23 +1,17 @@
 # theme_economie ---------------------------------------------------------------
-# Le module du thème Économie/Emploi (issue #96, gate A) : le descripteur
-# theme_economie() que la machinerie partagée consomme sans jamais nommer le
-# thème — la même forme que theme_habitat() / theme_demographie() après
-# leurs PR3 (#1361/#1359).
+# Le module du thème Économie/Emploi (issue #96, gate A) : le graphe le
+# consomme via l'entrée `economie` du registre des agrégats
+# (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 #
-# #1360 PR3 : le descripteur ne porte plus que les pièces du graphe et de la
+# #1360 PR3 : ce module ne porte plus que les pièces du graphe et de la
 # couche intermédiaire — le manifeste des sources (SIRENE régional, Flores
 # A38/A88, RP Chômage), le builder de vintages, la construction des données
 # (les builders de sources assemblés en une liste nommée) et la construction
 # des agregats (`construire_agregats_economie`, la couche 1b v2 lue par les
-# quatre builders de ressources_economie.R), plus le trait
-# `forme_commune_v2 = TRUE` DÉCLARATIF (la branche payload classique de
-# `grappe_theme` est supprimée en #1362 PR3 — plus aucun dispatch ne le
-# lit ; il reste asserté par les tests de forme exacte). Le seam de
-# publication `publier` (issue #97) et toute la
-# chaîne v1 (indicateurs, rangs, directions, validations, aperçu, Histoire
-# top-5, payload) sont supprimés dans le MÊME commit que l'ajout du trait :
-# sans lui, `grappe_theme` créerait un target `payload_economie` appelant
-# `compute_payload` — un descripteur qui ne colle plus au chemin classique.
+# quatre builders de ressources_economie.R). Le seam de publication
+# `publier` (issue #97) et toute la chaîne v1 (indicateurs, rangs,
+# directions, validations, aperçu, Histoire top-5, payload) sont supprimés :
+# aucun target payload n'existe pour ce thème, comme habitat et démographie.
 # La source rp_emploi quitte le thème avec la chaîne dortoir (décision
 # owner Q-E5) : son seul consommateur producteur était ce ratio parké.
 # Ce qui ne vit pas ici : aucun alignement de dates entre sources, aucune
@@ -339,30 +333,10 @@ construire_agregats_economie <- function(donnees, base_epci,
   agregats
 }
 
-# theme_economie ---------------------------------------------------------------
-# Le descripteur du thème Économie/Emploi : la même forme post-PR3 que
-# theme_habitat() / theme_demographie() — les pièces du graphe
-# (theme/manifest/vintages/construire_donnees), l'intermédiaire couche 1b
-# (`construire_territoires` = construire_agregats_economie, la fonction que
-# grappe_formes appelle par symbole dans _targets.R) et le trait
-# `forme_commune_v2 = TRUE`. Le trait et la suppression du champ `publier`
-# (le seam de publication #97) sont ATOMIQUES : sans le trait,
-# `grappe_theme` créerait un target `payload_economie` appelant
-# `compute_payload(brut_economie, theme = theme_economie(), …)` — un
-# descripteur qui ne colle plus au chemin classique (#1362 PR3 :
-# compute_payload et la branche payload de grappe_theme sont depuis
-# supprimés). Avec le trait, aucun
-# target payload n'existe pour ce thème, comme habitat et démographie ;
-# la publication des quatre ressources reste la commande explicite
-# `publish <id>` de l'owner (jamais une cible du graphe).
-theme_economie <- function() {
-  list(
-    theme = "economie",
-    manifest = MANIFEST_ECONOMIE,
-    vintages = vintages_economie,
-    construire_donnees = construire_donnees_economie,
-    construire_territoires = construire_agregats_economie,
-    forme_commune_v2 = TRUE
-  )
-}
+# (Issue #1424 S6 : le descripteur du thème Économie est mort avec les
+# autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
+# déclarées par l'entrée `economie` de registre_agregats()
+# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes. La
+# publication des quatre ressources reste la commande explicite `publish <id>`
+# de l'owner, jamais une cible du graphe.)
 

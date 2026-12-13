@@ -1147,23 +1147,7 @@ vintages_milieux <- function() {
   vintages_depuis_manifest(MANIFEST_MILIEUX)
 }
 
-# theme_milieux ---------------------------------------------------------------
-# Le descripteur du thème Milieux : les pièces du graphe (manifeste,
-# vintages, constructions) + le trait v2. Les ressources sont déclarées dans
-# le registre unique (ressources_registre.R, #1424 S3) et câblées par
-# grappe_formes (_targets.R).
-theme_milieux <- function() {
-  list(
-    theme = "milieux",
-    manifest = MANIFEST_MILIEUX,
-    vintages = vintages_milieux,
-    construire_donnees = construire_donnees_milieux,
-    construire_territoires = construire_territoires_milieux,
-    # #1362 PR3 : les faits du thème sont publiés comme formes communes v2
-    # (ADR-0053). La branche payload classique de `grappe_theme` est
-    # supprimée (aucun thème n'a de target payload) : ce trait est
-    # DÉCLARATIF — asserté par les tests de forme exacte, non lu par le
-    # dispatch de production.
-    forme_commune_v2 = TRUE
-  )
-}
+# (Issue #1424 S6 : le descripteur du thème Milieux est mort avec les
+# autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
+# déclarées par l'entrée `milieux` de registre_agregats()
+# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes.)

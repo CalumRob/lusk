@@ -5,7 +5,7 @@
 # aucun objet registre au chargement du paquet, l'ordre alphabétique de
 # chargement ne compte jamais. Remplace l'imbrication par thème
 # VERIFICATIONS_RUN de _targets.R : aucune clé de thème nulle part — la
-# sélection d'un run restreint (LUSK_THEMES, jusqu'à sa retraite en S6) se
+# sélection d'un run ciblé (par noms de cibles, depuis #1424 S6) se
 # dérive des dépendances déclarées (grappe_verrous, _targets.R), jamais
 # d'une étiquette de thème.
 #

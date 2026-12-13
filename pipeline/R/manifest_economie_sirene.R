@@ -8,9 +8,9 @@
 # l'URL, vocabulaire ODS. Convention des vagues 1-3 : chaque source Économie
 # vit dans SON fragment (SIRENE ici ; Flores A38/A88 et RP Emploi dans
 # d'autres tickets), portant SON manifeste et SA construction de données. Le
-# module theme_economie() assemblera les fragments quand le thème sera
-# complet. Comme theme_demographie(), ce fichier ne touche pas à la machinerie
-# partagée (download/compute/publish) : il la consomme.
+# module Économie assemble les fragments dans MANIFEST_ECONOMIE, consommé
+# par le graphe via le registre des sources. Ce fichier ne touche pas à la
+# machinerie partagée (download/compute/publish) : il la consomme.
 
 # Le manifeste ---------------------------------------------------------------
 # Le CONTRAT de la source, pas la donnée : une ligne qui épingle la coupe
