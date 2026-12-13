@@ -1,25 +1,28 @@
-# Registre des sources — une ligne par fichier téléchargé (issue #1424, tranche S1)
+# Registre des sources — une ligne par fichier téléchargé (issue #1424, tranches S1+S2)
 # ----------------------------------------------------------------------------------
-# sources_registre() assemble le registre à l'APPEL depuis les objets
-# MANIFEST_* existants (aucune ligne retapée), puis le vérifie par
-# verifier_contrat_sources(). Il n'y a volontairement AUCUN objet SOURCES au
-# chargement du package (revue #1427) : l'assemblage ne doit dépendre d'aucun
-# ordre alphabétique de chargement des fichiers — quand le layout S7 renommera
-# les fragments en sources_*.R (sources_registre.R trierait alors AVANT
-# sources_rp.R), le registre restera correct sans y toucher. Un bind_rows de
-# 75 lignes déclarées est sans coût : pas de valeur cachée au niveau supérieur.
-# Déduplication selon les décisions du 2026-12-13 :
+# sources_registre() assemble le registre à l'APPEL depuis les fragments
+# canoniques MANIFEST_* (aucune ligne retapée, depuis S2 aucune ligne déclarée
+# deux fois), puis le vérifie par verifier_contrat_sources(). Il n'y a
+# volontairement AUCUN objet SOURCES au chargement du package (revue #1427) :
+# l'assemblage ne doit dépendre d'aucun ordre alphabétique de chargement des
+# fichiers — quand le layout S7 renommera les fragments en sources_*.R
+# (sources_registre.R trierait alors AVANT sources_rp.R), le registre restera
+# correct sans y toucher. Un bind_rows de 67 lignes est sans coût : pas de
+# valeur cachée au niveau supérieur.
+# Déduplication selon les décisions du 2026-12-13 (S2 : les déclarations
+# doublons ont disparu, les manifestes de thème sont des vues du registre) :
 #   - Q1 : les ids canoniques sont les ids publiés — epci, serie_historique,
 #     logements, ocsge_artificialisation_* ; les doublons rp_logement_princ et
-#     ocsge_reseaux_* sont retirés du registre (les manifestes de thème restent
-#     inchangés en S1 : ce sont des vues historiques jusqu'à S2).
+#     ocsge_reseaux_* (IDS_SOURCES_RETIRES) ne sont déclarés nulle part.
 #   - Q2 : DS_RP_LOGEMENT_PRINC_2023_CSV_FR.zip garde la date_publication
 #     2026-06-30 de la ligne Habitat (logements).
-# Le registre fait 67 lignes (une par fichier) : les 75 lignes déclarées dans
-# les neuf manifestes téléchargés (72 ids uniques), moins les 8 lignes
-# surnuméraires des quatre ensembles de doublons (epci ×3, serie_historique ×2,
-# le couple logements/rp_logement_princ, les quatre couples OCS-GE).
-# Aucun changement de graphe en S1 : les formes publiées ne bougent pas.
+# Le registre fait 67 lignes (une par fichier), déclarées une fois chacune
+# dans les fragments liés par sources_registre(). Les neuf manifestes de thème
+# et référentiels, eux, restent des vues : bind_rows des neuf porte toujours
+# 75 lignes (les lignes partagées y figurent sous chaque thème qui les
+# consomme), 67 ids et 67 fichiers uniques.
+# Le graphe télécharge désormais par source depuis le registre (S2,
+# test-targets-graphe-*) : les formes publiées ne bougent pas.
 
 # --- utilitaires de comparaison ligne à ligne ---------------------------------
 # Une cellule absente (colonne pas encore dans l'objet d'origine) vaut NA pour
@@ -74,36 +77,10 @@ manifestes_telecharges <- function() {
   )
 }
 
-# Les couples de doublons retirés (Q1) : id retiré -> ligne canonique gardée,
-# et les champs qui diffèrent entre les deux déclarations (design-1424 §1.2,
-# vérifiés champ par champ). Tous les autres champs — url, fichier, vintage,
-# date_reference, licence, mode, type compris — sont identiques.
-doublons_retires <- list(
-  rp_logement_princ = list(
-    canonique = "logements",
-    differences = c("id", "source", "date_publication", "note")
-  ),
-  ocsge_reseaux_22_2025 = list(
-    canonique = "ocsge_artificialisation_22_2025",
-    differences = c("id", "source", "note")
-  ),
-  ocsge_reseaux_29_2024 = list(
-    canonique = "ocsge_artificialisation_29_2024",
-    differences = c("id", "source", "note")
-  ),
-  ocsge_reseaux_35_2023 = list(
-    canonique = "ocsge_artificialisation_35_2023",
-    differences = c("id", "source", "note")
-  ),
-  ocsge_reseaux_56_2024 = list(
-    canonique = "ocsge_artificialisation_56_2024",
-    differences = c("id", "source", "note")
-  )
-)
-
-champs_identiques_doublon <- c("url", "fichier", "vintage", "date_reference",
-                               "licence", "mode", "type")
-
+# Les doublons retirés (Q1, décision du 2026-12-13 ; retrait S2) : aucun
+# manifeste ni fragment ne les déclare plus — l'ensemble figé
+# IDS_SOURCES_RETIRES en est la trace, et les contrats ci-dessous épinglent
+# leur absence partout (registre, manifestes, fragments).
 # Le registre assemblé pour ce fichier de tests (appel à sources_registre() —
 # le package ne porte aucun objet registre au chargement).
 registre <- sources_registre()
@@ -138,9 +115,9 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
                     paste0("ocsge_artificialisation_", c("22_2025", "29_2024",
                                                          "35_2023", "56_2024"))) %in%
                   registre$id))
-  expect_false(any(names(doublons_retires) %in% registre$id))
-  # La liste des retirés est épinglée au littéral : son contenu réseaux vient
-  # de IDS_OCSGE_RESEAUX (manifest_mobilite.R), sa décision de sources_registre.R.
+  expect_false(any(IDS_SOURCES_RETIRES %in% registre$id))
+  # La liste des retirés est épinglée au littéral : ensemble figé de la
+  # décision Q1 (sources_registre.R), trace du retrait effectif en S2.
   expect_setequal(
     IDS_SOURCES_RETIRES,
     c("rp_logement_princ", "ocsge_reseaux_22_2025", "ocsge_reseaux_29_2024",
@@ -159,8 +136,10 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
     character(0)
   )
 
-  # La ligne gardée de la série historique est celle de Démographie (Q1,
-  # design-1424 §2 : la note est le seul champ non publié qui diffère).
+  # La ligne gardée de la série historique est le fragment canonique
+  # MANIFEST_MILIEUX_SERIE_HISTORIQUE, lié par Démographie (S2) : les champs
+  # publiés sont ceux de l'ancienne ligne Démographie ; seule la note
+  # (non publiée) est celle du fragment Milieux.
   expect_setequal(
     colonnes_differentes_registre(ligne_par_id_registre(registre, "serie_historique"),
                          ligne_par_id_registre(MANIFEST_DEMOGRAPHIE, "serie_historique")),
@@ -168,68 +147,49 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   )
 })
 
-test_that("sources_registre() : chaque ligne des neuf manifestes (75) est comptabilisée", {
+test_that("sources_registre() : les neuf manifestes-vues (75 lignes) recouvrent le registre (67)", {
   U <- dplyr::bind_rows(manifestes_telecharges())
+  # Les vues lient les lignes partagées sous chaque thème consommateur :
+  # 75 lignes au total, mais 67 ids et 67 fichiers uniques — et aucun id retiré.
   expect_equal(nrow(U), 75L)
+  expect_equal(length(unique(U$id)), 67L)
   expect_equal(length(unique(U$fichier)), 67L)
-  expect_equal(length(unique(U$id)), 72L)
+  expect_false(any(IDS_SOURCES_RETIRES %in% U$id))
 
-  # Aucune ligne inventée : tout id du registre existe dans les manifestes.
-  expect_setequal(setdiff(registre$id, U$id), character(0))
-
-  ecarts_par_id <- list()
+  # Aucune ligne inventée, aucune ligne perdue : le registre est exactement
+  # l'ensemble des ids des vues, et chaque ligne de vue est identique à la
+  # ligne du registre (les fragments partagés sont liés, jamais retapés —
+  # une copie divergente échouerait ici cellule par cellule).
+  expect_setequal(registre$id, unique(U$id))
   for (i in seq_len(nrow(U))) {
     ligne <- U[i, , drop = FALSE]
-    id <- ligne$id[[1]]
-    if (id %in% names(doublons_retires)) {
-      canonique <- doublons_retires[[id]]$canonique
-      ligne_gardee <- ligne_par_id_registre(registre, canonique)
-      info <- paste(id, "->", canonique)
-      # même fichier téléchargé, champs d'identité identiques
-      expect_equal(ligne$fichier[[1]], ligne_gardee$fichier[[1]], info = info)
-      for (champ in champs_identiques_doublon) {
-        expect_true(
-          cellules_egales_registre(valeur_cellule_registre(ligne, champ), valeur_cellule_registre(ligne_gardee, champ)),
-          info = paste(info, champ)
-        )
-      }
-      # et SEULEMENT les écarts listés en §1.2
-      expect_ensemble_info(
-        colonnes_differentes_registre(ligne, ligne_gardee),
-        doublons_retires[[id]]$differences,
-        info = info
-      )
-    } else {
-      ligne_gardee <- ligne_par_id_registre(registre, id)
-      ecarts_par_id[[id]] <- c(ecarts_par_id[[id]],
-                               list(colonnes_differentes_registre(ligne, ligne_gardee)))
-    }
+    expect_ensemble_info(
+      colonnes_differentes_registre(ligne, ligne_par_id_registre(registre, ligne$id[[1]])),
+      character(0),
+      info = ligne$id[[1]])
   }
 
-  for (id in registre$id) {
-    ecarts <- ecarts_par_id[[id]]
-    info <- id
-    if (id == "epci") {
-      # trois déclarations, une seule ligne gardée, aucune différence
-      # (l'artefact `pull` de la copie Habitat est testé à part, en espace brut)
-      expect_true(length(ecarts) == 3L, info = info)
-      for (e in ecarts) expect_ensemble_info(e, character(0), info = info)
-    } else if (id == "serie_historique") {
-      # deux déclarations : celle de Démographie (la gardée, première dans
-      # l'ordre d'assemblage) est identique, celle de Milieux ne diffère
-      # que par la note
-      expect_true(length(ecarts) == 2L, info = info)
-      expect_ensemble_info(ecarts[[1]], character(0), info = info)
-      expect_ensemble_info(ecarts[[2]], "note", info = info)
-    } else {
-      expect_true(length(ecarts) == 1L, info = info)
-      expect_ensemble_info(ecarts[[1]], character(0), info = info)
+  # Chaque manifeste de thème est une vue exacte du registre sur ses ids :
+  # mêmes ids, mêmes lignes (à l'ordre de vue près, propre à chaque thème).
+  for (m in manifestes_telecharges()) {
+    vue <- sources_pour(m$id)
+    expect_setequal(vue$id, m$id)
+    for (i in seq_len(nrow(m))) {
+      expect_ensemble_info(
+        colonnes_differentes_registre(m[i, , drop = FALSE],
+                                      ligne_par_id_registre(vue, m$id[[i]])),
+        character(0),
+        info = m$id[[1]])
     }
   }
 })
 
 test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise à l'identique", {
   fragments <- list(
+    # Siège de `menages` et `age_detail` (propres à Démographie) ; ses lignes
+    # `serie_historique`/`epci` sont les fragments liés ci-dessous.
+    MANIFEST_DEMOGRAPHIE = MANIFEST_DEMOGRAPHIE,
+    MANIFEST_EPCI = MANIFEST_EPCI,
     MANIFEST_HABITAT_RP = MANIFEST_HABITAT_RP,
     MANIFEST_HABITAT_DVF = MANIFEST_HABITAT_DVF,
     MANIFEST_HABITAT_DPE = MANIFEST_HABITAT_DPE,
@@ -240,9 +200,7 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
     MANIFEST_MILIEUX_SERIE_HISTORIQUE = MANIFEST_MILIEUX_SERIE_HISTORIQUE,
     MANIFEST_MILIEUX_OCSGE = MANIFEST_MILIEUX_OCSGE,
     MANIFEST_MILIEUX_PATCH = MANIFEST_MILIEUX_PATCH,
-    MANIFEST_MOBILITE_RP_LOGEMENT = MANIFEST_MOBILITE_RP_LOGEMENT,
     MANIFEST_MOBILITE_OSM_RESEAUX = MANIFEST_MOBILITE_OSM_RESEAUX,
-    MANIFEST_MOBILITE_OCSGE_RESEAUX = MANIFEST_MOBILITE_OCSGE_RESEAUX,
     MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES = MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES,
     MANIFEST_MOBILITE_COMMUNES_LIMITES = MANIFEST_MOBILITE_COMMUNES_LIMITES,
     MANIFEST_MOBILITE_KORRIGO = MANIFEST_MOBILITE_KORRIGO,
@@ -263,29 +221,26 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
     MANIFEST_APPARTENANCES = MANIFEST_APPARTENANCES
   )
 
+  # Chaque fragment encore déclaré est assemblé dans le registre À
+  # L'IDENTIQUE (S2 : les fragments des doublons retirés —
+  # MANIFEST_MOBILITE_RP_LOGEMENT, MANIFEST_MOBILITE_OCSGE_RESEAUX — ont
+  # disparu avec leurs lignes ; MANIFEST_EPCI est le siège unique de `epci`,
+  # MANIFEST_MILIEUX_SERIE_HISTORIQUE celui de `serie_historique`) ; les ids
+  # des fragments couvrent exactement le registre.
+  ids_fragments <- unique(unlist(lapply(fragments, function(f) f$id)))
+  expect_setequal(ids_fragments, registre$id)
+  expect_false(any(IDS_SOURCES_RETIRES %in% ids_fragments))
+
   for (nom in names(fragments)) {
     fragment <- fragments[[nom]]
     for (i in seq_len(nrow(fragment))) {
       ligne <- fragment[i, , drop = FALSE]
       id <- ligne$id[[1]]
-      info <- paste(nom, id)
-      if (id %in% names(doublons_retires)) {
-        canonique <- doublons_retires[[id]]$canonique
-        ligne_gardee <- ligne_par_id_registre(registre, canonique)
-        expect_equal(ligne$fichier[[1]], ligne_gardee$fichier[[1]], info = info)
-        expect_ensemble_info(
-          colonnes_differentes_registre(ligne, ligne_gardee),
-          doublons_retires[[id]]$differences,
-          info = info
-        )
-      } else {
-        attendu <- if (nom == "MANIFEST_MILIEUX_SERIE_HISTORIQUE") "note" else character(0)
-        expect_ensemble_info(
-          colonnes_differentes_registre(ligne, ligne_par_id_registre(registre, id)),
-          attendu,
-          info = info
-        )
-      }
+      expect_ensemble_info(
+        colonnes_differentes_registre(ligne, ligne_par_id_registre(registre, id)),
+        character(0),
+        info = paste(nom, id)
+      )
     }
   }
 })

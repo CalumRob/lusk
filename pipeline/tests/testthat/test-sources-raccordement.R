@@ -138,7 +138,7 @@ test_that("le manifeste concaténé porte les QUINZE sources conservées du thè
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 15L)
   expect_equal(nrow(m), length(unique(m$id)))
-  expect_setequal(m$id, c("rp_logement_princ", "osm_reseaux", IDS_OCSGE_RESEAUX,
+  expect_setequal(m$id, c("logements", "osm_reseaux", IDS_OCSGE_ARTIFICIALISATION_COURANTS,
                           "amenagements_cyclables", "communes_limites", "korrigo",
                           "bornes-recharges", "stationnement-velo", "bpe_b316",
                           "cog_passage", "sncf_voyageurs", "dila_bdl"))

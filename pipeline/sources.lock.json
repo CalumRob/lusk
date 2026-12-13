@@ -370,56 +370,6 @@
     "date_reference": "2023-01-01"
   },
   {
-    "source_id": "rp_logement_princ",
-    "url": "https://api.insee.fr/melodi/file/DS_RP_LOGEMENT_PRINC/DS_RP_LOGEMENT_PRINC_2023_CSV_FR",
-    "sha256": "c93ccc1db5706511ae303fdc9543b5e7012a07925e09f618c5d4e8fbeb081530",
-    "bytes": 97954253,
-    "acquired_at": "2026-11-17",
-    "vintage_basis": "declaree",
-    "vintage": "2023",
-    "date_reference": "2023-01-01"
-  },
-  {
-    "source_id": "ocsge_reseaux_22_2025",
-    "url": "https://data.geopf.fr/telechargement/download/OCSGE-ARTIFICIALISATION/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D022_2025-01-01/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D022_2025-01-01.7z",
-    "sha256": "fed537c6ae323406f4894be3662c839575643ab74c04db8363a452901da83f81",
-    "bytes": 189061207,
-    "acquired_at": "2026-11-18",
-    "vintage_basis": "declaree",
-    "vintage": "2025",
-    "date_reference": "2025-01-01"
-  },
-  {
-    "source_id": "ocsge_reseaux_29_2024",
-    "url": "https://data.geopf.fr/telechargement/download/OCSGE-ARTIFICIALISATION/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D029_2024-01-01/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D029_2024-01-01.7z",
-    "sha256": "4d5af532df5e24ec73f4b22086c62dca781384d62fa32dd9bbe89f47bb6f8d65",
-    "bytes": 214365375,
-    "acquired_at": "2026-11-18",
-    "vintage_basis": "declaree",
-    "vintage": "2024",
-    "date_reference": "2024-01-01"
-  },
-  {
-    "source_id": "ocsge_reseaux_35_2023",
-    "url": "https://data.geopf.fr/telechargement/download/OCSGE-ARTIFICIALISATION/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D035_2023-01-01/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D035_2023-01-01.7z",
-    "sha256": "519d738c4f0722ebcecb320e37f1086ffaf72695db1a6b0e39c0af21ce89eda4",
-    "bytes": 189759723,
-    "acquired_at": "2026-11-18",
-    "vintage_basis": "declaree",
-    "vintage": "2023",
-    "date_reference": "2023-01-01"
-  },
-  {
-    "source_id": "ocsge_reseaux_56_2024",
-    "url": "https://data.geopf.fr/telechargement/download/OCSGE-ARTIFICIALISATION/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D056_2024-01-01/OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D056_2024-01-01.7z",
-    "sha256": "b39485d81de71e410299c7072c5d0c024d1bb64fb877c0af1c863c270b59b45f",
-    "bytes": 193927588,
-    "acquired_at": "2026-11-18",
-    "vintage_basis": "declaree",
-    "vintage": "2024",
-    "date_reference": "2024-01-01"
-  },
-  {
     "source_id": "amenagements_cyclables",
     "url": "https://static.data.gouv.fr/resources/amenagements-cyclables-france-metropolitaine/20260807-093413/france-20260807.parquet",
     "sha256": "edfe6cab6e8036e4d56bdef02f8d430f49cf47af216d7acb0ed7f25d0c5b061d",

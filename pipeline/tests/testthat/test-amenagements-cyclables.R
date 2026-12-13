@@ -53,7 +53,7 @@ test_that("verifier_contrat_mobilite_demande_reseaux : les deux fragments éping
   expect_true(verifier_contrat_mobilite_demande_reseaux(
     dplyr::bind_rows(osm,
                      MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "amenagements_cyclables", ],
-                     MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "rp_logement_princ", ],
+                     MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "logements", ],
                      MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "communes_limites", ])))
 })
 

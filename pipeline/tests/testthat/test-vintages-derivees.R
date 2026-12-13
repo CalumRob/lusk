@@ -209,11 +209,16 @@ test_that("absences délibérées de vintages.json (ADR-0048 §3bis) — aucun a
 
   absents <- c(
     "geometrie_communes", "geometrie_epcis", "geometrie_departements",
-    "ocsge_reseaux_22_2025", "ocsge_reseaux_29_2024",
-    "ocsge_reseaux_35_2023", "ocsge_reseaux_56_2024",
     "classe_densite_communale", "classe_littorale_communale"
   )
   expect_false(any(absents %in% ids))
+  # Issue #1424 S2 : les états OCS-GE courants portent les ids canoniques,
+  # présents via la table Milieux (ils restent absents de la table Mobilité,
+  # remplacés par la source éditoriale) ; les ex-`ocsge_reseaux_*` n'existent
+  # plus dans aucune table.
+  expect_true(all(IDS_OCSGE_ARTIFICIALISATION_COURANTS %in% ids))
+  expect_false(any("ocsge_reseaux_22_2025" %in% ids))
+  expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_[0-9]{4}$", ids)))
   # les QUATRE lignes techniques sont remplacées par UNE source éditoriale
   expect_true("ocsge_reseaux_routiers" %in% ids)
 })

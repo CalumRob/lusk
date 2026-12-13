@@ -200,3 +200,33 @@ test_that("le fichier de run déduplique aussi les ids", {
   expect_setequal(names(d), c("x", "y"))
   expect_identical(d$x$sha256, "v2")
 })
+
+test_that("les ids retirés (#1424 S2) tombent du sidecar agrégé et de la couverture", {
+  racine <- tempfile("retires-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
+
+  # Un sidecar hérité d'avant S2 porte les doublons retirés : la réécriture
+  # de l'agrégat les fait tomber (jamais gardés, jamais republiés).
+  ecrire_digests_source(stats::setNames(list(
+    enregistrement("rp_logement_princ", "a"),
+    enregistrement("ocsge_reseaux_22_2025", "b"),
+    enregistrement("logements", "c")
+  ), c("rp_logement_princ", "ocsge_reseaux_22_2025", "logements")),
+    chemin_digests_cache(cache))
+  ecrire_digests_cache_aggregate(
+    list(logements = enregistrement("logements", "c2")), cache)
+
+  agg <- lire_digests_cache_aggregate(cache)
+  expect_setequal(names(agg), "logements")
+  expect_identical(agg$logements$sha256, "c2")
+
+  # La couverture dérivée des manifestes ne les attend plus.
+  themes <- list(theme_demographie(), theme_habitat(), theme_economie(),
+                 theme_mobilite(), theme_milieux())
+  ids <- ids_digests_publication(themes)
+  expect_false(any(IDS_SOURCES_RETIRES %in% ids))
+  expect_true("logements" %in% ids)
+  expect_true(all(IDS_OCSGE_ARTIFICIALISATION_COURANTS %in% ids))
+})

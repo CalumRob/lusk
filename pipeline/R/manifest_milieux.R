@@ -68,9 +68,12 @@ MANIFEST_MILIEUX_CONSOENAF <- tibble::tribble(
 )
 
 # MANIFEST_MILIEUX_SERIE_HISTORIQUE --------------------------------------------
-# Le fragment série historique du recensement : le MÊME id/URL/fichier que la
-# source partagée de Démographie (theme_demographie.R) — le cache idempotent
-# évite le re-téléchargement. Milieux la consomme pour l'Histoire « Se
+# Le fragment série historique du recensement : l'id/URL/fichier de la source
+# partagée de Démographie — DÉCLARÉ UNE SEULE FOIS, ici (issue #1424 S2 :
+# theme_demographie.R référence ce fragment au lieu de retaper la ligne ; la
+# note ci-dessous, plus complète, est la note canonique du registre — les
+# champs publiés id/source/vintage/dates/licence sont identiques à l'ancienne
+# copie Démographie). Milieux la consomme pour l'Histoire « Se
 # densifier, s'étaler, ou s'en aller » (#174) : la règle de source d'ADR-0014
 # (la population vient TOUJOURS de la série historique, jamais des champs
 # embarqués de CONSOENAF — une seule population vraie par fiche) et la règle
@@ -184,6 +187,19 @@ MANIFEST_MILIEUX_OCSGE <- dplyr::bind_rows(
   ligne_ocsge_etat("56", "Morbihan", 2024, "2026-06-10")
 )
 
+# IDS_OCSGE_ARTIFICIALISATION_COURANTS -------------------------------------------
+# Les ids des quatre millésimes COURANTS (le plus récent par département) des
+# archives ci-dessus — le sous-ensemble que Mobilité consomme pour la clé
+# `surface_reseaux_routiers`, sous les ids canoniques `ocsge_artificialisation_*`
+# (issue #1424 S2 : les ex-`ocsge_reseaux_*` de Mobilité étaient les mêmes
+# archives sous un second jeu d'ids). Une nouvelle édition d'un département
+# met à jour cette liste — et le contrat Milieux ci-dessous, qui épingle les
+# huit archives, bouge avec elle.
+IDS_OCSGE_ARTIFICIALISATION_COURANTS <- c(
+  "ocsge_artificialisation_22_2025", "ocsge_artificialisation_29_2024",
+  "ocsge_artificialisation_35_2023", "ocsge_artificialisation_56_2024"
+)
+
 # MANIFEST_MILIEUX_PATCH ---------------------------------------------------------
 # Le fragment PATCH CORRECTIF M2 (issue #243, amendement ADR-0017 — la décision
 # « appliquer où disponible, mesurer d'abord ») : les TROIS patchs Géoplateforme
@@ -258,16 +274,9 @@ MANIFEST_MILIEUX_PATCH <- dplyr::bind_rows(
 # TROIS patchs correctifs M2 22/29/56 (issue #243 — l'amendement ADR-0017).
 # QUATORZE lignes, quatorze ids uniques. Validé par verifier_contrat_milieux.
 MANIFEST_MILIEUX <- dplyr::bind_rows(
-  tibble::tribble(
-    ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-    ~date_publication, ~licence, ~note, ~mode, ~type,
-    "epci",
-    "INSEE — Base des EPCI à fiscalité propre au 01/01/2025",
-    "https://www.insee.fr/fr/statistiques/fichier/2510634/epci_au_01-01-2025.zip",
-    "epci_au_01-01-2025.zip", "2025", "2025-01-01", NA_character_, "lov2",
-    "Feuille Composition_communale : CODGEO -> EPCI (SIREN), LIBEPCI, DEP, REG",
-    "cron", "fichier"
-  ),
+  # La ligne `epci` partagée, déclarée une seule fois (manifest_epci.R,
+  # issue #1424 S2) — jamais recopiée ici.
+  MANIFEST_EPCI,
   MANIFEST_MILIEUX_CONSOENAF,
   MANIFEST_MILIEUX_SERIE_HISTORIQUE,
   MANIFEST_MILIEUX_OCSGE,
