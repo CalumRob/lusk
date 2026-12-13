@@ -27,7 +27,7 @@
 pieces_graphe_raccordement <- function() {
   arbres <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
   noms <- c("attributs_nuls", "meme_fonction_paquet", "symbole_ns",
-            "fichier_source", "grappe_theme",
+            "suffixe_source_cible", "symbole_fichier", "grappe_theme",
             "VERIFICATIONS_RUN", "verifications_theme")
   defs <- arbres[vapply(arbres, function(a) {
     is.call(a) && identical(a[[1]], as.name("<-")) &&
@@ -65,6 +65,15 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
                         deparse(grappe[[which(noms == "raccordement_mobilite")]]$command$expr),
                         fixed = TRUE)))
   expect_true("raccordement_mobilite" %in% noms)
+  # Issue #1424 S2 : le brut (et la chaîne raccordement) suivent les
+  # `fichier_<id>` de Mobilité — dont `logements`, jamais l'ancien doublon.
+  commandes_grappe <- vapply(grappe, function(x) {
+    paste(deparse(x$command$expr), collapse = " ")
+  }, character(1))
+  expect_true(any(grepl("fichier_logements", commandes_grappe, fixed = TRUE)))
+  expect_true(any(grepl("fichier_ocsge_artificialisation_22_2025",
+                        commandes_grappe, fixed = TRUE)))
+  expect_false(any(grepl("rp_logement_princ", commandes_grappe, fixed = TRUE)))
 
   sortie <- tempfile("sortie-struct-")
   verifs <- env$verifications_theme(theme = theme_mobilite(),

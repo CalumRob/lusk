@@ -33,12 +33,18 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   noms <- manifeste$name
 
   # les cinq grappes : la MÊME famille de targets par thème, nommée depuis le
-  # descripteur (paste0) — une liste de pas par thème n'existe nulle part
+  # descripteur (paste0) — une liste de pas par thème n'existe nulle part.
+  # Issue #1424 S2 : le téléchargement n'est plus par thème — `brut_<thème>` et
+  # `vintages_table_<thème>` restent, `sources_<thème>` / `fichiers_<thème>`
+  # ont disparu au profit des cibles par source (test dédié ci-dessous).
   for (theme in c("demographie", "habitat", "economie", "mobilite", "milieux")) {
     expect_true(
-      all(c(paste0("sources_", theme), paste0("fichiers_", theme),
-            paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
+      all(c(paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
+    )
+    expect_false(
+      any(c(paste0("sources_", theme), paste0("fichiers_", theme)) %in% noms),
+      info = paste("ancienne famille par thème absente :", theme)
     )
   }
   # les thèmes classiques (sans seam publier) ont un target compute ; Mobilité
@@ -79,15 +85,26 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
 
   # La chaîne Programmes du run complet : le calcul du sixième thème est
   # câblé ; la publication (metadata, projection) est retirée (#1354).
-  expect_true(all(c("sources_programmes", "publie_programmes") %in% noms))
+  # Issue #1424 S2 : ses six sources vivent dans la grappe par source.
+  expect_true(all(c("publie_programmes", "brut_programmes",
+                    "source_acv", "fichier_acv", "source_subventions_scdl",
+                    "fichier_subventions_scdl") %in% noms))
+  expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
 
   # les entrées partagées de la référence territoriale : densité, littoral
   # ET les quatre appartenances (#1397 PR1)
-  expect_true(all(c("sources_classes_densite", "fichier_classes_densite",
-                    "classes_densite", "sources_classes_littoral",
-                    "fichier_classes_littoral", "classes_littoral",
-                    "sources_appartenances",
+  # Issue #1424 S2 : classifications et appartenances téléchargées par la
+  # grappe par source (plus de `sources_classes_*` / `sources_appartenances`).
+  expect_true(all(c("source_classe_densite_communale",
+                    "fichier_classe_densite_communale",
+                    "classes_densite", "source_classe_littorale_communale",
+                    "fichier_classe_littorale_communale", "classes_littoral",
+                    "source_aav2020", "source_uu2020", "source_bv2022",
+                    "source_ze2020", "fichier_aav2020",
                     "appartenances_geographiques") %in% noms))
+  expect_false(any(c("sources_classes_densite", "fichier_classes_densite",
+                     "sources_classes_littoral", "fichier_classes_littoral",
+                     "sources_appartenances") %in% noms))
   # #1358 PR2 : la Forme commune de la référence v2, produite depuis la
   # référence canonique par symbole (jamais une cible de publication).
   expect_true(all(c("reference_canonique",
@@ -101,6 +118,81 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
     gsub("\\s+", "",
          manifeste$command[manifeste$name == "forme_reference_territoires"]),
     fixed = TRUE)))
+})
+
+test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (run complet)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+  suffixe <- function(id) gsub("-", "_", id, fixed = TRUE)
+
+  # Les 67 sources du registre : exactement une cible de téléchargement et
+  # une cible de fichier par id (les ids à trait d'union y sont sanitizes —
+  # `fichier_bornes_recharges`, jamais un symbole `-` illisible).
+  ids_registre <- sources_registre()$id
+  expect_length(ids_registre, 67L)
+  expect_setequal(paste0("source_", suffixe(ids_registre)),
+                  grep("^source_", noms, value = TRUE))
+  # hors les fichiers épinglés non-registre (geo-api EPCI, épingles économie)
+  fichiers_registre <- setdiff(grep("^fichier_", noms, value = TRUE),
+                               c("fichier_epci_geo_api", "fichier_epci_extrait",
+                                 "fichier_egss_economie",
+                                 "fichier_naf_a17_economie"))
+  expect_setequal(paste0("fichier_", suffixe(ids_registre)),
+                  fichiers_registre)
+  expect_true("fichier_bornes_recharges" %in% noms)
+  expect_true("fichier_stationnement_velo" %in% noms)
+
+  # Aucune ancienne famille par thème, aucun nom dupliqué.
+  expect_false(any(grepl(
+    "^sources_(demographie|habitat|economie|mobilite|milieux|programmes|classes_densite|classes_littoral|appartenances)$",
+    noms)))
+  expect_false(any(grepl("^fichiers_", noms)))
+  expect_identical(anyDuplicated(noms), 0L)
+
+  # La commande par source : téléchargement de la ligne unique du registre ;
+  # le fichier suit son téléchargement (format = "file").
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+  expect_true(grepl('download_sources(sources_pour("epci")',
+                    gsub("\\s+", "", commande("source_epci")), fixed = TRUE))
+  expect_true(grepl("source_epci", commande("fichier_epci"), fixed = TRUE))
+  expect_true(grepl("fichier_epci", commande("brut_habitat"), fixed = TRUE))
+  expect_true(grepl("fichier_logements", commande("brut_habitat"), fixed = TRUE))
+  expect_true(grepl("fichier_logements", commande("brut_mobilite"), fixed = TRUE))
+})
+
+test_that("S2 : une sélection ciblée ne câble que ses sources (+ référentiel partagé)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "habitat")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+  suffixe <- function(id) gsub("-", "_", id, fixed = TRUE)
+  theta_ids_habitat <- function() as.character(theme_habitat()$manifest$id)
+
+  # Habitat + le référentiel toujours publié (epci déjà dans Habitat ;
+  # classifications et appartenances de la référence canonique).
+  attendues <- unique(c(
+    suffixe(theta_ids_habitat()), "classe_densite_communale",
+    "classe_littorale_communale", suffixe(MANIFEST_APPARTENANCES$id)))
+  cablees_source <- sub("^source_", "", grep("^source_", noms, value = TRUE))
+  cablees_fichier <- sub("^fichier_", "",
+                         grep("^fichier_", noms, value = TRUE))
+  cablees_fichier <- setdiff(cablees_fichier,
+                             c("epci_geo_api", "egss_economie",
+                               "naf_a17_economie", "epci_extrait"))
+  expect_setequal(cablees_source, attendues)
+  expect_setequal(cablees_fichier, attendues)
+
+  # Aucune download hors sélection : ni Mobilité, ni Milieux, ni Programmes.
+  expect_false(any(c("source_cog_passage", "fichier_cog_passage",
+                     "source_acv", "fichier_acv", "source_consoenaf",
+                     "fichier_consoenaf", "source_osm_reseaux",
+                     "fichier_osm_reseaux") %in% noms))
 })
 
 test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
@@ -984,53 +1076,63 @@ test_that("la sélection partielle du cron ne câble aucune cible de modèle de 
   expect_false(any(grepl("modeles_lecture|modeles_territoire", manifeste$command)))
 
   # les cibles non liées conservent leur reachability : les familles des trois
-  # thèmes sélectionnés
+  # thèmes sélectionnés (S2 : brut/vintages par thème, sources PAR SOURCE)
   for (theme in c("demographie", "habitat", "economie")) {
     expect_true(
-      all(c(paste0("sources_", theme), paste0("fichiers_", theme),
-            paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
+      all(c(paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
     )
+    expect_false(
+      any(c(paste0("sources_", theme), paste0("fichiers_", theme)) %in% noms),
+      info = paste("ancienne famille par thème absente :", theme)
+    )
   }
+  # la sélection cron ne câble ni les sources Mobilité/Milieux ni Programmes
+  expect_false(any(c("source_cog_passage", "fichier_cog_passage",
+                     "source_consoenaf", "fichier_consoenaf",
+                     "source_acv", "fichier_acv") %in% noms))
   # la publication Programmes reste réservée au run complet (sélection vide)
   expect_false("projection_programmes" %in% noms)
   expect_false("publie_programmes" %in% noms)
 })
 
-test_that("les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème)", {
+test_that("les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème, S2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   withr::local_envvar(LUSK_THEMES = "")
-  # Issue #341 (course en parallèle) : la vérification de structure lit un
-  # store ISOLÉ (jamais le store réel, jamais de unlink) — voir le test de
-  # régression ci-dessous.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
-  partages <- character(0)
-
-  # les targets de DONNÉES par thème : sources/fichiers/brut/vintages_table/
-  # payload/metadata (metadata n'existe plus depuis #1354) — leur voisinage ne
-  # traverse JAMAIS la frontière d'un autre thème. Un changement de compute
-  # d'un thème ne peut donc pas invalider les étapes de données d'un autre.
-  prefixe_donnees <- "^(sources|fichiers|brut|vintages_table|payload|metadata)_"
-  # Le graphe targets porte aussi les FONCTIONS/objets appelés (leurs noms
-  # peuvent partager le préfixe metadata_*). La preuve porte sur les cibles de
-  # DONNÉES : on ne compare que les sommets `stem` — jamais un nœud fonction.
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
   cibles_stem <- reseau$vertices$name[reseau$vertices$type == "stem"]
-  cibles_donnees <- intersect(
-    aretes$from[grepl(prefixe_donnees, aretes$from)], cibles_stem
+  suffixe <- function(id) gsub("-", "_", id, fixed = TRUE)
+
+  # Issue #1424 S2 : la frontière de skip est PAR SOURCE, plus par thème —
+  # `brut_<thème>` et `vintages_table_<thème>` dépendent DIRECTEMENT des
+  # `fichier_<id>` de LEUR sous-ensemble du registre, et de rien d'autre
+  # (aucun brut/vintages d'un autre thème en amont). Les sources partagées
+  # (`epci`, `serie_historique`) sont les seules cibles communes assumées.
+  themes <- list(
+    demographie = theme_demographie, habitat = theme_habitat,
+    economie = theme_economie, mobilite = theme_mobilite,
+    milieux = theme_milieux
   )
-  for (t in cibles_donnees) {
-    theme_t <- sub(prefixe_donnees, "", t)
-    voisins <- unique(c(aretes$to[aretes$from == t], aretes$from[aretes$to == t]))
-    for (v in voisins) {
-      if (v %in% partages) next
-      if (grepl(prefixe_donnees, v) && v %in% cibles_stem) {
-        expect_identical(sub(prefixe_donnees, "", v), theme_t,
-                         info = paste("target de données", t,
-                                      "relié à un autre thème :", v))
-      }
+  for (theme in names(themes)) {
+    attendus <- paste0("fichier_", suffixe(themes[[theme]]()$manifest$id))
+    for (cible in c(paste0("brut_", theme), paste0("vintages_table_", theme))) {
+      deps <- intersect(dependances(cible), cibles_stem)
+      expect_setequal(deps, attendus)
+      autres <- paste0(c("brut_", "vintages_table_"),
+                       rep(setdiff(names(themes), theme), each = 2))
+      expect_false(any(autres %in% deps),
+                   info = paste(cible, "dépend d'un autre thème"))
     }
+  }
+  # Les sources partagées sont bien consommées des deux côtés (le partage
+  # est réel, pas une absence de câblage) : `fichier_epci` est une dépendance
+  # directe des bruts démographie, habitat et milieux.
+  for (theme in c("demographie", "habitat", "milieux")) {
+    expect_true("fichier_epci" %in% dependances(paste0("brut_", theme)),
+                info = paste("brut_", theme, "ne suit pas fichier_epci"))
   }
 })
 
@@ -1073,7 +1175,8 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
 
 test_that("la fabrique réelle construit la famille de cibles d'un descripteur arbitraire (la structure « futur thème »)", {
   env <- charger_pieces_graphe(c("attributs_nuls", "meme_fonction_paquet",
-                                 "symbole_ns", "grappe_theme"))
+                                 "symbole_ns", "suffixe_source_cible",
+                                 "symbole_fichier", "grappe_theme"))
   # les pièces targets (hors baseenv — l'environnement de charger_pieces_graphe)
   env$tar_target_raw <- targets::tar_target_raw
 
@@ -1093,10 +1196,16 @@ test_that("la fabrique réelle construit la famille de cibles d'un descripteur a
 
   grappe <- env$grappe_theme(jetable, mode = "full", cache = "data/raw")
   noms <- vapply(grappe, function(t) t$settings$name, character(1))
-  expect_true(all(
-    c("sources_jetable", "fichiers_jetable", "brut_jetable",
-      "vintages_table_jetable") %in% noms
-  ))
+  # Issue #1424 S2 : la fabrique ne crée plus de téléchargement par thème —
+  # seuls le brut et les vintages restent ; leurs commandes nomment les
+  # `fichier_<id>` du sous-ensemble du descripteur (ici Démographie).
+  expect_true(all(c("brut_jetable", "vintages_table_jetable") %in% noms))
+  expect_false(any(c("sources_jetable", "fichiers_jetable") %in% noms))
+  commandes <- vapply(grappe, function(t) {
+    paste(deparse(t$command$expr), collapse = " ")
+  }, character(1))
+  expect_true(any(grepl("fichier_serie_historique", commandes, fixed = TRUE)))
+  expect_true(any(grepl("sources_pour", commandes, fixed = TRUE)))
   # #1362 PR3 : la branche payload de grappe_theme est retirée — même un
   # descripteur jouet sans trait ni seam ne reçoit plus de target payload.
   expect_false("payload_jetable" %in% noms)

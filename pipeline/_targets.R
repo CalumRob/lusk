@@ -42,10 +42,13 @@ SORTIE_RUN <- Sys.getenv("LUSK_SORTIE", unset = "../public/data")
 
 # THEMES_RUN : les CINQ descripteurs — LA donnée du graphe. LUSK_THEMES
 # restreint le run à un sous-ensemble (le cron slow-clock de Mobilité, les
-# tests byte-identical un thème à la fois) ; vide = les cinq. Les manifestes
-# sont des variables du script : targets hashe leur VALEUR (siphash) — une
-# source ajoutée/retirée d'un manifeste invalide le téléchargement de SON
-# thème et tout son aval.
+# tests byte-identical un thème à la fois) ; vide = les cinq. Issue #1424 S2 :
+# les téléchargements ne sont plus par thème — `grappe_sources` (ci-dessous,
+# assemblée en bas de script) génère UNE cible `source_<id>` et UNE cible de
+# fichier `fichier_<id>` par source du registre, pour exactement les ids que
+# les grappes sélectionnées consomment (plus le référentiel partagé, toujours
+# câblé) ; les commandes résolvent leur ligne par `sources_pour(<id>)` — une
+# source ajoutée au registre invalide sa seule cible et son aval direct.
 THEMES_RUN <- list(
   demographie = theme_demographie(),
   habitat = theme_habitat(),
@@ -64,7 +67,60 @@ if (nzchar(selection)) {
   }
   THEMES_RUN <- THEMES_RUN[selection]
 }
-for (t in THEMES_RUN) assign(paste0("manifeste_", t$theme), t$manifest)
+
+# Les symboles PAR SOURCE (issue #1424 S2). Le nom d'une cible est
+# `source_<id>` / `fichier_<id>` — les deux ids à trait d'union du registre
+# (`bornes-recharges`, `stationnement-velo`) y deviennent `bornes_recharges`
+# / `stationnement_velo` : un trait d'union ne peut pas vivre dans un symbole
+# R nu (il se lirait comme une soustraction dans les commandes). Les ids
+# sources eux-mêmes restent inchangés partout où ils sont des DONNÉES
+# (registre, commandes `sources_pour(...)`, digests).
+suffixe_source_cible <- function(id) {
+  gsub("-", "_", as.character(id), fixed = TRUE)
+}
+symbole_source_telechargee <- function(id) {
+  as.name(paste0("source_", suffixe_source_cible(id)))
+}
+symbole_fichier <- function(id) {
+  as.name(paste0("fichier_", suffixe_source_cible(id)))
+}
+
+# grappe_sources ------------------------------------------------------------------
+# UNE boucle sur le registre (issue #1424 S2, design §3.2) : par id,
+# `source_<id>` télécharge la ligne unique (`download_sources` sur le
+# sous-ensemble à une ligne, le mode cron/full d'ADR-0004 est transmis tel
+# quel — `download_sources` saute les sources « manuel » en cron, comme
+# avant) et `fichier_<id>` (format = "file", fraîcheur PAR CONTENU) rend le
+# chemin du fichier du cache, ordonné après son téléchargement. Le
+# sous-ensemble est résolu à l'EXÉCUTION par `sources_pour(<id>)` (appel par
+# symbole, hashé par targets) — `sources_pour(ids)` à la construction valide
+# l'exact-cover bruyamment (un id retiré ou inconnu arrête la construction
+# du graphe, jamais un run). Remplace les ex-`sources_<thème>` /
+# `fichiers_<thème>`, les téléchargements des blocs Programmes et les
+# téléchargements bespoke des classifications/appartenances partagées.
+grappe_sources <- function(ids, mode = MODE_RUN, cache = CACHE_RUN) {
+  registre <- sources_pour(ids)
+  cibles <- list()
+  for (id in registre$id) {
+    source_sym <- symbole_source_telechargee(id)
+    cibles <- c(cibles, list(
+      tar_target_raw(
+        as.character(source_sym),
+        bquote(download_sources(sources_pour(.(id)), cache = .(cache),
+                                mode = .(mode)))
+      ),
+      tar_target_raw(
+        paste0("fichier_", suffixe_source_cible(id)),
+        bquote({
+          .(source_sym)
+          file.path(.(cache), sources_pour(.(id))$fichier[[1L]])
+        }),
+        format = "file"
+      )
+    ))
+  }
+  cibles
+}
 
 # Le canon des noms publics EPCI — une épingle suivie PAR CONTENU, partagée par
 # tous les thèmes. Chaque target de compute/publication qui rend la référence
@@ -81,24 +137,16 @@ fichier_epci_geo_api_sym <- as.name("fichier_epci_geo_api")
 # territorial, indépendante des thèmes. Une cible dédiée la télécharge et la
 # lit une seule fois ; chaque publication dépend ensuite de cette table afin
 # qu'un run limité à un thème ne puisse publier une référence sans classe.
-sources_classes_densite_cible <- tar_target_raw(
-  "sources_classes_densite",
-  bquote(download_sources(.(MANIFEST_CLASSES_DENSITE),
-                          cache = .(CACHE_RUN), mode = .(MODE_RUN)))
-)
-fichier_classes_densite_cible <- tar_target_raw(
-  "fichier_classes_densite",
-  bquote({
-    sources_classes_densite
-    file.path(.(CACHE_RUN), CLASSES_DENSITE_FICHIER)
-  }),
-  format = "file"
-)
+# Issue #1424 S2 : le téléchargement et le fichier suivi vivent dans la
+# grappe par source (`source_classe_densite_communale` /
+# `fichier_classe_densite_communale`, assemblée en bas de script) — cette
+# cible ne fait que LIRE le fichier tracé.
+fichier_classe_densite_sym <- symbole_fichier("classe_densite_communale")
 classes_densite_cible <- tar_target_raw(
   "classes_densite",
   bquote({
-    fichier_classes_densite
-    lire_classes_densite(fichier_classes_densite)
+    .(fichier_classe_densite_sym)
+    lire_classes_densite(.(fichier_classe_densite_sym))
   })
 )
 classes_densite_sym <- as.name("classes_densite")
@@ -106,24 +154,12 @@ classes_densite_sym <- as.name("classes_densite")
 # #1041 : la liste littorale DREAL est la SECONDE entrée partagée du référentiel
 # territorial, indépendante des thèmes. Mêmes garanties que la grille de densité :
 # téléchargée et lue une seule fois, chaque publication de référence en dépend.
-sources_classes_littoral_cible <- tar_target_raw(
-  "sources_classes_littoral",
-  bquote(download_sources(.(MANIFEST_CLASSES_LITTORAL),
-                          cache = .(CACHE_RUN), mode = .(MODE_RUN)))
-)
-fichier_classes_littoral_cible <- tar_target_raw(
-  "fichier_classes_littoral",
-  bquote({
-    sources_classes_littoral
-    file.path(.(CACHE_RUN), CLASSES_LITTORAL_FICHIER)
-  }),
-  format = "file"
-)
+fichier_classe_littorale_sym <- symbole_fichier("classe_littorale_communale")
 classes_littoral_cible <- tar_target_raw(
   "classes_littoral",
   bquote({
-    fichier_classes_littoral
-    lire_classes_littoral(fichier_classes_littoral)
+    .(fichier_classe_littorale_sym)
+    lire_classes_littoral(.(fichier_classe_littorale_sym))
   })
 )
 classes_littoral_sym <- as.name("classes_littoral")
@@ -134,17 +170,15 @@ classes_littoral_sym <- as.name("classes_littoral")
 # (manifeste dérivé du descripteur unique), lues une fois, et la référence
 # canonique en dépend par symbole — un zip épinglé absent est une erreur
 # nommée de `lire_appartenances()`, jamais une référence amputée.
-sources_appartenances_cible <- tar_target_raw(
-  "sources_appartenances",
-  bquote(download_sources(.(MANIFEST_APPARTENANCES),
-                          cache = .(CACHE_RUN), mode = .(MODE_RUN)))
-)
+# Même mécanique (S2) : les quatre zips épinglés sont téléchargés et suivis
+# par `source_<id>` / `fichier_<id>` — les lectures ordonnent sur leurs
+# fichiers par contenu, une par département de zonage jamais touché ne
+# rejoue pas les autres.
+fichiers_appartenances_syms <- lapply(MANIFEST_APPARTENANCES$id, symbole_fichier)
 appartenances_cible <- tar_target_raw(
   "appartenances_geographiques",
-  bquote({
-    sources_appartenances
-    lire_appartenances(.(CACHE_RUN))
-  })
+  as.call(c(list(as.name("{")), fichiers_appartenances_syms,
+            list(bquote(lire_appartenances(.(CACHE_RUN))))))
 )
 appartenances_sym <- as.name("appartenances_geographiques")
 
@@ -153,10 +187,8 @@ appartenances_sym <- as.name("appartenances_geographiques")
 # elles entrent dans la dimension par le même symbole que les compositions.
 zones_appartenances_cible <- tar_target_raw(
   "zones_appartenances",
-  bquote({
-    sources_appartenances
-    lire_zones_appartenances(.(CACHE_RUN))
-  })
+  as.call(c(list(as.name("{")), fichiers_appartenances_syms,
+            list(bquote(lire_zones_appartenances(.(CACHE_RUN))))))
 )
 zones_appartenances_sym <- as.name("zones_appartenances")
 
@@ -307,12 +339,24 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   nom <- theme$theme
   construire <- symbole_ns(theme$construire_donnees)
   vintages_fn <- symbole_ns(theme$vintages)
-  manifeste <- as.name(paste0("manifeste_", nom))
 
-  sources <- as.name(paste0("sources_", nom))
-  fichiers <- as.name(paste0("fichiers_", nom))
+  # Issue #1424 S2 : plus de téléchargement par thème dans cette grappe — les
+  # `source_<id>` / `fichier_<id>` vivent dans `grappe_sources` (assemblée
+  # pour exactement les ids des thèmes sélectionnés). Le brut et la table
+  # des vintages dépendent des `fichier_<id>` de LEUR sous-ensemble : la
+  # fraîcheur est par source, un octet modifié n'invalide plus que ses
+  # consommateurs directs.
+  ids_sources <- as.character(theme$manifest$id)
+  fichiers <- lapply(ids_sources, symbole_fichier)
   brut <- as.name(paste0("brut_", nom))
   vintages <- as.name(paste0("vintages_table_", nom))
+
+  # construire : le builder du thème, appelé par son SYMBOLE — un changement
+  # de corps invalide tout l'aval même sans changement d'entrées (Q2).
+  commande_brut <- as.call(c(
+    list(as.name("{")), fichiers,
+    list(bquote(.(construire)(cache = .(cache))))
+  ))
 
   # vintages : le builder du thème prend le cache seulement s'il le déclare -
   # le dispatch sur la signature, à l'identique de run_pipeline (Démographie
@@ -323,45 +367,26 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
     bquote(.(vintages_fn)())
   }
   # Issue #1114 : la table des vintages court APRÈS la résolution des octets de
-  # SES sources. `sources_<thème>` ordonne le téléchargement (les sidecars
-  # `data/.digests-cache/*.json` sont des entrées NON suivies) ; `fichiers_<thème>` porte
-  # la fraîcheur PAR CONTENU et fait rejouer la table quand les octets changent.
-  # Le garde échoue fort si une base dérivée n'a ni lock ni sidecar valide :
-  # jamais un littéral de manifeste publié pour une source roulante.
-  appel_vintages <- bquote({
-    .(sources)
-    .(fichiers)
-    table_vintages <- .(appel_vintages)
-    verifier_vintages_attestees(table_vintages, .(manifeste), cache = .(cache))
-    table_vintages
-  })
+  # SES sources. Les `fichier_<id>` ordonnent les téléchargements (les
+  # sidecars `data/.digests-cache/*.json` sont des entrées NON suivies) et
+  # portent la fraîcheur PAR CONTENU — la table rejoue quand leurs octets
+  # changent. Le garde, nourri du sous-ensemble du REGISTRE
+  # (`sources_pour(ids)`), échoue fort si une base dérivée n'a ni lock ni
+  # sidecar valide : jamais un littéral de manifeste publié pour une source
+  # roulante.
+  commande_vintages <- as.call(c(
+    list(as.name("{")), fichiers,
+    list(
+      bquote(table_vintages <- .(appel_vintages)),
+      bquote(verifier_vintages_attestees(
+        table_vintages, sources_pour(.(ids_sources)), cache = .(cache))),
+      as.name("table_vintages")
+    )
+  ))
 
   grappe <- list(
-    # download : idempotent (saute ce qui existe et est valide, retente et
-    # s'arrête bruyamment sinon), le mode full/cron d'ADR-0004 est transmis
-    # tel quel. Renvoie les statuts par source — le cœur du rapport de run.
-    tar_target_raw(
-      as.character(sources),
-      bquote(download_sources(.(manifeste), cache = .(cache), mode = .(mode)))
-    ),
-    # les fichiers du cache brut comme cibles de fichiers : la fraîcheur des
-    # entrées est par CONTENU (trust_timestamps = FALSE). Un re-téléchargement
-    # (fichier corrompu) ou une source modifiée change le hash -> construire
-    # et tout l'aval sont invalidés. La dépendance sur `sources` ordonne : le
-    # hash n'est pris qu'après le téléchargement du run.
-    tar_target_raw(
-      as.character(fichiers),
-      bquote({ .(sources); file.path(.(cache), .(manifeste)$fichier) }),
-      format = "file"
-    ),
-    # construire : le builder du thème, appelé par son SYMBOLE — un
-    # changement de corps invalide tout l'aval même sans changement d'entrées
-    # (Q2).
-    tar_target_raw(
-      as.character(brut),
-      bquote({ .(fichiers); .(construire)(cache = .(cache)) })
-    ),
-    tar_target_raw(as.character(vintages), appel_vintages)
+    tar_target_raw(as.character(brut), commande_brut),
+    tar_target_raw(as.character(vintages), commande_vintages)
   )
 
   # LE RACCORDEMENT NATIONAL (#728) : les pins versionnés du package (enveloppe,
@@ -382,6 +407,20 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
     pin_matrice <- as.name(paste0("pin_raccordement_national_matrice_", nom))
     pin_population <- as.name(paste0("pin_population_", nom))
     cible_raccordement <- as.name(paste0("raccordement_", nom))
+    # Issue #1424 S2 : la chaîne suit aussi la fraîcheur des sources du thème
+    # (les `fichier_<id>` du sous-ensemble, comme le brut) — les épingles du
+    # package restent l'entrée CALCULÉE, jamais un cache lu en douce.
+    corps_raccordement <- bquote({
+          .(pin_enveloppe)
+          .(pin_matrice)
+          .(pin_population)
+          artefact <- lire_artefact_raccordement_national(
+            chemin_enveloppe = .(pin_enveloppe), chemin_matrice = .(pin_matrice))
+          stopifnot(nrow(artefact$calculation$commune_curves) ==
+                      length(RECETTE_RACCORDEMENT_NATIONAL$grille_publication_min) *
+                      nrow(artefact$membership))
+          .(pin_enveloppe)
+        })
     grappe <- c(grappe, list(
       tar_target_raw(
         as.character(pin_enveloppe),
@@ -403,17 +442,8 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
       ),
       tar_target_raw(
         as.character(cible_raccordement),
-        bquote({
-          .(pin_enveloppe)
-          .(pin_matrice)
-          .(pin_population)
-          artefact <- lire_artefact_raccordement_national(
-            chemin_enveloppe = .(pin_enveloppe), chemin_matrice = .(pin_matrice))
-          stopifnot(nrow(artefact$calculation$commune_curves) ==
-                      length(RECETTE_RACCORDEMENT_NATIONAL$grille_publication_min) *
-                      nrow(artefact$membership))
-          .(pin_enveloppe)
-        }),
+        as.call(c(list(as.name("{")), fichiers,
+                  as.list(corps_raccordement)[-1L])),
         format = "file",
         cue = if (identical(mode, "cron")) {
           tar_cue(mode = "never")
@@ -473,7 +503,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # le dispatch de production.
 # Pour milieux (sans entrée supplémentaire) : l'agrégateur ne lit que
 # `brut_milieux`, dont les entrées du manifeste (archives OCS-GE/patchs,
-# base EPCI) sont déjà suivies par `fichiers_milieux` (deux lectures
+# base EPCI) sont déjà suivies par les `fichier_<id>` de Milieux (deux lectures
 # géométriques hors manifeste préexistantes ne le sont pas, cf. design
 # #1362 §2.3). Aucune cible de publication en base.
 # Chaque grappe n'est câblée que quand son slug est dans le run
@@ -608,8 +638,8 @@ entrees_agregats_economie <- function() {
 # La précision du skip suit la forme du verrou (la REGISTRE ci-dessous) :
 #   - sur les fichiers bruts directs (table de passage COG, snapshot Geovelo,
 #     CSV CONSOENAF, série historique, exports SCDL/ANCT) : le verrou ne
-#     dépend QUE de SES sources (fichier_<theme>_<id>, une cible de fichiers
-#     PAR SOURCE du manifeste, ordonnée après le téléchargement du thème) —
+#     dépend QUE de SES sources (`fichier_<id>`, la cible de fichiers PAR
+#     SOURCE de la grappe par source, ordonnée après son téléchargement) —
 #     jamais de tout le thème ;
 #   - sur les tables normalisées (les blocs analytiques Économie, le run
 #     complet Milieux, le e2e Mobilité) : le verrou reçoit le BRUT du thème
@@ -631,10 +661,10 @@ entrees_agregats_economie <- function() {
 #   - `sur_brut = TRUE` : le verrou reçoit les tables NORMALISÉES du thème
 #     (donnees = brut_<theme>, déjà calculé par le graphe) — jamais de
 #     re-dérivation ni d'écriture : il suit la fraîcheur du brut du thème
-#     (toutes ses sources et ses lecteurs, via fichiers_<theme> + imports) ;
+#     (toutes ses sources et ses lecteurs, via les `fichier_<id>` du thème + imports) ;
 #   - `args` : la liste nommée des CHEMINS que le verrou lit — nom = le
 #     paramètre de la fonction, valeur = l'id de la source du manifeste du
-#     thème (créé en cible fichier_<theme>_<id>, à hash de contenu — la
+#     grappe par source (cible `fichier_<id>`, à hash de contenu — la
 #     précision du skip par source), le sentinelle "epci" (le référentiel
 #     partagé extrait, fichier_epci_extrait), ou "published" (l'artefact de
 #     faits du thème conservé selon le contrat publish). La cible de fichiers
@@ -703,7 +733,7 @@ VERIFICATIONS_RUN <- list(
 # parquets canoniques sont publiés par la chaîne programmes_publication,
 # #343 — le bloc des verrous, lui, ne fait que TÉLÉCHARGER et VÉRIFIER). Câblés
 # sur le run COMPLET SEULEMENT (LUSK_THEMES vide — le cron) : le graphe
-# télécharge alors les six sources du manifeste complet (sources_programmes) et
+# télécharge alors les six sources du manifeste complet (grappe par source) et
 # les verrous les vérifient ; un run restreint ne force rien de tout cela.
 # `args` suit la même convention que VERIFICATIONS_RUN (nom du paramètre -> id
 # du manifeste ou "epci").
@@ -723,39 +753,24 @@ VERIFICATIONS_PROGRAMMES <- list(
                    base_epci = "epci"))
 )
 
-# fichier_source ----------------------------------------------------------------
-# La cible de fichiers d'UNE source : le fichier brut comme target
-# format = "file" (fraîcheur PAR CONTENU), ordonné après le téléchargement
-# (sources_<thème>) et résolu depuis le manifeste (jamais un nom de fichier
-# en dur — le manifeste est la seule source de vérité des fichiers du cache).
-fichier_source <- function(theme_nom, id, manifeste, sources,
-                           cache = CACHE_RUN) {
-  tar_target_raw(
-    paste0("fichier_", theme_nom, "_", id),
-    bquote({
-      .(sources)
-      fichier <- .(manifeste)$fichier[.(manifeste)$id == .(id)]
-      stopifnot(length(fichier) == 1L)
-      file.path(.(cache), fichier)
-    }),
-    format = "file"
-  )
-}
+# Issue #1424 S2 : la cible de fichiers d'UNE source n'est plus fabriquée par
+# verrou (`fichier_<thème>_<id>`, ordonnée après `sources_<thème>`) — c'est
+# la cible `fichier_<id>` de la grappe par source, partagée entre tous ses
+# consommateurs. Les verrous ci-dessous la nomment directement comme
+# argument (le symbole EST la dépendance).
 
 # verifications_theme -----------------------------------------------------------
 # Les cibles de vérification d'UN thème du graphe (la REGISTRE) : le verrou
-# reçoit SES entrées en ARGUMENTS - les cibles de fichiers PAR SOURCE
-# (fichier_<theme>_<id>, dédupliquées entre verrous du thème, ordonnées
-# après le téléchargement), ou le brut du thème (`sur_brut`), ou le
-# référentiel partagé (la sentinelle "epci"), ou le Parquet de faits COMMIS
-# (la sentinelle "published", lue sans dépendre d'un écrivain depuis #1354).
-# Passer la cible en argument EST la dépendance - le manifeste résout les
-# sources.
+# reçoit SES entrées en ARGUMENTS - les cibles de fichiers PAR SOURCE de la
+# grappe par source (`fichier_<id>`, issue #1424 S2 — plus de cible fabriquée
+# par verrou), ou le brut du thème (`sur_brut`), ou le référentiel partagé
+# (la sentinelle "epci"), ou le Parquet de faits COMMIS (la sentinelle
+# "published", lue sans dépendre d'un écrivain depuis #1354). Passer la cible
+# en argument EST la dépendance.
 verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
   spec <- VERIFICATIONS_RUN[[theme$theme]]
   if (is.null(spec)) return(list())
   cibles <- list()
-  deja <- character(0)
   for (v in spec) {
     fn_sym <- symbole_ns(v$verifier)
     appels <- list()
@@ -778,16 +793,7 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
         # Parquet Mobilite COMMIS et fige, sans dependre d'un ecrivain.
         appels[[param]] <- file.path(sortie, paste0("indicateurs_", theme$theme, ".parquet"))
       } else {
-        if (!id %in% deja) {
-          cibles <- c(cibles, list(fichier_source(
-            theme$theme, id,
-            as.name(paste0("manifeste_", theme$theme)),
-            as.name(paste0("sources_", theme$theme)),
-            cache = cache
-          )))
-          deja <- c(deja, id)
-        }
-        appels[[param]] <- as.name(paste0("fichier_", theme$theme, "_", id))
+        appels[[param]] <- symbole_fichier(id)
       }
     }
     # Issue #1103 : le verrou est enveloppé — une dérive de données est
@@ -810,21 +816,14 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
 }
 
 # verifications_programmes -------------------------------------------------------
-# Les cibles de vérification du thème Programmes (hors DAG) : le
-# téléchargement des six sources (sources_programmes), les cibles de fichiers
-# par source (dédupliquées entre verrous), puis les verrous LEAF qui reçoivent
-# leurs chemins en arguments — la même mécanique que verifications_theme,
-# sans grappe.
+# Les cibles de vérification du thème Programmes (hors DAG) : les verrous LEAF
+# reçoivent leurs chemins en arguments — les cibles `fichier_<id>` de la
+# grappe par source (issue #1424 S2 : plus de téléchargement bespoke
+# `sources_programmes` ni de fichiers `fichier_programmes_<id>`), la même
+# mécanique que verifications_theme, sans grappe.
 verifications_programmes <- function(cache = CACHE_RUN, mode = MODE_RUN,
                                      sortie = SORTIE_RUN) {
-  cibles <- list(
-    tar_target_raw(
-      "sources_programmes",
-      bquote(download_sources(manifeste_programmes, cache = .(cache),
-                              mode = .(mode)))
-    )
-  )
-  deja <- character(0)
+  cibles <- list()
   for (v in VERIFICATIONS_PROGRAMMES) {
     fn_sym <- symbole_ns(v$verifier)
     appels <- list()
@@ -833,15 +832,7 @@ verifications_programmes <- function(cache = CACHE_RUN, mode = MODE_RUN,
       if (identical(id, "epci")) {
         appels[[param]] <- as.name("fichier_epci_extrait")
       } else {
-        if (!id %in% deja) {
-          cibles <- c(cibles, list(fichier_source(
-            "programmes", id,
-            as.name("manifeste_programmes"), as.name("sources_programmes"),
-            cache = cache
-          )))
-          deja <- c(deja, id)
-        }
-        appels[[param]] <- as.name(paste0("fichier_programmes_", id))
+        appels[[param]] <- symbole_fichier(id)
       }
     }
     ids_sources <- sources_verification(v, MANIFEST_PROGRAMMES_COMPLET)
@@ -868,12 +859,10 @@ verifications_programmes <- function(cache = CACHE_RUN, mode = MODE_RUN,
 # programmes_subventions.parquet (ecrire_parquets_programmes, le contrat
 # « 404 = table absente » ; la projection JSON programmes.json est retirée
 # depuis #893). Le
-# téléchargement est celui du bloc des verrous (sources_programmes — la même
-# source de vérité) ; la chaîne ajoute :
-#   - fichiers_programmes : les SIX fichiers du manifeste complet en cible
-#     format = "file" (fraîcheur PAR CONTENU, la même mécanique que
-#     fichiers_<thème>) — une source modifiée invalide le brut et la
-#     publication, sans jamais toucher au payload des cinq thèmes ;
+# téléchargement est celui de la grappe par source (les `fichier_<id>` des
+# six sources du manifeste complet, fraîcheur PAR CONTENU — une source
+# modifiée invalide le brut et la publication, sans jamais toucher au
+# payload des cinq thèmes) ; la chaîne ajoute :
 #   - brut_programmes : construire_donnees_programmes, appelé PAR SYMBOLE
 #     (le suivi d'imports hashe son corps et ses dépendances transitives) ;
 #   - vintages_table_programmes : vintages_programmes (la projection
@@ -897,34 +886,33 @@ programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN) {
   construire <- symbole_ns(theme$construire_donnees)
   vintages_fn <- symbole_ns(theme$vintages)
   publier_fn <- symbole_ns(theme$publier)
+  # Issue #1424 S2 : seuls les TÉLÉCHARGEMENTS changent ici — les six sources
+  # du manifeste complet vivent dans la grappe par source (`fichier_<id>`) ;
+  # la chaîne bespoke (brut, vintages, seam) garde sa forme d'appel.
+  ids_sources <- as.character(MANIFEST_PROGRAMMES_COMPLET$id)
+  fichiers <- lapply(ids_sources, symbole_fichier)
   list(
     tar_target_raw(
-      "fichiers_programmes",
-      bquote({
-        sources_programmes
-        file.path(.(cache), manifeste_programmes$fichier)
-      }),
-      format = "file"
-    ),
-    tar_target_raw(
       "brut_programmes",
-      bquote({
-        fichiers_programmes
-        .(construire)(cache = .(cache))
-      })
+      as.call(c(
+        list(as.name("{")), fichiers,
+        list(bquote(.(construire)(cache = .(cache))))
+      ))
     ),
     # Issue #1114 : la table Programmes court APRÈS ses propres téléchargements
-    # (sources_programmes) et rejoue au changement d'octets (fichiers_programmes,
-    # fraîcheur par contenu). Le cache est threadé jusqu'au builder pour lire les
-    # sidecars, et le garde échoue fort sur une base dérivée non attestée.
-    tar_target_raw("vintages_table_programmes", bquote({
-      sources_programmes
-      fichiers_programmes
-      table_vintages <- .(vintages_fn)(cache = .(cache))
-      verifier_vintages_attestees(table_vintages, MANIFEST_PROGRAMMES_COMPLET,
-                                  cache = .(cache))
-      table_vintages
-    })),
+    # et rejoue au changement d'octets (les `fichier_<id>`, fraîcheur par
+    # contenu). Le cache est threadé jusqu'au builder pour lire les sidecars,
+    # le garde — nourri du sous-ensemble du registre — échoue fort sur une
+    # base dérivée non attestée.
+    tar_target_raw("vintages_table_programmes", as.call(c(
+      list(as.name("{")), fichiers,
+      list(
+        bquote(table_vintages <- .(vintages_fn)(cache = .(cache))),
+        bquote(verifier_vintages_attestees(
+          table_vintages, sources_pour(.(ids_sources)), cache = .(cache))),
+        as.name("table_vintages")
+      )
+    ))),
     tar_target_raw(
       "publie_programmes",
       bquote({
@@ -946,38 +934,25 @@ programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN) {
 # lisent rejouent) et garantit l'extraction CONTENT-idempotente : overwrite =
 # TRUE — une nouvelle édition du zip REMPLACE l'xlsx extrait (le hash du
 # target change, les verrous rejouent), un zip inchangé ré-extraie des
-# fichiers byte-identiques (même hash, les verrous sautent). L'ORDRE : quand
-# un thème du run déclare la source `epci`, le target est ordonné après SON
-# téléchargement (sources_<thème> — pas de course entre l'extraction et le
-# download du run) ; sur un run restreint sans thème déclarant epci, il lit
-# le cache tel quel (la base y est déjà — la condition préexistante des runs
-# mono-thème, publier_<thème> la lit pareil).
+# fichiers byte-identiques (même hash, les verrous sautent). L'ORDRE : le
+# target est ordonné après le téléchargement de `source_epci` (pas de course
+# entre l'extraction et le download du run) — la source est toujours
+# assemblée (référence canonique toujours publiée), sur tout run (S2).
 construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
-  proprietaire <- NULL
-  for (t in THEMES_RUN) {
-    if ("epci" %in% t$manifest$id) {
-      proprietaire <- t$theme
-      break
-    }
-  }
-  entetes <- list()
-  if (!is.null(proprietaire)) {
-    entetes <- c(entetes, list(as.name(paste0("sources_", proprietaire))))
-    manifeste_var <- as.name(paste0("manifeste_", proprietaire))
-    zip_expr <- bquote(file.path(.(cache), .(manifeste_var)$fichier[
-      .(manifeste_var)$id == "epci"]))
-  } else {
-    # #1056 : la référence canonique est désormais TOUJOURS publiée. Sur un run
-    # restreint sans thème déclarant la source epci, l'xlsx extrait est déjà
-    # dans le cache (condition préexistante des runs mono-thème) : on le lit
-    # tel quel sans exiger le zip, exactement comme run_pipeline le fait.
-    zip_expr <- bquote(NULL)
-  }
-  corps <- c(entetes, list(bquote({
-    extrait <- dossier_extrait_cache(.(cache))
-    cible <- file.path(extrait, "EPCI_au_01-01-2025.xlsx")
-    zip_epci <- .(zip_expr)
-    if (!is.null(zip_epci)) {
+  # Issue #1424 S2 : la dépendance est simplement `source_epci` (la grappe par
+  # source assemble toujours la source `epci` — la référence canonique, TOUJOURS
+  # publiée, en a besoin) ; le zip se résout dans le REGISTRE
+  # (`sources_pour("epci")`), jamais via un manifeste de thème propriétaire.
+  # La recherche du thème déclarant `epci` et le repli « cache tel quel » des
+  # runs restreints sans lui disparaissent : le téléchargement idempotent de
+  # `source_epci` garantit le zip.
+  tar_target_raw(
+    "fichier_epci_extrait",
+    bquote({
+      .(symbole_source_telechargee("epci"))
+      extrait <- dossier_extrait_cache(.(cache))
+      cible <- file.path(extrait, "EPCI_au_01-01-2025.xlsx")
+      zip_epci <- file.path(.(cache), sources_pour("epci")$fichier[[1L]])
       if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
       if (!file.exists(zip_epci)) {
         stop("Le référentiel partagé des EPCI est absent du cache (", zip_epci,
@@ -985,16 +960,13 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
              call. = FALSE)
       }
       suppressWarnings(utils::unzip(zip_epci, exdir = extrait, overwrite = TRUE))
-    }
-    if (!file.exists(cible)) {
-      stop("La base EPCI extraite est absente du cache (", cible,
-           ") — la référence canonique en a besoin.", call. = FALSE)
-    }
-    cible
-  })))
-  tar_target_raw("fichier_epci_extrait",
-                 as.call(c(list(as.name("{")), corps)),
-                 format = "file")
+      if (!file.exists(cible)) {
+        stop("La base EPCI extraite est absente du cache (", cible,
+             ") — la référence canonique en a besoin.", call. = FALSE)
+      }
+      cible
+    }),
+    format = "file")
 }
 
 # Le graphe ---------------------------------------------------------------------
@@ -1002,6 +974,27 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
 # vintages fusionnés, rapports de run, géométrie) est retirée avec #1354 : le
 # graphe ne produit plus que des faits et leurs verrous.
 grappes <- unlist(lapply(THEMES_RUN, grappe_theme), recursive = FALSE)
+
+# Issue #1424 S2 : la grappe PAR SOURCE du run — exactement les ids que les
+# grappes sélectionnées consomment, plus le référentiel partagé TOUJOURS
+# câblé (la référence canonique lit les deux classifications, les quatre
+# appartenances et la base EPCI sur tout run) et, sur le run COMPLET, les
+# six sources Programmes. Un run restreint ne télécharge donc RIEN hors de
+# ce dont ses thèmes (et la référence) ont besoin.
+ids_grappes_selectionnees <- unique(unlist(
+  lapply(THEMES_RUN, function(t) as.character(t$manifest$id)),
+  use.names = FALSE))
+ids_referentiel_partage <- c(
+  "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
+  MANIFEST_APPARTENANCES$id)
+ids_programmes_selectionnes <- if (selection_complete) {
+  MANIFEST_PROGRAMMES_COMPLET$id
+} else {
+  character(0)
+}
+grappes_sources <- grappe_sources(c(
+  ids_grappes_selectionnees, ids_referentiel_partage,
+  ids_programmes_selectionnes))
 
 # #1361 PR2 : les formes communes habitat, à côté des grappes des thèmes —
 # seulement quand habitat est dans le run. Agrégateur couche 1 :
@@ -1064,7 +1057,7 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
 # Les entrées du manifeste (archives OCS-GE et leurs patchs
 # correctifs M2 — dont le refus bruyant d'une archive patch attendue
 # absente —, base EPCI, série historique, CONSOENAF) sont suivies par
-# `fichiers_milieux` ; deux lectures hors manifeste préexistantes
+# les `fichier_<id>` de Milieux ; deux lectures hors manifeste préexistantes
 # (communes_limites.geojson, table_passage_annuelle_2025.zip) ne sont PAS
 # suivies par targets (design #1362 §2.3, inchangées). #1362 PR3 : le
 # descripteur déclare le trait `forme_commune_v2` (DÉCLARATIF, asserté
@@ -1116,10 +1109,6 @@ for (t in THEMES_RUN) {
 }
 publication_programmes <- list()
 if (selection_complete) {
-  # le manifeste COMPLET du thème Programmes (les six sources ANCT/DGALN +
-  # SCDL) : la variable du script que les commandes du bloc résolvent (la
-  # même convention que les manifeste_<thème> du graphe)
-  assign("manifeste_programmes", MANIFEST_PROGRAMMES_COMPLET)
   verifications <- c(verifications, verifications_programmes())
   # les parquets programmes : le calcul du thème Programmes (ADR-0013) reste
   # dans le graphe ; l'écriture de publication est retirée (#1354). LEAF :
@@ -1137,13 +1126,9 @@ if (besoin_epci) {
 
 list(
   fichier_epci_geo_api_cible,
-  sources_classes_densite_cible,
-  fichier_classes_densite_cible,
+  grappes_sources,
   classes_densite_cible,
-  sources_classes_littoral_cible,
-  fichier_classes_littoral_cible,
   classes_littoral_cible,
-  sources_appartenances_cible,
   appartenances_cible,
   zones_appartenances_cible,
   reference_canonique_cible,

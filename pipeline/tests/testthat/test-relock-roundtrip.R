@@ -77,8 +77,10 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
     lapply(names(LECTURES_RESEAU), digest_pour_1122), names(LECTURES_RESEAU)
   ), file.path(run_dir, NOM_DIGESTS))
 
-  noms <- c(paste0("sources_", names(themes)), "sources_classes_densite",
-            "sources_classes_littoral", "sources_programmes")
+  # Les étiquettes ne sont que les clés de la liste de statuts simulés (les
+  # ids viennent des manifestes, jamais d'une liste maintenue à la main).
+  noms <- c(paste0("statuts_", names(themes)), "statuts_classes_densite",
+            "statuts_classes_littoral", "statuts_programmes")
   fournir <- stats::setNames(lapply(manifestes, function(m) as.character(m$id)), noms)
   publier_digests_run(lapply(fournir, statut_1122), cache = cache, sortie = run_dir)
 

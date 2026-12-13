@@ -23,7 +23,7 @@ test_that("aucune cible en échec : succès et invocation unique du graphe", {
 test_that("une cible en échec est signalée par le retour", {
   local_mocked_bindings(
     tar_make = function(callr_function = NULL) invisible(NULL),
-    tar_errored = function() c("brut_demographie", "sources_habitat"),
+    tar_errored = function() c("brut_demographie", "source_logements"),
     .package = "targets"
   )
 
