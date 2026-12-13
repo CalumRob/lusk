@@ -23,7 +23,7 @@ import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, figureFiltreMembresLabel, figureFiltreRetenuLabel } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, figureFiltreRetenuLabel, figureFiltreRetenusLabel } from '@/cahier/content'
 import type { FiltreExpression } from '@/cahier/figure/core/filtre'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
@@ -544,7 +544,7 @@ const figureFilterPreview = computed<string | null>(() => {
     for (const barre of modele.bars.bars) {
       for (const segment of barre.segments) {
         if (segment.passingMembers !== undefined) {
-          parties.push(figureFiltreMembresLabel(segment.passingMembers, segment.memberTotal ?? 0))
+          parties.push(figureFiltreRetenusLabel(segment.passingMembers, segment.memberTotal ?? 0, segment.memberLevel ?? 'commune'))
         }
       }
     }

@@ -309,8 +309,24 @@ export const FIGURE_FILTRE_EFFET_AUCUN_LABEL = 'sans effet sur ces lignes'
 export function figureFiltreRetenuLabel(retenues: number, total: number): string {
   return `${retenues} ligne${retenues > 1 ? 's' : ''} retenue${retenues > 1 ? 's' : ''} sur ${total}`
 }
-export function figureFiltreMembresLabel(passants: number, total: number): string {
-  return `${passants} membre${passants > 1 ? 's' : ''} passant${passants > 1 ? 's' : ''} sur ${total}`
+
+/** Repli honnête quand aucun libellé lecteur ne se résout (#1089 revue item 6) : jamais un code. */
+export const FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL = 'variable indisponible'
+
+const FIGURE_FILTRE_NIVEAU_SINGULIER = {
+  commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
+} as const
+const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
+
+/** « 737 communes retenues sur 1 202 » : le niveau pluriel existant, l'accord du niveau. */
+export function figureFiltreRetenusLabel(retenues: number, total: number, niveau: FigureLevel): string {
+  const pluriel = retenues > 1
+  const feminin = niveau === 'commune' || niveau === 'region'
+  const nom = pluriel
+    ? PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
+    : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
+  const accord = pluriel ? (feminin ? 'retenues' : 'retenus') : (feminin ? 'retenue' : 'retenu')
+  return `${FORMAT_COMPTE_FILTRE.format(retenues)} ${nom} ${accord} sur ${FORMAT_COMPTE_FILTRE.format(total)}`
 }
 
 /** Le libellé de chaque encodage demandé par un style de figure. */

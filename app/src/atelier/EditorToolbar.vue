@@ -17,6 +17,7 @@ import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import BlocFiltre from '@/cahier/figure/filtre/BlocFiltre.vue'
 import type { FiltreExpression } from '@/cahier/figure/core/filtre'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
@@ -83,7 +84,7 @@ const props = defineProps<{
   figureCategories?: Array<{ key: string; label: string; color: string }>
   figureColourType?: 'numerique' | 'categoriel' | null
   figureColourDomain?: { min: number; max: number } | null
-  figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
+  figureDiscovery?: readonly FigureDiscoveryResource[]
   /** L'étendue de l'axe des valeurs d'une Figure de Barres : la ligne de repère naît dedans. */
   figureBarsAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe Y d'un Nuage : son repère naît en son milieu (#1369). */
@@ -639,7 +640,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 :noeud="figureSpec.filtre ?? null"
                 :niveau-lignes="figureSpec.rows.level"
                 :mode="estFigureBarres ? 'barres' : 'nuage'"
-                :discovery="(figureDiscovery ?? []) as any"
+                :discovery="figureDiscovery ?? []"
                 :reference="figureReference ?? []"
                 :apercu="figureFilterPreview ?? null"
                 @change="emit('setFigureFilter', $event)"

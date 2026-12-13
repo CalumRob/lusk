@@ -11,12 +11,12 @@
  */
 import { computed, ref } from 'vue'
 
-import { celluleCoordinateLabel, celluleTexte } from '@/atelier/celluleLabels'
+import { celluleCoordinateLabel, celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import {
   FIGURE_FILTRE_ATTRIBUT_LABEL, FIGURE_FILTRE_AJOUTER_GROUPE_LABEL, FIGURE_FILTRE_AJOUTER_PREDICAT_LABEL,
   FIGURE_FILTRE_AUCUN_TEXT, FIGURE_FILTRE_CONDITION_LABEL, FIGURE_FILTRE_ENTRE_LABEL, FIGURE_FILTRE_ET_LABEL,
   FIGURE_FILTRE_NIVEAU_LABEL, FIGURE_FILTRE_NE_PAS_LABEL, FIGURE_FILTRE_OU_LABEL, FIGURE_FILTRE_RETIRER_GROUPE_LABEL,
-  FIGURE_FILTRE_RETIRER_LABEL, FIGURE_FILTRE_RETIRER_TOUT_LABEL,
+  FIGURE_FILTRE_RETIRER_LABEL, FIGURE_FILTRE_RETIRER_TOUT_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
 } from '@/cahier/content'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import type { Territoire } from '@/payload/types'
@@ -119,7 +119,7 @@ const ressourcePredicat = computed(() => {
   if (!p) return null
   const source = p.source
   if (source.kind !== 'cellule') return null
-  return props.discovery.find((r) => r.resource_id === source.cellule.resource) ?? null
+  return resourceForCell(props.discovery, source.cellule.resource) ?? null
 })
 const cellulesOptions = computed(() => props.discovery
   .filter((r) => r.cellule)
@@ -128,7 +128,8 @@ const cellulesOptions = computed(() => props.discovery
   .sort((a, b) => a.label.localeCompare(b.label, 'fr')))
 function labelCellule(resource: FigureDiscoveryResource): string {
   return celluleTexte(resource, { resource: resource.resource_id, coordinates: resource.cellule?.default_point ?? {} })
-    || resource.label
+    || resource.label?.trim()
+    || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
 }
 const niveauxOptions = computed<FigureLevel[]>(() => {
   const p = predicat.value
@@ -176,7 +177,7 @@ function surChangementSource(ev: Event): void {
     })
     return
   }
-  const ressource = props.discovery.find((r) => r.resource_id === identite)
+  const ressource = resourceForCell(props.discovery, identite)
   if (!ressource) return
   const coordinates: Record<string, string> = {}
   for (const coord of ressource.cellule?.coordinates ?? []) {
@@ -238,15 +239,9 @@ function surGenreCondition(ev: Event): void {
     : { kind: genre, valeur: minimum }
   emettrePredicat({ ...cloner(p), condition })
 }
-function surValeur(ev: Event, borne: 'minimum' | 'maximum' | 'valeur'): void {
+function appliquerValeur(valeur: number, borne: 'minimum' | 'maximum' | 'valeur'): void {
   const p = predicat.value
   if (!p) return
-  const champ = ev.target as HTMLInputElement
-  const valeur = Number(champ.value.replace(',', '.'))
-  if (!Number.isFinite(valeur)) {
-    champ.value = String(borne === 'maximum' ? valeurNumerique(p).maximum : valeurNumerique(p)[borne === 'valeur' ? 'minimum' : borne])
-    return
-  }
   const next = cloner(p)
   if (next.condition.kind === 'entre') {
     next.condition = borne === 'maximum'
@@ -258,6 +253,37 @@ function surValeur(ev: Event, borne: 'minimum' | 'maximum' | 'valeur'): void {
     next.condition = { kind: 'au-moins', valeur }
   }
   emettrePredicat(next)
+}
+
+function lireValeur(champ: HTMLInputElement): number | null {
+  if (champ.value.trim() === '') return null
+  const valeur = Number(champ.value.replace(',', '.'))
+  return Number.isFinite(valeur) ? valeur : null
+}
+
+/** La frappe commet après un court délai (l'aperçu suit) ; seuls les nombres valides sont stockés. */
+let delaiSaisie: ReturnType<typeof setTimeout> | undefined
+function surValeurSaisie(ev: Event, borne: 'minimum' | 'maximum' | 'valeur'): void {
+  const valeur = lireValeur(ev.target as HTMLInputElement)
+  if (valeur === null) return
+  if (delaiSaisie) clearTimeout(delaiSaisie)
+  delaiSaisie = setTimeout(() => appliquerValeur(valeur, borne), 250)
+}
+
+function surValeur(ev: Event, borne: 'minimum' | 'maximum' | 'valeur'): void {
+  const p = predicat.value
+  if (!p) return
+  if (delaiSaisie) {
+    clearTimeout(delaiSaisie)
+    delaiSaisie = undefined
+  }
+  const champ = ev.target as HTMLInputElement
+  const valeur = lireValeur(champ)
+  if (valeur === null) {
+    champ.value = String(borne === 'maximum' ? valeurNumerique(p).maximum : valeurNumerique(p)[borne === 'valeur' ? 'minimum' : borne])
+    return
+  }
+  appliquerValeur(valeur, borne)
 }
 function surCoordonnee(nom: string, ev: Event): void {
   const p = predicat.value
@@ -424,12 +450,14 @@ function surCoordonnee(nom: string, ev: Event): void {
             class="filtre-champ__input filtre-champ__input--nombre" type="number" step="any"
             data-filtre-valeur
             :value="valeurNumerique(predicat).minimum"
+            @input="surValeurSaisie($event, predicat.condition.kind === 'entre' ? 'minimum' : 'valeur')"
             @change="surValeur($event, predicat.condition.kind === 'entre' ? 'minimum' : 'valeur')"
           />
           <input
             v-if="predicat.condition.kind === 'entre'" class="filtre-champ__input filtre-champ__input--nombre"
             type="number" step="any" data-filtre-valeur-max
             :value="predicat.condition.maximum"
+            @input="surValeurSaisie($event, 'maximum')"
             @change="surValeur($event, 'maximum')"
           />
         </div>

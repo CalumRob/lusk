@@ -25,7 +25,7 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
   FIGURE_FILTRE_EFFET_AUCUN_LABEL, FIGURE_FILTRE_EFFET_INCLUSION_LABEL, FIGURE_FILTRE_EFFET_MEMBRES_LABEL,
-  FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
+  FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
 } from '../../content'
 import { attributReference, categoriesReference, indexReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
@@ -474,25 +474,26 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
   const { source, condition } = predicat
   if (source.kind === 'reference') {
     const attribut = attributReference(source.attribut)
-    const nom = attribut?.label ?? source.attribut
+    // Repli générique honnête (revue item 6) : jamais le code brut dans le texte lecteur.
+    const nom = attribut?.label ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
     if (condition.kind !== 'dans') return nom
     const parCle = new Map<string, string>()
     if (attribut) {
       for (const categorie of categoriesReference(attribut, ctx.reference, source.niveau)) parCle.set(categorie.key, categorie.label)
     }
     const labels = condition.valeurs.map((cle) =>
-      parCle.get(cle) ?? ctx.reference.find((t) => t.territoire === cle)?.nom ?? cle)
+      parCle.get(cle) ?? ctx.reference.find((t) => t.territoire === cle)?.nom ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL)
     return `${nom} : ${labels.join(' ou ')}`
   }
   const ressource = resourceForCell(ctx.discovery, source.cellule.resource)
-  const nom = celluleTexte(ressource, source.cellule) || ressource?.label || source.cellule.resource
+  const nom = celluleTexte(ressource, source.cellule) || ressource?.label?.trim() || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
   const unite = celluleUnit(ressource, source.cellule)
   const suffixe = unite ? ` ${unite}` : ''
   switch (condition.kind) {
     case 'au-moins': return `${minuscule(nom)} ≥ ${nombreTexte(condition.valeur)}${suffixe}`
     case 'au-plus': return `${minuscule(nom)} ≤ ${nombreTexte(condition.valeur)}${suffixe}`
     case 'entre': return `${minuscule(nom)} entre ${nombreTexte(condition.minimum)} et ${nombreTexte(condition.maximum)}${suffixe}`
-    case 'dans': return `${nom} : ${condition.valeurs.join(' ou ')}`
+    case 'dans': return `${nom} : ${FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL}`
   }
 }
 

@@ -97,6 +97,7 @@ export interface FigureBarSegmentModel {
   /** Filtre de population (#1089) : membres passants du recalcul, quand il a lieu. */
   passingMembers?: number
   memberTotal?: number
+  memberLevel?: FigureLevel
 }
 
 /** Une barre rendue : garde sa place même sans valeur. */

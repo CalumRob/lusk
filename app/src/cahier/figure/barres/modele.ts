@@ -189,6 +189,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       let reason: string | null = null
       let passingMembers: number | undefined
       let memberTotal: number | undefined
+      let memberLevel: FigureLevel | undefined
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
@@ -199,6 +200,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
           membresTotal += analyseFiltre.candidats.length
           passingMembers = analyseFiltre.passants.length
           memberTotal = analyseFiltre.candidats.length
+          memberLevel = analyseFiltre.niveauCandidats ?? undefined
           if (analyseFiltre.passants.length === 0) {
             reason = FIGURE_REASON_FILTRE_AUCUN_MEMBRE
           } else {
@@ -248,7 +250,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       else if (value === null) existing.missing = true
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
-        ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
+        ...(passingMembers !== undefined ? { passingMembers, memberTotal, memberLevel } : {}),
       })
     }
     const disponibles = segments.filter((segment) => segment.value !== null)
