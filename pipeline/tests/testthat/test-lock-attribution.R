@@ -266,7 +266,8 @@ test_that("le wrapper retourne l'attribution comme valeur de cible", {
 
 test_that("les ids d'entrée de la REGISTRE sont extraits correctement", {
   spec_args <- list(slug = "x", verifier = function() TRUE,
-                    args = list(fichier = "consoenaf", base_epci = "epci"))
+                    args = list(fichier = "consoenaf", base_epci = "epci",
+                                cache = "cache"))
   expect_equal(sources_verification(spec_args), "consoenaf")
   spec_brut <- list(slug = "y", verifier = function() TRUE, sur_brut = TRUE,
                     args = list(base_epci = "epci"))

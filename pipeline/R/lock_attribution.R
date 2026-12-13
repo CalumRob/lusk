@@ -21,7 +21,7 @@ sources_verification <- function(spec, manifest = NULL) {
   }
   for (param in names(spec$args)) {
     id <- spec$args[[param]]
-    if (!id %in% c("epci", "raccordement", "published")) ids <- c(ids, id)
+    if (!id %in% c("epci", "raccordement", "published", "cache")) ids <- c(ids, id)
   }
   unique(ids)
 }

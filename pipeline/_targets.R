@@ -666,8 +666,11 @@ entrees_agregats_economie <- function() {
 #     paramètre de la fonction, valeur = l'id de la source du manifeste du
 #     grappe par source (cible `fichier_<id>`, à hash de contenu — la
 #     précision du skip par source), le sentinelle "epci" (le référentiel
-#     partagé extrait, fichier_epci_extrait), ou "published" (l'artefact de
-#     faits du thème conservé selon le contrat publish). La cible de fichiers
+#     partagé extrait, fichier_epci_extrait), "published" (l'artefact de
+#     faits du thème conservé selon le contrat publish), ou "cache" (le
+#     répertoire cache du graphe, CACHE_RUN, transmis littéralement au
+#     verrou qui consomme un seam lisant le cache — jamais dérivé d'un
+#     chemin de fichier, #1430). La cible de fichiers
 #     passée en ARGUMENT est la dépendance : le manifeste résout les sources ;
 #     les autres chemins dérivent du descripteur et du contrat de publication.
 VERIFICATIONS_RUN <- list(
@@ -689,8 +692,12 @@ VERIFICATIONS_RUN <- list(
     list(slug = "mobilite_e2e",
          verifier = verifier_mobilite_e2e_reel,
          sur_brut = TRUE,
+         # la sentinelle "cache" : le répertoire cache du graphe (CACHE_RUN),
+         # transmis littéralement — le seam de référence lit ses épingles
+         # dedans ; jamais dérivé de `base_epci` (#1430, layout #1381)
          args = list(base_epci = "epci",
-                     raccordement = "raccordement"))
+                     raccordement = "raccordement",
+                     cache = "cache"))
   ),
   milieux = list(
     list(slug = "milieux_consoenaf",
@@ -792,6 +799,12 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
         # La cible de publication n'existe plus (#1354) : le verrou lit le
         # Parquet Mobilite COMMIS et fige, sans dependre d'un ecrivain.
         appels[[param]] <- file.path(sortie, paste0("indicateurs_", theme$theme, ".parquet"))
+      } else if (identical(id, "cache")) {
+        # la sentinelle du cache : le répertoire cache DU GRAPHE, transmis
+        # littéralement (même mécanique que "published" ci-dessus) — le
+        # verrou qui consomme un seam lisant le cache reçoit CE chemin pour
+        # tout LUSK_CACHE, jamais un nom deviné ni dérivé d'un fichier (#1430).
+        appels[[param]] <- cache
       } else {
         appels[[param]] <- symbole_fichier(id)
       }
