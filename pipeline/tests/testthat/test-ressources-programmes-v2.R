@@ -427,9 +427,15 @@ builders_programmes_v2pgm <- list(
 test_that("les 4 ressources programmes déclarées (#1364) ont leur définition", {
   # Non expédiées : pas encore au registre des ressources (#1424 S3,
   # registre_ressources() ne porte que les 21 expédiées) — PR2 de #1364
-  # ajoutera les entrées ; ce pin littéral protège les ids en attendant.
-  for (id in c("couverture_programmes", "convention_valant_ort",
-               "subventions_annuelles", "subventions_par_domaine")) {
+  # ajoutera les entrées et restaurera le pin contre le registre
+  # (expect_identical(ids_ressources_registre("programmes"), attendus)).
+  # En attendant : ensemble EXACT (ordre compris) des builders réels du
+  # fichier contre le pin littéral — un id dupliqué ou un builder
+  # renommé/retiré échoue ici (revue #1431 N3).
+  attendus <- c("couverture_programmes", "convention_valant_ort",
+                "subventions_annuelles", "subventions_par_domaine")
+  expect_identical(names(builders_programmes_v2pgm), attendus)
+  for (id in attendus) {
     fn <- paste0("ressource_", id)
     expect_true(exists(fn, envir = environment(), inherits = TRUE) &&
                   is.function(get(fn, envir = environment(), inherits = TRUE)),
