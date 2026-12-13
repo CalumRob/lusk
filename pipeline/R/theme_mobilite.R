@@ -89,8 +89,9 @@ construire_donnees_mobilite <- function(cache = "data/raw",
 # sha256 d'artefact_raccordement.R / calcul_raccordement.R). Leurs lignes
 # voyagent dans la table des vintages du thème : l'estampillage des clés du
 # raccordement passe par la jointure source_reference standard, la validation
-# des métadonnées les retrouve, et la table partagée (fusionner_vintages) les
-# publie à Sources comme toute autre fraîcheur.
+# des métadonnées les retrouve, et la table des vintages de Mobilité
+# (`vintages_table_mobilite`, grappe_couche1) les publie à Sources comme toute
+# autre fraîcheur.
 VINTAGES_RACCORDEMENT <- tibble::tribble(
   ~id, ~source, ~version, ~licence, ~date_reference, ~date_publication,
   "matrice_temps_mairies",
