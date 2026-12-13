@@ -28,7 +28,7 @@ pieces_graphe_raccordement <- function() {
   arbres <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
   noms <- c("attributs_nuls", "meme_fonction_paquet", "symbole_ns",
             "suffixe_source_cible", "symbole_fichier", "grappe_theme",
-            "VERIFICATIONS_RUN", "verifications_theme")
+            "grappe_verrous")
   defs <- arbres[vapply(arbres, function(a) {
     is.call(a) && identical(a[[1]], as.name("<-")) &&
       is.name(a[[2]]) && as.character(a[[2]]) %in% noms
@@ -76,9 +76,14 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
   expect_false(any(grepl("rp_logement_princ", commandes_grappe, fixed = TRUE)))
 
   sortie <- tempfile("sortie-struct-")
-  verifs <- env$verifications_theme(theme = theme_mobilite(),
-                                    cache = tempfile("cache-struct-"),
-                                    sortie = sortie)
+  # #1424 S5 : le registre plat n'a plus de clé de thème — on câble toutes les
+  # dépendances déclarées (graphe complet) et on extrait le verrou raccordement.
+  toutes_deps <- unique(unlist(
+    lapply(registre_verrous(), function(e) e$deps), use.names = FALSE))
+  verifs <- env$grappe_verrous(registre_verrous(),
+                               cibles_existantes = toutes_deps,
+                               cache = tempfile("cache-struct-"),
+                               sortie = sortie)
   noms_verifs <- vapply(verifs, function(t) t$name, character(1))
   verif <- verifs[[which(noms_verifs == "verif_mobilite_raccordement")]]
   # La cible de publication est retirée (#1354) : le verrou lit le Parquet
@@ -87,18 +92,21 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
                         deparse(verif$command$expr), fixed = TRUE)))
   expect_false(any(grepl("^fichier_payload_", noms_verifs)))
 
-  published_owners <- names(Filter(function(registry) {
-    any(vapply(registry, function(entry) "published" %in% unlist(entry$args),
-               logical(1)))
-  }, env$VERIFICATIONS_RUN))
-  expect_identical(published_owners, "mobilite")
+  published_owners <- vapply(
+    Filter(function(entry) "published" %in% unlist(entry$args),
+           registre_verrous()),
+    function(entry) entry$slug, character(1))
+  expect_identical(published_owners, "mobilite_raccordement")
+  expect_false(any(vapply(registre_verrous(),
+                          function(e) "theme" %in% names(e), logical(1))))
 })
 
 # #1360 PR3 revue (S1) : l'ancienne branche synthétique économie de ce
 # fichier assertait le chemin littéral `indicateurs_economie.parquet` —
 # l'artefact du payload v1 supprimé. La mécanique « published » (chemin
 # littéral, jamais de cible fichier_payload_) est couverte ci-dessus par
-# le cas réel Mobilité, seul propriétaire du sentinel dans le registre.
+# le cas réel mobilite_raccordement, seul utilisateur de la sentinelle au
+# registre plat (#1424 S5).
 
 test_that("structure : le mode cron pose cue = never, le mode full non", {
   env <- pieces_graphe_raccordement()
