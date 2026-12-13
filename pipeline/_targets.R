@@ -1,15 +1,22 @@
 # _targets.R --------------------------------------------------------------------
-# Le graphe targets du pipeline (#329) - generalise aux CINQ themes (#341) :
-# une grappe par theme, construite depuis SON descripteur (issue #13), plus les
-# entrees PARTAGEES du run (classifications, reference territoriale, verrous de
-# donnees reelles). Depuis #1354 la publication v1 (payloads, metadonnees,
-# vintages fusionnes, rapports de run, geometrie) est retiree : le graphe ne
-# produit plus que des faits, leurs verrous et leurs entrees.
+# Le graphe targets du pipeline (#329) : generalise aux cinq producteurs
+# (#341), pilote par les REGISTRES (sources_registre, registre_agregats,
+# registre_ressources, registre_verrous — issue #1424, dernier etage S6),
+# plus les entrees PARTAGEES du run (classifications, reference territoriale,
+# verrous de donnees reelles). Depuis #1354 la publication v1 (payloads,
+# metadonnees, vintages fusionnes, rapports de run, geometrie) est retiree :
+# le graphe ne produit plus que des faits, leurs verrous et leurs entrees.
+# Il n'y a AUCUNE selection par l'environnement : le graphe definit toujours
+# toutes les cibles ; l'appelant nomme ce qu'il construit (`tar_make()` =
+# tout, `tar_make(names = ...)` = la cloture demandee). C'est la selection
+# par nom de cible qui remplace l'ancienne variable de run par theme
+# (retiree en S6, voir ADR-0004 amendement #1424).
 #
 #   - la regeneration reste chirurgicale : un changement de compute ne rejoue
 #     pas la couche construire lourde (Q1) - et la frontiere du skip suit la
-#     frontiere des DESCRIPTEURS : les etapes de donnees d'un theme ne
-#     dependent jamais de celles d'un autre (test-targets-graphe-cinq-themes) ;
+#     frontiere des AGREGATS du registre : les etapes de donnees d'un
+#     producteur ne dependent jamais de celles d'un autre
+#     (test-targets-graphe-cinq-themes) ;
 #   - un changement de corps d'un builder invalide tout l'aval meme sans
 #     changement d'entrees - le piege de la fraicheur (#325) est gere
 #     nativement par le hash des fonctions importees (Q2) ;
@@ -40,38 +47,15 @@ MODE_RUN <- Sys.getenv("LUSK_MODE", unset = "full")
 CACHE_RUN <- Sys.getenv("LUSK_CACHE", unset = "data/raw")
 SORTIE_RUN <- Sys.getenv("LUSK_SORTIE", unset = "../public/data")
 
-# THEMES_RUN : les CINQ descripteurs — LA donnée du graphe. LUSK_THEMES
-# restreint le run à un sous-ensemble (le cron slow-clock de Mobilité, les
-# tests byte-identical un thème à la fois) ; vide = les cinq. Issue #1424 S2 :
-# les téléchargements ne sont plus par thème — `grappe_sources` (ci-dessous,
-# assemblée en bas de script) génère UNE cible `source_<id>` et UNE cible de
-# fichier `fichier_<id>` par source du registre, pour exactement les ids que
-# les grappes sélectionnées consomment (plus le référentiel partagé, toujours
-# câblé) ; les commandes résolvent leur ligne par `sources_pour(<id>)` — une
-# source ajoutée au registre invalide sa seule cible et son aval direct.
-THEMES_RUN <- list(
-  demographie = theme_demographie(),
-  habitat = theme_habitat(),
-  economie = theme_economie(),
-  mobilite = theme_mobilite(),
-  milieux = theme_milieux()
-)
-selection <- Sys.getenv("LUSK_THEMES", unset = "")
-selection_complete <- !nzchar(selection)
-# Programmes (#1364 PR2, décision Q-P5 superseded par #1424) : PAS un slug
-# THEMES_RUN — sa grappe (brut, vintages, agrégat, formes, verrous) est
-# portée par le run complet seulement ; une forme ciblée par nom la tire
-# alors seule, sans jamais joindre THEMES_RUN ni LUSK_THEMES.
-programmes_selectionne <- selection_complete
-if (nzchar(selection)) {
-  selection <- strsplit(selection, ",")[[1L]]
-  inconnus <- setdiff(selection, names(THEMES_RUN))
-  if (length(inconnus) > 0) {
-    stop("LUSK_THEMES : thème(s) inconnu(s) : ",
-         paste(inconnus, collapse = ", "), ".", call. = FALSE)
-  }
-  THEMES_RUN <- THEMES_RUN[selection]
-}
+# Issue #1424 S2/S6 : AUCUNE sélection par l'environnement — le graphe
+# définit toujours toutes les cibles (les téléchargements ne sont plus par
+# thème depuis S2 : `grappe_sources`, assemblée en bas de script, génère UNE
+# cible `source_<id>` et UNE cible de fichier `fichier_<id>` par source du
+# registre consommée par un agrégat ou le référentiel partagé ; les commandes
+# résolvent leur ligne par `sources_pour(<id>)` — une source ajoutée au
+# registre invalide sa seule cible et son aval direct). L'appelant restreint
+# le build par les noms (`tar_make(names = …)`) ; le cron nomme sa liste en
+# code (graphe_cron.R, `cibles_cron()`).
 
 # Les symboles PAR SOURCE (issue #1424 S2). Le nom d'une cible est
 # `source_<id>` / `fichier_<id>` ; la conversion id -> suffixe de cible vit
@@ -271,120 +255,46 @@ forme_reference_cible <- tar_target_raw(
   format = "file"
 )
 
-# attributs_nuls -----------------------------------------------------------------
-# Le corps d'une fonction chargée par parse() porte des attributs de source
-# (srcref, srcfile, wholeSrcref — en surface ET sur les éléments imbriqués)
-# qui diffèrent entre deux chargements du même fichier : les comparer ferait
-# échouer identical() sur deux générations d'un même corps. On les retire
-# RÉCURSIVEMENT pour comparer l'arbre de parse nu.
-attributs_nuls <- function(x) {
-  if (is.call(x) || is.pairlist(x)) {
-    attributes(x) <- NULL
-    # Issue #341 : le parser R stocke la srcref d'une fonction anonyme comme
-    # QUATRIÈME ÉLÉMENT de l'appel `function` (jamais un attribut) — elle
-    # porte un srcfile (un environnement) qui diffère entre deux chargements
-    # du même fichier : comparer deux générations d'un corps qui contient une
-    # fonction anonyme (construire_donnees_mobilite) échouerait. On la retire
-    # AVANT la boucle (l'arbre rétrécit, mais seq_along est recalculé après —
-    # pas de dépassement) ; deparse l'ignore, l'arbre de parse nu est intact.
-    if (is.call(x) && length(x) == 4L &&
-        identical(x[[1L]], as.name("function")) &&
-        inherits(x[[4L]], "srcref")) {
-      x[[4L]] <- NULL
-    }
-    for (i in seq_along(x)) {
-      # Issue #351 : un enfant NULL (les formals vides d'une fonction anonyme
-      # `function() ...` — le seam `metadata` de #311, mais toute fonction
-      # anonyme du paquet passe par là) ne doit PAS être affecté : en R,
-      # `x[[i]] <- NULL` RETIRE l'élément de l'appel, l'arbre rétrécit et le
-      # seq_along(x) précalculé dépasse (subscript out of bounds). On garde le
-      # nœud tel quel — l'arbre de parse nu est préservé (un enfant NULL reste
-      # NULL, deparse produit la même forme).
-      # Issue #341 : une FENTE VIDE (x[i, ] — l'index manquant d'un subscript
-      # à virgule, des corps comme construire_donnees_programmes) est
-      # l'argument manquant R_MissingArg : y récurser forcerait la promesse et
-      # lèverait « argument manquant ». On la garde telle quelle — elle fait
-      # partie de l'arbre de parse, les deux générations la portent.
-      if (identical(x[[i]], quote(expr = ))) next
-      enfant <- attributs_nuls(x[[i]])
-      if (is.null(enfant)) next
-      x[[i]] <- enfant
-    }
-  }
-  x
-}
-
-# meme_fonction_paquet ----------------------------------------------------------
-# Deux chargements du même paquet (le pkgload::load_all de _targets.R alors
-# que le paquet est déjà chargé — le contexte testthat, où tar_make est appelé
-# depuis un environnement dont la chaîne parentale atteint l'ANCIENNE
-# génération du namespace) produisent deux générations : les fonctions sont
-# les mêmes (formals + arbre de parse) mais ni identical() ni une comparaison
-# de corps brute ne les reconnaissent (srcref). Le test : même package (le
-# nom du namespace de l'environnement), mêmes formals, même arbre de parse.
-meme_fonction_paquet <- function(a, b, paquet) {
-  is.function(a) && is.function(b) &&
-    environmentName(environment(a)) == paquet &&
-    environmentName(environment(b)) == paquet &&
-    identical(formals(a), formals(b)) &&
-    identical(attributs_nuls(body(a)), attributs_nuls(body(b)))
-}
-
-# symbole_ns --------------------------------------------------------------------
-# La pièce du thème comme SYMBOLE du namespace du paquet. Les commandes du
-# graphe appellent les fonctions PAR SYMBOLE (construire_donnees_brut(cache = …),
-# jamais theme_demographie()$construire_donnees) : le suivi d'imports hashe le
-# corps de la fonction référencée. Une référence via `$` échapperait au graphe
-# d'appels de codetools (le corps n'apparaîtrait dans aucune commande) et, pire,
-# référencer le descripteur entier comme hub invaliderait TOUTES les commandes
-# au premier changement d'une pièce — cassant Q1. On retrouve le nom du
-# namespace dont l'objet EST la pièce (les descripteurs pointent les fonctions
-# du paquet — meme_fonction_paquet les reconnaît à travers les générations).
-symbole_ns <- function(piece, paquet = "lusk") {
-  ns <- asNamespace(paquet)
-  noms <- ls(ns, all.names = TRUE)
-  noms <- noms[vapply(noms, function(nom) {
-    candidat <- get(nom, envir = ns, inherits = FALSE)
-    identical(candidat, piece) || meme_fonction_paquet(candidat, piece, paquet)
-  }, logical(1))]
-  if (length(noms) != 1L) {
-    stop("Pièce du thème introuvable ou ambiguë dans le namespace ", paquet,
-         " : ", paste(noms, collapse = ", "), call. = FALSE)
-  }
-  as.name(noms[[1L]])
-}
-
-# grappe_theme ------------------------------------------------------------------
-# La grappe d'UN thème - construite depuis SON descripteur : download (mode
-# full/cron préservé, idempotent) -> fichiers du cache brut (fraîcheur par
+# grappe_couche1 ------------------------------------------------------------------
+# La grappe couche 1 d'UN agrégat - construite depuis SON entrée de
+# registre_agregats() (issue #1424 S6 : les descripteurs sont morts, leurs
+# pièces vivent dans le registre) : fichiers du cache brut (fraîcheur par
 # contenu) -> construire -> vintages -> [raccordement].
 # Depuis #1354 aucune publication n'est câblée ici (payloads, métadonnées,
 # rapports) : le graphe ne produit plus que des faits et leurs verrous.
-# #1362 PR3 : la branche payload classique est retirée — plus AUCUN thème
-# du graphe n'a de target payload_<thème> ici : les thèmes `publier`
-# (Mobilité, issue #97) produisent leur payload par leur seam propre
-# (sans écriture depuis #1354), les thèmes `forme_commune_v2` (Habitat
-# #1361, Démographie #1359, Économie #1360, Milieux #1362) publient des
-# formes communes v2 (grappe_formes, #1424 S3). Le dispatch restant est
-# celui de la SIGNATURE de `vintages` (issue #19) : le cache atteint le
-# builder qui le déclare (vintages_habitat lit la date de pull des DPE sur
-# le mtime du cache) - dispatch sur formals(), jamais sur les noms.
-grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
-                         cache = CACHE_RUN) {
-  nom <- theme$theme
-  construire <- symbole_ns(theme$construire_donnees)
-  vintages_fn <- symbole_ns(theme$vintages)
+# #1362 PR3 : la branche payload classique est retirée — plus AUCUN
+# producteur du graphe n'a de target payload ici : Mobilité produit son
+# payload par son seam propre (sans écriture depuis #1354, fonction non
+# enregistrée jusqu'à #1363), les producteurs expédiés publient des formes
+# communes v2 (grappe_formes, #1424 S3). Le dispatch restant est celui de la
+# SIGNATURE du builder de vintages (issue #19) : le cache atteint le builder
+# qui le déclare (vintages_habitat lit la date de pull des DPE sur le mtime
+# du cache) — dispatch sur formals(), jamais sur les noms. Les builders sont
+# appelés PAR SYMBOLE (le nom du registre inséré par as.name() — le suivi
+# d'imports hashe leur corps) : plus aucune résolution inverse d'objet.
+grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
+  if (!is.list(entree) || is.null(entree$slug) || is.null(entree$brut) ||
+      is.null(entree$vintages) || is.null(entree$brut_builder) ||
+      is.null(entree$vintages_builder) || is.null(entree$sources) ||
+      is.null(entree$raccordement) || !is.character(entree$sources)) {
+    stop("grappe_couche1 — entree doit être une entrée de ",
+         "registre_agregats() (slug, brut, vintages, sources, ",
+         "brut_builder, vintages_builder, raccordement).", call. = FALSE)
+  }
+  nom <- entree$slug
+  construire <- as.name(entree$brut_builder)
+  vintages_fn <- as.name(entree$vintages_builder)
 
-  # Issue #1424 S2 : plus de téléchargement par thème dans cette grappe — les
-  # `source_<id>` / `fichier_<id>` vivent dans `grappe_sources` (assemblée
-  # pour exactement les ids des thèmes sélectionnés). Le brut et la table
-  # des vintages dépendent des `fichier_<id>` de LEUR sous-ensemble : la
-  # fraîcheur est par source, un octet modifié n'invalide plus que ses
-  # consommateurs directs.
-  ids_sources <- as.character(theme$manifest$id)
+  # Issue #1424 S2 : plus de téléchargement par agrégat dans cette grappe —
+  # les `source_<id>` / `fichier_<id>` vivent dans `grappe_sources`
+  # (assemblée pour exactement les ids déclarés par les agrégats). Le brut
+  # et la table des vintages dépendent des `fichier_<id>` de LEUR
+  # sous-ensemble : la fraîcheur est par source, un octet modifié
+  # n'invalide plus que ses consommateurs directs.
+  ids_sources <- entree$sources
   fichiers <- lapply(ids_sources, symbole_fichier)
-  brut <- as.name(paste0("brut_", nom))
-  vintages <- as.name(paste0("vintages_table_", nom))
+  brut <- as.name(entree$brut)
+  vintages <- as.name(entree$vintages)
 
   # construire : le builder du thème, appelé par son SYMBOLE — un changement
   # de corps invalide tout l'aval même sans changement d'entrées (Q2).
@@ -393,10 +303,12 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
     list(bquote(.(construire)(cache = .(cache))))
   ))
 
-  # vintages : le builder du thème prend le cache seulement s'il le déclare -
-  # le dispatch sur la signature, à l'identique de run_pipeline (Démographie
-  # n'en prend pas, Habitat lit les dates de pull DPE sur le cache).
-  appel_vintages <- if ("cache" %in% names(formals(theme$vintages))) {
+  # vintages : le builder prend le cache seulement s'il le déclare — le
+  # dispatch sur la signature (Démographie n'en prend pas, Habitat lit les
+  # dates de pull DPE sur le cache). Le builder est résolu par son NOM du
+  # registre, à la construction seulement (jamais dans la commande).
+  builder_vintages <- getFromNamespace(entree$vintages_builder, "lusk")
+  appel_vintages <- if ("cache" %in% names(formals(builder_vintages))) {
     bquote(.(vintages_fn)(cache = .(cache)))
   } else {
     bquote(.(vintages_fn)())
@@ -437,7 +349,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   # est BYTE-VÉRIFIÉ par lire_artefact_raccordement_national (empreintes de
   # l'enveloppe et de la matrice) : une épingle altérée est refusée par ce
   # contrat, jamais republiée en silence depuis une autre matrice.
-  if (!is.null(theme$raccordement)) {
+  if (isTRUE(entree$raccordement)) {
     pin_enveloppe <- as.name(paste0("pin_raccordement_national_enveloppe_", nom))
     pin_matrice <- as.name(paste0("pin_raccordement_national_matrice_", nom))
     pin_population <- as.name(paste0("pin_population_", nom))
@@ -524,9 +436,10 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # `agregats_<slug>` est alors byte-identique à celle des producteurs sans
 # entrée supplémentaire (épinglé par les tests de graphe). Les targets
 # payload v1 d'habitat, de démographie, d'économie et de milieux
-# n'existent plus : leurs descripteurs déclarent le trait
-# `forme_commune_v2` (déclaratif depuis #1362 PR3, asserté par les tests,
-# non lu par le dispatch). Pour milieux (sans entrée supplémentaire) :
+# n'existent plus (branche payload classique supprimée depuis #1362 PR3 ;
+# les descripteurs et leur trait déclaratif sont morts en #1424 S6) : les
+# formes communes v2 sont le seul chemin de faits. Pour milieux (sans
+# entrée supplémentaire) :
 # l'agrégateur ne lit que `brut_milieux`, dont les entrées du manifeste
 # sont déjà suivies par les `fichier_<id>` de Milieux (cf. design #1362
 # §2.3 ; deux lectures géométriques hors manifeste préexistantes ne le
@@ -610,7 +523,7 @@ grappe_formes <- function(entree_agregat, ressources, relais = list()) {
 #   - les artefacts épinglés EGSS / NAF→A17 : leurs CSV inst/extdata sont
 #     des cibles format = "file" (`fichier_egss_economie`,
 #     `fichier_naf_a17_economie` — le précédent fichier_epci_geo_api et les
-#     épingles raccordement de grappe_theme : fraîcheur PAR CONTENU), et
+#     épingles raccordement de grappe_couche1 : fraîcheur PAR CONTENU), et
 #     les artefacts construits (`artefact_egss_economie`,
 #     `correspondance_naf_a17_economie`) reçoivent CE chemin tracé en
 #     argument. Les défauts `artefact_egss()` / `artefact_naf_a17()` de
@@ -730,15 +643,12 @@ entrees_agregats_programmes <- function(cache = CACHE_RUN) {
 # La sélection est dérivée des DÉPENDANCES DÉCLARÉES (#1424 S5) : un verrou
 # n'existe dans le graphe que si TOUTES ses `deps` figurent parmi
 # `cibles_existantes` (les cibles du graphe hors verrous, assemblées ci-dessous)
-# — jamais d'une étiquette de thème. Sur le run complet, toutes les dépendances
-# existent : les 12 verrous sont là. Sous LUSK_THEMES (jusqu'à S6), seuls les
-# verrous dont l'amont est câblé survivent — par exemple
-# verif_milieux_serie_historique dès que `fichier_serie_historique` existe
-# (source partagée Démographie/Milieux, le verrou ne lit que ce fichier). Les
-# verrous Programmes gardent leur gate du run complet par leurs propres
-# dépendances : leurs `fichier_<id>` n'existent que lorsque les sources
-# Programmes sont sélectionnées (run complet). `cibles_existantes` est REQUIS
-# (revue #1436 N-5) : l'oublier câblerait zéro verrou en silence.
+# — jamais d'une étiquette de thème. Le graphe étant toujours complet (S6),
+# les 12 verrous y sont ; un build ciblé ne les tire que s'ils sont nommés —
+# par exemple `verif_milieux_serie_historique` ne lit que
+# `fichier_serie_historique` (source partagée Population/Milieux), sa clôture
+# est exactement ce fichier et son téléchargement. `cibles_existantes` est
+# REQUIS (revue #1436 N-5) : l'oublier câblerait zéro verrou en silence.
 grappe_verrous <- function(registre = registre_verrous(),
                            cibles_existantes,
                            cache = CACHE_RUN, sortie = SORTIE_RUN) {
@@ -841,95 +751,93 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
 }
 
 # Le graphe ---------------------------------------------------------------------
-# Les grappes des thèmes du run. La publication v1 (payloads, métadonnées,
-# vintages fusionnés, rapports de run, géométrie) est retirée avec #1354 : le
-# graphe ne produit plus que des faits et leurs verrous.
-grappes <- unlist(lapply(THEMES_RUN, grappe_theme), recursive = FALSE)
+# Les grappes couche 1 des agrégats du registre (issue #1424 S6 : UNE boucle
+# sur registre_agregats() — brut, vintages et, pour Mobilité seule, la chaîne
+# de raccordement). La publication v1 (payloads, métadonnées, vintages
+# fusionnés, rapports de run, géométrie) est retirée avec #1354 : le graphe
+# ne produit plus que des faits et leurs verrous.
+grappes_couche1 <- unlist(lapply(registre_agregats(), grappe_couche1),
+                          recursive = FALSE)
 
-# Issue #1424 S2 : la grappe PAR SOURCE du run — exactement les ids que les
-# grappes sélectionnées consomment, plus le référentiel partagé TOUJOURS
-# câblé (la référence canonique lit les deux classifications, les quatre
-# appartenances et la base EPCI sur tout run) et, sur le run COMPLET, les
-# six sources Programmes. Un run restreint ne télécharge donc RIEN hors de
-# ce dont ses thèmes (et la référence) ont besoin.
-ids_grappes_selectionnees <- unique(unlist(
-  lapply(THEMES_RUN, function(t) as.character(t$manifest$id)),
+# Issue #1424 S2/S6 : la grappe PAR SOURCE du graphe — exactement les ids que
+# les agrégats déclarent, plus le référentiel partagé TOUJOURS câblé (la
+# référence canonique lit les deux classifications, les quatre
+# appartenances et la base EPCI). Le graphe définit tout ; un build ciblé
+# (`tar_make(names = …)`) ne télécharge que la clôture de ses cibles nommées.
+# La source UNIQUE des noms partagés (noms_referentiel_partage,
+# sources_registre.R — revue #1437 S-1) : les ids du référentiel utilisés ici
+# ET les noms des cibles partagées (garde ci-dessous sur cibles_partagees)
+# sont lus de la même constante que cibles_cron() (graphe_cron.R).
+referentiel_partage <- noms_referentiel_partage()
+ids_agregats <- unique(unlist(
+  lapply(registre_agregats(), function(a) a$sources),
   use.names = FALSE))
-ids_referentiel_partage <- c(
-  "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
-  MANIFEST_APPARTENANCES$id)
-ids_programmes_selectionnes <- if (programmes_selectionne) {
-  MANIFEST_PROGRAMMES_COMPLET$id
-} else {
-  character(0)
-}
-grappes_sources <- grappe_sources(c(
-  ids_grappes_selectionnees, ids_referentiel_partage,
-  ids_programmes_selectionnes))
+grappes_sources <- grappe_sources(c(ids_agregats,
+                                    referentiel_partage$ids_sources))
 
-# #1424 S3 + #1364 PR2 : les formes communes des producteurs expédiés, UNE
-# grappe générique pilotée par les registres (registre_agregats() ×
-# registre_ressources()) — plus aucun bloc par producteur hors les deux
-# coutures temporaires de cette boucle, honnêtement labellisées : le
-# filtrage par slug sur la sélection du run (`slug %in% names(THEMES_RUN)`,
-# map AGREGAT_PAR_SLUG tant que THEMES_RUN survit — S6) et le dispatch des
-# relais (économie seul Q-E6, programmes seul #1364 PR2). Un run restreint
-# ne câble ni l'intermédiaire ni les formes des autres thèmes, et une forme
-# ciblée (tar_make(names = "forme_<id>")) ne tire que son agrégat, la
-# référence et les sources de son producteur (ensemble exact épinglé par
-# test-targets-graphe-cinq-themes et test-targets-graphe-programmes).
-# Programmes n'est pas un slug THEMES_RUN : le filtre l'admet sur le run
-# complet seulement (`programmes_selectionne`), et son brut / ses vintages
-# sont construits par le même grappe_theme (ci-dessous, mécanisme partagé
-# par source) — la chaîne bespoke programmes_publication() est supprimée.
-agregats_selectionnes <- Filter(
-  function(entree) {
-    entree$slug %in% names(THEMES_RUN) ||
-      (identical(entree$slug, "programmes") && programmes_selectionne)
-  },
+# #1424 S3 + #1364 PR2 + S6 : les formes communes des producteurs expédiés,
+# UNE grappe générique pilotée par les registres (registre_agregats() ×
+# registre_ressources()) — plus aucun bloc par producteur, plus aucun filtre
+# de sélection : chaque agrégat à formes du registre est câblé (Mobilité,
+# sans agrégat, est sautée) et une forme ciblée (tar_make(names =
+# "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
+# producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
+# test-targets-graphe-programmes). Les relais d'un agrégat (économie Q-E6,
+# programmes #1364 PR2) se déclarent une fois, par le NOM de sa cible
+# d'agrégat — donnée du registre, jamais un dispatch par slug.
+relais_par_agregat <- list(
+  agregats_economie = entrees_agregats_economie,
+  agregats_programmes = entrees_agregats_programmes
+)
+agregats_a_formes <- Filter(
+  function(entree) !is.null(entree$agregateur),
   registre_agregats())
-grappes_formes <- unlist(lapply(agregats_selectionnes, function(entree) {
+grappes_formes <- unlist(lapply(agregats_a_formes, function(entree) {
   ressources_agregat <- Filter(
     function(r) identical(r$agregat, entree$nom),
     registre_ressources())
-  relais <- if (identical(entree$slug, "economie")) {
-    entrees_agregats_economie()
-  } else if (identical(entree$slug, "programmes")) {
-    entrees_agregats_programmes()
-  } else {
-    list()
-  }
+  batir_relais <- relais_par_agregat[[entree$nom]]
+  relais <- if (is.null(batir_relais)) list() else batir_relais()
   grappe_formes(entree, ressources_agregat, relais = relais)
 }), recursive = FALSE)
 if (is.null(grappes_formes)) grappes_formes <- list()
 
-# Les verrous « données réelles » du registre plat (issue #1424 S5) : les
-# verrous Programmes (#1364 PR2) vivent dans le même registre — sur le run
-# complet, le même grappe_theme que les cinq thèmes construit
-# brut_programmes / vintages_table_programmes depuis son sous-ensemble du
-# registre (les six sources du manifeste complet, fraîcheur par contenu via
-# les `fichier_<id>`), et plus aucune cible publie_programmes ne câble le seam.
-# La sélection des verrous se dérive de leurs dépendances déclarées contre
-# les cibles déjà construites hors verrous (grappe_verrous) : sur le run
-# complet toutes existent ; sous LUSK_THEMES, un verrou n'est câblé que si
-# tout son amont l'est — les verrous programmes restent ainsi gated sur le
-# run complet par leurs `fichier_<id>`, comme avant, sans clé de thème.
-grappes_programmes <- list()
-if (programmes_selectionne) {
-  grappes_programmes <- grappe_theme(theme_programmes())
-}
+# Les verrous « données réelles » du registre plat (issue #1424 S5/S6) : les
+# verrous Programmes (#1364 PR2) vivent dans le même registre — le même
+# grappe_couche1 que les autres agrégats construit brut_programmes /
+# vintages_table_programmes depuis son sous-ensemble du registre (les six
+# sources du manifeste complet, fraîcheur par contenu via les `fichier_<id>`),
+# et plus aucune cible publie_programmes ne câble le seam. La sélection des
+# verrous se dérive de leurs dépendances déclarées contre les cibles déjà
+# construites hors verrous (grappe_verrous) : le graphe étant complet, tous
+# les verrous existent ; un build ciblé ne les tire que s'ils sont nommés.
 # #1056 : la référence canonique (toujours publiée) lit la base EPCI extraite —
 # le target fichier_epci_extrait est donc câblé pour TOUT run, pas seulement
 # quand un verrou ou le raccordement le demande ; il fait partie des cibles
 # existantes contre lesquelles la sélection des verrous se dérive.
 cible_fichier_epci_extrait <- construire_fichier_epci_extrait()
+# Les cibles partagées du graphe, assemblées UNE fois (revue #1437 S-1) : la
+# garde vérifie que leurs noms égalent la constante partagée
+# (noms_referentiel_partage) lue aussi par cibles_cron() — une dérive de
+# nommage refuse ICI, à la construction du graphe, jamais un verrou tombé en
+# silence dans le run léger.
+cibles_partagees <- list(
+  fichier_epci_geo_api_cible, base_epci_cible, squelette_canonique_cible,
+  classes_densite_cible, classes_littoral_cible, appartenances_cible,
+  zones_appartenances_cible, reference_canonique_cible,
+  forme_reference_cible, cible_fichier_epci_extrait)
+if (!setequal(noms_cibles_grappe(cibles_partagees),
+              referentiel_partage$cibles)) {
+  stop("noms_referentiel_partage — les cibles partagées assemblées divergent ",
+       "de la constante partagée (assemblées : ",
+       paste(noms_cibles_grappe(cibles_partagees), collapse = ", "),
+       " ; constante : ",
+       paste(referentiel_partage$cibles, collapse = ", "), ").",
+       call. = FALSE)
+}
 cibles_sans_verrous <- c(
-  list(fichier_epci_geo_api_cible, base_epci_cible, squelette_canonique_cible,
-       classes_densite_cible, classes_littoral_cible, appartenances_cible,
-       zones_appartenances_cible, reference_canonique_cible,
-       forme_reference_cible),
-  grappes_sources, grappes, grappes_formes, grappes_programmes,
-  list(cible_fichier_epci_extrait)
+  cibles_partagees,
+  grappes_sources, grappes_couche1, grappes_formes
 )
 verifications <- c(
   grappe_verrous(cibles_existantes = noms_cibles_grappe(cibles_sans_verrous)),
@@ -948,8 +856,7 @@ list(
   zones_appartenances_cible,
   reference_canonique_cible,
   forme_reference_cible,
-  grappes,
+  grappes_couche1,
   grappes_formes,
-  verifications,
-  grappes_programmes
+  verifications
 )

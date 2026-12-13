@@ -1,21 +1,20 @@
 # theme_habitat ---------------------------------------------------------------
 # Le module du thème Habitat (issue #17) : tout ce qui DIFFÈRE d'un thème à
-# l'autre vit ici, déclaré dans le descripteur theme_habitat() que la
-# machinerie partagée (download/compute/publish) consomme sans jamais nommer le
-# thème — même forme de descripteur que theme_demographie() (issue #13).
+# l'autre vit ici ; le graphe le consomme via l'entrée `habitat` du registre
+# des agrégats (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 # Habitat brise le confort du traceur de balle : trois sources (INSEE RP
 # Logements, Etalab DVF, ADEME DPE), des données PONCTUELLES (transactions,
 # DPE) qui s'agrègent par territoire au lieu de se sommer, et la suppression
 # statistique (n < 10 / n < 30) — portée par le Statut de Cellule des
 # ressources v2 (ressources_habitat.R), plus par un payload.
 #
-# #1361 PR3 : le descripteur ne porte plus que les pièces du graphe et de la
+# #1361 PR3 : ce module ne porte plus que les pièces du graphe et de la
 # couche intermédiaire — le manifeste des sources (les trois fragments
 # #14/#15/#16 + la base des EPCI partagée), le builder de vintages, la
 # construction des données, la construction de la table des territoires
 # (l'intermédiaire partagé `agregats_habitat` : squelette + colonnes
-# d'agrégation du thème, poids bruts et médianes non supprimées) et le trait
-# `forme_commune_v2 = TRUE` qui retire le target payload v1 de `grappe_theme`.
+# d'agrégation du thème, poids bruts et médianes non supprimées) — aucun
+# target payload v1 n'en sort plus.
 # Les définitions de ressources v2 vivent dans ressources_habitat.R ; les
 # anciens constructeurs d'indicateurs v1 (parts publiées, scalaires, rangs,
 # directions, validations, Histoires) sont supprimés avec le payload.
@@ -355,22 +354,7 @@ vintages_habitat <- function(cache = "data/raw") {
   v
 }
 
-# theme_habitat ---------------------------------------------------------------
-# Le descripteur du thème Habitat : les pièces du graphe (manifeste,
-# vintages, constructions) + le trait v2. Les ressources sont déclarées dans
-# le registre unique (ressources_registre.R, #1424 S3) et câblées par
-# grappe_formes (_targets.R).
-theme_habitat <- function() {
-  list(
-    theme = "habitat",
-    manifest = MANIFEST_HABITAT,
-    vintages = vintages_habitat,
-    construire_donnees = construire_donnees_habitat,
-    construire_territoires = construire_territoires_habitat,
-    # #1361 PR3 : les faits du thème sont publiés comme formes communes v2
-    # (ADR-0053) — `grappe_theme` saute le target payload_<thème> quand ce
-    # trait est TRUE (défaut FALSE pour les thèmes historiques : champ
-    # absent, isTRUE le lit FALSE).
-    forme_commune_v2 = TRUE
-  )
-}
+# (Issue #1424 S6 : le descripteur Habitat est mort avec les
+# autres — les pièces du graphe Habitat (manifeste, vintages, brut,
+# agrégateur) sont déclarées par l'entrée `habitat` de registre_agregats()
+# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes.)

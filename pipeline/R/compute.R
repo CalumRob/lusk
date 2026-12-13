@@ -4,7 +4,7 @@
 # rangs-en-contexte, l'assemblée de l'aperçu, la référence des territoires
 # et la validation générique validate_payload. #1362 PR3 : la branche
 # payload CLASSIQUE (compute_payload + assembler_indicateurs + la branche
-# payload de grappe_theme) est retirée — Milieux était le dernier thème
+# payload du graphe) est retirée — Milieux était le dernier thème
 # classique ; les thèmes v2 publient des formes communes, Mobilité garde
 # son assembleur propre (assembler_indicateurs_mobilite).
 # Issue #13 : la machinerie ici est partagée — elle ne nomme jamais le thème.

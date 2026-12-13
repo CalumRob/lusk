@@ -1,7 +1,6 @@
 # test-theme-economie -----------------------------------------------------------
-# Le descripteur du thème Économie/Emploi (issue #96, gate A ; #1360 PR3) : la
-# même forme v2 que theme_habitat() / theme_demographie() — theme/manifest/
-# vintages/construire_donnees/construire_territoires/forme_commune_v2. Le
+# Le producteur Économie/Emploi (issue #96, gate A ; #1360 PR3 ; pièces du
+# graphe déclarées par le registre des agrégats depuis #1424 S6). Le
 # manifeste concaténé (SIRENE + Flores A38/A88 + RP Chômage — rp_emploi a
 # quitté le thème en PR3, décision Q-E5), les builders de sources assemblés
 # par construire_donnees_economie, et les vintages par source (jamais
@@ -34,29 +33,6 @@ test_that("MANIFEST_ECONOMIE : les fragments concaténés, une ligne par source"
   attendu <- dplyr::bind_rows(MANIFEST_ECONOMIE_SIRENE, MANIFEST_ECONOMIE_FLORES,
                               MANIFEST_ECONOMIE_CHOMAGE)
   expect_identical(m, attendu)
-})
-
-test_that("theme_economie : le descripteur v2 porte les pièces du graphe + le trait (#1360 PR3)", {
-  th <- theme_economie()
-  # La forme post-PR3, celle d'habitat (#1361 PR3) et de démographie
-  # (#1359 PR3) : theme/manifest/vintages/construire_donnees/
-  # construire_territoires/forme_commune_v2 — le seam `publier` (#97) et
-  # ses pièces (construire_analytiques, directions, indicateurs, apercu,
-  # validations, histoires) sont retirés dans le MÊME commit que le trait :
-  # sans le trait, grappe_theme créerait un target payload_economie.
-  expect_named(th, c("theme", "manifest", "vintages", "construire_donnees",
-                     "construire_territoires", "forme_commune_v2"))
-  expect_equal(th$theme, "economie")
-  expect_identical(th$manifest, MANIFEST_ECONOMIE)
-  expect_identical(th$vintages, vintages_economie)
-  expect_identical(th$construire_donnees, construire_donnees_economie)
-  expect_identical(th$construire_territoires, construire_agregats_economie)
-  # Le trait qui retire le target payload_economie de grappe_theme.
-  expect_true(isTRUE(th$forme_commune_v2))
-  expect_false(any(c("publier", "construire_analytiques", "indicateurs",
-                     "apercu", "scalaires", "directions", "compute_histoires",
-                     "validations", "construire_indicateurs",
-                     "construire_apercu") %in% names(th)))
 })
 
 test_that("vintages_economie : chaque source porte SA référence et SA publication", {

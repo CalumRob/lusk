@@ -1,18 +1,15 @@
 # theme_demographie ------------------------------------------------------------
 # Le module du thème Démographie (issue #13) : tout ce qui DIFFÈRE d'un thème à
-# l'autre vit ici, déclaré dans le descripteur theme_demographie() que la
-# machinerie partagée (download/compute/publish) consomme sans jamais nommer le
-# thème. Habitat et les thèmes suivants fournissent leur propre module
-# (theme_habitat(), ...) avec la même forme de descripteur — le squelette
-# partagé ne change pas quand un thème arrive.
+# l'autre vit ici ; le graphe le consomme via l'entrée `demographie` du
+# registre des agrégats (ressources_registre.R, #1424 S6) sans jamais nommer
+# le thème. Le squelette partagé ne change pas quand un producteur arrive.
 #
-# #1359 PR3 : le descripteur ne porte plus que les pièces du graphe et de
+# #1359 PR3 : ce module ne porte plus que les pièces du graphe et de
 # la couche intermédiaire — le manifeste des sources, le builder de
 # vintages, la construction des données, la construction de la table des
 # territoires (l'intermédiaire partagé `agregats_demographie` : squelette
-# partagé + colonnes d'agrégation du thème, comptes bruts) et le trait
-# `forme_commune_v2 = TRUE` qui retire le target payload v1 de
-# `grappe_theme`. Les définitions de ressources v2 vivent dans
+# partagé + colonnes d'agrégation du thème, comptes bruts) — aucun target
+# payload v1 n'en sort plus. Les définitions de ressources v2 vivent dans
 # ressources_demographie.R ; les anciens constructeurs d'indicateurs v1
 # (parts publiées, scalaire des moins de 20 ans, rangs, directions,
 # validations, Aperçu, Histoires) sont supprimés avec le payload.
@@ -465,22 +462,7 @@ vintages_demographie <- function() {
   vintages_depuis_manifest(MANIFEST_DEMOGRAPHIE)
 }
 
-# theme_demographie -----------------------------------------------------------
-# Le descripteur du thème Démographie : les pièces du graphe (manifeste,
-# vintages, constructions) + le trait v2. Les ressources sont déclarées
-# dans le registre unique (ressources_registre.R, #1424 S3) et câblées par
-# grappe_formes (_targets.R).
-theme_demographie <- function() {
-  list(
-    theme = "demographie",
-    manifest = MANIFEST_DEMOGRAPHIE,
-    vintages = vintages_demographie,
-    construire_donnees = construire_donnees_brut,
-    construire_territoires = build_territoires,
-    # #1359 PR3 : les faits du thème sont publiés comme formes communes v2
-    # (ADR-0053) — `grappe_theme` saute le target payload_<thème> quand ce
-    # trait est TRUE (défaut FALSE pour les thèmes historiques : champ
-    # absent, isTRUE le lit FALSE).
-    forme_commune_v2 = TRUE
-  )
-}
+# (Issue #1424 S6 : le descripteur du thème Démographie est mort avec les
+# autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
+# déclarées par l'entrée `demographie` de registre_agregats()
+# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes.)

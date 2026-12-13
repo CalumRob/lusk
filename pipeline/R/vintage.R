@@ -151,29 +151,8 @@ verifier_vintages_attestees <- function(vintages, manifest,
   invisible(vintages)
 }
 
-# fusionner_vintages -----------------------------------------------------------
-# Issue #124 : la table des vintages est PARTAGÉE (pas par-thème) — un run doit
-# FUSIONNER ses sources dans la table déjà sur disque au lieu d'écraser le
-# fichier commun avec les seules sources de son thème (last-writer-wins par
-# thème, le même bug que #116 a corrigé pour apercu). Sémantique d'upsert par
-# source : lire l'existante (le parquet canonique, ADR-0004) si présente,
-# bind_rows avec les vintages du thème — les sources du run sont les plus
-# fraîches et gagnent sur leur id — puis dédupliquer par `id`. Une source ne
-# disparaît jamais de la table partagée parce qu'un autre thème a tourné.
-# Issue #243 : `retires` — les ids que le thème ne déclare PLUS (sa source a
-# été remplacée dans son manifeste, ex. les quatre différentielles OCS-GE
-# sorties par l'amendement) sont RETIRÉS de la table partagée : une source
-# remplacée ne doit pas rester estampillée « fraîche » à côté de son
-# remplaçante. Déclaré par le thème (retire_vintages du descripteur), jamais
-# inféré — le thème sait quelles sources il a retirées.
-fusionner_vintages <- function(vintages, sortie = "public/data",
-                                retires = character(0)) {
-  chemin <- file.path(sortie, "vintages.parquet")
-  if (!file.exists(chemin)) {
-    return(vintages)
-  }
-  existantes <- nanoparquet::read_parquet(chemin)
-  existantes <- existantes[!existantes$id %in% retires, ]
-  dplyr::bind_rows(vintages, existantes) %>%
-    dplyr::distinct(id, .keep_all = TRUE)
-}
+# (Issue #1424 S6, revue #1437 S-2 : la fusion dans une table partagée sur
+# disque est supprimée — plus aucun consommateur depuis la publication v1
+# (#1354), et son paramètre `retires` ne servait que le membre descripteur
+# `retire_vintages`, mort avec lui. Les tables de vintages vivent par agrégat
+# dans le graphe (`vintages_table_<slug>`).)

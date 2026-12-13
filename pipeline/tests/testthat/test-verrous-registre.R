@@ -3,8 +3,8 @@
 # VERIFICATIONS_RUN de _targets.R : UNE entrée plate par verrou (slug, vérifieur
 # nommé, arguments explicites, sources d'attribution explicites, dépendances de
 # cibles explicites), assemblée à l'appel comme les autres registres. Aucune
-# clé de thème : la sélection d'un run restreint (LUSK_THEMES, jusqu'à S6) se
-# dérive des dépendances déclarées, jamais d'une étiquette de thème.
+# clé de thème : la sélection d'un run ciblé (par noms de cibles, #1424 S6)
+# se dérive des dépendances déclarées, jamais d'une étiquette de thème.
 # Les commandes des 12 verrous restent BYTE-IDENTIQUES à origin/main (avant S5) :
 # les gabarits épinglés ci-dessous ont été capturés sur le manifeste du graphe
 # complet avant le refactoring (cache/sortie de la lecture structurelle
@@ -146,14 +146,17 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   # Revue #1436 S-1 (symétrie des dépendances) : un argument source exige sa
   # cible fichier_<id> dans deps — sinon la sélection câblerait un verrou
   # référençant une cible absente du graphe restreint. Forme exacte de la
-  # sonde de la revue (donnees/deps remplacés, args conservé) :
+  # sonde de la revue (donnees/deps remplacés, args conservé) : elle est
+  # refusée par le garde des FORMELS, qui précède celui des deps (le message
+  # épinglé ci-dessous isole ce garde ; la symétrie deps elle-même est
+  # épinglée par la forme isolée suivante).
   fautif <- registre
   rang <- match("milieux_consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
   fautif[[rang]]$donnees <- "brut_milieux"
   fautif[[rang]]$deps <- "brut_milieux"
   expect_error(verifier_contrat_registre_verrous(fautif),
-               "Contrat du registre des verrous")
+               "formels du vérifieur", fixed = TRUE)
   # forme isolée (seule la règle deps peut refuser) :
   fautif <- registre
   rang <- match("milieux_consoenaf",
@@ -176,13 +179,14 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   fautif[[rang]]$deps <- c("fichier_consoenaf", "brut_milieux")
   expect_error(verifier_contrat_registre_verrous(fautif),
                "non consommée", fixed = TRUE)
-  # argument hors de toute classe (ni source, ni cible déclarée, ni sentinelle).
+  # argument hors de toute classe (ni source, ni cible déclarée, ni sentinelle) :
+  # le message épinglé isole le garde de classification (revue #1436, delta).
   fautif <- registre
   rang <- match("milieux_consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
   fautif[[rang]]$args$fichier <- "cible_inexistante"
   expect_error(verifier_contrat_registre_verrous(fautif),
-               "Contrat du registre des verrous")
+               "ni source du registre", fixed = TRUE)
   # argument cible retiré de deps (base_epci d'economie_e2e sans sa cible).
   fautif <- registre
   rang <- match("economie_e2e",
@@ -191,11 +195,12 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   expect_error(verifier_contrat_registre_verrous(fautif),
                "Contrat du registre des verrous")
   # vérifieur inexistant du namespace (revue #1436 N-1) : le contrat refuse,
-  # plus seulement les tests.
+  # plus seulement les tests — le message épinglé isole le garde d'existence
+  # (sans lui, le garde des formels refuserait avec un message trompeur).
   fautif <- registre
   fautif[[1L]]$verifier <- "verifier_inexistant_reel"
   expect_error(verifier_contrat_registre_verrous(fautif),
-               "Contrat du registre des verrous")
+               "vérifieur inexistant", fixed = TRUE)
   # noms d'arguments ≠ formels du vérifieur (revue #1436 N-1).
   fautif <- registre
   rang <- match("milieux_consoenaf",
@@ -343,7 +348,6 @@ normaliser_commande_verif <- function(commande) {
 test_that("le graphe complet câble les 12 verrous aux commandes inchangées (avant S5)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
@@ -368,30 +372,34 @@ test_that("le graphe complet câble les 12 verrous aux commandes inchangées (av
   }
 })
 
-test_that("un run restreint économie ne câble que ses trois verrous", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "economie")
-
-  noms <- manifeste_graphe()$name
-  expect_setequal(grep("^verif_", noms, value = TRUE),
-                  paste0("verif_", c("economie_chomage",
-                                     "economie_eco_activites",
-                                     "economie_e2e")))
-  # les verrous programmes restent gated sur le run complet, comme avant.
-  expect_false(any(c("verif_programmes", "verif_subventions") %in% noms))
+test_that("les verrous du run léger sont ceux dont tout l'amont est défini (S6)", {
+  # L'ancien run restreint économie ne câblait que ses trois verrous ; la
+  # sélection vit désormais dans cibles_cron() (graphe_cron.R) : les verrous
+  # du run léger sont exactement ceux dont les dépendances déclarées sont
+  # définies par les agrégats légers et le référentiel partagé.
+  verrous_legers <- grep("^verif_", cibles_cron(), value = TRUE)
+  expect_setequal(verrous_legers,
+                  c("verif_economie_chomage", "verif_economie_eco_activites",
+                    "verif_economie_e2e", "verif_milieux_serie_historique"))
+  # les verrous programmes restent hors du run léger, comme avant.
+  expect_false(any(c("verif_programmes", "verif_subventions") %in%
+                       verrous_legers))
 })
 
-test_that("un run restreint démographie câble verif_milieux_serie_historique seul (revue #1436 N-4)", {
+test_that("verif_milieux_serie_historique ne dépend que de fichier_serie_historique (revue #1436 N-4, S6)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "demographie")
 
   # Épinglé sur le graphe RÉEL : la série historique est une source partagée
-  # démographie/milieux et ce verrou ne lit que fichier_serie_historique —
-  # la sélection dérivée des dépendances le câble dès que la cible existe,
-  # sans étiquette de thème (déviation documentée de la PR #1436).
-  noms <- manifeste_graphe()$name
-  expect_setequal(grep("^verif_", noms, value = TRUE),
-                  "verif_milieux_serie_historique")
+  # population/milieux et ce verrou ne lit que fichier_serie_historique —
+  # sa sélection se dérive de ses dépendances déclarées, sans étiquette de
+  # thème ; il est donc aussi dans la liste du run léger.
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  deps <- intersect(
+    unique(aretes$from[aretes$to == "verif_milieux_serie_historique"]),
+    stems)
+  expect_setequal(deps, "fichier_serie_historique")
+  expect_true("verif_milieux_serie_historique" %in% cibles_cron())
 })

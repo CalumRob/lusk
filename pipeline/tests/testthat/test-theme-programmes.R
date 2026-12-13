@@ -458,22 +458,14 @@ test_that("construire_membres_programmes : un sigle inconnu n'existe pas — les
 
 # 3. Le descripteur du thème -----------------------------------------------------
 
-test_that("theme_programmes : le descripteur porte exactement les membres lus par grappe_theme", {
-  th <- theme_programmes()
-
-  # #1364 PR3 : le seam v1 est retiré — plus de `publier` ni de
-  # `construire_analytiques` ; le descripteur ne porte que ce que la
-  # machinerie partagée lit encore (theme, manifest, vintages,
-  # construire_donnees), sans trait `forme_commune_v2` (déclaratif mort,
-  # retiré par #1424 S6).
-  expect_named(th, c("theme", "manifest", "vintages", "construire_donnees"))
-  expect_equal(th$theme, "programmes")
-  # le manifeste du run est le manifeste COMPLET : les cinq sources ANCT/DGALN
-  # (#175) + la source SCDL des subventions (#176) — le téléchargement, le
-  # rapport de run et les vintages partagés couvrent les SIX sources du payload
-  expect_identical(th$manifest, MANIFEST_PROGRAMMES_COMPLET)
-  expect_true(is.function(th$vintages))
-  expect_true(is.function(th$construire_donnees))
+test_that("le seam v1 programmes est retiré du namespace (#1364 PR3, #1424 S6)", {
+  # #1364 PR3 : plus de `publier` ni de `construire_analytiques` programmes ;
+  # #1424 S6 : plus de descripteur — les pièces du graphe vivent dans
+  # l'entrée `programmes` de registre_agregats() (épinglée par
+  # test-ressources-registre.R), dont le manifeste est le manifeste COMPLET :
+  # les cinq sources ANCT/DGALN (#175) + la source SCDL (#176).
+  expect_identical(registre_agregats()$programmes$sources,
+                   as.character(MANIFEST_PROGRAMMES_COMPLET$id))
   expect_false(exists("publier_programmes", envir = asNamespace("lusk"),
                       inherits = FALSE))
   expect_false(exists("construire_analytiques_programmes",

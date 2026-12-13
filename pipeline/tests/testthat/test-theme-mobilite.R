@@ -1,6 +1,5 @@
 # test-theme-mobilite ----------------------------------------------------------
-# Le descripteur du thème Mobilité (issue #137, tracer bullet) : la même forme
-# de contrat que theme_economie() / theme_demographie() — tout ce que la
+# Le producteur Mobilité (issue #137, tracer bullet) : tout ce que la
 # machinerie partagée doit savoir pour faire tourner Mobilité sans jamais
 # nommer le thème : le manifeste de la source portée (l'analyse d'accessibilité
 # « Vingt minutes sans voiture », épinglée comme un instantané), le builder de
@@ -8,8 +7,9 @@
 # d'instantané de l'analyse comme référence, la date de portage comme
 # publication) et le seam de calcul/publication. L'assembleur ne CALCULE rien
 # (les 5 parts d'isolation, div_loss et la Story arrivent au ticket #138) et ne
-# PUBLIE rien par lui-même : il lie les pièces existantes.
-
+# PUBLIE rien par lui-même : il lie les pièces existantes. (Depuis #1424 S6,
+# les pièces du graphe Mobilité vivent dans le registre des agrégats ;
+# `publier_mobilite` reste une fonction non enregistrée jusqu'à #1363.)
 
 test_that("MANIFEST_MOBILITE : les quinze sources retenues, les 11 colonnes standard", {
   m <- MANIFEST_MOBILITE
@@ -38,45 +38,6 @@ test_that("MANIFEST_MOBILITE : les quinze sources retenues, les 11 colonnes stan
   expect_equal(m$licence[m$id == "stationnement-velo"], "odbl")
   expect_true(all(m$mode[m$id %in% c("korrigo", "bornes-recharges",
                                      "stationnement-velo")] == "cron"))
-})
-
-test_that("theme_mobilite : le descripteur porte les membres requis du contrat", {
-  th <- theme_mobilite()
-
-  # la forme du contrat : les membres requis dans l'ordre — `directions`
-  # (issue #368 : chaque clé classée déclare SA direction) est un membre
-  # REQUIS, pas une option
-  expect_named(th, MEMBRES_DESCRIPTEUR_MOBILITE)
-  expect_equal(th$theme, "mobilite")
-  expect_identical(th$manifest, MANIFEST_MOBILITE)
-  # les pièces que run_pipeline(theme = theme_mobilite()) consomme
-  expect_true(is.function(th$vintages))
-  expect_true(is.function(th$construire_donnees))
-  expect_true(is.function(th$construire_analytiques))
-  expect_true(is.function(th$publier))
-
-  # le descripteur réel passe sa propre validation de forme
-  expect_true(verifier_descripteur_mobilite(th))
-})
-
-test_that("verifier_descripteur_mobilite : un membre requis manquant échoue bruyamment", {
-  th <- theme_mobilite()
-
-  # chaque membre requis est indispensable : retirer n'importe lequel échoue en
-  # NOMmant le membre fautif (jamais un échec silencieux)
-  for (membre in MEMBRES_DESCRIPTEUR_MOBILITE) {
-    defectueux <- th[setdiff(names(th), membre)]
-    expect_error(verifier_descripteur_mobilite(defectueux), membre, info = membre)
-  }
-
-  # un descripteur vide échoue aussi
-  expect_error(verifier_descripteur_mobilite(list()), "manquant")
-
-  # le cas nommé de l'audit ordinal (issue #368) : un descripteur SANS la
-  # déclaration des directions échoue FORT — jamais le défaut high-is-good
-  # silencieux de la machinerie
-  sans_directions <- th[setdiff(names(th), "directions")]
-  expect_error(verifier_descripteur_mobilite(sans_directions), "directions")
 })
 
 test_that("vintages_mobilite : quinze sources publiques incluent la production nationale du raccordement", {
@@ -285,7 +246,6 @@ test_that("construire_donnees_mobilite : une source manquante du cache s'arrête
                "DS_RP_LOGEMENT_PRINC")
 })
 
-
 # Le chaînon analytique flagship (issue #138) ----------------------------------
 # Les tests unitaires de la chaîne analytique Mobilité : la neutralité modale,
 # les 5 parts d'isolation (recalculées depuis les parties — jamais une moyenne
@@ -457,23 +417,10 @@ test_that("publier_mobilite : le seam de publication est câblé (plus un stub)"
   )))
 })
 
-
-
-
-
-
-
-
-
-
-
-
 # analytiques_mobilite_fixture -------------------------------------------------
 # La liste des artefacts analytiques du fixture — assemblée par les builders
 # RÉELS (les mêmes que le chaînon) : la forme consommée par les builders du
 # thème.
-
-
 
 # L'étage demande/réseaux (issue #139) ---------------------------------------
 # Les tests unitaires de la demande (voitures par ménage, RP exploitation
@@ -1064,7 +1011,6 @@ test_that("fusionner_reseaux_velo_communes : la table b s'intègre à la table t
   # déterministe : trié par commune
   expect_true(!is.unsorted(res$commune))
 })
-
 
 # =============================================================================
 # Le sous-bloc « L'offre de mobilité alternative » (issue #140)
@@ -1971,5 +1917,3 @@ test_that("publier_mobilite transmet classes_littoral au payload", {
                    reference = reference_canonique_minimale_test())
   expect_identical(vu$classes_littoral, source)
 })
-
-

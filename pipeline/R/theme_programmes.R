@@ -1,8 +1,7 @@
 # theme_programmes --------------------------------------------------------------
 # Le module du thème Programmes & financements (issue #175, ADR-0013) : le
-# descripteur LÉGER theme_programmes() que la machinerie partagée
-# (download/compute/publish) consomme sans jamais nommer le thème — la même
-# forme de contrat que theme_mobilite() / theme_economie().
+# graphe le consomme via l'entrée `programmes` du registre des agrégats
+# (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
 #   - le manifeste CONCATÉNÉ : les CINQ fragments par source (ACV, PVD, CRTE,
@@ -816,20 +815,7 @@ verifier_membres_programmes <- function(membres, base_epci, vintages) {
   invisible(membres)
 }
 
-# theme_programmes ---------------------------------------------------------------
-# Le descripteur du thème Programmes et subventions : exactement les membres
-# que la machinerie partagée lit encore — grappe_theme consomme theme,
-# manifest, vintages et construire_donnees (les formes v2 vivent dans le
-# registre de ressources, câblées par grappe_formes_communes). #1364 PR3 :
-# les membres v1 (`publier`, `construire_analytiques`) et leur validation de
-# forme sont retirés avec le seam ; aucun trait n'est ajouté (le trait
-# `forme_commune_v2` des descripteurs historiques est déclaratif et mort,
-# retiré par #1424 S6).
-theme_programmes <- function() {
-  list(
-    theme = "programmes",
-    manifest = MANIFEST_PROGRAMMES_COMPLET,
-    vintages = vintages_programmes,
-    construire_donnees = construire_donnees_programmes
-  )
-}
+# (Issue #1424 S6 : le descripteur du thème Programmes est mort avec les
+# autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
+# déclarées par l'entrée `programmes` de registre_agregats()
+# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes.)

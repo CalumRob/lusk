@@ -1,7 +1,8 @@
 # theme_mobilite ---------------------------------------------------------------
 # Le module du thème Mobilité (issues #137/#138/#139/#140 + #1048) : le
-# descripteur theme_mobilite() que la machinerie partagée consomme sans jamais
-# nommer le thème. Depuis #1048, le snapshot porté et la couche bâtiments BDNB
+# graphe le consomme via l'entrée `mobilite` du registre des agrégats
+# (ressources_registre.R, #1424 S6) sans jamais nommer le thème. Depuis
+# #1048, le snapshot porté et la couche bâtiments BDNB
 # ont été retirés : Offre TC est calculée sur le spine d'adresses résidentielles
 # AEDAR, le poids du thème est le nombre d'adresses, les 29 clés du snapshot et
 # ses deux histoires disparaissent du payload. Les 17 clés retenues (demande,
@@ -88,8 +89,9 @@ construire_donnees_mobilite <- function(cache = "data/raw",
 # sha256 d'artefact_raccordement.R / calcul_raccordement.R). Leurs lignes
 # voyagent dans la table des vintages du thème : l'estampillage des clés du
 # raccordement passe par la jointure source_reference standard, la validation
-# des métadonnées les retrouve, et la table partagée (fusionner_vintages) les
-# publie à Sources comme toute autre fraîcheur.
+# des métadonnées les retrouve, et la table des vintages de Mobilité
+# (`vintages_table_mobilite`, grappe_couche1) les publie à Sources comme toute
+# autre fraîcheur.
 VINTAGES_RACCORDEMENT <- tibble::tribble(
   ~id, ~source, ~version, ~licence, ~date_reference, ~date_publication,
   "matrice_temps_mairies",
@@ -939,44 +941,14 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
   payload
 }
 
-# MEMBRES_DESCRIPTEUR_MOBILITE -------------------------------------------------
-# Les membres requis du descripteur — le contrat de FORME du thème (ce que la
-# machinerie partagée consomme : theme, manifest, vintages, construire_donnees
-# — et ce que le run branche : construire_analytiques, publier). `directions`
-# est requis depuis l'audit ordinal de l'issue #368 : chaque clé classée
-# déclare SA désirabilité (ADR-0015) — un descripteur sans déclaration se
-# reposerait sur le défaut high-is-good. Même idée que l'ancien contrat de
-# forme économie (retiré en #1360 PR3 avec le seam `publier`) : un
-# descripteur incomplet échoue FORT, en nommant le membre fautif.
-MEMBRES_DESCRIPTEUR_MOBILITE <- c(
-  "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "directions",
-  "retire_vintages", "raccordement"
-)
-
-# verifier_descripteur_mobilite -------------------------------------------------
-# La validation de FORME du descripteur : tout membre requis manquant fait
-# échouer la validation bruyamment, en nommant le membre fautif. Exécutée par
-# theme_mobilite() sur son propre résultat (la construction échoue si le
-# descripteur est cassé) et par les tests sur des fixtures négatives.
-verifier_descripteur_mobilite <- function(descripteur) {
-  manquants <- setdiff(MEMBRES_DESCRIPTEUR_MOBILITE, names(descripteur))
-  if (length(manquants) > 0) {
-    stop("Descripteur Mobilité invalide — membre(s) requis manquant(s) : ",
-         paste(manquants, collapse = ", "), ".", call. = FALSE)
-  }
-  invisible(TRUE)
-}
-
 # DIRECTIONS_MOBILITE ----------------------------------------------------------
 # La désirabilité par clé (ADR-0015, l'audit ordinal de l'issue #368) : chaque
 # clé CLASSÉE par le producteur déclare SA direction — aucune ne se repose sur
 # le défaut high-is-good. Les clés retenues sont celles des 17 indicateurs
-# publiés ; la constante est la SOURCE UNIQUE du descripteur (theme_mobilite)
-# et de la machinerie de rangs
-# (construire_indicateurs_mobilite) — jamais un appel à theme_mobilite() depuis
-# un builder (le graphe targets ne peut pas suivre le cycle descripteur →
-# builder → descripteur).
+# publiés ; la constante est la SOURCE UNIQUE de la machinerie de rangs
+# (construire_indicateurs_mobilite) — les builders la lisent directement,
+# jamais via un descripteur (le graphe targets ne peut pas suivre un cycle
+# descripteur → builder → descripteur).
 #
 # Depuis #1048 (slice 2), le registre ne porte QUE les 17 indicateurs encore
 # calculés : les 29 directions du snapshot porté (`nb_buildings`, `tot_loss_*`,
@@ -1009,36 +981,12 @@ DIRECTIONS_MOBILITE <- list(
   raccordement_reference = "high"
 )
 
-# theme_mobilite ---------------------------------------------------------------
-# Le descripteur du thème Mobilité : la même forme de contrat que
-# theme_economie() / theme_demographie(), avec les pièces du thème. Le
-# descripteur est validé à la construction (verifier_descripteur_mobilite) :
-# un membre manquant échoue là où il est construit, jamais plus tard dans la
-# machinerie.
-theme_mobilite <- function() {
-  descripteur <- list(
-    theme = "mobilite",
-    manifest = MANIFEST_MOBILITE,
-    vintages = vintages_mobilite,
-    construire_donnees = construire_donnees_mobilite,
-    construire_analytiques = construire_analytiques_mobilite,
-    publier = publier_mobilite,
-    # la désirabilité par clé — la constante DIRECTIONS_MOBILITE (l'audit
-    # ordinal de l'issue #368 : aucune clé ne se repose sur le défaut
-    # high-is-good)
-    directions = DIRECTIONS_MOBILITE,
-    # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # L'export bâtiment retiré ne doit pas subsister dans les vintages partagés
-    # issus d'une publication antérieure. Les faits conservés citent leurs
-    # propres sources (le snapshot retiré n'est plus l'une d'elles).
-    retire_vintages = "accessibilite_batiments",
-    # LE TRAIT RACCORDEMENT (issue #486) : le graphe le voit et câble la
-    # chaîne de calcul — les épingles du package en cibles de fichiers, la
-    # cible raccordement_mobilite (le calcul, persisté), la publication
-    # chaînée derrière. Le mode cron pose cue = "never" sur la chaîne :
-    # l'horloge légère ne paie JAMAIS le raccordement.
-    raccordement = TRUE
-  )
-  verifier_descripteur_mobilite(descripteur)
-  descripteur
-}
+# (Issue #1424 S6, décision Q4-A : le descripteur Mobilité est mort — ses
+# membres `publier`, `directions` et `retire_vintages` ont disparu avec lui.
+# `publier_mobilite` reste une fonction NON enregistrée (aucune cible ne
+# l'appelle depuis #1362 PR3) jusqu'à ce que #1363 retire la chaîne v1 ;
+# `DIRECTIONS_MOBILITE` ci-dessus reste la source unique des directions
+# consommées par les builders. Les pièces du graphe Mobilité (manifeste,
+# vintages, brut, trait raccordement) sont déclarées par l'entrée `mobilite`
+# de registre_agregats() (ressources_registre.R) et câblées par
+# grappe_couche1.)

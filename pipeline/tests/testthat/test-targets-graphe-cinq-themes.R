@@ -1,39 +1,38 @@
 # test-targets-graphe-cinq-themes -------------------------------------------------
-# Issue #341 : le graphe targets généralisé aux CINQ thèmes — piloté par les
-# descripteurs (THEMES_RUN), jamais une liste de pas par thème. Les seams
-# optionnels se découvrent par les TRAITS du descripteur (publier, couverture,
-# retire_vintages, metadata), jamais par un nom de thème en dur.
+# Issue #341 : le graphe targets généralisé aux CINQ producteurs — piloté par
+# les registres (sources, agrégats, ressources, verrous), jamais une liste de
+# pas par producteur ni un nom de thème en dur. Issue #1424 S6 : le graphe
+# définit TOUJOURS toutes les cibles ; la sélection se fait par noms
+# (`tar_make(names = …)`) — les anciennes sélections de run par thème sont
+# devenues des clôtures vérifiées ci-dessous, jamais une variable
+# d'environnement.
 #
 # Deux portes complémentaires, aucune donnée réelle (CI-safe — US 15) :
 #   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le _targets.R
-#     du pipeline) — les cinq familles de targets présentes, les seams
-#     dispatchés par trait dans les commandes, et l'ISOLATION par thème des
-#     étapes de données (aucune arête entre les cibles de données de deux
-#     thèmes — la sémantique de skip par thème au niveau du graphe) ;
+#     du pipeline) — les cinq familles de targets présentes, et l'ISOLATION
+#     par producteur des étapes de données (aucune arête entre les cibles de
+#     données de deux producteurs — la sémantique de skip au niveau du graphe) ;
 #   - FIXTURES : le mini-paquet plurithème (helper-targets-fixtures) — un
-#     deuxième thème se câble dans un mini-graphe FABRIQUE par la seule liste
-#     des descripteurs (la propriété « futur thème » qui tourne), et un
+#     deuxième thème se câble dans un mini-graphe FABRIQUE par la seule entrée
+#     du registre toy (la propriété « futur thème » qui tourne), et un
 #     changement de pièce d'un thème n'invalide que SON aval.
 # La preuve de bout en bout sur données réelles reste test-targets-byte-identical.R
-# (detecter_changement FALSE par thème sur le même cache).
+# (detecter_changement FALSE sur le même cache).
 
-# charger_pieces_graphe ---------------------------------------------------------
-# (défini dans test-targets-graphe-metadata.R — partagé par la suite targets)
-
-test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun pas par thème", {
+test_that("le graphe câble les cinq producteurs depuis les registres — aucun pas par thème", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  # le graphe complet (LUSK_THEMES vide = les cinq). Issue #341 (course en
+  # le graphe complet (toujours défini en entier, S6). Issue #341 (course en
   # parallèle) : tar_manifest ne lit JAMAIS le store réel (la structure vient
   # du script _targets.R) — pas de unlink, le store du worker byte-identical
   # reste intact.
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # les cinq grappes : la MÊME famille de targets par thème, nommée depuis le
-  # descripteur (paste0) — une liste de pas par thème n'existe nulle part.
+  # les cinq grappes couche 1 : la MÊME famille de targets par producteur,
+  # nommée depuis le slug de l'entrée du registre — une liste de pas par
+  # thème n'existe nulle part.
   # Issue #1424 S2 : le téléchargement n'est plus par thème — `brut_<thème>` et
   # `vintages_table_<thème>` restent, `sources_<thème>` / `fichiers_<thème>`
   # ont disparu au profit des cibles par source (test dédié ci-dessous).
@@ -47,21 +46,10 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
       info = paste("ancienne famille par thème absente :", theme)
     )
   }
-  # les thèmes classiques (sans seam publier) ont un target compute ; Mobilité
-  # (qui EXPOSE publier) n'en a pas — son seam produit le payload, le même
-  # dispatch que run_pipeline. #1361 PR3 : Habitat déclare le trait
-  # `forme_commune_v2` — son payload v1 est retiré du graphe (ses faits
-  # vivent dans les formes forme_<id>). #1359 PR3 : Démographie déclare le
-  # même trait — payload_demographie est retiré à son tour. #1360 PR3 :
-  # Économie déclare le même trait (dans le MÊME commit que la suppression
-  # du champ `publier` — sans le trait, grappe_theme créerait un target
-  # payload_economie) : payload_economie reste absent, MAIS désormais par
-  # le trait, plus par le seam — et aucune cible du seam publier économie
-  # ne subsiste dans les commandes. #1362 PR3 : Milieux déclare le même
-  # trait DÉCLARATIF (dernier thème classique) — payload_milieux est
-  # absent car la branche payload classique de grappe_theme est supprimée
-  # dans le même commit (plus aucun dispatch ne lit le trait) : aucun des
-  # cinq thèmes n'a de target payload_<thème>.
+  # aucun des cinq producteurs n'a de target payload_<thème> : la branche
+  # payload classique du graphe est supprimée depuis #1362 PR3, et Mobilité
+  # produit son payload par son seam propre hors graphe (#1424 S6, Q4-A).
+  # Les faits des producteurs expédiés vivent dans les formes forme_<id>.
   expect_false(any(c("payload_demographie", "payload_habitat",
                      "payload_economie", "payload_milieux") %in% noms))
   expect_false("payload_mobilite" %in% noms)
@@ -137,7 +125,6 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
 test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (run complet)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
@@ -192,7 +179,6 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
 test_that("verif_mobilite_e2e : la commande du graphe transmet son cache au verrou (#1430)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- gsub("\\s+", "",
@@ -211,40 +197,9 @@ test_that("verif_mobilite_e2e : la commande du graphe transmet son cache au verr
   expect_false(grepl('"cache"', commande, fixed = TRUE))
 })
 
-test_that("S2 : une sélection ciblée ne câble que ses sources (+ référentiel partagé)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "habitat")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-  theta_ids_habitat <- function() as.character(theme_habitat()$manifest$id)
-
-  # Habitat + le référentiel toujours publié (epci déjà dans Habitat ;
-  # classifications et appartenances de la référence canonique).
-  attendues <- unique(c(
-    suffixe_cible_source(theta_ids_habitat()), "classe_densite_communale",
-    "classe_littorale_communale", suffixe_cible_source(MANIFEST_APPARTENANCES$id)))
-  cablees_source <- sub("^source_", "", grep("^source_", noms, value = TRUE))
-  cablees_fichier <- sub("^fichier_", "",
-                         grep("^fichier_", noms, value = TRUE))
-  cablees_fichier <- setdiff(cablees_fichier,
-                             c("epci_geo_api", "egss_economie",
-                               "naf_a17_economie", "epci_extrait"))
-  expect_setequal(cablees_source, attendues)
-  expect_setequal(cablees_fichier, attendues)
-
-  # Aucune download hors sélection : ni Mobilité, ni Milieux, ni Programmes.
-  expect_false(any(c("source_cog_passage", "fichier_cog_passage",
-                     "source_acv", "fichier_acv", "source_consoenaf",
-                     "fichier_consoenaf", "source_osm_reseaux",
-                     "fichier_osm_reseaux") %in% noms))
-})
-
 test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- manifeste$command[manifeste$name == "forme_reference_territoires"]
@@ -324,7 +279,6 @@ test_that("forme_reference_territoires : la commande du graphe s'exécute — ad
 test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
@@ -333,8 +287,7 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
   # habitat (PR1) : le graphe les génère toutes quand habitat est sélectionné.
   expect_true(all(c("agregats_habitat",
                     paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
-  # #1361 PR3 : le trait `forme_commune_v2` du descripteur habitat retire
-  # le target payload_habitat ; les formes v2 restent câblées.
+  # #1361 PR3 : aucun target payload_habitat ; les formes v2 sont câblées.
   expect_false("payload_habitat" %in% noms)
 
   # Dépendances (même lecture que test-targets-vintages-dag.R : from =
@@ -358,24 +311,9 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
   }
 })
 
-test_that("habitat non sélectionné : aucune cible forme habitat (#1361 PR2)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "demographie")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-
-  expect_false("agregats_habitat" %in% noms)
-  expect_false(any(paste0("forme_", ids_ressources_registre("habitat")) %in% noms))
-  # La référence v2 reste publiée quel que soit le thème sélectionné.
-  expect_true("forme_reference_territoires" %in% noms)
-})
-
 test_that("une forme ciblée ne tire que son agrégat, la référence et les sources de son producteur (sélection chirurgicale, #1424 S3)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   reseau <- reseau_graphe()
   aretes <- reseau$edges
@@ -458,10 +396,66 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
+test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, #1424 S6)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+
+  # la clôture amont de la liste cron (cibles_cron(), graphe_cron.R) dans le
+  # graphe COMPLET : c'est exactement l'ensemble que construisait l'ancien
+  # run restreint aux trois producteurs légers — formes, verrous, sources,
+  # bruts, agrégats, relais économie et chaîne du référentiel partagé, rien
+  # de Mobilité, Milieux (hors le verrou série historique) ni Programmes.
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  amont <- function(cibles) {
+    vus <- cibles
+    file <- cibles
+    while (length(file)) {
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
+      vus <- c(vus, suivants)
+      file <- suivants
+    }
+    intersect(vus, stems)
+  }
+  cloture <- amont(cibles_cron())
+  expect_length(cloture, 123L)
+  expect_true(all(cibles_cron() %in% cloture))
+  expect_false(any(c("brut_milieux", "agregats_milieux",
+                     "vintages_table_milieux", "brut_mobilite",
+                     "vintages_table_mobilite", "raccordement_mobilite",
+                     "brut_programmes", "agregats_programmes",
+                     "vintages_table_programmes",
+                     "conventions_subventions_programmes",
+                     "source_cog_passage", "fichier_cog_passage",
+                     "source_consoenaf", "fichier_consoenaf",
+                     "source_acv", "fichier_acv") %in% cloture))
+  expect_false(any(grepl("^pin_", cloture)))
+  expect_setequal(grep("^verif_", cloture, value = TRUE),
+                  c("verif_milieux_serie_historique",
+                    "verif_economie_chomage",
+                    "verif_economie_eco_activites",
+                    "verif_economie_e2e"))
+  # les sources tirées sont exactement celles des trois agrégats légers et du
+  # référentiel partagé (plus les fichiers épinglés des relais économie et du
+  # référentiel lui-même).
+  agregats <- registre_agregats()
+  ids_legers <- unique(c(
+    agregats$demographie$sources, agregats$habitat$sources,
+    agregats$economie$sources, "epci", MANIFEST_CLASSES_DENSITE$id,
+    MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id))
+  sources_attendues <- c(
+    paste0("source_", suffixe_cible_source(ids_legers)),
+    paste0("fichier_", suffixe_cible_source(ids_legers)),
+    "fichier_epci_geo_api", "fichier_epci_extrait",
+    "fichier_egss_economie", "fichier_naf_a17_economie")
+  expect_setequal(grep("^(source_|fichier_)", cloture, value = TRUE),
+                  sources_attendues)
+})
+
 test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
@@ -560,16 +554,13 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
 test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
   # L'intermédiaire partagé + une cible de fichier par ressource du registre
-  # démographie (PR1) : le graphe les génère toutes quand démographie est
-  # sélectionnée. #1359 PR3 : le trait `forme_commune_v2` du descripteur
-  # démographie retire le target payload_demographie (même mécanique
-  # qu'habitat #1361 PR3) ; les formes v2 restent câblées.
+  # démographie (PR1) : le graphe complet les génère toutes. #1359 PR3 :
+  # aucun target payload_demographie ; les formes v2 sont câblées.
   expect_true(all(c("agregats_demographie",
                     paste0("forme_", ids_ressources_registre("demographie"))) %in% noms))
   expect_false("payload_demographie" %in% noms)
@@ -624,27 +615,9 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
   expect_setequal(grep("^forme_", noms, value = TRUE), id_formes)
 })
 
-test_that("démographie non sélectionnée : aucune cible forme démographie (#1359 PR2)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "habitat")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-
-  expect_false("agregats_demographie" %in% noms)
-  expect_false(any(paste0("forme_", ids_ressources_registre("demographie")) %in% noms))
-  # La sélection habitat seule câble toujours ses formes, et la référence
-  # v2 reste publiée quel que soit le thème sélectionné.
-  expect_true(all(c("agregats_habitat",
-                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
-  expect_true("forme_reference_territoires" %in% noms)
-})
-
 test_that("les commandes forme démographie du graphe s'exécutent — builder par symbole, écrivain unique (#1359 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
@@ -740,24 +713,19 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
 test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câblés sur leurs entrées tracées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
   # L'intermédiaire couche 1b + une cible de fichier par ressource du
-  # registre économie (PR1), seulement quand économie est sélectionné.
-  # #1360 PR3 : le descripteur économie déclare le trait `forme_commune_v2`
-  # et n'expose plus `publier` — payload_economie est absent PAR LE TRAIT
-  # (même mécanique qu'habitat/démographie), ses formes v2 restent câblées.
+  # registre économie (PR1). #1360 PR3 : aucun target payload_economie ;
+  # ses formes v2 sont câblées.
   expect_true(all(c("agregats_economie", "base_epci", "squelette_canonique",
                     "fichier_egss_economie", "artefact_egss_economie",
                     "fichier_naf_a17_economie",
                     "correspondance_naf_a17_economie",
                     paste0("forme_", ids_ressources_registre("economie"))) %in% noms))
   expect_false("payload_economie" %in% noms)
-  expect_true(isTRUE(theme_economie()$forme_commune_v2))
-  expect_null(theme_economie()$publier)
   # Les verrous dont le sujet survit restent câblés ; ceux de la chaîne
   # LQ/rangs/dortoir (supprimée, Q-E4/Q-E5) sont retirés avec elle.
   expect_true(all(c("verif_economie_chomage", "verif_economie_eco_activites",
@@ -802,34 +770,9 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
   }
 })
 
-test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR2)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "habitat")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-
-  expect_false("agregats_economie" %in% noms)
-  expect_false(any(paste0("forme_", ids_ressources_registre("economie")) %in% noms))
-  expect_false(any(c("base_epci_economie", "fichier_egss_economie",
-                     "artefact_egss_economie", "fichier_naf_a17_economie",
-                     "correspondance_naf_a17_economie") %in% noms))
-  # S4 : la base et le squelette PARTAGÉS restent câblés (référentiel
-  # toujours publié, comme la référence) — seule la chaîne économie
-  # proprement dite disparaît de la sélection.
-  expect_true(all(c("base_epci", "squelette_canonique") %in% noms))
-  # La sélection habitat seule câble toujours ses formes, et la référence
-  # v2 reste publiée quel que soit le thème sélectionné.
-  expect_true(all(c("agregats_habitat",
-                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
-  expect_true("forme_reference_territoires" %in% noms)
-})
-
 test_that("grappe_formes : les commandes habitat/démographie/économie portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
@@ -932,7 +875,6 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
 test_that("les commandes forme économie du graphe s'exécutent — entrées tracées par symbole, écrivain unique (#1360 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
@@ -1059,17 +1001,14 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
 test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
   # L'intermédiaire couche 1b + une cible de fichier par ressource du
-  # registre milieux (PR1), seulement quand milieux est sélectionné.
-  # #1362 PR3 : le descripteur déclare le trait `forme_commune_v2`
-  # (DÉCLARATIF — la branche payload classique est supprimée, plus aucun
-  # dispatch ne le lit) — payload_milieux est absent (dernier thème
-  # classique retiré) ; les formes v2 sont le seul chemin de faits.
+  # registre milieux (PR1). #1362 PR3 : aucun target payload_milieux
+  # (dernier thème classique retiré) ; les formes v2 sont le seul chemin
+  # de faits.
   expect_true(all(c("agregats_milieux",
                     paste0("forme_", ids_ressources_registre("milieux"))) %in% noms))
   expect_false("payload_milieux" %in% noms)
@@ -1100,27 +1039,9 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
   }
 })
 
-test_that("milieux non sélectionné : aucune cible forme milieux (#1362 PR2)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "habitat")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-
-  expect_false("agregats_milieux" %in% noms)
-  expect_false(any(paste0("forme_", ids_ressources_registre("milieux")) %in% noms))
-  # La sélection habitat seule câble toujours ses formes, et la référence
-  # v2 reste publiée quel que soit le thème sélectionné.
-  expect_true(all(c("agregats_habitat",
-                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
-  expect_true("forme_reference_territoires" %in% noms)
-})
-
 test_that("les commandes forme milieux du graphe s'exécutent — builder par symbole, écrivain unique (#1362 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
@@ -1214,12 +1135,11 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
   }
 })
 
-test_that("les seams se dispatchent sur les traits du descripteur, jamais sur les noms de thèmes", {
+test_that("les seams se dispatchent sur les signatures et les registres, jamais sur les noms de thèmes", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   # Issue #341 (course en parallèle) : pas de unlink du store réel (tar_manifest
   # ne le lit jamais).
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
@@ -1241,56 +1161,16 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
 
   # vintages : le cache atteint le builder qui le DÉCLARE (Habitat lit la date
   # de pull des DPE sur le mtime du cache — issue #19) — dispatch sur la
-  # signature du thème, à l'identique de run_pipeline
+  # signature du builder, jamais sur les noms
   expect_true(grepl("vintages_habitat(cache =", commande("vintages_table_habitat"),
                     fixed = TRUE))
   expect_true(grepl("vintages_demographie()", commande("vintages_table_demographie"),
                     fixed = TRUE))
 })
 
-test_that("la sélection partielle du cron ne câble aucune cible de modèle de lecture (#890)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  # la sélection du cron (pipeline-cron.yml) : les trois thèmes légers —
-  # dont Démographie, qui déclarait read_model avant #900
-  withr::local_envvar(LUSK_THEMES = "demographie,habitat,economie")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-
-  # aucune des trois familles retirées n'est atteignable en sélection partielle
-  expect_false(any(grepl("^modeles_lecture_", noms)))
-  expect_false("manifeste_modeles_lecture" %in% noms)
-  expect_false("modeles_territoire" %in% noms)
-  expect_false(any(grepl("modeles-lecture", manifeste$command, fixed = TRUE)))
-  expect_false(any(grepl("modeles_lecture|modeles_territoire", manifeste$command)))
-
-  # les cibles non liées conservent leur reachability : les familles des trois
-  # thèmes sélectionnés (S2 : brut/vintages par thème, sources PAR SOURCE)
-  for (theme in c("demographie", "habitat", "economie")) {
-    expect_true(
-      all(c(paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
-      info = paste("famille de targets du thème", theme)
-    )
-    expect_false(
-      any(c(paste0("sources_", theme), paste0("fichiers_", theme)) %in% noms),
-      info = paste("ancienne famille par thème absente :", theme)
-    )
-  }
-  # la sélection cron ne câble ni les sources Mobilité/Milieux ni Programmes
-  expect_false(any(c("source_cog_passage", "fichier_cog_passage",
-                     "source_consoenaf", "fichier_consoenaf",
-                     "source_acv", "fichier_acv") %in% noms))
-  # programmes n'existe que sur le run complet (sélection vide, #1364 PR2) :
-  # ni projection ni publie_programmes n'existent plus du tout
-  expect_false("projection_programmes" %in% noms)
-  expect_false("publie_programmes" %in% noms)
-})
-
 test_that("les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème, S2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   dependances <- function(cible) unique(aretes$from[aretes$to == cible])
@@ -1301,13 +1181,11 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   # `fichier_<id>` de LEUR sous-ensemble du registre, et de rien d'autre
   # (aucun brut/vintages d'un autre thème en amont). Les sources partagées
   # (`epci`, `serie_historique`) sont les seules cibles communes assumées.
-  themes <- list(
-    demographie = theme_demographie, habitat = theme_habitat,
-    economie = theme_economie, mobilite = theme_mobilite,
-    milieux = theme_milieux
-  )
+  # Issue #1424 S6 : les sous-ensembles viennent des entrées du registre des
+  # agrégats (les six producteurs, programmes inclus — jamais un descripteur).
+  themes <- registre_agregats()
   for (theme in names(themes)) {
-    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]()$manifest$id))
+    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]$sources))
     for (cible in c(paste0("brut_", theme), paste0("vintages_table_", theme))) {
       deps <- intersect(dependances(cible), cibles_stem)
       expect_setequal(deps, attendus)
@@ -1341,7 +1219,6 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
   #     (ni lue, ni supprimée, ni réécrite).
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   # 1) le VRAI graphe : la structure se lit avec un store isolé
   reseau <- reseau_graphe()
@@ -1363,32 +1240,36 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
                            "raw", n = 8L), meta_midrun)
 })
 
-test_that("la fabrique réelle construit la famille de cibles d'un descripteur arbitraire (la structure « futur thème »)", {
-  env <- charger_pieces_graphe(c("attributs_nuls", "meme_fonction_paquet",
-                                 "symbole_ns",
-                                 "symbole_fichier", "grappe_theme"))
+test_that("la fabrique réelle construit la famille de cibles d'une entrée arbitraire (la structure « futur thème »)", {
+  env <- charger_pieces_graphe(c("symbole_fichier", "grappe_couche1"))
   # les pièces targets (hors baseenv — l'environnement de charger_pieces_graphe)
   env$tar_target_raw <- targets::tar_target_raw
+  env$tar_cue <- targets::tar_cue
+  # grappe_couche1 résout le builder de vintages par son nom à la construction
+  env$getFromNamespace <- getFromNamespace
 
-  # un descripteur JETABLE construit ici (jamais dans le paquet) à partir de
-  # pièces RÉELLES du namespace — la preuve porte sur la MÉCANIQUE du graphe :
-  # la fabrique construit la famille de cibles d'un descripteur arbitraire.
-  # L'EXÉCUTION d'un sixième thème (avec SON constructeur, SES pièces, SA ligne
-  # de liste) est prouvée par le test mini-graphe « futur thème » ci-dessous —
-  # le généré réel référence theme_<slug>() par construction (la convention des
-  # modules de thème), un constructeur inexistant ne peut pas s'exécuter.
+  # une entrée JETABLE construite ici (jamais dans le paquet), dans la forme
+  # du registre des agrégats (#1424 S6) et pointant des builders RÉELS du
+  # namespace (ceux de la démographie) — la preuve porte sur la MÉCANIQUE du
+  # graphe : la fabrique construit la famille de cibles d'une entrée
+  # arbitraire. L'EXÉCUTION d'un sixième thème (avec SES pièces et SA ligne
+  # de registre) est prouvée par le test mini-graphe « futur thème »
+  # ci-dessous.
   jetable <- list(
-    theme = "jetable",
-    manifest = theme_demographie()$manifest,
-    construire_donnees = theme_demographie()$construire_donnees,
-    vintages = theme_demographie()$vintages
+    slug = "jetable",
+    brut = "brut_jetable",
+    vintages = "vintages_table_jetable",
+    sources = registre_agregats()$demographie$sources,
+    brut_builder = "construire_donnees_brut",
+    vintages_builder = "vintages_demographie",
+    raccordement = FALSE
   )
 
-  grappe <- env$grappe_theme(jetable, mode = "full", cache = "data/raw")
+  grappe <- env$grappe_couche1(jetable, mode = "full", cache = "data/raw")
   noms <- vapply(grappe, function(t) t$settings$name, character(1))
   # Issue #1424 S2 : la fabrique ne crée plus de téléchargement par thème —
   # seuls le brut et les vintages restent ; leurs commandes nomment les
-  # `fichier_<id>` du sous-ensemble du descripteur (ici Démographie).
+  # `fichier_<id>` du sous-ensemble du registre (ici Démographie).
   expect_true(all(c("brut_jetable", "vintages_table_jetable") %in% noms))
   expect_false(any(c("sources_jetable", "fichiers_jetable") %in% noms))
   commandes <- vapply(grappe, function(t) {
@@ -1396,38 +1277,38 @@ test_that("la fabrique réelle construit la famille de cibles d'un descripteur a
   }, character(1))
   expect_true(any(grepl("fichier_serie_historique", commandes, fixed = TRUE)))
   expect_true(any(grepl("sources_pour", commandes, fixed = TRUE)))
-  # #1362 PR3 : la branche payload de grappe_theme est retirée — même un
-  # descripteur jouet sans trait ni seam ne reçoit plus de target payload.
+  # #1362 PR3/S6 : la branche payload est retirée — même une entrée jouet ne
+  # reçoit plus de target payload.
   expect_false("payload_jetable" %in% noms)
 })
 
 # Les deux portes FIXTURES ------------------------------------------------------
 # Le mini-paquet plurithème (helper-targets-fixtures) : la fabrique de grappe
 # est écrite DANS le _targets.R du mini-projet — la même mécanique que la vraie
-# grappe_theme (noms par thème, pièces par symbole) appliquée à la liste des
-# descripteurs.
+# grappe_couche1 (noms par agrégat, builders par symbole depuis le registre
+# toy) appliquée à la liste des entrées du registre.
 
-test_that("un deuxième thème se câble dans le mini-graphe par la seule liste des descripteurs", {
+test_that("un deuxième thème se câble dans le mini-graphe par la seule entrée du registre toy", {
   projet <- installer_mini_projet_multi()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
 
   # les DEUX grappes ont tourné — le thème « futur » (toy2) n'a demandé aucun
-  # édit à la fabrique (seulement sa pièce dans le paquet et sa ligne dans la
-  # liste des descripteurs). Le CONTENU EXACT des deux bruts prouve que
+  # édit à la fabrique (seulement sa pièce dans le paquet et son entrée dans
+  # le registre toy). Le CONTENU EXACT des deux bruts prouve que
   # CHAQUE thème a tourné avec SES propres pièces (son fichier d'entrée, sa
   # colonne — jamais les pièces de l'autre : c'est le seam de dispatch que
   # le graphe réel exploite). #1362 PR3 : la fabrique ne crée plus de
-  # target payload (comme la vraie grappe_theme) — on lit les bruts.
+  # target payload (comme la vraie grappe_couche1) — on lit les bruts.
   expect_identical(targets::tar_read(brut_toy)$base, c(1L, 2L, 3L))
   expect_identical(targets::tar_read(brut_toy2)$base2, c(1L, 2L, 3L))
 })
 
 test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro édit de la fabrique — EXÉCUTÉ", {
   # la preuve « futur thème » de bout en bout : un thème de plus se câble par
-  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces -
-  # la fabrique (grappe_mini) ne change pas. Le mini-graphe EXÉCUTE le thème :
+  # son entrée du registre toy (jetable) et SES pièces — la fabrique
+  # (grappe_mini) ne change pas. Le mini-graphe EXÉCUTE le thème :
   # son brut porte SON fichier d'entrée (entree3.txt = 10/20/30).
   projet <- installer_mini_projet_multi(themes = c("toy", "toy2", "jetable"))
   withr::local_dir(projet)
@@ -1448,7 +1329,7 @@ test_that("sémantique de skip par thème : un changement de pièce de toy ne to
 
   # construire_fake (toy) change de corps — construire_fake2 (toy2) reste
   # intact : le piège de la fraîcheur (#325) est géré PAR THÈME — la frontière
-  # du skip suit la frontière des pièces du descripteur, jamais un autre thème
+  # du skip suit la frontière des pièces de l'entrée, jamais un autre thème
   editer_fonction_toypkg(projet, "base = base$base,", "base = base$base + 100L,")
 
   perimes <- targets::tar_outdated(callr_function = NULL)

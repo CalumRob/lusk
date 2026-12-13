@@ -211,3 +211,27 @@ sources_pour <- function(ids, sources = sources_registre()) {
 suffixe_source_cible <- function(id) {
   gsub("-", "_", as.character(id), fixed = TRUE)
 }
+
+# noms_referentiel_partage -------------------------------------------------------
+# La source UNIQUE des noms partagés du graphe (revue #1437 S-1) : les ids de
+# sources du référentiel partagé (base EPCI + les deux classifications + les
+# quatre appartenances — les ids des fragments MANIFEST_* correspondants) et
+# les noms des cibles partagées toujours câblées (la chaîne de référence
+# territoriale). Consommateurs : _targets.R (grappe par source : ces ids ;
+# garde de construction : les noms des cibles partagées assemblées doivent
+# égaler `cibles`, sinon la construction refuse bruyamment) et cibles_cron()
+# (graphe_cron.R : l'ensemble « défini par le run léger »). Jamais recopié à
+# la main ailleurs — une dérive de nommage doit casser aux DEUX sites par la
+# même constante, jamais laisser un verrou tomber en silence.
+noms_referentiel_partage <- function() {
+  list(
+    ids_sources = c(
+      "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
+      MANIFEST_APPARTENANCES$id),
+    cibles = c(
+      "fichier_epci_geo_api", "fichier_epci_extrait", "base_epci",
+      "squelette_canonique", "classes_densite", "classes_littoral",
+      "appartenances_geographiques", "zones_appartenances",
+      "reference_canonique", "forme_reference_territoires")
+  )
+}

@@ -25,9 +25,10 @@ digest_pour_1122 <- function(id) {
 # Les manifestes que le graphe télécharge sur un run complet : les cinq thèmes,
 # les deux classifications partagées du référentiel, et Programmes.
 manifestes_run_1122 <- function() {
+  # Issue #1424 S6 : les sous-ensembles du registre des agrégats (les six
+  # producteurs, programmes inclus) + les deux classifications partagées.
   c(
-    lapply(list(theme_demographie(), theme_habitat(), theme_economie(),
-                theme_mobilite(), theme_milieux()), function(t) t$manifest),
+    lapply(registre_agregats(), function(a) sources_pour(a$sources)),
     list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
          MANIFEST_PROGRAMMES_COMPLET)
   )
@@ -62,14 +63,10 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
   dir.create(cache, recursive = TRUE)
   on.exit(unlink(c(run_dir, cache, lock), recursive = TRUE), add = TRUE)
 
-  themes <- stats::setNames(
-    list(theme_demographie(), theme_habitat(), theme_economie(),
-         theme_mobilite(), theme_milieux()),
-    c("demographie", "habitat", "economie", "mobilite", "milieux")
-  )
-  manifestes <- c(lapply(themes, function(t) t$manifest),
-                  list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-                       MANIFEST_PROGRAMMES_COMPLET))
+  # Issue #1424 S6 : les six producteurs du registre des agrégats (programmes
+  # inclus) + les deux classifications partagées du référentiel.
+  slugs <- names(registre_agregats())
+  manifestes <- manifestes_run_1122()
 
   # les trois lectures réseau sont écrites dans le fichier de sortie ; on
   # rejoue ensuite la commande RÉELLE du target digests_run.
@@ -79,7 +76,7 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
 
   # Les étiquettes ne sont que les clés de la liste de statuts simulés (les
   # ids viennent des manifestes, jamais d'une liste maintenue à la main).
-  noms <- c(paste0("statuts_", names(themes)), "statuts_classes_densite",
+  noms <- c(paste0("statuts_", slugs), "statuts_classes_densite",
             "statuts_classes_littoral", "statuts_programmes")
   fournir <- stats::setNames(lapply(manifestes, function(m) as.character(m$id)), noms)
   publier_digests_run(lapply(fournir, statut_1122), cache = cache, sortie = run_dir)

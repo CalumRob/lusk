@@ -10,24 +10,22 @@
 # pour programmes dans le graphe. #1364 PR3 : le seam `publier_programmes`
 # lui-même est supprimé avec les faits et les Parquets retenus.
 #
-# Programmes n'est PAS un slug THEMES_RUN (décision #1364 Q-P5 superseded
-# par #1424) : sa grappe est portée par le run COMPLET (LUSK_THEMES vide) —
-# une forme ciblée (`tar_make(names = "forme_couverture_programmes")`)
-# ne tire alors que ses sources, son agrégat et la référence. Un run
-# restreint ne câble RIEN de programmes.
+# Programmes est un agrégat comme les autres (issue #1424 S6) : sa grappe
+# est toujours définie et une forme ciblée (`tar_make(names =
+# "forme_couverture_programmes")`) ne tire que ses sources, son agrégat et la
+# référence — épinglé par le test de clôture ci-dessous.
 #
 # Deux portes, aucune donnée réelle (CI-safe), le même motif que
 # test-targets-graphe-cinq-themes :
 #   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le
 #     _targets.R du pipeline) — présence unique, commandes par symbole,
-#     clôture amont exacte, absence sur run restreint ;
+#     clôture amont exacte ;
 #   - les lectures de structure passent par le store isolé du helper
 #     partagé (jamais le store réel, jamais de unlink — course parallèle).
 
 test_that("le run complet câble les formes programmes une fois, sans publie_programmes", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
@@ -60,7 +58,6 @@ test_that("le run complet câble les formes programmes une fois, sans publie_pro
 test_that("les commandes programmes appellent leurs builders et relais PAR SYMBOLE", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) gsub("\\s+", "", manifeste$command[manifeste$name == nom])
@@ -154,39 +151,24 @@ test_that("les commandes programmes appellent leurs builders et relais PAR SYMBO
                          fixed = TRUE)))
 })
 
-test_that("un run restreint ne câble RIEN du thème Programmes", {
+test_that("la variable de sélection par thème est retirée : le graphe ignore LUSK_THEMES (#1424 S6)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
+  # L'ancienne variable de run par thème ne lit plus rien : posée à une
+  # valeur qui la ferait échouer (« inconnu ») ou restreindre le graphe,
+  # le manifeste reste le graphe complet — la sélection se fait par noms.
   withr::local_envvar(LUSK_THEMES = "demographie")
 
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-
-  expect_false(any(c("publie_programmes", "brut_programmes",
-                     "vintages_table_programmes", "agregats_programmes",
-                     "conventions_subventions_programmes",
-                     "base_epci_programmes",
-                     "verif_programmes", "verif_subventions",
-                     paste0("forme_", ids_ressources_registre("programmes")),
-                     paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
-                     paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id))) %in% noms))
-  # la sélection restreinte des cinq thèmes fonctionne toujours
-  expect_true(all(c("brut_demographie",
-                    paste0("forme_", ids_ressources_registre("demographie"))) %in% noms))
-})
-
-test_that("LUSK_THEMES=programmes reste inconnu : programmes n'est pas un slug THEMES_RUN (#1364 Q-P5/#1424)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "programmes")
-
-  expect_error(manifeste_graphe(), "inconnu")
+  noms <- manifeste_graphe()$name
+  expect_true(all(c("brut_programmes", "agregats_programmes",
+                    "vintages_table_programmes",
+                    paste0("forme_", ids_ressources_registre("programmes")),
+                    "brut_demographie", "brut_habitat", "brut_mobilite") %in% noms))
 })
 
 test_that("clôture amont exacte d'une forme programmes : ses sources, son agrégat, ses relais, la référence", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
@@ -271,7 +253,6 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
 test_that("la chaîne programmes ne nourrit que ses formes : rien des CINQ thèmes n'en dépend", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
   reseau <- reseau_graphe()
   aretes <- reseau$edges
 

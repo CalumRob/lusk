@@ -33,7 +33,8 @@
 # source et manquait au payload, qui ne publiait que sans_voiture / deux_plus).
 # Les parts sont le miroir de la demande : le pendant quantitatif de l'offre
 # d'accès du flagship. Le scalaire classé de la fiche est la part SANS voiture
-# (high-is-good — ADR-0015, la désirabilité par clé déclarée au descripteur).
+# (high-is-good — ADR-0015, la désirabilité par clé déclarée dans
+# DIRECTIONS_MOBILITE, theme_mobilite.R).
 CLES_VOITURES_MOBILITE <- c(sans_voiture = "part_sans_voiture",
                             une_voiture = "part_une_voiture",
                             deux_plus = "part_deux_plus")
