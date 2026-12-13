@@ -65,13 +65,13 @@ jeu_resolu_demographie_v2 <- function(canon, ligne, cible) {
 }
 
 test_that("le registre déclare les 7 ressources dans l'ordre des décisions (#1359)", {
-  expect_identical(RESSOURCES_DEMOGRAPHIE,
+  expect_identical(ids_ressources_registre("demographie"),
                    c("densite", "structure_age", "evolution_population",
                      "taille_menages", "taux_solde_naturel",
                      "taux_solde_migratoire", "population"))
   # Chaque id du registre a sa définition ressource_<id> : le graphe (PR2)
   # génère les cibles forme_<id> par symbole sur ce nom.
-  for (id in RESSOURCES_DEMOGRAPHIE) {
+  for (id in ids_ressources_registre("demographie")) {
     fn <- paste0("ressource_", id)
     trouve <- tryCatch(
       is.function(getFromNamespace(fn, "lusk")),

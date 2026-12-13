@@ -54,11 +54,8 @@
 # #1360 (Q-E7) : les helpers de dérivation ne déclarent que les niveaux
 # réellement remplis du jeu.
 
-# Les quatre ressources du thème, dans l'ordre des décisions (#1360) — le
-# registre que le graphe (PR2) boucle pour générer les cibles finales
-# forme_<resource_id>.
-RESSOURCES_ECONOMIE <- c("effectifs_salaries", "chomage", "eco_activites",
-                         "structure_etablissements")
+# Les ressources du thème vivent dans le registre unique
+# (ressources_registre.R, #1424 S3).
 
 # Le grain de lignes des deux ressources SIRENE : la source publie des
 # LIGNES d'établissements (commune × APET × tranche), pas des figures par

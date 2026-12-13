@@ -46,7 +46,7 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
     # l'agrégat et les vintages de l'entrée sont ceux de SON agrégat déclaré.
     slug <- names(agregats)[vapply(
       agregats, function(a) identical(a$nom, entree$agregat), logical(1))]
-    expect_length(slug, 1L, info = entree$id)
+    expect_identical(length(slug), 1L, info = entree$id)
     expect_identical(entree$vintages, agregats[[slug]]$vintages,
                      info = entree$id)
     expect_identical(entree$vintages, paste0("vintages_table_", slug),
@@ -115,9 +115,10 @@ test_that("le graphe complet déclare chaque forme du registre une fois, sans do
   expect_setequal(grep("^forme_", noms, value = TRUE),
                   c(paste0("forme_", ids), "forme_reference_territoires"))
   for (entree in registre_agregats()) {
-    expect_length(which(noms == entree$nom), 1L, info = entree$nom)
-    expect_length(which(noms == entree$vintages), 1L, info = entree$vintages)
-    expect_length(which(noms == entree$brut), 1L, info = entree$brut)
+    expect_identical(length(which(noms == entree$nom)), 1L, info = entree$nom)
+    expect_identical(length(which(noms == entree$vintages)), 1L,
+                     info = entree$vintages)
+    expect_identical(length(which(noms == entree$brut)), 1L, info = entree$brut)
   }
 })
 
@@ -135,7 +136,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et ses sou
     vus <- cible
     file <- cible
     while (length(file)) {
-      suivants <- setdiff(unique(aretes$from[aretes$to == file]), vus)
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
       vus <- c(vus, suivants)
       file <- suivants
     }

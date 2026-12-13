@@ -306,7 +306,7 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
   # L'intermédiaire partagé + une cible de fichier par ressource du registre
   # habitat (PR1) : le graphe les génère toutes quand habitat est sélectionné.
   expect_true(all(c("agregats_habitat",
-                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
   # #1361 PR3 : le trait `forme_commune_v2` du descripteur habitat retire
   # le target payload_habitat ; les formes v2 restent câblées.
   expect_false("payload_habitat" %in% noms)
@@ -319,7 +319,7 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
 
   expect_true("brut_habitat" %in% dependances("agregats_habitat"),
               info = "agregats_habitat ne dépend pas de brut_habitat")
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ids_ressources_registre("habitat")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_habitat", "forme_reference_territoires",
                   "vintages_table_habitat")) {
@@ -338,7 +338,7 @@ test_that("habitat non sélectionné : aucune cible forme habitat (#1361 PR2)", 
   noms <- manifeste$name
 
   expect_false("agregats_habitat" %in% noms)
-  expect_false(any(paste0("forme_", RESSOURCES_HABITAT) %in% noms))
+  expect_false(any(paste0("forme_", ids_ressources_registre("habitat")) %in% noms))
   # La référence v2 reste publiée quel que soit le thème sélectionné.
   expect_true("forme_reference_territoires" %in% noms)
 })
@@ -358,7 +358,7 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
   expect_true(grepl("construire_territoires_habitat(brut_habitat)",
                     gsub("\\s+", "", commande("agregats_habitat")),
                     fixed = TRUE))
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ids_ressources_registre("habitat")) {
     cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
                       cmd, fixed = TRUE), info = id)
@@ -412,7 +412,7 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
     distribution_dpe = ressource_distribution_dpe,
     prix_m2 = ressource_prix_m2
   )
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ids_ressources_registre("habitat")) {
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],
@@ -449,7 +449,7 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
   # démographie retire le target payload_demographie (même mécanique
   # qu'habitat #1361 PR3) ; les formes v2 restent câblées.
   expect_true(all(c("agregats_demographie",
-                    paste0("forme_", RESSOURCES_DEMOGRAPHIE)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("demographie"))) %in% noms))
   expect_false("payload_demographie" %in% noms)
 
   # Dépendances (même lecture que le bloc habitat ci-dessus).
@@ -459,7 +459,7 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
 
   expect_true("brut_demographie" %in% dependances("agregats_demographie"),
               info = "agregats_demographie ne dépend pas de brut_demographie")
-  for (id in RESSOURCES_DEMOGRAPHIE) {
+  for (id in ids_ressources_registre("demographie")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_demographie", "forme_reference_territoires",
                   "vintages_table_demographie")) {
@@ -472,19 +472,19 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
   # les 7 ids habitat, les 4 ids économie (#1360 PR2), les 3 ids milieux
   # (#1362 PR2) et `reference_territoires` sont disjoints (21 ressources au
   # total), et ce sont EXACTEMENT les cibles forme_ du graphe complet.
-  expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT), 0L)
-  expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_ECONOMIE), 0L)
-  expect_length(intersect(RESSOURCES_HABITAT, RESSOURCES_ECONOMIE), 0L)
-  expect_length(intersect(RESSOURCES_MILIEUX, RESSOURCES_DEMOGRAPHIE), 0L)
-  expect_length(intersect(RESSOURCES_MILIEUX, RESSOURCES_HABITAT), 0L)
-  expect_length(intersect(RESSOURCES_MILIEUX, RESSOURCES_ECONOMIE), 0L)
+  expect_length(intersect(ids_ressources_registre("demographie"), ids_ressources_registre("habitat")), 0L)
+  expect_length(intersect(ids_ressources_registre("demographie"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("habitat"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("demographie")), 0L)
+  expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("habitat")), 0L)
+  expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("economie")), 0L)
   expect_false("reference_territoires" %in%
-                 c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
-                   RESSOURCES_ECONOMIE, RESSOURCES_MILIEUX))
-  expect_length(c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
-                  RESSOURCES_ECONOMIE, RESSOURCES_MILIEUX), 21L)
-  id_formes <- paste0("forme_", c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
-                                 RESSOURCES_ECONOMIE, RESSOURCES_MILIEUX,
+                 c(ids_ressources_registre("demographie"), ids_ressources_registre("habitat"),
+                   ids_ressources_registre("economie"), ids_ressources_registre("milieux")))
+  expect_length(c(ids_ressources_registre("demographie"), ids_ressources_registre("habitat"),
+                  ids_ressources_registre("economie"), ids_ressources_registre("milieux")), 21L)
+  id_formes <- paste0("forme_", c(ids_ressources_registre("demographie"), ids_ressources_registre("habitat"),
+                                 ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -500,11 +500,11 @@ test_that("démographie non sélectionnée : aucune cible forme démographie (#1
   noms <- manifeste$name
 
   expect_false("agregats_demographie" %in% noms)
-  expect_false(any(paste0("forme_", RESSOURCES_DEMOGRAPHIE) %in% noms))
+  expect_false(any(paste0("forme_", ids_ressources_registre("demographie")) %in% noms))
   # La sélection habitat seule câble toujours ses formes, et la référence
   # v2 reste publiée quel que soit le thème sélectionné.
   expect_true(all(c("agregats_habitat",
-                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
   expect_true("forme_reference_territoires" %in% noms)
 })
 
@@ -524,7 +524,7 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
   expect_true(grepl("build_territoires(brut_demographie)",
                     gsub("\\s+", "", commande("agregats_demographie")),
                     fixed = TRUE))
-  for (id in RESSOURCES_DEMOGRAPHIE) {
+  for (id in ids_ressources_registre("demographie")) {
     cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
                       cmd, fixed = TRUE), info = id)
@@ -574,7 +574,7 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
     taux_solde_migratoire = ressource_taux_solde_migratoire,
     population = ressource_population
   )
-  for (id in RESSOURCES_DEMOGRAPHIE) {
+  for (id in ids_ressources_registre("demographie")) {
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],
@@ -614,7 +614,7 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
                     "fichier_egss_economie", "artefact_egss_economie",
                     "fichier_naf_a17_economie",
                     "correspondance_naf_a17_economie",
-                    paste0("forme_", RESSOURCES_ECONOMIE)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("economie"))) %in% noms))
   expect_false("payload_economie" %in% noms)
   expect_true(isTRUE(theme_economie()$forme_commune_v2))
   expect_null(theme_economie()$publier)
@@ -649,7 +649,7 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
     expect_true(dep %in% dependances("agregats_economie"),
                 info = paste("agregats_economie ne dépend pas de", dep))
   }
-  for (id in RESSOURCES_ECONOMIE) {
+  for (id in ids_ressources_registre("economie")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_economie", "forme_reference_territoires",
                   "vintages_table_economie")) {
@@ -668,14 +668,14 @@ test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR
   noms <- manifeste$name
 
   expect_false("agregats_economie" %in% noms)
-  expect_false(any(paste0("forme_", RESSOURCES_ECONOMIE) %in% noms))
+  expect_false(any(paste0("forme_", ids_ressources_registre("economie")) %in% noms))
   expect_false(any(c("base_epci_economie", "fichier_egss_economie",
                      "artefact_egss_economie", "fichier_naf_a17_economie",
                      "correspondance_naf_a17_economie") %in% noms))
   # La sélection habitat seule câble toujours ses formes, et la référence
   # v2 reste publiée quel que soit le thème sélectionné.
   expect_true(all(c("agregats_habitat",
-                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
   expect_true("forme_reference_territoires" %in% noms)
 })
 
@@ -711,21 +711,21 @@ test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes 
                           "correspondance = correspondance_naf_a17_economie)\n }"))
   # Les formes habitat/démographie/économie gardent leur composition exacte
   # (espaces retirés : aucune dépendance ni appel ne bouge).
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ids_ressources_registre("habitat")) {
     expect_true(grepl(
       paste0("ressource_", id,
              "(agregats_habitat,jeu,vintages_table_habitat)"),
       gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
       info = id)
   }
-  for (id in RESSOURCES_DEMOGRAPHIE) {
+  for (id in ids_ressources_registre("demographie")) {
     expect_true(grepl(
       paste0("ressource_", id,
              "(agregats_demographie,jeu,vintages_table_demographie)"),
       gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
       info = id)
   }
-  for (id in RESSOURCES_ECONOMIE) {
+  for (id in ids_ressources_registre("economie")) {
     expect_true(grepl(
       paste0("ressource_", id,
              "(agregats_economie,jeu,vintages_table_economie)"),
@@ -741,27 +741,27 @@ test_that("grappe_formes_communes : les entrées supplémentaires sont des symbo
   # Symboles nommés valides : aucun refus (la commande générée est prouvée
   # sur le graphe réel dans le bloc fonctionnel ci-dessous).
   expect_silent(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
     entrees_agregateur = list(base_epci = as.name("base_epci_economie"))))
 
   # Sans nom, en double, ou non-symbole (une expression ou une chaîne
   # échapperaient au suivi de dépendances de targets) : refus bruyant
   # nommant le paramètre — jamais une entrée silencieusement ignorée.
   expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
     entrees_agregateur = list(as.name("base_epci_economie"))),
     "entrees_agregateur")
   expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
     entrees_agregateur = list(base_epci = as.name("a"),
                               base_epci = as.name("b"))),
     "entrees_agregateur")
   expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
     entrees_agregateur = list(base_epci = quote(lire_epci(fichier_epci_extrait)))),
     "entrees_agregateur")
   expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), RESSOURCES_ECONOMIE,
+    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
     entrees_agregateur = list(base_epci = "base_epci_economie")),
     "entrees_agregateur")
 })
@@ -793,7 +793,7 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   expect_true(grepl(
     "construire_agregats_economie(brut_economie,base_epci=base_epci_economie,artefact=artefact_egss_economie,correspondance=correspondance_naf_a17_economie)",
     propre("agregats_economie"), fixed = TRUE))
-  for (id in RESSOURCES_ECONOMIE) {
+  for (id in ids_ressources_registre("economie")) {
     cmd <- propre(paste0("forme_", id))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
                       cmd, fixed = TRUE), info = id)
@@ -874,7 +874,7 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
     eco_activites = ressource_eco_activites,
     structure_etablissements = ressource_structure_etablissements
   )
-  for (id in RESSOURCES_ECONOMIE) {
+  for (id in ids_ressources_registre("economie")) {
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],
@@ -910,7 +910,7 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
   # dispatch ne le lit) — payload_milieux est absent (dernier thème
   # classique retiré) ; les formes v2 sont le seul chemin de faits.
   expect_true(all(c("agregats_milieux",
-                    paste0("forme_", RESSOURCES_MILIEUX)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("milieux"))) %in% noms))
   expect_false("payload_milieux" %in% noms)
 
   reseau <- reseau_graphe()
@@ -927,7 +927,7 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
   # l'agrégateur ne peut donc échapper au graphe.
   expect_true("brut_milieux" %in% dependances("agregats_milieux"),
               info = "agregats_milieux ne dépend pas de brut_milieux")
-  for (id in RESSOURCES_MILIEUX) {
+  for (id in ids_ressources_registre("milieux")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_milieux", "forme_reference_territoires",
                   "vintages_table_milieux")) {
@@ -946,11 +946,11 @@ test_that("milieux non sélectionné : aucune cible forme milieux (#1362 PR2)", 
   noms <- manifeste$name
 
   expect_false("agregats_milieux" %in% noms)
-  expect_false(any(paste0("forme_", RESSOURCES_MILIEUX) %in% noms))
+  expect_false(any(paste0("forme_", ids_ressources_registre("milieux")) %in% noms))
   # La sélection habitat seule câble toujours ses formes, et la référence
   # v2 reste publiée quel que soit le thème sélectionné.
   expect_true(all(c("agregats_habitat",
-                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
   expect_true("forme_reference_territoires" %in% noms)
 })
 
@@ -972,7 +972,7 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
   # nommées, puis l'écrivain unique.
   expect_identical(commande("agregats_milieux"),
                    "{\n     brut_milieux\n     construire_territoires_milieux(brut_milieux)\n }")
-  for (id in RESSOURCES_MILIEUX) {
+  for (id in ids_ressources_registre("milieux")) {
     cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
                       cmd, fixed = TRUE), info = id)
@@ -1021,7 +1021,7 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
     conso_enaf_annuel = ressource_conso_enaf_annuel,
     part_surface_consoenaf = ressource_part_surface_consoenaf
   )
-  for (id in RESSOURCES_MILIEUX) {
+  for (id in ids_ressources_registre("milieux")) {
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],

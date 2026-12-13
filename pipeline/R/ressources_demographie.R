@@ -43,13 +43,8 @@
 # dénominateur nul ou entrée manquante => not_available, numérateur nul
 # => measured (Q6).
 
-# Les sept ressources du thème, dans l'ordre des décisions (#1359) — le
-# registre que le graphe (PR2) boucle pour générer les cibles finales
-# forme_<resource_id>.
-RESSOURCES_DEMOGRAPHIE <- c("densite", "structure_age",
-                            "evolution_population", "taille_menages",
-                            "taux_solde_naturel", "taux_solde_migratoire",
-                            "population")
+# Les ressources du thème vivent dans le registre unique
+# (ressources_registre.R, #1424 S3).
 
 # --- Statuts ------------------------------------------------------------------
 # Démographie n'a AUCUN seuil de suppression : les parts passent toutes

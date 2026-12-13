@@ -464,7 +464,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 #     fois par symbole depuis `brut_<slug>` — un changement de corps de
 #     l'agrégateur invalide lui seul, jamais les téléchargements amont ;
 #   - une cible de fichier `forme_<resource_id>` par ressource du registre
-#     du thème (`RESSOURCES_HABITAT`, `RESSOURCES_DEMOGRAPHIE`) : la
+#     du thème (`ids_ressources_registre("habitat")`, `ids_ressources_registre("demographie")`) : la
 #     commande nomme ses trois entrées comme symboles (`agregats_<slug>`,
 #     `forme_reference_territoires`, `vintages_table_<slug>`), lit le jeu
 #     d'alignement dans le FICHIER de référence publié
@@ -1015,7 +1015,7 @@ grappes_sources <- grappe_sources(c(
 grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
   grappe_formes_communes("habitat",
                          as.name("construire_territoires_habitat"),
-                         RESSOURCES_HABITAT)
+                         ids_ressources_registre("habitat"))
 } else {
   list()
 }
@@ -1029,7 +1029,7 @@ grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
 grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
   grappe_formes_communes("demographie",
                          as.name("build_territoires"),
-                         RESSOURCES_DEMOGRAPHIE)
+                         ids_ressources_registre("demographie"))
 } else {
   list()
 }
@@ -1051,7 +1051,7 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
     grappe_formes_communes(
       "economie",
       as.name("construire_agregats_economie"),
-      RESSOURCES_ECONOMIE,
+      ids_ressources_registre("economie"),
       entrees_agregateur = list(
         base_epci = as.name("base_epci_economie"),
         artefact = as.name("artefact_egss_economie"),
@@ -1080,7 +1080,7 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
 grappes_milieux_formes <- if ("milieux" %in% names(THEMES_RUN)) {
   grappe_formes_communes("milieux",
                          as.name("construire_territoires_milieux"),
-                         RESSOURCES_MILIEUX)
+                         ids_ressources_registre("milieux"))
 } else {
   list()
 }

@@ -74,11 +74,8 @@
 # couverture que commune/epci — les zonages restent not_available sans
 # déclaration.
 
-# Les quatre ressources du thème, dans l'ordre des décisions (#1364) — le
-# registre que le graphe (PR2) boucle pour générer les cibles finales
-# forme_<resource_id>.
-RESSOURCES_PROGRAMMES <- c("couverture_programmes", "convention_valant_ort",
-                           "subventions_annuelles", "subventions_par_domaine")
+# Ressources non expédiées : pas encore au registre — PR2 (#1364)
+# ajoutera les entrées.
 
 # Le grain de lignes des deux ressources de subventions : la source publie
 # des LIGNES de conventions (commune × domaine × année), pas des totaux par

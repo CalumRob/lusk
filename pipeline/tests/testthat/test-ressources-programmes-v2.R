@@ -424,12 +424,12 @@ builders_programmes_v2pgm <- list(
   subventions_par_domaine = ressource_subventions_par_domaine
 )
 
-test_that("le registre déclare les 4 ressources dans l'ordre des décisions (#1364)", {
-  expect_identical(
-    RESSOURCES_PROGRAMMES,
-    c("couverture_programmes", "convention_valant_ort",
-      "subventions_annuelles", "subventions_par_domaine"))
-  for (id in RESSOURCES_PROGRAMMES) {
+test_that("les 4 ressources programmes déclarées (#1364) ont leur définition", {
+  # Non expédiées : pas encore au registre des ressources (#1424 S3,
+  # registre_ressources() ne porte que les 21 expédiées) — PR2 de #1364
+  # ajoutera les entrées ; ce pin littéral protège les ids en attendant.
+  for (id in c("couverture_programmes", "convention_valant_ort",
+               "subventions_annuelles", "subventions_par_domaine")) {
     fn <- paste0("ressource_", id)
     expect_true(exists(fn, envir = environment(), inherits = TRUE) &&
                   is.function(get(fn, envir = environment(), inherits = TRUE)),

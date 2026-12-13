@@ -1087,7 +1087,7 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   # hash de contenu égal (v2t_verifier, l'égalité §7 du fichier). Les
   # refus/idempotence/rollback sont prouvés par le palier fondation
   # ci-dessus — pas dupliqués ici.
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ids_ressources_registre("habitat")) {
     res <- builders[[id]](agregats, jeu, vintages)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
@@ -1104,7 +1104,7 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(RESSOURCES_HABITAT))
+                   sort(ids_ressources_registre("habitat")))
 })
 
 test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour exact fichier contre base", {
@@ -1144,7 +1144,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
-  for (id in RESSOURCES_DEMOGRAPHIE) {
+  for (id in ids_ressources_registre("demographie")) {
     res <- builders[[id]](agregats, jeu, vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
@@ -1181,7 +1181,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(RESSOURCES_DEMOGRAPHIE))
+                   sort(ids_ressources_registre("demographie")))
 })
 
 test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exact fichier contre base", {
@@ -1233,7 +1233,7 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
   # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
-  for (id in RESSOURCES_ECONOMIE) {
+  for (id in ids_ressources_registre("economie")) {
     res <- builders[[id]](agregats, jeu, vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
@@ -1305,7 +1305,7 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(RESSOURCES_ECONOMIE))
+                   sort(ids_ressources_registre("economie")))
 })
 
 test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact fichier contre base", {
@@ -1342,7 +1342,7 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
   lus <- list()
-  for (id in RESSOURCES_MILIEUX) {
+  for (id in ids_ressources_registre("milieux")) {
     res <- builders[[id]](agregats, jeu, vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
@@ -1445,7 +1445,7 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(RESSOURCES_MILIEUX))
+                   sort(ids_ressources_registre("milieux")))
 })
 
 test_that("aucun schéma v2t_* ne survit au fichier", {

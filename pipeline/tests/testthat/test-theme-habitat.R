@@ -28,7 +28,7 @@ test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée",
 
 # #1361 PR3 : l'ancienne table INDICATEURS_HABITAT (clés, multiplicités,
 # source de référence unique) est supprimée avec le payload v1. Ses faits
-# vivent désormais dans le registre RESSOURCES_HABITAT et les descripteurs
+# vivent désormais dans le registre des ressources (ressources_registre.R) et les descripteurs
 # v2 (sources par cellule, axes) — assertés dans
 # test-ressources-habitat-v2.R ; les multiplicités y sont relues comme
 # nombres de lignes par cible sur la grille dense.
