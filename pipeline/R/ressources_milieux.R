@@ -203,10 +203,9 @@ cellules_part_milieux <- function(jeu_reference, st, jeu, axe = NULL,
 # OCS-GE (m²/hab). Numérateur = artif_m2 / artif_m3 (m², l'unité native
 # de l'ingestion — la conversion en ha est une présentation d'app) ;
 # dénominateur = la population du millésime qui BORNE l'état
-# (pop_debut RP 2017 pour M2, pop_fin RP 2023 pour M3 — intensite_
-# artif_par_habitant, la source de vérité unique partagée avec l'ancienne
-# Histoire, jamais une seconde formule). La coordonnée est le RANG de
-# l'enquête (M2/M3), jamais l'année : les millésimes diffèrent par
+# (pop_debut RP 2017 pour M2, pop_fin RP 2023 pour M3 — jamais une
+# population interpolée entre les deux recensements). La coordonnée est le
+# RANG de l'enquête (M2/M3), jamais l'année : les millésimes diffèrent par
 # département et un territoire multi-fenêtres (EPCI transfrontalier,
 # région) n'a pas d'année unique — la date d'observation par département
 # voyage dans les jeux de sources (les archives elles-mêmes).

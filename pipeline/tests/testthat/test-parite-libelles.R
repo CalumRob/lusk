@@ -24,7 +24,9 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
   # descripteur v2 facts-only testé dans test-ressources-economie-v2.R).
   # Exclusions explicites, jamais un skip muet : la parité registre↔JSON
   # ne porte que sur les thèmes encore en payload v1.
-  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie"))) {
+  # #1362 PR3 : même retrait pour Milieux (INDICATEURS_MILIEUX supprimé
+  # avec le dernier payload classique — descripteur v2 facts-only).
+  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux"))) {
     meta <- lire_metadata_app(theme)
     registre <- get(paste0("INDICATEURS_", toupper(theme)))
     libelles_registre <- stats::setNames(registre$libelle, registre$key)

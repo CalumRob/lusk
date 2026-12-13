@@ -1,14 +1,13 @@
 # compute ---------------------------------------------------------------------
-# Étape 3 : calcul. Dérive les indicateurs de la fiche, les rangs-en-contexte.
-# Le SEAM de test : compute_payload() — la forme tabulaire du payload
-# (trois tables : indicateurs + territoires + apercu) est le contrat
-# (test-contract-payload-milieux.R).
+# Étape 3 : calcul. La machinerie partagée des payloads encore produits
+# (Mobilité, via son seam propre) : le squelette des territoires, les
+# rangs-en-contexte, l'assemblée de l'aperçu, la référence des territoires
+# et la validation générique validate_payload. #1362 PR3 : la branche
+# payload CLASSIQUE (compute_payload + assembler_indicateurs + la branche
+# payload de grappe_theme) est retirée — Milieux était le dernier thème
+# classique ; les thèmes v2 publient des formes communes, Mobilité garde
+# son assembleur propre (assembler_indicateurs_mobilite).
 # Issue #13 : la machinerie ici est partagée — elle ne nomme jamais le thème.
-# Tout ce qui diffère d'un thème à l'autre (la table INDICATEURS_<theme>, la
-# construction des territoires, les constructeurs d'indicateurs, les scalaires
-# de classement, le calcul de l'Histoire, les validations spécifiques) vit
-# dans le module du thème (theme_<thème>.R) et arrive via le descripteur
-# theme_<thème>().
 
 # departement_pluralite -------------------------------------------------------
 # La règle d'attribution d'un EPCI à cheval sur plusieurs départements
@@ -250,108 +249,6 @@ compute_ranks <- function(territoires, indicateurs, scalaires = list(),
   }) %>% stats::setNames(names(indicateurs))
 }
 
-# assemble_payload ------------------------------------------------------------
-# Trois tables, le contrat : indicateurs (une ligne par territoire x clé,
-# détail pour les multi-valeurs), la référence des territoires (les noms réels)
-# et apercu (les stats de base de l'onglet Aperçu, une ligne par territoire x
-# clé). C'est aussi le schéma Supabase historique de la fiche v1, moins la
-# table des histoires retirée avec la résolution des stories (#1374).
-
-# L'estampille de chaque indicateur vient du vintage de SA source de référence
-# (déclarée dans la table INDICATEURS_<theme> du thème) — jamais d'un tampon de
-# thème (issue #9). La jointure se fait sur l'id du manifeste
-# (source_reference -> vintages$id), jamais par un sous-ensemble implicite.
-# DEPUIS #243, une LIGNE qui porte sa PROPRE source_reference (les états
-# OCS-GE — le couple département × millésime du territoire, ou le span
-# multi-dépt pour l'EPCI transfrontalier/la région) est estampillée depuis SON
-# id ; les autres lignes (sans ref par ligne) depuis la source déclarée de
-# leur clé (le comportement historique, les autres thèmes inchangés). Une ref
-# par ligne qui n'est PAS un id du manifeste (le span) est un fait de vintage
-# CONSTRUIT par le thème : son estampille (portée par la ligne) survit, jamais
-# écrasée par une NA. La colonne source_reference reste dans le payload pour
-# les lignes qui en portent une (la garde d'estampille lit les refs par ligne
-# du payload).
-# Issue #13 : `theme` est le nom du thème (colonne du payload) et
-# `indicateurs_table` SA table déclarative — tout vient du descripteur.
-# Issue #17 : la colonne nullable `n` (le nombre d'observations des indicateurs
-# d'échantillon — DVF/DPE) est portée si (et seulement si) les tables
-# d'indicateurs du thème la déclarent — `any_of` : un thème sans `n`
-# garde exactement son contrat, un thème qui la déclare la publie.
-assembler_indicateurs <- function(territoires, indicateurs, rangs,
-                                  theme, indicateurs_table, vintages) {
-  tampons_par_cle <- indicateurs_table %>%
-    dplyr::select(key, source_reference) %>%
-    dplyr::left_join(vintages, by = c("source_reference" = "id")) %>%
-    dplyr::select(key,
-                  vintage_source = source,
-                  vintage_version = version,
-                  vintage_date_reference = date_reference,
-                  vintage_date_publication = date_publication)
-
-  lignes <- lapply(names(indicateurs), function(cle) {
-    dplyr::left_join(indicateurs[[cle]], rangs[[cle]], by = c("code", "key"))
-  }) %>%
-    dplyr::bind_rows() %>%
-    dplyr::left_join(territoires[c("code", "type")], by = "code") %>%
-    dplyr::rename(territoire = code) %>%
-    dplyr::mutate(theme = theme)
-
-  if ("source_reference" %in% names(lignes)) {
-    # issue #243 : la source de référence EFFECTIVE de chaque ligne — la sienne
-    # quand elle en porte une (les états OCS-GE), la source déclarée de sa clé
-    # sinon (la série annuelle, les autres thèmes)
-    ref_par_cle <- stats::setNames(indicateurs_table$source_reference,
-                                   indicateurs_table$key)
-    ref_effective <- dplyr::coalesce(lignes$source_reference,
-                                     ref_par_cle[lignes$key])
-    tampons <- tibble::tibble(source_reference = ref_effective) %>%
-      dplyr::left_join(vintages, by = c("source_reference" = "id")) %>%
-      dplyr::select(
-        vintage_source_v = source,
-        vintage_version_v = version,
-        vintage_date_reference_v = date_reference,
-        vintage_date_publication_v = date_publication
-      )
-    lignes <- dplyr::bind_cols(lignes, tampons)
-    # l'estampille finale : la table des vintages gagne pour une ref par ligne
-    # qui est un id du manifeste (le couple département × millésime) ; la
-    # construction du thème survit pour une ref-span (pas d'id — des faits de
-    # vintage construits par le thème, jamais un couple unique inventé)
-    if ("vintage_source" %in% names(lignes)) {
-      lignes$vintage_source <- dplyr::coalesce(lignes$vintage_source_v,
-                                               lignes$vintage_source)
-      lignes$vintage_version <- dplyr::coalesce(lignes$vintage_version_v,
-                                                lignes$vintage_version)
-      lignes$vintage_date_reference <- dplyr::coalesce(
-        lignes$vintage_date_reference_v, lignes$vintage_date_reference)
-      lignes$vintage_date_publication <- dplyr::coalesce(
-        lignes$vintage_date_publication_v, lignes$vintage_date_publication)
-    } else {
-      lignes$vintage_source <- lignes$vintage_source_v
-      lignes$vintage_version <- lignes$vintage_version_v
-      lignes$vintage_date_reference <- lignes$vintage_date_reference_v
-      lignes$vintage_date_publication <- lignes$vintage_date_publication_v
-    }
-    lignes$vintage_source_v <- NULL
-    lignes$vintage_version_v <- NULL
-    lignes$vintage_date_reference_v <- NULL
-    lignes$vintage_date_publication_v <- NULL
-  } else {
-    lignes <- dplyr::left_join(lignes, tampons_par_cle, by = "key")
-  }
-
-  lignes %>%
-    dplyr::select(dplyr::any_of(c(
-      "territoire", "type", "theme", "key", "detail", "sex", "value", "unit",
-      "rang_epci", "rang_dep", "rang_reg",
-      "rang_epci_n", "rang_dep_n", "rang_reg_n",
-      "vintage_source", "vintage_version",
-      "vintage_date_reference", "vintage_date_publication",
-       "source_reference",
-       "n", "state_role", "source_components"
-    )))
-}
-
 # assemble_apercu -------------------------------------------------------------
 # La table des stats de base de l'onglet Aperçu (issue #32, ADR-0007) : une
 # ligne par (territoire × clé), la forme du contrat (territoire | type | key |
@@ -458,18 +355,19 @@ verifier_horloges_vintage <- function(indicateurs) {
 # Point 7 : la validation de bon sens du payload. Attrape les dérives de
 # format des sources sur les données réelles — une vague INSEE qui change de
 # structure se traduit ici par une erreur bruyante, pas par des chiffres faux
-# publiés silencieusement. Appelée à la sortie de compute_payload().
+# publiés silencieusement. Appelée par les producteurs de payload
+# restants (Mobilité, via construire_payload_mobilite).
 # Issue #9 : la validation s'appuie sur la table INDICATEURS_<theme> (toute clé
 # du payload doit y être déclarée, avec la bonne multiplicité) et sur la table
 # des vintages (chaque estampille doit égaler le vintage de la source de
 # référence déclarée). Issue #13 : les vérifications de VALEUR propres au
-# thème (ex. consommation annuelle négative ou intensité négative chez
-# Milieux...) sont déclarées par le thème et exécutées après les
+# thème sont déclarées par le thème et exécutées après les
 # vérifications génériques.
 # #1359 PR3 : plus de défaut démographie — les tables déclaratives du thème
 # (`indicateurs`, `vintages`, `apercu`) sont des entrées OBLIGATOIRES,
-# passées explicitement par chaque producteur (compute_payload ci-dessous,
-# Économie, Mobilité). Démographie n'a plus de payload v1 à valider.
+# passées explicitement par chaque producteur (Mobilité). Démographie n'a
+# plus de payload v1 à valider ; #1362 PR3 : Milieux non plus (dernier
+# thème classique retiré, compute_payload supprimé).
 validate_payload <- function(payload,
                              indicateurs,
                              vintages,
@@ -713,66 +611,3 @@ validate_payload <- function(payload,
   invisible(payload)
 }
 
-# compute_payload -------------------------------------------------------------
-# LE SEAM. Données filtrées (forme du fixture) -> payload de la fiche.
-# `theme` est le descripteur du thème (issue #13) : entrée OBLIGATOIRE —
-# #1359 PR3 retire l'ancien défaut Démographie (le thème n'a plus de payload
-# v1, ses faits sont publiés comme formes communes v2) ; tout (constructeurs,
-# scalaires, validations, table des indicateurs) vient du descripteur passé.
-# `vintages` est la table des vintages (issue #9) : chaque indicateur
-# est estampillé depuis le vintage de sa source de référence déclarée — plus de
-# tampon de fraîcheur du thème. Par défaut les vintages du thème (sa table
-# réelle) ; le graphe les passe explicitement. Pure : fixture + thème +
-# table -> payload.
-compute_payload <- function(data, theme,
-                            vintages = NULL,
-                            noms_epci_geo_api = NULL,
-                            classes_densite = NULL,
-                            classes_littoral = NULL,
-                            reference = NULL) {
-  # #1057 : entrée OBLIGATOIRE — jamais de repli silencieux sur les faits du
-  # thème (le référentiel 1 200 communes sans îles avec une version valide).
-  reference <- exiger_reference_territoires(reference, "compute_payload")
-  territoires <- theme$construire_territoires(data)
-  if (!is.null(noms_epci_geo_api)) {
-    territoires <- appliquer_noms_epci_geo_api(territoires,
-                                                noms_epci_geo_api)
-  }
-  territoires <- appliquer_classifications_communales(
-    territoires,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral
-  )
-  indicateurs <- theme$construire_indicateurs(territoires)
-  rangs <- compute_ranks(territoires, indicateurs, scalaires = theme$scalaires,
-                         directions = theme$directions)
-
-  if (is.null(vintages)) vintages <- theme$vintages()
-
-  payload <- list(
-    indicateurs = assembler_indicateurs(
-      territoires, indicateurs, rangs,
-      theme = theme$theme,
-      indicateurs_table = theme$indicateurs,
-      vintages = vintages
-    ),
-    # #1374 : la table des histoires est retirée avec la résolution des
-    # stories ; la présentation des lectures est app-owned.
-    # #1056 : la référence est une dimension, pas le miroir des faits du thème.
-    # Elle a été exigée à l'entrée : aucune voie de repli n'est possible ici.
-    territoires = reference,
-    apercu = assemble_apercu(territoires, theme$construire_apercu(territoires))
-  )
-
-  # le garde-fou du pipeline réel (point 7) : un payload invalide s'arrête là.
-  # La validation reçoit la même table des vintages que l'estampillage — elle
-  # vérifie chaque estampille contre la source de référence déclarée (issue #9)
-  # puis exécute les validations de valeur du thème (issue #13). Issue #32 :
-  # elle reçoit aussi la table déclarative APERCU_<theme> du thème — les clés
-  # de l'Aperçu sont vérifiées comme celles des indicateurs.
-  validate_payload(payload,
-                   indicateurs = theme$indicateurs,
-                   vintages = vintages,
-                   validations = theme$validations,
-                   apercu = theme$apercu)
-}

@@ -126,16 +126,28 @@ test_that("artif_par_habitant : stocks m² / populations du bracket, axe etat M2
   d2 <- cellule_milieux_v2(res, "22002", "etat", "M2")
   expect_equal(d2$numerateur, 300); expect_equal(d2$denominateur, 1200)
   expect_equal(cellule_milieux_v2(res, "22002", "etat", "M3")$numerateur, 800)
+  expect_equal(cellule_milieux_v2(res, "22002", "etat", "M3")$denominateur, 1300)
   expect_equal(cellule_milieux_v2(res, "29001", "etat", "M2")$numerateur, 800)
   expect_equal(cellule_milieux_v2(res, "29001", "etat", "M2")$denominateur, 3100)
   expect_equal(cellule_milieux_v2(res, "29001", "etat", "M3")$numerateur, 1200)
   expect_equal(cellule_milieux_v2(res, "29001", "etat", "M3")$denominateur, 2950)
+  # 29002 (port des intensités de test-rangs-milieux.R, #1362 PR3) :
+  expect_equal(cellule_milieux_v2(res, "29002", "etat", "M2")$numerateur, 800)
+  expect_equal(cellule_milieux_v2(res, "29002", "etat", "M2")$denominateur, 920)
+  expect_equal(cellule_milieux_v2(res, "29002", "etat", "M3")$numerateur, 800)
+  expect_equal(cellule_milieux_v2(res, "29002", "etat", "M3")$denominateur, 910)
   expect_equal(cellule_milieux_v2(res, "29003", "etat", "M2")$numerateur, 500)
+  expect_equal(cellule_milieux_v2(res, "29003", "etat", "M2")$denominateur, 500)
   expect_equal(cellule_milieux_v2(res, "29003", "etat", "M3")$numerateur, 700)
+  expect_equal(cellule_milieux_v2(res, "29003", "etat", "M3")$denominateur, 500)
   expect_equal(cellule_milieux_v2(res, "35001", "etat", "M2")$numerateur, 400)
   expect_equal(cellule_milieux_v2(res, "35001", "etat", "M2")$denominateur, 4800)
+  expect_equal(cellule_milieux_v2(res, "35001", "etat", "M3")$numerateur, 400)
+  expect_equal(cellule_milieux_v2(res, "35001", "etat", "M3")$denominateur, 5200)
   expect_equal(cellule_milieux_v2(res, "56001", "etat", "M2")$numerateur, 600)
+  expect_equal(cellule_milieux_v2(res, "56001", "etat", "M2")$denominateur, 2900)
   expect_equal(cellule_milieux_v2(res, "56001", "etat", "M3")$numerateur, 600)
+  expect_equal(cellule_milieux_v2(res, "56001", "etat", "M3")$denominateur, 3100)
   # Aucune cible administrative sans fait mesuré ; zonages (#1399) denses
   # not_available.
   admin_milieux <- c("commune", "epci", "departement", "region")
@@ -152,6 +164,17 @@ test_that("artif_par_habitant : stocks m² / populations du bracket, axe etat M2
   expect_equal(zm3$numerateur, 1000); expect_equal(zm3$denominateur, 8300)
   xm2 <- cellule_milieux_v2(res, "200000001", "etat", "M2")
   expect_equal(xm2$numerateur, 700); expect_equal(xm2$denominateur, 3400)
+  # EPCI Y / département 29 = 29001 + 29002 + 29003 (ports de
+  # test-contract-payload-milieux.R sur le fixture 7 communes, #1362 PR3 —
+  # le fixture payload à 5 communes donnait 1300/3600 et 1900/3450) :
+  ym2 <- cellule_milieux_v2(res, "200000002", "etat", "M2")
+  expect_equal(ym2$numerateur, 2100); expect_equal(ym2$denominateur, 4520)
+  ym3 <- cellule_milieux_v2(res, "200000002", "etat", "M3")
+  expect_equal(ym3$numerateur, 2700); expect_equal(ym3$denominateur, 4360)
+  d29m2 <- cellule_milieux_v2(res, "29", "etat", "M2")
+  expect_equal(d29m2$numerateur, 2100); expect_equal(d29m2$denominateur, 4520)
+  d29m3 <- cellule_milieux_v2(res, "29", "etat", "M3")
+  expect_equal(d29m3$numerateur, 2700); expect_equal(d29m3$denominateur, 4360)
   reg_m2 <- cellule_milieux_v2(res, "53", "etat", "M2")
   expect_equal(reg_m2$numerateur, 3800); expect_equal(reg_m2$denominateur, 15620)
   reg_m3 <- cellule_milieux_v2(res, "53", "etat", "M3")
@@ -228,6 +251,18 @@ test_that("part_surface_consoenaf : naf21art25 verbatim / surfcom2025 en ha (por
   expect_equal(b$numerateur, 2.5); expect_equal(b$denominateur, 900)
   x <- cellule_milieux_v2(res, "200000001")
   expect_equal(x$numerateur, 33.3202); expect_equal(x$denominateur, 6531.1729)
+  # les parts des autres communes du fixture (ports des scalaires vérifiés
+  # à la main dans test-rangs-milieux.R, #1362 PR3) :
+  a2 <- cellule_milieux_v2(res, "22002")
+  expect_equal(a2$numerateur, 10); expect_equal(a2$denominateur, 1500)
+  c1 <- cellule_milieux_v2(res, "29001")
+  expect_equal(c1$numerateur, 15); expect_equal(c1$denominateur, 2000)
+  e1 <- cellule_milieux_v2(res, "35001")
+  expect_equal(e1$numerateur, 23.3202); expect_equal(e1$denominateur, 800)
+  f1 <- cellule_milieux_v2(res, "56001")
+  expect_equal(f1$numerateur, 23.3202); expect_equal(f1$denominateur, 600)
+  z <- cellule_milieux_v2(res, "200000003")
+  expect_equal(z$numerateur, 46.6404); expect_equal(z$denominateur, 1400)
 
   # 29003 : naf21art25 NA au fichier -> not_available sans nombres, et ses
   # niveaux (EPCI Y, 29, région) avec (M6).

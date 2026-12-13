@@ -469,48 +469,80 @@ verifier_serie_historique_reel <- function(zip) {
   invisible(TRUE)
 }
 
-# verifier_milieux_histoires_reel ----------------------------------------------
-# Verrou du bloc converti de test-theme-milieux-histoire.R (second) : le run
-# complet Milieux sur les vraies données — une lecture par territoire, les
-# deux fenêtres 2017-2023, le vocabulaire fermé des lectures, et (quand les
-# archives OCS-GE sont dans le cache) l'invariant ratio/delta et la
-# renaturation MESURÉE. Reçoit `donnees` — le BRUT du thème (la table des
-# communes de construire_donnees_milieux, déjà calculée par le graphe) :
-# jamais de re-dérivation, la vérification suit la fraîcheur du brut.
-verifier_milieux_histoires_reel <- function(donnees) {
+# verifier_milieux_agregats_reel -----------------------------------------------
+# Verrou Milieux retravaillé (#1362 PR3 — il remplace
+# verifier_milieux_histoires_reel, dont le sujet Histoire est supprimé
+# avec compute_histoires_milieux) : le run complet Milieux sur les vraies
+# données lu sur les AGREGATS (sortie de construire_territoires_milieux —
+# l'intermédiaire couche 1b que les builders v2 composent) : une ligne par
+# territoire du squelette (communes du brut toutes présentes, les îles
+# 29083/29084 comprises — la jointure Cerema ne doit jamais les perdre,
+# preuve #1362), la fenêtre de population dérivée de la série réelle
+# (2017-2023), la positivité stricte des états OCS-GE communaux (Q-M6,
+# quand les archives sont au cache) et la non-négativité des
+# consommations (les anciennes gardes de valeur v1, devenues verrou —
+# jamais un Statut de builder). Reçoit `donnees` — le BRUT du thème (la
+# table des communes de construire_donnees_milieux, déjà calculée par le
+# graphe) : jamais de re-dérivation, la vérification suit la fraîcheur du
+# brut.
+verifier_milieux_agregats_reel <- function(donnees) {
   verifier_vrai(!is.null(donnees) && nrow(donnees) > 0,
-                "Milieux — histoires",
+                "Milieux — agregats",
                 "le brut du thème est vide — la donnée réelle est absente")
 
   territoires <- construire_territoires_milieux(donnees)
-  hist <- compute_histoires_milieux(territoires)
-  verifier_etats_milieux_positifs(hist)
 
-  verifier_egale(nrow(hist), nrow(territoires),
-                 "Milieux — une lecture par territoire")
-  verifier_vrai(all(hist$periode_pop == "2017-2023"),
-                "Milieux — la fenêtre de population dérivée de la donnée réelle")
-  lectures <- c("grandir-en-se-densifiant", "grandir-en-setalant",
-                "sen-aller-et-consommer-quand-meme",
-                "les-departs-laissent-la-place-a-la-renaturation")
-  verifier_vrai(all(is.na(hist$classification) |
-                      hist$classification %in% lectures),
-                "Milieux — le vocabulaire fermé des lectures")
+  # une ligne par territoire : aucun code en double, les quatre niveaux
+  # présents, chaque commune du brut retrouvée exactement une fois
+  verifier_vrai(anyDuplicated(territoires$code) == 0L,
+                "Milieux — agregats",
+                "un code de territoire en double dans les agregats")
+  verifier_egale(sort(unique(territoires$type)),
+                 c("commune", "departement", "epci", "region"),
+                 "Milieux — agregats, les quatre niveaux de territoire")
+  verifier_vrai(all(donnees$code %in% territoires$code),
+                "Milieux — agregats",
+                "une commune du brut absente des agregats")
+  verifier_vrai(all(c("29083", "29084") %in% territoires$code),
+                "Milieux — agregats",
+                "une île de la base (29083/29084) absente des agregats")
+
+  # la fenêtre de population dérivée de la série réelle (les deux horloges)
+  verifier_egale(unique(territoires$millesime_debut), 2017,
+                 "Milieux — agregats, le millésime de début de la fenêtre")
+  verifier_egale(unique(territoires$millesime_fin), 2023,
+                 "Milieux — agregats, le millésime de fin de la fenêtre")
 
   # quand les archives OCS-GE sont dans le cache, les états sont là (le brut
-  # du thème les porte — construire_donnees_milieux) : l'invariant tient sur
-  # les lectures publiées et la renaturation est mesurée
+  # du thème les porte — construire_donnees_milieux) : toute commune porte
+  # ses DEUX états strictement positifs (Q-M6)
   if ("artif_m2" %in% names(territoires)) {
-    ok <- !is.na(hist$artif_m2_par_habitant) & hist$artif_m2_par_habitant > 0
-    verifier_vrai(all(
-      sign(hist$trajectoire_artif_par_habitant[ok] - 1) ==
-        sign(hist$artif_m3_par_habitant[ok] - hist$artif_m2_par_habitant[ok])
-    ), "Milieux — l'invariant ratio/delta sur les lectures publiées")
-    renat <- hist$classification ==
-      "les-departs-laissent-la-place-a-la-renaturation"
-    verifier_vrai(all(hist$artif_m3[renat] < hist$artif_m2[renat]),
-                  "Milieux — la renaturation mesurée (M3 < M2)")
+    verifier_etats_milieux_positifs(territoires)
   }
+
+  # les consommations ne sont jamais négatives (annuels + total de la
+  # fenêtre publiée) — un NA reste légitime (commune hors couverture ou
+  # inconnue dans la source), jamais un négatif. Les colonnes vérifiées
+  # sont assertées PRÉSENTES et non vides AVANT les all() : sans cela, un
+  # agregat sans colonnes annuelles passerait par vacuité (all(logical(0))).
+  annuelles <- conso_annuelles_fenetre(names(territoires), 0L, Inf)
+  verifier_vrai(length(annuelles) > 0L,
+                "Milieux — agregats",
+                "aucune colonne annuelle naf* dans les agregats")
+  verifier_vrai("naf21art25" %in% names(territoires),
+                "Milieux — agregats",
+                "la colonne naf21art25 est absente des agregats")
+  valeurs <- as.numeric(as.matrix(territoires[, annuelles, drop = FALSE]))
+  verifier_vrai(length(valeurs) > 0L,
+                "Milieux — agregats",
+                "aucune valeur de consommation annuelle dans les agregats")
+  verifier_vrai(all(is.na(valeurs) | valeurs >= 0),
+                "Milieux — agregats",
+                "une consommation annuelle négative dans les agregats")
+  verifier_vrai(all(is.na(territoires$naf21art25) |
+                      territoires$naf21art25 >= 0),
+                "Milieux — agregats",
+                "un total de consommation (naf21art25) négatif")
 
   invisible(TRUE)
 }

@@ -854,7 +854,7 @@ validations_mobilite <- list(
 
 # construire_payload_mobilite --------------------------------------------------
 # L'assembleur du payload du thème : les quatre tables du contrat (la forme
-# d'compute_payload, compute.R) — indicateurs (les 17 clés retenues + le
+# du payload partagé, compute.R) — indicateurs (les 17 clés retenues + le
 # raccordement #486 — avec rangs + estampilles T7), histoires (une table VIDE
 # depuis #1048 : les deux story keys du snapshot ont disparu), territoires
 # (référence partagée), la apercu (vide — gating). Validé par la validation

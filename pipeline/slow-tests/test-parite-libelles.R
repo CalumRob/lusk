@@ -18,7 +18,9 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
   # explicitement du scan payload↔métadonnées v1, comme dans le test par
   # défaut de même nom. #1359 PR3 : même exclusion pour Démographie ;
   # #1360 PR3 : même exclusion pour Économie (seam `publier` retiré).
-  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie"))) {
+  # #1362 PR3 : même exclusion pour Milieux (dernier payload classique
+  # retiré — le seam producteur refuse bruyamment, jamais un trou muet).
+  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux"))) {
     indicateurs <- lire_indicateurs_producteur_fixture(theme, racine_public)
     meta <- lire_metadata_app(theme)
 

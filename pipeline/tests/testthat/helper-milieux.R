@@ -293,21 +293,6 @@ communes_fixture_milieux_ocsge <- function(cache = NULL) {
                              sortie = tempfile(fileext = ".rds"))
 }
 
-# communes_fixture_payload_milieux : le fixture du contrat payload Milieux —
-# cinq communes (22001 mono-dépt 22, 29001/29003 29, 35001/56001 transfrontalier
-# 35+56), en cache local pour ne construire le GPKG OCS-GE qu'une fois par
-# processus. #1359 PR3 : partagé par test-contract-payload-milieux.R et
-# test-validate.R (le thème classique restant, véhicule des gardes génériques
-# de validate_payload après le retrait du payload démographie).
-communes_fixture_payload_milieux <- local({
-  source <- NULL
-  function() {
-    if (is.null(source)) source <<- communes_fixture_milieux_ocsge()
-    source[source$code %in% c("22001", "29001", "29003", "35001", "56001"), ,
-           drop = FALSE]
-  }
-})
-
 # Le fixture du PATCH CORRECTIF M2 (issue #243) --------------------------------
 # Le patch correctif recense les anomalies du millésime initial (la couche
 # `PATCH_CORR_{DXX}_{YYYY}`, les colonnes officielles id_ocs / code_cs /

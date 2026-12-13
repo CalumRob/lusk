@@ -93,10 +93,17 @@ test_that("fusionner_vintages : les ids RETIRÉS du manifeste du thème disparai
   )
   nanoparquet::write_parquet(ancienne, file.path(cible, "vintages.parquet"))
 
-  # le run Milieux amendé déclare les ids retirés : les différentielles
-  # quittent la table partagée, les sources des autres thèmes restent
+  # les ids retirés sont passés explicitement (#1362 PR3 : le descripteur
+  # Milieux ne déclare plus `retire_vintages` — les quatre différentielles
+  # sont absentes du manifeste depuis l'amendement #243 ; le mécanisme
+  # partagé fusionner_vintages reste exercé ici sur les ids eux-mêmes) :
+  # les différentielles quittent la table partagée, les sources des autres
+  # thèmes restent
   fusionnees <- fusionner_vintages(vintages_milieux(), sortie = cible,
-                                   retires = theme_milieux()$retire_vintages)
+                                   retires = c("ocsge_artificialisation_22",
+                                               "ocsge_artificialisation_29",
+                                               "ocsge_artificialisation_35",
+                                               "ocsge_artificialisation_56"))
   expect_false(any(fusionnees$id %in%
                      c("ocsge_artificialisation_22", "ocsge_artificialisation_29",
                        "ocsge_artificialisation_35", "ocsge_artificialisation_56")))

@@ -44,8 +44,8 @@ verifier_non_derivee <- function(parquet, json, nom) {
 # payload_producteur_fixture ----------------------------------------------------
 # Fixture seam des tests : les thèmes sans Parquet de faits thématique sont
 # produits par leurs builders avec les fixtures d'entrée déjà présentes dans
-# testthat (Démographie, Habitat et Économie, formes v2 uniquement,
-# refusent bruyamment ci-dessous depuis #1359/#1361/#1360 PR3). Mobilité
+# testthat (Démographie, Habitat, Économie et Milieux, formes v2 uniquement,
+# refusent bruyamment ci-dessous depuis #1359/#1361/#1360/#1362 PR3). Mobilité
 # reste l'unique exception avec ses Parquets conservés (#619). Programmes
 # reprend ses deux
 # Parquets d'entrée conservés puis appelle le vrai builder des faits ;
@@ -77,8 +77,13 @@ payload_producteur_fixture <- function(
     # reste un refus bruyant, jamais un trou silencieux.
     economie = stop("Economie payload retired (#1360 PR3): v2 formes only",
                     call. = FALSE),
-    milieux = compute_payload_test(
-      communes_fixture_milieux_ocsge(), theme=theme_milieux()),
+    # #1362 PR3 : Milieux n'a plus de payload v1 (trait `forme_commune_v2`,
+    # dernier thème classique retiré — compute_payload est supprimé). Les
+    # scans génériques qui bouclent sur les thèmes excluent donc
+    # explicitement milieux ; un appel direct reste un refus bruyant, jamais
+    # un trou silencieux.
+    milieux = stop("Milieux payload retired (#1362 PR3): v2 formes only",
+                   call. = FALSE),
     mobilite = list(
       indicateurs=nanoparquet::read_parquet(
         file.path(public, "indicateurs_mobilite.parquet"))),

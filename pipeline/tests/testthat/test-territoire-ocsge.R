@@ -6,12 +6,10 @@
 # propres valeurs, EPCI / département / région = la somme naïve des membres,
 # NA PROPAGÉ (une commune sans donnée rend son niveau NA, jamais un 0
 # inventé). flux_net a QUITTÉ la table (l'amendement #243 : la couche
-# différentielle n'est pas un état). La fenêtre `periode_artif` d'un territoire
-# dérive de LA DONNÉE — les couples (département -> millésimes OCS-GE)
-# distincts de ses membres : un territoire mono-département dit son couple
-# simplement (« 2021-2025 »), un EPCI transfrontalier dit le SPAN (« 2020-2023
-# (35) · 2022-2024 (56) », trié par code de département), la région dit ses
-# quatre fenêtres. Les dénominateurs de population (les millésimes RP 2017/2023
+# différentielle n'est pas un état). #1362 PR3 : la fenêtre `periode_artif`
+# en chaîne (payload v1) n'est plus dérivée — la provenance par département
+# × millésime vit dans les jeux de sources v2 des builders. Les
+# dénominateurs de population (les millésimes RP 2017/2023
 # de la série historique) restent INTACTS — les millésimes OCS-GE sont portés
 # sous LEUR PROPRE NOM (millesime_ocsge_debut/fin, la collision de noms résolue
 # à la construction). Le raccord se fait dans construire_donnees_milieux quand
@@ -33,8 +31,7 @@
 # valeurs non corrigées.)
 #
 # La table des territoires porte les valeurs en m² — l'unité native de
-# l'ingestion ; la conversion en hectares se fait au moment de construire le
-# payload (ticket #238).
+# l'ingestion, publiée telle quelle par la ressource v2 artif_par_habitant.
 
 # rattacher_ocsge_communes -----------------------------------------------------
 
@@ -77,43 +74,6 @@ test_that("rattacher_ocsge_communes : une commune absente de la table OCS-GE gar
   expect_true(is.na(ligne$millesime_ocsge_fin))
 })
 
-# construire_periode_artif -----------------------------------------------------
-
-test_that("construire_periode_artif : un couple unique se dit simplement, sans département", {
-  expect_equal(
-    construire_periode_artif(c("22", "22"), c(2021, 2021), c(2025, 2025)),
-    "2021-2025"
-  )
-})
-
-test_that("construire_periode_artif : plusieurs couples = le span avec les départements, triés par code de département", {
-  expect_equal(
-    construire_periode_artif(c("56", "35"), c(2022, 2020), c(2024, 2023)),
-    "2020-2023 (35) · 2022-2024 (56)"
-  )
-  # la région : les quatre couples, triés 22/29/35/56 — jamais un ordre inventé
-  expect_equal(
-    construire_periode_artif(
-      c("35", "56", "22", "29"),
-      c(2020, 2022, 2021, 2021),
-      c(2023, 2024, 2025, 2024)
-    ),
-    "2021-2025 (22) · 2021-2024 (29) · 2020-2023 (35) · 2022-2024 (56)"
-  )
-})
-
-test_that("construire_periode_artif : aucun membre porteur de donnée -> NA", {
-  expect_true(is.na(
-    construire_periode_artif(c("22", "29"), c(NA_real_, NA_real_),
-                            c(NA_real_, NA_real_))
-  ))
-  # un membre porteur de donnée suffit — un autre sans donnée n'ajoute rien
-  expect_equal(
-    construire_periode_artif(c("22", "29"), c(NA_real_, 2021), c(NA_real_, 2024)),
-    "2021-2024"
-  )
-})
-
 # Le câblage complet sur le fixture --------------------------------------------
 
 test_that("les communes portent LEURS propres valeurs (mono-département), des STOCKS jamais des flux", {
@@ -126,34 +86,27 @@ test_that("les communes portent LEURS propres valeurs (mono-département), des S
   # la fenêtre du 22, dérivée de la donnée
   expect_equal(t("22001")$artif_m2, 400)
   expect_equal(t("22001")$artif_m3, 1200)
-  expect_equal(t("22001")$periode_artif, "2021-2025")
   # 22002 : 300 -> 800 (la moitié du polygone qui traverse, M2 corrigé par
   # le patch — la subdivision inversée retire 100 m², #1362)
   expect_equal(t("22002")$artif_m2, 300)
   expect_equal(t("22002")$artif_m3, 800)
-  expect_equal(t("22002")$periode_artif, "2021-2025")
   # 29001 : les valeurs de SON département (29 : 2021/2024), jamais celles du 22
   expect_equal(t("29001")$artif_m2, 800)
   expect_equal(t("29001")$artif_m3, 1200)
-  expect_equal(t("29001")$periode_artif, "2021-2024")
   # 29002 : 800 -> 800 (la moitié du polygone qui traverse)
   expect_equal(t("29002")$artif_m2, 800)
   expect_equal(t("29002")$artif_m3, 800)
-  expect_equal(t("29002")$periode_artif, "2021-2024")
   # 29003 porte SES états (le produit millésimé couvre tout le département) :
   # 500 -> 700, jamais NA
   expect_equal(t("29003")$artif_m2, 500)
   expect_equal(t("29003")$artif_m3, 700)
-  expect_equal(t("29003")$periode_artif, "2021-2024")
   # 35001 : sa fenêtre (35 : 2020/2023)
   expect_equal(t("35001")$artif_m2, 400)
   expect_equal(t("35001")$artif_m3, 400)
-  expect_equal(t("35001")$periode_artif, "2020-2023")
   # 56001 : M2 corrigé par le patch (800 -> 600, #1362) -> M3 600 — les
   # deux états strictement positifs (un stock n'est jamais 0)
   expect_equal(t("56001")$artif_m2, 600)
   expect_equal(t("56001")$artif_m3, 600)
-  expect_equal(t("56001")$periode_artif, "2022-2024")
   # flux_net a QUITTÉ la table (le DIFF est sorti — amendement #243)
   expect_false("flux_net" %in% names(territoires))
 })
@@ -180,24 +133,6 @@ test_that("les agrégats : EPCI/département/région = la SOMME naïve des membr
   # la région : les sept communes (M2 corrigé aux 22/56)
   expect_equal(t("53")$artif_m2, 400 + 300 + 800 + 800 + 500 + 400 + 600)
   expect_equal(t("53")$artif_m3, 1200 + 800 + 1200 + 800 + 700 + 400 + 600)
-})
-
-test_that("periode_artif : la fenêtre dérive de la DONNÉE — le couple du département, le SPAN pour le transfrontalier, les quatre fenêtres pour la région", {
-  territoires <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
-  t <- function(code) territoires[territoires$code == code, ]
-
-  # mono-département : le couple se dit simplement, sans parenthèses
-  expect_equal(t("200000001")$periode_artif, "2021-2025")  # EPCI X
-  expect_equal(t("200000002")$periode_artif, "2021-2024")  # EPCI Y
-  expect_equal(t("22")$periode_artif, "2021-2025")
-  expect_equal(t("29")$periode_artif, "2021-2024")
-  expect_equal(t("35")$periode_artif, "2020-2023")
-  expect_equal(t("56")$periode_artif, "2022-2024")
-  # EPCI transfrontalier : le SPAN avec les dates par département, trié par code
-  expect_equal(t("200000003")$periode_artif, "2020-2023 (35) · 2022-2024 (56)")
-  # la région : SES QUATRE fenêtres, triées par code de département
-  expect_equal(t("53")$periode_artif,
-               "2021-2025 (22) · 2021-2024 (29) · 2020-2023 (35) · 2022-2024 (56)")
 })
 
 test_that("les dénominateurs de population (RP 2017/2023) restent INTACTS — jamais les millésimes OCS-GE à leur place", {

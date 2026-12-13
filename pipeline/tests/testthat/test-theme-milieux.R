@@ -1,46 +1,31 @@
 # test-theme-milieux ------------------------------------------------------------
-# Le descripteur du thème Milieux (issue #171, étendu par #172, pivoté par
-# #239) : la forme du contrat que la machinerie partagée consomme (les mêmes
-# membres que theme_demographie() / theme_habitat()) — manifeste, table
-# déclarative des indicateurs, aperçu, vintages, construction des données,
-# table des territoires (le squelette partagé, pesé par la consommation),
-# indicateurs, scalaires, Histoire et validations. L'indicateur livré (#239)
-# déclare SES DEUX clés (artif_par_habitant — l'état M2/M3 m²/hab — et
-# conso_enaf_annuel) ; la fenêtre et la trajectoire ZAN sont mortes avec les
-# flux CONSOENAF (#63). Les fixtures partagées (base_epci_milieux,
-# communes_fixture_milieux) vivent dans helper-milieux.R.
+# Le descripteur du thème Milieux (#1362 PR3) : la forme v2 exacte — les
+# pièces du graphe (manifeste, vintages, construction des données, table des
+# territoires couche 1b) + le trait `forme_commune_v2` ; aucune pièce payload
+# v1 ne subsiste (indicateurs/apercu/scalaires/directions/histoire/
+# validations/retire_vintages retirés avec le dernier payload classique).
+# Les fixtures partagées (base_epci_milieux, communes_fixture_milieux)
+# vivent dans helper-milieux.R.
 
-test_that("theme_milieux() : le descripteur porte les treize membres du contrat", {
+test_that("theme_milieux() : le descripteur porte exactement la forme v2 + le trait", {
   d <- theme_milieux()
 
+  expect_named(d, c("theme", "manifest", "vintages", "construire_donnees",
+                    "construire_territoires", "forme_commune_v2"))
   expect_equal(d$theme, "milieux")
   expect_identical(d$manifest, MANIFEST_MILIEUX)
-  expect_identical(d$indicateurs, INDICATEURS_MILIEUX)
-  expect_identical(d$apercu, APERCU_MILIEUX)
-  expect_true(is.function(d$vintages))
-  expect_true(is.function(d$construire_donnees))
-  expect_true(is.function(d$construire_territoires))
-  expect_true(is.function(d$construire_indicateurs))
-  expect_true(is.function(d$construire_apercu))
-  expect_type(d$scalaires, "list")
-  expect_true(is.function(d$compute_histoires))
-  expect_type(d$validations, "list")
-  # les ids retirés du manifeste (amendement #243) : les quatre différentielles
-  # OCS-GE sorties au profit des huit archives d'état millésimées
-  expect_setequal(d$retire_vintages,
-                  c("ocsge_artificialisation_22", "ocsge_artificialisation_29",
-                    "ocsge_artificialisation_35", "ocsge_artificialisation_56"))
-})
-
-test_that("verifier_descripteur_milieux : un descripteur incomplet échoue bruyamment", {
-  d <- theme_milieux()
-  manquant <- d[setdiff(names(d), "compute_histoires")]
-  expect_error(verifier_descripteur_milieux(manquant), "compute_histoires")
-
-  # une table déclarative absente (l'aperçu) — le gating par thème ne doit
-  # jamais passer à travers un descripteur incomplet
-  manquant <- d[setdiff(names(d), "apercu")]
-  expect_error(verifier_descripteur_milieux(manquant), "apercu")
+  expect_identical(d$vintages, vintages_milieux)
+  expect_identical(d$construire_donnees, construire_donnees_milieux)
+  expect_identical(d$construire_territoires, construire_territoires_milieux)
+  # Le trait DÉCLARATIF (#1362 PR3) : la branche payload classique est
+  # supprimée de grappe_theme — aucun dispatch ne le lit, les tests seuls
+  # l'assertent.
+  expect_true(isTRUE(d$forme_commune_v2))
+  # Aucune pièce payload v1 ne subsiste dans le descripteur.
+  expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",
+                     "construire_apercu", "scalaires", "directions",
+                     "compute_histoires", "validations",
+                     "retire_vintages") %in% names(d)))
 })
 
 test_that("construire_donnees_milieux : le builder assemble les communes bretonnes du fixture", {
