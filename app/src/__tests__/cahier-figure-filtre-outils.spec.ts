@@ -3,7 +3,7 @@
  * panneau, avec niveau, effet dérivé et aperçu vivant. Les interactions
  * cliquent de vraies commandes et lisent l'événement émis vers le document.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
@@ -226,6 +226,29 @@ describe('boîte à outils — bloc Filtre (#1089)', () => {
     const w = monter(specNuage(popPred), { figureFilterPreview: '0 ligne retenue sur 3' })
     await ouvrirFiltre(w)
     expect(w.find('[data-filtre-apercu]').text()).toContain('0 ligne retenue sur 3')
+  })
+
+  it('seuil : la saisie (input) commet après un court délai, l\u2019aperçu suit la frappe', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = monter(specNuage(popPred))
+      await ouvrirFiltre(w)
+      const champ = w.find('[data-filtre-valeur]')
+      ;(champ.element as HTMLInputElement).value = '7000'
+      await champ.trigger('input')
+      expect(w.emitted('setFigureFilter')).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(300)
+      expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'au-moins', valeur: 7000 } })
+      // Une saisie invalide ne commet jamais de valeur.
+      await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
+      const champ2 = w.find('[data-filtre-valeur]')
+      ;(champ2.element as HTMLInputElement).value = ''
+      await champ2.trigger('input')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'au-moins', valeur: 7000 } })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('Barres : le bloc Filtre existe aussi, effet membre pour un prédicat commune sur lignes région', () => {

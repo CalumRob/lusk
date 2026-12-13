@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import { cahierFigures, parseCahier } from '../cahier/cahier'
+import { figureFiltreRetenusLabel } from '../cahier/content'
 import { cellulesLiees, composeFigure, figureSources } from '../cahier/figure/grammar'
 import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
@@ -446,6 +447,39 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
     expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '22002', '29001'])
   })
 
+  it('libellé d\u2019aperçu Barres : niveau pluriel et accord, jamais « membres passants »', () => {
+    expect(figureFiltreRetenusLabel(737, 1202, 'commune')).toMatch(/^737 communes retenues sur 1\s202$/)
+    expect(figureFiltreRetenusLabel(1, 61, 'epci')).toBe('1 EPCI retenu sur 61')
+    expect(figureFiltreRetenusLabel(3, 4, 'departement')).toBe('3 départements retenus sur 4')
+    expect(figureFiltreRetenusLabel(1, 1, 'region')).toBe('1 région retenue sur 1')
+  })
+
+  it('verbalisation : libellé irrésolu ⇒ générique honnête, jamais un code', () => {
+    const ctxV = { discovery: discoveryNuage, reference }
+    const inconnu: FiltreExpression = pred({ source: { kind: 'cellule', cellule: { resource: 'ressource-inconnue-xyz', coordinates: {} }, niveau: 'commune' } })
+    const texteInconnu = verbaliserFiltre(inconnu, ctxV) ?? ''
+    expect(texteInconnu).toContain('variable indisponible')
+    expect(texteInconnu).not.toContain('ressource-inconnue-xyz')
+
+    const attributBidon: FiltreExpression = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'attribut-bidon', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: ['quelque-chose'] },
+    }
+    const texteAttribut = verbaliserFiltre(attributBidon, ctxV) ?? ''
+    expect(texteAttribut).toContain('variable indisponible')
+    expect(texteAttribut).not.toContain('attribut-bidon')
+
+    const categorieBidon: FiltreExpression = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: ['code-bidon-9'] },
+    }
+    const texteCategorie = verbaliserFiltre(categorieBidon, ctxV) ?? ''
+    expect(texteCategorie).toContain('variable indisponible')
+    expect(texteCategorie).not.toContain('code-bidon-9')
+  })
+
   it('membres incomputables : ligne non tracée avec la raison du filtre, jamais la valeur publiée', () => {
     const sansMembres = cohortsNuage.filter((c) => !(c.cell.resource === 'ind_x' && c.level === 'commune'))
     const model = composeFigure({
@@ -501,7 +535,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     const [bretagne, commune] = model.bars!.bars
     expect(model.bars!.bars.map((b) => b.territory?.id)).toEqual(['53', '22001'])
     expect(bretagne!.total).toBe(40) // moyenne des passantes 20 et 60 (%)
-    expect(bretagne!.segments[0]).toMatchObject({ value: 40, passingMembers: 2, memberTotal: 3 })
+    expect(bretagne!.segments[0]).toMatchObject({ value: 40, passingMembers: 2, memberTotal: 3, memberLevel: 'commune' })
     // Segment au niveau propre du prédicat : valeur publiée intacte.
     expect(commune!.total).toBe(10)
     expect(commune!.segments[0]!.passingMembers).toBeUndefined()
