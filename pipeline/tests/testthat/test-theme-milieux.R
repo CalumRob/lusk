@@ -7,27 +7,6 @@
 # Les fixtures partagées (base_epci_milieux, communes_fixture_milieux)
 # vivent dans helper-milieux.R.
 
-test_that("theme_milieux() : le descripteur porte exactement la forme v2 + le trait", {
-  d <- theme_milieux()
-
-  expect_named(d, c("theme", "manifest", "vintages", "construire_donnees",
-                    "construire_territoires", "forme_commune_v2"))
-  expect_equal(d$theme, "milieux")
-  expect_identical(d$manifest, MANIFEST_MILIEUX)
-  expect_identical(d$vintages, vintages_milieux)
-  expect_identical(d$construire_donnees, construire_donnees_milieux)
-  expect_identical(d$construire_territoires, construire_territoires_milieux)
-  # Le trait DÉCLARATIF (#1362 PR3) : la branche payload classique est
-  # supprimée de grappe_theme — aucun dispatch ne le lit, les tests seuls
-  # l'assertent.
-  expect_true(isTRUE(d$forme_commune_v2))
-  # Aucune pièce payload v1 ne subsiste dans le descripteur.
-  expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",
-                     "construire_apercu", "scalaires", "directions",
-                     "compute_histoires", "validations",
-                     "retire_vintages") %in% names(d)))
-})
-
 test_that("construire_donnees_milieux : le builder assemble les communes bretonnes du fixture", {
   communes <- communes_fixture_milieux()
 

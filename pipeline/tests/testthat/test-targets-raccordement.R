@@ -18,16 +18,14 @@
 # absent ou périmé s'arrête en nommant le recalcul à lancer).
 
 # pieces_graphe_raccordement ------------------------------------------------------
-# Les pièces de MÉCANIQUE de _targets.R (grappe_theme, publie_theme et leurs
-# dépendances), évaluées dans un environnement dont le parent est l'env de
-# test — la chaîne d'environnements atteint le namespace du paquet (les
-# constantes internes du raccordement y vivent) et le search path (targets,
-# importé par DESCRIPTION). JAMAIS le script entier : pas de load_all ni de
-# store touché.
+# Les pièces de MÉCANIQUE de _targets.R (grappe_couche1 et ses dépendances),
+# évaluées dans un environnement dont le parent est l'env de test — la chaîne
+# d'environnements atteint le namespace du paquet (les constantes internes du
+# raccordement y vivent) et le search path (targets, importé par DESCRIPTION).
+# JAMAIS le script entier : pas de load_all ni de store touché.
 pieces_graphe_raccordement <- function() {
   arbres <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
-  noms <- c("attributs_nuls", "meme_fonction_paquet", "symbole_ns",
-            "symbole_fichier", "grappe_theme",
+  noms <- c("symbole_fichier", "grappe_couche1",
             "grappe_verrous")
   defs <- arbres[vapply(arbres, function(a) {
     is.call(a) && identical(a[[1]], as.name("<-")) &&
@@ -52,8 +50,8 @@ cue_de <- function(cibles, nom) {
 
 test_that("structure : le trait câble les épingles et la cible de calcul", {
   env <- pieces_graphe_raccordement()
-  grappe <- env$grappe_theme(theme = theme_mobilite(), mode = "full",
-                                  cache = tempfile("cache-struct-"))
+  grappe <- env$grappe_couche1(registre_agregats()$mobilite, mode = "full",
+                               cache = tempfile("cache-struct-"))
   noms <- vapply(grappe, function(t) t$name, character(1))
 
   # les épingles du package + la cible de calcul (format = "file")
@@ -111,19 +109,19 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
 test_that("structure : le mode cron pose cue = never, le mode full non", {
   env <- pieces_graphe_raccordement()
   # le cron : la chaîne du raccordement n'est JAMAIS évaluée
-  grappe_cron <- env$grappe_theme(theme = theme_mobilite(), mode = "cron",
-                                  cache = tempfile("cache-struct-"))
+  grappe_cron <- env$grappe_couche1(registre_agregats()$mobilite, mode = "cron",
+                                    cache = tempfile("cache-struct-"))
   expect_identical(cue_de(grappe_cron, "raccordement_mobilite"), "never")
   # le full (manuel / desktop) : la cue normale — le skip suit ses entrées
-  grappe_full <- env$grappe_theme(theme = theme_mobilite(), mode = "full",
-                                  cache = tempfile("cache-struct-"))
+  grappe_full <- env$grappe_couche1(registre_agregats()$mobilite, mode = "full",
+                                    cache = tempfile("cache-struct-"))
   expect_false(identical(cue_de(grappe_full, "raccordement_mobilite"),
                          "never"))
-  # le dispatch est PAR TRAIT : un thème sans le membre raccordement ne
-  # porte AUCUNE cible du bloc
-  grappe_demo <- env$grappe_theme(theme = theme_demographie(),
-                                  mode = "cron",
-                                  cache = tempfile("cache-struct-"))
+  # le dispatch est PAR TRAIT du registre : un agrégat sans le trait
+  # raccordement ne porte AUCUNE cible du bloc
+  grappe_demo <- env$grappe_couche1(registre_agregats()$demographie,
+                                    mode = "cron",
+                                    cache = tempfile("cache-struct-"))
   noms_demo <- vapply(grappe_demo, function(t) t$name, character(1))
   expect_false(any(grepl("^pin_", noms_demo)))
   expect_false("raccordement_demographie" %in% noms_demo)
@@ -132,7 +130,6 @@ test_that("structure : le mode cron pose cue = never, le mode full non", {
 test_that("structure : raccordement_mobilite ne dépend que de ses trois épingles (revue P-1)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   # Le graphe RÉEL (store isolé, jamais le store réel — règle #341) : la cible
   # de calcul ne lit que les trois épingles du package (enveloppe, matrice,

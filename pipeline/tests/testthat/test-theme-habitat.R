@@ -1,7 +1,7 @@
 # theme_habitat / manifeste / table des indicateurs / vintages -----------------
-# Le descripteur du thème Habitat (issue #17) : la même forme de contrat que
-# theme_demographie() — tout ce que la machinerie partagée doit savoir pour
-# faire tourner Habitat sans jamais nommer le thème.
+# Le producteur Habitat (issue #17) : tout ce que la machinerie partagée doit
+# savoir pour faire tourner Habitat sans jamais nommer le thème (pièces du
+# graphe déclarées par le registre des agrégats depuis #1424 S6).
 
 test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée", {
   m <- MANIFEST_HABITAT
@@ -32,23 +32,6 @@ test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée",
 # v2 (sources par cellule, axes) — assertés dans
 # test-ressources-habitat-v2.R ; les multiplicités y sont relues comme
 # nombres de lignes par cible sur la grille dense.
-
-test_that("theme_habitat : le descripteur v2 porte les pièces du graphe + le trait", {
-  th <- theme_habitat()
-  expect_named(th, c("theme", "manifest", "vintages", "construire_donnees",
-                     "construire_territoires", "forme_commune_v2"))
-  expect_equal(th$theme, "habitat")
-  expect_identical(th$manifest, MANIFEST_HABITAT)
-  expect_identical(th$vintages, vintages_habitat)
-  expect_identical(th$construire_donnees, construire_donnees_habitat)
-  expect_identical(th$construire_territoires, construire_territoires_habitat)
-  # Le trait qui retire le target payload_habitat de grappe_theme (#1361 PR3).
-  expect_true(isTRUE(th$forme_commune_v2))
-  # Aucune pièce payload v1 ne subsiste dans le descripteur.
-  expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",
-                     "construire_apercu", "scalaires", "directions",
-                     "compute_histoires", "validations") %in% names(th)))
-})
 
 test_that("vintages_habitat : une ligne par source, dates de référence DVF", {
   v <- vintages_habitat()

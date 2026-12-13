@@ -107,17 +107,11 @@ digests_raccordement_lus <- function() {
 # sources RÉELLEMENT LUES (voir `publier_digests_run`) ; ce helper décrit les
 # ids déclarés par les manifestes que le graphe télécharge, pour les contrats.
 # `manifestes` est la LISTE des manifestes que LE GRAPHE télécharge réellement
-# (thèmes du run + classifications partagées + Programmes sur run complet).
-# `themes` reste accepté pour les appelants historiques (descripteurs de thème).
+# (sous-ensembles du registre des sources par agrégat + classifications
+# partagées — issue #1424 S6 : plus de descripteurs de thème en entrée).
 # Aucune liste d'ids maintenue à la main : un manifeste ajouté au run entre
 # automatiquement dans la couverture (issue #1109).
-ids_digests_publication <- function(themes = NULL, manifestes = list()) {
-  manifestes <- c(
-    if (is.null(themes)) list() else lapply(themes, function(t) {
-      if (!is.null(t$manifest)) t$manifest else NULL
-    }),
-    manifestes
-  )
+ids_digests_publication <- function(manifestes = list()) {
   ids <- unlist(lapply(manifestes, function(m) {
     if (is.data.frame(m) && "id" %in% names(m)) as.character(m$id) else character(0)
   }), use.names = FALSE)

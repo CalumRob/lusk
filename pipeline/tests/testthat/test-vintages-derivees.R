@@ -166,7 +166,7 @@ test_that("verifier_vintages_attestees : une table dont le vintage dérivé n'es
   expect_match(conditionMessage(err), "korrigo_fixture", fixed = TRUE)
 })
 
-# Le mini-graphe : la même chaîne que grappe_theme (sources -> fichiers ->
+# Le mini-graphe : la même chaîne que grappe_couche1 (sources -> fichiers ->
 # vintages) exécutée DEUX fois sur un store jetable, avec des octets qui
 # changent entre les deux. Les vraies fonctions de résolution/projection sont
 # appelées ; seul le câblage est reproduit à échelle fixture.

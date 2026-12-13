@@ -45,11 +45,11 @@ test_that("une source retirée de tous les manifestes est filtrée du cache agr�
   # L'agrégat à côté du cache survit aux runs : une source retirée
   # ne doit pas rester dans source-digests.json (le garde la refuserait avec
   # `sans_reference`, #1103 revue 2).
-  themes <- list(
-    theme_demographie(), theme_habitat(), theme_economie(),
-    theme_mobilite(), theme_milieux()
-  )
-  ids <- ids_digests_publication(themes)
+  # Issue #1424 S6 : les sous-ensembles du registre des agrégats (les six
+  # producteurs — jamais des descripteurs).
+  manifestes <- lapply(registre_agregats(),
+                       function(a) sources_pour(a$sources))
+  ids <- ids_digests_publication(manifestes = manifestes)
   expect_true("serie_historique" %in% ids)
   expect_true("osm_reseaux" %in% ids)
   expect_true(all(paste0("geometrie_", names(NIVEAUX_GEOMETRIE)) %in% ids))
@@ -68,7 +68,7 @@ test_that("aucune commande du graphe ne contient de splice bquote non résolu (#
   # commande : le target échoue alors avec `could not find function ".."`.
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "", LUSK_MODE = "full",
+  withr::local_envvar(LUSK_MODE = "full",
                       LUSK_SORTIE = tempfile("sortie-splice-"),
                       LUSK_CACHE = tempfile("cache-splice-"))
   manifeste <- manifeste_graphe()
@@ -78,13 +78,12 @@ test_that("aucune commande du graphe ne contient de splice bquote non résolu (#
 
 
 test_that("les ids attendus couvrent TOUS les manifestes téléchargés par le graphe (#1109)", {
-  # Les trois familles oubliées par `ids_digests_publication(THEMES_RUN)` :
-  # Programmes (run complet), les deux classifications de la référence et
-  # les lectures WFS de géométrie. On les dérive des manifestes réels.
-  themes <- list(theme_demographie(), theme_habitat(), theme_economie(),
-                 theme_mobilite(), theme_milieux())
+  # Les trois familles oubliées par l'ancienne couverture par thèmes :
+  # Programmes, les classifications/appartenances de la référence et les
+  # lectures WFS de géométrie. On les dérive des manifestes réels — les
+  # sous-ensembles du registre des agrégats (S6), dont Programmes.
   manifestes <- c(
-    lapply(themes, function(t) t$manifest),
+    lapply(registre_agregats(), function(a) sources_pour(a$sources)),
     list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
          MANIFEST_APPARTENANCES, MANIFEST_PROGRAMMES_COMPLET)
   )
@@ -223,9 +222,9 @@ test_that("les ids retirés (#1424 S2) tombent du sidecar agrégé et de la couv
   expect_identical(agg$logements$sha256, "c2")
 
   # La couverture dérivée des manifestes ne les attend plus.
-  themes <- list(theme_demographie(), theme_habitat(), theme_economie(),
-                 theme_mobilite(), theme_milieux())
-  ids <- ids_digests_publication(themes)
+  manifestes <- lapply(registre_agregats(),
+                       function(a) sources_pour(a$sources))
+  ids <- ids_digests_publication(manifestes = manifestes)
   expect_false(any(IDS_SOURCES_RETIRES %in% ids))
   expect_true("logements" %in% ids)
   expect_true(all(IDS_OCSGE_ARTIFICIALISATION_COURANTS %in% ids))

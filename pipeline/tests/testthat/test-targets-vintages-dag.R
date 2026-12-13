@@ -15,10 +15,9 @@ dependances_graphe <- function(aretes) {
   function(cible) unique(aretes$from[aretes$to == cible])
 }
 
-test_that("chaque vintages_table_* dépend des fichier_<id> de son thème (S2)", {
+test_that("chaque vintages_table_* dépend des fichier_<id> de son agrégat (S2/S6)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   # structure lue dans un store ISOLÉ — jamais le store réel (règle #341)
   reseau <- reseau_graphe()
@@ -26,14 +25,12 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son thème (S2)",
   dependances <- dependances_graphe(aretes)
   noms <- reseau$vertices$name[reseau$vertices$type == "stem"]
 
-  themes <- list(
-    demographie = theme_demographie, habitat = theme_habitat,
-    economie = theme_economie, mobilite = theme_mobilite,
-    milieux = theme_milieux
-  )
+  # Issue #1424 S6 : les sous-ensembles viennent des entrées du registre des
+  # agrégats (sources déclarées par agrégat), jamais d'un descripteur.
+  themes <- registre_agregats()
   for (theme in names(themes)) {
     cible <- paste0("vintages_table_", theme)
-    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]()$manifest$id))
+    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]$sources))
     # les `fichier_<id>` ordonnent les téléchargements (sidecars) ET portent
     # la fraîcheur par contenu — les deux rôles de l'ancienne paire
     # sources_/fichiers_<thème>, désormais par source.
@@ -43,7 +40,8 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son thème (S2)",
                        paste0("fichiers_", theme)) %in% noms),
                  info = paste("ancienne famille absente :", theme))
   }
-  # Programmes, sur un run COMPLET, suit la même règle sur ses six sources
+  # Programmes suit la même règle sur ses six sources (déjà dans la boucle
+  # ci-dessus via le registre — épingle explicite conservée)
   attendus_prog <- paste0("fichier_",
                           suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id))
   expect_true(all(attendus_prog %in% dependances("vintages_table_programmes")))
@@ -53,7 +51,6 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son thème (S2)",
 test_that("les commandes des vintages portent le garde de fail-closed nourri du registre (S2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]

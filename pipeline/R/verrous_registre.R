@@ -42,7 +42,8 @@
 # Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
 # thème), slugs uniques, vérifieur existant du namespace dont les formels sont
 # exactement `donnees` (si présent) + les noms de `args` (revue #1436 N-1 —
-# l'ancien `symbole_ns` refusait bruyamment un nom fautif à la construction),
+# un nom fautif refusait déjà bruyamment à la construction via l'ancien
+# résolveur de symboles, supprimé en S6),
 # arguments classés sans ambiguïté (id de source XOR cible déclarée XOR
 # sentinelle published/cache), et SYMÉTRIE complète des dépendances et de
 # l'attribution (revue #1436 S-1) : toute cible consommée (donnees, argument
@@ -86,7 +87,7 @@ verifier_contrat_registre_verrous <- function(registre,
     }
     # existence (revue #1436 N-1) : le nom est inséré par as.name() dans la
     # commande du graphe, jamais résolu avant le run — un nom fautif doit
-    # refuser ICI, à l'assemblage, comme le faisait symbole_ns.
+    # refuser ICI, à l'assemblage, comme le faisait l'ancien résolveur.
     verifieur <- tryCatch(
       getFromNamespace(entree$verifier, "lusk"),
       error = function(e) NULL

@@ -759,24 +759,6 @@ test_that("structure_age héritée v1 : chaque cellule par sexe des 9 territoire
   }
 })
 
-test_that("theme_demographie : descripteur v2 exact + trait forme_commune_v2 (#1359 PR3)", {
-  th <- theme_demographie()
-  # La forme post-PR3, celle d'habitat (#1361 PR3) : les pièces du graphe
-  # (manifeste, vintages, constructions) + le trait qui retire le target
-  # payload_demographie de grappe_theme. Aucune pièce payload v1.
-  expect_named(th, c("theme", "manifest", "vintages", "construire_donnees",
-                     "construire_territoires", "forme_commune_v2"))
-  expect_equal(th$theme, "demographie")
-  expect_identical(th$manifest, MANIFEST_DEMOGRAPHIE)
-  expect_identical(th$vintages, vintages_demographie)
-  expect_identical(th$construire_donnees, construire_donnees_brut)
-  expect_identical(th$construire_territoires, build_territoires)
-  expect_true(isTRUE(th$forme_commune_v2))
-  expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",
-                     "construire_apercu", "scalaires", "directions",
-                     "compute_histoires", "validations") %in% names(th)))
-})
-
 test_that("provenance héritée v1 : chaque descripteur suit SA source dans la table des vintages", {
   # Le fait de l'ancien bloc « l'estampille vient de la source de référence,
   # pas du dénominateur » (test-vintage.R) : des vintages différenciés par
