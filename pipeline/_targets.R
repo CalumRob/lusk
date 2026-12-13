@@ -407,9 +407,10 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
     pin_matrice <- as.name(paste0("pin_raccordement_national_matrice_", nom))
     pin_population <- as.name(paste0("pin_population_", nom))
     cible_raccordement <- as.name(paste0("raccordement_", nom))
-    # Issue #1424 S2 : la chaîne suit aussi la fraîcheur des sources du thème
-    # (les `fichier_<id>` du sous-ensemble, comme le brut) — les épingles du
-    # package restent l'entrée CALCULÉE, jamais un cache lu en douce.
+    # Revue #1428 P-1 : cette cible ne dépend QUE de ses trois épingles — elle
+    # calcule depuis les seuls octets épinglés du package et ne lit aucun
+    # fichier du cache. La fraîcheur des sources du thème est portée par
+    # `brut_<nom>` / `vintages_table_<nom>`, pas ici.
     corps_raccordement <- bquote({
           .(pin_enveloppe)
           .(pin_matrice)
@@ -442,8 +443,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
       ),
       tar_target_raw(
         as.character(cible_raccordement),
-        as.call(c(list(as.name("{")), fichiers,
-                  as.list(corps_raccordement)[-1L])),
+        corps_raccordement,
         format = "file",
         cue = if (identical(mode, "cron")) {
           tar_cue(mode = "never")

@@ -121,6 +121,27 @@ test_that("structure : le mode cron pose cue = never, le mode full non", {
   expect_false("raccordement_demographie" %in% noms_demo)
 })
 
+test_that("structure : raccordement_mobilite ne dépend que de ses trois épingles (revue P-1)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  # Le graphe RÉEL (store isolé, jamais le store réel — règle #341) : la cible
+  # de calcul ne lit que les trois épingles du package (enveloppe, matrice,
+  # population) — aucune source du thème (aucun `fichier_<id>` de Mobilité)
+  # ne doit l'invalider. C'est la frontière pré-S2, restaurée après la revue
+  # #1428 P-1 ; le brut et les vintages portent la fraîcheur des sources.
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  cibles_stem <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  deps <- intersect(unique(aretes$from[aretes$to == "raccordement_mobilite"]),
+                    cibles_stem)
+  expect_setequal(deps, c(
+    "pin_raccordement_national_enveloppe_mobilite",
+    "pin_raccordement_national_matrice_mobilite",
+    "pin_population_mobilite"))
+})
+
 # mini_graphe_raccordement --------------------------------------------------------
 # Le mini-graphe À LA MÊME FORME que le câblage réel (#486) : une ÉPINGLE
 # (expression pure rendant le chemin, format = "file" — la forme des
