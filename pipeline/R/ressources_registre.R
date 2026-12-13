@@ -1,13 +1,13 @@
 # ressources_registre -----------------------------------------------------------
 # Le registre des ressources des producteurs v2 (issue #1424 S3) : UNE entrée
-# par ressource expédiée (21 = habitat 7, démographie 7, économie 4, milieux
-# 3), assemblé À L'APPEL par registre_ressources() — même discipline que
-# sources_registre() (S1) : aucun objet registre au chargement du paquet,
-# l'ordre alphabétique de chargement ne compte jamais. Remplace les
-# ex-vecteurs RESSOURCES_HABITAT / _DEMOGRAPHIE / _ECONOMIE / _MILIEUX (et
-# _PROGRAMMES, non expédié) : le graphe boucle ce registre pour générer les
-# cibles forme_<id> (grappe_formes, _targets.R) et les tests bouclent
-# ids_ressources_registre(slug).
+# par ressource expédiée (25 = habitat 7, démographie 7, économie 4, milieux
+# 3, programmes 4 depuis #1364 PR2), assemblé À L'APPEL par
+# registre_ressources() — même discipline que sources_registre() (S1) :
+# aucun objet registre au chargement du paquet, l'ordre alphabétique de
+# chargement ne compte jamais. Remplace les ex-vecteurs RESSOURCES_HABITAT /
+# _DEMOGRAPHIE / _ECONOMIE / _MILIEUX / _PROGRAMMES : le graphe boucle ce
+# registre pour générer les cibles forme_<id> (grappe_formes, _targets.R) et
+# les tests bouclent ids_ressources_registre(slug).
 #
 # Une entrée = faits de câblage seulement (données plates, aucune fonction) :
 #   id       : le resource_id publié (exact-cover épinglé par les tests) ;
@@ -18,31 +18,22 @@
 #   vintages : la cible table des vintages du même producteur
 #              (vintages_table_<slug>), projetée dans le descripteur.
 #
-# registre_agregats() déclare les quatre agrégats couche 1 : slug, cible
+# registre_agregats() déclare les cinq agrégats couche 1 : slug, cible
 # (nom), brut d'entrée, agrégateur appelé par symbole, table des vintages et
-# entrées supplémentaires tracées (économie seule, Q-E6 — symboles nommés
-# passés en arguments nommés de l'agrégateur ; les cibles relais elles-mêmes
-# restent déclarées une fois par entrees_agregats_economie() dans
+# entrées supplémentaires tracées (économie, Q-E6, et programmes, #1364 PR2 —
+# symboles nommés passés en arguments nommés de l'agrégateur ; les cibles
+# relais elles-mêmes restent déclarées une fois par
+# entrees_agregats_economie() / entrees_agregats_programmes() dans
 # _targets.R).
 #
 # AGREGAT_PAR_SLUG est le MAP TEMPORAIRE slug -> agrégat (S3) : tant que
 # THEMES_RUN/LUSK_THEMES existent (ils meurent en S6), la sélection d'un run
 # restreint filtre les grappes de formes par slug et les tests retrouvent
 # les ids d'un thème. Les entrées du registre, elles, ne portent aucun slug
-# — rien d'autre n'a besoin de le connaître.
-#
-# Programmes (PR2 de #1364, juste après S3) : les entrées de registres sont
-# additives — quatre entrées de la même forme dans registre_ressources(),
-# un agrégat dans registre_agregats(), une ligne dans AGREGAT_PAR_SLUG,
-# aucune entrée existante ne bouge. Le câblage doit encore, dans
-# l'assemblage de _targets.R : étendre le filtre de sélection (programmes
-# n'est pas un slug THEMES_RUN — porte `selection_complete`, comme ses
-# verrous et sa publication aujourd'hui), ajouter la branche de relais
-# programmes au dispatch économie, et re-loger `brut_programmes` /
-# `vintages_table_programmes` hors de programmes_publication() (sa chaîne
-# est supprimée en PR2 avec `publie_programmes`, design-1364 §6.3 — sans
-# ce re-logement, `agregats_programmes` référencerait des cibles absentes
-# sur run restreint).
+# — rien d'autre n'a besoin de le connaître. Programmes n'est pas un slug
+# THEMES_RUN (décision #1364 Q-P5 superseded par #1424) : sa grappe est
+# portée par le run complet (`selection_complete`, _targets.R) — le map
+# lui donne quand même son agrégat pour ids_ressources_registre().
 
 # AGREGAT_PAR_SLUG ---------------------------------------------------------------
 # Le map temporaire slug -> cible agrégat (voir l'en-tête) : sa seule raison
@@ -52,16 +43,18 @@ AGREGAT_PAR_SLUG <- c(
   habitat = "agregats_habitat",
   demographie = "agregats_demographie",
   economie = "agregats_economie",
-  milieux = "agregats_milieux"
+  milieux = "agregats_milieux",
+  programmes = "agregats_programmes"
 )
 
 # registre_agregats ---------------------------------------------------------------
-# Les quatre agrégats couche 1 du graphe, assemblés à l'appel : un par
+# Les cinq agrégats couche 1 du graphe, assemblés à l'appel : un par
 # producteur expédié, nommés par leur slug (le nom du thème tant que
 # THEMES_RUN survit). Chaque entrée porte le brut qu'il consomme, le symbole
 # de son agrégateur (appelé par symbole au graphe — le suivi d'imports hashe
 # son corps), sa table des vintages et ses entrées supplémentaires tracées
-# (liste nommée de symboles de cibles, vide sauf économie Q-E6).
+# (liste nommée de symboles de cibles, vide sauf économie Q-E6 et
+# programmes #1364 PR2).
 registre_agregats <- function() {
   agregats <- list(
     habitat = list(
@@ -82,7 +75,16 @@ registre_agregats <- function() {
     milieux = list(
       slug = "milieux", nom = "agregats_milieux", brut = "brut_milieux",
       agregateur = "construire_territoires_milieux",
-      vintages = "vintages_table_milieux", entrees = list())
+      vintages = "vintages_table_milieux", entrees = list()),
+    programmes = list(
+      slug = "programmes", nom = "agregats_programmes",
+      brut = "brut_programmes",
+      agregateur = "construire_agregats_programmes",
+      vintages = "vintages_table_programmes",
+      entrees = list(
+        conventions = as.name("conventions_subventions_programmes"),
+        base_epci = as.name("base_epci_programmes"),
+        vintages = as.name("vintages_table_programmes")))
   )
   # Le contrat rejoue à chaque appel (même discipline que sources_registre) :
   # un agrégat fautif arrête bruyamment, jamais un run.
@@ -144,10 +146,10 @@ verifier_contrat_registre_ressources <- function(registre, agregats) {
 }
 
 # registre_ressources -------------------------------------------------------------
-# Les 21 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
+# Les 25 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
 # des producteurs (#1361 habitat, #1359 démographie, #1360 économie,
-# #1362 milieux — l'ordre des ex-vecteurs RESSOURCES_*). Le contrat rejoue à
-# chaque appel contre registre_agregats().
+# #1362 milieux, #1364 programmes — l'ordre des ex-vecteurs RESSOURCES_*).
+# Le contrat rejoue à chaque appel contre registre_agregats().
 registre_ressources <- function() {
   declare <- function(id, agregat, vintages) {
     list(id = id, builder = paste0("ressource_", id), agregat = agregat,
@@ -171,7 +173,11 @@ registre_ressources <- function() {
       "agregats_economie", "vintages_table_economie"),
     par_producteur(
       c("artif_par_habitant", "conso_enaf_annuel", "part_surface_consoenaf"),
-      "agregats_milieux", "vintages_table_milieux")
+      "agregats_milieux", "vintages_table_milieux"),
+    par_producteur(
+      c("couverture_programmes", "convention_valant_ort",
+        "subventions_annuelles", "subventions_par_domaine"),
+      "agregats_programmes", "vintages_table_programmes")
   )
   verifier_contrat_registre_ressources(registre, registre_agregats())
   registre
