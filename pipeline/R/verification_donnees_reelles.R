@@ -854,15 +854,24 @@ verifier_ravitaillement_mobilite <- function(offre, donnees, base, analytiques) 
 # extrait ; les artefacts analytiques sont écrits dans un répertoire
 # TEMPORAIRE (jamais la sortie analytique du run — pas de course avec
 # publie_mobilite) ; `raccordement` est le chemin de l'épingle versionnée
-# rendu par la cible du graphe, jamais un re-routage lancé par le verrou ;
-# `cache` est le répertoire cache DU GRAPHE (la sentinelle « cache » du
-# registre, CACHE_RUN) : le seam de référence y lit ses épingles. Il arrive
-# en argument, JAMAIS dérivé d'un chemin de fichier (depuis #1381
-# l'extrait est voisin du cache, et `dossier_extrait_cache` ignore le nom
-# du cache — aucune dérivation ne peut retrouver un `LUSK_CACHE` quelconque).
-# Sans valeur par défaut, délibérément : un appel non câblé doit échouer
-# bruyamment plutôt que retomber en silence sur `data/raw` deviné.
-verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement, cache) {
+# rendu par la cible du graphe, jamais un re-routage lancé par le verrou.
+#
+# Ce que le verrou garde (2026-12-13, décision owner) : les assertions
+# ANALYTIQUES sur les artefacts du chaînon — forme et totaux B316 de la
+# table normalisée, parts voitures et longueurs de réseaux par territoire,
+# offre (TC, bornes, stationnement, densité de cyclable) et ses ratios aux
+# quatre niveaux, ravitaillement, géométrie cyclable et couche communale.
+# Ce qui est parti : la dernière partie, qui construisait le payload v1
+# Mobilité (`reference_territoires_canonique_du_cache(cache)` ->
+# `construire_payload_mobilite(...)`) et assertait sur `payload$indicateurs`
+# (clé B316 du payload, parts voitures du payload, rangs-en-contexte).
+# Depuis #1399 la référence canonique porte des lignes bv/uu dont les codes
+# égalent des codes commune, et le validateur v1 — qui clef par code seul —
+# les refuse en double ; aucune cible ne construit ni ne publie le payload
+# v1, et #1363 le retire. L'argument `cache` ne servait qu'à lire cette
+# référence : il disparaît avec elle (et la sentinelle « cache » du
+# registre avec lui — plus aucun verrou ne l'utilise).
+verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
   # BPE25 is an equipment-row source, normalized to one aggregate count per
   # commune.  Keep this at the real-data seam: a successful run must prove that
   # the B316 source was actually carried into the normalized theme input.
@@ -1090,41 +1099,6 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement, cache) 
   verifier_egale(sum(cyclable_communes$total_longueur == 0), 437L,
                  "Mobilité e2e — les communes sans aménagement")
 
-  # les Stories résolues (issue #312) : une lecture par (territoire, groupe),
-  # la saillance vélo REMPLACE le défaut là où elle tire (139 territoires)
-  # #1057 : la référence canonique est une entrée OBLIGATOIRE du payload.
-  reference <- reference_territoires_canonique_du_cache(cache)
-  payload <- construire_payload_mobilite(analytiques, base,
-                                          vintages_mobilite(),
-                                          reference = reference)
-  verifier_egale(sum(payload$indicateurs$key ==
-                       "bornes_ev_par_station_service"), nrow(ratio),
-                 "Mobilité e2e — la clé B316 du payload publié")
-
-  # les rangs-en-contexte du payload (ADR-0021, #380) : des ORDINAUX
-  # directionnels (Rennes 1re de Rennes Métropole — jamais une fraction), une
-  # commune avec EPCI n'a PAS de rang régional (le repli régional n'est que
-  # pour les communes SANS EPCI), rang_dep est vide partout (la colonne reste
-   # dans le contrat, NA). Le payload porte la taille target-scoped des
-   # bâtiments ainsi que les faits de Mobilité, et voitures_menage porte ses
-   # trois parts (1268 territoires × 3).
-  verifier_egale(sum(payload$indicateurs$key == "voitures_menage"), 3804L,
-                 "Mobilité e2e — les trois parts voitures du payload")
-  lire_ind <- function(territoire, key, detail) {
-    payload$indicateurs[
-      payload$indicateurs$territoire == territoire &
-        payload$indicateurs$key == key &
-        ifelse(is.na(payload$indicateurs$detail), is.na(detail),
-               payload$indicateurs$detail == detail), ]
-  }
-  rennes_sans <- lire_ind("35238", "voitures_menage", "sans_voiture")
-  verifier_egale(rennes_sans$rang_epci, 1L,
-                 "Mobilité e2e — Rennes 1re de Rennes Métropole (rang ordinal)")
-  verifier_vrai(is.na(rennes_sans$rang_reg),
-                "Mobilité e2e", "un rang régional pour une commune avec EPCI")
-  sein_sans <- lire_ind("29083", "voitures_menage", "sans_voiture")
-  verifier_vrai(is.na(sein_sans$rang_dep),
-                "Mobilité e2e", "un rang départemental porté (rang_dep vide par design)")
   invisible(TRUE)
 }
 

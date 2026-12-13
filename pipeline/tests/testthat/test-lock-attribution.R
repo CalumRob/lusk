@@ -267,7 +267,7 @@ test_that("le wrapper retourne l'attribution comme valeur de cible", {
 test_that("les ids d'entrée explicites du registre des verrous excluent les sentinelles (#1424 S5)", {
   # L'attribution lit les `sources =` EXPLICITES du registre plat
   # (registre_verrous()) : plus de dérivation depuis un manifeste de thème,
-  # et les sentinelles d'arguments (epci/raccordement/published/cache du
+  # et les sentinelles d'arguments (epci/raccordement/published du
   # registre historique) n'y entrent jamais via un argument.
   registre <- registre_verrous()
   par_slug <- function(slug) {
