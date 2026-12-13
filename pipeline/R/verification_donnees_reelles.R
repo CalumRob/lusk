@@ -829,11 +829,18 @@ verifier_ravitaillement_mobilite <- function(offre, donnees, base, analytiques) 
 # d'Offre TC sont re-dérivés au republish (slice 4). `donnees` est le BRUT du
 # thème (construire_donnees_mobilite — le spine d'adresses et les sources du
 # sous-bloc normalisées y sont) ; `base_epci` est le chemin du référentiel
-# extrait) ; les artefacts analytiques sont écrits dans un répertoire
+# extrait ; les artefacts analytiques sont écrits dans un répertoire
 # TEMPORAIRE (jamais la sortie analytique du run — pas de course avec
 # publie_mobilite) ; `raccordement` est le chemin de l'épingle versionnée
-# rendu par la cible du graphe, jamais un re-routage lancé par le verrou.
-verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
+# rendu par la cible du graphe, jamais un re-routage lancé par le verrou ;
+# `cache` est le répertoire cache DU GRAPHE (la sentinelle « cache » du
+# registre, CACHE_RUN) : le seam de référence y lit ses épingles. Il arrive
+# en argument, JAMAIS dérivé d'un chemin de fichier (depuis #1381
+# l'extrait est voisin du cache, et `dossier_extrait_cache` ignore le nom
+# du cache — aucune dérivation ne peut retrouver un `LUSK_CACHE` quelconque).
+# Sans valeur par défaut, délibérément : un appel non câblé doit échouer
+# bruyamment plutôt que retomber en silence sur `data/raw` deviné.
+verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement, cache) {
   # BPE25 is an equipment-row source, normalized to one aggregate count per
   # commune.  Keep this at the real-data seam: a successful run must prove that
   # the B316 source was actually carried into the normalized theme input.
@@ -1064,9 +1071,7 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
   # les Stories résolues (issue #312) : une lecture par (territoire, groupe),
   # la saillance vélo REMPLACE le défaut là où elle tire (139 territoires)
   # #1057 : la référence canonique est une entrée OBLIGATOIRE du payload.
-  reference <- reference_territoires_canonique_du_cache(
-    dirname(dirname(base_epci))
-  )
+  reference <- reference_territoires_canonique_du_cache(cache)
   payload <- construire_payload_mobilite(analytiques, base,
                                           vintages_mobilite(),
                                           reference = reference)
