@@ -119,6 +119,7 @@ function specBrouillon(): CahierFigureSpec {
     texts: props.spec?.texts ?? {},
     ...(props.spec?.alignments ? { alignments: props.spec.alignments } : {}),
     ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
+    ...(props.spec?.filtre ? { filtre: props.spec.filtre } : {}),
     bars: draftBars.value,
   }
 }
@@ -623,6 +624,9 @@ function validate(): void {
     texts: props.spec?.texts ?? {},
     alignments: props.spec?.alignments,
     colours: sansCouleurRetiree(props.spec?.colours, Boolean(encodings.colour)),
+    // Le filtre de population survit à une édition des encodages (#1089) ; ses
+    // effets se re-dérivent du nouveau niveau de lignes.
+    ...(props.spec?.filtre ? { filtre: props.spec.filtre } : {}),
   }
   emit('save', spec)
 }
