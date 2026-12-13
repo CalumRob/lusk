@@ -78,7 +78,7 @@ test_that("rattacher_ocsge_communes : une commune absente de la table OCS-GE gar
 
 test_that("les communes portent LEURS propres valeurs (mono-département), des STOCKS jamais des flux", {
   communes <- communes_fixture_milieux_ocsge()
-  territoires <- construire_territoires_milieux(communes)
+  territoires <- construire_territoires_milieux_fixture(communes)
 
   t <- function(code) territoires[territoires$code == code, ]
   # 22001 : l'état initial 400 m² + le polygone entier à l'état final (400 m²)
@@ -112,7 +112,7 @@ test_that("les communes portent LEURS propres valeurs (mono-département), des S
 })
 
 test_that("les agrégats : EPCI/département/région = la SOMME naïve des membres, NA propagé au niveau", {
-  territoires <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
+  territoires <- construire_territoires_milieux_fixture(communes_fixture_milieux_ocsge())
   t <- function(code) territoires[territoires$code == code, ]
 
   # EPCI X (mono-département 22) : 22001 + 22002 (M2 corrigé : 400 + 300)
@@ -136,7 +136,7 @@ test_that("les agrégats : EPCI/département/région = la SOMME naïve des membr
 })
 
 test_that("les dénominateurs de population (RP 2017/2023) restent INTACTS — jamais les millésimes OCS-GE à leur place", {
-  territoires <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
+  territoires <- construire_territoires_milieux_fixture(communes_fixture_milieux_ocsge())
 
   # la fenêtre de population : les deux millésimes RP de la série historique,
   # constants du run (2017-2023), portés tels quels à chaque niveau
@@ -177,14 +177,14 @@ test_that("chemin rétro-compatible : les archives OCS-GE ABSENTES du cache -> l
 
   # la base du fixture sans OCS-GE ne porte AUCUNE colonne d'état
   expect_false(any(c("artif_m2", "artif_m3") %in% names(communes)))
-  expect_false("periode_artif" %in% names(construire_territoires_milieux(communes)))
+  expect_false("periode_artif" %in% names(construire_territoires_milieux_fixture(communes)))
   # les colonnes du thème sont intactes — le contrat d'avant #237
   expect_true(all(c("code", "departement", "epci", "conso_fenetre",
                     "pop_debut", "pop_fin", "millesime_debut", "millesime_fin") %in%
                     names(communes)))
   # et le territoire agrégé reste le squelette d'avant (5 communes + 2 EPCIs +
   # 2 départements + la région)
-  territoires <- construire_territoires_milieux(communes)
+  territoires <- construire_territoires_milieux_fixture(communes)
   expect_equal(nrow(territoires), 10L)
 })
 

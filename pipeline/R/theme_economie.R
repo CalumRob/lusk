@@ -162,13 +162,14 @@ completer_communes_agregats_economie <- function(table, base_epci,
 # restent des faits distincts (D6) : `n_etablissements` (éco, non-mappés
 # inclus) et `etab_total_mappe` (structure, Σ des 17 postes) — jamais
 # aliasés. L'identité (code/type/epci/departement) vient du squelette
-# PARTAGÉ squelette_territoires (compute.R, poids n_etablissements) —
-# jamais re-dérivée ici (revue #1413 S1). Sortie : une ligne par territoire
+# CANONIQUE fourni en argument (issue #1424 S4) — jamais re-dérivée ici
+# (revue #1413 S1 pour le principe, S4 pour la source unique). Sortie : une ligne par territoire
 # (communes de la base, leurs EPCI, leurs départements, « 53 »), colonnes
 # code/type/epci/departement + les comptes, triée par bloc de type puis code.
 construire_agregats_economie <- function(donnees, base_epci,
                                          artefact = artefact_egss(),
-                                         correspondance = artefact_naf_a17()) {
+                                         correspondance = artefact_naf_a17(),
+                                         squelette) {
   manquantes <- setdiff(c("sirene_snapshot", "flores_a88", "rp_chomage"),
                         names(donnees))
   if (length(manquantes)) {
@@ -298,28 +299,16 @@ construire_agregats_economie <- function(donnees, base_epci,
   agregats <- Reduce(function(a, b) dplyr::full_join(a, b, by = "code"), blocs)
   agregats$code <- as.character(agregats$code)
 
-  # Identité du territoire : le squelette PARTAGÉ (compute.R) — la même
-  # fonction que celle des agregats habitat/démographie (revue #1413 S1 :
-  # plus de seconde dérivation code/type/epci/departement ici). Le poids de la
-  # pluralité départementale est `n_etablissements` — le poids historique
-  # du thème (le `n_c` SIRENE du squelette v1), lu dans la table éco
-  # complétée (un NA de compte présent y est ramené à 0 POUR LE POIDS
-  # seul, règle de nommage du squelette ; les comptes publiés des blocs
-  # gardent leur NA). Sémantique partagée épinglée par les tests : lignes
-  # EPCI epci = NA + departement de pluralité pondérée, lignes département
-  # departement = code, région sans epci ni departement.
-  communes_squelette <- base_epci %>%
-    dplyr::transmute(
-      code = as.character(.data$CODGEO), nom = .data$LIBGEO,
-      departement = as.character(.data$DEP),
-      epci = as.character(.data$EPCI), nom_epci = .data$LIBEPCI) %>%
-    dplyr::left_join(
-      dplyr::transmute(
-        eco, code = .data$commune,
-        n_etablissements = dplyr::coalesce(.data$n_etablissements, 0)),
-      by = "code")
-  squelette <- squelette_territoires(communes_squelette,
-                                     poids = "n_etablissements")
+  # Identité du territoire : le squelette CANONIQUE fourni en argument
+  # (issue #1424 S4, Q5 option A : cible `squelette_canonique` du
+  # graphe — l'univers de la référence et sa pluralité départementale
+  # par la population épinglée). Le thème ne dérive plus son squelette
+  # de la base au poids historique `n_etablissements` (le `n_c` SIRENE
+  # du squelette v1) — la sonde S0 a prouvé l'identité des résultats
+  # sur les 61 EPCI réels. Sémantique du squelette partagé épinglée
+  # par les tests : lignes EPCI epci = NA + departement de pluralité,
+  # lignes département departement = code, région sans epci ni
+  # departement.
   codes_squelette <- as.character(squelette$code)
   if (anyNA(codes_squelette) || anyDuplicated(codes_squelette)) {
     stop(paste0("Agregats économie — code(s) manquant(s) ou en double dans ",

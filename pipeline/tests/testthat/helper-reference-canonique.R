@@ -96,6 +96,37 @@ reference_canonique_minimale_test <- function() {
   reference_territoires_canonique(base_epci_canonique_test())
 }
 
+# Issue #1424 S4 : le squelette canonique d'un fixture — bâti depuis les
+# communes du fixture (la forme `code/nom/departement/epci/nom_epci`
+# des tables couche 1) avec l'épingle injectée `poids`. Les tests
+# d'agrégateurs passent le POIDS HISTORIQUE du thème comme épingle
+# (population RP, logements, conso) : le squelette obtenu est alors
+# octet-pour-octet celui que le thème dérivait avant S4, et leurs
+# assertions restent inchangées — seul le passage par le canonique
+# change.
+squelette_canonique_depuis_communes_test <- function(communes, poids = NULL,
+                                                     noms_epci_geo_api = NULL) {
+  base <- tibble::tibble(
+    CODGEO = as.character(communes$code), LIBGEO = communes$nom,
+    EPCI = as.character(communes$epci), LIBEPCI = communes$nom_epci,
+    DEP = as.character(communes$departement), REG = "53")
+  squelette_canonique_depuis_base_test(base, poids = poids,
+                                       noms_epci_geo_api = noms_epci_geo_api)
+}
+
+# Même squelette depuis une base déjà dans la forme de `lire_epci`
+# (CODGEO/LIBGEO/EPCI/LIBEPCI/DEP — les fixtures économie).
+squelette_canonique_depuis_base_test <- function(base_epci, poids = NULL,
+                                                 noms_epci_geo_api = NULL) {
+  if (is.null(poids)) poids <- rep(1, nrow(base_epci))
+  squelette_territoires_canonique(
+    base_epci,
+    population = tibble::tibble(
+      code_commune = as.character(base_epci$CODGEO),
+      population = as.numeric(poids)),
+    noms_epci_geo_api = noms_epci_geo_api)
+}
+
 construire_payload_mobilite_test <- function(analytiques, base_epci, vintages,
                                              noms_epci_geo_api = NULL,
                                              classes_densite = NULL,

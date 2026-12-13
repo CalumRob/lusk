@@ -91,7 +91,7 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   expect_true(all(c("brut_programmes", "vintages_table_programmes",
                     "agregats_programmes",
                     "conventions_subventions_programmes",
-                    "base_epci_programmes", "verif_programmes",
+                    "verif_programmes",
                     "verif_subventions",
                     paste0("forme_", ids_ressources_registre("programmes")),
                     "source_acv", "fichier_acv", "source_subventions_scdl",
@@ -117,6 +117,12 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # référence canonique par symbole (jamais une cible de publication).
   expect_true(all(c("reference_canonique",
                     "forme_reference_territoires") %in% noms))
+  # Issue #1424 S4 : les intermédiaires partagés — une seule base EPCI,
+  # un seul squelette canonique ; les relais par producteur sont morts.
+  expect_true(all(c("base_epci", "squelette_canonique") %in% noms))
+  expect_identical(length(which(noms == "base_epci")), 1L)
+  expect_identical(length(which(noms == "squelette_canonique")), 1L)
+  expect_false(any(c("base_epci_economie", "base_epci_programmes") %in% noms))
   # L'écrivain reçoit la forme ADAPTÉE (list(territoires, descripteur)),
   # jamais la référence canonique brute : l'adaptateur emballe l'écrivain
   # (régression #1358 — la composition exacte est prouvée exécutée dans le
@@ -339,6 +345,9 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
 
   expect_true("brut_habitat" %in% dependances("agregats_habitat"),
               info = "agregats_habitat ne dépend pas de brut_habitat")
+  # S4 : le squelette canonique partagé est une entrée tracée de l'agrégat
+  expect_true("squelette_canonique" %in% dependances("agregats_habitat"),
+              info = "agregats_habitat ne dépend pas de squelette_canonique")
   for (id in ids_ressources_registre("habitat")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_habitat", "forme_reference_territoires",
@@ -408,6 +417,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     expect_true(all(c(paste0("agregats_", slug), paste0("brut_", slug),
                       paste0("vintages_table_", slug),
                       "forme_reference_territoires", "reference_canonique",
+                      "base_epci", "squelette_canonique",
                       "fichier_epci_extrait", "fichier_epci_geo_api",
                       "classes_densite", "classes_littoral",
                       "appartenances_geographiques",
@@ -415,7 +425,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
                 info = slug)
     if (length(prod$relais)) {
       expect_true(all(prod$relais %in% amont_forme), info = slug)
-      expect_true(all(c("base_epci_economie", "artefact_egss_economie",
+      expect_true(all(c("artefact_egss_economie",
                         "correspondance_naf_a17_economie") %in% amont_forme),
                   info = slug)
     }
@@ -428,7 +438,8 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     ids_attendus <- unique(c(prod$manifest, ids_partages))
     # fichier_epci est amont de TOUS les producteurs : directement pour
     # ceux qui déclarent epci (habitat/démographie/milieux), via
-    # fichier_epci_extrait (qui en dépend par contenu) pour l'économie —
+    # base_epci -> fichier_epci_extrait (S4 : la base partagée suit
+    # l'extraction, qui suit le zip par contenu) pour l'économie —
     # une nouvelle édition du zip invalide chaque forme.
     sources_attendues <- c(
       paste0("source_", suffixe_cible_source(ids_attendus)),
@@ -459,9 +470,10 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
   # PAR SYMBOLE sur brut_habitat ; chaque forme lit le jeu dans le fichier
   # de référence, appelle SON builder par symbole sur les trois entrées
   # nommées, puis l'écrivain unique — la composition exacte de la note §2.2.
-  expect_true(grepl("construire_territoires_habitat(brut_habitat)",
-                    gsub("\\s+", "", commande("agregats_habitat")),
-                    fixed = TRUE))
+  expect_true(grepl(
+    "construire_territoires_habitat(brut_habitat,squelette=squelette_canonique)",
+    gsub("\\s+", "", commande("agregats_habitat")),
+    fixed = TRUE))
   for (id in ids_ressources_registre("habitat")) {
     cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
@@ -487,11 +499,17 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
 
   environnement <- new.env(parent = asNamespace("lusk"))
   environnement$brut_habitat <- brut_habitat
+  # S4 : le squelette canonique du fixture (épingle = logements — le
+  # squelette historique du thème)
+  environnement$squelette_canonique <-
+    squelette_canonique_depuis_communes_test(
+      brut_habitat$communes, brut_habitat$communes$logements)
   invisible(capture.output(
     agregats <- eval(parse(text = commande("agregats_habitat"))[[1L]],
                      envir = environnement)
   ))
-  expect_identical(agregats, construire_territoires_habitat(brut_habitat))
+  expect_identical(agregats, construire_territoires_habitat(
+    brut_habitat, squelette = environnement$squelette_canonique))
 
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `habitat_v2_fixture`) : aucun fixture de référence propre à
@@ -563,6 +581,9 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
 
   expect_true("brut_demographie" %in% dependances("agregats_demographie"),
               info = "agregats_demographie ne dépend pas de brut_demographie")
+  # S4 : le squelette canonique partagé est une entrée tracée de l'agrégat
+  expect_true("squelette_canonique" %in% dependances("agregats_demographie"),
+              info = "agregats_demographie ne dépend pas de squelette_canonique")
   for (id in ids_ressources_registre("demographie")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_demographie", "forme_reference_territoires",
@@ -633,9 +654,10 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
   # forme lit le jeu dans le fichier de référence, appelle SON builder par
   # symbole sur les trois entrées nommées, puis l'écrivain unique — la même
   # composition que la grappe habitat.
-  expect_true(grepl("build_territoires(brut_demographie)",
-                    gsub("\\s+", "", commande("agregats_demographie")),
-                    fixed = TRUE))
+  expect_true(grepl(
+    "build_territoires(brut_demographie,squelette=squelette_canonique)",
+    gsub("\\s+", "", commande("agregats_demographie")),
+    fixed = TRUE))
   for (id in ids_ressources_registre("demographie")) {
     cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
@@ -657,11 +679,17 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
 
   environnement <- new.env(parent = asNamespace("lusk"))
   environnement$brut_demographie <- brut_demographie
+  # S4 : le squelette canonique du fixture (épingle = population — le
+  # squelette historique du thème)
+  environnement$squelette_canonique <-
+    squelette_canonique_depuis_communes_test(
+      brut_demographie, brut_demographie$population)
   invisible(capture.output(
     agregats <- eval(parse(text = commande("agregats_demographie"))[[1L]],
                      envir = environnement)
   ))
-  expect_identical(agregats, build_territoires(brut_demographie))
+  expect_identical(agregats, build_territoires(
+    brut_demographie, squelette = environnement$squelette_canonique))
 
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `demographie_v2_fixture`) : aucun fixture de référence propre
@@ -722,7 +750,7 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
   # #1360 PR3 : le descripteur économie déclare le trait `forme_commune_v2`
   # et n'expose plus `publier` — payload_economie est absent PAR LE TRAIT
   # (même mécanique qu'habitat/démographie), ses formes v2 restent câblées.
-  expect_true(all(c("agregats_economie", "base_epci_economie",
+  expect_true(all(c("agregats_economie", "base_epci", "squelette_canonique",
                     "fichier_egss_economie", "artefact_egss_economie",
                     "fichier_naf_a17_economie",
                     "correspondance_naf_a17_economie",
@@ -744,8 +772,11 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
 
   # La base EPCI entre comme SYMBOLE tracé : la cible valeur lit le fichier
   # extrait partagé par lire_epci — jamais un chemin lu dans l'agrégateur.
-  expect_true("fichier_epci_extrait" %in% dependances("base_epci_economie"),
-              info = "base_epci_economie ne dépend pas de fichier_epci_extrait")
+  expect_true("fichier_epci_extrait" %in% dependances("base_epci"),
+              info = "base_epci ne dépend pas de fichier_epci_extrait")
+  expect_true(all(c("base_epci", "fichier_epci_geo_api") %in%
+                    dependances("squelette_canonique")),
+              info = "squelette_canonique ne dépend pas de la base partagée")
   # Les artefacts épinglés EGSS / NAF→A17 entrent comme cibles de fichiers
   # inst/extdata suivies par contenu (le précédent fichier_epci_geo_api /
   # épingles raccordement) : l'artefact construit dépend de SON fichier.
@@ -755,7 +786,7 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
                 dependances("correspondance_naf_a17_economie"))
   # L'entrée supplémentaire générique (Q-E6) : chaque symbole nommé est une
   # dépendance de agregats_economie, à côté du brut du thème.
-  for (dep in c("brut_economie", "base_epci_economie",
+  for (dep in c("brut_economie", "base_epci", "squelette_canonique",
                 "artefact_egss_economie",
                 "correspondance_naf_a17_economie")) {
     expect_true(dep %in% dependances("agregats_economie"),
@@ -784,6 +815,10 @@ test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR
   expect_false(any(c("base_epci_economie", "fichier_egss_economie",
                      "artefact_egss_economie", "fichier_naf_a17_economie",
                      "correspondance_naf_a17_economie") %in% noms))
+  # S4 : la base et le squelette PARTAGÉS restent câblés (référentiel
+  # toujours publié, comme la référence) — seule la chaîne économie
+  # proprement dite disparaît de la sélection.
+  expect_true(all(c("base_epci", "squelette_canonique") %in% noms))
   # La sélection habitat seule câble toujours ses formes, et la référence
   # v2 reste publiée quel que soit le thème sélectionné.
   expect_true(all(c("agregats_habitat",
@@ -791,7 +826,7 @@ test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR
   expect_true("forme_reference_territoires" %in% noms)
 })
 
-test_that("grappe_formes : sans entrée supplémentaire, les commandes habitat/démographie/économie restent inchangées octet pour octet (#1360 PR2, Q-E6 ; épingle milieux #1362 PR2)", {
+test_that("grappe_formes : les commandes habitat/démographie/économie portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   withr::local_envvar(LUSK_THEMES = "")
@@ -799,28 +834,35 @@ test_that("grappe_formes : sans entrée supplémentaire, les commandes habitat/d
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  # Les commandes EXACTES capturées sur origin/main avant la
-  # généralisation (le manifeste les rend avec cette indentation) : le
-  # défaut `entrees_agregateur = list()` les régénère à l'identique —
-  # aucun symbole nu supplémentaire, aucun argument nommé ajouté.
+  # Les commandes EXACTES du manifeste (cette indentation) : le brut,
+  # puis chaque entrée tracée comme symbole nu (la dépendance), puis
+  # l'agrégateur par symbole avec ses entrées en arguments NOMMÉS.
+  # Issue #1424 S4 : le squelette canonique partagé est l'entrée de
+  # habitat/démographie (et d'économie/milieux) — plus aucune commande
+  # d'agrégat à squelette sans lui.
   expect_identical(commande("agregats_habitat"),
-                   "{\n     brut_habitat\n     construire_territoires_habitat(brut_habitat)\n }")
+                   paste0("{\n     brut_habitat\n",
+                          "     squelette_canonique\n",
+                          "     construire_territoires_habitat(brut_habitat, ",
+                          "squelette = squelette_canonique)\n }"))
   expect_identical(commande("agregats_demographie"),
-                   "{\n     brut_demographie\n     build_territoires(brut_demographie)\n }")
-  # En #1362 PR2, le câblage milieux (une seule entrée : brut_milieux, voir
-  # le bloc fonctionnel ci-dessous) ne touche ni la grappe partagée ni les
-  # commandes des trois producteurs déjà câblés : la commande économie —
-  # avec ses trois entrées tracées nommées de #1360 PR2 — est elle aussi
-  # épinglée octet pour octet (chaîne capturée sur origin/main avant ce
-  # câblage, retour de ligne du déparse compris).
+                   paste0("{\n     brut_demographie\n",
+                          "     squelette_canonique\n",
+                          "     build_territoires(brut_demographie, ",
+                          "squelette = squelette_canonique)\n }"))
+  # Économie : base partagée + squelette canonique + ses trois entrées
+  # tracées nommées de #1360 PR2, épinglées octet pour octet (retour de
+  # ligne du déparse compris).
   expect_identical(commande("agregats_economie"),
-                   paste0("{\n     brut_economie\n     base_epci_economie\n",
+                   paste0("{\n     brut_economie\n     base_epci\n",
+                          "     squelette_canonique\n",
                           "     artefact_egss_economie\n",
                           "     correspondance_naf_a17_economie\n",
                           "     construire_agregats_economie(brut_economie, ",
-                          "base_epci = base_epci_economie, \n",
-                          "         artefact = artefact_egss_economie, ",
-                          "correspondance = correspondance_naf_a17_economie)\n }"))
+                          "base_epci = base_epci, \n",
+                          "         squelette = squelette_canonique, ",
+                          "artefact = artefact_egss_economie, \n",
+                          "         correspondance = correspondance_naf_a17_economie)\n }"))
   # Les formes habitat/démographie/économie gardent leur composition exacte
   # (espaces retirés : aucune dépendance ni appel ne bouge).
   for (id in ids_ressources_registre("habitat")) {
@@ -863,7 +905,7 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
   # échapperaient au suivi de dépendances de targets) : refus bruyant
   # nommant le paramètre — jamais une entrée silencieusement ignorée.
   fautive <- entree_economie
-  fautive$entrees <- list(as.name("base_epci_economie"))
+  fautive$entrees <- list(as.name("base_epci"))
   expect_error(env$grappe_formes(fautive, ressources_economie),
                "entrees_agregateur")
   fautive$entrees <- list(base_epci = as.name("a"),
@@ -873,7 +915,7 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
   fautive$entrees <- list(base_epci = quote(lire_epci(fichier_epci_extrait)))
   expect_error(env$grappe_formes(fautive, ressources_economie),
                "entrees_agregateur")
-  fautive$entrees <- list(base_epci = "base_epci_economie")
+  fautive$entrees <- list(base_epci = "base_epci")
   expect_error(env$grappe_formes(fautive, ressources_economie),
                "entrees_agregateur")
 
@@ -901,8 +943,10 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   # lue par lire_epci dans SA cible valeur, les artefacts épinglés sont
   # construits depuis LEUR fichier inst/extdata tracé par contenu ;
   # chaque forme garde la composition habitat/démographie.
+  # S4 : la base est la cible partagée unique, lue dans SA commande
   expect_true(grepl("lire_epci(fichier_epci_extrait)",
-                    propre("base_epci_economie"), fixed = TRUE))
+                    propre("base_epci"), fixed = TRUE))
+  expect_false("base_epci_economie" %in% manifeste$name)
   expect_true(grepl('system.file("extdata",EGSS_ARTEFACT_FICHIER,package="lusk")',
                     propre("fichier_egss_economie"), fixed = TRUE))
   expect_true(grepl("artefact_egss(fichier_egss_economie)",
@@ -912,7 +956,7 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   expect_true(grepl("artefact_naf_a17(fichier_naf_a17_economie)",
                     propre("correspondance_naf_a17_economie"), fixed = TRUE))
   expect_true(grepl(
-    "construire_agregats_economie(brut_economie,base_epci=base_epci_economie,artefact=artefact_egss_economie,correspondance=correspondance_naf_a17_economie)",
+    "construire_agregats_economie(brut_economie,base_epci=base_epci,squelette=squelette_canonique,artefact=artefact_egss_economie,correspondance=correspondance_naf_a17_economie)",
     propre("agregats_economie"), fixed = TRUE))
   for (id in ids_ressources_registre("economie")) {
     cmd <- propre(paste0("forme_", id))
@@ -933,7 +977,10 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   donnees <- donnees_economie_v2_agregats()
   environnement <- new.env(parent = asNamespace("lusk"))
   environnement$brut_economie <- donnees
-  environnement$base_epci_economie <- base_epci_economie
+  environnement$base_epci <- base_epci_economie
+  # S4 : le squelette canonique du fixture (base miniature du test)
+  environnement$squelette_canonique <-
+    squelette_canonique_depuis_base_test(base_epci_economie)
   environnement$artefact_egss_economie <- artefact_egss()
   environnement$correspondance_naf_a17_economie <- artefact_naf_a17()
   invisible(capture.output(
@@ -941,7 +988,8 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
                      envir = environnement)
   ))
   expect_identical(agregats, construire_agregats_economie(
-    donnees, base_epci_economie, artefact_egss(), artefact_naf_a17()))
+    donnees, base_epci_economie, artefact_egss(), artefact_naf_a17(),
+    squelette = environnement$squelette_canonique))
 
   # Les commandes des épingles sont évaluées telles quelles : le fichier
   # tracé résout vers le CSV inst/extdata réel, et l'artefact construit
@@ -965,17 +1013,9 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
 
   # La référence mini vient du seam partagé : les agregats économie ne
   # portent pas `nom` (PR1 les a restreints aux comptes), le squelette
-  # PARTAGÉ le dérive de la même base EPCI (poids n_etablissements, celui
-  # de construire_agregats_economie) — aucun fixture de référence propre
-  # à ce fichier.
-  communes_ref <- dplyr::transmute(
-    base_epci_economie,
-    code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
-    nom_epci = LIBEPCI,
-    n_etablissements = agregats$n_etablissements[match(CODGEO,
-                                                       agregats$code)])
-  territoires_ref <- squelette_territoires(communes_ref,
-                                           poids = "n_etablissements")
+  # CANONIQUE du fixture (celui passé à l'agrégateur, S4) porte l'identité
+  # — aucun fixture de référence propre à ce fichier.
+  territoires_ref <- environnement$squelette_canonique
   expect_identical(sort(as.character(territoires_ref$code)),
                    sort(as.character(agregats$code)))
   recu_ref <- reference_v2_theme_test(
@@ -1038,16 +1078,18 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
   aretes <- reseau$edges
   dependances <- function(cible) unique(aretes$from[aretes$to == cible])
 
-  # L'agrégateur couche 1b est `construire_territoires_milieux(brut)` — un
-  # seul argument, la sortie couche 1 existante : TOUTES les lectures de
+  # L'agrégateur couche 1b est `construire_territoires_milieux(brut,
+  # squelette = squelette_canonique)` (S4) : TOUTES les lectures de
   # cache (archives OCS-GE et patchs M2, géométrie, base EPCI, série
   # historique) vivent en amont, dans la construction de `brut_milieux`
-  # (construire_donnees_milieux, suivie par fichiers_milieux). La
-  # commande exacte ci-dessous (bloc fonctionnel) épingle l'absence de
-  # toute entrée supplémentaire ; aucune lecture de chemin cachée dans
+  # (construire_donnees_milieux, suivie par fichiers_milieux) ; la
+  # commande exacte ci-dessous (bloc fonctionnel) épingle ses deux
+  # entrées tracées nommées — aucune lecture de chemin cachée dans
   # l'agrégateur ne peut donc échapper au graphe.
   expect_true("brut_milieux" %in% dependances("agregats_milieux"),
               info = "agregats_milieux ne dépend pas de brut_milieux")
+  expect_true("squelette_canonique" %in% dependances("agregats_milieux"),
+              info = "agregats_milieux ne dépend pas de squelette_canonique")
   for (id in ids_ressources_registre("milieux")) {
     cible <- paste0("forme_", id)
     for (dep in c("agregats_milieux", "forme_reference_territoires",
@@ -1084,15 +1126,16 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
   # (a) Structure : l'intermédiaire appelle construire_territoires_milieux
-  # PAR SYMBOLE sur le seul brut_milieux — la commande EXACTE, sans entrée
-  # supplémentaire nommée (le défaut de grappe_formes, comme
-  # habitat/démographie) : les lectures OCS-GE/EPCI/géométrie restent
-  # tracées en amont par fichiers_milieux -> brut_milieux. Chaque forme
-  # lit le jeu dans le fichier de
-  # référence, appelle SON builder par symbole sur les trois entrées
-  # nommées, puis l'écrivain unique.
+  # PAR SYMBOLE sur le brut et le squelette canonique (S4) — la commande
+  # EXACTE : les lectures OCS-GE/EPCI/géométrie restent tracées en amont
+  # par fichiers_milieux -> brut_milieux. Chaque forme lit le jeu dans
+  # le fichier de référence, appelle SON builder par symbole sur les
+  # trois entrées nommées, puis l'écrivain unique.
   expect_identical(commande("agregats_milieux"),
-                   "{\n     brut_milieux\n     construire_territoires_milieux(brut_milieux)\n }")
+                   paste0("{\n     brut_milieux\n",
+                          "     squelette_canonique\n",
+                          "     construire_territoires_milieux(brut_milieux, ",
+                          "squelette = squelette_canonique)\n }"))
   for (id in ids_ressources_registre("milieux")) {
     cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
@@ -1117,11 +1160,17 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
 
   environnement <- new.env(parent = asNamespace("lusk"))
   environnement$brut_milieux <- brut_milieux
+  # S4 : le squelette canonique du fixture (épingle = conso coalescée —
+  # le squelette historique du thème)
+  environnement$squelette_canonique <-
+    squelette_canonique_depuis_communes_test(
+      brut_milieux, dplyr::coalesce(brut_milieux$naf11art25, 0))
   invisible(capture.output(
     agregats <- eval(parse(text = commande("agregats_milieux"))[[1L]],
                      envir = environnement)
   ))
-  expect_identical(agregats, construire_territoires_milieux(brut_milieux))
+  expect_identical(agregats, construire_territoires_milieux(
+    brut_milieux, squelette = environnement$squelette_canonique))
 
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `milieux_v2_fixture` en PR1) : aucun fixture de référence

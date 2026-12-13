@@ -490,7 +490,22 @@ verifier_milieux_agregats_reel <- function(donnees) {
                 "Milieux — agregats",
                 "le brut du thème est vide — la donnée réelle est absente")
 
-  territoires <- construire_territoires_milieux(donnees)
+  # Issue #1424 S4 : le verrou ne reçoit que le brut — il reconstruit un
+  # squelette depuis les communes du brut (épingle = population de fin
+  # de série, coalescée à 0), de même forme que le squelette canonique
+  # du graphe. La pluralité départementale n'est pas le sujet du verrou
+  # (couverture, fenêtre, positivité — ci-dessous) ; les sommes, elles,
+  # sont celles de `agreger_territoires_milieux`, inchangées.
+  base_milieux <- dplyr::transmute(
+    donnees, CODGEO = as.character(code), LIBGEO = nom,
+    EPCI = as.character(epci), LIBEPCI = nom_epci,
+    DEP = as.character(departement))
+  squelette_milieux <- squelette_territoires_canonique(
+    base_milieux,
+    population = tibble::tibble(
+      code_commune = as.character(donnees$code),
+      population = dplyr::coalesce(as.numeric(donnees$pop_fin), 0)))
+  territoires <- construire_territoires_milieux(donnees, squelette_milieux)
 
   # une ligne par territoire : aucun code en double, les quatre niveaux
   # présents, chaque commune du brut retrouvée exactement une fois
@@ -647,7 +662,13 @@ verifier_economie_e2e_reel <- function(donnees, base_epci) {
                    paste("Économie e2e — la table normalisée", nom))
   }
 
-  agregats <- construire_agregats_economie(donnees, lire_epci(base_epci))
+  # Issue #1424 S4 : le squelette canonique est construit depuis la base
+  # lue (épingle réelle du paquet — le verrou ne tourne que sur données
+  # réelles), comme la cible `squelette_canonique` du graphe.
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_economie(
+    donnees, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
 
   # les 1 268 territoires de la référence, un code par ligne
   verifier_egale(nrow(agregats), 1268L,

@@ -150,7 +150,10 @@ test_that("DPE attesté : l'horloge d'acquisition atteint le descripteur v2 (#11
   attester_dpe(cache)
   v <- vintages_habitat(cache = cache)
 
-  agregats <- construire_territoires_habitat(load_fixture_habitat())
+  fx <- load_fixture_habitat()
+  agregats <- construire_territoires_habitat(
+    fx, squelette_canonique_depuis_communes_test(fx$communes,
+                                                 fx$communes$logements))
   jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
               reference_version = "test-v1")
   res <- ressource_part_passoires(agregats, jeu, v)

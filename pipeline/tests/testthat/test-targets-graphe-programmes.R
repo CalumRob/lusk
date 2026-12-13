@@ -37,11 +37,16 @@ test_that("le run complet câble les formes programmes une fois, sans publie_pro
   for (cible in c("brut_programmes", "vintages_table_programmes",
                   "agregats_programmes",
                   "conventions_subventions_programmes",
-                  "base_epci_programmes",
                   "verif_programmes", "verif_subventions",
                   paste0("forme_", ids_ressources_registre("programmes")))) {
     expect_identical(length(which(noms == cible)), 1L, info = cible)
   }
+  # Issue #1424 S4 : la base EPCI est la cible PARTAGÉE unique
+  # (`base_epci`) — l'ex-relais programmes (et son jumeau économie)
+  # n'existe plus ; le squelette canonique partagé est câblé une fois.
+  expect_identical(length(which(noms == "base_epci")), 1L)
+  expect_identical(length(which(noms == "squelette_canonique")), 1L)
+  expect_false(any(c("base_epci_programmes", "base_epci_economie") %in% noms))
   # plus aucune cible de la chaîne bespoke supprimée
   expect_false("publie_programmes" %in% noms)
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
@@ -86,20 +91,22 @@ test_that("les commandes programmes appellent leurs builders et relais PAR SYMBO
 
   # les relais tracés (#1364 PR2, précédent économie Q-E6) : les
   # conventions SCDL suivent le FICHIER SCDL par contenu (jamais un chemin
-  # de cache lu dans l'agrégateur), la base EPCI suit le zip et son
-  # extraction partagée, lues par lire_epci dans SA cible valeur
+  # de cache lu dans l'agrégateur) ; la base EPCI est la cible PARTAGÉE
+  # `base_epci` (issue #1424 S4 — lue par lire_epci dans SA commande
+  # depuis l'extraction partagée, qui suit le zip par contenu :
+  # aucun symbole `fichier_epci` nu redondant, revue #1433 S-1)
   expect_true(grepl("fichier_subventions_scdl",
                     commande("conventions_subventions_programmes"), fixed = TRUE))
   expect_true(grepl("construire_donnees_subventions(cache=",
                     commande("conventions_subventions_programmes"), fixed = TRUE))
   expect_true(grepl(")$conventions",
                     commande("conventions_subventions_programmes"), fixed = TRUE))
-  expect_true(grepl("fichier_epci", commande("base_epci_programmes"),
-                    fixed = TRUE))
-  expect_true(grepl("fichier_epci_extrait", commande("base_epci_programmes"),
-                    fixed = TRUE))
+  expect_false("base_epci_programmes" %in% manifeste$name)
   expect_true(grepl("lire_epci(fichier_epci_extrait)",
-                    commande("base_epci_programmes"), fixed = TRUE))
+                    commande("base_epci"), fixed = TRUE))
+  expect_false(grepl("(^|[^A-Za-z0-9_])fichier_epci([^A-Za-z0-9_]|$)",
+                     commande("base_epci")),
+               info = "base_epci nomme encore le zip nu (S-1)")
 
   # l'agrégat : l'agrégateur par symbole sur le brut et ses trois entrées
   # NOMMÉES (conventions, base_epci, vintages — les paramètres de
@@ -107,7 +114,7 @@ test_that("les commandes programmes appellent leurs builders et relais PAR SYMBO
   expect_true(grepl(
     paste0("construire_agregats_programmes(brut_programmes,",
            "conventions=conventions_subventions_programmes,",
-           "base_epci=base_epci_programmes,",
+           "base_epci=base_epci,",
            "vintages=vintages_table_programmes)"),
     commande("agregats_programmes"), fixed = TRUE))
 
@@ -202,13 +209,15 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
   expect_setequal(
     intersect(dependances_directes("agregats_programmes"), stems),
     c("brut_programmes", "conventions_subventions_programmes",
-      "base_epci_programmes", "vintages_table_programmes"))
+      "base_epci", "vintages_table_programmes"))
   # les relais suivent leurs fichiers par contenu : SCDL pour les
-  # conventions, zip EPCI + extraction partagée pour la base
+  # conventions, extraction partagée pour la base partagée (qui suit
+  # le zip transitivement — S4/S-1 : pas d'arête directe redondante)
   expect_true("fichier_subventions_scdl" %in%
                 dependances_directes("conventions_subventions_programmes"))
-  expect_true(all(c("fichier_epci", "fichier_epci_extrait") %in%
-                    dependances_directes("base_epci_programmes")))
+  expect_identical(
+    intersect(dependances_directes("base_epci"), stems),
+    "fichier_epci_extrait")
 
   for (id in ids_ressources_registre("programmes")) {
     cible <- paste0("forme_", id)
@@ -223,7 +232,7 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
   expect_true(all(c("agregats_programmes", "brut_programmes",
                     "vintages_table_programmes",
                     "conventions_subventions_programmes",
-                    "base_epci_programmes",
+                    "base_epci", "squelette_canonique",
                     "forme_reference_territoires", "reference_canonique",
                     "fichier_epci_extrait", "fichier_epci_geo_api",
                     "classes_densite", "classes_littoral",
@@ -231,7 +240,7 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
                     "zones_appartenances") %in% amont_forme))
   # EXACTEMENT ses sources : les six du manifeste complet (dont le fichier
   # SCDL, via le brut, les vintages et le relais de conventions), le zip
-  # EPCI (via le relais de base) et le référentiel partagé de la référence
+  # EPCI (via la base partagée) et le référentiel partagé de la référence
   # canonique — jamais la source exclusive d'un autre producteur
   ids_attendus <- unique(c(MANIFEST_PROGRAMMES_COMPLET$id, "epci",
                            MANIFEST_CLASSES_DENSITE$id,
@@ -270,7 +279,7 @@ test_that("la chaîne programmes ne nourrit que ses formes : rien des CINQ thèm
     paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
     paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
     "brut_programmes", "vintages_table_programmes", "agregats_programmes",
-    "conventions_subventions_programmes", "base_epci_programmes",
+    "conventions_subventions_programmes",
     paste0("forme_", ids_ressources_registre("programmes")),
     "verif_programmes", "verif_subventions")
   aval <- unique(aretes$to[aretes$from %in% cibles_programmes])

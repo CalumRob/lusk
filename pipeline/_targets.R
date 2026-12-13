@@ -197,28 +197,62 @@ zones_appartenances_cible <- tar_target_raw(
 )
 zones_appartenances_sym <- as.name("zones_appartenances")
 
+# Issue #1424 S4 (intermédiaires partagés, construits UNE fois) : la base
+# EPCI lue par `lire_epci` depuis le fichier extrait partagé suit le
+# CONTENU de `fichier_epci_extrait` (lui-même ordonné après le zip
+# `fichier_epci` — la fraîcheur par contenu traverse la chaîne, revue
+# #1433 S-1/S-2 : UNE cible `base_epci` remplace les relais par
+# producteur `base_epci_economie` et `base_epci_programmes`, et la
+# lecture inline de la référence ci-dessous). Le squelette CANONIQUE
+# (l'univers de la référence, pluralité départementale par la
+# population épinglée — Q5 option A, sonde S0 : 0 différence sur les
+# 61 EPCI réels) est construit une fois depuis cette base, noms publics
+# Geo API appliqués ; il alimente la référence canonique ET les quatre
+# agrégats à squelette (registre_agregats, entrées `squelette`). La
+# couverture de chaque producteur reste la sienne : ses mesures sont
+# jointes à gauche sur ces lignes canoniques.
+base_epci_cible <- tar_target_raw(
+  "base_epci",
+  bquote({ fichier_epci_extrait; lire_epci(fichier_epci_extrait) })
+)
+
+squelette_canonique_cible <- tar_target_raw(
+  "squelette_canonique",
+  bquote({
+    base_epci
+    fichier_epci_geo_api
+    squelette_territoires_canonique(
+      base_epci,
+      noms_epci_geo_api = lire_noms_epci_geo_api(fichier_epci_geo_api)
+    )
+  })
+)
+
 # #1056 (option B) : la référence des territoires est une DIMENSION construite
 # UNE fois depuis la base INSEE épinglée (1 202 communes, îles incluses), les
 # deux classifications et le canon des noms publics — indépendamment des faits
 # du thème. Chaque publication de payload reçoit CETTE projection, jamais le
 # miroir de ses propres lignes : la référence est byte-identique d'un thème à
 # l'autre, même quand Milieux n'a que 1 200 communes de faits.
+# Issue #1424 S4 : elle consomme le squelette canonique partagé ci-dessus
+# (préconstruit une fois, noms Geo API déjà appliqués) au lieu de le
+# recalculer — même valeur, une seule construction.
 reference_canonique_cible <- tar_target_raw(
   "reference_canonique",
   bquote({
-    fichier_epci_extrait
-    fichier_epci_geo_api
+    base_epci
+    squelette_canonique
     classes_densite
     classes_littoral
     appartenances_geographiques
     zones_appartenances
     reference_territoires_canonique(
-      lire_epci(fichier_epci_extrait),
+      base_epci,
       classes_densite = classes_densite,
       classes_littoral = classes_littoral,
       appartenances_geographiques = appartenances_geographiques,
       zones_appartenances = zones_appartenances,
-      noms_epci_geo_api = lire_noms_epci_geo_api(fichier_epci_geo_api)
+      squelette = squelette_canonique
     )
   })
 )
@@ -574,10 +608,9 @@ grappe_formes <- function(entree_agregat, ressources, relais = list()) {
 # Les entrées tracées de `construire_agregats_economie` (#1360 PR2,
 # obligations de câblage de la revue PR1 #1413) : chaque entrée que
 # l'agrégateur consomme est une cible visiblement dépendue au graphe —
-#   - `base_epci_economie` : la base EPCI lue par `lire_epci` dans SA
-#     commande depuis le fichier extrait partagé (`fichier_epci_extrait`,
-#     cible de fichiers déjà câblée pour la référence canonique) — jamais
-#     un chemin lu dans l'agrégateur (Q-E6) ;
+#   - la base EPCI et le squelette canonique sont les cibles PARTAGÉES
+#     `base_epci` / `squelette_canonique` (issue #1424 S4, déclarées une
+#     fois ci-dessus — l'ex-relais `base_epci_economie` est supprimé) ;
 #   - les artefacts épinglés EGSS / NAF→A17 : leurs CSV inst/extdata sont
 #     des cibles format = "file" (`fichier_egss_economie`,
 #     `fichier_naf_a17_economie` — le précédent fichier_epci_geo_api et les
@@ -590,10 +623,6 @@ grappe_formes <- function(entree_agregat, ressources, relais = list()) {
 #     fichier épinglé ne se cache dans la commande agregats_economie.
 entrees_agregats_economie <- function() {
   list(
-    tar_target_raw(
-      "base_epci_economie",
-      bquote({ fichier_epci_extrait; lire_epci(fichier_epci_extrait) })
-    ),
     tar_target_raw(
       "fichier_egss_economie",
       bquote(system.file("extdata", EGSS_ARTEFACT_FICHIER,
@@ -628,21 +657,15 @@ entrees_agregats_economie <- function() {
 #     (fraîcheur par contenu) ; le lecteur lit le fichier du cache par son
 #     id de manifeste dans SA commande relais, l'agrégateur ne lit jamais
 #     le cache ;
-#   - `base_epci_programmes` : la base EPCI lue par `lire_epci` dans SA
-#     commande depuis le fichier extrait partagé, ordonnée après le zip
-#     `fichier_epci` (contenu) et son extraction `fichier_epci_extrait`.
+#   - la base EPCI est la cible PARTAGÉE `base_epci` (issue #1424 S4,
+#     déclarée une fois ci-dessus, ordonnée après l'extraction
+#     `fichier_epci_extrait` qui suit le zip par contenu — l'ex-relais
+#     `base_epci_programmes` et son symbole `fichier_epci` redondant
+#     (revue #1433 S-1) sont supprimés : la transitivité suffit).
 # La troisième entrée nommée de l'agrégat, `vintages`, est la cible
 # `vintages_table_programmes` elle-même (registre_agregats()).
 entrees_agregats_programmes <- function(cache = CACHE_RUN) {
   list(
-    tar_target_raw(
-      "base_epci_programmes",
-      bquote({
-        fichier_epci
-        fichier_epci_extrait
-        lire_epci(fichier_epci_extrait)
-      })
-    ),
     tar_target_raw(
       "conventions_subventions_programmes",
       bquote({
@@ -1037,6 +1060,8 @@ if (besoin_epci) {
 
 list(
   fichier_epci_geo_api_cible,
+  base_epci_cible,
+  squelette_canonique_cible,
   grappes_sources,
   classes_densite_cible,
   classes_littoral_cible,

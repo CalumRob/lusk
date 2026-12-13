@@ -1090,17 +1090,22 @@ agreger_territoires_milieux <- function(communes, squelette) {
 
 # construire_territoires_milieux -----------------------------------------------
 # Une ligne par territoire (communes + agrégats EPCI / département / région),
-# mêmes colonnes partout : le squelette partagé + les colonnes d'agrégation du
-# thème. Le POIDS de la pluralité départementale est la consommation totale
-# d'ENAF 2011-2025 (comme Démographie pèse par la population et Habitat par
-# les logements, Milieux pèse par les hectares consommés) — coalescée à 0 pour
-# la seule règle mécanique d'attribution (une commune à consommation inconnue
-# ne pèse pas ; sa consommation publiée, elle, garde son NA).
-construire_territoires_milieux <- function(donnees) {
-  communes <- donnees %>%
-    dplyr::mutate(conso_poids = dplyr::coalesce(naf11art25, 0))
-  squelette <- squelette_territoires(communes, poids = "conso_poids")
-  agreger_territoires_milieux(communes, squelette)
+# mêmes colonnes partout : le squelette CANONIQUE fourni + les colonnes
+# d'agrégation du thème. Issue #1424 S4 (Q5 option A) : la pluralité
+# départementale est celle de la référence (population épinglée), plus
+# celle du poids historique du thème (consommation totale d'ENAF
+# 2011-2025 coalescée à 0) — la sonde S0 a prouvé l'identité des
+# résultats sur les 61 EPCI réels.
+construire_territoires_milieux <- function(donnees, squelette) {
+  # Issue #1424 S4 (Q5 option A) : le squelette est le squelette
+  # CANONIQUE partagé (cible `squelette_canonique`, pluralité par la
+  # population épinglée de la référence) — plus de dérivation depuis
+  # les communes Cerema au poids « conso_poids ». Les mesures sont
+  # jointes dessus par code ; la couverture Cerema reste celle de la
+  # source (`consoenaf_couvert`, voir agreger_territoires_milieux) :
+  # les îles hors couverture gardent leur ligne canonique à mesures
+  # NA, jamais rattachées (Q6-A).
+  agreger_territoires_milieux(donnees, squelette)
 }
 
 # verifier_etats_milieux_positifs -----------------------------------------------

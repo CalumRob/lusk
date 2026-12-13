@@ -93,10 +93,12 @@ construire_donnees_ocsge_reseaux_routiers <- function(
 
   donnees <- lapply(ids, function(id) {
     ligne <- manifest[manifest$id == id, , drop = FALSE]
-    departement <- sub("^ocsge_artificialisation_([0-9]{2})_[0-9]{4}$", "\\1", id)
-    millesime_attendu <- as.integer(
-      sub("^ocsge_artificialisation_[0-9]{2}_([0-9]{4})$", "\\1", id)
-    )
+    # Issue #1424 S4 : le parse (département, millésime) d'un id OCS-GE
+    # canonique passe par l'UNIQUE parseur partagé `decouper_id_ocsge`
+    # (thème Milieux) — plus de regex dupliquée ici.
+    parties <- decouper_id_ocsge(id)
+    departement <- parties$departement[[1L]]
+    millesime_attendu <- parties$millesime[[1L]]
     archive <- file.path(cache, ligne$fichier[[1]])
     gpkg <- extraire_gpkg_ocsge(archive, extrait)
     etat <- normaliser_ocsge_reseaux_routiers(

@@ -20,11 +20,16 @@
 #
 # registre_agregats() déclare les cinq agrégats couche 1 : slug, cible
 # (nom), brut d'entrée, agrégateur appelé par symbole, table des vintages et
-# entrées supplémentaires tracées (économie, Q-E6, et programmes, #1364 PR2 —
-# symboles nommés passés en arguments nommés de l'agrégateur ; les cibles
-# relais elles-mêmes restent déclarées une fois par
+# entrées supplémentaires tracées — symboles nommés passés en arguments
+# nommés de l'agrégateur. Issue #1424 S4 : les quatre agrégats à squelette
+# (habitat, démographie, économie, milieux) reçoivent le squelette
+# CANONIQUE partagé (`squelette_canonique`, Q5 option A) ; économie et
+# programmes reçoivent en plus la base EPCI partagée (`base_epci`,
+# cible unique lue par `lire_epci` — les ex-relais par producteur sont
+# supprimés). Les autres relais (artefacts économie, conventions
+# programmes) restent déclarés une fois par
 # entrees_agregats_economie() / entrees_agregats_programmes() dans
-# _targets.R).
+# _targets.R.
 #
 # AGREGAT_PAR_SLUG est le MAP TEMPORAIRE slug -> agrégat (S3) : tant que
 # THEMES_RUN/LUSK_THEMES existent (ils meurent en S6), la sélection d'un run
@@ -53,29 +58,35 @@ AGREGAT_PAR_SLUG <- c(
 # THEMES_RUN survit). Chaque entrée porte le brut qu'il consomme, le symbole
 # de son agrégateur (appelé par symbole au graphe — le suivi d'imports hashe
 # son corps), sa table des vintages et ses entrées supplémentaires tracées
-# (liste nommée de symboles de cibles, vide sauf économie Q-E6 et
-# programmes #1364 PR2).
+# (liste nommée de symboles de cibles : le squelette canonique partagé
+# des quatre agrégats à squelette — S4 —, la base EPCI partagée
+# d'économie et de programmes, les relais propres à économie (Q-E6) et
+# à programmes (#1364 PR2)).
 registre_agregats <- function() {
   agregats <- list(
     habitat = list(
       slug = "habitat", nom = "agregats_habitat", brut = "brut_habitat",
       agregateur = "construire_territoires_habitat",
-      vintages = "vintages_table_habitat", entrees = list()),
+      vintages = "vintages_table_habitat",
+      entrees = list(squelette = as.name("squelette_canonique"))),
     demographie = list(
       slug = "demographie", nom = "agregats_demographie",
       brut = "brut_demographie", agregateur = "build_territoires",
-      vintages = "vintages_table_demographie", entrees = list()),
+      vintages = "vintages_table_demographie",
+      entrees = list(squelette = as.name("squelette_canonique"))),
     economie = list(
       slug = "economie", nom = "agregats_economie", brut = "brut_economie",
       agregateur = "construire_agregats_economie",
       vintages = "vintages_table_economie",
-      entrees = list(base_epci = as.name("base_epci_economie"),
+      entrees = list(base_epci = as.name("base_epci"),
+                     squelette = as.name("squelette_canonique"),
                      artefact = as.name("artefact_egss_economie"),
                      correspondance = as.name("correspondance_naf_a17_economie"))),
     milieux = list(
       slug = "milieux", nom = "agregats_milieux", brut = "brut_milieux",
       agregateur = "construire_territoires_milieux",
-      vintages = "vintages_table_milieux", entrees = list()),
+      vintages = "vintages_table_milieux",
+      entrees = list(squelette = as.name("squelette_canonique"))),
     programmes = list(
       slug = "programmes", nom = "agregats_programmes",
       brut = "brut_programmes",
@@ -83,7 +94,7 @@ registre_agregats <- function() {
       vintages = "vintages_table_programmes",
       entrees = list(
         conventions = as.name("conventions_subventions_programmes"),
-        base_epci = as.name("base_epci_programmes"),
+        base_epci = as.name("base_epci"),
         vintages = as.name("vintages_table_programmes")))
   )
   # Le contrat rejoue à chaque appel (même discipline que sources_registre) :

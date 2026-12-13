@@ -117,8 +117,10 @@ test_that("la référence territoriale conserve les classes et la provenance sé
   # au niveau de la référence construite sur les agregats démographie (la
   # même projection que compute_payload produisait dans sa table
   # territoires : reference_territoires sur la table classée).
+  fx <- load_fixture()
   territoires <- appliquer_classifications_communales(
-    build_territoires(load_fixture()), classes_densite = source
+    build_territoires(fx, squelette_canonique_depuis_communes_test(
+      fx, fx$population)), classes_densite = source
   )
   reference <- reference_territoires(territoires)
 

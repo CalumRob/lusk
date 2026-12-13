@@ -1066,7 +1066,10 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   # 2 départements, région) et vient du seam partagé
   # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
   # `habitat_v2_fixture`) : aucun fixture de référence propre à ce fichier.
-  agregats <- construire_territoires_habitat(load_fixture_habitat())
+  fx <- load_fixture_habitat()
+  agregats <- construire_territoires_habitat(
+    fx, squelette_canonique_depuis_communes_test(fx$communes,
+                                                 fx$communes$logements))
   f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
@@ -1122,7 +1125,9 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
   # `demographie_v2_fixture`) : aucun fixture de référence propre à ce
   # fichier.
-  agregats <- build_territoires(load_fixture())
+  fx <- load_fixture()
+  agregats <- build_territoires(
+    fx, squelette_canonique_depuis_communes_test(fx, fx$population))
   f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
@@ -1204,7 +1209,8 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
   # ce fichier.
   agregats <- construire_agregats_economie(
     donnees_economie_v2_agregats(), base_epci_economie,
-    artefact_egss(), artefact_naf_a17())
+    artefact_egss(), artefact_naf_a17(),
+    squelette = squelette_canonique_depuis_base_test(base_epci_economie))
   communes_ref <- dplyr::transmute(
     base_epci_economie,
     code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
@@ -1323,7 +1329,8 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   # et vient du seam partagé `reference_v2_theme_test`
   # (helper-reference-canonique.R) : aucun fixture de référence propre à ce
   # fichier.
-  agregats <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
+  agregats <- construire_territoires_milieux_fixture(
+    communes_fixture_milieux_ocsge())
   f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)

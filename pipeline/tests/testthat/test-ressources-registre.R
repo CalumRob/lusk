@@ -103,25 +103,31 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                      info = slug)
   }
   # les entrées supplémentaires tracées sont déclarées par symboles nommés :
-  # économie seule (Q-E6) et programmes (#1364 PR2 : les conventions SCDL
-  # et la base EPCI en relais tracés par contenu, plus la table des
-  # vintages — les trois paramètres nommés de l'agrégateur au-delà du brut) ;
-  # les trois autres agrégats n'en ont pas.
+  # le squelette CANONIQUE partagé des quatre agrégats à squelette
+  # (issue #1424 S4, Q5 option A), la base EPCI PARTAGÉE d'économie et de
+  # programmes (cible unique `base_epci` — plus de relais par producteur),
+  # les relais propres d'économie (Q-E6) et les conventions SCDL de
+  # programmes (#1364 PR2).
+  for (slug in c("habitat", "demographie", "milieux")) {
+    expect_identical(names(agregats[[slug]]$entrees), "squelette",
+                     info = slug)
+    expect_identical(as.character(agregats[[slug]]$entrees$squelette),
+                     "squelette_canonique", info = slug)
+  }
   expect_identical(names(agregats$economie$entrees),
-                   c("base_epci", "artefact", "correspondance"))
+                   c("base_epci", "squelette", "artefact", "correspondance"))
   expect_true(all(vapply(agregats$economie$entrees, is.symbol, logical(1))))
   expect_identical(as.character(agregats$economie$entrees$base_epci),
-                   "base_epci_economie")
+                   "base_epci")
+  expect_identical(as.character(agregats$economie$entrees$squelette),
+                   "squelette_canonique")
   expect_identical(names(agregats$programmes$entrees),
                    c("conventions", "base_epci", "vintages"))
   expect_true(all(vapply(agregats$programmes$entrees, is.symbol, logical(1))))
   expect_identical(
     as.character(unlist(agregats$programmes$entrees)),
-    c("conventions_subventions_programmes", "base_epci_programmes",
+    c("conventions_subventions_programmes", "base_epci",
       "vintages_table_programmes"))
-  expect_length(agregats$habitat$entrees, 0L)
-  expect_length(agregats$demographie$entrees, 0L)
-  expect_length(agregats$milieux$entrees, 0L)
 })
 
 test_that("le graphe complet déclare chaque forme du registre une fois, sans doublon de cible", {
