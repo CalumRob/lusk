@@ -73,7 +73,12 @@ test_that("les publications millésimées gardent leur base declaree", {
   expect_equal(b[["ocsge_artificialisation_22_2021"]], "declaree")
   expect_equal(b[["ocsge_artificialisation_22_2025"]], "declaree")
   expect_equal(b[["ocsge_patch_correctif_29"]], "declaree")
-  expect_equal(b[["ocsge_reseaux_35_2023"]], "declaree")
+  expect_equal(b[["ocsge_artificialisation_35_2023"]], "declaree")
+  # Issue #1424 S2 : les doublons retirés ne portent plus de base —
+  # `logements` (canonique) garde la sienne, `rp_logement_princ` non.
+  expect_equal(b[["logements"]], "declaree")
+  expect_true(is.na(b["rp_logement_princ"]))
+  expect_false(any(IDS_SOURCES_RETIRES %in% names(b)))
   # #1128 : SIRENE est un snapshot MENSUEL — la coupe déclarée (2026-10) est
   # sa vintage, pas le mois d'acquisition. Le relock #1105 l'avait dérivée en
   # "2026-11", publiant une vintage fausse (test-manifest-economie-sirene).

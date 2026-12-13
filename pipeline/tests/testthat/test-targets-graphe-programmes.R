@@ -43,14 +43,18 @@ test_that("le run complet câble la publication du payload partagé programmes",
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # la famille programmes : le téléchargement du bloc des verrous
-  # (sources_programmes), les fichiers à fraîcheur par contenu
-  # (fichiers_programmes), le brut (brut_programmes), la table des vintages
+  # la famille programmes : ses six sources vivent dans la grappe par source
+  # (source_<id> / fichier_<id>, issue #1424 S2 — plus de téléchargement
+  # bespoke), le brut (brut_programmes), la table des vintages
   # (vintages_table_programmes) et le seam de calcul (publie_programmes).
   expect_true(all(
-    c("sources_programmes", "fichiers_programmes", "brut_programmes",
-      "vintages_table_programmes", "publie_programmes") %in% noms
+    c("brut_programmes", "vintages_table_programmes", "publie_programmes") %in% noms
   ))
+  ids_programmes <- MANIFEST_PROGRAMMES_COMPLET$id
+  expect_true(all(paste0("source_", suffixe_cible_source(ids_programmes)) %in% noms))
+  expect_true(all(paste0("fichier_", suffixe_cible_source(ids_programmes)) %in% noms))
+  expect_false(any(c("sources_programmes", "fichiers_programmes",
+                     grep("^fichier_programmes_", noms, value = TRUE)) %in% noms))
 })
 
 test_that("le seam publier_programmes est appelé PAR SYMBOLE, la forme d'appel de publie_theme", {
@@ -80,11 +84,15 @@ test_that("le seam publier_programmes est appelé PAR SYMBOLE, la forme d'appel 
 
   # le brut construit par le builder du thème, PAR SYMBOLE (construire_donnees_
   # programmes — jamais le descripteur entier comme hub), la fraîcheur par
-  # contenu des six fichiers du manifeste complet (fichiers_programmes)
+  # contenu des six fichiers du manifeste complet (les `fichier_<id>`, S2)
   expect_true(grepl("construire_donnees_programmes(cache =",
                     commande("brut_programmes"), fixed = TRUE))
-  expect_true(grepl("fichiers_programmes", commande("brut_programmes"),
-                    fixed = TRUE))
+  for (id in MANIFEST_PROGRAMMES_COMPLET$id) {
+    expect_true(grepl(paste0("fichier_", suffixe_cible_source(id)), commande("brut_programmes"),
+                      fixed = TRUE), info = id)
+  }
+  expect_false(grepl("fichiers_programmes", commande("brut_programmes"),
+                     fixed = TRUE))
   expect_true(grepl("vintages_programmes(cache =",
                     commande("vintages_table_programmes"), fixed = TRUE))
 })
@@ -102,7 +110,8 @@ test_that("un run restreint ne câble RIEN du thème Programmes", {
   # VERIFICATIONS_PROGRAMMES) — un run restreint ne force rien du module
   expect_false(any(c("publie_programmes", "brut_programmes",
                      "vintages_table_programmes",
-                     "sources_programmes") %in% noms))
+                     paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
+                     paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id))) %in% noms))
 })
 
 test_that("la chaîne programmes est LEAF : rien des CINQ thèmes n'en dépend", {
@@ -119,9 +128,11 @@ test_that("la chaîne programmes est LEAF : rien des CINQ thèmes n'en dépend",
   # JAMAIS un target du payload des cinq thèmes (publie_<thème>, payload_<thème>,
   # rapport_<thème>, metadata_<thème>) : un changement programmes ne peut pas
   # invalider leur payload (l'isolation du skip par thème)
-  cibles_programmes <- c("sources_programmes", "fichiers_programmes",
-                         "brut_programmes", "vintages_table_programmes",
-                         "publie_programmes", "rapport_programmes")
+  cibles_programmes <- c(
+    paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
+    paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
+    "brut_programmes", "vintages_table_programmes",
+    "publie_programmes", "rapport_programmes")
   aval <- unique(aretes$to[aretes$from %in% cibles_programmes])
   cinq_themes <- c("demographie", "habitat", "economie", "mobilite", "milieux")
   cibles_payload_cinq <- c(

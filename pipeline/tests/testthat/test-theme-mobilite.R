@@ -17,7 +17,7 @@ test_that("MANIFEST_MOBILITE : les quinze sources retenues, les 11 colonnes stan
   expect_equal(nrow(m), 15L)
   expect_equal(nrow(m), length(unique(m$id)))
   expect_setequal(m$id,
-                  c("rp_logement_princ", "osm_reseaux", IDS_OCSGE_RESEAUX,
+                  c("logements", "osm_reseaux", IDS_OCSGE_ARTIFICIALISATION_COURANTS,
                     "amenagements_cyclables", "communes_limites", "korrigo",
                     "bornes-recharges", "stationnement-velo", "bpe_b316",
                     "cog_passage", "sncf_voyageurs", "dila_bdl"))
@@ -86,7 +86,7 @@ test_that("vintages_mobilite : quinze sources publiques incluent la production n
   expect_named(v, c("id", "source", "version", "licence",
                     "date_reference", "date_publication"))
   expect_setequal(v$id,
-                  c("rp_logement_princ", "osm_reseaux", "amenagements_cyclables",
+                  c("logements", "osm_reseaux", "amenagements_cyclables",
                     "communes_limites", "korrigo", "bornes-recharges",
                     "stationnement-velo", "bpe_b316", "cog_passage",
                     "sncf_voyageurs", "dila_bdl",
@@ -111,10 +111,15 @@ test_that("vintages_mobilite : quinze sources publiques incluent la production n
   expect_equal(pop_rac$version, "2023")
   expect_equal(pop_rac$date_reference, "2023-01-01")
 
-  rp <- v[v$id == "rp_logement_princ", ]
+  # Issue #1424 S2 : la ligne voitures/ménage est l'id canonique `logements`
+  # (date_publication du dossier complet 2026-06-30, Q2) — l'ex-
+  # `rp_logement_princ` (2026-07-29) a disparu avec sa déclaration.
+  rp <- v[v$id == "logements", ]
   expect_equal(rp$version, "2023")
   expect_equal(rp$date_reference, "2023-01-01")
+  expect_equal(rp$date_publication, "2026-06-30")
   expect_equal(rp$licence, "lov2")
+  expect_false("rp_logement_princ" %in% v$id)
   osm <- v[v$id == "osm_reseaux", ]
   # Issue #1103 : OSM est une source DÉRIVÉE — son vintage publié est celui du
   # lockfile (timestamp du HeaderBlock PBF), jamais un mois écrit en dur ici.
@@ -150,12 +155,12 @@ test_that("verifier_contrat_mobilite_demande_reseaux : les trois sources de l'é
   # table LOG T12 — jamais un autre fichier MELODI du dossier complet, qui ne
   # porte pas les voitures), licence Ouverte, mode cron (fichier melodi normal)
   defectueux <- MANIFEST_MOBILITE
-  defectueux$fichier[defectueux$id == "rp_logement_princ"] <-
+  defectueux$fichier[defectueux$id == "logements"] <-
     "DS_RP_MENAGES_COMP_2023_CSV_FR.zip"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "DS_RP_LOGEMENT_PRINC")
   defectueux <- MANIFEST_MOBILITE
-  defectueux$licence[defectueux$id == "rp_logement_princ"] <- "odbl"
+  defectueux$licence[defectueux$id == "logements"] <- "odbl"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "lov2")
 
   # réseaux : LE pbf Geofabrik épinglé, ODbL (ADR-0001), mode manuel (l'extrait
@@ -1656,7 +1661,7 @@ test_that("INDICATEURS_MOBILITE : les dix-sept clés retenues, chacune estampill
                 "bornes_recharge_1000"))
     expect_equal(ind$multiplicite[ind$key == cle], 1L, info = cle)
   expect_equal(ind$source_reference[ind$key == "voitures_menage"],
-               "rp_logement_princ")
+               "logements")
   expect_equal(ind$source_reference[ind$key == "reseaux"], "amenagements_cyclables")
   expect_equal(ind$source_reference[ind$key == "reseaux_par_habitant"], "osm_reseaux")
   expect_equal(ind$source_reference[ind$key == "offre_tc"], "korrigo")

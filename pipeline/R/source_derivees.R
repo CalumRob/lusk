@@ -260,7 +260,13 @@ ids_sources_derivees_run <- function(sortie, digests) {
   for (id in names(declarations)) {
     declaration <- declarations[[id]]
     present <- switch(declaration$kind,
-      locked = any(grepl("^ocsge_reseaux_[0-9]{2}_[0-9]{4}$", names(digests))),
+      # Issue #1424 S2 : les entrées OCS-GE portent les ids canoniques
+      # `ocsge_artificialisation_<DD>_<AAAA>`, désormais PARTAGÉS avec Milieux
+      # (un run Milieux seul les digère aussi) — la signature du run Mobilité
+      # qui construit la source dérivée est leur conjonction avec
+      # `communes_limites`, entrée mobilité-only de la même déclaration.
+      locked = any(IDS_OCSGE_ARTIFICIALISATION_COURANTS %in% names(digests)) &&
+        "communes_limites" %in% names(digests),
       package = any(declaration$inputs %in% names(digests)) ||
         dir.exists(file.path(sortie, "series-serving", "raccordement_courbe")),
       aedar = !is.null(localiser_aedar_sortie(sortie)), FALSE)

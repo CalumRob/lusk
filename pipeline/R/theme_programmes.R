@@ -289,7 +289,7 @@ MANIFEST_PROGRAMMES_COMPLET <- dplyr::bind_rows(
 vintages_programmes <- function(cache = "data/raw") {
   # Issue #1114 : le cache atteint la projection pour lire les sidecars écrits
   # par le téléchargement — sans lui, les sources roulantes publieraient le
-  # littéral du manifeste. Le graphe appelle ce builder APRÈS sources_programmes.
+  # littéral du manifeste. Le graphe appelle ce builder APRÈS les `fichier_<id>` de la grappe par source.
   vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET, cache = cache)
 }
 

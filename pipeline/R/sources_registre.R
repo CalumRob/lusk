@@ -1,10 +1,17 @@
 # sources_registre ------------------------------------------------------------------
-# Le registre des sources téléchargées (issue #1424, tranche S1) : UNE ligne
-# par fichier, assemblé à l'APPEL par sources_registre() depuis les objets
-# MANIFEST_* existants — aucune ligne retapée à la main. S1 ne change rien au
-# graphe : aucun consommateur ne lit encore le registre (les manifestes de
-# thème restent ce que le graphe télécharge) ; la tranche S2 en fera la source
-# des cibles par source et des manifestes des vues dessus.
+# Le registre des sources téléchargées (issue #1424, tranche S1 ; S2 câble le
+# graphe dessus) : UNE ligne par fichier, assemblé à l'APPEL par
+# sources_registre() depuis les fragments canoniques MANIFEST_* et trois
+# vues qui portent leurs lignes propres sans doublon —
+# MANIFEST_DEMOGRAPHIE (menages/age_detail ; ses lignes serie/epci sont les
+# fragments canoniques liés), MANIFEST_ECONOMIE et
+# MANIFEST_PROGRAMMES_COMPLET (bundles de leurs fragments) : aucune ligne
+# déclarée deux fois, le contrat le refuse bruyamment. Depuis S2, le
+# graphe télécharge par source depuis ce registre (`source_<id>` /
+# `fichier_<id>`, _targets.R) et chaque manifeste de thème est une VUE du
+# registre sur son sous-ensemble d'ids (les fragments partagés y sont liés
+# une seule fois : MANIFEST_EPCI, MANIFEST_MILIEUX_SERIE_HISTORIQUE,
+# MANIFEST_HABITAT_RP et le sous-ensemble courant de MANIFEST_MILIEUX_OCSGE).
 #
 # AUCUN objet registre au chargement du package — délibéré (revue #1427) :
 # un assemblage au niveau supérieur dépendrait de l'ordre alphabétique de
@@ -15,28 +22,28 @@
 # nul en pratique (un bind_rows de 75 lignes déclarées) : pas de valeur cachée
 # au niveau supérieur à maintenir cohérente avec les fragments.
 #
-# L'assemblage part des NEUF manifestes que le graphe télécharge aujourd'hui —
-# les cinq manifestes de thème, MANIFEST_PROGRAMMES_COMPLET et les trois
-# manifestes référentiels partagés (classes de densité/littoral,
-# appartenances) — eux-mêmes concaténations des fragments MANIFEST_* :
-# 75 lignes déclarées, 67 fichiers distincts, 72 ids distincts.
+# L'assemblage (S2) lie chaque fragment canonique une fois — plus les trois
+# vues ci-dessus, sièges des lignes sans fragment propre (menages,
+# age_detail, le bundle Économie, le bundle Programmes complet). Les lignes
+# partagées (`epci`, `serie_historique`, `logements`, les archives OCS-GE)
+# entrent dans le bind une seule fois, par leur fragment ou par la vue qui
+# le lie — jamais les deux : 67 lignes déclarées, 67 fichiers distincts,
+# 67 ids distincts, et tout doublon réintroduit fait échouer le contrat.
 #
-# Déduplication (décisions du 2026-12-13, design-1424 §1.2/§2) : quatre
-# ensembles de doublons déclarent le même fichier plus d'une fois (epci : trois
-# fois). Les ids canoniques gardés
-# sont les ids publiés — epci, serie_historique, logements,
+# Déduplication (décisions du 2026-12-13, design-1424 §1.2/§2) : les ids
+# canoniques gardés sont les ids publiés — epci, serie_historique, logements,
 # ocsge_artificialisation_* — et les doublons rp_logement_princ et
-# ocsge_reseaux_* (IDS_SOURCES_RETIRES) sont retirés du registre. Pour le RP
-# logements, la ligne gardée est celle de l'Habitat : sa date_publication
-# 2026-06-30 (Q2) est celle du dossier complet que toutes les lignes RP
-# portent ; la date 2026-07-29 de la copie Mobilité est le doublon qui
-# disparaît. Les occurrences gardées « première vue » (epci, serie_historique,
-# déclarés dans plusieurs manifestes) sont celles de MANIFEST_DEMOGRAPHIE :
-# c'est l'ordre du bind_rows dans sources_registre() qui l'encode, et le
-# contrat de tests (test-sources-registre.R) épingle les écarts exacts de
-# chaque copie écartée — pour epci aucun écart (hormis l'artefact `pull`
-# présent-mais-NULL de la copie Habitat, un artefact de bind_rows), pour
-# serie_historique la seule note, non publiée.
+# ocsge_reseaux_* (IDS_SOURCES_RETIRES) ne sont plus déclarés nulle part.
+# Pour le RP logements, la ligne gardée est celle de l'Habitat :
+# sa date_publication 2026-06-30 (Q2) est celle du dossier complet que toutes
+# les lignes RP portent ; la date 2026-07-29 de la copie Mobilité a disparu
+# avec sa déclaration. Pour `serie_historique`, la ligne gardée est le
+# fragment MANIFEST_MILIEUX_SERIE_HISTORIQUE (déclaré dans
+# manifest_milieux.R, que theme_demographie.R lie) : seule sa `note` — non
+# publiée — diffère de l'ancienne copie Démographie, tous les champs publiés
+# (id, source, vintage, dates, licence) sont identiques. Pour `epci`, la
+# ligne gardée est MANIFEST_EPCI (manifest_epci.R), à l'identique de ses
+# trois anciennes copies.
 #
 # Schéma = union des colonnes des manifestes d'aujourd'hui (COLONNES_SOURCES) :
 # le noyau commun, la colonne liste `pull` des quatre lignes DPE (type api),
@@ -114,49 +121,63 @@ verifier_contrat_sources <- function(sources) {
 }
 
 # IDS_SOURCES_RETIRES ---------------------------------------------------------------
-# Les doublons retirés du registre (Q1, décision du 2026-12-13) : la ligne
-# Mobilité du RP logements (rp_logement_princ, même fichier que `logements`
-# mais date_publication 2026-07-29) et les quatre lignes `ocsge_reseaux_*`
-# (mêmes archives que les `ocsge_artificialisation_*` de Milieux, qui portent
-# les ids publiés). La DÉCISION de retrait vit ici ; le CONTENU de l'ensemble
-# réseaux est référencé, pas retapé : IDS_OCSGE_RESEAUX (manifest_mobilite.R)
-# en est la seule définition — une ligne réseaux nouvelle y entre dans le
-# retrait sans que ce fichier ait à la connaître. rp_logement_princ n'a pas
-# d constante existante : le littéral est sa seule définition. Les manifestes
-# de thème déclarent toujours ces lignes en S1 — elles ne sont retirées que
-# du REGISTRE ; S2 réécrira les déclarations.
-IDS_SOURCES_RETIRES <- c("rp_logement_princ", IDS_OCSGE_RESEAUX)
+# Les doublons RETIRÉS (Q1, décision du 2026-12-13 ; retrait effectif en S2) :
+# la ligne Mobilité du RP logements (rp_logement_princ, même fichier que
+# `logements` mais date_publication 2026-07-29) et les quatre lignes
+# `ocsge_reseaux_*` (mêmes archives que les `ocsge_artificialisation_*` de
+# Milieux, qui portent les ids publiés). Depuis S2 aucune déclaration ne les
+# porte plus : l'ensemble est figé ici comme trace de la décision — il sert
+# au filtrage du sidecar de digests (source_digests.R) et aux contrats de
+# tests qui épinglent leur absence. L'assemblage du registre ne filtre plus
+# rien : un doublon réintroduit ferait échouer verifier_contrat_sources().
+IDS_SOURCES_RETIRES <- c(
+  "rp_logement_princ", "ocsge_reseaux_22_2025", "ocsge_reseaux_29_2024",
+  "ocsge_reseaux_35_2023", "ocsge_reseaux_56_2024"
+)
 
 # sources_registre ------------------------------------------------------------------
 # L'assemblage, à l'appel (voir l'en-tête : aucun objet au chargement, aucune
-# dépendance à l'ordre des fichiers). Les neuf manifestes téléchargés sont
-# bind_rows dans l'ordre Démographie, Habitat, Économie, Milieux, Mobilité,
-# Programmes complet, classes, appartenances — l'ordre qui rend la copie de
-# Démographie la gardée pour epci et serie_historique (occurrences dupliquées
-# à id égal, écartées par duplicated()) — puis les doublons à id distinct sont
-# retirés (IDS_SOURCES_RETIRES), puis le contrat est rejoué avant de rendre
-# la table : un registre cassé fait échouer l'appel, jamais un run.
+# dépendance à l'ordre des fichiers). Issue #1424 S2 : le registre est
+# assemblé depuis les fragments canoniques — chaque ligne déclarée une seule
+# fois, dans l'ordre historique du registre S1 — plus les trois vues sans
+# ligne partagée en double (MANIFEST_DEMOGRAPHIE : menages/age_detail, ses
+# lignes serie/epci étant les fragments canoniques liés ; MANIFEST_ECONOMIE
+# et MANIFEST_PROGRAMMES_COMPLET : bundles de leurs fragments). Aucun
+# filtre : verifier_contrat_sources() rejoue le
+# contrat (id et fichier uniques) avant de rendre la table — un doublon
+# réintroduit dans un fragment fait échouer l'appel, jamais un run.
 sources_registre <- function() {
   registre <- dplyr::bind_rows(
     MANIFEST_DEMOGRAPHIE,
-    MANIFEST_HABITAT,
+    MANIFEST_HABITAT_RP,
+    MANIFEST_HABITAT_DVF,
+    MANIFEST_HABITAT_DPE,
     MANIFEST_ECONOMIE,
-    MANIFEST_MILIEUX,
-    MANIFEST_MOBILITE,
+    MANIFEST_MILIEUX_CONSOENAF,
+    MANIFEST_MILIEUX_OCSGE,
+    MANIFEST_MILIEUX_PATCH,
+    MANIFEST_MOBILITE_OSM_RESEAUX,
+    MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES,
+    MANIFEST_MOBILITE_COMMUNES_LIMITES,
+    MANIFEST_MOBILITE_KORRIGO,
+    MANIFEST_MOBILITE_BORNES,
+    MANIFEST_MOBILITE_STATIONNEMENT_VELO,
+    MANIFEST_MOBILITE_BPE_B316,
+    MANIFEST_MOBILITE_COG_PASSAGE,
+    MANIFEST_MOBILITE_SNCF_VOYAGEURS,
+    MANIFEST_MOBILITE_DILA_BDL,
     MANIFEST_PROGRAMMES_COMPLET,
     MANIFEST_CLASSES_DENSITE,
     MANIFEST_CLASSES_LITTORAL,
     MANIFEST_APPARTENANCES
   )
-  registre <- registre[!(registre$id %in% IDS_SOURCES_RETIRES), , drop = FALSE]
-  registre <- registre[!duplicated(registre$id), , drop = FALSE]
   verifier_contrat_sources(registre)
   registre
 }
 
 # sources_pour ----------------------------------------------------------------------
-# Le sous-ensemble exact du registre pour un ensemble d'ids (S2 câblera les
-# cibles par source et les manifestes-vues dessus ; le défaut
+# Le sous-ensemble exact du registre pour un ensemble d'ids (les cibles par
+# source et les gardes de vintages du graphe le consomment ; le défaut
 # sources_registre() s'assemble à l'appel). La table fournie — ou assemblée —
 # est d'abord vérifiée par verifier_contrat_sources() : une entrée hors
 # contrat arrête ici plutôt que de rendre des lignes dupliquées en silence.

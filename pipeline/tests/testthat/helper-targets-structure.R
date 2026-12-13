@@ -158,3 +158,9 @@ graphe_imports_namespace <- function(ns = asNamespace("lusk"),
   }
   get(slot, cache, inherits = FALSE)
 }
+
+# Le sanitiseur des noms de cibles PAR SOURCE vit dans _targets.R
+# (suffixe_source_cible) : les tests le chargent depuis la définition de
+# production (charger_pieces_graphe, helper-targets-fixtures.R) — une seule
+# définition, jamais recopiée dans les fichiers de tests (revue #1428 S-7).
+suffixe_cible_source <- charger_pieces_graphe("suffixe_source_cible")$suffixe_source_cible

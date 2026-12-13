@@ -30,7 +30,10 @@ construire_donnees_mobilite <- function(cache = "data/raw",
   }
 
   voitures <- lire_voitures_communes(
-    file.path(cache, fichier_source("rp_logement_princ"))
+    # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
+    # (`logements`, MANIFEST_HABITAT_RP lié dans MANIFEST_MOBILITE) — l'ex-
+    # `rp_logement_princ` était le même fichier sous un doublon d'id.
+    file.path(cache, fichier_source("logements"))
   )
   limites <- lire_communes_limites(
     file.path(cache, fichier_source("communes_limites"))
@@ -141,7 +144,7 @@ VINTAGES_MOBILITE_OCSGE_RESEAUX <- tibble::tribble(
 # provenance; the freeze resolves it to the exact locked inputs used to build it.
 declaration_source_derivee_ocsge <- function() list(
   source_id = "ocsge_reseaux_routiers", kind = "locked",
-  inputs = c(IDS_OCSGE_RESEAUX, "communes_limites", "epci"))
+  inputs = c(IDS_OCSGE_ARTIFICIALISATION_COURANTS, "communes_limites", "epci"))
 
 # vintages_mobilite ------------------------------------------------------------
 # Le builder de vintages du thème : la projection générique depuis le
@@ -151,7 +154,11 @@ declaration_source_derivee_ocsge <- function() list(
 # plus depuis le slice 2). Depuis l'issue #486, les DEUX faits construits du
 # raccordement voyagent à leurs côtés.
 vintages_mobilite <- function(cache = "data/raw") {
-  ids_techniques <- IDS_OCSGE_RESEAUX
+  # Les quatre états OCS-GE courants sont des entrées TECHNIQUES (téléchargées,
+  # jamais publiées telles quelles) : la clé publie la source éditoriale
+  # composite `ocsge_reseaux_routiers` ci-dessous. Issue #1424 S2 : sous leurs
+  # ids canoniques `ocsge_artificialisation_*` (les ex-`ocsge_reseaux_*`).
+  ids_techniques <- IDS_OCSGE_ARTIFICIALISATION_COURANTS
   dplyr::bind_rows(
     vintages_depuis_manifest(
       MANIFEST_MOBILITE[
@@ -335,7 +342,7 @@ INDICATEURS_MOBILITE <- tibble::tibble(
      "Moyenne de Bretagne — communes évaluées"
   ),
   sources = list(
-     "rp_logement_princ",
+     "logements",
      c("amenagements_cyclables", "osm_reseaux", "communes_limites"),
      c("amenagements_cyclables", "osm_reseaux", "stationnement-velo"),
      "ocsge_reseaux_routiers",
@@ -349,7 +356,7 @@ INDICATEURS_MOBILITE <- tibble::tibble(
        "raccordement_gtfs_national", "raccordement_gtfs_national",
        "raccordement_gtfs_national"
   ),
-  source_reference = c("rp_logement_princ", "amenagements_cyclables",
+  source_reference = c("logements", "amenagements_cyclables",
                        "osm_reseaux", "ocsge_reseaux_routiers", "korrigo",
                        "bornes-recharges", "stationnement-velo", "osm_reseaux",
                        "bpe_b316", "osm_reseaux", "bpe_b316", "bpe_b316",

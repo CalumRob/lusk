@@ -43,27 +43,27 @@ test_that("la dérive nomme TOUTES les entrées fautives avec leur date (#1109)"
   ecrire_lock(list(
     stable = list(source_id = "stable", sha256 = sha("c"), acquired_at = "2026-11-01"),
     acv = list(source_id = "acv", sha256 = sha("a"), acquired_at = "2026-11-20"),
-    rp_logement_princ = list(source_id = "rp_logement_princ", sha256 = sha("b"),
+    logements = list(source_id = "logements", sha256 = sha("b"),
                              acquired_at = "2026-11-18")
   ), verrou)
   digests <- list(
     stable = list(source_id = "stable", sha256 = sha("c")),
     acv = list(source_id = "acv", sha256 = sha("0")),
     source_nouvelle = list(source_id = "source_nouvelle", sha256 = sha("e"))
-    # rp_logement_princ : aucune empreinte observée
+    # logements : aucune empreinte observée
   )
   a <- attribuer_echec_lock(
-    c("stable", "acv", "rp_logement_princ", "source_nouvelle"), digests, verrou
+    c("stable", "acv", "logements", "source_nouvelle"), digests, verrou
   )
   expect_equal(a$type, "drift")
-  expect_setequal(names(a$sources), c("acv", "rp_logement_princ", "source_nouvelle"))
+  expect_setequal(names(a$sources), c("acv", "logements", "source_nouvelle"))
   expect_false("stable" %in% names(a$sources))
   expect_match(a$message, "acv depuis 2026-11-20", fixed = TRUE)
-  expect_match(a$message, "rp_logement_princ depuis 2026-11-18", fixed = TRUE)
+  expect_match(a$message, "logements depuis 2026-11-18", fixed = TRUE)
   expect_match(a$message, "pas de référence pour source_nouvelle", fixed = TRUE)
   expect_false(grepl("stable", a$message, fixed = TRUE))
   expect_identical(a$sources$acv$date_lockfile, "2026-11-20")
-  expect_identical(a$sources$rp_logement_princ$date_lockfile, "2026-11-18")
+  expect_identical(a$sources$logements$date_lockfile, "2026-11-18")
   expect_null(a$sources$source_nouvelle$date_lockfile)
   expect_null(a$sources$source_nouvelle$expected)
 })

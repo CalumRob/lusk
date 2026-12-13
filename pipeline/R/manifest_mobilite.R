@@ -7,9 +7,13 @@
 # publication.
 #
 # Les fragments (concaténés dans MANIFEST_MOBILITE, l'ordre du manifeste) :
-#   - rp_logement_princ  (issue #139, fragment DEMANDE) : le cube RP exploitation
-#     principale DS_RP_LOGEMENT_PRINC (le code de table LOG T12 « Équipement
-#     automobile des ménages ») — les voitures/ménage de la demande.
+#   - logements          (issue #139, fragment DEMANDE — MANIFEST_HABITAT_RP
+#     lié, issue #1424 S2) : le cube RP exploitation principale
+#     DS_RP_LOGEMENT_PRINC (le code de table LOG T12 « Équipement automobile
+#     des ménages ») — les voitures/ménage de la demande.
+#   - ocsge_artificialisation_* courants (MANIFEST_MILIEUX_OCSGE lié,
+#     issue #1424 S2) : les quatre états OCS-GE courants de la clé
+#     `surface_reseaux_routiers`, sous leurs ids canoniques.
 #   - osm_reseaux        (issue #139, fragment RESEAUX) : l'extrait Geofabrik
 #     Bretagne (bretagne-latest.osm.pbf) — les réseaux t/b/c, le timestamp
 #     d'extraction comme référence (jamais « aujourd'hui »). ODbL (ADR-0001).
@@ -44,50 +48,16 @@
 #     PENNARBED, QUB, BIBUS… y sont, STAR absent). La fédération GTFS
 #     (stops.txt, 27 297 arrêts dont 2 919 STAR) est autoritaire. Le constat
 #     est documenté dans la note du fragment korrigo ;
-# MANIFEST_MOBILITE_RP_LOGEMENT -------------------------------------------------
-# Le fragment DEMANDE (issue #139) : le cube RP exploitation principale
-# DS_RP_LOGEMENT_PRINC — les voitures/ménage, le code de table épinglé LOG T12
-# (la même note que le fragment en ligne du manifeste #139, désormais isolée).
-MANIFEST_MOBILITE_RP_LOGEMENT <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
-  # ————————————————————————————————————————————————————————————————————————
-  # rp_logement_princ — la demande : voitures/ménage (issue #139)
-  # Le code de table RP épinglé en recherche (2026-08-06, l'item 🔶 du contrat
-  # mobilite.md) : la table LOG T12 « Équipement automobile des ménages » du
-  # dossier complet INSEE, alimentée par le jeu MELODI DS_RP_LOGEMENT_PRINC
-  # (les exploitations PRINCIPALES du recensement — la source du tableau
-  # « Équipement automobile des ménages » de la fiche dossier complet). La
-  # dimension CARS du cube porte les comptes DWELLINGS par commune : C0 (aucune
-  # voiture), C1 (une voiture), C_GE1 (au moins une), C_GE2 (deux ou plus), _T
-  # (total des ménages). Les fichiers longs MELODI du dossier complet
-  # (DS_RP_MENAGES_COMP — DWELLINGS/DWELLINGS_POPSIZE seulement — et
-  # DS_RP_POPULATION_PRINC — POP seulement) ne portent PAS les voitures :
-  # vérifié par scan complet des deux fichiers le 2026-08-06. La RÉFÉRENCE est
-  # le millésime du recensement RP 2023 (2023-01-01) ; la PUBLICATION est la
-  # date de la base du dossier complet qui porte le tableau LOG T12
-  # (29/07/2026, vérifiée). Licence Ouverte 2.0 (INSEE).
-  "rp_logement_princ",
-  "INSEE — Recensement de la population, exploitations principales (Logements) — tableau LOG T12 « Équipement automobile des ménages » (le jeu DS_RP_LOGEMENT_PRINC, la dimension CARS)",
-  "https://api.insee.fr/melodi/file/DS_RP_LOGEMENT_PRINC/DS_RP_LOGEMENT_PRINC_2023_CSV_FR",
-  "DS_RP_LOGEMENT_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-07-29", "lov2",
-  paste0(
-    "La demande du bloc Mobilité : les voitures par ménage (parts sans ",
-    "voiture / 2+). Le code de table RP ÉPINGLÉ en recherche (2026-08-06, ",
-    "l'item 🔶 du contrat) : la table LOG T12 « Équipement automobile des ",
-    "ménages » du dossier complet, alimentée par le jeu MELODI ",
-    "DS_RP_LOGEMENT_PRINC (les exploitations principales du recensement). La ",
-    "dimension CARS du cube porte les comptes DWELLINGS par commune : C0 ",
-    "(aucune voiture), C1 (une), C_GE1 (au moins une), C_GE2 (deux ou plus), ",
-    "_T (total des ménages). Les fichiers longs MELODI du dossier complet ",
-    "(DS_RP_MENAGES_COMP — DWELLINGS/DWELLINGS_POPSIZE seulement — et ",
-    "DS_RP_POPULATION_PRINC — POP seulement) ne portent PAS les voitures : ",
-    "vérifié par scan complet des deux fichiers le 2026-08-06. Référence : le ",
-    "millésime RP 2023 (2023-01-01) ; publication : la base du dossier complet ",
-    "qui porte le tableau LOG T12 (2026-07-29, vérifiée). Licence Ouverte 2.0."
-  ),
-  "cron", "fichier"
-)
+# Fragment DEMANDE (logements, lié) -------------------------------------------------
+# Issue #1424 S2 : le fragment DEMANDE ne déclare plus sa propre ligne du cube
+# RP logements — c'était un doublon de MANIFEST_HABITAT_RP (même fichier
+# DS_RP_LOGEMENT_PRINC, id `rp_logement_princ`, date_publication 2026-07-29).
+# L'id canonique est `logements` (décision 2026-12-13, date_publication du
+# dossier complet 2026-06-30) : MANIFEST_MOBILITE lie MANIFEST_HABITAT_RP
+# ci-dessous, et le lecteur des voitures/ménage résout le fichier par l'id
+# `logements`. La table LOG T12 documentée dans l'ancienne note du fragment
+# (dont la dimension CARS porte les comptes) reste la source des voitures par
+# ménage — lue dans le même fichier extrait.
 
 # MANIFEST_MOBILITE_OSM_RESEAUX ------------------------------------------------
 # Le fragment RESEAUX (issue #139) : l'extrait Geofabrik Bretagne — les réseaux
@@ -133,55 +103,17 @@ MANIFEST_MOBILITE_OSM_RESEAUX <- tibble::tribble(
   "manuel", "fichier", "contenu_timestamp"
 )
 
-# MANIFEST_MOBILITE_OCSGE_RESEAUX -----------------------------------------------
-# Les quatre états OCS-GE courants qui alimentent la clé séparée
-# `surface_reseaux_routiers` (#552) : un état par département breton, au
-# millésime le plus récent porté par le pipeline. Le calcul lit les couples
-# `code_us`/`aire` de la couche officielle et ignore volontairement l'attribut
-# `artif`, qui répond à la mesure réglementaire de l'artificialisation et non à
-# l'occupation du territoire par un réseau routier. Les lignes sont des sources
-# techniques de téléchargement ; la clé publie le vintage composite
-# `ocsge_reseaux_routiers` (vintages_mobilite.R).
-ligne_ocsge_reseaux <- function(departement, nom_departement, millesime,
-                                date_publication) {
-  base <- paste0(
-    "OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D0", departement, "_",
-    millesime, "-01-01"
-  )
-  tibble::tibble(
-    id = paste0("ocsge_reseaux_", departement, "_", millesime),
-    source = paste0(
-      "IGN — OCS GE v2.0 (Nouvelle Génération) — ", nom_departement,
-      " (", departement, "), millésime ", millesime
-    ),
-    url = paste0(
-      "https://data.geopf.fr/telechargement/download/",
-      "OCSGE-ARTIFICIALISATION/", base, "/", base, ".7z"
-    ),
-    fichier = paste0(base, ".7z"),
-    vintage = as.character(millesime),
-    date_reference = paste0(millesime, "-01-01"),
-    date_publication = date_publication,
-    licence = "lov2",
-    note = paste0(
-      "Source OCS-GE v2.0 utilisée pour la clé `surface_reseaux_routiers` :",
-      " la surface `aire` des polygones dont `code_us` vaut `US4.1.1` est",
-      " comptée quelle que soit la valeur de `artif`. L'attribut `artif`",
-      " mesure l'artificialisation réglementaire ; il ne filtre pas l'usage",
-      " routier. EPSG:2154, Licence Ouverte 2.0."
-    ),
-    mode = "cron",
-    type = "fichier"
-  )
-}
-
-MANIFEST_MOBILITE_OCSGE_RESEAUX <- dplyr::bind_rows(
-  ligne_ocsge_reseaux("22", "Côtes-d'Armor", 2025, "2026-07-03"),
-  ligne_ocsge_reseaux("29", "Finistère", 2024, "2026-06-12"),
-  ligne_ocsge_reseaux("35", "Ille-et-Vilaine", 2023, "2026-03-04"),
-  ligne_ocsge_reseaux("56", "Morbihan", 2024, "2026-06-10")
-)
-IDS_OCSGE_RESEAUX <- MANIFEST_MOBILITE_OCSGE_RESEAUX$id
+# MANIFEST_MOBILITE_OCSGE -------------------------------------------------------
+# Issue #1424 S2 : les quatre états OCS-GE courants qui alimentent la clé
+# séparée `surface_reseaux_routiers` (#552) ne sont plus déclarés ici sous
+# les ids `ocsge_reseaux_*` — c'étaient les mêmes archives que les
+# `ocsge_artificialisation_*` de Milieux (MANIFEST_MILIEUX_OCSGE, seul siège
+# de la déclaration). MANIFEST_MOBILITE lie ci-dessous le sous-ensemble
+# courant IDS_OCSGE_ARTIFICIALISATION_COURANTS de ce fragment, sous les ids
+# canoniques ; le calcul lit les couples `code_us`/`aire` de la couche
+# officielle et ignore volontairement l'attribut `artif`. Les lignes sont des
+# entrées techniques du manifeste (téléchargement) ; la clé publie le vintage
+# composite `ocsge_reseaux_routiers` (vintages_mobilite).
 
 # MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES --------------------------------------
 # Le fragment AMENAGEMENTS CYCLABLES (issue #222, ticket #228) : la source du
@@ -638,10 +570,18 @@ MANIFEST_MOBILITE_DILA_BDL <- tibble::tribble(
 # données : sncf_voyageurs (le rail national, TGV inclus) et dila_bdl (les
 # points mairie). QUINZE lignes, quinze ids uniques, chaque source garde SON
 # vintage. Validé par verifier_contrat_manifest_mobilite.
+# Contrainte d'ordre de chargement (revue #1428 S-8) : ce bind au chargement
+# lie MANIFEST_HABITAT_RP, MANIFEST_MILIEUX_OCSGE et
+# IDS_OCSGE_ARTIFICIALISATION_COURANTS — correct tant que l'ordre
+# alphabétique de chargement (pas de Collate dans DESCRIPTION) place
+# manifest_habitat_rp.R et manifest_milieux.R AVANT manifest_mobilite.R ;
+# une rupture de cet ordre échoue bruyamment au chargement. Les renommages
+# S7 revisiteront ce siège.
 MANIFEST_MOBILITE <- dplyr::bind_rows(
-  MANIFEST_MOBILITE_RP_LOGEMENT,
+  MANIFEST_HABITAT_RP,
   MANIFEST_MOBILITE_OSM_RESEAUX,
-  MANIFEST_MOBILITE_OCSGE_RESEAUX,
+  MANIFEST_MILIEUX_OCSGE[MANIFEST_MILIEUX_OCSGE$id %in%
+                           IDS_OCSGE_ARTIFICIALISATION_COURANTS, ],
   MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES,
   MANIFEST_MOBILITE_COMMUNES_LIMITES,
   MANIFEST_MOBILITE_KORRIGO,
@@ -695,10 +635,12 @@ verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
     }
   }
 
-  # — rp_logement_princ : le cube RP exploitation principale épinglé (le code
+  # — logements : le cube RP exploitation principale épinglé (le code
   # de table LOG T12 — jamais un autre fichier MELODI du dossier complet, qui
-  # ne porte pas les voitures), licence Ouverte, mode cron (fichier melodi)
-  rp <- fragment("rp_logement_princ")
+  # ne porte pas les voitures), licence Ouverte, mode cron (fichier melodi).
+  # L'id canonique du registre (issue #1424 S2) — l'ex-`rp_logement_princ`
+  # de Mobilité était la même ligne sous un doublon d'id.
+  rp <- fragment("logements")
   if (valeur(rp, "fichier") != "DS_RP_LOGEMENT_PRINC_2023_CSV_FR.zip") {
     manquer("fichier", paste0(
       "le contrat épingle le cube DS_RP_LOGEMENT_PRINC (le code de table ",
@@ -1053,9 +995,9 @@ verifier_contrat_mobilite_stationnement_velo <- function(fragment) {
 # archives, licence, mode et type sont épinglés ; chaque millésime du fichier
 # est contrôlé à la lecture par construire_donnees_ocsge_reseaux_routiers.
 verifier_contrat_mobilite_ocsge_reseaux <- function(manifest) {
-  lignes <- manifest[manifest$id %in% IDS_OCSGE_RESEAUX, , drop = FALSE]
-  if (nrow(lignes) != length(IDS_OCSGE_RESEAUX) ||
-      !setequal(lignes$id, IDS_OCSGE_RESEAUX)) {
+  lignes <- manifest[manifest$id %in% IDS_OCSGE_ARTIFICIALISATION_COURANTS, , drop = FALSE]
+  if (nrow(lignes) != length(IDS_OCSGE_ARTIFICIALISATION_COURANTS) ||
+      !setequal(lignes$id, IDS_OCSGE_ARTIFICIALISATION_COURANTS)) {
     stop("Contrat Mobilité OCS-GE violé — les quatre états routiers attendus ",
          "sont absents ou dupliqués.", call. = FALSE)
   }
@@ -1106,8 +1048,8 @@ verifier_contrat_manifest_mobilite <- function(manifest) {
                             nrow(manifest)))
   }
   if (anyDuplicated(manifest$id)) manquer("id", "id dupliqué")
-  attendus <- c("rp_logement_princ", "osm_reseaux",
-                IDS_OCSGE_RESEAUX, "amenagements_cyclables", "communes_limites",
+  attendus <- c("logements", "osm_reseaux",
+                IDS_OCSGE_ARTIFICIALISATION_COURANTS, "amenagements_cyclables", "communes_limites",
                 "korrigo",
                  "bornes-recharges",
                 "stationnement-velo", "bpe_b316", "cog_passage",

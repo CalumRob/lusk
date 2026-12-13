@@ -35,32 +35,29 @@
 # intégrité vérifiée (le comportement historique) ; « api » = une fonction de
 # pull, mise en cache — aucun pull Démographie aujourd'hui, le seam arrive
 # avec le pull DPE (Habitat).
-MANIFEST_DEMOGRAPHIE <- tibble::tribble(
-  ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
-  "serie_historique",
-  "INSEE — Série historique du recensement",
-  "https://api.insee.fr/melodi/file/DS_RP_SERIE_HISTORIQUE/DS_RP_SERIE_HISTORIQUE_2023_CSV_FR",
-  "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
-  "Population 1968-2023 (POP), superficie (SUP, km2), naissances/décès cumulés entre recensements (BRTH/DEATH)",
-  "cron", "fichier",
-  "menages",
-  "INSEE — Ménages (dossier complet)",
-  "https://api.insee.fr/melodi/file/DS_RP_MENAGES_COMP/DS_RP_MENAGES_COMP_2023_CSV_FR",
-  "DS_RP_MENAGES_COMP_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
-  "Nombre de ménages (DWELLINGS) et population des ménages (DWELLINGS_POPSIZE)",
-  "cron", "fichier",
-  "age_detail",
-  "INSEE — Population par sexe et âge (PRINC)",
-  "https://api.insee.fr/melodi/file/DS_RP_POPULATION_PRINC/DS_RP_POPULATION_PRINC_2023_CSV_FR",
-  "DS_RP_POPULATION_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
-  "Structure par âge : 7 tranches exhaustives, par sexe (F / M)",
-  "cron", "fichier",
-  "epci",
-  "INSEE — Base des EPCI à fiscalité propre au 01/01/2025",
-  "https://www.insee.fr/fr/statistiques/fichier/2510634/epci_au_01-01-2025.zip",
-  "epci_au_01-01-2025.zip", "2025", "2025-01-01", NA_character_, "lov2",
-  "Feuille Composition_communale : CODGEO -> EPCI (SIREN), LIBEPCI, DEP, REG",
-  "cron", "fichier"
+# Issue #1424 S2 : ce manifeste est une VUE du registre des sources — la
+# série historique est le fragment canonique MANIFEST_MILIEUX_SERIE_HISTORIQUE
+# (manifest_milieux.R, partagé avec Milieux) et la base EPCI le fragment
+# MANIFEST_EPCI (manifest_epci.R) ; seules `menages` et `age_detail`, propres
+# à Démographie, sont déclarées ici. L'ordre des lignes est inchangé.
+MANIFEST_DEMOGRAPHIE <- dplyr::bind_rows(
+  MANIFEST_MILIEUX_SERIE_HISTORIQUE,
+  tibble::tribble(
+    ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
+    "menages",
+    "INSEE — Ménages (dossier complet)",
+    "https://api.insee.fr/melodi/file/DS_RP_MENAGES_COMP/DS_RP_MENAGES_COMP_2023_CSV_FR",
+    "DS_RP_MENAGES_COMP_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
+    "Nombre de ménages (DWELLINGS) et population des ménages (DWELLINGS_POPSIZE)",
+    "cron", "fichier",
+    "age_detail",
+    "INSEE — Population par sexe et âge (PRINC)",
+    "https://api.insee.fr/melodi/file/DS_RP_POPULATION_PRINC/DS_RP_POPULATION_PRINC_2023_CSV_FR",
+    "DS_RP_POPULATION_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
+    "Structure par âge : 7 tranches exhaustives, par sexe (F / M)",
+    "cron", "fichier"
+  ),
+  MANIFEST_EPCI
 )
 
 # Le contrat FIXE de la structure par âge (issue #390) -------------------------

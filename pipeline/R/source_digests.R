@@ -58,6 +58,10 @@ lire_digests_cache_aggregate <- function(cache = "data/raw") {
 ecrire_digests_cache_aggregate <- function(digests, cache = "data/raw") {
   deja <- lire_digests_cache_aggregate(cache)
   fusion <- deduper_digests(c(deja, digests))
+  # Issue #1424 S2 : l'agrégat survit aux runs — les ids retirés du registre
+  # (IDS_SOURCES_RETIRES : ex-`rp_logement_princ`, ex-`ocsge_reseaux_*`) en
+  # tombent à la première réécriture, jamais republiés ni gardés en sidecar.
+  fusion <- fusion[!names(fusion) %in% IDS_SOURCES_RETIRES]
   ecrire_digests_source(fusion, chemin_digests_cache(cache))
   invisible(fusion)
 }
