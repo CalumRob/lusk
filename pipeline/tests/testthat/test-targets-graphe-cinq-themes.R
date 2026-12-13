@@ -343,6 +343,90 @@ test_that("habitat non sélectionné : aucune cible forme habitat (#1361 PR2)", 
   expect_true("forme_reference_territoires" %in% noms)
 })
 
+test_that("une forme ciblée ne tire que son agrégat, la référence et les sources de son producteur (sélection chirurgicale, #1424 S3)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  # clôture amont (from = dépendance, to = cible dépendante) restreinte aux
+  # cibles du graphe : les sommets d'imports ne sont pas des cibles.
+  amont <- function(cible) {
+    vus <- cible
+    file <- cible
+    while (length(file)) {
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
+      vus <- c(vus, suivants)
+      file <- suivants
+    }
+    intersect(vus, stems)
+  }
+  # les sources du référentiel partagé (la même constante que l'assemblage
+  # de _targets.R : base EPCI + les deux classifications + les quatre
+  # appartenances), câblées sur tout run via la référence canonique.
+  ids_partages <- c("epci", MANIFEST_CLASSES_DENSITE$id,
+                    MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id)
+  producteurs <- list(
+    habitat = list(forme = "forme_prix_m2", manifest = MANIFEST_HABITAT$id,
+                   relais = character(0)),
+    demographie = list(forme = "forme_population",
+                       manifest = MANIFEST_DEMOGRAPHIE$id,
+                       relais = character(0)),
+    economie = list(forme = "forme_chomage",
+                    manifest = MANIFEST_ECONOMIE$id,
+                    relais = c("fichier_egss_economie",
+                               "fichier_naf_a17_economie")),
+    milieux = list(forme = "forme_artif_par_habitant",
+                   manifest = MANIFEST_MILIEUX$id, relais = character(0))
+  )
+  for (slug in names(producteurs)) {
+    prod <- producteurs[[slug]]
+    amont_forme <- amont(prod$forme)
+    # son agrégat, son brut, ses vintages et la chaîne de référence entière.
+    expect_true(all(c(paste0("agregats_", slug), paste0("brut_", slug),
+                      paste0("vintages_table_", slug),
+                      "forme_reference_territoires", "reference_canonique",
+                      "fichier_epci_extrait", "fichier_epci_geo_api",
+                      "classes_densite", "classes_littoral",
+                      "appartenances_geographiques",
+                      "zones_appartenances") %in% amont_forme),
+                info = slug)
+    if (length(prod$relais)) {
+      expect_true(all(prod$relais %in% amont_forme), info = slug)
+      expect_true(all(c("base_epci_economie", "artefact_egss_economie",
+                        "correspondance_naf_a17_economie") %in% amont_forme),
+                  info = slug)
+    }
+    # EXACTEMENT ses sources : les source_<id>/fichier_<id> amont valent le
+    # manifeste du producteur + le référentiel partagé (+ les fichiers
+    # épinglés des relais économie et les deux cibles fichier_ du
+    # référentiel lui-même) — jamais la source exclusive d'un autre
+    # producteur, jamais le brut/l'agrégat/les vintages d'un autre
+    # producteur, jamais une forme d'un autre producteur.
+    ids_attendus <- unique(c(prod$manifest, ids_partages))
+    # la cible fichier_epci n'est amont que si le manifeste du producteur
+    # déclare epci (habitat/démographie/milieux) ; l'économie ne tire que
+    # source_epci, via fichier_epci_extrait.
+    ids_fichier <- unique(c(prod$manifest, setdiff(ids_partages, "epci")))
+    sources_attendues <- c(
+      paste0("source_", suffixe_cible_source(ids_attendus)),
+      paste0("fichier_", suffixe_cible_source(ids_fichier)),
+      "fichier_epci_geo_api", "fichier_epci_extrait", prod$relais)
+    sources_amont <- grep("^(source_|fichier_)", amont_forme, value = TRUE)
+    expect_identical(sort(sources_amont), sort(sources_attendues), info = slug)
+    for (autre in setdiff(names(producteurs), slug)) {
+      expect_false(any(c(paste0("brut_", autre), paste0("agregats_", autre),
+                         paste0("vintages_table_", autre)) %in% amont_forme),
+                   info = paste(slug, "ne doit pas tirer", autre))
+    }
+    formes_amont <- setdiff(grep("^forme_", amont_forme, value = TRUE),
+                            c(prod$forme, "forme_reference_territoires"))
+    expect_identical(length(formes_amont), 0L, info = slug)
+  }
+})
+
 test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
