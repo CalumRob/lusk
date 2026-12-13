@@ -18,7 +18,6 @@ EXCEPTIONS_BUDGET <- data.frame(
     "test-targets-raccordement.R",
     "test-targets-graphe-cinq-themes.R",
     "test-targets-graphe-cinq-themes.R",
-    "test-ressources-registre.R",
     "test-wfs-digest.R",
     "test-wfs-digest.R",
     "test-heavy-run-lock.R",
@@ -30,7 +29,6 @@ EXCEPTIONS_BUDGET <- data.frame(
     "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul",
     "les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème, S2)",
     NA_character_,
-    "une forme ciblée ne tire que son agrégat, la référence et ses sources (sélection chirurgicale)",
     "aucun site ne hache une enveloppe WFS brute (#1119)",
     NA_character_,
     "the PowerShell 5.1 heavy wrapper executes R on an isolated test lock",
@@ -42,13 +40,12 @@ EXCEPTIONS_BUDGET <- data.frame(
     "execution is the contract: cron never recomputes after bootstrap; expires with #1129",
     "one full targets network construction for the per-theme isolation proof",
     "one full targets network construction for the per-theme isolation proof",
-    "one full targets network construction; later files reuse it",
     "one whole-repo structural audit parse; later structural audits reuse the cache",
     "one whole-repo structural audit parse; later structural audits reuse the cache",
     "PowerShell process startup dominates the isolated-lock execution",
     "measured 5.5 s serial on the final-head run: icacls process startup dominates; the temp-folder ACL proof is the contract (#1381)"
   ),
-  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
+  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE
 )
 
