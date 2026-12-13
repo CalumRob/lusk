@@ -293,6 +293,20 @@ vintages_programmes <- function(cache = "data/raw") {
   vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET, cache = cache)
 }
 
+# conventions_ort_signees / codes_ort_signees ----------------------------------
+# L'UNIQUE prédicat « convention signée » du thème (revue #1425 S5) :
+# consommé par le drapeau rider des membres (construire_membres_programmes)
+# et par ort_signee des agregats — les deux ne peuvent pas diverger.
+# %in% plutôt que == : un statut NA (le fichier réel porte des lignes
+# sans statut) ou « En cours » n'est JAMAIS une convention signée.
+conventions_ort_signees <- function(ort) {
+  ort[ort$statut %in% "Signée", , drop = FALSE]
+}
+
+codes_ort_signees <- function(ort) {
+  unique(conventions_ort_signees(ort)$code_commune)
+}
+
 # construire_membres_programmes ------------------------------------------------
 # LE calcul des lignes d'adhésion (ADR-0013) : une ligne par (territoire ×
 # programme) au niveau d'ancrage du programme —
@@ -317,10 +331,9 @@ construire_membres_programmes <- function(donnees, base_epci, vintages) {
   ort <- donnees$ort
 
   labellisees <- c(acv$code_commune, pvd$code_commune)
-  # %in% plutôt que == : une convention au statut NA (le fichier réel porte des
-  # lignes sans statut) ou « En cours » n'est JAMAIS une convention signée —
-  # le badge ORT ne s'allume que sur le statut « Signée »
-  signee <- ort[ort$statut %in% "Signée", ]
+  # L'unique prédicat « Signée » (codes_ort_signees, ci-dessus) — le badge
+  # ORT et le drapeau rider ne s'allument que sur les conventions signées
+  signee <- conventions_ort_signees(ort)
   signee_codes <- unique(signee$code_commune)
 
   # les labels, ancrés à la commune, avec le drapeau « convention valant ORT »
@@ -410,6 +423,292 @@ construire_membres_programmes <- function(donnees, base_epci, vintages) {
     estamper_membres_programmes(vintages)
 }
 
+# Les sigles des programmes, leurs colonnes mem_* dans les agregats et
+# leurs sources — UNE liste, consommée par l'estampillage
+# (estamper_membres_programmes), la validation
+# (verifier_membres_programmes), le pivot de la couche 1b
+# (construire_agregats_programmes, ci-dessous) et la couche 2 qui tranche
+# (ressources_programmes.R) : jamais deux copies de la correspondance
+# sigle → colonne/source.
+SIGLES_PROGRAMMES <- c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT")
+COLONNES_MEM_PROGRAMMES <- c(
+  ACV = "mem_acv", PVD = "mem_pvd", CRTE = "mem_crte",
+  "Territoires d'industrie" = "mem_ti", ORT = "mem_ort")
+SOURCES_SIGLES_PROGRAMMES <- c(
+  ACV = "acv", PVD = "pvd", CRTE = "crte",
+  "Territoires d'industrie" = "territoires_industrie", ORT = "ort")
+
+# Les colonnes réservées des agregats (identité + faits) — UNE liste,
+# consommée par le pivot de la couche 1b (refus d'un domaine verbatim qui
+# collisionnerait) et par la couche 2 (colonnes_domaines_programmes, qui
+# lit les domaines hors réserves) : jamais deux copies. « nom » est
+# réservé bien que jamais produit ici : un libellé « nom » est refusé
+# bruyamment plutôt que silencieusement perdu entre les deux couches.
+COLONNES_RESERVEES_AGREGATS_PROGRAMMES <- c(
+  "code", "type", "nom", "departement", "epci",
+  unname(COLONNES_MEM_PROGRAMMES), "ort_signee", "annee_reference",
+  "montant_annuel")
+
+# construire_agregats_programmes ------------------------------------------------
+# La couche 1b v2 du producteur (#1364 PR1, ADR-0053) : la table territoriale
+# LARGE dont les builders de ressources_programmes.R tranchent les Cellules —
+# une ligne par territoire non-zonage de la base EPCI fournie (communes,
+# leurs EPCI, leurs départements, « 53 »), colonnes code/type/departement/
+# epci + les faits BRUTS des deux calculs v1, pivotés sans aucun calcul
+# nouveau : les adhésions de construire_membres_programmes (estampilles
+# abandonnées à cette couture — la couche 1b porte des faits, pas des
+# tampons) et les montants de construire_analytiques_subventions (même
+# abandon). Fonction PURE : donnees (les cinq tables normalisées),
+# conventions (la table normalisée SCDL), base_epci (la forme de lire_epci)
+# et vintages entrent en ARGUMENTS — jamais un chemin de cache lu ici
+# (le seam publier_programmes, qui lit la base par chemin, meurt en PR3).
+#
+# La matrice d'ancrage vit ICI, en données : mem_acv/mem_pvd/mem_crte/
+# mem_ti/mem_ort valent 0/1 aux types ancrés du programme (commune ← ACV,
+# PVD, ORT ; epci ← CRTE, Territoires d'industrie, ORT), NA aux types non
+# ancrés — département/région NA partout (les voix en échelle restent une
+# jointure app-side, décision verrouillée du thème). Les builders v2
+# lisent ce patron NA, jamais une table type × programme recopiée.
+# `ort_signee` (communes seulement) est l'ensemble signé AVANT le filtre
+# des labellisées — le numérateur de la ressource rider
+# `convention_valant_ort` — construit par l'unique prédicat
+# codes_ort_signees (statut « Signée », sans filtre d'actualisation).
+# Finding P-D4 épinglé par fixture : une
+# commune non labellisée signée SANS actualisation porte ort_signee = 1
+# mais mem_ort = 0 (les membres l'écartent faute de fraîcheur par ligne),
+# une labellisée signée sans date porte le rider (le drapeau des membres
+# la suit) — la divergence est visible, jamais héritée en silence.
+# La ligne CRTE « COM » ne produit aucun fait (P-D7) : CRTE reste NA en
+# commune, jamais un 0.
+#
+# L'année de référence est l'UNIQUE loi de la couche 1b (max des années
+# de décision − 1, annee_reference_subventions — la loi par territoire des
+# anciens faits meurt avec eux, P-D3) ; absente des conventions (§ une
+# seule année = partielle par construction), elle est refusée bruyamment
+# plutôt que publiée en zéros. Q-P3=A (décision 2026-12-13) : un
+# territoire présent sans convention attribuable cette année porte
+# montant_annuel = 0 FINI (mesuré côté ressource) — « 0 » signifie « aucune
+# convention attribuable dans l'export SCDL », jamais « la Région n'a rien
+# accordé » : les exclusions P-D2 (« Non disponible », ancres invalides,
+# montants/dates illisibles, communes hors de la base bretonne) sont
+# invisibles dans tout total. Les colonnes domaine (les libellés
+# programme_libl verbatim émis l'année de référence, triés) portent le
+# montant communal ou 0 à l'absence (ventilation complète) et NA au-dessus
+# de la commune — jamais 0 (P-D6 : la ventilation supra-communale n'est
+# pas publiée). Pour une commune, montant_annuel égale la somme de ses
+# domaines par construction (les lignes communales des analytiques SONT
+# la ventilation).
+construire_agregats_programmes <- function(donnees, conventions, base_epci,
+                                           vintages) {
+  manquer <- function(champ, detail) {
+    stop("construire_agregats_programmes : ", champ, " — ", detail, ".",
+         call. = FALSE)
+  }
+  absentes_donnees <- setdiff(
+    c("acv", "pvd", "crte", "territoires_industrie", "ort"), names(donnees))
+  if (length(absentes_donnees)) {
+    manquer("donnees", paste0("élément(s) absent(s) : ",
+                              paste(absentes_donnees, collapse = ", ")))
+  }
+  absentes_ort <- setdiff(c("code_commune", "statut"), names(donnees$ort))
+  if (length(absentes_ort)) {
+    manquer("ort", paste0("colonne(s) absente(s) : ",
+                          paste(absentes_ort, collapse = ", ")))
+  }
+  absentes_conventions <- setdiff(
+    c("commune", "annee", "programme_libl", "montant"), names(conventions))
+  if (length(absentes_conventions)) {
+    manquer("conventions", paste0("colonne(s) absente(s) : ",
+                                  paste(absentes_conventions, collapse = ", ")))
+  }
+  absentes_base <- setdiff(c("CODGEO", "EPCI", "DEP"), names(base_epci))
+  if (length(absentes_base)) {
+    manquer("base_epci", paste0("colonne(s) absente(s) : ",
+                                paste(absentes_base, collapse = ", ")))
+  }
+  if (anyNA(base_epci$CODGEO) || anyNA(base_epci$DEP) ||
+      anyDuplicated(base_epci$CODGEO)) {
+    manquer("base_epci", "CODGEO unique non manquant et DEP non manquant requis")
+  }
+
+  # Les deux calculs existants, réutilisés tels quels (estampilles
+  # abandonnées : seules les colonnes de fait traversent la couture).
+  membres <- construire_membres_programmes(donnees, base_epci, vintages)
+  # Couture B1 (revue #1425) : une commune sans EPCI (EPCI NA —
+  # l'île « Sans objet ») signée et datée fait émettre à v1 un groupe
+  # epci NA fantôme dans les lignes ORT ; la ligne commune ORT est un
+  # fait, le fantôme n'en est pas un (aucun slot EPCI pour une commune
+  # sans EPCI, comme les totaux de subventions). On abandonne la ligne
+  # fantôme ICI, au pivot — jamais dans le builder v1, dont le sujet
+  # reste les membres.
+  membres <- membres[!(membres$type == "epci" & membres$sigle == "ORT" &
+                         is.na(membres$territoire)), , drop = FALSE]
+  subventions <- construire_analytiques_subventions(conventions, base_epci,
+                                                    vintages)
+  annee_ref <- annee_reference_subventions(conventions$annee)
+  # Une année de référence absente des conventions (une seule année
+  # présente = partielle par construction, ou table vide) est un refus :
+  # jamais un exercice complet de zéros mesurés sur une année sans
+  # donnée (miroir du verrou données réelles, revue S1).
+  if (is.na(annee_ref) ||
+      !any(conventions$annee == annee_ref, na.rm = TRUE)) {
+    manquer("annee_reference", paste0(
+      "l'année de référence dérivée (",
+      if (is.na(annee_ref)) "<aucune>" else annee_ref,
+      ") n'a aucune convention dans les conventions fournies"))
+  }
+
+  # L'univers : les territoires non-zonage de la base fournie. Les lignes
+  # zonages du jeu de référence resteront absentes d'ici et seront
+  # remplies not_available par lignes_par_cibles côté ressources.
+  univers <- tibble::tibble(
+    code = as.character(base_epci$CODGEO),
+    type = "commune",
+    departement = as.character(base_epci$DEP),
+    epci = as.character(base_epci$EPCI)
+  )
+  epcis <- sort(unique(base_epci$EPCI[!is.na(base_epci$EPCI)]))
+  univers <- dplyr::bind_rows(
+    univers,
+    tibble::tibble(code = as.character(epcis), type = "epci",
+                   departement = NA_character_, epci = NA_character_),
+    tibble::tibble(code = sort(unique(as.character(base_epci$DEP))),
+                   type = "departement",
+                   departement = sort(unique(as.character(base_epci$DEP))),
+                   epci = NA_character_),
+    tibble::tibble(code = "53", type = "region",
+                   departement = NA_character_, epci = NA_character_)
+  )
+
+  # Les adhésions pivotées : 0 aux types ancrés, 1 aux territoires membres,
+  # NA aux types non ancrés (la matrice d'ancrage, une seule maison).
+  colonnes_mem <- COLONNES_MEM_PROGRAMMES
+  for (colonne in colonnes_mem) univers[[colonne]] <- NA_real_
+  ancrages <- list(
+    commune = unname(COLONNES_MEM_PROGRAMMES[c("ACV", "PVD", "ORT")]),
+    epci = unname(COLONNES_MEM_PROGRAMMES[
+      c("CRTE", "Territoires d'industrie", "ORT")]))
+  for (type in names(ancrages)) {
+    univers[univers$type == type, ancrages[[type]]] <- 0
+  }
+  sigles_inconnus <- setdiff(unique(membres$sigle), names(colonnes_mem))
+  if (length(sigles_inconnus)) {
+    manquer("sigle", paste0("sigle(s) inconnu(s) : ",
+                            paste(sigles_inconnus, collapse = ", ")))
+  }
+  rang_membres <- match(
+    cle_territoire(as.character(membres$type), as.character(membres$territoire)),
+    cle_territoire(univers$type, univers$code))
+  if (anyNA(rang_membres)) {
+    i <- which(is.na(rang_membres))[1L]
+    manquer("territoire", paste0(
+      "adhésion (", membres$sigle[i], ", ", membres$type[i], ", ",
+      membres$territoire[i], ") hors de l'univers de la base EPCI"))
+  }
+  for (sigle in names(colonnes_mem)) {
+    univers[[colonnes_mem[[sigle]]]][rang_membres[membres$sigle == sigle]] <- 1
+  }
+
+  # ort_signee : l'ensemble signé avant le filtre des labellisées, par
+  # l'unique prédicat codes_ort_signees (sans filtre d'actualisation —
+  # P-D4 épinglé par fixture, voir l'en-tête).
+  signees <- codes_ort_signees(donnees$ort)
+  univers$ort_signee <- NA_real_
+  univers$ort_signee[univers$type == "commune"] <-
+    as.numeric(univers$code[univers$type == "commune"] %in% signees)
+
+  univers$annee_reference <- rep(annee_ref, nrow(univers))
+
+  # Les montants : le total de référence d'abord (0 fini partout où
+  # l'univers porte une ligne — Q-P3, voir l'en-tête), les totaux
+  # EPCI/département/région des analytiques ensuite, la ventilation
+  # communale par domaine enfin (0 à l'absence en commune, NA au-dessus).
+  univers$montant_annuel <- 0
+  totaux <- subventions[subventions$type != "commune", , drop = FALSE]
+  if (nrow(totaux)) {
+    rang_totaux <- match(
+      cle_territoire(as.character(totaux$type),
+                     as.character(totaux$territoire)),
+      cle_territoire(univers$type, univers$code))
+    if (anyNA(rang_totaux)) {
+      i <- which(is.na(rang_totaux))[1L]
+      manquer("territoire", paste0(
+        "total de subventions (", totaux$type[i], ", ", totaux$territoire[i],
+        ") hors de l'univers de la base EPCI"))
+    }
+    if (anyDuplicated(rang_totaux)) {
+      manquer("totaux", "un territoire supra-communal porte deux totaux")
+    }
+    univers$montant_annuel[rang_totaux] <- as.numeric(totaux$montant)
+  }
+
+  communales <- subventions[subventions$type == "commune", , drop = FALSE]
+  # Un libellé NA en année de référence perdrait son montant du total
+  # communal (la ventilation l'écarte, les totaux EPCI+ le gardent) :
+  # refus, jamais une somme silencieusement amputée (revue S2 — le
+  # normaliseur garantit des libellés, la couche 1b refuse la rupture
+  # de ce contrat comme les autres).
+  if (anyNA(communales$programme_libl)) {
+    manquer("domaines", paste0(
+      "programme_libl NA dans les lignes communales de l'année de ",
+      "référence (", sum(is.na(communales$programme_libl)),
+      " ligne(s)) — le total communal doit égaler la somme des domaines"))
+  }
+  domaines <- sort(unique(communales$programme_libl))
+  reserves <- COLONNES_RESERVEES_AGREGATS_PROGRAMMES
+  if (any(domaines %in% reserves) || any(grepl(":", domaines, fixed = TRUE)) ||
+      any(grepl("\r", domaines, fixed = TRUE)) || any(!nzchar(domaines))) {
+    manquer("domaines", paste0(
+      "libellé(s) de domaine inutilisable(s) comme colonne/clé : ",
+      paste(domaines[domaines %in% reserves |
+                       grepl(":", domaines, fixed = TRUE) |
+                       grepl("\r", domaines, fixed = TRUE) |
+                       !nzchar(domaines)], collapse = ", ")))
+  }
+  if (length(domaines) && nrow(communales)) {
+    large <- tidyr::pivot_wider(
+      communales[, c("territoire", "programme_libl", "montant"),
+                 drop = FALSE],
+      id_cols = "territoire", names_from = "programme_libl",
+      values_from = "montant", values_fill = 0)
+    # Appariement par le COUPLE (type, code) partout (#1399), jamais le
+    # code nu : les lignes du large sont des communes par construction.
+    rang_communes <- match(
+      cle_territoire(rep("commune", nrow(large)),
+                     as.character(large$territoire)),
+      cle_territoire(univers$type, univers$code))
+    if (anyNA(rang_communes)) {
+      i <- which(is.na(rang_communes))[1L]
+      manquer("territoire", paste0(
+        "ventilation communale (", large$territoire[i],
+        ") hors de l'univers de la base EPCI"))
+    }
+    en_commune <- univers$type == "commune"
+    montants_large <- as.matrix(large[, domaines, drop = FALSE])
+    univers$montant_annuel[rang_communes] <- rowSums(montants_large)
+    correspondance <- match(
+      cle_territoire(rep("commune", sum(en_commune)),
+                     univers$code[en_commune]),
+      cle_territoire(rep("commune", nrow(large)),
+                     as.character(large$territoire)))
+    for (domaine in domaines) {
+      univers[[domaine]] <- NA_real_
+      valeurs <- montants_large[, domaine]
+      univers[[domaine]][en_commune] <-
+        ifelse(is.na(correspondance), 0, valeurs[correspondance])
+    }
+  }
+
+  # L'intersection ne retire que « nom » : réservé bien que jamais
+  # produit, tout domaine « nom » a déjà été refusé ci-dessus.
+  colonnes <- c(intersect(reserves, names(univers)), domaines)
+  univers <- univers[, colonnes, drop = FALSE]
+  univers <- univers[order(match(univers$type, REFERENCE_V2_TYPES),
+                           univers$code), , drop = FALSE]
+  rownames(univers) <- NULL
+  univers
+}
+
 # estamper_membres_programmes ---------------------------------------------------
 # Les estampilles vintage de chaque ligne : le vintage de SA source de
 # référence (la jointure sigle → id du manifeste → vintages). Exception ORT :
@@ -417,9 +716,11 @@ construire_membres_programmes <- function(donnees, base_epci, vintages) {
 # actualisation) comme date de référence — jamais la référence du manifeste
 # (NA par contrat : la fraîcheur du fichier est par ligne).
 estamper_membres_programmes <- function(rows, vintages) {
+  # La correspondance sigle → source : l'unique liste en tête de la
+  # couche 1b (SIGLES_PROGRAMMES / SOURCES_SIGLES_PROGRAMMES).
   sources <- tibble::tibble(
-    sigle = c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT"),
-    source_reference = c("acv", "pvd", "crte", "territoires_industrie", "ort")
+    sigle = SIGLES_PROGRAMMES,
+    source_reference = unname(SOURCES_SIGLES_PROGRAMMES)
   )
   tampons <- sources %>%
     dplyr::left_join(vintages, by = c("source_reference" = "id")) %>%
@@ -453,7 +754,7 @@ verifier_membres_programmes <- function(membres, base_epci, vintages) {
     stop(sprintf("Payload programmes invalide — %s : %s.", champ, detail),
          call. = FALSE)
   }
-  attendus <- c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT")
+  attendus <- SIGLES_PROGRAMMES
 
   if (!identical(names(membres),
                  c("territoire", "type", "sigle", "convention_valant_ort",
@@ -497,7 +798,7 @@ verifier_membres_programmes <- function(membres, base_epci, vintages) {
   # les estampilles : chaque source de référence présente dans les vintages,
   # et les lignes ORT portent leur actualisation par ligne (la date de
   # référence n'est jamais NA pour elles)
-  refs <- c("acv", "pvd", "crte", "territoires_industrie", "ort")
+  refs <- unname(SOURCES_SIGLES_PROGRAMMES)
   sans_vintage <- setdiff(refs, vintages$id)
   if (length(sans_vintage) > 0) {
     manquer("vintages", paste0("source(s) absente(s) des vintages : ",

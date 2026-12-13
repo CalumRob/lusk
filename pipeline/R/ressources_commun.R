@@ -322,7 +322,7 @@ index_sources <- function(ids_attendus, sources) {
 }
 
 # --- Déclaration de dérivation (#1407, ADR-0054) --------------------------------
-# Les deux helpers partagés des builders — une seule implémentation par
+# Les helpers partagés des builders — une seule implémentation par
 # dérivation, jamais deux producteurs écrivant leur propre `sum` : le
 # vocabulaire fermé (la table DERIVATIONS_MODES et sa validation) vit dans
 # forme_commune.R, ces helpers ne font que composer la carte par niveau.
@@ -369,6 +369,23 @@ niveaux_calcules_agregats <- function(agregats, jeu_reference) {
   REFERENCE_V2_TYPES[REFERENCE_V2_TYPES %in% niveaux]
 }
 
+# Les niveaux REMPLIS par une ressource (loi A, forme_commune.R) : les
+# types portant ≥1 cellule dont le statut n'est PAS not_available, lus
+# sur les cellules elles-mêmes (types_cibles + statuts alignés, les types
+# répétés par bloc quand la ressource a plusieurs blocs). Distinct de
+# niveaux_calcules_agregats (les niveaux COUVERTS par une ligne
+# d'agregats) : un producteur peut couvrir un niveau sans le remplir —
+# lignes présentes, cellules NA partout (couverture programmes en
+# département/région, ventilation par domaine au-dessus de la commune,
+# #1364) — et la déclaration de dérivation ne couvre alors QUE les
+# niveaux remplis (décisions #1364 Q-P8), jamais les couverts-vides. Les
+# producteurs livrés remplissent chaque niveau couvert, donc les deux
+# sélecteurs y coïncident et ils gardent le sélecteur couvert, inchangé.
+niveaux_remplis <- function(types_cibles, statuts) {
+  remplis <- unique(types_cibles[statuts != "not_available"])
+  REFERENCE_V2_TYPES[REFERENCE_V2_TYPES %in% remplis]
+}
+
 derivation_somme_communes <- function(niveaux) {
   niveaux <- unique(as.character(niveaux))
   if (!length(niveaux)) {
@@ -381,10 +398,31 @@ derivation_somme_communes <- function(niveaux) {
     niveaux)
 }
 
-derivation_repool <- function(niveaux, grain) {
+# La carte `source` des niveaux remplis : la source publie le chiffre
+# pour ce territoire, à chaque niveau passé. Aucun niveau rempli = carte
+# vide (loi A : rien de rempli ne se déclare — cas jeu zonage-seul des
+# producteurs à niveaux partiellement remplis, #1364 ; les producteurs
+# livrés passent par derivation_somme_communes, dont le refus d'un vide
+# reste le garde-fou d'erreur de programmation là où
+# niveaux_calcules_agregats refuse déjà en amont).
+derivation_source <- function(niveaux) {
   niveaux <- unique(as.character(niveaux))
   if (!length(niveaux)) {
-    fail_ressource_v2("derivation_repool : niveaux requis et non vides")
+    return(stats::setNames(list(), character(0)))
+  }
+  stats::setNames(
+    lapply(niveaux, function(niveau) list(mode = "source")),
+    niveaux)
+}
+
+derivation_repool <- function(niveaux, grain) {
+  niveaux <- unique(as.character(niveaux))
+  # Vide = carte vide (loi A, comme derivation_source) : aucun niveau
+  # rempli ne se déclare. Inatteignable chez les producteurs livrés
+  # (niveaux_calcules_agregats refuse en amont quand rien n'est couvert) ;
+  # atteint chez les producteurs à remplissage partiel par niveau.
+  if (!length(niveaux)) {
+    return(stats::setNames(list(), character(0)))
   }
   champ <- DERIVATIONS_MODES$repool$requis[[1]]
   grain <- slug_forme(grain, paste0("derivation_repool$", champ))
