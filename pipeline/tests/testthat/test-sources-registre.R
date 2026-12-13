@@ -102,8 +102,8 @@ champs_identiques_doublon <- c("url", "fichier", "vintage", "date_reference",
 test_that("SOURCES : 67 lignes, id et fichier uniques, schéma union exact", {
   expect_s3_class(SOURCES, "tbl_df")
   expect_equal(nrow(SOURCES), 67L)
-  expect_false(anyDuplicated(SOURCES$id))
-  expect_false(anyDuplicated(SOURCES$fichier))
+  expect_equal(anyDuplicated(SOURCES$id), 0L)
+  expect_equal(anyDuplicated(SOURCES$fichier), 0L)
   expect_false(anyNA(SOURCES$id))
   expect_false(anyNA(SOURCES$fichier))
 
