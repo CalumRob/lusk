@@ -16,7 +16,8 @@ import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/conte
 import type { ThemeMetadata } from '@/payload/types'
 
 import { composeFigureBarres, sourcesDesBarres } from './barres/modele'
-import { cellulesLiees, sourcesOfCells } from './core/cohortes'
+import { cellulesLiees, sourcesOfReads } from './core/cohortes'
+import { lecturesFiltre, niveauxMembresFiltre } from './core/filtre'
 import type { ComposeFigureInput, FigureModel } from './core/types'
 import type { FigureDiscoveryResource } from './discovery'
 import { composeFigureNuage } from './nuage/modele'
@@ -55,7 +56,14 @@ export function figureSources(
 ): CohortSource[] {
   if (spec.bars) return sourcesDesBarres(spec, cohorts)
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
+  // Filtre de population (#1089) : prédicats et recalculs se lisent à leurs niveaux.
+  const reads = [
+    ...cellulesLiees(spec).map((cell) => ({ cell, level: spec.rows.level })),
+    ...lecturesFiltre(spec.filtre),
+    ...niveauxMembresFiltre(spec.filtre, spec.rows.level)
+      .flatMap((niveau) => cellulesLiees(spec).map((cell) => ({ cell, level: niveau }))),
+  ]
+  return sourcesOfReads(reads, byKey)
 }
 
 /**

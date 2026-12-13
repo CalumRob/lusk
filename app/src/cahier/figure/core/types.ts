@@ -110,6 +110,11 @@ export interface FigureModel {
   bars?: FigureBarsModel
   /** Les repères résolus du Nuage, un par axe (#1369 r15) ; `label` absent = ligne seule. */
   reperes?: { x?: { value: number; label?: string; axis: FigureRepereAxis }; y?: { value: number; label?: string; axis: FigureRepereAxis } }
+  /**
+   * Le filtre de population (#1089) : sa verbalisation et le compte retenu
+   * dans le contexte de composition courant (jamais dans le sous-titre lecteur).
+   */
+  filterInfo?: { verbalisation: string | null; retenues: number; total: number }
 }
 
 export interface ComposeFigureInput {

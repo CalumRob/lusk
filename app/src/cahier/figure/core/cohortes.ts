@@ -16,6 +16,7 @@ import {
 import { cellulesDesBarres } from '../barres/modele'
 import { cellulesDuNuage } from '../nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import { cellulesFiltre } from './filtre'
 
 /** La résolution d'une Cellule : sa valeur, ou la raison de son absence. */
 export interface Resolution {
@@ -71,8 +72,40 @@ export function resolveCohortValue(
  * même pour une spec portant `bars` sans `mark: 'bar'`.
  */
 export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
-  if (spec.bars) return cellulesDesBarres(spec.bars)
-  return cellulesDuNuage(spec)
+  const base = spec.bars ? cellulesDesBarres(spec.bars) : cellulesDuNuage(spec)
+  // Les Cellules de prédicat du filtre (#1089) font partie du plan de lecture,
+  // récursivement dans l'arbre — changer un seuil ne coûte aucune requête.
+  const seen = new Set(base.map((cell) => cellKey(cell)))
+  const out = [...base]
+  for (const cell of cellulesFiltre(spec.filtre)) {
+    const key = cellKey(cell)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(cell)
+  }
+  return out
+}
+
+/** Toutes les sources servies par des lectures (Cellule, niveau), une fois chacune. */
+export function sourcesOfReads(
+  reads: readonly { cell: FigureCell; level: FigureLevel }[],
+  cohorts: ReadonlyMap<string, AdmittedCohort>,
+): CohortSource[] {
+  const seen = new Set<string>()
+  const sources: CohortSource[] = []
+  for (const read of reads) {
+    const cohort = cohorts.get(`${cellKey(read.cell)}|${read.level}`)
+    if (!cohort || cohort.availability.status !== 'available') continue
+    for (const value of cohort.values) {
+      for (const source of value.sources) {
+        const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        sources.push(source)
+      }
+    }
+  }
+  return sources
 }
 
 /** Toutes les sources servies par les cohortes de ces Cellules, à ce niveau. */
