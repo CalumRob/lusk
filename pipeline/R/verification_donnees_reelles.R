@@ -20,30 +20,31 @@
 # cron #343), jamais un silence.
 #
 # TOUTES les entrées arrivent en ARGUMENTS — les chemins sont résolus par le
-# GRAPHE depuis le manifeste (les cibles fichier_<theme>_<id> / fichier_
-# programme_<id> / fichier_epci_extrait, la REGISTRE VERIFICATIONS_* de
-# _targets.R) : une fonction ne hard-code JAMAIS un nom de fichier du cache.
-# Deux formes (voir la REGISTRE) :
-#   - sur les tables NORMALISÉES du thème (les blocs analytiques Économie,
-#     le run complet Milieux, le e2e Mobilité) : `donnees` — la liste du
-#     BRUT du graphe (brut_<theme> = construire_donnees_<theme>, déjà
-#     calculé par le graphe) — JAMAIS re-dérivée (pas de re-normalisation,
-#     pas d'écriture, pas de course avec le target brut du graphe) ;
+# GRAPHE depuis le registre plat des verrous (registre_verrous(), #1424 S5 ;
+# grappe_verrous, _targets.R) : les cibles fichier_<id> par source, le brut
+# `donnees`, fichier_epci_extrait, raccordement_mobilite, le parquet publié
+# et le cache littéral. Une fonction ne hard-code JAMAIS un nom de fichier du
+# cache. Deux formes (voir le registre) :
+#   - sur les tables NORMALISÉES (les blocs analytiques Économie, le run
+#     complet Milieux, le e2e Mobilité) : `donnees` — la liste du BRUT du
+#     graphe déclaré par l'entrée (ex. brut_economie, déjà calculé par le
+#     graphe) — JAMAIS re-dérivée (pas de re-normalisation, pas d'écriture,
+#     pas de course avec le target brut du graphe) ;
 #   - sur les FICHIERS BRUTS directement (la table de passage COG, le
 #     snapshot Geovelo, le CSV CONSOENAF, la série historique, les exports
-#     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<theme>_<id>
-#     à hash de contenu — la précision du skip par source) ; l'extraction
-#     d'un zip se fait dans un répertoire TEMPORAIRE (jamais data/extracted
-#     — pas de course avec les builders du graphe qui y extraient aussi) ;
+#     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<id> à hash
+#     de contenu — la précision du skip par source) ; l'extraction d'un zip
+#     se fait dans un répertoire TEMPORAIRE (jamais data/extracted — pas de
+#     course avec les builders du graphe qui y extraient aussi) ;
 #   - le référentiel partagé extrait (la base des EPCI) arrive en argument
 #     `base_epci` (fichier_epci_extrait — lu par lire_epci, jamais un chemin
 #     en dur).
 #
-# Les fonctions sont appelées PAR SYMBOLE par les commandes du graphe
-# (symbole_ns, _targets.R) : le suivi d'imports de targets (hash du corps +
-# dépendances transitives) couvre TOUTES les fonctions métier qu'elles
-# appellent — un changement de corps d'un lecteur ou d'un normaliseur
-# invalide le verrou même sans changement de fichier.
+# Les fonctions sont appelées PAR SYMBOLE par les commandes du graphe (le nom
+# du registre inséré par as.name(), _targets.R) : le suivi d'imports de
+# targets (hash du corps + dépendances transitives) couvre TOUTES les
+# fonctions métier qu'elles appellent — un changement de corps d'un lecteur
+# ou d'un normaliseur invalide le verrou même sans changement de fichier.
 #
 # NB : les verrous « byte-identical » / déterminisme des runs de bout en bout
 # (un second run produit les mêmes octets) ne sont PAS re-verrouillés ici —
@@ -1172,9 +1173,9 @@ verifier_subventions_reel <- function(scdl, base_epci) {
 # par (territoire × sigle), les estampilles vintage de SA source) — la RÈGLE,
 # jamais un compte figé pour la partie dérivée. Les agrégats de subventions
 # du payload partagé sont vérifiés par verifier_subventions_reel. TOUS les
-# chemins arrivent en arguments (résolus par le manifeste — le registre
-# VERIFICATIONS_RUN$programmes de _targets.R, #1364 PR2), jamais un nom de
-# fichier en dur.
+# chemins arrivent en arguments (résolus par le manifeste — l'entrée
+# programmes du registre plat des verrous, #1364 PR2 / #1424 S5), jamais un
+# nom de fichier en dur.
 verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
                                      base_epci) {
   donnees <- list(

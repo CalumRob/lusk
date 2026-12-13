@@ -196,3 +196,18 @@ sources_pour <- function(ids, sources = sources_registre()) {
   }
   sources[sources$id %in% ids, , drop = FALSE]
 }
+
+# suffixe_source_cible ------------------------------------------------------------
+# La SEULE conversion id de source -> suffixe de nom de cible du graphe
+# (issue #1424 S2 ; déplacée ici en S5, revue #1436 N-3, pour être partagée) :
+# les deux ids à trait d'union du registre (`bornes-recharges`,
+# `stationnement-velo`) deviennent `bornes_recharges` / `stationnement_velo`
+# dans les noms `source_<id>` / `fichier_<id>` — un trait d'union ne peut pas
+# vivre dans un symbole R nu (il se lirait comme une soustraction dans les
+# commandes). Les ids sources eux-mêmes restent inchangés partout où ils sont
+# des DONNÉES (registre, commandes `sources_pour(...)`, digests).
+# Consommateurs : `symbole_fichier()` / `symbole_source_telechargee()`
+# (_targets.R) et le contrat du registre des verrous (verrous_registre.R).
+suffixe_source_cible <- function(id) {
+  gsub("-", "_", as.character(id), fixed = TRUE)
+}

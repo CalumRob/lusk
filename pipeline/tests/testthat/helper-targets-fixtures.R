@@ -273,6 +273,13 @@ charger_pieces_graphe <- function(noms) {
   stopifnot("définitions introuvables dans _targets.R" = length(defs) == length(noms))
   env <- new.env(parent = baseenv())
   eval(defs, env)
+  # revue #1436 N-3 : le sanitiseur id -> suffixe de cible vit dans le paquet
+  # (suffixe_source_cible, sources_registre.R) — les pièces chargées ici
+  # (symbole_fichier, grappe_theme, grappe_verrous) l'appellent depuis un
+  # environnement parent baseenv : on y injecte la définition de production
+  # du namespace, jamais une copie (une seule définition, comme avant).
+  assign("suffixe_source_cible",
+         getFromNamespace("suffixe_source_cible", "lusk"), envir = env)
   env
 }
 

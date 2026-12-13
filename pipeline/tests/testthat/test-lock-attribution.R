@@ -264,13 +264,22 @@ test_that("le wrapper retourne l'attribution comme valeur de cible", {
 })
 
 
-test_that("les ids d'entrée de la REGISTRE sont extraits correctement", {
-  spec_args <- list(slug = "x", verifier = function() TRUE,
-                    args = list(fichier = "consoenaf", base_epci = "epci",
-                                cache = "cache"))
-  expect_equal(sources_verification(spec_args), "consoenaf")
-  spec_brut <- list(slug = "y", verifier = function() TRUE, sur_brut = TRUE,
-                    args = list(base_epci = "epci"))
-  expect_setequal(sources_verification(spec_brut, MANIFEST_ECONOMIE),
-                  MANIFEST_ECONOMIE$id)
+test_that("les ids d'entrée explicites du registre des verrous excluent les sentinelles (#1424 S5)", {
+  # L'attribution lit les `sources =` EXPLICITES du registre plat
+  # (registre_verrous()) : plus de dérivation depuis un manifeste de thème,
+  # et les sentinelles d'arguments (epci/raccordement/published/cache du
+  # registre historique) n'y entrent jamais via un argument.
+  registre <- registre_verrous()
+  par_slug <- function(slug) {
+    registre[[match(slug, vapply(registre, function(e) e$slug,
+                                 character(1)))]]
+  }
+  expect_identical(par_slug("milieux_consoenaf")$sources, "consoenaf")
+  expect_identical(par_slug("mobilite_raccordement")$sources, character(0))
+  expect_setequal(par_slug("economie_chomage")$sources,
+                  c("sirene_snapshot", "flores_a38", "flores_a88",
+                    "rp_chomage"))
+  expect_false("epci" %in% par_slug("economie_e2e")$sources)
+  expect_false("epci" %in% par_slug("mobilite_e2e")$sources)
+  expect_false("cache" %in% par_slug("mobilite_e2e")$sources)
 })

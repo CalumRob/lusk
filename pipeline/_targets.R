@@ -74,15 +74,11 @@ if (nzchar(selection)) {
 }
 
 # Les symboles PAR SOURCE (issue #1424 S2). Le nom d'une cible est
-# `source_<id>` / `fichier_<id>` — les deux ids à trait d'union du registre
-# (`bornes-recharges`, `stationnement-velo`) y deviennent `bornes_recharges`
-# / `stationnement_velo` : un trait d'union ne peut pas vivre dans un symbole
-# R nu (il se lirait comme une soustraction dans les commandes). Les ids
+# `source_<id>` / `fichier_<id>` ; la conversion id -> suffixe de cible vit
+# dans le paquet (`suffixe_source_cible`, sources_registre.R — définition
+# unique partagée avec le contrat des verrous, revue #1436 N-3). Les ids
 # sources eux-mêmes restent inchangés partout où ils sont des DONNÉES
 # (registre, commandes `sources_pour(...)`, digests).
-suffixe_source_cible <- function(id) {
-  gsub("-", "_", as.character(id), fixed = TRUE)
-}
 symbole_source_telechargee <- function(id) {
   as.name(paste0("source_", suffixe_source_cible(id)))
 }
@@ -687,7 +683,8 @@ entrees_agregats_programmes <- function(cache = CACHE_RUN) {
 #     format = "file" à hash de contenu, trust_timestamps = FALSE — le
 #     download d'un fichier corrompu ou d'une source modifiée change le hash)
 #     ou (b) le corps d'un lecteur/normaliseur change (les vérificateurs sont
-#     appelés PAR SYMBOLE via symbole_ns — le suivi d'imports hashe leur corps
+#     appelés PAR SYMBOLE — le nom du registre plat inséré par as.name(), le
+#     suivi d'imports hashe leur corps
 #     ET leurs dépendances transitives : toute la chaîne métier est couverte,
 #     sans liste déclarée à maintenir) ;
 #   - il SAUTE sinon — la vérification réelle n'est plus un flag opt-in à
@@ -696,17 +693,17 @@ entrees_agregats_programmes <- function(cache = CACHE_RUN) {
 #     "continue", le rapport de run s'écrit quand même et le run reste rouge
 #     (l'alerte est le câblage cron #343) : une dérive de la donnée réelle est
 #     BRUYANTE, jamais un silence.
-# La précision du skip suit la forme du verrou (la REGISTRE ci-dessous) :
+# La précision du skip suit la forme du verrou (le registre plat ci-dessous) :
 #   - sur les fichiers bruts directs (table de passage COG, snapshot Geovelo,
 #     CSV CONSOENAF, série historique, exports SCDL/ANCT) : le verrou ne
 #     dépend QUE de SES sources (`fichier_<id>`, la cible de fichiers PAR
 #     SOURCE de la grappe par source, ordonnée après son téléchargement) —
 #     jamais de tout le thème ;
 #   - sur les tables normalisées (les blocs analytiques Économie, le run
-#     complet Milieux, le e2e Mobilité) : le verrou reçoit le BRUT du thème
-#     (brut_<theme> — déjà calculé par le graphe, jamais re-dérivé : pas de
-#     course d'écriture avec les builders) et suit sa fraîcheur (toutes les
-#     sources du thème + ses lecteurs).
+#     complet Milieux, le e2e Mobilité) : le verrou reçoit le brut déclaré
+#     (`donnees = brut_<slug>` — déjà calculé par le graphe, jamais re-dérivé :
+#     pas de course d'écriture avec les builders) et suit sa fraîcheur (toutes
+#     les sources du brut + ses lecteurs).
 #
 # Le sweep PRÉ-RELEASE (US 14) : une invalidation EXPLICITE, jamais un flag
 # par défaut — revérifier TOUTE la donnée réelle :
@@ -715,165 +712,66 @@ entrees_agregats_programmes <- function(cache = CACHE_RUN) {
 # (les cibles de fichiers fichier_* et les bruts restent frais — seuls les
 # verrous rejouent, sur les fichiers déjà à jour du cache.)
 
-# VERIFICATIONS_RUN -------------------------------------------------------------
-# La REGISTRE des verrous : par thème du graphe, la liste des (slug,
-# verificateur, entrées). Chaque entrée décrit comment le verrou reçoit SES
-# entrées (voir les verifier_*_reel) :
-#   - `sur_brut = TRUE` : le verrou reçoit les tables NORMALISÉES du thème
-#     (donnees = brut_<theme>, déjà calculé par le graphe) — jamais de
-#     re-dérivation ni d'écriture : il suit la fraîcheur du brut du thème
-#     (toutes ses sources et ses lecteurs, via les `fichier_<id>` du thème + imports) ;
-#   - `args` : la liste nommée des CHEMINS que le verrou lit — nom = le
-#     paramètre de la fonction, valeur = l'id de la source du manifeste du
-#     grappe par source (cible `fichier_<id>`, à hash de contenu — la
-#     précision du skip par source), le sentinelle "epci" (le référentiel
-#     partagé extrait, fichier_epci_extrait), "published" (l'artefact de
-#     faits du thème conservé selon le contrat publish), ou "cache" (le
-#     répertoire cache du graphe, CACHE_RUN, transmis littéralement au
-#     verrou qui consomme un seam lisant le cache — jamais dérivé d'un
-#     chemin de fichier, #1430). La cible de fichiers
-#     passée en ARGUMENT est la dépendance : le manifeste résout les sources ;
-#     les autres chemins dérivent du descripteur et du contrat de publication.
-VERIFICATIONS_RUN <- list(
-  mobilite = list(
-    list(slug = "mobilite_passage_cog",
-         verifier = verifier_passage_cog_reel,
-         args = list(zip = "cog_passage")),
-    list(slug = "mobilite_amenagements",
-         verifier = verifier_amenagements_cyclables_reel,
-         args = list(parquet = "amenagements_cyclables",
-                     zip_cog = "cog_passage")),
-    list(slug = "mobilite_raccordement",
-         verifier = verifier_raccordement_reel,
-         # la sentinelle "raccordement" : l'artefact calculé par la cible
-         # raccordement_mobilite (le trait du descripteur) — la vérification
-         # suit SA fraîcheur, jamais un re-routage ; la cible published porte
-         # le JSON effectivement publié, sans refaire tourner le pipeline
-         args = list(artefact = "raccordement", payload = "published")),
-    list(slug = "mobilite_e2e",
-         verifier = verifier_mobilite_e2e_reel,
-         sur_brut = TRUE,
-         # la sentinelle "cache" : le répertoire cache du graphe (CACHE_RUN),
-         # transmis littéralement — le seam de référence lit ses épingles
-         # dedans ; jamais dérivé de `base_epci` (#1430, layout #1381)
-         args = list(base_epci = "epci",
-                     raccordement = "raccordement",
-                     cache = "cache"))
-  ),
-  milieux = list(
-    list(slug = "milieux_consoenaf",
-         verifier = verifier_consoenaf_reel,
-         args = list(fichier = "consoenaf")),
-    list(slug = "milieux_serie_historique",
-         verifier = verifier_serie_historique_reel,
-         args = list(zip = "serie_historique")),
-    # #1362 PR3 : milieux_histoires est retravaillé en milieux_agregats —
-    # plus d'Histoire à verrouiller (compute_histoires_milieux supprimé) ;
-    # le verrou lit les agregats (couverture, fenêtre, positivité des
-    # états, non-négativité des consommations). Les deux verrous sources
-    # ci-dessus gardent leurs sujets couche 1a inchangés.
-    list(slug = "milieux_agregats",
-         verifier = verifier_milieux_agregats_reel,
-         sur_brut = TRUE)
-  ),
-  # #1360 PR3 : sept verrous économie à l'origine ; quatre sont retirés
-  # avec leur sujet supprimé — dortoir (Q-E5), LQ SIRENE, LQ-Flores et
-  # rangs (Q-E4, l'app les calcule depuis structure_etablissements).
-  # economie_chomage et economie_eco_activites restent inchangés (leurs
-  # builders couche 1b survivent) ; economie_e2e est retravaillé sur les
-  # agregats v2 (plus de payload à compter).
-  economie = list(
-    list(slug = "economie_chomage",
-         verifier = verifier_chomage_economie_reel,
-         sur_brut = TRUE),
-    list(slug = "economie_eco_activites",
-         verifier = verifier_eco_activites_economie_reel,
-         sur_brut = TRUE),
-    list(slug = "economie_e2e",
-         verifier = verifier_economie_e2e_reel,
-         sur_brut = TRUE,
-         args = list(base_epci = "epci"))
-  ),
-  # #1364 PR2 : les deux verrous programmes quittent le bloc bespoke
-  # VERIFICATIONS_PROGRAMMES pour ce registre commun (mêmes slugs, mêmes
-  # fonctions, mêmes args — verifications_theme(theme_programmes()) les
-  # câble à l'identique, sans attendre le registre plat S5) ; ils sont
-  # sélectionnés sur le run complet, avec les formes programmes.
-  programmes = list(
-    list(slug = "subventions",
-         verifier = verifier_subventions_reel,
-         args = list(scdl = "subventions_scdl",
-                     base_epci = "epci")),
-    list(slug = "programmes",
-         verifier = verifier_programmes_reel,
-         args = list(acv = "acv",
-                     pvd = "pvd",
-                     crte = "crte",
-                     ti = "territoires_industrie",
-                     ort = "ort",
-                     scdl = "subventions_scdl",
-                     base_epci = "epci"))
-  )
-)
-
-# Issue #1424 S2 : la cible de fichiers d'UNE source n'est plus fabriquée par
-# verrou (`fichier_<thème>_<id>`, ordonnée après `sources_<thème>`) — c'est
-# la cible `fichier_<id>` de la grappe par source, partagée entre tous ses
-# consommateurs. Les verrous ci-dessous la nomment directement comme
-# argument (le symbole EST la dépendance).
-
-# verifications_theme -----------------------------------------------------------
-# Les cibles de vérification d'UN thème du graphe (la REGISTRE) : le verrou
-# reçoit SES entrées en ARGUMENTS - les cibles de fichiers PAR SOURCE de la
-# grappe par source (`fichier_<id>`, issue #1424 S2 — plus de cible fabriquée
-# par verrou), ou le brut du thème (`sur_brut`), ou le référentiel partagé
-# (la sentinelle "epci"), ou le Parquet de faits COMMIS (la sentinelle
-# "published", lue sans dépendre d'un écrivain depuis #1354). Passer la cible
-# en argument EST la dépendance.
-verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
-  spec <- VERIFICATIONS_RUN[[theme$theme]]
-  if (is.null(spec)) return(list())
+# grappe_verrous ------------------------------------------------------------------
+# Les cibles de vérification du registre plat (registre_verrous(), issue
+# #1424 S5) : le verrou reçoit SES entrées en ARGUMENTS — les cibles de
+# fichiers PAR SOURCE de la grappe par source (`fichier_<id>`, issue #1424 S2),
+# ou le brut déjà calculé par le graphe (`donnees`, l'ex-`sur_brut` nommé par
+# le registre), ou une cible nommée explicitement (`fichier_epci_extrait`,
+# `raccordement_mobilite`), ou un littéral (le parquet publié de la sentinelle
+# "published", le répertoire cache de la sentinelle "cache" transmise
+# littéralement, #1430). Passer la cible en argument EST la dépendance ; le
+# vérifieur est appelé PAR SYMBOLE (le nom du registre inséré par as.name() —
+# le suivi d'imports hashe son corps et ses dépendances transitives).
+# Issue #1103 : le verrou est enveloppé — une dérive de données est RAPPORTÉE
+# (non fatale), une entrée identique avec sortie modifiée est une RÉGRESSION
+# DE CODE (fatale) ; les ids d'entrée sont ceux EXPLICITES du registre
+# (`sources =`, jamais dérivés d'un manifeste de thème).
+# La sélection est dérivée des DÉPENDANCES DÉCLARÉES (#1424 S5) : un verrou
+# n'existe dans le graphe que si TOUTES ses `deps` figurent parmi
+# `cibles_existantes` (les cibles du graphe hors verrous, assemblées ci-dessous)
+# — jamais d'une étiquette de thème. Sur le run complet, toutes les dépendances
+# existent : les 12 verrous sont là. Sous LUSK_THEMES (jusqu'à S6), seuls les
+# verrous dont l'amont est câblé survivent — par exemple
+# verif_milieux_serie_historique dès que `fichier_serie_historique` existe
+# (source partagée Démographie/Milieux, le verrou ne lit que ce fichier). Les
+# verrous Programmes gardent leur gate du run complet par leurs propres
+# dépendances : leurs `fichier_<id>` n'existent que lorsque les sources
+# Programmes sont sélectionnées (run complet). `cibles_existantes` est REQUIS
+# (revue #1436 N-5) : l'oublier câblerait zéro verrou en silence.
+grappe_verrous <- function(registre = registre_verrous(),
+                           cibles_existantes,
+                           cache = CACHE_RUN, sortie = SORTIE_RUN) {
   cibles <- list()
-  for (v in spec) {
-    fn_sym <- symbole_ns(v$verifier)
+  for (v in registre) {
+    if (!all(v$deps %in% cibles_existantes)) next
     appels <- list()
-    if (isTRUE(v$sur_brut)) {
-      appels[["donnees"]] <- as.name(paste0("brut_", theme$theme))
+    if (!is.null(v$donnees)) {
+      appels[["donnees"]] <- as.name(v$donnees)
     }
     for (param in names(v$args)) {
       id <- v$args[[param]]
-      if (identical(id, "epci")) {
-        appels[[param]] <- as.name("fichier_epci_extrait")
-      } else if (identical(id, "raccordement")) {
-        # la sentinelle du raccordement : la cible du trait rend le CHEMIN de
-        # l'épingle versionnée (format = "file", #728) — le verrou reçoit ce
-        # fichier et le résout avec chemin_enveloppe_raccordement, jamais en
-        # le traitant comme un répertoire (#1070). La vérification suit SA
-        # fraîcheur.
-        appels[[param]] <- as.name(paste0("raccordement_", theme$theme))
-      } else if (identical(id, "published")) {
-        # La cible de publication n'existe plus (#1354) : le verrou lit le
-        # Parquet Mobilite COMMIS et fige, sans dependre d'un ecrivain.
-        appels[[param]] <- file.path(sortie, paste0("indicateurs_", theme$theme, ".parquet"))
+      if (identical(id, "published")) {
+        # le parquet publié nommé par le registre, lu sans dépendre d'un
+        # écrivain (#1354) : un littéral file.path(sortie, …), jamais une cible.
+        appels[[param]] <- file.path(sortie, v$published)
       } else if (identical(id, "cache")) {
-        # la sentinelle du cache : le répertoire cache DU GRAPHE, transmis
-        # littéralement (même mécanique que "published" ci-dessus) — le
-        # verrou qui consomme un seam lisant le cache reçoit CE chemin pour
-        # tout LUSK_CACHE, jamais un nom deviné ni dérivé d'un fichier (#1430).
+        # le répertoire cache DU GRAPHE, transmis littéralement (même
+        # mécanique que "published") — jamais dérivé d'un chemin de fichier.
         appels[[param]] <- cache
+      } else if (id %in% v$deps) {
+        # une cible nommée explicitement par le registre (le contrat garantit
+        # que ce n'est pas aussi un id de source) : le symbole EST la dépendance.
+        appels[[param]] <- as.name(id)
       } else {
         appels[[param]] <- symbole_fichier(id)
       }
     }
-    # Issue #1103 : le verrou est enveloppé — une dérive de données est
-    # RAPPORTÉE (non fatale), une entrée identique avec sortie modifiée est une
-    # RÉGRESSION DE CODE (fatale). Les ids d'entrée viennent de la REGISTRE.
-    ids_sources <- sources_verification(v, theme$manifest)
     commande <- as.call(list(
       as.name("verifier_avec_attribution"),
-      fn_sym,
+      as.name(v$verifier),
       as.call(c(list(as.name("list")), appels)),
-      ids_sources,
+      v$sources,
       cache,
       sortie
     ))
@@ -884,12 +782,13 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
   cibles
 }
 
-# Programmes (#1364 PR2) : les anciens blocs bespoke verifications_programmes()
-# et programmes_publication() sont SUPPRIMÉS — les verrous vivent dans
-# VERIFICATIONS_RUN$programmes (verifications_theme), le brut et les vintages
-# dans grappe_theme(theme_programmes()) (mécanisme partagé par source), et
-# plus aucune cible publie_programmes ne câble le seam v1 programmes (PR3
-# retire le seam lui-même, hors graphe depuis ce commit).
+# noms_cibles_grappe --------------------------------------------------------------
+# Les noms des cibles d'une grappe déjà construite — la matière de
+# `cibles_existantes` pour la sélection dérivée des dépendances de
+# grappe_verrous (assemblée en bas de script, avant les verrous).
+noms_cibles_grappe <- function(cibles) {
+  vapply(cibles, function(t) t$name, character(1))
+}
 
 # construire_fichier_epci_extrait ------------------------------------------------
 # Le référentiel partagé des EPCI EXTRAIT (data/extracted/, à côté du cache) :
@@ -1004,58 +903,38 @@ grappes_formes <- unlist(lapply(agregats_selectionnes, function(entree) {
 }), recursive = FALSE)
 if (is.null(grappes_formes)) grappes_formes <- list()
 
-# `paste0("verif_", character(0))` recyclerait le préfixe en une cible
-# « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
-# de ce type. Le même helper sert au thème Programmes du run complet.
-deps_verifs <- function(specs) {
-  slugs <- if (is.null(specs)) {
-    character(0)
-  } else {
-    vapply(specs, function(v) v$slug, character(1))
-  }
-  if (!length(slugs)) character(0) else paste0("verif_", slugs[nzchar(slugs)])
-}
-
-
-# Les verrous « données réelles » du run : par thème du graphe, plus (sur le
-# run COMPLET — LUSK_THEMES vide, le cron) les verrous du thème Programmes.
-# Le référentiel partagé extrait (fichier_epci_extrait) est câblé UNE fois.
-# Depuis #1056 la référence canonique le lit TOUJOURS (besoin_epci = TRUE ci-
-# dessous) ; un verrou « données réelles » (la sentinelle "epci" de SES args —
-# la REGISTRE) ou la chaîne du raccordement d'un thème (le trait `raccordement`,
-# issue #486 : ses niveaux agrégés lisent l'EPCI_au_01-01-2025.xlsx extrait)
-# le demandaient déjà.
-verifications <- list()
-# #1056 : la référence canonique (toujours publiée) lit la base EPCI extraite —
-# le target est donc câblé pour TOUT run, pas seulement quand un verrou ou le
-# raccordement le demandait.
-besoin_epci <- TRUE
-for (t in THEMES_RUN) {
-  verifications <- c(verifications, verifications_theme(t))
-  spec <- VERIFICATIONS_RUN[[t$theme]]
-  if (!is.null(spec) &&
-      any(vapply(spec, function(v) "epci" %in% unlist(v$args), logical(1)))) {
-    besoin_epci <- TRUE
-  }
-  if (!is.null(t$raccordement)) besoin_epci <- TRUE
-}
-# Programmes (#1364 PR2) : sur le run complet, le même grappe_theme que
-# les cinq thèmes construit brut_programmes / vintages_table_programmes
-# depuis son sous-ensemble du registre (les six sources du manifeste
-# complet, fraîcheur par contenu via les `fichier_<id>`), et ses deux
-# verrous sortent du registre commun — plus aucune cible publie_programmes.
+# Les verrous « données réelles » du registre plat (issue #1424 S5) : les
+# verrous Programmes (#1364 PR2) vivent dans le même registre — sur le run
+# complet, le même grappe_theme que les cinq thèmes construit
+# brut_programmes / vintages_table_programmes depuis son sous-ensemble du
+# registre (les six sources du manifeste complet, fraîcheur par contenu via
+# les `fichier_<id>`), et plus aucune cible publie_programmes ne câble le seam.
+# La sélection des verrous se dérive de leurs dépendances déclarées contre
+# les cibles déjà construites hors verrous (grappe_verrous) : sur le run
+# complet toutes existent ; sous LUSK_THEMES, un verrou n'est câblé que si
+# tout son amont l'est — les verrous programmes restent ainsi gated sur le
+# run complet par leurs `fichier_<id>`, comme avant, sans clé de thème.
 grappes_programmes <- list()
 if (programmes_selectionne) {
   grappes_programmes <- grappe_theme(theme_programmes())
-  verifications <- c(verifications, verifications_theme(theme_programmes()))
-  if (any(vapply(VERIFICATIONS_RUN[["programmes"]],
-                 function(v) "epci" %in% unlist(v$args), logical(1)))) {
-    besoin_epci <- TRUE
-  }
 }
-if (besoin_epci) {
-  verifications <- c(verifications, list(construire_fichier_epci_extrait()))
-}
+# #1056 : la référence canonique (toujours publiée) lit la base EPCI extraite —
+# le target fichier_epci_extrait est donc câblé pour TOUT run, pas seulement
+# quand un verrou ou le raccordement le demande ; il fait partie des cibles
+# existantes contre lesquelles la sélection des verrous se dérive.
+cible_fichier_epci_extrait <- construire_fichier_epci_extrait()
+cibles_sans_verrous <- c(
+  list(fichier_epci_geo_api_cible, base_epci_cible, squelette_canonique_cible,
+       classes_densite_cible, classes_littoral_cible, appartenances_cible,
+       zones_appartenances_cible, reference_canonique_cible,
+       forme_reference_cible),
+  grappes_sources, grappes, grappes_formes, grappes_programmes,
+  list(cible_fichier_epci_extrait)
+)
+verifications <- c(
+  grappe_verrous(cibles_existantes = noms_cibles_grappe(cibles_sans_verrous)),
+  list(cible_fichier_epci_extrait)
+)
 
 
 list(
