@@ -763,13 +763,16 @@ grappes_couche1 <- unlist(lapply(registre_agregats(), grappe_couche1),
 # référence canonique lit les deux classifications, les quatre
 # appartenances et la base EPCI). Le graphe définit tout ; un build ciblé
 # (`tar_make(names = …)`) ne télécharge que la clôture de ses cibles nommées.
+# La source UNIQUE des noms partagés (noms_referentiel_partage,
+# sources_registre.R — revue #1437 S-1) : les ids du référentiel utilisés ici
+# ET les noms des cibles partagées (garde ci-dessous sur cibles_partagees)
+# sont lus de la même constante que cibles_cron() (graphe_cron.R).
+referentiel_partage <- noms_referentiel_partage()
 ids_agregats <- unique(unlist(
   lapply(registre_agregats(), function(a) a$sources),
   use.names = FALSE))
-ids_referentiel_partage <- c(
-  "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
-  MANIFEST_APPARTENANCES$id)
-grappes_sources <- grappe_sources(c(ids_agregats, ids_referentiel_partage))
+grappes_sources <- grappe_sources(c(ids_agregats,
+                                    referentiel_partage$ids_sources))
 
 # #1424 S3 + #1364 PR2 + S6 : les formes communes des producteurs expédiés,
 # UNE grappe générique pilotée par les registres (registre_agregats() ×
@@ -812,13 +815,28 @@ if (is.null(grappes_formes)) grappes_formes <- list()
 # quand un verrou ou le raccordement le demande ; il fait partie des cibles
 # existantes contre lesquelles la sélection des verrous se dérive.
 cible_fichier_epci_extrait <- construire_fichier_epci_extrait()
+# Les cibles partagées du graphe, assemblées UNE fois (revue #1437 S-1) : la
+# garde vérifie que leurs noms égalent la constante partagée
+# (noms_referentiel_partage) lue aussi par cibles_cron() — une dérive de
+# nommage refuse ICI, à la construction du graphe, jamais un verrou tombé en
+# silence dans le run léger.
+cibles_partagees <- list(
+  fichier_epci_geo_api_cible, base_epci_cible, squelette_canonique_cible,
+  classes_densite_cible, classes_littoral_cible, appartenances_cible,
+  zones_appartenances_cible, reference_canonique_cible,
+  forme_reference_cible, cible_fichier_epci_extrait)
+if (!setequal(noms_cibles_grappe(cibles_partagees),
+              referentiel_partage$cibles)) {
+  stop("noms_referentiel_partage — les cibles partagées assemblées divergent ",
+       "de la constante partagée (assemblées : ",
+       paste(noms_cibles_grappe(cibles_partagees), collapse = ", "),
+       " ; constante : ",
+       paste(referentiel_partage$cibles, collapse = ", "), ").",
+       call. = FALSE)
+}
 cibles_sans_verrous <- c(
-  list(fichier_epci_geo_api_cible, base_epci_cible, squelette_canonique_cible,
-       classes_densite_cible, classes_littoral_cible, appartenances_cible,
-       zones_appartenances_cible, reference_canonique_cible,
-       forme_reference_cible),
-  grappes_sources, grappes_couche1, grappes_formes,
-  list(cible_fichier_epci_extrait)
+  cibles_partagees,
+  grappes_sources, grappes_couche1, grappes_formes
 )
 verifications <- c(
   grappe_verrous(cibles_existantes = noms_cibles_grappe(cibles_sans_verrous)),

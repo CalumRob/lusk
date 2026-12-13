@@ -22,47 +22,59 @@ executer_graphe_cron <- function(noms = cibles_cron()) {
 # déclarées sont définies par ce run — leurs sources (`fichier_<id>` des
 # agrégats nommés et du référentiel partagé), leurs bruts, tables des
 # vintages, agrégats et relais déclarés (les entrées tracées), et la chaîne
-# partagée du référentiel (base EPCI, squelette canonique, classifications,
-# appartenances, référence et sa forme). C'est la même dérivation que
-# grappe_verrous (S5) : un verrou n'entre dans le run léger que si tout son
-# amont y est défini — par exemple `verif_milieux_serie_historique`, qui ne
-# lit que `fichier_serie_historique` (source de l'agrégat population), y est
-# inclus sans aucune étiquette de thème. Par défaut, les trois agrégats
+# partagée du référentiel. L'ensemble « défini » se construit sur la MÊME
+# constante que l'assemblage du graphe (`noms_referentiel_partage()`,
+# sources_registre.R — revue #1437 S-1) : jamais une seconde liste à la main.
+# Un verrou n'entre dans le run léger que si tout son amont y est défini —
+# par exemple `verif_milieux_serie_historique`, qui ne lit que
+# `fichier_serie_historique` (source de l'agrégat population), y est inclus
+# sans aucune étiquette de thème. Refus bruyant (S-1) : un verrou dont TOUTES
+# les sources d'attribution sont dans le run léger mais dont une dépendance
+# n'y est pas définie ferait sinon tomber le verrou en silence sur une dérive
+# de nommage — on refuse en le nommant. Par défaut, les trois agrégats
 # historiques du cron léger (démographie, habitat, économie).
 cibles_cron <- function(agregats = c("agregats_demographie",
                                      "agregats_habitat",
-                                     "agregats_economie")) {
-  registre_agregats <- registre_agregats()
+                                     "agregats_economie"),
+                        verrous = registre_verrous(),
+                        agregats_registre = registre_agregats()) {
   noms_agregats <- vapply(
-    Filter(function(a) !is.null(a$nom), registre_agregats),
+    Filter(function(a) !is.null(a$nom), agregats_registre),
     `[[`, character(1), "nom")
   inconnus <- setdiff(agregats, noms_agregats)
   if (length(inconnus)) {
     stop("cibles_cron — agrégat(s) inconnu(s) : ",
          paste(inconnus, collapse = ", "), ".", call. = FALSE)
   }
-  sel <- Filter(function(a) a$nom %in% agregats, registre_agregats)
+  sel <- Filter(function(a) a$nom %in% agregats, agregats_registre)
 
   ressources <- registre_ressources()
   formes <- paste0("forme_", vapply(
     ressources, `[[`, character(1), "id")[
       vapply(ressources, function(r) r$agregat %in% agregats, logical(1))])
 
+  referentiel <- noms_referentiel_partage()
   ids_sources <- unique(c(
     unlist(lapply(sel, `[[`, "sources"), use.names = FALSE),
-    "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
-    MANIFEST_APPARTENANCES$id))
+    referentiel$ids_sources))
   definies <- c(
     paste0("fichier_", suffixe_source_cible(ids_sources)),
     unlist(lapply(sel, function(a) c(a$brut, a$vintages, a$nom)),
            use.names = FALSE),
     unlist(lapply(sel, function(a) as.character(a$entrees)),
            use.names = FALSE),
-    c("fichier_epci_extrait", "fichier_epci_geo_api", "base_epci",
-      "squelette_canonique", "classes_densite", "classes_littoral",
-      "appartenances_geographiques", "zones_appartenances",
-      "reference_canonique", "forme_reference_territoires"))
+    referentiel$cibles)
 
-  verrous <- Filter(function(v) all(v$deps %in% definies), registre_verrous())
-  c(formes, paste0("verif_", vapply(verrous, `[[`, character(1), "slug")))
+  for (v in verrous) {
+    if (length(v$sources) && all(v$sources %in% ids_sources) &&
+        !all(v$deps %in% definies)) {
+      stop("cibles_cron — verrou ", v$slug, " : toutes ses sources sont ",
+           "dans le run léger mais sa ou ses dépendances ne le sont pas : ",
+           paste(setdiff(v$deps, definies), collapse = ", "),
+           " (dérive de nommage ?).", call. = FALSE)
+    }
+  }
+
+  retenus <- Filter(function(v) all(v$deps %in% definies), verrous)
+  c(formes, paste0("verif_", vapply(retenus, `[[`, character(1), "slug")))
 }

@@ -66,6 +66,31 @@ test_that("cibles_cron : les 18 formes légères et leurs 4 verrous, par agréga
 # restreint, 123 cibles) est épinglée dans test-targets-graphe-cinq-themes.R
 # (lecture réseau mémoïsée partagée — budget série par test).
 
+test_that("noms_referentiel_partage : la source unique des ids et cibles partagées (revue #1437 S-1)", {
+  ref <- noms_referentiel_partage()
+  expect_identical(ref$ids_sources,
+                   c("epci", MANIFEST_CLASSES_DENSITE$id,
+                     MANIFEST_CLASSES_LITTORAL$id,
+                     MANIFEST_APPARTENANCES$id))
+  expect_identical(ref$cibles,
+                   c("fichier_epci_geo_api", "fichier_epci_extrait",
+                     "base_epci", "squelette_canonique", "classes_densite",
+                     "classes_littoral", "appartenances_geographiques",
+                     "zones_appartenances", "reference_canonique",
+                     "forme_reference_territoires"))
+})
+
+test_that("un verrou aux sources légères mais aux deps orphelines refuse bruyamment (revue #1437 S-1)", {
+  # Une dérive de nommage (dep renommée) ferait tomber silencieusement le
+  # verrou du run léger : cibles_cron refuse en nommant le verrou et la dep.
+  fautif <- registre_verrous()
+  rang <- match("economie_chomage",
+                vapply(fautif, `[[`, character(1), "slug"))
+  fautif[[rang]]$deps <- "brut_renomme"
+  expect_error(cibles_cron(verrous = fautif), "economie_chomage", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
+})
+
 test_that("tar_make(names = …) + callr_function = NULL ne construit que la clôture nommée (#1424 S6)", {
   # L'équivalence consommée par executer_graphe_cron (UNVERIFIED 10 du design
   # #1424) : sur le mini-graphe plurithème, un build ciblé en session ne tire
