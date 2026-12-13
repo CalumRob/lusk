@@ -1,8 +1,12 @@
 # sources_registre ------------------------------------------------------------------
 # Le registre des sources téléchargées (issue #1424, tranche S1 ; S2 câble le
 # graphe dessus) : UNE ligne par fichier, assemblé à l'APPEL par
-# sources_registre() depuis les fragments canoniques MANIFEST_* — aucune
-# ligne retapée à la main, aucune ligne déclarée deux fois. Depuis S2, le
+# sources_registre() depuis les fragments canoniques MANIFEST_* et trois
+# vues qui portent leurs lignes propres sans doublon —
+# MANIFEST_DEMOGRAPHIE (menages/age_detail ; ses lignes serie/epci sont les
+# fragments canoniques liés), MANIFEST_ECONOMIE et
+# MANIFEST_PROGRAMMES_COMPLET (bundles de leurs fragments) : aucune ligne
+# déclarée deux fois, le contrat le refuse bruyamment. Depuis S2, le
 # graphe télécharge par source depuis ce registre (`source_<id>` /
 # `fichier_<id>`, _targets.R) et chaque manifeste de thème est une VUE du
 # registre sur son sous-ensemble d'ids (les fragments partagés y sont liés
@@ -18,10 +22,13 @@
 # nul en pratique (un bind_rows de 75 lignes déclarées) : pas de valeur cachée
 # au niveau supérieur à maintenir cohérente avec les fragments.
 #
-# L'assemblage (S2) part des fragments canoniques — les lignes partagées
-# (`epci`, `serie_historique`, `logements`, les archives OCS-GE) y sont
-# déclarées une seule fois et référencées par les manifestes de thème :
-# 67 lignes déclarées, 67 fichiers distincts, 67 ids distincts.
+# L'assemblage (S2) lie chaque fragment canonique une fois — plus les trois
+# vues ci-dessus, sièges des lignes sans fragment propre (menages,
+# age_detail, le bundle Économie, le bundle Programmes complet). Les lignes
+# partagées (`epci`, `serie_historique`, `logements`, les archives OCS-GE)
+# entrent dans le bind une seule fois, par leur fragment ou par la vue qui
+# le lie — jamais les deux : 67 lignes déclarées, 67 fichiers distincts,
+# 67 ids distincts, et tout doublon réintroduit fait échouer le contrat.
 #
 # Déduplication (décisions du 2026-12-13, design-1424 §1.2/§2) : les ids
 # canoniques gardés sont les ids publiés — epci, serie_historique, logements,
@@ -131,10 +138,12 @@ IDS_SOURCES_RETIRES <- c(
 # sources_registre ------------------------------------------------------------------
 # L'assemblage, à l'appel (voir l'en-tête : aucun objet au chargement, aucune
 # dépendance à l'ordre des fichiers). Issue #1424 S2 : le registre est
-# assemblé depuis les FRAGMENTS canoniques — chaque ligne déclarée une seule
-# fois, dans l'ordre historique du registre S1 — jamais depuis les manifestes
-# de thème (qui sont des vues les liant, et réintroduiraient leurs lignes
-# partagées en double). Aucun filtre : verifier_contrat_sources() rejoue le
+# assemblé depuis les fragments canoniques — chaque ligne déclarée une seule
+# fois, dans l'ordre historique du registre S1 — plus les trois vues sans
+# ligne partagée en double (MANIFEST_DEMOGRAPHIE : menages/age_detail, ses
+# lignes serie/epci étant les fragments canoniques liés ; MANIFEST_ECONOMIE
+# et MANIFEST_PROGRAMMES_COMPLET : bundles de leurs fragments). Aucun
+# filtre : verifier_contrat_sources() rejoue le
 # contrat (id et fichier uniques) avant de rendre la table — un doublon
 # réintroduit dans un fragment fait échouer l'appel, jamais un run.
 sources_registre <- function() {

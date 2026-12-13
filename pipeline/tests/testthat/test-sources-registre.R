@@ -137,14 +137,24 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   )
 
   # La ligne gardée de la série historique est le fragment canonique
-  # MANIFEST_MILIEUX_SERIE_HISTORIQUE, lié par Démographie (S2) : les champs
-  # publiés sont ceux de l'ancienne ligne Démographie ; seule la note
-  # (non publiée) est celle du fragment Milieux.
-  expect_setequal(
-    colonnes_differentes_registre(ligne_par_id_registre(registre, "serie_historique"),
-                         ligne_par_id_registre(MANIFEST_DEMOGRAPHIE, "serie_historique")),
-    character(0)
-  )
+  # MANIFEST_MILIEUX_SERIE_HISTORIQUE, lié par Démographie (S2). Ses champs
+  # PUBLIÉS sont épinglés au littéral sur la ligne du REGISTRE (revue #1428
+  # S-3 : comparer registre et MANIFEST_DEMOGRAPHIE serait vacu — la vue lie
+  # le même fragment) : une dérive du fragment canonique échouerait ici.
+  # Seule la `note` (non publiée) est celle du fragment Milieux ; les pins
+  # littéraux de la même ligne vivent aussi dans test-vintage.R et
+  # test-manifest-milieux.R.
+  ligne_serie <- ligne_par_id_registre(registre, "serie_historique")
+  expect_equal(ligne_serie$source, "INSEE — Série historique du recensement")
+  expect_equal(ligne_serie$licence, "lov2")
+  expect_equal(ligne_serie$mode, "cron")
+  expect_equal(ligne_serie$type, "fichier")
+  expect_equal(ligne_serie$url,
+               "https://api.insee.fr/melodi/file/DS_RP_SERIE_HISTORIQUE/DS_RP_SERIE_HISTORIQUE_2023_CSV_FR")
+  expect_equal(ligne_serie$fichier, "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip")
+  expect_equal(ligne_serie$vintage, "2023")
+  expect_equal(ligne_serie$date_reference, "2023-01-01")
+  expect_equal(ligne_serie$date_publication, "2026-06-30")
 })
 
 test_that("sources_registre() : les neuf manifestes-vues (75 lignes) recouvrent le registre (67)", {

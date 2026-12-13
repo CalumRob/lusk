@@ -48,7 +48,7 @@
 #     PENNARBED, QUB, BIBUS… y sont, STAR absent). La fédération GTFS
 #     (stops.txt, 27 297 arrêts dont 2 919 STAR) est autoritaire. Le constat
 #     est documenté dans la note du fragment korrigo ;
-# MANIFEST_MOBILITE_RP_LOGEMENT -------------------------------------------------
+# Fragment DEMANDE (logements, lié) -------------------------------------------------
 # Issue #1424 S2 : le fragment DEMANDE ne déclare plus sa propre ligne du cube
 # RP logements — c'était un doublon de MANIFEST_HABITAT_RP (même fichier
 # DS_RP_LOGEMENT_PRINC, id `rp_logement_princ`, date_publication 2026-07-29).
@@ -570,6 +570,13 @@ MANIFEST_MOBILITE_DILA_BDL <- tibble::tribble(
 # données : sncf_voyageurs (le rail national, TGV inclus) et dila_bdl (les
 # points mairie). QUINZE lignes, quinze ids uniques, chaque source garde SON
 # vintage. Validé par verifier_contrat_manifest_mobilite.
+# Contrainte d'ordre de chargement (revue #1428 S-8) : ce bind au chargement
+# lie MANIFEST_HABITAT_RP, MANIFEST_MILIEUX_OCSGE et
+# IDS_OCSGE_ARTIFICIALISATION_COURANTS — correct tant que l'ordre
+# alphabétique de chargement (pas de Collate dans DESCRIPTION) place
+# manifest_habitat_rp.R et manifest_milieux.R AVANT manifest_mobilite.R ;
+# une rupture de cet ordre échoue bruyamment au chargement. Les renommages
+# S7 revisiteront ce siège.
 MANIFEST_MOBILITE <- dplyr::bind_rows(
   MANIFEST_HABITAT_RP,
   MANIFEST_MOBILITE_OSM_RESEAUX,
