@@ -944,21 +944,27 @@ programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN) {
 # TRUE — une nouvelle édition du zip REMPLACE l'xlsx extrait (le hash du
 # target change, les verrous rejouent), un zip inchangé ré-extraie des
 # fichiers byte-identiques (même hash, les verrous sautent). L'ORDRE : le
-# target est ordonné après le téléchargement de `source_epci` (pas de course
-# entre l'extraction et le download du run) — la source est toujours
-# assemblée (référence canonique toujours publiée), sur tout run (S2).
+# target dépend de `fichier_epci` — la cible de fichier (format = "file",
+# fraîcheur PAR CONTENU du zip), elle-même ordonnée après le téléchargement
+# de `source_epci` (pas de course entre l'extraction et le download du run).
+# Une nouvelle édition du zip invalide donc l'extraction ET tout son aval
+# (base EPCI économie, agrégats/formes économie, chaîne de référence) —
+# dépendre du seul `source_epci` (non-fichier) n'aurait pas vu le contenu.
+# La source est toujours assemblée (référence canonique toujours publiée),
+# sur tout run (S2).
 construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
-  # Issue #1424 S2 : la dépendance est simplement `source_epci` (la grappe par
-  # source assemble toujours la source `epci` — la référence canonique, TOUJOURS
+  # Issue #1424 S2 : la dépendance est `fichier_epci` (la grappe par source
+  # assemble toujours la source `epci` — la référence canonique, TOUJOURS
   # publiée, en a besoin) ; le zip se résout dans le REGISTRE
   # (`sources_pour("epci")`), jamais via un manifeste de thème propriétaire.
   # La recherche du thème déclarant `epci` et le repli « cache tel quel » des
-  # runs restreints sans lui disparaissent : le téléchargement idempotent de
-  # `source_epci` garantit le zip.
+  # runs restreints sans lui disparaissent : `fichier_epci`, ordonné après
+  # le téléchargement idempotent de `source_epci`, garantit le zip ET sa
+  # fraîcheur par contenu.
   tar_target_raw(
     "fichier_epci_extrait",
     bquote({
-      .(symbole_source_telechargee("epci"))
+      .(symbole_fichier("epci"))
       extrait <- dossier_extrait_cache(.(cache))
       cible <- file.path(extrait, "EPCI_au_01-01-2025.xlsx")
       zip_epci <- file.path(.(cache), sources_pour("epci")$fichier[[1L]])
