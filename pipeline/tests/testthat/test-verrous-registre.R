@@ -85,6 +85,10 @@ test_that("le registre plat déclare les 12 verrous, slugs uniques, sans clé de
   }
   # assemblage à l'appel, déterministe (même discipline que sources_registre).
   expect_identical(registre_verrous(), registre)
+  # la seule conversion id -> suffixe de cible vit dans le paquet, partagée
+  # par le contrat ci-dessus et par symbole_fichier du graphe (revue #1436 N-3).
+  expect_true(is.function(getFromNamespace("suffixe_source_cible", "lusk")))
+  expect_identical(suffixe_source_cible("bornes-recharges"), "bornes_recharges")
 })
 
 test_that("les sources d'attribution sont explicites, du registre, sentinelles exclues", {
@@ -138,6 +142,67 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   fautif[[rang]]$published <- NULL
   expect_error(verifier_contrat_registre_verrous(fautif),
                "Contrat du registre des verrous")
+
+  # Revue #1436 S-1 (symétrie des dépendances) : un argument source exige sa
+  # cible fichier_<id> dans deps — sinon la sélection câblerait un verrou
+  # référençant une cible absente du graphe restreint. Forme exacte de la
+  # sonde de la revue (donnees/deps remplacés, args conservé) :
+  fautif <- registre
+  rang <- match("milieux_consoenaf",
+                vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$donnees <- "brut_milieux"
+  fautif[[rang]]$deps <- "brut_milieux"
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "Contrat du registre des verrous")
+  # forme isolée (seule la règle deps peut refuser) :
+  fautif <- registre
+  rang <- match("milieux_consoenaf",
+                vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$deps <- "fichier_epci_extrait"
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "exige la cible fichier_consoenaf dans deps", fixed = TRUE)
+  # symétrique attribution : un argument source direct doit figurer dans
+  # sources (l'ancienne dérivation l'y mettait toujours).
+  fautif <- registre
+  rang <- match("milieux_consoenaf",
+                vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$sources <- character(0)
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "absent de sources", fixed = TRUE)
+  # dépendance dormante : déclarée mais jamais consommée.
+  fautif <- registre
+  rang <- match("milieux_consoenaf",
+                vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$deps <- c("fichier_consoenaf", "brut_milieux")
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "non consommée", fixed = TRUE)
+  # argument hors de toute classe (ni source, ni cible déclarée, ni sentinelle).
+  fautif <- registre
+  rang <- match("milieux_consoenaf",
+                vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$args$fichier <- "cible_inexistante"
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "Contrat du registre des verrous")
+  # argument cible retiré de deps (base_epci d'economie_e2e sans sa cible).
+  fautif <- registre
+  rang <- match("economie_e2e",
+                vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$deps <- "brut_economie"
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "Contrat du registre des verrous")
+  # vérifieur inexistant du namespace (revue #1436 N-1) : le contrat refuse,
+  # plus seulement les tests.
+  fautif <- registre
+  fautif[[1L]]$verifier <- "verifier_inexistant_reel"
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "Contrat du registre des verrous")
+  # noms d'arguments ≠ formels du vérifieur (revue #1436 N-1).
+  fautif <- registre
+  rang <- match("milieux_consoenaf",
+                vapply(fautif, function(e) e$slug, character(1)))
+  names(fautif[[rang]]$args) <- "zip"
+  expect_error(verifier_contrat_registre_verrous(fautif),
+               "Contrat du registre des verrous")
 })
 
 # Sélection dérivée des dépendances (unité, grappe_verrous de _targets.R) -------
@@ -189,6 +254,12 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
                          "fichier_epci_extrait", "brut_mobilite")),
     paste0("verif_", c("mobilite_passage_cog", "mobilite_amenagements"))
   )
+  # cibles_existantes est REQUIS (revue #1436 N-5) : l'oublier est une erreur
+  # bruyante, jamais zéro verrou câblé en silence.
+  env <- charger_pieces_verrous()
+  expect_error(env$grappe_verrous(registre_verrous(),
+                                  cache = "cache-test",
+                                  sortie = "sortie-test"))
 })
 
 # Graphe réel : 12 verrous, commandes byte-identiques -----------------------------
@@ -309,4 +380,18 @@ test_that("un run restreint économie ne câble que ses trois verrous", {
                                      "economie_e2e")))
   # les verrous programmes restent gated sur le run complet, comme avant.
   expect_false(any(c("verif_programmes", "verif_subventions") %in% noms))
+})
+
+test_that("un run restreint démographie câble verif_milieux_serie_historique seul (revue #1436 N-4)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "demographie")
+
+  # Épinglé sur le graphe RÉEL : la série historique est une source partagée
+  # démographie/milieux et ce verrou ne lit que fichier_serie_historique —
+  # la sélection dérivée des dépendances le câble dès que la cible existe,
+  # sans étiquette de thème (déviation documentée de la PR #1436).
+  noms <- manifeste_graphe()$name
+  expect_setequal(grep("^verif_", noms, value = TRUE),
+                  "verif_milieux_serie_historique")
 })
