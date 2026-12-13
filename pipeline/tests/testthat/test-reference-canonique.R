@@ -223,17 +223,15 @@ test_that("construire_payload_mobilite publie la même référence canonique", {
   expect_identical(p$territoires, reference)
 })
 
-test_that("Programmes ne publie AUCUNE référence de territoire", {
-  # Le sixième thème n'a pas de table `territoires` dans son payload (il ne
-  # publie que membres + subventions et lit la référence servie). Le critère
-  # « chaque thème publie la même référence » s'applique donc aux voies
-  # qui ont un payload de territoires, pas à publier_programmes.
-  expect_false("reference" %in% names(formals(publier_programmes)))
-  # Son assembleur ne construit que membres + subventions (jamais de table
-  # `territoires`) : aucun contrat de référence à verrouiller de son côté.
-  # La preuve est structurelle — publier_programmes n'a pas de payload de
-  # territoires à comparer avec les autres voies.
-  expect_type(publier_programmes, "closure")
+test_that("Programmes ne prend AUCUNE référence de territoire en entrée", {
+  # Le sixième thème n'a pas de table `territoires` dans son payload v1
+  # (retiré, #1364 PR3) et son assembleur v2 ne prend pas la référence en
+  # argument : l'alignement vient du jeu de référence publié (lu par les
+  # builders de ressources via lire_reference_v2_jeu), jamais d'un paramètre
+  # `reference` injecté. Le critère « chaque thème publie la même référence »
+  # s'applique donc aux voies qui ont un payload de territoires.
+  expect_false("reference" %in% names(formals(construire_agregats_programmes)))
+  expect_type(construire_agregats_programmes, "closure")
 })
 
 # --- Revue #1057, point 3 : pluralité de population de l'EPCI transfrontalier
