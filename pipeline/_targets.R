@@ -1007,15 +1007,22 @@ grappes_sources <- grappe_sources(c(
 
 # #1424 S3 : les formes communes des producteurs expédiés, UNE grappe
 # générique pilotée par les registres (registre_agregats() ×
-# registre_ressources()) — plus aucun bloc par producteur ni garde par slug
-# ici. Le filtrage sur la sélection du run (`slug %in% names(THEMES_RUN)`,
-# map temporaire AGREGAT_PAR_SLUG tant que THEMES_RUN survit — S6) vit dans
-# cette boucle : un run restreint ne câble ni l'intermédiaire ni les formes
-# des autres thèmes, et une forme ciblée (tar_make(names = "forme_<id>"))
-# ne tire que son agrégat, la référence et ses sources. L'économie seule
-# déclare des relais tracés (Q-E6, entrees_agregats_economie ci-dessus) ;
-# programmes (PR2 de #1364) branchera les siens de la même façon additive —
-# une entrée d'agrégat, quatre entrées de ressources, une ligne du map.
+# registre_ressources()) — plus aucun bloc par producteur hors les deux
+# coutures temporaires de cette boucle, honnêtement labellisées : le
+# filtrage par slug sur la sélection du run (`slug %in% names(THEMES_RUN)`,
+# map AGREGAT_PAR_SLUG tant que THEMES_RUN survit — S6) et le dispatch des
+# relais économie (slug « economie » seul, Q-E6). Un run restreint ne câble
+# ni l'intermédiaire ni les formes des autres thèmes, et une forme ciblée
+# (tar_make(names = "forme_<id>")) ne tire que son agrégat, la référence et
+# les sources de son producteur (ensemble exact épinglé par
+# test-targets-graphe-cinq-themes). Programmes (PR2 de #1364) devra, en
+# plus des entrées de registres : étendre le filtre ci-dessous (programmes
+# n'est pas un slug THEMES_RUN — porte `selection_complete`, comme ses
+# verrous aujourd'hui), ajouter sa branche de relais au dispatch, et
+# re-loger `brut_programmes` / `vintages_table_programmes` hors de
+# programmes_publication() (sa chaîne meurt en PR2, `publie_programmes`
+# compris — sans quoi `agregats_programmes` référencerait des cibles
+# absentes sur run restreint).
 agregats_selectionnes <- Filter(
   function(entree) entree$slug %in% names(THEMES_RUN),
   registre_agregats())

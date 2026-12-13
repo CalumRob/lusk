@@ -31,11 +31,18 @@
 # les ids d'un thème. Les entrées du registre, elles, ne portent aucun slug
 # — rien d'autre n'a besoin de le connaître.
 #
-# Programmes (PR2 de #1364, juste après S3) : l'ajout est purement additif —
-# quatre entrées de la même forme dans registre_ressources(), un agrégat
-# dans registre_agregats(), une ligne dans AGREGAT_PAR_SLUG et le câblage de
-# ses cibles relais dans l'assemblage de _targets.R. Aucune entrée
-# existante ne bouge.
+# Programmes (PR2 de #1364, juste après S3) : les entrées de registres sont
+# additives — quatre entrées de la même forme dans registre_ressources(),
+# un agrégat dans registre_agregats(), une ligne dans AGREGAT_PAR_SLUG,
+# aucune entrée existante ne bouge. Le câblage doit encore, dans
+# l'assemblage de _targets.R : étendre le filtre de sélection (programmes
+# n'est pas un slug THEMES_RUN — porte `selection_complete`, comme ses
+# verrous et sa publication aujourd'hui), ajouter la branche de relais
+# programmes au dispatch économie, et re-loger `brut_programmes` /
+# `vintages_table_programmes` hors de programmes_publication() (sa chaîne
+# est supprimée en PR2 avec `publie_programmes`, design-1364 §6.3 — sans
+# ce re-logement, `agregats_programmes` référencerait des cibles absentes
+# sur run restreint).
 
 # AGREGAT_PAR_SLUG ---------------------------------------------------------------
 # Le map temporaire slug -> cible agrégat (voir l'en-tête) : sa seule raison
