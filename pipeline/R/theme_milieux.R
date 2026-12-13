@@ -1146,7 +1146,7 @@ vintages_milieux <- function() {
 # Le descripteur du thème Milieux : les pièces du graphe (manifeste,
 # vintages, constructions) + le trait v2. Les ressources sont déclarées dans
 # le registre unique (ressources_registre.R, #1424 S3) et câblées par
-# grappe_formes_communes (_targets.R).
+# grappe_formes (_targets.R).
 theme_milieux <- function() {
   list(
     theme = "milieux",

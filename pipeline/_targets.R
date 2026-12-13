@@ -330,7 +330,7 @@ symbole_ns <- function(piece, paquet = "lusk") {
 # (Mobilité, issue #97) produisent leur payload par leur seam propre
 # (sans écriture depuis #1354), les thèmes `forme_commune_v2` (Habitat
 # #1361, Démographie #1359, Économie #1360, Milieux #1362) publient des
-# formes communes v2 (grappe_formes_communes). Le dispatch restant est
+# formes communes v2 (grappe_formes, #1424 S3). Le dispatch restant est
 # celui de la SIGNATURE de `vintages` (issue #19) : le cache atteint le
 # builder qui le déclare (vintages_habitat lit la date de pull des DPE sur
 # le mtime du cache) - dispatch sur formals(), jamais sur les noms.
@@ -457,63 +457,51 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   grappe
 }
 
-# grappe_formes_communes ---------------------------------------------------------
-# #1361 PR2 (ADR-0053), généralisée #1359 PR2 : les formes communes v2 d'un
-# thème producteur, en deux couches comme le producteur (#1356 Q8 révisé) :
+# grappe_formes ------------------------------------------------------------------
+# #1361 PR2 (ADR-0053), généralisée #1359/#1360/#1362, pilotée par les
+# registres depuis #1424 S3 : les formes communes v2 d'UN agrégat, en deux
+# couches comme le producteur (#1356 Q8 révisé) :
 #   - `agregats_<slug>` : l'intermédiaire territorial PARTAGÉ, calculé UNE
 #     fois par symbole depuis `brut_<slug>` — un changement de corps de
 #     l'agrégateur invalide lui seul, jamais les téléchargements amont ;
-#   - une cible de fichier `forme_<resource_id>` par ressource du registre
-#     du thème (`ids_ressources_registre("habitat")`, `ids_ressources_registre("demographie")`) : la
-#     commande nomme ses trois entrées comme symboles (`agregats_<slug>`,
-#     `forme_reference_territoires`, `vintages_table_<slug>`), lit le jeu
-#     d'alignement dans le FICHIER de référence publié
-#     (`lire_reference_v2_jeu`), appelle le builder de la ressource PAR
-#     SYMBOLE (`ressource_<id>`, inséré par bquote comme l'appel payload de
-#     grappe_theme — le suivi d'imports hashe son corps), puis l'écrivain
-#     unique `ecrire_forme_commune()` (data/formes_communes/<id>/). La
-#     publication en base n'est PAS une cible : `publish` reste une commande
-#     explicite de l'owner, pour que `tar_make()` n'écrive jamais en base
-#     (même discipline que `forme_reference_territoires` ci-dessus).
-# Habitat (#1361), Démographie (#1359) et Milieux (#1362 PR2) ont exactement
-# cette forme — seuls le slug (préfixes des cibles), le SYMBOLE de
-# l'agrégateur couche 1 (`construire_territoires_habitat` /
-# `build_territoires` / `construire_territoires_milieux`, tous un argument :
-# le brut du thème) et le registre des ressources varient. Une seule grappe
-# paramétrée par ces trois faits : aucun second mécanisme.
-# Économie (#1360 PR2, Q-E6) : son agrégateur couche 1b a besoin, outre le
-# brut, de la base EPCI et des artefacts épinglés EGSS / NAF→A17 — des
-# entrées SUPPLÉMENTAIRES NOMMÉES (`entrees_agregateur`, liste nommée de
-# SYMBOLES de cibles, jamais d'expressions ni de chemins : un symbole nommé
-# est passé comme argument nommé de l'agrégateur ET porte la dépendance au
-# graphe). Le paramètre est générique — demain l'appartenance à un zonage
-# (#1399) s'y branche de la même façon, sans mécanisme propre à l'EPCI.
-# Défaut `list()` : la commande `agregats_<slug>` est alors BYTE-IDENTIQUE
-# à celle d'habitat/démographie avant généralisation (épinglé par les
-# tests de graphe #1360 PR2). Les cibles relais que nomment les symboles
-# supplémentaires sont créées par le site de câblage du thème
-# (`entrees_agregats_economie` ci-dessous pour l'économie).
-# Les targets payload v1 d'habitat, de démographie, d'économie et de
-# milieux n'existent plus : leurs descripteurs déclarent le trait
-# `forme_commune_v2` (#1361 PR3, #1359 PR3, #1360 PR3 — pour l'économie,
-# trait et suppression du seam `publier` sont atomiques, cf.
-# theme_economie()). La branche payload classique de grappe_theme est
-# supprimée (#1362 PR3, milieux dernier thème classique) : le trait est
-# DÉCLARATIF depuis — asserté par les tests de forme exacte, non lu par
-# le dispatch de production.
-# Pour milieux (sans entrée supplémentaire) : l'agrégateur ne lit que
-# `brut_milieux`, dont les entrées du manifeste (archives OCS-GE/patchs,
-# base EPCI) sont déjà suivies par les `fichier_<id>` de Milieux (deux lectures
-# géométriques hors manifeste préexistantes ne le sont pas, cf. design
-# #1362 §2.3). Aucune cible de publication en base.
-# Chaque grappe n'est câblée que quand son slug est dans le run
-# (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
-# restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
-grappe_formes_communes <- function(slug, agregateur, ressources,
-                                   entrees_agregateur = list()) {
-  if (!is.list(entrees_agregateur)) {
-    stop("grappe_formes_communes — entrees_agregateur doit être une liste ",
-         "nommée de symboles de cibles (nom = paramètre de l'agrégateur).",
+#   - une cible de fichier `forme_<resource_id>` par entrée du registre sur
+#     cet agrégat : la commande nomme ses trois entrées comme symboles
+#     (`agregats_<slug>`, `forme_reference_territoires`,
+#     `vintages_table_<slug>`), lit le jeu d'alignement dans le FICHIER de
+#     référence publié (`lire_reference_v2_jeu`), appelle le builder de la
+#     ressource PAR SYMBOLE (le symbole du registre, `ressource_<id>`,
+#     inséré par as.name() — le suivi d'imports hashe son corps), puis
+#     l'écrivain unique `ecrire_forme_commune()` (data/formes_communes/<id>/).
+#     La publication en base n'est PAS une cible : `publish` reste une
+#     commande explicite de l'owner, pour que `tar_make()` n'écrive jamais
+#     en base (même discipline que `forme_reference_territoires`).
+# L'entrée d'agrégat (registre_agregats()) porte les faits qui varient par
+# producteur — brut, symbole de l'agrégateur, table des vintages, entrées
+# supplémentaires tracées NOMMÉES (économie seule, Q-E6 : symboles de
+# cibles, jamais d'expressions ni de chemins — un symbole nommé est passé
+# comme argument nommé de l'agrégateur ET porte la dépendance au graphe ;
+# les cibles relais elles-mêmes viennent de `relais`, déclarées une fois
+# par l'appelant — `entrees_agregats_economie()` pour l'économie). Chaque
+# entrée de ressource doit déclarer CET agrégat et SA table des vintages :
+# refus bruyant sinon, jamais une forme câblée sur le mauvais
+# intermédiaire. Défaut `entrees = list()` dans le registre : la commande
+# `agregats_<slug>` est alors byte-identique à celle des producteurs sans
+# entrée supplémentaire (épinglé par les tests de graphe). Les targets
+# payload v1 d'habitat, de démographie, d'économie et de milieux
+# n'existent plus : leurs descripteurs déclarent le trait
+# `forme_commune_v2` (déclaratif depuis #1362 PR3, asserté par les tests,
+# non lu par le dispatch). Pour milieux (sans entrée supplémentaire) :
+# l'agrégateur ne lit que `brut_milieux`, dont les entrées du manifeste
+# sont déjà suivies par les `fichier_<id>` de Milieux (cf. design #1362
+# §2.3 ; deux lectures géométriques hors manifeste préexistantes ne le
+# sont pas, inchangées). Aucune cible de publication en base.
+grappe_formes <- function(entree_agregat, ressources, relais = list()) {
+  entrees_agregateur <- entree_agregat$entrees
+  if (!is.list(entree_agregat) || is.null(entree_agregat$nom) ||
+      is.null(entree_agregat$brut) || is.null(entree_agregat$agregateur) ||
+      is.null(entree_agregat$vintages) || !is.list(entrees_agregateur)) {
+    stop("grappe_formes — entree_agregat doit être une entrée de ",
+         "registre_agregats() (nom, brut, agregateur, vintages, entrees).",
          call. = FALSE)
   }
   if (length(entrees_agregateur)) {
@@ -521,16 +509,16 @@ grappe_formes_communes <- function(slug, agregateur, ressources,
     if (is.null(noms_entrees) || any(!nzchar(noms_entrees)) ||
         anyDuplicated(noms_entrees) ||
         !all(vapply(entrees_agregateur, is.symbol, logical(1)))) {
-      stop("grappe_formes_communes — entrees_agregateur : chaque entrée ",
+      stop("grappe_formes — entrees_agregateur : chaque entrée ",
            "doit être un SYMBOLE nommé (nom unique non vide = paramètre de ",
            "l'agrégateur) ; une expression ou une chaîne échapperait au ",
            "suivi de dépendances de targets.", call. = FALSE)
     }
   }
-  agregats <- as.name(paste0("agregats_", slug))
-  brut <- as.name(paste0("brut_", slug))
+  agregats <- as.name(entree_agregat$nom)
+  brut <- as.name(entree_agregat$brut)
+  agregateur <- as.name(entree_agregat$agregateur)
   forme_reference <- as.name("forme_reference_territoires")
-  vintages <- as.name(paste0("vintages_table_", slug))
 
   commande_agregats <- if (!length(entrees_agregateur)) {
     bquote({ .(brut); .(agregateur)(.(brut)) })
@@ -540,17 +528,25 @@ grappe_formes_communes <- function(slug, agregateur, ressources,
     as.call(c(list(as.name("{"), brut), entrees_agregateur,
               list(appel_agregateur)))
   }
-  cibles <- list(
+  cibles <- c(relais, list(
     tar_target_raw(
       as.character(agregats),
       commande_agregats
     )
-  )
-  for (id in ressources) {
-    builder <- as.name(paste0("ressource_", id))
+  ))
+  for (entree in ressources) {
+    if (!identical(entree$agregat, entree_agregat$nom) ||
+        !identical(entree$vintages, entree_agregat$vintages)) {
+      stop("grappe_formes — ressource ", entree$id, " déclarée sur ",
+           entree$agregat, " / ", entree$vintages, ", grappe sur ",
+           entree_agregat$nom, " / ", entree_agregat$vintages, ".",
+           call. = FALSE)
+    }
+    builder <- as.name(entree$builder)
+    vintages <- as.name(entree$vintages)
     cibles <- c(cibles, list(
       tar_target_raw(
-        paste0("forme_", id),
+        paste0("forme_", entree$id),
         bquote({
           .(agregats)
           .(forme_reference)
@@ -1009,81 +1005,32 @@ grappes_sources <- grappe_sources(c(
   ids_grappes_selectionnees, ids_referentiel_partage,
   ids_programmes_selectionnes))
 
-# #1361 PR2 : les formes communes habitat, à côté des grappes des thèmes —
-# seulement quand habitat est dans le run. Agrégateur couche 1 :
-# `construire_territoires_habitat(brut_habitat)`.
-grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
-  grappe_formes_communes("habitat",
-                         as.name("construire_territoires_habitat"),
-                         ids_ressources_registre("habitat"))
-} else {
-  list()
-}
-
-# #1359 PR2 : les formes communes démographie, même grappe partagée —
-# seulement quand démographie est dans le run. Agrégateur couche 1 :
-# `build_territoires(brut_demographie)` — la sortie couche 1 existante de
-# theme_demographie.R, appelée par symbole, aucun nouveau calcul. Le
-# Le payload v1 démographie n'existe plus : le trait `forme_commune_v2`
-# le retire de grappe_theme (#1359 PR3).
-grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
-  grappe_formes_communes("demographie",
-                         as.name("build_territoires"),
-                         ids_ressources_registre("demographie"))
-} else {
-  list()
-}
-
-# #1360 PR2 : les formes communes économie, même grappe partagée —
-# seulement quand économie est dans le run. Agrégateur couche 1b :
-# `construire_agregats_economie(brut_economie, base_epci = …,
-# artefact = …, correspondance = …)` — les entrées supplémentaires
-# nommées (Q-E6) sont les cibles tracées de `entrees_agregats_economie`
-# ci-dessus (base EPCI lue depuis le fichier extrait partagé, artefacts
-# épinglés construits depuis leurs fichiers inst/extdata suivis par
-# contenu). #1360 PR3 : le descripteur déclare `forme_commune_v2` et le
-# seam `publier` est retiré — payload_economie est absent (la branche
-# payload classique est supprimée en #1362 PR3 ; le trait, déclaratif,
-# n'est plus lu par le dispatch de production) ; aucune cible de
-# publication en base.
-grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
-  c(entrees_agregats_economie(),
-    grappe_formes_communes(
-      "economie",
-      as.name("construire_agregats_economie"),
-      ids_ressources_registre("economie"),
-      entrees_agregateur = list(
-        base_epci = as.name("base_epci_economie"),
-        artefact = as.name("artefact_egss_economie"),
-        correspondance = as.name("correspondance_naf_a17_economie"))))
-} else {
-  list()
-}
-
-# #1362 PR2 : les formes communes milieux, même grappe partagée —
-# seulement quand milieux est dans le run. Agrégateur couche 1 :
-# `construire_territoires_milieux(brut_milieux)` — la sortie couche 1
-# existante de theme_milieux.R, appelée par symbole sur le seul brut,
-# aucun nouveau calcul, aucune entrée supplémentaire tracée : les
-# lectures de cache impliquées vivent en amont, dans
-# `construire_donnees_milieux` (la construction de `brut_milieux`).
-# Les entrées du manifeste (archives OCS-GE et leurs patchs
-# correctifs M2 — dont le refus bruyant d'une archive patch attendue
-# absente —, base EPCI, série historique, CONSOENAF) sont suivies par
-# les `fichier_<id>` de Milieux ; deux lectures hors manifeste préexistantes
-# (communes_limites.geojson, table_passage_annuelle_2025.zip) ne sont PAS
-# suivies par targets (design #1362 §2.3, inchangées). #1362 PR3 : le
-# descripteur déclare le trait `forme_commune_v2` (DÉCLARATIF, asserté
-# par les tests — la branche payload classique est supprimée, plus aucun
-# dispatch ne le lit) — payload_milieux est absent ; aucune cible de
-# publication en base.
-grappes_milieux_formes <- if ("milieux" %in% names(THEMES_RUN)) {
-  grappe_formes_communes("milieux",
-                         as.name("construire_territoires_milieux"),
-                         ids_ressources_registre("milieux"))
-} else {
-  list()
-}
+# #1424 S3 : les formes communes des producteurs expédiés, UNE grappe
+# générique pilotée par les registres (registre_agregats() ×
+# registre_ressources()) — plus aucun bloc par producteur ni garde par slug
+# ici. Le filtrage sur la sélection du run (`slug %in% names(THEMES_RUN)`,
+# map temporaire AGREGAT_PAR_SLUG tant que THEMES_RUN survit — S6) vit dans
+# cette boucle : un run restreint ne câble ni l'intermédiaire ni les formes
+# des autres thèmes, et une forme ciblée (tar_make(names = "forme_<id>"))
+# ne tire que son agrégat, la référence et ses sources. L'économie seule
+# déclare des relais tracés (Q-E6, entrees_agregats_economie ci-dessus) ;
+# programmes (PR2 de #1364) branchera les siens de la même façon additive —
+# une entrée d'agrégat, quatre entrées de ressources, une ligne du map.
+agregats_selectionnes <- Filter(
+  function(entree) entree$slug %in% names(THEMES_RUN),
+  registre_agregats())
+grappes_formes <- unlist(lapply(agregats_selectionnes, function(entree) {
+  ressources_agregat <- Filter(
+    function(r) identical(r$agregat, entree$nom),
+    registre_ressources())
+  relais <- if (identical(entree$slug, "economie")) {
+    entrees_agregats_economie()
+  } else {
+    list()
+  }
+  grappe_formes(entree, ressources_agregat, relais = relais)
+}), recursive = FALSE)
+if (is.null(grappes_formes)) grappes_formes <- list()
 
 # `paste0("verif_", character(0))` recyclerait le préfixe en une cible
 # « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
@@ -1147,10 +1094,7 @@ list(
   reference_canonique_cible,
   forme_reference_cible,
   grappes,
-  grappes_habitat_formes,
-  grappes_demographie_formes,
-  grappes_economie_formes,
-  grappes_milieux_formes,
+  grappes_formes,
   verifications,
   publication_programmes
 )

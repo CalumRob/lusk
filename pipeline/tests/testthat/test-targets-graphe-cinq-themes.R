@@ -679,7 +679,7 @@ test_that("économie non sélectionnée : aucune cible forme économie (#1360 PR
   expect_true("forme_reference_territoires" %in% noms)
 })
 
-test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes habitat/démographie/économie restent inchangées octet pour octet (#1360 PR2, Q-E6 ; épingle milieux #1362 PR2)", {
+test_that("grappe_formes : sans entrée supplémentaire, les commandes habitat/démographie/économie restent inchangées octet pour octet (#1360 PR2, Q-E6 ; épingle milieux #1362 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   withr::local_envvar(LUSK_THEMES = "")
@@ -734,36 +734,45 @@ test_that("grappe_formes_communes : sans entrée supplémentaire, les commandes 
   }
 })
 
-test_that("grappe_formes_communes : les entrées supplémentaires sont des symboles nommés, refusés sinon (#1360 PR2, Q-E6)", {
-  env <- charger_pieces_graphe("grappe_formes_communes")
+test_that("grappe_formes : les entrées supplémentaires sont des symboles nommés, refusés sinon (#1360 PR2, Q-E6 ; registre #1424 S3)", {
+  env <- charger_pieces_graphe("grappe_formes")
   env$tar_target_raw <- targets::tar_target_raw
+
+  entree_economie <- registre_agregats()[["economie"]]
+  ressources_economie <- Filter(
+    function(r) identical(r$agregat, entree_economie$nom),
+    registre_ressources())
 
   # Symboles nommés valides : aucun refus (la commande générée est prouvée
   # sur le graphe réel dans le bloc fonctionnel ci-dessous).
-  expect_silent(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
-    entrees_agregateur = list(base_epci = as.name("base_epci_economie"))))
+  expect_silent(env$grappe_formes(entree_economie, ressources_economie))
 
   # Sans nom, en double, ou non-symbole (une expression ou une chaîne
   # échapperaient au suivi de dépendances de targets) : refus bruyant
   # nommant le paramètre — jamais une entrée silencieusement ignorée.
-  expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
-    entrees_agregateur = list(as.name("base_epci_economie"))),
-    "entrees_agregateur")
-  expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
-    entrees_agregateur = list(base_epci = as.name("a"),
-                              base_epci = as.name("b"))),
-    "entrees_agregateur")
-  expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
-    entrees_agregateur = list(base_epci = quote(lire_epci(fichier_epci_extrait)))),
-    "entrees_agregateur")
-  expect_error(env$grappe_formes_communes(
-    "economie", as.name("construire_agregats_economie"), ids_ressources_registre("economie"),
-    entrees_agregateur = list(base_epci = "base_epci_economie")),
-    "entrees_agregateur")
+  fautive <- entree_economie
+  fautive$entrees <- list(as.name("base_epci_economie"))
+  expect_error(env$grappe_formes(fautive, ressources_economie),
+               "entrees_agregateur")
+  fautive$entrees <- list(base_epci = as.name("a"),
+                          base_epci = as.name("b"))
+  expect_error(env$grappe_formes(fautive, ressources_economie),
+               "entrees_agregateur")
+  fautive$entrees <- list(base_epci = quote(lire_epci(fichier_epci_extrait)))
+  expect_error(env$grappe_formes(fautive, ressources_economie),
+               "entrees_agregateur")
+  fautive$entrees <- list(base_epci = "base_epci_economie")
+  expect_error(env$grappe_formes(fautive, ressources_economie),
+               "entrees_agregateur")
+
+  # Une ressource déclarée sur un autre agrégat (ou les vintages d'un
+  # autre producteur) est refusée : jamais une forme câblée sur le
+  # mauvais intermédiaire.
+  ressources_habitat <- Filter(
+    function(r) identical(r$agregat, "agregats_habitat"),
+    registre_ressources())
+  expect_error(env$grappe_formes(entree_economie, ressources_habitat),
+               "grappe_formes")
 })
 
 test_that("les commandes forme économie du graphe s'exécutent — entrées tracées par symbole, écrivain unique (#1360 PR2)", {
@@ -964,7 +973,7 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
 
   # (a) Structure : l'intermédiaire appelle construire_territoires_milieux
   # PAR SYMBOLE sur le seul brut_milieux — la commande EXACTE, sans entrée
-  # supplémentaire nommée (le défaut de grappe_formes_communes, comme
+  # supplémentaire nommée (le défaut de grappe_formes, comme
   # habitat/démographie) : les lectures OCS-GE/EPCI/géométrie restent
   # tracées en amont par fichiers_milieux -> brut_milieux. Chaque forme
   # lit le jeu dans le fichier de
