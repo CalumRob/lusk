@@ -1,7 +1,14 @@
-# Registre SOURCES — une ligne par fichier téléchargé (issue #1424, tranche S1)
-# ----------------------------------------------------------------------------
-# SOURCES est assemblé depuis les objets MANIFEST_* existants (aucune ligne
-# retapée), dédupliqué selon les décisions du 2026-12-13 :
+# Registre des sources — une ligne par fichier téléchargé (issue #1424, tranche S1)
+# ----------------------------------------------------------------------------------
+# sources_registre() assemble le registre à l'APPEL depuis les objets
+# MANIFEST_* existants (aucune ligne retapée), puis le vérifie par
+# verifier_contrat_sources(). Il n'y a volontairement AUCUN objet SOURCES au
+# chargement du package (revue #1427) : l'assemblage ne doit dépendre d'aucun
+# ordre alphabétique de chargement des fichiers — quand le layout S7 renommera
+# les fragments en sources_*.R (sources_registre.R trierait alors AVANT
+# sources_rp.R), le registre restera correct sans y toucher. Un bind_rows de
+# 75 lignes déclarées est sans coût : pas de valeur cachée au niveau supérieur.
+# Déduplication selon les décisions du 2026-12-13 :
 #   - Q1 : les ids canoniques sont les ids publiés — epci, serie_historique,
 #     logements, ocsge_artificialisation_* ; les doublons rp_logement_princ et
 #     ocsge_reseaux_* sont retirés du registre (les manifestes de thème restent
@@ -52,7 +59,7 @@ expect_ensemble_info <- function(objet, attendu, info = "") {
 }
 
 # Les neuf manifestes que le graphe télécharge aujourd'hui (inventaire
-# design-1424 §1.1), dans l'ordre de l'assemblage de SOURCES.
+# design-1424 §1.1), dans l'ordre de l'assemblage du registre.
 manifestes_telecharges <- function() {
   list(
     MANIFEST_DEMOGRAPHIE = MANIFEST_DEMOGRAPHIE,
@@ -97,22 +104,26 @@ doublons_retires <- list(
 champs_identiques_doublon <- c("url", "fichier", "vintage", "date_reference",
                                "licence", "mode", "type")
 
+# Le registre assemblé pour ce fichier de tests (appel à sources_registre() —
+# le package ne porte aucun objet registre au chargement).
+registre <- sources_registre()
+
 # --- le registre lui-même ------------------------------------------------------
 
-test_that("SOURCES : 67 lignes, id et fichier uniques, schéma union exact", {
-  expect_s3_class(SOURCES, "tbl_df")
-  expect_equal(nrow(SOURCES), 67L)
-  expect_equal(anyDuplicated(SOURCES$id), 0L)
-  expect_equal(anyDuplicated(SOURCES$fichier), 0L)
-  expect_false(anyNA(SOURCES$id))
-  expect_false(anyNA(SOURCES$fichier))
+test_that("sources_registre() : 67 lignes, id et fichier uniques, schéma union exact", {
+  expect_s3_class(registre, "tbl_df")
+  expect_equal(nrow(registre), 67L)
+  expect_equal(anyDuplicated(registre$id), 0L)
+  expect_equal(anyDuplicated(registre$fichier), 0L)
+  expect_false(anyNA(registre$id))
+  expect_false(anyNA(registre$fichier))
 
   # Le schéma est l'union des colonnes des manifestes d'aujourd'hui : le noyau
   # commun, la colonne liste `pull` du DPE, les extras SIRENE et Flores, la
   # colonne `vintage_basis` des fragments Mobilité (osm/korrigo/bornes) et le
   # `sha256` épinglé des classes et des appartenances.
   expect_identical(
-    names(SOURCES),
+    names(registre),
     c("id", "source", "url", "fichier", "vintage", "date_reference",
       "date_publication", "licence", "note", "mode", "type", "pull",
       "naf_version", "date_extraction", "champ_commune", "champ_actif",
@@ -122,16 +133,16 @@ test_that("SOURCES : 67 lignes, id et fichier uniques, schéma union exact", {
   )
 })
 
-test_that("SOURCES : les ids canoniques Q1 sont là, les doublons retirés absents", {
+test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons retirés absents", {
   expect_true(all(c("epci", "serie_historique", "logements",
                     paste0("ocsge_artificialisation_", c("22_2025", "29_2024",
                                                          "35_2023", "56_2024"))) %in%
-                  SOURCES$id))
-  expect_false(any(names(doublons_retires) %in% SOURCES$id))
+                  registre$id))
+  expect_false(any(names(doublons_retires) %in% registre$id))
 
   # Q2 : la ligne gardée du RP logements est celle de l'Habitat, avec sa date
   # de publication du dossier complet (2026-06-30), pas celle de Mobilité.
-  ligne_logements <- ligne_par_id(SOURCES, "logements")
+  ligne_logements <- ligne_par_id(registre, "logements")
   expect_equal(ligne_logements$fichier, "DS_RP_LOGEMENT_PRINC_2023_CSV_FR.zip")
   expect_equal(ligne_logements$vintage, "2023")
   expect_equal(ligne_logements$date_reference, "2023-01-01")
@@ -144,20 +155,20 @@ test_that("SOURCES : les ids canoniques Q1 sont là, les doublons retirés absen
   # La ligne gardée de la série historique est celle de Démographie (Q1,
   # design-1424 §2 : la note est le seul champ non publié qui diffère).
   expect_setequal(
-    colonnes_differentes(ligne_par_id(SOURCES, "serie_historique"),
+    colonnes_differentes(ligne_par_id(registre, "serie_historique"),
                          ligne_par_id(MANIFEST_DEMOGRAPHIE, "serie_historique")),
     character(0)
   )
 })
 
-test_that("SOURCES : chaque ligne des neuf manifestes (75) est comptabilisée", {
+test_that("sources_registre() : chaque ligne des neuf manifestes (75) est comptabilisée", {
   U <- dplyr::bind_rows(manifestes_telecharges())
   expect_equal(nrow(U), 75L)
   expect_equal(length(unique(U$fichier)), 67L)
   expect_equal(length(unique(U$id)), 72L)
 
   # Aucune ligne inventée : tout id du registre existe dans les manifestes.
-  expect_setequal(setdiff(SOURCES$id, U$id), character(0))
+  expect_setequal(setdiff(registre$id, U$id), character(0))
 
   ecarts_par_id <- list()
   for (i in seq_len(nrow(U))) {
@@ -165,7 +176,7 @@ test_that("SOURCES : chaque ligne des neuf manifestes (75) est comptabilisée", 
     id <- ligne$id[[1]]
     if (id %in% names(doublons_retires)) {
       canonique <- doublons_retires[[id]]$canonique
-      ligne_gardee <- ligne_par_id(SOURCES, canonique)
+      ligne_gardee <- ligne_par_id(registre, canonique)
       info <- paste(id, "->", canonique)
       # même fichier téléchargé, champs d'identité identiques
       expect_equal(ligne$fichier[[1]], ligne_gardee$fichier[[1]], info = info)
@@ -182,13 +193,13 @@ test_that("SOURCES : chaque ligne des neuf manifestes (75) est comptabilisée", 
         info = info
       )
     } else {
-      ligne_gardee <- ligne_par_id(SOURCES, id)
+      ligne_gardee <- ligne_par_id(registre, id)
       ecarts_par_id[[id]] <- c(ecarts_par_id[[id]],
                                list(colonnes_differentes(ligne, ligne_gardee)))
     }
   }
 
-  for (id in SOURCES$id) {
+  for (id in registre$id) {
     ecarts <- ecarts_par_id[[id]]
     info <- id
     if (id == "epci") {
@@ -210,7 +221,7 @@ test_that("SOURCES : chaque ligne des neuf manifestes (75) est comptabilisée", 
   }
 })
 
-test_that("SOURCES : chaque ligne de fragment MANIFEST_* est reprise à l'identique", {
+test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise à l'identique", {
   fragments <- list(
     MANIFEST_HABITAT_RP = MANIFEST_HABITAT_RP,
     MANIFEST_HABITAT_DVF = MANIFEST_HABITAT_DVF,
@@ -253,7 +264,7 @@ test_that("SOURCES : chaque ligne de fragment MANIFEST_* est reprise à l'identi
       info <- paste(nom, id)
       if (id %in% names(doublons_retires)) {
         canonique <- doublons_retires[[id]]$canonique
-        ligne_gardee <- ligne_par_id(SOURCES, canonique)
+        ligne_gardee <- ligne_par_id(registre, canonique)
         expect_equal(ligne$fichier[[1]], ligne_gardee$fichier[[1]], info = info)
         expect_ensemble_info(
           colonnes_differentes(ligne, ligne_gardee),
@@ -263,7 +274,7 @@ test_that("SOURCES : chaque ligne de fragment MANIFEST_* est reprise à l'identi
       } else {
         attendu <- if (nom == "MANIFEST_MILIEUX_SERIE_HISTORIQUE") "note" else character(0)
         expect_ensemble_info(
-          colonnes_differentes(ligne, ligne_par_id(SOURCES, id)),
+          colonnes_differentes(ligne, ligne_par_id(registre, id)),
           attendu,
           info = info
         )
@@ -272,7 +283,7 @@ test_that("SOURCES : chaque ligne de fragment MANIFEST_* est reprise à l'identi
   }
 })
 
-test_that("SOURCES : l'artefact pull de la copie epci Habitat est le seul écart brut", {
+test_that("sources_registre() : l'artefact pull de la copie epci Habitat est le seul écart brut", {
   epci_demo <- ligne_par_id(MANIFEST_DEMOGRAPHIE, "epci")
   epci_habitat <- ligne_par_id(MANIFEST_HABITAT, "epci")
   epci_milieux <- ligne_par_id(MANIFEST_MILIEUX, "epci")
@@ -288,64 +299,64 @@ test_that("SOURCES : l'artefact pull de la copie epci Habitat est le seul écart
   expect_identical(names(MANIFEST_MILIEUX), names(MANIFEST_DEMOGRAPHIE))
   expect_setequal(colonnes_differentes(epci_demo, epci_habitat), character(0))
   expect_setequal(colonnes_differentes(epci_demo, epci_milieux), character(0))
-  expect_null(ligne_par_id(SOURCES, "epci")$pull[[1]])
+  expect_null(ligne_par_id(registre, "epci")$pull[[1]])
 })
 
-test_that("SOURCES : les extras du schéma union sont repris des fragments", {
+test_that("sources_registre() : les extras du schéma union sont repris des fragments", {
   # pull DPE : les fonctions de pull arrivent intactes dans le registre
-  dpe_registre <- ligne_par_id(SOURCES, "dpe_22")
+  dpe_registre <- ligne_par_id(registre, "dpe_22")
   expect_identical(dpe_registre$pull[[1]], MANIFEST_HABITAT_DPE$pull[[1]])
   expect_true(is.function(dpe_registre$pull[[1]]))
 
   # extras SIRENE (lus par reshape_economie_sirene.R) et Flores
-  sirene <- ligne_par_id(SOURCES, "sirene_snapshot")
+  sirene <- ligne_par_id(registre, "sirene_snapshot")
   expect_setequal(
     colonnes_differentes(sirene, ligne_par_id(MANIFEST_ECONOMIE_SIRENE, "sirene_snapshot")),
     character(0)
   )
-  flores <- ligne_par_id(SOURCES, "flores_a88")
+  flores <- ligne_par_id(registre, "flores_a88")
   expect_setequal(
     colonnes_differentes(flores, ligne_par_id(MANIFEST_ECONOMIE_FLORES, "flores_a88")),
     character(0)
   )
 
   # sha256 épinglés des classes et des appartenances, vintage_basis Mobilité
-  expect_identical(ligne_par_id(SOURCES, "classe_densite_communale")$sha256,
+  expect_identical(ligne_par_id(registre, "classe_densite_communale")$sha256,
                    MANIFEST_CLASSES_DENSITE$sha256)
-  expect_false(anyNA(SOURCES$sha256[SOURCES$id %in% MANIFEST_APPARTENANCES$id]))
-  expect_equal(ligne_par_id(SOURCES, "osm_reseaux")$vintage_basis,
+  expect_false(anyNA(registre$sha256[registre$id %in% MANIFEST_APPARTENANCES$id]))
+  expect_equal(ligne_par_id(registre, "osm_reseaux")$vintage_basis,
                ligne_par_id(MANIFEST_MOBILITE_OSM_RESEAUX, "osm_reseaux")$vintage_basis)
 })
 
 # --- verifier_contrat_sources ---------------------------------------------------
 
 test_that("verifier_contrat_sources : le registre assemblé passe le contrat", {
-  expect_true(verifier_contrat_sources(SOURCES))
+  expect_true(verifier_contrat_sources(registre))
 })
 
 test_that("verifier_contrat_sources : refus bruyants (id, fichier, colonnes, NA)", {
   # id dupliqué
-  faux <- dplyr::bind_rows(SOURCES, SOURCES[1, , drop = FALSE])
+  faux <- dplyr::bind_rows(registre, registre[1, , drop = FALSE])
   expect_error(verifier_contrat_sources(faux), "serie_historique", fixed = TRUE)
 
   # fichier dupliqué sous deux ids distincts
-  faux <- SOURCES
+  faux <- registre
   faux$fichier[[2]] <- faux$fichier[[1]]
   expect_error(verifier_contrat_sources(faux), "fichier")
 
   # colonne requise absente (le noyau comme les extras du schéma union)
-  faux <- SOURCES[, names(SOURCES) != "fichier", drop = FALSE]
+  faux <- registre[, names(registre) != "fichier", drop = FALSE]
   expect_error(verifier_contrat_sources(faux), "fichier", fixed = TRUE)
-  faux <- SOURCES[, names(SOURCES) != "pull", drop = FALSE]
+  faux <- registre[, names(registre) != "pull", drop = FALSE]
   expect_error(verifier_contrat_sources(faux), "pull", fixed = TRUE)
 
   # colonne surnuméraire : le schéma est fermé
-  faux <- SOURCES
+  faux <- registre
   faux$colonne_biduelle <- "x"
   expect_error(verifier_contrat_sources(faux), "colonne_biduelle", fixed = TRUE)
 
   # id manquant
-  faux <- SOURCES
+  faux <- registre
   faux$id[[1]] <- NA_character_
   expect_error(verifier_contrat_sources(faux), "id")
 })
@@ -356,7 +367,7 @@ test_that("sources_pour : sous-ensemble exact du registre", {
   une <- sources_pour("logements")
   expect_equal(nrow(une), 1L)
   expect_equal(une$id, "logements")
-  expect_identical(une$fichier, ligne_par_id(SOURCES, "logements")$fichier)
+  expect_identical(une$fichier, ligne_par_id(registre, "logements")$fichier)
 
   deux <- sources_pour(c("serie_historique", "epci"))
   expect_equal(nrow(deux), 2L)
@@ -365,8 +376,8 @@ test_that("sources_pour : sous-ensemble exact du registre", {
   # ensemble vide : zéro ligne, couvert exactement
   expect_equal(nrow(sources_pour(character(0))), 0L)
 
-  # sur une table explicite (le défaut SOURCES n'est pas requis)
-  mini <- SOURCES[SOURCES$id %in% c("epci", "logements"), , drop = FALSE]
+  # sur une table explicite (le défaut sources_registre() n'est pas requis)
+  mini <- registre[registre$id %in% c("epci", "logements"), , drop = FALSE]
   expect_equal(nrow(sources_pour("epci", sources = mini)), 1L)
 })
 
@@ -374,30 +385,30 @@ test_that("sources_pour : un id inconnu arrête bruyamment en le nommant", {
   expect_error(sources_pour("source_inexistante"), "source_inexistante", fixed = TRUE)
   expect_error(sources_pour(c("epci", "source_inexistante")),
                "source_inexistante", fixed = TRUE)
-  mini <- SOURCES[SOURCES$id == "epci", , drop = FALSE]
+  mini <- registre[registre$id == "epci", , drop = FALSE]
   expect_error(sources_pour("logements", sources = mini), "logements", fixed = TRUE)
 })
 
-# --- ordre de chargement -----------------------------------------------------------
+# --- assemblage à l'appel, indépendant de l'ordre des fichiers --------------------
 
-test_that("le fichier du registre trie après chaque fichier de fragment", {
-  # Précédent MANIFEST_PROGRAMMES_COMPLET (theme_programmes.R) : sans champ
-  # Collate, l'assemblage au chargement n'est sûr que si le fichier du registre
-  # est chargé APRÈS tous les fichiers qui déclarent les objets MANIFEST_* —
-  # sinon la référence à un manifeste pas encore défini casse load_all.
-  fichier_registre <- "theme_sources_registre.R"
-  racine_R <- testthat::test_path("..", "..", "R")
-  expect_true(file.exists(file.path(racine_R, fichier_registre)))
+test_that("le registre s'assemble à l'appel, indépendamment de l'ordre des fichiers", {
+  # Décision revue #1427 : AUCUN objet SOURCES au chargement du package.
+  # sources_registre() est une fonction : l'assemblage (bind_rows des objets
+  # MANIFEST_* déjà chargés) a lieu à l'appel, quand tous les fichiers du
+  # package sont chargés. La correction ne dépend donc d'aucun ordre
+  # alphabétique — le layout S7 (sources_*.R, où sources_registre.R trierait
+  # avant sources_rp.R) reste sûr sans retouche. Un bind_rows de 75 lignes
+  # déclarées est sans coût : pas de valeur cachée au niveau supérieur.
+  expect_true(is.function(sources_registre))
+  expect_false(exists("SOURCES", envir = asNamespace("lusk"), inherits = FALSE))
 
-  fragments <- c(
-    list.files(racine_R, pattern = "^manifest_.*[.]R$"),
-    "theme_demographie.R", "theme_economie.R", "theme_habitat.R",
-    "theme_milieux.R", "theme_mobilite.R", "theme_programmes.R",
-    "theme_programmes_faits.R", "subventions.R",
-    "appartenances_geographiques.R", "classes_densite.R", "classes_littoral.R"
-  )
-  ordre <- sort(c(fragments, fichier_registre))
-  expect_identical(ordre[[length(ordre)]], fichier_registre)
-  expect_true(which(ordre == fichier_registre) >
-                which(ordre == "theme_programmes_faits.R"))
+  # Le fichier du registre ne contient aucun assemblage au niveau supérieur
+  # (pas de `SOURCES <- ...` au chargement qui dépendrait de l'ordre).
+  lignes <- readLines(testthat::test_path("..", "..", "R", "sources_registre.R"))
+  expect_true(file.exists(testthat::test_path("..", "..", "R", "sources_registre.R")))
+  expect_false(any(grepl("^SOURCES\\s*(<-|=)", lignes)))
+
+  # L'assemblage est pur et déterministe : deux appels rendent la même table.
+  expect_identical(sources_registre(), sources_registre())
+  expect_identical(sources_registre(), registre)
 })
