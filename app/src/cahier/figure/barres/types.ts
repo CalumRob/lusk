@@ -94,6 +94,9 @@ export interface FigureBarSegmentModel {
   fill: string
   /** Part du total de la barre (0–1), pour dessiner la pile. */
   fraction: number
+  /** Filtre de population (#1089) : membres passants du recalcul, quand il a lieu. */
+  passingMembers?: number
+  memberTotal?: number
 }
 
 /** Une barre rendue : garde sa place même sans valeur. */

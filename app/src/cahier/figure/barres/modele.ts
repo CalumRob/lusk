@@ -15,12 +15,16 @@ import { valeurAffichage } from '@/payload/selectors'
 import type { Territoire } from '@/payload/types'
 
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_MISSING_ROW,
-  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
+  FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
-import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../core/cohortes'
+import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
+import {
+  analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
+  resolutionSousTitreFiltre, verbaliserFiltre,
+} from '../core/filtre'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
@@ -129,15 +133,23 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
   const seen = new Set<string>()
   const sources: CohortSource[] = []
+  const ajoute = (liste: CohortSource[]) => {
+    for (const source of liste) {
+      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      sources.push(source)
+    }
+  }
   for (const barre of spec.bars?.bars ?? []) {
     for (const segment of barre.segments) {
       const niveau = segment.territory.kind === 'fixed' ? segment.territory.type : spec.rows.level
-      for (const source of sourcesOfCells([segment.cell], niveau, byKey)) {
-        const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        sources.push(source)
-      }
+      ajoute(sourcesOfCells([segment.cell], niveau, byKey))
+      // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
+      ajoute(sourcesOfReads([
+        ...lecturesFiltre(spec.filtre),
+        ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
+      ], byKey))
     }
   }
   return sources
@@ -157,6 +169,13 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const sourcesVues = new Set<string>()
   let unite: string | null = null
   const barres: FigureBarModel[] = []
+  // Filtre de population (#1089) : Barres = membres seulement. La liste des
+  // barres et des segments ne bouge jamais ; un segment agrégeant depuis le
+  // niveau d'un prédicat se recalcule sur ses passants, un prédicat à son
+  // niveau propre laisse la valeur publiée intacte.
+  const contexteFiltre = { reference, cohorts: index, discovery }
+  let membresPassantsTotal = 0
+  let membresTotal = 0
 
   for (const [sourceIndex, barre] of barsSpec.bars.entries()) {
     const segments: FigureBarSegmentModel[] = []
@@ -168,13 +187,30 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       if (unite === null && uniteCellule) unite = uniteCellule
       let value: number | null = null
       let reason: string | null = null
+      let passingMembers: number | undefined
+      let memberTotal: number | undefined
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        const lecture = resolveCohortValue(segment.cell, resolu.niveau, resolu.territoire.territoire, index)
-        reason = lecture.reason
-        if (lecture.value !== null) { value = valeurAffichage(lecture.value, uniteCellule); reason = null }
+        const analyseFiltre = analyserFiltrePourCible(spec.filtre, resolu.territoire, 'barres', contexteFiltre)
+        if (analyseFiltre.effet === 'membres') {
+          membresPassantsTotal += analyseFiltre.passants.length
+          membresTotal += analyseFiltre.candidats.length
+          passingMembers = analyseFiltre.passants.length
+          memberTotal = analyseFiltre.candidats.length
+          if (analyseFiltre.passants.length === 0) {
+            reason = FIGURE_REASON_FILTRE_AUCUN_MEMBRE
+          } else {
+            const recalcule = recalculerValeurSurPassants(segment.cell, analyseFiltre, contexteFiltre)
+            reason = recalcule.raison
+            if (recalcule.valeur !== null) { value = valeurAffichage(recalcule.valeur, uniteCellule); reason = null }
+          }
+        } else {
+          const lecture = resolveCohortValue(segment.cell, resolu.niveau, resolu.territoire.territoire, index)
+          reason = lecture.reason
+          if (lecture.value !== null) { value = valeurAffichage(lecture.value, uniteCellule); reason = null }
+        }
         const cohort = parCle.get(`${cellKey(segment.cell)}|${resolu.niveau}`)
         if (cohort && cohort.availability.status === 'available') {
           for (const ligne of cohort.values) {
@@ -210,7 +246,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       const existing = legendeParCle.get(legendKey)
       if (!existing) legendeParCle.set(legendKey, { key: legendKey, label, color: fill, missing: value === null })
       else if (value === null) existing.missing = true
-      segments.push({ key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0 })
+      segments.push({
+        key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
+        ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
+      })
     }
     const disponibles = segments.filter((segment) => segment.value !== null)
     const total = disponibles.length ? disponibles.reduce((sum, segment) => sum + segment.value!, 0) : null
@@ -338,14 +377,20 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     reasons: barre.segments.map((segment) => segment.reason).filter((raison): raison is string => Boolean(raison)),
   }))
 
+  const sousTitre = resolutionSousTitreFiltre(spec, { discovery, reference })
   return {
     mark: spec.mark,
     level: spec.rows.level,
     title: spec.texts.title || titre,
     titleGenerated: !spec.texts.title,
     titleVisible: spec.display.title,
-    subtitle: spec.texts.subtitle?.trim() || null,
-    subtitleVisible: spec.display.subtitle === true,
+    subtitle: sousTitre.texte,
+    subtitleVisible: sousTitre.visible,
+    filterInfo: {
+      verbalisation: verbaliserFiltre(spec.filtre, { discovery, reference }),
+      retenues: membresPassantsTotal,
+      total: membresTotal,
+    },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,
     axes,
