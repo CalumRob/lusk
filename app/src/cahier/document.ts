@@ -275,9 +275,84 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
   return null
 }
 
+/* ------------------------------------------------- filtre de population (#1089) */
+
+const FILTRE_CONDITION_KINDS = ['dans', 'au-moins', 'au-plus', 'entre'] as const
+
+const validateFiltreCondition = (value: unknown, path: string): string | null => {
+  if (!isRecord(value)) return path
+  if (typeof value.kind !== 'string' || !(FILTRE_CONDITION_KINDS as readonly string[]).includes(value.kind)) {
+    return `${path}.kind « ${String(value.kind)} »`
+  }
+  if (value.kind === 'dans') {
+    if (!hasOnlyKeys(value, ['kind', 'valeurs'])) return path
+    if (!Array.isArray(value.valeurs) || !value.valeurs.every((v) => typeof v === 'string')) return `${path}.valeurs`
+    return null
+  }
+  if (value.kind === 'entre') {
+    if (!hasOnlyKeys(value, ['kind', 'minimum', 'maximum'])) return path
+    if (typeof value.minimum !== 'number' || !Number.isFinite(value.minimum)) return `${path}.minimum`
+    if (typeof value.maximum !== 'number' || !Number.isFinite(value.maximum)) return `${path}.maximum`
+    if (value.minimum > value.maximum) return `${path}.minimum`
+    return null
+  }
+  if (!hasOnlyKeys(value, ['kind', 'valeur'])) return path
+  if (typeof value.valeur !== 'number' || !Number.isFinite(value.valeur)) return `${path}.valeur`
+  return null
+}
+
+/**
+ * L'arbre du filtre de population (#1089) : forme fermée récursive. Les kinds
+ * et attributs inconnus sont refusés EN les nommant dans le chemin d'erreur.
+ */
+const validateFiltreExpression = (value: unknown, path: string): string | null => {
+  if (!isRecord(value)) return path
+  if (value.neg !== undefined && typeof value.neg !== 'boolean') return `${path}.neg`
+  if (value.kind === 'predicat') {
+    if (!hasOnlyKeys(value, ['kind', 'source', 'condition', 'neg'])) return path
+    const source = value.source
+    if (!isRecord(source)) return `${path}.source`
+    if (source.kind === 'cellule') {
+      if (!hasOnlyKeys(source, ['kind', 'cellule', 'niveau'])) return `${path}.source`
+      if (!isFigureCell(source.cellule)) return `${path}.source.cellule`
+    } else if (source.kind === 'reference') {
+      if (!hasOnlyKeys(source, ['kind', 'attribut', 'niveau'])) return `${path}.source`
+      if (typeof source.attribut !== 'string') return `${path}.source.attribut`
+      const attribut = attributReference(source.attribut)
+      if (!attribut) return `${path}.source.attribut « ${source.attribut} »`
+      if (typeof source.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(source.niveau)) {
+        return `${path}.source.niveau`
+      }
+      if (!(attribut.niveaux as readonly string[]).includes(source.niveau)) {
+        return `${path}.source.niveau « ${source.niveau} »`
+      }
+    } else {
+      return `${path}.source.kind « ${String(source.kind)} »`
+    }
+    if (source.kind === 'cellule' &&
+        (typeof source.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(source.niveau))) {
+      return `${path}.source.niveau`
+    }
+    return validateFiltreCondition(value.condition, `${path}.condition`)
+  }
+  if (value.kind === 'groupe') {
+    if (!hasOnlyKeys(value, ['kind', 'operateur', 'enfants', 'neg'])) return path
+    if (value.operateur !== 'et' && value.operateur !== 'ou') {
+      return `${path}.operateur « ${String(value.operateur)} »`
+    }
+    if (!Array.isArray(value.enfants)) return `${path}.enfants`
+    for (let i = 0; i < value.enfants.length; i++) {
+      const err = validateFiltreExpression(value.enfants[i], `${path}.enfants[${i}]`)
+      if (err) return err
+    }
+    return null
+  }
+  return `${path}.kind « ${String(value.kind)} »`
+}
+
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'reperes'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'reperes', 'filtre'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -337,6 +412,10 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   if (value.colours !== undefined) {
     const err = figureColoursInvalidPath(value.colours)
     if (err) return `figure.${err}`
+  }
+  if (value.filtre !== undefined) {
+    const err = validateFiltreExpression(value.filtre, 'figure.filtre')
+    if (err) return err
   }
   return null
 }
