@@ -127,21 +127,20 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
-  suffixe <- function(id) gsub("-", "_", id, fixed = TRUE)
 
   # Les 67 sources du registre : exactement une cible de téléchargement et
   # une cible de fichier par id (les ids à trait d'union y sont sanitizes —
   # `fichier_bornes_recharges`, jamais un symbole `-` illisible).
   ids_registre <- sources_registre()$id
   expect_length(ids_registre, 67L)
-  expect_setequal(paste0("source_", suffixe(ids_registre)),
+  expect_setequal(paste0("source_", suffixe_cible_source(ids_registre)),
                   grep("^source_", noms, value = TRUE))
   # hors les fichiers épinglés non-registre (geo-api EPCI, épingles économie)
   fichiers_registre <- setdiff(grep("^fichier_", noms, value = TRUE),
                                c("fichier_epci_geo_api", "fichier_epci_extrait",
                                  "fichier_egss_economie",
                                  "fichier_naf_a17_economie"))
-  expect_setequal(paste0("fichier_", suffixe(ids_registre)),
+  expect_setequal(paste0("fichier_", suffixe_cible_source(ids_registre)),
                   fichiers_registre)
   expect_true("fichier_bornes_recharges" %in% noms)
   expect_true("fichier_stationnement_velo" %in% noms)
@@ -171,14 +170,13 @@ test_that("S2 : une sélection ciblée ne câble que ses sources (+ référentie
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
-  suffixe <- function(id) gsub("-", "_", id, fixed = TRUE)
   theta_ids_habitat <- function() as.character(theme_habitat()$manifest$id)
 
   # Habitat + le référentiel toujours publié (epci déjà dans Habitat ;
   # classifications et appartenances de la référence canonique).
   attendues <- unique(c(
-    suffixe(theta_ids_habitat()), "classe_densite_communale",
-    "classe_littorale_communale", suffixe(MANIFEST_APPARTENANCES$id)))
+    suffixe_cible_source(theta_ids_habitat()), "classe_densite_communale",
+    "classe_littorale_communale", suffixe_cible_source(MANIFEST_APPARTENANCES$id)))
   cablees_source <- sub("^source_", "", grep("^source_", noms, value = TRUE))
   cablees_fichier <- sub("^fichier_", "",
                          grep("^fichier_", noms, value = TRUE))
@@ -1104,7 +1102,6 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   aretes <- reseau$edges
   dependances <- function(cible) unique(aretes$from[aretes$to == cible])
   cibles_stem <- reseau$vertices$name[reseau$vertices$type == "stem"]
-  suffixe <- function(id) gsub("-", "_", id, fixed = TRUE)
 
   # Issue #1424 S2 : la frontière de skip est PAR SOURCE, plus par thème —
   # `brut_<thème>` et `vintages_table_<thème>` dépendent DIRECTEMENT des
@@ -1117,7 +1114,7 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
     milieux = theme_milieux
   )
   for (theme in names(themes)) {
-    attendus <- paste0("fichier_", suffixe(themes[[theme]]()$manifest$id))
+    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]()$manifest$id))
     for (cible in c(paste0("brut_", theme), paste0("vintages_table_", theme))) {
       deps <- intersect(dependances(cible), cibles_stem)
       expect_setequal(deps, attendus)

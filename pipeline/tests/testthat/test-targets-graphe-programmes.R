@@ -51,8 +51,8 @@ test_that("le run complet câble la publication du payload partagé programmes",
     c("brut_programmes", "vintages_table_programmes", "publie_programmes") %in% noms
   ))
   ids_programmes <- MANIFEST_PROGRAMMES_COMPLET$id
-  expect_true(all(paste0("source_", ids_programmes) %in% noms))
-  expect_true(all(paste0("fichier_", ids_programmes) %in% noms))
+  expect_true(all(paste0("source_", suffixe_cible_source(ids_programmes)) %in% noms))
+  expect_true(all(paste0("fichier_", suffixe_cible_source(ids_programmes)) %in% noms))
   expect_false(any(c("sources_programmes", "fichiers_programmes",
                      grep("^fichier_programmes_", noms, value = TRUE)) %in% noms))
 })
@@ -88,7 +88,7 @@ test_that("le seam publier_programmes est appelé PAR SYMBOLE, la forme d'appel 
   expect_true(grepl("construire_donnees_programmes(cache =",
                     commande("brut_programmes"), fixed = TRUE))
   for (id in MANIFEST_PROGRAMMES_COMPLET$id) {
-    expect_true(grepl(paste0("fichier_", id), commande("brut_programmes"),
+    expect_true(grepl(paste0("fichier_", suffixe_cible_source(id)), commande("brut_programmes"),
                       fixed = TRUE), info = id)
   }
   expect_false(grepl("fichiers_programmes", commande("brut_programmes"),
@@ -110,8 +110,8 @@ test_that("un run restreint ne câble RIEN du thème Programmes", {
   # VERIFICATIONS_PROGRAMMES) — un run restreint ne force rien du module
   expect_false(any(c("publie_programmes", "brut_programmes",
                      "vintages_table_programmes",
-                     paste0("source_", MANIFEST_PROGRAMMES_COMPLET$id),
-                     paste0("fichier_", MANIFEST_PROGRAMMES_COMPLET$id)) %in% noms))
+                     paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
+                     paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id))) %in% noms))
 })
 
 test_that("la chaîne programmes est LEAF : rien des CINQ thèmes n'en dépend", {
@@ -129,8 +129,8 @@ test_that("la chaîne programmes est LEAF : rien des CINQ thèmes n'en dépend",
   # rapport_<thème>, metadata_<thème>) : un changement programmes ne peut pas
   # invalider leur payload (l'isolation du skip par thème)
   cibles_programmes <- c(
-    paste0("source_", MANIFEST_PROGRAMMES_COMPLET$id),
-    paste0("fichier_", MANIFEST_PROGRAMMES_COMPLET$id),
+    paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
+    paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
     "brut_programmes", "vintages_table_programmes",
     "publie_programmes", "rapport_programmes")
   aval <- unique(aretes$to[aretes$from %in% cibles_programmes])

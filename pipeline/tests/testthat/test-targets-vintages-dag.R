@@ -11,7 +11,6 @@
 # (tar_network/tar_manifest sur _targets.R) et l'égalité des VALEURS des
 # tables des quatre producteurs v2 avec la projection du registre.
 
-suffixe_cible_test <- function(id) gsub("-", "_", id, fixed = TRUE)
 dependances_graphe <- function(aretes) {
   function(cible) unique(aretes$from[aretes$to == cible])
 }
@@ -34,7 +33,7 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son thème (S2)",
   )
   for (theme in names(themes)) {
     cible <- paste0("vintages_table_", theme)
-    attendus <- paste0("fichier_", suffixe_cible_test(themes[[theme]]()$manifest$id))
+    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]()$manifest$id))
     # les `fichier_<id>` ordonnent les téléchargements (sidecars) ET portent
     # la fraîcheur par contenu — les deux rôles de l'ancienne paire
     # sources_/fichiers_<thème>, désormais par source.

@@ -110,7 +110,7 @@ grappe_sources <- function(ids, mode = MODE_RUN, cache = CACHE_RUN) {
                                 mode = .(mode)))
       ),
       tar_target_raw(
-        paste0("fichier_", suffixe_source_cible(id)),
+        as.character(symbole_fichier(id)),
         bquote({
           .(source_sym)
           file.path(.(cache), sources_pour(.(id))$fichier[[1L]])
@@ -821,7 +821,7 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
 # grappe par source (issue #1424 S2 : plus de téléchargement bespoke
 # `sources_programmes` ni de fichiers `fichier_programmes_<id>`), la même
 # mécanique que verifications_theme, sans grappe.
-verifications_programmes <- function(cache = CACHE_RUN, mode = MODE_RUN,
+verifications_programmes <- function(cache = CACHE_RUN,
                                      sortie = SORTIE_RUN) {
   cibles <- list()
   for (v in VERIFICATIONS_PROGRAMMES) {
