@@ -3,11 +3,12 @@
 # portent les faits de câblage que les ex-vecteurs `RESSOURCES_<THÈME>`
 # répétaient par producteur : id, builder par symbole (`ressource_<id>`),
 # agrégat tranché, table des vintages. Deux portes, aucune donnée réelle :
-# le contrat du registre (exact-cover des 21 ressources expédiées, builders
-# existants) et la structure du VRAI graphe (une cible `forme_<id>` par
-# entrée, aucun doublon, sélection ciblée chirurgicale).
+# le contrat du registre (exact-cover des 25 ressources expédiées — 21
+# classiques + les 4 programmes de #1364 PR2, builders existants) et la
+# structure du VRAI graphe (une cible `forme_<id>` par entrée, aucun
+# doublon, sélection ciblée chirurgicale).
 
-test_that("le registre déclare exactement les 21 ressources expédiées, dans l'ordre par slug", {
+test_that("le registre déclare exactement les 25 ressources expédiées, dans l'ordre par slug", {
   attendu <- list(
     habitat = c("mix_logements", "statut", "age_du_bati", "type",
                 "part_passoires", "distribution_dpe", "prix_m2"),
@@ -17,14 +18,16 @@ test_that("le registre déclare exactement les 21 ressources expédiées, dans l
     economie = c("effectifs_salaries", "chomage", "eco_activites",
                  "structure_etablissements"),
     milieux = c("artif_par_habitant", "conso_enaf_annuel",
-                "part_surface_consoenaf")
+                "part_surface_consoenaf"),
+    programmes = c("couverture_programmes", "convention_valant_ort",
+                   "subventions_annuelles", "subventions_par_domaine")
   )
   for (slug in names(attendu)) {
     expect_identical(ids_ressources_registre(slug), attendu[[slug]],
                      info = slug)
   }
   toutes <- unlist(attendu, use.names = FALSE)
-  expect_length(toutes, 21L)
+  expect_length(toutes, 25L)
   expect_identical(ids_ressources_registre(), toutes)
   expect_identical(anyDuplicated(toutes), 0L)
   # un slug non scalaire ou inconnu est refusé nommément, jamais une
@@ -37,7 +40,8 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
   registre <- registre_ressources()
   agregats <- registre_agregats()
   expect_identical(names(agregats),
-                   c("habitat", "demographie", "economie", "milieux"))
+                   c("habitat", "demographie", "economie", "milieux",
+                     "programmes"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -79,7 +83,9 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     economie = list(nom = "agregats_economie", brut = "brut_economie",
                     agregateur = "construire_agregats_economie"),
     milieux = list(nom = "agregats_milieux", brut = "brut_milieux",
-                   agregateur = "construire_territoires_milieux")
+                   agregateur = "construire_territoires_milieux"),
+    programmes = list(nom = "agregats_programmes", brut = "brut_programmes",
+                      agregateur = "construire_agregats_programmes")
   )
   for (slug in names(attendus)) {
     entree <- agregats[[slug]]
@@ -96,13 +102,23 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     expect_identical(entree$vintages, paste0("vintages_table_", slug),
                      info = slug)
   }
-  # seules les entrées supplémentaires tracées de l'économie (Q-E6) sont
-  # déclarées, par symboles nommés ; les trois autres agrégats n'en ont pas.
+  # les entrées supplémentaires tracées sont déclarées par symboles nommés :
+  # économie seule (Q-E6) et programmes (#1364 PR2 : les conventions SCDL
+  # et la base EPCI en relais tracés par contenu, plus la table des
+  # vintages — les trois paramètres nommés de l'agrégateur au-delà du brut) ;
+  # les trois autres agrégats n'en ont pas.
   expect_identical(names(agregats$economie$entrees),
                    c("base_epci", "artefact", "correspondance"))
   expect_true(all(vapply(agregats$economie$entrees, is.symbol, logical(1))))
   expect_identical(as.character(agregats$economie$entrees$base_epci),
                    "base_epci_economie")
+  expect_identical(names(agregats$programmes$entrees),
+                   c("conventions", "base_epci", "vintages"))
+  expect_true(all(vapply(agregats$programmes$entrees, is.symbol, logical(1))))
+  expect_identical(
+    as.character(unlist(agregats$programmes$entrees)),
+    c("conventions_subventions_programmes", "base_epci_programmes",
+      "vintages_table_programmes"))
   expect_length(agregats$habitat$entrees, 0L)
   expect_length(agregats$demographie$entrees, 0L)
   expect_length(agregats$milieux$entrees, 0L)

@@ -83,12 +83,20 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
     manifeste$command
   )))
 
-  # La chaîne Programmes du run complet : le calcul du sixième thème est
-  # câblé ; la publication (metadata, projection) est retirée (#1354).
+  # La chaîne Programmes du run complet (#1364 PR2, sur #1424 S3) : le
+  # brut, les vintages, l'agrégat, ses relais et ses quatre formes sont
+  # câblés ; la chaîne bespoke et sa cible publie_programmes sont
+  # supprimées (plus aucune publication v1 programmes au graphe).
   # Issue #1424 S2 : ses six sources vivent dans la grappe par source.
-  expect_true(all(c("publie_programmes", "brut_programmes",
+  expect_true(all(c("brut_programmes", "vintages_table_programmes",
+                    "agregats_programmes",
+                    "conventions_subventions_programmes",
+                    "base_epci_programmes", "verif_programmes",
+                    "verif_subventions",
+                    paste0("forme_", ids_ressources_registre("programmes")),
                     "source_acv", "fichier_acv", "source_subventions_scdl",
                     "fichier_subventions_scdl") %in% noms))
+  expect_false("publie_programmes" %in% noms)
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
 
   # les entrées partagées de la référence territoriale : densité, littoral
@@ -566,21 +574,29 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
 
   # Aucune collision de nom forme_<id> entre thèmes : les 7 ids démographie,
   # les 7 ids habitat, les 4 ids économie (#1360 PR2), les 3 ids milieux
-  # (#1362 PR2) et `reference_territoires` sont disjoints (21 ressources au
-  # total), et ce sont EXACTEMENT les cibles forme_ du graphe complet.
+  # (#1362 PR2), les 4 ids programmes (#1364 PR2) et `reference_territoires`
+  # sont disjoints (25 ressources au total), et ce sont EXACTEMENT les
+  # cibles forme_ du graphe complet.
   expect_length(intersect(ids_ressources_registre("demographie"), ids_ressources_registre("habitat")), 0L)
   expect_length(intersect(ids_ressources_registre("demographie"), ids_ressources_registre("economie")), 0L)
   expect_length(intersect(ids_ressources_registre("habitat"), ids_ressources_registre("economie")), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("demographie")), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("habitat")), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("demographie")), 0L)
+  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("habitat")), 0L)
+  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("milieux")), 0L)
   expect_false("reference_territoires" %in%
                  c(ids_ressources_registre("demographie"), ids_ressources_registre("habitat"),
-                   ids_ressources_registre("economie"), ids_ressources_registre("milieux")))
+                   ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
+                   ids_ressources_registre("programmes")))
   expect_length(c(ids_ressources_registre("demographie"), ids_ressources_registre("habitat"),
-                  ids_ressources_registre("economie"), ids_ressources_registre("milieux")), 21L)
+                  ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
+                  ids_ressources_registre("programmes")), 25L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("demographie"), ids_ressources_registre("habitat"),
                                  ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
+                                 ids_ressources_registre("programmes"),
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -1216,7 +1232,8 @@ test_that("la sélection partielle du cron ne câble aucune cible de modèle de 
   expect_false(any(c("source_cog_passage", "fichier_cog_passage",
                      "source_consoenaf", "fichier_consoenaf",
                      "source_acv", "fichier_acv") %in% noms))
-  # la publication Programmes reste réservée au run complet (sélection vide)
+  # programmes n'existe que sur le run complet (sélection vide, #1364 PR2) :
+  # ni projection ni publie_programmes n'existent plus du tout
   expect_false("projection_programmes" %in% noms)
   expect_false("publie_programmes" %in% noms)
 })

@@ -1448,6 +1448,149 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
                    sort(ids_ressources_registre("milieux")))
 })
 
+test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que les cibles agregats_programmes / forme_<id> du
+  # graphe (PR2) : l'agrégateur couche 1b `construire_agregats_programmes`
+  # sur le fixture partagé PR1 (helper-programmes-v2.R — base EPCI, les
+  # cinq tables normalisées, les conventions SCDL normalisées et la table
+  # des vintages du fixture), le jeu lu dans le fichier de référence mini
+  # (via lire_reference_v2_jeu), le builder de chaque ressource PAR
+  # SYMBOLE, puis l'écrivain unique. Les agregats programmes ne portent
+  # pas `nom` (couche 1b) : le squelette PARTAGÉ de la référence mini se
+  # dérive de la même base EPCI du fixture (poids population constant 1 —
+  # chaque EPCI du fixture est mono-département, la pluralité ne dépend
+  # pas du poids choisi) — aucun fixture de référence propre à ce fichier.
+  base_epci <- base_epci_programmes_v2pgm()
+  vintages <- vintages_programmes_v2pgm()
+  agregats <- construire_agregats_programmes(
+    donnees_programmes_v2pgm(), conventions_programmes_v2pgm(),
+    base_epci, vintages)
+  communes_ref <- dplyr::transmute(
+    base_epci,
+    code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
+    nom_epci = LIBEPCI, population = 1)
+  territoires_ref <- squelette_territoires(communes_ref)
+  expect_identical(sort(as.character(territoires_ref$code)),
+                   sort(as.character(agregats$code)))
+  f_ref <- reference_v2_theme_test(territoires_ref, repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+
+  builders <- list(
+    couverture_programmes = ressource_couverture_programmes,
+    convention_valant_ort = ressource_convention_valant_ort,
+    subventions_annuelles = ressource_subventions_annuelles,
+    subventions_par_domaine = ressource_subventions_par_domaine
+  )
+  # Chaque ressource réelle du producteur : fichier relu contre base relue —
+  # forme alignée identique (identical()), descripteur canoniquement égal,
+  # hash de contenu égal, reference_version égale (v2t_verifier, l'égalité
+  # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
+  # palier fondation ci-dessus — pas dupliqués ici.
+  resultats <- list()
+  for (id in ids_ressources_registre("programmes")) {
+    res <- builders[[id]](agregats, jeu, vintages)
+    resultats[[id]] <- res
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
+    expect_identical(recu$resource_id, id)
+    publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+    v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
+  }
+
+  # Les faits programmes propres à ce palier, au-delà de l'égalité
+  # fichier ↔ base (les nombres sont ceux épinglés bout-en-bout en PR1
+  # sur le même fixture) :
+  cellule_programmes_t2 <- function(res, cible, type = NULL, axes = list()) {
+    sel <- res$cellules$cible == cible
+    if (!is.null(type)) sel <- sel & res$cellules$type == type
+    for (nm in names(axes)) sel <- sel & res$cellules[[nm]] == axes[[nm]]
+    bloc <- res$cellules[sel, , drop = FALSE]
+    expect_equal(nrow(bloc), 1L)
+    bloc
+  }
+
+  # - `couverture_programmes` : 22001 labellisée ACV signée ORT porte
+  #   ACV = 1 et ORT = 0 (Q-P1=B, jamais de double badge) ; l'EPCI X
+  #   porte CRTE = 1 ; une cellule hors ancrage est not_available sans
+  #   nombre, jamais un 0 inventé ;
+  couv <- resultats$couverture_programmes
+  expect_false(couv$descripteur$composable)
+  expect_identical(couv$descripteur$axes,
+                   list(list(name = "programme",
+                             keys = c("ACV", "PVD", "CRTE",
+                                      "Territoires d'industrie", "ORT"))))
+  expect_equal(cellule_programmes_t2(
+    couv, "22001", "commune", list(programme = "ACV"))$valeur, 1)
+  expect_equal(cellule_programmes_t2(
+    couv, "22001", "commune", list(programme = "ORT"))$valeur, 0)
+  expect_equal(cellule_programmes_t2(
+    couv, "200000001", "epci", list(programme = "CRTE"))$valeur, 1)
+  crte_commune <- cellule_programmes_t2(
+    couv, "22001", "commune", list(programme = "CRTE"))
+  expect_identical(crte_commune$statut, "not_available")
+  expect_true(is.na(crte_commune$valeur))
+
+  # - le rider `convention_valant_ort` : 22001 ACV signée = 1, PVD = 0,
+  #   commune seulement (l'EPCI est not_available, jamais 0) ;
+  rider <- resultats$convention_valant_ort
+  expect_equal(cellule_programmes_t2(
+    rider, "22001", "commune", list(programme = "ACV"))$valeur, 1)
+  expect_equal(cellule_programmes_t2(
+    rider, "22001", "commune", list(programme = "PVD"))$valeur, 0)
+  rider_epci <- cellule_programmes_t2(
+    rider, "200000001", "epci", list(programme = "ACV"))
+  expect_identical(rider_epci$statut, "not_available")
+  expect_true(is.na(rider_epci$valeur))
+
+  # - `subventions_annuelles` : le total 2025 de 22001 (45000) et le 0
+  #   MESURÉ d'une commune sans convention attribuable (Q-P3=A) ;
+  annuelles <- resultats$subventions_annuelles
+  expect_identical(annuelles$descripteur$axes,
+                   list(list(name = "annee", keys = "2025")))
+  expect_equal(cellule_programmes_t2(
+    annuelles, "22001", "commune")$valeur, 45000)
+  zero <- cellule_programmes_t2(annuelles, "22003", "commune")
+  expect_equal(zero$valeur, 0)
+  expect_identical(zero$statut, "measured")
+
+  # - `subventions_par_domaine` : la ventilation communale complète —
+  #   Agriculture 15000 pour 22001, un domaine absent mesuré à 0 en
+  #   commune, jamais 0 au-dessus de la commune (not_available en EPCI) ;
+  domaines <- resultats$subventions_par_domaine
+  expect_identical(domaines$descripteur$axes[[1]],
+                   list(name = "domaine",
+                        keys = c("Agriculture", "Culture",
+                                 "Développement économique", "Emploi",
+                                 "Tourisme")))
+  expect_equal(cellule_programmes_t2(
+    domaines, "22001", "commune",
+    list(domaine = "Agriculture", annee = "2025"))$valeur, 15000)
+  absent <- cellule_programmes_t2(
+    domaines, "22001", "commune",
+    list(domaine = "Culture", annee = "2025"))
+  expect_equal(absent$valeur, 0)
+  expect_identical(absent$statut, "measured")
+  dom_epci <- cellule_programmes_t2(
+    domaines, "200000001", "epci",
+    list(domaine = "Agriculture", annee = "2025"))
+  expect_identical(dom_epci$statut, "not_available")
+  expect_true(is.na(dom_epci$valeur))
+
+  # #1399 PR2 : slots zonage relus en base — `not_available`, sans nombre.
+  v2t_non_rempli_zonages(lire_ressource_v2(s$con, "couverture_programmes"),
+                         jeu$types_cibles)
+
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id),
+                   sort(ids_ressources_registre("programmes")))
+})
+
 test_that("aucun schéma v2t_* ne survit au fichier", {
   v2_garde_locale()
   admin <- v2_connexion_test("public")

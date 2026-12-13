@@ -1,100 +1,150 @@
 # test-targets-graphe-programmes --------------------------------------------------
-# Issue #343 : la publication des parquets canoniques du thème Programmes
-# dans le graphe targets — le cron (le run COMPLET, LUSK_THEMES vide) invoque
-# le graphe au lieu de run_pipeline() et publie AUSSI les DEUX parquets par
-# table (ADR-0013 ; la projection JSON partagée programmes.json est retirée
-# depuis #893), sans quoi le câblage régresse silencieusement la publication. La chaîne programmes est construite depuis le DESCRIPTEUR
-# (theme_programmes()) et le seam de publication (publier_programmes) est
-# appelé PAR SYMBOLE avec la MÊME forme d'appel que publie_theme (brut, cache,
-# vintages, sortie — l'identité byte-identique avec le SIXIÈME appel
-# run_pipeline(theme = theme_programmes()) de l'oracle, test-targets-byte-
-# identical).
+# Issue #1364 PR2 : le câblage v2 du producteur Programmes sur la forme
+# #1424 S3 — les quatre formes du registre (`forme_<id>`), l'agrégat
+# `agregats_programmes` et ses relais tracés par contenu (conventions SCDL,
+# base EPCI), `brut_programmes` / `vintages_table_programmes` rebuilds from
+# the registry subsets via the shared per-source mechanism, et les deux
+# verrous (`verif_programmes`, `verif_subventions`) dans le registre commun
+# des verrous. La chaîne bespoke `programmes_publication()` (et sa cible
+# `publie_programmes`) est SUPPRIMÉE : plus aucune cible de publication v1
+# pour programmes dans le graphe (le seam `publier_programmes` survit hors
+# graphe jusqu'à PR3, qui le retire avec les faits et les parquets).
 #
-# Deux portes, aucune donnée réelle (CI-safe — US 15), le même motif que
+# Programmes n'est PAS un slug THEMES_RUN (décision #1364 Q-P5 superseded
+# par #1424) : sa grappe est portée par le run COMPLET (LUSK_THEMES vide) —
+# une forme ciblée (`tar_make(names = "forme_couverture_programmes")`)
+# ne tire alors que ses sources, son agrégat et la référence. Un run
+# restreint ne câble RIEN de programmes.
+#
+# Deux portes, aucune donnée réelle (CI-safe), le même motif que
 # test-targets-graphe-cinq-themes :
-#   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le _targets.R
-#     du pipeline) — la famille programmes câblée sur le run complet (et
-#     ABSENTE d'un run restreint), le seam appelé par symbole, la fusion
-#     partagée des vintages qui porte le module (issue #178), et la LEAF-ness :
-#     rien des CINQ thèmes n'a la chaîne programmes en aval ;
-#   - la preuve d'EXÉCUTION (les parquets produits, byte-identiques au cron)
-#     vit dans test-targets-byte-identical.R — la porte sur données réelles,
-#     qui saute quand le cache est absent (ici le cas).
-#
-# NB (flakes en parallèle) : ces lectures de structure passent par le callr
-# DÉFAUT de targets (PAS callr_function = NULL) — l'évaluation de _targets.R
-# DANS le process du worker (qui fait pkgload::load_all de lusk) recharge le
-# namespace et laisse l'environnement de test du worker (the$testing_env de
-# testthat) PÉRIMÉ : les local_mocked_bindings des fichiers « données » qui
-# partagent le même worker ne s'appliquent plus (régression #343, territoire-
-# ocsge). Un process CHILD isole cette pollution : le worker reste intact pour
-# les fichiers qui suivent. test-targets-graphe-cinq-themes a reçu le même
-# correctif.
+#   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le
+#     _targets.R du pipeline) — présence unique, commandes par symbole,
+#     clôture amont exacte, absence sur run restreint ;
+#   - les lectures de structure passent par le store isolé du helper
+#     partagé (jamais le store réel, jamais de unlink — course parallèle).
 
-test_that("le run complet câble la publication du payload partagé programmes", {
+test_that("le run complet câble les formes programmes une fois, sans publie_programmes", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  # le graphe complet (LUSK_THEMES vide = les cinq thèmes + Programmes, le
-  # cron). tar_manifest ne lit JAMAIS le store réel (la structure vient du
-  # script _targets.R) — pas de unlink, le store d'un worker concurrent reste
-  # intact (la règle #341).
   withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # la famille programmes : ses six sources vivent dans la grappe par source
-  # (source_<id> / fichier_<id>, issue #1424 S2 — plus de téléchargement
-  # bespoke), le brut (brut_programmes), la table des vintages
-  # (vintages_table_programmes) et le seam de calcul (publie_programmes).
-  expect_true(all(
-    c("brut_programmes", "vintages_table_programmes", "publie_programmes") %in% noms
-  ))
+  # aucun doublon de cible, jamais une seconde copie du brut/des vintages
+  expect_identical(anyDuplicated(noms), 0L)
+  for (cible in c("brut_programmes", "vintages_table_programmes",
+                  "agregats_programmes",
+                  "conventions_subventions_programmes",
+                  "base_epci_programmes",
+                  "verif_programmes", "verif_subventions",
+                  paste0("forme_", ids_ressources_registre("programmes")))) {
+    expect_identical(length(which(noms == cible)), 1L, info = cible)
+  }
+  # plus aucune cible de la chaîne bespoke supprimée
+  expect_false("publie_programmes" %in% noms)
+  expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
+  expect_false(any(grepl("^fichier_programmes_", noms)))
+  # les six sources vivent dans la grappe par source (S2), pas en bespoke
   ids_programmes <- MANIFEST_PROGRAMMES_COMPLET$id
   expect_true(all(paste0("source_", suffixe_cible_source(ids_programmes)) %in% noms))
   expect_true(all(paste0("fichier_", suffixe_cible_source(ids_programmes)) %in% noms))
-  expect_false(any(c("sources_programmes", "fichiers_programmes",
-                     grep("^fichier_programmes_", noms, value = TRUE)) %in% noms))
 })
 
-test_that("le seam publier_programmes est appelé PAR SYMBOLE, la forme d'appel de publie_theme", {
+test_that("les commandes programmes appellent leurs builders et relais PAR SYMBOLE", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   withr::local_envvar(LUSK_THEMES = "")
 
   manifeste <- manifeste_graphe()
-  commande <- function(nom) manifeste$command[manifeste$name == nom]
+  commande <- function(nom) gsub("\\s+", "", manifeste$command[manifeste$name == nom])
 
-  # le seam appelé par son SYMBOLE avec la MÊME forme que publie_theme (et que
-  # run_pipeline) : publier_programmes(brut_programmes, cache = ..., vintages =
-  # vintages_table_programmes, sortie = ...) — le suivi d'imports hashe le
-  # corps du seam ; la forme est l'identité byte-identique avec l'oracle
-  expect_true(grepl("publier_programmes(brut_programmes, cache =",
-                    commande("publie_programmes"), fixed = TRUE))
-  expect_true(grepl("vintages = vintages_table_programmes",
-                    commande("publie_programmes"), fixed = TRUE))
-   expect_true(grepl("sortie =", commande("publie_programmes"), fixed = TRUE))
-   expect_false(grepl("classes_densite", commande("publie_programmes"), fixed = TRUE))
-
-  # la dépendance sur l'extraction du référentiel partagé : le seam lit le
-  # fichier PAR CHEMIN (data/extracted/EPCI_au_01-01-2025.xlsx) — la cible
-  # ordonne l'extraction avant la publication
-  expect_true(grepl("fichier_epci_extrait", commande("publie_programmes"),
-                    fixed = TRUE))
-
-  # le brut construit par le builder du thème, PAR SYMBOLE (construire_donnees_
-  # programmes — jamais le descripteur entier comme hub), la fraîcheur par
-  # contenu des six fichiers du manifeste complet (les `fichier_<id>`, S2)
-  expect_true(grepl("construire_donnees_programmes(cache =",
+  # le brut : le builder du thème par symbole, fraîcheur par contenu des
+  # fichiers du sous-ensemble registre (les six du manifeste complet)
+  expect_true(grepl("construire_donnees_programmes(cache=",
                     commande("brut_programmes"), fixed = TRUE))
   for (id in MANIFEST_PROGRAMMES_COMPLET$id) {
-    expect_true(grepl(paste0("fichier_", suffixe_cible_source(id)), commande("brut_programmes"),
-                      fixed = TRUE), info = id)
+    expect_true(grepl(paste0("fichier_", suffixe_cible_source(id)),
+                      commande("brut_programmes"), fixed = TRUE), info = id)
   }
   expect_false(grepl("fichiers_programmes", commande("brut_programmes"),
                      fixed = TRUE))
-  expect_true(grepl("vintages_programmes(cache =",
+
+  # les vintages : projection du builder par symbole + garde attestée,
+  # ordonnées après les mêmes fichiers par contenu
+  expect_true(grepl("vintages_programmes(cache=", commande("vintages_table_programmes"),
+                    fixed = TRUE))
+  expect_true(grepl("verifier_vintages_attestees(table_vintages,sources_pour(",
                     commande("vintages_table_programmes"), fixed = TRUE))
+  # le môle de garde reçoit l'exact sous-ensemble registre du producteur
+  for (id in MANIFEST_PROGRAMMES_COMPLET$id) {
+    expect_true(grepl(paste0('"', id, '"'),
+                      commande("vintages_table_programmes"), fixed = TRUE),
+                info = id)
+  }
+
+  # les relais tracés (#1364 PR2, précédent économie Q-E6) : les
+  # conventions SCDL suivent le FICHIER SCDL par contenu (jamais un chemin
+  # de cache lu dans l'agrégateur), la base EPCI suit le zip et son
+  # extraction partagée, lues par lire_epci dans SA cible valeur
+  expect_true(grepl("fichier_subventions_scdl",
+                    commande("conventions_subventions_programmes"), fixed = TRUE))
+  expect_true(grepl("construire_donnees_subventions(cache=",
+                    commande("conventions_subventions_programmes"), fixed = TRUE))
+  expect_true(grepl(")$conventions",
+                    commande("conventions_subventions_programmes"), fixed = TRUE))
+  expect_true(grepl("fichier_epci", commande("base_epci_programmes"),
+                    fixed = TRUE))
+  expect_true(grepl("fichier_epci_extrait", commande("base_epci_programmes"),
+                    fixed = TRUE))
+  expect_true(grepl("lire_epci(fichier_epci_extrait)",
+                    commande("base_epci_programmes"), fixed = TRUE))
+
+  # l'agrégat : l'agrégateur par symbole sur le brut et ses trois entrées
+  # NOMMÉES (conventions, base_epci, vintages — les paramètres de
+  # construire_agregats_programmes au-delà de donnees)
+  expect_true(grepl(
+    paste0("construire_agregats_programmes(brut_programmes,",
+           "conventions=conventions_subventions_programmes,",
+           "base_epci=base_epci_programmes,",
+           "vintages=vintages_table_programmes)"),
+    commande("agregats_programmes"), fixed = TRUE))
+
+  # chaque forme : la composition partagée du graphe généralisé (S3)
+  for (id in ids_ressources_registre("programmes")) {
+    cmd <- commande(paste0("forme_", id))
+    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(paste0("ressource_", id,
+                             "(agregats_programmes,jeu,vintages_table_programmes)"),
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
+      cmd, fixed = TRUE), info = id)
+  }
+
+  # les verrous : fonctions réelles par symbole, arguments fichiers par
+  # contenu (les sources du thème + la base EPCI extraite partagée)
+  expect_true(grepl("verifier_programmes_reel", commande("verif_programmes"),
+                    fixed = TRUE))
+  for (sym in c("fichier_acv", "fichier_pvd", "fichier_crte",
+                "fichier_territoires_industrie", "fichier_ort",
+                "fichier_subventions_scdl", "fichier_epci_extrait")) {
+    expect_true(grepl(sym, commande("verif_programmes"), fixed = TRUE),
+                info = sym)
+  }
+  expect_true(grepl("verifier_subventions_reel", commande("verif_subventions"),
+                    fixed = TRUE))
+  expect_true(grepl("fichier_subventions_scdl", commande("verif_subventions"),
+                    fixed = TRUE))
+  expect_true(grepl("fichier_epci_extrait", commande("verif_subventions"),
+                    fixed = TRUE))
+  # plus aucune commande du graphe n'appelle le seam v1 programmes
+  expect_false(any(grepl("publier_programmes(", manifeste$command,
+                         fixed = TRUE)))
+  expect_false(any(grepl("publie_programmes", manifeste$command,
+                         fixed = TRUE)))
 })
 
 test_that("un run restreint ne câble RIEN du thème Programmes", {
@@ -105,41 +155,132 @@ test_that("un run restreint ne câble RIEN du thème Programmes", {
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # ni la publication, ni le brut, ni les vintages, ni même le
-  # téléchargement des six sources (le même trait que les verrous
-  # VERIFICATIONS_PROGRAMMES) — un run restreint ne force rien du module
   expect_false(any(c("publie_programmes", "brut_programmes",
-                     "vintages_table_programmes",
+                     "vintages_table_programmes", "agregats_programmes",
+                     "conventions_subventions_programmes",
+                     "base_epci_programmes",
+                     "verif_programmes", "verif_subventions",
+                     paste0("forme_", ids_ressources_registre("programmes")),
                      paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
                      paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id))) %in% noms))
+  # la sélection restreinte des cinq thèmes fonctionne toujours
+  expect_true(all(c("brut_demographie",
+                    paste0("forme_", ids_ressources_registre("demographie"))) %in% noms))
 })
 
-test_that("la chaîne programmes est LEAF : rien des CINQ thèmes n'en dépend", {
+test_that("LUSK_THEMES=programmes reste inconnu : programmes n'est pas un slug THEMES_RUN (#1364 Q-P5/#1424)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "programmes")
+
+  expect_error(manifeste_graphe(), "inconnu")
+})
+
+test_that("clôture amont exacte d'une forme programmes : ses sources, son agrégat, ses relais, la référence", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   withr::local_envvar(LUSK_THEMES = "")
-  # Issue #341 (course en parallèle) : la vérification de structure lit un
-  # store ISOLÉ (jamais le store réel, jamais de unlink)
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  # clôture amont restreinte aux cibles du graphe (même lecture que le
+  # test de sélection chirurgicale de test-targets-graphe-cinq-themes)
+  amont <- function(cible) {
+    vus <- cible
+    file <- cible
+    while (length(file)) {
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
+      vus <- c(vus, suivants)
+      file <- suivants
+    }
+    intersect(vus, stems)
+  }
+  dependances_directes <- function(cible) unique(aretes$from[aretes$to == cible])
+
+  # dépendances directes de l'agrégat : exactement le brut, ses deux
+  # relais et la table des vintages — jamais un chemin de cache
+  expect_setequal(
+    intersect(dependances_directes("agregats_programmes"), stems),
+    c("brut_programmes", "conventions_subventions_programmes",
+      "base_epci_programmes", "vintages_table_programmes"))
+  # les relais suivent leurs fichiers par contenu : SCDL pour les
+  # conventions, zip EPCI + extraction partagée pour la base
+  expect_true("fichier_subventions_scdl" %in%
+                dependances_directes("conventions_subventions_programmes"))
+  expect_true(all(c("fichier_epci", "fichier_epci_extrait") %in%
+                    dependances_directes("base_epci_programmes")))
+
+  for (id in ids_ressources_registre("programmes")) {
+    cible <- paste0("forme_", id)
+    expect_setequal(
+      intersect(dependances_directes(cible), stems),
+      c("agregats_programmes", "forme_reference_territoires",
+        "vintages_table_programmes"))
+  }
+
+  amont_forme <- amont("forme_couverture_programmes")
+  # la chaîne programmes entière est amont
+  expect_true(all(c("agregats_programmes", "brut_programmes",
+                    "vintages_table_programmes",
+                    "conventions_subventions_programmes",
+                    "base_epci_programmes",
+                    "forme_reference_territoires", "reference_canonique",
+                    "fichier_epci_extrait", "fichier_epci_geo_api",
+                    "classes_densite", "classes_littoral",
+                    "appartenances_geographiques",
+                    "zones_appartenances") %in% amont_forme))
+  # EXACTEMENT ses sources : les six du manifeste complet (dont le fichier
+  # SCDL, via le brut, les vintages et le relais de conventions), le zip
+  # EPCI (via le relais de base) et le référentiel partagé de la référence
+  # canonique — jamais la source exclusive d'un autre producteur
+  ids_attendus <- unique(c(MANIFEST_PROGRAMMES_COMPLET$id, "epci",
+                           MANIFEST_CLASSES_DENSITE$id,
+                           MANIFEST_CLASSES_LITTORAL$id,
+                           MANIFEST_APPARTENANCES$id))
+  sources_attendues <- c(
+    paste0("source_", suffixe_cible_source(ids_attendus)),
+    paste0("fichier_", suffixe_cible_source(ids_attendus)),
+    "fichier_epci_geo_api", "fichier_epci_extrait")
+  sources_amont <- grep("^(source_|fichier_)", amont_forme, value = TRUE)
+  expect_identical(sort(sources_amont), sort(sources_attendues))
+  # jamais le brut/l'agrégat/les vintages ni les formes d'un autre
+  # producteur, jamais un verrou, jamais publie_programmes
+  for (autre in c("habitat", "demographie", "economie", "milieux",
+                  "mobilite")) {
+    expect_false(any(c(paste0("brut_", autre), paste0("agregats_", autre),
+                       paste0("vintages_table_", autre)) %in% amont_forme),
+                 info = paste("programmes ne doit pas tirer", autre))
+  }
+  formes_amont <- setdiff(grep("^forme_", amont_forme, value = TRUE),
+                          c("forme_couverture_programmes",
+                            "forme_reference_territoires"))
+  expect_identical(length(formes_amont), 0L)
+  expect_false(any(grepl("^verif_", amont_forme)))
+  expect_false("publie_programmes" %in% amont_forme)
+})
+
+test_that("la chaîne programmes ne nourrit que ses formes : rien des CINQ thèmes n'en dépend", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
   reseau <- reseau_graphe()
   aretes <- reseau$edges
 
-  # l'aval direct des targets programmes : la fusion partagée (les vintages du
-  # module y sont upsertés), le rapport chaîné et la publication elle-même —
-  # JAMAIS un target du payload des cinq thèmes (publie_<thème>, payload_<thème>,
-  # rapport_<thème>, metadata_<thème>) : un changement programmes ne peut pas
-  # invalider leur payload (l'isolation du skip par thème)
   cibles_programmes <- c(
     paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
     paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
-    "brut_programmes", "vintages_table_programmes",
-    "publie_programmes", "rapport_programmes")
+    "brut_programmes", "vintages_table_programmes", "agregats_programmes",
+    "conventions_subventions_programmes", "base_epci_programmes",
+    paste0("forme_", ids_ressources_registre("programmes")),
+    "verif_programmes", "verif_subventions")
   aval <- unique(aretes$to[aretes$from %in% cibles_programmes])
   cinq_themes <- c("demographie", "habitat", "economie", "mobilite", "milieux")
-  cibles_payload_cinq <- c(
-    paste0("publie_", cinq_themes),
-    paste0("payload_", cinq_themes),
-    paste0("rapport_", cinq_themes),
-    paste0("metadata_", cinq_themes)
-  )
-  expect_false(any(aval %in% cibles_payload_cinq))
+  cibles_autres <- c(
+    paste0("brut_", cinq_themes), paste0("agregats_", cinq_themes),
+    paste0("vintages_table_", cinq_themes),
+    paste0("publie_", cinq_themes), paste0("payload_", cinq_themes),
+    paste0("forme_", unlist(lapply(cinq_themes, function(s) {
+      tryCatch(ids_ressources_registre(s), error = function(e) character(0))
+    }), use.names = FALSE)))
+  expect_false(any(aval %in% cibles_autres))
 })

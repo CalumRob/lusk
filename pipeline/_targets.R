@@ -58,6 +58,11 @@ THEMES_RUN <- list(
 )
 selection <- Sys.getenv("LUSK_THEMES", unset = "")
 selection_complete <- !nzchar(selection)
+# Programmes (#1364 PR2, décision Q-P5 superseded par #1424) : PAS un slug
+# THEMES_RUN — sa grappe (brut, vintages, agrégat, formes, verrous) est
+# portée par le run complet seulement ; une forme ciblée par nom la tire
+# alors seule, sans jamais joindre THEMES_RUN ni LUSK_THEMES.
+programmes_selectionne <- selection_complete
 if (nzchar(selection)) {
   selection <- strsplit(selection, ",")[[1L]]
   inconnus <- setdiff(selection, names(THEMES_RUN))
@@ -477,11 +482,12 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 #     en base (même discipline que `forme_reference_territoires`).
 # L'entrée d'agrégat (registre_agregats()) porte les faits qui varient par
 # producteur — brut, symbole de l'agrégateur, table des vintages, entrées
-# supplémentaires tracées NOMMÉES (économie seule, Q-E6 : symboles de
-# cibles, jamais d'expressions ni de chemins — un symbole nommé est passé
-# comme argument nommé de l'agrégateur ET porte la dépendance au graphe ;
-# les cibles relais elles-mêmes viennent de `relais`, déclarées une fois
-# par l'appelant — `entrees_agregats_economie()` pour l'économie). Chaque
+# supplémentaires tracées NOMMÉES (économie Q-E6 et programmes #1364 PR2 :
+# symboles de cibles, jamais d'expressions ni de chemins — un symbole nommé
+# est passé comme argument nommé de l'agrégateur ET porte la dépendance au
+# graphe ; les cibles relais elles-mêmes viennent de `relais`, déclarées
+# une fois par l'appelant — `entrees_agregats_economie()` /
+# `entrees_agregats_programmes()`). Chaque
 # entrée de ressource doit déclarer CET agrégat et SA table des vintages :
 # refus bruyant sinon, jamais une forme câblée sur le mauvais
 # intermédiaire. Défaut `entrees = list()` dans le registre : la commande
@@ -611,6 +617,42 @@ entrees_agregats_economie <- function() {
   )
 }
 
+# entrees_agregats_programmes ---------------------------------------------------
+# Les entrées tracées de `construire_agregats_programmes` (#1364 PR2, Q-P6 —
+# même précédent que l'économie Q-E6 ci-dessus, jamais un chemin de cache
+# lu dans l'agrégateur) : chaque entrée que l'agrégateur consomme au-delà
+# du brut est une cible visiblement dépendue au graphe, qui suit le
+# CONTENU de son fichier —
+#   - `conventions_subventions_programmes` : les conventions SCDL
+#     normalisées, ordonnées après la cible de fichier `fichier_subventions_scdl`
+#     (fraîcheur par contenu) ; le lecteur lit le fichier du cache par son
+#     id de manifeste dans SA commande relais, l'agrégateur ne lit jamais
+#     le cache ;
+#   - `base_epci_programmes` : la base EPCI lue par `lire_epci` dans SA
+#     commande depuis le fichier extrait partagé, ordonnée après le zip
+#     `fichier_epci` (contenu) et son extraction `fichier_epci_extrait`.
+# La troisième entrée nommée de l'agrégat, `vintages`, est la cible
+# `vintages_table_programmes` elle-même (registre_agregats()).
+entrees_agregats_programmes <- function(cache = CACHE_RUN) {
+  list(
+    tar_target_raw(
+      "base_epci_programmes",
+      bquote({
+        fichier_epci
+        fichier_epci_extrait
+        lire_epci(fichier_epci_extrait)
+      })
+    ),
+    tar_target_raw(
+      "conventions_subventions_programmes",
+      bquote({
+        fichier_subventions_scdl
+        construire_donnees_subventions(cache = .(cache))$conventions
+      })
+    )
+  )
+}
+
 # Les verrous « données réelles » (issue #329 US 13/14 — ticket #342) ----------
 # Les blocs « données réelles » de la suite testthat (les verrous de FORMAT
 # sur les vrais fichiers du cache, gitignorés) deviennent des targets PILOTÉS
@@ -728,32 +770,27 @@ VERIFICATIONS_RUN <- list(
          verifier = verifier_economie_e2e_reel,
          sur_brut = TRUE,
          args = list(base_epci = "epci"))
+  ),
+  # #1364 PR2 : les deux verrous programmes quittent le bloc bespoke
+  # VERIFICATIONS_PROGRAMMES pour ce registre commun (mêmes slugs, mêmes
+  # fonctions, mêmes args — verifications_theme(theme_programmes()) les
+  # câble à l'identique, sans attendre le registre plat S5) ; ils sont
+  # sélectionnés sur le run complet, avec les formes programmes.
+  programmes = list(
+    list(slug = "subventions",
+         verifier = verifier_subventions_reel,
+         args = list(scdl = "subventions_scdl",
+                     base_epci = "epci")),
+    list(slug = "programmes",
+         verifier = verifier_programmes_reel,
+         args = list(acv = "acv",
+                     pvd = "pvd",
+                     crte = "crte",
+                     ti = "territoires_industrie",
+                     ort = "ort",
+                     scdl = "subventions_scdl",
+                     base_epci = "epci"))
   )
-)
-
-# VERIFICATIONS_PROGRAMMES -------------------------------------------------------
-# Les verrous des sources du thème Programmes (hors DAG des CINQ thèmes : les
-# parquets canoniques sont publiés par la chaîne programmes_publication,
-# #343 — le bloc des verrous, lui, ne fait que TÉLÉCHARGER et VÉRIFIER). Câblés
-# sur le run COMPLET SEULEMENT (LUSK_THEMES vide — le cron) : le graphe
-# télécharge alors les six sources du manifeste complet (grappe par source) et
-# les verrous les vérifient ; un run restreint ne force rien de tout cela.
-# `args` suit la même convention que VERIFICATIONS_RUN (nom du paramètre -> id
-# du manifeste ou "epci").
-VERIFICATIONS_PROGRAMMES <- list(
-  list(slug = "subventions",
-       verifier = verifier_subventions_reel,
-       args = list(scdl = "subventions_scdl",
-                   base_epci = "epci")),
-  list(slug = "programmes",
-       verifier = verifier_programmes_reel,
-       args = list(acv = "acv",
-                   pvd = "pvd",
-                   crte = "crte",
-                   ti = "territoires_industrie",
-                   ort = "ort",
-                   scdl = "subventions_scdl",
-                   base_epci = "epci"))
 )
 
 # Issue #1424 S2 : la cible de fichiers d'UNE source n'est plus fabriquée par
@@ -824,115 +861,12 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
   cibles
 }
 
-# verifications_programmes -------------------------------------------------------
-# Les cibles de vérification du thème Programmes (hors DAG) : les verrous LEAF
-# reçoivent leurs chemins en arguments — les cibles `fichier_<id>` de la
-# grappe par source (issue #1424 S2 : plus de téléchargement bespoke
-# `sources_programmes` ni de fichiers `fichier_programmes_<id>`), la même
-# mécanique que verifications_theme, sans grappe.
-verifications_programmes <- function(cache = CACHE_RUN,
-                                     sortie = SORTIE_RUN) {
-  cibles <- list()
-  for (v in VERIFICATIONS_PROGRAMMES) {
-    fn_sym <- symbole_ns(v$verifier)
-    appels <- list()
-    for (param in names(v$args)) {
-      id <- v$args[[param]]
-      if (identical(id, "epci")) {
-        appels[[param]] <- as.name("fichier_epci_extrait")
-      } else {
-        appels[[param]] <- symbole_fichier(id)
-      }
-    }
-    ids_sources <- sources_verification(v, MANIFEST_PROGRAMMES_COMPLET)
-    commande <- as.call(list(
-      as.name("verifier_avec_attribution"),
-      fn_sym,
-      as.call(c(list(as.name("list")), appels)),
-      ids_sources,
-      cache,
-      sortie
-    ))
-    cibles <- c(cibles, list(
-      tar_target_raw(paste0("verif_", v$slug), commande)
-    ))
-  }
-  cibles
-}
-
-# programmes_publication -------------------------------------------------------
-# La publication du payload PARTAGÉ programmes (ADR-0013) dans le graphe : le
-# thème Programmes n'est pas un thème de THEMES_RUN (les CINQ thèmes du
-# payload par-thème — la porte byte-identical) mais le run COMPLET (le cron,
-# #343) publie SES parquets par table : programmes_membres.parquet +
-# programmes_subventions.parquet (ecrire_parquets_programmes, le contrat
-# « 404 = table absente » ; la projection JSON programmes.json est retirée
-# depuis #893). Le
-# téléchargement est celui de la grappe par source (les `fichier_<id>` des
-# six sources du manifeste complet, fraîcheur PAR CONTENU — une source
-# modifiée invalide le brut et la publication, sans jamais toucher au
-# payload des cinq thèmes) ; la chaîne ajoute :
-#   - brut_programmes : construire_donnees_programmes, appelé PAR SYMBOLE
-#     (le suivi d'imports hashe son corps et ses dépendances transitives) ;
-#   - vintages_table_programmes : vintages_programmes (la projection
-#     générique depuis le manifeste complet, SCDL comprise) — la table que la
-#     fusion PARTAGÉE des vintages upsert, au même rang que le cron séquentiel
-#     (issue #178) ;
-#   - publie_programmes : le seam publier_programmes appelé PAR SYMBOLE avec
-#     la MÊME forme d'appel que publie_theme (brut, cache, vintages, sortie —
-#     l'identité byte-identique avec run_pipeline(theme = theme_programmes())).
-#     La dépendance sur fichier_epci_extrait ordonne l'extraction du
-#     référentiel partagé que le seam lit PAR CHEMIN
-#     (data/extracted/EPCI_au_01-01-2025.xlsx, à côté du cache) ; sortie_analytiques garde SON
-#     défaut (dirname(cache)/processed/programmes — le même rangement que
-#     run_pipeline).
-# Câblée sur le run COMPLET SEULEMENT (LUSK_THEMES vide — le cron), le même
-# trait que les verrous VERIFICATIONS_PROGRAMMES : un run restreint ne force
-# rien de tout cela. La chaîne est LEAF : rien des CINQ thèmes n'en dépend —
-# la publication programmes ne peut pas invalider le payload des cinq thèmes.
-programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN) {
-  theme <- theme_programmes()
-  construire <- symbole_ns(theme$construire_donnees)
-  vintages_fn <- symbole_ns(theme$vintages)
-  publier_fn <- symbole_ns(theme$publier)
-  # Issue #1424 S2 : seuls les TÉLÉCHARGEMENTS changent ici — les six sources
-  # du manifeste complet vivent dans la grappe par source (`fichier_<id>`) ;
-  # la chaîne bespoke (brut, vintages, seam) garde sa forme d'appel.
-  ids_sources <- as.character(MANIFEST_PROGRAMMES_COMPLET$id)
-  fichiers <- lapply(ids_sources, symbole_fichier)
-  list(
-    tar_target_raw(
-      "brut_programmes",
-      as.call(c(
-        list(as.name("{")), fichiers,
-        list(bquote(.(construire)(cache = .(cache))))
-      ))
-    ),
-    # Issue #1114 : la table Programmes court APRÈS ses propres téléchargements
-    # et rejoue au changement d'octets (les `fichier_<id>`, fraîcheur par
-    # contenu). Le cache est threadé jusqu'au builder pour lire les sidecars,
-    # le garde — nourri du sous-ensemble du registre — échoue fort sur une
-    # base dérivée non attestée.
-    tar_target_raw("vintages_table_programmes", as.call(c(
-      list(as.name("{")), fichiers,
-      list(
-        bquote(table_vintages <- .(vintages_fn)(cache = .(cache))),
-        bquote(verifier_vintages_attestees(
-          table_vintages, sources_pour(.(ids_sources)), cache = .(cache))),
-        as.name("table_vintages")
-      )
-    ))),
-    tar_target_raw(
-      "publie_programmes",
-      bquote({
-        fichier_epci_extrait
-        .(publier_fn)(brut_programmes, cache = .(cache),
-                      vintages = vintages_table_programmes,
-                      sortie = .(sortie))
-      })
-    )
-  )
-}
+# Programmes (#1364 PR2) : les anciens blocs bespoke verifications_programmes()
+# et programmes_publication() sont SUPPRIMÉS — les verrous vivent dans
+# VERIFICATIONS_RUN$programmes (verifications_theme), le brut et les vintages
+# dans grappe_theme(theme_programmes()) (mécanisme partagé par source), et
+# plus aucune cible publie_programmes ne câble le seam v1 programmes (PR3
+# retire le seam lui-même, hors graphe depuis ce commit).
 
 # construire_fichier_epci_extrait ------------------------------------------------
 # Le référentiel partagé des EPCI EXTRAIT (data/extracted/, à côté du cache) :
@@ -1002,7 +936,7 @@ ids_grappes_selectionnees <- unique(unlist(
 ids_referentiel_partage <- c(
   "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
   MANIFEST_APPARTENANCES$id)
-ids_programmes_selectionnes <- if (selection_complete) {
+ids_programmes_selectionnes <- if (programmes_selectionne) {
   MANIFEST_PROGRAMMES_COMPLET$id
 } else {
   character(0)
@@ -1011,26 +945,26 @@ grappes_sources <- grappe_sources(c(
   ids_grappes_selectionnees, ids_referentiel_partage,
   ids_programmes_selectionnes))
 
-# #1424 S3 : les formes communes des producteurs expédiés, UNE grappe
-# générique pilotée par les registres (registre_agregats() ×
+# #1424 S3 + #1364 PR2 : les formes communes des producteurs expédiés, UNE
+# grappe générique pilotée par les registres (registre_agregats() ×
 # registre_ressources()) — plus aucun bloc par producteur hors les deux
 # coutures temporaires de cette boucle, honnêtement labellisées : le
 # filtrage par slug sur la sélection du run (`slug %in% names(THEMES_RUN)`,
 # map AGREGAT_PAR_SLUG tant que THEMES_RUN survit — S6) et le dispatch des
-# relais économie (slug « economie » seul, Q-E6). Un run restreint ne câble
-# ni l'intermédiaire ni les formes des autres thèmes, et une forme ciblée
-# (tar_make(names = "forme_<id>")) ne tire que son agrégat, la référence et
-# les sources de son producteur (ensemble exact épinglé par
-# test-targets-graphe-cinq-themes). Programmes (PR2 de #1364) devra, en
-# plus des entrées de registres : étendre le filtre ci-dessous (programmes
-# n'est pas un slug THEMES_RUN — porte `selection_complete`, comme ses
-# verrous aujourd'hui), ajouter sa branche de relais au dispatch, et
-# re-loger `brut_programmes` / `vintages_table_programmes` hors de
-# programmes_publication() (sa chaîne meurt en PR2, `publie_programmes`
-# compris — sans quoi `agregats_programmes` référencerait des cibles
-# absentes sur run restreint).
+# relais (économie seul Q-E6, programmes seul #1364 PR2). Un run restreint
+# ne câble ni l'intermédiaire ni les formes des autres thèmes, et une forme
+# ciblée (tar_make(names = "forme_<id>")) ne tire que son agrégat, la
+# référence et les sources de son producteur (ensemble exact épinglé par
+# test-targets-graphe-cinq-themes et test-targets-graphe-programmes).
+# Programmes n'est pas un slug THEMES_RUN : le filtre l'admet sur le run
+# complet seulement (`programmes_selectionne`), et son brut / ses vintages
+# sont construits par le même grappe_theme (ci-dessous, mécanisme partagé
+# par source) — la chaîne bespoke programmes_publication() est supprimée.
 agregats_selectionnes <- Filter(
-  function(entree) entree$slug %in% names(THEMES_RUN),
+  function(entree) {
+    entree$slug %in% names(THEMES_RUN) ||
+      (identical(entree$slug, "programmes") && programmes_selectionne)
+  },
   registre_agregats())
 grappes_formes <- unlist(lapply(agregats_selectionnes, function(entree) {
   ressources_agregat <- Filter(
@@ -1038,6 +972,8 @@ grappes_formes <- unlist(lapply(agregats_selectionnes, function(entree) {
     registre_ressources())
   relais <- if (identical(entree$slug, "economie")) {
     entrees_agregats_economie()
+  } else if (identical(entree$slug, "programmes")) {
+    entrees_agregats_programmes()
   } else {
     list()
   }
@@ -1080,14 +1016,16 @@ for (t in THEMES_RUN) {
   }
   if (!is.null(t$raccordement)) besoin_epci <- TRUE
 }
-publication_programmes <- list()
-if (selection_complete) {
-  verifications <- c(verifications, verifications_programmes())
-  # les parquets programmes : le calcul du thème Programmes (ADR-0013) reste
-  # dans le graphe ; l'écriture de publication est retirée (#1354). LEAF :
-  # rien des CINQ thèmes n'en dépend.
-  publication_programmes <- programmes_publication()
-  if (any(vapply(VERIFICATIONS_PROGRAMMES,
+# Programmes (#1364 PR2) : sur le run complet, le même grappe_theme que
+# les cinq thèmes construit brut_programmes / vintages_table_programmes
+# depuis son sous-ensemble du registre (les six sources du manifeste
+# complet, fraîcheur par contenu via les `fichier_<id>`), et ses deux
+# verrous sortent du registre commun — plus aucune cible publie_programmes.
+grappes_programmes <- list()
+if (programmes_selectionne) {
+  grappes_programmes <- grappe_theme(theme_programmes())
+  verifications <- c(verifications, verifications_theme(theme_programmes()))
+  if (any(vapply(VERIFICATIONS_RUN[["programmes"]],
                  function(v) "epci" %in% unlist(v$args), logical(1)))) {
     besoin_epci <- TRUE
   }
@@ -1109,5 +1047,5 @@ list(
   grappes,
   grappes_formes,
   verifications,
-  publication_programmes
+  grappes_programmes
 )
