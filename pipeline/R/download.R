@@ -102,6 +102,24 @@ dossier_extrait_cache <- function(cache = "data/raw") {
   file.path(dirname(cache), "extracted")
 }
 
+# cache_depuis_fichier_cache -----------------------------------------------------
+# Le cache qui CONTIENT un chemin de fichier du pipeline — l'inverse exact de
+# `dossier_extrait_cache` : un fichier du cache brut (le zip épinglé) → son
+# répertoire ; un fichier EXTRAIT (l'xlsx de `fichier_epci_extrait`, l'argument
+# réel des verrous) → le cache brut VOISIN de `extracted` (`<racine>/raw`,
+# layout #1381). UNE dérivation partagée — jamais de `dirname` en cascade
+# recopié site par site : c'est le piège qui a cassé `verif_mobilite_e2e`
+# (avant #1381, l'extrait vivait sous `<cache>/extracted/` et
+# `dirname(dirname(base_epci))` rendait le cache ; depuis, il rend `<racine>`).
+cache_depuis_fichier_cache <- function(chemin) {
+  dossier <- dirname(chemin)
+  if (identical(basename(dossier), "extracted")) {
+    file.path(dirname(dossier), "raw")
+  } else {
+    dossier
+  }
+}
+
 # Validation structurelle des textes (issue #1108) -----------------------------
 # Un export délimité ou JSON tronqué ressemble à une dérive amont : il passe le
 # garde-fou « existe et non vide » puis est réutilisé comme frais indéfiniment

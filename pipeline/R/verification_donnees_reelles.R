@@ -1065,7 +1065,7 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
   # la saillance vélo REMPLACE le défaut là où elle tire (139 territoires)
   # #1057 : la référence canonique est une entrée OBLIGATOIRE du payload.
   reference <- reference_territoires_canonique_du_cache(
-    dirname(dirname(base_epci))
+    cache_depuis_fichier_cache(base_epci)
   )
   payload <- construire_payload_mobilite(analytiques, base,
                                           vintages_mobilite(),
