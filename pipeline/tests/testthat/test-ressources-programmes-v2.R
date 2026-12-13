@@ -247,6 +247,102 @@ test_that("construire_agregats_programmes : P-D4 épinglé — signée sans actu
   expect_equal(agg$mem_ort[agg$code == "200000001" & agg$type == "epci"], 1)
 })
 
+test_that("construire_agregats_programmes : commune sans EPCI signée datée — ORT commune, aucun slot EPCI fantôme (B1 revue)", {
+  # L'île 29155 (EPCI NA dans la base du fixture) reçoit une convention
+  # signée DATÉE : v1 émet la ligne commune ORT et un groupe epci NA
+  # fantôme ; la couture de pivot abandonne la ligne fantôme (jamais le
+  # builder v1) — la commune garde son ORT, aucun EPCI n'est créé.
+  donnees <- donnees_programmes_v2pgm()
+  donnees$ort <- dplyr::bind_rows(donnees$ort, tibble::tibble(
+    code_commune = "29155", statut = "Signée", actualisation = "2026-02-15"))
+
+  agg <- construire_agregats_programmes(
+    donnees, conventions_programmes_v2pgm(),
+    base_epci_programmes_v2pgm(), vintages_programmes_v2pgm())
+  ile <- agg[agg$code == "29155" & agg$type == "commune", ]
+  expect_equal(ile$mem_ort, 1)
+  expect_equal(ile$ort_signee, 1)
+  expect_false(anyNA(agg$code))
+  expect_setequal(agg$code[agg$type == "epci"], c("200000001", "200000002"))
+  expect_equal(agg$mem_ort[agg$code == "200000001" & agg$type == "epci"], 1)
+  expect_equal(agg$mem_ort[agg$code == "200000002" & agg$type == "epci"], 0)
+})
+
+test_that("construire_agregats_programmes : année de référence absente des conventions — refus bruyant (revue S1)", {
+  # Une seule année (2025) dans les conventions : l'année dérivée (2024)
+  # est partielle par construction et absente — jamais un exercice de
+  # zéros mesurés publié par subventions_annuelles. Même refus pour une
+  # table de conventions vide (année NA).
+  une_annee <- normaliser_subventions_scdl(tibble::tribble(
+    ~dateconvention, ~montant, ~dossier_commune_insee, ~programme_libl,
+    "2025-03-10", "30000", "22001", "Développement économique",
+    "2025-04-10", "15000", "22001", "Agriculture"))
+  expect_error(
+    construire_agregats_programmes(
+      donnees_programmes_v2pgm(), une_annee,
+      base_epci_programmes_v2pgm(), vintages_programmes_v2pgm()),
+    "annee_reference")
+
+  vide <- conventions_programmes_v2pgm()[0, ]
+  expect_error(
+    construire_agregats_programmes(
+      donnees_programmes_v2pgm(), vide,
+      base_epci_programmes_v2pgm(), vintages_programmes_v2pgm()),
+    "annee_reference")
+
+  # Les deux ressources de subventions refusent au même endroit : la
+  # composition builder→ressource ne publie jamais l'année fantôme.
+  jeu <- list(ordre_cibles = c("22001", "200000001"),
+              types_cibles = c("commune", "epci"),
+              reference_version = "test-v1")
+  expect_error(
+    ressource_subventions_annuelles(
+      construire_agregats_programmes(
+        donnees_programmes_v2pgm(), une_annee,
+        base_epci_programmes_v2pgm(), vintages_programmes_v2pgm()),
+      jeu, vintages_programmes_v2pgm()),
+    "annee_reference")
+  expect_error(
+    ressource_subventions_par_domaine(
+      construire_agregats_programmes(
+        donnees_programmes_v2pgm(), une_annee,
+        base_epci_programmes_v2pgm(), vintages_programmes_v2pgm()),
+      jeu, vintages_programmes_v2pgm()),
+    "annee_reference")
+})
+
+test_that("construire_agregats_programmes : programme_libl NA ou nom réservé en année de référence — refus bruyant (revue S2/S1)", {
+  # Un libellé NA dans les conventions normalisées ferait perdre son
+  # montant au total communal (la ventilation le perd, les totaux EPCI+
+  # le gardent) : refus, jamais une somme silencieusement amputée.
+  conventions_na <- tibble::tibble(
+    commune = c("22001", "22001", "22001"),
+    annee = c(2025L, 2025L, 2026L),
+    programme_libl = c(NA_character_, "Agriculture", "Agriculture"),
+    montant = c(9999, 100, 1))
+  expect_error(
+    construire_agregats_programmes(
+      donnees_programmes_v2pgm(), conventions_na,
+      base_epci_programmes_v2pgm(), vintages_programmes_v2pgm()),
+    "domaines")
+
+  # Un domaine verbatim nommé comme une colonne réservée des agregats
+  # (« nom », « montant_annuel ») ne peut pas devenir une colonne : refus
+  # nommant le libellé, jamais une colonne écrasée ou un domaine perdu.
+  for (libelle in c("nom", "montant_annuel", "code")) {
+    conventions_reserve <- tibble::tibble(
+      commune = c("22001", "22001"),
+      annee = c(2025L, 2026L),
+      programme_libl = c(libelle, "Agriculture"),
+      montant = c(100, 1))
+    expect_error(
+      construire_agregats_programmes(
+        donnees_programmes_v2pgm(), conventions_reserve,
+        base_epci_programmes_v2pgm(), vintages_programmes_v2pgm()),
+      "domaines", info = libelle)
+  }
+})
+
 # --- Les builders de ressources sur agregats construits À LA MAIN ----------
 # La couture (a) de la note §7.1 : les nombres des faits v1 portés dans un
 # agregats écrit à la main (22001 ACV rider, 45000 en 2025 ventile
@@ -695,6 +791,79 @@ test_that("bout-en-bout : les 4 builders sur les agregats produits par construir
   expect_equal(x_dom$statut, "not_available")
   expect_true(is.na(x_dom$valeur))
   ronde_programmes_v2pgm(res_dom, jeu)
+})
+
+test_that("cellules publiées : rider 22005 signé sans date, ORT de l'île sans EPCI, €0 mesuré au-dessus de la commune (revue S2)", {
+  vint <- vintages_programmes_v2pgm()
+
+  # P-D4 publié : la labellisée signée SANS actualisation (22005 ACV) —
+  # rider mesuré 1 (le drapeau des membres suit l'ensemble signé, sans
+  # filtre de date) et couverture ORT mesurée 0 (jamais de double badge).
+  donnees <- donnees_programmes_v2pgm()
+  donnees$acv <- dplyr::bind_rows(donnees$acv, tibble::tibble(
+    code_commune = "22005", nom_commune = "Commune H", id_acv = "ACV003"))
+  donnees$ort <- dplyr::bind_rows(donnees$ort, tibble::tibble(
+    code_commune = "22005", statut = "Signée",
+    actualisation = NA_character_))
+  base <- dplyr::bind_rows(base_epci_programmes_v2pgm(), tibble::tibble(
+    CODGEO = "22005", LIBGEO = "Commune H", EPCI = "200000001",
+    LIBEPCI = "EPCI X", DEP = "22", REG = "53"))
+  agg <- construire_agregats_programmes(
+    donnees, conventions_programmes_v2pgm(), base, vint)
+  jeu <- list(ordre_cibles = agg$code, types_cibles = agg$type,
+              reference_version = "test-v1")
+  rider <- ressource_convention_valant_ort(agg, jeu, vint)
+  cell <- cellule_programmes_v2pgm(rider, "22005", "commune",
+                                   list(programme = "ACV"))
+  expect_equal(cell$valeur, 1); expect_equal(cell$statut, "measured")
+  couvs <- ressource_couverture_programmes(agg, jeu, vint)
+  cell_o <- cellule_programmes_v2pgm(couvs, "22005", "commune",
+                                     list(programme = "ORT"))
+  expect_equal(cell_o$valeur, 0); expect_equal(cell_o$statut, "measured")
+
+  # B1 publié : l'île 29155 signée datée — couverture ORT mesurée 1 en
+  # commune, et les deux EPCI inchangés (aucun slot EPCI pour l'île).
+  donnees_ile <- donnees_programmes_v2pgm()
+  donnees_ile$ort <- dplyr::bind_rows(donnees_ile$ort, tibble::tibble(
+    code_commune = "29155", statut = "Signée", actualisation = "2026-02-15"))
+  agg_ile <- construire_agregats_programmes(
+    donnees_ile, conventions_programmes_v2pgm(),
+    base_epci_programmes_v2pgm(), vint)
+  jeu_ile <- list(ordre_cibles = agg_ile$code, types_cibles = agg_ile$type,
+                  reference_version = "test-v1")
+  couvs_ile <- ressource_couverture_programmes(agg_ile, jeu_ile, vint)
+  cell_ile <- cellule_programmes_v2pgm(couvs_ile, "29155", "commune",
+                                       list(programme = "ORT"))
+  expect_equal(cell_ile$valeur, 1); expect_equal(cell_ile$statut, "measured")
+  expect_equal(cellule_programmes_v2pgm(
+    couvs_ile, "200000002", "epci", list(programme = "ORT"))$valeur, 0)
+
+  # Q-P3 publié au-dessus de la commune : sans aucune convention 2025 sur
+  # le département 29 (29002 et l'île retirées), l'EPCI Y et le
+  # département 29 portent un 0 MESURÉ en cellules (pas seulement en
+  # agregats) ; la région garde le total du 22.
+  brutes <- conventions_brutes_v2pgm()
+  brutes <- brutes[!(brutes$dossier_commune_insee %in% c("29002", "29155") &
+                       grepl("^2025", brutes$dateconvention)), ]
+  agg_sans29 <- construire_agregats_programmes(
+    donnees_programmes_v2pgm(), normaliser_subventions_scdl(brutes),
+    base_epci_programmes_v2pgm(), vint)
+  expect_equal(agg_sans29$montant_annuel[
+    agg_sans29$code == "200000002" & agg_sans29$type == "epci"], 0)
+  expect_equal(agg_sans29$montant_annuel[
+    agg_sans29$code == "29002" & agg_sans29$type == "commune"], 0)
+  jeu_sans29 <- list(ordre_cibles = agg_sans29$code,
+                     types_cibles = agg_sans29$type,
+                     reference_version = "test-v1")
+  ann <- ressource_subventions_annuelles(agg_sans29, jeu_sans29, vint)
+  for (cible_type in list(c("200000002", "epci"), c("29", "departement"),
+                          c("29001", "commune"))) {
+    cell0 <- cellule_programmes_v2pgm(ann, cible_type[1], cible_type[2])
+    expect_equal(cell0$valeur, 0, info = cible_type[1])
+    expect_equal(cell0$statut, "measured", info = cible_type[1])
+  }
+  expect_equal(cellule_programmes_v2pgm(ann, "53", "region")$valeur, 50000)
+  ronde_programmes_v2pgm(ann, jeu_sans29)
 })
 
 test_that("refus bruyants : colonnes manquantes, couples doublés ou hors jeu", {

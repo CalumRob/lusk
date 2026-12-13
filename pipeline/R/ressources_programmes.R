@@ -65,7 +65,7 @@
 # rider est la jointure des deux sources qui publient chacune leur moitié
 # — caveat P-D1 : l'ORT en EPCI est une jointure producteur des conventions
 # signées non labellisées via la base EPCI, déclarée `source` au niveau
-# epci avec les quatre autres clés qui y sont publiées). Les subventions
+# epci avec les clés CRTE/TI publiées par la source à ce niveau). Les subventions
 # sont `repool` grain `subventions_conventions` à tout niveau rempli : le
 # producteur somme des lignes de conventions plus fines que le territoire,
 # commune comprise. La déclaration ne couvre que les niveaux réellement
@@ -121,11 +121,12 @@ annee_reference_programmes <- function(agregats, resource_id) {
 colonnes_domaines_programmes <- function(agregats, resource_id) {
   # Les colonnes des agregats qui ne sont PAS des domaines : tout le reste
   # est une clé domaine verbatim (le nom de colonne EST programme_libl).
-  # Liste composée à l'appel (les sigles vivent en couche 1b).
-  reserves <- c("code", "type", "nom", "departement", "epci",
-                unname(COLONNES_MEM_PROGRAMMES), "ort_signee",
-                "annee_reference", "montant_annuel")
-  domaines <- setdiff(names(agregats), reserves)
+  # La liste réservée est l'UNIQUE constante de la couche 1b
+  # (COLONNES_RESERVEES_AGREGATS_PROGRAMMES, theme_programmes.R) — lue à
+  # l'appel, jamais recopiée : un domaine nommé comme une colonne
+  # réservée est refusé en couche 1b, jamais silencieusement perdu ici.
+  domaines <- setdiff(names(agregats),
+                      COLONNES_RESERVEES_AGREGATS_PROGRAMMES)
   if (!length(domaines) || anyNA(domaines) || any(!nzchar(domaines))) {
     fail_ressource_v2(
       "« ", resource_id, " » : aucune colonne domaine dans les agregats — ",
