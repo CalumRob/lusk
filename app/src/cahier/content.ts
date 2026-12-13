@@ -214,6 +214,8 @@ export const FIGURE_REASON_PUBLICATION = 'Publication indisponible.'
 export const FIGURE_REASON_SHAPE = 'Forme de cohorte non prise en charge.'
 export const FIGURE_REASON_MISSING_ROW = 'Absence de donnée.'
 export const FIGURE_REASON_ABSENT = 'Valeur absente.'
+/** Un filtre de population qui ne laisse aucun membre passant (#1089). */
+export const FIGURE_REASON_FILTRE_AUCUN_MEMBRE = 'Aucun membre ne passe le filtre.'
 
 export const FIGURE_AUCUN_POINT_TEXT = 'Aucun territoire ne porte les deux valeurs.'
 export const FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT = 'Données non disponibles pour ce territoire.'
@@ -280,6 +282,35 @@ export function figureSansUniteLabel(unite: string): string {
 /** Une unité déclarée, refusée par une figure sans unité (#1369). */
 export function figureUniteDifferenteSansUniteLabel(): string {
   return "Unité différente : cette figure n'a pas d'unité."
+}
+
+/* ------------------------------------------ Filtre de population (#1089) */
+
+export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
+export const FIGURE_FILTRE_AUCUN_TEXT = 'Aucun filtre'
+export const FIGURE_FILTRE_ET_LABEL = 'et'
+export const FIGURE_FILTRE_OU_LABEL = 'ou'
+export const FIGURE_FILTRE_NE_PAS_LABEL = 'ne pas'
+export const FIGURE_FILTRE_AJOUTER_PREDICAT_LABEL = 'Ajouter un prédicat'
+export const FIGURE_FILTRE_AJOUTER_GROUPE_LABEL = 'Ajouter un groupe'
+export const FIGURE_FILTRE_RETIRER_LABEL = 'Retirer'
+export const FIGURE_FILTRE_RETIRER_GROUPE_LABEL = 'Retirer le groupe'
+export const FIGURE_FILTRE_RETIRER_TOUT_LABEL = 'Retirer le filtre'
+export const FIGURE_FILTRE_ATTRIBUT_LABEL = 'Attribut'
+export const FIGURE_FILTRE_NIVEAU_LABEL = 'Niveau'
+export const FIGURE_FILTRE_CONDITION_LABEL = 'Condition'
+export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'
+export const FIGURE_FILTRE_AU_PLUS_LABEL = 'au plus'
+export const FIGURE_FILTRE_ENTRE_LABEL = 'entre'
+export const FIGURE_FILTRE_DANS_LABEL = 'dans'
+export const FIGURE_FILTRE_EFFET_INCLUSION_LABEL = 'exclut des lignes'
+export const FIGURE_FILTRE_EFFET_MEMBRES_LABEL = 'restreint les membres'
+export const FIGURE_FILTRE_EFFET_AUCUN_LABEL = 'sans effet sur ces lignes'
+export function figureFiltreRetenuLabel(retenues: number, total: number): string {
+  return `${retenues} ligne${retenues > 1 ? 's' : ''} retenue${retenues > 1 ? 's' : ''} sur ${total}`
+}
+export function figureFiltreMembresLabel(passants: number, total: number): string {
+  return `${passants} membre${passants > 1 ? 's' : ''} passant${passants > 1 ? 's' : ''} sur ${total}`
 }
 
 /** Le libellé de chaque encodage demandé par un style de figure. */

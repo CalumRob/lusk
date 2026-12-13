@@ -44,6 +44,10 @@ export interface CohortValue {
   /** The published Statut de Cellule; a value exists if and only if it is `measured`. */
   status: CelluleStatus
   sources: CohortSource[]
+  /** Composante portée par la ligne quand la lecture la sert (#1089) : la loi
+   * poolée partagée les consomme telles quelles, jamais reconstruites. */
+  numerateur?: number
+  denominateur?: number
 }
 
 export type CohortAvailability =

@@ -32,8 +32,11 @@ const groupe = (operateur: 'et' | 'ou', enfants: FiltreExpression[], neg = false
 const nie = (e: FiltreExpression): FiltreExpression => ({ ...e, neg: !e.neg })
 
 function evaluer(trisCles: ReadonlyArray<readonly [FiltrePredicat, ValeurTriFiltre]>, expr: FiltreExpression): ValeurTriFiltre {
-  const tris = new Map(trisCles)
-  return evaluerFiltre(expr, (p) => tris.get(p) ?? 'inconnu')
+  // Le résolveur réel lit le prédicat (source + condition), jamais son identité :
+  // un NOT clone le nœud, la clé structurelle survit à la copie.
+  const cle = (p: FiltrePredicat) => JSON.stringify({ source: p.source, condition: p.condition })
+  const tris = new Map(trisCles.map(([p, tri]) => [cle(p), tri] as const))
+  return evaluerFiltre(expr, (p) => tris.get(cle(p)) ?? 'inconnu')
 }
 
 describe('filtre — logique à trois valeurs (Kleene)', () => {
@@ -119,7 +122,7 @@ describe('filtre — collecte et effets par niveau', () => {
     const b = pred({ source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } })
     const c = pred({ source: { kind: 'cellule', cellule: autre, niveau: 'epci' }, condition: { kind: 'au-plus', valeur: 5 } })
     const expr = groupe('ou', [groupe('et', [a, b]), nie(c)])
-    expect(predicatsFiltre(expr)).toEqual([a, b, c])
+    expect(predicatsFiltre(expr)).toEqual([a, b, { ...c, neg: true }])
   })
 
   it('effet : même niveau = inclusion (Nuage), plus fin = membres, plus grossier = aucun', () => {
@@ -270,9 +273,9 @@ describe('filtre — verbalisation du sous-titre auto', () => {
     const texte = verbaliserFiltre(groupe('et', [rural, pop]), ctx)
     expect(texte).toContain('Classe de densité')
     expect(texte).toContain('Rural dispersé')
-    expect(texte).toContain('Population')
+    expect(texte).toContain('population')
     expect(texte).toContain('≥')
-    expect(texte).toContain('20 000')
+    expect(texte).toMatch(/20\s000/)
     expect(texte).toContain(' et ')
     expect(texte).not.toContain('7')
   })

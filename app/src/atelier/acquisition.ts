@@ -143,6 +143,8 @@ function normaliseEntry(entry: unknown): CohortValue | null {
   if (!isRecord(entry)) return null
   const territory = territoryOf(entry)
   if (!territory) return null
+  const numerateur = finite(entry.numerateur)
+  const denominateur = finite(entry.denominateur)
   return {
     territory: territory.id,
     type: territory.type,
@@ -150,6 +152,8 @@ function normaliseEntry(entry: unknown): CohortValue | null {
     value: valueOf(entry),
     status: readCelluleStatus(entry.status, 'atelier.cohort'),
     sources: sourcesOf(entry),
+    ...(numerateur !== null ? { numerateur } : {}),
+    ...(denominateur !== null ? { denominateur } : {}),
   }
 }
 
