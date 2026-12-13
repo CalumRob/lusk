@@ -15,7 +15,7 @@ import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
-  analyserFiltrePourCible, conditionTriFiltre, effetPredicatFiltre, evaluerFiltre,
+  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
   predicatsFiltre, recalculerValeurSurPassants, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
@@ -231,10 +231,10 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     const sansB = { ...ctx, cohorts: indexCohorts([cohorte(population, 'commune', [['22001', 5_000], ['29001', 25_000]])]) }
     const communeB = reference.find((t) => t.territoire === '22002')!
     const analyse = analyserFiltrePourCible(nie(pred()), communeB, 'nuage', sansB)
-    // NOT Inconnu = Inconnu : aucun passant au sommet, donc exclu de la population
-    // (la distinction Non/Inconnu reste prouvée par les cas Kleene ci-dessus).
+    // NOT Inconnu = Inconnu : membership indéterminée — pas d'exclusion définitive,
+    // la ligne sera non tracée (absence honnête), jamais tracée ni cachée à tort.
     expect(analyse.passants).toEqual([])
-    expect(analyse.exclus).toBe(true)
+    expect(analyse.exclus).toBe(false)
   })
 
   it('recalcul filtré : Moyenne des valeurs des passants, jamais la valeur publiée', () => {
@@ -723,5 +723,126 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
   it('sans filtre : le Cahier reste accepté comme avant', () => {
     const relu = parseCahier(cahierAvecFiltre(undefined))
     expect(relu.ok).toBe(true)
+  })
+})
+
+/* ------------------------------------------- ancêtres multi-régions (revue item 2) */
+
+describe('filtre — ancêtres sur référence multi-régions', () => {
+  const referenceMulti: Territoire[] = [
+    { territoire: '22001', type: 'commune', nom: 'A22', epci: '200000001', departement: '22' },
+    { territoire: '22002', type: 'commune', nom: 'B22', epci: '200000001', departement: '22' },
+    { territoire: '35001', type: 'commune', nom: 'C35', epci: '200000003', departement: '35' },
+    { territoire: '44001', type: 'commune', nom: 'D44', epci: '200000004', departement: '44' },
+    { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
+    { territoire: '200000003', type: 'epci', nom: 'EPCI Z', epci: null, departement: '35' },
+    { territoire: '200000004', type: 'epci', nom: 'EPCI W', epci: null, departement: '44' },
+    { territoire: '22', type: 'departement', nom: 'Département 22', epci: null, departement: '53' },
+    { territoire: '35', type: 'departement', nom: 'Département 35', epci: null, departement: '53' },
+    { territoire: '44', type: 'departement', nom: 'Département 44', epci: null, departement: '52' },
+    { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
+    { territoire: '52', type: 'region', nom: 'Autre région', epci: null, departement: null },
+  ] as Territoire[]
+  const parId = (id: string) => referenceMulti.find((t) => t.territoire === id)!
+
+  it('descendants d\u2019un département : seulement ses communes, jamais celles de l\u2019autre région', () => {
+    expect(descendantsAuNiveau(parId('22'), 'commune', referenceMulti).map((t) => t.territoire))
+      .toEqual(['22001', '22002'])
+    expect(descendantsAuNiveau(parId('200000004'), 'commune', referenceMulti).map((t) => t.territoire))
+      .toEqual(['44001'])
+  })
+
+  it('descendants de la Bretagne : ses communes seulement (22 et 35), pas 44001', () => {
+    expect(descendantsAuNiveau(parId('53'), 'commune', referenceMulti).map((t) => t.territoire))
+      .toEqual(['22001', '22002', '35001'])
+    expect(descendantsAuNiveau(parId('52'), 'commune', referenceMulti).map((t) => t.territoire))
+      .toEqual(['44001'])
+  })
+
+  it('l\u2019ancêtre région d\u2019une commune est SA région, jamais la première de la liste', () => {
+    expect(ancetreAuNiveau(parId('44001'), 'region', referenceMulti)?.territoire).toBe('52')
+    expect(ancetreAuNiveau(parId('22001'), 'region', referenceMulti)?.territoire).toBe('53')
+    expect(ancetreAuNiveau(parId('44001'), 'departement', referenceMulti)?.territoire).toBe('44')
+    expect(ancetreAuNiveau(parId('22001'), 'epci', referenceMulti)?.territoire).toBe('200000001')
+  })
+
+  it('référence mono-région (le produit) : l\u2019ancêtre région se résout quand même', () => {
+    const commune = reference.find((t) => t.territoire === '22001')!
+    expect(ancetreAuNiveau(commune, 'region', reference)?.territoire).toBe('53')
+    const bretagne = reference.find((t) => t.territoire === '53')!
+    expect(descendantsAuNiveau(bretagne, 'commune', reference).map((t) => t.territoire))
+      .toEqual(['22001', '22002', '29001'])
+  })
+
+  it('prédicat au niveau région sur une ligne Bretagne (mono-région) : portée propre résolue', () => {
+    const cohortsMulti: AdmittedCohort[] = [
+      cohorte(population, 'region', [['53', 100_000]]),
+    ]
+    const ctxMulti = { reference, cohorts: indexCohorts(cohortsMulti), discovery }
+    const bretagne = reference.find((t) => t.territoire === '53')!
+    const predicatRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
+    const analyse = analyserFiltrePourCible(predicatRegion, bretagne, 'nuage', ctxMulti)
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['53'])
+  })
+})
+
+/* ------------------------------------------- neutralité des sans-effet (revue item 3) */
+
+describe('filtre — prédicats sans effet neutres, exclusion par une seule évaluation', () => {
+  const cohorts = [
+    cohorte(population, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+    cohorte(population, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
+    cohorte(population, 'region', [['53', 100_000]]),
+  ]
+  const ctx = { reference, cohorts: indexCohorts(cohorts), discovery }
+  const bretagne = reference.find((t) => t.territoire === '53')!
+  const epciX = reference.find((t) => t.territoire === '200000001')!
+  const predRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
+
+  it('Barres NOT(AND(membre, propre-niveau)) : le propre est neutre, NOT s\u2019applique au membre', () => {
+    // membre = population commune ≥ 20 000 ; propre = région (sans effet sur un segment région).
+    const expr = nie(groupe('et', [pred(), predRegion]))
+    const analyse = analyserFiltrePourCible(expr, bretagne, 'barres', ctx)
+    expect(analyse.effet).toBe('membres')
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['22001']) // NOT(5000 ≥ 20000) seulement
+  })
+
+  it('Barres OR(membre, propre-niveau) : le propre neutre ne décide pas, le membre décide', () => {
+    const expr = groupe('ou', [pred(), predRegion])
+    const analyse = analyserFiltrePourCible(expr, bretagne, 'barres', ctx)
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['22002', '29001'])
+  })
+
+  it('Barres NOT(propre) seul : sans effet, valeur publiée intacte', () => {
+    const analyse = analyserFiltrePourCible(nie(predRegion), bretagne, 'barres', ctx)
+    expect(analyse.effet).toBe('aucun')
+  })
+
+  it('Nuage (membreP OU propreQ=Non) avec tous les membres Non : exclusion définitive', () => {
+    const propreNon = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 999_999 } })
+    const membreNon = pred({ condition: { kind: 'au-moins', valeur: 999_999 } })
+    const analyse = analyserFiltrePourCible(groupe('ou', [membreNon, propreNon]), epciX, 'nuage', ctx)
+    expect(analyse.passants).toEqual([])
+    expect(analyse.exclus).toBe(true)
+  })
+
+  it('Nuage (membreP OU propreQ=Non) avec membres Inconnus : pas d\u2019exclusion, absence honnête', () => {
+    const ctxSansMembres = { ...ctx, cohorts: indexCohorts(cohorts.filter((c) => c.level !== 'commune')) }
+    const propreNon = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 999_999 } })
+    const membreNon = pred({ condition: { kind: 'au-moins', valeur: 999_999 } })
+    const analyse = analyserFiltrePourCible(groupe('ou', [membreNon, propreNon]), epciX, 'nuage', ctxSansMembres)
+    expect(analyse.passants).toEqual([])
+    expect(analyse.exclus).toBe(false)
+  })
+
+  it('lignes retenues : (membre OU propre) tous Non sur EPCI → 0 retenue, 0 non tracée', () => {
+    const expr: FiltreExpression = groupe('ou', [
+      pred({ condition: { kind: 'au-moins', valeur: 999_999 } }),
+      pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 999_999 } }),
+    ])
+    const model = composerNuage({ ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: expr })
+    expect(model.points).toEqual([])
+    expect(model.nonTracees.count).toBe(0)
+    expect(model.filterInfo).toMatchObject({ retenues: 0, total: 2 })
   })
 })
