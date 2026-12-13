@@ -186,6 +186,10 @@ ids_ressources_registre <- function(slug = NULL) {
   registre <- registre_ressources()
   ids <- vapply(registre, function(e) e$id, character(1))
   if (is.null(slug)) return(ids)
+  if (length(slug) != 1L) {
+    stop("ids_ressources_registre — slug doit être un seul thème, pas ",
+         length(slug), " valeurs.", call. = FALSE)
+  }
   rang <- match(slug, names(AGREGAT_PAR_SLUG))
   if (is.na(rang)) {
     stop("ids_ressources_registre — slug inconnu : ", slug, call. = FALSE)

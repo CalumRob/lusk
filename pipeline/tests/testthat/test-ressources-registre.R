@@ -27,6 +27,10 @@ test_that("le registre déclare exactement les 21 ressources expédiées, dans l
   expect_length(toutes, 21L)
   expect_identical(ids_ressources_registre(), toutes)
   expect_identical(anyDuplicated(toutes), 0L)
+  # un slug non scalaire ou inconnu est refusé nommément, jamais une
+  # erreur cryptique de condition (revue #1431 N2).
+  expect_error(ids_ressources_registre(c("habitat", "economie")), "un seul thème")
+  expect_error(ids_ressources_registre("inconnu"), "slug inconnu")
 })
 
 test_that("chaque entrée porte id, builder par symbole, agrégat et vintages — builder existant", {
