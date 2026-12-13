@@ -942,3 +942,63 @@ test_that("refus bruyants : colonnes manquantes, couples doublés ou hors jeu", 
   expect_error(ressource_couverture_programmes(agg, jeu_sans_types, vint),
                "types_cibles")
 })
+
+test_that("refus couche 1b : entrées hors contrat et branches année des builders (revue S6)", {
+  donnees <- donnees_programmes_v2pgm()
+  conventions <- conventions_programmes_v2pgm()
+  base <- base_epci_programmes_v2pgm()
+  vint <- vintages_programmes_v2pgm()
+  construire <- function(donnees = donnees_programmes_v2pgm(),
+                         conventions = conventions_programmes_v2pgm(),
+                         base_epci = base_epci_programmes_v2pgm()) {
+    construire_agregats_programmes(donnees, conventions, base_epci, vint)
+  }
+
+  # Élément absent des donnees / colonne ORT absente.
+  sans_ort <- donnees; sans_ort$ort <- NULL
+  expect_error(construire(donnees = sans_ort), "absent")
+  ort_sans_statut <- donnees
+  ort_sans_statut$ort$statut <- NULL
+  expect_error(construire(donnees = ort_sans_statut), "statut")
+  # Colonne de conventions / de base absente, CODGEO en double.
+  expect_error(construire(conventions = conventions[, names(conventions) != "montant"]),
+               "montant")
+  expect_error(construire(base_epci = base[, names(base) != "DEP"]), "DEP")
+  expect_error(construire(base_epci = dplyr::bind_rows(base, base[1, ])),
+               "CODGEO unique")
+  base_dep_na <- base; base_dep_na$DEP[1] <- NA
+  expect_error(construire(base_epci = base_dep_na), "CODGEO unique")
+  # Adhésion hors univers (CRTE d'un EPCI absent de la base) et commune
+  # ORT inconnue du référentiel (refus v1 propagé).
+  crte_hors <- donnees
+  crte_hors$crte <- dplyr::bind_rows(crte_hors$crte, tibble::tibble(
+    id_crte = "crte-hors", lib_crte = "CRTE hors base", type_grp_crte = "mono",
+    nature_juridique = "CC", siren_epci = "200000099"))
+  expect_error(construire(donnees = crte_hors), "200000099")
+  ort_inconnue <- donnees
+  ort_inconnue$ort <- dplyr::bind_rows(ort_inconnue$ort, tibble::tibble(
+    code_commune = "99999", statut = "Signée", actualisation = "2026-02-15"))
+  expect_error(construire(donnees = ort_inconnue), "99999")
+  # Domaine inutilisable comme clé (deux-points).
+  conventions_colon <- conventions
+  conventions_colon$programme_libl[1] <- "Domaine: interdit"
+  expect_error(construire(conventions = conventions_colon), "inutilisable")
+
+  # Branches année des builders de ressources : plusieurs années ou
+  # aucune dans les agregats — refus nommant la ressource, jamais un axe
+  # deviné (la colonne absente est épinglée au test précédent).
+  agg <- agregats_programmes_main_v2pgm()
+  jeu <- jeu_programmes_v2pgm
+  agg_multi <- agg
+  agg_multi$annee_reference <- c(rep(2025L, nrow(agg) - 1L), 2024L)
+  expect_error(ressource_subventions_annuelles(agg_multi, jeu, vint),
+               "annee_reference unique")
+  expect_error(ressource_subventions_par_domaine(agg_multi, jeu, vint),
+               "annee_reference unique")
+  agg_na <- agg
+  agg_na$annee_reference <- NA_integer_
+  expect_error(ressource_subventions_annuelles(agg_na, jeu, vint),
+               "annee_reference unique")
+  expect_error(ressource_subventions_par_domaine(agg_na, jeu, vint),
+               "annee_reference unique")
+})
