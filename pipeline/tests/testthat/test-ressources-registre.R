@@ -41,7 +41,7 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
   agregats <- registre_agregats()
   expect_identical(names(agregats),
                    c("habitat", "demographie", "economie", "milieux",
-                     "programmes"))
+                     "programmes", "mobilite"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -77,29 +77,70 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
   agregats <- registre_agregats()
   attendus <- list(
     habitat = list(nom = "agregats_habitat", brut = "brut_habitat",
-                   agregateur = "construire_territoires_habitat"),
+                   agregateur = "construire_territoires_habitat",
+                   brut_builder = "construire_donnees_habitat",
+                   vintages_builder = "vintages_habitat",
+                   manifest = MANIFEST_HABITAT),
     demographie = list(nom = "agregats_demographie", brut = "brut_demographie",
-                       agregateur = "build_territoires"),
+                       agregateur = "build_territoires",
+                       brut_builder = "construire_donnees_brut",
+                       vintages_builder = "vintages_demographie",
+                       manifest = MANIFEST_DEMOGRAPHIE),
     economie = list(nom = "agregats_economie", brut = "brut_economie",
-                    agregateur = "construire_agregats_economie"),
+                    agregateur = "construire_agregats_economie",
+                    brut_builder = "construire_donnees_economie",
+                    vintages_builder = "vintages_economie",
+                    manifest = MANIFEST_ECONOMIE),
     milieux = list(nom = "agregats_milieux", brut = "brut_milieux",
-                   agregateur = "construire_territoires_milieux"),
+                   agregateur = "construire_territoires_milieux",
+                   brut_builder = "construire_donnees_milieux",
+                   vintages_builder = "vintages_milieux",
+                   manifest = MANIFEST_MILIEUX),
     programmes = list(nom = "agregats_programmes", brut = "brut_programmes",
-                      agregateur = "construire_agregats_programmes")
+                      agregateur = "construire_agregats_programmes",
+                      brut_builder = "construire_donnees_programmes",
+                      vintages_builder = "vintages_programmes",
+                      manifest = MANIFEST_PROGRAMMES_COMPLET),
+    # Mobilité (issue #1363) : une entrée couche 1 seule — ni agrégat ni
+    # formes, le brut et les vintages vivent du registre comme les autres.
+    mobilite = list(nom = NULL, brut = "brut_mobilite",
+                    agregateur = NULL,
+                    brut_builder = "construire_donnees_mobilite",
+                    vintages_builder = "vintages_mobilite",
+                    manifest = MANIFEST_MOBILITE)
   )
   for (slug in names(attendus)) {
     entree <- agregats[[slug]]
     expect_identical(names(entree),
                      c("slug", "nom", "brut", "agregateur", "vintages",
-                       "entrees"), info = slug)
+                       "entrees", "sources", "brut_builder",
+                       "vintages_builder", "raccordement"), info = slug)
     expect_identical(entree$slug, slug)
     expect_identical(entree$nom, attendus[[slug]]$nom, info = slug)
     expect_identical(entree$brut, attendus[[slug]]$brut, info = slug)
     expect_identical(entree$agregateur, attendus[[slug]]$agregateur,
                      info = slug)
-    expect_true(is.function(getFromNamespace(entree$agregateur, "lusk")),
-                info = slug)
+    if (!is.null(entree$agregateur)) {
+      expect_true(is.function(getFromNamespace(entree$agregateur, "lusk")),
+                  info = slug)
+    }
     expect_identical(entree$vintages, paste0("vintages_table_", slug),
+                     info = slug)
+    # Issue #1424 S6 : les faits couche 1 sont déclarés par l'entrée —
+    # sources du brut et des vintages (les ids du manifeste, dans l'ordre),
+    # builders du brut et des vintages par symbole (existants) — jamais un
+    # descripteur.
+    expect_identical(entree$sources,
+                     as.character(attendus[[slug]]$manifest$id), info = slug)
+    expect_identical(entree$brut_builder, attendus[[slug]]$brut_builder,
+                     info = slug)
+    expect_identical(entree$vintages_builder,
+                     attendus[[slug]]$vintages_builder, info = slug)
+    expect_true(is.function(getFromNamespace(entree$brut_builder, "lusk")),
+                info = slug)
+    expect_true(is.function(getFromNamespace(entree$vintages_builder, "lusk")),
+                info = slug)
+    expect_identical(entree$raccordement, identical(slug, "mobilite"),
                      info = slug)
   }
   # les entrées supplémentaires tracées sont déclarées par symboles nommés :
@@ -133,7 +174,6 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
 test_that("le graphe complet déclare chaque forme du registre une fois, sans doublon de cible", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
 
   noms <- manifeste_graphe()$name
   expect_identical(anyDuplicated(noms), 0L)
@@ -141,9 +181,47 @@ test_that("le graphe complet déclare chaque forme du registre une fois, sans do
   expect_setequal(grep("^forme_", noms, value = TRUE),
                   c(paste0("forme_", ids), "forme_reference_territoires"))
   for (entree in registre_agregats()) {
-    expect_identical(length(which(noms == entree$nom)), 1L, info = entree$nom)
+    # Mobilité n'a pas de cible d'agrégat (couche 1 seule, #1363).
+    if (!is.null(entree$nom)) {
+      expect_identical(length(which(noms == entree$nom)), 1L, info = entree$nom)
+    }
     expect_identical(length(which(noms == entree$vintages)), 1L,
                      info = entree$vintages)
     expect_identical(length(which(noms == entree$brut)), 1L, info = entree$brut)
   }
+})
+
+test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", {
+  agregats <- registre_agregats()
+  expect_true(isTRUE(verifier_contrat_registre_agregats(agregats)))
+
+  # source hors registre des sources : refusé en le nommant.
+  fautif <- agregats
+  fautif$habitat$sources <- c(fautif$habitat$sources, "source_inexistante")
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "source_inexistante", fixed = TRUE)
+
+  # builder du brut inexistant du namespace : refusé en le nommant.
+  fautif <- agregats
+  fautif$habitat$brut_builder <- "construire_inexistant"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "construire_inexistant", fixed = TRUE)
+
+  # builder des vintages inexistant du namespace : refusé en le nommant.
+  fautif <- agregats
+  fautif$demographie$vintages_builder <- "vintages_inexistant"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "vintages_inexistant", fixed = TRUE)
+
+  # cible brut qui ne suit pas le slug : refusé.
+  fautif <- agregats
+  fautif$milieux$brut <- "brut_autre"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
+
+  # agrégateur sans cible (ou l'inverse) : refusé.
+  fautif <- agregats
+  fautif$mobilite$agregateur <- "construire_territoires_milieux"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
 })

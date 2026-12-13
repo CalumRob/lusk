@@ -31,49 +31,43 @@
 # entrees_agregats_economie() / entrees_agregats_programmes() dans
 # _targets.R.
 #
-# AGREGAT_PAR_SLUG est le MAP TEMPORAIRE slug -> agrégat (S3) : tant que
-# THEMES_RUN/LUSK_THEMES existent (ils meurent en S6), la sélection d'un run
-# restreint filtre les grappes de formes par slug et les tests retrouvent
-# les ids d'un thème. Les entrées du registre, elles, ne portent aucun slug
-# — rien d'autre n'a besoin de le connaître. Programmes n'est pas un slug
-# THEMES_RUN (décision #1364 Q-P5 superseded par #1424) : sa grappe est
-# portée par le run complet (`selection_complete`, _targets.R) — le map
-# lui donne quand même son agrégat pour ids_ressources_registre().
-
-# AGREGAT_PAR_SLUG ---------------------------------------------------------------
-# Le map temporaire slug -> cible agrégat (voir l'en-tête) : sa seule raison
-# d'être est le filtrage LUSK_THEMES tant que THEMES_RUN survit. S6 le
-# supprime avec ce filtrage.
-AGREGAT_PAR_SLUG <- c(
-  habitat = "agregats_habitat",
-  demographie = "agregats_demographie",
-  economie = "agregats_economie",
-  milieux = "agregats_milieux",
-  programmes = "agregats_programmes"
-)
-
 # registre_agregats ---------------------------------------------------------------
-# Les cinq agrégats couche 1 du graphe, assemblés à l'appel : un par
-# producteur expédié, nommés par leur slug (le nom du thème tant que
-# THEMES_RUN survit). Chaque entrée porte le brut qu'il consomme, le symbole
-# de son agrégateur (appelé par symbole au graphe — le suivi d'imports hashe
-# son corps), sa table des vintages et ses entrées supplémentaires tracées
-# (liste nommée de symboles de cibles : le squelette canonique partagé
-# des quatre agrégats à squelette — S4 —, la base EPCI partagée
-# d'économie et de programmes, les relais propres à économie (Q-E6) et
-# à programmes (#1364 PR2)).
+# Les agrégats couche 1 du graphe, assemblés à l'appel : un par producteur
+# (les cinq expédiés + Mobilité, couche 1 seule en attendant #1363).
+# Chaque entrée porte les faits de câblage couche 1 (issue #1424 S6 — les
+# descripteurs `theme_*()` sont morts, leurs pièces vivent ici) : le brut
+# qu'elle consomme et son builder PAR SYMBOLE, la table des vintages et son
+# builder PAR SYMBOLE, les ids de sources du brut et des vintages (dans
+# l'ordre du manifeste — les commandes du graphe les nomment en `fichier_<id>`
+# et le garde des vintages les reçoit du registre), le symbole de son
+# agrégateur (appelé par symbole au graphe — le suivi d'imports hashe son
+# corps), ses entrées supplémentaires tracées (liste nommée de symboles de
+# cibles : le squelette canonique partagé des quatre agrégats à squelette —
+# S4 —, la base EPCI partagée d'économie et de programmes, les relais propres
+# à économie (Q-E6) et à programmes (#1364 PR2)) et le trait raccordement
+# (la chaîne épinglée de Mobilité jusqu'à #1363). Mobilité n'a ni agrégat ni
+# formes : `nom` et `agregateur` y sont NULL — le graphe ne câble que son
+# brut, ses vintages et la chaîne de raccordement.
 registre_agregats <- function() {
   agregats <- list(
     habitat = list(
       slug = "habitat", nom = "agregats_habitat", brut = "brut_habitat",
       agregateur = "construire_territoires_habitat",
       vintages = "vintages_table_habitat",
-      entrees = list(squelette = as.name("squelette_canonique"))),
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_HABITAT$id),
+      brut_builder = "construire_donnees_habitat",
+      vintages_builder = "vintages_habitat",
+      raccordement = FALSE),
     demographie = list(
       slug = "demographie", nom = "agregats_demographie",
       brut = "brut_demographie", agregateur = "build_territoires",
       vintages = "vintages_table_demographie",
-      entrees = list(squelette = as.name("squelette_canonique"))),
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_DEMOGRAPHIE$id),
+      brut_builder = "construire_donnees_brut",
+      vintages_builder = "vintages_demographie",
+      raccordement = FALSE),
     economie = list(
       slug = "economie", nom = "agregats_economie", brut = "brut_economie",
       agregateur = "construire_agregats_economie",
@@ -81,12 +75,20 @@ registre_agregats <- function() {
       entrees = list(base_epci = as.name("base_epci"),
                      squelette = as.name("squelette_canonique"),
                      artefact = as.name("artefact_egss_economie"),
-                     correspondance = as.name("correspondance_naf_a17_economie"))),
+                     correspondance = as.name("correspondance_naf_a17_economie")),
+      sources = as.character(MANIFEST_ECONOMIE$id),
+      brut_builder = "construire_donnees_economie",
+      vintages_builder = "vintages_economie",
+      raccordement = FALSE),
     milieux = list(
       slug = "milieux", nom = "agregats_milieux", brut = "brut_milieux",
       agregateur = "construire_territoires_milieux",
       vintages = "vintages_table_milieux",
-      entrees = list(squelette = as.name("squelette_canonique"))),
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_MILIEUX$id),
+      brut_builder = "construire_donnees_milieux",
+      vintages_builder = "vintages_milieux",
+      raccordement = FALSE),
     programmes = list(
       slug = "programmes", nom = "agregats_programmes",
       brut = "brut_programmes",
@@ -95,26 +97,107 @@ registre_agregats <- function() {
       entrees = list(
         conventions = as.name("conventions_subventions_programmes"),
         base_epci = as.name("base_epci"),
-        vintages = as.name("vintages_table_programmes")))
+        vintages = as.name("vintages_table_programmes")),
+      sources = as.character(MANIFEST_PROGRAMMES_COMPLET$id),
+      brut_builder = "construire_donnees_programmes",
+      vintages_builder = "vintages_programmes",
+      raccordement = FALSE),
+    mobilite = list(
+      slug = "mobilite", nom = NULL, brut = "brut_mobilite",
+      agregateur = NULL,
+      vintages = "vintages_table_mobilite",
+      entrees = list(),
+      sources = as.character(MANIFEST_MOBILITE$id),
+      brut_builder = "construire_donnees_mobilite",
+      vintages_builder = "vintages_mobilite",
+      raccordement = TRUE)
   )
   # Le contrat rejoue à chaque appel (même discipline que sources_registre) :
   # un agrégat fautif arrête bruyamment, jamais un run.
-  for (entree in agregats) {
-    if (!identical(names(entree),
-                   c("slug", "nom", "brut", "agregateur", "vintages",
-                     "entrees")) ||
-        !identical(AGREGAT_PAR_SLUG[[entree$slug]], entree$nom) ||
-        !identical(entree$brut, paste0("brut_", entree$slug)) ||
-        !identical(entree$vintages, paste0("vintages_table_", entree$slug)) ||
-        (length(entree$entrees) > 0L &&
-         (is.null(names(entree$entrees)) ||
-          anyDuplicated(names(entree$entrees)) ||
-          !all(vapply(entree$entrees, is.symbol, logical(1)))))) {
-      stop("Contrat du registre des agrégats violé — entrée fautive : ",
-           entree$slug, call. = FALSE)
+  verifier_contrat_registre_agregats(agregats)
+  agregats
+}
+
+# verifier_contrat_registre_agregats ---------------------------------------------
+# Le contrat du registre des agrégats (issue #1424 S6) : champs exacts, slugs
+# uniques, `nom`/`agregateur` présents ensemble ou absents ensemble (Mobilité,
+# couche 1 seule), cibles `brut_<slug>` / `vintages_table_<slug>`, entrées
+# supplémentaires = symboles nommés uniques, sources non vides et toutes du
+# registre des sources, builders (agrégateur, brut, vintages) existants du
+# namespace — le graphe les appelle PAR SYMBOLE, un nom fautif doit refuser
+# ICI, à l'assemblage, jamais au run.
+verifier_contrat_registre_agregats <- function(agregats,
+                                               sources = sources_registre()) {
+  manquer <- function(detail) {
+    stop("Contrat du registre des agrégats violé — ", detail, call. = FALSE)
+  }
+  if (!is.list(agregats) || !length(agregats)) {
+    manquer("le registre doit être une liste non vide d'entrées")
+  }
+  ids_sources <- sources$id
+  champs <- c("slug", "nom", "brut", "agregateur", "vintages", "entrees",
+              "sources", "brut_builder", "vintages_builder", "raccordement")
+  builder_existe <- function(nom, slug) {
+    fn <- tryCatch(getFromNamespace(nom, "lusk"), error = function(e) NULL)
+    if (!is.function(fn)) {
+      manquer(paste0("agrégat ", slug, " : builder inexistant dans le ",
+                     "namespace lusk : ", nom))
     }
   }
-  agregats
+  slugs <- character(0)
+  for (entree in agregats) {
+    if (!is.list(entree) || !identical(names(entree), champs)) {
+      manquer("entrée malformée (slug, nom, brut, agregateur, vintages, ",
+              "entrees, sources, brut_builder, vintages_builder, ",
+              "raccordement attendus)")
+    }
+    slug <- entree$slug
+    if (!is.character(slug) || length(slug) != 1L || is.na(slug) ||
+        !nzchar(slug)) {
+      manquer("slug doit être une seule chaîne non vide")
+    }
+    slugs <- c(slugs, slug)
+    if (xor(is.null(entree$nom), is.null(entree$agregateur))) {
+      manquer(paste0("agrégat ", slug, " : nom et agregateur doivent être ",
+                     "présents ensemble ou absents ensemble"))
+    }
+    if (!identical(entree$brut, paste0("brut_", slug)) ||
+        !identical(entree$vintages, paste0("vintages_table_", slug))) {
+      manquer(paste0("agrégat ", slug, " : brut/vintages doivent être nommés ",
+                     "brut_", slug, " / vintages_table_", slug))
+    }
+    if (!is.list(entree$entrees) ||
+        (length(entree$entrees) > 0L &&
+         (is.null(names(entree$entrees)) ||
+          any(!nzchar(names(entree$entrees))) ||
+          anyDuplicated(names(entree$entrees)) ||
+          !all(vapply(entree$entrees, is.symbol, logical(1)))))) {
+      manquer(paste0("agrégat ", slug, " : entrees doit être une liste de ",
+                     "symboles nommés uniques"))
+    }
+    if (!is.character(entree$sources) || !length(entree$sources) ||
+        anyNA(entree$sources) || anyDuplicated(entree$sources)) {
+      manquer(paste0("agrégat ", slug, " : sources doit être un vecteur ",
+                     "d'ids non vide et sans doublon"))
+    }
+    inconnues <- setdiff(entree$sources, ids_sources)
+    if (length(inconnues)) {
+      manquer(paste0("agrégat ", slug, " : source(s) hors registre : ",
+                     paste(inconnues, collapse = ", ")))
+    }
+    if (!is.logical(entree$raccordement) ||
+        length(entree$raccordement) != 1L || is.na(entree$raccordement)) {
+      manquer(paste0("agrégat ", slug, " : raccordement doit être TRUE ou FALSE"))
+    }
+    if (!is.null(entree$agregateur)) builder_existe(entree$agregateur, slug)
+    builder_existe(entree$brut_builder, slug)
+    builder_existe(entree$vintages_builder, slug)
+  }
+  if (anyDuplicated(slugs)) {
+    manquer(paste0("slug dupliqué : ",
+                   paste(unique(slugs[duplicated(slugs)]), collapse = ", ")))
+  }
+  TRUE
 }
 
 # verifier_contrat_registre_ressources -------------------------------------------
@@ -128,8 +211,12 @@ verifier_contrat_registre_ressources <- function(registre, agregats) {
   if (!is.list(registre) || !length(registre)) {
     manquer("le registre doit être une liste non vide d'entrées")
   }
-  noms_agregats <- vapply(agregats, function(a) a$nom, character(1))
-  vintages_agregats <- vapply(agregats, function(a) a$vintages, character(1))
+  # Seuls les agrégats à formes portent une cible `nom` (Mobilité, couche 1
+  # seule jusqu'à #1363, a `nom = NULL` — aucune ressource ne le référence).
+  agregats_a_formes <- Filter(function(a) !is.null(a$nom), agregats)
+  noms_agregats <- vapply(agregats_a_formes, function(a) a$nom, character(1))
+  vintages_agregats <- vapply(agregats_a_formes, function(a) a$vintages,
+                              character(1))
   for (entree in registre) {
     if (!identical(names(entree), c("id", "builder", "agregat", "vintages")) ||
         !all(vapply(entree, function(x) is.character(x) && length(x) == 1L &&
@@ -196,9 +283,8 @@ registre_ressources <- function() {
 
 # ids_ressources_registre ---------------------------------------------------------
 # Les ids du registre, dans l'ordre de déclaration : tous (slug = NULL) ou
-# ceux d'un producteur (slug = son thème — le map temporaire
-# AGREGAT_PAR_SLUG). Remplace les ex-vecteurs RESSOURCES_<THÈME> pour les
-# tests et le câblage tant que THEMES_RUN survit.
+# ceux d'un producteur (slug = son agrégat — résolu dans registre_agregats(),
+# issue #1424 S6 : plus de map slug->agrégat séparé, le slug vit sur l'entrée).
 ids_ressources_registre <- function(slug = NULL) {
   registre <- registre_ressources()
   ids <- vapply(registre, function(e) e$id, character(1))
@@ -207,10 +293,12 @@ ids_ressources_registre <- function(slug = NULL) {
     stop("ids_ressources_registre — slug doit être un seul thème, pas ",
          length(slug), " valeurs.", call. = FALSE)
   }
-  rang <- match(slug, names(AGREGAT_PAR_SLUG))
+  agregats <- registre_agregats()
+  rang <- match(slug, vapply(agregats, function(a) a$slug, character(1)))
   if (is.na(rang)) {
     stop("ids_ressources_registre — slug inconnu : ", slug, call. = FALSE)
   }
-  agregat <- AGREGAT_PAR_SLUG[[rang]]
+  agregat <- agregats[[rang]]$nom
+  if (is.null(agregat)) return(character(0))
   ids[vapply(registre, function(e) identical(e$agregat, agregat), logical(1))]
 }
