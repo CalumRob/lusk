@@ -11,7 +11,6 @@
 # les pièces du graphe Mobilité vivent dans le registre des agrégats ;
 # `publier_mobilite` reste une fonction non enregistrée jusqu'à #1363.)
 
-
 test_that("MANIFEST_MOBILITE : les quinze sources retenues, les 11 colonnes standard", {
   m <- MANIFEST_MOBILITE
   expect_s3_class(m, "tbl_df")
@@ -247,7 +246,6 @@ test_that("construire_donnees_mobilite : une source manquante du cache s'arrête
                "DS_RP_LOGEMENT_PRINC")
 })
 
-
 # Le chaînon analytique flagship (issue #138) ----------------------------------
 # Les tests unitaires de la chaîne analytique Mobilité : la neutralité modale,
 # les 5 parts d'isolation (recalculées depuis les parties — jamais une moyenne
@@ -419,23 +417,10 @@ test_that("publier_mobilite : le seam de publication est câblé (plus un stub)"
   )))
 })
 
-
-
-
-
-
-
-
-
-
-
-
 # analytiques_mobilite_fixture -------------------------------------------------
 # La liste des artefacts analytiques du fixture — assemblée par les builders
 # RÉELS (les mêmes que le chaînon) : la forme consommée par les builders du
 # thème.
-
-
 
 # L'étage demande/réseaux (issue #139) ---------------------------------------
 # Les tests unitaires de la demande (voitures par ménage, RP exploitation
@@ -1026,7 +1011,6 @@ test_that("fusionner_reseaux_velo_communes : la table b s'intègre à la table t
   # déterministe : trié par commune
   expect_true(!is.unsorted(res$commune))
 })
-
 
 # =============================================================================
 # Le sous-bloc « L'offre de mobilité alternative » (issue #140)
@@ -1933,5 +1917,3 @@ test_that("publier_mobilite transmet classes_littoral au payload", {
                    reference = reference_canonique_minimale_test())
   expect_identical(vu$classes_littoral, source)
 })
-
-

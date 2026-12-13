@@ -6,7 +6,6 @@ enregistrement <- function(id, sha) {
        vintage = "2026-11", date_reference = "2026-11-18")
 }
 
-
 test_that("l'agrégat du cache garde une seule empreinte par source_id", {
   # #1381 : les sidecars vivent à côté du cache — parent unique par test pour
   # isoler l'agrégat (le dossier voisin est partagé dans le worker).
@@ -74,8 +73,6 @@ test_that("aucune commande du graphe ne contient de splice bquote non résolu (#
   manifeste <- manifeste_graphe()
   expect_false(any(grepl("..(", manifeste$command, fixed = TRUE)))
 })
-
-
 
 test_that("les ids attendus couvrent TOUS les manifestes téléchargés par le graphe (#1109)", {
   # Les trois familles oubliées par l'ancienne couverture par thèmes :
@@ -185,8 +182,6 @@ test_that("une source lue sans empreinte publiée fait échouer digests_run (#11
   expect_s3_class(erreur, "error")
   expect_match(conditionMessage(erreur), "acv", fixed = TRUE)
 })
-
-
 
 test_that("le fichier de run déduplique aussi les ids", {
   p <- tempfile("digests-dedupe-")

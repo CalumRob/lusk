@@ -26,7 +26,7 @@
 test_that("le run complet câble les formes programmes une fois, sans publie_programmes", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
@@ -58,7 +58,7 @@ test_that("le run complet câble les formes programmes une fois, sans publie_pro
 test_that("les commandes programmes appellent leurs builders et relais PAR SYMBOLE", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) gsub("\\s+", "", manifeste$command[manifeste$name == nom])
 
@@ -169,7 +169,7 @@ test_that("la variable de sélection par thème est retirée : le graphe ignore 
 test_that("clôture amont exacte d'une forme programmes : ses sources, son agrégat, ses relais, la référence", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-    reseau <- reseau_graphe()
+  reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
   # clôture amont restreinte aux cibles du graphe (même lecture que le
@@ -253,7 +253,7 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
 test_that("la chaîne programmes ne nourrit que ses formes : rien des CINQ thèmes n'en dépend", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-    reseau <- reseau_graphe()
+  reseau <- reseau_graphe()
   aretes <- reseau$edges
 
   cibles_programmes <- c(

@@ -32,7 +32,7 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
   expect_identical(anyDuplicated(toutes), 0L)
   # un slug non scalaire ou inconnu est refusé nommément, jamais une
   # erreur cryptique de condition (revue #1431 N2).
-  expect_error(ids_ressources_registre(c("habitat", "economie")), "un seul thème")
+  expect_error(ids_ressources_registre(c("habitat", "economie")), "un seul agrégat")
   expect_error(ids_ressources_registre("inconnu"), "slug inconnu")
 })
 

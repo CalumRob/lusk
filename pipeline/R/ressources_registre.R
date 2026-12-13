@@ -18,7 +18,8 @@
 #   vintages : la cible table des vintages du même producteur
 #              (vintages_table_<slug>), projetée dans le descripteur.
 #
-# registre_agregats() déclare les cinq agrégats couche 1 : slug, cible
+# registre_agregats() déclare les agrégats couche 1 (les cinq expédiés +
+# Mobilité, couche 1 seule — voir l'en-tête de la fonction) : slug, cible
 # (nom), brut d'entrée, agrégateur appelé par symbole, table des vintages et
 # entrées supplémentaires tracées — symboles nommés passés en arguments
 # nommés de l'agrégateur. Issue #1424 S4 : les quatre agrégats à squelette
@@ -290,7 +291,7 @@ ids_ressources_registre <- function(slug = NULL) {
   ids <- vapply(registre, function(e) e$id, character(1))
   if (is.null(slug)) return(ids)
   if (length(slug) != 1L) {
-    stop("ids_ressources_registre — slug doit être un seul thème, pas ",
+    stop("ids_ressources_registre — slug doit être un seul agrégat, pas ",
          length(slug), " valeurs.", call. = FALSE)
   }
   agregats <- registre_agregats()

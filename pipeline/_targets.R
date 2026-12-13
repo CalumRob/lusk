@@ -436,9 +436,10 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
 # `agregats_<slug>` est alors byte-identique à celle des producteurs sans
 # entrée supplémentaire (épinglé par les tests de graphe). Les targets
 # payload v1 d'habitat, de démographie, d'économie et de milieux
-# n'existent plus : leurs descripteurs déclarent le trait
-# `forme_commune_v2` (déclaratif depuis #1362 PR3, asserté par les tests,
-# non lu par le dispatch). Pour milieux (sans entrée supplémentaire) :
+# n'existent plus (branche payload classique supprimée depuis #1362 PR3 ;
+# les descripteurs et leur trait déclaratif sont morts en #1424 S6) : les
+# formes communes v2 sont le seul chemin de faits. Pour milieux (sans
+# entrée supplémentaire) :
 # l'agrégateur ne lit que `brut_milieux`, dont les entrées du manifeste
 # sont déjà suivies par les `fichier_<id>` de Milieux (cf. design #1362
 # §2.3 ; deux lectures géométriques hors manifeste préexistantes ne le

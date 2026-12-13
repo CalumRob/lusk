@@ -125,7 +125,7 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
 test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (run complet)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
@@ -179,7 +179,7 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
 test_that("verif_mobilite_e2e : la commande du graphe transmet son cache au verrou (#1430)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- gsub("\\s+", "",
                    manifeste$command[manifeste$name == "verif_mobilite_e2e"])
@@ -200,7 +200,7 @@ test_that("verif_mobilite_e2e : la commande du graphe transmet son cache au verr
 test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- manifeste$command[manifeste$name == "forme_reference_territoires"]
   expect_length(commande, 1L)
@@ -279,7 +279,7 @@ test_that("forme_reference_territoires : la commande du graphe s'exécute — ad
 test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
@@ -314,7 +314,7 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
 test_that("une forme ciblée ne tire que son agrégat, la référence et les sources de son producteur (sélection chirurgicale, #1424 S3)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
@@ -456,7 +456,7 @@ test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, 
 test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
@@ -554,7 +554,7 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
 test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
@@ -618,7 +618,7 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
 test_that("les commandes forme démographie du graphe s'exécutent — builder par symbole, écrivain unique (#1359 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
@@ -713,7 +713,7 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
 test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câblés sur leurs entrées tracées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
@@ -773,7 +773,7 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
 test_that("grappe_formes : les commandes habitat/démographie/économie portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
@@ -875,7 +875,7 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
 test_that("les commandes forme économie du graphe s'exécutent — entrées tracées par symbole, écrivain unique (#1360 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
   propre <- function(nom) gsub("\\s+", "", commande(nom))
@@ -1001,7 +1001,7 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
 test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
@@ -1042,7 +1042,7 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
 test_that("les commandes forme milieux du graphe s'exécutent — builder par symbole, écrivain unique (#1362 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
@@ -1140,7 +1140,7 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
   withr::local_dir(racine)
   # Issue #341 (course en parallèle) : pas de unlink du store réel (tar_manifest
   # ne le lit jamais).
-  
+
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
@@ -1219,7 +1219,7 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
   #     (ni lue, ni supprimée, ni réécrite).
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
-  
+
   # 1) le VRAI graphe : la structure se lit avec un store isolé
   reseau <- reseau_graphe()
   expect_true(nrow(reseau$edges) > 0)
