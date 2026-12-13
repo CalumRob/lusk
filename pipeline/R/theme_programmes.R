@@ -293,6 +293,20 @@ vintages_programmes <- function(cache = "data/raw") {
   vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET, cache = cache)
 }
 
+# conventions_ort_signees / codes_ort_signees ----------------------------------
+# L'UNIQUE prédicat « convention signée » du thème (revue #1425 S5) :
+# consommé par le drapeau rider des membres (construire_membres_programmes)
+# et par ort_signee des agregats — les deux ne peuvent pas diverger.
+# %in% plutôt que == : un statut NA (le fichier réel porte des lignes
+# sans statut) ou « En cours » n'est JAMAIS une convention signée.
+conventions_ort_signees <- function(ort) {
+  ort[ort$statut %in% "Signée", , drop = FALSE]
+}
+
+codes_ort_signees <- function(ort) {
+  unique(conventions_ort_signees(ort)$code_commune)
+}
+
 # construire_membres_programmes ------------------------------------------------
 # LE calcul des lignes d'adhésion (ADR-0013) : une ligne par (territoire ×
 # programme) au niveau d'ancrage du programme —
@@ -317,10 +331,9 @@ construire_membres_programmes <- function(donnees, base_epci, vintages) {
   ort <- donnees$ort
 
   labellisees <- c(acv$code_commune, pvd$code_commune)
-  # %in% plutôt que == : une convention au statut NA (le fichier réel porte des
-  # lignes sans statut) ou « En cours » n'est JAMAIS une convention signée —
-  # le badge ORT ne s'allume que sur le statut « Signée »
-  signee <- ort[ort$statut %in% "Signée", ]
+  # L'unique prédicat « Signée » (codes_ort_signees, ci-dessus) — le badge
+  # ORT et le drapeau rider ne s'allument que sur les conventions signées
+  signee <- conventions_ort_signees(ort)
   signee_codes <- unique(signee$code_commune)
 
   # les labels, ancrés à la commune, avec le drapeau « convention valant ORT »
@@ -411,9 +424,12 @@ construire_membres_programmes <- function(donnees, base_epci, vintages) {
 }
 
 # Les sigles des programmes, leurs colonnes mem_* dans les agregats et
-# leurs sources — UNE liste, consommée par la couche 1b qui pivote
-# (construire_agregats_programmes, ci-dessous) et par la couche 2 qui
-# tranche (ressources_programmes.R) : jamais deux copies.
+# leurs sources — UNE liste, consommée par l'estampillage
+# (estamper_membres_programmes), la validation
+# (verifier_membres_programmes), le pivot de la couche 1b
+# (construire_agregats_programmes, ci-dessous) et la couche 2 qui tranche
+# (ressources_programmes.R) : jamais deux copies de la correspondance
+# sigle → colonne/source.
 SIGLES_PROGRAMMES <- c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT")
 COLONNES_MEM_PROGRAMMES <- c(
   ACV = "mem_acv", PVD = "mem_pvd", CRTE = "mem_crte",
@@ -455,9 +471,9 @@ COLONNES_RESERVEES_AGREGATS_PROGRAMMES <- c(
 # lisent ce patron NA, jamais une table type × programme recopiée.
 # `ort_signee` (communes seulement) est l'ensemble signé AVANT le filtre
 # des labellisées — le numérateur de la ressource rider
-# `convention_valant_ort` — construit sur le même prédicat que
-# signee_codes dans construire_membres_programmes (statut « Signée »,
-# sans filtre d'actualisation). Finding P-D4 épinglé par fixture : une
+# `convention_valant_ort` — construit par l'unique prédicat
+# codes_ort_signees (statut « Signée », sans filtre d'actualisation).
+# Finding P-D4 épinglé par fixture : une
 # commune non labellisée signée SANS actualisation porte ort_signee = 1
 # mais mem_ort = 0 (les membres l'écartent faute de fraîcheur par ligne),
 # une labellisée signée sans date porte le rider (le drapeau des membres
@@ -568,8 +584,10 @@ construire_agregats_programmes <- function(donnees, conventions, base_epci,
   # NA aux types non ancrés (la matrice d'ancrage, une seule maison).
   colonnes_mem <- COLONNES_MEM_PROGRAMMES
   for (colonne in colonnes_mem) univers[[colonne]] <- NA_real_
-  ancrages <- list(commune = c("mem_acv", "mem_pvd", "mem_ort"),
-                   epci = c("mem_crte", "mem_ti", "mem_ort"))
+  ancrages <- list(
+    commune = unname(COLONNES_MEM_PROGRAMMES[c("ACV", "PVD", "ORT")]),
+    epci = unname(COLONNES_MEM_PROGRAMMES[
+      c("CRTE", "Territoires d'industrie", "ORT")]))
   for (type in names(ancrages)) {
     univers[univers$type == type, ancrages[[type]]] <- 0
   }
@@ -591,11 +609,10 @@ construire_agregats_programmes <- function(donnees, conventions, base_epci,
     univers[[colonnes_mem[[sigle]]]][rang_membres[membres$sigle == sigle]] <- 1
   }
 
-  # ort_signee : l'ensemble signé avant le filtre des labellisées (même
-  # prédicat que signee_codes ci-dessus, sans filtre d'actualisation —
+  # ort_signee : l'ensemble signé avant le filtre des labellisées, par
+  # l'unique prédicat codes_ort_signees (sans filtre d'actualisation —
   # P-D4 épinglé par fixture, voir l'en-tête).
-  signees <- unique(donnees$ort$code_commune[
-    donnees$ort$statut %in% "Signée"])
+  signees <- codes_ort_signees(donnees$ort)
   univers$ort_signee <- NA_real_
   univers$ort_signee[univers$type == "commune"] <-
     as.numeric(univers$code[univers$type == "commune"] %in% signees)
@@ -699,9 +716,11 @@ construire_agregats_programmes <- function(donnees, conventions, base_epci,
 # actualisation) comme date de référence — jamais la référence du manifeste
 # (NA par contrat : la fraîcheur du fichier est par ligne).
 estamper_membres_programmes <- function(rows, vintages) {
+  # La correspondance sigle → source : l'unique liste en tête de la
+  # couche 1b (SIGLES_PROGRAMMES / SOURCES_SIGLES_PROGRAMMES).
   sources <- tibble::tibble(
-    sigle = c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT"),
-    source_reference = c("acv", "pvd", "crte", "territoires_industrie", "ort")
+    sigle = SIGLES_PROGRAMMES,
+    source_reference = unname(SOURCES_SIGLES_PROGRAMMES)
   )
   tampons <- sources %>%
     dplyr::left_join(vintages, by = c("source_reference" = "id")) %>%
@@ -735,7 +754,7 @@ verifier_membres_programmes <- function(membres, base_epci, vintages) {
     stop(sprintf("Payload programmes invalide — %s : %s.", champ, detail),
          call. = FALSE)
   }
-  attendus <- c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT")
+  attendus <- SIGLES_PROGRAMMES
 
   if (!identical(names(membres),
                  c("territoire", "type", "sigle", "convention_valant_ort",
@@ -779,7 +798,7 @@ verifier_membres_programmes <- function(membres, base_epci, vintages) {
   # les estampilles : chaque source de référence présente dans les vintages,
   # et les lignes ORT portent leur actualisation par ligne (la date de
   # référence n'est jamais NA pour elles)
-  refs <- c("acv", "pvd", "crte", "territoires_industrie", "ort")
+  refs <- unname(SOURCES_SIGLES_PROGRAMMES)
   sans_vintage <- setdiff(refs, vintages$id)
   if (length(sans_vintage) > 0) {
     manquer("vintages", paste0("source(s) absente(s) des vintages : ",

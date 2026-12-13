@@ -742,6 +742,45 @@ test_that("derivation : source aux niveaux remplis, repool subventions_conventio
   }
 })
 
+test_that("derivation vide : jeu zonage-seul, aucun niveau rempli — carte vide acceptée (loi A, revue S6)", {
+  # Les helpers partagés (ressources_commun.R) : le sélecteur de niveaux
+  # remplis suit le prédicat de la loi A (!= not_available, les autres
+  # statuts comptent comme remplis) ; les cartes source/repool rendent
+  # une carte vide sur aucun niveau, jamais un refus.
+  expect_identical(niveaux_remplis(c("commune", "epci"),
+                                   c("suppressed", "not_available")),
+                   "commune")
+  expect_identical(niveaux_remplis(c("commune", "epci"),
+                                   c("not_available", "not_available")),
+                   character(0))
+  expect_identical(derivation_source(character(0)),
+                   stats::setNames(list(), character(0)))
+  expect_identical(derivation_repool(character(0), "grain_test"),
+                   stats::setNames(list(), character(0)))
+
+  jeu_zones <- list(ordre_cibles = c("042", "22001"),
+                    types_cibles = c("aav", "bv"),
+                    reference_version = "test-v1")
+  # Agregats zonage-seuls (lignes NA partout, année présente) : les quatre
+  # builders ne remplissent aucun niveau du jeu.
+  agg_zones <- agregats_programmes_main_v2pgm()[0, ]
+  for (paire in list(c("042", "aav"), c("22001", "bv"))) {
+    ligne <- agregats_programmes_main_v2pgm()[1L, ]
+    ligne[] <- NA
+    ligne$code <- paire[1]; ligne$type <- paire[2]
+    ligne$annee_reference <- 2025L
+    agg_zones <- rbind(agg_zones, ligne)
+  }
+  for (id in names(builders_programmes_v2pgm)) {
+    res <- builders_programmes_v2pgm[[id]](
+      agg_zones, jeu_zones, vintages_programmes_v2pgm())
+    expect_true(all(res$cellules$statut == "not_available"), info = id)
+    expect_identical(res$descripteur$derivation,
+                     stats::setNames(list(), character(0)), info = id)
+    ronde_programmes_v2pgm(res, jeu_zones)
+  }
+})
+
 test_that("bout-en-bout : les 4 builders sur les agregats produits par construire_agregats_programmes", {
   agg <- construire_agregats_programmes(
     donnees_programmes_v2pgm(), conventions_programmes_v2pgm(),

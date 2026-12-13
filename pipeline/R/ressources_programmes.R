@@ -89,9 +89,10 @@ GRAIN_SUBVENTIONS_CONVENTIONS <- "subventions_conventions"
 
 # Les helpers génériques des builders (jeu de référence, réindexation
 # dense, colonnes requises, projection des vintages, statut de valeur sans
-# seuil, assembleur de descripteur, dérivation repool, jeux distincts,
-# index des sources) vivent dans ressources_commun.R : une seule
-# implémentation, partagée avec les autres producteurs — aucun wrapper ici.
+# seuil, assembleur de descripteur, niveaux remplis, dérivations source/
+# repool, jeux distincts, index des sources) vivent dans
+# ressources_commun.R : une seule implémentation, partagée avec les autres
+# producteurs — aucun wrapper ici.
 # Les sigles, leurs colonnes mem_* et leurs sources vivent dans
 # theme_programmes.R (la couche 1b qui les pivote) : une seule liste.
 
@@ -136,32 +137,12 @@ colonnes_domaines_programmes <- function(agregats, resource_id) {
   domaines
 }
 
-# Les niveaux que CE builder remplit réellement (≥1 cellule mesurée), dans
-# l'ordre canonique des types — la déclaration de dérivation ne couvre
-# qu'eux (loi A : un niveau du jeu sans fait mesuré est publié
-# not_available sans déclaration, jamais hérité de l'univers des types).
-niveaux_remplis_programmes <- function(types_cibles, statuts) {
-  remplis <- unique(types_cibles[statuts == "measured"])
-  REFERENCE_V2_TYPES[REFERENCE_V2_TYPES %in% remplis]
-}
-
-# La carte `source` des niveaux remplis (couverture, rider) : la source
-# publie le chiffre pour ce territoire. Aucun niveau rempli = carte vide
-# (l'écrivain admet la déclaration vide quand rien n'est rempli).
-derivation_source_programmes <- function(niveaux) {
-  if (!length(niveaux)) {
-    return(stats::setNames(list(), character(0)))
-  }
-  stats::setNames(
-    lapply(niveaux, function(niveau) list(mode = "source")), niveaux)
-}
-
-derivation_subventions_programmes <- function(niveaux) {
-  if (!length(niveaux)) {
-    return(stats::setNames(list(), character(0)))
-  }
-  derivation_repool(niveaux, GRAIN_SUBVENTIONS_CONVENTIONS)
-}
+# Les niveaux remplis et les cartes de dérivation sont les helpers
+# PARTAGÉS niveaux_remplis / derivation_source / derivation_repool
+# (ressources_commun.R) : ce producteur déclare les niveaux REMPLIS
+# (≥1 cellule != not_available, loi A), jamais les seuls couverts par
+# les agregats — les sessions département/région de la couverture et
+# l'EPCI+ de la ventilation sont couverts mais vides (#1364 Q-P8).
 
 # Le long d'un bloc valeur : cible/type du jeu, les axes du bloc (scalaires
 # nommés), valeur/statut du mapping partagé et jeu de sources par cellule —
@@ -213,7 +194,7 @@ ressource_couverture_programmes <- function(agregats, jeu_reference, vintages) {
       "couverture_programmes", "adhésion", FALSE,
       list(list(name = "programme", keys = SIGLES_PROGRAMMES)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_source_programmes(niveaux_remplis_programmes(
+      derivation_source(niveaux_remplis(
         rep(jeu_reference$types_cibles, times = length(blocs)),
         cellules$statut)))
   )
@@ -259,7 +240,7 @@ ressource_convention_valant_ort <- function(agregats, jeu_reference, vintages) {
       "convention_valant_ort", "adhésion", FALSE,
       list(list(name = "programme", keys = cles)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_source_programmes(niveaux_remplis_programmes(
+      derivation_source(niveaux_remplis(
         rep(jeu_reference$types_cibles, times = length(blocs)),
         cellules$statut)))
   )
@@ -284,8 +265,9 @@ ressource_subventions_annuelles <- function(agregats, jeu_reference, vintages) {
       list(list(name = "annee", keys = annee)),
       jeu_reference,
       sources_depuis_vintages("subventions_scdl", vintages), list(1L),
-      derivation_subventions_programmes(niveaux_remplis_programmes(
-        jeu_reference$types_cibles, st$statut)))
+      derivation_repool(niveaux_remplis(
+        jeu_reference$types_cibles, st$statut),
+        GRAIN_SUBVENTIONS_CONVENTIONS))
   )
 }
 
@@ -318,8 +300,8 @@ ressource_subventions_par_domaine <- function(agregats, jeu_reference,
            list(name = "annee", keys = annee)),
       jeu_reference,
       sources_depuis_vintages("subventions_scdl", vintages), list(1L),
-      derivation_subventions_programmes(niveaux_remplis_programmes(
+      derivation_repool(niveaux_remplis(
         rep(jeu_reference$types_cibles, times = length(blocs)),
-        cellules$statut)))
+        cellules$statut), GRAIN_SUBVENTIONS_CONVENTIONS))
   )
 }
