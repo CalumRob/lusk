@@ -19,8 +19,9 @@
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import { moyenneDesValeurs, moyennePoolee } from '@/comparaison/loi'
+import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { valeurAffichage } from '@/payload/selectors'
-import type { Territoire } from '@/payload/types'
+import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
   FIGURE_FILTRE_EFFET_AUCUN_LABEL, FIGURE_FILTRE_EFFET_INCLUSION_LABEL, FIGURE_FILTRE_EFFET_MEMBRES_LABEL,
@@ -63,8 +64,7 @@ export interface FiltreGroupe {
 export type FiltreExpression = FiltrePredicat | FiltreGroupe
 
 /** Rang des niveaux dans la chaîne territoriale : commune ⊂ EPCI ⊂ département ⊂ région. */
-const RANG_NIVEAU: Record<FigureLevel, number> = { commune: 0, epci: 1, departement: 2, region: 3 }
-export function rangNiveau(niveau: FigureLevel): number { return RANG_NIVEAU[niveau] }
+export function rangNiveau(niveau: FigureLevel): number { return TYPES_TERRITOIRE.indexOf(niveau) }
 
 /* ------------------------------------------------------------ évaluation pure */
 
@@ -92,6 +92,35 @@ export function evaluerFiltre(
       : (tris.includes('oui') ? 'oui' : tris.includes('inconnu') ? 'inconnu' : 'non')
   }
   return expr.neg ? nieTri(base) : base
+}
+
+/**
+ * Quatrième état d'évaluation pour une cible donnée : « neutre » quand un
+ * prédicat est sans effet pour cette cible (revue #1089 item 3). Le neutre ne
+ * décide rien chez son parent — vrai-neutre dans un ET, faux-neutre dans un
+ * OU — et NOT du neutre reste neutre. Contrairement à un élagage, l'arbre
+ * complet est évalué : aucune valeur de vérité ne change.
+ */
+export type ValeurFiltreCible = ValeurTriFiltre | 'neutre'
+
+export function evaluerFiltreNeutre(
+  expr: FiltreExpression,
+  resoudre: (predicat: FiltrePredicat) => ValeurFiltreCible,
+): ValeurFiltreCible {
+  let base: ValeurFiltreCible
+  if (expr.kind === 'predicat') {
+    base = resoudre(expr)
+  } else {
+    const tris = expr.enfants
+      .map((enfant) => evaluerFiltreNeutre(enfant, resoudre))
+      .filter((tri): tri is ValeurTriFiltre => tri !== 'neutre')
+    base = tris.length === 0
+      ? 'neutre'
+      : expr.operateur === 'et'
+        ? (tris.includes('non') ? 'non' : tris.includes('inconnu') ? 'inconnu' : 'oui')
+        : (tris.includes('oui') ? 'oui' : tris.includes('inconnu') ? 'inconnu' : 'non')
+  }
+  return expr.neg ? (base === 'neutre' ? 'neutre' : nieTri(base)) : base
 }
 
 /** Le tri d'une condition sur une observation résolue ; absent ou inattendu = Inconnu. */
@@ -196,34 +225,98 @@ export interface ContexteFiltre {
   discovery: readonly FigureDiscoveryResource[]
 }
 
-function chaineAncetres(territoire: Territoire, reference: readonly Territoire[]): Territoire[] {
-  const parId = new Map(reference.map((t) => [`${t.type}:${t.territoire}`, t]))
+/**
+ * Index territorial construit UNE fois par référence (revue #1089 item 2) :
+ * identités par type, chaînes d'ancêtres mémoïsées, expansions mémoïsées.
+ * La chaîne suit les champs du territoire — commune → EPCI → département →
+ * région quand la ligne département pointe sa région, et la région unique de
+ * la référence quand il n'y en a qu'une (l'invariant produit actuel). Jamais
+ * la première région de la liste rattachée à tous : sans lien porté par les
+ * données, aucun ancêtre région n'est inventé.
+ */
+interface IndexTerritoiresFiltre {
+  parTypeId: ReadonlyMap<string, Territoire>
+  regions: readonly Territoire[]
+  chaines: Map<string, Territoire[]>
+  descendants: Map<string, Territoire[]>
+}
+
+const indexParReference = new WeakMap<readonly Territoire[], IndexTerritoiresFiltre>()
+
+function indexDe(reference: readonly Territoire[]): IndexTerritoiresFiltre {
+  const existant = indexParReference.get(reference)
+  if (existant) return existant
+  const index: IndexTerritoiresFiltre = {
+    parTypeId: new Map(reference.map((t) => [`${t.type}:${t.territoire}`, t])),
+    regions: reference.filter((t) => t.type === 'region'),
+    chaines: new Map(),
+    descendants: new Map(),
+  }
+  indexParReference.set(reference, index)
+  return index
+}
+
+function chaineDe(territoire: Territoire, index: IndexTerritoiresFiltre): Territoire[] {
+  const cle = `${territoire.type}:${territoire.territoire}`
+  const memo = index.chaines.get(cle)
+  if (memo) return memo
   const chaine: Territoire[] = [territoire]
-  const region = reference.find((t) => t.type === 'region')
-  const ajoute = (type: string, id: string | null | undefined) => {
-    if (!id) return
-    const trouve = parId.get(`${type}:${id}`)
+  const ajoute = (type: string, id: string | null | undefined): Territoire | null => {
+    if (!id) return null
+    const trouve = index.parTypeId.get(`${type}:${id}`)
     if (trouve && !chaine.includes(trouve)) chaine.push(trouve)
+    return trouve ?? null
+  }
+  const regionViaDepartement = (departement: Territoire | null): void => {
+    if (departement && departement.departement && departement.departement !== departement.territoire) {
+      ajoute('region', departement.departement)
+    }
   }
   if (territoire.type === 'commune') {
     ajoute('epci', territoire.epci)
-    ajoute('departement', territoire.departement)
+    regionViaDepartement(ajoute('departement', territoire.departement))
   } else if (territoire.type === 'epci') {
-    ajoute('departement', territoire.departement)
+    regionViaDepartement(ajoute('departement', territoire.departement))
+  } else if (territoire.type === 'departement') {
+    regionViaDepartement(territoire)
   }
-  if (territoire.type !== 'region' && region && !chaine.includes(region)) chaine.push(region)
+  if (!chaine.some((t) => t.type === 'region') && index.regions.length === 1) {
+    chaine.push(index.regions[0]!)
+  }
+  index.chaines.set(cle, chaine)
   return chaine
 }
 
 /** L'ancêtre (ou soi-même) d'un candidat au niveau demandé, ou null. */
 export function ancetreAuNiveau(candidat: Territoire, niveau: FigureLevel, reference: readonly Territoire[]): Territoire | null {
-  return chaineAncetres(candidat, reference).find((t) => t.type === niveau) ?? null
+  return chaineDe(candidat, indexDe(reference)).find((t) => t.type === niveau) ?? null
 }
 
-/** Les territoires au niveau demandé qui appartiennent à la cible (sa chaîne les contient). */
+/**
+ * Les territoires au niveau demandé qui appartiennent à la cible. Hors région,
+ * l'expansion partagée de la fiche (`developperMembresNiveau`) fait foi — pas
+ * de seconde implémentation. Pour une cible région, son cas spécial (« tous
+ * les candidats ») suppose la référence mono-région et réattacherait la
+ * première région à tous : l'appartenance suit alors la chaîne portée par les
+ * données (département → région, repli mono-région ci-dessus).
+ */
 export function descendantsAuNiveau(cible: Territoire, niveau: FigureLevel, reference: readonly Territoire[]): Territoire[] {
-  return reference.filter((t) =>
-    t.type === niveau && chaineAncetres(t, reference).some((a) => a.type === cible.type && a.territoire === cible.territoire))
+  const index = indexDe(reference)
+  const cle = `${cible.type}:${cible.territoire}|${niveau}`
+  const memo = index.descendants.get(cle)
+  if (memo) return memo
+  let out: Territoire[]
+  if (cible.type === 'region') {
+    out = reference.filter((t) =>
+      t.type === niveau && chaineDe(t, index).some((a) => a.type === 'region' && a.territoire === cible.territoire))
+  } else {
+    const ids = new Set(developperMembresNiveau(
+      [{ territory_type: cible.type, territory_id: cible.territoire }], reference, niveau,
+    ).map((membre) => membre.territory_id))
+    out = reference.filter((t) => t.type === niveau && ids.has(t.territoire))
+  }
+  index.descendants.set(cle, out)
+  return out
 }
 
 function resoudrePredicatSurTerritoire(
@@ -247,35 +340,33 @@ function resoudrePredicatSurTerritoire(
   return conditionTriFiltre(condition, valeur)
 }
 
-/** Retire les prédicats sans effet pour cette cible ; un groupe vidé disparaît (neutre). */
-function elaguer(expr: FiltreExpression, garder: (predicat: FiltrePredicat) => boolean): FiltreExpression | null {
-  if (expr.kind === 'predicat') return garder(expr) ? expr : null
-  const enfants = expr.enfants.map((enfant) => elaguer(enfant, garder)).filter((e): e is FiltreExpression => e !== null)
-  if (!enfants.length) return null
-  return { ...expr, enfants }
-}
-
 export interface AnalyseFiltreCible {
   /** `aucun` : arbre absent, vide ou sans effet pour cette cible (valeurs publiées intactes). */
   effet: EffetFiltre
+  /**
+   * L'arbre évalué pour cette cible (complet, jamais élagué — les prédicats
+   * sans effet y valent « neutre ») ; null quand l'effet est `aucun`.
+   */
   exprElaguee: FiltreExpression | null
   /** Niveau des candidats membres ; null quand aucun effet. */
   niveauCandidats: FigureLevel | null
   candidats: readonly Territoire[]
-  /** Les candidats dont l'arbre élagué est définitivement vrai. */
+  /** Les candidats dont l'évaluation est définitivement vraie. */
   passants: readonly Territoire[]
   /**
    * Nuage seulement : la ligne est hors population (cachée, jamais comptée
-   * non tracée). Un arbre à portée membre sans aucun passant computably
-   * reste une absence honnête, pas une exclusion.
+   * non tracée) — décidé par la MÊME évaluation que les passants : aucun
+   * passant et chaque candidat définitivement Non. Un Inconnu quelque part
+   * laisse la ligne en absence honnête (non tracée), pas en exclusion.
    */
   exclus: boolean
 }
 
 /**
  * Analyse le filtre pour une cible (ligne de Nuage ou territoire d'un segment
- * de Barres) : élagage des prédicats sans effet pour elle, candidats au niveau
- * membre le plus fin survivant, passants en vrai définitif.
+ * de Barres) : l'arbre complet est évalué par candidat (niveau membre le plus
+ * fin parmi les prédicats applicables), les prédicats sans effet pour la
+ * cible valant « neutre » chez leur parent — jamais supprimés.
  */
 export function analyserFiltrePourCible(
   filtre: FiltreExpression | null | undefined,
@@ -286,20 +377,18 @@ export function analyserFiltrePourCible(
   const aucun: AnalyseFiltreCible = { effet: 'aucun', exprElaguee: null, niveauCandidats: null, candidats: [], passants: [], exclus: false }
   if (!filtre || filtreVide(filtre)) return aucun
   const niveauCible = cible.type as FigureLevel
-  const exprElaguee = elaguer(filtre, (predicat) =>
-    mode === 'barres'
-      ? rangNiveau(predicat.source.niveau) < rangNiveau(niveauCible)
-      : rangNiveau(predicat.source.niveau) <= rangNiveau(niveauCible))
-  if (!exprElaguee) return aucun
+  const applicable = (predicat: FiltrePredicat) => effetPredicatFiltre(predicat, niveauCible, mode) !== 'aucun'
+  const feuillesApplicables = predicatsFiltre(filtre).filter(applicable)
+  if (feuillesApplicables.length === 0) return aucun
 
-  const feuilles = predicatsFiltre(exprElaguee)
-  const aMembres = feuilles.some((p) => rangNiveau(p.source.niveau) < rangNiveau(niveauCible))
+  const aMembres = feuillesApplicables.some((p) => rangNiveau(p.source.niveau) < rangNiveau(niveauCible))
   const niveauCandidats = aMembres
-    ? feuilles.map((p) => p.source.niveau).sort((x, y) => rangNiveau(x) - rangNiveau(y))[0]!
+    ? feuillesApplicables.map((p) => p.source.niveau).sort((x, y) => rangNiveau(x) - rangNiveau(y))[0]!
     : niveauCible
   const candidats = aMembres ? descendantsAuNiveau(cible, niveauCandidats, ctx.reference) : [cible]
   const parId = indexReference(ctx.reference)
-  const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurTriFiltre => {
+  const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
+    if (!applicable(predicat)) return 'neutre'
     const niveau = predicat.source.niveau
     if (niveau === candidat.type) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId)
     if (rangNiveau(niveau) > rangNiveau(candidat.type as FigureLevel)) {
@@ -308,21 +397,14 @@ export function analyserFiltrePourCible(
     }
     return 'inconnu'
   }
-  const passants = candidats.filter((candidat) => evaluerFiltre(exprElaguee, resoudrePour(candidat)) === 'oui')
-  let exclus = false
-  if (mode === 'nuage' && passants.length === 0) {
-    // Optimiste : chaque prédicat membre vaudrait Oui. Si même ainsi l'arbre
-    // n'est pas définitivement vrai, la ligne est hors population ; sinon ses
-    // membres sont simplement incomputables ou tous rejetés en portée membre.
-    const optimiste = evaluerFiltre(exprElaguee, (predicat) =>
-      rangNiveau(predicat.source.niveau) < rangNiveau(niveauCible)
-        ? 'oui'
-        : resoudrePredicatSurTerritoire(predicat, cible, ctx, parId))
-    exclus = optimiste !== 'oui'
-  }
+  const evaluations = candidats.map((candidat) => evaluerFiltreNeutre(filtre, resoudrePour(candidat)))
+  const passants = candidats.filter((_, index) => evaluations[index] === 'oui')
+  const exclus = mode === 'nuage'
+    && passants.length === 0
+    && evaluations.every((evaluation) => evaluation === 'non')
   return {
-    effet: aMembres ? 'membres' : mode === 'barres' ? 'aucun' : 'inclusion',
-    exprElaguee,
+    effet: aMembres ? 'membres' : 'inclusion',
+    exprElaguee: filtre,
     niveauCandidats,
     candidats,
     passants,
