@@ -410,6 +410,18 @@ construire_membres_programmes <- function(donnees, base_epci, vintages) {
     estamper_membres_programmes(vintages)
 }
 
+# Les sigles des programmes, leurs colonnes mem_* dans les agregats et
+# leurs sources — UNE liste, consommée par la couche 1b qui pivote
+# (construire_agregats_programmes, ci-dessous) et par la couche 2 qui
+# tranche (ressources_programmes.R) : jamais deux copies.
+SIGLES_PROGRAMMES <- c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT")
+COLONNES_MEM_PROGRAMMES <- c(
+  ACV = "mem_acv", PVD = "mem_pvd", CRTE = "mem_crte",
+  "Territoires d'industrie" = "mem_ti", ORT = "mem_ort")
+SOURCES_SIGLES_PROGRAMMES <- c(
+  ACV = "acv", PVD = "pvd", CRTE = "crte",
+  "Territoires d'industrie" = "territoires_industrie", ORT = "ort")
+
 # construire_agregats_programmes ------------------------------------------------
 # La couche 1b v2 du producteur (#1364 PR1, ADR-0053) : la table territoriale
 # LARGE dont les builders de ressources_programmes.R tranchent les Cellules —
@@ -521,9 +533,7 @@ construire_agregats_programmes <- function(donnees, conventions, base_epci,
 
   # Les adhésions pivotées : 0 aux types ancrés, 1 aux territoires membres,
   # NA aux types non ancrés (la matrice d'ancrage, une seule maison).
-  colonnes_mem <- c(
-    ACV = "mem_acv", PVD = "mem_pvd", CRTE = "mem_crte",
-    "Territoires d'industrie" = "mem_ti", ORT = "mem_ort")
+  colonnes_mem <- COLONNES_MEM_PROGRAMMES
   for (colonne in colonnes_mem) univers[[colonne]] <- NA_real_
   ancrages <- list(commune = c("mem_acv", "mem_pvd", "mem_ort"),
                    epci = c("mem_crte", "mem_ti", "mem_ort"))

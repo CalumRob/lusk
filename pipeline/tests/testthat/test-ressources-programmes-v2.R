@@ -246,3 +246,491 @@ test_that("construire_agregats_programmes : P-D4 épinglé — signée sans actu
   expect_equal(l6$ort_signee, 1); expect_equal(l6$mem_ort, 0)
   expect_equal(agg$mem_ort[agg$code == "200000001" & agg$type == "epci"], 1)
 })
+
+# --- Les builders de ressources sur agregats construits À LA MAIN ----------
+# La couture (a) de la note §7.1 : les nombres des faits v1 portés dans un
+# agregats écrit à la main (22001 ACV rider, 45000 en 2025 ventile
+# Agriculture 15000 + Développement économique 30000, totaux EPCI/
+# département/région, île 29155) — les builders tranchent cet intermédiaire
+# sans le recalculer. Le jeu manuel ajoute une commune absente des
+# agregats (99999) et les trois zonages (dont le bv 22001, même code nu que
+# la commune — l'identité est le couple (type, code), #1399).
+
+agregats_programmes_main_v2pgm <- function() {
+  data.frame(
+    code = c("22001", "22002", "22003", "22004", "29001", "29002", "29003",
+             "29155", "200000001", "200000002", "22", "29", "53"),
+    type = c(rep("commune", 8L), rep("epci", 2L),
+             rep("departement", 2L), "region"),
+    departement = c(rep("22", 4L), rep("29", 4L), NA, NA, "22", "29", NA),
+    epci = c(rep("200000001", 4L), rep("200000002", 3L), NA,
+             NA, NA, NA, NA, NA),
+    mem_acv = c(1, 0, 0, 0, 0, 1, 0, 0, NA, NA, NA, NA, NA),
+    mem_pvd = c(0, 1, 0, 0, 1, 0, 0, 0, NA, NA, NA, NA, NA),
+    mem_crte = c(rep(NA_real_, 8L), 1, 1, NA, NA, NA),
+    mem_ti = c(rep(NA_real_, 8L), 1, 1, NA, NA, NA),
+    mem_ort = c(0, 0, 1, 1, 0, 0, 0, 0, 1, 0, NA, NA, NA),
+    ort_signee = c(1, 0, 1, 1, 0, 1, 0, 0, NA, NA, NA, NA, NA),
+    annee_reference = 2025L,
+    montant_annuel = c(45000, 5000, 0, 0, 0, 37000, 0, 20000,
+                       50000, 37000, 50000, 57000, 107000),
+    Agriculture = c(15000, 0, 0, 0, 0, 30000, 0, 0, rep(NA_real_, 5L)),
+    Culture = c(0, 0, 0, 0, 0, 7000, 0, 0, rep(NA_real_, 5L)),
+    "Développement économique" =
+      c(30000, 0, 0, 0, 0, 0, 0, 0, rep(NA_real_, 5L)),
+    Emploi = c(0, 0, 0, 0, 0, 0, 0, 20000, rep(NA_real_, 5L)),
+    Tourisme = c(0, 5000, 0, 0, 0, 0, 0, 0, rep(NA_real_, 5L)),
+    stringsAsFactors = FALSE, check.names = FALSE
+  )
+}
+
+jeu_programmes_v2pgm <- local({
+  agg <- agregats_programmes_main_v2pgm()
+  list(
+    ordre_cibles = c(agg$code, "99999", "042", "29301", "22001"),
+    types_cibles = c(agg$type, "commune", "aav", "uu", "bv"),
+    reference_version = "test-v1"
+  )
+})
+
+cellule_programmes_v2pgm <- function(res, cible, type = NULL, axes = list()) {
+  sel <- res$cellules$cible == cible
+  if (!is.null(type)) sel <- sel & res$cellules$type == type
+  for (nm in names(axes)) sel <- sel & res$cellules[[nm]] == axes[[nm]]
+  bloc <- res$cellules[sel, , drop = FALSE]
+  expect_equal(nrow(bloc), 1L)
+  bloc
+}
+
+ronde_programmes_v2pgm <- function(res, jeu) {
+  recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                               jeu$ordre_cibles,
+                               repertoire = tempfile("formes-programmes-"),
+                               types_cibles = jeu$types_cibles)
+  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
+                                      jeu$types_cibles),
+                   recu$forme)
+  recu
+}
+
+# Le jeu de sources résolu d'une cellule, depuis le descripteur du builder.
+sources_cellule_programmes_v2pgm <- function(res, cible, type = NULL,
+                                             axes = list()) {
+  cell <- cellule_programmes_v2pgm(res, cible, type, axes)
+  idx <- res$descripteur$source_sets[[cell$jeu[1L]]]
+  res$descripteur$sources$source_id[idx]
+}
+
+builders_programmes_v2pgm <- list(
+  couverture_programmes = ressource_couverture_programmes,
+  convention_valant_ort = ressource_convention_valant_ort,
+  subventions_annuelles = ressource_subventions_annuelles,
+  subventions_par_domaine = ressource_subventions_par_domaine
+)
+
+test_that("le registre déclare les 4 ressources dans l'ordre des décisions (#1364)", {
+  expect_identical(
+    RESSOURCES_PROGRAMMES,
+    c("couverture_programmes", "convention_valant_ort",
+      "subventions_annuelles", "subventions_par_domaine"))
+  for (id in RESSOURCES_PROGRAMMES) {
+    fn <- paste0("ressource_", id)
+    expect_true(exists(fn, envir = environment(), inherits = TRUE) &&
+                  is.function(get(fn, envir = environment(), inherits = TRUE)),
+                info = id)
+  }
+})
+
+test_that("couverture_programmes : ancrages 0/1 mesurés, hors ancrage not_available sans nombres", {
+  res <- ressource_couverture_programmes(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+
+  expect_identical(res$descripteur$resource_id, "couverture_programmes")
+  expect_identical(res$descripteur$unit, "adhésion")
+  expect_false(res$descripteur$composable)
+  expect_identical(
+    res$descripteur$axes,
+    list(list(name = "programme",
+              keys = c("ACV", "PVD", "CRTE", "Territoires d'industrie", "ORT"))))
+  expect_named(res$cellules,
+               c("cible", "type", "programme", "valeur", "statut", "jeu"))
+
+  acv <- cellule_programmes_v2pgm(res, "22001", "commune",
+                                  list(programme = "ACV"))
+  expect_equal(acv$valeur, 1); expect_equal(acv$statut, "measured")
+  # Labellisée devant l'ORT : couverture ORT = 0 (Q-P1=B — le fait signé
+  # vit dans convention_valant_ort, jamais dans le badge ORT).
+  ort22001 <- cellule_programmes_v2pgm(res, "22001", "commune",
+                                       list(programme = "ORT"))
+  expect_equal(ort22001$valeur, 0); expect_equal(ort22001$statut, "measured")
+  # Ancré mais non couvert : 0 mesuré, jamais une absence.
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22003", "commune", list(programme = "ACV"))$valeur, 0)
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22003", "commune", list(programme = "ORT"))$valeur, 1)
+  # Non ancré : not_available, valeur absente (jamais un 0 inventé).
+  crte_c <- cellule_programmes_v2pgm(res, "22001", "commune",
+                                     list(programme = "CRTE"))
+  expect_equal(crte_c$statut, "not_available")
+  expect_true(is.na(crte_c$valeur))
+  x_acv <- cellule_programmes_v2pgm(res, "200000001", "epci",
+                                    list(programme = "ACV"))
+  expect_equal(x_acv$statut, "not_available")
+  expect_true(is.na(x_acv$valeur))
+  expect_equal(cellule_programmes_v2pgm(
+    res, "200000001", "epci", list(programme = "CRTE"))$valeur, 1)
+  expect_equal(cellule_programmes_v2pgm(
+    res, "200000002", "epci", list(programme = "ORT"))$valeur, 0)
+  # Département/région/zonages/absente : dense not_available sur les 5 clés.
+  for (cible_type in list(c("22", "departement"), c("53", "region"),
+                          c("042", "aav"), c("29301", "uu"),
+                          c("22001", "bv"), c("99999", "commune"))) {
+    bloc <- res$cellules[res$cellules$cible == cible_type[1] &
+                           res$cellules$type == cible_type[2], ]
+    expect_equal(nrow(bloc), 5L, info = paste(cible_type, collapse = "/"))
+    expect_true(all(bloc$statut == "not_available"))
+    expect_true(all(is.na(bloc$valeur)))
+  }
+
+  # Jeux par clé : chaque programme porte SA source, mesuré ou vide.
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "22001", "commune", list(programme = "ACV")), "acv")
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "22002", "commune", list(programme = "PVD")), "pvd")
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "200000001", "epci", list(programme = "CRTE")), "crte")
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "200000001", "epci",
+    list(programme = "Territoires d'industrie")), "territoires_industrie")
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "22003", "commune", list(programme = "ORT")), "ort")
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "22", "departement", list(programme = "ACV")), "acv")
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "99999", "commune", list(programme = "CRTE")), "crte")
+
+  recu <- ronde_programmes_v2pgm(res, jeu_programmes_v2pgm)
+  expect_equal(recu$lignes, 5L)
+  expect_equal(recu$elements, 5L * length(jeu_programmes_v2pgm$ordre_cibles))
+})
+
+test_that("convention_valant_ort : le rider par clé de label, commune seulement (Q-P1=B)", {
+  res <- ressource_convention_valant_ort(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+
+  expect_identical(res$descripteur$resource_id, "convention_valant_ort")
+  expect_identical(res$descripteur$unit, "adhésion")
+  expect_false(res$descripteur$composable)
+  expect_identical(res$descripteur$axes,
+                   list(list(name = "programme", keys = c("ACV", "PVD"))))
+
+  # 22001 : ACV signée → rider ACV mesuré 1, rider PVD 0 (pas de label PVD).
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22001", "commune", list(programme = "ACV"))$valeur, 1)
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22001", "commune", list(programme = "PVD"))$valeur, 0)
+  expect_equal(cellule_programmes_v2pgm(
+    res, "29002", "commune", list(programme = "ACV"))$valeur, 1)
+  # 22002 PVD « Terminée » : aucun rider (ort_signee = 0).
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22002", "commune", list(programme = "PVD"))$valeur, 0)
+  # 22003 signée NON labellisée : les deux riders à 0 — le fait signé vit
+  # dans couverture ORT, jamais sur une clé sans label.
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22003", "commune", list(programme = "ACV"))$valeur, 0)
+  # Hors commune : not_available sans nombres, jamais 0.
+  x <- cellule_programmes_v2pgm(res, "200000001", "epci",
+                                list(programme = "ACV"))
+  expect_equal(x$statut, "not_available"); expect_true(is.na(x$valeur))
+  bv <- cellule_programmes_v2pgm(res, "22001", "bv", list(programme = "PVD"))
+  expect_equal(bv$statut, "not_available"); expect_true(is.na(bv$valeur))
+  absent <- cellule_programmes_v2pgm(res, "99999", "commune",
+                                     list(programme = "ACV"))
+  expect_equal(absent$statut, "not_available")
+
+  # Jeux : {label, ort} par clé, fidèles aussi sur les cellules vides.
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "22001", "commune", list(programme = "ACV")), c("acv", "ort"))
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "22002", "commune", list(programme = "PVD")), c("pvd", "ort"))
+  expect_identical(sources_cellule_programmes_v2pgm(
+    res, "200000001", "epci", list(programme = "ACV")), c("acv", "ort"))
+
+  recu <- ronde_programmes_v2pgm(res, jeu_programmes_v2pgm)
+  expect_equal(recu$lignes, 2L)
+})
+
+test_that("subventions_annuelles : totaux 2025, 0 mesuré sans convention (Q-P3=A)", {
+  res <- ressource_subventions_annuelles(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+
+  expect_identical(res$descripteur$unit, "€")
+  expect_false(res$descripteur$composable)
+  expect_identical(res$descripteur$axes,
+                   list(list(name = "annee", keys = "2025")))
+  expect_named(res$cellules,
+               c("cible", "type", "annee", "valeur", "statut", "jeu"))
+  expect_true(all(res$cellules$jeu == 1L))
+
+  expect_equal(cellule_programmes_v2pgm(res, "22001", "commune")$valeur, 45000)
+  # Aucune convention attribuable : 0 mesuré (l'export exhaustif fait foi ;
+  # les exclusions P-D2 sont dites dans l'en-tête du builder).
+  z <- cellule_programmes_v2pgm(res, "22003", "commune")
+  expect_equal(z$valeur, 0); expect_equal(z$statut, "measured")
+  # L'île compte au département/région, son EPCI inexistant n'a pas de slot.
+  expect_equal(cellule_programmes_v2pgm(res, "29155", "commune")$valeur, 20000)
+  expect_equal(cellule_programmes_v2pgm(res, "29", "departement")$valeur, 57000)
+  expect_equal(cellule_programmes_v2pgm(res, "53", "region")$valeur, 107000)
+  expect_equal(cellule_programmes_v2pgm(res, "200000001", "epci")$valeur, 50000)
+  # Absente des agregats / zonage : not_available, jamais 0.
+  for (cible_type in list(c("99999", "commune"), c("22001", "bv"),
+                          c("042", "aav"))) {
+    cell <- cellule_programmes_v2pgm(res, cible_type[1], cible_type[2])
+    expect_equal(cell$statut, "not_available", info = cible_type[1])
+    expect_true(is.na(cell$valeur))
+  }
+  expect_identical(sources_cellule_programmes_v2pgm(res, "22001", "commune"),
+                   "subventions_scdl")
+  expect_identical(sources_cellule_programmes_v2pgm(res, "99999", "commune"),
+                   "subventions_scdl")
+
+  recu <- ronde_programmes_v2pgm(res, jeu_programmes_v2pgm)
+  expect_equal(recu$lignes, 1L)
+})
+
+test_that("subventions_par_domaine : ventilation complète en commune, jamais 0 au-dessus (P-D6)", {
+  res <- ressource_subventions_par_domaine(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+
+  expect_identical(res$descripteur$unit, "€")
+  expect_identical(
+    res$descripteur$axes,
+    list(list(name = "domaine",
+              keys = c("Agriculture", "Culture", "Développement économique",
+                       "Emploi", "Tourisme")),
+         list(name = "annee", keys = "2025")))
+  expect_named(res$cellules,
+               c("cible", "type", "domaine", "annee", "valeur", "statut", "jeu"))
+
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22001", "commune",
+    list(domaine = "Agriculture", annee = "2025"))$valeur, 15000)
+  expect_equal(cellule_programmes_v2pgm(
+    res, "22001", "commune",
+    list(domaine = "Développement économique", annee = "2025"))$valeur, 30000)
+  # Domaine absent d'une commune couverte : 0 mesuré (ventilation complète).
+  absent <- cellule_programmes_v2pgm(
+    res, "22001", "commune", list(domaine = "Culture", annee = "2025"))
+  expect_equal(absent$valeur, 0); expect_equal(absent$statut, "measured")
+  expect_equal(cellule_programmes_v2pgm(
+    res, "29003", "commune", list(domaine = "Tourisme", annee = "2025"))$valeur, 0)
+  # Au-dessus de la commune : not_available — JAMAIS 0 (la ventilation
+  # supra-communale n'est pas publiée, P-D6).
+  for (cible_type in list(c("200000001", "epci"), c("22", "departement"),
+                          c("53", "region"), c("22001", "bv"),
+                          c("99999", "commune"))) {
+    bloc <- res$cellules[res$cellules$cible == cible_type[1] &
+                           res$cellules$type == cible_type[2], ]
+    expect_true(all(bloc$statut == "not_available"), info = cible_type[1])
+    expect_true(all(is.na(bloc$valeur)), info = cible_type[1])
+  }
+
+  # Σdomaines = annuel sur les cellules mesurées des communes.
+  annuelles <- ressource_subventions_annuelles(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+  communes <- jeu_programmes_v2pgm$ordre_cibles[
+    jeu_programmes_v2pgm$types_cibles == "commune" &
+      jeu_programmes_v2pgm$ordre_cibles != "99999"]
+  for (code in communes) {
+    somme <- sum(res$cellules$valeur[res$cellules$cible == code &
+                                       res$cellules$type == "commune" &
+                                       res$cellules$statut == "measured"])
+    total <- annuelles$cellules$valeur[annuelles$cellules$cible == code &
+                                         annuelles$cellules$type == "commune"]
+    expect_equal(somme, total, info = code)
+  }
+
+  recu <- ronde_programmes_v2pgm(res, jeu_programmes_v2pgm)
+  expect_equal(recu$lignes, 5L)
+})
+
+test_that("les descripteurs ne portent que des faits (champs exacts, ORT daté au vintage)", {
+  for (id in names(builders_programmes_v2pgm)) {
+    res <- builders_programmes_v2pgm[[id]](
+      agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+      vintages_programmes_v2pgm())
+    expect_true(setequal(names(res$descripteur),
+                         c("resource_id", "unit", "composable", "axes",
+                           "valid_combinations", "target_set", "sources",
+                           "source_sets", "reference_version", "derivation")),
+                info = id)
+    expect_false(any(grepl("label|theme|direction",
+                           names(res$descripteur))), info = id)
+    expect_identical(res$descripteur$resource_id, id, info = id)
+    expect_identical(res$descripteur$target_set, "tous_territoires", info = id)
+    expect_identical(res$descripteur$reference_version,
+                     jeu_programmes_v2pgm$reference_version, info = id)
+    expect_null(res$descripteur$valid_combinations, info = id)
+    expect_named(res$descripteur$sources,
+                 c("source_id", "vintage_id", "observation_date",
+                   "publication_date", "license", "attribution"), info = id)
+  }
+  # L'ORT : vintage dérivé du contenu (2026-04), dates absentes — la table
+  # des vintages le dit, jamais une date de page inventée.
+  res <- ressource_couverture_programmes(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+  ort <- res$descripteur$sources[res$descripteur$sources$source_id == "ort", ]
+  expect_identical(ort$vintage_id, "2026-04")
+  expect_true(is.na(ort$observation_date))
+  expect_true(is.na(ort$publication_date))
+  expect_identical(ort$license, "lov2")
+  acv <- res$descripteur$sources[res$descripteur$sources$source_id == "acv", ]
+  expect_identical(as.character(acv$observation_date), "2025-01-01")
+  expect_identical(as.character(acv$publication_date), "2025-09-24")
+  # La SCDL : le millésime hebdomadaire déclaré.
+  res_a <- ressource_subventions_annuelles(
+    agregats_programmes_main_v2pgm(), jeu_programmes_v2pgm,
+    vintages_programmes_v2pgm())
+  expect_identical(res_a$descripteur$sources$vintage_id, "2026-08-05")
+})
+
+test_that("derivation : source aux niveaux remplis, repool subventions_conventions (ADR-0054)", {
+  agg <- agregats_programmes_main_v2pgm()
+  jeu <- jeu_programmes_v2pgm
+  attendu <- list(
+    couverture_programmes = list(commune = list(mode = "source"),
+                                 epci = list(mode = "source")),
+    convention_valant_ort = list(commune = list(mode = "source")),
+    subventions_annuelles = list(
+      commune = list(mode = "repool", grain = "subventions_conventions"),
+      epci = list(mode = "repool", grain = "subventions_conventions"),
+      departement = list(mode = "repool", grain = "subventions_conventions"),
+      region = list(mode = "repool", grain = "subventions_conventions")),
+    subventions_par_domaine = list(
+      commune = list(mode = "repool", grain = "subventions_conventions"))
+  )
+  for (id in names(builders_programmes_v2pgm)) {
+    res <- builders_programmes_v2pgm[[id]](agg, jeu, vintages_programmes_v2pgm())
+    expect_identical(res$descripteur$derivation, attendu[[id]], info = id)
+    # La complétude de l'écrivain (loi A) passe : aucun niveau rempli sans
+    # déclaration, aucun niveau déclaré hors remplissage/jeu.
+    canon <- ronde_programmes_v2pgm(res, jeu)$forme
+    expect_identical(canon$descripteur$derivation, attendu[[id]], info = id)
+  }
+
+  # Jeu commune-seule : seules les communes sont déclarées (jamais
+  # l'univers des types, jamais un niveau hérité).
+  lignes <- agg$code %in% c("22001", "22002")
+  jeu_communes <- list(ordre_cibles = agg$code[lignes],
+                       types_cibles = agg$type[lignes],
+                       reference_version = "test-v1")
+  attendu_commune <- list(
+    couverture_programmes = list(commune = list(mode = "source")),
+    convention_valant_ort = list(commune = list(mode = "source")),
+    subventions_annuelles = list(
+      commune = list(mode = "repool", grain = "subventions_conventions")),
+    subventions_par_domaine = list(
+      commune = list(mode = "repool", grain = "subventions_conventions")))
+  for (id in names(builders_programmes_v2pgm)) {
+    res <- builders_programmes_v2pgm[[id]](
+      agg[lignes, ], jeu_communes, vintages_programmes_v2pgm())
+    expect_identical(res$descripteur$derivation, attendu_commune[[id]],
+                     info = id)
+    ronde_programmes_v2pgm(res, jeu_communes)
+  }
+})
+
+test_that("bout-en-bout : les 4 builders sur les agregats produits par construire_agregats_programmes", {
+  agg <- construire_agregats_programmes(
+    donnees_programmes_v2pgm(), conventions_programmes_v2pgm(),
+    base_epci_programmes_v2pgm(), vintages_programmes_v2pgm())
+  jeu <- list(
+    ordre_cibles = c(agg$code, "99999", "22001"),
+    types_cibles = c(agg$type, "commune", "bv"),
+    reference_version = "test-v1")
+  vint <- vintages_programmes_v2pgm()
+
+  # Comptes de slots du fixture : 15 cibles (13 agregats + absente +
+  # zonage), les mesurés suivant exactement la matrice d'ancrage.
+  res_couv <- ressource_couverture_programmes(agg, jeu, vint)
+  expect_equal(sum(res_couv$cellules$statut == "measured"), 30L)
+  expect_equal(sum(res_couv$cellules$statut == "not_available"), 45L)
+  expect_equal(cellule_programmes_v2pgm(
+    res_couv, "22001", "commune", list(programme = "ORT"))$valeur, 0)
+  expect_equal(cellule_programmes_v2pgm(
+    res_couv, "200000001", "epci", list(programme = "ORT"))$valeur, 1)
+  ronde_programmes_v2pgm(res_couv, jeu)
+
+  res_rider <- ressource_convention_valant_ort(agg, jeu, vint)
+  expect_equal(sum(res_rider$cellules$statut == "measured"), 16L)
+  expect_equal(cellule_programmes_v2pgm(
+    res_rider, "22001", "commune", list(programme = "ACV"))$valeur, 1)
+  ronde_programmes_v2pgm(res_rider, jeu)
+
+  res_ann <- ressource_subventions_annuelles(agg, jeu, vint)
+  expect_equal(sum(res_ann$cellules$statut == "measured"), 13L)
+  expect_equal(cellule_programmes_v2pgm(
+    res_ann, "29155", "commune")$valeur, 20000)
+  expect_equal(cellule_programmes_v2pgm(
+    res_ann, "29", "departement")$valeur, 57000)
+  ronde_programmes_v2pgm(res_ann, jeu)
+
+  res_dom <- ressource_subventions_par_domaine(agg, jeu, vint)
+  expect_identical(res_dom$descripteur$axes[[1]]$keys,
+                   c("Agriculture", "Culture", "Développement économique",
+                     "Emploi", "Tourisme"))
+  expect_equal(sum(res_dom$cellules$statut == "measured"), 40L)
+  expect_equal(sum(res_dom$cellules$statut == "not_available"), 35L)
+  expect_equal(cellule_programmes_v2pgm(
+    res_dom, "22001", "commune",
+    list(domaine = "Agriculture", annee = "2025"))$valeur, 15000)
+  x_dom <- cellule_programmes_v2pgm(
+    res_dom, "200000001", "epci", list(domaine = "Agriculture", annee = "2025"))
+  expect_equal(x_dom$statut, "not_available")
+  expect_true(is.na(x_dom$valeur))
+  ronde_programmes_v2pgm(res_dom, jeu)
+})
+
+test_that("refus bruyants : colonnes manquantes, couples doublés ou hors jeu", {
+  agg <- agregats_programmes_main_v2pgm()
+  jeu <- jeu_programmes_v2pgm
+  vint <- vintages_programmes_v2pgm()
+
+  sans_mem_acv <- agg[, names(agg) != "mem_acv"]
+  expect_error(ressource_couverture_programmes(sans_mem_acv, jeu, vint),
+               "mem_acv")
+  sans_montant <- agg[, names(agg) != "montant_annuel"]
+  expect_error(ressource_subventions_annuelles(sans_montant, jeu, vint),
+               "montant_annuel")
+  sans_signee <- agg[, names(agg) != "ort_signee"]
+  expect_error(ressource_convention_valant_ort(sans_signee, jeu, vint),
+               "ort_signee")
+  sans_annee <- agg[, names(agg) != "annee_reference"]
+  expect_error(ressource_subventions_annuelles(sans_annee, jeu, vint),
+               "annee_reference")
+  domaines <- c("Agriculture", "Culture", "Développement économique",
+                "Emploi", "Tourisme")
+  sans_domaines <- agg[, !(names(agg) %in% domaines)]
+  expect_error(ressource_subventions_par_domaine(sans_domaines, jeu, vint),
+               "subventions_par_domaine")
+
+  agg_doublet <- rbind(agg, agg[agg$code == "22001", ])
+  expect_error(ressource_couverture_programmes(agg_doublet, jeu, vint),
+               "22001")
+  ligne_extra <- agg[1L, ]
+  ligne_extra$code <- "99998"
+  agg_extra <- rbind(agg, ligne_extra)
+  expect_error(ressource_subventions_annuelles(agg_extra, jeu, vint),
+               "99998")
+
+  jeu_sans_types <- jeu
+  jeu_sans_types$types_cibles <- NULL
+  expect_error(ressource_couverture_programmes(agg, jeu_sans_types, vint),
+               "types_cibles")
+})
