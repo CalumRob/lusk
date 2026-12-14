@@ -23,8 +23,8 @@ import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, figureFiltreRetenuLabel, figureFiltreRetenusLabel } from '@/cahier/content'
-import type { FiltreExpression } from '@/cahier/figure/core/filtre'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
+import { texteAppercuFiltre, type FiltreExpression } from '@/cahier/figure/core/filtre'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -535,23 +535,8 @@ const figureXAxis = computed<{ minimum: number; maximum: number } | null>(() => 
     : null
 })
 
-/** L'aperçu vivant du filtre (#1089) : retenues du Nuage, passants des segments filtrés des Barres. */
-const figureFilterPreview = computed<string | null>(() => {
-  const modele = selectedFigureModel()
-  if (!modele?.filterInfo?.verbalisation) return null
-  if (modele.bars) {
-    const parties: string[] = []
-    for (const barre of modele.bars.bars) {
-      for (const segment of barre.segments) {
-        if (segment.passingMembers !== undefined) {
-          parties.push(figureFiltreRetenusLabel(segment.passingMembers, segment.memberTotal ?? 0, segment.memberLevel ?? 'commune'))
-        }
-      }
-    }
-    return parties.length ? [...new Set(parties)].join(' · ') : null
-  }
-  return figureFiltreRetenuLabel(modele.filterInfo.retenues, modele.filterInfo.total)
-})
+/** L'aperçu vivant du filtre (#1089) : compte retenu, absence dite quand l'agrégat le sera. */
+const figureFilterPreview = computed<string | null>(() => texteAppercuFiltre(selectedFigureModel()))
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) {

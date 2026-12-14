@@ -216,6 +216,8 @@ export const FIGURE_REASON_MISSING_ROW = 'Absence de donnée.'
 export const FIGURE_REASON_ABSENT = 'Valeur absente.'
 /** Un filtre de population qui ne laisse aucun membre passant (#1089). */
 export const FIGURE_REASON_FILTRE_AUCUN_MEMBRE = 'Aucun membre ne passe le filtre.'
+/** Un agrégat filtré dont les composantes ne sont pas servies (#1089, décision propriétaire) : absent, jamais deviné. */
+export const FIGURE_REASON_FILTRE_NON_CALCULABLE = 'Valeur non calculable pour un sous-ensemble filtré.'
 
 export const FIGURE_AUCUN_POINT_TEXT = 'Aucun territoire ne porte les deux valeurs.'
 export const FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT = 'Données non disponibles pour ce territoire.'

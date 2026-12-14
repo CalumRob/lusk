@@ -18,7 +18,7 @@
 
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
-import { moyenneDesValeurs, moyennePoolee } from '@/comparaison/loi'
+import { moyennePoolee } from '@/comparaison/loi'
 import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { valeurAffichage } from '@/payload/selectors'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -26,11 +26,13 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import {
   FIGURE_FILTRE_EFFET_AUCUN_LABEL, FIGURE_FILTRE_EFFET_INCLUSION_LABEL, FIGURE_FILTRE_EFFET_MEMBRES_LABEL,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
+  FIGURE_REASON_FILTRE_NON_CALCULABLE, figureFiltreRetenuLabel, figureFiltreRetenusLabel,
 } from '../../content'
 import { attributReference, categoriesReference, indexReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
+import type { FigureModel } from './types'
 
 /* ------------------------------------------------------------ types */
 
@@ -356,8 +358,9 @@ export interface AnalyseFiltreCible {
   /**
    * Nuage seulement : la ligne est hors population (cachée, jamais comptée
    * non tracée) — décidé par la MÊME évaluation que les passants : aucun
-   * passant et chaque candidat définitivement Non. Un Inconnu quelque part
-   * laisse la ligne en absence honnête (non tracée), pas en exclusion.
+   * candidat définitivement Oui. Règle d'essai : Non comme Inconnu excluent
+   * au sommet (NOT Inconnu = Inconnu n'inclut jamais) ; seule l'incomputabilité
+   * du RECALCUL (passants présents) laisse une absence honnête.
    */
   exclus: boolean
 }
@@ -401,7 +404,7 @@ export function analyserFiltrePourCible(
   const passants = candidats.filter((_, index) => evaluations[index] === 'oui')
   const exclus = mode === 'nuage'
     && passants.length === 0
-    && evaluations.every((evaluation) => evaluation === 'non')
+    && evaluations.every((evaluation) => evaluation !== 'oui')
   return {
     effet: aMembres ? 'membres' : 'inclusion',
     exprElaguee: filtre,
@@ -413,10 +416,11 @@ export function analyserFiltrePourCible(
 }
 
 /**
- * Recalcule la valeur d'une Cellule sur les membres passants, par la loi
- * partagée : Moyenne poolée quand les lignes portent leurs composantes,
- * sinon Moyenne des valeurs sur les valeurs des membres. Null (avec raison)
- * quand les lectures requises manquent — jamais la valeur publiée en repli.
+ * Recalcule la valeur d'une Cellule sur les membres passants — décision
+ * propriétaire (#1089 revue §1) : UNIQUEMENT par la Moyenne poolée de la loi
+ * partagée, depuis les composantes servies. Si un passant ne les porte pas,
+ * l'agrégat est ABSENT avec la raison honnête — jamais une moyenne devinée,
+ * jamais la valeur publiée en repli.
  */
 export function recalculerValeurSurPassants(
   cell: FigureCell,
@@ -432,32 +436,61 @@ export function recalculerValeurSurPassants(
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason }
   }
+  const toutesComposantes = analyse.passants.every((passant) => {
+    const ligne = cohort.rows.get(passant.territoire)
+    return typeof ligne?.numerateur === 'number' && Number.isFinite(ligne.numerateur)
+      && typeof ligne?.denominateur === 'number' && Number.isFinite(ligne.denominateur)
+  })
+  if (!toutesComposantes) {
+    return { valeur: null, raison: FIGURE_REASON_FILTRE_NON_CALCULABLE }
+  }
   const groupe: number[] = []
-  const valeurs: (number | null)[] = []
   const numerateurs: (number | null)[] = []
   const denominateurs: (number | null)[] = []
   const statutsLus: Array<'measured' | 'suppressed' | 'not_available' | 'unsupported' | 'not_published'> = []
   const indicesPassants = new Set(analyse.passants.map((t) => t.territoire))
   analyse.candidats.forEach((candidat, index) => {
     const ligne = cohort.rows.get(candidat.territoire)
-    valeurs.push(ligne?.value ?? null)
     statutsLus.push(ligne?.status ?? 'not_available')
     numerateurs.push(typeof ligne?.numerateur === 'number' ? ligne.numerateur : null)
     denominateurs.push(typeof ligne?.denominateur === 'number' ? ligne.denominateur : null)
     if (indicesPassants.has(candidat.territoire)) groupe.push(index)
   })
-  const toutesComposantes = analyse.passants.every((passant) => {
-    const ligne = cohort.rows.get(passant.territoire)
-    return typeof ligne?.numerateur === 'number' && typeof ligne?.denominateur === 'number'
-  })
-  const statistique = toutesComposantes
-    ? moyennePoolee({ numerateurs, denominateurs, statuts: statutsLus }, groupe)
-    : moyenneDesValeurs({ valeurs, statuts: statutsLus }, groupe)
+  const statistique = moyennePoolee({ numerateurs, denominateurs, statuts: statutsLus }, groupe)
   if (statistique.valeur === null) {
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason ?? FIGURE_REASON_ABSENT }
   }
   return { valeur: statistique.valeur, raison: null }
+}
+
+/**
+ * Le texte d'aperçu du panneau Filtre, dans le contexte de l'auteur : compte
+ * retenu (lignes du Nuage, communes des Barres) et, quand l'agrégat sera
+ * absent faute de composantes servies, l'absence dite plainement à côté.
+ */
+export function texteAppercuFiltre(modele: FigureModel | null): string | null {
+  if (!modele?.filterInfo?.verbalisation) return null
+  if (modele.bars) {
+    const parties: string[] = []
+    let absent = false
+    for (const barre of modele.bars.bars) {
+      for (const segment of barre.segments) {
+        if (segment.passingMembers === undefined) continue
+        parties.push(figureFiltreRetenusLabel(
+          segment.passingMembers, segment.memberTotal ?? 0, segment.memberLevel ?? 'commune',
+        ))
+        if (segment.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE) absent = true
+      }
+    }
+    if (!parties.length) return null
+    const texte = [...new Set(parties)].join(' · ')
+    return absent ? `${texte} — ${FIGURE_REASON_FILTRE_NON_CALCULABLE}` : texte
+  }
+  const base = figureFiltreRetenuLabel(modele.filterInfo.retenues, modele.filterInfo.total)
+  const absent = modele.nonTracees.rows.some((ligne) =>
+    ligne.reasons.some((raison) => raison.includes(FIGURE_REASON_FILTRE_NON_CALCULABLE)))
+  return absent ? `${base} — ${FIGURE_REASON_FILTRE_NON_CALCULABLE}` : base
 }
 
 /* ------------------------------------------------------------ verbalisation */
