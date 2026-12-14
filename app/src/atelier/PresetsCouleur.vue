@@ -57,6 +57,9 @@ function estSelectionnee(hex: string): boolean {
 </template>
 
 <style scoped>
-.presets-couleur { display: grid; grid-template-columns: repeat(12, 20px); gap: 3px; width: 100%; min-width: 0; box-sizing: border-box; }
-.presets-couleur__pastille { width: 20px; height: 20px; border: 1px solid var(--editorial-page-border-color, #ddd); padding: 0; cursor: pointer; background: transparent; }
+/* 12 colonnes fluides (#1452 revue) : les pistes rétrécissent sous la largeur
+   du panneau (jamais d'overflow horizontal, même à 280 px) ; à largeur de
+   bureau la pastille reste à 20 px. */
+.presets-couleur { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; width: 100%; min-width: 0; box-sizing: border-box; }
+.presets-couleur__pastille { width: min(20px, 100%); aspect-ratio: 1; border: 1px solid var(--editorial-page-border-color, #ddd); padding: 0; cursor: pointer; background: transparent; }
 </style>

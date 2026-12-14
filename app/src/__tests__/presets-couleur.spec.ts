@@ -3,6 +3,8 @@
  * texte — union dédupliquée par hex des ensembles catégoriels et des arrêts
  * des préréglages d'échelle, infobulle = le hex seul.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
@@ -44,5 +46,14 @@ describe('PresetsCouleur', () => {
     expect(autre.attributes('title')).toBe(autre.attributes('data-preset-color'))
     await autre.trigger('click')
     expect(wrapper.emitted('choisir')).toEqual([[autre.attributes('data-preset-color')]])
+  })
+
+  it('la grille suit la largeur du panneau : aucune largeur fixe qui déborderait sous ~297 px (#1452 revue)', () => {
+    const source = readFileSync(join(process.cwd(), 'src/atelier/PresetsCouleur.vue'), 'utf8')
+    // 12 pistes fluides sur toute la largeur disponible…
+    expect(source).toContain('grid-template-columns: repeat(12, minmax(0, 1fr))')
+    expect(source).not.toContain('repeat(12, 20px)')
+    // …et des pastilles qui rétrécissent avec leur piste, carrées, 20 px à largeur de bureau.
+    expect(source).toContain('.presets-couleur__pastille { width: min(20px, 100%); aspect-ratio: 1;')
   })
 })
