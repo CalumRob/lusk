@@ -16,7 +16,13 @@ const fixture = JSON.parse(readFileSync(
   resolve(appDir, 'src/__tests__/fixtures/lusk-header-lockup.json'),
   'utf8',
 )) as {
-  provenance: { source: string; method: string; pathsSha256: string; regeneration?: string }
+  provenance: {
+    source: string
+    method: string
+    pathsSha256: string
+    regeneration?: string
+    historical?: { fields: string[]; description: string }
+  }
   fontSizePx: number
   gapPx: number
   computed: { gap: string }
@@ -43,6 +49,13 @@ describe('#1024 — lockup PDF : géométrie du header réel et propriétaire pa
     expect(fixture.provenance.method).toContain('Playwright Chromium')
     expect(fixture.provenance.regeneration ?? '').toMatch(/measurement|mesure/i)
     expect(fixture.provenance.pathsSha256).toMatch(/^[0-9a-f]{64}$/)
+    // The live-text DOM fields are explicitly marked as the historical
+    // pre-#1455 snapshot; the ink facts stay the pinned contract.
+    expect(fixture.provenance.historical?.fields).toEqual(
+      expect.arrayContaining(['computed', 'lockup', 'svg', 'word', 'baseline']),
+    )
+    expect(fixture.provenance.historical?.description).toMatch(/pre-#1455 live-text/i)
+    expect(fixture.provenance.historical?.description).toMatch(/not the current rendering/i)
     // The capture's line box: 22 px word box, 16 px browser ascent at this
     // size. This is the probe's own box fact, never an ink-height claim.
     expect(fixture.fontSizePx).toBe(22)

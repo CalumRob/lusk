@@ -5,7 +5,11 @@
     "method": "Playwright Chromium, viewport 1440x900; DOM geometry + detached-clone baseline probe; the same shared ermine paths rendered at 720 px/em (svg-standalone.png) for the ink offsets inside the 1.18em box. Ink offsets come from the rendered lockup raster (720 px/em); the detached-clone probe only measured the line box, never glyph ink. #1455 path refresh (2026-12-14): the new ermine geometry keeps the identical outer ink extents (x 18–96.5065, y 99.6172–134.3), so the measured ink offsets still hold; pathsSha256 refreshed to the committed paths.",
     "pathsSha256": "198e82c322a59ce44d1def31d7f840fad82bf60d1d5ef2addf94bc9f21e56334",
     "kind": "measurement snapshot — read-only live capture; not produced by the painter code",
-    "regeneration": "measurement snapshot, not codegen: the evidence-only make_header_fixture.mjs reproduces this file from the stored header-live.json geometry plus the pinned raster inks; the live browser capture is not re-run by any script"
+    "regeneration": "measurement snapshot, not codegen: the evidence-only make_header_fixture.mjs reproduces this file from the stored header-live.json geometry plus the pinned raster inks; the live browser capture is not re-run by any script",
+    "historical": {
+      "fields": ["computed", "lockup", "svg", "word", "baseline"],
+      "description": "pre-#1455 live-text measurement snapshot (the wordmark was a live-text span in Newsreader Variable synthetic italic with letter-spacing -0.22px, not the #1455 outlined SVG). These fields are kept for provenance only and are not the current rendering; the ink facts (fontSizePx, ermineEm, gapPx, ascensionEncreMotEm, ecartEncreMotErmineEm, encreHautErmineBoiteEm, derived, ink720Em) and the refreshed pathsSha256 remain the pinned contract."
+    }
   },
   "fontSizePx": 22,
   "ermineEm": 1.18,

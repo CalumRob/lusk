@@ -13,6 +13,9 @@ import {
   MARQUE_LUSK_MOT,
   REMPLISSAGES_MARQUE_LUSK,
   decalageHautMotEm,
+  decalageMotVerticalEm,
+  dimensionsMotEm,
+  margeBasMotVerticalEm,
 } from '../components/luskBrandMark'
 
 /**
@@ -64,6 +67,7 @@ describe('#204 — l’ermine suit le texte (em, pas de px fixe)', () => {
     expect(hero).toMatch(/--lusk-marque-ermine-em:\s*[\d.]+em/)
     expect(hero).toMatch(/--lusk-marque-ermine-marge-bas:\s*-[\d.]+em/)
     expect(hero).toMatch(/--lusk-marque-ecart:\s*0\b/)
+    expect(hero).toMatch(/--lusk-marque-ligne-mot:\s*0\.9\b/)
     expect(hero).not.toMatch(/\d+px/)
     // Host tuning is public properties on the composer root, never :deep().
     expect(accueilSource).not.toContain(':deep(')
@@ -128,8 +132,10 @@ describe('#1455 — compositeur mince : feuilles et placement mesuré', () => {
     expect(ermine.attributes('aria-hidden')).toBe('true')
     expect(ermine.attributes('focusable')).toBe('false')
     expect(mot.attributes('viewBox')).toBe(MARQUE_LUSK_MOT.viewBox)
-    expect(mot.attributes('role')).toBe('img')
-    expect(mot.attributes('aria-label')).toBe('lusk')
+    // The composer's hosts label the mark, so its wordmark leaf is decorative.
+    expect(mot.attributes('aria-hidden')).toBe('true')
+    expect(mot.attributes('role')).toBeUndefined()
+    expect(mot.attributes('aria-label')).toBeUndefined()
     expect(mot.get('path').attributes('d')).toBe(MARQUE_LUSK_MOT.chemin)
     expect(mot.get('path').attributes('fill')).toBe('currentColor')
   })
@@ -151,11 +157,59 @@ describe('#1455 — compositeur mince : feuilles et placement mesuré', () => {
     expect(MARQUE_LUSK_LOCKUP.encreHautErmineBoiteEm - decalage).toBeCloseTo(0.26705, 5)
   })
 
-  it('le mot est décoratif quand l’hôte le nomme déjà', () => {
-    const mot = mount(LuskBrand, { props: { motDecoratif: true } }).get('.lusk-marque__mot')
-    expect(mot.attributes('aria-hidden')).toBe('true')
-    expect(mot.attributes('role')).toBeUndefined()
-    expect(mot.attributes('aria-label')).toBeUndefined()
+  it('préserve le placement vertical et la hauteur du héros (ancien modèle de ligne 0.9em)', () => {
+    const { hauteurEm } = dimensionsMotEm()
+    expect(hauteurEm).toBeCloseTo(0.729, 6)
+    // At line-height 1 the tight ink sits 0.01027em below the old line-box top;
+    // at the hero's 0.9 line-height the old ascender ink overflowed 0.03973em
+    // ABOVE the box top, so the tight SVG top sits 0.03973em above it too.
+    expect(decalageMotVerticalEm(1)).toBeCloseTo(0.0102727, 6)
+    expect(decalageMotVerticalEm(0.9)).toBeCloseTo(-0.0397273, 6)
+    expect(margeBasMotVerticalEm(0.9)).toBeCloseTo(0.2107273, 6)
+    // The SVG flex outer box (margins + ink height) equals the old line box at
+    // any line-height: the vertical stack footprint is unchanged.
+    for (const ligne of [0.9, 1]) {
+      expect(decalageMotVerticalEm(ligne) + hauteurEm + margeBasMotVerticalEm(ligne))
+        .toBeCloseTo(ligne, 10)
+    }
+    // Hero tuning (public custom properties on the composer root).
+    const ermineEm = 1.3
+    const tuckEm = -0.467
+    const ligneEm = 0.9
+    const hauteurPileEm = ermineEm + tuckEm + ligneEm
+    expect(hauteurPileEm).toBeCloseTo(1.733, 6)
+    // Main measurements: brand block 273.55px at 1440 (padding-top 24px),
+    // 149.73px at 375 (mobile padding-top 0); both within 0.01px.
+    expect(hauteurPileEm * 144 + 24).toBeCloseTo(273.55, 1)
+    expect(hauteurPileEm * 86.4).toBeCloseTo(149.73, 1)
+    // Word ink top relative to the ermine box top (pre-#1455 value).
+    expect(ermineEm + tuckEm + decalageMotVerticalEm(ligneEm)).toBeCloseTo(0.7932727, 6)
+    // Header horizontal placement is untouched.
+    expect(decalageHautMotEm()).toBeCloseTo(0.05515, 5)
+    // The composer's CSS implements this linear line-box model from owner vars.
+    const css = readFileSync(join(process.cwd(), 'src', 'components', 'LuskBrand.vue'), 'utf-8')
+    expect(css).toMatch(/--lusk-marque-mot-calage-vertical-base/)
+    expect(css).toMatch(/margin-top:\s*calc\([\s\S]*?--lusk-marque-ligne-mot,\s*1\)\s*\*\s*0\.5em/)
+    expect(css).toMatch(/margin-bottom:\s*calc\([\s\S]*?--lusk-marque-ligne-mot,\s*1\)\s*\*\s*0\.5em/)
+    const style = mount(LuskBrand, { props: { verticale: true } })
+      .get('.lusk-marque').attributes('style') ?? ''
+    expect(style).toContain(
+      `--lusk-marque-mot-calage-vertical-base: ${Number(decalageMotVerticalEm(0).toFixed(6))}em`,
+    )
+    expect(style).toContain(
+      `--lusk-marque-mot-marge-bas-base: ${Number(margeBasMotVerticalEm(0).toFixed(6))}em`,
+    )
+  })
+
+  it('la feuille mot exposée seule porte son nom accessible, décorative seulement à la demande', () => {
+    const accessible = mount(LuskWordmark)
+    expect(accessible.attributes('role')).toBe('img')
+    expect(accessible.attributes('aria-label')).toBe('lusk')
+    expect(accessible.attributes('aria-hidden')).toBeUndefined()
+    const decoratif = mount(LuskWordmark, { props: { decoratif: true } })
+    expect(decoratif.attributes('aria-hidden')).toBe('true')
+    expect(decoratif.attributes('role')).toBeUndefined()
+    expect(decoratif.attributes('aria-label')).toBeUndefined()
   })
 
   it('la feuille ermine peut remplacer son accent sans toucher l’encre', () => {
@@ -172,12 +226,11 @@ describe('#1455 — compositeur mince : feuilles et placement mesuré', () => {
 
   it('la feuille mot dérive sa boîte en em des unités de la police source', () => {
     const style = mount(LuskWordmark).get('svg').attributes('style')!
-    const [minX, minY, largeur, hauteur] = MARQUE_LUSK_MOT.viewBox.split(/\s+/).map(Number)
-    expect(minX).toBe(0)
-    expect(minY).toBe(0)
-    const upem = MARQUE_LUSK_MOT.provenance.unitesParEm
-    expect(style).toContain(`width: ${largeur! / upem}em`)
-    expect(style).toContain(`height: ${hauteur! / upem}em`)
+    const { largeurEm, hauteurEm } = dimensionsMotEm()
+    expect(style).toContain(`width: ${largeurEm}em`)
+    expect(style).toContain(`height: ${hauteurEm}em`)
     expect(style).not.toMatch(/\d+px/)
+    expect(largeurEm).toBeCloseTo(1.887, 6)
+    expect(hauteurEm).toBeCloseTo(0.729, 6)
   })
 })

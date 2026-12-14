@@ -83,9 +83,14 @@ describe('AppHeader — le mot-clé et la navigation', () => {
     expect(marque.find('.lusk-marque__ermine').exists()).toBe(true)
     const mot = marque.find('.lusk-marque__mot')
     expect(mot.exists()).toBe(true)
-    expect(mot.attributes('role')).toBe('img')
-    expect(mot.attributes('aria-label')).toBe('lusk')
+    expect(mot.attributes('viewBox')).toBeTruthy()
+    // The link carries the accessible name; the wordmark leaf is decorative so
+    // "lusk" is not announced a second time inside it.
     expect(marque.attributes('aria-label')).toBe('lusk — Accueil')
+    expect(mot.attributes('aria-hidden')).toBe('true')
+    expect(mot.attributes('role')).toBeUndefined()
+    expect(mot.attributes('aria-label')).toBeUndefined()
+    expect(marque.findAll('[aria-label="lusk"]')).toHaveLength(0)
     expect(marque.attributes('href')).toBe('/')
   })
 

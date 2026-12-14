@@ -128,28 +128,33 @@ if (cheminMot.fill !== 'currentColor') {
   throw new Error(`SVG lusk-wordmark.svg : fill currentColor attendu (reçu ${cheminMot.fill || 'absent'})`)
 }
 
-/** Provenance of the outlined wordmark, recorded on the SVG root. */
-export const PROVENANCE_MARQUE_LUSK_MOT = {
-  /** App-relative path of the bundled synthetic-oblique TTF. */
-  sourcePolice: attributRequis(motSvg.attributsRacine, 'data-source-police', 'lusk-wordmark.svg'),
-  /** SHA-256 of the TTF, matching `fonts/pdf/manifest.json`. */
-  sha256Police: attributRequis(motSvg.attributsRacine, 'data-sha256-police', 'lusk-wordmark.svg'),
-  /** Outlined glyph sequence, in drawing order. */
-  glyphes: attributRequis(motSvg.attributsRacine, 'data-glyphes', 'lusk-wordmark.svg').split(','),
-  /** Canonical tracking in em (`ROLE_PDF.marqueMot.espacementEm`). */
-  espacementEm: Number(attributRequis(motSvg.attributsRacine, 'data-espacement-em', 'lusk-wordmark.svg')),
-  /** Units per em of the source face. */
-  unitesParEm: Number(attributRequis(motSvg.attributsRacine, 'data-unites-par-em', 'lusk-wordmark.svg')),
-} as const
-
 export const MARQUE_LUSK_MOT = {
   viewBox: motSvg.viewBox,
   /** Single outlined `d` of the wordmark, in source font units. */
   chemin: cheminMot.d,
   /** Inherited colour of the wordmark fill. */
   remplissage: cheminMot.fill,
-  provenance: PROVENANCE_MARQUE_LUSK_MOT,
+  /** Provenance of the outlined wordmark, recorded on the SVG root. */
+  provenance: {
+    /** App-relative path of the bundled synthetic-oblique TTF. */
+    sourcePolice: attributRequis(motSvg.attributsRacine, 'data-source-police', 'lusk-wordmark.svg'),
+    /** SHA-256 of the TTF, matching `fonts/pdf/manifest.json`. */
+    sha256Police: attributRequis(motSvg.attributsRacine, 'data-sha256-police', 'lusk-wordmark.svg'),
+    /** Outlined glyph sequence, in drawing order. */
+    glyphes: attributRequis(motSvg.attributsRacine, 'data-glyphes', 'lusk-wordmark.svg').split(','),
+    /** Canonical tracking in em (`ROLE_PDF.marqueMot.espacementEm`). */
+    espacementEm: Number(attributRequis(motSvg.attributsRacine, 'data-espacement-em', 'lusk-wordmark.svg')),
+    /** Units per em of the source face. */
+    unitesParEm: Number(attributRequis(motSvg.attributsRacine, 'data-unites-par-em', 'lusk-wordmark.svg')),
+  },
 } as const
+
+/** Wordmark box dimensions in em, derived from its tight-ink viewBox and source em. */
+export function dimensionsMotEm(): { readonly largeurEm: number; readonly hauteurEm: number } {
+  const [, , largeur, hauteur] = MARQUE_LUSK_MOT.viewBox.split(/\s+/).map(Number)
+  const upem = MARQUE_LUSK_MOT.provenance.unitesParEm
+  return { largeurEm: largeur! / upem, hauteurEm: hauteur! / upem }
+}
 
 /**
  * Lockup geometry of the brand: the one set of numbers the composer CSS
@@ -190,6 +195,14 @@ export const MARQUE_LUSK_LOCKUP = {
   /** `l`/`k` ascender ink of the embedded face (`glyf.yMax` 1434/2000). */
   ascensionEncreMotEm: 1434 / 2000,
   /**
+   * Baseline offset from the top of a `line-height: 1` word line box, in em,
+   * measured on the read-only live header (`wordTopAboveBaseline` in the
+   * `#1024` fixture: 16 px at 22 px). The pre-#1455 live-text wordmark sat in
+   * this line box; the outlined tight-ink SVG replaces it while reproducing
+   * the same ink position and footprint.
+   */
+  baseMotLigneEm: 16 / 22,
+  /**
    * Real header ink gap from the word's ascender to the ermine's top, measured
    * at 720 px/em on the read-only live header (`#1024` fixture).
    */
@@ -228,4 +241,33 @@ export function sommetErmineEm(): number {
  */
 export function decalageHautMotEm(): number {
   return MARQUE_LUSK_LOCKUP.encreHautErmineBoiteEm - MARQUE_LUSK_LOCKUP.ecartEncreMotErmineEm
+}
+
+/**
+ * Top of the outlined wordmark's tight-ink box relative to the top of the
+ * pre-#1455 live-text line box, in em, for a line box of height `ligneEm`
+ * (unitless line-height of the old word span).
+ *
+ * The old line box's baseline sat at `baseMotLigneEm` for `line-height: 1`;
+ * CSS half-leading shifts it by `(ligneEm − 1) / 2` for another line height.
+ * The glyph ascender ink (`ascensionEncreMotEm`) therefore overflowed above
+ * the line-box top by `ascensionEncreMotEm − baseline`. On the hero
+ * (`ligneEm = 0.9`) that overflow is −0.03973em: the old live-text ink sat
+ * that far above its box top, and the tight-ink SVG box top must sit there.
+ */
+export function decalageMotVerticalEm(ligneEm: number): number {
+  return MARQUE_LUSK_LOCKUP.baseMotLigneEm
+    + (ligneEm - 1) / 2
+    - MARQUE_LUSK_LOCKUP.ascensionEncreMotEm
+}
+
+/**
+ * Bottom margin of the outlined wordmark in the vertical lockup, in em, so the
+ * SVG's flex outer box (`margin-top + ink height + margin-bottom`) equals the
+ * old live-text line box height `ligneEm`. With `ligneEm` injected as the
+ * composer's public `--lusk-marque-ligne-mot`, this restores the pre-#1455
+ * vertical footprint (hero root height 1.733em at `0.9`).
+ */
+export function margeBasMotVerticalEm(ligneEm: number): number {
+  return ligneEm - dimensionsMotEm().hauteurEm - decalageMotVerticalEm(ligneEm)
 }

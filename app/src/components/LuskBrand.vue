@@ -3,7 +3,12 @@ import { computed } from 'vue'
 
 import LuskErmine from './LuskErmine.vue'
 import LuskWordmark from './LuskWordmark.vue'
-import { MARQUE_LUSK_LOCKUP, decalageHautMotEm } from './luskBrandMark'
+import {
+  MARQUE_LUSK_LOCKUP,
+  decalageHautMotEm,
+  decalageMotVerticalEm,
+  margeBasMotVerticalEm,
+} from './luskBrandMark'
 
 /**
  * LuskBrand — the locked brand lockup (mock/brand/final.html, état
@@ -12,6 +17,11 @@ import { MARQUE_LUSK_LOCKUP, decalageHautMotEm } from './luskBrandMark'
  * which read the SVG artwork truth through `luskBrandMark.ts` — the single
  * runtime owner shared by this lockup, the fiche watermark and the document
  * painter (#1455).
+ *
+ * The wordmark leaf is decorative here: every composed host supplies the
+ * accessible name (the header link's `aria-label`, the hero's labelled
+ * `role="img"` block), so the drawing is never announced twice. The standalone
+ * `LuskWordmark.vue` leaf keeps its own `role="img"` + `aria-label="lusk"`.
  *
  * `verticale` (mock/brand/iterations/v8.html - the hero lock-up): the ermine
  * stacks ABOVE the word, the mark reads as a column (hero right column), not
@@ -31,14 +41,19 @@ import { MARQUE_LUSK_LOCKUP, decalageHautMotEm } from './luskBrandMark'
  *    horizontally, `ermineVerticaleEm` vertically).
  *  - `--lusk-marque-ermine-marge-bas` — bottom margin of the ermine box
  *    (default `0`; the hero's negative tuck).
+ *  - `--lusk-marque-ligne-mot` — line-height of the old live-text word line
+ *    box in the vertical lockup, unitless (default `1`; hero `0.9`). The
+ *    composer derives the tight-ink wordmark's vertical offset and bottom
+ *    margin from it with the owner's baseline/ascender facts, reproducing the
+ *    pre-#1455 ink placement and vertical footprint.
  *
  * Hosts never reach into composer internals with `:deep()`.
  */
 const props = defineProps<{
   verticale?: boolean
-  /** Hide the wordmark from assistive technology when the host already labels it. */
-  motDecoratif?: boolean
 }>()
+
+const formatEm = (valeur: number) => `${Number(valeur.toFixed(6))}em`
 
 const styleMarque = computed(() => {
   const em = props.verticale
@@ -47,7 +62,12 @@ const styleMarque = computed(() => {
   return {
     '--lusk-marque-ecart-defaut': `var(${MARQUE_LUSK_LOCKUP.ecartToken})`,
     '--lusk-marque-ermine-em-defaut': `${em}em`,
-    '--lusk-marque-mot-decalage-haut': `${Number(decalageHautMotEm().toFixed(5))}em`,
+    '--lusk-marque-mot-decalage-haut': formatEm(decalageHautMotEm()),
+    /* Base terms of the linear line-box model: offset(L) = base + L * 0.5em,
+       bottomMargin(L) = base + L * 0.5em (see `decalageMotVerticalEm` /
+       `margeBasMotVerticalEm`). The host sets `--lusk-marque-ligne-mot`. */
+    '--lusk-marque-mot-calage-vertical-base': formatEm(decalageMotVerticalEm(0)),
+    '--lusk-marque-mot-marge-bas-base': formatEm(margeBasMotVerticalEm(0)),
   }
 })
 </script>
@@ -59,7 +79,7 @@ const styleMarque = computed(() => {
     :style="styleMarque"
   >
     <LuskErmine class="lusk-marque__ermine" />
-    <LuskWordmark class="lusk-marque__mot" :decoratif="motDecoratif" />
+    <LuskWordmark class="lusk-marque__mot" decoratif />
   </span>
 </template>
 
@@ -98,6 +118,22 @@ const styleMarque = computed(() => {
    (`ecartEncreMotErmineEm`) below the ermine box top. */
 .lusk-marque:not(.lusk-marque--verticale) .lusk-marque__mot {
   margin-top: var(--lusk-marque-mot-decalage-haut);
+}
+
+/* Vertical lockup: reproduce the pre-#1455 live-text line box. The tight-ink
+   SVG top sits where the old glyph ascender ink sat (which overflowed above
+   the old line box for a line-height below 1), and its outer flex box spans
+   the old line box height `--lusk-marque-ligne-mot` so the hero footprint is
+   unchanged. */
+.lusk-marque--verticale .lusk-marque__mot {
+  margin-top: calc(
+    var(--lusk-marque-mot-calage-vertical-base) +
+    var(--lusk-marque-ligne-mot, 1) * 0.5em
+  );
+  margin-bottom: calc(
+    var(--lusk-marque-mot-marge-bas-base) +
+    var(--lusk-marque-ligne-mot, 1) * 0.5em
+  );
 }
 
 .lusk-marque__mot {

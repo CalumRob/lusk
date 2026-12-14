@@ -48,8 +48,8 @@ function naviguerOnglets(event: KeyboardEvent) {
             Accès aux équipements, migrations, occupation des sols, habitat… Lusk propose des données ouvertes et des analyses originales pour comprendre les dynamiques et les tensions des territoires bretons.
           </p>
         </div>
-        <div class="accueil-hero-marque" aria-label="Lusk — breton, élan, mouvement">
-          <LuskBrand verticale class="accueil-marque" mot-decoratif />
+        <div class="accueil-hero-marque" role="img" aria-label="Lusk — breton, élan, mouvement">
+          <LuskBrand verticale class="accueil-marque" />
         </div>
         <div class="accueil-hero-acces">
           <nav class="accueil-acces" aria-label="Explorer Lusk">
@@ -297,6 +297,7 @@ function naviguerOnglets(event: KeyboardEvent) {
   --lusk-marque-ecart: 0;
   --lusk-marque-ermine-em: 1.3em;
   --lusk-marque-ermine-marge-bas: -0.467em;
+  --lusk-marque-ligne-mot: 0.9;
   color: color-mix(in oklab, var(--brand-200) 55%, var(--surface-secondary));
 }
 .accueil-interieur {

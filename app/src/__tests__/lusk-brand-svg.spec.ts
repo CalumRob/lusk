@@ -22,7 +22,6 @@ import {
   MARQUE_LUSK_ERMINE,
   MARQUE_LUSK_LOCKUP,
   MARQUE_LUSK_MOT,
-  PROVENANCE_MARQUE_LUSK_MOT,
   REMPLISSAGES_MARQUE_LUSK,
 } from '@/components/luskBrandMark'
 import { ROLE_PDF } from '@/fiche/prototype/cahierPdfGrammaire'
@@ -145,21 +144,22 @@ describe('#1455 — provenance du mot outliné', () => {
   const face = manifest.faces.find((candidate) => candidate.id === 'newsreader-600-italic')
 
   it('enregistre la police source, son sha256 du manifeste, les glyphes et le tracking', () => {
+    const provenance = MARQUE_LUSK_MOT.provenance
     expect(face).toBeTruthy()
-    expect(PROVENANCE_MARQUE_LUSK_MOT.sourcePolice).toBe(sourceTtf)
-    expect(PROVENANCE_MARQUE_LUSK_MOT.sha256Police).toBe(face!.sha256)
-    expect(PROVENANCE_MARQUE_LUSK_MOT.sha256Police)
+    expect(provenance.sourcePolice).toBe(sourceTtf)
+    expect(provenance.sha256Police).toBe(face!.sha256)
+    expect(provenance.sha256Police)
       .toBe(createHash('sha256').update(bytesTtf).digest('hex'))
-    expect(PROVENANCE_MARQUE_LUSK_MOT.glyphes).toEqual(['l', 'u', 's', 'k'])
-    expect(PROVENANCE_MARQUE_LUSK_MOT.espacementEm).toBe(-0.01)
+    expect(provenance.glyphes).toEqual(['l', 'u', 's', 'k'])
+    expect(provenance.espacementEm).toBe(-0.01)
     const ttf = lirePoliceTtf(new Uint8Array(bytesTtf))
-    expect(PROVENANCE_MARQUE_LUSK_MOT.unitesParEm).toBe(ttf.unitsPerEm)
-    expect(PROVENANCE_MARQUE_LUSK_MOT.unitesParEm).toBe(MARQUE_LUSK_LOCKUP.unitesParEm)
+    expect(provenance.unitesParEm).toBe(ttf.unitsPerEm)
+    expect(provenance.unitesParEm).toBe(MARQUE_LUSK_LOCKUP.unitesParEm)
   })
 
   it('le tracking du mot égale le rôle PDF canonique', () => {
     expect(ROLE_PDF.marqueMot.espacementEm).toBe(-0.01)
-    expect(PROVENANCE_MARQUE_LUSK_MOT.espacementEm).toBe(ROLE_PDF.marqueMot.espacementEm)
+    expect(MARQUE_LUSK_MOT.provenance.espacementEm).toBe(ROLE_PDF.marqueMot.espacementEm)
     // The provenance crosses the SVG boundary intact.
     const sourceMot = lireTexte('src/assets/brand/lusk-wordmark.svg')
     expect(sourceMot).toContain(`data-espacement-em="${ROLE_PDF.marqueMot.espacementEm}"`)
