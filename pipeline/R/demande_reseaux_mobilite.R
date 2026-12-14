@@ -4,7 +4,7 @@
 # table épinglé LOG T12 « Équipement automobile des ménages » du dossier
 # complet) et des réseaux (longueur par mode t/b/c — OSM via
 # Geofabrik + osmextract). Le seam construire_analytiques_mobilite
-# (theme_mobilite.R) les enchaîne et persiste les artefacts sous
+# (mobilite.R) les enchaîne et persiste les artefacts sous
 # data/processed/mobilite/.
 #
 # Le vocabulaire (CONTEXT.md, mobilite.md §Demand/network tier) : « Voitures
@@ -34,7 +34,7 @@
 # Les parts sont le miroir de la demande : le pendant quantitatif de l'offre
 # d'accès du flagship. Le scalaire classé de la fiche est la part SANS voiture
 # (high-is-good — ADR-0015, la désirabilité par clé déclarée dans
-# DIRECTIONS_MOBILITE, theme_mobilite.R).
+# DIRECTIONS_MOBILITE, mobilite.R).
 CLES_VOITURES_MOBILITE <- c(sans_voiture = "part_sans_voiture",
                             une_voiture = "part_une_voiture",
                             deux_plus = "part_deux_plus")
@@ -459,7 +459,7 @@ fusionner_reseaux_velo_communes <- function(reseaux_communes, velo_communes) {
 #     GOULOTTE, 0 RAMPE sur le fichier réel breton ; jamais une ligne
 #     silencieusement perdue).
 # La binaison est FIGÉE par un test sur la forme réelle (une ligne par valeur
-# de l'enum — test-theme-mobilite.R, fixture_offre_cyclable_binning).
+# de l'enum — test-mobilite.R, fixture_offre_cyclable_binning).
 OFFRE_CYCLABLE_PROTEGE <- c(
   "PISTE CYCLABLE", "DOUBLE SENS CYCLABLE PISTE",
   "VOIE VERTE",

@@ -195,7 +195,7 @@ test_that("la référence canonique consomme un squelette préconstruit (cible s
 
 test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — le canonique est l'unique source de pluralité (#1424 S4)", {
   racine <- pkgload::pkg_path()
-  # Hors périmètre, délibérément : Mobilité (theme_mobilite.R,
+  # Hors périmètre, délibérément : Mobilité (mobilite.R,
   # construire_territoires_mobilite) migre sous #1363, et
   # reference_territoires_canonique.R est LE site unique autorisé
   # (avec la définition dans compute.R).
