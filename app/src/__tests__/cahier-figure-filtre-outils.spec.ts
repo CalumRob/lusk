@@ -462,6 +462,15 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(w.find('[data-filtre-retenus]').exists()).toBe(false)
   })
 
+  it('condition « dans » vide : phrase d’effet inerte, aucun compte', async () => {
+    const w = monterEditeur({
+      conditions: { A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: [] } } },
+      expression: 'A', auto: true,
+    }, [])
+    expect(w.find('[data-filtre-effet]').text()).toBe('Sans effet tant qu’aucune catégorie n’est choisie.')
+    expect(w.find('[data-filtre-retenus]').exists()).toBe(false)
+  })
+
   it('compte retenu : niveau mesuré EPCI sur lignes communes, et condition de référence', async () => {
     const cohorteEpci: any[] = [{
       key: `${cellKey(cellPop)}|epci`, cell: cellPop, level: 'epci', availability: { status: 'available' },

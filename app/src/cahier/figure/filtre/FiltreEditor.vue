@@ -22,8 +22,8 @@ import {
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
-  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
-  figureFiltreRetientLabel,
+  FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
+  FIGURE_FILTRE_RETIRER_CONDITION_LABEL, figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
 } from '@/cahier/content'
@@ -145,6 +145,9 @@ const phraseEffet = computed(() => {
   const sel = selectionnee.value
   if (!sel) return ''
   if (sel.entree.libre) return 'Sans effet tant qu’aucune borne n’est posée.'
+  if (sel.entree.condition.kind === 'dans' && sel.entree.condition.valeurs.length === 0) {
+    return FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
+  }
   const mesure = sel.entree.source.niveau
   const niveauEffet = props.mode === 'barres' && props.niveauSegment ? props.niveauSegment : props.niveauLignes
   const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)

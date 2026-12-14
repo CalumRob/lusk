@@ -286,7 +286,8 @@ const validateFiltreCondition = (value: unknown, path: string): string | null =>
   }
   if (value.kind === 'dans') {
     if (!hasOnlyKeys(value, ['kind', 'valeurs'])) return path
-    if (!Array.isArray(value.valeurs) || !value.valeurs.every((v) => typeof v === 'string')) return `${path}.valeurs`
+    if (!Array.isArray(value.valeurs) || value.valeurs.length > 64
+      || !value.valeurs.every((v) => typeof v === 'string')) return `${path}.valeurs`
     return null
   }
   if (value.kind === 'entre') {

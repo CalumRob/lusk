@@ -307,6 +307,10 @@ export const FIGURE_FILTRE_MAXIMUM_LABEL = 'Maximum'
 export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure n’est pas filtrée.'
 export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette variable à ce niveau pour l’instant.'
 export const FIGURE_FILTRE_LECTURE_EN_COURS_TEXT = 'Lecture en cours…'
+/** Filtre sans effet membres sur aucune barre (#1089 revue S6) : ligne pleine de l'aperçu, jamais un blanc. */
+export const FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des barres.'
+/** Phrase d'effet d'une condition « dans » sans catégorie choisie (#1089 revue S6) : inerte comme une libre. */
+export const FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT = 'Sans effet tant qu’aucune catégorie n’est choisie.'
 /** Phrase d'absence du compte d'aperçu (#1089 revue) : sa propre ligne, jamais jointe par un tiret. */
 export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les composantes nécessaires ne sont pas publiées.'
 export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'

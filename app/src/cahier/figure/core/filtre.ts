@@ -24,7 +24,7 @@ import { valeurAffichage } from '@/payload/selectors'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
-  FIGURE_FILTRE_ABSENT_SENTENCE,
+  FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
 } from '../../content'
@@ -346,10 +346,15 @@ export function conditionTriFiltre(condition: FiltreCondition, observe: unknown)
   }
 }
 
-/** Vrai quand l'arbre ne porte aucun prédicat actif (libres compris) : absent = aucun filtre. */
+/** Une condition « dans » sans aucune valeur choisie : inerte comme une libre (#1089 revue S6). */
+function predicatDansVide(predicat: FiltrePredicat): boolean {
+  return predicat.condition.kind === 'dans' && predicat.condition.valeurs.length === 0
+}
+
+/** Vrai quand l'arbre ne porte aucun prédicat actif (libres et « dans » vides compris) : absent = aucun filtre. */
 export function filtreVide(expr: FiltreExpression | null | undefined): boolean {
   if (!expr) return true
-  if (expr.kind === 'predicat') return expr.libre === true
+  if (expr.kind === 'predicat') return expr.libre === true || predicatDansVide(expr)
   return expr.enfants.every((enfant) => filtreVide(enfant))
 }
 
@@ -615,9 +620,9 @@ export function compterRetenusCondition(
   candidats: readonly Territoire[],
   ctx: ContexteFiltre,
 ): { retenus: number; total: number } | null {
-  if (entree.libre) return null
-  const parId = indexReference(ctx.reference)
   const predicat: FiltrePredicat = { kind: 'predicat', source: entree.source, condition: entree.condition }
+  if (entree.libre || predicatDansVide(predicat)) return null
+  const parId = indexDe(ctx.reference).parTypeId
   let retenus = 0
   for (const candidat of candidats) {
     if (resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId) === 'oui') retenus += 1
@@ -664,7 +669,7 @@ export function analyserFiltrePourCible(
   if (!filtre || filtreVide(filtre)) return aucun
   const niveauCible = cible.type as FigureLevel
   const applicable = (predicat: FiltrePredicat) =>
-    !predicat.libre && effetPredicatFiltre(predicat, niveauCible, mode) !== 'aucun'
+    !predicat.libre && !predicatDansVide(predicat) && effetPredicatFiltre(predicat, niveauCible, mode) !== 'aucun'
   const feuillesApplicables = predicatsFiltre(filtre).filter(applicable)
   if (feuillesApplicables.length === 0) return aucun
 
@@ -673,7 +678,8 @@ export function analyserFiltrePourCible(
     ? feuillesApplicables.map((p) => p.source.niveau).sort((x, y) => rangNiveau(x) - rangNiveau(y))[0]!
     : niveauCible
   const candidats = aMembres ? descendantsAuNiveau(cible, niveauCandidats, ctx.reference) : [cible]
-  const parId = indexReference(ctx.reference)
+  // Index territorial mémoïsé par référence (#1089 revue S4) : jamais reconstruit par cible.
+  const parId = indexDe(ctx.reference).parTypeId
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
     if (!applicable(predicat) || predicat.libre) return 'neutre'
     const niveau = predicat.source.niveau
@@ -786,7 +792,9 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
           || segment.reason === FIGURE_REASON_PUBLICATION) absent = true
       }
     }
-    if (!parties.length) return null
+    // Aucun segment en effet membres (#1089 revue S6) : le filtre ne change
+    // aucune valeur de barre — dit en toutes lettres, jamais un blanc.
+    if (!parties.length) return FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT
     const texte = [...new Set(parties)].join(' · ')
     return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
   }

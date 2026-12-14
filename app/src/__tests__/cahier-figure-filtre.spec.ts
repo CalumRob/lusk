@@ -320,6 +320,23 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
       reference.filter((t) => t.type === 'commune'), ctx)).toBeNull()
   })
 
+  it('condition « dans » vide : neutre inerte, jamais toujours-non, hors verbalisation', () => {
+    const vide: FiltrePredicat = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: [] },
+    }
+    const seule = analyserFiltrePourCible(vide, bretagne, 'barres', ctx)
+    expect(seule.effet).toBe('aucun')
+    expect(seule.exclus).toBe(false)
+    const mixte = analyserFiltrePourCible(groupe('et', [vide, pred()]), bretagne, 'barres', ctx)
+    expect(mixte.passants.map((t) => t.territoire)).toEqual(['22002', '29001'])
+    const texte = verbaliserFiltre(specDe({ A: entreeDe(vide), B: entreeDe(pred()) }, 'A ET B'), ctx) ?? ''
+    expect(texte).toContain('Population')
+    expect(texte).not.toContain('Classe de densité')
+    expect(compterRetenusCondition(entreeDe(vide), reference.filter((t) => t.type === 'commune'), ctx)).toBeNull()
+  })
+
   it('recalcul filtré d\u2019un comptage (population) sans composantes : absent, jamais une population moyenne', () => {
     const analyse = analyserFiltrePourCible(pred(), bretagne, 'barres', ctx)
     const mesure = recalculerValeurSurPassants(population, analyse, ctx)
@@ -1065,6 +1082,16 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
     expect(relu.detail).toContain('attribut-bidon')
   })
 
+  it('valeurs « dans » au-delà du plafond (64) refusées et nommées', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      conditions: { A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: Array.from({ length: 65 }, (_, i) => String(i)) } } },
+      expression: 'A', auto: true,
+    }))
+    expect(relu.ok).toBe(false)
+    if (relu.ok) return
+    expect(relu.detail).toContain('valeurs')
+  })
+
   it('clé de condition qui n’est pas une lettre refusée', () => {
     const relu = parseCahier(cahierAvecFiltre({
       conditions: { AB: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
@@ -1358,6 +1385,15 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     expect(texteAppercuFiltre(barresPonderees)).not.toContain('non calculable')
 
     expect(texteAppercuFiltre(composerNuage(specNuage))).toBeNull()
+  })
+
+  it('aperçu Barres sans effet membres sur aucun segment : phrase pleine, jamais un blanc', () => {
+    const sansEffet = enSpec(pred({
+      source: { kind: 'cellule', cellule: popCellule, niveau: 'region' },
+      condition: { kind: 'au-moins', valeur: 0 },
+    }))
+    const model = composerBarres(specBarres(sansEffet))
+    expect(texteAppercuFiltre(model)).toBe('Ce filtre ne change pas les valeurs des barres.')
   })
 })
 
