@@ -106,23 +106,31 @@ test_that("construire_brut_flores : les deux tables du builder de source, a38 po
   table_a88 <- tibble::tibble(commune = "22001", value = 3)
   appels <- new.env()
   local_mocked_bindings(
-    construire_donnees_brut_flores = function(cache, fichier_epci_extrait) {
+    construire_donnees_brut_flores = function(
+        cache, fichier_epci_extrait, fichier_flores_a38_extrait,
+        fichier_flores_a88_extrait) {
       appels$cache <- cache
       appels$fichier_epci_extrait <- fichier_epci_extrait
+      appels$fichier_flores_a38_extrait <- fichier_flores_a38_extrait
+      appels$fichier_flores_a88_extrait <- fichier_flores_a88_extrait
       list(flores_a38 = list(table = table_a38),
            flores_a88 = list(table = table_a88))
     },
     .package = "lusk"
   )
 
-  # #1450 PR1 : le chemin extrait EPCI est passé tel quel au builder de
-  # source — le brut ne dézipe plus le zip lui-même.
+  # #1450 PR1/PR2 : les chemins extraits (EPCI + Flores a38/a88) sont passés
+  # tels quels au builder de source — le brut ne dézipe plus rien lui-même.
   brut <- construire_brut_flores(cache = "cache-test",
-                                 fichier_epci_extrait = "chemin-epci-test.xlsx")
+                                 fichier_epci_extrait = "chemin-epci-test.xlsx",
+                                 fichier_flores_a38_extrait = c(a38 = "a38.csv"),
+                                 fichier_flores_a88_extrait = c(a88 = "a88.csv"))
 
   expect_named(brut, c("flores_a38", "flores_a88"))
   expect_identical(brut$flores_a38, table_a38)
   expect_identical(brut$flores_a88, table_a88)
   expect_equal(appels$cache, "cache-test")
   expect_identical(appels$fichier_epci_extrait, "chemin-epci-test.xlsx")
+  expect_identical(appels$fichier_flores_a38_extrait, c(a38 = "a38.csv"))
+  expect_identical(appels$fichier_flores_a88_extrait, c(a88 = "a88.csv"))
 })

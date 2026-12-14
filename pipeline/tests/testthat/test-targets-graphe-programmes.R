@@ -308,7 +308,12 @@ test_that("clôture amont exacte d'une forme de chaque bloc : ses sources, son a
   sources_referentiel <- c(
     paste0("source_", suffixe_cible_source(ids_referentiel)),
     paste0("fichier_", suffixe_cible_source(ids_referentiel)),
-    "fichier_epci_geo_api", "fichier_epci_extrait")
+    "fichier_epci_geo_api",
+    # #1450 PR2 : les cibles d'extraction du référentiel (epci + appartenances)
+    paste0("fichier_",
+           suffixe_cible_source(intersect(ids_referentiel,
+                                          names(membres_extraction()))),
+           "_extrait"))
   chaine_reference <- c("forme_reference_territoires", "reference_canonique",
                         "classes_densite", "classes_littoral",
                         "appartenances_geographiques", "zones_appartenances",

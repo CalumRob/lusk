@@ -173,10 +173,15 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_length(ids_registre, 67L)
   expect_setequal(paste0("source_", suffixe_cible_source(ids_registre)),
                   grep("^source_", noms, value = TRUE))
-  # hors les fichiers épinglés non-registre (geo-api EPCI, épingles blocs SIRENE)
+  # hors les fichiers épinglés non-registre (geo-api EPCI, épingles blocs
+  # SIRENE) et les cibles d'extraction (#1450 PR2 : une par source archive
+  # déclarée, epci comprise)
+  extraits_attendus <- paste0(
+    "fichier_", suffixe_cible_source(names(membres_extraction())), "_extrait")
   fichiers_registre <- setdiff(grep("^fichier_", noms, value = TRUE),
-                               c("fichier_epci_geo_api", "fichier_epci_extrait",
-                                 "fichier_egss", "fichier_naf_a17"))
+                               c("fichier_epci_geo_api",
+                                 "fichier_egss", "fichier_naf_a17",
+                                 extraits_attendus))
   expect_setequal(paste0("fichier_", suffixe_cible_source(ids_registre)),
                   fichiers_registre)
   expect_true("fichier_bornes_recharges" %in% noms)
@@ -217,8 +222,43 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_false(grepl("(^|[^A-Za-z0-9_])fichier_epci([^A-Za-z0-9_]|$)",
                      commande("brut_logement_stock")),
                info = "brut_logement_stock dépend encore directement du zip fichier_epci")
-  expect_true(grepl("fichier_logements", commande("brut_logement_stock"), fixed = TRUE))
-  expect_true(grepl("fichier_logements", commande("brut_mobilite"), fixed = TRUE))
+  # #1450 PR2 : UNE cible d'extraction par source archive déclarée — chacune
+  # dépend de `fichier_<id>` (mot entier), jamais de `source_<id>`, et tous
+  # les bruts lisant une archive la reçoivent en argument de même nom.
+  commande_nette <- function(nom) gsub("\\s+", "", commande(nom))
+  for (id in names(membres_extraction())) {
+    cible_extraction <- paste0("fichier_", suffixe_cible_source(id), "_extrait")
+    expect_true(cible_extraction %in% noms,
+                info = paste(cible_extraction, "absente du graphe"))
+    expect_true(grepl(paste0("(^|[^A-Za-z0-9_])fichier_",
+                             suffixe_cible_source(id),
+                             "([^A-Za-z0-9_]|$)"),
+                      commande(cible_extraction)),
+                info = paste(cible_extraction, "ne dépend pas de son zip"))
+  }
+  for (entree in registre_agregats()) {
+    if (is.null(entree$extractions_brut)) next
+    cmd <- commande_nette(entree$brut)
+    for (symbole in vapply(entree$extractions_brut, as.character,
+                           character(1))) {
+      expect_true(grepl(paste0(symbole, "=", symbole), cmd, fixed = TRUE),
+                  info = paste(entree$brut, "ne reçoit pas", symbole,
+                               "en argument"))
+    }
+  }
+  # les bruts RP ne dépendent plus d'aucun zip archive en direct
+  for (brut in c("brut_population", "brut_logement_stock", "brut_mobilite",
+                 "brut_effectifs_salaries", "brut_chomage",
+                 "brut_artificialisation", "brut_population_bracket")) {
+    for (id in names(membres_extraction())) {
+      expect_false(grepl(paste0("(^|[^A-Za-z0-9_])fichier_",
+                                suffixe_cible_source(id),
+                                "([^A-Za-z0-9_]|$)"),
+                         commande(brut)),
+                   info = paste(brut, "dépend encore directement de",
+                                "fichier_", id))
+    }
+  }
 })
 
 test_that("verif_mobilite_e2e : la commande du graphe ne transmet plus de cache au verrou (#1363)", {
@@ -488,10 +528,19 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     # bruts qui lisent la base extraite (#1450 PR1), via base_epci ->
     # fichier_epci_extrait pour les autres blocs — l'extraction suit le zip
     # par contenu, une nouvelle édition invalide chaque forme.
-    sources_attendues <- c(
+    # #1450 PR2 : les cibles d'extraction des sources archives du manifeste
+    # (et du référentiel partagé, via ids_attendus) sont dans la clôture —
+    # les zips restent amont via ces cibles, jamais lus directement.
+    extraits_attendus <- paste0(
+      "fichier_",
+      suffixe_cible_source(intersect(ids_attendus,
+                                     names(membres_extraction()))),
+      "_extrait")
+    sources_attendues <- unique(c(
       paste0("source_", suffixe_cible_source(ids_attendus)),
       paste0("fichier_", suffixe_cible_source(ids_attendus)),
-      "fichier_epci_geo_api", "fichier_epci_extrait", prod$relais)
+      "fichier_epci_geo_api", "fichier_epci_extrait", prod$relais,
+      extraits_attendus))
     sources_amont <- grep("^(source_|fichier_)", amont_forme, value = TRUE)
     expect_identical(sort(sources_amont), sort(sources_attendues), info = slug)
     for (autre in setdiff(names(producteurs), slug)) {
@@ -511,7 +560,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
-test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, #1424 S6 + S7 P2 : +6 habitat, S7 P3 : +8 blocs économie, S7 P5 : inchangée)", {
+test_that("la clôture du run léger égale l'ancien run restreint (148 cibles, #1424 S6 + S7 P2 : +6 habitat, S7 P3 : +8 blocs économie, S7 P5 : inchangée, #1450 PR2 : +11 cibles d'extraction légères)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -538,10 +587,13 @@ test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, 
   # (4 agrégats, 3 bruts, 3 vintages, 4 verrous de bloc, 4 relais renommés)
   # − 10 retirées (bundle + verrous economie_* + relais renommés), toutes
   # dans la clôture légère puisque le cron build les quatre formes.
-  expect_length(cloture, 137L)
+  # 148 = 137 + 11 cibles d'extraction du run léger (#1450 PR2 : série/
+  # menages/age_detail/logements/flores_a38/flores_a88/rp_chomage + les
+  # quatre appartenances du référentiel — epci_extrait était déjà comptée).
+  expect_length(cloture, 148L)
   expect_true(all(cibles_cron() %in% cloture))
   # La scission programmes (#1424 S7 P4) ne touche pas le run léger :
-  # clôture toujours 137, aucun des deux blocs ex-programmes n'y entre.
+  # clôture toujours 148, aucun des deux blocs ex-programmes n'y entre.
   # Idem ex-milieux (#1424 S7 P5) : seul verif_serie_historique (renommé)
   # y entre — aucun brut/agrégat/vintages des deux blocs, ni le bracket.
   expect_false(any(c("brut_milieux", "agregats_milieux",
@@ -576,11 +628,15 @@ test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, 
     agregats$effectifs_salaries$sources, agregats$chomage$sources,
     "epci", MANIFEST_CLASSES_DENSITE$id,
     MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id))
-  sources_attendues <- c(
+  sources_attendues <- unique(c(
     paste0("source_", suffixe_cible_source(ids_legers)),
     paste0("fichier_", suffixe_cible_source(ids_legers)),
     "fichier_epci_geo_api", "fichier_epci_extrait",
-    "fichier_egss", "fichier_naf_a17")
+    "fichier_egss", "fichier_naf_a17",
+    paste0("fichier_",
+           suffixe_cible_source(intersect(ids_legers,
+                                          names(membres_extraction()))),
+           "_extrait")))
   expect_setequal(grep("^(source_|fichier_)", cloture, value = TRUE),
                   sources_attendues)
 })
@@ -1155,10 +1211,17 @@ test_that("les commandes forme des blocs du graphe s'exécutent — entrées tra
   # Les bruts sont appelés par symbole SUR LEUR builder de source.
   expect_true(grepl("construire_sirene_normalise(cache=",
                     propre("brut_sirene"), fixed = TRUE))
-  expect_true(grepl("construire_brut_flores\\(cache=[^,]+,fichier_epci_extrait=fichier_epci_extrait\\)",
-                    propre("brut_effectifs_salaries")))
-  expect_true(grepl("construire_brut_rp_chomage\\(cache=[^,]+,fichier_epci_extrait=fichier_epci_extrait\\)",
-                    propre("brut_chomage")))
+  # #1450 PR2 : les bruts reçoivent AUSSI leurs archives extraites en
+  # arguments nommés de même nom (flores a38/a88, chômage rp) après l'EPCI.
+  expect_true(grepl(paste0(
+    "construire_brut_flores\\(cache=[^,]+,fichier_epci_extrait=fichier_epci_extrait,",
+    "fichier_flores_a38_extrait=fichier_flores_a38_extrait,",
+    "fichier_flores_a88_extrait=fichier_flores_a88_extrait\\)"),
+    propre("brut_effectifs_salaries")))
+  expect_true(grepl(paste0(
+    "construire_brut_rp_chomage\\(cache=[^,]+,fichier_epci_extrait=fichier_epci_extrait,",
+    "fichier_rp_chomage_extrait=fichier_rp_chomage_extrait\\)"),
+    propre("brut_chomage")))
   forme_par_ressource <- list(
     effectifs_salaries = c("agregats_effectifs_salaries",
                            "vintages_table_effectifs_salaries"),
@@ -1346,11 +1409,11 @@ test_that("ex-milieux v2 (#1362 PR2, scindé #1424 S7 P5) : agregats_enaf/artifi
       }
     }
   }
-  # Le brut du bracket ne suit que la série historique (aucun autre brut,
-  # aucune autre source en amont fichier).
+  # Le brut du bracket ne suit que la série historique EXTRAITE (#1450 PR2 :
+  # la cible d'extraction, jamais le zip en direct).
   deps_bracket <- dependances("brut_population_bracket")
   expect_identical(sort(grep("^fichier_", deps_bracket, value = TRUE)),
-                   "fichier_serie_historique")
+                   "fichier_serie_historique_extrait")
 })
 
 test_that("les commandes forme ex-milieux du graphe s'exécutent — builder par symbole, écrivain unique (#1362 PR2)", {
@@ -1603,8 +1666,13 @@ test_that("les étapes de données d'un producteur ne dépendent jamais de celle
     } else {
       entree$sources
     }
-    attendus_brut <- paste0("fichier_",
-                            suffixe_cible_source(sources_brut))
+    # #1450 PR2 : `sources_brut` peut être vide (brut ne lisant que des
+    # extraits) — paste0 sur character(0) fabriquerait un "fichier_" fantôme.
+    attendus_brut <- if (length(sources_brut)) {
+      paste0("fichier_", suffixe_cible_source(sources_brut))
+    } else {
+      character(0)
+    }
     if (!is.null(entree$extractions_brut)) {
       attendus_brut <- c(attendus_brut,
                          vapply(entree$extractions_brut, as.character,
@@ -1641,11 +1709,21 @@ test_that("les étapes de données d'un producteur ne dépendent jamais de celle
                 info = paste("vintages_table_mobilite projette", fichier))
   }
   # #1424 S7 P6 D5 : le brut des états LIT le référentiel communes_limites
-  # (toujours, archives présentes) et le zip COG (conditionnel) — deux
-  # dépendances fichier déclarées, jamais projetées par ses vintages.
-  for (fichier in c("fichier_communes_limites", "fichier_cog_passage")) {
-    expect_true(fichier %in% dependances("brut_artificialisation"),
-                info = paste("brut_artificialisation lit", fichier))
+  # (toujours, archives présentes) et la table COG — deux dépendances
+  # déclarées, jamais projetées par ses vintages. #1450 PR2 : la COG passe
+  # par sa cible d'extraction (`fichier_cog_passage_extrait`), jamais le zip
+  # en direct ; communes_limites reste une lecture directe (geojson).
+  expect_true("fichier_communes_limites" %in%
+                dependances("brut_artificialisation"),
+              info = "brut_artificialisation lit fichier_communes_limites")
+  expect_true("fichier_cog_passage_extrait" %in%
+                dependances("brut_artificialisation"),
+              info = "brut_artificialisation lit la COG extraite")
+  expect_false("fichier_cog_passage" %in%
+                 dependances("brut_artificialisation"),
+               info = "brut_artificialisation ne dézipe plus le zip COG")
+  for (fichier in c("fichier_communes_limites",
+                    "fichier_cog_passage_extrait")) {
     expect_false(fichier %in% dependances("vintages_table_artificialisation"),
                  info = paste("vintages artificialisation ne projette pas",
                               fichier))
@@ -1658,75 +1736,132 @@ test_that("les étapes de données d'un producteur ne dépendent jamais de celle
   commande_de <- function(nom) {
     gsub("\\s+", "", manifeste$command[manifeste$name == nom])
   }
-  for (theme in c("population", "logement_stock", "enaf",
-                  "effectifs_salaries", "chomage", "artificialisation")) {
-    brut_theme <- paste0("brut_", theme)
-    expect_true("fichier_epci_extrait" %in% dependances(brut_theme),
-                info = paste(brut_theme, "ne suit pas fichier_epci_extrait"))
-    expect_false("fichier_epci" %in% dependances(brut_theme),
-                 info = paste(brut_theme,
+  for (slug in c("population", "logement_stock", "enaf",
+                 "effectifs_salaries", "chomage", "artificialisation")) {
+    brut_slug <- paste0("brut_", slug)
+    expect_true("fichier_epci_extrait" %in% dependances(brut_slug),
+                info = paste(brut_slug, "ne suit pas fichier_epci_extrait"))
+    expect_false("fichier_epci" %in% dependances(brut_slug),
+                 info = paste(brut_slug,
                               "dépend encore directement du zip fichier_epci"))
     expect_true(grepl("fichier_epci_extrait=fichier_epci_extrait",
-                      commande_de(brut_theme), fixed = TRUE),
-                info = paste(brut_theme,
+                      commande_de(brut_slug), fixed = TRUE),
+                info = paste(brut_slug,
                              "ne reçoit pas fichier_epci_extrait en argument"))
   }
 })
 
-test_that("aucun builder de R/ n'extrait le zip EPCI — l'écrivain unique est fichier_epci_extrait (_targets.R, #1450 PR1)", {
-  # Audit structurel : on marche les corps de TOUTES les fonctions du
-  # namespace (donc tous les builders de pipeline/R/) et on recueille les
-  # appels unzip/utils::unzip dont un argument mentionne epci (zip,
-  # sources_pour("epci"), MANIFEST_EPCI, variable zip_epci…). Les autres
-  # dézips (RP, COG, OCS-GE…) restent licites en PR1 — ils migrent en PR2.
-  appels_unzip_epci <- function(x) {
+test_that("aucun code de R/ n'extrait hors l'extracteur unique — audit du namespace et de _targets.R (#1450 PR2)", {
+  # Audit structurel généralisé (revue #1451 KEY 4) : on marche corps ET
+  # défauts de formals (`formals()`) de TOUTES les fonctions du namespace
+  # (donc tous les builders/lecteurs de pipeline/R/) et on recueille tout
+  # appel d'extraction (unzip, utils::unzip, unarchive, archive_read,
+  # sevenzip, untar — tête en forme directe ou via do.call). Le marcheur
+  # descend dans les pairlists (défauts des fonctions internes comprises)
+  # et saute les arguments manquants sans arrêter la traversée : une forme
+  # variable-de-boucle ou un défaut de formal ne peut plus passer entre
+  # les mailles (les deux angles morts prouvés en revue #1451).
+  appels_extraction <- function(x) {
     trouves <- character(0)
     rec <- function(y) {
-      if (is.call(y)) {
-        tete <- y[[1L]]
-        nom_tete <- if (is.symbol(tete)) {
-          as.character(tete)
-        } else {
-          paste(deparse(tete), collapse = "")
-        }
-        if (nom_tete %in% c("unzip", "utils::unzip")) {
+      if (is.call(y) || is.pairlist(y)) {
+        if (is.call(y)) {
+          tete <- tryCatch(y[[1L]], error = function(e) NULL)
+          nom_tete <- if (is.symbol(tete)) {
+            as.character(tete)
+          } else if (!is.null(tete)) {
+            paste(deparse(tete), collapse = "")
+          } else {
+            ""
+          }
           texte <- paste(deparse(y), collapse = " ")
-          if (grepl("epci", texte, ignore.case = TRUE)) {
+          if (grepl("unzip|unarchive|archive_read|sevenzip|untar",
+                    nom_tete, ignore.case = TRUE) ||
+              (identical(nom_tete, "do.call") &&
+               grepl("unzip|unarchive|archive_read|sevenzip|untar",
+                     texte, ignore.case = TRUE))) {
             trouves <<- c(trouves, texte)
           }
         }
-        # Les arguments manquants (formals de fonctions internes…) lèvent
-        # une erreur à la traversée — ils ne portent aucun appel : on les
-        # saute, le reste du corps continue d'être audité.
-        for (elt in as.list(y)[-1L]) {
-          tryCatch(rec(elt), error = function(e) NULL)
+        # Les arguments manquants (formals sans défaut…) lèvent à la
+        # traversée — ils ne portent aucun appel : on les saute un à un,
+        # le reste continue d'être audité.
+        for (i in seq_len(length(y))) {
+          # Un formal sans défaut est un argument MANQUANT : le forcer
+          # lève — tout le traitement de l'enfant est donc dans le tryCatch.
+          tryCatch({
+            elt <- y[[i]]
+            if (!is.null(elt)) rec(elt)
+          }, error = function(e) NULL)
         }
+      } else if (is.function(y)) {
+        tryCatch(rec(body(y)), error = function(e) NULL)
+        tryCatch(rec(formals(y)), error = function(e) NULL)
       }
       invisible(NULL)
     }
     rec(x)
     trouves
   }
+  auditer_fonction <- function(fn) {
+    c(appels_extraction(body(fn)), appels_extraction(formals(fn)))
+  }
 
+  # Sondes de mutation (chaque forme aveugle de la revue #1451 est couverte) :
+  # les fonctions fabriquées ne sont jamais appelées — seule leur structure
+  # est auditée.
+  sonde <- function(code) {
+    eval(parse(text = code))
+  }
+  expect_true(length(auditer_fonction(
+    sonde("function(z) utils::unzip(z)"))) >= 1L,
+    info = "sonde directe non détectée")
+  expect_true(length(auditer_fonction(sonde(paste0(
+    "function(cache) { for (f in sources_pour(\"epci\")$fichier) ",
+    "utils::unzip(file.path(cache, f)) }")))) >= 1L,
+    info = "sonde variable-de-boucle non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(z = utils::unzip(\"archive.zip\")) z"))) >= 1L,
+    info = "sonde défaut de formal non détectée")
+  expect_true(length(auditer_fonction(sonde(paste0(
+    "function() { f <- function(y = utils::unzip(\"a.zip\")) y; f() }")))) >= 1L,
+    info = "sonde défaut imbriqué non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(z) do.call(\"unzip\", list(z))"))) >= 1L,
+    info = "sonde do.call non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(f) { f(, 1); utils::unzip(\"a.zip\") }"))) >= 1L,
+    info = "sonde argument manquant masquant un unzip")
+  expect_identical(auditer_fonction(sonde("function(x) x + 1")),
+                   character(0))
+
+  # Le namespace réel : les DEUX seuls sites d'extraction sont les fonctions
+  # génériques d'extraction.R (lister + extraire) — aucun zip n'est dézipé
+  # par un builder, un lecteur ou un vérifieur (#1450 PR2).
+  fonctions_autorisees <- c("extraire_archive", "lister_membres_zip")
+  noms_fonctions <- character(0)
   offenders <- character(0)
   for (nom_fn in ls(asNamespace("lusk"))) {
     fn <- getFromNamespace(nom_fn, "lusk")
     if (!is.function(fn)) next
-    trouves <- appels_unzip_epci(body(fn))
+    trouves <- auditer_fonction(fn)
     if (length(trouves)) {
-      offenders <- c(offenders, paste0(nom_fn, " : ", trouves))
+      noms_fonctions <- c(noms_fonctions, nom_fn)
+      if (!nom_fn %in% fonctions_autorisees) {
+        offenders <- c(offenders, paste0(nom_fn, " : ", trouves))
+      }
     }
   }
   expect_identical(offenders, character(0))
+  expect_setequal(noms_fonctions, fonctions_autorisees)
 
-  # L'écrivain unique subsiste, dans _targets.R : exactement UN appel
-  # unzip visant le zip EPCI, avec overwrite = TRUE.
+  # _targets.R lui-même ne dézipe plus rien : les cibles d'extraction
+  # appellent l'extracteur générique PAR SYMBOLE (le suivi d'imports hashe
+  # son corps) — zéro appel d'extraction dans le script du graphe.
   expressions <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
-  trouves_cible <- unlist(lapply(expressions, appels_unzip_epci),
+  trouves_cible <- unlist(lapply(expressions, appels_extraction),
                           use.names = FALSE)
-  expect_length(trouves_cible, 1L)
-  expect_true(grepl("overwrite=TRUE",
-                    gsub("\\s+", "", trouves_cible[[1L]]), fixed = TRUE))
+  expect_identical(trouves_cible, character(0))
 })
 
 test_that("la vérification de structure lit un store isolé — jamais la meta réelle en cours d'écriture (course parallèle #341)", {
