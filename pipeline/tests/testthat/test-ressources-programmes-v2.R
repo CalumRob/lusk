@@ -380,7 +380,9 @@ test_that("les 4 ressources programmes déclarées (#1364) ont leur définition"
   # renommé/retiré échoue ici (revue #1431 N3, restauré en PR2).
   attendus <- c("couverture_programmes", "convention_valant_ort",
                 "subventions_annuelles", "subventions_par_domaine")
-  expect_identical(ids_ressources_registre("programmes"), attendus)
+  expect_identical(ids_ressources_registre("membres_programmes"),
+                   attendus[1:2])
+  expect_identical(ids_ressources_registre("subventions"), attendus[3:4])
   expect_identical(names(builders_programmes_v2pgm), attendus)
   for (id in attendus) {
     fn <- paste0("ressource_", id)

@@ -420,6 +420,28 @@ test_that("construire_analytiques_subventions : une commune HORS Bretagne n'entr
   expect_equal(sum(analytiques$montant[analytiques$type == "region"]), 10000)
 })
 
+test_that("construire_brut_subventions : le brut est la table des conventions du seam d'ingestion (#1424 S7 P4)", {
+  # L'ancien relais de conventions devenu brut nommé : le wrapper passe le
+  # cache au seam unique et rend SA table (pas l'enveloppe liste) — un
+  # retour de la liste, ou un cache non transmis, casse cette assertion.
+  table_attendue <- tibble::tibble(
+    commune = "22001", annee = 2025L, programme_libl = "Agriculture",
+    montant = 100)
+  appels <- new.env()
+  local_mocked_bindings(
+    construire_donnees_subventions = function(cache) {
+      appels$cache <- cache
+      list(conventions = table_attendue)
+    },
+    .package = "lusk"
+  )
+
+  brut <- construire_brut_subventions(cache = "cache-test")
+
+  expect_identical(brut, table_attendue)
+  expect_identical(appels$cache, "cache-test")
+})
+
 test_that("construire_donnees_subventions : une source absente du cache s'arrête bruyamment", {
   # le lecteur lève une erreur de fichier absent — le run s'arrête ICI, avant
   # de construire quoi que ce soit (jamais un succès partiel silencieux)

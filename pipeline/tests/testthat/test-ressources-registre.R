@@ -22,8 +22,8 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
     structure_etablissements = "structure_etablissements",
     milieux = c("artif_par_habitant", "conso_enaf_annuel",
                 "part_surface_consoenaf"),
-    programmes = c("couverture_programmes", "convention_valant_ort",
-                   "subventions_annuelles", "subventions_par_domaine")
+    membres_programmes = c("couverture_programmes", "convention_valant_ort"),
+    subventions = c("subventions_annuelles", "subventions_par_domaine")
   )
   for (slug in names(attendu)) {
     expect_identical(ids_ressources_registre(slug), attendu[[slug]],
@@ -46,7 +46,7 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
                    c("logement_stock", "prix_dvf", "dpe", "population",
                      "eco_activites", "structure_etablissements",
                      "effectifs_salaries", "chomage", "milieux",
-                     "programmes", "mobilite"))
+                     "membres_programmes", "subventions", "mobilite"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -149,13 +149,21 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                    sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
                                             MANIFEST_SERIE_HISTORIQUE$id,
                                             MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id))),
-    programmes = list(nom = "agregats_programmes", brut = "brut_programmes",
-                      agregateur = "construire_agregats_programmes",
+    membres_programmes = list(
+                      nom = "agregats_membres_programmes",
+                      brut = "brut_membres_programmes",
+                      agregateur = "construire_agregats_membres_programmes",
                       brut_builder = "construire_donnees_programmes",
                       vintages_builder = NULL,
                       sources = as.character(c(MANIFEST_ACV$id, MANIFEST_PVD$id,
                                                MANIFEST_CRTE$id, MANIFEST_TI$id,
-                                               MANIFEST_ORT$id, MANIFEST_SUBVENTIONS$id))),
+                                               MANIFEST_ORT$id))),
+    subventions = list(nom = "agregats_subventions",
+                      brut = "brut_subventions",
+                      agregateur = "construire_agregats_subventions",
+                      brut_builder = "construire_brut_subventions",
+                      vintages_builder = NULL,
+                      sources = as.character(MANIFEST_SUBVENTIONS$id)),
     # Mobilité (issue #1363) : une entrée couche 1 seule — ni agrégat ni
     # formes, le brut et les vintages vivent du registre comme les autres.
     mobilite = list(nom = NULL, brut = "brut_mobilite",
@@ -217,9 +225,10 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
   # les entrées supplémentaires tracées sont déclarées par symboles nommés :
   # le squelette CANONIQUE partagé des agrégats à squelette
   # (issue #1424 S4, Q5 option A), la base EPCI PARTAGÉE des blocs
-  # SIRENE/Flores/RP et de programmes (cible unique `base_epci` — plus de
-  # relais par producteur), les relais propres aux blocs SIRENE (Q-E6) et
-  # les conventions SCDL de programmes (#1364 PR2).
+  # SIRENE/Flores/RP et des deux blocs ex-programmes (cible unique
+  # `base_epci` — plus de relais par producteur), les relais propres aux
+  # blocs SIRENE (Q-E6). Depuis #1424 S7 P4, les conventions SCDL sont le
+  # brut même de l'agrégat des subventions, plus une entrée.
   for (slug in c("logement_stock", "prix_dvf", "dpe", "population", "milieux")) {
     expect_identical(names(agregats[[slug]]$entrees), "squelette",
                      info = slug)
@@ -250,13 +259,18 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                    c("base_epci", "squelette"))
   expect_identical(names(agregats$chomage$entrees),
                    c("base_epci", "squelette"))
-  expect_identical(names(agregats$programmes$entrees),
-                   c("conventions", "base_epci", "vintages"))
-  expect_true(all(vapply(agregats$programmes$entrees, is.symbol, logical(1))))
-  expect_identical(
-    as.character(unlist(agregats$programmes$entrees)),
-    c("conventions_subventions_programmes", "base_epci",
-      "vintages_table_programmes"))
+  # Les deux blocs ex-programmes (#1424 S7 P4) : base EPCI partagée + LEUR
+  # table des vintages — plus d'entrée conventions (devenue le brut des
+  # subventions).
+  for (slug_p4 in c("membres_programmes", "subventions")) {
+    expect_identical(names(agregats[[slug_p4]]$entrees),
+                     c("base_epci", "vintages"), info = slug_p4)
+    expect_true(all(vapply(agregats[[slug_p4]]$entrees, is.symbol,
+                           logical(1))), info = slug_p4)
+    expect_identical(
+      as.character(unlist(agregats[[slug_p4]]$entrees)),
+      c("base_epci", paste0("vintages_table_", slug_p4)), info = slug_p4)
+  }
 })
 
 test_that("le graphe complet déclare chaque forme du registre une fois, sans doublon de cible", {

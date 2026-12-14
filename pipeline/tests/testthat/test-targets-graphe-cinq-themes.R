@@ -96,19 +96,29 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
     manifeste$command
   )))
 
-  # La chaîne Programmes du run complet (#1364 PR2, sur #1424 S3) : le
-  # brut, les vintages, l'agrégat, ses relais et ses quatre formes sont
+  # La chaîne ex-Programmes du run complet (#1364 PR2, sur #1424 S3 ;
+  # scindée en #1424 S7 P4) : les deux bruts, les deux tables des vintages,
+  # les deux agrégats, les deux verrous par sujet et ses quatre formes sont
   # câblés ; la chaîne bespoke et sa cible publie_programmes sont
   # supprimées (plus aucune publication v1 programmes au graphe).
   # Issue #1424 S2 : ses six sources vivent dans la grappe par source.
-  expect_true(all(c("brut_programmes", "vintages_table_programmes",
-                    "agregats_programmes",
-                    "conventions_subventions_programmes",
-                    "verif_programmes",
+  expect_true(all(c("brut_membres_programmes",
+                    "vintages_table_membres_programmes",
+                    "agregats_membres_programmes",
+                    "brut_subventions", "vintages_table_subventions",
+                    "agregats_subventions",
+                    "verif_membres_programmes",
                     "verif_subventions",
-                    paste0("forme_", ids_ressources_registre("programmes")),
+                    paste0("forme_", c(ids_ressources_registre("membres_programmes"),
+                                       ids_ressources_registre("subventions"))),
                     "source_acv", "fichier_acv", "source_subventions_scdl",
                     "fichier_subventions_scdl") %in% noms))
+  # Noms HISTORIQUES du bundle supprimé (#1424 S7 P4) : gardés absents tels
+  # quels, jamais renommés aux noms courants.
+  expect_false(any(c("brut_programmes", "vintages_table_programmes",
+                     "agregats_programmes",
+                     "conventions_subventions_programmes",
+                     "verif_programmes") %in% noms))
   expect_false("publie_programmes" %in% noms)
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
 
@@ -499,12 +509,15 @@ test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, 
   # dans la clôture légère puisque le cron build les quatre formes.
   expect_length(cloture, 137L)
   expect_true(all(cibles_cron() %in% cloture))
+  # La scission programmes (#1424 S7 P4) ne touche pas le run léger :
+  # clôture toujours 137, aucun des deux blocs ex-programmes n'y entre.
   expect_false(any(c("brut_milieux", "agregats_milieux",
                      "vintages_table_milieux", "brut_mobilite",
                      "vintages_table_mobilite", "raccordement_mobilite",
-                     "brut_programmes", "agregats_programmes",
-                     "vintages_table_programmes",
-                     "conventions_subventions_programmes",
+                     "brut_membres_programmes", "agregats_membres_programmes",
+                     "vintages_table_membres_programmes",
+                     "brut_subventions", "agregats_subventions",
+                     "vintages_table_subventions",
                      "source_cog_passage", "fichier_cog_passage",
                      "source_consoenaf", "fichier_consoenaf",
                      "source_acv", "fichier_acv") %in% cloture))
@@ -710,20 +723,23 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("population")), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_blocs), 0L)
-  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("population")), 0L)
-  expect_length(intersect(ids_ressources_registre("programmes"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
-  expect_length(intersect(ids_ressources_registre("programmes"), ids_blocs), 0L)
-  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("milieux")), 0L)
+  # Les deux blocs ex-programmes (#1424 S7 P4) : les 4 ids, sous deux slugs.
+  ids_ex_programmes <- c(ids_ressources_registre("membres_programmes"),
+                         ids_ressources_registre("subventions"))
+  expect_length(intersect(ids_ex_programmes, ids_ressources_registre("population")), 0L)
+  expect_length(intersect(ids_ex_programmes, c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
+  expect_length(intersect(ids_ex_programmes, ids_blocs), 0L)
+  expect_length(intersect(ids_ex_programmes, ids_ressources_registre("milieux")), 0L)
   expect_false("reference_territoires" %in%
                  c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                    ids_blocs, ids_ressources_registre("milieux"),
-                   ids_ressources_registre("programmes")))
+                   ids_ex_programmes))
   expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                   ids_blocs, ids_ressources_registre("milieux"),
-                  ids_ressources_registre("programmes")), 25L)
+                  ids_ex_programmes), 25L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                  ids_blocs, ids_ressources_registre("milieux"),
-                                 ids_ressources_registre("programmes"),
+                                 ids_ex_programmes,
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -1419,7 +1435,12 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
                     commande("vintages_table_chomage"), fixed = TRUE))
   expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_milieux"),
                     fixed = TRUE))
-  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_programmes"),
+  # #1424 S7 P4 : deux tables ex-programmes en projection directe (cinq ids
+  # ANCT pour les adhésions, un id SCDL sans c(...) pour les subventions).
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_membres_programmes"),
+                    fixed = TRUE))
+  expect_true(grepl('vintages_depuis_manifest(sources_pour("subventions_scdl")',
+                    commande("vintages_table_subventions"),
                     fixed = TRUE))
   expect_true(grepl("vintages_mobilite(cache =", commande("vintages_table_mobilite"),
                     fixed = TRUE))

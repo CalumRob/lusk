@@ -11,13 +11,15 @@
 # remplacés par des jetons) — sauf `verif_mobilite_e2e`, qui perd son argument
 # cache le 2026-12-13 avec la partie payload v1 retirée du verrou (#1363), et
 # les verrous ex-économie scindés par sujet en #1424 S7 P3 (economie_e2e
-# supprimé, quatre verrous de bloc à commandes nouvelles épinglées ci-dessous).
+# supprimé, quatre verrous de bloc à commandes nouvelles épinglées ci-dessous)
+# et le verrou programmes scindé en #1424 S7 P4 (programmes supprimé,
+# membres_programmes + subventions sur leurs bruts, commandes nouvelles).
 
 slugs_attendus <- c(
   "mobilite_passage_cog", "mobilite_amenagements", "mobilite_raccordement",
   "mobilite_e2e", "milieux_consoenaf", "milieux_serie_historique",
   "milieux_agregats", "chomage", "eco_activites", "effectifs_salaries",
-  "structure_etablissements", "subventions", "programmes"
+  "structure_etablissements", "subventions", "membres_programmes"
 )
 
 sources_attendues <- list(
@@ -51,9 +53,9 @@ sources_attendues <- list(
   eco_activites = c("sirene_snapshot"),
   effectifs_salaries = c("flores_a38", "flores_a88"),
   structure_etablissements = c("sirene_snapshot"),
+  # #1424 S7 P4 : sources resserrées au sujet de chaque verrou ex-programmes.
   subventions = c("subventions_scdl"),
-  programmes = c("acv", "pvd", "crte", "territoires_industrie", "ort",
-                 "subventions_scdl")
+  membres_programmes = c("acv", "pvd", "crte", "territoires_industrie", "ort")
 )
 
 entree_par_slug <- function(registre, slug) {
@@ -70,6 +72,10 @@ test_that("le registre plat déclare les 13 verrous, slugs uniques, sans clé de
   # (S7 P3) : épinglés tels quels, jamais renommés aux slugs courants.
   expect_false(any(c("economie_chomage", "economie_eco_activites",
                      "economie_e2e") %in% slugs))
+  # Garde de RETRAIT sur le slug HISTORIQUE du verrou programmes
+  # (#1424 S7 P4) : épinglé tel quel, jamais renommé au slug courant —
+  # le verrou d'adhésions vit sous `membres_programmes`.
+  expect_false("programmes" %in% slugs)
   for (entree in registre) {
     expect_identical(
       names(entree),
@@ -116,7 +122,7 @@ test_that("les sources d'attribution sont explicites, du registre, sentinelles e
   # portent comme source réelle (milieux_agregats, épinglé ci-dessus).
   expect_false("epci" %in% entree_par_slug(registre, "mobilite_e2e")$sources)
   expect_false("epci" %in% entree_par_slug(registre, "chomage")$sources)
-  expect_false("epci" %in% entree_par_slug(registre, "programmes")$sources)
+  expect_false("epci" %in% entree_par_slug(registre, "membres_programmes")$sources)
 })
 
 test_that("le contrat du registre refuse un registre fautif bruyamment", {
@@ -243,8 +249,8 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
     paste0("verif_", slugs_attendus)
   )
   # les quatre blocs seuls : leurs bruts + l'extrait EPCI suffisent aux
-  # quatre verrous par sujet, et à aucun autre (les programmes restent
-  # gated : leurs fichier_<id> n'existent que sur le run complet).
+  # quatre verrous par sujet, et à aucun autre (les verrous ex-programmes
+  # restent gated : leurs bruts n'existent que sur le run complet).
   expect_identical(
     noms_verifs_cables(c("brut_chomage", "brut_sirene",
                          "brut_effectifs_salaries",
@@ -343,16 +349,17 @@ commandes_verrous_attendues <- function() {
       'verifier_avec_attribution(verifier_structure_etablissements_reel,',
       'list(donnees=brut_sirene,base_epci=fichier_epci_extrait),',
       '"sirene_snapshot"', suffixe),
+    # #1424 S7 P4 : les deux verrous ex-programmes reçoivent leur brut
+    # (donnees=) — subventions gagne le brut SCDL, membres_programmes
+    # remplace programmes sur le brut ANCT, sources resserrées au sujet.
     verif_subventions = paste0(
       'verifier_avec_attribution(verifier_subventions_reel,',
-      'list(scdl=fichier_subventions_scdl,base_epci=fichier_epci_extrait),',
+      'list(donnees=brut_subventions,base_epci=fichier_epci_extrait),',
       '"subventions_scdl"', suffixe),
-    verif_programmes = paste0(
-      'verifier_avec_attribution(verifier_programmes_reel,',
-      'list(acv=fichier_acv,pvd=fichier_pvd,crte=fichier_crte,',
-      'ti=fichier_territoires_industrie,ort=fichier_ort,',
-      'scdl=fichier_subventions_scdl,base_epci=fichier_epci_extrait),',
-      'c("acv","pvd","crte","territoires_industrie","ort","subventions_scdl")',
+    verif_membres_programmes = paste0(
+      'verifier_avec_attribution(verifier_membres_programmes_reel,',
+      'list(donnees=brut_membres_programmes,base_epci=fichier_epci_extrait),',
+      'c("acv","pvd","crte","territoires_industrie","ort")',
       suffixe)
   )
 }
@@ -368,7 +375,7 @@ normaliser_commande_verif <- function(commande) {
   x
 }
 
-test_that("le graphe complet câble les 13 verrous aux commandes épinglées (inchangées avant S5, mobilite_e2e sans cache depuis #1363, blocs S7 P3)", {
+test_that("le graphe complet câble les 13 verrous aux commandes épinglées (inchangées avant S5, mobilite_e2e sans cache depuis #1363, blocs S7 P3, ex-programmes S7 P4)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -407,8 +414,8 @@ test_that("les verrous du run léger sont ceux dont tout l'amont est défini (S6
                     "verif_effectifs_salaries",
                     "verif_structure_etablissements",
                     "verif_milieux_serie_historique"))
-  # les verrous programmes restent hors du run léger, comme avant.
-  expect_false(any(c("verif_programmes", "verif_subventions") %in%
+  # les verrous ex-programmes restent hors du run léger, comme avant.
+  expect_false(any(c("verif_membres_programmes", "verif_subventions") %in%
                        verrous_legers))
 })
 

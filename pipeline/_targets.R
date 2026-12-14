@@ -437,13 +437,14 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
 #     en base (même discipline que `forme_reference_territoires`).
 # L'entrée d'agrégat (registre_agregats()) porte les faits qui varient par
 # producteur — brut, symbole de l'agrégateur, table des vintages, entrées
-# supplémentaires tracées NOMMÉES (blocs SIRENE Q-E6 et programmes #1364 PR2 :
-# symboles de cibles, jamais d'expressions ni de chemins — un symbole nommé
-# est passé comme argument nommé de l'agrégateur ET porte la dépendance au
-# graphe ; les cibles relais elles-mêmes viennent de `relais`, déclarées
-# une fois par l'appelant — `entrees_agregats_eco_activites()` /
-# `entrees_agregats_structure_etablissements()` /
-# `entrees_agregats_programmes()`). Chaque
+# supplémentaires tracées NOMMÉES (blocs SIRENE Q-E6 : symboles de cibles,
+# jamais d'expressions ni de chemins — un symbole nommé est passé comme
+# argument nommé de l'agrégateur ET porte la dépendance au graphe ; les
+# cibles relais elles-mêmes viennent de `relais`, déclarées une fois par
+# l'appelant — `entrees_agregats_eco_activites()` /
+# `entrees_agregats_structure_etablissements()` ; depuis #1424 S7 P4 les
+# conventions SCDL sont le brut même de l'agrégat des subventions, plus un
+# relais). Chaque
 # entrée de ressource doit déclarer CET agrégat et SA table des vintages :
 # refus bruyant sinon, jamais une forme câblée sur le mauvais
 # intermédiaire. Défaut `entrees = list()` dans le registre : la commande
@@ -577,35 +578,17 @@ entrees_agregats_structure_etablissements <- function() {
   )
 }
 
-# entrees_agregats_programmes ---------------------------------------------------
-# Les entrées tracées de `construire_agregats_programmes` (#1364 PR2, Q-P6 —
-# même précédent que l'économie Q-E6 ci-dessus, jamais un chemin de cache
-# lu dans l'agrégateur) : chaque entrée que l'agrégateur consomme au-delà
-# du brut est une cible visiblement dépendue au graphe, qui suit le
-# CONTENU de son fichier —
-#   - `conventions_subventions_programmes` : les conventions SCDL
-#     normalisées, ordonnées après la cible de fichier `fichier_subventions_scdl`
-#     (fraîcheur par contenu) ; le lecteur lit le fichier du cache par son
-#     id de manifeste dans SA commande relais, l'agrégateur ne lit jamais
-#     le cache ;
-#   - la base EPCI est la cible PARTAGÉE `base_epci` (issue #1424 S4,
-#     déclarée une fois ci-dessus, ordonnée après l'extraction
-#     `fichier_epci_extrait` qui suit le zip par contenu — l'ex-relais
-#     `base_epci_programmes` et son symbole `fichier_epci` redondant
-#     (revue #1433 S-1) sont supprimés : la transitivité suffit).
-# La troisième entrée nommée de l'agrégat, `vintages`, est la cible
-# `vintages_table_programmes` elle-même (registre_agregats()).
-entrees_agregats_programmes <- function(cache = CACHE_RUN) {
-  list(
-    tar_target_raw(
-      "conventions_subventions_programmes",
-      bquote({
-        fichier_subventions_scdl
-        construire_donnees_subventions(cache = .(cache))$conventions
-      })
-    )
-  )
-}
+# Issue #1424 S7 P4 : l'ancien relais `conventions_subventions_programmes`
+# (la seule entrée tracée propre au bundle programmes, #1364 PR2 Q-P6) est
+# devenu le brut nommé de l'agrégat des subventions (`brut_subventions`,
+# commande de grappe_couche1 sur `construire_brut_subventions`, ordonnée
+# après `fichier_subventions_scdl` par contenu — même lecture, même seam).
+# Les deux agrégats ex-programmes ne reçoivent plus que la base EPCI
+# PARTAGÉE `base_epci` (issue #1424 S4, déclarée une fois ci-dessus,
+# ordonnée après l'extraction `fichier_epci_extrait` qui suit le zip par
+# contenu — l'ex-relais `base_epci_programmes` et son symbole `fichier_epci`
+# redondant (revue #1433 S-1) sont supprimés : la transitivité suffit) et
+# leur table des vintages propre (registre_agregats()).
 
 # Les verrous « données réelles » (issue #329 US 13/14 — ticket #342) ----------
 # Les blocs « données réelles » de la suite testthat (les verrous de FORMAT
@@ -808,13 +791,14 @@ grappes_sources <- grappe_sources(c(ids_agregats,
 # sans agrégat, est sautée) et une forme ciblée (tar_make(names =
 # "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
 # producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
-# test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6,
-# programmes #1364 PR2) se déclarent une fois, par le NOM de sa cible
-# d'agrégat — donnée du registre, jamais un dispatch par slug.
+# test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6)
+# se déclarent une fois, par le NOM de sa cible d'agrégat — donnée du
+# registre, jamais un dispatch par slug. (Depuis #1424 S7 P4, les
+# conventions SCDL sont le brut de l'agrégat des subventions : plus de
+# relais programmes.)
 relais_par_agregat <- list(
   agregats_eco_activites = entrees_agregats_eco_activites,
-  agregats_structure_etablissements = entrees_agregats_structure_etablissements,
-  agregats_programmes = entrees_agregats_programmes
+  agregats_structure_etablissements = entrees_agregats_structure_etablissements
 )
 agregats_a_formes <- Filter(
   function(entree) !is.null(entree$agregateur),
@@ -830,11 +814,12 @@ grappes_formes <- unlist(lapply(agregats_a_formes, function(entree) {
 if (is.null(grappes_formes)) grappes_formes <- list()
 
 # Les verrous « données réelles » du registre plat (issue #1424 S5/S6) : les
-# verrous Programmes (#1364 PR2) vivent dans le même registre — le même
-# grappe_couche1 que les autres agrégats construit brut_programmes /
-# vintages_table_programmes depuis son sous-ensemble du registre (les six
-# sources du manifeste complet, fraîcheur par contenu via les `fichier_<id>`),
-# et plus aucune cible publie_programmes ne câble le seam. La sélection des
+# verrous ex-programmes (#1364 PR2, scindés par sujet en #1424 S7 P4) vivent
+# dans le même registre — le même grappe_couche1 que les autres agrégats
+# construit brut_membres_programmes / brut_subventions et leurs tables des
+# vintages depuis leurs sous-ensembles du registre (les cinq sources ANCT et
+# la source SCDL, fraîcheur par contenu via les `fichier_<id>`), et plus
+# aucune cible publie_programmes ne câble le seam. La sélection des
 # verrous se dérive de leurs dépendances déclarées contre les cibles déjà
 # construites hors verrous (grappe_verrous) : le graphe étant complet, tous
 # les verrous existent ; un build ciblé ne les tire que s'ils sont nommés.
