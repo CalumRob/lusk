@@ -389,11 +389,13 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
         return
       }
       if ((child.attrs as any).auto === false) {
-        // (#1089 revue a) Un texte vidé sans écrit dans la spec (spec.texts) n'est pas un
-        // sous-titre auteur : il redevient auto et le défaut généré (verbalisation du
-        // filtre comprise) reprend sa place, au lieu de disparaître pour toujours.
+        // (#1089 revue a + B3) Seul le SOUS-TITRE vidé sans écrit dans la spec
+        // (spec.texts.subtitle) n'est pas un texte auteur : il redevient auto et
+        // le défaut généré (verbalisation du filtre comprise) reprend sa place.
+        // Un titre/légende/source vidé délibérément reste vide — jamais ressuscité.
         const role = (RÔLE_PAR_NOEUD as any)[name] as string | undefined
-        const ecritSpec = role ? String((spec.texts as any)?.[role] ?? '').trim() : ''
+        if (role !== 'subtitle') return
+        const ecritSpec = String((spec.texts as any)?.subtitle ?? '').trim()
         if (child.textContent.trim() || ecritSpec) return
         const wanted0 = String((defaults as any)[name] ?? '')
         const typeNoeud = state.schema.nodes[name]

@@ -83,6 +83,19 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     expect(wrapper.find('[data-cahier-figure]').attributes('data-hide-subtitle')).toBeUndefined()
   })
 
+  it('Aperçu : un titre vidé et figé reste vide — seul le sous-titre se régénère (B3)', () => {
+    const enfants = textes(false)
+    enfants[0] = { type: 'figureTitle', attrs: { auto: false } } as any
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'figure', attrs: { id: 'f1', spec: specBarres, width: 'full' }, content: enfants }],
+    } as any
+    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts, discovery } })
+    montages.push(wrapper)
+    expect(wrapper.find('.cahier-figure-text--title').text()).toBe('')
+    expect(wrapper.find('.cahier-figure-text--subtitle').text()).toContain('Rural dispersé')
+  })
+
   it('Aperçu : un sous-titre écrit (auto:false non vide) gagne toujours sur la verbalisation', () => {
     const enfants = textes(false)
     enfants[1] = { type: 'figureSubtitle', attrs: { auto: false }, content: [{ type: 'text', text: 'Mon sous-titre maison' }] } as any
@@ -133,5 +146,50 @@ describe('sous-titre auto figé vide sous filtre (#1089 revue a)', () => {
     expect(subtitleNode).not.toBeNull()
     expect(subtitleNode.textContent).toContain('Rural dispersé')
     expect(subtitleNode.attrs.auto).not.toBe(false)
+  })
+
+  it('Modifier : un titre vidé et figé n’est pas dégelé par la synchronisation (B3)', async () => {
+    const specNuage: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'rx', coordinates: {} }, y: { resource: 'ry', coordinates: {} } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+      texts: {},
+      filtre: specBarres.filtre,
+    }
+    const enfants = textes(false)
+    enfants[0] = { type: 'figureTitle', attrs: { auto: false } } as any
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec: specNuage, width: 'full', align: 'left', height: 'normal', id: 'fig-sub-titre' },
+        content: enfants,
+      }],
+    }
+    const ctx = {
+      reference: ref<any>(reference), cohorts: ref<any[]>([]), discovery: ref<any>(discovery),
+      loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+    }
+    const docRef = ref(doc as any)
+    const Harness = defineComponent({
+      components: { DocumentEditor },
+      setup() { return { docRef } },
+      template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
+    })
+    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    montages.push(wrapper)
+    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor
+    let titleNode: any = null
+    let subtitleNode: any = null
+    ed.state.doc.descendants((node: any) => {
+      if (node.type.name === 'figureTitle') titleNode = node
+      if (node.type.name === 'figureSubtitle') subtitleNode = node
+      return true
+    })
+    expect(titleNode).not.toBeNull()
+    expect(titleNode.textContent).toBe('')
+    expect(titleNode.attrs.auto).toBe(false)
+    expect(subtitleNode.textContent).toContain('Rural dispersé')
   })
 })

@@ -244,11 +244,12 @@ const CahierDocNodes = defineComponent({
             }
             const inner = inline(c.content as CahierNode[])
             const isAuto = figureTextAttrs?.auto !== false
-            // (#1089 revue a) Vidé et figé auto:false sans écrit dans la spec : le défaut
-            // généré (verbalisation du filtre) s'affiche quand même.
+            // (#1089 revue a + B3) Vidé et figé auto:false sans écrit dans la spec :
+            // le défaut généré ne reprend sa place que pour le SOUS-TITRE. Un
+            // titre/légende/source vidé délibérément reste vide.
             const roleTexte = RÔLE_PAR_NOEUD[c.type as NomNoeudTexteFigure]
             const sansEcrit = !String(roleTexte ? (spec.texts as any)?.[roleTexte] ?? '' : '').trim()
-            const fallback = (!inner.length && (isAuto || sansEcrit)) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
+            const fallback = (!inner.length && (isAuto || (roleTexte === 'subtitle' && sansEcrit))) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
           return h('figure', {
