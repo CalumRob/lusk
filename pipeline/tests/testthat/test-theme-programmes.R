@@ -216,14 +216,14 @@ test_that("construire_donnees_programmes : assemble les cinq sources par leur id
                c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   # chaque lecteur reçoit le chemin de SON fichier dans le cache (par son id)
   expect_equal(appels$acv,
-               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
-                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "acv"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["membres_programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "acv"]))
   expect_equal(appels$ort,
-               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
-                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "ort"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["membres_programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "ort"]))
   expect_equal(appels$ti,
-               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
-                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "territoires_industrie"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["membres_programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "territoires_industrie"]))
 })
 
 test_that("construire_donnees_programmes : une source absente du cache s'arrête bruyamment", {
@@ -458,39 +458,55 @@ test_that("construire_membres_programmes : un sigle inconnu n'existe pas — les
 
 # 3. Le descripteur du thème -----------------------------------------------------
 
-test_that("le seam v1 programmes est retiré du namespace (#1364 PR3, #1424 S6)", {
+test_that("le seam v1 programmes est retiré du namespace (#1364 PR3, #1424 S6, scission S7 P4)", {
   # #1364 PR3 : plus de `publier` ni de `construire_analytiques` programmes ;
-  # #1424 S6 : plus de descripteur — les pièces du graphe vivent dans
-  # l'entrée `programmes` de registre_agregats() (épinglée par
-  # test-ressources-registre.R), dont les sources déclarées sont les six du run :
-  # les cinq sources ANCT/DGALN (#175) + la source SCDL (#176).
-  expect_identical(registre_agregats()$programmes$sources,
-                   as.character(sources_pour(registre_agregats()[["programmes"]]$sources)$id))
+  # #1424 S6 : plus de descripteur — les pièces du graphe vivent dans les
+  # entrées du registre des agrégats (épinglées par
+  # test-ressources-registre.R), scindées en #1424 S7 P4 : adhésions
+  # (`membres_programmes`, cinq sources ANCT/DGALN #175) et subventions
+  # (`subventions`, source SCDL #176) — six ids au total, sans doublon.
+  # L'ancien agrégateur bundle est retiré avec l'entrée `programmes`.
+  expect_identical(
+    c(registre_agregats()$membres_programmes$sources,
+      registre_agregats()$subventions$sources),
+    c("acv", "pvd", "crte", "territoires_industrie", "ort",
+      "subventions_scdl"))
+  expect_false("programmes" %in% names(registre_agregats()))
   expect_false(exists("publier_programmes", envir = asNamespace("lusk"),
                       inherits = FALSE))
   expect_false(exists("construire_analytiques_programmes",
                       envir = asNamespace("lusk"), inherits = FALSE))
+  expect_false(exists("construire_agregats_programmes",
+                      envir = asNamespace("lusk"), inherits = FALSE))
 })
 
-test_that("Vintages Programmes (projection directe du registre) : six sources (les cinq ANCT/DGALN + la SCDL), chacune avec SA référence et SA publication", {
-  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["programmes"]]$sources), cache = "data/raw")
+test_that("Vintages par bloc (projection directe du registre, #1424 S7 P4) : cinq ANCT pour les adhésions, la SCDL seule pour les subventions", {
+  v_membres <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["membres_programmes"]]$sources),
+    cache = "data/raw")
+  v_subventions <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["subventions"]]$sources),
+    cache = "data/raw")
 
-  # le run couvre les six sources (issue #178) : les cinq sources du ticket #175
-  # + la source SCDL des subventions du ticket #176 — la table partagée des
-  # vintages porte la source des subventions après un run du thème
-  expect_equal(nrow(v), 6L)
-  expect_named(v, c("id", "source", "version", "licence",
-                    "date_reference", "date_publication"))
-  expect_setequal(v$id,
-                  c("acv", "pvd", "crte", "territoires_industrie", "ort",
-                    "subventions_scdl"))
+  # Chaque bloc porte SON sous-ensemble, jamais celui de l'autre : la
+  # table des adhésions ne porte pas la SCDL, celle des subventions ne
+  # porte aucune source ANCT.
+  expect_equal(nrow(v_membres), 5L)
+  expect_named(v_membres, c("id", "source", "version", "licence",
+                            "date_reference", "date_publication"))
+  expect_setequal(v_membres$id,
+                  c("acv", "pvd", "crte", "territoires_industrie", "ort"))
+  expect_equal(nrow(v_subventions), 1L)
+  expect_named(v_subventions, c("id", "source", "version", "licence",
+                                "date_reference", "date_publication"))
+  expect_identical(v_subventions$id, "subventions_scdl")
 
   # l'ORT : base `contenu_date` (#1113) — la version est DÉRIVÉE de
   # l'actualisation maximale des lignes, attestée par le lockfile (#1105).
   # La publication source reste NA (la métadonnée de page, périmée, n'est
   # JAMAIS citée). La fraîcheur est PAR LIGNE. #1128 : le lockfile porte désormais
-  # cette attestation, donc version/référience ne sont plus NA.
-  ort <- v[v$id == "ort", ]
+  # cette attestation, donc version/référence ne sont plus NA.
+  ort <- v_membres[v_membres$id == "ort", ]
   lock_ort <- lire_lock()[["ort"]]
   expect_equal(ort$version, lock_ort$vintage)
   expect_equal(ort$date_reference, lock_ort$date_reference)
@@ -498,10 +514,10 @@ test_that("Vintages Programmes (projection directe du registre) : six sources (l
   expect_equal(ort$licence, "lov2")
 
   # la SCDL : l'estampille HEBDOMADAIRE de la source des subventions (#176)
-  scdl <- v[v$id == "subventions_scdl", ]
-  expect_equal(scdl$version, MANIFEST_SUBVENTIONS$vintage)
-  expect_equal(scdl$date_reference, MANIFEST_SUBVENTIONS$date_reference)
-  expect_true(!is.na(scdl$date_publication))
+  expect_equal(v_subventions$version, MANIFEST_SUBVENTIONS$vintage)
+  expect_equal(v_subventions$date_reference,
+               MANIFEST_SUBVENTIONS$date_reference)
+  expect_true(!is.na(v_subventions$date_publication))
 })
 
 test_that("payload_producteur_fixture : Programmes refuse bruyamment (payload v1 retiré, #1364 PR3)", {

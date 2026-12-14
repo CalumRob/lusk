@@ -1,7 +1,9 @@
-# theme_programmes --------------------------------------------------------------
-# Le module du thème Programmes & financements (issue #175, ADR-0013) : le
-# graphe le consomme via l'entrée `programmes` du registre des agrégats
-# (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
+# lire_programmes_anct ---------------------------------------------------------
+# Les CINQ lecteurs des sources ANCT/DGALN des adhésions aux programmes
+# (issue #175, ADR-0013 ; fichier unique des lecteurs en #1424 S7 P4, Q8) et
+# l'assemblage de leurs tables en brut : le graphe les consomme via l'entrée
+# `membres_programmes` du registre des agrégats (ressources_registre.R) sans
+# jamais nommer de thème.
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
 #   - les CINQ fragments par source (ACV, PVD, CRTE, Territoires
@@ -12,31 +14,15 @@
 #     Bretagne et réduit à l'identité — le seam d'entrée du run, testé sur des
 #     fixtures (jamais le réseau) ;
 #   - la construction des données : construire_donnees_programmes assemble les
-#     cinq tables normalisées en UNE liste nommée ;
-#   - les vintages : projection directe du registre (depuis S7 P0) ;
-#   - le CALCUL des lignes d'adhésion : construire_membres_programmes — une
-#     ligne par (territoire × programme) au niveau d'ancrage du programme, le
-#     drapeau « convention valant ORT », les estampilles vintage. Les règles de
-#     badge (CONTEXT.md §ORT) y sont verrouillées : ORT Signée seulement, une
-#     commune labellisée ACV/PVD ne reçoit JAMAIS une seconde ligne ORT (son
-#     label porte le drapeau), un EPCI dont l'ORT est entièrement porté par les
-#     labels n'a pas de ligne ORT ;
-#   - la validation du payload : verifier_membres_programmes — un sigle inconnu,
-#     un territoire inconnu, un double badge ou une ligne cassée échouent FORT
-#     (PRD #162, user story 19 : la dérive ne doit jamais atteindre la fiche
-#     silencieusement) ;
-#   - la couche 1b v2 : construire_agregats_programmes pivote les adhésions
-#     et les montants SCDL en UNE table territoriale large, consommée par les
-#     builders de ressources_programmes.R (formes communes v2, ADR-0053).
-#     Le seam v1 (publier_programmes et son chaînon, les faits
-#     theme_programmes_faits.R et les Parquets retenus public/data/
-#     programmes_*.parquet) est RETIRÉ (#1364 PR3) — plus aucune écriture
-#     .rds ni payload v1 ;
-#   - le run couvre les SIX sources (cinq ANCT/DGALN #175 + SCDL des
-#     subventions #176) via le registre des sources (issue #178).
-# Ce qui N'y vit PAS : aucun calcul de subventions (ticket #176 — le module
-# subventions.R garde SES seams), aucune modification de
-# agregats_population.R / agregats_logement_stock.R.
+#     cinq tables normalisées en UNE liste nommée — le brut de l'agrégat des
+#     adhésions (`brut_membres_programmes`) ;
+#   - les vintages : projection directe du registre (depuis S7 P0), sur le
+#     sous-ensemble ANCT de l'agrégat des adhésions.
+# Ce qui N'y vit PAS : le calcul des lignes d'adhésion, leur validation et
+# leur pivot (membres_programmes.R, agregats_membres_programmes.R — les
+# règles de badge CONTEXT.md §ORT y sont verrouillées), aucun calcul de
+# subventions (subventions.R garde SES seams, agregats_subventions.R pivote
+# ses montants).
 
 # Les lecteurs de sources ------------------------------------------------------
 # Chaque lecteur lit SON fichier de cache (par son id de manifeste), filtre
@@ -259,276 +245,16 @@ construire_donnees_programmes <- function(cache = "data/raw") {
 # fragments ANCT, verifier_contrat_subventions le fragment SCDL.)
 
 # (Issue #1424 S7 P0 : le wrapper vintages_programmes est supprimé — la table
-# des vintages Programmes (cinq sources ANCT + SCDL, l'ORT en continu à
-# référence/publication NA) est la projection directe du registre par
+# des vintages des adhésions (cinq sources ANCT, l'ORT en continu à
+# référence/publication NA — la SCDL a sa table propre depuis #1424 S7 P4)
+# est la projection directe du registre par
 # grappe_couche1 (`vintages_builder = NULL`), le cache lui parvient comme
 # avant pour les sidecars du run, issue #1114.)
 
 
-# construire_agregats_programmes ------------------------------------------------
-# La couche 1b v2 du producteur (#1364 PR1, ADR-0053) : la table territoriale
-# LARGE dont les builders de ressources_programmes.R tranchent les Cellules —
-# une ligne par territoire non-zonage de la base EPCI fournie (communes,
-# leurs EPCI, leurs départements, « 53 »), colonnes code/type/departement/
-# epci + les faits BRUTS des deux calculs v1, pivotés sans aucun calcul
-# nouveau : les adhésions de construire_membres_programmes (estampilles
-# abandonnées à cette couture — la couche 1b porte des faits, pas des
-# tampons) et les montants de construire_analytiques_subventions (même
-# abandon). Fonction PURE : donnees (les cinq tables normalisées),
-# conventions (la table normalisée SCDL), base_epci (la forme de lire_epci)
-# et vintages entrent en ARGUMENTS — jamais un chemin de cache lu ici
-# (la base EPCI et les conventions sont des cibles tracées par contenu du
-# graphe depuis #1364 PR2 ; l'ancien seam qui lisait la base par chemin
-# littéral est retiré en PR3).
-#
-# La matrice d'ancrage vit ICI, en données : mem_acv/mem_pvd/mem_crte/
-# mem_ti/mem_ort valent 0/1 aux types ancrés du programme (commune ← ACV,
-# PVD, ORT ; epci ← CRTE, Territoires d'industrie, ORT), NA aux types non
-# ancrés — département/région NA partout (les voix en échelle restent une
-# jointure app-side, décision verrouillée du thème). Les builders v2
-# lisent ce patron NA, jamais une table type × programme recopiée.
-# `ort_signee` (communes seulement) est l'ensemble signé AVANT le filtre
-# des labellisées — le numérateur de la ressource rider
-# `convention_valant_ort` — construit par l'unique prédicat
-# codes_ort_signees (statut « Signée », sans filtre d'actualisation).
-# Finding P-D4 épinglé par fixture : une
-# commune non labellisée signée SANS actualisation porte ort_signee = 1
-# mais mem_ort = 0 (les membres l'écartent faute de fraîcheur par ligne),
-# une labellisée signée sans date porte le rider (le drapeau des membres
-# la suit) — la divergence est visible, jamais héritée en silence.
-# La ligne CRTE « COM » ne produit aucun fait (P-D7) : CRTE reste NA en
-# commune, jamais un 0.
-#
-# L'année de référence est l'UNIQUE loi de la couche 1b (max des années
-# de décision − 1, annee_reference_subventions — la loi par territoire des
-# anciens faits meurt avec eux, P-D3) ; absente des conventions (§ une
-# seule année = partielle par construction), elle est refusée bruyamment
-# plutôt que publiée en zéros. Q-P3=A (décision 2026-12-13) : un
-# territoire présent sans convention attribuable cette année porte
-# montant_annuel = 0 FINI (mesuré côté ressource) — « 0 » signifie « aucune
-# convention attribuable dans l'export SCDL », jamais « la Région n'a rien
-# accordé » : les exclusions P-D2 (« Non disponible », ancres invalides,
-# montants/dates illisibles, communes hors de la base bretonne) sont
-# invisibles dans tout total. Les colonnes domaine (les libellés
-# programme_libl verbatim émis l'année de référence, triés) portent le
-# montant communal ou 0 à l'absence (ventilation complète) et NA au-dessus
-# de la commune — jamais 0 (P-D6 : la ventilation supra-communale n'est
-# pas publiée). Pour une commune, montant_annuel égale la somme de ses
-# domaines par construction (les lignes communales des analytiques SONT
-# la ventilation).
-construire_agregats_programmes <- function(donnees, conventions, base_epci,
-                                           vintages) {
-  manquer <- function(champ, detail) {
-    stop("construire_agregats_programmes : ", champ, " — ", detail, ".",
-         call. = FALSE)
-  }
-  absentes_donnees <- setdiff(
-    c("acv", "pvd", "crte", "territoires_industrie", "ort"), names(donnees))
-  if (length(absentes_donnees)) {
-    manquer("donnees", paste0("élément(s) absent(s) : ",
-                              paste(absentes_donnees, collapse = ", ")))
-  }
-  absentes_ort <- setdiff(c("code_commune", "statut"), names(donnees$ort))
-  if (length(absentes_ort)) {
-    manquer("ort", paste0("colonne(s) absente(s) : ",
-                          paste(absentes_ort, collapse = ", ")))
-  }
-  absentes_conventions <- setdiff(
-    c("commune", "annee", "programme_libl", "montant"), names(conventions))
-  if (length(absentes_conventions)) {
-    manquer("conventions", paste0("colonne(s) absente(s) : ",
-                                  paste(absentes_conventions, collapse = ", ")))
-  }
-  absentes_base <- setdiff(c("CODGEO", "EPCI", "DEP"), names(base_epci))
-  if (length(absentes_base)) {
-    manquer("base_epci", paste0("colonne(s) absente(s) : ",
-                                paste(absentes_base, collapse = ", ")))
-  }
-  if (anyNA(base_epci$CODGEO) || anyNA(base_epci$DEP) ||
-      anyDuplicated(base_epci$CODGEO)) {
-    manquer("base_epci", "CODGEO unique non manquant et DEP non manquant requis")
-  }
-
-  # Les deux calculs existants, réutilisés tels quels (estampilles
-  # abandonnées : seules les colonnes de fait traversent la couture).
-  membres <- construire_membres_programmes(donnees, base_epci, vintages)
-  # Couture B1 (revue #1425) : une commune sans EPCI (EPCI NA —
-  # l'île « Sans objet ») signée et datée fait émettre à v1 un groupe
-  # epci NA fantôme dans les lignes ORT ; la ligne commune ORT est un
-  # fait, le fantôme n'en est pas un (aucun slot EPCI pour une commune
-  # sans EPCI, comme les totaux de subventions). On abandonne la ligne
-  # fantôme ICI, au pivot — jamais dans le builder v1, dont le sujet
-  # reste les membres.
-  membres <- membres[!(membres$type == "epci" & membres$sigle == "ORT" &
-                         is.na(membres$territoire)), , drop = FALSE]
-  subventions <- construire_analytiques_subventions(conventions, base_epci,
-                                                    vintages)
-  annee_ref <- annee_reference_subventions(conventions$annee)
-  # Une année de référence absente des conventions (une seule année
-  # présente = partielle par construction, ou table vide) est un refus :
-  # jamais un exercice complet de zéros mesurés sur une année sans
-  # donnée (miroir du verrou données réelles, revue S1).
-  if (is.na(annee_ref) ||
-      !any(conventions$annee == annee_ref, na.rm = TRUE)) {
-    manquer("annee_reference", paste0(
-      "l'année de référence dérivée (",
-      if (is.na(annee_ref)) "<aucune>" else annee_ref,
-      ") n'a aucune convention dans les conventions fournies"))
-  }
-
-  # L'univers : les territoires non-zonage de la base fournie. Les lignes
-  # zonages du jeu de référence resteront absentes d'ici et seront
-  # remplies not_available par lignes_par_cibles côté ressources.
-  univers <- tibble::tibble(
-    code = as.character(base_epci$CODGEO),
-    type = "commune",
-    departement = as.character(base_epci$DEP),
-    epci = as.character(base_epci$EPCI)
-  )
-  epcis <- sort(unique(base_epci$EPCI[!is.na(base_epci$EPCI)]))
-  univers <- dplyr::bind_rows(
-    univers,
-    tibble::tibble(code = as.character(epcis), type = "epci",
-                   departement = NA_character_, epci = NA_character_),
-    tibble::tibble(code = sort(unique(as.character(base_epci$DEP))),
-                   type = "departement",
-                   departement = sort(unique(as.character(base_epci$DEP))),
-                   epci = NA_character_),
-    tibble::tibble(code = "53", type = "region",
-                   departement = NA_character_, epci = NA_character_)
-  )
-
-  # Les adhésions pivotées : 0 aux types ancrés, 1 aux territoires membres,
-  # NA aux types non ancrés (la matrice d'ancrage, une seule maison).
-  colonnes_mem <- COLONNES_MEM_PROGRAMMES
-  for (colonne in colonnes_mem) univers[[colonne]] <- NA_real_
-  ancrages <- list(
-    commune = unname(COLONNES_MEM_PROGRAMMES[c("ACV", "PVD", "ORT")]),
-    epci = unname(COLONNES_MEM_PROGRAMMES[
-      c("CRTE", "Territoires d'industrie", "ORT")]))
-  for (type in names(ancrages)) {
-    univers[univers$type == type, ancrages[[type]]] <- 0
-  }
-  sigles_inconnus <- setdiff(unique(membres$sigle), names(colonnes_mem))
-  if (length(sigles_inconnus)) {
-    manquer("sigle", paste0("sigle(s) inconnu(s) : ",
-                            paste(sigles_inconnus, collapse = ", ")))
-  }
-  rang_membres <- match(
-    cle_territoire(as.character(membres$type), as.character(membres$territoire)),
-    cle_territoire(univers$type, univers$code))
-  if (anyNA(rang_membres)) {
-    i <- which(is.na(rang_membres))[1L]
-    manquer("territoire", paste0(
-      "adhésion (", membres$sigle[i], ", ", membres$type[i], ", ",
-      membres$territoire[i], ") hors de l'univers de la base EPCI"))
-  }
-  for (sigle in names(colonnes_mem)) {
-    univers[[colonnes_mem[[sigle]]]][rang_membres[membres$sigle == sigle]] <- 1
-  }
-
-  # ort_signee : l'ensemble signé avant le filtre des labellisées, par
-  # l'unique prédicat codes_ort_signees (sans filtre d'actualisation —
-  # P-D4 épinglé par fixture, voir l'en-tête).
-  signees <- codes_ort_signees(donnees$ort)
-  univers$ort_signee <- NA_real_
-  univers$ort_signee[univers$type == "commune"] <-
-    as.numeric(univers$code[univers$type == "commune"] %in% signees)
-
-  univers$annee_reference <- rep(annee_ref, nrow(univers))
-
-  # Les montants : le total de référence d'abord (0 fini partout où
-  # l'univers porte une ligne — Q-P3, voir l'en-tête), les totaux
-  # EPCI/département/région des analytiques ensuite, la ventilation
-  # communale par domaine enfin (0 à l'absence en commune, NA au-dessus).
-  univers$montant_annuel <- 0
-  totaux <- subventions[subventions$type != "commune", , drop = FALSE]
-  if (nrow(totaux)) {
-    rang_totaux <- match(
-      cle_territoire(as.character(totaux$type),
-                     as.character(totaux$territoire)),
-      cle_territoire(univers$type, univers$code))
-    if (anyNA(rang_totaux)) {
-      i <- which(is.na(rang_totaux))[1L]
-      manquer("territoire", paste0(
-        "total de subventions (", totaux$type[i], ", ", totaux$territoire[i],
-        ") hors de l'univers de la base EPCI"))
-    }
-    if (anyDuplicated(rang_totaux)) {
-      manquer("totaux", "un territoire supra-communal porte deux totaux")
-    }
-    univers$montant_annuel[rang_totaux] <- as.numeric(totaux$montant)
-  }
-
-  communales <- subventions[subventions$type == "commune", , drop = FALSE]
-  # Un libellé NA en année de référence perdrait son montant du total
-  # communal (la ventilation l'écarte, les totaux EPCI+ le gardent) :
-  # refus, jamais une somme silencieusement amputée (revue S2 — le
-  # normaliseur garantit des libellés, la couche 1b refuse la rupture
-  # de ce contrat comme les autres).
-  if (anyNA(communales$programme_libl)) {
-    manquer("domaines", paste0(
-      "programme_libl NA dans les lignes communales de l'année de ",
-      "référence (", sum(is.na(communales$programme_libl)),
-      " ligne(s)) — le total communal doit égaler la somme des domaines"))
-  }
-  domaines <- sort(unique(communales$programme_libl))
-  reserves <- COLONNES_RESERVEES_AGREGATS_PROGRAMMES
-  if (any(domaines %in% reserves) || any(grepl(":", domaines, fixed = TRUE)) ||
-      any(grepl("\r", domaines, fixed = TRUE)) || any(!nzchar(domaines))) {
-    manquer("domaines", paste0(
-      "libellé(s) de domaine inutilisable(s) comme colonne/clé : ",
-      paste(domaines[domaines %in% reserves |
-                       grepl(":", domaines, fixed = TRUE) |
-                       grepl("\r", domaines, fixed = TRUE) |
-                       !nzchar(domaines)], collapse = ", ")))
-  }
-  if (length(domaines) && nrow(communales)) {
-    large <- tidyr::pivot_wider(
-      communales[, c("territoire", "programme_libl", "montant"),
-                 drop = FALSE],
-      id_cols = "territoire", names_from = "programme_libl",
-      values_from = "montant", values_fill = 0)
-    # Appariement par le COUPLE (type, code) partout (#1399), jamais le
-    # code nu : les lignes du large sont des communes par construction.
-    rang_communes <- match(
-      cle_territoire(rep("commune", nrow(large)),
-                     as.character(large$territoire)),
-      cle_territoire(univers$type, univers$code))
-    if (anyNA(rang_communes)) {
-      i <- which(is.na(rang_communes))[1L]
-      manquer("territoire", paste0(
-        "ventilation communale (", large$territoire[i],
-        ") hors de l'univers de la base EPCI"))
-    }
-    en_commune <- univers$type == "commune"
-    montants_large <- as.matrix(large[, domaines, drop = FALSE])
-    univers$montant_annuel[rang_communes] <- rowSums(montants_large)
-    correspondance <- match(
-      cle_territoire(rep("commune", sum(en_commune)),
-                     univers$code[en_commune]),
-      cle_territoire(rep("commune", nrow(large)),
-                     as.character(large$territoire)))
-    for (domaine in domaines) {
-      univers[[domaine]] <- NA_real_
-      valeurs <- montants_large[, domaine]
-      univers[[domaine]][en_commune] <-
-        ifelse(is.na(correspondance), 0, valeurs[correspondance])
-    }
-  }
-
-  # L'intersection ne retire que « nom » : réservé bien que jamais
-  # produit, tout domaine « nom » a déjà été refusé ci-dessus.
-  colonnes <- c(intersect(reserves, names(univers)), domaines)
-  univers <- univers[, colonnes, drop = FALSE]
-  univers <- univers[order(match(univers$type, REFERENCE_V2_TYPES),
-                           univers$code), , drop = FALSE]
-  rownames(univers) <- NULL
-  univers
-}
-
-
-# (Issue #1424 S6 : le descripteur du thème Programmes est mort avec les
-# autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
-# déclarées par l'entrée `programmes` de registre_agregats()
-# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes.)
+# (Issue #1424 S7 P4 : l'ancien agrégateur bundle
+# `construire_agregats_programmes` est supprimé avec le thème — ses deux
+# blocs vivent dans agregats_membres_programmes.R et
+# agregats_subventions.R, déclarés par les entrées `membres_programmes` /
+# `subventions` de registre_agregats() et câblés par grappe_couche1 /
+# grappe_formes.)

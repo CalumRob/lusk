@@ -230,8 +230,12 @@ test_that("Programmes ne prend AUCUNE référence de territoire en entrée", {
   # builders de ressources via lire_reference_v2_jeu), jamais d'un paramètre
   # `reference` injecté. Le critère « chaque thème publie la même référence »
   # s'applique donc aux voies qui ont un payload de territoires.
-  expect_false("reference" %in% names(formals(construire_agregats_programmes)))
-  expect_type(construire_agregats_programmes, "closure")
+  # Depuis la scission #1424 S7 P4, les deux agrégats ex-programmes
+  # portent la même absence (aucun des deux ne prend la référence).
+  expect_false("reference" %in% names(formals(construire_agregats_membres_programmes)))
+  expect_type(construire_agregats_membres_programmes, "closure")
+  expect_false("reference" %in% names(formals(construire_agregats_subventions)))
+  expect_type(construire_agregats_subventions, "closure")
 })
 
 # --- Revue #1057, point 3 : pluralité de population de l'EPCI transfrontalier
