@@ -276,10 +276,12 @@ test_that("les ids d'entrée explicites du registre des verrous excluent les sen
   }
   expect_identical(par_slug("milieux_consoenaf")$sources, "consoenaf")
   expect_identical(par_slug("mobilite_raccordement")$sources, character(0))
-  expect_setequal(par_slug("economie_chomage")$sources,
-                  c("sirene_snapshot", "flores_a38", "flores_a88",
-                    "rp_chomage"))
-  expect_false("epci" %in% par_slug("economie_e2e")$sources)
+  # #1424 S7 P3 : les sources se resserrent au sujet de chaque verrou de bloc.
+  expect_identical(par_slug("chomage")$sources, "rp_chomage")
+  expect_identical(par_slug("effectifs_salaries")$sources,
+                   c("flores_a38", "flores_a88"))
+  expect_identical(par_slug("eco_activites")$sources, "sirene_snapshot")
+  expect_false("epci" %in% par_slug("chomage")$sources)
   expect_false("epci" %in% par_slug("mobilite_e2e")$sources)
   expect_false("cache" %in% par_slug("mobilite_e2e")$sources)
 })

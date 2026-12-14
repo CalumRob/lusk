@@ -41,7 +41,7 @@ TABLES_PROFIL_SIRENE_FLORES <- c(
 
 # STATUTS_OBSERVATION_FLORES ----------------------------------------------------
 # Le vocabulaire fermé des statuts d'observation Flores (résolu sur le fichier
-# réel 2024, reshape_economie_flores.R) : A = observation normale, K = valeur
+# réel 2024, reshape_flores.R) : A = observation normale, K = valeur
 # NON diffusée (cellule non publiée — valeur NA, jamais convertie en zéro),
 # W = observation d'inclusion (valeur d'une autre catégorie incluse ici).
 # Tout autre statut est une suppression non classée : le profilage refuse.

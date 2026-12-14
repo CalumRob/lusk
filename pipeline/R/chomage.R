@@ -5,7 +5,7 @@
 # INSEE officiel de la table EMP T4 du dossier complet (formules_emp.pdf) :
 # taux = chômeurs / population active = EMPSTA_ENQ=="2" / EMPSTA_ENQ=="1T2",
 # dans [0, 1]. Il se calcule sur la table normalisée rp_chomage.rds
-# (reshape_economie_chomage.R) : commune × mesure, 3 mesures par commune.
+# (reshape_rp_chomage.R) : commune × mesure, 3 mesures par commune.
 #
 # ⚠️ CAVEAT DU CONCEPT (documenté dans le code ET la note du manifeste — fiche
 # conseils INSEE « Activité – Emploi – Chômage », juin 2026,

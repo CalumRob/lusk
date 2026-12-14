@@ -1,4 +1,4 @@
-# reshape_economie_sirene ------------------------------------------------------
+# reshape_sirene -------------------------------------------------------------------
 # La normalisation de la source « SIRENE — extrait régional data.bretagne.bzh »
 # (todo 9, plan economie-pipeline-contracts — la bascule régionale) : l'export
 # API ODS du jeu « sirene-v3-consolidee » (Base SIRENE - Région Bretagne,

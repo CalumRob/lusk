@@ -27,9 +27,14 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son agrégat (S2/
 
   # Issue #1424 S6 : les sous-ensembles viennent des entrées du registre des
   # agrégats (sources déclarées par agrégat), jamais d'un descripteur.
+  # #1424 S7 P3 : la cible se lit sur l'entrée (`vintages`) — eco et
+  # structure partagent vintages_table_sirene (vérifiée une fois).
   themes <- registre_agregats()
+  vus <- character(0)
   for (theme in names(themes)) {
-    cible <- paste0("vintages_table_", theme)
+    cible <- themes[[theme]]$vintages
+    if (cible %in% vus) next
+    vus <- c(vus, cible)
     attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]$sources))
     # les `fichier_<id>` ordonnent les téléchargements (sidecars) ET portent
     # la fraîcheur par contenu — les deux rôles de l'ancienne paire
@@ -55,8 +60,16 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  for (theme in c("population", "logement_stock", "prix_dvf", "dpe", "economie", "mobilite", "milieux")) {
-    cmd <- commande(paste0("vintages_table_", theme))
+  # #1424 S7 P3 : les tables des blocs sont nommées par leur contenu
+  # (sirene partagée éco+structure, effectifs, chomage).
+  for (cible in c("vintages_table_population", "vintages_table_logement_stock",
+                  "vintages_table_prix_dvf", "vintages_table_dpe",
+                  "vintages_table_sirene",
+                  "vintages_table_effectifs_salaries",
+                  "vintages_table_chomage", "vintages_table_mobilite",
+                  "vintages_table_milieux")) {
+    theme <- sub("^vintages_table_", "", cible)
+    cmd <- commande(cible)
     expect_true(grepl("verifier_vintages_attestees", cmd, fixed = TRUE), info = theme)
     # le garde lit le sous-ensemble du registre, pas un manifeste de thème
     expect_true(grepl("sources_pour(", cmd, fixed = TRUE), info = theme)
@@ -72,13 +85,14 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
 test_that("les commandes vintages des producteurs sans builder portent les ids déclarés au registre (S7 P0, revue #1439 S-2)", {
   # S7 P0 : les wrappers `vintages_<thème>()` sont supprimés — grappe_couche1
   # projette directement le sous-ensemble du registre pour démographie,
-  # économie, milieux et programmes (`vintages_builder = NULL`). La preuve
-  # porte sur le GRAPHE, pas sur une re-projection : les ids LITTÉRAUX dans
-  # chaque commande `vintages_table_<slug>` du vrai manifeste (projection
-  # directe ET garde attestée, deux occurrences `sources_pour(c(…))`) égalent
-  # exactement les sources déclarées de l'agrégat, dans l'ordre du registre.
-  # Un mutant émettant un mauvais sous-ensemble dans la commande — deps
-  # correctes par ailleurs — casse cette assertion.
+  # les blocs SIRENE/Flores/RP, milieux et programmes
+  # (`vintages_builder = NULL`). La preuve porte sur le GRAPHE, pas sur une
+  # re-projection : les ids LITTÉRAUX dans chaque commande du vrai manifeste
+  # (projection directe ET garde attestée, deux occurrences `sources_pour(…)`
+  # — en `c(…)` dès deux ids, en chaîne simple pour sirene/rp_chomage)
+  # égalent exactement les sources déclarées de l'agrégat, dans l'ordre du
+  # registre. Un mutant émettant un mauvais sous-ensemble dans la commande —
+  # deps correctes par ailleurs — casse cette assertion.
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   manifeste <- manifeste_graphe()
@@ -103,16 +117,29 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
   cache_vide <- tempfile("cache-vintages-s2-")
   dir.create(cache_vide, recursive = TRUE)
 
-  for (slug in c("population", "logement_stock", "prix_dvf", "economie", "milieux", "programmes")) {
+  for (slug in c("population", "logement_stock", "prix_dvf", "eco_activites",
+                 "structure_etablissements", "effectifs_salaries", "chomage",
+                 "milieux", "programmes")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
-    cmd <- commande(paste0("vintages_table_", slug))
-    expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", cmd,
-                      fixed = TRUE), info = slug)
-    ensembles <- ids_des_sources_pour(cmd)
-    expect_true(length(ensembles) == 2L, info = slug)
-    for (ids in ensembles) {
-      expect_identical(ids, entree$sources, info = slug)
+    # La cible se lit sur l'entrée (sirene est partagée éco+structure).
+    cmd <- commande(entree$vintages)
+    if (length(entree$sources) == 1L) {
+      # Source unique : sources_pour("<id>") sans c(…), deux occurrences.
+      motif <- paste0('sources_pour("', entree$sources[[1L]], '")')
+      expect_true(grepl("vintages_depuis_manifest(", cmd, fixed = TRUE),
+                  info = slug)
+      expect_identical(
+        length(regmatches(cmd, gregexpr(motif, cmd, fixed = TRUE))[[1L]]),
+        2L, info = slug)
+    } else {
+      expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", cmd,
+                        fixed = TRUE), info = slug)
+      ensembles <- ids_des_sources_pour(cmd)
+      expect_true(length(ensembles) == 2L, info = slug)
+      for (ids in ensembles) {
+        expect_identical(ids, entree$sources, info = slug)
+      }
     }
   }
 

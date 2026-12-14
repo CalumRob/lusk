@@ -41,7 +41,7 @@
 #
 # Schéma = union des colonnes des manifestes d'aujourd'hui (COLONNES_SOURCES) :
 # le noyau commun, la colonne liste `pull` des quatre lignes DPE (type api),
-# les extras SIRENE (lus par reshape_economie_sirene.R) et Flores, la colonne
+# les extras SIRENE (lus par reshape_sirene.R) et Flores, la colonne
 # `vintage_basis` des fragments Mobilité osm/korrigo/bornes, et le `sha256`
 # épinglé des classes et des appartenances. Le schéma est FERMÉ :
 # verifier_contrat_sources() refuse toute colonne manquante ou surnuméraire —

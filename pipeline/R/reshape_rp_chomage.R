@@ -1,4 +1,4 @@
-# reshape_economie_chomage ------------------------------------------------------
+# reshape_rp_chomage ---------------------------------------------------------------
 # Le remodelage de la source RP Chômage du thème Économie/Emploi (plan
 # economie-analytical-phase, gate G, ticket #94) : le fichier long INSEE
 # harmonisé « Population active et chômage » (DS_RP_EMPLOI_LR_PRINC — le
