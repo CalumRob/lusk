@@ -890,6 +890,19 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
     expect(relu.ok).toBe(false)
   })
 
+  it('condition libre acceptée au schéma ; libre non booléen refusé', () => {
+    const libre = {
+      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
+      expression: '', auto: true,
+    }
+    expect(parseCahier(cahierAvecFiltre(libre)).ok).toBe(true)
+    const invalide = parseCahier(cahierAvecFiltre({
+      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: 'oui' } },
+      expression: '', auto: true,
+    }))
+    expect(invalide.ok).toBe(false)
+  })
+
   it('sans filtre : le Cahier reste accepté comme avant', () => {
     const relu = parseCahier(cahierAvecFiltre(undefined))
     expect(relu.ok).toBe(true)
@@ -1216,6 +1229,41 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
     expect(enAuto.arbre).not.toBeNull()
     const fige = resoudreFiltre({ conditions: conditions as any, expression: 'C', auto: false })
     expect(fige.erreur?.message).toContain('A')
+  })
+
+  it('condition libre : hors expression automatique et verbalisation, neutre si référencée', () => {
+    const avecLibre = {
+      A: { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true },
+      B: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
+    } as any
+    expect(expressionAutomatique(avecLibre)).toBe('B')
+    const seulementLibre = resoudreFiltre({ conditions: { A: avecLibre.A }, expression: '', auto: true })
+    expect(seulementLibre).toEqual({ arbre: null, erreur: null })
+    const texte = verbaliserFiltre(
+      { conditions: avecLibre, expression: 'A ET B', auto: false },
+      { reference, discovery: discoveryNuage },
+    )
+    expect(texte).toContain('Rural dispersé')
+    expect(texte).not.toContain('population')
+    const resolu = resoudreFiltre({ conditions: avecLibre, expression: 'A ET B', auto: false })
+    expect(resolu.erreur).toBeNull()
+    expect(resolu.arbre).toMatchObject({ kind: 'groupe', operateur: 'et' })
+    if (resolu.arbre?.kind === 'groupe') {
+      expect(resolu.arbre.enfants[0]).toMatchObject({ libre: true })
+    }
+  })
+
+  it('condition libre seule sur une figure : aucun effet, aucune verbalisation', () => {
+    const model = composerNuage({
+      ...specNuage,
+      filtre: {
+        conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
+        expression: '', auto: true,
+      },
+    })
+    expect(model.points).toHaveLength(3)
+    expect(model.subtitle).toBeNull()
+    expect(model.filterInfo?.verbalisation ?? null).toBeNull()
   })
 
   it('sous-titre : l’expression tapée en anglais est verbalisée en français', () => {

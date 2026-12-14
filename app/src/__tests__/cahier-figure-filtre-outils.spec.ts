@@ -319,6 +319,25 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(emis.conditions.A.source.niveau).toBe('epci')
   })
 
+  it('condition numérique fraîche : libre (inert), une borne posée l’active en « entre »', async () => {
+    const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-cellule="population"]').trigger('click')
+    await w.find('[data-filtre-commmettre-cellule]').trigger('click')
+    let emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.libre).toBe(true)
+    expect(emis.expression).toBe('')
+    // Le parent réel répercute le brouillon émis.
+    await w.setProps({ modelValue: emis })
+    const min = w.find('[data-filtre-borne-min]')
+    ;(min.element as HTMLInputElement).value = '10000'
+    await min.trigger('change')
+    emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.libre).toBeUndefined()
+    expect(emis.conditions.A.condition).toEqual({ kind: 'entre', minimum: 10_000, maximum: 30_000 })
+    expect(emis.expression).toBe('A')
+  })
+
   it('phrase d’effet en langage plain pour un prédicat plus fin que les lignes', async () => {
     const w = monterEditeur({
       conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
