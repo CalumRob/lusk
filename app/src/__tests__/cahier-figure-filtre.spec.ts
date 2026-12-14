@@ -529,7 +529,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
     const ctxV = { discovery: discoveryNuage, reference }
     const inconnu = enSpec(pred({ source: { kind: 'cellule', cellule: { resource: 'ressource-inconnue-xyz', coordinates: {} }, niveau: 'commune' } }))
     const texteInconnu = verbaliserFiltre(inconnu, ctxV) ?? ''
-    expect(texteInconnu).toContain('variable indisponible')
+    expect(texteInconnu).toContain('Variable indisponible')
     expect(texteInconnu).not.toContain('ressource-inconnue-xyz')
 
     const attributBidon = enSpec({
@@ -685,7 +685,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
   it('sous-titre Barres : verbalisation auto visible, écrit gagne', () => {
     const auto = composerBarres(specBarres(pop10000))
     expect(auto.subtitleVisible).toBe(true)
-    expect(auto.subtitle).toContain('population')
+    expect(auto.subtitle).toContain('Population')
     const ecrit = composerBarres({
       ...specBarres(pop10000),
       display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },

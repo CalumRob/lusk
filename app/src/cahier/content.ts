@@ -302,20 +302,17 @@ export const FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL = 'Choisir une variable'
 export const FIGURE_FILTRE_VARIABLES_LABEL = 'Variables'
 export const FIGURE_FILTRE_MINIMUM_LABEL = 'Minimum'
 export const FIGURE_FILTRE_MAXIMUM_LABEL = 'Maximum'
-export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure montre toutes les lignes.'
+export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure n’est pas filtrée.'
 export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette variable à ce niveau pour l’instant.'
-export const FIGURE_FILTRE_EFFET_INCLUSION_SENTENCE = 'Elle ne garde que les lignes qui la valident.'
-export const FIGURE_FILTRE_EFFET_MEMBRES_SENTENCE = 'Elle ne compte, dans chaque agrégat, que les territoires qui la valident.'
-export const FIGURE_FILTRE_EFFET_AUCUN_SENTENCE = 'Sans effet sur cette figure : les lignes ne sont pas à son niveau.'
+/** Phrase d'absence du compte d'aperçu (#1089 revue) : sa propre ligne, jamais jointe par un tiret. */
+export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les composantes nécessaires ne sont pas publiées.'
 export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'
 export const FIGURE_FILTRE_AU_PLUS_LABEL = 'au plus'
 export const FIGURE_FILTRE_ENTRE_LABEL = 'entre'
 export const FIGURE_FILTRE_DANS_LABEL = 'dans'
-export const FIGURE_FILTRE_EFFET_INCLUSION_LABEL = 'exclut des lignes'
-export const FIGURE_FILTRE_EFFET_MEMBRES_LABEL = 'restreint les membres'
-export const FIGURE_FILTRE_EFFET_AUCUN_LABEL = 'sans effet sur ces lignes'
-export function figureFiltreRetenuLabel(retenues: number, total: number): string {
-  return `${retenues} ligne${retenues > 1 ? 's' : ''} retenue${retenues > 1 ? 's' : ''} sur ${total}`
+/** Le compte retenu au niveau de la figure : « 737 communes retenues sur 1 202 ». */
+export function figureFiltreRetenuLabel(retenues: number, total: number, niveau: FigureLevel = 'commune'): string {
+  return figureFiltreRetenusLabel(retenues, total, niveau)
 }
 
 /** Repli honnête quand aucun libellé lecteur ne se résout (#1089 revue item 6) : jamais un code. */
@@ -331,7 +328,9 @@ export function figureFiltreRetenusLabel(retenues: number, total: number, niveau
   const pluriel = retenues > 1
   const feminin = niveau === 'commune' || niveau === 'region'
   const nom = pluriel
-    ? PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
+    ? (niveau === 'epci'
+      ? 'EPCI'
+      : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1))
     : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
   const accord = pluriel ? (feminin ? 'retenues' : 'retenus') : (feminin ? 'retenue' : 'retenu')
   return `${FORMAT_COMPTE_FILTRE.format(retenues)} ${nom} ${accord} sur ${FORMAT_COMPTE_FILTRE.format(total)}`

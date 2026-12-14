@@ -176,8 +176,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery }
   // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
   const filtreResolu = resoudreFiltre(spec.filtre)
-  let membresPassantsTotal = 0
-  let membresTotal = 0
+  let membresRetenusTotal = 0
+  let membresCandidatsTotal = 0
 
   for (const [sourceIndex, barre] of barsSpec.bars.entries()) {
     const segments: FigureBarSegmentModel[] = []
@@ -192,6 +192,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       let passingMembers: number | undefined
       let memberTotal: number | undefined
       let memberLevel: FigureLevel | undefined
+      let membresRetenus: number | undefined
+      let membresTotal: number | undefined
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
@@ -200,19 +202,23 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         if (filtreResolu.erreur) {
           passingMembers = 0
           memberTotal = 0
+          membresRetenus = 0
+          membresTotal = 0
           reason = filtreResolu.erreur.message
         } else if (analyseFiltre.effet === 'membres') {
-          membresTotal += analyseFiltre.candidats.length
+          membresCandidatsTotal += analyseFiltre.candidats.length
+          membresRetenusTotal += analyseFiltre.passants.length
           memberTotal = analyseFiltre.candidats.length
+          membresRetenus = analyseFiltre.passants.length
+          membresTotal = analyseFiltre.candidats.length
           memberLevel = analyseFiltre.niveauCandidats ?? undefined
           if (analyseFiltre.passants.length === 0) {
             passingMembers = 0
             reason = FIGURE_REASON_FILTRE_AUCUN_MEMBRE
           } else {
             const recalcule = recalculerValeurSurPassants(segment.cell, analyseFiltre, contexteFiltre)
-            // Le compte vient du modèle composé : les membres réellement utilisés par la poolée (#1089 revue b).
+            // Éligibles réellement utilisés par la poolée — distincts des retenus ci-dessus.
             passingMembers = recalcule.eligibles
-            membresPassantsTotal += recalcule.eligibles
             reason = recalcule.raison
             if (recalcule.valeur !== null) { value = valeurAffichage(recalcule.valeur, uniteCellule); reason = null }
           }
@@ -259,6 +265,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
         ...(passingMembers !== undefined ? { passingMembers, memberTotal, memberLevel } : {}),
+        ...(membresRetenus !== undefined ? { membresRetenus, membresTotal } : {}),
       })
     }
     const disponibles = segments.filter((segment) => segment.value !== null)
@@ -412,8 +419,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     subtitleVisible: sousTitre.visible,
     filterInfo: {
       verbalisation: verbaliserFiltre(spec.filtre, { discovery, reference }),
-      retenues: membresPassantsTotal,
-      total: membresTotal,
+      retenues: membresRetenusTotal,
+      total: membresCandidatsTotal,
       erreur: filtreResolu.erreur?.message ?? null,
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,

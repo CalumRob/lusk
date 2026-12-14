@@ -167,7 +167,7 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
     await ouvrirDonnees(w)
     const ligne = w.find('[data-filtre-ligne]')
     expect(ligne.text()).toContain('Rural dispersé')
-    expect(ligne.text()).toContain('population')
+    expect(ligne.text()).toContain('Population')
   })
 
   it('Barres : la même rangée existe dans les Données', async () => {

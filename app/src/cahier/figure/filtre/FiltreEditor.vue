@@ -20,10 +20,9 @@ import type { AdmittedCohort } from '@/atelier/types'
 import {
   FIGURE_DETAILS_LABEL, FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT,
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
-  FIGURE_FILTRE_EFFET_AUCUN_SENTENCE, FIGURE_FILTRE_EFFET_INCLUSION_SENTENCE, FIGURE_FILTRE_EFFET_MEMBRES_SENTENCE,
   FIGURE_FILTRE_EXPRESSION_LABEL, FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
   FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
-  FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
+  FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
@@ -99,13 +98,36 @@ const NIVEAU_PLURIEL: Record<FigureLevel, string> = {
 function ligneCondition(entree: FiltreConditionEntree): string {
   return `${libelleConditionFiltre(entree, ctxVerbalisation.value)} — mesurée sur ${NIVEAU_PLURIEL[entree.source.niveau]}`
 }
+/** Le nom pluriel du niveau en minuscule de phrase (« les communes », « les EPCI »). */
+function nomPluriel(niveau: FigureLevel): string {
+  return niveau === 'epci' ? 'EPCI' : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
+}
+const NIVEAU_SINGULIER_TEXTE: Record<FigureLevel, string> = {
+  commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
+}
+const articleNiveau: Record<FigureLevel, string> = {
+  commune: 'la commune', epci: 'l’EPCI', departement: 'le département', region: 'la région',
+}
 const phraseEffet = computed(() => {
   const sel = selectionnee.value
   if (!sel) return ''
+  if (sel.entree.libre) return 'Sans effet tant qu’aucune borne n’est posée.'
+  const mesure = sel.entree.source.niveau
   const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, props.niveauLignes, props.mode)
-  if (effet === 'inclusion') return FIGURE_FILTRE_EFFET_INCLUSION_SENTENCE
-  if (effet === 'membres') return FIGURE_FILTRE_EFFET_MEMBRES_SENTENCE
-  return FIGURE_FILTRE_EFFET_AUCUN_SENTENCE
+  if (effet === 'membres') {
+    if (props.mode === 'barres') {
+      return `Elle ne compte, dans chaque barre, que les ${nomPluriel(mesure)} qui la valident.`
+    }
+    const accord = mesure === 'commune' || mesure === 'region' ? 'retenues' : 'retenus'
+    return `Elle recalcule chaque ${NIVEAU_SINGULIER_TEXTE[props.niveauLignes]} sur ses ${nomPluriel(mesure)} ${accord}.`
+  }
+  if (effet === 'inclusion') {
+    if (mesure === props.niveauLignes) {
+      return `Elle ne garde que les ${nomPluriel(props.niveauLignes)} qui la valident.`
+    }
+    return `Elle garde les ${nomPluriel(props.niveauLignes)} dont ${articleNiveau[mesure]} la valide.`
+  }
+  return 'Sans effet sur cette figure : la barre garde sa valeur publiée.'
 })
 
 function retirerCondition(lettre: string): void {
@@ -644,7 +666,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur__glissiere { width: 100%; accent-color: var(--red); }
 .filtre-editeur__expression { display: grid; gap: 6px; padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
 .filtre-editeur__erreur { margin: 0; color: var(--red); font: var(--type-figure-legend); }
-.filtre-editeur__apercu { margin: 0; font: 600 0.9rem/1.35 var(--font-body); }
+.filtre-editeur__apercu { margin: 0; font: 600 0.9rem/1.35 var(--font-body); white-space: pre-line; }
 
 @media (max-width: 760px) {
   .filtre-editeur__colonnes { grid-template-columns: 1fr; }

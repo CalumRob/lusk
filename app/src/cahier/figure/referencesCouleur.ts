@@ -29,6 +29,8 @@ export interface AttributReference {
   resolve(territoire: Territoire, parId: ReadonlyMap<string, Territoire>): CategorieReference | null
   /** Ordre des catégories présentes ; défaut : ordre d'apparition dans la référence. */
   trierCles?: (cles: readonly string[]) => string[]
+  /** Verbalisation du filtre : les catégories seules, sans répéter ce nom (« Littorale », jamais « Littoral : Littorale »). */
+  categoriesSeules?: boolean
 }
 
 const parTypeEtId = (type: string, id: string) => `${type}:${id}`
@@ -55,6 +57,7 @@ export const ATTRIBUTS_REFERENCE: readonly AttributReference[] = [
   {
     key: 'littoral',
     label: FIGURE_REFERENCE_LITTORAL_LABEL,
+    categoriesSeules: true,
     niveaux: ['commune'],
     resolve(territoire) {
       if (territoire.littoral_code === 'C') return { key: 'C', label: FIGURE_REFERENCE_LITTORALE_LABEL }

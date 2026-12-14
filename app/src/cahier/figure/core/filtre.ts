@@ -24,9 +24,9 @@ import { valeurAffichage } from '@/payload/selectors'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
-  FIGURE_FILTRE_EFFET_AUCUN_LABEL, FIGURE_FILTRE_EFFET_INCLUSION_LABEL, FIGURE_FILTRE_EFFET_MEMBRES_LABEL,
+  FIGURE_FILTRE_ABSENT_SENTENCE,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
-  FIGURE_REASON_FILTRE_NON_CALCULABLE, figureFiltreRetenuLabel, figureFiltreRetenusLabel,
+  FIGURE_REASON_FILTRE_NON_CALCULABLE, figureFiltreRetenusLabel,
 } from '../../content'
 import { attributReference, categoriesReference, indexReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
@@ -421,12 +421,6 @@ export function effetPredicatFiltre(
   return mode === 'nuage' ? 'inclusion' : 'aucun'
 }
 
-export function libelleEffetFiltre(effet: EffetFiltre): string {
-  if (effet === 'inclusion') return FIGURE_FILTRE_EFFET_INCLUSION_LABEL
-  if (effet === 'membres') return FIGURE_FILTRE_EFFET_MEMBRES_LABEL
-  return FIGURE_FILTRE_EFFET_AUCUN_LABEL
-}
-
 /* ------------------------------------------------------------ contexte territorial */
 
 export interface ContexteFiltre {
@@ -737,9 +731,11 @@ export function recalculerValeurSurPassants(
 }
 
 /**
- * Le texte d'aperçu du panneau Filtre, dans le contexte de l'auteur : compte
- * retenu (lignes du Nuage, communes des Barres) et, quand l'agrégat sera
- * absent faute de composantes servies, l'absence dite plainement à côté.
+ * Le texte d'aperçu du panneau Filtre, dans le contexte de l'auteur : le
+ * compte RETENU (points dessinés au Nuage, membres passants aux Barres —
+ * jamais les éligibles au recalcul) au nom du niveau, puis, quand la valeur
+ * recalée est absente faute de composantes servies, l'absence en phrase
+ * séparée sur sa propre ligne. Aucun tiret de jonction.
  */
 export function texteAppercuFiltre(modele: FigureModel | null): string | null {
   if (modele?.filterInfo?.erreur) return modele.filterInfo.erreur
@@ -749,21 +745,21 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
     let absent = false
     for (const barre of modele.bars.bars) {
       for (const segment of barre.segments) {
-        if (segment.passingMembers === undefined) continue
+        if (segment.membresRetenus === undefined) continue
         parties.push(figureFiltreRetenusLabel(
-          segment.passingMembers, segment.memberTotal ?? 0, segment.memberLevel ?? 'commune',
+          segment.membresRetenus, segment.membresTotal ?? 0, segment.memberLevel ?? 'commune',
         ))
         if (segment.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE) absent = true
       }
     }
     if (!parties.length) return null
     const texte = [...new Set(parties)].join(' · ')
-    return absent ? `${texte} — ${FIGURE_REASON_FILTRE_NON_CALCULABLE}` : texte
+    return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
   }
-  const base = figureFiltreRetenuLabel(modele.filterInfo.retenues, modele.filterInfo.total)
+  const base = figureFiltreRetenusLabel(modele.filterInfo.retenues, modele.filterInfo.total, modele.level)
   const absent = modele.nonTracees.rows.some((ligne) =>
     ligne.reasons.some((raison) => raison.includes(FIGURE_REASON_FILTRE_NON_CALCULABLE)))
-  return absent ? `${base} — ${FIGURE_REASON_FILTRE_NON_CALCULABLE}` : base
+  return absent ? `${base}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : base
 }
 
 /* ------------------------------------------------------------ verbalisation */
@@ -789,7 +785,9 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
     }
     const labels = condition.valeurs.map((cle) =>
       parCle.get(cle) ?? ctx.reference.find((t) => t.territoire === cle)?.nom ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL)
-    return `${nom} : ${labels.join(' ou ')}`
+    // Fragments en minuscule ; le sous-titre capitalise son seul début de phrase.
+    if (attribut?.categoriesSeules) return minuscule(labels.join(' ou '))
+    return minuscule(`${nom} : ${labels.join(' ou ')}`)
   }
   const ressource = resourceForCell(ctx.discovery, source.cellule.resource)
   const nom = celluleTexte(ressource, source.cellule) || ressource?.label?.trim() || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
@@ -800,7 +798,7 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
     case 'au-moins': return `${minuscule(nom)} ≥ ${nombreTexte(condition.valeur)}${suffixe}`
     case 'au-plus': return `${minuscule(nom)} ≤ ${nombreTexte(condition.valeur)}${suffixe}`
     case 'entre': return `${minuscule(nom)} entre ${nombreTexte(condition.minimum)} et ${nombreTexte(condition.maximum)}${suffixe}`
-    case 'dans': return `${nom} : ${FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL}`
+    case 'dans': return `${minuscule(nom)} : ${FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL}`
   }
 }
 
@@ -846,7 +844,9 @@ export function verbaliserFiltre(
   const { arbre, erreur } = resoudreFiltre(filtre)
   if (erreur || !arbre || filtreVide(arbre)) return null
   const texte = verbaliserNoeud(arbre, false, ctx)
-  return texte || null
+  if (!texte) return null
+  // Seul le début de phrase est capitalisé ; les fragments restent minuscules.
+  return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
 }
 
 /**
