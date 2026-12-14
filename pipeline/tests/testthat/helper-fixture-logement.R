@@ -5,10 +5,10 @@
 # que construire_donnees_habitat() assemble (les reshape/nettoyages #14/#15/#16
 # sont testés par leurs propres tests ; ici on consomme LEUR sortie) :
 #   - communes   : la table du stock RP Logements (une ligne par commune,
-#                  habitat-rp-fixture.csv) ;
+#                  rp-logement-fixture.csv) ;
 #   - transactions : la table des mutations DVF dédupliquées (une ligne par
-#                  mutation, habitat-dvf-fixture.csv) ;
-#   - dpe        : la table DPE processée — le fixture brut (habitat-dpe-
+#                  mutation, dvf-fixture.csv) ;
+#   - dpe        : la table DPE processée — le fixture brut (dpe-
 #                  fixture.csv) passe par nettoyer_dpe() dans le helper, comme
 #                  le fait le pipeline réel (construire_dpe_processe) : les cas
 #                  de dédoublonnage et de pondération des immeubles arrivent
@@ -23,7 +23,7 @@
 
 load_fixture_habitat <- function() {
   communes <- readr::read_csv(
-    testthat::test_path("fixtures", "habitat-rp-fixture.csv"),
+    testthat::test_path("fixtures", "rp-logement-fixture.csv"),
     col_types = readr::cols(
       code = readr::col_character(),
       departement = readr::col_character(),
@@ -32,7 +32,7 @@ load_fixture_habitat <- function() {
     show_col_types = FALSE
   )
   transactions <- readr::read_csv(
-    testthat::test_path("fixtures", "habitat-dvf-fixture.csv"),
+    testthat::test_path("fixtures", "dvf-fixture.csv"),
     col_types = readr::cols(
       id_mutation = readr::col_character(),
       code_commune = readr::col_character(),
@@ -43,7 +43,7 @@ load_fixture_habitat <- function() {
     show_col_types = FALSE
   )
   dpe_brut <- readr::read_csv(
-    testthat::test_path("fixtures", "habitat-dpe-fixture.csv"),
+    testthat::test_path("fixtures", "dpe-fixture.csv"),
     col_types = readr::cols(
       .default = readr::col_character(),
       nombre_appartement = readr::col_double()

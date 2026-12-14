@@ -61,3 +61,39 @@ test_that("vintages_habitat : les DPE (base roulante) portent l'horloge du run s
     expect_equal(v$date_publication[v$id == id], lire_lock()[[id]]$acquired_at, info = id)
   }
 })
+
+# Issue #1424 S7 P2 : chaque sous-agrégat vaut le sous-ensemble de colonnes
+# correspondant de la table large historique, à l'identique, sur le fixture
+# commité. Écrit AVANT la suppression de construire_territoires_habitat —
+# la preuve est ensuite reportée sur la jointure manuelle des trois blocs
+# conservés (agreger_territoires_* / agreger_dvf_par_territoire /
+# agreger_dpe_par_territoire), dans le même fichier.
+colonnes_squelette_test <- function(squelette) names(squelette)
+
+test_that("P2 : les trois sous-agrégats égalent les blocs de colonnes de la table large historique (identical)", {
+  fx <- load_fixture_habitat()
+  squelette <- squelette_canonique_depuis_communes_test(
+    fx$communes, fx$communes$logements)
+  large <- construire_territoires_habitat(fx, squelette = squelette)
+  cols_squelette <- colonnes_squelette_test(squelette)
+
+  stock <- construire_agregats_logement_stock(fx$communes, squelette)
+  expect_identical(
+    stock,
+    large[, c(cols_squelette, COLONNES_HABITAT_RP), drop = FALSE])
+
+  prix <- construire_agregats_prix_dvf(fx$transactions, squelette)
+  colonnes_prix <- setdiff(names(large), c(cols_squelette,
+                                           COLONNES_HABITAT_RP,
+                                           grep("^dpe_", names(large),
+                                                value = TRUE)))
+  expect_identical(
+    prix,
+    large[, c(cols_squelette, colonnes_prix), drop = FALSE])
+
+  dpe <- construire_agregats_dpe(fx$dpe, squelette)
+  colonnes_dpe <- grep("^dpe_", names(large), value = TRUE)
+  expect_identical(
+    dpe,
+    large[, c(cols_squelette, colonnes_dpe), drop = FALSE])
+})
