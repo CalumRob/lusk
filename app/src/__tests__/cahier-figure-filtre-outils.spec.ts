@@ -448,7 +448,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     }, cohortesPop)
     expect(w.find('[data-filtre-expression]').attributes('maxlength')).toBe('500')
 
-    const expression501 = `A${' ET A'.repeat(125)}`
+    const expression501 = `A${' ET A'.repeat(100)}`
     expect(expression501).toHaveLength(501)
     const bloque = monterChoix(specNuage({
       conditions: { A: filtreAB.conditions.A }, expression: expression501, auto: false,
@@ -456,7 +456,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     await attendreAcquisitions()
     expect(boutonParTexte(bloque, 'Valider').attributes('disabled')).toBeDefined()
 
-    const expression497 = `A${' ET A'.repeat(124)}`
+    const expression497 = `A${' ET A'.repeat(99)}`
     const libre = monterChoix(specNuage({
       conditions: { A: filtreAB.conditions.A }, expression: expression497, auto: false,
     }))

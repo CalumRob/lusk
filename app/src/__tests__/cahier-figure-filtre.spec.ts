@@ -1460,16 +1460,17 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
   })
 
   it('imbrication au-delà de 100 : refus positionné, jamais RangeError (S3)', () => {
+    const uneSeule = { A: entreeDe(pred()) }
     const profondes = `${'('.repeat(150)}A${')'.repeat(150)}`
-    const refusees = parserExpressionFiltre(profondes, conditions as any)
+    const refusees = parserExpressionFiltre(profondes, uneSeule)
     expect(refusees.ok).toBe(false)
     if (!refusees.ok) {
       expect(refusees.erreur.message).toContain('trop imbriquée')
       expect(refusees.erreur.position).toBeGreaterThan(0)
     }
-    expect(parserExpressionFiltre(`${'NON '.repeat(150)}A`, conditions as any).ok).toBe(false)
+    expect(parserExpressionFiltre(`${'NON '.repeat(150)}A`, uneSeule).ok).toBe(false)
     const borne = `${'('.repeat(100)}A${')'.repeat(100)}`
-    expect(parserExpressionFiltre(borne, conditions as any).ok).toBe(true)
+    expect(parserExpressionFiltre(borne, uneSeule).ok).toBe(true)
   })
 
   it('expression automatique : A ET B ET C dans l\u2019ordre des lettres, vide sans condition', () => {
