@@ -293,15 +293,27 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # et la table des vintages dépendent des `fichier_<id>` de LEUR
   # sous-ensemble : la fraîcheur est par source, un octet modifié
   # n'invalide plus que ses consommateurs directs.
+  # Revue #1444 KEY 3 : les deux sous-ensembles se séparent — `sources`
+  # (les ids projetés par les vintages ET les deps de sa commande) contre
+  # `sources_brut` effectif (les fichiers que le brut LIT : explicite ou
+  # NULL = `sources`, le défaut ; contraté ⊆ `sources` dans
+  # verifier_contrat_registre_agregats). Seule artificialisation diverge
+  # aujourd'hui (serie projetée, jamais lue par son brut).
   ids_sources <- entree$sources
+  ids_brut <- if (!is.null(entree$sources_brut)) {
+    entree$sources_brut
+  } else {
+    entree$sources
+  }
   fichiers <- lapply(ids_sources, symbole_fichier)
+  fichiers_brut <- lapply(ids_brut, symbole_fichier)
   brut <- as.name(entree$brut)
   vintages <- as.name(entree$vintages)
 
   # construire : le builder du thème, appelé par son SYMBOLE — un changement
   # de corps invalide tout l'aval même sans changement d'entrées (Q2).
   commande_brut <- as.call(c(
-    list(as.name("{")), fichiers,
+    list(as.name("{")), fichiers_brut,
     list(bquote(.(construire)(cache = .(cache))))
   ))
 

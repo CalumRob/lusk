@@ -34,8 +34,8 @@ NOM_FICHIER_SERIE_HISTORIQUE <- "DS_RP_SERIE_HISTORIQUE_2023_data.csv"
 lire_serie_historique_pop <- function(chemin) {
   if (!file.exists(chemin)) {
     stop("La série historique du recensement est absente du cache extrait (",
-         chemin, ") — la source partagée de la population de l'Histoire ",
-         "Milieux.", call. = FALSE)
+         chemin, ") — la source partagée de la population du bracket.",
+         call. = FALSE)
   }
   pop <- lire_csv_long(chemin) %>%
     dplyr::filter(GEO_OBJECT == "COM", RP_MEASURE == "POP",
@@ -45,7 +45,7 @@ lire_serie_historique_pop <- function(chemin) {
   millesimes <- sort(unique(pop$TIME_PERIOD))
   if (length(millesimes) < 2) {
     stop("La série historique du recensement ne porte pas deux millésimes de ",
-         "population — l'Histoire Milieux ne peut pas dériver sa fenêtre.",
+         "population — le bracket ne peut pas dériver sa fenêtre.",
          call. = FALSE)
   }
   fenetre <- tail(millesimes, 2)  # les DEUX plus récents, jamais codés en dur

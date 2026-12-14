@@ -158,7 +158,7 @@ construire_brut_consoenaf <- function(cache = "data/raw",
       # la couverture de la source Cerema (#1362) : TRUE ssi la commune est
       # PRÉSENTE au fichier (après le filtre Bretagne du reshape) — la
       # distinction « hors couverture » / « inconnue dans la source » que
-      # l'agrégation consomme (agreger_territoires_enaf, agregats_enaf.R).
+      # l'agrégation consomme (construire_agregats_enaf, agregats_enaf.R).
       consoenaf_couvert = CODGEO %in% conso$code
     ) %>%
     dplyr::left_join(conso_cerema, by = "code") %>%

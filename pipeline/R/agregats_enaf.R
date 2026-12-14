@@ -144,6 +144,17 @@ construire_agregats_enaf <- function(donnees, bracket, squelette) {
     by = "code")
   millesime_debut <- constante_millesime_fenetre(avec_millesimes$millesime_debut)
   millesime_fin <- constante_millesime_fenetre(avec_millesimes$millesime_fin)
+  # Refus nommé (revue #1444 S1) : un bracket sans aucun code commun avec
+  # les communes du brut ne porte aucun millésime apparié — la fenêtre ne
+  # peut pas être dérivée (l'ancien code prenait les constantes de la
+  # série brute ; sur un bracket réel — France entière — le recouvrement
+  # est total par construction, ce refus ne vise que les entrées disjointes).
+  if (is.na(millesime_debut) || is.na(millesime_fin)) {
+    manquer("bracket", paste0(
+      "aucun millésime du bracket sur les communes du brut ",
+      "(aucun code commun avec la série historique) — la fenêtre du ",
+      "bracket ne peut pas être dérivée"))
+  }
 
   # la consommation de la fenêtre, dérivée des annuels du brut sur les
   # millésimes du bracket (l'ancien calcul de l'assembleur, ici).
