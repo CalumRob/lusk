@@ -139,14 +139,14 @@ function specBrouillon(): CahierFigureSpec {
 function brouillonComplet(): CahierFigureSpec {
   const base = specBrouillon()
   if (estBarres.value) return base
-  const encodings: CahierFigureSpec['encodings'] = {}
+  const encodings: Partial<Record<FigureEncoding, FigureColourSource>> = {}
   for (const enc of FIGURE_ENCODINGS) {
     const cell = effectiveCell(enc)
     if (cell && celluleValide(cell)) encodings[enc] = cell
   }
   // Sans la part Barres : `figureReads` aiguille sur sa présence.
   const { bars: _barresBrouillon, ...sansBarres } = base
-  return { ...sansBarres, encodings }
+  return { ...sansBarres, encodings: encodings as CahierFigureSpec['encodings'] }
 }
 
 /** Le modèle rendu du brouillon : la toile montre de vraies valeurs, triées, jamais un zéro. */

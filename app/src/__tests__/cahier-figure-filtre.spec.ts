@@ -1128,10 +1128,10 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
   })
 
   it('auto suit les conditions ; tapé une fois, figé (auto:false)', () => {
-    const enAuto = resoudreFiltre({ conditions, expression: expressionAutomatique(conditions as any), auto: true })
+    const enAuto = resoudreFiltre({ conditions: conditions as any, expression: expressionAutomatique(conditions as any), auto: true })
     expect(enAuto.erreur).toBeNull()
     expect(enAuto.arbre).not.toBeNull()
-    const fige = resoudreFiltre({ conditions, expression: 'C', auto: false })
+    const fige = resoudreFiltre({ conditions: conditions as any, expression: 'C', auto: false })
     expect(fige.erreur?.message).toContain('A')
   })
 

@@ -119,9 +119,9 @@ function fakeFetch(): ReturnType<typeof vi.fn> {
   return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{"items":[]}')) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
     const results = (body.items ?? []).map((item) => {
-      const lignes = item.target.type === 'commune' ? (VALEURS[item.resource] ?? [['22001', 1]]) : [['53', 1]]
+      const lignes: Array<[string, number]> = item.target.type === 'commune' ? (VALEURS[item.resource] ?? [['22001', 1]]) : [['53', 1]]
       const niveau = item.target.type === 'region' ? 'region' : (item.target.type as 'commune')
-      const rows = item.target.type === 'commune' ? lignes : [['53', 99]] as Array<[string, number]>
+      const rows: Array<[string, number]> = item.target.type === 'commune' ? lignes : [['53', 99]]
       return {
         id: item.id, resource: item.resource, status: 'available',
         data: observationCohort(item.resource, niveau as 'commune', rows),
@@ -134,7 +134,7 @@ async function attendreAcquisitions(): Promise<void> {
   for (let i = 0; i < 5; i++) { await flushPromises(); await nextTick() }
 }
 
-function monterChoix(spec: CahierFigureSpec, targetEncoding: string = 'filtre') {
+function monterChoix(spec: CahierFigureSpec, targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' = 'filtre') {
   const wrapper = mount(DataChooser, {
     props: {
       open: true, discovery, loading: false, error: null,
@@ -145,8 +145,8 @@ function monterChoix(spec: CahierFigureSpec, targetEncoding: string = 'filtre') 
   montages.push(wrapper)
   return wrapper
 }
-const boutonParTexte = (w: { findAll: (s: string) => Array<{ text: () => string; trigger: (e?: string) => Promise<void>; attributes: (n: string) => string | undefined }> }, texte: string) =>
-  w.findAll('button').find((b) => b.text() === texte)!
+const boutonParTexte = (w: any, texte: string) =>
+  w.findAll('button').find((b: any) => b.text() === texte)!
 
 describe('rangée Filtre des Données (#1089 revue)', () => {
   it('sans filtre : « Filtre : aucun », le clic ouvre le dialogue sur l’onglet Filtre', async () => {
@@ -265,7 +265,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
 })
 
 describe('éditeur de condition — histogramme et « mesurée sur »', () => {
-  function monterEditeur(modelValue: unknown, cohorts: unknown[] = []) {
+  function monterEditeur(modelValue: any, cohorts: any[] = []) {
     const wrapper = mount(FiltreEditor, {
       props: {
         modelValue, niveauLignes: 'commune', mode: 'nuage',
