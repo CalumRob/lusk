@@ -25,9 +25,10 @@
 # Audit structurel (test-targets-graphe-complet.R) : AUCUN appel unzip/7z
 # dans pipeline/R hors les deux fonctions de ce fichier —
 # `lister_membres_zip()` et `extraire_archive()` (affirmation sur l'arbre
-# vérifiée par grep + le marcheur de l'audit ; le marcheur ne voit pas les
-# formes d'indirection contrivées — alias de fonction, `eval(parse(...))`
-# — qu'aucun code du dépôt ne pratique).
+# vérifiée par grep + le marcheur de l'audit, qui voit alias, `do.call`,
+# `eval`/`system` littéraux et défauts de formals ; seule l'indirection
+# opaque — chaînes calculées — lui échappe, qu'aucun code du dépôt ne
+# pratique).
 
 # membres_extraction -------------------------------------------------------------
 # La déclaration UNIQUE, par id de source archive, des membres que les
@@ -167,13 +168,22 @@ extraire_archive <- function(archive, extrait, membres, sha256 = NULL) {
 }
 
 # chemin_extrait ---------------------------------------------------------------------
-# Le chemin d'un membre dans le résultat d'une cible d'extraction : nommé par
-# le membre quand la cible porte plusieurs membres (flores). Une cible à un
-# seul membre rend un scalaire SANS nom (le générateur de _targets.R déballe
-# le vecteur de longueur 1) : le scalaire non nommé de longueur 1 est accepté
-# pour tout membre demandé — mais un vecteur NOMMÉ dont le nom ne correspond
-# pas refuse, même de longueur 1 (un nom porté est un fait déclaré, jamais
-# ignoré). Un membre inconnu refuse bruyamment en nommant les disponibles.
+# LA règle unique de lecture d'un membre dans le résultat d'une cible
+# d'extraction — elle ne dépend JAMAIS des noms survivant au store targets
+# (une valeur `format = "file"` relue du store perd ses noms ; prouvé sur le
+# cache réel, revue #1456 round 2 : le vecteur nommé flores lu en aval
+# arrivait sans noms et le lookup par nom refusait).
+#   1. noms PORTÉS (appel direct, défauts des builders) : correspondance par
+#      nom ; un nom porté qui ne correspond pas refuse, même en longueur 1
+#      (un nom est un fait déclaré, jamais ignoré) ;
+#   2. scalaire NON nommé de longueur 1 (cible à un membre, déballeée par le
+#      générateur) : le seul élément ;
+#   3. vecteur multi-membres NON nommé (relecture du store) : la POSITION —
+#      le rang du membre dans la déclaration de sa source
+#      (`membres_extraction()`, l'ordre d'extraction du générateur de
+#      _targets.R), confirmé par le basename du chemin à cette position
+#      (une confusion de source refuse au lieu de rendre le mauvais fichier).
+# Un membre inconnu ou ambigu refuse bruyamment en le nommant.
 chemin_extrait <- function(chemins, membre) {
   if (!is.null(names(chemins)) && any(nzchar(names(chemins)))) {
     if (membre %in% names(chemins)) {
@@ -183,6 +193,17 @@ chemin_extrait <- function(chemins, membre) {
          paste(names(chemins), collapse = ", "), ").", call. = FALSE)
   }
   if (length(chemins) == 1L) return(unname(chemins[[1L]]))
-  stop("Membre extrait inconnu : ", membre, " (disponibles : ",
-       paste(names(chemins), collapse = ", "), ").", call. = FALSE)
+  declares <- membres_extraction()
+  correspondantes <- which(vapply(
+    declares, function(m) membre %in% m, logical(1)))
+  if (length(correspondantes) == 1L) {
+    rang <- match(membre, declares[[correspondantes]])
+    if (!is.na(rang) && rang <= length(chemins) &&
+        identical(basename(chemins[[rang]]), basename(membre))) {
+      return(unname(chemins[[rang]]))
+    }
+  }
+  stop("Membre extrait inconnu : ", membre,
+       " (aucune source déclarée ne porte ce membre à la position ",
+       "attendue du vecteur extrait).", call. = FALSE)
 }

@@ -410,9 +410,18 @@ chemin_gpkg_extrait <- function(extrait, archive) {
 #     GPKG non ré-extrait = périmé par construction, quel que soit l'horloge) ;
 #   - archive changée ET GPKG changé → l'opérateur a ré-extrait : accepté,
 #     le couple est ré-enregistré ;
-#   - aucun side-car (ou illisible) → le couple courant est enregistré une
-#     fois et accepté (adoption du cache manuel existant — une seule fois,
-#     jamais un ré-enregistrement silencieux ensuite).
+#   - side-car ABSENT → le couple courant est enregistré une fois et
+#     accepté (adoption du cache manuel existant — une seule fois) ;
+#   - side-car PRÉSENT mais illisible/invalide (JSON cassé, champ manquant,
+#     empreinte non sha256-hex, `gpkg` ≠ le GPKG cherché) → REFUS bruyant
+#     nommant le side-car et le remède (vérifier le GPKG, puis SUPPRIMER le
+#     side-car pour ré-adopter délibérément) : un enregistrement perdu ou
+#     endommagé ne ré-adopte JAMAIS en silence (revue #1456-delta S1) —
+#     la ré-adoption est un acte explicite de l'opérateur, jamais un reset
+#     automatique. Résiduel nommé de la branche 1 : archive inchangée, le
+#     `gpkg_sha256` enregistré n'est pas comparé (un GPKG modifié sous une
+#     archive inchangée est accepté ; le hachage `format = "file"` aval et
+#     la validation du builder le surface).
 # Le side-car est un REGISTRE de garde, pas une entrée de la cible : la
 # cible `fichier_<id>_extrait` rend toujours le chemin du GPKG,
 # `format = "file"` hache ce seul fichier, et son écriture atomique ne
@@ -425,19 +434,30 @@ chemin_sidecar_gpkg_ocsge <- function(extrait, archive) {
     tools::file_path_sans_ext(basename(archive)), ".sha256.json"))
 }
 
-lire_sidecar_gpkg_ocsge <- function(chemin) {
-  if (!file.exists(chemin)) return(NULL)
+# Lit un side-car PRÉSENT (l'absence est décidée par l'appelant) : toute
+# forme invalide refuse bruyamment — jamais un NULL ré-adoptable (S1).
+lire_sidecar_gpkg_ocsge <- function(chemin, gpkg) {
+  refuser <- function(detail) {
+    stop("Side-car d'appariement invalide : ", chemin, " (", detail,
+         ") — vérifier l'appariement archive/GPKG, ré-extraire au besoin, ",
+         "puis SUPPRIMER ce side-car pour ré-adopter délibérément le ",
+         "couple courant (", basename(gpkg), ").", call. = FALSE)
+  }
   enregistre <- tryCatch(
     jsonlite::fromJSON(chemin, simplifyVector = FALSE),
     error = function(e) NULL)
-  if (is.null(enregistre) ||
-      !is.character(enregistre$archive_sha256) ||
-      length(enregistre$archive_sha256) != 1L ||
-      !nzchar(enregistre$archive_sha256) ||
-      !is.character(enregistre$gpkg_sha256) ||
-      length(enregistre$gpkg_sha256) != 1L ||
-      !nzchar(enregistre$gpkg_sha256)) {
-    return(NULL)
+  if (is.null(enregistre)) refuser("JSON illisible")
+  sha_valide <- function(x) {
+    is.character(x) && length(x) == 1L && grepl("^[0-9a-f]{64}$", x)
+  }
+  if (!sha_valide(enregistre$archive_sha256) ||
+      !sha_valide(enregistre$gpkg_sha256)) {
+    refuser("empreinte archive/GPKG absente ou non sha256 (64 hex)")
+  }
+  if (!is.character(enregistre$gpkg) ||
+      length(enregistre$gpkg) != 1L ||
+      !identical(enregistre$gpkg, basename(gpkg))) {
+    refuser("champ gpkg absent ou ≠ du GPKG cherché")
   }
   enregistre
 }
@@ -460,11 +480,15 @@ verifier_sidecar_gpkg_ocsge <- function(archive, extrait, gpkg) {
   chemin <- chemin_sidecar_gpkg_ocsge(extrait, archive)
   archive_sha256 <- empreinte_fichier(archive)
   gpkg_sha256 <- empreinte_fichier(gpkg)
-  enregistre <- lire_sidecar_gpkg_ocsge(chemin)
+  enregistre <- if (file.exists(chemin)) {
+    lire_sidecar_gpkg_ocsge(chemin, gpkg)
+  } else {
+    NULL
+  }
   if (is.null(enregistre)) {
-    # Adoption unique (cache manuel préexistant ou side-car illisible) : le
-    # couple courant est enregistré une fois, la fois suivante les branches
-    # ci-dessous gouvernent.
+    # Adoption unique : side-car ABSENT seulement (cache manuel
+    # préexistant). Un side-car présent mais invalide a refusé dans
+    # `lire_sidecar_gpkg_ocsge` ci-dessus — jamais d'adoption ici.
     ecrire_sidecar_gpkg_ocsge(chemin, archive_sha256, gpkg_sha256, gpkg)
     return(invisible(TRUE))
   }
