@@ -235,8 +235,10 @@ test_that("la référence territoriale conserve le littoral et sa provenance", {
   # au niveau de la référence construite sur les agregats démographie (la
   # même projection que compute_payload produisait dans sa table
   # territoires).
+  fx <- load_fixture()
   territoires <- appliquer_classifications_communales(
-    build_territoires(load_fixture()), classes_littoral = source
+    construire_agregats_population(fx, squelette_canonique_depuis_communes_test(
+      fx, fx$population)), classes_littoral = source
   )
   reference <- reference_territoires(territoires)
 
@@ -279,9 +281,11 @@ test_that("chaque producteur de thème conserve la classification littorale", {
   # #1359 PR3 : Démographie n'a plus de payload — sa branche se lit sur la
   # référence construite sur ses agregats (même projection que son ancienne
   # table territoires de payload).
+  fx <- load_fixture()
   expect_littoral(reference_territoires(
     appliquer_classifications_communales(
-      build_territoires(load_fixture()), classes_littoral = source
+      construire_agregats_population(fx, squelette_canonique_depuis_communes_test(
+        fx, fx$population)), classes_littoral = source
     )
   ))
   # #1361 PR3 : Habitat n'a plus de payload — la classification littorale

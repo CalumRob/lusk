@@ -1,0 +1,381 @@
+# Registre des ressources et grappe généralisée des formes (issue #1424 S3) -
+# `registre_ressources()` / `registre_agregats()` (ressources_registre.R)
+# portent les faits de câblage que les ex-vecteurs `RESSOURCES_<THÈME>`
+# répétaient par producteur : id, builder par symbole (`ressource_<id>`),
+# agrégat tranché, table des vintages. Deux portes, aucune donnée réelle :
+# le contrat du registre (exact-cover des 25 ressources expédiées — 21
+# classiques + les 4 programmes de #1364 PR2, builders existants) et la
+# structure du VRAI graphe (une cible `forme_<id>` par entrée, aucun
+# doublon, sélection ciblée chirurgicale).
+
+test_that("le registre déclare exactement les 25 ressources expédiées, dans l'ordre par slug", {
+  attendu <- list(
+    logement_stock = c("mix_logements", "statut", "age_du_bati", "type"),
+    dpe = c("part_passoires", "distribution_dpe"),
+    prix_dvf = c("prix_m2"),
+    population = c("densite", "structure_age", "evolution_population",
+                    "taille_menages", "taux_solde_naturel",
+                    "taux_solde_migratoire", "population"),
+    effectifs_salaries = "effectifs_salaries",
+    chomage = "chomage",
+    eco_activites = "eco_activites",
+    structure_etablissements = "structure_etablissements",
+    milieux = c("artif_par_habitant", "conso_enaf_annuel",
+                "part_surface_consoenaf"),
+    membres_programmes = c("couverture_programmes", "convention_valant_ort"),
+    subventions = c("subventions_annuelles", "subventions_par_domaine")
+  )
+  for (slug in names(attendu)) {
+    expect_identical(ids_ressources_registre(slug), attendu[[slug]],
+                     info = slug)
+  }
+  toutes <- unlist(attendu, use.names = FALSE)
+  expect_length(toutes, 25L)
+  expect_identical(ids_ressources_registre(), toutes)
+  expect_identical(anyDuplicated(toutes), 0L)
+  # un slug non scalaire ou inconnu est refusé nommément, jamais une
+  # erreur cryptique de condition (revue #1431 N2).
+  expect_error(ids_ressources_registre(c("logement_stock", "eco_activites")), "un seul agrégat")
+  expect_error(ids_ressources_registre("inconnu"), "slug inconnu")
+})
+
+test_that("chaque entrée porte id, builder par symbole, agrégat et vintages — builder existant", {
+  registre <- registre_ressources()
+  agregats <- registre_agregats()
+  expect_identical(names(agregats),
+                   c("logement_stock", "prix_dvf", "dpe", "population",
+                     "eco_activites", "structure_etablissements",
+                     "effectifs_salaries", "chomage", "milieux",
+                     "membres_programmes", "subventions", "mobilite"))
+  for (entree in registre) {
+    expect_identical(names(entree),
+                     c("id", "builder", "agregat", "vintages"), info = entree$id)
+    expect_identical(entree$builder, paste0("ressource_", entree$id),
+                     info = entree$id)
+    # le builder nommé par le registre existe dans le paquet : le graphe
+    # l'appelle par symbole, un nom fautif échouerait au run, pas ici.
+    expect_true(is.function(getFromNamespace(entree$builder, "lusk")),
+                info = entree$id)
+    # l'agrégat et les vintages de l'entrée sont ceux de SON agrégat déclaré.
+    slug <- names(agregats)[vapply(
+      agregats, function(a) identical(a$nom, entree$agregat), logical(1))]
+    expect_identical(length(slug), 1L, info = entree$id)
+    expect_identical(entree$vintages, agregats[[slug]]$vintages,
+                     info = entree$id)
+    # Hors partage SIRENE (#1424 S7 P3), les vintages suivent le slug.
+    if (!slug %in% c("eco_activites", "structure_etablissements")) {
+      expect_identical(entree$vintages, paste0("vintages_table_", slug),
+                       info = entree$id)
+    }
+    expect_true(entree$id %in% ids_ressources_registre(slug), info = entree$id)
+  }
+  # Partage SIRENE (#1424 S7 P3) : les ressources éco et structure pointent
+  # toutes deux sur UNE table des vintages partagée.
+  registre_p3 <- registre_ressources()
+  vintages_de <- function(id) {
+    registre_p3[[match(id, vapply(registre_p3, `[[`, character(1), "id"))]]$vintages
+  }
+  expect_identical(vintages_de("eco_activites"), "vintages_table_sirene")
+  expect_identical(vintages_de("structure_etablissements"),
+                   "vintages_table_sirene")
+  expect_identical(vintages_de("effectifs_salaries"),
+                   "vintages_table_effectifs_salaries")
+  expect_identical(vintages_de("chomage"), "vintages_table_chomage")
+  # le contrat rejoue à l'appel et refuse un registre fautif bruyamment.
+  expect_true(isTRUE(verifier_contrat_registre_ressources(registre, agregats)))
+  fautif <- registre
+  fautif[[1L]]$builder <- "ressource_inexistante"
+  expect_error(verifier_contrat_registre_ressources(fautif, agregats),
+               "registre des ressources")
+  fautif <- registre
+  fautif[[2L]]$id <- fautif[[1L]]$id
+  expect_error(verifier_contrat_registre_ressources(fautif, agregats),
+               "registre des ressources")
+})
+
+test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par symbole et entrées tracées", {
+  agregats <- registre_agregats()
+  attendus <- list(
+    logement_stock = list(nom = "agregats_logement_stock",
+                   brut = "brut_logement_stock",
+                   agregateur = "construire_agregats_logement_stock",
+                   brut_builder = "construire_brut_logement_stock",
+                   vintages_builder = NULL,
+                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id))),
+    prix_dvf = list(nom = "agregats_prix_dvf", brut = "brut_prix_dvf",
+                   agregateur = "construire_agregats_prix_dvf",
+                   brut_builder = "construire_transactions_dvf",
+                   vintages_builder = NULL,
+                   sources = as.character(MANIFEST_DVF$id)),
+    dpe = list(nom = "agregats_dpe", brut = "brut_dpe",
+                   agregateur = "construire_agregats_dpe",
+                   brut_builder = "construire_dpe_processe",
+                   vintages_builder = "vintages_dpe",
+                   sources = as.character(MANIFEST_DPE$id)),
+    population = list(nom = "agregats_population", brut = "brut_population",
+                       agregateur = "construire_agregats_population",
+                       brut_builder = "construire_brut_population",
+                       vintages_builder = NULL,
+                       sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
+                                                MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
+                                                MANIFEST_EPCI$id))),
+    eco_activites = list(nom = "agregats_eco_activites", brut = "brut_sirene",
+                    agregateur = "construire_agregats_eco_activites",
+                    brut_builder = "construire_sirene_normalise",
+                    vintages_builder = NULL,
+                    sources = as.character(MANIFEST_SIRENE$id)),
+    structure_etablissements = list(
+                    nom = "agregats_structure_etablissements",
+                    brut = "brut_sirene",
+                    agregateur = "construire_agregats_structure_etablissements",
+                    brut_builder = "construire_sirene_normalise",
+                    vintages_builder = NULL,
+                    sources = as.character(MANIFEST_SIRENE$id)),
+    effectifs_salaries = list(nom = "agregats_effectifs_salaries",
+                    brut = "brut_effectifs_salaries",
+                    agregateur = "construire_agregats_effectifs_salaries",
+                    brut_builder = "construire_brut_flores",
+                    vintages_builder = NULL,
+                    sources = as.character(MANIFEST_FLORES$id)),
+    chomage = list(nom = "agregats_chomage", brut = "brut_chomage",
+                    agregateur = "construire_agregats_chomage",
+                    brut_builder = "construire_brut_rp_chomage",
+                    vintages_builder = NULL,
+                    sources = as.character(MANIFEST_RP_CHOMAGE$id)),
+    milieux = list(nom = "agregats_milieux", brut = "brut_milieux",
+                   agregateur = "construire_territoires_milieux",
+                   brut_builder = "construire_donnees_milieux",
+                   vintages_builder = NULL,
+                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
+                                            MANIFEST_SERIE_HISTORIQUE$id,
+                                            MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id))),
+    membres_programmes = list(
+                      nom = "agregats_membres_programmes",
+                      brut = "brut_membres_programmes",
+                      agregateur = "construire_agregats_membres_programmes",
+                      brut_builder = "construire_donnees_programmes",
+                      vintages_builder = NULL,
+                      sources = as.character(c(MANIFEST_ACV$id, MANIFEST_PVD$id,
+                                               MANIFEST_CRTE$id, MANIFEST_TI$id,
+                                               MANIFEST_ORT$id))),
+    subventions = list(nom = "agregats_subventions",
+                      brut = "brut_subventions",
+                      agregateur = "construire_agregats_subventions",
+                      brut_builder = "construire_brut_subventions",
+                      vintages_builder = NULL,
+                      sources = as.character(MANIFEST_SUBVENTIONS$id)),
+    # Mobilité (issue #1363) : une entrée couche 1 seule — ni agrégat ni
+    # formes, le brut et les vintages vivent du registre comme les autres.
+    mobilite = list(nom = NULL, brut = "brut_mobilite",
+                    agregateur = NULL,
+                    brut_builder = "construire_donnees_mobilite",
+                    vintages_builder = "vintages_mobilite",
+                    sources = as.character(c(
+                      "logements", MANIFEST_OSM_RESEAUX$id,
+                      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+                      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+                      MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+                      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+                      MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+                      MANIFEST_DILA_BDL$id)))
+  )
+  for (slug in names(attendus)) {
+    entree <- agregats[[slug]]
+    expect_identical(names(entree),
+                     c("slug", "nom", "brut", "agregateur", "vintages",
+                       "entrees", "sources", "brut_builder",
+                       "vintages_builder", "raccordement"), info = slug)
+    expect_identical(entree$slug, slug)
+    expect_identical(entree$nom, attendus[[slug]]$nom, info = slug)
+    expect_identical(entree$brut, attendus[[slug]]$brut, info = slug)
+    expect_identical(entree$agregateur, attendus[[slug]]$agregateur,
+                     info = slug)
+    if (!is.null(entree$agregateur)) {
+      expect_true(is.function(getFromNamespace(entree$agregateur, "lusk")),
+                  info = slug)
+    }
+    # Partage SIRENE (#1424 S7 P3) : une seule table pour éco + structure.
+    vintages_attendues <- if (slug %in% c("eco_activites",
+                                         "structure_etablissements")) {
+      "vintages_table_sirene"
+    } else {
+      paste0("vintages_table_", slug)
+    }
+    expect_identical(entree$vintages, vintages_attendues, info = slug)
+    # Issue #1424 S6 : les faits couche 1 sont déclarés par l'entrée —
+    # sources du brut et des vintages (les ids des fragments, dans l'ordre),
+    # builders du brut et des vintages par symbole (existants) — jamais un
+    # descripteur. S7 P0 : `vintages_builder = NULL` (projection directe du
+    # registre par le graphe) pour les quatre agrégats sans calcul propre.
+    expect_identical(entree$sources,
+                     as.character(attendus[[slug]]$sources), info = slug)
+    expect_identical(entree$brut_builder, attendus[[slug]]$brut_builder,
+                     info = slug)
+    expect_identical(entree$vintages_builder,
+                     attendus[[slug]]$vintages_builder, info = slug)
+    expect_true(is.function(getFromNamespace(entree$brut_builder, "lusk")),
+                info = slug)
+    if (!is.null(entree$vintages_builder)) {
+      expect_true(is.function(getFromNamespace(entree$vintages_builder, "lusk")),
+                  info = slug)
+    }
+    expect_identical(entree$raccordement, identical(slug, "mobilite"),
+                     info = slug)
+  }
+  # les entrées supplémentaires tracées sont déclarées par symboles nommés :
+  # le squelette CANONIQUE partagé des agrégats à squelette
+  # (issue #1424 S4, Q5 option A), la base EPCI PARTAGÉE des blocs
+  # SIRENE/Flores/RP et des deux blocs ex-programmes (cible unique
+  # `base_epci` — plus de relais par producteur), les relais propres aux
+  # blocs SIRENE (Q-E6). Depuis #1424 S7 P4, les conventions SCDL sont le
+  # brut même de l'agrégat des subventions, plus une entrée.
+  for (slug in c("logement_stock", "prix_dvf", "dpe", "population", "milieux")) {
+    expect_identical(names(agregats[[slug]]$entrees), "squelette",
+                     info = slug)
+    expect_identical(as.character(agregats[[slug]]$entrees$squelette),
+                     "squelette_canonique", info = slug)
+  }
+  # Les quatre blocs ex-économie (#1424 S7 P3) : base + squelette partagés,
+  # plus LEUR artefact épinglé tracé (éco : EGSS, structure : NAF→A17).
+  expect_identical(names(agregats$eco_activites$entrees),
+                   c("base_epci", "squelette", "artefact"))
+  expect_identical(as.character(agregats$eco_activites$entrees$artefact),
+                   "egss_epingle")
+  expect_identical(names(agregats$structure_etablissements$entrees),
+                   c("base_epci", "squelette", "correspondance"))
+  expect_identical(
+    as.character(agregats$structure_etablissements$entrees$correspondance),
+    "naf_a17_epingle")
+  for (slug_p3 in c("eco_activites", "structure_etablissements",
+                    "effectifs_salaries", "chomage")) {
+    expect_true(all(vapply(agregats[[slug_p3]]$entrees, is.symbol,
+                           logical(1))), info = slug_p3)
+    expect_identical(as.character(agregats[[slug_p3]]$entrees$base_epci),
+                     "base_epci", info = slug_p3)
+    expect_identical(as.character(agregats[[slug_p3]]$entrees$squelette),
+                     "squelette_canonique", info = slug_p3)
+  }
+  expect_identical(names(agregats$effectifs_salaries$entrees),
+                   c("base_epci", "squelette"))
+  expect_identical(names(agregats$chomage$entrees),
+                   c("base_epci", "squelette"))
+  # Les deux blocs ex-programmes (#1424 S7 P4) : base EPCI partagée + LEUR
+  # table des vintages — plus d'entrée conventions (devenue le brut des
+  # subventions).
+  for (slug_p4 in c("membres_programmes", "subventions")) {
+    expect_identical(names(agregats[[slug_p4]]$entrees),
+                     c("base_epci", "vintages"), info = slug_p4)
+    expect_true(all(vapply(agregats[[slug_p4]]$entrees, is.symbol,
+                           logical(1))), info = slug_p4)
+    expect_identical(
+      as.character(unlist(agregats[[slug_p4]]$entrees)),
+      c("base_epci", paste0("vintages_table_", slug_p4)), info = slug_p4)
+  }
+})
+
+test_that("le graphe complet déclare chaque forme du registre une fois, sans doublon de cible", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+
+  noms <- manifeste_graphe()$name
+  expect_identical(anyDuplicated(noms), 0L)
+  ids <- ids_ressources_registre()
+  expect_setequal(grep("^forme_", noms, value = TRUE),
+                  c(paste0("forme_", ids), "forme_reference_territoires"))
+  for (entree in registre_agregats()) {
+    # Mobilité n'a pas de cible d'agrégat (couche 1 seule, #1363).
+    if (!is.null(entree$nom)) {
+      expect_identical(length(which(noms == entree$nom)), 1L, info = entree$nom)
+    }
+    expect_identical(length(which(noms == entree$vintages)), 1L,
+                     info = entree$vintages)
+    expect_identical(length(which(noms == entree$brut)), 1L, info = entree$brut)
+  }
+})
+
+test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", {
+  agregats <- registre_agregats()
+  expect_true(isTRUE(verifier_contrat_registre_agregats(agregats)))
+
+  # source hors registre des sources : refusé en le nommant.
+  fautif <- agregats
+  fautif$logement_stock$sources <- c(fautif$logement_stock$sources, "source_inexistante")
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "source_inexistante", fixed = TRUE)
+
+  # builder du brut inexistant du namespace : refusé en le nommant.
+  fautif <- agregats
+  fautif$logement_stock$brut_builder <- "construire_inexistant"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "construire_inexistant", fixed = TRUE)
+
+  # builder des vintages inexistant du namespace : refusé en le nommant.
+  fautif <- agregats
+  fautif$population$vintages_builder <- "vintages_inexistant"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "vintages_inexistant", fixed = TRUE)
+
+  # cible brut qui ne suit pas le slug : refusé.
+  fautif <- agregats
+  fautif$milieux$brut <- "brut_autre"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
+
+  # Partage SIRENE (#1424 S7 P3) : un brut partagé entre entrées jumelles
+  # divergentes (builder ou sources différents) est refusé — la
+  # déduplication du graphe ne doit jamais masquer une divergence.
+  fautif <- agregats
+  fautif$structure_etablissements$brut_builder <- "construire_brut_flores"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "brut partagé")
+  fautif <- agregats
+  fautif$structure_etablissements$sources <- "rp_chomage"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "partagé")
+  # Un nom de brut propre à une seule entrée mais pas à son slug : refusé
+  # (le partage se déclare entre jumelles, il ne se devine pas).
+  fautif <- agregats
+  fautif$chomage$brut <- "brut_sirene"
+  fautif$eco_activites$brut <- "brut_autre_cible"
+  fautif$structure_etablissements$brut <- "brut_autre_cible2"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
+
+  # Branche VINTAGES des jumelles, isolée (revue #1442 S1) : les sondes
+  # ci-dessus divergent le brut partagé (ou les sources, qui font d'abord
+  # refuser la branche brut) — aucune n'isole la branche vintages. Ici le
+  # brut partagé reste licite (mêmes sources, même builder) et SEUL le
+  # builder des vintages diverge sous le nom partagé
+  # `vintages_table_sirene` : le refus doit venir de la branche vintages.
+  fautif <- agregats
+  fautif$structure_etablissements$vintages_builder <- "vintages_dpe"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "vintages partagées")
+  # Un nom de vintages propre à une seule entrée mais pas à son slug :
+  # refusé (même discipline que le brut singleton ci-dessus).
+  fautif <- agregats
+  fautif$chomage$vintages <- "vintages_table_autre"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
+
+  # Entrée malformée au-delà de la première position (revue #1442 N3) :
+  # refus NOMMÉ du contrat, jamais l'erreur brute de `$` — les gardes des
+  # jumelles lisent toutes les entrées avant leur validation propre, donc
+  # un vecteur atomique à la place d'une entrée faisait lever l'opérateur
+  # lui-même. Les deux formes (valeur atomique, liste tronquée) refusent
+  # par le même message d'entrée malformée.
+  fautif <- agregats
+  fautif$chomage <- "pas une entree"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "entrée malformée", fixed = TRUE)
+  fautif <- agregats
+  fautif$milieux <- list(slug = "milieux")
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "entrée malformée", fixed = TRUE)
+
+  # agrégateur sans cible (ou l'inverse) : refusé.
+  fautif <- agregats
+  fautif$mobilite$agregateur <- "construire_territoires_milieux"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
+})

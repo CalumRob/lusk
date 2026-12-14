@@ -9,8 +9,7 @@ local({
 test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producteurs : chaque (key, detail) a son libellé, aucun libellé mort", {
   # Les tables numériques navigateur sont retirées. La preuve reste attachée
   # aux seams producteurs en mémoire ; Mobilité lit seulement son Parquet de
-  # thème conservé (#619), et Programmes reconstruit ses faits depuis ses deux
-  # Parquets producteurs retenus.
+  # thème conservé (#619).
   racine_public <- file.path(testthat::test_path("..", "..", ".."), "public", "data")
   expect_true(dir.exists(racine_public), info = "public/data absent — la racine du dépôt est introuvable")
 
@@ -20,7 +19,10 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
   # #1360 PR3 : même exclusion pour Économie (seam `publier` retiré).
   # #1362 PR3 : même exclusion pour Milieux (dernier payload classique
   # retiré — le seam producteur refuse bruyamment, jamais un trou muet).
-  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux"))) {
+  # #1364 PR3 : même exclusion pour Programmes (seam `publier` retiré,
+  # Parquets retenus supprimés — le seam producteur refuse bruyamment,
+  # jamais un trou muet).
+  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux", "programmes"))) {
     indicateurs <- lire_indicateurs_producteur_fixture(theme, racine_public)
     meta <- lire_metadata_app(theme)
 
@@ -44,15 +46,8 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
       carte <- meta$detail_labels[[cle]]
       expect_false(is.null(carte), info = paste(
         theme, ": détail «", detail, "» de «", cle, "» sans carte detail_labels"))
-      detail_courant <- detail
-      if (theme == "programmes" && identical(cle, "subventions_par_domaine")) {
-        # #1151 : la snapshot producteur retenue (2026-08-05) porte encore les
-        # anciens domaines ; on la ramène au vocabulaire courant avant la parité.
-        detail_courant <- detail_scdl_courant(detail)
-        if (detail_courant %in% DOMAINES_SCDL_RETIRES_SNAPSHOT) next
-      }
-      expect_false(is.null(carte[[detail_courant]]), info = paste(
-        theme, ": détail «", detail_courant, "» de «", cle, "» sans libellé"))
+      expect_false(is.null(carte[[detail]]), info = paste(
+        theme, ": détail «", detail, "» de «", cle, "» sans libellé"))
     }
 
     # métadonnées → payload : aucun libellé de détail mort (chaque détail
@@ -72,14 +67,6 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
       }
       publies <- unique(indicateurs$detail[indicateurs$key == cle &
                                              !is.na(indicateurs$detail)])
-      if (theme == "programmes" && identical(cle, "subventions_par_domaine")) {
-        # #1151 : la déclaration porte les 43 domaines courants du jeu source ;
-        # la snapshot producteur committée en porte encore 39. La parité
-        # déclaration ↔ source est verrouillée par
-        # test-theme-programmes-domaines-scdl.R et par le garde d'exécution
-        # project_programme_period_details(), pas par cette snapshot datée.
-        next
-      }
       morts <- setdiff(declares, publies)
       expect_true(length(morts) == 0L, info = paste(
         theme, ": détail(s) déclaré(s) jamais publié(s) pour «", cle, "» :",

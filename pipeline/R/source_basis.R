@@ -31,7 +31,7 @@ BASIS_VINTAGE_DERIVES <- c("contenu_date", "contenu_timestamp", "telechargement"
 # (`geo-dvf/latest/csv/<year>/...`) and the year in the filename is the
 # immutable release identity — the `latest` alias only moves the whole tree.
 VINTAGE_BASIS_PAR_ID <- c(
-  # Shared referential + Démographie + classes
+  # Shared referential + population + classes
   classe_densite_communale = "declaree",
   classe_littorale_communale = "declaree",
   # #1397 : les quatre compositions communales INSEE au 01/01/2025
@@ -62,8 +62,8 @@ VINTAGE_BASIS_PAR_ID <- c(
   logements = "declaree",
   # Milieux
   consoenaf = "declaree",
-  # Mobilité
-  rp_logement_princ = "declaree",
+  # Mobilité (issue #1424 S2 : `logements`, ci-dessus, est l'id canonique du
+  # cube RP — l'ex-`rp_logement_princ` de Mobilité est retiré du registre)
   osm_reseaux = "contenu_timestamp",
   `bornes-recharges` = "contenu_date",
   korrigo = "telechargement",
@@ -101,14 +101,9 @@ VINTAGE_BASIS_PAR_ID <- c(VINTAGE_BASIS_PAR_ID, stats::setNames(
     "ocsge_patch_correctif_56"
   )
 ))
-# OCS-GE road-surface states (Mobilité).
-VINTAGE_BASIS_PAR_ID <- c(VINTAGE_BASIS_PAR_ID, stats::setNames(
-  rep("declaree", 4L),
-  c(
-    "ocsge_reseaux_22_2025", "ocsge_reseaux_29_2024",
-    "ocsge_reseaux_35_2023", "ocsge_reseaux_56_2024"
-  )
-))
+# Issue #1424 S2 : les états OCS-GE courants consommés par Mobilité portent
+# les ids canoniques `ocsge_artificialisation_*` ci-dessus (même base
+# `declaree`) — les ex-`ocsge_reseaux_*` sont retirés du registre.
 # ADEME DPE data-fair API pulls: rolling base, vintage = pull/acquisition date.
 VINTAGE_BASIS_PAR_ID <- c(VINTAGE_BASIS_PAR_ID, stats::setNames(
   rep("telechargement", 4L),

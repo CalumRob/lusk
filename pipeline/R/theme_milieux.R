@@ -16,9 +16,10 @@
 # les agregats).
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
-#   - le manifeste CONCATÉNÉ du thème (manifest_milieux.R) : la source
-#     CONSOENAF + la base des EPCI partagée + la série historique du
-#     recensement (la source partagée de la population du bracket, #174) ;
+#   - les fragments de sources du thème (sources_consoenaf.R, sources_rp.R,
+#     sources_ocsge.R — la source CONSOENAF + la base des EPCI partagée +
+#     la série historique du recensement, source partagée de la population
+#     du bracket, #174 ; ex-manifest_milieux.R éclaté par famille en S7 P0) ;
 #   - la construction des données : le lecteur du CSV (lire_consoenaf), le
 #     reshape (normaliser_consoenaf — l'anomalie d'unité m²/ha, le filtre
 #     Bretagne), le lecteur de la population (lire_serie_historique_pop — la
@@ -32,8 +33,7 @@
 #     d'ENAF (comme Démographie pèse par la population et Habitat par les
 #     logements, Milieux pèse par les hectares consommés) ; la surface
 #     s'agrège avec les consommations ;
-#   - les vintages du thème (vintages_milieux, la projection du manifeste)
-#     et le descripteur v2 (theme_milieux, trait `forme_commune_v2`).
+#   - les vintages du thème (projection directe du registre depuis S7 P0).
 # Ce qui N'y vit PAS : aucune modification de la machinerie partagée.
 
 # NOM_FICHIER_SERIE_HISTORIQUE -------------------------------------------------
@@ -204,7 +204,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
 
   # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
   # télécharge, on l'extrait ici (idempotent) pour lire l'identité des communes
-  zip_epci <- MANIFEST_MILIEUX$fichier[MANIFEST_MILIEUX$id == "epci"]
+  zip_epci <- MANIFEST_EPCI$fichier[[1L]]
   suppressWarnings(
     utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
   )
@@ -214,7 +214,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
   # ici (idempotent) pour lire la population du bracket — la fenêtre dérive
   # des deux millésimes RP les plus récents de la donnée (la règle des deux
   # horloges, ADR-0014)
-  zip_serie <- MANIFEST_MILIEUX$fichier[MANIFEST_MILIEUX$id == "serie_historique"]
+  zip_serie <- MANIFEST_SERIE_HISTORIQUE$fichier[[1L]]
   suppressWarnings(
     utils::unzip(file.path(cache, zip_serie), exdir = extrait, overwrite = FALSE)
   )
@@ -316,7 +316,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
 # sur un petit GPKG de fixture (jamais de réseau dans la boucle de test). La
 # source : les HUIT archives millésimées « surfaces artificialisées » du
 # produit OCS GE Artificialisation v2.0 de la Géoplateforme (DEUX millésimes
-# par département breton, MANIFEST_MILIEUX_OCSGE) — le référentiel ZAN de
+# par département breton, MANIFEST_OCSGE) — le référentiel ZAN de
 # l'État. Depuis l'amendement #243 (ADR-0017), le DIFF est sorti : les couches
 # différentielles `zan_evol_*` ne portent QUE les changements — le bug
 # flux-et-état documenté dans docs/research/ocs-ge-etat-vs-flux.md — et
@@ -792,7 +792,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   }
 
   par_archive <- lapply(IDS_OCSGE_ARTIFICIALISATION, function(id) {
-    ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+    ligne <- MANIFEST_OCSGE[MANIFEST_OCSGE$id == id, ]
     archive <- file.path(cache, ligne$fichier)
     gpkg <- extraire_gpkg_ocsge(archive, extrait)
     parts <- decouper_id_ocsge(id)
@@ -822,7 +822,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
     # du stock départemental sans aucun refus). Le 35, sans patch par
     # conception, passe inchangé.
     patch_id <- paste0("ocsge_patch_correctif_", parts$departement)
-    patch_ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == patch_id, ]
+    patch_ligne <- MANIFEST_OCSGE_PATCH[MANIFEST_OCSGE_PATCH$id == patch_id, ]
     if (nrow(patch_ligne) == 1L &&
         parts$millesime == as.integer(patch_ligne$vintage)) {
       patch_fichier <- file.path(cache, patch_ligne$fichier)
@@ -852,7 +852,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   # millésimes portés par commune (millesime_ocsge_debut/fin). Le parse des
   # ids est le MÊME que la boucle (decouper_id_ocsge — jamais deux regex).
   bornes <- decouper_id_ocsge(
-    MANIFEST_MILIEUX$id[MANIFEST_MILIEUX$id %in% IDS_OCSGE_ARTIFICIALISATION]
+    MANIFEST_OCSGE$id[MANIFEST_OCSGE$id %in% IDS_OCSGE_ARTIFICIALISATION]
   ) %>%
     dplyr::group_by(departement) %>%
     dplyr::mutate(borne = dplyr::if_else(
@@ -891,7 +891,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
 # rétro-compatible) laisse la table de base inchangée — jamais un échec,
 # jamais des colonnes vides inventées.
 archives_ocsge_presentes <- function(cache) {
-  all(file.exists(file.path(cache, MANIFEST_MILIEUX_OCSGE$fichier)))
+  all(file.exists(file.path(cache, MANIFEST_OCSGE$fichier)))
 }
 
 # rattacher_ocsge_communes ------------------------------------------------------
@@ -1090,17 +1090,22 @@ agreger_territoires_milieux <- function(communes, squelette) {
 
 # construire_territoires_milieux -----------------------------------------------
 # Une ligne par territoire (communes + agrégats EPCI / département / région),
-# mêmes colonnes partout : le squelette partagé + les colonnes d'agrégation du
-# thème. Le POIDS de la pluralité départementale est la consommation totale
-# d'ENAF 2011-2025 (comme Démographie pèse par la population et Habitat par
-# les logements, Milieux pèse par les hectares consommés) — coalescée à 0 pour
-# la seule règle mécanique d'attribution (une commune à consommation inconnue
-# ne pèse pas ; sa consommation publiée, elle, garde son NA).
-construire_territoires_milieux <- function(donnees) {
-  communes <- donnees %>%
-    dplyr::mutate(conso_poids = dplyr::coalesce(naf11art25, 0))
-  squelette <- squelette_territoires(communes, poids = "conso_poids")
-  agreger_territoires_milieux(communes, squelette)
+# mêmes colonnes partout : le squelette CANONIQUE fourni + les colonnes
+# d'agrégation du thème. Issue #1424 S4 (Q5 option A) : la pluralité
+# départementale est celle de la référence (population épinglée), plus
+# celle du poids historique du thème (consommation totale d'ENAF
+# 2011-2025 coalescée à 0) — la sonde S0 a prouvé l'identité des
+# résultats sur les 61 EPCI réels.
+construire_territoires_milieux <- function(donnees, squelette) {
+  # Issue #1424 S4 (Q5 option A) : le squelette est le squelette
+  # CANONIQUE partagé (cible `squelette_canonique`, pluralité par la
+  # population épinglée de la référence) — plus de dérivation depuis
+  # les communes Cerema au poids « conso_poids ». Les mesures sont
+  # jointes dessus par code ; la couverture Cerema reste celle de la
+  # source (`consoenaf_couvert`, voir agreger_territoires_milieux) :
+  # les îles hors couverture gardent leur ligne canonique à mesures
+  # NA, jamais rattachées (Q6-A).
+  agreger_territoires_milieux(donnees, squelette)
 }
 
 # verifier_etats_milieux_positifs -----------------------------------------------
@@ -1134,31 +1139,11 @@ verifier_etats_milieux_positifs <- function(agregats) {
   invisible(TRUE)
 }
 
-# vintages_milieux --------------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le manifeste
-# (vintages_depuis_manifest, vintage.R) — chaque source garde SA référence et
-# SA publication, aucun alignement.
-vintages_milieux <- function() {
-  vintages_depuis_manifest(MANIFEST_MILIEUX)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_milieux est supprimé — la table
+# des vintages Milieux est la projection directe du registre par
+# grappe_couche1 (`vintages_builder = NULL`).)
 
-# theme_milieux ---------------------------------------------------------------
-# Le descripteur du thème Milieux : les pièces du graphe (manifeste,
-# vintages, constructions) + le trait v2. Les ressources sont déclarées dans
-# RESSOURCES_MILIEUX (ressources_milieux.R) et câblées par
-# grappe_formes_communes (_targets.R).
-theme_milieux <- function() {
-  list(
-    theme = "milieux",
-    manifest = MANIFEST_MILIEUX,
-    vintages = vintages_milieux,
-    construire_donnees = construire_donnees_milieux,
-    construire_territoires = construire_territoires_milieux,
-    # #1362 PR3 : les faits du thème sont publiés comme formes communes v2
-    # (ADR-0053). La branche payload classique de `grappe_theme` est
-    # supprimée (aucun thème n'a de target payload) : ce trait est
-    # DÉCLARATIF — asserté par les tests de forme exacte, non lu par le
-    # dispatch de production.
-    forme_commune_v2 = TRUE
-  )
-}
+# (Issue #1424 S6 : le descripteur du thème Milieux est mort avec les
+# autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
+# déclarées par l'entrée `milieux` de registre_agregats()
+# (ressources_registre.R) et câblées par grappe_couche1 / grappe_formes.)

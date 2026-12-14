@@ -139,10 +139,18 @@ reference_territoires_canonique <- function(base_epci,
                                             appartenances_geographiques = NULL,
                                             zones_appartenances = NULL,
                                             population = NULL,
-                                            noms_epci_geo_api = NULL) {
-  squelette <- squelette_territoires_canonique(
-    base_epci, population = population, noms_epci_geo_api = noms_epci_geo_api
-  )
+                                            noms_epci_geo_api = NULL,
+                                            squelette = NULL) {
+  # Issue #1424 S4 : le graphe construit le squelette UNE fois (cible
+  # `squelette_canonique`, partagée avec les agrégats) et le passe ici —
+  # `population`/`noms_epci_geo_api` ne servent alors qu'à l'appelant
+  # hors graphe, qui garde le comportement historique (squelette
+  # reconstruit depuis `base_epci`).
+  if (is.null(squelette)) {
+    squelette <- squelette_territoires_canonique(
+      base_epci, population = population, noms_epci_geo_api = noms_epci_geo_api
+    )
+  }
   squelette <- appliquer_classifications_communales(
     squelette,
     classes_densite = classes_densite,

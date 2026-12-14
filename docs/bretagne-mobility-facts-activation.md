@@ -99,7 +99,8 @@ actual inventory, backups, input availability and planned owner closure first.
    ```powershell
    # From pipeline/, in an independently provisioned/copy-backed environment.
    # LUSK_SORTIE and LUSK_CACHE must point to the reviewed private copies.
-   $env:LUSK_THEMES = 'mobilite'
+   # (Graph selection is by target name since #1424 S6 — no selection
+   # variable to set; the scalar scope below does the selecting here.)
    $env:LUSK_SCALAR_SCOPE = 'mobilite:stations_service,stations_service_1000,bornes_recharge_1000,bornes_ev_par_station_service'
    Rscript scripts/publish-serving-tables.R --scalar-scope
    Rscript scripts/publish-serving-tables.R --scalar-scope-check

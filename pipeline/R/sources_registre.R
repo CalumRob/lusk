@@ -1,10 +1,13 @@
 # sources_registre ------------------------------------------------------------------
-# Le registre des sources téléchargées (issue #1424, tranche S1) : UNE ligne
-# par fichier, assemblé à l'APPEL par sources_registre() depuis les objets
-# MANIFEST_* existants — aucune ligne retapée à la main. S1 ne change rien au
-# graphe : aucun consommateur ne lit encore le registre (les manifestes de
-# thème restent ce que le graphe télécharge) ; la tranche S2 en fera la source
-# des cibles par source et des manifestes des vues dessus.
+# Le registre des sources téléchargées (issue #1424, tranche S1 ; S2 câble le
+# graphe dessus) : UNE ligne par fichier, assemblé à l'APPEL par
+# sources_registre() depuis les fragments canoniques MANIFEST_* par famille
+# de source (issue #1424 S7 P0 : les concatenations MANIFEST_<thème> sont
+# supprimées — chaque fragment est lié UNE fois ici, dans l'ordre historique
+# du registre S1, et les consommateurs lisent `sources_pour(ids)` ou le
+# fragment de leur famille) : aucune ligne déclarée deux fois, le contrat le
+# refuse bruyamment. Depuis S2, le graphe télécharge par source depuis ce
+# registre (`source_<id>` / `fichier_<id>`, _targets.R).
 #
 # AUCUN objet registre au chargement du package — délibéré (revue #1427) :
 # un assemblage au niveau supérieur dépendrait de l'ordre alphabétique de
@@ -15,32 +18,30 @@
 # nul en pratique (un bind_rows de 75 lignes déclarées) : pas de valeur cachée
 # au niveau supérieur à maintenir cohérente avec les fragments.
 #
-# L'assemblage part des NEUF manifestes que le graphe télécharge aujourd'hui —
-# les cinq manifestes de thème, MANIFEST_PROGRAMMES_COMPLET et les trois
-# manifestes référentiels partagés (classes de densité/littoral,
-# appartenances) — eux-mêmes concaténations des fragments MANIFEST_* :
-# 75 lignes déclarées, 67 fichiers distincts, 72 ids distincts.
+# L'assemblage lie chaque fragment canonique une fois, dans l'ordre du
+# registre S1 (67 lignes déclarées, 67 fichiers distincts, 67 ids distincts,
+# et tout doublon réintroduit fait échouer le contrat). Les lignes partagées
+# (`epci`, `serie_historique`, `logements`, les archives OCS-GE) entrent dans
+# le bind une seule fois, par leur fragment propre.
 #
-# Déduplication (décisions du 2026-12-13, design-1424 §1.2/§2) : quatre
-# ensembles de doublons déclarent le même fichier plus d'une fois (epci : trois
-# fois). Les ids canoniques gardés
-# sont les ids publiés — epci, serie_historique, logements,
+# Déduplication (décisions du 2026-12-13, design-1424 §1.2/§2) : les ids
+# canoniques gardés sont les ids publiés — epci, serie_historique, logements,
 # ocsge_artificialisation_* — et les doublons rp_logement_princ et
-# ocsge_reseaux_* (IDS_SOURCES_RETIRES) sont retirés du registre. Pour le RP
-# logements, la ligne gardée est celle de l'Habitat : sa date_publication
-# 2026-06-30 (Q2) est celle du dossier complet que toutes les lignes RP
-# portent ; la date 2026-07-29 de la copie Mobilité est le doublon qui
-# disparaît. Les occurrences gardées « première vue » (epci, serie_historique,
-# déclarés dans plusieurs manifestes) sont celles de MANIFEST_DEMOGRAPHIE :
-# c'est l'ordre du bind_rows dans sources_registre() qui l'encode, et le
-# contrat de tests (test-sources-registre.R) épingle les écarts exacts de
-# chaque copie écartée — pour epci aucun écart (hormis l'artefact `pull`
-# présent-mais-NULL de la copie Habitat, un artefact de bind_rows), pour
-# serie_historique la seule note, non publiée.
+# ocsge_reseaux_* (IDS_SOURCES_RETIRES) ne sont plus déclarés nulle part.
+# Pour le RP logements, la ligne gardée est celle de l'Habitat :
+# sa date_publication 2026-06-30 (Q2) est celle du dossier complet que toutes
+# les lignes RP portent ; la date 2026-07-29 de la copie Mobilité a disparu
+# avec sa déclaration. Pour `serie_historique`, la ligne gardée est le
+# fragment MANIFEST_SERIE_HISTORIQUE (déclaré dans
+# sources_rp.R) : seule sa `note` — non
+# publiée — diffère de l'ancienne copie Démographie, tous les champs publiés
+# (id, source, vintage, dates, licence) sont identiques. Pour `epci`, la
+# ligne gardée est MANIFEST_EPCI (sources_epci.R), à l'identique de ses
+# trois anciennes copies.
 #
 # Schéma = union des colonnes des manifestes d'aujourd'hui (COLONNES_SOURCES) :
 # le noyau commun, la colonne liste `pull` des quatre lignes DPE (type api),
-# les extras SIRENE (lus par reshape_economie_sirene.R) et Flores, la colonne
+# les extras SIRENE (lus par reshape_sirene.R) et Flores, la colonne
 # `vintage_basis` des fragments Mobilité osm/korrigo/bornes, et le `sha256`
 # épinglé des classes et des appartenances. Le schéma est FERMÉ :
 # verifier_contrat_sources() refuse toute colonne manquante ou surnuméraire —
@@ -114,49 +115,64 @@ verifier_contrat_sources <- function(sources) {
 }
 
 # IDS_SOURCES_RETIRES ---------------------------------------------------------------
-# Les doublons retirés du registre (Q1, décision du 2026-12-13) : la ligne
-# Mobilité du RP logements (rp_logement_princ, même fichier que `logements`
-# mais date_publication 2026-07-29) et les quatre lignes `ocsge_reseaux_*`
-# (mêmes archives que les `ocsge_artificialisation_*` de Milieux, qui portent
-# les ids publiés). La DÉCISION de retrait vit ici ; le CONTENU de l'ensemble
-# réseaux est référencé, pas retapé : IDS_OCSGE_RESEAUX (manifest_mobilite.R)
-# en est la seule définition — une ligne réseaux nouvelle y entre dans le
-# retrait sans que ce fichier ait à la connaître. rp_logement_princ n'a pas
-# d constante existante : le littéral est sa seule définition. Les manifestes
-# de thème déclarent toujours ces lignes en S1 — elles ne sont retirées que
-# du REGISTRE ; S2 réécrira les déclarations.
-IDS_SOURCES_RETIRES <- c("rp_logement_princ", IDS_OCSGE_RESEAUX)
+# Les doublons RETIRÉS (Q1, décision du 2026-12-13 ; retrait effectif en S2) :
+# la ligne Mobilité du RP logements (rp_logement_princ, même fichier que
+# `logements` mais date_publication 2026-07-29) et les quatre lignes
+# `ocsge_reseaux_*` (mêmes archives que les `ocsge_artificialisation_*` de
+# Milieux, qui portent les ids publiés). Depuis S2 aucune déclaration ne les
+# porte plus : l'ensemble est figé ici comme trace de la décision — il sert
+# au filtrage du sidecar de digests (source_digests.R) et aux contrats de
+# tests qui épinglent leur absence. L'assemblage du registre ne filtre plus
+# rien : un doublon réintroduit ferait échouer verifier_contrat_sources().
+IDS_SOURCES_RETIRES <- c(
+  "rp_logement_princ", "ocsge_reseaux_22_2025", "ocsge_reseaux_29_2024",
+  "ocsge_reseaux_35_2023", "ocsge_reseaux_56_2024"
+)
 
 # sources_registre ------------------------------------------------------------------
 # L'assemblage, à l'appel (voir l'en-tête : aucun objet au chargement, aucune
-# dépendance à l'ordre des fichiers). Les neuf manifestes téléchargés sont
-# bind_rows dans l'ordre Démographie, Habitat, Économie, Milieux, Mobilité,
-# Programmes complet, classes, appartenances — l'ordre qui rend la copie de
-# Démographie la gardée pour epci et serie_historique (occurrences dupliquées
-# à id égal, écartées par duplicated()) — puis les doublons à id distinct sont
-# retirés (IDS_SOURCES_RETIRES), puis le contrat est rejoué avant de rendre
-# la table : un registre cassé fait échouer l'appel, jamais un run.
+# dépendance à l'ordre des fichiers). Issue #1424 S7 P0 : le registre est
+# assemblé depuis les fragments canoniques par famille — chaque ligne
+# déclarée une seule fois, dans l'ordre historique du registre S1
+# (byte-identique aux assemblages S2–S6, qui liaient les mêmes fragments via
+# les concatenations de thème désormais supprimées). Aucun filtre :
+# verifier_contrat_sources() rejoue le contrat (id et fichier uniques) avant
+# de rendre la table — un doublon réintroduit dans un fragment fait échouer
+# l'appel, jamais un run.
 sources_registre <- function() {
   registre <- dplyr::bind_rows(
-    MANIFEST_DEMOGRAPHIE,
-    MANIFEST_HABITAT,
-    MANIFEST_ECONOMIE,
-    MANIFEST_MILIEUX,
-    MANIFEST_MOBILITE,
-    MANIFEST_PROGRAMMES_COMPLET,
+    MANIFEST_SERIE_HISTORIQUE, MANIFEST_MENAGES, MANIFEST_AGE_DETAIL,
+    MANIFEST_EPCI,
+    MANIFEST_RP_LOGEMENT,
+    MANIFEST_DVF,
+    MANIFEST_DPE,
+    MANIFEST_SIRENE, MANIFEST_FLORES, MANIFEST_RP_CHOMAGE,
+    MANIFEST_CONSOENAF,
+    MANIFEST_OCSGE,
+    MANIFEST_OCSGE_PATCH,
+    MANIFEST_OSM_RESEAUX,
+    MANIFEST_AMENAGEMENTS_CYCLABLES,
+    MANIFEST_COMMUNES_LIMITES,
+    MANIFEST_KORRIGO,
+    MANIFEST_BORNES,
+    MANIFEST_STATIONNEMENT_VELO,
+    MANIFEST_BPE_B316,
+    MANIFEST_COG_PASSAGE,
+    MANIFEST_SNCF_VOYAGEURS,
+    MANIFEST_DILA_BDL,
+    MANIFEST_ACV, MANIFEST_PVD, MANIFEST_CRTE, MANIFEST_TI, MANIFEST_ORT,
+    MANIFEST_SUBVENTIONS,
     MANIFEST_CLASSES_DENSITE,
     MANIFEST_CLASSES_LITTORAL,
     MANIFEST_APPARTENANCES
   )
-  registre <- registre[!(registre$id %in% IDS_SOURCES_RETIRES), , drop = FALSE]
-  registre <- registre[!duplicated(registre$id), , drop = FALSE]
   verifier_contrat_sources(registre)
   registre
 }
 
 # sources_pour ----------------------------------------------------------------------
-# Le sous-ensemble exact du registre pour un ensemble d'ids (S2 câblera les
-# cibles par source et les manifestes-vues dessus ; le défaut
+# Le sous-ensemble exact du registre pour un ensemble d'ids (les cibles par
+# source et les gardes de vintages du graphe le consomment ; le défaut
 # sources_registre() s'assemble à l'appel). La table fournie — ou assemblée —
 # est d'abord vérifiée par verifier_contrat_sources() : une entrée hors
 # contrat arrête ici plutôt que de rendre des lignes dupliquées en silence.
@@ -174,4 +190,68 @@ sources_pour <- function(ids, sources = sources_registre()) {
       paste(inconnus, collapse = ", ")), call. = FALSE)
   }
   sources[sources$id %in% ids, , drop = FALSE]
+}
+
+# suffixe_source_cible ------------------------------------------------------------
+# La SEULE conversion id de source -> suffixe de nom de cible du graphe
+# (issue #1424 S2 ; déplacée ici en S5, revue #1436 N-3, pour être partagée) :
+# les deux ids à trait d'union du registre (`bornes-recharges`,
+# `stationnement-velo`) deviennent `bornes_recharges` / `stationnement_velo`
+# dans les noms `source_<id>` / `fichier_<id>` — un trait d'union ne peut pas
+# vivre dans un symbole R nu (il se lirait comme une soustraction dans les
+# commandes). Les ids sources eux-mêmes restent inchangés partout où ils sont
+# des DONNÉES (registre, commandes `sources_pour(...)`, digests).
+# Consommateurs : `symbole_fichier()` / `symbole_source_telechargee()`
+# (_targets.R) et le contrat du registre des verrous (verrous_registre.R).
+suffixe_source_cible <- function(id) {
+  gsub("-", "_", as.character(id), fixed = TRUE)
+}
+
+# noms_referentiel_partage -------------------------------------------------------
+# La source UNIQUE des noms partagés du graphe (revue #1437 S-1) : les ids de
+# sources du référentiel partagé (base EPCI + les deux classifications + les
+# quatre appartenances — les ids des fragments MANIFEST_* correspondants) et
+# les noms des cibles partagées toujours câblées (la chaîne de référence
+# territoriale). Consommateurs : _targets.R (grappe par source : ces ids ;
+# garde de construction : les noms des cibles partagées assemblées doivent
+# égaler `cibles`, sinon la construction refuse bruyamment) et cibles_cron()
+# (graphe_cron.R : l'ensemble « défini par le run léger »). Jamais recopié à
+# la main ailleurs — une dérive de nommage doit casser aux DEUX sites par la
+# même constante, jamais laisser un verrou tomber en silence.
+noms_referentiel_partage <- function() {
+  list(
+    ids_sources = c(
+      "epci", MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id,
+      MANIFEST_APPARTENANCES$id),
+    cibles = c(
+      "fichier_epci_geo_api", "fichier_epci_extrait", "base_epci",
+      "squelette_canonique", "classes_densite", "classes_littoral",
+      "appartenances_geographiques", "zones_appartenances",
+      "reference_canonique", "forme_reference_territoires")
+  )
+}
+
+# verifier_cibles_partagees -------------------------------------------------------
+# La garde de construction du graphe sur les noms partagés (issue #1424 S7,
+# carry-over D-1 de la revue #1437) : fonction testable appelée par
+# _targets.R sur `cibles_partagees` — les noms assemblés doivent égaler la
+# constante partagée, sinon refus bruyant nommant les deux listes. Extraite
+# ici (plutôt qu'inline dans _targets.R) pour être testable contre une
+# constante divergente : sans cette extraction la garde n'avait aucun test
+# qui échoue si on la supprime. `noms_attendus` défaut = la constante ;
+# _targets.R passe explicitement la lecture `referentiel_partage` qu'il a
+# déjà faite pour la grappe par source — même source, jamais une rellecture.
+verifier_cibles_partagees <- function(
+    cibles_assemblees,
+    noms_attendus = noms_referentiel_partage()$cibles) {
+  noms <- vapply(cibles_assemblees, function(t) t$name, character(1))
+  if (!setequal(noms, noms_attendus)) {
+    stop("noms_referentiel_partage — les cibles partagées assemblées divergent ",
+         "de la constante partagée (assemblées : ",
+         paste(noms, collapse = ", "),
+         " ; constante : ",
+         paste(noms_attendus, collapse = ", "), ").",
+         call. = FALSE)
+  }
+  invisible(TRUE)
 }

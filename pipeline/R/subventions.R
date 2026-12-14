@@ -241,6 +241,17 @@ construire_donnees_subventions <- function(cache = "data/raw") {
   list(conventions = normaliser_subventions_scdl(brut))
 }
 
+# construire_brut_subventions ---------------------------------------------------
+# Le brut de l'agrégat des subventions (#1424 S7 P4) : les conventions SCDL
+# normalisées elles-mêmes — la table seule, sans l'enveloppe liste du seam
+# d'ingestion. C'est l'ancien relais `conventions_subventions_programmes`
+# devenu le brut nommé par le slug (`brut_subventions`) : même lecture par le
+# même seam (construire_donnees_subventions — une seule implémentation de la
+# lecture et de la normalisation), seule la couture change de liste à table.
+construire_brut_subventions <- function(cache = "data/raw") {
+  construire_donnees_subventions(cache = cache)$conventions
+}
+
 # annee_reference_subventions ---------------------------------------------------
 # La règle du cadrage (PRD #162) : l'ANNÉE DE DÉCISION, l'année COMPLÈTE la
 # plus récente seulement — annuel, jamais cumulatif. La dernière année de la

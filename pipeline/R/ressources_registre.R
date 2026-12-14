@@ -1,0 +1,491 @@
+# ressources_registre -----------------------------------------------------------
+# Le registre des ressources des producteurs v2 (issue #1424 S3) : UNE entrée
+# par ressource expédiée (25 = logement_stock 4 + dpe 2 + prix_dvf 1, puis
+# population 7, les quatre blocs ex-économie d'une ressource chacun depuis
+# #1424 S7 P3, milieux 3, les deux blocs ex-programmes 2 + 2 depuis #1424 S7 P4),
+# assemblé À L'APPEL par
+# registre_ressources() — même discipline que sources_registre() (S1) :
+# aucun objet registre au chargement du paquet, l'ordre alphabétique de
+# chargement ne compte jamais. Remplace les ex-vecteurs RESSOURCES_HABITAT /
+# _DEMOGRAPHIE / _ECONOMIE / _MILIEUX / _PROGRAMMES : le graphe boucle ce
+# registre pour générer les cibles forme_<id> (grappe_formes, _targets.R) et
+# les tests bouclent ids_ressources_registre(slug).
+#
+# Une entrée = faits de câblage seulement (données plates, aucune fonction) :
+#   id       : le resource_id publié (exact-cover épinglé par les tests) ;
+#   builder  : le SYMBOLE du builder couche 2, `ressource_<id>` — le graphe
+#              l'insère par as.name() (discipline by-symbol, _targets.R) ;
+#   agregat  : la cible agrégat couche 1 que le builder tranche
+#              (agregats_<slug>, déclarée par registre_agregats()) ;
+#   vintages : la cible table des vintages du même producteur
+#              (vintages_table_<slug>), projetée dans le descripteur.
+#
+# registre_agregats() déclare les agrégats couche 1 (les cinq expédiés +
+# Mobilité, couche 1 seule — voir l'en-tête de la fonction) : slug, cible
+# (nom), brut d'entrée, agrégateur appelé par symbole, table des vintages et
+# entrées supplémentaires tracées — symboles nommés passés en arguments
+# nommés de l'agrégateur. Issue #1424 S4 : les agrégats à squelette
+# (logement_stock, prix_dvf, dpe, population, les quatre blocs SIRENE/
+# Flores/RP chômage, milieux) reçoivent le squelette
+# CANONIQUE partagé (`squelette_canonique`, Q5 option A) ; ces blocs et
+# les deux blocs ex-programmes reçoivent en plus la base EPCI partagée
+# (`base_epci`, cible unique lue par `lire_epci` — les ex-relais par
+# producteur sont supprimés). Les autres relais (artefacts EGSS/NAF-A17 des
+# blocs SIRENE) restent déclarés une fois par
+# entrees_agregats_eco_activites() / entrees_agregats_structure_etablissements()
+# dans _targets.R ; les conventions SCDL sont le brut même de l'agrégat des
+# subventions depuis #1424 S7 P4.
+#
+# registre_agregats ---------------------------------------------------------------
+# Les agrégats couche 1 du graphe, assemblés à l'appel : un par producteur
+# (les expédiés — logement_stock/prix_dvf/dpe depuis S7 P2, population,
+# eco_activites/structure_etablissements/effectifs_salaries/chomage depuis
+# S7 P3, milieux, membres_programmes/subventions depuis S7 P4
+# — + Mobilité, couche 1 seule en attendant #1363).
+# Chaque entrée porte les faits de câblage couche 1 (issue #1424 S6 — les
+# descripteurs `theme_*()` sont morts, leurs pièces vivent ici) : le brut
+# qu'elle consomme et son builder PAR SYMBOLE, la table des vintages et son
+# builder PAR SYMBOLE — ou NULL quand le graphe projette directement le
+# registre des sources (S7 P0, plus de wrapper de projection), les ids de
+# sources du brut et des vintages (dans
+# l'ordre des fragments — les commandes du graphe les nomment en `fichier_<id>`
+# et le garde des vintages les reçoit du registre), le symbole de son
+# agrégateur (appelé par symbole au graphe — le suivi d'imports hashe son
+# corps), ses entrées supplémentaires tracées (liste nommée de symboles de
+# cibles : le squelette canonique partagé des agrégats à squelette —
+# S4 —, la base EPCI partagée des blocs SIRENE/Flores/RP et des deux blocs
+# ex-programmes, les relais propres aux blocs SIRENE (Q-E6))
+# et le trait raccordement
+# (la chaîne épinglée de Mobilité jusqu'à #1363). Mobilité n'a ni agrégat ni
+# formes : `nom` et `agregateur` y sont NULL — le graphe ne câble que son
+# brut, ses vintages et la chaîne de raccordement.
+registre_agregats <- function() {
+  agregats <- list(
+    # Issue #1424 S7 P2 : l'ancien bundle habitat est scindé en trois
+    # agrégats par famille de sources — stock RP (epci + logements), prix DVF
+    # et DPE (base roulante, builder de vintages réel conservé). L'union de
+    # leurs sources égale les 26 ids de l'ancien bundle, dans le même ordre.
+    logement_stock = list(
+      slug = "logement_stock", nom = "agregats_logement_stock",
+      brut = "brut_logement_stock",
+      agregateur = "construire_agregats_logement_stock",
+      vintages = "vintages_table_logement_stock",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id)),
+      brut_builder = "construire_brut_logement_stock",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    prix_dvf = list(
+      slug = "prix_dvf", nom = "agregats_prix_dvf", brut = "brut_prix_dvf",
+      agregateur = "construire_agregats_prix_dvf",
+      vintages = "vintages_table_prix_dvf",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_DVF$id),
+      brut_builder = "construire_transactions_dvf",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    dpe = list(
+      slug = "dpe", nom = "agregats_dpe", brut = "brut_dpe",
+      agregateur = "construire_agregats_dpe",
+      vintages = "vintages_table_dpe",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_DPE$id),
+      brut_builder = "construire_dpe_processe",
+      vintages_builder = "vintages_dpe",
+      raccordement = FALSE),
+    population = list(
+      slug = "population", nom = "agregats_population",
+      brut = "brut_population", agregateur = "construire_agregats_population",
+      vintages = "vintages_table_population",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
+                               MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
+                               MANIFEST_EPCI$id)),
+      brut_builder = "construire_brut_population",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    # Issue #1424 S7 P3 : l'ancien bundle économie est scindé en quatre
+    # agrégats par bloc de comptes (éco EGSS, structure A17, effectifs
+    # Flores, chômage RP). Le snapshot SIRENE alimente les blocs éco et
+    # structure : UN brut partagé (brut_sirene) et UNE table des vintages
+    # partagée (vintages_table_sirene) — jamais deux tables projetant la
+    # même ligne (design §1.3). brut_effectifs_salaries parse a38+a88 comme l'ancien
+    # brut les assemblait (a38 sans consommateur v2, décision owner #1360).
+    # L'union de leurs sources égale les 4 ids de l'ancien bundle.
+    eco_activites = list(
+      slug = "eco_activites", nom = "agregats_eco_activites",
+      brut = "brut_sirene",
+      agregateur = "construire_agregats_eco_activites",
+      vintages = "vintages_table_sirene",
+      entrees = list(base_epci = as.name("base_epci"),
+                     squelette = as.name("squelette_canonique"),
+                     artefact = as.name("egss_epingle")),
+      sources = as.character(MANIFEST_SIRENE$id),
+      brut_builder = "construire_sirene_normalise",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    structure_etablissements = list(
+      slug = "structure_etablissements",
+      nom = "agregats_structure_etablissements",
+      brut = "brut_sirene",
+      agregateur = "construire_agregats_structure_etablissements",
+      vintages = "vintages_table_sirene",
+      entrees = list(base_epci = as.name("base_epci"),
+                     squelette = as.name("squelette_canonique"),
+                     correspondance = as.name("naf_a17_epingle")),
+      sources = as.character(MANIFEST_SIRENE$id),
+      brut_builder = "construire_sirene_normalise",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    effectifs_salaries = list(
+      slug = "effectifs_salaries", nom = "agregats_effectifs_salaries",
+      brut = "brut_effectifs_salaries",
+      agregateur = "construire_agregats_effectifs_salaries",
+      vintages = "vintages_table_effectifs_salaries",
+      entrees = list(base_epci = as.name("base_epci"),
+                     squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_FLORES$id),
+      brut_builder = "construire_brut_flores",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    chomage = list(
+      slug = "chomage", nom = "agregats_chomage", brut = "brut_chomage",
+      agregateur = "construire_agregats_chomage",
+      vintages = "vintages_table_chomage",
+      entrees = list(base_epci = as.name("base_epci"),
+                     squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_RP_CHOMAGE$id),
+      brut_builder = "construire_brut_rp_chomage",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    milieux = list(
+      slug = "milieux", nom = "agregats_milieux", brut = "brut_milieux",
+      agregateur = "construire_territoires_milieux",
+      vintages = "vintages_table_milieux",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
+                               MANIFEST_SERIE_HISTORIQUE$id,
+                               MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id)),
+      brut_builder = "construire_donnees_milieux",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    # Issue #1424 S7 P4 : l'ancien bundle programmes est scindé en deux
+    # agrégats par bloc de colonnes — les adhésions ANCT (matrice d'ancrage +
+    # ort_signee) et les subventions SCDL (année de référence + montant annuel
+    # + ventilation par domaine). Les deux blocs du bundle étaient déjà deux
+    # calculs indépendants joints sur l'univers de la base EPCI. Le brut des
+    # subventions EST l'ancien relais de conventions tracé par contenu
+    # (`conventions_subventions_programmes` devient `brut_subventions`, lu par
+    # construire_brut_subventions) ; le brut des adhésions garde son builder
+    # des cinq lecteurs ANCT. L'union de leurs sources égale les 6 ids de
+    # l'ancien bundle, dans le même ordre.
+    membres_programmes = list(
+      slug = "membres_programmes", nom = "agregats_membres_programmes",
+      brut = "brut_membres_programmes",
+      agregateur = "construire_agregats_membres_programmes",
+      vintages = "vintages_table_membres_programmes",
+      entrees = list(
+        base_epci = as.name("base_epci"),
+        vintages = as.name("vintages_table_membres_programmes")),
+      sources = as.character(c(MANIFEST_ACV$id, MANIFEST_PVD$id,
+                               MANIFEST_CRTE$id, MANIFEST_TI$id,
+                               MANIFEST_ORT$id)),
+      brut_builder = "construire_donnees_programmes",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    subventions = list(
+      slug = "subventions", nom = "agregats_subventions",
+      brut = "brut_subventions",
+      agregateur = "construire_agregats_subventions",
+      vintages = "vintages_table_subventions",
+      entrees = list(
+        base_epci = as.name("base_epci"),
+        vintages = as.name("vintages_table_subventions")),
+      sources = as.character(MANIFEST_SUBVENTIONS$id),
+      brut_builder = "construire_brut_subventions",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    mobilite = list(
+      slug = "mobilite", nom = NULL, brut = "brut_mobilite",
+      agregateur = NULL,
+      vintages = "vintages_table_mobilite",
+      entrees = list(),
+      sources = as.character(c(
+        "logements", MANIFEST_OSM_RESEAUX$id,
+        IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+        MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+        MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+        MANIFEST_DILA_BDL$id)),
+      brut_builder = "construire_donnees_mobilite",
+      vintages_builder = "vintages_mobilite",
+      raccordement = TRUE)
+  )
+  # Le contrat rejoue à chaque appel (même discipline que sources_registre) :
+  # un agrégat fautif arrête bruyamment, jamais un run.
+  verifier_contrat_registre_agregats(agregats)
+  agregats
+}
+
+# verifier_contrat_registre_agregats ---------------------------------------------
+# Le contrat du registre des agrégats (issue #1424 S6) : champs exacts, slugs
+# uniques, `nom`/`agregateur` présents ensemble ou absents ensemble (Mobilité,
+# couche 1 seule), cibles `brut_<slug>` / `vintages_table_<slug>` (ou
+# partagées entre entrées jumelles — brut_sirene, #1424 S7 P3), entrées
+# supplémentaires = symboles nommés uniques, sources non vides et toutes du
+# registre des sources, builders (agrégateur, brut, vintages) existants du
+# namespace — le graphe les appelle PAR SYMBOLE, un nom fautif doit refuser
+# ICI, à l'assemblage, jamais au run.
+verifier_contrat_registre_agregats <- function(agregats,
+                                               sources = sources_registre()) {
+  manquer <- function(detail) {
+    stop("Contrat du registre des agrégats violé — ", detail, call. = FALSE)
+  }
+  if (!is.list(agregats) || !length(agregats)) {
+    manquer("le registre doit être une liste non vide d'entrées")
+  }
+  ids_sources <- sources$id
+  champs <- c("slug", "nom", "brut", "agregateur", "vintages", "entrees",
+              "sources", "brut_builder", "vintages_builder", "raccordement")
+  builder_existe <- function(nom, slug) {
+    fn <- tryCatch(getFromNamespace(nom, "lusk"), error = function(e) NULL)
+    if (!is.function(fn)) {
+      manquer(paste0("agrégat ", slug, " : builder inexistant dans le ",
+                     "namespace lusk : ", nom))
+    }
+  }
+  # La forme de CHAQUE entrée est vérifiée d'abord : les gardes des
+  # jumelles ci-dessous lisent `brut`/`vintages` (et leurs builders) de
+  # TOUTES les entrées — une entrée malformée située après la position
+  # courante doit refuser par le message nommé du contrat, jamais par
+  # l'erreur brute de l'opérateur `$` sur un vecteur atomique
+  # (revue #1442 N3). La même vérification rejoue dans la boucle
+  # ci-dessous, entrée par entrée, pour les champs restants.
+  for (entree in agregats) {
+    if (!is.list(entree) || !identical(names(entree), champs)) {
+      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
+                     "vintages, entrees, sources, brut_builder, ",
+                     "vintages_builder, raccordement attendus)"))
+    }
+  }
+  slugs <- character(0)
+  for (entree in agregats) {
+    if (!is.list(entree) || !identical(names(entree), champs)) {
+      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
+                     "vintages, entrees, sources, brut_builder, ",
+                     "vintages_builder, raccordement attendus)"))
+    }
+    slug <- entree$slug
+    if (!is.character(slug) || length(slug) != 1L || is.na(slug) ||
+        !nzchar(slug)) {
+      manquer("slug doit être une seule chaîne non vide")
+    }
+    slugs <- c(slugs, slug)
+    if (xor(is.null(entree$nom), is.null(entree$agregateur))) {
+      manquer(paste0("agrégat ", slug, " : nom et agregateur doivent être ",
+                     "présents ensemble ou absents ensemble"))
+    }
+    # Nommage brut/vintages (issue #1424 S7 P3) : `brut_<slug>` /
+    # `vintages_table_<slug>` SAUF partage déclaré entre entrées jumelles
+    # (le snapshot SIRENE alimente éco + structure : brut_sirene /
+    # vintages_table_sirene, UNE cible chacune au graphe). Un partage
+    # n'est licite qu'entre entrées identiques en sources et en builder —
+    # sinon la déduplication du graphe masquerait une divergence ; un nom
+    # propre au slug reste la règle pour tout le reste.
+    if (!is.character(entree$brut) || length(entree$brut) != 1L ||
+        is.na(entree$brut) || !grepl("^brut_.+$", entree$brut) ||
+        !is.character(entree$vintages) || length(entree$vintages) != 1L ||
+        is.na(entree$vintages) || !grepl("^vintages_table_.+$", entree$vintages)) {
+      manquer(paste0("agrégat ", slug, " : brut/vintages doivent être des ",
+                     "noms brut_<…> / vintages_table_<…>"))
+    }
+    jumelles_brut <- Filter(
+      function(a) identical(a$brut, entree$brut), agregats)
+    if (length(jumelles_brut) == 1L) {
+      if (!identical(entree$brut, paste0("brut_", slug))) {
+        manquer(paste0("agrégat ", slug, " : brut non partagé doit être ",
+                       "nommé brut_", slug))
+      }
+    } else if (!all(vapply(jumelles_brut, function(a) {
+      identical(a$brut_builder, entree$brut_builder) &&
+        identical(a$sources, entree$sources)
+    }, logical(1)))) {
+      manquer(paste0("agrégat ", slug, " : brut partagé ", entree$brut,
+                     " entre entrées divergentes (builder ou sources)"))
+    }
+    jumelles_vintages <- Filter(
+      function(a) identical(a$vintages, entree$vintages), agregats)
+    if (length(jumelles_vintages) == 1L) {
+      if (!identical(entree$vintages, paste0("vintages_table_", slug))) {
+        manquer(paste0("agrégat ", slug,
+                       " : vintages non partagées doivent être nommées ",
+                       "vintages_table_", slug))
+      }
+    } else if (!all(vapply(jumelles_vintages, function(a) {
+      identical(a$vintages_builder, entree$vintages_builder) &&
+        identical(a$sources, entree$sources)
+    }, logical(1)))) {
+      manquer(paste0("agrégat ", slug, " : vintages partagées ",
+                     entree$vintages,
+                     " entre entrées divergentes (builder ou sources)"))
+    }
+    if (!is.list(entree$entrees) ||
+        (length(entree$entrees) > 0L &&
+         (is.null(names(entree$entrees)) ||
+          any(!nzchar(names(entree$entrees))) ||
+          anyDuplicated(names(entree$entrees)) ||
+          !all(vapply(entree$entrees, is.symbol, logical(1)))))) {
+      manquer(paste0("agrégat ", slug, " : entrees doit être une liste de ",
+                     "symboles nommés uniques"))
+    }
+    if (!is.character(entree$sources) || !length(entree$sources) ||
+        anyNA(entree$sources) || anyDuplicated(entree$sources)) {
+      manquer(paste0("agrégat ", slug, " : sources doit être un vecteur ",
+                     "d'ids non vide et sans doublon"))
+    }
+    inconnues <- setdiff(entree$sources, ids_sources)
+    if (length(inconnues)) {
+      manquer(paste0("agrégat ", slug, " : source(s) hors registre : ",
+                     paste(inconnues, collapse = ", ")))
+    }
+    if (!is.logical(entree$raccordement) ||
+        length(entree$raccordement) != 1L || is.na(entree$raccordement)) {
+      manquer(paste0("agrégat ", slug, " : raccordement doit être TRUE ou FALSE"))
+    }
+    if (!is.null(entree$agregateur)) builder_existe(entree$agregateur, slug)
+    builder_existe(entree$brut_builder, slug)
+    # `vintages_builder = NULL` = projection directe du registre par le graphe
+    # (issue #1424 S7 P0 : les ex-wrappers `vintages_<thème>()` qui ne faisaient
+    # que projeter leur manifeste sont supprimés) ; non-NULL = calcul réel
+    # conservé sous son nom de contenu (vintages_dpe : le repli DPE sur le
+    # cache ; vintages_mobilite : la source composite OCS-GE réseaux + les
+    # épingles du raccordement).
+    if (!is.null(entree$vintages_builder)) {
+      builder_existe(entree$vintages_builder, slug)
+    }
+  }
+  if (anyDuplicated(slugs)) {
+    manquer(paste0("slug dupliqué : ",
+                   paste(unique(slugs[duplicated(slugs)]), collapse = ", ")))
+  }
+  TRUE
+}
+
+# verifier_contrat_registre_ressources -------------------------------------------
+# Le contrat du registre : au moins une entrée, champs exacts, ids uniques,
+# builder = `ressource_<id>`, agrégat déclaré et vintages = ceux de cet
+# agrégat. Toute violation arrête bruyamment en nommant la valeur fautive.
+verifier_contrat_registre_ressources <- function(registre, agregats) {
+  manquer <- function(detail) {
+    stop("Contrat du registre des ressources violé — ", detail, call. = FALSE)
+  }
+  if (!is.list(registre) || !length(registre)) {
+    manquer("le registre doit être une liste non vide d'entrées")
+  }
+  # Seuls les agrégats à formes portent une cible `nom` (Mobilité, couche 1
+  # seule jusqu'à #1363, a `nom = NULL` — aucune ressource ne le référence).
+  agregats_a_formes <- Filter(function(a) !is.null(a$nom), agregats)
+  noms_agregats <- vapply(agregats_a_formes, function(a) a$nom, character(1))
+  vintages_agregats <- vapply(agregats_a_formes, function(a) a$vintages,
+                              character(1))
+  for (entree in registre) {
+    if (!identical(names(entree), c("id", "builder", "agregat", "vintages")) ||
+        !all(vapply(entree, function(x) is.character(x) && length(x) == 1L &&
+                      nzchar(x), logical(1)))) {
+      manquer("entrée malformée (id, builder, agregat, vintages attendus)")
+    }
+    if (!identical(entree$builder, paste0("ressource_", entree$id))) {
+      manquer(paste0("builder ", entree$builder, " ≠ ressource_", entree$id))
+    }
+    rang <- match(entree$agregat, noms_agregats)
+    if (is.na(rang)) {
+      manquer(paste0("agrégat ", entree$agregat, " non déclaré"))
+    }
+    if (!identical(entree$vintages, vintages_agregats[[rang]])) {
+      manquer(paste0("vintages ", entree$vintages,
+                     " ≠ ceux de l'agrégat ", entree$agregat))
+    }
+  }
+  ids <- vapply(registre, function(e) e$id, character(1))
+  if (anyDuplicated(ids)) {
+    manquer(paste0("id dupliqué : ",
+                   paste(unique(ids[duplicated(ids)]), collapse = ", ")))
+  }
+  TRUE
+}
+
+# registre_ressources -------------------------------------------------------------
+# Les 25 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
+# des producteurs (#1361 habitat désormais scindé logement_stock/dpe/prix_dvf
+# en S7 P2, #1359 population, #1360 économie,
+# #1362 milieux, #1364 programmes scindé membres/subventions en S7 P4
+# — l'ordre des ex-vecteurs RESSOURCES_*).
+# Le contrat rejoue à chaque appel contre registre_agregats().
+registre_ressources <- function() {
+  declare <- function(id, agregat, vintages) {
+    list(id = id, builder = paste0("ressource_", id), agregat = agregat,
+         vintages = vintages)
+  }
+  par_producteur <- function(ids, agregat, vintages) {
+    lapply(ids, function(id) declare(id, agregat, vintages))
+  }
+  registre <- c(
+    par_producteur(
+      c("mix_logements", "statut", "age_du_bati", "type"),
+      "agregats_logement_stock", "vintages_table_logement_stock"),
+    par_producteur(
+      c("part_passoires", "distribution_dpe"),
+      "agregats_dpe", "vintages_table_dpe"),
+    par_producteur(
+      c("prix_m2"),
+      "agregats_prix_dvf", "vintages_table_prix_dvf"),
+    par_producteur(
+      c("densite", "structure_age", "evolution_population", "taille_menages",
+        "taux_solde_naturel", "taux_solde_migratoire", "population"),
+      "agregats_population", "vintages_table_population"),
+    par_producteur(
+      c("effectifs_salaries"), "agregats_effectifs_salaries",
+      "vintages_table_effectifs_salaries"),
+    par_producteur(
+      c("chomage"), "agregats_chomage", "vintages_table_chomage"),
+    par_producteur(
+      c("eco_activites"), "agregats_eco_activites", "vintages_table_sirene"),
+    par_producteur(
+      c("structure_etablissements"), "agregats_structure_etablissements",
+      "vintages_table_sirene"),
+    par_producteur(
+      c("artif_par_habitant", "conso_enaf_annuel", "part_surface_consoenaf"),
+      "agregats_milieux", "vintages_table_milieux"),
+    par_producteur(
+      c("couverture_programmes", "convention_valant_ort"),
+      "agregats_membres_programmes", "vintages_table_membres_programmes"),
+    par_producteur(
+      c("subventions_annuelles", "subventions_par_domaine"),
+      "agregats_subventions", "vintages_table_subventions")
+  )
+  verifier_contrat_registre_ressources(registre, registre_agregats())
+  registre
+}
+
+# ids_ressources_registre ---------------------------------------------------------
+# Les ids du registre, dans l'ordre de déclaration : tous (slug = NULL) ou
+# ceux d'un producteur (slug = son agrégat — résolu dans registre_agregats(),
+# issue #1424 S6 : plus de map slug->agrégat séparé, le slug vit sur l'entrée).
+ids_ressources_registre <- function(slug = NULL) {
+  registre <- registre_ressources()
+  ids <- vapply(registre, function(e) e$id, character(1))
+  if (is.null(slug)) return(ids)
+  if (length(slug) != 1L) {
+    stop("ids_ressources_registre — slug doit être un seul agrégat, pas ",
+         length(slug), " valeurs.", call. = FALSE)
+  }
+  agregats <- registre_agregats()
+  rang <- match(slug, vapply(agregats, function(a) a$slug, character(1)))
+  if (is.na(rang)) {
+    stop("ids_ressources_registre — slug inconnu : ", slug, call. = FALSE)
+  }
+  agregat <- agregats[[rang]]$nom
+  if (is.null(agregat)) return(character(0))
+  ids[vapply(registre, function(e) identical(e$agregat, agregat), logical(1))]
+}

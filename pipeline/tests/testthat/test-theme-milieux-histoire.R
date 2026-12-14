@@ -109,7 +109,7 @@ test_that("conso_fenetre : les décompositions présentes dans le fixture ne DOU
     expect_equal(decomp, total, info = sprintf("année 20%02d", aa))
   }
 
-  territoires <- construire_territoires_milieux(communes_fixture_milieux())
+  territoires <- construire_territoires_milieux_fixture(communes_fixture_milieux())
   t <- function(code) territoires[territoires$code == code, ]
 
   # les quatre communes portent leur fenêtre de totaux, JAMAIS doublée

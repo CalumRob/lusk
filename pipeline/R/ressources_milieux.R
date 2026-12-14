@@ -1,8 +1,8 @@
 # ressources_milieux -----------------------------------------------------------
 # Les définitions de ressources v2 du producteur Milieux (#1362 PR1,
 # ADR-0053/ADR-0054) : la couche 2 du modèle en deux couches (#1356 Q8
-# révisé), sur le modèle de ressources_habitat.R / ressources_demographie.R
-# / ressources_economie.R. La couche 1 (sources -> intermédiaire territorial
+# révisé), sur le modèle de ressources_logement_stock.R / ressources_population.R
+# / ressources_eco_activites.R. La couche 1 (sources -> intermédiaire territorial
 # large) reste dans theme_milieux.R (`construire_territoires_milieux(brut)`
 # = le futur target `agregats_milieux`, câblé au graphe en PR2) ; cette
 # couche compose cet intermédiaire en Cellules de Forme commune — ni
@@ -68,11 +68,8 @@
 # les zonages du jeu sont publiés not_available sans déclaration, et un
 # futur remplissage zonage serait opt-in par ressource.
 
-# Les trois ressources du thème, dans l'ordre des décisions (#1362) — le
-# registre que le graphe (PR2) boucle pour générer les cibles finales
-# forme_<resource_id>.
-RESSOURCES_MILIEUX <- c("artif_par_habitant", "conso_enaf_annuel",
-                        "part_surface_consoenaf")
+# Les ressources du thème vivent dans le registre unique
+# (ressources_registre.R, #1424 S3).
 
 # La conversion m² -> ha de CETTE couche (finding M11) : `surfcom2025`
 # voyage en m² depuis le fichier Cerema (jamais convertie au reshape —

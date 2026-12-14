@@ -8,8 +8,8 @@ test_that("la provenance B316 et IRVE publiée suit les manifests canoniques", {
 
   bpe <- metadata$source_records$bpe_b316$vintages[[1]]
   irve <- metadata$source_records[["bornes-recharges"]]$vintages[[1]]
-  bpe_manifest <- MANIFEST_MOBILITE_BPE_B316[1, ]
-  irve_manifest <- MANIFEST_MOBILITE_BORNES[1, ]
+  bpe_manifest <- MANIFEST_BPE_B316[1, ]
+  irve_manifest <- MANIFEST_BORNES[1, ]
 
   expect_identical(bpe$version, as.character(bpe_manifest$vintage))
   expect_identical(bpe$dateReference, as.character(bpe_manifest$date_reference))

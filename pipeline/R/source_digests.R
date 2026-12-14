@@ -58,6 +58,10 @@ lire_digests_cache_aggregate <- function(cache = "data/raw") {
 ecrire_digests_cache_aggregate <- function(digests, cache = "data/raw") {
   deja <- lire_digests_cache_aggregate(cache)
   fusion <- deduper_digests(c(deja, digests))
+  # Issue #1424 S2 : l'agrégat survit aux runs — les ids retirés du registre
+  # (IDS_SOURCES_RETIRES : ex-`rp_logement_princ`, ex-`ocsge_reseaux_*`) en
+  # tombent à la première réécriture, jamais republiés ni gardés en sidecar.
+  fusion <- fusion[!names(fusion) %in% IDS_SOURCES_RETIRES]
   ecrire_digests_source(fusion, chemin_digests_cache(cache))
   invisible(fusion)
 }
@@ -103,17 +107,11 @@ digests_raccordement_lus <- function() {
 # sources RÉELLEMENT LUES (voir `publier_digests_run`) ; ce helper décrit les
 # ids déclarés par les manifestes que le graphe télécharge, pour les contrats.
 # `manifestes` est la LISTE des manifestes que LE GRAPHE télécharge réellement
-# (thèmes du run + classifications partagées + Programmes sur run complet).
-# `themes` reste accepté pour les appelants historiques (descripteurs de thème).
+# (sous-ensembles du registre des sources par agrégat + classifications
+# partagées — issue #1424 S6 : plus de descripteurs de thème en entrée).
 # Aucune liste d'ids maintenue à la main : un manifeste ajouté au run entre
 # automatiquement dans la couverture (issue #1109).
-ids_digests_publication <- function(themes = NULL, manifestes = list()) {
-  manifestes <- c(
-    if (is.null(themes)) list() else lapply(themes, function(t) {
-      if (!is.null(t$manifest)) t$manifest else NULL
-    }),
-    manifestes
-  )
+ids_digests_publication <- function(manifestes = list()) {
   ids <- unlist(lapply(manifestes, function(m) {
     if (is.data.frame(m) && "id" %in% names(m)) as.character(m$id) else character(0)
   }), use.names = FALSE)

@@ -23,10 +23,10 @@
 # construites inline (la convention du pipeline — jamais le réseau dans la
 # boucle de test).
 
-# MANIFEST_MOBILITE : le fragment cog_passage ----------------------------------
+# Sources Mobilité (registre) : le fragment cog_passage ----------------------------------
 
-test_that("MANIFEST_MOBILITE : le fragment cog_passage — la table de passage INSEE partagée", {
-  cog <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "cog_passage", ]
+test_that("Sources Mobilité (registre) : le fragment cog_passage — la table de passage INSEE partagée", {
+  cog <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "cog_passage", ]
 
   expect_equal(nrow(cog), 1L)
   expect_equal(cog$fichier, "table_passage_annuelle_2025.zip")
@@ -42,11 +42,11 @@ test_that("MANIFEST_MOBILITE : le fragment cog_passage — la table de passage I
 
 test_that("verifier_contrat_mobilite_cog_passage : le fragment épinglé, un mauvais fichier échoue", {
   expect_true(verifier_contrat_mobilite_cog_passage(
-    MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "cog_passage", ]))
+    sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "cog_passage", ]))
 
   # un autre fichier (l'ancien millésime, ou la table 2003-2025 qui ne porte
   # pas la correspondance complète) est hors contrat
-  defectueux <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "cog_passage", ]
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "cog_passage", ]
   defectueux$fichier <- "table_passage_geo2003_geo2025.zip"
   expect_error(verifier_contrat_mobilite_cog_passage(defectueux), "fichier")
   expect_error(verifier_contrat_mobilite_cog_passage(defectueux), "annuelle")

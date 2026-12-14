@@ -31,8 +31,8 @@ test_that("derived-source declarations are producer-owned and ordered", {
   expect_setequal(names(declarations),
     c("ocsge_reseaux_routiers", "raccordement_gtfs_national", "aedar_bretagne"))
   expect_identical(declarations$ocsge_reseaux_routiers$inputs,
-    c("ocsge_reseaux_22_2025", "ocsge_reseaux_29_2024",
-      "ocsge_reseaux_35_2023", "ocsge_reseaux_56_2024",
+    c("ocsge_artificialisation_22_2025", "ocsge_artificialisation_29_2024",
+      "ocsge_artificialisation_35_2023", "ocsge_artificialisation_56_2024",
       "communes_limites", "epci"))
   expect_identical(declarations$raccordement_gtfs_national$inputs,
     c("raccordement_national_envelope", "raccordement_national_matrix",
@@ -133,3 +133,18 @@ test_that("AEDAR derived lineage records producer pins and validates the manifes
   expect_error(verifier_empreintes_derivees(records), "empreinte absente")
 })
 
+
+test_that("la détection du run OCS-GE dérivé suit la signature Mobilité (#1424 S2)", {
+  # Les ids courants sont canoniques et partagés avec Milieux : un run
+  # Milieux seul (digests OCS-GE sans `communes_limites`) ne construit pas la
+  # source dérivée Mobilité ; la conjonction avec l'entrée mobilité-only la
+  # signale.
+  digests_milieux <- digests_fixture(IDS_OCSGE_ARTIFICIALISATION_COURANTS)
+  expect_false("ocsge_reseaux_routiers" %in%
+                 ids_sources_derivees_run(tempfile("sortie-"), digests_milieux))
+
+  digests_mobilite <- digests_fixture(
+    c(IDS_OCSGE_ARTIFICIALISATION_COURANTS, "communes_limites"))
+  expect_true("ocsge_reseaux_routiers" %in%
+                ids_sources_derivees_run(tempfile("sortie-"), digests_mobilite))
+})

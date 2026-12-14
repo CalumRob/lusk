@@ -13,7 +13,7 @@
 # sources (index_sources) sont eux aussi partagés — une seule
 # implémentation, habitat et Milieux les consomment tels quels.
 #
-# Contrat commun des builders (voir ressources_habitat.R) :
+# Contrat commun des builders (voir ressources_logement_stock.R) :
 #   agregats      : intermédiaire territorial du thème — réindexé ici sur
 #                   l'ordre du jeu, jamais supposé dans cet ordre.
 #   jeu_reference : list(ordre_cibles, reference_version) lu dans le fichier
@@ -178,7 +178,7 @@ sources_depuis_vintages <- function(ids, vintages) {
 # devient ici not_available au lieu d'un mesuré que l'écrivain refuserait
 # ensuite — la forme habitat historique en !is.na laissait passer Inf des
 # deux côtés. Sur des données finies les deux formes coïncident, épinglé
-# par les hash de contenu habitat (test-ressources-habitat-v2.R).
+# par les hash de contenu habitat (tests ressources logement_stock/dpe/prix_dvf).
 # Numérateur nul ou négatif : mesuré (zéro et déclin sont des faits).
 #
 # Plancher communal OPTIONNEL (revue #1413 N2) : `seuil` + `en_commune`
@@ -239,6 +239,27 @@ statut_valeur <- function(valeur) {
     valeur = ifelse(mesure, valeur, NA_real_),
     statut = ifelse(mesure, "measured", "not_available")
   )
+}
+
+# --- Assemblage du long d'une part --------------------------------------------
+# cellules_part(jeu_reference, st, axe, cle) : le long d'une ressource
+# composable sans axe ou à un axe à clé unique — une ligne par cible dans
+# l'ordre du jeu. Numérateur, dénominateur et statut arrivent déjà calculés
+# (statut_part partagé, avec ou sans son plancher optionnel) et alignés sur
+# les lignes réindexées du jeu. Né dans l'ancien ressources_economie.R
+# (cellules_part_economie), déplacé et renommé ici #1424 S7 P3 pour ses
+# trois consommateurs chômage/éco/structure — signature et corps inchangés,
+# pas une généralisation : une seule implémentation, sous son nom court.
+cellules_part <- function(jeu_reference, st, axe = NULL, cle = NULL) {
+  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                     type = jeu_reference$types_cibles,
+                     stringsAsFactors = FALSE)
+  if (!is.null(axe)) bloc[[axe]] <- cle
+  bloc$numerateur <- st$numerateur
+  bloc$denominateur <- st$denominateur
+  bloc$statut <- st$statut
+  bloc$jeu <- 1L
+  bloc
 }
 
 # --- Départements contributeurs et jeux de sources ------------------------------

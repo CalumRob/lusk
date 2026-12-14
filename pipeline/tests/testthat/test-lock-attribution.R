@@ -43,27 +43,27 @@ test_that("la dérive nomme TOUTES les entrées fautives avec leur date (#1109)"
   ecrire_lock(list(
     stable = list(source_id = "stable", sha256 = sha("c"), acquired_at = "2026-11-01"),
     acv = list(source_id = "acv", sha256 = sha("a"), acquired_at = "2026-11-20"),
-    rp_logement_princ = list(source_id = "rp_logement_princ", sha256 = sha("b"),
+    logements = list(source_id = "logements", sha256 = sha("b"),
                              acquired_at = "2026-11-18")
   ), verrou)
   digests <- list(
     stable = list(source_id = "stable", sha256 = sha("c")),
     acv = list(source_id = "acv", sha256 = sha("0")),
     source_nouvelle = list(source_id = "source_nouvelle", sha256 = sha("e"))
-    # rp_logement_princ : aucune empreinte observée
+    # logements : aucune empreinte observée
   )
   a <- attribuer_echec_lock(
-    c("stable", "acv", "rp_logement_princ", "source_nouvelle"), digests, verrou
+    c("stable", "acv", "logements", "source_nouvelle"), digests, verrou
   )
   expect_equal(a$type, "drift")
-  expect_setequal(names(a$sources), c("acv", "rp_logement_princ", "source_nouvelle"))
+  expect_setequal(names(a$sources), c("acv", "logements", "source_nouvelle"))
   expect_false("stable" %in% names(a$sources))
   expect_match(a$message, "acv depuis 2026-11-20", fixed = TRUE)
-  expect_match(a$message, "rp_logement_princ depuis 2026-11-18", fixed = TRUE)
+  expect_match(a$message, "logements depuis 2026-11-18", fixed = TRUE)
   expect_match(a$message, "pas de référence pour source_nouvelle", fixed = TRUE)
   expect_false(grepl("stable", a$message, fixed = TRUE))
   expect_identical(a$sources$acv$date_lockfile, "2026-11-20")
-  expect_identical(a$sources$rp_logement_princ$date_lockfile, "2026-11-18")
+  expect_identical(a$sources$logements$date_lockfile, "2026-11-18")
   expect_null(a$sources$source_nouvelle$date_lockfile)
   expect_null(a$sources$source_nouvelle$expected)
 })
@@ -264,12 +264,24 @@ test_that("le wrapper retourne l'attribution comme valeur de cible", {
 })
 
 
-test_that("les ids d'entrée de la REGISTRE sont extraits correctement", {
-  spec_args <- list(slug = "x", verifier = function() TRUE,
-                    args = list(fichier = "consoenaf", base_epci = "epci"))
-  expect_equal(sources_verification(spec_args), "consoenaf")
-  spec_brut <- list(slug = "y", verifier = function() TRUE, sur_brut = TRUE,
-                    args = list(base_epci = "epci"))
-  expect_setequal(sources_verification(spec_brut, MANIFEST_ECONOMIE),
-                  MANIFEST_ECONOMIE$id)
+test_that("les ids d'entrée explicites du registre des verrous excluent les sentinelles (#1424 S5)", {
+  # L'attribution lit les `sources =` EXPLICITES du registre plat
+  # (registre_verrous()) : plus de dérivation depuis un manifeste de thème,
+  # et les sentinelles d'arguments (epci/raccordement/published du
+  # registre historique) n'y entrent jamais via un argument.
+  registre <- registre_verrous()
+  par_slug <- function(slug) {
+    registre[[match(slug, vapply(registre, function(e) e$slug,
+                                 character(1)))]]
+  }
+  expect_identical(par_slug("milieux_consoenaf")$sources, "consoenaf")
+  expect_identical(par_slug("mobilite_raccordement")$sources, character(0))
+  # #1424 S7 P3 : les sources se resserrent au sujet de chaque verrou de bloc.
+  expect_identical(par_slug("chomage")$sources, "rp_chomage")
+  expect_identical(par_slug("effectifs_salaries")$sources,
+                   c("flores_a38", "flores_a88"))
+  expect_identical(par_slug("eco_activites")$sources, "sirene_snapshot")
+  expect_false("epci" %in% par_slug("chomage")$sources)
+  expect_false("epci" %in% par_slug("mobilite_e2e")$sources)
+  expect_false("cache" %in% par_slug("mobilite_e2e")$sources)
 })

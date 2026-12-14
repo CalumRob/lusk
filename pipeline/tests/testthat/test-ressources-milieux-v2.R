@@ -26,13 +26,18 @@ milieux_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
-    agregats <- construire_territoires_milieux(communes_fixture_milieux_ocsge())
+    # S4 : squelette canonique du fixture (épingle = conso coalescée —
+    # le squelette historique du thème, octet pour octet)
+    fx <- communes_fixture_milieux_ocsge()
+    agregats <- construire_territoires_milieux(
+      fx, squelette_canonique_depuis_communes_test(
+        fx, dplyr::coalesce(fx$naf11art25, 0)))
     recu_ref <- reference_v2_theme_test(
       agregats, repertoire = tempfile("ref-milieux-"))
     cache <<- list(
       agregats = agregats,
       jeu = lire_reference_v2_jeu(recu_ref$chemin),
-      vintages = vintages_milieux()
+      vintages = vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
     )
     cache
   }
@@ -86,12 +91,12 @@ builders_milieux_v2 <- list(
 )
 
 test_that("le registre déclare les 3 ressources dans l'ordre des décisions (#1362)", {
-  expect_identical(RESSOURCES_MILIEUX,
+  expect_identical(ids_ressources_registre("milieux"),
                    c("artif_par_habitant", "conso_enaf_annuel",
                      "part_surface_consoenaf"))
   # Chaque id du registre a sa définition ressource_<id> : le graphe (PR2)
   # génère les cibles forme_<id> par symbole sur ce nom.
-  for (id in RESSOURCES_MILIEUX) {
+  for (id in ids_ressources_registre("milieux")) {
     fn <- paste0("ressource_", id)
     expect_true(exists(fn, envir = environment(), inherits = TRUE) &&
                   is.function(get(fn, envir = environment(), inherits = TRUE)),
@@ -487,7 +492,7 @@ test_that("conso_enaf_annuel : les années se lisent dans les colonnes, jamais c
     naf21art22 = c(30, 0)
   )
   jeu <- jeu_milieux_v2(agregats$code, agregats$type)
-  res <- ressource_conso_enaf_annuel(agregats, jeu, vintages_milieux())
+  res <- ressource_conso_enaf_annuel(agregats, jeu, vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources)))
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee",
                              keys = c("2019", "2020", "2021", "2025"))))
@@ -502,7 +507,7 @@ test_that("conso_enaf_annuel : les années se lisent dans les colonnes, jamais c
   sans_annuel <- agregats[, !names(agregats) %in%
                             c("naf25art26", "naf19art20", "naf20art21",
                               "naf21art22")]
-  expect_error(ressource_conso_enaf_annuel(sans_annuel, jeu, vintages_milieux()),
+  expect_error(ressource_conso_enaf_annuel(sans_annuel, jeu, vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))),
                "conso_enaf_annuel")
 })
 
@@ -517,7 +522,7 @@ test_that("part_surface_consoenaf : la conversion m² -> ha est une constante no
     surfcom2025 = c(1000000, 0, 500000)
   )
   jeu <- jeu_milieux_v2(agregats$code, agregats$type)
-  res <- ressource_part_surface_consoenaf(agregats, jeu, vintages_milieux())
+  res <- ressource_part_surface_consoenaf(agregats, jeu, vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources)))
   # 1 000 000 m² -> 100 ha en dénominateur ; numérateur verbatim (25 ha).
   c1 <- cellule_milieux_v2(res, "99001")
   expect_equal(c1$numerateur, 25); expect_equal(c1$denominateur, 100)
@@ -547,7 +552,7 @@ test_that("artif_par_habitant : bords de statut à la main — 0 mesuré, dénom
   # 99003 est dans le jeu mais absente des agregats : remplissage dense.
   jeu <- jeu_milieux_v2(c("99001", "99002", "99003", "200000099"),
                         c(rep("commune", 3L), "epci"))
-  res <- ressource_artif_par_habitant(agregats, jeu, vintages_milieux())
+  res <- ressource_artif_par_habitant(agregats, jeu, vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources)))
   # Stock géométrique nul : mesuré (un 0 produit par la géométrie est un
   # fait — la positivité des stocks réels est un verrou PR3, pas un Statut).
   z <- cellule_milieux_v2(res, "99001", "etat", "M2")
@@ -682,7 +687,7 @@ test_that("M2 : un patch attendu absent du cache arrête la construction des com
   # jamais un M2 non corrigé silencieux.
   cache <- cache_ocsge_milieux()
   on.exit(unlink(cache, recursive = TRUE))
-  ligne_patch <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == "ocsge_patch_correctif_56", ]
+  ligne_patch <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "ocsge_patch_correctif_56", ]
   unlink(file.path(cache, ligne_patch$fichier))
 
   local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,

@@ -7,27 +7,6 @@
 # Les fixtures partagées (base_epci_milieux, communes_fixture_milieux)
 # vivent dans helper-milieux.R.
 
-test_that("theme_milieux() : le descripteur porte exactement la forme v2 + le trait", {
-  d <- theme_milieux()
-
-  expect_named(d, c("theme", "manifest", "vintages", "construire_donnees",
-                    "construire_territoires", "forme_commune_v2"))
-  expect_equal(d$theme, "milieux")
-  expect_identical(d$manifest, MANIFEST_MILIEUX)
-  expect_identical(d$vintages, vintages_milieux)
-  expect_identical(d$construire_donnees, construire_donnees_milieux)
-  expect_identical(d$construire_territoires, construire_territoires_milieux)
-  # Le trait DÉCLARATIF (#1362 PR3) : la branche payload classique est
-  # supprimée de grappe_theme — aucun dispatch ne le lit, les tests seuls
-  # l'assertent.
-  expect_true(isTRUE(d$forme_commune_v2))
-  # Aucune pièce payload v1 ne subsiste dans le descripteur.
-  expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",
-                     "construire_apercu", "scalaires", "directions",
-                     "compute_histoires", "validations",
-                     "retire_vintages") %in% names(d)))
-})
-
 test_that("construire_donnees_milieux : le builder assemble les communes bretonnes du fixture", {
   communes <- communes_fixture_milieux()
 
@@ -52,7 +31,7 @@ test_that("construire_donnees_milieux : le builder assemble les communes bretonn
 
 test_that("construire_territoires_milieux : le squelette partagé — communes + EPCIs + départements + région", {
   communes <- communes_fixture_milieux()
-  territoires <- construire_territoires_milieux(communes)
+  territoires <- construire_territoires_milieux_fixture(communes)
 
   # 5 communes + 2 EPCIs + 2 départements + la région = 9 territoires
   expect_equal(nrow(territoires), 5L + 2L + 2L + 1L)
@@ -90,10 +69,10 @@ test_that("construire_territoires_milieux : le squelette partagé — communes +
   )
 })
 
-test_that("vintages_milieux : la projection générique depuis le manifeste (les quatorze sources, OCS-GE compris, #234 amendé #243)", {
-  v <- vintages_milieux()
+test_that("Vintages Milieux (projection directe du registre) : les quatorze sources, OCS-GE compris, #234 amendé #243", {
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
 
-  expect_equal(nrow(v), nrow(MANIFEST_MILIEUX))
+  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["milieux"]]$sources)))
   expect_setequal(v$id, c("epci", "consoenaf", "serie_historique",
                           "ocsge_artificialisation_22_2021",
                           "ocsge_artificialisation_22_2025",

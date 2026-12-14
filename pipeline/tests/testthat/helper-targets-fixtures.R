@@ -15,10 +15,11 @@
 # de thème en dur) est celle du graphe réel.
 
 # toypkg ------------------------------------------------------------------------
-# Le mini-paquet : les mêmes pièces qu'un thème du pipeline — manifeste,
+# Le mini-paquet : les mêmes pièces qu'un producteur du pipeline — manifeste,
 # download, construire (lit un fichier d'entrée), vintages, compute, publish,
-# et le descripteur theme_toy() qui les assemble (le hub de dispatch, issue
-# #13). Tout est exporté (exportPattern), comme un thème réel du paquet.
+# et le registre registre_toy() qui déclare les entrées d'agrégats (données
+# plates, builders par symbole — la forme #1424 S6). Tout est exporté
+# (exportPattern), comme un producteur réel du paquet.
 
 TOYPKG_DESCRIPTION <- c(
   "Package: toypkg",
@@ -68,23 +69,10 @@ ecrire_source_toypkg <- function(projet, scenario) {
     "vintages_fake <- function() {",
     "  data.frame(id = \"a\", version = \"2023\", stringsAsFactors = FALSE)",
     "}",
-    "# le descripteur du thème — le hub de dispatch (issue #13)",
-    "theme_toy <- function() {",
-    "  list(",
-    "    theme = \"toy\",",
-    "    manifest = data.frame(",
-    "      id = \"a\", fichier = \"entree.txt\", mode = \"cron\", type = \"fichier\",",
-    "      url = \"https://example.invalid/a.txt\", stringsAsFactors = FALSE",
-    "    ),",
-    "    construire_donnees = construire_fake,",
-    "    vintages = vintages_fake,",
-    "    compute = compute_fake,",
-    "    publish = publish_fake",
-    "  )",
-    "}",
+
     "# Le SECOND thème du mini-paquet (issue #341) : un thème « futur » avec SES",
     "# propres pièces (construire_fake2, compute_fake2, ...) — câblé dans le",
-    "# mini-graphe par la SEULE liste des descripteurs, zéro édit à la fabrique.",
+    "# mini-graphe par la SEULE entrée du registre toy, zéro édit à la fabrique.",
     "# Les corps sont DISTINCTS de ceux de toy (base2, id \"b\") pour que les",
     "# éditions de fixture (sub, fixed = TRUE) ne touchent jamais qu'un thème.",
     "construire_fake2 <- function(cache = \"data/raw\") {",
@@ -102,25 +90,13 @@ ecrire_source_toypkg <- function(projet, scenario) {
     "vintages_fake2 <- function() {",
     "  data.frame(id = \"b\", version = \"2023\", stringsAsFactors = FALSE)",
     "}",
-    "theme_toy2 <- function() {",
-    "  list(",
-    "    theme = \"toy2\",",
-    "    manifest = data.frame(",
-    "      id = \"b\", fichier = \"entree2.txt\", mode = \"cron\", type = \"fichier\",",
-    "      url = \"https://example.invalid/b.txt\", stringsAsFactors = FALSE",
-    "    ),",
-    "    construire_donnees = construire_fake2,",
-    "    vintages = vintages_fake2,",
-    "    compute = compute_fake2,",
-    "    publish = publish_fake2",
-    "  )",
-    "}",
+
     "# Le TROISIÈME thème du mini-paquet (revue #341, finding 5) : le thème",
     "# « jetable » — le SIXIÈME thème jetable du mini-graphe, SES propres pièces",
     "# (construire_fake_jetable, compute_fake_jetable, ...) et SON propre fichier",
     "# d'entrée (entree3.txt). La preuve « futur thème » EXÉCUTÉE : ajouter un",
-    "# thème au mini-graphe = ajouter SES pièces au paquet, SON constructeur et",
-    "# SA ligne dans la liste — la FABRIQUE (grappe_mini) ne change jamais.",
+    "# thème au mini-graphe = ajouter SES pièces au paquet et SON entrée au",
+    "# registre toy — la FABRIQUE (grappe_mini) ne change jamais.",
     "construire_fake_jetable <- function(cache = \"data/raw\") {",
     "  base <- read.csv(file.path(cache, \"entree3.txt\"), stringsAsFactors = FALSE)",
     "  data.frame(code = base$code, base3 = base$base, stringsAsFactors = FALSE)",
@@ -136,17 +112,34 @@ ecrire_source_toypkg <- function(projet, scenario) {
     "vintages_fake_jetable <- function() {",
     "  data.frame(id = \"c\", version = \"2023\", stringsAsFactors = FALSE)",
     "}",
-    "theme_jetable <- function() {",
+    "# Le registre toy (issue #1424 S6) : les entrées d'agrégats en données",
+    "# plates — slug, sources (le mini-manifeste), builders par SYMBOLE (nom).",
+    "# La fabrique du mini-graphe insère les symboles par as.name(), comme",
+    "# grappe_couche1 du graphe réel ; ajouter un thème = ajouter une entrée.",
+    "registre_toy <- function() {",
     "  list(",
-    "    theme = \"jetable\",",
-    "    manifest = data.frame(",
-    "      id = \"c\", fichier = \"entree3.txt\", mode = \"cron\", type = \"fichier\",",
-    "      url = \"https://example.invalid/c.txt\", stringsAsFactors = FALSE",
-    "    ),",
-    "    construire_donnees = construire_fake_jetable,",
-    "    vintages = vintages_fake_jetable,",
-    "    compute = compute_fake_jetable,",
-    "    publish = publish_fake_jetable",
+    "    toy = list(slug = \"toy\", brut_builder = \"construire_fake\",",
+    "             vintages_builder = \"vintages_fake\",",
+    "             sources = data.frame(",
+    "               id = \"a\", fichier = \"entree.txt\", mode = \"cron\",",
+    "               type = \"fichier\",",
+    "               url = \"https://example.invalid/a.txt\",",
+    "               stringsAsFactors = FALSE)),",
+    "    toy2 = list(slug = \"toy2\", brut_builder = \"construire_fake2\",",
+    "              vintages_builder = \"vintages_fake2\",",
+    "              sources = data.frame(",
+    "                id = \"b\", fichier = \"entree2.txt\", mode = \"cron\",",
+    "                type = \"fichier\",",
+    "                url = \"https://example.invalid/b.txt\",",
+    "                stringsAsFactors = FALSE)),",
+    "    jetable = list(slug = \"jetable\",",
+    "                   brut_builder = \"construire_fake_jetable\",",
+    "                   vintages_builder = \"vintages_fake_jetable\",",
+    "                   sources = data.frame(",
+    "                     id = \"c\", fichier = \"entree3.txt\", mode = \"cron\",",
+    "                     type = \"fichier\",",
+    "                     url = \"https://example.invalid/c.txt\",",
+    "                     stringsAsFactors = FALSE))",
     "  )",
     "}",
     "# Le verrou « données réelles » du mini-graphe (issue #342) : le lecteur",
@@ -217,7 +210,7 @@ ecrire_mini_graphe <- function(projet) {
     'CACHE_RUN <- "data/raw"',
     'MODE_RUN <- "full"',
     'SORTIE_RUN <- "out"',
-    "manifeste <- theme_toy()$manifest",
+    "manifeste <- registre_toy()$toy$sources",
     "list(",
     "  tar_target(sources_toy, download_fake(manifeste, cache = CACHE_RUN, mode = MODE_RUN)),",
     '  tar_target(fichiers_toy, { sources_toy; file.path(CACHE_RUN, manifeste$fichier) }, format = "file"),',
@@ -273,23 +266,31 @@ charger_pieces_graphe <- function(noms) {
   stopifnot("définitions introuvables dans _targets.R" = length(defs) == length(noms))
   env <- new.env(parent = baseenv())
   eval(defs, env)
+  # revue #1436 N-3 : le sanitiseur id -> suffixe de cible vit dans le paquet
+  # (suffixe_source_cible, sources_registre.R) — les pièces chargées ici
+  # (symbole_fichier, grappe_couche1, grappe_verrous) l'appellent depuis un
+  # environnement parent baseenv : on y injecte la définition de production
+  # du namespace, jamais une copie (une seule définition, comme avant).
+  assign("suffixe_source_cible",
+         getFromNamespace("suffixe_source_cible", "lusk"), envir = env)
   env
 }
 
 # ecrire_mini_graphe_multi ------------------------------------------------------
 # Le mini-graphe PLURITHÈME (issue #341) : une FABRIQUE de grappe
 # (grappe_mini) écrite DANS le _targets.R — la même mécanique que la vraie
-# grappe_theme (noms par thème via paste0, pièces résolues par SYMBOLE dans le
-# namespace du mini-paquet, jamais un nom de thème en dur) — appliquée à la
-# LISTE des descripteurs. La propriété « futur thème » : ajouter un thème au
-# mini-graphe = l'ajouter à la liste (et ses pièces au paquet) — la fabrique
-# ne change pas. Les fichiers de sortie sont par thème (out_<theme>.txt) : le
-# mini-graphe n'a pas les fichiers partagés du graphe réel (territoires.*,
-# vintages.*, run-report.json) et donc pas leurs chaînes de sérialisation —
-# la preuve porte sur la mécanique (descripteur -> grappe) et l'isolation du
-# skip, jamais sur les artefacts partagés (prouvés par le graphe réel).
+# grappe_couche1 (#1424 S6 : noms par agrégat via paste0, builders appelés par
+# SYMBOLE depuis le registre toy, jamais un nom de thème en dur) — appliquée à
+# la LISTE des entrées du registre. La propriété « futur thème » : ajouter un
+# thème au mini-graphe = l'ajouter au registre (et ses pièces au paquet) — la
+# fabrique ne change pas. Les fichiers de sortie sont par thème
+# (out_<theme>.txt) : le mini-graphe n'a pas les fichiers partagés du graphe
+# réel (territoires.*, vintages.*, run-report.json) et donc pas leurs chaînes
+# de sérialisation — la preuve porte sur la mécanique (registre -> grappe) et
+# l'isolation du skip, jamais sur les artefacts partagés (prouvés par le
+# graphe réel).
 ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
-  noms_themes <- paste0("theme_", themes, "()", collapse = ", ")
+  slugs_themes <- paste0('"', themes, '"', collapse = ", ")
   lignes <- c(
     sprintf('if (!requireNamespace("toypkg", quietly = TRUE)) pkgload::load_all("%s", quiet = TRUE)',
             gsub("\\\\", "/", file.path(projet, "toypkg"))),
@@ -298,31 +299,24 @@ ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
     'CACHE_RUN <- "data/raw"',
     'MODE_RUN <- "full"',
     'SORTIE_RUN <- "out"',
-    "# la fabrique de grappe — la même forme que grappe_theme du graphe réel :",
-    "# une grappe par DESCRIPTEUR, les pièces appelées PAR SYMBOLE (le suivi",
-    "# d'imports hashe leur corps), aucun nom de thème en dur.",
-    "grappe_mini <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {",
-    "  nom <- theme$theme",
-    '  ns <- asNamespace("toypkg")',
-    "  trouver <- function(piece) {",
-    "    noms <- ls(ns, all.names = TRUE)",
-    "    noms <- noms[vapply(noms, function(n)",
-    "      identical(get(n, envir = ns, inherits = FALSE), piece), logical(1))]",
-    "    stopifnot(length(noms) == 1L)",
-    "    as.name(noms[[1L]])",
-    "  }",
-    "  construire <- trouver(theme$construire_donnees)",
-    "  vintages_fn <- trouver(theme$vintages)",
+    "# la fabrique de grappe — la même forme que grappe_couche1 du graphe réel",
+    "# (#1424 S6) : une grappe par ENTRÉE du registre, les builders appelés PAR",
+    "# SYMBOLE (le nom du registre inséré par as.name() — le suivi d'imports",
+    "# hashe leur corps), aucun nom de thème en dur, aucune résolution inverse.",
+    "grappe_mini <- function(entree, cache = CACHE_RUN, sortie = SORTIE_RUN) {",
+    "  nom <- entree$slug",
+    "  construire <- as.name(entree$brut_builder)",
+    "  vintages_fn <- as.name(entree$vintages_builder)",
     "  sources <- as.name(paste0(\"sources_\", nom))",
     "  fichiers <- as.name(paste0(\"fichiers_\", nom))",
     "  brut <- as.name(paste0(\"brut_\", nom))",
     "  vintages <- as.name(paste0(\"vintages_table_\", nom))",
     "  grappe <- list(",
     "    tar_target_raw(as.character(sources),",
-    "               bquote(download_fake(.(theme$manifest), cache = .(cache),",
+    "               bquote(download_fake(.(entree$sources), cache = .(cache),",
     "                                    mode = MODE_RUN))),",
     '    tar_target_raw(as.character(fichiers),',
-    '               bquote({ .(sources); file.path(.(cache), .(theme$manifest)$fichier) }),',
+    '               bquote({ .(sources); file.path(.(cache), .(entree$sources)$fichier) }),',
     '               format = "file"),',
     "    tar_target_raw(as.character(brut),",
     "               bquote({ .(fichiers); .(construire)(cache = .(cache)) })),",
@@ -330,8 +324,8 @@ ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
     "  )",
     "  grappe",
     "}",
-    paste0("THEMES <- list(", noms_themes, ")"),
-    "list(unlist(lapply(THEMES, grappe_mini), recursive = FALSE))"
+    paste0("AGREGATS <- registre_toy()[c(", slugs_themes, ")]"),
+    "list(unlist(lapply(AGREGATS, grappe_mini), recursive = FALSE))"
   )
   writeLines(lignes, file.path(projet, "_targets.R"))
   invisible(projet)
@@ -341,7 +335,7 @@ ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
 # La variante PLURITHÈME d'installer_mini_projet : le mini-paquet porte toy ET
 # toy2 (ecrire_source_toypkg les écrit tous les deux), le fichier d'entrée du
 # second thème est créé, et le mini-graphe est construit par la fabrique sur
-# la liste des descripteurs.
+# les entrées du registre toy nommées par `themes`.
 installer_mini_projet_multi <- function(themes = c("toy", "toy2")) {
   projet <- tempfile("mini-multi-")
   dir.create(file.path(projet, "toypkg", "R"), recursive = TRUE)

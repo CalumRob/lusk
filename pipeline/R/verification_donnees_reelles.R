@@ -11,7 +11,7 @@
 #
 # La discipline est celle des blocs convertis (test-passage-cog.R,
 # test-qualite-amenagements-reelles.R, test-subventions.R,
-# test-theme-milieux-*.R, test-analytics-economie-*.R,
+# test-theme-milieux-*.R, test-eco-activites.R/test-chomage.R,
 # test-analytics-mobilite-e2e.R, test-programmes-e2e.R) : les verrous de FORMAT
 # sont déplacés tels quels,
 # jamais affaiblis — une dérive de la donnée réelle ou du lecteur fait
@@ -20,30 +20,31 @@
 # cron #343), jamais un silence.
 #
 # TOUTES les entrées arrivent en ARGUMENTS — les chemins sont résolus par le
-# GRAPHE depuis le manifeste (les cibles fichier_<theme>_<id> / fichier_
-# programme_<id> / fichier_epci_extrait, la REGISTRE VERIFICATIONS_* de
-# _targets.R) : une fonction ne hard-code JAMAIS un nom de fichier du cache.
-# Deux formes (voir la REGISTRE) :
-#   - sur les tables NORMALISÉES du thème (les blocs analytiques Économie,
-#     le run complet Milieux, le e2e Mobilité) : `donnees` — la liste du
-#     BRUT du graphe (brut_<theme> = construire_donnees_<theme>, déjà
-#     calculé par le graphe) — JAMAIS re-dérivée (pas de re-normalisation,
-#     pas d'écriture, pas de course avec le target brut du graphe) ;
+# GRAPHE depuis le registre plat des verrous (registre_verrous(), #1424 S5 ;
+# grappe_verrous, _targets.R) : les cibles fichier_<id> par source, le brut
+# `donnees`, fichier_epci_extrait, raccordement_mobilite, le parquet publié
+# et le cache littéral. Une fonction ne hard-code JAMAIS un nom de fichier du
+# cache. Deux formes (voir le registre) :
+#   - sur les tables NORMALISÉES (les blocs SIRENE/Flores/RP chômage, le run
+#     complet Milieux, le e2e Mobilité) : `donnees` — la valeur du BRUT du
+#     graphe déclarée par l'entrée (ex. brut_sirene, déjà calculée par le
+#     graphe) — JAMAIS re-dérivée (pas de re-normalisation, pas d'écriture,
+#     pas de course avec le target brut du graphe) ;
 #   - sur les FICHIERS BRUTS directement (la table de passage COG, le
 #     snapshot Geovelo, le CSV CONSOENAF, la série historique, les exports
-#     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<theme>_<id>
-#     à hash de contenu — la précision du skip par source) ; l'extraction
-#     d'un zip se fait dans un répertoire TEMPORAIRE (jamais data/extracted
-#     — pas de course avec les builders du graphe qui y extraient aussi) ;
+#     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<id> à hash
+#     de contenu — la précision du skip par source) ; l'extraction d'un zip
+#     se fait dans un répertoire TEMPORAIRE (jamais data/extracted — pas de
+#     course avec les builders du graphe qui y extraient aussi) ;
 #   - le référentiel partagé extrait (la base des EPCI) arrive en argument
 #     `base_epci` (fichier_epci_extrait — lu par lire_epci, jamais un chemin
 #     en dur).
 #
-# Les fonctions sont appelées PAR SYMBOLE par les commandes du graphe
-# (symbole_ns, _targets.R) : le suivi d'imports de targets (hash du corps +
-# dépendances transitives) couvre TOUTES les fonctions métier qu'elles
-# appellent — un changement de corps d'un lecteur ou d'un normaliseur
-# invalide le verrou même sans changement de fichier.
+# Les fonctions sont appelées PAR SYMBOLE par les commandes du graphe (le nom
+# du registre inséré par as.name(), _targets.R) : le suivi d'imports de
+# targets (hash du corps + dépendances transitives) couvre TOUTES les
+# fonctions métier qu'elles appellent — un changement de corps d'un lecteur
+# ou d'un normaliseur invalide le verrou même sans changement de fichier.
 #
 # NB : les verrous « byte-identical » / déterminisme des runs de bout en bout
 # (un second run produit les mêmes octets) ne sont PAS re-verrouillés ici —
@@ -327,8 +328,8 @@ verifier_raccordement_reel <- function(artefact, payload) {
   # le contrat doit porter les identifiants attendus du modèle publié, sinon la
   # jointure d'estampilles pourrait passer avec n'importe quelle source.
   ids_canoniques <- "raccordement_gtfs_national"
-  ids_du_contrat <- unique(as.character(INDICATEURS_MOBILITE$source_reference[
-    INDICATEURS_MOBILITE$key %in% cles]))
+  ids_du_contrat <- unique(as.character(indicateurs_mobilite()$source_reference[
+    indicateurs_mobilite()$key %in% cles]))
   verifier_egale(sort(ids_du_contrat), sort(ids_canoniques),
                   "raccordement — les ids de vintage canoniques du contrat")
   verifier_vrai(all(ids_canoniques %in% as.character(vintages$id)),
@@ -490,7 +491,22 @@ verifier_milieux_agregats_reel <- function(donnees) {
                 "Milieux — agregats",
                 "le brut du thème est vide — la donnée réelle est absente")
 
-  territoires <- construire_territoires_milieux(donnees)
+  # Issue #1424 S4 : le verrou ne reçoit que le brut — il reconstruit un
+  # squelette depuis les communes du brut (épingle = population de fin
+  # de série, coalescée à 0), de même forme que le squelette canonique
+  # du graphe. La pluralité départementale n'est pas le sujet du verrou
+  # (couverture, fenêtre, positivité — ci-dessous) ; les sommes, elles,
+  # sont celles de `agreger_territoires_milieux`, inchangées.
+  base_milieux <- dplyr::transmute(
+    donnees, CODGEO = as.character(code), LIBGEO = nom,
+    EPCI = as.character(epci), LIBEPCI = nom_epci,
+    DEP = as.character(departement))
+  squelette_milieux <- squelette_territoires_canonique(
+    base_milieux,
+    population = tibble::tibble(
+      code_commune = as.character(donnees$code),
+      population = dplyr::coalesce(as.numeric(donnees$pop_fin), 0)))
+  territoires <- construire_territoires_milieux(donnees, squelette_milieux)
 
   # une ligne par territoire : aucun code en double, les quatre niveaux
   # présents, chaque commune du brut retrouvée exactement une fois
@@ -547,14 +563,63 @@ verifier_milieux_agregats_reel <- function(donnees) {
   invisible(TRUE)
 }
 
-# verifier_chomage_economie_reel -----------------------------------------------
-# Verrou des blocs convertis de test-analytics-economie-chomage.R : la table
-# rp_chomage réelle (1202 communes × 3 mesures, aucun doublon, le concept
-# censitaire) et le taux construit (une ligne par commune, dans [0, 1],
+# verifier_bloc_agregats_reel ----------------------------------------------------
+# La forme territoriale commune aux quatre verrous par bloc issus de
+# l'ancien bundle économie (issue #1424 S7 P3, Q4 : les verrous se scindent
+# par sujet). Distribution des assertions de l'ancien
+# verifier_economie_e2e_reel (supprimé avec le bundle) :
+#   - comptes de lignes des tables normalisées : sirene_snapshot ->
+#     structure, flores_a38 + flores_a88 -> effectifs (brut_effectifs_salaries parse les
+#     deux, décision owner #1360), rp_chomage -> chômage (déjà asseré par
+#     son verrou de table, 1202 × 3) ;
+#   - la forme des agrégats (1 268 territoires, ventilation par type,
+#     colonnes du bloc présentes, comptes finis et ≥ 0) -> CHAQUE verrou,
+#     via ce helper, sur SON agrégat ;
+#   - le tripwire d'exclusions A17 -> structure ;
+#   - population_active > 0 et taux recomposé dans [0, 1] -> chômage ;
+#   - n_etablissements > 0 et part éco recomposée dans [0, 1] -> eco ;
+#   - le refus d'égalité des codes entre blocs disparaît AVEC la jointure
+#     entre blocs (elle n'existe plus) ; chaque agrégat prouve ses codes
+#     contre le squelette partagé dans finaliser_agregats_territoires.
+# `sujet` préfixe les messages du verrou (ex. « chômage »).
+verifier_bloc_agregats_reel <- function(agregats, colonnes, sujet) {
+  verifier_egale(nrow(agregats), 1268L,
+                 paste0(sujet, " — les territoires des agregats"))
+  verifier_egale(anyDuplicated(agregats$code), 0L,
+                 paste0(sujet, " — aucun doublon de code"))
+  verifier_egale(sum(agregats$type == "commune"), 1202L,
+                 paste0(sujet, " — les communes"))
+  verifier_egale(sum(agregats$type == "epci"), 61L,
+                 paste0(sujet, " — les EPCI"))
+  verifier_egale(sum(agregats$type == "departement"), 4L,
+                 paste0(sujet, " — les départements"))
+  verifier_egale(sum(agregats$type == "region"), 1L,
+                 paste0(sujet, " — la région"))
+
+  verifier_vrai(all(colonnes %in% names(agregats)),
+                sujet, "une composante du bloc absente des agregats")
+  comptes <- agregats[, colonnes, drop = FALSE]
+  verifier_vrai(all(vapply(comptes, function(colonne) all(is.finite(colonne)),
+                           logical(1))),
+                sujet, "un compte non fini dans les agregats réels")
+  verifier_vrai(all(unlist(comptes, use.names = FALSE) >= 0),
+                sujet, "un compte négatif dans les agregats réels")
+
+  invisible(TRUE)
+}
+
+# verifier_chomage_reel --------------------------------------------------------
+# Verrou du bloc chômage (ex-economie_chomage + bloc chômage de l'ancien
+# economie_e2e, #1424 S7 P3) : la table rp_chomage réelle du brut
+# `brut_chomage` (1202 communes × 3 mesures, aucun doublon, le concept
+# censitaire), le taux construit (une ligne par commune, dans [0, 1],
 # aucune suppression, la cohérence structurelle 1T2 = 1 + 2 au dernier
-# arrondi près — INSEE publie les deux côtés indépendamment).
-verifier_chomage_economie_reel <- function(donnees) {
-  rp <- donnees$rp_chomage
+# arrondi près — INSEE publie les deux côtés indépendamment), puis le bloc
+# agrégats chômage construit sur la base réelle (forme territoriale par
+# verifier_bloc_agregats_reel, population active partout > 0, taux
+# recomposé dans [0, 1]).
+verifier_chomage_reel <- function(donnees, base_epci) {
+  rp <- donnees
 
   verifier_egale(length(unique(rp$commune)), 1202L,
                  "chômage — les 1202 communes")
@@ -572,7 +637,7 @@ verifier_chomage_economie_reel <- function(donnees) {
   verifier_vrai(all(rp$vintage == "2023"),
                 "chômage", "le millésime n'est pas porté")
 
-  res <- construire_chomage_economie(rp)
+  res <- construire_chomage(rp)
   d <- res$table
   verifier_egale(nrow(d), 1202L, "chômage — une ligne par commune")
   verifier_egale(anyDuplicated(d$commune), 0L, "chômage — aucun doublon")
@@ -585,18 +650,36 @@ verifier_chomage_economie_reel <- function(donnees) {
   verifier_egale(d$population_active, d$actifs_occupes + d$chomeurs,
                  "chômage — la cohérence 1T2 = 1 + 2", tolerance = 1e-4)
 
+  # Bloc agrégats (ex-economie_e2e restreint au chômage) : le squelette
+  # canonique est construit depuis la base lue (épingle réelle du paquet),
+  # comme la cible `squelette_canonique` du graphe.
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_chomage(
+    rp, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(agregats, c("chomeurs", "population_active"),
+                              "chômage")
+  verifier_vrai(all(agregats$population_active > 0),
+                "chômage", "une population active nulle dans les agregats réels")
+  taux_chomage <- agregats$chomeurs / agregats$population_active
+  verifier_vrai(all(taux_chomage >= 0 & taux_chomage <= 1),
+                "chômage", "un taux de chômage recomposé hors [0, 1]")
+
   invisible(TRUE)
 }
 
-# verifier_eco_activites_economie_reel -----------------------------------------
-# Verrou du bloc converti de test-analytics-economie-green.R : la part des
-# éco-activités sur les 1202 communes réelles — 0 suppression (le minimum
-# observé : 10 établissements actifs), des parts dans [0, 1], et la
+# verifier_eco_activites_reel --------------------------------------------------
+# Verrou du bloc éco-activités (ex-economie_eco_activites + bloc éco de
+# l'ancien economie_e2e, #1424 S7 P3) : la part des éco-activités sur les
+# 1202 communes réelles du brut partagé `brut_sirene` — 0 suppression (le
+# minimum observé : 10 établissements actifs), des parts dans [0, 1], et la
 # distribution verrouillée à la construction (moyenne ~0,32 — un déplacement
-# de plusieurs points signalerait une liste EGSS ou un snapshot changé).
-verifier_eco_activites_economie_reel <- function(donnees) {
-  res <- construire_eco_activites_economie(donnees$sirene_snapshot,
-                                           artefact_egss())
+# de plusieurs points signalerait une liste EGSS ou un snapshot changé) ;
+# puis le bloc agrégats éco construit sur la base réelle (forme territoriale
+# par verifier_bloc_agregats_reel, nombre d'établissements partout > 0, part
+# éco recomposée dans [0, 1]).
+verifier_eco_activites_reel <- function(donnees, base_epci) {
+  res <- construire_eco_activites(donnees, artefact_egss())
   d <- res$table
 
   verifier_egale(nrow(d), 1202L, "éco-activités — les 1202 communes")
@@ -615,106 +698,95 @@ verifier_eco_activites_economie_reel <- function(donnees) {
                  c("22", "29", "35", "56"),
                  "éco-activités — les quatre départements bretons")
 
+  # Bloc agrégats (ex-economie_e2e restreint à l'éco).
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_eco_activites(
+    donnees, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(agregats, c("n_eco", "n_etablissements"),
+                              "éco-activités")
+  verifier_vrai(all(agregats$n_etablissements > 0),
+                "éco-activités", "un nombre d'établissements nul dans les agregats réels")
+  part_eco <- agregats$n_eco / agregats$n_etablissements
+  verifier_vrai(all(part_eco >= 0 & part_eco <= 1),
+                "éco-activités", "une part éco recomposée hors [0, 1]")
+
   invisible(TRUE)
 }
 
-# verifier_economie_e2e_reel ----------------------------------------------------
-# Verrou du bout en bout Économie sur les tables réelles, retravaillé en
-# #1360 PR3 : l'ancien verrou rejouait la chaîne analytique T1-T6 complète
-# puis comptait le payload v1 (1 268 territoires × 3 clés). Cette chaîne et
-# ce payload sont supprimés avec le seam `publier` ; le verrou asserte
-# désormais l'intermédiaire v2 dont les quatre formes sont composées —
-# `construire_agregats_economie` sur les tables normalisées réelles :
-# les comptes verrouillés des tables sources (SIRENE, Flores A38/A88, RP
-# Chômage — rp_emploi a quitté le thème, décision Q-E5), les 1 268 codes
-# (1 202 communes, 61 EPCI,
-# 4 départements, 1 région), les composantes des quatre ressources
-# présentes et finies, le tripwire d'exclusions A17 sur le snapshot réel
-# (tout code APET hors de la correspondance épinglée au-delà de l'inconnue
-# déclarée « 00.00Z » échoue bruyamment — revue PR3 S2 : l'ancien Σ A17 =
-# total mappé était tautologique, le total ÉTANT cette somme par
-# construction), et les ratios recomposés depuis les composantes
-# (chômage, éco-activités) dans [0, 1]. Les formes elles-mêmes sont prouvées
-# par le round-trip tier-2 et les tests de graphe (le verrou ne reçoit que
-# le brut du thème et le chemin de la base EPCI, jamais la référence v2).
-verifier_economie_e2e_reel <- function(donnees, base_epci) {
-  comptes_normalises <- c(
-    sirene_snapshot = 182247L, flores_a38 = 872652L, flores_a88 = 209148L,
-    rp_chomage = 1202L * 3L
-  )
-  for (nom in names(comptes_normalises)) {
-    verifier_egale(nrow(donnees[[nom]]), unname(comptes_normalises[[nom]]),
-                   paste("Économie e2e — la table normalisée", nom))
-  }
+# verifier_effectifs_salaries_reel ---------------------------------------------
+# Verrou du bloc effectifs (nouveau au scindement #1424 S7 P3 : le bloc
+# effectifs de l'ancien economie_e2e, qui n'avait pas de verrou propre) :
+# les comptes verrouillés des deux tables Flores du brut `brut_effectifs_salaries`
+# (a38 parsée sans consommateur v2 — décision owner #1360, elle reste dans
+# le brut ; a88 lue par l'agrégat), puis le bloc agrégats effectifs construit
+# sur la base réelle (forme territoriale par verifier_bloc_agregats_reel).
+# Les formes elles-mêmes sont prouvées par le round-trip tier-2 et les tests
+# de graphe (le verrou ne reçoit que le brut du bloc et le chemin de la base
+# EPCI, jamais la référence v2).
+verifier_effectifs_salaries_reel <- function(donnees, base_epci) {
+  verifier_egale(nrow(donnees$flores_a38), 872652L,
+                 "effectifs — la table normalisée flores_a38")
+  verifier_egale(nrow(donnees$flores_a88), 209148L,
+                 "effectifs — la table normalisée flores_a88")
 
-  agregats <- construire_agregats_economie(donnees, lire_epci(base_epci))
+  # Issue #1424 S4 : le squelette canonique est construit depuis la base
+  # lue (épingle réelle du paquet — le verrou ne tourne que sur données
+  # réelles), comme la cible `squelette_canonique` du graphe.
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_effectifs_salaries(
+    donnees, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(
+    agregats, c("effectifs_salaries", "effectifs_salaries_k_contamine"),
+    "effectifs")
 
-  # les 1 268 territoires de la référence, un code par ligne
-  verifier_egale(nrow(agregats), 1268L,
-                 "Économie e2e — les territoires des agregats")
-  verifier_egale(anyDuplicated(agregats$code), 0L,
-                 "Économie e2e — aucun doublon de code")
-  verifier_egale(sum(agregats$type == "commune"), 1202L,
-                 "Économie e2e — les communes")
-  verifier_egale(sum(agregats$type == "epci"), 61L,
-                 "Économie e2e — les EPCI")
-  verifier_egale(sum(agregats$type == "departement"), 4L,
-                 "Économie e2e — les départements")
-  verifier_egale(sum(agregats$type == "region"), 1L,
-                 "Économie e2e — la région")
+  invisible(TRUE)
+}
 
-  # les composantes des quatre ressources sont présentes
-  colonnes_etab <- paste0("etab_", names(VOCABULAIRE_NA17_OFFICIEL))
-  colonnes_comptes <- c("effectifs_salaries", "effectifs_salaries_k_contamine",
-                        "chomeurs", "population_active",
-                        "n_eco", "n_etablissements",
-                        colonnes_etab, "etab_total_mappe")
-  verifier_vrai(all(colonnes_comptes %in% names(agregats)),
-                "Économie e2e", "une composante des ressources absente des agregats")
-  comptes <- agregats[, colonnes_comptes, drop = FALSE]
-  verifier_vrai(all(vapply(comptes, function(colonne) all(is.finite(colonne)),
-                           logical(1))),
-                "Économie e2e", "un compte non fini dans les agregats réels")
-  verifier_vrai(all(unlist(comptes, use.names = FALSE) >= 0),
-                "Économie e2e", "un compte négatif dans les agregats réels")
+# verifier_structure_etablissements_reel ---------------------------------------
+# Verrou du bloc structure (nouveau au scindement #1424 S7 P3 : le bloc
+# structure de l'ancien economie_e2e, qui n'avait pas de verrou propre) :
+# le compte verrouillé du snapshot SIRENE réel (brut partagé `brut_sirene`),
+# le bloc agrégats structure construit sur la base réelle (forme territoriale
+# par verifier_bloc_agregats_reel), et le tripwire d'exclusions A17 sur le
+# snapshot réel (règle de l'ancien verifier_e2e, revue PR3 S2) : le mapper
+# est rejoué sur la vraie table (même implémentation que la couche 1b,
+# jamais recopiée) et tout code APET exclu au-delà de l'inconnue déclarée
+# « 00.00Z » échoue en le nommant — une coupe SIRENE introduisant des
+# sous-classes absentes de la correspondance épinglée ne doit jamais
+# disparaître en silence des comptes structure. « 00.00Z », si elle est
+# présente, ne porte qu'UN établissement (constat 2026-08-21) ; absente
+# (coupe 2026-10), le meilleur cas est l'ensemble vide.
+verifier_structure_etablissements_reel <- function(donnees, base_epci) {
+  verifier_egale(nrow(donnees), 182247L,
+                 "structure — la table normalisée sirene_snapshot")
 
-  # Tripwire d'exclusions A17 sur le snapshot réel (règle de l'ancien
-  # verifier_exclusions_a17, réhébergée ici — revue PR3 S2) : le mapper est
-  # rejoué sur la vraie table (même implémentation que la couche 1b, jamais
-  # recopiée) et tout code APET exclu au-delà de l'inconnue déclarée
-  # « 00.00Z » échoue en le nommant — une coupe SIRENE introduisant des
-  # sous-classes absentes de la correspondance épinglée ne doit jamais
-  # disparaître en silence des comptes structure. « 00.00Z », si elle est
-  # présente, ne porte qu'UN établissement (constat 2026-08-21) ; absente
-  # (coupe 2026-10), le meilleur cas est l'ensemble vide.
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_structure_etablissements(
+    donnees, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(
+    agregats,
+    c(paste0("etab_", names(VOCABULAIRE_NA17_OFFICIEL)), "etab_total_mappe"),
+    "structure")
+
   exclusions <- mapper_activites_a17(
-    agreger_sirene_par_activite(donnees$sirene_snapshot))$exclusions
+    agreger_sirene_par_activite(donnees))$exclusions
   codes_exclus <- sort(unique(exclusions$activity_code))
   inconnus <- setdiff(codes_exclus, "00.00Z")
-  verifier_vrai(length(inconnus) == 0L, "Économie e2e — exclusions A17",
+  verifier_vrai(length(inconnus) == 0L, "structure — exclusions A17",
                 paste0("code(s) APET hors correspondance NAF rév. 2 → A17 ",
                        "épinglée : ", paste(inconnus, collapse = ", "),
                        " — coupe SIRENE ou artefact à réviser, jamais ",
                        "une chute silencieuse hors de la structure"))
   if ("00.00Z" %in% codes_exclus) {
     verifier_egale(sum(exclusions$n[exclusions$activity_code == "00.00Z"]), 1L,
-                   "Économie e2e — l'inconnue 00.00Z ne porte qu'un seul établissement")
+                   "structure — l'inconnue 00.00Z ne porte qu'un seul établissement")
   }
   verifier_vrai(all(grepl("naf2_na17_2008", exclusions$motif)),
-                "Économie e2e — exclusions A17",
+                "structure — exclusions A17",
                 "un motif d'exclusion hors artefact épinglé naf2_na17_2008")
-
-  # les ratios se recomposent depuis les composantes, dans [0, 1]
-  verifier_vrai(all(agregats$population_active > 0),
-                "Économie e2e", "une population active nulle dans les agregats réels")
-  taux_chomage <- agregats$chomeurs / agregats$population_active
-  verifier_vrai(all(taux_chomage >= 0 & taux_chomage <= 1),
-                "Économie e2e", "un taux de chômage recomposé hors [0, 1]")
-  verifier_vrai(all(agregats$n_etablissements > 0),
-                "Économie e2e", "un nombre d'établissements nul dans les agregats réels")
-  part_eco <- agregats$n_eco / agregats$n_etablissements
-  verifier_vrai(all(part_eco >= 0 & part_eco <= 1),
-                "Économie e2e", "une part éco recomposée hors [0, 1]")
 
   invisible(TRUE)
 }
@@ -829,10 +901,26 @@ verifier_ravitaillement_mobilite <- function(offre, donnees, base, analytiques) 
 # d'Offre TC sont re-dérivés au republish (slice 4). `donnees` est le BRUT du
 # thème (construire_donnees_mobilite — le spine d'adresses et les sources du
 # sous-bloc normalisées y sont) ; `base_epci` est le chemin du référentiel
-# extrait) ; les artefacts analytiques sont écrits dans un répertoire
+# extrait ; les artefacts analytiques sont écrits dans un répertoire
 # TEMPORAIRE (jamais la sortie analytique du run — pas de course avec
 # publie_mobilite) ; `raccordement` est le chemin de l'épingle versionnée
 # rendu par la cible du graphe, jamais un re-routage lancé par le verrou.
+#
+# Ce que le verrou garde (2026-12-13, décision owner) : les assertions
+# ANALYTIQUES sur les artefacts du chaînon — forme et totaux B316 de la
+# table normalisée, parts voitures et longueurs de réseaux par territoire,
+# offre (TC, bornes, stationnement, densité de cyclable) et ses ratios aux
+# quatre niveaux, ravitaillement, géométrie cyclable et couche communale.
+# Ce qui est parti : la dernière partie, qui construisait le payload v1
+# Mobilité (`reference_territoires_canonique_du_cache(cache)` ->
+# `construire_payload_mobilite(...)`) et assertait sur `payload$indicateurs`
+# (clé B316 du payload, parts voitures du payload, rangs-en-contexte).
+# Depuis #1399 la référence canonique porte des lignes bv/uu dont les codes
+# égalent des codes commune, et le validateur v1 — qui clef par code seul —
+# les refuse en double ; aucune cible ne construit ni ne publie le payload
+# v1, et #1363 le retire. L'argument `cache` ne servait qu'à lire cette
+# référence : il disparaît avec elle (et la sentinelle « cache » du
+# registre avec lui — plus aucun verrou ne l'utilise).
 verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
   # BPE25 is an equipment-row source, normalized to one aggregate count per
   # commune.  Keep this at the real-data seam: a successful run must prove that
@@ -1061,43 +1149,6 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
   verifier_egale(sum(cyclable_communes$total_longueur == 0), 437L,
                  "Mobilité e2e — les communes sans aménagement")
 
-  # les Stories résolues (issue #312) : une lecture par (territoire, groupe),
-  # la saillance vélo REMPLACE le défaut là où elle tire (139 territoires)
-  # #1057 : la référence canonique est une entrée OBLIGATOIRE du payload.
-  reference <- reference_territoires_canonique_du_cache(
-    dirname(dirname(base_epci))
-  )
-  payload <- construire_payload_mobilite(analytiques, base,
-                                          vintages_mobilite(),
-                                          reference = reference)
-  verifier_egale(sum(payload$indicateurs$key ==
-                       "bornes_ev_par_station_service"), nrow(ratio),
-                 "Mobilité e2e — la clé B316 du payload publié")
-
-  # les rangs-en-contexte du payload (ADR-0021, #380) : des ORDINAUX
-  # directionnels (Rennes 1re de Rennes Métropole — jamais une fraction), une
-  # commune avec EPCI n'a PAS de rang régional (le repli régional n'est que
-  # pour les communes SANS EPCI), rang_dep est vide partout (la colonne reste
-   # dans le contrat, NA). Le payload porte la taille target-scoped des
-   # bâtiments ainsi que les faits de Mobilité, et voitures_menage porte ses
-   # trois parts (1268 territoires × 3).
-  verifier_egale(sum(payload$indicateurs$key == "voitures_menage"), 3804L,
-                 "Mobilité e2e — les trois parts voitures du payload")
-  lire_ind <- function(territoire, key, detail) {
-    payload$indicateurs[
-      payload$indicateurs$territoire == territoire &
-        payload$indicateurs$key == key &
-        ifelse(is.na(payload$indicateurs$detail), is.na(detail),
-               payload$indicateurs$detail == detail), ]
-  }
-  rennes_sans <- lire_ind("35238", "voitures_menage", "sans_voiture")
-  verifier_egale(rennes_sans$rang_epci, 1L,
-                 "Mobilité e2e — Rennes 1re de Rennes Métropole (rang ordinal)")
-  verifier_vrai(is.na(rennes_sans$rang_reg),
-                "Mobilité e2e", "un rang régional pour une commune avec EPCI")
-  sein_sans <- lire_ind("29083", "voitures_menage", "sans_voiture")
-  verifier_vrai(is.na(sein_sans$rang_dep),
-                "Mobilité e2e", "un rang départemental porté (rang_dep vide par design)")
   invisible(TRUE)
 }
 
@@ -1107,10 +1158,16 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
 # TOUJOURS valide (le marqueur « Non disponible » n'y figure jamais), des
 # montants non négatifs, l'année complète la plus récente porte des
 # conventions, et les agrégats sont estampillés du vintage hebdomadaire.
-# `scdl` est le chemin de l'export (résolu par le manifeste), `base_epci`
-# celui du référentiel partagé extrait.
-verifier_subventions_reel <- function(scdl, base_epci) {
-  conventions <- normaliser_subventions_scdl(lire_subventions_scdl(scdl))
+# Depuis #1424 S7 P4, `donnees` est le brut SCDL `brut_subventions` (les
+# conventions normalisées — la lecture et la normalisation de l'export réel
+# sont exercées par la cible brut, dont ce verrou dépend) et `base_epci`
+# le chemin du référentiel partagé extrait. Le verrou a en outre gagné les
+# assertions de subventions de l'ancien verrou programmes supprimé
+# (montant d'agrégat jamais NA, ligne de région présente, total régional
+# > 0) — son assertion d'estampille SCDL y était déjà (même source, même
+# vintage hebdomadaire), elle n'est pas doublée.
+verifier_subventions_reel <- function(donnees, base_epci) {
+  conventions <- donnees
 
   verifier_egale(names(conventions),
                  c("commune", "annee", "programme_libl", "montant"),
@@ -1132,11 +1189,21 @@ verifier_subventions_reel <- function(scdl, base_epci) {
                 "subventions", "une estampille de source hors contrat")
   verifier_vrai(all(analytiques$montant >= 0),
                 "subventions", "un montant d'agrégat négatif")
+  # Assertions héritées de l'ancien verrou programmes (#1424 S7 P4) : le
+  # montant d'agrégat jamais NA (plus fort que ≥ 0 ci-dessus, qui le
+  # couvrait implicitement), la ligne de région présente et son total
+  # strictement positif.
+  verifier_vrai(all(!is.na(analytiques$montant)),
+                "subventions", "un montant de subventions NA")
+  verifier_vrai(any(analytiques$type == "region"),
+                "subventions", "aucune ligne de région dans les subventions")
+  verifier_vrai(sum(analytiques$montant[analytiques$type == "region"]) > 0,
+                "subventions", "le total régional des subventions est nul")
 
   invisible(TRUE)
 }
 
-# verifier_programmes_reel ------------------------------------------------------
+# verifier_membres_programmes_reel ----------------------------------------------
 # Verrou des blocs convertis de test-programmes-e2e.R : les inputs FERMÉS du
 # contrat (les listes lauréates, qui ne grandissent pas — ACV 11 communes
 # NOMINATIVEMENT, PVD 135, CRTE 40 contrats, Territoires d'industrie 10) et
@@ -1145,20 +1212,18 @@ verifier_subventions_reel <- function(scdl, base_epci) {
 # seules communes signées NON labellisées, jamais de double badge, une ligne
 # par (territoire × sigle), les estampilles vintage de SA source) — la RÈGLE,
 # jamais un compte figé pour la partie dérivée. Les agrégats de subventions
-# du payload partagé sont vérifiés par verifier_subventions_reel. TOUS les
-# chemins arrivent en arguments (résolus par le manifeste — la REGISTRE
-# VERIFICATIONS_PROGRAMMES de _targets.R), jamais un nom de fichier en dur.
-verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
-                                     base_epci) {
-  donnees <- list(
-    acv = lire_acv(acv),
-    pvd = lire_pvd(pvd),
-    crte = lire_crte(crte),
-    territoires_industrie = lire_ti(ti),
-    ort = lire_ort(ort)
-  )
+# du payload partagé sont vérifiés par verifier_subventions_reel — la
+# section de subventions de l'ancien verrou programmes y a déménagé en
+# #1424 S7 P4. Depuis cette scission, `donnees` est le brut ANCT
+# `brut_membres_programmes` (les cinq tables lues par les lecteurs dans le
+# brut — leur lecture du réel est exercée par la cible brut, dont ce verrou
+# dépend) et `base_epci` le chemin du référentiel partagé extrait ; les
+# vintages sont le sous-ensemble ANCT du nouvel agrégat.
+verifier_membres_programmes_reel <- function(donnees, base_epci) {
   base <- lire_epci(base_epci)
-  vintages <- vintages_programmes()
+  vintages <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["membres_programmes"]]$sources),
+    cache = "data/raw")
   membres <- construire_membres_programmes(donnees, base, vintages)
 
   # le contrat de forme ET la validation forte du payload (elle s'arrête
@@ -1167,12 +1232,12 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
                  c("territoire", "type", "sigle", "convention_valant_ort",
                    "vintage_source", "vintage_version",
                    "vintage_date_reference", "vintage_date_publication"),
-                 "programmes — la forme de la table des adhésions")
+                 "membres programmes — la forme de la table des adhésions")
   verifier_membres_programmes(membres, base, vintages)
 
   # les inputs FERMÉS : ACV 11 villes lauréates, NOMINATIVEMENT
   acv <- membres[membres$sigle == "ACV", ]
-  verifier_egale(nrow(acv), 11L, "programmes — les villes ACV")
+  verifier_egale(nrow(acv), 11L, "membres programmes — les villes ACV")
   # ACV : le drapeau suit la RÈGLE (TRUE ⟺ présente AU STATUT « Signée » dans
   # le fichier ORT réel), jamais un compte — Lannion (22113) porte une
   # convention « Terminée » dans le cache restauré : le drapeau est FALSE par
@@ -1181,18 +1246,18 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   ort_source <- donnees$ort
   signees_ort <- unique(ort_source$code_commune[ort_source$statut == "Signée"])
   verifier_egale(acv$convention_valant_ort, acv$territoire %in% signees_ort,
-                 "programmes - le drapeau ACV suit la règle « Signée »")
+                 "membres programmes - le drapeau ACV suit la règle « Signée »")
   verifier_egale(sort(acv$territoire),
                  sort(c("22113", "22278", "29151", "29232", "35115", "35236",
                         "35288", "35360", "56121", "56178", "56260")),
-                 "programmes — les 11 villes ACV lauréates")
+                 "membres programmes — les 11 villes ACV lauréates")
 
   # PVD : 135 communes — le drapeau suit la RÈGLE (TRUE ⟺ présente AU STATUT
   # « Signée » dans le fichier ORT réel), jamais un compte
   pvd <- membres[membres$sigle == "PVD", ]
-  verifier_egale(nrow(pvd), 135L, "programmes — les communes PVD")
+  verifier_egale(nrow(pvd), 135L, "membres programmes — les communes PVD")
   verifier_egale(pvd$convention_valant_ort, pvd$territoire %in% signees_ort,
-                 "programmes — le drapeau PVD suit la règle « Signée »")
+                 "membres programmes — le drapeau PVD suit la règle « Signée »")
 
   # les règles de badge : JAMAIS de double badge (aucune commune labellisée
   # ne porte de ligne ORT), les lignes ORT = les communes signées NON
@@ -1200,13 +1265,13 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   ort <- membres[membres$sigle == "ORT", ]
   labellisees <- c(acv$territoire, pvd$territoire)
   verifier_vrai(!any(ort$territoire[ort$type == "commune"] %in% labellisees),
-                "programmes", "un double badge (une commune labellisée avec une ligne ORT)")
+                "membres programmes", "un double badge (une commune labellisée avec une ligne ORT)")
   ort_communes_attendues <- setdiff(signees_ort, labellisees)
   verifier_egale(sort(ort$territoire[ort$type == "commune"]),
                  sort(ort_communes_attendues),
-                 "programmes — les lignes ORT des communes signées non labellisées")
+                 "membres programmes — les lignes ORT des communes signées non labellisées")
   verifier_vrai(all(membres$convention_valant_ort[membres$sigle == "ORT"] == FALSE),
-                "programmes", "le drapeau ORT sur une ligne ORT")
+                "membres programmes", "le drapeau ORT sur une ligne ORT")
 
   # CRTE : les 40 contrats bretons (l'input FERMÉ) — les lignes EPCI sont les
   # paires (contrat × EPCI signataire) du fichier de suivi, une ligne par
@@ -1214,61 +1279,44 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   crte <- membres[membres$sigle == "CRTE", ]
   crte_source <- donnees$crte
   verifier_egale(length(unique(crte_source$id_crte)), 40L,
-                 "programmes — les contrats CRTE")
+                 "membres programmes — les contrats CRTE")
   epcis_crte_attendus <- unique(crte_source$siren_epci[
     crte_source$nature_juridique != "COM"])
   verifier_egale(sort(crte$territoire), sort(epcis_crte_attendus),
-                 "programmes — les EPCIs signataires CRTE")
+                 "membres programmes — les EPCIs signataires CRTE")
   verifier_egale(anyDuplicated(crte[c("territoire", "sigle")]), 0L,
-                 "programmes — aucun doublon CRTE")
+                 "membres programmes — aucun doublon CRTE")
 
   # Territoires d'industrie : les 10 territoires (l'input FERMÉ)
   ti <- membres[membres$sigle == "Territoires d'industrie", ]
   ti_source <- donnees$territoires_industrie
   verifier_egale(length(unique(ti_source$id_ti)), 10L,
-                 "programmes — les territoires d'industrie")
+                 "membres programmes — les territoires d'industrie")
   verifier_egale(sort(ti$territoire), sort(unique(ti_source$siren_epci)),
-                 "programmes — les EPCIs des territoires d'industrie")
+                 "membres programmes — les EPCIs des territoires d'industrie")
 
   # les estampilles vintage : les mises à jour ANCT sur les labels/contrats,
   # l'actualisation PAR LIGNE sur l'ORT (jamais la métadonnée de page)
   verifier_vrai(all(acv$vintage_source ==
-                      vintages_programmes()$source[
-                        vintages_programmes()$id == "acv"]),
-                "programmes", "l'estampille ACV hors contrat")
+                      vintages$source[vintages$id == "acv"]),
+                "membres programmes", "l'estampille ACV hors contrat")
   # #1113 : la version du JEU ORT est dérivée de l'actualisation maximale des
   # lignes lues (base `contenu_date`) — l'estampille de chaque ligne ORT doit
   # l'égaler, sans aucune date de publication inventée. Rien n'est figé ici :
   # la valeur attendue vient des données du run, pas d'un littéral de contrat.
   version_ort_attendue <- format(max(as.Date(ort_source$actualisation)), "%Y-%m")
   verifier_vrai(all(ort$vintage_version == version_ort_attendue),
-                "programmes", "le vintage ORT ne vient pas de l'actualisation maximale")
+                "membres programmes", "le vintage ORT ne vient pas de l'actualisation maximale")
   verifier_vrai(all(is.na(ort$vintage_date_publication)),
-                "programmes", "une date de publication sur une ligne ORT")
+                "membres programmes", "une date de publication sur une ligne ORT")
   verifier_vrai(all(!is.na(ort$vintage_date_reference) &
                       grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                             ort$vintage_date_reference)),
-                "programmes", "une actualisation ORT hors format ISO")
+                "membres programmes", "une actualisation ORT hors format ISO")
 
   # une ligne par (territoire × sigle) — l'ingestion ne duplique rien
   verifier_egale(anyDuplicated(membres[c("territoire", "sigle")]), 0L,
-                 "programmes — aucune ligne en double")
-
-  # les agrégats de subventions du payload partagé (issue #178) : la table
-  # estampillée hebdomadaire de la source SCDL, avec une ligne de région
-  conventions <- normaliser_subventions_scdl(lire_subventions_scdl(scdl))
-  subventions <- construire_analytiques_subventions(conventions, base,
-                                                    vintages)
-  verifier_vrai(all(subventions$vintage_source ==
-                      vintages_programmes()$source[
-                        vintages_programmes()$id == "subventions_scdl"]),
-                "programmes", "une estampille de subventions hors contrat")
-  verifier_vrai(all(!is.na(subventions$montant)),
-                "programmes", "un montant de subventions NA")
-  verifier_vrai(any(subventions$type == "region"),
-                "programmes", "aucune ligne de région dans les subventions")
-  verifier_vrai(sum(subventions$montant[subventions$type == "region"]) > 0,
-                "programmes", "le total régional des subventions est nul")
+                 "membres programmes — aucune ligne en double")
 
   invisible(TRUE)
 }

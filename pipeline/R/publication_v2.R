@@ -819,7 +819,7 @@ publier_reference_v2 <- function(con, chemin, descripteur_chemin = NULL,
       } else {
         v2_executer(con, "DELETE FROM target_set_member")
         v2_executer(con, "DELETE FROM territory")
-        DBI::dbWriteTable(con, "territory", terr[, REFERENCE_V2_COLONNES,
+        DBI::dbWriteTable(con, "territory", terr[, reference_v2_colonnes(),
                                                   drop = FALSE],
                           append = TRUE, row.names = FALSE)
         # target_set : ids préservés par slug pour les survivants, frais
@@ -919,7 +919,7 @@ lire_reference_publiee_v2 <- function(con) {
                                        "target_set", "target_set_member"))
   version <- v2_lire_reference_info(con)
   terr_brut <- v2_lire(con, paste0(
-    "SELECT ", paste(REFERENCE_V2_COLONNES, collapse = ", "),
+    "SELECT ", paste(reference_v2_colonnes(), collapse = ", "),
     " FROM territory ORDER BY reference_position"))
   if (!nrow(terr_brut)) {
     fail_v2("référence publiée sans aucun territoire en base")

@@ -15,7 +15,7 @@ test_that("relock DPE à date_reference null : lockfile null, résolution et vin
   on.exit(unlink(c(cache, run_dir, lock), recursive = TRUE), add = TRUE)
 
   id <- "dpe_22"
-  m <- MANIFEST_HABITAT_DPE[MANIFEST_HABITAT_DPE$id == id, , drop = FALSE]
+  m <- MANIFEST_DPE[MANIFEST_DPE$id == id, , drop = FALSE]
   fichier <- m$fichier[[1L]]
   cible <- file.path(cache, fichier)
   readr::write_rds(tibble::tibble(x = 1), cible)

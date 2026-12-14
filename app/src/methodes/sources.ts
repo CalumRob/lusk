@@ -93,7 +93,7 @@ export function ancreDuJeu(id: string): string {
   return ancreSource(datasetDeSource(id))
 }
 
-/** La fenêtre glissante des millésimes DVF — l'expansion du manifeste (manifest_habitat_dvf.R). */
+/** La fenêtre glissante des millésimes DVF — l'expansion du manifeste (dvf.R). */
 const ANNEES_DVF = [2021, 2022, 2023, 2024, 2025] as const
 const DEPARTEMENTS_BRETAGNE = ['22', '29', '35', '56'] as const
 
@@ -447,7 +447,7 @@ export const SOURCES_METHODES: Record<string, SourceEditoriale> = {
   },
 
   // ---- Milieux (docs/themes/milieux.md — l'axe terre, ADR-0014) ----
-  // L'ordre du manifeste (manifest_milieux.R) : la source CONSOENAF (l'horloge
+  // L'ordre des fragments (sources_consoenaf.R, sources_rp.R) : la source CONSOENAF (l'horloge
   // annuelle de l'indicateur, l'anomalie d'unité documentée) et la série
   // historique du recensement — la source PARTAGÉE de la population de
   // l'Histoire (la même ligne que Démographie, la règle de source d'ADR-0014 :

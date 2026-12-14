@@ -15,7 +15,7 @@ if (!exists(".lusk_cache_imports_namespace", globalenv(), inherits = FALSE)) {
 # LUSK_CACHE/LUSK_SORTIE are intentionally absent: structural reads replace both
 # with isolated paths, so caller-owned temporary paths cannot affect the graph.
 ENV_GRAPHE_STRUCTURE <- c(
-  "LUSK_THEMES", "LUSK_MODE", "LUSK_SCALAR_SCOPE", "LUSK_PUBLISH_DB",
+  "LUSK_MODE", "LUSK_SCALAR_SCOPE", "LUSK_PUBLISH_DB",
   "LUSK_PUBLISH_PROFILE", "LUSK_AEDAR_ADDRESS_ORIGINS", "LUSK_AEDAR_PUBLISH_PROGRESS",
   "LUSK_ARTEFACTS", "LUSK_PUBLICATION_RECEIPTS", "LUSK_PUBLISH_OWNED_SERIES",
   "LUSK_PUBLISH_SERIES", "LUSK_BRIDGE_LOCK_TIMEOUT_MS",
@@ -25,7 +25,7 @@ ENV_GRAPHE_STRUCTURE <- c(
 
 environnement_graphe_structure <- function() {
   defauts <- c(
-    LUSK_THEMES = "", LUSK_MODE = "full", LUSK_SCALAR_SCOPE = "",
+    LUSK_MODE = "full", LUSK_SCALAR_SCOPE = "",
     LUSK_PUBLISH_DB = "", LUSK_PUBLISH_PROFILE = "",
     LUSK_AEDAR_ADDRESS_ORIGINS = "", LUSK_AEDAR_PUBLISH_PROGRESS = "",
     LUSK_ARTEFACTS = file.path("data", "artefacts"),
@@ -158,3 +158,9 @@ graphe_imports_namespace <- function(ns = asNamespace("lusk"),
   }
   get(slot, cache, inherits = FALSE)
 }
+
+# Le sanitiseur des noms de cibles PAR SOURCE vit dans le paquet
+# (suffixe_source_cible, sources_registre.R — définition unique partagée
+# graphe/contrat des verrous, revue #1436 N-3) : les tests le prennent
+# directement du namespace, jamais recopié (revue #1428 S-7).
+suffixe_cible_source <- suffixe_source_cible

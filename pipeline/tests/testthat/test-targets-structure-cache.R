@@ -7,7 +7,7 @@ test_that("one memoised manifest serves each effective graph environment", {
   writeLines("list()", file.path(projet, "_targets.R"))
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_THEMES = "", LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = "",
     LUSK_CACHE = tempfile("cache-appelant-"),
     LUSK_SORTIE = tempfile("sortie-appelant-")
@@ -38,9 +38,11 @@ test_that("one memoised manifest serves each effective graph environment", {
   expect_identical(manifeste_graphe()$name, premier$name)
   expect_identical(appels, 1L)
 
+  # Issue #1424 S6 : la variable de sélection par thème est retirée du graphe
+  # ET de la clé de structure — la poser ne change ni le manifeste ni la clé.
   withr::local_envvar(LUSK_THEMES = "economie")
   expect_identical(manifeste_graphe()$name, premier$name)
-  expect_identical(appels, 2L)
+  expect_identical(appels, 1L)
 })
 
 test_that("editing a tracked pipeline source invalidates the memoised graph", {
@@ -52,7 +54,7 @@ test_that("editing a tracked pipeline source invalidates the memoised graph", {
   writeLines("f <- function() 1", source_file)
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_THEMES = "", LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = ""
   )
 
@@ -80,7 +82,7 @@ test_that("a structural read restores targets options changed by _targets.R", {
   writeLines("list()", file.path(projet, "_targets.R"))
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_THEMES = "", LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = ""
   )
   targets::tar_option_with({
@@ -104,7 +106,7 @@ test_that("one memoised network uses an isolated store and reuses it", {
   writeLines("list()", file.path(projet, "_targets.R"))
   withr::local_dir(projet)
   withr::local_envvar(
-    LUSK_THEMES = "", LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
+    LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
     LUSK_PUBLISH_PROFILE = "", LUSK_SCALAR_SCOPE = ""
   )
 

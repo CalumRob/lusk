@@ -270,7 +270,7 @@ MANIFEST_APPARTENANCES <- tibble::tibble(
 # LE seam xlsx, volontairement mince : vérifie l'empreinte SHA-256 du zip
 # épinglé (`verifier_empreinte_fichier()`, précédent littoral), extrait le
 # membre dans le dossier d'extraction du cache sans jamais écraser
-# (`overwrite = FALSE`, patron EPCI de reshape_habitat_rp.R), et lit la
+# (`overwrite = FALSE`, patron EPCI de reshape_rp_logement.R), et lit la
 # feuille en texte intégral. Aucune validation métier ici — elle vit dans
 # `normaliser_appartenance()`.
 #

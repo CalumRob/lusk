@@ -32,6 +32,21 @@ copier_fixture_serie_historique <- function(cache) {
   )
 }
 
+# Issue #1424 S4 : les agregats d'un fixture milieux — le squelette
+# canonique est bâti depuis ses communes (épingle = consommation
+# coalescée à 0, le squelette historique du thème ; à défaut de colonne
+# de consommation — tables à la main minimales — épingle constante).
+construire_territoires_milieux_fixture <- function(communes) {
+  poids <- if ("naf11art25" %in% names(communes)) {
+    dplyr::coalesce(communes$naf11art25, 0)
+  } else {
+    rep(1, nrow(communes))
+  }
+  construire_territoires_milieux(
+    communes,
+    squelette_canonique_depuis_communes_test(communes, poids))
+}
+
 communes_fixture_milieux <- function(cache = NULL) {
   if (is.null(cache)) {
     cache <- tempfile("cache-milieux-")
@@ -263,7 +278,7 @@ cache_ocsge_milieux <- function() {
   for (dep in names(polygones_etat_ocsge_territoire)) {
     for (millesime in polygones_etat_ocsge_territoire[[dep]]$fenetre) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
-      ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+      ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
       writeBin(mini_7z(), file.path(cache, ligne$fichier))
       fixture_gpkg_ocsge_territoire(
         file.path(extrait_ocsge, sub("[.]7z$", ".gpkg", ligne$fichier)),
@@ -387,7 +402,7 @@ ajouter_patchs_fixture <- function(cache) {
   for (dep in names(polygones_patch_ocsge_territoire)) {
     spec <- polygones_patch_ocsge_territoire[[dep]]
     id <- paste0("ocsge_patch_correctif_", dep)
-    ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
     writeBin(mini_7z(), file.path(cache, ligne$fichier))
     fixture_gpkg_patch(
       file.path(extrait_ocsge, sub("[.]7z$", ".gpkg", ligne$fichier)),

@@ -27,7 +27,7 @@ EXCEPTIONS_BUDGET <- data.frame(
     NA_character_,
     "discipline de cue : un second appel SAUTE tout, une entrée touchée n'invalide que la chaîne",
     "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul",
-    "les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème)",
+    "les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème, S2)",
     NA_character_,
     "aucun site ne hache une enveloppe WFS brute (#1119)",
     NA_character_,

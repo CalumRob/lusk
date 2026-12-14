@@ -7,11 +7,13 @@
 # Le cron hebdomadaire est desactive par le proprietaire : le workflow reste
 # disponible en workflow_dispatch.
 #
-# La configuration du run est explicite : LUSK_MODE=cron, LUSK_CACHE=data/raw,
-# LUSK_SORTIE=../public/data et LUSK_THEMES=demographie,habitat,economie (les
-# trois themes legers du graphe ; le run complet inclut Milieux, Mobilite et
-# Programmes). LUSK_THEMES sert encore a la sélection du graphe et au chemin
-# "published" du verrou Mobilite.
+# La configuration du run est explicite : LUSK_MODE=cron, LUSK_CACHE=data/raw
+# et LUSK_SORTIE=../public/data. La liste des cibles du run leger vit EN CODE
+# (#1424 S6, decision Q7) : executer_graphe_cron() nomme les formes des
+# agregats legers (population, logement_stock/prix_dvf/dpe, economie) et leurs verrous via
+# cibles_cron() (pipeline/R/graphe_cron.R) ; le run complet local est un
+# tar_make() ordinaire. Le chemin "published" du verrou Mobilite vient du
+# registre des verrous + LUSK_SORTIE, jamais d'une variable de selection.
 #
 # Choix documentes qui restent valables :
 # - Tests d'abord : la suite testthat tourne AVANT le build.
@@ -76,7 +78,6 @@ jobs:
           LUSK_MODE: cron
           LUSK_CACHE: data/raw
           LUSK_SORTIE: ../public/data
-          LUSK_THEMES: "demographie,habitat,economie"
         run: |
           set +e
           Rscript -e 'pkgload::load_all(); quit(status = if (executer_graphe_cron()) 0 else 1)'
