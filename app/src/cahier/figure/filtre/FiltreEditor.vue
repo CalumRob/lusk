@@ -47,6 +47,8 @@ defineOptions({ name: 'FiltreEditor' })
 const props = withDefaults(defineProps<{
   modelValue: FiltreSpecData
   niveauLignes: FigureLevel
+  /** Barres : niveau du territoire des segments — l'effet se juge contre lui, pas contre le niveau de lignes. */
+  niveauSegment?: FigureLevel
   mode: 'nuage' | 'barres'
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
@@ -141,7 +143,8 @@ const phraseEffet = computed(() => {
   if (!sel) return ''
   if (sel.entree.libre) return 'Sans effet tant qu’aucune borne n’est posée.'
   const mesure = sel.entree.source.niveau
-  const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, props.niveauLignes, props.mode)
+  const niveauEffet = props.mode === 'barres' && props.niveauSegment ? props.niveauSegment : props.niveauLignes
+  const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
     if (props.mode === 'barres') {
       return `Elle ne compte, dans chaque barre, que les ${nomPluriel(mesure)} qui la valident.`

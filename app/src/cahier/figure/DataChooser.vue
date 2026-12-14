@@ -171,6 +171,13 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
   })
 })
 
+/** Le niveau du territoire du premier segment de Barres : celui contre lequel l'effet du filtre se juge. */
+const niveauSegmentBarres = computed<FigureLevel>(() => {
+  const segment = draftBars.value.bars[0]?.segments[0]
+  if (segment?.territory.kind === 'fixed') return segment.territory.type
+  return props.territoire?.type ?? 'region'
+})
+
 /** Le compte sous l'onglet Filtre : celui du modèle composé du brouillon (débouncé), jamais un second calcul. */
 const modeleApercuFiltre = computed<FigureModel | null>(() => {
   if (props.mode === 'variable' || !brouillonApercu.value) return null
@@ -895,6 +902,7 @@ function onLevelChange(next: FigureLevel): void {
         class="choix-donnees__filtre"
         v-model="draftFiltre"
         :niveau-lignes="draftLevel"
+        :niveau-segment="niveauSegmentBarres"
         :mode="estBarres ? 'barres' : 'nuage'"
         :discovery="props.discovery"
         :reference="props.reference"

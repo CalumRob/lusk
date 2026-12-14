@@ -251,6 +251,14 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     expect(w.find('[data-filtre-effet]').text()).toContain('dans chaque barre')
   })
 
+  it('Barres neuves (lignes aux communes) sur segment région : l’effet vise les membres de la barre', async () => {
+    const spec = { ...specBarres(filtreAB), rows: { kind: 'level', level: 'commune' } as const }
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-effet]').text()).toContain('dans chaque barre')
+    expect(w.find('[data-filtre-effet]').text()).not.toContain('Sans effet')
+  })
+
   it('compte sous l’onglet = communes réellement dessinées par le modèle du brouillon', async () => {
     const filtrePop = {
       conditions: { A: filtreAB.conditions.A },
