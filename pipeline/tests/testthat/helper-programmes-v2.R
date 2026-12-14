@@ -25,7 +25,7 @@ base_epci_programmes_v2pgm <- function() {
 
 # Les tables normalisées du fixture (la forme de
 # construire_donnees_programmes) : les cas à la main de
-# test-theme-programmes.R — 22001/29002 ACV signées ORT (rider), 22002
+# test-programmes-adhesions.R — 22001/29002 ACV signées ORT (rider), 22002
 # « Terminée » et 29001 « Non signée » (aucun rider), 22003/22004 signées
 # non labellisées (ORT commune + EPCI X), la ligne CRTE « COM » (22001,
 # jamais un badge).

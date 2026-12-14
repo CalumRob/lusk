@@ -14,7 +14,7 @@
 # payload — son argument `cache` (la sentinelle « cache » du registre,
 # #1430, qui ne servait qu'à lire la référence) disparaît avec lui.
 # Voir aussi l'assertion structurelle sur la commande du graphe dans
-# test-targets-graphe-cinq-themes.R et la commande épinglée de
+# test-targets-graphe-complet.R et la commande épinglée de
 # test-verrous-registre.R.
 #
 # Le verrou complet tourne sur des MOCKS : les micro-gardes `verifier_egale` /

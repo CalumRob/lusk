@@ -1,5 +1,5 @@
-# test-targets-graphe-cinq-themes -------------------------------------------------
-# Issue #341 : le graphe targets généralisé aux CINQ producteurs — piloté par
+# test-targets-graphe-complet ------------------------------------------------------
+# Issue #341 : le graphe targets généralisé aux producteurs — piloté par
 # les registres (sources, agrégats, ressources, verrous), jamais une liste de
 # pas par producteur ni un nom de thème en dur. Issue #1424 S6 : le graphe
 # définit TOUJOURS toutes les cibles ; la sélection se fait par noms
@@ -9,17 +9,17 @@
 #
 # Deux portes complémentaires, aucune donnée réelle (CI-safe — US 15) :
 #   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le _targets.R
-#     du pipeline) — les cinq familles de targets présentes, et l'ISOLATION
+#     du pipeline) — les familles de targets des producteurs présentes, et l'ISOLATION
 #     par producteur des étapes de données (aucune arête entre les cibles de
 #     données de deux producteurs — la sémantique de skip au niveau du graphe) ;
-#   - FIXTURES : le mini-paquet plurithème (helper-targets-fixtures) — un
-#     deuxième thème se câble dans un mini-graphe FABRIQUE par la seule entrée
-#     du registre toy (la propriété « futur thème » qui tourne), et un
-#     changement de pièce d'un thème n'invalide que SON aval.
+#   - FIXTURES : le mini-paquet multi-producteurs (helper-targets-fixtures) — un
+#     deuxième producteur se câble dans un mini-graphe FABRIQUE par la seule entrée
+#     du registre toy (la propriété « futur producteur » qui tourne), et un
+#     changement de pièce d'un producteur n'invalide que SON aval.
 # La preuve de bout en bout sur données réelles reste test-targets-byte-identical.R
 # (detecter_changement FALSE sur le même cache).
 
-test_that("le graphe câble les cinq producteurs depuis les registres — aucun pas par thème", {
+test_that("le graphe câble les producteurs depuis les registres — aucun pas par producteur", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   # le graphe complet (toujours défini en entier, S6). Issue #341 (course en
@@ -30,9 +30,9 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # les cinq grappes couche 1 : la MÊME famille de targets par producteur,
+  # les grappes couche 1 : la MÊME famille de targets par producteur,
   # nommée depuis le slug de l'entrée du registre — une liste de pas par
-  # thème n'existe nulle part.
+  # producteur n'existe nulle part.
   # Issue #1424 S2 : le téléchargement n'est plus par thème — `brut_<thème>` et
   # `vintages_table_<thème>` restent, `sources_<thème>` / `fichiers_<thème>`
   # ont disparu au profit des cibles par source (test dédié ci-dessous).
@@ -208,7 +208,15 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_false(grepl("(^|[^A-Za-z0-9_])source_epci([^A-Za-z0-9_]|$)",
                      commande("fichier_epci_extrait")),
                info = "fichier_epci_extrait dépend encore directement de source_epci")
-  expect_true(grepl("fichier_epci", commande("brut_logement_stock"), fixed = TRUE))
+  # #1450 PR1 : le brut logement_stock ne dézipe plus lui-même — il reçoit
+  # le chemin extrait de la cible unique `fichier_epci_extrait` (mot entier,
+  # jamais le zip `fichier_epci` en dépendance directe).
+  expect_true(grepl("(^|[^A-Za-z0-9_])fichier_epci_extrait([^A-Za-z0-9_]|$)",
+                    commande("brut_logement_stock")),
+              info = "brut_logement_stock ne dépend pas de fichier_epci_extrait")
+  expect_false(grepl("(^|[^A-Za-z0-9_])fichier_epci([^A-Za-z0-9_]|$)",
+                     commande("brut_logement_stock")),
+               info = "brut_logement_stock dépend encore directement du zip fichier_epci")
   expect_true(grepl("fichier_logements", commande("brut_logement_stock"), fixed = TRUE))
   expect_true(grepl("fichier_logements", commande("brut_mobilite"), fixed = TRUE))
 })
@@ -436,13 +444,18 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     enaf = list(forme = "forme_conso_enaf_annuel", agregat = "agregats_enaf", brut = "brut_enaf", vintages = "vintages_table_enaf",
                    manifest = unique(c(sources_pour(registre_agregats()[["enaf"]]$sources)$id, "serie_historique")), relais = character(0), relais_construits = character(0))
   )
-  # #1424 S7 P6 D4/D5 : l'amont d'une forme vaut l'union des sources
-  # PROJETÉES (vintages) et des sources LUES par le brut (`sources_brut`
-  # effectif) — lu jamais projeté inclus (communes_limites/cog de
-  # l'artificialisation, base EPCI de flores/chômage).
+  # #1424 S7 P6 D4/D5 + #1450 PR1 : l'amont d'une forme vaut l'union des
+  # sources PROJETÉES (vintages) et des sources LUES par le brut —
+  # `sources_brut` effectif PLUS les sources atteintes via ses cibles
+  # d'extraction (`extractions_brut` : epci via fichier_epci_extrait pour
+  # les six lecteurs de la base) — lu jamais projeté inclus
+  # (communes_limites/cog de l'artificialisation).
   for (slug_p6 in names(producteurs)) {
     e <- registre_agregats()[[slug_p6]]
     sb <- if (is.null(e$sources_brut)) e$sources else e$sources_brut
+    if (!is.null(e$extractions_brut)) {
+      sb <- union(sb, names(e$extractions_brut))
+    }
     producteurs[[slug_p6]]$manifest <-
       unique(c(producteurs[[slug_p6]]$manifest, sb))
   }
@@ -470,11 +483,11 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     # producteur, jamais le brut/l'agrégat/les vintages d'un autre
     # producteur, jamais une forme d'un autre producteur.
     ids_attendus <- unique(c(prod$manifest, ids_partages))
-    # fichier_epci est amont de TOUS les producteurs : directement pour
-    # ceux qui déclarent epci (logement_stock/population/enaf/artificialisation), via
-    # base_epci -> fichier_epci_extrait (S4 : la base partagée suit
-    # l'extraction, qui suit le zip par contenu) pour les blocs —
-    # une nouvelle édition du zip invalide chaque forme.
+    # fichier_epci est amont de TOUS les producteurs : via
+    # fichier_epci_extrait (l'écrivain unique, S4) — directement pour les six
+    # bruts qui lisent la base extraite (#1450 PR1), via base_epci ->
+    # fichier_epci_extrait pour les autres blocs — l'extraction suit le zip
+    # par contenu, une nouvelle édition invalide chaque forme.
     sources_attendues <- c(
       paste0("source_", suffixe_cible_source(ids_attendus)),
       paste0("fichier_", suffixe_cible_source(ids_attendus)),
@@ -641,7 +654,7 @@ test_that("les commandes forme logement/prix/dpe du graphe s'exécutent — buil
     fx$dpe, squelette = squelette))
 
   # La référence mini vient du seam partagé (helper-reference-canonique.R).
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     agregats_stock, repertoire = tempfile("ref-logement-graphe-"))
   environnement$agregats_logement_stock <- agregats_stock
   environnement$agregats_prix_dvf <- agregats_prix
@@ -826,7 +839,7 @@ test_that("les commandes forme population du graphe s'exécutent — builder par
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `population_v2_fixture`) : aucun fixture de référence propre
   # à ce fichier.
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     agregats, repertoire = tempfile("ref-population-graphe-"))
   environnement$agregats_population <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
@@ -1142,10 +1155,10 @@ test_that("les commandes forme des blocs du graphe s'exécutent — entrées tra
   # Les bruts sont appelés par symbole SUR LEUR builder de source.
   expect_true(grepl("construire_sirene_normalise(cache=",
                     propre("brut_sirene"), fixed = TRUE))
-  expect_true(grepl("construire_brut_flores(cache=",
-                    propre("brut_effectifs_salaries"), fixed = TRUE))
-  expect_true(grepl("construire_brut_rp_chomage(cache=",
-                    propre("brut_chomage"), fixed = TRUE))
+  expect_true(grepl("construire_brut_flores\\(cache=[^,]+,fichier_epci_extrait=fichier_epci_extrait\\)",
+                    propre("brut_effectifs_salaries")))
+  expect_true(grepl("construire_brut_rp_chomage\\(cache=[^,]+,fichier_epci_extrait=fichier_epci_extrait\\)",
+                    propre("brut_chomage")))
   forme_par_ressource <- list(
     effectifs_salaries = c("agregats_effectifs_salaries",
                            "vintages_table_effectifs_salaries"),
@@ -1235,7 +1248,7 @@ test_that("les commandes forme des blocs du graphe s'exécutent — entrées tra
                      sort(as.character(agregats_par_bloc[[id]]$code)),
                      info = id)
   }
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     territoires_ref, repertoire = tempfile("ref-blocs-graphe-"))
   environnement$forme_reference_territoires <- recu_ref$chemin
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
@@ -1438,7 +1451,7 @@ test_that("les commandes forme ex-milieux du graphe s'exécutent — builder par
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `enaf_artif_v2_fixture` en PR1) : aucun fixture de référence
   # propre à ce fichier.
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     agregats_artif, repertoire = tempfile("ref-ex-milieux-graphe-"))
   environnement$agregats_enaf <- agregats_enaf
   environnement$agregats_artificialisation <- agregats_artif
@@ -1553,7 +1566,7 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
                     fixed = TRUE))
 })
 
-test_that("les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème, S2)", {
+test_that("les étapes de données d'un producteur ne dépendent jamais de celles d'un autre (skip par producteur, S2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   reseau <- reseau_graphe()
@@ -1567,10 +1580,13 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   # (aucun brut/vintages d'un autre producteur en amont). Les sources
   # partagées (`epci`, `serie_historique`, le snapshot SIRENE des blocs
   # éco+structure) sont les seules cibles communes assumées.
-  # Revue #1444 KEY 3 + #1424 S7 P6 : le sous-ensemble du BRUT est
-  # `sources_brut` effectif (explicite ou NULL = `sources`), celui des
-  # vintages reste `sources` — les divergences courent dans les deux sens
-  # (projeté jamais lu ; lu jamais projeté).
+  # Revue #1444 KEY 3 + #1424 S7 P6 + #1450 PR1 : le sous-ensemble du BRUT
+  # est `sources_brut` effectif (explicite ou NULL = `sources`) PLUS les
+  # cibles d'extraction déclarées (`extractions_brut` — l'exception nommée
+  # au « fichier_ direct » : la source y est atteinte via son écrivain
+  # unique, jamais dézipée par le brut), celui des vintages reste
+  # `sources` — les divergences courent dans les deux sens (projeté jamais
+  # lu ; lu jamais projeté).
   # Issue #1424 S6 : les sous-ensembles viennent des entrées du registre des
   # agrégats (les producteurs, programmes inclus — jamais un descripteur).
   # #1424 S7 P3 : les cibles sont lues sur les entrées (brut_sirene est
@@ -1589,6 +1605,11 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
     }
     attendus_brut <- paste0("fichier_",
                             suffixe_cible_source(sources_brut))
+    if (!is.null(entree$extractions_brut)) {
+      attendus_brut <- c(attendus_brut,
+                         vapply(entree$extractions_brut, as.character,
+                                character(1)))
+    }
     for (paire_cible in list(list(cible = entree$brut,
                                   attendus = attendus_brut),
                              list(cible = entree$vintages,
@@ -1629,15 +1650,83 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
                  info = paste("vintages artificialisation ne projette pas",
                               fichier))
   }
-  # Les sources partagées sont bien consommées des deux côtés (le partage
-  # est réel, pas une absence de câblage) : `fichier_epci` est une dépendance
-  # directe des bruts qui extraient la base eux-mêmes — population,
-  # logement_stock, enaf, et depuis #1424 S7 P6 (D5) effectifs/chômage.
-  for (theme in c("population", "logement_stock", "enaf",
-                  "effectifs_salaries", "chomage")) {
-    expect_true("fichier_epci" %in% dependances(paste0("brut_", theme)),
-                info = paste("brut_", theme, "ne suit pas fichier_epci"))
+  # #1450 PR1 : les six lecteurs de la base EPCI dépendent de l'écrivain
+  # unique `fichier_epci_extrait` — jamais du zip `fichier_epci` en direct
+  # (la fraîcheur du zip traverse l'extraction) — et la commande leur passe
+  # le chemin extrait en argument nommé de même nom.
+  manifeste <- manifeste_graphe()
+  commande_de <- function(nom) {
+    gsub("\\s+", "", manifeste$command[manifeste$name == nom])
   }
+  for (theme in c("population", "logement_stock", "enaf",
+                  "effectifs_salaries", "chomage", "artificialisation")) {
+    brut_theme <- paste0("brut_", theme)
+    expect_true("fichier_epci_extrait" %in% dependances(brut_theme),
+                info = paste(brut_theme, "ne suit pas fichier_epci_extrait"))
+    expect_false("fichier_epci" %in% dependances(brut_theme),
+                 info = paste(brut_theme,
+                              "dépend encore directement du zip fichier_epci"))
+    expect_true(grepl("fichier_epci_extrait=fichier_epci_extrait",
+                      commande_de(brut_theme), fixed = TRUE),
+                info = paste(brut_theme,
+                             "ne reçoit pas fichier_epci_extrait en argument"))
+  }
+})
+
+test_that("aucun builder de R/ n'extrait le zip EPCI — l'écrivain unique est fichier_epci_extrait (_targets.R, #1450 PR1)", {
+  # Audit structurel : on marche les corps de TOUTES les fonctions du
+  # namespace (donc tous les builders de pipeline/R/) et on recueille les
+  # appels unzip/utils::unzip dont un argument mentionne epci (zip,
+  # sources_pour("epci"), MANIFEST_EPCI, variable zip_epci…). Les autres
+  # dézips (RP, COG, OCS-GE…) restent licites en PR1 — ils migrent en PR2.
+  appels_unzip_epci <- function(x) {
+    trouves <- character(0)
+    rec <- function(y) {
+      if (is.call(y)) {
+        tete <- y[[1L]]
+        nom_tete <- if (is.symbol(tete)) {
+          as.character(tete)
+        } else {
+          paste(deparse(tete), collapse = "")
+        }
+        if (nom_tete %in% c("unzip", "utils::unzip")) {
+          texte <- paste(deparse(y), collapse = " ")
+          if (grepl("epci", texte, ignore.case = TRUE)) {
+            trouves <<- c(trouves, texte)
+          }
+        }
+        # Les arguments manquants (formals de fonctions internes…) lèvent
+        # une erreur à la traversée — ils ne portent aucun appel : on les
+        # saute, le reste du corps continue d'être audité.
+        for (elt in as.list(y)[-1L]) {
+          tryCatch(rec(elt), error = function(e) NULL)
+        }
+      }
+      invisible(NULL)
+    }
+    rec(x)
+    trouves
+  }
+
+  offenders <- character(0)
+  for (nom_fn in ls(asNamespace("lusk"))) {
+    fn <- getFromNamespace(nom_fn, "lusk")
+    if (!is.function(fn)) next
+    trouves <- appels_unzip_epci(body(fn))
+    if (length(trouves)) {
+      offenders <- c(offenders, paste0(nom_fn, " : ", trouves))
+    }
+  }
+  expect_identical(offenders, character(0))
+
+  # L'écrivain unique subsiste, dans _targets.R : exactement UN appel
+  # unzip visant le zip EPCI, avec overwrite = TRUE.
+  expressions <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
+  trouves_cible <- unlist(lapply(expressions, appels_unzip_epci),
+                          use.names = FALSE)
+  expect_length(trouves_cible, 1L)
+  expect_true(grepl("overwrite=TRUE",
+                    gsub("\\s+", "", trouves_cible[[1L]]), fixed = TRUE))
 })
 
 test_that("la vérification de structure lit un store isolé — jamais la meta réelle en cours d'écriture (course parallèle #341)", {
@@ -1699,6 +1788,7 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
     sources = registre_agregats()$population$sources,
     brut_builder = "construire_brut_population",
     vintages_builder = NULL,
+    extractions_brut = NULL,
     raccordement = FALSE
   )
 
@@ -1714,6 +1804,19 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
   }, character(1))
   expect_true(any(grepl("fichier_serie_historique", commandes, fixed = TRUE)))
   expect_true(any(grepl("sources_pour", commandes, fixed = TRUE)))
+  # #1450 PR1 : sur l'entrée RÉELLE population, la même fabrique déclare la
+  # cible d'extraction en dépendance du brut et la passe au builder en
+  # argument nommé de même nom — jamais le zip en direct.
+  grappe_pop <- env$grappe_couche1(registre_agregats()$population,
+                                   mode = "full", cache = "data/raw")
+  noms_pop <- vapply(grappe_pop, function(t) t$settings$name, character(1))
+  cmd_pop <- paste(
+    deparse(grappe_pop[[which(noms_pop == "brut_population")]]$command$expr),
+    collapse = " ")
+  expect_true(grepl("fichier_epci_extrait", cmd_pop, fixed = TRUE))
+  expect_true(grepl("fichier_epci_extrait=fichier_epci_extrait",
+                    gsub("\\s+", "", cmd_pop), fixed = TRUE))
+  expect_false(grepl("(^|[^A-Za-z0-9_])fichier_epci([^A-Za-z0-9_]|$)", cmd_pop))
   # #1362 PR3/S6 : la branche payload est retirée — même une entrée jouet ne
   # reçoit plus de target payload.
   expect_false("payload_jetable" %in% noms)
@@ -1758,7 +1861,7 @@ test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro �
   expect_identical(targets::tar_read(brut_toy2)$base2, c(1L, 2L, 3L))
 })
 
-test_that("sémantique de skip par thème : un changement de pièce de toy ne touche pas toy2", {
+test_that("sémantique de skip par producteur : un changement de pièce de toy ne touche pas toy2", {
   projet <- installer_mini_projet_multi()
   withr::local_dir(projet)
 

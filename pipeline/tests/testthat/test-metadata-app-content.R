@@ -1,7 +1,9 @@
-# test-theme-metadata-app-content ------------------------------------------------
+# test-metadata-app-content ------------------------------------------------------
 # #1374 : les contrats de contenu du canon app-owned qui restent vérifiables
 # côté producteur (ils croisent le JSON avec des manifests R). Le JSON est lu
-# dans l'UNIQUE copie de l'app via helper-theme-metadata-app.R.
+# dans l'UNIQUE copie de l'app via helper-metadata-app.R. Le « theme » des
+# chemins lus (theme_<slug>.json sous app/src/payload/theme-metadata) désigne
+# les thèmes de l'app, propriétaire du canon (ADR-0053) — il est légitime là.
 
 test_that("la provenance B316 et IRVE publiée suit les manifests canoniques", {
   metadata <- lire_metadata_app("mobilite")

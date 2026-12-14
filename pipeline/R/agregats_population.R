@@ -47,19 +47,25 @@ assembler_communes <- function(serie, menages, age, epci) {
 }
 
 # construire_brut_population ---------------------------------------------------
-# Le brut de la population : décompresse le cache (les quatre sources du
-# dossier complet), lit les fichiers longs INSEE + la base des EPCI et
-# assemble la table des communes bretonnes (assembler_communes).
-construire_brut_population <- function(cache = "data/raw",
-                                    sortie = "data/processed/communes_brut.rds") {
+# Le brut de la population : décompresse le cache (les trois zips RP du
+# dossier complet), lit les fichiers longs INSEE + la base des EPCI —
+# reçue par l'argument `fichier_epci_extrait`, la cible d'extraction
+# unique du graphe (#1450 PR1 ; défaut = le chemin extrait du cache) —
+# et assemble la table des communes bretonnes (assembler_communes).
+construire_brut_population <- function(
+    cache = "data/raw",
+    sortie = "data/processed/communes_brut.rds",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
   extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 
   # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
-  # sont laissés intacts, sans spammer de warning à chaque relance)
+  # sont laissés intacts, sans spammer de warning à chaque relance) —
+  # jamais le zip EPCI : son extraction est l'affaire de la cible unique.
   for (f in sources_pour(c("serie_historique", "menages",
-                           "age_detail", "epci"))$fichier) {
+                           "age_detail"))$fichier) {
     suppressWarnings(
       utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
     )
@@ -74,7 +80,7 @@ construire_brut_population <- function(cache = "data/raw",
   age <- lire_csv_long(
     file.path(extrait, "DS_RP_POPULATION_PRINC_2023_data.csv")
   )
-  epci <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+  epci <- lire_epci(fichier_epci_extrait)
 
   brut <- assembler_communes(
     pivoter_serie(serie), pivoter_menages(menages), pivoter_age(age), epci

@@ -16,7 +16,7 @@
 #     pas la couche construire lourde (Q1) - et la frontiere du skip suit la
 #     frontiere des AGREGATS du registre : les etapes de donnees d'un
 #     producteur ne dependent jamais de celles d'un autre
-#     (test-targets-graphe-cinq-themes) ;
+#     (test-targets-graphe-complet) ;
 #   - un changement de corps d'un builder invalide tout l'aval meme sans
 #     changement d'entrees - le piege de la fraicheur (#325) est gere
 #     nativement par le hash des fonctions importees (Q2) ;
@@ -275,10 +275,12 @@ forme_reference_cible <- tar_target_raw(
 grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   if (!is.list(entree) || is.null(entree$slug) || is.null(entree$brut) ||
       is.null(entree$vintages) || is.null(entree$brut_builder) ||
-      !("vintages_builder" %in% names(entree)) || is.null(entree$sources) ||
+      !("vintages_builder" %in% names(entree)) ||
+      !("extractions_brut" %in% names(entree)) || is.null(entree$sources) ||
       is.null(entree$raccordement) || !is.character(entree$sources)) {
     stop("grappe_couche1 — entree doit être une entrée de ",
          "registre_agregats() (slug, brut, vintages, sources, ",
+         "extractions_brut, ",
          "brut_builder, vintages_builder, raccordement).", call. = FALSE)
   }
   nom <- entree$slug
@@ -293,15 +295,20 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # et la table des vintages dépendent des `fichier_<id>` de LEUR
   # sous-ensemble : la fraîcheur est par source, un octet modifié
   # n'invalide plus que ses consommateurs directs.
-  # Revue #1444 KEY 3 + #1424 S7 P6 D4/D5 : les deux sous-ensembles se
-  # séparent — `sources` (les ids projetés par les vintages ET les deps de
-  # sa commande) contre `sources_brut` effectif (les fichiers que le brut
-  # LIT : explicite ou NULL = `sources`, le défaut ; contraté au registre
-  # des sources dans verifier_contrat_registre_agregats). Les divergences
-  # courent dans les deux sens : projeté jamais lu (la série de
-  # l'artificialisation, sncf/dila de la mobilité) et lu jamais projeté
-  # (communes_limites/cog de l'artificialisation, base EPCI des bruts
-  # Flores/chômage).
+  # Revue #1444 KEY 3 + #1424 S7 P6 D4/D5 + #1450 PR1 : les deux
+  # sous-ensembles se séparent — `sources` (les ids projetés par les
+  # vintages ET les deps de sa commande) contre `sources_brut` effectif
+  # (les fichiers que le brut LIT directement : explicite ou NULL =
+  # `sources`, le défaut ; contraté au registre des sources dans
+  # verifier_contrat_registre_agregats). Les divergences courent dans les
+  # deux sens : projeté jamais lu (la série de l'artificialisation,
+  # sncf/dila de la mobilité) et lu jamais projeté par ses propres
+  # vintages (communes_limites/cog de l'artificialisation). Les sources
+  # lues via une cible d'extraction (`extractions_brut`, #1450 PR1) ne
+  # sont PAS des `sources_brut` : le brut dépend du symbole de la cible
+  # d'extraction (l'écrivain unique — `fichier_epci_extrait` pour la base
+  # EPCI) et le reçoit en argument nommé de même nom ; la fraîcheur du
+  # zip traverse la cible, jamais un dézipage local du brut.
   ids_sources <- entree$sources
   ids_brut <- if (!is.null(entree$sources_brut)) {
     entree$sources_brut
@@ -310,14 +317,27 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   }
   fichiers <- lapply(ids_sources, symbole_fichier)
   fichiers_brut <- lapply(ids_brut, symbole_fichier)
+  symboles_extraction <- if (is.null(entree$extractions_brut)) {
+    list()
+  } else {
+    unname(entree$extractions_brut)
+  }
   brut <- as.name(entree$brut)
   vintages <- as.name(entree$vintages)
 
   # construire : le builder du thème, appelé par son SYMBOLE — un changement
-  # de corps invalide tout l'aval même sans changement d'entrées (Q2).
+  # de corps invalide tout l'aval même sans changement d'entrées (Q2). Les
+  # cibles d'extraction déclarées lui sont passées en arguments nommés
+  # (nom = nom de la cible, valeur = son symbole) — le contrat du registre
+  # garantit que le builder déclare ces formals.
+  arguments_brut <- list(cache = cache)
+  for (symbole_extraction in symboles_extraction) {
+    arguments_brut[[as.character(symbole_extraction)]] <- symbole_extraction
+  }
+  appel_brut <- as.call(c(list(construire), arguments_brut))
   commande_brut <- as.call(c(
-    list(as.name("{")), fichiers_brut,
-    list(bquote(.(construire)(cache = .(cache))))
+    list(as.name("{")), fichiers_brut, symboles_extraction,
+    list(appel_brut)
   ))
 
   # vintages : deux formes (issue #1424 S7 P0 — les ex-wrappers
@@ -818,8 +838,12 @@ grappes_couche1 <- grappes_couche1[
 # ET les noms des cibles partagées (garde ci-dessous sur cibles_partagees)
 # sont lus de la même constante que cibles_cron() (graphe_cron.R).
 referentiel_partage <- noms_referentiel_partage()
+# Les sources atteintes via une extraction (#1450 PR1) entrent dans
+# l'union comme les lues directes : leur `fichier_<id>` doit exister pour
+# que la cible d'extraction qui les consomme soit câblée.
 ids_agregats <- unique(unlist(
-  lapply(registre_agregats(), function(a) c(a$sources, a$sources_brut)),
+  lapply(registre_agregats(), function(a) c(a$sources, a$sources_brut,
+                                            names(a$extractions_brut))),
   use.names = FALSE))
 grappes_sources <- grappe_sources(c(ids_agregats,
                                     referentiel_partage$ids_sources))
@@ -830,7 +854,7 @@ grappes_sources <- grappe_sources(c(ids_agregats,
 # de sélection : chaque agrégat à formes du registre est câblé (Mobilité,
 # sans agrégat, est sautée) et une forme ciblée (tar_make(names =
 # "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
-# producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
+# producteur (ensemble exact épinglé par test-targets-graphe-complet et
 # test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6 ;
 # le brut du bracket partagé des deux agrégats ex-milieux depuis #1424 S7 P5)
 # se déclarent une fois, par le NOM de sa cible d'agrégat — donnée du

@@ -684,18 +684,15 @@ construire_etats_ocsge_communes <- function(cache, communes, sortie) {
 # Persiste la table sous data/processed/milieux/ocsge_communes.rds
 # (idempotent) et la retourne. Le brut ne porte AUCUNE population : le
 # bracket entre dans l'agrégat (agregats_artificialisation.R), jamais ici.
-construire_brut_etats_ocsge <- function(cache = "data/raw",
-                                        sortie = "data/processed/milieux/ocsge_communes.rds") {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-
-  # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
-  # télécharge, on l'extrait ici (idempotent) pour lire l'identité des communes
-  zip_epci <- MANIFEST_EPCI$fichier[[1L]]
-  suppressWarnings(
-    utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
-  )
-  base_epci <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+construire_brut_etats_ocsge <- function(
+    cache = "data/raw",
+    sortie = "data/processed/milieux/ocsge_communes.rds",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
+  # la base des EPCI est partagée : elle parvient par l'argument
+  # `fichier_epci_extrait`, la cible d'extraction unique du graphe
+  # (#1450 PR1 ; défaut = le chemin extrait du cache) — jamais dézipée ici.
+  base_epci <- lire_epci(fichier_epci_extrait)
 
   communes <- base_epci %>%
     dplyr::transmute(
