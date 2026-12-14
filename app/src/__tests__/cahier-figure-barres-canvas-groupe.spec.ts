@@ -126,6 +126,20 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
   })
 
+  it('en Lignes, glisser au centre d’un créneau groupe aussi (axe vertical) (#1452 revue)', async () => {
+    const spec = { ...specSimple(), orientation: 'lignes' as const }
+    const wrapper = monter(spec, { ...modeleSimple(), orientation: 'lignes' })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    // Vue 640×170 : créneau ≈ 39 px dès y=16 (2 créneaux + « + ») ; centre du 2ᵉ ≈ y=75.
+    svg.getBoundingClientRect = () => ({ width: 640, height: 170, left: 0, top: 0, right: 640, bottom: 170, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 300, clientY: 75 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    const emissions = wrapper.emitted('update:spec')!
+    expect(emissions).toHaveLength(1)
+    expect(idsParGroupe(emissions[0]![0] as FigureBarsSpec)).toEqual([['b', 'a']])
+  })
+
   it('le panneau règle la demi-teinte d’une sous-barre et persiste le réglage', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     // La sélection par défaut est la dernière sous-barre (b).

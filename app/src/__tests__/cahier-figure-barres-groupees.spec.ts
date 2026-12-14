@@ -226,6 +226,20 @@ describe('composition groupée (#1452)', () => {
     expect(manuel.groupes!.map((g) => g.barres[0]!.total)).toEqual([20, 60])
   })
 
+  it('première sous-barre absente : le créneau trie en dernier, même si la seconde a une valeur (#1452 revue)', () => {
+    const groupes = [
+      groupe(barre({ resource: 'inconnu', coordinates: {} }), barre(voiture)),
+      groupe(barre(velo)),
+    ]
+    for (const tri of ['descendant', 'ascendant'] as const) {
+      const model = compose(specDe(barsSpec(groupes, { sort: tri })))
+      expect(model.groupes!.map((g) => g.barres[0]!.missing)).toEqual([false, true])
+      expect(model.groupes!.at(-1)!.barres.map((b) => b.total)).toEqual([null, 50])
+    }
+    const manuel = compose(specDe(barsSpec(groupes, { sort: 'manuel' })))
+    expect(manuel.groupes!.map((g) => g.barres[0]!.missing)).toEqual([true, false])
+  })
+
   it('le libellé du créneau : auto = première sous-barre, surcharge par l’id du groupe', () => {
     const avec = compose(specDe(barsSpec([
       { id: 'g1', libelle: 'Mon créneau', barres: [barre(voiture), barre(velo)] },

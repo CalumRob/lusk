@@ -285,50 +285,6 @@ export function deplacerBarre(spec: FigureBarsSpec, from: number, to: number): F
   return { ...base, bars }
 }
 
-/**
- * Glisser une barre dessinée, sous un tri comme en ordre manuel : la Figure
- * passe en « Ordre manuel », l'ordre alors dessiné devient l'ordre écrit, et
- * le groupe de la barre glissée prend la place du groupe visé. Tout se nomme
- * par id : ni la place dessinée ni la place écrite ne servent d'identité.
- * (Le glisser groupé complet est `appliquerGlisserBarre` ; celui-ci garde le
- * geste historique d'un créneau vers un autre.)
- */
-export function deplacerBarreParIds(
-  spec: FigureBarsSpec,
-  ordreDessine: readonly string[],
-  barId: string,
-  cibleId: string,
-): FigureBarsSpec {
-  if (barId === cibleId) return spec
-  const base = assurerIdsBarres(spec)
-  const plats = sousBarres(base)
-  const groupeDe = (id: string): number => {
-    const trouvee = plats.find((sous) => idBarre(sous.barre, sous.indexPlat) === id)
-    return trouvee ? trouvee.indexGroupe : -1
-  }
-  const source = groupeDe(barId)
-  const cible = groupeDe(cibleId)
-  if (source < 0 || cible < 0) return spec
-  const rang = (indexGroupe: number): number => {
-    const groupe = base.bars[indexGroupe]!
-    const rangs = groupe.barres
-      .map((barre, j) => ordreDessine.indexOf(idBarre(barre, plats.find((s) => s.groupe === groupe && s.indexBarre === j)!.indexPlat)))
-      .filter((r) => r >= 0)
-    return rangs.length ? Math.min(...rangs) : Number.MAX_SAFE_INTEGER
-  }
-  const ordonnees = base.bars
-    .map((groupe, i) => ({ groupe, i }))
-    .sort((a, b) => rang(a.i) - rang(b.i) || a.i - b.i)
-    .map(({ groupe }) => groupe)
-  const de = ordonnees.findIndex((groupe) => groupe === base.bars[source])
-  const vers = ordonnees.findIndex((groupe) => groupe === base.bars[cible])
-  if (de < 0 || vers < 0) return spec
-  const bars = [...ordonnees]
-  const [groupe] = bars.splice(de, 1)
-  bars.splice(vers, 0, groupe!)
-  return { ...base, bars, sort: 'manuel' }
-}
-
 /** Le geste complet d'un glisser déposé (#1452), avec l'ordre dessiné des groupes pour partir du dessin. */
 export interface GlisserBarreSpec extends FigureBarDropGesture {
   /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et passe en manuel. */

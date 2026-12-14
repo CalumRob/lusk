@@ -82,22 +82,10 @@ const emit = defineEmits<{
 }>()
 
 /**
- * Les créneaux dessinés (#1452) : ceux du modèle, ou un singleton par barre
- * pour les modèles d'avant les groupes (même couture qu'à la composition).
+ * Les créneaux dessinés (#1452 revue) : ceux du modèle composé — la couture
+ * de composition garantit `groupes`, le rendu ne synthétise plus rien.
  */
-const groupesDessines = computed<FigureBarGroupModel[]>(() => {
-  if (props.bars.groupes?.length) return props.bars.groupes
-  return props.bars.bars.map((barre, i) => ({
-    id: barre.groupeId ?? `groupe-${i}`,
-    name: barre.name,
-    defaultName: barre.defaultName ?? barre.name,
-    // Un modèle sans groupes n'a pas de libellé de créneau : jamais de surcharge de groupe dérivée.
-    customLabel: false,
-    barres: [barre],
-    sourceIndex: i,
-    missing: barre.missing,
-  }))
-})
+const groupesDessines = computed<FigureBarGroupModel[]>(() => props.bars.groupes)
 
 /** Les sous-barres dans l'ordre dessiné (créneau par créneau). */
 const barresDessinees = computed(() => groupesDessines.value.flatMap((groupe) => groupe.barres))

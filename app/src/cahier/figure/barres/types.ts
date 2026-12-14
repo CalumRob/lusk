@@ -323,8 +323,8 @@ export interface FigureBarsModel {
   ticks: number[]
   /** Les sous-barres dans l'ordre DESSINÉ (créneaux triés, sous-barres dans le leur). */
   bars: FigureBarModel[]
-  /** Les créneaux dans l'ordre DESSINÉ (#1452) ; absent = un créneau singleton par barre (anciens modèles). */
-  groupes?: FigureBarGroupModel[]
+  /** Les créneaux dans l'ordre DESSINÉ (#1452) — toujours ceux de la composition, jamais synthétisés au rendu. */
+  groupes: FigureBarGroupModel[]
   legend: FigureBarLegendEntry[]
   emptyText: string | null
   toutesIndisponibles: boolean

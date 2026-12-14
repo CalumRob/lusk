@@ -66,17 +66,6 @@ export function resoudreTerritoire(
   return { territoire: defaut, niveau: defaut.type }
 }
 
-/** L'ordre montré : manuel, ou par total (les barres sans valeur toujours en dernier). */
-export function trierBarres(barres: readonly FigureBarModel[], sort: FigureBarsSpec['sort']): FigureBarModel[] {
-  if (sort === 'manuel') return [...barres]
-  const direction = sort === 'descendant' ? -1 : 1
-  return [...barres].sort((a, b) => {
-    if (a.missing !== b.missing) return a.missing ? 1 : -1
-    if (a.missing || b.missing) return a.sourceIndex - b.sourceIndex
-    return (a.total! - b.total!) * direction || a.sourceIndex - b.sourceIndex
-  })
-}
-
 /**
  * L'ordre montré des CRÉNEAUX (#1452) : le tri se fait sur le total de la
  * PREMIÈRE sous-barre de chaque groupe (absente = toujours en dernier) ; en

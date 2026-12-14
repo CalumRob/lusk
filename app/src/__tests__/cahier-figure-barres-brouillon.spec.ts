@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  ajouterBarre, assurerIdsBarres, barresVides, definirLibelleBarre, definirTerritoire, deplacerBarre, deplacerBarreParIds, empilerSegment,
+  ajouterBarre, appliquerGlisserBarre, assurerIdsBarres, barresVides, definirLibelleBarre, definirTerritoire, deplacerBarre, empilerSegment,
   raisonUniteDifferente, retirerSegment, segmentDe, uniteVerrouillee,
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre } from '@/cahier/figure/barres/types'
@@ -63,11 +63,15 @@ describe('brouillon de la toile de Barres', () => {
 
   it('glisser sous un tri passe en « Ordre manuel » en gardant l’ordre dessiné', () => {
     // Spec : A, B, C. Dessin trié décroissant : C, A, B. On glisse B (dernière
-    // dessinée) sur C (première dessinée) : l'ordre écrit devient B, C, A.
+    // dessinée) au bord avant de C (première dessinée) : l'ordre écrit devient B, C, A.
     let spec: FigureBarsSpec = { ...barresVides(), sort: 'descendant' }
     spec = ajouterBarre(ajouterBarre(ajouterBarre(spec, segmentDe(cellA)), segmentDe(cellB)), segmentDe(cellA))
     const [a, b, c] = spec.bars.map((groupe, i) => idBarre(groupe.barres[0]!, i))
-    const next = deplacerBarreParIds(spec, [c!, a!, b!], b!, c!)
+    const [ga, gb, gc] = spec.bars.map((groupe) => groupe.id!)
+    const next = appliquerGlisserBarre(spec, {
+      barId: b!, groupeCibleId: gc!, barreCibleId: c!, zone: 'avant', cote: null,
+      ordreDessineGroupes: [gc!, ga!, gb!],
+    })
     expect(next.sort).toBe('manuel')
     expect(next.bars.map((groupe) => groupe.barres[0]!.id)).toEqual([b, c, a])
   })

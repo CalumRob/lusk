@@ -9,7 +9,7 @@ import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import type { FigureBarGroupModel, FigureBarModel, FigureBarsModel } from '@/cahier/figure/barres/types'
 
 function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
-  return {
+  const fusionne: FigureBarsModel = {
     orientation: 'colonnes',
     sort: 'manuel',
     percentScale: false,
@@ -29,6 +29,7 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
       { id: 'b2', key: 'b2', name: 'Accès à vélo', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, total: null, missing: true, sourceIndex: 1,
         segments: [{ key: 's2', cellLabel: 'Accès à vélo', value: null, reason: 'Valeur absente.', unit: '%', fill: '#222222', fraction: 0 }] },
     ],
+    groupes: [],
     legend: [
       { key: 's1', label: 'Accès en voiture', color: '#111111', missing: false },
       { key: 's2', label: 'Accès à vélo', color: '#222222', missing: true },
@@ -37,6 +38,19 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     toutesIndisponibles: false,
     ...override,
   }
+  // Sans groupes explicites dans la surcharge : un créneau singleton par barre, comme la composition.
+  if (!override.groupes) {
+    fusionne.groupes = fusionne.bars.map((barre, i) => ({
+      id: barre.groupeId ?? `groupe-${i}`,
+      name: barre.name,
+      defaultName: barre.defaultName ?? barre.name,
+      customLabel: false,
+      barres: [barre],
+      sourceIndex: i,
+      missing: barre.missing,
+    }))
+  }
+  return fusionne
 }
 
 describe('CahierBarChart', () => {
