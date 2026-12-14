@@ -1,7 +1,7 @@
 # test-parite-libelles ---------------------------------------------------------
 # Les libellés payload-owned (issue #318) — les gardes de parité bidirectionnelle
 # qui verrouillent le contrat de vocabulaire :
-#   1. le registre du pipeline (la colonne `libelle` de INDICATEURS_<THEME>) et
+#   1. le registre du pipeline (la colonne `libelle` de indicateurs_mobilite()) et
 #      la carte indicator_labels du fichier épinglé theme_<theme>.json sont
 #      EXACTEMENT la même vocabulaire — le pipeline déclare ce que la fiche
 #      rend, jamais deux mots pour la même clé ;
@@ -30,7 +30,11 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
   # supprimé avec le seam `publier` — descripteur v2 facts-only).
   for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux", "programmes"))) {
     meta <- lire_metadata_app(theme)
-    registre <- get(paste0("INDICATEURS_", toupper(theme)))
+    # Mobilité est le seul thème encore dans cette boucle (les cinq autres
+    # sont exclus ci-dessus) : son registre est la fonction
+    # indicateurs_mobilite() depuis la revue #1439 (plus d'objet INDICATEURS_
+    # construit au chargement).
+    registre <- indicateurs_mobilite()
     libelles_registre <- stats::setNames(registre$libelle, registre$key)
 
     declarees <- unlist(meta$indicator_labels, use.names = TRUE)
@@ -40,7 +44,7 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
     expect_identical(
       sort(declarees),
       sort(libelles_registre),
-      info = paste("indicator_labels != INDICATEURS_", theme, sep = "")
+      info = paste("indicator_labels != indicateurs_mobilite (", theme, ")", sep = "")
     )
   }
 })
