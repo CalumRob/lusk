@@ -1067,8 +1067,6 @@ test_that("MANIFEST_KORRIGO : la base GTFS Korrigo — les arrêts (stops.txt), 
   expect_true(verifier_contrat_mobilite_korrigo(frag))
 })
 
-# MANIFEST_MOBILITE_BATIMENTS ---------------------------------------------------
-
 # MANIFEST_BORNES ------------------------------------------------------
 
 test_that("MANIFEST_BORNES : le fichier consolidé IRVE, Licence Ouverte, vintage verrouillé", {
@@ -1104,8 +1102,8 @@ test_that("MANIFEST_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, ODbL", {
 
 # verifier_contrat_manifest_mobilite --------------------------------------------
 
-test_that("verifier_contrat_manifest_mobilite : le manifeste concaténé passe son contrat", {
-  # le manifeste réel passe sa propre validation de contrat
+test_that("verifier_contrat_manifest_mobilite : la table projetée du registre passe son contrat", {
+  # la table réelle du registre passe sa propre validation de contrat
   expect_true(verifier_contrat_manifest_mobilite(sources_pour(registre_agregats()[["mobilite"]]$sources)))
 
     # un manifeste amputé d'une source échoue bruyamment (les QUINZE sources du

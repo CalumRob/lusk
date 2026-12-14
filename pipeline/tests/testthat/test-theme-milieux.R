@@ -69,7 +69,7 @@ test_that("construire_territoires_milieux : le squelette partagé — communes +
   )
 })
 
-test_that("vintages_milieux : la projection générique depuis le manifeste (les quatorze sources, OCS-GE compris, #234 amendé #243)", {
+test_that("Vintages Milieux (projection directe du registre) : les quatorze sources, OCS-GE compris, #234 amendé #243", {
   v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
 
   expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["milieux"]]$sources)))

@@ -32,8 +32,8 @@
 # d'environ 15 mois au moment du portage (août 2026). La référence et la
 # publication source de l'ORT sont donc NA : les lignes d'adhésion ORT portent
 # chacune l'actualisation de leur convention, et le contrat refuse d'inventer
-# une date de page. verifier_contrat_programmes (ci-dessous) valide le
-# manifeste concaténé et ses fragments.
+# une date de page. verifier_contrat_programmes (ci-dessous) valide la
+# table des cinq fragments projetée du registre.
 
 # MANIFEST_ACV -------------------------------------------------------
 # Le fragment ACV : le jeu ANCT « Programme Action cœur de ville »
@@ -231,7 +231,7 @@ verifier_contrat_programmes <- function(manifest) {
   }
   if (anyDuplicated(manifest$id)) manquer("id", "id dupliqué")
   if (nrow(manifest) != 5L) {
-    manquer("forme", paste0("le manifeste concaténé porte CINQ sources (ACV, ",
+    manquer("forme", paste0("la table des cinq sources ANCT porte CINQ sources (ACV, ",
                             "PVD, CRTE, Territoires d'industrie, ORT), pas ",
                             nrow(manifest)))
   }

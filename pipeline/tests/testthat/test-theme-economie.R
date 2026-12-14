@@ -1,7 +1,7 @@
 # test-theme-economie -----------------------------------------------------------
 # Le producteur Économie/Emploi (issue #96, gate A ; #1360 PR3 ; pièces du
 # graphe déclarées par le registre des agrégats depuis #1424 S6). Le
-# manifeste concaténé (SIRENE + Flores A38/A88 + RP Chômage — rp_emploi a
+# fragments de sources (SIRENE + Flores A38/A88 + RP Chômage — rp_emploi a
 # quitté le thème en PR3, décision Q-E5), les builders de sources assemblés
 # par construire_donnees_economie, et les vintages par source (jamais
 # alignés). Le seam `publier` (#97) et la chaîne analytique T1-T6 sont
@@ -10,7 +10,7 @@
 test_that("Sources Économie du registre : les fragments, une ligne par source", {
   m <- sources_pour(registre_agregats()[["economie"]]$sources)
 
-  # la concaténation des fragments Économie, une ligne par source, jamais de
+  # les fragments Économie du registre, une ligne par source, jamais de
   # doublon de cache. #1360 PR3 : rp_emploi a quitté le thème (son seul
   # consommateur était la chaîne dortoir, supprimée par décision Q-E5) —
   # il ne reste que SIRENE, Flores A38/A88 et RP Chômage.

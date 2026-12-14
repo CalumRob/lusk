@@ -88,12 +88,12 @@ test_that("verifier_contrat_programmes : le manifeste réel passe son contrat", 
 })
 
 test_that("Sources du run programmes (registre) : le run couvre les SIX sources du payload (issue #178)", {
-  # le manifeste COMPLET du thème : les cinq sources ANCT/DGALN du ticket #175
-  # + la source SCDL des subventions du ticket #176 — c'est LE manifeste que la
-  # machinerie partagée consomme (download_sources, rapport de run, vintages).
-  # Le manifeste #175 reste intact (verifier_contrat_programmes verrouille SES
-  # cinq fragments) ; le fragment SCDL garde SA validation (verifier_contrat_
-  # subventions).
+  # le run couvre les six sources déclarées : les cinq ANCT/DGALN du ticket
+  # #175 + la source SCDL des subventions du ticket #176 — le sous-ensemble
+  # du registre que la machinerie partagée consomme (download_sources,
+  # rapport de run, vintages). verifier_contrat_programmes verrouille les
+  # cinq fragments ANCT ; le fragment SCDL garde SA validation
+  # (verifier_contrat_subventions).
   complet <- sources_pour(registre_agregats()[["programmes"]]$sources)
 
   expect_identical(complet$id, c("acv", "pvd", "crte", "territoires_industrie", "ort", "subventions_scdl"))

@@ -6,13 +6,13 @@
 test_that("Sources Habitat du registre : les trois fragments + la base des EPCI partagée", {
   m <- sources_pour(registre_agregats()[["habitat"]]$sources)
 
-  # le manifeste du thème concatène les trois fragments (#14/#15/#16) et la
+  # le registre lie les trois fragments (#14/#15/#16) et la
   # source « epci » partagée (le référentiel commune -> EPCI -> département)
   expect_setequal(m$id, c("epci", "logements", MANIFEST_DVF$id,
                           MANIFEST_DPE$id))
   # une ligne par source, jamais de doublon
   expect_equal(nrow(m), length(unique(m$id)))
-  # la source epci réutilise l'id et l'URL du manifeste Démographie (le cache
+  # la source epci réutilise l'id et l'URL du fragment EPCI partagé (le cache
   # idempotent évite le re-téléchargement)
   ligne_epci <- m[m$id == "epci", ]
   ref_epci <- sources_pour(registre_agregats()[["demographie"]]$sources)[sources_pour(registre_agregats()[["demographie"]]$sources)$id == "epci", ]

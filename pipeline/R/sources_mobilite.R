@@ -103,7 +103,7 @@ MANIFEST_OSM_RESEAUX <- tibble::tribble(
   "manuel", "fichier", "contenu_timestamp"
 )
 
-# MANIFEST_MOBILITE_OCSGE -------------------------------------------------------
+# OCS-GE COURANTS (fragment MANIFEST_OCSGE, lié par le registre) ----------------
 # Issue #1424 S2 : les quatre états OCS-GE courants qui alimentent la clé
 # séparée `surface_reseaux_routiers` (#552) ne sont plus déclarés ici sous
 # les ids `ocsge_reseaux_*` — c'étaient les mêmes archives que les
@@ -564,13 +564,13 @@ MANIFEST_DILA_BDL <- tibble::tribble(
 
 # verifier_contrat_mobilite_demande_reseaux --------------------------------------
 # La VALIDATION du contrat des trois sources de l'étage demande/réseaux
-# (issue #139), dans le manifeste COMPLET du thème : chaque fragment est
+# (issue #139), sur la table projetée du registre : chaque fragment est
 # isolé par son id puis vérifié sur son contrat — le fichier épinglé, la
 # licence, le mode et les dates. Toute violation — id absent, fichier hors
 # contrat, licence non attendue, mode non attendu, dates mal formées,
 # publication antérieure à la référence — échoue bruyamment en nommant le
 # champ fautif. Le snapshot porté a SA propre validation
-# de chaque fragment ; le manifeste réel et les fixtures
+# de chaque fragment ; la table réelle du registre et les fixtures
 # négatives exécutent les deux.
 verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
   manquer <- function(champ, detail) {
@@ -986,18 +986,17 @@ verifier_contrat_mobilite_ocsge_reseaux <- function(manifest) {
 }
 
 # verifier_contrat_manifest_mobilite --------------------------------------------
-# Le contrat du MANIFESTE CONCATÉNÉ du thème (issues #139 + #140 + #222 + #485,
-# la même idée que les contrats de manifeste des fragments) : DIX-HUIT lignes,
-# dix-huit ids uniques et exacts (le snapshot porté + les quatre sources de
-# l'état OCS-GE routier + les quatre sources de
-# l'étage demande/réseaux + les quatre sources du sous-bloc + l'export
-# accessibilité + la BPE B316 et la
-# table de passage COG partagée + les deux sources du raccordement), chaque
-# fragment passe SON contrat, les dates du manifeste sont bien formées (la
+# Le contrat de la table Mobilité projetée du registre (issues #139 + #140 +
+# #222 + #485 ; depuis #1424 S7 P0 il n'y a plus de manifeste concaténé — les
+# tests passent sources_pour(ids Mobilité)) : QUINZE lignes, quinze ids uniques
+# et exacts (logements + osm_reseaux + les quatre états OCS-GE courants +
+# amenagements_cyclables + communes_limites + korrigo + bornes-recharges +
+# stationnement-velo + bpe_b316 + cog_passage + sncf_voyageurs + dila_bdl),
+# chaque fragment passe SON contrat, les dates sont bien formées (la
 # publication jamais antérieure à la référence) et chaque id de la table des
-# indicateurs du thème est couvert par une source du manifeste. Un manifeste
-# corrompu — une source manquante, un id dupliqué, une licence hors contrat,
-# un fragment incohérent — échoue bruyamment en nommant le champ fautif.
+# indicateurs du thème est couvert par une source. Une table corrompue — une
+# source manquante, un id dupliqué, une licence hors contrat, un fragment
+# incohérent — échoue bruyamment en nommant le champ fautif.
 verifier_contrat_manifest_mobilite <- function(manifest) {
   manquer <- function(champ, detail) {
     stop(sprintf("Contrat Mobilité manifeste violé — %s : %s.", champ, detail),
@@ -1007,7 +1006,7 @@ verifier_contrat_manifest_mobilite <- function(manifest) {
     manquer("forme", "le manifeste doit être un tibble")
   }
   if (nrow(manifest) != 15L) {
-    manquer("forme", paste0("le manifeste concaténé porte QUINZE sources (les ",
+    manquer("forme", paste0("la table projetée du registre porte QUINZE sources (les ",
                             "quatre de l'étage demande/réseaux ",
                              "(#139) + les quatre états OCS-GE routiers (#552) + ",
                               "les quatre du sous-bloc (#140) + la ",

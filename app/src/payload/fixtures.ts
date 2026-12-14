@@ -922,8 +922,8 @@ export const histoiresMilieuxFixture: Histoire[] = [
 
 /**
  * Programmes canonical tables (ADR-0013) — VALUES mirror the R-side contract
- * (theme_programmes.R / subventions.R), nothing invented: the five sigles of
- * MANIFEST_PROGRAMMES_COMPLET, the two anchor levels, the « convention valant
+ * (theme_programmes.R / subventions.R), nothing invented: the five ANCT sigles declared in the source
+ * registry (plus the SCDL source), the two anchor levels, the « convention valant
  * ORT » rider on the ACV label row (never a second ORT row for that commune),
  * the ORT rows carrying their per-row actualisation as date_reference
  * (publication null by contract), and the SCDL weekly vintage on the

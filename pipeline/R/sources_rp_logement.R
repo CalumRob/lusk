@@ -12,8 +12,9 @@
 # (taille : R1 ... R_GE5), RP_MEASURE (DWELLINGS pour les comptes).
 #
 # C'est un FRAGMENT de manifeste « par source » (convention vague 2, issue
-# #13) : T3 concatènera MANIFEST_RP_LOGEMENT avec les fragments DVF (issue #15)
-# et DPE (issue #16) dans le manifeste du thème Habitat. Une source, mode
+# #13) : T3 concaténait MANIFEST_RP_LOGEMENT avec les fragments DVF (issue #15)
+# et DPE (issue #16) dans le manifeste du thème Habitat — concaténation
+# supprimée en #1424 S7 P0, le registre lie ce fragment directement. Une source, mode
 # « cron » (téléchargement direct sans clé — vérifié en direct le 2026-08-03),
 # type « fichier » (URL -> fichier, intégrité vérifiée).
 MANIFEST_RP_LOGEMENT <- tibble::tribble(
