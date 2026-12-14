@@ -13,12 +13,15 @@
 # les verrous ex-économie scindés par sujet en #1424 S7 P3 (economie_e2e
 # supprimé, quatre verrous de bloc à commandes nouvelles épinglées ci-dessous)
 # et le verrou programmes scindé en #1424 S7 P4 (programmes supprimé,
-# membres_programmes + subventions sur leurs bruts, commandes nouvelles).
+# membres_programmes + subventions sur leurs bruts, commandes nouvelles) ;
+# les verrous milieux renommés au contenu en #1424 S7 P5 (consoenaf,
+# serie_historique) et milieux_agregats scindé en enaf + artificialisation
+# (chacun sur son brut + le bracket tracé, commandes nouvelles épinglées).
 
 slugs_attendus <- c(
   "mobilite_passage_cog", "mobilite_amenagements", "mobilite_raccordement",
-  "mobilite_e2e", "milieux_consoenaf", "milieux_serie_historique",
-  "milieux_agregats", "chomage", "eco_activites", "effectifs_salaries",
+  "mobilite_e2e", "consoenaf", "serie_historique",
+  "enaf", "artificialisation", "chomage", "eco_activites", "effectifs_salaries",
   "structure_etablissements", "subventions", "membres_programmes"
 )
 
@@ -35,13 +38,15 @@ sources_attendues <- list(
     "communes_limites", "korrigo", "bornes-recharges", "stationnement-velo",
     "bpe_b316", "cog_passage", "sncf_voyageurs", "dila_bdl"
   ),
-  milieux_consoenaf = c("consoenaf"),
-  milieux_serie_historique = c("serie_historique"),
-  # sur_brut historique : les 14 ids du manifeste Milieux, epci en tête —
-  # epci est ici une vraie source du registre lue via le brut, pas la
-  # sentinelle d'argument (exclue partout ailleurs, cf. mobilite_e2e).
-  milieux_agregats = c(
-    "epci", "consoenaf", "serie_historique", "ocsge_artificialisation_22_2021",
+  consoenaf = c("consoenaf"),
+  serie_historique = c("serie_historique"),
+  # #1424 S7 P5 : sources resserrées au sujet de chaque verrou ex-milieux —
+  # epci est ici une vraie source du registre lue via les bruts, pas la
+  # sentinelle d'argument (exclue partout ailleurs, cf. mobilite_e2e) ;
+  # l'union des deux = les 14 ids de l'ancien milieux_agregats.
+  enaf = c("epci", "consoenaf", "serie_historique"),
+  artificialisation = c(
+    "epci", "serie_historique", "ocsge_artificialisation_22_2021",
     "ocsge_artificialisation_22_2025", "ocsge_artificialisation_29_2021",
     "ocsge_artificialisation_29_2024", "ocsge_artificialisation_35_2020",
     "ocsge_artificialisation_35_2023", "ocsge_artificialisation_56_2022",
@@ -62,12 +67,12 @@ entree_par_slug <- function(registre, slug) {
   registre[[match(slug, vapply(registre, function(e) e$slug, character(1)))]]
 }
 
-test_that("le registre plat déclare les 13 verrous, slugs uniques, sans clé de thème", {
+test_that("le registre plat déclare les 14 verrous, slugs uniques, sans clé de thème", {
   registre <- registre_verrous()
   slugs <- vapply(registre, function(e) e$slug, character(1))
   expect_identical(slugs, slugs_attendus)
   expect_identical(anyDuplicated(slugs), 0L)
-  expect_length(registre, 13L)
+  expect_length(registre, 14L)
   # Garde de RETRAIT sur les slugs HISTORIQUES des verrous économie
   # (S7 P3) : épinglés tels quels, jamais renommés aux slugs courants.
   expect_false(any(c("economie_chomage", "economie_eco_activites",
@@ -76,6 +81,10 @@ test_that("le registre plat déclare les 13 verrous, slugs uniques, sans clé de
   # (#1424 S7 P4) : épinglé tel quel, jamais renommé au slug courant —
   # le verrou d'adhésions vit sous `membres_programmes`.
   expect_false("programmes" %in% slugs)
+  # Garde de RETRAIT sur les slugs HISTORIQUES des verrous milieux
+  # (#1424 S7 P5) : épinglés tels quels, jamais renommés aux slugs courants.
+  expect_false(any(c("milieux_consoenaf", "milieux_serie_historique",
+                     "milieux_agregats") %in% slugs))
   for (entree in registre) {
     expect_identical(
       names(entree),
@@ -118,8 +127,8 @@ test_that("les sources d'attribution sont explicites, du registre, sentinelles e
     expect_false("raccordement" %in% entree$sources, info = slug)
   }
   # la sentinelle epci (fichier_epci_extrait) n'entre jamais en attribution
-  # via un argument : seuls les sur_brut dont le manifeste la déclarait la
-  # portent comme source réelle (milieux_agregats, épinglé ci-dessus).
+  # via un argument : seuls les bruts dont les sources la déclarent la
+  # portent comme source réelle (enaf/artificialisation, épinglés ci-dessus).
   expect_false("epci" %in% entree_par_slug(registre, "mobilite_e2e")$sources)
   expect_false("epci" %in% entree_par_slug(registre, "chomage")$sources)
   expect_false("epci" %in% entree_par_slug(registre, "membres_programmes")$sources)
@@ -164,15 +173,15 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   # épinglé ci-dessous isole ce garde ; la symétrie deps elle-même est
   # épinglée par la forme isolée suivante).
   fautif <- registre
-  rang <- match("milieux_consoenaf",
+  rang <- match("consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
-  fautif[[rang]]$donnees <- "brut_milieux"
-  fautif[[rang]]$deps <- "brut_milieux"
+  fautif[[rang]]$donnees <- "brut_enaf"
+  fautif[[rang]]$deps <- "brut_enaf"
   expect_error(verifier_contrat_registre_verrous(fautif),
                "formels du vérifieur", fixed = TRUE)
   # forme isolée (seule la règle deps peut refuser) :
   fautif <- registre
-  rang <- match("milieux_consoenaf",
+  rang <- match("consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
   fautif[[rang]]$deps <- "fichier_epci_extrait"
   expect_error(verifier_contrat_registre_verrous(fautif),
@@ -180,22 +189,22 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   # symétrique attribution : un argument source direct doit figurer dans
   # sources (l'ancienne dérivation l'y mettait toujours).
   fautif <- registre
-  rang <- match("milieux_consoenaf",
+  rang <- match("consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
   fautif[[rang]]$sources <- character(0)
   expect_error(verifier_contrat_registre_verrous(fautif),
                "absent de sources", fixed = TRUE)
   # dépendance dormante : déclarée mais jamais consommée.
   fautif <- registre
-  rang <- match("milieux_consoenaf",
+  rang <- match("consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
-  fautif[[rang]]$deps <- c("fichier_consoenaf", "brut_milieux")
+  fautif[[rang]]$deps <- c("fichier_consoenaf", "brut_enaf")
   expect_error(verifier_contrat_registre_verrous(fautif),
                "non consommée", fixed = TRUE)
   # argument hors de toute classe (ni source, ni cible déclarée, ni sentinelle) :
   # le message épinglé isole le garde de classification (revue #1436, delta).
   fautif <- registre
-  rang <- match("milieux_consoenaf",
+  rang <- match("consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
   fautif[[rang]]$args$fichier <- "cible_inexistante"
   expect_error(verifier_contrat_registre_verrous(fautif),
@@ -216,7 +225,7 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
                "vérifieur inexistant", fixed = TRUE)
   # noms d'arguments ≠ formels du vérifieur (revue #1436 N-1).
   fautif <- registre
-  rang <- match("milieux_consoenaf",
+  rang <- match("consoenaf",
                 vapply(fautif, function(e) e$slug, character(1)))
   names(fautif[[rang]]$args) <- "zip"
   expect_error(verifier_contrat_registre_verrous(fautif),
@@ -263,13 +272,13 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
     noms_verifs_cables(c("brut_chomage", "fichier_epci_extrait")),
     "verif_chomage"
   )
-  # série historique partagée (démographie + milieux) : le verrou ne lit que
+  # série historique partagée (population + ex-milieux) : le verrou ne lit que
   # fichier_serie_historique — il existe dès que cette cible existe, sans
   # étiquette de thème (comportement dérivé des dépendances, S5).
   expect_identical(
     noms_verifs_cables(c("brut_population", "fichier_serie_historique",
                          "fichier_epci", "fichier_epci_extrait")),
-    "verif_milieux_serie_historique"
+    "verif_serie_historique"
   )
   # mobilité sans la cible raccordement : passage et aménagements restent,
   # raccordement et e2e (qui dépendent de raccordement_mobilite) tombent.
@@ -287,7 +296,7 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
                                   sortie = "sortie-test"))
 })
 
-# Graphe réel : 13 verrous, commandes épinglées -----------------------------
+# Graphe réel : 14 verrous, commandes épinglées -----------------------------
 commandes_verrous_attendues <- function() {
   suffixe <- ',"<<CACHE>>","<<SORTIE>>")'
   list(
@@ -315,16 +324,23 @@ commandes_verrous_attendues <- function() {
       '"ocsge_artificialisation_56_2024","amenagements_cyclables",',
       '"communes_limites","korrigo","bornes-recharges","stationnement-velo",',
       '"bpe_b316","cog_passage","sncf_voyageurs","dila_bdl")', suffixe),
-    verif_milieux_consoenaf = paste0(
+    verif_consoenaf = paste0(
       'verifier_avec_attribution(verifier_consoenaf_reel,',
       'list(fichier=fichier_consoenaf),"consoenaf"', suffixe),
-    verif_milieux_serie_historique = paste0(
+    verif_serie_historique = paste0(
       'verifier_avec_attribution(verifier_serie_historique_reel,',
       'list(zip=fichier_serie_historique),"serie_historique"', suffixe),
-    verif_milieux_agregats = paste0(
-      'verifier_avec_attribution(verifier_milieux_agregats_reel,',
-      'list(donnees=brut_milieux),',
-      'c("epci","consoenaf","serie_historique",',
+    # #1424 S7 P5 : les deux verrous ex-milieux scindés reçoivent leur brut
+    # (donnees=) et le brut du bracket tracé (bracket=), sources resserrées.
+    verif_enaf = paste0(
+      'verifier_avec_attribution(verifier_enaf_reel,',
+      'list(donnees=brut_enaf,bracket=brut_population_bracket),',
+      'c("epci","consoenaf","serie_historique")', suffixe),
+    verif_artificialisation = paste0(
+      'verifier_avec_attribution(verifier_artificialisation_reel,',
+      'list(donnees=brut_artificialisation,',
+      'bracket=brut_population_bracket),',
+      'c("epci","serie_historique",',
       '"ocsge_artificialisation_22_2021","ocsge_artificialisation_22_2025",',
       '"ocsge_artificialisation_29_2021","ocsge_artificialisation_29_2024",',
       '"ocsge_artificialisation_35_2020","ocsge_artificialisation_35_2023",',
@@ -375,7 +391,7 @@ normaliser_commande_verif <- function(commande) {
   x
 }
 
-test_that("le graphe complet câble les 13 verrous aux commandes épinglées (inchangées avant S5, mobilite_e2e sans cache depuis #1363, blocs S7 P3, ex-programmes S7 P4)", {
+test_that("le graphe complet câble les 14 verrous aux commandes épinglées (inchangées avant S5, mobilite_e2e sans cache depuis #1363, blocs S7 P3, ex-programmes S7 P4, ex-milieux S7 P5)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -413,26 +429,31 @@ test_that("les verrous du run léger sont ceux dont tout l'amont est défini (S6
                   c("verif_chomage", "verif_eco_activites",
                     "verif_effectifs_salaries",
                     "verif_structure_etablissements",
-                    "verif_milieux_serie_historique"))
+                    "verif_serie_historique"))
   # les verrous ex-programmes restent hors du run léger, comme avant.
   expect_false(any(c("verif_membres_programmes", "verif_subventions") %in%
                        verrous_legers))
+  # les verrous ex-milieux restent hors du run léger (leurs bruts ne sont
+  # pas définis par les agrégats légers) — seul verif_serie_historique y
+  # entre, par sa seule dépendance fichier_serie_historique (#1424 S7 P5).
+  expect_false(any(c("verif_consoenaf", "verif_enaf",
+                     "verif_artificialisation") %in% verrous_legers))
 })
 
-test_that("verif_milieux_serie_historique ne dépend que de fichier_serie_historique (revue #1436 N-4, S6)", {
+test_that("verif_serie_historique ne dépend que de fichier_serie_historique (revue #1436 N-4, S6)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   # Épinglé sur le graphe RÉEL : la série historique est une source partagée
-  # population/milieux et ce verrou ne lit que fichier_serie_historique —
+  # population/ex-milieux et ce verrou ne lit que fichier_serie_historique —
   # sa sélection se dérive de ses dépendances déclarées, sans étiquette de
   # thème ; il est donc aussi dans la liste du run léger.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
   deps <- intersect(
-    unique(aretes$from[aretes$to == "verif_milieux_serie_historique"]),
+    unique(aretes$from[aretes$to == "verif_serie_historique"]),
     stems)
   expect_setequal(deps, "fichier_serie_historique")
-  expect_true("verif_milieux_serie_historique" %in% cibles_cron())
+  expect_true("verif_serie_historique" %in% cibles_cron())
 })

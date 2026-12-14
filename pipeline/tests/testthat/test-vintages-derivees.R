@@ -202,8 +202,8 @@ test_that("absences délibérées de vintages.json (ADR-0048 §3bis) — aucun a
   # lectures réseau géométrie, lignes techniques OCS-GE (une source éditoriale
   # les remplace), classifications dont la vintage vit dans source_records.
   tables <- list(
-    vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["logement_stock"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["prix_dvf"]]$sources)), vintages_dpe(), vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw"),
-    vintages_mobilite(), vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["membres_programmes"]]$sources), cache = "data/raw"), vintages_depuis_manifest(sources_pour(registre_agregats()[["subventions"]]$sources), cache = "data/raw")
+    vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["logement_stock"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["prix_dvf"]]$sources)), vintages_dpe(), vintages_depuis_manifest(sources_pour(registre_agregats()[["eco_activites"]]$sources), cache = "data/raw"), vintages_depuis_manifest(sources_pour(registre_agregats()[["structure_etablissements"]]$sources), cache = "data/raw"), vintages_depuis_manifest(sources_pour(registre_agregats()[["effectifs_salaries"]]$sources), cache = "data/raw"), vintages_depuis_manifest(sources_pour(registre_agregats()[["chomage"]]$sources), cache = "data/raw"),
+    vintages_mobilite(), vintages_depuis_manifest(sources_pour(registre_agregats()[["artificialisation"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["enaf"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["membres_programmes"]]$sources), cache = "data/raw"), vintages_depuis_manifest(sources_pour(registre_agregats()[["subventions"]]$sources), cache = "data/raw")
   )
   ids <- unique(unlist(lapply(tables, function(t) t$id), use.names = FALSE))
 
@@ -213,9 +213,10 @@ test_that("absences délibérées de vintages.json (ADR-0048 §3bis) — aucun a
   )
   expect_false(any(absents %in% ids))
   # Issue #1424 S2 : les états OCS-GE courants portent les ids canoniques,
-  # présents via la table Milieux (ils restent absents de la table Mobilité,
-  # remplacés par la source éditoriale) ; les ex-`ocsge_reseaux_*` n'existent
-  # plus dans aucune table.
+  # présents via la table artificialisation (ex-Milieux, scindée en #1424
+  # S7 P5 ; ils restent absents de la table Mobilité, remplacés par la
+  # source éditoriale) ; les ex-`ocsge_reseaux_*` n'existent plus dans
+  # aucune table.
   expect_true(all(IDS_OCSGE_ARTIFICIALISATION_COURANTS %in% ids))
   expect_false(any("ocsge_reseaux_22_2025" %in% ids))
   expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_[0-9]{4}$", ids)))

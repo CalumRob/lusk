@@ -1,4 +1,4 @@
-# test-theme-milieux-reshape ----------------------------------------------------
+# test-consoenaf ----------------------------------------------------------------
 # Le reshape CONSOENAF (issue #171) : le fichier distribue la consommation
 # d'ENAF en m² alors que le dictionnaire Cerema la labellise « en hectares »
 # (vérifié via la cohérence interne d'artcom1125 pour Rennes, docs/research/

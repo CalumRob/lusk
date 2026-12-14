@@ -1,12 +1,11 @@
-# test-run-pipeline-milieux -----------------------------------------------------
-# Le téléchargement des sources Milieux par les fonctions du thème (#1354 :
-# run_pipeline est supprimé) : les sources du manifeste téléchargées une
-# seule fois (cache idempotent). Le payload Milieux par les fonctions du
-# thème (anciennement couvert ici) est retiré avec le payload classique
-# (#1362 PR3, dernier thème) : les faits vivent dans les formes communes
-# v2 (test-ressources-milieux-v2.R) et l'idempotence est prouvée par
-# l'aller-retour écrivain/lecteur v2 (identical()). Le réseau et les vrais
-# fichiers n'entrent jamais dans la boucle de test.
+# test-run-pipeline-enaf-artificialisation ---------------------------------------
+# Le téléchargement des sources ENAF + artificialisation (#1354 :
+# run_pipeline est supprimé ; scindé par contenu en #1424 S7 P5) : les
+# sources des deux blocs téléchargées une seule fois (cache idempotent).
+# Les faits vivent dans les formes communes v2
+# (test-ressources-enaf-artificialisation-v2.R) et l'idempotence est prouvée
+# par l'aller-retour écrivain/lecteur v2 (identical()). Le réseau et les
+# vrais fichiers n'entrent jamais dans la boucle de test.
 
 # Un zip minimal valide (une entrée stockée, vide) — pour que la source EPCI
 # (un .zip) passe verifier_fichier dans le test du téléchargement idempotent.
@@ -41,7 +40,7 @@ mini_zip_milieux <- function(nom = "a.txt") {
   c(lh, cd, eocd)
 }
 
-test_that("le téléchargement Milieux est idempotent : une seule fois, le cache fait foi (les quatorze sources, OCS-GE et patchs compris)", {
+test_that("le téléchargement ENAF + artificialisation est idempotent : une seule fois, le cache fait foi (les quatorze sources, OCS-GE et patchs compris)", {
   cache <- tempfile("cache-dl-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
@@ -61,18 +60,25 @@ test_that("le téléchargement Milieux est idempotent : une seule fois, le cache
     .package = "lusk"
   )
 
+  # l'union des sources des deux blocs ex-milieux = les quatorze ids
+  # historiques (epci projeté par les deux blocs, dédoublonné ici)
+  sources_ex_milieux <- sources_pour(unique(c(
+    registre_agregats()[["enaf"]]$sources,
+    registre_agregats()[["artificialisation"]]$sources)))
+  expect_equal(nrow(sources_ex_milieux), 14L)
+
   # premier appel : les sources du manifeste sont téléchargées (les quatorze)
-  premier <- download_sources(sources_pour(registre_agregats()[["milieux"]]$sources), cache)
+  premier <- download_sources(sources_ex_milieux, cache)
   attendus <- c("epci_au_01-01-2025.zip", "conso-com.csv",
                 "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip",
                 MANIFEST_OCSGE$fichier, MANIFEST_OCSGE_PATCH$fichier)
   expect_setequal(telecharge, attendus)
-  expect_equal(premier$status, rep("frais", nrow(sources_pour(registre_agregats()[["milieux"]]$sources))))
+  expect_equal(premier$status, rep("frais", nrow(sources_ex_milieux)))
 
   # deuxième appel : le cache fait foi, RIEN n'est re-téléchargé
-  second <- download_sources(sources_pour(registre_agregats()[["milieux"]]$sources), cache)
+  second <- download_sources(sources_ex_milieux, cache)
   expect_setequal(telecharge, attendus)
-  expect_equal(second$status, rep("frais", nrow(sources_pour(registre_agregats()[["milieux"]]$sources))))
+  expect_equal(second$status, rep("frais", nrow(sources_ex_milieux)))
   expect_equal(sum(telecharge == "conso-com.csv"), 1L)
   expect_equal(sum(grepl("[.]7z$", telecharge)), 11L)
 })

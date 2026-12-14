@@ -1,12 +1,14 @@
-# test-theme-milieux-histoire ---------------------------------------------------
+# test-population-bracket ---------------------------------------------------------
 # Les sujets couche 1 de l'ancienne Histoire (#174), survivants après
-# #1362 PR3 : la fenêtre de population dérivée de la série historique (les
-# deux millésimes RP les plus récents, jamais codée en dur), la sélection
-# des annuels CONSOENAF de la fenêtre (conso_annuelles_fenetre — jamais les
-# totaux de période ni les décompositions), la colonne conso_fenetre
-# re-sommée sur les seuls totaux (le bug de doublement #221), et la garde
-# « toute commune a un état > 0 » relue sur les AGREGATS
-# (verifier_etats_milieux_positifs).
+# #1362 PR3, scindés par contenu en #1424 S7 P5 : la fenêtre de population
+# dérivée de la série historique (les deux millésimes RP les plus récents,
+# jamais codée en dur — population_bracket.R), la sélection des annuels
+# CONSOENAF de la fenêtre (conso_annuelles_fenetre — jamais les totaux de
+# période ni les décompositions), la colonne conso_fenetre re-sommée par
+# l'agrégat enaf sur les seuls totaux (le bug de doublement #221), la garde
+# « toute commune a un état > 0 » sur les agregats artificialisation
+# (verifier_etats_ocsge_positifs), et les deux verrous par sujet
+# (verifier_enaf_reel / verifier_artificialisation_reel).
 # #1362 PR3 : l'Histoire « Se densifier, s'étaler, ou s'en aller » est
 # retirée avec le payload classique (dernier thème) — compute_histoires,
 # le classifieur (quatre lectures), la trajectoire et le taux annuel sont
@@ -109,7 +111,9 @@ test_that("conso_fenetre : les décompositions présentes dans le fixture ne DOU
     expect_equal(decomp, total, info = sprintf("année 20%02d", aa))
   }
 
-  territoires <- construire_territoires_milieux_fixture(communes_fixture_milieux())
+  cache <- cache_consoenaf()
+  territoires <- agregats_enaf_fixture(brut_consoenaf_fixture(cache),
+                                       bracket_fixture(cache))
   t <- function(code) territoires[territoires$code == code, ]
 
   # les quatre communes portent leur fenêtre de totaux, JAMAIS doublée
@@ -134,53 +138,83 @@ test_that("la garde « toute commune a un état > 0 » : un état nul ou NA sur 
     code = c("a", "b"), type = "commune",
     artif_m2 = c(10000, 20000), artif_m3 = c(12000, 22000)
   )
-  expect_no_error(verifier_etats_milieux_positifs(agregats))
+  expect_no_error(verifier_etats_ocsge_positifs(agregats))
   zero <- agregats
   zero$artif_m2[zero$code == "a"] <- 0
-  expect_error(verifier_etats_milieux_positifs(zero), "état artificialisé")
+  expect_error(verifier_etats_ocsge_positifs(zero), "état artificialisé")
   sans_etat <- agregats
   sans_etat$artif_m3[sans_etat$code == "b"] <- NA_real_
-  expect_error(verifier_etats_milieux_positifs(sans_etat), "état artificialisé")
+  expect_error(verifier_etats_ocsge_positifs(sans_etat), "état artificialisé")
   aucun <- agregats
   aucun$artif_m2 <- NA_real_
   aucun$artif_m3 <- NA_real_
-  expect_no_error(verifier_etats_milieux_positifs(aucun))
+  expect_no_error(verifier_etats_ocsge_positifs(aucun))
 })
 
-# Le verrou agregats sur fixture (#1362 PR3 + revue S2) ------------------------
-# verifier_milieux_agregats_reel reçoit le BRUT du thème : un brut à la main
-# (même forme que test-theme-milieux-couverture.R) suffit à exercer la
-# garde de présence — sans colonnes annuelles naf*, le verrou échoue
-# bruyamment, jamais par vacuité (all(logical(0))).
+# Les verrous agregats sur fixture (#1362 PR3 + revue S2 ; scindés par
+# sujet en #1424 S7 P5) -----------------------------------------------------
+# verifier_enaf_reel reçoit le BRUT consommation + le bracket : un brut à
+# la main (même forme que test-agregats-enaf.R) suffit à exercer la garde
+# de présence — sans colonnes annuelles naf*, le verrou échoue bruyamment,
+# jamais par vacuité (all(logical(0))). Le bracket à la main porte les
+# millésimes réels d'attente du verrou (2017-2023, comme la série réelle).
 
-test_that("verifier_milieux_agregats_reel : sans colonnes annuelles, échec bruyant (jamais par vacuité)", {
-  brut_valide <- tibble::tibble(
+tables_verrous_enaf_artif <- function() {
+  commun <- tibble::tibble(
     code = c("22001", "29083", "29084"),
     nom = c("Commune A", "Île de Sein", "Île Molène"),
     departement = c("22", "29", "29"),
     epci = c("200000001", NA_character_, "200000099"),
-    nom_epci = c("EPCI X", NA_character_, "EPCI Y"),
-    naf11art12 = c(10, 5, 7),
-    naf11art25 = c(1000, 500, 700),
-    naf21art25 = c(100, 50, 70),
-    surfcom2025 = c(1000000, 800000, 900000),
-    conso_fenetre = c(400, 200, 280),
-    pop_debut = c(1000, 100, 200),
-    pop_fin = c(1100, 110, 210),
-    millesime_debut = 2017L,
-    millesime_fin = 2023L,
-    artif_m2 = c(200, 50, 60),
-    artif_m3 = c(300, 55, 65)
+    nom_epci = c("EPCI X", NA_character_, "EPCI Y")
   )
-  expect_no_error(verifier_milieux_agregats_reel(brut_valide))
+  list(
+    brut_conso = dplyr::bind_cols(commun, tibble::tibble(
+      naf11art12 = c(10, 5, 7),
+      naf11art25 = c(1000, 500, 700),
+      naf21art25 = c(100, 50, 70),
+      surfcom2025 = c(1000000, 800000, 900000)
+    )),
+    bracket = tibble::tibble(
+      code = c("22001", "29083", "29084"),
+      pop_debut = c(1000, 100, 200),
+      pop_fin = c(1100, 110, 210),
+      millesime_debut = 2017L,
+      millesime_fin = 2023L
+    ),
+    brut_etats = dplyr::bind_cols(commun, tibble::tibble(
+      artif_m2 = c(200, 50, 60),
+      artif_m3 = c(300, 55, 65)
+    ))
+  )
+}
 
-  sans_annuelles <- brut_valide
+test_that("verifier_enaf_reel : sans colonnes annuelles, échec bruyant (jamais par vacuité)", {
+  tables <- tables_verrous_enaf_artif()
+  expect_no_error(verifier_enaf_reel(tables$brut_conso, tables$bracket))
+
+  sans_annuelles <- tables$brut_conso
   sans_annuelles$naf11art12 <- NULL
-  expect_error(verifier_milieux_agregats_reel(sans_annuelles),
+  expect_error(verifier_enaf_reel(sans_annuelles, tables$bracket),
                "aucune colonne annuelle")
 
-  sans_total <- brut_valide
+  sans_total <- tables$brut_conso
   sans_total$naf21art25 <- NULL
-  expect_error(verifier_milieux_agregats_reel(sans_total),
+  expect_error(verifier_enaf_reel(sans_total, tables$bracket),
                "naf21art25 est absente")
+})
+
+test_that("verifier_artificialisation_reel : un état nul ou NA sur le fixture est une corruption (états positifs)", {
+  tables <- tables_verrous_enaf_artif()
+  expect_no_error(verifier_artificialisation_reel(tables$brut_etats,
+                                                  tables$bracket))
+
+  etat_nul <- tables$brut_etats
+  etat_nul$artif_m2[etat_nul$code == "29083"] <- 0
+  expect_error(verifier_artificialisation_reel(etat_nul, tables$bracket),
+               "état artificialisé")
+
+  etat_na <- tables$brut_etats
+  etat_na$artif_m3[etat_na$code == "22001"] <- NA_real_
+  expect_error(verifier_artificialisation_reel(etat_na, tables$bracket),
+               "état artificialisé")
 })

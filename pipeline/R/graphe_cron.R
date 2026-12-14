@@ -26,7 +26,7 @@ executer_graphe_cron <- function(noms = cibles_cron()) {
 # constante que l'assemblage du graphe (`noms_referentiel_partage()`,
 # sources_registre.R — revue #1437 S-1) : jamais une seconde liste à la main.
 # Un verrou n'entre dans le run léger que si tout son amont y est défini —
-# par exemple `verif_milieux_serie_historique`, qui ne lit que
+# par exemple `verif_serie_historique`, qui ne lit que
 # `fichier_serie_historique` (source de l'agrégat population), y est inclus
 # sans aucune étiquette de thème. Refus bruyant (S-1, élargi en S7/D-2) : un
 # verrou léger par construction (critère ci-dessous) dont une dépendance n'est

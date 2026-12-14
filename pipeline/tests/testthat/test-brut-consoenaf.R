@@ -1,14 +1,13 @@
-# test-theme-milieux ------------------------------------------------------------
-# Le descripteur du thème Milieux (#1362 PR3) : la forme v2 exacte — les
-# pièces du graphe (manifeste, vintages, construction des données, table des
-# territoires couche 1b) + le trait `forme_commune_v2` ; aucune pièce payload
-# v1 ne subsiste (indicateurs/apercu/scalaires/directions/histoire/
-# validations/retire_vintages retirés avec le dernier payload classique).
-# Les fixtures partagées (base_epci_milieux, communes_fixture_milieux)
-# vivent dans helper-milieux.R.
+# test-brut-consoenaf ------------------------------------------------------------
+# Le brut consommation et les vintages ENAF (#1362 PR3, scindés par contenu
+# en #1424 S7 P5) : la construction des données CONSOENAF (consoenaf.R), les
+# sommes de l'agrégat enaf (agregats_enaf.R) et la projection des vintages
+# des deux blocs ex-milieux (l'union des quatorze sources historiques).
+# Les fixtures partagées (base_epci_consoenaf, brut_consoenaf_fixture)
+# vivent dans helper-enaf-artificialisation.R.
 
-test_that("construire_donnees_milieux : le builder assemble les communes bretonnes du fixture", {
-  communes <- communes_fixture_milieux()
+test_that("construire_brut_consoenaf : le builder assemble les communes bretonnes du fixture", {
+  communes <- brut_consoenaf_fixture()
 
   # la commune hors Bretagne (01001) est tombée au reshape
   expect_setequal(communes$code, c("22001", "22002", "29001", "29002", "29003"))
@@ -29,9 +28,10 @@ test_that("construire_donnees_milieux : le builder assemble les communes bretonn
   expect_true(communes$consoenaf_couvert[communes$code == "29003"])
 })
 
-test_that("construire_territoires_milieux : le squelette partagé — communes + EPCIs + départements + région", {
-  communes <- communes_fixture_milieux()
-  territoires <- construire_territoires_milieux_fixture(communes)
+test_that("construire_agregats_enaf : le squelette partagé — communes + EPCIs + départements + région", {
+  cache <- cache_consoenaf()
+  communes <- brut_consoenaf_fixture(cache)
+  territoires <- agregats_enaf_fixture(communes, bracket_fixture(cache))
 
   # 5 communes + 2 EPCIs + 2 départements + la région = 9 territoires
   expect_equal(nrow(territoires), 5L + 2L + 2L + 1L)
@@ -69,11 +69,24 @@ test_that("construire_territoires_milieux : le squelette partagé — communes +
   )
 })
 
-test_that("Vintages Milieux (projection directe du registre) : les quatorze sources, OCS-GE compris, #234 amendé #243", {
-  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
+test_that("Vintages ENAF + artificialisation (projection directe du registre) : les quatorze sources au total, OCS-GE compris, #234 amendé #243", {
+  v_enaf <- vintages_depuis_manifest(sources_pour(registre_agregats()[["enaf"]]$sources))
+  v_artif <- vintages_depuis_manifest(sources_pour(registre_agregats()[["artificialisation"]]$sources))
+  v <- dplyr::bind_rows(v_enaf, v_artif)
 
-  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["milieux"]]$sources)))
-  expect_setequal(v$id, c("epci", "consoenaf", "serie_historique",
+  # chaque table projette EXACTEMENT le sous-ensemble de son agrégat
+  expect_equal(nrow(v_enaf), 2L)
+  expect_setequal(v_enaf$id, c("epci", "consoenaf"))
+  expect_equal(nrow(v_artif), 13L)
+  expect_setequal(v_artif$id, c("epci", "serie_historique",
+    "ocsge_artificialisation_22_2021", "ocsge_artificialisation_22_2025",
+    "ocsge_artificialisation_29_2021", "ocsge_artificialisation_29_2024",
+    "ocsge_artificialisation_35_2020", "ocsge_artificialisation_35_2023",
+    "ocsge_artificialisation_56_2022", "ocsge_artificialisation_56_2024",
+    "ocsge_patch_correctif_22", "ocsge_patch_correctif_29",
+    "ocsge_patch_correctif_56"))
+  # l'union des deux tables = les quatorze ids de l'ancien bundle milieux
+  expect_setequal(unique(v$id), c("epci", "consoenaf", "serie_historique",
                           "ocsge_artificialisation_22_2021",
                           "ocsge_artificialisation_22_2025",
                           "ocsge_artificialisation_29_2021",

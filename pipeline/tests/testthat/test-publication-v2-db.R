@@ -1342,28 +1342,50 @@ test_that("blocs SIRENE/Flores/RP (#1360 PR2, scindés #1424 S7 P3) : les 4 form
                           "structure_etablissements")))
 })
 
-test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact fichier contre base", {
+test_that("ex-milieux (#1362 PR2, scindés #1424 S7 P5) : les 3 formes, aller-retour exact fichier contre base", {
   s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
 
-  # Même composition que les cibles agregats_milieux / forme_<id> du graphe
-  # (PR2) : l'agrégateur couche 1 `construire_territoires_milieux` sur le
-  # fixture territorial OCS-GE commité du VRAI builder bout-en-bout
-  # (`communes_fixture_milieux_ocsge`, helper-milieux.R — celui des tests
-  # PR1, patchs M2 déposés comme le cache réel), le jeu lu dans le fichier
-  # de référence mini (via lire_reference_v2_jeu), la table des vintages du
-  # thème, le builder de chaque ressource PAR SYMBOLE, puis l'écrivain
-  # unique. La référence mini couvre exactement les territoires du fixture
-  # et vient du seam partagé `reference_v2_theme_test`
+  # Même composition que les cibles des deux agrégats ex-milieux /
+  # forme_<id> du graphe : les trois bruts sur le fixture territorial
+  # OCS-GE commité des VRAIS builders bout-en-bout
+  # (helper-enaf-artificialisation.R — celui des tests PR1, patchs M2
+  # déposés comme le cache réel), UN squelette partagé, chaque agrégateur
+  # sur SON brut + le bracket, le jeu lu dans le fichier de référence mini
+  # (via lire_reference_v2_jeu), le builder de chaque ressource sur
+  # l'agrégat et les vintages de SON bloc (routage dérivé du registre,
+  # refus bruyant sur agrégat inconnu), puis l'écrivain unique. La
+  # référence mini couvre exactement les territoires du fixture et vient
+  # du seam partagé `reference_v2_theme_test`
   # (helper-reference-canonique.R) : aucun fixture de référence propre à ce
   # fichier.
-  agregats <- construire_territoires_milieux_fixture(
-    communes_fixture_milieux_ocsge())
-  f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
+  cache_territoire <- cache_enaf_artificialisation()
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
+                        .package = "lusk")
+  brut_conso <- construire_brut_consoenaf(cache = cache_territoire,
+                                          sortie = tempfile(fileext = ".rds"))
+  brut_etats <- construire_brut_etats_ocsge(cache = cache_territoire,
+                                            sortie = tempfile(fileext = ".rds"))
+  bracket <- construire_brut_population_bracket(
+    cache = cache_territoire, sortie = tempfile(fileext = ".rds"))
+  squelette <- squelette_canonique_depuis_communes_test(
+    brut_conso, dplyr::coalesce(brut_conso$naf11art25, 0))
+  agregats_enaf <- construire_agregats_enaf(brut_conso, bracket, squelette)
+  agregats_artif <- construire_agregats_artificialisation(
+    brut_etats, bracket, squelette)
+  f_ref <- reference_v2_theme_test(agregats_artif, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
+  blocs_par_agregat <- list(
+    agregats_enaf = list(
+      agregats = agregats_enaf,
+      vintages = vintages_depuis_manifest(
+        sources_pour(registre_agregats()[["enaf"]]$sources))),
+    agregats_artificialisation = list(
+      agregats = agregats_artif,
+      vintages = vintages_depuis_manifest(
+        sources_pour(registre_agregats()[["artificialisation"]]$sources))))
 
   builders <- list(
     artif_par_habitant = ressource_artif_par_habitant,
@@ -1377,8 +1399,17 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
   lus <- list()
-  for (id in ids_ressources_registre("milieux")) {
-    res <- builders[[id]](agregats, jeu, vintages)
+  registre_t2 <- registre_ressources()
+  ids_ex_milieux_t2 <- c(ids_ressources_registre("artificialisation"),
+                         ids_ressources_registre("enaf"))
+  for (id in ids_ex_milieux_t2) {
+    rang <- match(id, vapply(registre_t2, `[[`, character(1), "id"))
+    if (is.na(rang) || !registre_t2[[rang]]$agregat %in% names(blocs_par_agregat)) {
+      stop("tier-2 ex-milieux : routage inconnu pour la ressource ", id,
+           " (agrégat hors des deux blocs ex-milieux).", call. = FALSE)
+    }
+    bloc <- blocs_par_agregat[[registre_t2[[rang]]$agregat]]
+    res <- builders[[id]](bloc$agregats, jeu, bloc$vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
@@ -1480,7 +1511,8 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(ids_ressources_registre("milieux")))
+                   sort(c(ids_ressources_registre("artificialisation"),
+                          ids_ressources_registre("enaf"))))
 })
 
 test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exact fichier contre base", {

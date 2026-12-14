@@ -3,8 +3,8 @@
 # éclaté par famille de source) : les HUIT archives d'état « surfaces
 # artificialisées » et les TROIS patchs correctifs M2, déclarés une seule
 # fois pour le registre des sources (sources_registre.R). Le fichier ne fait
-# que DÉCLARER les sources ; l'ingestion OCS-GE vit pour l'instant dans
-# theme_milieux.R (tranche P5 la rapproche de ce module).
+# que DÉCLARER les sources ; l'ingestion OCS-GE vit dans ocsge.R
+# (module source, depuis #1424 S7 P5).
 #
 # MANIFEST_OCSGE --------------------------------------------------------
 # Le fragment OCS-GE (issue #234, amendé par #243 — ADR-0017) : les HUIT
@@ -36,7 +36,7 @@
 # différentielle) et SA publication (les dates `updated` de l'API
 # Géoplateforme, vérifiées 2026-08-09). La couche est livrée en .7z :
 # l'extraction est le seam documenté du thème (extraire_gpkg_ocsge,
-# theme_milieux.R — aucun extracteur .7z en R, l'étape manuelle documentée,
+# ocsge.R — aucun extracteur .7z en R, l'étape manuelle documentée,
 # testée sur le format zip que R sait écrire).
 ligne_ocsge_etat <- function(departement, nom_departement, millesime,
                              date_publication) {
@@ -112,7 +112,7 @@ IDS_OCSGE_ARTIFICIALISATION_COURANTS <- c(
 # détectées dans le millésime M2 (la couche `PATCH_CORR_{DXX}_{YYYY}` du GPKG,
 # les colonnes cs_corr / us_corr : la COUVERTURE/USAGE corrigée du polygone,
 # « RAS » = aucune correction) — l'outil de traçabilité officiel, jamais
-# re-dérivé. La MESURE (2026-08-09, documentée dans theme_milieux.R) : ~20 %
+# re-dérivé. La MESURE (2026-08-09, documentée dans ocsge.R) : ~20 %
 # des polygones du patch INVERTISSENT le statut artif (22 : 19,6 %, 29 : 19,0 %,
 # 56 : 24,9 % ; ~16 % / 29 % / 49 % de la surface du patch) — matériel, la
 # bascule « au niveau matrice sur ces polygones » est appliquée (le correctif
@@ -148,7 +148,7 @@ ligne_ocsge_patch <- function(departement, nom_departement, millesime,
       "sémantiques identifiées dans le millésime ", millesime,
       " : chaque polygone porte la couverture/usage CORRIGÉE (cs_corr / ",
       "us_corr, « RAS » = aucune correction). Mesuré 2026-08-09 (voir ",
-      "theme_milieux.R) : ~20 % des polygones du patch inversent le statut ",
+      "ocsge.R) : ~20 % des polygones du patch inversent le statut ",
       "artif (22 : 19,6 % · 29 : 19,0 % · 56 : 24,9 % de la surface du patch) ",
       "— la bascule « au niveau matrice sur ces polygones » (le correctif ",
       "cs/us -> artif) est appliquée au millésime initial du département, en ",

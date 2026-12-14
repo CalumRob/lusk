@@ -11,7 +11,7 @@
 #
 # La discipline est celle des blocs convertis (test-passage-cog.R,
 # test-qualite-amenagements-reelles.R, test-subventions.R,
-# test-theme-milieux-*.R, test-eco-activites.R/test-chomage.R,
+# test-consoenaf.R/test-population-bracket.R, test-eco-activites.R/test-chomage.R,
 # test-analytics-mobilite-e2e.R, test-programmes-e2e.R) : les verrous de FORMAT
 # sont déplacés tels quels,
 # jamais affaiblis — une dérive de la donnée réelle ou du lecteur fait
@@ -25,8 +25,8 @@
 # `donnees`, fichier_epci_extrait, raccordement_mobilite, le parquet publié
 # et le cache littéral. Une fonction ne hard-code JAMAIS un nom de fichier du
 # cache. Deux formes (voir le registre) :
-#   - sur les tables NORMALISÉES (les blocs SIRENE/Flores/RP chômage, le run
-#     complet Milieux, le e2e Mobilité) : `donnees` — la valeur du BRUT du
+#   - sur les tables NORMALISÉES (les blocs SIRENE/Flores/RP chômage, les
+#     bruts ENAF/artificialisation, le e2e Mobilité) : `donnees` — la valeur du BRUT du
 #     graphe déclarée par l'entrée (ex. brut_sirene, déjà calculée par le
 #     graphe) — JAMAIS re-dérivée (pas de re-normalisation, pas d'écriture,
 #     pas de course avec le target brut du graphe) ;
@@ -404,7 +404,7 @@ verifier_amenagements_cyclables_reel <- function(parquet, zip_cog) {
 }
 
 # verifier_consoenaf_reel ------------------------------------------------------
-# Verrou du bloc converti de test-theme-milieux-reshape.R : le CSV CONSOENAF
+# Verrou du bloc converti de test-consoenaf.R (ex-test-theme-milieux-reshape.R) : le CSV CONSOENAF
 # RÉEL (résolu par le manifeste et passé en argument) — les 172 colonnes du
 # dictionnaire, l'anomalie d'unité m²/ha vérifiée sur Rennes (1 233 202 m² ÷
 # 50 311 729 m² = 2,45 %, docs/research/zan-rennes.md), et le reshape réel
@@ -436,7 +436,7 @@ verifier_consoenaf_reel <- function(fichier) {
 }
 
 # verifier_serie_historique_reel -----------------------------------------------
-# Verrou du bloc converti de test-theme-milieux-histoire.R (premier) : la
+# Verrou du bloc converti de test-population-bracket.R (ex-test-theme-milieux-histoire.R, premier) : la
 # VRAIE série historique du recensement — la fenêtre dérive des deux
 # millésimes les plus récents de la donnée (2017 et 2023, jamais codée en
 # dur — un nouveau recensement INSEE la fait glisser), et les populations
@@ -470,95 +470,144 @@ verifier_serie_historique_reel <- function(zip) {
   invisible(TRUE)
 }
 
-# verifier_milieux_agregats_reel -----------------------------------------------
-# Verrou Milieux retravaillé (#1362 PR3 — il remplace
-# verifier_milieux_histoires_reel, dont le sujet Histoire est supprimé
-# avec compute_histoires_milieux) : le run complet Milieux sur les vraies
-# données lu sur les AGREGATS (sortie de construire_territoires_milieux —
-# l'intermédiaire couche 1b que les builders v2 composent) : une ligne par
-# territoire du squelette (communes du brut toutes présentes, les îles
-# 29083/29084 comprises — la jointure Cerema ne doit jamais les perdre,
-# preuve #1362), la fenêtre de population dérivée de la série réelle
-# (2017-2023), la positivité stricte des états OCS-GE communaux (Q-M6,
-# quand les archives sont au cache) et la non-négativité des
-# consommations (les anciennes gardes de valeur v1, devenues verrou —
-# jamais un Statut de builder). Reçoit `donnees` — le BRUT du thème (la
-# table des communes de construire_donnees_milieux, déjà calculée par le
-# graphe) : jamais de re-dérivation, la vérification suit la fraîcheur du
-# brut.
-verifier_milieux_agregats_reel <- function(donnees) {
-  verifier_vrai(!is.null(donnees) && nrow(donnees) > 0,
-                "Milieux — agregats",
-                "le brut du thème est vide — la donnée réelle est absente")
-
-  # Issue #1424 S4 : le verrou ne reçoit que le brut — il reconstruit un
-  # squelette depuis les communes du brut (épingle = population de fin
-  # de série, coalescée à 0), de même forme que le squelette canonique
-  # du graphe. La pluralité départementale n'est pas le sujet du verrou
-  # (couverture, fenêtre, positivité — ci-dessous) ; les sommes, elles,
-  # sont celles de `agreger_territoires_milieux`, inchangées.
-  base_milieux <- dplyr::transmute(
+# squelette_depuis_brut_enaf_artificialisation -----------------------------------
+# Le squelette reconstruit par les verrous ex-milieux (issue #1424 S7 P5) :
+# comme l'ancien verifier_milieux_agregats_reel, il se reconstruit depuis
+# les communes du BRUT reçu (l'identité portée par le brut), l'épingle de
+# population étant la population de fin du bracket appariée par code
+# (coalescée à 0 hors série) — de même forme que le squelette canonique du
+# graphe. La pluralité départementale n'est pas le sujet du verrou
+# (couverture, fenêtre, positivité — ci-dessous) ; les sommes sont celles
+# des agrégateurs, inchangées.
+squelette_depuis_brut_enaf_artificialisation <- function(donnees, bracket) {
+  base <- dplyr::transmute(
     donnees, CODGEO = as.character(code), LIBGEO = nom,
     EPCI = as.character(epci), LIBEPCI = nom_epci,
     DEP = as.character(departement))
-  squelette_milieux <- squelette_territoires_canonique(
-    base_milieux,
+  squelette_territoires_canonique(
+    base,
     population = tibble::tibble(
       code_commune = as.character(donnees$code),
-      population = dplyr::coalesce(as.numeric(donnees$pop_fin), 0)))
-  territoires <- construire_territoires_milieux(donnees, squelette_milieux)
+      population = dplyr::coalesce(
+        as.numeric(bracket$pop_fin[
+          match(as.character(donnees$code), as.character(bracket$code))]), 0)))
+}
 
-  # une ligne par territoire : aucun code en double, les quatre niveaux
-  # présents, chaque commune du brut retrouvée exactement une fois
-  verifier_vrai(anyDuplicated(territoires$code) == 0L,
-                "Milieux — agregats",
+# verifier_forme_agregats_enaf_artificialisation ---------------------------------
+# La forme territoriale commune aux deux verrous issus de l'ancien
+# verifier_milieux_agregats_reel (issue #1424 S7 P5, Q4 : les verrous se
+# scindent par sujet — distribution des assertions de l'ancien verrou) :
+#   - la forme des agrégats (aucun code en double, les quatre niveaux,
+#     chaque commune du brut retrouvée, les îles 29083/29084 de la base
+#     présentes — la jointure Cerema ne doit jamais les perdre, preuve
+#     #1362) et la fenêtre de population dérivée de la série réelle
+#     (2017-2023) -> CHAQUE verrou, via ce helper, sur SON agrégat ;
+#   - les checks de consommation (annuels présents et non vides,
+#     naf21art25 présent, jamais négatifs — les anciennes gardes de valeur
+#     v1, devenues verrou, jamais un Statut) -> `enaf`, verbatim ;
+#   - la positivité stricte des états OCS-GE communaux (Q-M6, quand les
+#     archives sont au cache) -> `artificialisation` ;
+#   - le brut non vide -> chaque verrou, sur SON brut (les messages
+#     changent de sujet — « ENAF — agregats » / « artificialisation —
+#     agregats » — les seuils sont inchangés).
+# `sujet` préfixe les messages du verrou.
+verifier_forme_agregats_enaf_artificialisation <- function(agregats,
+                                                           codes_communes,
+                                                           sujet) {
+  verifier_vrai(anyDuplicated(agregats$code) == 0L,
+                sujet,
                 "un code de territoire en double dans les agregats")
-  verifier_egale(sort(unique(territoires$type)),
+  verifier_egale(sort(unique(agregats$type)),
                  c("commune", "departement", "epci", "region"),
-                 "Milieux — agregats, les quatre niveaux de territoire")
-  verifier_vrai(all(donnees$code %in% territoires$code),
-                "Milieux — agregats",
+                 paste0(sujet, ", les quatre niveaux de territoire"))
+  verifier_vrai(all(codes_communes %in% agregats$code),
+                sujet,
                 "une commune du brut absente des agregats")
-  verifier_vrai(all(c("29083", "29084") %in% territoires$code),
-                "Milieux — agregats",
+  verifier_vrai(all(c("29083", "29084") %in% agregats$code),
+                sujet,
                 "une île de la base (29083/29084) absente des agregats")
+  verifier_egale(unique(agregats$millesime_debut), 2017,
+                 paste0(sujet, ", le millésime de début de la fenêtre"))
+  verifier_egale(unique(agregats$millesime_fin), 2023,
+                 paste0(sujet, ", le millésime de fin de la fenêtre"))
 
-  # la fenêtre de population dérivée de la série réelle (les deux horloges)
-  verifier_egale(unique(territoires$millesime_debut), 2017,
-                 "Milieux — agregats, le millésime de début de la fenêtre")
-  verifier_egale(unique(territoires$millesime_fin), 2023,
-                 "Milieux — agregats, le millésime de fin de la fenêtre")
+  invisible(TRUE)
+}
 
-  # quand les archives OCS-GE sont dans le cache, les états sont là (le brut
-  # du thème les porte — construire_donnees_milieux) : toute commune porte
-  # ses DEUX états strictement positifs (Q-M6)
-  if ("artif_m2" %in% names(territoires)) {
-    verifier_etats_milieux_positifs(territoires)
-  }
+# verifier_enaf_reel -------------------------------------------------------------
+# Verrou ENAF (issue #1424 S7 P5 — le tiers consommation de l'ancien
+# verifier_milieux_agregats_reel, #1362 PR3) : le run complet consommation
+# sur les vraies données lu sur les AGREGATS enaf (sortie de
+# construire_agregats_enaf — l'intermédiaire couche 1b que les builders v2
+# composent) : la forme territoriale (helper ci-dessus), et les
+# consommations jamais négatives (annuels + total naf21art25 — un NA reste
+# légitime : commune hors couverture ou inconnue dans la source, jamais un
+# négatif). Reçoit `donnees` — le BRUT consommation `brut_enaf` déjà
+# calculé par le graphe — et `bracket` — le brut `brut_population_bracket`
+# (les millésimes de la fenêtre et l'épingle du squelette reconstruit) :
+# jamais de re-dérivation, la vérification suit la fraîcheur des bruts.
+verifier_enaf_reel <- function(donnees, bracket) {
+  verifier_vrai(!is.null(donnees) && nrow(donnees) > 0,
+                "ENAF — agregats",
+                "le brut consommation est vide — la donnée réelle est absente")
 
-  # les consommations ne sont jamais négatives (annuels + total de la
-  # fenêtre publiée) — un NA reste légitime (commune hors couverture ou
-  # inconnue dans la source), jamais un négatif. Les colonnes vérifiées
-  # sont assertées PRÉSENTES et non vides AVANT les all() : sans cela, un
-  # agregat sans colonnes annuelles passerait par vacuité (all(logical(0))).
-  annuelles <- conso_annuelles_fenetre(names(territoires), 0L, Inf)
+  squelette <- squelette_depuis_brut_enaf_artificialisation(donnees, bracket)
+  agregats <- construire_agregats_enaf(donnees, bracket, squelette)
+  verifier_forme_agregats_enaf_artificialisation(
+    agregats, donnees$code, "ENAF — agregats")
+
+  # les consommations ne sont jamais négatives (annuels + total publié) —
+  # les colonnes vérifiées sont assertées PRÉSENTES et non vides AVANT les
+  # all() : sans cela, un agregat sans colonnes annuelles passerait par
+  # vacuité (all(logical(0))).
+  annuelles <- conso_annuelles_fenetre(names(agregats), 0L, Inf)
   verifier_vrai(length(annuelles) > 0L,
-                "Milieux — agregats",
+                "ENAF — agregats",
                 "aucune colonne annuelle naf* dans les agregats")
-  verifier_vrai("naf21art25" %in% names(territoires),
-                "Milieux — agregats",
+  verifier_vrai("naf21art25" %in% names(agregats),
+                "ENAF — agregats",
                 "la colonne naf21art25 est absente des agregats")
-  valeurs <- as.numeric(as.matrix(territoires[, annuelles, drop = FALSE]))
+  valeurs <- as.numeric(as.matrix(agregats[, annuelles, drop = FALSE]))
   verifier_vrai(length(valeurs) > 0L,
-                "Milieux — agregats",
+                "ENAF — agregats",
                 "aucune valeur de consommation annuelle dans les agregats")
   verifier_vrai(all(is.na(valeurs) | valeurs >= 0),
-                "Milieux — agregats",
+                "ENAF — agregats",
                 "une consommation annuelle négative dans les agregats")
-  verifier_vrai(all(is.na(territoires$naf21art25) |
-                      territoires$naf21art25 >= 0),
-                "Milieux — agregats",
+  verifier_vrai(all(is.na(agregats$naf21art25) |
+                      agregats$naf21art25 >= 0),
+                "ENAF — agregats",
                 "un total de consommation (naf21art25) négatif")
+
+  invisible(TRUE)
+}
+
+# verifier_artificialisation_reel -------------------------------------------------
+# Verrou artificialisation (issue #1424 S7 P5 — le tiers états de l'ancien
+# verifier_milieux_agregats_reel, #1362 PR3) : le run complet
+# artificialisation sur les vraies données lu sur les AGREGATS
+# artificialisation (sortie de construire_agregats_artificialisation) : la
+# forme territoriale (helper ci-dessus), et quand les archives OCS-GE sont
+# dans le cache, les états sont là (le brut des états les porte — quand
+# les archives sont absentes, l'agrégat n'en porte aucun et la garde ne
+# vérifie rien, le chemin rétro-compatible) : toute commune porte ses DEUX
+# états strictement positifs (Q-M6). Reçoit `donnees` — le BRUT des états
+# `brut_artificialisation` — et `bracket` — le brut `brut_population_bracket`
+# (les populations de l'agrégat et l'épingle du squelette reconstruit) :
+# jamais de re-dérivation, la vérification suit la fraîcheur des bruts.
+verifier_artificialisation_reel <- function(donnees, bracket) {
+  verifier_vrai(!is.null(donnees) && nrow(donnees) > 0,
+                "artificialisation — agregats",
+                "le brut des états est vide — la donnée réelle est absente")
+
+  squelette <- squelette_depuis_brut_enaf_artificialisation(donnees, bracket)
+  agregats <- construire_agregats_artificialisation(donnees, bracket, squelette)
+  verifier_forme_agregats_enaf_artificialisation(
+    agregats, donnees$code, "artificialisation — agregats")
+
+  if ("artif_m2" %in% names(agregats)) {
+    verifier_etats_ocsge_positifs(agregats)
+  }
 
   invisible(TRUE)
 }

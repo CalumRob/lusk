@@ -2,8 +2,8 @@
 # Le fragment de source CONSOENAF (issue #1424 S7 : ex-manifest_milieux.R,
 # éclaté par famille de source) — la ligne `consoenaf`, déclarée une seule
 # fois pour le registre des sources (sources_registre.R). Le fichier ne fait
-# que DÉCLARER la source ; la lecture/nettoyage CONSOENAF vit pour l'instant
-# dans theme_milieux.R (tranche P5 la rapproche de ce module).
+# que DÉCLARER la source ; la lecture/nettoyage CONSOENAF vit dans
+# consoenaf.R (module source, depuis #1424 S7 P5).
 #
 # MANIFEST_CONSOENAF ----------------------------------------------------
 # Le fragment CONSOENAF : la ressource CSV « conso_com.csv » du jeu data.gouv
@@ -21,7 +21,7 @@
 # hectares », mais le fichier distribue des m² (vérifié via la cohérence
 # interne d'artcom1125 pour Rennes, docs/research/zan-rennes.md) — le reshape
 # du thème convertit m² -> ha explicitement (÷ 10 000) et la conversion est
-# testée (test-theme-milieux-reshape.R).
+# testée (test-consoenaf.R).
 MANIFEST_CONSOENAF <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
@@ -53,7 +53,7 @@ MANIFEST_CONSOENAF <- tibble::tribble(
     "référence 2011-2021 (10 ans) et naf21art25 couvre 2021-2025 (4 ans : ",
     "naf{AA}art{BB} = BB−AA tranches annuelles, 1er janvier 2021 -> 1er janvier ",
     "2025) — le rapport des rythmes (÷ 10 contre ÷ 4) est documenté dans ",
-    "theme_milieux.R et vérifié à la main dans le fixture."
+    "consoenaf.R et vérifié à la main dans le fixture."
   ),
   "cron", "fichier"
 )

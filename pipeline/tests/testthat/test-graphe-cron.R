@@ -46,7 +46,8 @@ test_that("cibles_cron : les 18 formes légères et leurs 5 verrous, par agréga
   # Flores/RP chômage) dans l'ordre du registre des ressources,
   # puis les verrous dont TOUTES les dépendances sont définies par ce run —
   # les quatre verrous de bloc (deps = leur brut + l'extrait EPCI partagé)
-  # et verif_milieux_serie_historique
+  # et verif_serie_historique (ex-verif_milieux_serie_historique, renommé
+  # au contenu en #1424 S7 P5)
   # (qui ne lit que fichier_serie_historique, source de l'agrégat population),
   # dans l'ordre du registre des verrous (#1424 S7 P3 : economie_e2e
   # supprimé, remplacé par effectifs_salaries + structure_etablissements).
@@ -57,7 +58,7 @@ test_that("cibles_cron : les 18 formes légères et leurs 5 verrous, par agréga
                        ids_ressources_registre("chomage"),
                        ids_ressources_registre("eco_activites"),
                        ids_ressources_registre("structure_etablissements"))),
-    "verif_milieux_serie_historique",
+    "verif_serie_historique",
     "verif_chomage",
     "verif_eco_activites",
     "verif_effectifs_salaries",
@@ -70,7 +71,8 @@ test_that("cibles_cron : les 18 formes légères et leurs 5 verrous, par agréga
 })
 
 # La clôture amont de cette liste dans le graphe complet (137 cibles depuis
-# #1424 S7 P3) est épinglée dans test-targets-graphe-cinq-themes.R
+# #1424 S7 P3, inchangée en compte en P5 — seul le verrou serie_historique
+# est renommé) est épinglée dans test-targets-graphe-cinq-themes.R
 # (lecture réseau mémoïsée partagée — budget série par test).
 
 test_that("noms_referentiel_partage : la source unique des ids et cibles partagées (revue #1437 S-1)", {
