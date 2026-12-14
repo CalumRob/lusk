@@ -4,7 +4,7 @@
 # agricoles et forestiers du 1er janvier 2011 au 1er janvier 2025 » (data.gouv.fr,
 # Licence Ouverte 2.0, mises à jour annuelles, COG 2025) — plus la base des EPCI
 # partagée (le référentiel commune -> EPCI -> département -> région que la
-# table des territoires consomme ; le même id/URL que Démographie/Habitat — le
+# table des territoires consomme ; le même id/URL que Population/Habitat — le
 # cache idempotent évite le re-téléchargement), la série historique du
 # recensement (la source partagée de la population, #174) et les HUIT archives
 # d'état OCS-GE « surfaces artificialisées » (issue #234, amendement #243 —
@@ -83,13 +83,13 @@ test_that("Sources ENAF/artificialisation (registre) : la note CONSOENAF documen
   expect_true(grepl("hectare", note))
 })
 
-test_that("Sources ENAF/artificialisation (registre) : la série historique du recensement est la source partagée de Démographie", {
+test_that("Sources ENAF/artificialisation (registre) : la série historique du recensement est la source partagée de la population", {
   serie <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "serie_historique", ]
 
-  # le MÊME id/URL/fichier que Démographie (theme_demographie.R) — le cache
+  # le MÊME id/URL/fichier que la population (population_serie.R) — le cache
   # idempotent évite le re-téléchargement ; la règle de source d'ADR-0014
-  dem <- sources_pour(registre_agregats()[["demographie"]]$sources)[sources_pour(registre_agregats()[["demographie"]]$sources)$id == "serie_historique", ]
-  expect_equal(serie$url, dem$url)
+  pop <- sources_pour(registre_agregats()[["population"]]$sources)[sources_pour(registre_agregats()[["population"]]$sources)$id == "serie_historique", ]
+  expect_equal(serie$url, pop$url)
   expect_equal(serie$fichier, "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip")
   expect_equal(serie$vintage, "2023")
   expect_equal(serie$date_reference, "2023-01-01")

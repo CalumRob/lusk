@@ -237,7 +237,7 @@ test_that("la référence territoriale conserve le littoral et sa provenance", {
   # territoires).
   fx <- load_fixture()
   territoires <- appliquer_classifications_communales(
-    build_territoires(fx, squelette_canonique_depuis_communes_test(
+    construire_agregats_population(fx, squelette_canonique_depuis_communes_test(
       fx, fx$population)), classes_littoral = source
   )
   reference <- reference_territoires(territoires)
@@ -284,7 +284,7 @@ test_that("chaque producteur de thème conserve la classification littorale", {
   fx <- load_fixture()
   expect_littoral(reference_territoires(
     appliquer_classifications_communales(
-      build_territoires(fx, squelette_canonique_depuis_communes_test(
+      construire_agregats_population(fx, squelette_canonique_depuis_communes_test(
         fx, fx$population)), classes_littoral = source
     )
   ))

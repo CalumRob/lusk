@@ -36,7 +36,7 @@
 #     subventions #176) via le registre des sources (issue #178).
 # Ce qui N'y vit PAS : aucun calcul de subventions (ticket #176 — le module
 # subventions.R garde SES seams), aucune modification de
-# theme_demographie/theme_habitat.
+# agregats_population.R / theme_habitat.R.
 
 # Les lecteurs de sources ------------------------------------------------------
 # Chaque lecteur lit SON fichier de cache (par son id de manifeste), filtre

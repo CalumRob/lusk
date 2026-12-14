@@ -55,7 +55,7 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  for (theme in c("demographie", "habitat", "economie", "mobilite", "milieux")) {
+  for (theme in c("population", "habitat", "economie", "mobilite", "milieux")) {
     cmd <- commande(paste0("vintages_table_", theme))
     expect_true(grepl("verifier_vintages_attestees", cmd, fixed = TRUE), info = theme)
     # le garde lit le sous-ensemble du registre, pas un manifeste de thème
@@ -103,7 +103,7 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
   cache_vide <- tempfile("cache-vintages-s2-")
   dir.create(cache_vide, recursive = TRUE)
 
-  for (slug in c("demographie", "economie", "milieux", "programmes")) {
+  for (slug in c("population", "economie", "milieux", "programmes")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
     cmd <- commande(paste0("vintages_table_", slug))

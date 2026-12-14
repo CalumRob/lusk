@@ -30,13 +30,14 @@ test_that("le manifeste couvre 5 années x 4 départements, mêmes colonnes que 
 })
 
 test_that("MANIFEST_DVF ne lit aucun objet d'un autre fichier au chargement (revue #1439 S-1)", {
-  # Épingle de valeurs (pas d'audit générique d'ordre de chargement : quatre
-  # objets préexistants hors fragments croisent des fichiers au chargement et
-  # sont hors périmètre) : le défaut `deps` de construire_manifest_dvf() est
-  # l'expression du MÊME fichier, ses valeurs égalent le périmètre
-  # DEPT_BRETAGNE (filter.R), et le manifeste construit à l'appel égale
-  # l'objet du chargement — aucune lecture inter-fichiers au chargement,
-  # aucun couplage à l'ordre alphabétique.
+  # Épingle de valeurs, en plus de l'audit générique d'ordre de chargement
+  # (test-ordre-chargement.R, revue #1439 : chaque fichier de pipeline/R se
+  # charge seul, les quatre objets préexistants ayant été convertis) : le
+  # défaut `deps` de construire_manifest_dvf() est l'expression du MÊME
+  # fichier, ses valeurs égalent le périmètre DEPT_BRETAGNE (filter.R), et le
+  # manifeste construit à l'appel égale l'objet du chargement — aucune
+  # lecture inter-fichiers au chargement, aucun couplage à l'ordre
+  # alphabétique.
   expect_identical(deparse(formals(construire_manifest_dvf)$deps),
                    "names(NOMS_DEPARTEMENTS_DVF)")
   expect_identical(names(NOMS_DEPARTEMENTS_DVF), DEPT_BRETAGNE)

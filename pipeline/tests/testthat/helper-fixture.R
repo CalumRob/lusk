@@ -6,7 +6,7 @@
 
 load_fixture <- function() {
   readr::read_csv(
-    testthat::test_path("fixtures", "demographie-fixture.csv"),
+    testthat::test_path("fixtures", "population-fixture.csv"),
     col_types = readr::cols(
       code = readr::col_character(),
       epci = readr::col_character()

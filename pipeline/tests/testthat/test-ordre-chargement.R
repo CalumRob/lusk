@@ -7,8 +7,13 @@
 # jamais compter : un renommage de fichier (P1–P6) ne doit pas casser le
 # chargement. Ce test source CHAQUE fichier seul, dans un environnement frais
 # dont le parent est baseenv() (plus les rares liaisons des imports du
-# namespace, copiées telles quelles) : toute référence de premier niveau à
-# l'objet d'un autre fichier y échoue en nommant le fichier et le symbole.
+# namespace, copiées telles quelles) : une référence DIRECTE de premier niveau
+# à l'objet d'un autre fichier y échoue en nommant le fichier et le symbole.
+# Limites connues (revue #1439, sondées par mutants) : un repli gardé par
+# exists(), un échec avalé par tryCatch, ou une lecture via
+# get(envir = asNamespace(...)) dans le namespace déjà chargé ÉCHAPPENT à ce
+# test — formes délibérées qu'aucun code de premier niveau ne pratique
+# aujourd'hui et que la règle interdit d'écrire au chargement.
 # La règle est aussi écrite dans AGENTS.md (section R pipeline).
 
 test_that("chaque fichier de pipeline/R se charge seul, sans objet d'un autre fichier", {

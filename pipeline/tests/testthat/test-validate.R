@@ -16,10 +16,10 @@
 # leur sujet démographie (#1359 PR3, inchangés) :
 #   - parts d'âge sommant à 1 et densité positive (validations_demographie) :
 #     les sommes se ré-assertent au niveau Composantes dans
-#     test-ressources-demographie-v2.R (Σ numérateurs = dénominateur) ;
+#     test-ressources-population-v2.R (Σ numérateurs = dénominateur) ;
 #   - le fixture cassé « somment pas » à la sortie de compute_payload ;
 #   - l'évolution NA acceptée : l'équation v2 est not_available, assertée
-#     dans test-ressources-demographie-v2.R ;
+#     dans test-ressources-population-v2.R ;
 #   - l'estampille hors source de référence (structure_age série vs PRINC) :
 #     la provenance par descripteur est assertée dans le même fichier v2 ;
 #   - les clés d'apercu manquante/non déclarée/doublon : les tables APERCU_*

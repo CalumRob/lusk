@@ -248,7 +248,7 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
   # fichier_serie_historique — il existe dès que cette cible existe, sans
   # étiquette de thème (comportement dérivé des dépendances, S5).
   expect_identical(
-    noms_verifs_cables(c("brut_demographie", "fichier_serie_historique",
+    noms_verifs_cables(c("brut_population", "fichier_serie_historique",
                          "fichier_epci", "fichier_epci_extrait")),
     "verif_milieux_serie_historique"
   )

@@ -49,8 +49,8 @@ nom_departement <- function(code) {
 # territoire (communes + agrégats EPCI / département / région), avec les
 # colonnes d'identité — codes, vrais noms (LIBGEO/LIBEPCI), hiérarchie (type,
 # epci, departement) et la règle de pluralité départementale. Aucune colonne de
-# mesure : les colonnes d'agrégation du thème sont ajoutées par le module du
-# thème (build_territoires -> agreger_territoires_<theme>). `poids` est la
+# mesure : les colonnes d'agrégation du producteur sont ajoutées par
+# l'agrégateur du producteur (agreger_territoires_<theme>). `poids` est la
 # colonne qui pèse la pluralité départementale (la population par défaut — un
 # thème peut passer la sienne).
 squelette_territoires <- function(communes, poids = "population",
@@ -363,9 +363,9 @@ verifier_horloges_vintage <- function(indicateurs) {
 # référence déclarée). Issue #13 : les vérifications de VALEUR propres au
 # thème sont déclarées par le thème et exécutées après les
 # vérifications génériques.
-# #1359 PR3 : plus de défaut démographie — les tables déclaratives du thème
+# #1359 PR3 : plus de défaut population — les tables déclaratives du producteur
 # (`indicateurs`, `vintages`, `apercu`) sont des entrées OBLIGATOIRES,
-# passées explicitement par chaque producteur (Mobilité). Démographie n'a
+# passées explicitement par chaque producteur (Mobilité). La population n'a
 # plus de payload v1 à valider ; #1362 PR3 : Milieux non plus (dernier
 # thème classique retiré, compute_payload supprimé).
 validate_payload <- function(payload,

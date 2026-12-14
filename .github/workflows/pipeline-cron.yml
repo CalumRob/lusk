@@ -10,7 +10,7 @@
 # La configuration du run est explicite : LUSK_MODE=cron, LUSK_CACHE=data/raw
 # et LUSK_SORTIE=../public/data. La liste des cibles du run leger vit EN CODE
 # (#1424 S6, decision Q7) : executer_graphe_cron() nomme les formes des trois
-# agregats legers (demographie, habitat, economie) et leurs verrous via
+# agregats legers (population, habitat, economie) et leurs verrous via
 # cibles_cron() (pipeline/R/graphe_cron.R) ; le run complet local est un
 # tar_make() ordinaire. Le chemin "published" du verrou Mobilite vient du
 # registre des verrous + LUSK_SORTIE, jamais d'une variable de selection.

@@ -11,8 +11,8 @@
 # Le fixture discrimine la règle : l'EPCI X chevauche les départements
 # 22 (grosse population épinglée, petit poids producteur) et 56 (petite
 # population épinglée, énorme poids producteur). Chaque producteur
-# pencherait pour 56 avec SON poids historique (population RP pour
-# Démographie, logements, n_etablissements, conso) ; avec le squelette
+# pencherait pour 56 avec SON poids historique (série RP pour la population,
+# logements, n_etablissements, conso) ; avec le squelette
 # canonique fourni, la pluralité est celle de la référence : 22. La
 # sonde réelle S0 (0 différence sur les 61 EPCI réels) rend ce
 # changement byte-neutre sur données réelles.
@@ -44,7 +44,7 @@ test_that("le squelette du fixture penche pour le 22 par la population épinglé
   expect_true("29083" %in% squelette_s4$code)
 })
 
-test_that("démographie : build_territoires consomme le squelette canonique fourni", {
+test_that("population : construire_agregats_population consomme le squelette canonique fourni", {
   communes <- tibble::tibble(
     code = c("22001", "56001", "29001"),
     nom = c("A22", "B56", "C29"),
@@ -52,15 +52,15 @@ test_that("démographie : build_territoires consomme le squelette canonique four
     epci = c("200000001", "200000001", "200000002"),
     nom_epci = c("EPCI X", "EPCI X", "EPCI Y"),
     population = c(1, 9999, 7))
-  for (colonne in setdiff(COLONNES_DEMOGRAPHIE, names(communes))) {
+  for (colonne in setdiff(colonnes_population(), names(communes))) {
     communes[[colonne]] <- 0
   }
 
-  agregats <- build_territoires(communes, squelette = squelette_s4)
+  agregats <- construire_agregats_population(communes, squelette = squelette_s4)
   # l'univers est celui du squelette canonique, dans son ordre
   expect_identical(agregats$code, squelette_s4$code)
   # la pluralité est celle de la référence (population épinglée), pas
-  # celle du poids démographie (population RP : 9999 en 56)
+  # celle du poids population (population RP : 9999 en 56)
   expect_identical(departement_epci(agregats, "200000001"), "22")
   # la couverture reste celle de la source : l'île canonique est une
   # ligne à mesure NA, les communes couvertes gardent leurs comptes
@@ -165,7 +165,7 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
   # construire_territoires_mobilite) migre sous #1363, et
   # reference_territoires_canonique.R est LE site unique autorisé
   # (avec la définition dans compute.R).
-  for (fichier in c("theme_habitat.R", "theme_demographie.R",
+  for (fichier in c("theme_habitat.R", "agregats_population.R",
                     "theme_economie.R", "theme_milieux.R")) {
     lignes <- readLines(file.path(racine, "R", fichier), encoding = "UTF-8")
     code <- lignes[!grepl("^\\s*#", lignes)]
@@ -174,7 +174,7 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
   }
   # chaque agrégateur prend le squelette canonique en argument requis
   # (le graphe le passe toujours — cible `squelette_canonique`)
-  for (agregateur in c("construire_territoires_habitat", "build_territoires",
+  for (agregateur in c("construire_territoires_habitat", "construire_agregats_population",
                        "construire_agregats_economie",
                        "construire_territoires_milieux")) {
     expect_true(

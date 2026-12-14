@@ -31,7 +31,7 @@ BASIS_VINTAGE_DERIVES <- c("contenu_date", "contenu_timestamp", "telechargement"
 # (`geo-dvf/latest/csv/<year>/...`) and the year in the filename is the
 # immutable release identity — the `latest` alias only moves the whole tree.
 VINTAGE_BASIS_PAR_ID <- c(
-  # Shared referential + Démographie + classes
+  # Shared referential + population + classes
   classe_densite_communale = "declaree",
   classe_littorale_communale = "declaree",
   # #1397 : les quatre compositions communales INSEE au 01/01/2025

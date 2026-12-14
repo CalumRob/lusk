@@ -8,8 +8,8 @@
 #
 # MANIFEST_SERIE_HISTORIQUE --------------------------------------------
 # Le fragment série historique du recensement : l'id/URL/fichier de la source
-# partagée de Démographie — DÉCLARÉ UNE SEULE FOIS, ici (issue #1424 S2 :
-# theme_demographie.R référence ce fragment au lieu de retaper la ligne ; la
+# partagée de la population — DÉCLARÉ UNE SEULE FOIS, ici (issue #1424 S2 :
+# population_serie.R référence ce fragment au lieu de retaper la ligne ; la
 # note ci-dessous, plus complète, est la note canonique du registre — les
 # champs publiés id/source/vintage/dates/licence sont identiques à l'ancienne
 # copie Démographie). Milieux la consomme pour l'Histoire « Se
@@ -28,8 +28,9 @@ MANIFEST_SERIE_HISTORIQUE <- tibble::tribble(
   "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
   paste0(
     "La population du recensement 1968-2023 (POP), mesurée par l'INSEE — la ",
-    "source partagée de la population (le même id/URL que Démographie, le ",
-    "cache idempotent évite le re-téléchargement). L'Histoire du thème (#174) ",
+    "source partagée de la population (un seul id/URL pour tous les ",
+    "consommateurs, le cache idempotent évite le re-téléchargement). L'Histoire ",
+    "du thème (#174) ",
     "la consomme pour la règle de source d'ADR-0014 : la population vient ",
     "TOUJOURS de la série historique, jamais des champs embarqués de ",
     "CONSOENAF (une seule population vraie par fiche) — et pour la règle des ",
@@ -44,7 +45,7 @@ MANIFEST_SERIE_HISTORIQUE <- tibble::tribble(
 # MANIFEST_MENAGES ----------------------------------------------------------------------
 # Le fragment ménages du dossier complet : nombre de ménages (DWELLINGS) et
 # population des ménages (DWELLINGS_POPSIZE) — ex-ligne inline de
-# MANIFEST_DEMOGRAPHIE (theme_demographie.R), déclarée ici depuis S7.
+# MANIFEST_DEMOGRAPHIE (l'ancien module de la population), déclarée ici depuis S7.
 MANIFEST_MENAGES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
   "menages",
@@ -58,7 +59,7 @@ MANIFEST_MENAGES <- tibble::tribble(
 # MANIFEST_AGE_DETAIL -----------------------------------------------------------------
 # Le fragment population par sexe et âge (PRINC) du dossier complet : 7
 # tranches exhaustives, par sexe (F / M) — ex-ligne inline de
-# MANIFEST_DEMOGRAPHIE (theme_demographie.R), déclarée ici depuis S7.
+# MANIFEST_DEMOGRAPHIE (l'ancien module de la population), déclarée ici depuis S7.
 MANIFEST_AGE_DETAIL <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
   "age_detail",

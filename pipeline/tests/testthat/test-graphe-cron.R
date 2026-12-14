@@ -33,7 +33,7 @@ test_that("executer_graphe_cron passe exactement cibles_cron() au graphe, en ses
 test_that("une cible en échec est signalée par le retour", {
   local_mocked_bindings(
     tar_make = function(names = NULL, callr_function = NULL) invisible(NULL),
-    tar_errored = function() c("brut_demographie", "source_logements"),
+    tar_errored = function() c("brut_population", "source_logements"),
     .package = "targets"
   )
 
@@ -42,14 +42,14 @@ test_that("une cible en échec est signalée par le retour", {
 
 test_that("cibles_cron : les 18 formes légères et leurs 4 verrous, par agrégat", {
   # épinglé : les formes des agrégats population/logement/emploi
-  # (démographie, habitat, économie) dans l'ordre du registre des ressources,
+  # (population, habitat, économie) dans l'ordre du registre des ressources,
   # puis les verrous dont TOUTES les dépendances sont définies par ce run —
   # les trois verrous économie (brut économie) et verif_milieux_serie_historique
   # (qui ne lit que fichier_serie_historique, source de l'agrégat population),
   # dans l'ordre du registre des verrous.
   expect_identical(cibles_cron(), c(
     paste0("forme_", ids_ressources_registre("habitat")),
-    paste0("forme_", ids_ressources_registre("demographie")),
+    paste0("forme_", ids_ressources_registre("population")),
     paste0("forme_", ids_ressources_registre("economie")),
     "verif_milieux_serie_historique",
     "verif_economie_chomage",

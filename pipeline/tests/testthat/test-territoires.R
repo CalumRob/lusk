@@ -1,4 +1,4 @@
-# build_territoires ------------------------------------------------------------
+# construire_agregats_population ------------------------------------------------------------
 # La table interne des territoires (communes + agrégats EPCI / département /
 # région). Point 1 : les EPCIs portent leur nom réel (LIBEPCI), jamais leur
 # SIREN. Point 6 : un EPCI à cheval sur plusieurs départements est attribué au
@@ -8,7 +8,7 @@
 # bâtissent depuis leurs communes (épingle = population du fixture,
 # helper-reference-canonique.R), exactement le squelette historique.
 bt_depuis <- function(communes, noms_epci_geo_api = NULL) {
-  build_territoires(
+  construire_agregats_population(
     communes,
     squelette_canonique_depuis_communes_test(
       communes, communes$population,
@@ -146,7 +146,7 @@ test_that("un EPCI à cheval sur deux départements prend la pluralité de popul
     age_55_64 = c(150, 200), age_65_79 = c(100, 200),
     age_80_plus = c(50, 100),
     # les tranches par sexe (issue #390) : F + M = la tranche totale — le
-    # schéma COMPLET du thème, exigé par all_of(COLONNES_DEMOGRAPHIE)
+    # schéma COMPLET du thème, exigé par all_of(colonnes_population())
     age_lt15_F = c(100, 200), age_15_24_F = c(50, 150),
     age_25_39_F = c(100, 200), age_40_54_F = c(100, 200),
     age_55_64_F = c(75, 100), age_65_79_F = c(50, 100),

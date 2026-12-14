@@ -119,12 +119,12 @@ test_that("structure : le mode cron pose cue = never, le mode full non", {
                          "never"))
   # le dispatch est PAR TRAIT du registre : un agrégat sans le trait
   # raccordement ne porte AUCUNE cible du bloc
-  grappe_demo <- env$grappe_couche1(registre_agregats()$demographie,
+  grappe_pop <- env$grappe_couche1(registre_agregats()$population,
                                     mode = "cron",
                                     cache = tempfile("cache-struct-"))
-  noms_demo <- vapply(grappe_demo, function(t) t$name, character(1))
-  expect_false(any(grepl("^pin_", noms_demo)))
-  expect_false("raccordement_demographie" %in% noms_demo)
+  noms_pop <- vapply(grappe_pop, function(t) t$name, character(1))
+  expect_false(any(grepl("^pin_", noms_pop)))
+  expect_false("raccordement_population" %in% noms_pop)
 })
 
 test_that("structure : raccordement_mobilite ne dépend que de ses trois épingles (revue P-1)", {

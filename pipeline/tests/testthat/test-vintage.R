@@ -1,7 +1,7 @@
 test_that("Vintages Démographie (projection du registre) : une ligne par source du manifeste", {
-  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources))
 
-  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["demographie"]]$sources)))
+  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["population"]]$sources)))
   expect_named(v, c("id", "source", "version", "licence",
                     "date_reference", "date_publication"))
   expect_true(all(v$licence == "lov2"))
@@ -10,7 +10,7 @@ test_that("Vintages Démographie (projection du registre) : une ligne par source
 })
 
 test_that("les vintages portent les deux dates : référence et publication (point 5)", {
-  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources))
 
   # date_reference : la date de la donnée (« RP 2023 » = au 1er janvier 2023)
   expect_equal(v$date_reference[v$id == "serie_historique"], "2023-01-01")
@@ -27,7 +27,7 @@ test_that("les vintages portent les deux dates : référence et publication (poi
 })
 
 test_that("la table des vintages est le seam du watchdog (ADR-0001)", {
-  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources))
   # ADR-0001 : la licence est déclarée par composant — chaque source la porte
   expect_true(all(v$licence == "lov2"))
   # une source par jeu de données, jamais de doublon
@@ -38,4 +38,4 @@ test_that("la table des vintages est le seam du watchdog (ADR-0001)", {
 # pas du dénominateur » (payload v1 démographie) est supprimé avec le
 # payload — le fait (chaque ressource suit SA source dans la table des
 # vintages, dates différenciées) est asserté au niveau descripteur dans
-# test-ressources-demographie-v2.R (« provenance héritée v1 »).
+# test-ressources-population-v2.R (« provenance héritée v1 »).

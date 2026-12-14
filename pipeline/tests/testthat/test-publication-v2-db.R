@@ -1115,24 +1115,24 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   rep <- v2t_repertoire()
 
   # Même composition que la cible forme_<id> du graphe (PR2) : les agregats
-  # du fixture commité (`build_territoires(load_fixture())` — la sortie
-  # couche 1 que le target `agregats_demographie` calcule par symbole sur
-  # `brut_demographie`), le jeu lu dans le fichier de référence mini (via
+  # du fixture commité (`construire_agregats_population(load_fixture())` — la sortie
+  # couche 1 que le target `agregats_population` calcule par symbole sur
+  # `brut_population`), le jeu lu dans le fichier de référence mini (via
   # lire_reference_v2_jeu), la table des vintages du thème, le builder de
   # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
   # couvre exactement les 9 territoires du fixture (4 communes, 2 EPCI,
   # 2 départements, région) et vient du seam partagé
   # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
-  # `demographie_v2_fixture`) : aucun fixture de référence propre à ce
+  # `population_v2_fixture`) : aucun fixture de référence propre à ce
   # fichier.
   fx <- load_fixture()
-  agregats <- build_territoires(
+  agregats <- construire_agregats_population(
     fx, squelette_canonique_depuis_communes_test(fx, fx$population))
   f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
+  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources))
 
   builders <- list(
     densite = ressource_densite,
@@ -1149,7 +1149,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
-  for (id in ids_ressources_registre("demographie")) {
+  for (id in ids_ressources_registre("population")) {
     res <- builders[[id]](agregats, jeu, vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
@@ -1186,7 +1186,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(ids_ressources_registre("demographie")))
+                   sort(ids_ressources_registre("population")))
 })
 
 test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exact fichier contre base", {

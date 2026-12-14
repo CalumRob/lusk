@@ -1,6 +1,6 @@
-# Ressources démographie en Forme commune (#1359 PR1, ADR-0053) : les
-# définitions par ressource (pipeline/R/ressources_demographie.R) sur le
-# fixture démographie commité, sans base — l'aller-retour complet vers la
+# Ressources population en Forme commune (#1359 PR1, ADR-0053) : les
+# définitions par ressource (pipeline/R/ressources_population.R) sur le
+# fixture population commité, sans base — l'aller-retour complet vers la
 # base est PR2 (palier 2), la preuve données réelles suit PR2.
 # Les nombres attendus sont ceux déjà épinglés par les tests v1
 # (test-indicateurs-*.R, test-histoires.R — même fixture) : les assertions
@@ -10,34 +10,34 @@
 # dont `population` en valeur (axe `annee`) ; dénominateur de `structure_age`
 # = la somme de ses 14 cellules, jeu de sources {age_detail} seul (Q7) ;
 # fenêtres `periode` et durée dérivées des constantes épinglées du pivot
-# (theme_demographie.R), jamais de littéraux recopiés (Q2).
+# (population_serie.R), jamais de littéraux recopiés (Q2).
 
 # --- Le jeu de test : agregats du fixture + référence mini publiée en
 # fichier via le seam partagé `reference_v2_theme_test`
 # (helper-reference-canonique.R — le seul endroit qui pose les neuf
 # colonnes de classification de la référence mini, #1359 PR2/#1397).
-demographie_v2_fixture <- local({
+population_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
     # S4 : squelette canonique du fixture (épingle = population du
     # fixture — le squelette historique du thème, octet pour octet)
     fx <- load_fixture()
-    agregats <- build_territoires(
+    agregats <- construire_agregats_population(
       fx, squelette_canonique_depuis_communes_test(fx, fx$population))
     recu_ref <- reference_v2_theme_test(
-      agregats, repertoire = tempfile("ref-demographie-"))
+      agregats, repertoire = tempfile("ref-population-"))
     cache <<- list(
       agregats = agregats,
       jeu = lire_reference_v2_jeu(recu_ref$chemin),
-      vintages = vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
+      vintages = vintages_depuis_manifest(sources_pour(registre_agregats()[["population"]]$sources))
     )
     cache
   }
 })
 
 # Une cellule du long produit par un builder (axes optionnels, un ou deux).
-cellule_demographie_v2 <- function(res, cible, axe = NULL, cle = NULL,
+cellule_population_v2 <- function(res, cible, axe = NULL, cle = NULL,
                                    axe2 = NULL, cle2 = NULL) {
   cellules <- res$cellules
   sel <- cellules$cible == cible
@@ -49,10 +49,10 @@ cellule_demographie_v2 <- function(res, cible, axe = NULL, cle = NULL,
 }
 
 # L'aller-retour écrivain/lecteur (répertoire temporaire, jamais data/).
-ronde_demographie_v2 <- function(res, jeu) {
+ronde_population_v2 <- function(res, jeu) {
   recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                jeu$ordre_cibles,
-                               repertoire = tempfile("formes-demographie-"),
+                               repertoire = tempfile("formes-population-"),
                                types_cibles = jeu$types_cibles)
   expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
                                       jeu$types_cibles),
@@ -61,7 +61,7 @@ ronde_demographie_v2 <- function(res, jeu) {
 }
 
 # Le jeu de sources résolu d'une cellule de la forme canonique relue.
-jeu_resolu_demographie_v2 <- function(canon, ligne, cible) {
+jeu_resolu_population_v2 <- function(canon, ligne, cible) {
   j <- match(cible, canon$ordre_cibles)
   idx <- canon$source_set_indexes[ligne, j]
   canon$descripteur$sources[canon$descripteur$source_sets[[idx]], ,
@@ -69,13 +69,13 @@ jeu_resolu_demographie_v2 <- function(canon, ligne, cible) {
 }
 
 test_that("le registre déclare les 7 ressources dans l'ordre des décisions (#1359)", {
-  expect_identical(ids_ressources_registre("demographie"),
+  expect_identical(ids_ressources_registre("population"),
                    c("densite", "structure_age", "evolution_population",
                      "taille_menages", "taux_solde_naturel",
                      "taux_solde_migratoire", "population"))
   # Chaque id du registre a sa définition ressource_<id> : le graphe (PR2)
   # génère les cibles forme_<id> par symbole sur ce nom.
-  for (id in ids_ressources_registre("demographie")) {
+  for (id in ids_ressources_registre("population")) {
     fn <- paste0("ressource_", id)
     trouve <- tryCatch(
       is.function(getFromNamespace(fn, "lusk")),
@@ -84,7 +84,7 @@ test_that("le registre déclare les 7 ressources dans l'ordre des décisions (#1
     expect_true(trouve, info = id)
   }
   # Les clés et la durée des fenêtres viennent des épingles du pivot
-  # (theme_demographie.R) — leurs valeurs littérales sont épinglées ici une
+  # (population_serie.R) — leurs valeurs littérales sont épinglées ici une
   # seule fois, côté test.
   expect_identical(CLE_PERIODE_EVOLUTION_LONGUE, "1968_2023")
   expect_identical(CLE_PERIODE_TRAJECTOIRE, "2017_2023")
@@ -96,7 +96,7 @@ test_that("le registre déclare les 7 ressources dans l'ordre des décisions (#1
 })
 
 test_that("densite : population 2023 / superficie, composable sans axe", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   res <- ressource_densite(fx$agregats, fx$jeu, fx$vintages)
 
   expect_identical(res$descripteur$resource_id, "densite")
@@ -109,21 +109,21 @@ test_that("densite : population 2023 / superficie, composable sans axe", {
                                "statut", "jeu"))
 
   # Communes (test-indicateurs-densite.R) : 2000/10, 400/8, 3000/20 x2.
-  a1 <- cellule_demographie_v2(res, "22001")
+  a1 <- cellule_population_v2(res, "22001")
   expect_equal(a1$numerateur, 2000)
   expect_equal(a1$denominateur, 10)
   expect_equal(a1$statut, "measured")
-  expect_equal(cellule_demographie_v2(res, "22002")$numerateur, 400)
-  expect_equal(cellule_demographie_v2(res, "29001")$denominateur, 20)
-  expect_equal(cellule_demographie_v2(res, "29002")$numerateur, 3000)
+  expect_equal(cellule_population_v2(res, "22002")$numerateur, 400)
+  expect_equal(cellule_population_v2(res, "29001")$denominateur, 20)
+  expect_equal(cellule_population_v2(res, "29002")$numerateur, 3000)
   # Agrégats : sommes des communes.
-  expect_equal(cellule_demographie_v2(res, "200000001")$numerateur, 2400)
-  expect_equal(cellule_demographie_v2(res, "200000001")$denominateur, 18)
-  expect_equal(cellule_demographie_v2(res, "200000002")$numerateur, 6000)
-  expect_equal(cellule_demographie_v2(res, "53")$numerateur, 8400)
-  expect_equal(cellule_demographie_v2(res, "53")$denominateur, 58)
+  expect_equal(cellule_population_v2(res, "200000001")$numerateur, 2400)
+  expect_equal(cellule_population_v2(res, "200000001")$denominateur, 18)
+  expect_equal(cellule_population_v2(res, "200000002")$numerateur, 6000)
+  expect_equal(cellule_population_v2(res, "53")$numerateur, 8400)
+  expect_equal(cellule_population_v2(res, "53")$denominateur, 58)
 
-  recu <- ronde_demographie_v2(res, fx$jeu)
+  recu <- ronde_population_v2(res, fx$jeu)
   expect_equal(recu$lignes, 1L)
   expect_equal(recu$elements, 12L)
 })
@@ -134,7 +134,7 @@ test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages n
   # jeu complet du fixture — lignes historiques identiques (valeurs,
   # statuts, jeux), lignes zonage toutes not_available sans nombres,
   # dérivation identique (aucun niveau zonage déclaré).
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   garde <- !(fx$jeu$types_cibles %in% c("aav", "uu", "bv"))
   jeu_sans <- list(ordre_cibles = fx$jeu$ordre_cibles[garde],
                    types_cibles = fx$jeu$types_cibles[garde],
@@ -155,7 +155,7 @@ test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages n
 })
 
 test_that("structure_age : 7 tranches x 2 sexes sur la somme des 14 cellules (Q7)", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   res <- ressource_structure_age(fx$agregats, fx$jeu, fx$vintages)
 
   expect_identical(res$descripteur$unit, "%")
@@ -168,14 +168,14 @@ test_that("structure_age : 7 tranches x 2 sexes sur la somme des 14 cellules (Q7
   expect_equal(nrow(res$cellules), 14L * 12L)
 
   # 22001 : lt15_F 204 sur la somme des cellules (2000 sur le fixture).
-  f15 <- cellule_demographie_v2(res, "22001", "tranche", "lt15", "sexe", "F")
+  f15 <- cellule_population_v2(res, "22001", "tranche", "lt15", "sexe", "F")
   expect_equal(f15$numerateur, 204)
   expect_equal(f15$denominateur, 2000)
   expect_equal(f15$statut, "measured")
-  m80 <- cellule_demographie_v2(res, "22001", "tranche", "80_plus", "sexe", "M")
+  m80 <- cellule_population_v2(res, "22001", "tranche", "80_plus", "sexe", "M")
   expect_equal(m80$numerateur, 49)
   # EPCI-X = A1 + D, dénominateur = somme de SES cellules (2400).
-  ex <- cellule_demographie_v2(res, "200000001", "tranche", "lt15", "sexe", "F")
+  ex <- cellule_population_v2(res, "200000001", "tranche", "lt15", "sexe", "F")
   expect_equal(ex$numerateur, 204 + 36)
   expect_equal(ex$denominateur, 2400)
 
@@ -188,12 +188,12 @@ test_that("structure_age : 7 tranches x 2 sexes sur la somme des 14 cellules (Q7
   expect_equal(som$numerateur / den$denominateur,
                rep(1, nrow(som)))
 
-  recu <- ronde_demographie_v2(res, fx$jeu)
+  recu <- ronde_population_v2(res, fx$jeu)
   expect_equal(recu$lignes, 14L)
 })
 
 test_that("evolution_population : différence 1968->2023, numérateur négatif mesuré", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   res <- ressource_evolution_population(fx$agregats, fx$jeu, fx$vintages)
 
   expect_identical(res$descripteur$resource_id, "evolution_population")
@@ -204,30 +204,30 @@ test_that("evolution_population : différence 1968->2023, numérateur négatif m
                              keys = CLE_PERIODE_EVOLUTION_LONGUE)))
 
   # Communes (test-indicateurs-evolution.R) : 500/1500, -200/600, ...
-  a1 <- cellule_demographie_v2(res, "22001", "periode",
+  a1 <- cellule_population_v2(res, "22001", "periode",
                                CLE_PERIODE_EVOLUTION_LONGUE)
   expect_equal(a1$numerateur, 500)
   expect_equal(a1$denominateur, 1500)
   expect_equal(a1$statut, "measured")
-  d <- cellule_demographie_v2(res, "22002", "periode",
+  d <- cellule_population_v2(res, "22002", "periode",
                               CLE_PERIODE_EVOLUTION_LONGUE)
   expect_equal(d$numerateur, -200)
   expect_equal(d$denominateur, 600)
   expect_equal(d$statut, "measured") # déclin = numérateur négatif mesuré
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     res, "29002", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$numerateur, -300)
   # Agrégats.
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     res, "200000001", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$numerateur, 300)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     res, "53", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$denominateur, 7800)
 
-  recu <- ronde_demographie_v2(res, fx$jeu)
+  recu <- ronde_population_v2(res, fx$jeu)
   expect_equal(recu$lignes, 1L)
 })
 
 test_that("taille_menages : population des ménages / ménages, unité épinglée aux codepoints", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   res <- ressource_taille_menages(fx$agregats, fx$jeu, fx$vintages)
 
   expect_identical(res$descripteur$unit, "pers./ménage")
@@ -236,21 +236,21 @@ test_that("taille_menages : population des ménages / ménages, unité épinglé
                  103L, 101L))
   expect_length(res$descripteur$axes, 0L)
 
-  expect_equal(cellule_demographie_v2(res, "22001")$numerateur, 1950)
-  expect_equal(cellule_demographie_v2(res, "22001")$denominateur, 850)
-  expect_equal(cellule_demographie_v2(res, "22002")$numerateur, 390)
-  expect_equal(cellule_demographie_v2(res, "29001")$denominateur, 1400)
-  expect_equal(cellule_demographie_v2(res, "29002")$numerateur, 2950)
-  expect_equal(cellule_demographie_v2(res, "200000001")$numerateur, 2340)
-  expect_equal(cellule_demographie_v2(res, "200000001")$denominateur, 1025)
-  expect_equal(cellule_demographie_v2(res, "53")$numerateur, 8210)
-  expect_equal(cellule_demographie_v2(res, "53")$denominateur, 3925)
+  expect_equal(cellule_population_v2(res, "22001")$numerateur, 1950)
+  expect_equal(cellule_population_v2(res, "22001")$denominateur, 850)
+  expect_equal(cellule_population_v2(res, "22002")$numerateur, 390)
+  expect_equal(cellule_population_v2(res, "29001")$denominateur, 1400)
+  expect_equal(cellule_population_v2(res, "29002")$numerateur, 2950)
+  expect_equal(cellule_population_v2(res, "200000001")$numerateur, 2340)
+  expect_equal(cellule_population_v2(res, "200000001")$denominateur, 1025)
+  expect_equal(cellule_population_v2(res, "53")$numerateur, 8210)
+  expect_equal(cellule_population_v2(res, "53")$denominateur, 3925)
 
-  ronde_demographie_v2(res, fx$jeu)
+  ronde_population_v2(res, fx$jeu)
 })
 
 test_that("taux_solde_naturel/migratoire : soldes sur 6 x population moyenne (ADR-0011)", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   nat <- ressource_taux_solde_naturel(fx$agregats, fx$jeu, fx$vintages)
   mig <- ressource_taux_solde_migratoire(fx$agregats, fx$jeu, fx$vintages)
 
@@ -265,30 +265,30 @@ test_that("taux_solde_naturel/migratoire : soldes sur 6 x population moyenne (AD
   }
 
   # 22001 : pop. moyenne 1950, dénominateur 6 x 1950 = 11700 ; soldes 70/30.
-  n1 <- cellule_demographie_v2(nat, "22001", "periode", CLE_PERIODE_TRAJECTOIRE)
+  n1 <- cellule_population_v2(nat, "22001", "periode", CLE_PERIODE_TRAJECTOIRE)
   expect_equal(n1$numerateur, 70)
   expect_equal(n1$denominateur, 11700)
   expect_equal(n1$statut, "measured")
-  m1 <- cellule_demographie_v2(mig, "22001", "periode", CLE_PERIODE_TRAJECTOIRE)
+  m1 <- cellule_population_v2(mig, "22001", "periode", CLE_PERIODE_TRAJECTOIRE)
   expect_equal(m1$numerateur, 30)
   expect_equal(m1$denominateur, 11700)
   # 29002 : soldes -20 et -380 (négatifs mesurés), dénominateur 19200.
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     nat, "29002", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, -20)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     mig, "29002", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, -380)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     mig, "29002", "periode", CLE_PERIODE_TRAJECTOIRE)$denominateur, 19200)
   # EPCI-X : 50/25 sur 14175 (pop. moyenne 2362,5).
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     nat, "200000001", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, 50)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     nat, "200000001", "periode", CLE_PERIODE_TRAJECTOIRE)$denominateur, 14175)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     mig, "200000001", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, 25)
   # EPCI-Y : soldes nuls (0/0) mesurés sur 36000 — zéro n'est pas absent.
   for (res in list(nat, mig)) {
-    y <- cellule_demographie_v2(res, "200000002", "periode",
+    y <- cellule_population_v2(res, "200000002", "periode",
                                 CLE_PERIODE_TRAJECTOIRE)
     expect_equal(y$numerateur, 0)
     expect_equal(y$denominateur, 36000)
@@ -302,19 +302,19 @@ test_that("taux_solde_naturel/migratoire : soldes sur 6 x population moyenne (AD
 
   # Les ratios x1000 redonnent les taux de l'ancienne Histoire du fixture.
   ratio <- function(res, code) {
-    cell <- cellule_demographie_v2(res, code, "periode",
+    cell <- cellule_population_v2(res, code, "periode",
                                    CLE_PERIODE_TRAJECTOIRE)
     cell$numerateur / cell$denominateur * 1000
   }
   expect_equal(ratio(nat, "22001"), 70 / 6 / 1950 * 1000)
   expect_equal(ratio(mig, "29002"), -380 / 6 / 3200 * 1000)
 
-  ronde_demographie_v2(nat, fx$jeu)
-  ronde_demographie_v2(mig, fx$jeu)
+  ronde_population_v2(nat, fx$jeu)
+  ronde_population_v2(mig, fx$jeu)
 })
 
 test_that("population : ressource valeur par millésime, années découvertes des colonnes", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   res <- ressource_population(fx$agregats, fx$jeu, fx$vintages)
 
   expect_identical(res$descripteur$resource_id, "population")
@@ -326,16 +326,16 @@ test_that("population : ressource valeur par millésime, années découvertes de
                    list(list(name = "annee",
                              keys = c("1968", "2017", "2023"))))
 
-  expect_equal(cellule_demographie_v2(res, "22001", "annee", "1968")$valeur, 1500)
-  expect_equal(cellule_demographie_v2(res, "22001", "annee", "2017")$valeur, 1900)
-  c23 <- cellule_demographie_v2(res, "22001", "annee", "2023")
+  expect_equal(cellule_population_v2(res, "22001", "annee", "1968")$valeur, 1500)
+  expect_equal(cellule_population_v2(res, "22001", "annee", "2017")$valeur, 1900)
+  c23 <- cellule_population_v2(res, "22001", "annee", "2023")
   expect_equal(c23$valeur, 2000)
   expect_equal(c23$statut, "measured")
-  expect_equal(cellule_demographie_v2(res, "53", "annee", "2023")$valeur, 8400)
-  expect_equal(cellule_demographie_v2(res, "200000002", "annee", "1968")$valeur,
+  expect_equal(cellule_population_v2(res, "53", "annee", "2023")$valeur, 8400)
+  expect_equal(cellule_population_v2(res, "200000002", "annee", "1968")$valeur,
                2400 + 3300)
 
-  recu <- ronde_demographie_v2(res, fx$jeu)
+  recu <- ronde_population_v2(res, fx$jeu)
   expect_equal(recu$lignes, 3L)
   expect_equal(recu$elements, 3L * 12L)
 
@@ -349,7 +349,7 @@ test_that("population : ressource valeur par millésime, années découvertes de
   res2 <- ressource_population(agregats, jeu, fx$vintages)
   expect_identical(res2$descripteur$axes[[1]]$keys,
                    c("1968", "1975", "2017", "2023"))
-  expect_equal(cellule_demographie_v2(res2, "99001", "annee", "1975")$valeur,
+  expect_equal(cellule_population_v2(res2, "99001", "annee", "1975")$valeur,
                1600)
 
   # La même année par deux colonnes (épinglée + extra) : refus bruyant.
@@ -358,17 +358,17 @@ test_that("population : ressource valeur par millésime, années découvertes de
   expect_error(ressource_population(agregats_dbl, jeu, fx$vintages), "2017")
 })
 
-test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Histoire)", {
+test_that("fait population porté : signes des deux taux sur le fixture (ex-Histoire)", {
   # Le fait de l'ancien test-histoires-habitat.R (« l'Histoire Démographie
   # n'est pas touchée » : lignes trajectoire-demographique sans classification
   # NA sur le fixture), relu comme signes des numérateurs des deux ressources
   # taux — l'original a déménagé ici en #1359 PR3, le fichier habitat est
   # supprimé avec le payload v1.
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   nat <- ressource_taux_solde_naturel(fx$agregats, fx$jeu, fx$vintages)
   mig <- ressource_taux_solde_migratoire(fx$agregats, fx$jeu, fx$vintages)
   num <- function(res, code) {
-    cellule_demographie_v2(res, code, "periode",
+    cellule_population_v2(res, code, "periode",
                            CLE_PERIODE_TRAJECTOIRE)$numerateur
   }
   # attire-renouvelle / vide-meurt du fixture v1.
@@ -404,21 +404,21 @@ test_that("fait démographie porté : signes des deux taux sur le fixture (ex-Hi
               reference_version = "test-v1")
   nat2 <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)
   mig2 <- ressource_taux_solde_migratoire(agregats, jeu, fx$vintages)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     nat2, "22004", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, -228)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     mig2, "22004", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, 309)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     nat2, "22004", "periode", CLE_PERIODE_TRAJECTOIRE)$denominateur,
     3 * (1881 + 1962))
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     nat2, "22006", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, 50)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     mig2, "22006", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur, -250)
 })
 
 test_that("derivation : les sept ressources déclarent source en commune, somme aux autres niveaux (#1407)", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
                 departement = list(mode = "sum"), region = list(mode = "sum"))
   builders <- list(
@@ -433,13 +433,13 @@ test_that("derivation : les sept ressources déclarent source en commune, somme 
   for (id in names(builders)) {
     res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
     expect_identical(res$descripteur$derivation, somme, info = id)
-    canon <- ronde_demographie_v2(res, fx$jeu)$forme
+    canon <- ronde_population_v2(res, fx$jeu)$forme
     expect_identical(canon$descripteur$derivation, somme, info = id)
   }
 })
 
 test_that("les descripteurs ne portent que des faits (champs exacts, unités, jeux de sources)", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   builders <- list(
     densite = ressource_densite,
     structure_age = ressource_structure_age,
@@ -484,7 +484,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
                  c("source_id", "vintage_id", "observation_date",
                    "publication_date", "license", "attribution"),
                  info = id)
-    # Une version par ressource démographie (sources nationales), vintage
+    # Une version par ressource population (sources nationales), vintage
     # 2023 attesté de la table des vintages du thème.
     expect_identical(res$descripteur$sources$source_id,
                      sources_attendues[[id]], info = id)
@@ -499,14 +499,14 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
 
     # Résolution depuis la forme canonique relue (ligne 1 = première
     # combinaison déclarée) : le même jeu fidèle.
-    canon <- ronde_demographie_v2(res, fx$jeu)$forme
-    expect_identical(jeu_resolu_demographie_v2(canon, 1L, "22001")$source_id,
+    canon <- ronde_population_v2(res, fx$jeu)$forme
+    expect_identical(jeu_resolu_population_v2(canon, 1L, "22001")$source_id,
                      sources_attendues[[id]], info = id)
   }
 })
 
 test_that("dénominateurs nuls, entrées manquantes, cible absente : not_available dense (#1359 Q6)", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   # 99001 : tout à zéro (chaque dénominateur nul séparément).
   # 99002 : numérateur taux NA, ménages mesurés à 0, une cellule d'âge à 0.
   # 99003 : dans le jeu, absente des agregats.
@@ -543,22 +543,22 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
   vintages <- fx$vintages
 
   densite <- ressource_densite(agregats, jeu, vintages)
-  expect_equal(cellule_demographie_v2(densite, "99001")$statut, "not_available")
-  expect_true(is.na(cellule_demographie_v2(densite, "99001")$numerateur))
-  d2 <- cellule_demographie_v2(densite, "99002")
+  expect_equal(cellule_population_v2(densite, "99001")$statut, "not_available")
+  expect_true(is.na(cellule_population_v2(densite, "99001")$numerateur))
+  d2 <- cellule_population_v2(densite, "99002")
   expect_equal(d2$numerateur, 1000); expect_equal(d2$denominateur, 10)
 
   evolution <- ressource_evolution_population(agregats, jeu, vintages)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     evolution, "99001", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$statut,
     "not_available")
-  ev2 <- cellule_demographie_v2(evolution, "99002", "periode",
+  ev2 <- cellule_population_v2(evolution, "99002", "periode",
                                 CLE_PERIODE_EVOLUTION_LONGUE)
   expect_equal(ev2$numerateur, 500); expect_equal(ev2$denominateur, 500)
 
   taille <- ressource_taille_menages(agregats, jeu, vintages)
-  expect_equal(cellule_demographie_v2(taille, "99001")$statut, "not_available")
-  t2 <- cellule_demographie_v2(taille, "99002")
+  expect_equal(cellule_population_v2(taille, "99001")$statut, "not_available")
+  t2 <- cellule_population_v2(taille, "99002")
   expect_equal(t2$numerateur, 0)          # numérateur nul : mesuré
   expect_equal(t2$statut, "measured")
 
@@ -566,20 +566,20 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
   mig <- ressource_taux_solde_migratoire(agregats, jeu, vintages)
   for (res in list(nat, mig)) {
     # Dénominateur nul (pop + préc = 0) et numérateur NA : not_available.
-    expect_equal(cellule_demographie_v2(
+    expect_equal(cellule_population_v2(
       res, "99001", "periode", CLE_PERIODE_TRAJECTOIRE)$statut,
       "not_available")
-    expect_equal(cellule_demographie_v2(
+    expect_equal(cellule_population_v2(
       res, "99002", "periode", CLE_PERIODE_TRAJECTOIRE)$statut,
       "not_available")
-    expect_true(is.na(cellule_demographie_v2(
+    expect_true(is.na(cellule_population_v2(
       res, "99002", "periode", CLE_PERIODE_TRAJECTOIRE)$numerateur))
   }
 
   structure <- ressource_structure_age(agregats, jeu, vintages)
   bloc1 <- structure$cellules[structure$cellules$cible == "99001", ]
   expect_true(all(bloc1$statut == "not_available")) # Σ = 0
-  f0 <- cellule_demographie_v2(structure, "99002", "tranche", "lt15",
+  f0 <- cellule_population_v2(structure, "99002", "tranche", "lt15",
                                "sexe", "F")
   expect_equal(f0$numerateur, 0)                     # cellule nulle mesurée
   expect_equal(f0$denominateur, 1300)
@@ -589,8 +589,8 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
 
   pop <- ressource_population(agregats, jeu, vintages)
   # Valeur 0 finie : mesurée (un millésime à zéro habitants est un fait).
-  expect_equal(cellule_demographie_v2(pop, "99001", "annee", "2023")$valeur, 0)
-  expect_equal(cellule_demographie_v2(pop, "99001", "annee", "2023")$statut,
+  expect_equal(cellule_population_v2(pop, "99001", "annee", "2023")$valeur, 0)
+  expect_equal(cellule_population_v2(pop, "99001", "annee", "2023")$statut,
                "measured")
 
   # La cible absente est partout présente, dense, not_available — avec le
@@ -602,24 +602,24 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
                 info = res$descripteur$resource_id)
     expect_true(all(bloc$jeu == 1L), info = res$descripteur$resource_id)
   }
-  canon_densite <- ronde_demographie_v2(densite, jeu)$forme
-  canon_structure <- ronde_demographie_v2(structure, jeu)$forme
+  canon_densite <- ronde_population_v2(densite, jeu)$forme
+  canon_structure <- ronde_population_v2(structure, jeu)$forme
   # Le jeu de sources se résout aussi sur les cellules VIDES (design §6.1) :
   # cible absente (99003) et dénominateur nul (99001) portent le même jeu
   # fidèle que les cellules mesurées — pas seulement le builder, la forme
   # canonique relue du fichier.
-  expect_identical(jeu_resolu_demographie_v2(canon_densite, 1L, "99003")$source_id,
+  expect_identical(jeu_resolu_population_v2(canon_densite, 1L, "99003")$source_id,
                    "serie_historique")
-  expect_identical(jeu_resolu_demographie_v2(canon_densite, 1L, "99001")$source_id,
+  expect_identical(jeu_resolu_population_v2(canon_densite, 1L, "99001")$source_id,
                    "serie_historique")
-  expect_identical(jeu_resolu_demographie_v2(canon_structure, 1L, "99003")$source_id,
+  expect_identical(jeu_resolu_population_v2(canon_structure, 1L, "99003")$source_id,
                    "age_detail")
-  expect_identical(jeu_resolu_demographie_v2(canon_structure, 1L, "99001")$source_id,
+  expect_identical(jeu_resolu_population_v2(canon_structure, 1L, "99001")$source_id,
                    "age_detail")
 })
 
 test_that("codes doublés ou hors jeu et colonnes manquantes : refus bruyant", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
 
   agregats_dbl <- rbind(fx$agregats,
                         fx$agregats[fx$agregats$code == "22001", ])
@@ -651,51 +651,51 @@ test_that("codes doublés ou hors jeu et colonnes manquantes : refus bruyant", {
 # jamais affaiblies : numérateur ET dénominateur séparément). -------------
 
 test_that("nombres hérités v1 : compléments communes/départements des trois ressources scalaires", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   densite <- ressource_densite(fx$agregats, fx$jeu, fx$vintages)
   # Compléments de test-indicateurs-densite.R (22002 : 400/8, 29001 : 3000/20,
   # 29002 : 3000/20, départements = sommes de leurs communes).
-  expect_equal(cellule_demographie_v2(densite, "22002")$denominateur, 8)
-  expect_equal(cellule_demographie_v2(densite, "29001")$numerateur, 3000)
-  expect_equal(cellule_demographie_v2(densite, "29002")$denominateur, 20)
-  expect_equal(cellule_demographie_v2(densite, "200000002")$denominateur, 40)
-  expect_equal(cellule_demographie_v2(densite, "22")$numerateur, 2400)
-  expect_equal(cellule_demographie_v2(densite, "22")$denominateur, 18)
-  expect_equal(cellule_demographie_v2(densite, "29")$numerateur, 6000)
-  expect_equal(cellule_demographie_v2(densite, "29")$denominateur, 40)
+  expect_equal(cellule_population_v2(densite, "22002")$denominateur, 8)
+  expect_equal(cellule_population_v2(densite, "29001")$numerateur, 3000)
+  expect_equal(cellule_population_v2(densite, "29002")$denominateur, 20)
+  expect_equal(cellule_population_v2(densite, "200000002")$denominateur, 40)
+  expect_equal(cellule_population_v2(densite, "22")$numerateur, 2400)
+  expect_equal(cellule_population_v2(densite, "22")$denominateur, 18)
+  expect_equal(cellule_population_v2(densite, "29")$numerateur, 6000)
+  expect_equal(cellule_population_v2(densite, "29")$denominateur, 40)
 
   evolution <- ressource_evolution_population(fx$agregats, fx$jeu, fx$vintages)
   # Compléments de test-indicateurs-evolution.R (29001 : 600/2400,
   # 29002 : -300/3300, EPCI-X : 300/2100, EPCI-Y : 300/5700).
-  e29 <- cellule_demographie_v2(evolution, "29001", "periode",
+  e29 <- cellule_population_v2(evolution, "29001", "periode",
                                 CLE_PERIODE_EVOLUTION_LONGUE)
   expect_equal(e29$numerateur, 600)
   expect_equal(e29$denominateur, 2400)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     evolution, "29002", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$denominateur,
     3300)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     evolution, "200000001", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$denominateur,
     2100)
-  ey <- cellule_demographie_v2(evolution, "200000002", "periode",
+  ey <- cellule_population_v2(evolution, "200000002", "periode",
                               CLE_PERIODE_EVOLUTION_LONGUE)
   expect_equal(ey$numerateur, 300)
   expect_equal(ey$denominateur, 5700)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     evolution, "22", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$numerateur, 300)
-  expect_equal(cellule_demographie_v2(
+  expect_equal(cellule_population_v2(
     evolution, "29", "periode", CLE_PERIODE_EVOLUTION_LONGUE)$numerateur, 300)
 
   taille <- ressource_taille_menages(fx$agregats, fx$jeu, fx$vintages)
   # Compléments de test-indicateurs-menages.R (22002 : 390/175,
   # 29001 : 2920/1400, 29002 : 2950/1500, EPCI-Y : 5870/2900).
-  expect_equal(cellule_demographie_v2(taille, "22002")$denominateur, 175)
-  expect_equal(cellule_demographie_v2(taille, "29001")$numerateur, 2920)
-  expect_equal(cellule_demographie_v2(taille, "29002")$denominateur, 1500)
-  expect_equal(cellule_demographie_v2(taille, "200000002")$numerateur, 5870)
-  expect_equal(cellule_demographie_v2(taille, "200000002")$denominateur, 2900)
-  expect_equal(cellule_demographie_v2(taille, "22")$numerateur, 2340)
-  expect_equal(cellule_demographie_v2(taille, "29")$numerateur, 5870)
+  expect_equal(cellule_population_v2(taille, "22002")$denominateur, 175)
+  expect_equal(cellule_population_v2(taille, "29001")$numerateur, 2920)
+  expect_equal(cellule_population_v2(taille, "29002")$denominateur, 1500)
+  expect_equal(cellule_population_v2(taille, "200000002")$numerateur, 5870)
+  expect_equal(cellule_population_v2(taille, "200000002")$denominateur, 2900)
+  expect_equal(cellule_population_v2(taille, "22")$numerateur, 2340)
+  expect_equal(cellule_population_v2(taille, "29")$numerateur, 5870)
 
   # Un dénominateur NA (commune sans population 1968 — l'ancien cas
   # « évolution NA acceptée » de test-validate.R) : not_available sans
@@ -706,7 +706,7 @@ test_that("nombres hérités v1 : compléments communes/départements des trois 
   jeu_na <- list(ordre_cibles = "99001", types_cibles = "commune",
                  reference_version = "test-v1")
   ev_na <- ressource_evolution_population(agregats_na, jeu_na, fx$vintages)
-  cell_na <- cellule_demographie_v2(ev_na, "99001", "periode",
+  cell_na <- cellule_population_v2(ev_na, "99001", "periode",
                                     CLE_PERIODE_EVOLUTION_LONGUE)
   expect_equal(cell_na$statut, "not_available")
   expect_true(is.na(cell_na$numerateur))
@@ -714,7 +714,7 @@ test_that("nombres hérités v1 : compléments communes/départements des trois 
 })
 
 test_that("structure_age héritée v1 : chaque cellule par sexe des 9 territoires + part 65+ dérivable", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   res <- ressource_structure_age(fx$agregats, fx$jeu, fx$vintages)
   cles <- sub("^age_", "", COLS_STRUCTURE_AGE)
 
@@ -728,7 +728,7 @@ test_that("structure_age héritée v1 : chaque cellule par sexe des 9 territoire
     denominateur <- sum(unlist(ligne[, COLS_STRUCTURE_AGE_SEXE], use.names = FALSE))
     for (j in seq_along(cles)) {
       for (sexe in SEXES_STRUCTURE_AGE) {
-        cell <- cellule_demographie_v2(res, ligne$code, "tranche", cles[j],
+        cell <- cellule_population_v2(res, ligne$code, "tranche", cles[j],
                                        "sexe", sexe)
         expect_equal(cell$numerateur,
                      ligne[[paste0(COLS_STRUCTURE_AGE[j], "_", sexe)]],
@@ -764,7 +764,7 @@ test_that("provenance héritée v1 : chaque descripteur suit SA source dans la t
   # pas du dénominateur » (test-vintage.R) : des vintages différenciés par
   # source — chaque descripteur porte la date de publication de SA source,
   # jamais un tampon commun ni celle du dénominateur partagé.
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   vintages <- tibble::tibble(
     id = c("serie_historique", "menages", "age_detail"),
     source = c("Série historique", "Ménages", "PRINC détail"),
@@ -799,7 +799,7 @@ test_that("taux hérités v1 : le cas 22005 à naturel nul (ex-test-histoires.R)
   # 22005 : naturel 0, variation totale +100 -> migratoire +100 : le zéro
   # est un numérateur mesuré des deux ressources (la classification qui le
   # lisait « attire-meurt » est supprimée avec la fonction d'Histoire).
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   agregats <- tibble::tibble(
     code = "22005", type = "commune", population = 2000,
     population_precedente = 1900, naissances = 400, deces = 400)
@@ -807,8 +807,8 @@ test_that("taux hérités v1 : le cas 22005 à naturel nul (ex-test-histoires.R)
               reference_version = "test-v1")
   nat <- ressource_taux_solde_naturel(agregats, jeu, fx$vintages)
   mig <- ressource_taux_solde_migratoire(agregats, jeu, fx$vintages)
-  cn <- cellule_demographie_v2(nat, "22005", "periode", CLE_PERIODE_TRAJECTOIRE)
-  cm <- cellule_demographie_v2(mig, "22005", "periode", CLE_PERIODE_TRAJECTOIRE)
+  cn <- cellule_population_v2(nat, "22005", "periode", CLE_PERIODE_TRAJECTOIRE)
+  cm <- cellule_population_v2(mig, "22005", "periode", CLE_PERIODE_TRAJECTOIRE)
   expect_equal(cn$numerateur, 0)
   expect_equal(cn$statut, "measured")
   expect_equal(cm$numerateur, 100)
@@ -816,7 +816,7 @@ test_that("taux hérités v1 : le cas 22005 à naturel nul (ex-test-histoires.R)
 })
 
 test_that("grille dense : chaque builder émet le jeu complet, multiplicité par cible", {
-  fx <- demographie_v2_fixture()
+  fx <- population_v2_fixture()
   multiplicitites <- c(densite = 1L, structure_age = 14L,
                        evolution_population = 1L, taille_menages = 1L,
                        taux_solde_naturel = 1L, taux_solde_migratoire = 1L,

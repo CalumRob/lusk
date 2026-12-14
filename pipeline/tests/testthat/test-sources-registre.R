@@ -66,7 +66,7 @@ expect_ensemble_info <- function(objet, attendu, info = "") {
 # fragments, lus dans le registre), dans l'ordre de l'assemblage du registre.
 manifestes_telecharges <- function() {
   list(
-    demographie = sources_pour(registre_agregats()[["demographie"]]$sources),
+    population = sources_pour(registre_agregats()[["population"]]$sources),
     habitat = sources_pour(registre_agregats()[["habitat"]]$sources),
     economie = sources_pour(registre_agregats()[["economie"]]$sources),
     milieux = sources_pour(registre_agregats()[["milieux"]]$sources),
@@ -246,7 +246,7 @@ test_that("sources_registre() : la ligne epci gardée est celle du fragment uniq
                                   ligne_par_id_registre(MANIFEST_EPCI, "epci")),
     character(0))
   expect_null(epci_registre$pull[[1]])
-  for (slug in c("demographie", "habitat", "milieux")) {
+  for (slug in c("population", "habitat", "milieux")) {
     expect_true("epci" %in% registre_agregats()[[slug]]$sources, info = slug)
     expect_true(setequal(
       colonnes_differentes_registre(

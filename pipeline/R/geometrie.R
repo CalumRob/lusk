@@ -61,11 +61,13 @@ WFS_GEOMETRIE_BBOX <- "-5.5,47.0,-0.5,49.0,EPSG:4326"
 WFS_GEOMETRIE_BASE <- "https://data.geopf.fr/wfs/ows"
 
 # url_geopf_wfs ---------------------------------------------------------------
-# Le constructeur partagé d'une GetFeature sur le WFS GeoPF : le fond de carte
-# (geometrie.R) ET le référentiel des limites communales (sources_mobilite.R)
-# passent par ici. Un seul bbox (`WFS_GEOMETRIE_BBOX`), un seul commentaire
-# d'ordre d'axes — jamais une deuxième copie du littéral (#1100). `type_names`
-# est la couche demandée, propre à chaque site.
+# Le constructeur partagé d'une GetFeature sur le WFS GeoPF (le fond de carte) :
+# un seul bbox (`WFS_GEOMETRIE_BBOX`), un seul commentaire d'ordre d'axes.
+# Le référentiel des limites communales (sources_mobilite.R) porte le LITTÉRAL
+# de son URL plutôt qu'un appel de ce constructeur au chargement (règle d'ordre
+# de chargement, revue #1439) — l'égalité avec la dérivation d'ici est épinglée
+# par test-communes-limites.R (#1100), jamais une dérive silencieuse.
+# `type_names` est la couche demandée, propre à chaque site.
 url_geopf_wfs <- function(type_names, base = WFS_GEOMETRIE_BASE,
                           bbox = WFS_GEOMETRIE_BBOX) {
   paste0(
