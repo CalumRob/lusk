@@ -331,7 +331,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
     }, cohortesPop)
-    expect(w.find('[data-filtre-histogramme]').exists()).toBe(true)
+    expect(w.find('[data-filtre-etendue]').exists()).toBe(true)
     const min = w.find('[data-filtre-borne-min]')
     ;(min.element as HTMLInputElement).value = '10000'
     await min.trigger('change')
@@ -409,23 +409,36 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(references.map((b) => b.attributes('data-filtre-choix-reference'))).toEqual(['littoral'])
   })
 
-  it('histogramme : la plage choisie est colorée, le reste grisé ; libre = tout grisé', async () => {
-    const entre = monterEditeur({
+  it('étendue observée énoncée une fois (min · médiane · max), pas d’histogramme', async () => {
+    const w = monterEditeur({
       conditions: { A: { source: filtreAB.conditions.A.source, condition: { kind: 'entre', minimum: 10_000, maximum: 30_000 } } },
       expression: 'A', auto: true,
     }, cohortesPop)
-    const classesEntre = entre.findAll('.filtre-editeur__classe')
-    const selectionnees = entre.findAll('.filtre-editeur__classe--selectionnee')
-    expect(classesEntre.length).toBe(16)
-    expect(selectionnees.length).toBeGreaterThan(0)
-    expect(selectionnees.length).toBeLessThan(classesEntre.length)
+    expect(w.find('[data-filtre-histogramme]').exists()).toBe(false)
+    expect(w.find('[data-filtre-etendue]').text()).toMatch(/min 5\s000 · médiane 25\s000 · max 30\s000/)
+  })
 
-    const libre = monterEditeur({
+  it('cohorte qui arrive après coup : les valeurs apparaissent (cache jamais empoisonné par l’absence)', async () => {
+    const w = monterEditeur({
       conditions: { A: { ...filtreAB.conditions.A, libre: true } },
       expression: '', auto: true,
-    }, cohortesPop)
-    expect(libre.findAll('.filtre-editeur__classe--selectionnee').length).toBe(0)
-    expect(libre.findAll('.filtre-editeur__classe').length).toBe(16)
+    }, [])
+    expect(w.text()).toContain('Aucune valeur lue pour cette variable')
+    await w.setProps({ cohorts: cohortesPop })
+    expect(w.find('[data-filtre-etendue]').exists()).toBe(true)
+    expect(w.find('[data-filtre-etendue]').text()).toMatch(/médiane/)
+  })
+
+  it('lecture en cours : « Lecture en cours… » plutôt qu’aucune valeur pendant le chargement', async () => {
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: { conditions: { A: { ...filtreAB.conditions.A, libre: true } }, expression: '', auto: true },
+        niveauLignes: 'commune', mode: 'nuage', discovery, reference, cohorts: [], chargement: true,
+      },
+    })
+    montages.push(w)
+    expect(w.find('[data-filtre-lecture]').text()).toBe('Lecture en cours…')
+    expect(w.text()).not.toContain('Aucune valeur lue')
   })
 
   it('aide d’expression toujours visible sous le champ', async () => {

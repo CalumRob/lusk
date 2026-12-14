@@ -2,7 +2,7 @@
 /**
  * L'éditeur du filtre de population (#1089 revue) : à gauche, les conditions
  * letterées A, B, C… en une ligne pleine chacune ; à droite, le réglage de
- * la condition choisie — histogramme à bornes déplaçables et saisissables
+ * la condition choisie — bornes déplaçables et saisissables sur l'étendue observée
  * pour une variable numérique, catégories comptées pour un attribut de
  * référence. En bas, l'expression tapée verbatim (lettres, parenthèses,
  * ET/OU/NON en français ou en anglais), automatique tant que l'auteur n'y
@@ -22,7 +22,7 @@ import {
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
-  FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_UTILISER_VARIABLE_LABEL,
+  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_UTILISER_VARIABLE_LABEL,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
 } from '@/cahier/content'
@@ -53,9 +53,11 @@ const props = withDefaults(defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
+  /** Une lecture du brouillon est en cours : « Lecture en cours… », jamais « aucune valeur ». */
+  chargement?: boolean
   /** Le compte du modèle composé du brouillon (jamais un second calcul). */
   apercu?: string | null
-}>(), { apercu: null })
+}>(), { chargement: false, apercu: null })
 
 const emit = defineEmits<{ 'update:modelValue': [filtre: FiltreSpecData] }>()
 
@@ -291,7 +293,7 @@ function commettreCellule(): void {
   commettreEntree({ source, condition: { kind: 'au-moins', valeur: 0 }, libre: true })
 }
 
-/* ---------------------------------------------------------- valeurs candidates et histogramme */
+/* ---------------------------------------------------------- valeurs candidates et étendue observée */
 
 /** Les territoires candidats de la figure, ramenés au niveau mesuré de la condition. */
 function identifiantsCandidats(niveau: FigureLevel): Set<string> {
@@ -328,68 +330,60 @@ function valeursCandidates(entree: FiltreConditionEntree): number[] {
   return valeurs
 }
 
-interface HistogrammeCache {
-  valeurs: number[]
+interface EtendueCache {
   minimum: number
   maximum: number
-  hauteurs: number[]
+  mediane: number
+  nombre: number
 }
 /**
- * Les cases de l'histogramme sont calculées UNE fois par (Cellule, niveau
- * mesuré, ensemble de candidats) puis mises en cache : déplacer une borne
- * ne réévalue jamais les candidats, elle ne fait que recolorer les cases.
+ * L'étendue observée (min · médiane · max) est calculée UNE fois par
+ * (Cellule, niveau mesuré, ensemble de candidats) puis mise en cache :
+ * déplacer une borne ne rescanner jamais les candidats. Une cohorte ABSENTE
+ * n'est jamais mise en cache — son absence est un état de chargement, pas un
+ * résultat (leçon #1089 retour 3 : un cache empoisonné par le calcul fait
+ * avant l'arrivée de la cohorte la rendait invisible pour toujours).
  */
-const cacheHistogrammes = new Map<string, HistogrammeCache>()
-function histogrammePour(entree: FiltreConditionEntree): HistogrammeCache | null {
-  if (entree.source.kind !== 'cellule') return null
+const cacheEtendues = new Map<string, EtendueCache>()
+function cohorteDe(entree: FiltreConditionEntree) {
+  if (entree.source.kind !== 'cellule') return undefined
   const { cellule, niveau } = entree.source
+  return props.cohorts.find((c) => c.key === `${cellKey(cellule)}|${niveau}`)
+}
+function etenduePour(entree: FiltreConditionEntree): EtendueCache | null {
+  if (!cohorteDe(entree)) return null
+  const { cellule, niveau } = entree.source.kind === 'cellule' ? entree.source : (null as never)
   const candidats = identifiantsCandidats(niveau)
   const cle = `${cellKey(cellule)}|${niveau}|${[...candidats].sort().join(',')}`
-  const enCache = cacheHistogrammes.get(cle)
+  const enCache = cacheEtendues.get(cle)
   if (enCache) return enCache
   const valeurs = valeursCandidates(entree)
-  let calcule: HistogrammeCache
+  let calcule: EtendueCache
   if (!valeurs.length) {
-    calcule = { valeurs, minimum: 0, maximum: 0, hauteurs: [] }
+    calcule = { minimum: 0, maximum: 0, mediane: 0, nombre: 0 }
   } else {
-    const minimum = Math.min(...valeurs)
-    const maximum = Math.max(...valeurs)
-    let hauteurs: number[]
-    if (maximum === minimum) {
-      hauteurs = [1]
-    } else {
-      const nbClasses = 16
-      const largeur = (maximum - minimum) / nbClasses
-      const comptes = new Array<number>(nbClasses).fill(0)
-      for (const valeur of valeurs) {
-        const classe = Math.min(nbClasses - 1, Math.max(0, Math.floor((valeur - minimum) / largeur)))
-        comptes[classe] = comptes[classe]! + 1
-      }
-      const max = Math.max(...comptes, 1)
-      hauteurs = comptes.map((compte) => compte / max)
+    const triees = [...valeurs].sort((a, b) => a - b)
+    calcule = {
+      minimum: triees[0]!,
+      maximum: triees[triees.length - 1]!,
+      mediane: triees[Math.floor(triees.length / 2)]!,
+      nombre: triees.length,
     }
-    calcule = { valeurs, minimum, maximum, hauteurs }
   }
-  cacheHistogrammes.set(cle, calcule)
+  cacheEtendues.set(cle, calcule)
   return calcule
 }
-const histogrammeSelection = computed(() => (selectionnee.value ? histogrammePour(selectionnee.value.entree) : null))
-const valeursSelection = computed(() => histogrammeSelection.value?.valeurs ?? [])
+const cohorteSelection = computed(() => (selectionnee.value ? cohorteDe(selectionnee.value.entree) : undefined))
+const etendueSelectionComplete = computed(() => (selectionnee.value ? etenduePour(selectionnee.value.entree) : null))
 const etendueSelection = computed(() => {
-  const h = histogrammeSelection.value
-  return h && h.valeurs.length ? { minimum: h.minimum, maximum: h.maximum } : null
+  const e = etendueSelectionComplete.value
+  return e && e.nombre ? { minimum: e.minimum, maximum: e.maximum } : null
 })
-const histogramme = computed(() => {
-  const h = histogrammeSelection.value
-  const bornes = bornesSelection.value
-  const libre = selectionnee.value?.entree.libre === true
-  if (!h || !h.hauteurs.length) return []
-  const largeur = h.hauteurs.length > 1 ? (h.maximum - h.minimum) / h.hauteurs.length : 0
-  return h.hauteurs.map((hauteur, index) => {
-    const centre = h.minimum + (index + 0.5) * largeur
-    const dansRange = !libre && bornes !== null && centre >= bornes.minimum && centre <= bornes.maximum
-    return { hauteur, selectionnee: dansRange }
-  })
+const FORMAT_ETENDUE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
+const texteEtendue = computed(() => {
+  const e = etendueSelectionComplete.value
+  if (!e || !e.nombre) return ''
+  return `min ${FORMAT_ETENDUE.format(e.minimum)} · médiane ${FORMAT_ETENDUE.format(e.mediane)} · max ${FORMAT_ETENDUE.format(e.maximum)}`
 })
 function bornesActuelles(entree: FiltreConditionEntree): { minimum: number; maximum: number } | null {
   const etendue = etendueSelection.value
@@ -594,15 +588,10 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
         </div>
 
         <div v-else class="filtre-editeur__numerique">
-          <p v-if="!valeursSelection.length" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_VALEUR_TEXT }}</p>
+          <p v-if="chargement && !cohorteSelection" class="filtre-editeur__vide" data-filtre-lecture>{{ FIGURE_FILTRE_LECTURE_EN_COURS_TEXT }}</p>
+          <p v-else-if="!etendueSelection" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_VALEUR_TEXT }}</p>
           <template v-else>
-            <div class="filtre-editeur__histogramme" data-filtre-histogramme aria-hidden="true">
-              <span
-                v-for="(classe, index) in histogramme" :key="index" class="filtre-editeur__classe"
-                :class="{ 'filtre-editeur__classe--selectionnee': classe.selectionnee }"
-                :style="{ height: `${Math.max(4, classe.hauteur * 100)}%` }"
-              />
-            </div>
+            <p class="filtre-editeur__etendue" data-filtre-etendue>{{ texteEtendue }}</p>
             <div class="filtre-editeur__glissieres">
               <label class="filtre-editeur__champ">
                 <span>{{ FIGURE_FILTRE_MINIMUM_LABEL }}</span>
@@ -756,9 +745,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur__categorie { display: flex; align-items: center; gap: 8px; font: 400 0.9rem/1.35 var(--font-body); cursor: pointer; }
 .filtre-editeur__compte { margin-left: auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .filtre-editeur__numerique { display: grid; gap: var(--space-3); }
-.filtre-editeur__histogramme { display: flex; align-items: flex-end; gap: 2px; height: 88px; padding: 4px 2px 0; border-bottom: 1px solid var(--red-soft); min-width: 0; max-width: 100%; }
-.filtre-editeur__classe { flex: 1 1 0; min-width: 0; background: color-mix(in srgb, var(--cahier-default) 35%, transparent); }
-.filtre-editeur__classe--selectionnee { background: var(--red); }
+.filtre-editeur__etendue { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; }
 .filtre-editeur__glissieres, .filtre-editeur__bornes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
 .filtre-editeur__glissiere { width: 100%; min-width: 0; max-width: 100%; accent-color: var(--red); }
 .filtre-editeur__expression { display: grid; gap: 6px; padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }

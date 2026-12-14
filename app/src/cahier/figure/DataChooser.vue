@@ -907,6 +907,7 @@ function onLevelChange(next: FigureLevel): void {
         :discovery="props.discovery"
         :reference="props.reference"
         :cohorts="draftCohorts"
+        :chargement="valeursChargement"
         :apercu="apercuFiltreBrouillon"
       />
       <div v-else-if="isInsertStart" class="choix-donnees__debut">

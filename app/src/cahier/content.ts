@@ -307,6 +307,7 @@ export const FIGURE_FILTRE_MINIMUM_LABEL = 'Minimum'
 export const FIGURE_FILTRE_MAXIMUM_LABEL = 'Maximum'
 export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure n’est pas filtrée.'
 export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette variable à ce niveau pour l’instant.'
+export const FIGURE_FILTRE_LECTURE_EN_COURS_TEXT = 'Lecture en cours…'
 /** Phrase d'absence du compte d'aperçu (#1089 revue) : sa propre ligne, jamais jointe par un tiret. */
 export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les composantes nécessaires ne sont pas publiées.'
 export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'
