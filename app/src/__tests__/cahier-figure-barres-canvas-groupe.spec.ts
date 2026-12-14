@@ -126,6 +126,16 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
   })
 
+  it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 203, clientY: 101 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 203, clientY: 101 })
+    expect(wrapper.emitted('update:spec')).toBeUndefined()
+  })
+
   it('en Lignes, glisser au centre d’un créneau groupe aussi (axe vertical) (#1452 revue)', async () => {
     const spec = { ...specSimple(), orientation: 'lignes' as const }
     const wrapper = monter(spec, { ...modeleSimple(), orientation: 'lignes' })

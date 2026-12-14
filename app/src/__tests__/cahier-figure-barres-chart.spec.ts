@@ -121,6 +121,20 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('addBar')).toHaveLength(1)
   })
 
+  it('un appui avec un petit déplacement sélectionne, sans glisser ni aperçu (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 202, clientY: 102 })
+    expect(wrapper.find('[data-apercu="groupe"]').exists()).toBe(false)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 202, clientY: 102 })
+    expect(wrapper.emitted('dropBar')).toBeUndefined()
+    // Le clic qui suit l'appui reste une sélection ordinaire.
+    await wrapper.find('[data-barre-id="b1"]').trigger('click')
+    expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
+  })
+
   it('sous un tri, le glisser nomme les barres par leur id, jamais par leur place dessinée', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ sort: 'descendant' }), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

@@ -448,34 +448,52 @@ function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
   if (fraction > 0.8) return { zone: 'apres', indexGroupe, indexSousBarre, cote: null }
   return { zone: 'centre', indexGroupe, indexSousBarre, cote: flottant - indexSousBarre < 0.5 ? 'avant' : 'apres' }
 }
+/**
+ * Le seuil de glisser (#1452 revue) : tant que le pointeur n'a pas parcouru
+ * 4 px depuis l'appui, le geste reste un clic (sélection) — aucun aperçu,
+ * aucun dépôt. Au-delà, le glisser s'arme et se comporte comme avant.
+ */
+const SEUIL_GLISSER_PX = 4
+const departGlisser = ref<{ x: number; y: number } | null>(null)
+const glisserArme = ref(false)
+
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
   // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
   if (!props.interactive) return
   glissee.value = index
   survolee.value = index
-  apercuGlisser.value = gesteDepuisPointeur(e)
+  departGlisser.value = { x: e.clientX, y: e.clientY }
+  glisserArme.value = false
+  apercuGlisser.value = null
   ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
   e.preventDefault()
 }
 function onPointerMove(e: PointerEvent): void {
-  if (glissee.value !== null) {
-    survolee.value = indexDepuisPointeur(e)
-    apercuGlisser.value = gesteDepuisPointeur(e)
+  if (glissee.value === null) return
+  if (!glisserArme.value) {
+    const depart = departGlisser.value
+    if (!depart || Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < SEUIL_GLISSER_PX) return
+    glisserArme.value = true
   }
+  survolee.value = indexDepuisPointeur(e)
+  apercuGlisser.value = gesteDepuisPointeur(e)
 }
 function indexDepuisPointeur(e: PointerEvent): number | null {
   const apercu = gesteDepuisPointeur(e)
   if (!apercu || apercu.indexGroupe < 0 || apercu.indexGroupe >= nombreGroupes.value) return survolee.value
   return indexPlat(apercu.indexGroupe, apercu.indexSousBarre)
 }
-function onPointerUp(): void {
+function onPointerUp(e?: PointerEvent): void {
   const de = glissee.value
-  const apercu = apercuGlisser.value
+  const arme = glisserArme.value
+  const apercu = arme ? (apercuGlisser.value ?? (e ? gesteDepuisPointeur(e) : null)) : null
   glissee.value = null
   survolee.value = null
   apercuGlisser.value = null
-  if (de === null || !apercu) return
+  departGlisser.value = null
+  glisserArme.value = false
+  if (de === null || !arme || !apercu) return
   const groupeCible = apercu.indexGroupe >= 0 && apercu.indexGroupe < nombreGroupes.value
     ? groupesDessines.value[apercu.indexGroupe]!
     : null
@@ -708,7 +726,7 @@ const description = computed(() => {
                 v-for="(barre, indexSousBarre) in groupe.barres"
                 :key="barre.key"
                 class="cahier-barres__barre"
-                :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === (barre.id ?? barre.key), 'cahier-barres__barre--glissee': interactive && glissee === indexPlat(indexGroupe, indexSousBarre), 'cahier-barres__barre--active': actif === indexPlat(indexGroupe, indexSousBarre) }"
+                :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === (barre.id ?? barre.key), 'cahier-barres__barre--glissee': interactive && glisserArme && glissee === indexPlat(indexGroupe, indexSousBarre), 'cahier-barres__barre--active': actif === indexPlat(indexGroupe, indexSousBarre) }"
                 :data-barre="indexPlat(indexGroupe, indexSousBarre)"
                 :data-barre-id="barre.id ?? barre.key"
                 :data-sous-barre="indexSousBarre"
