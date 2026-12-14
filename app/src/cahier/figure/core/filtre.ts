@@ -827,7 +827,10 @@ export function libelleConditionFiltre(
   entree: FiltreConditionEntree,
   ctx: ContexteVerbalisationFiltre,
 ): string {
-  return libellePredicatFiltre({ kind: 'predicat', source: entree.source, condition: entree.condition }, ctx)
+  return libellePredicatFiltre(
+    { kind: 'predicat', source: entree.source, condition: entree.condition, ...(entree.libre ? { libre: true } : {}) },
+    ctx,
+  )
 }
 
 /**

@@ -17,7 +17,7 @@ import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
   analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
-  expressionAutomatique, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
+  expressionAutomatique, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
   texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
@@ -1249,6 +1249,7 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
       B: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
     } as any
     expect(expressionAutomatique(avecLibre)).toBe('B')
+    expect(libelleConditionFiltre(avecLibre.A, { reference, discovery: discoveryNuage })).toBe('population')
     const seulementLibre = resoudreFiltre({ conditions: { A: avecLibre.A }, expression: '', auto: true })
     expect(seulementLibre).toEqual({ arbre: null, erreur: null })
     const texte = verbaliserFiltre(
