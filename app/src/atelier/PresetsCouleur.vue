@@ -1,18 +1,16 @@
 <script setup lang="ts">
 /**
- * La boîte de couleurs préréglées partagée (#1452 revue) : UNE grille compacte
- * pour les deux flux de couleur de la boîte à outils — les ensembles
- * catégoriels du sélecteur de catégorie, et les arrêts des préréglages
- * d'échelle (séquentiels et divergentes) dans l'éditeur d'arrêt. Deux rangées
- * labellées (« Catégorielles » / « Échelles »), couleurs dédupliquées par hex
- * entre les deux familles (une couleur partagée n'apparaît qu'une fois, dans
- * les Catégorielles). Le parent décide quoi faire du hex choisi (couleur de
- * catégorie ou arrêt d'échelle) ; `selection` souligne la couleur courante.
+ * La boîte de presets partagée (#1452 revue) : UNE grille plate et sans texte
+ * des couleurs préréglées, pour les deux flux de couleur de la boîte à
+ * outils — ensembles catégoriels (couleur de catégorie) et arrêts des
+ * préréglages d'échelle (éditeur d'arrêt). Union dédupliquée par hex entre
+ * les deux familles, 12 pastilles par rangée, infobulle = le hex seul. Le
+ * parent décide quoi faire du hex choisi ; `selection` souligne la couleur
+ * courante de l'hôte.
  */
 import { computed } from 'vue'
 
 import { PRESETS_ECHELLES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
-import { FIGURE_PRESETS_CATEGORIELLES_LABEL, FIGURE_PRESETS_ECHELLES_LABEL } from '@/cahier/content'
 
 const props = withDefaults(defineProps<{
   /** La couleur actuellement choisie par l'hôte (contour sur sa pastille), ou rien. */
@@ -21,30 +19,19 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ choisir: [hex: string] }>()
 
-interface CouleurPreset { hex: string; source: string }
-
-function aplati(
-  ensembles: readonly { label: string; colors: readonly string[] }[],
-  vus: Set<string>,
-): CouleurPreset[] {
-  const out: CouleurPreset[] = []
-  for (const ensemble of ensembles) {
-    for (const hex of ensemble.colors) {
+/** L'union dédupliquée (par hex, insensible à la casse) des deux familles, dans leur ordre de présentation. */
+const couleurs = computed<string[]>(() => {
+  const vus = new Set<string>()
+  const out: string[] = []
+  for (const preset of [...PRESETS_PALETTES_CATEGORIELLES, ...PRESETS_ECHELLES]) {
+    for (const hex of preset.colors) {
       const cle = hex.toLowerCase()
       if (vus.has(cle)) continue
       vus.add(cle)
-      out.push({ hex, source: ensemble.label })
+      out.push(hex)
     }
   }
   return out
-}
-
-const rangees = computed(() => {
-  const vus = new Set<string>()
-  return [
-    { id: 'categoriel', label: FIGURE_PRESETS_CATEGORIELLES_LABEL, couleurs: aplati(PRESETS_PALETTES_CATEGORIELLES, vus) },
-    { id: 'echelle', label: FIGURE_PRESETS_ECHELLES_LABEL, couleurs: aplati(PRESETS_ECHELLES, vus) },
-  ]
 })
 
 function estSelectionnee(hex: string): boolean {
@@ -53,31 +40,23 @@ function estSelectionnee(hex: string): boolean {
 </script>
 
 <template>
-  <div class="presets-couleur">
-    <div v-for="rangee in rangees" :key="rangee.id" class="presets-couleur__rangee" role="group" :aria-label="rangee.label">
-      <span class="presets-couleur__label">{{ rangee.label }}</span>
-      <div class="presets-couleur__grille">
-        <button
-          v-for="couleur in rangee.couleurs"
-          :key="couleur.hex"
-          type="button"
-          class="presets-couleur__pastille"
-          :data-preset-color="couleur.hex"
-          :style="{ background: couleur.hex, outline: estSelectionnee(couleur.hex) ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
-          :title="`${couleur.hex} — ${couleur.source}`"
-          :aria-label="`${couleur.hex} (${couleur.source})`"
-          @mousedown.prevent
-          @click="emit('choisir', couleur.hex)"
-        />
-      </div>
-    </div>
+  <div class="presets-couleur" role="group" aria-label="Presets">
+    <button
+      v-for="hex in couleurs"
+      :key="hex"
+      type="button"
+      class="presets-couleur__pastille"
+      :data-preset-color="hex"
+      :style="{ background: hex, outline: estSelectionnee(hex) ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
+      :title="hex"
+      :aria-label="hex"
+      @mousedown.prevent
+      @click="emit('choisir', hex)"
+    />
   </div>
 </template>
 
 <style scoped>
-.presets-couleur { display: grid; gap: 4px; width: 100%; min-width: 0; box-sizing: border-box; }
-.presets-couleur__rangee { display: grid; gap: 3px; }
-.presets-couleur__label { font-size: 11px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
-.presets-couleur__grille { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.presets-couleur { display: grid; grid-template-columns: repeat(12, 20px); gap: 3px; width: 100%; min-width: 0; box-sizing: border-box; }
 .presets-couleur__pastille { width: 20px; height: 20px; border: 1px solid var(--editorial-page-border-color, #ddd); padding: 0; cursor: pointer; background: transparent; }
 </style>
