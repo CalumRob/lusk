@@ -442,6 +442,46 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
       .toEqual({ kind: 'entre', minimum: 20_000, maximum: 25_000 })
   })
 
+  it('compte retenu de la condition seule : numérique affiché, suit la borne commitée', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 2 communes sur 3')
+    const min = w.find('[data-filtre-borne-min]')
+    ;(min.element as HTMLInputElement).value = '26000'
+    await min.trigger('change')
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    await w.setProps({ modelValue: emis })
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 1 commune sur 3')
+  })
+
+  it('compte retenu : condition libre, aucun compte', async () => {
+    const w = monterEditeur({
+      conditions: { A: { ...filtreAB.conditions.A, libre: true } }, expression: '', auto: true,
+    }, cohortesPop)
+    expect(w.find('[data-filtre-retenus]').exists()).toBe(false)
+  })
+
+  it('compte retenu : niveau mesuré EPCI sur lignes communes, et condition de référence', async () => {
+    const cohorteEpci: any[] = [{
+      key: `${cellKey(cellPop)}|epci`, cell: cellPop, level: 'epci', availability: { status: 'available' },
+      values: [
+        { territory: '200000001', type: 'epci', nom: 'X', value: 35_000, status: 'measured', sources: [] },
+        { territory: '200000002', type: 'epci', nom: 'Y', value: 25_000, status: 'measured', sources: [] },
+      ],
+    }]
+    const w = monterEditeur({
+      conditions: {
+        A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } },
+        B: filtreAB.conditions.B,
+      },
+      expression: 'A ET B', auto: true,
+    }, [...cohortesPop, ...cohorteEpci])
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 1 EPCI sur 2')
+    await w.find('[data-filtre-condition-lettre="B"]').trigger('click')
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 2 communes sur 3')
+  })
+
   it('« mesurée sur » limité aux niveaux publiés de la Cellule', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,

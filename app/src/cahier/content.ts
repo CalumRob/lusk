@@ -326,17 +326,30 @@ const FIGURE_FILTRE_NIVEAU_SINGULIER = {
 } as const
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
-/** « 737 communes retenues sur 1 202 » : le niveau pluriel existant, l'accord du niveau. */
-export function figureFiltreRetenusLabel(retenues: number, total: number, niveau: FigureLevel): string {
-  const pluriel = retenues > 1
-  const feminin = niveau === 'commune' || niveau === 'region'
-  const nom = pluriel
+/** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */
+function figureFiltreNomNiveau(retenues: number, niveau: FigureLevel): string {
+  return retenues > 1
     ? (niveau === 'epci'
       ? 'EPCI'
       : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1))
     : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
-  const accord = pluriel ? (feminin ? 'retenues' : 'retenus') : (feminin ? 'retenue' : 'retenu')
-  return `${FORMAT_COMPTE_FILTRE.format(retenues)} ${nom} ${accord} sur ${FORMAT_COMPTE_FILTRE.format(total)}`
+}
+
+/** « 737 communes retenues sur 1 202 » : le niveau pluriel existant, l'accord du niveau. */
+export function figureFiltreRetenusLabel(retenues: number, total: number, niveau: FigureLevel): string {
+  const feminin = niveau === 'commune' || niveau === 'region'
+  const accord = retenues > 1
+    ? (feminin ? 'retenues' : 'retenus')
+    : (feminin ? 'retenue' : 'retenu')
+  return `${FORMAT_COMPTE_FILTRE.format(retenues)} ${figureFiltreNomNiveau(retenues, niveau)} ${accord} sur ${FORMAT_COMPTE_FILTRE.format(total)}`
+}
+
+/**
+ * « Retient 312 communes sur 1 202 » (#1089 retour 5) : le compte d'UNE condition
+ * seule, à son niveau mesuré — jamais « retenues » (accord du verbe), aucun tiret.
+ */
+export function figureFiltreRetientLabel(retenues: number, total: number, niveau: FigureLevel): string {
+  return `Retient ${FORMAT_COMPTE_FILTRE.format(retenues)} ${figureFiltreNomNiveau(retenues, niveau)} sur ${FORMAT_COMPTE_FILTRE.format(total)}`
 }
 
 /** Le libellé de chaque encodage demandé par un style de figure. */

@@ -23,6 +23,7 @@ import {
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
   FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
+  figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
 } from '@/cahier/content'
@@ -31,9 +32,10 @@ import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
 import { valeurAffichage } from '@/payload/selectors'
 
 import type { FigureDiscoveryResource } from '../discovery'
+import { indexCohorts } from '../core/cohortes'
 import {
-  ancetreAuNiveau, descendantsAuNiveau, effetPredicatFiltre, expressionAutomatique, libelleConditionFiltre,
-  rangNiveau, resoudreFiltre,
+  ancetreAuNiveau, compterRetenusCondition, descendantsAuNiveau, effetPredicatFiltre, expressionAutomatique,
+  libelleConditionFiltre, rangNiveau, resoudreFiltre,
   type FiltreCondition, type FiltreConditionEntree, type FiltreSpecData,
 } from '../core/filtre'
 import {
@@ -424,6 +426,28 @@ const texteEtendue = computed(() => {
   if (!e || !e.nombre) return ''
   return `min ${FORMAT_ETENDUE.format(e.minimum)} · médiane ${FORMAT_ETENDUE.format(e.mediane)} · max ${FORMAT_ETENDUE.format(e.maximum)}`
 })
+const indexCohortes = computed(() => indexCohorts(props.cohorts))
+/**
+ * Le compte retenu de la condition choisie SEULE (#1089 retour 5), au niveau
+ * mesuré, sur les mêmes candidats que l'étendue : moteur du filtre, jamais un
+ * second compteur. Libre ⇒ rien ; Cellule non lue ou non publiée ⇒ rien
+ * (l'état de lecture ou « aucune valeur » est dit juste au-dessus).
+ */
+const texteRetenuSelection = computed<string | null>(() => {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.libre) return null
+  const { source } = sel.entree
+  if (source.kind === 'cellule') {
+    const cohort = indexCohortes.value.get(`${cellKey(source.cellule)}|${source.niveau}`)
+    if (!cohort || cohort.availability.status !== 'available') return null
+  }
+  const ids = identifiantsCandidats(source.niveau)
+  const candidats = props.reference.filter((t) => ids.has(t.territoire))
+  const compte = compterRetenusCondition(sel.entree, candidats, {
+    reference: props.reference, cohorts: indexCohortes.value, discovery: props.discovery,
+  })
+  return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
+})
 function bornesActuelles(entree: FiltreConditionEntree): { minimum: number; maximum: number } | null {
   const etendue = etendueSelection.value
   if (entree.libre) return etendue
@@ -667,6 +691,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
             <span>{{ categorie.label }}</span>
             <span class="filtre-editeur__compte">{{ categorie.compte }}</span>
           </label>
+          <p v-if="texteRetenuSelection" class="filtre-editeur__etendue" data-filtre-retenus>{{ texteRetenuSelection }}</p>
         </div>
 
         <div v-else class="filtre-editeur__numerique">
@@ -674,6 +699,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
           <p v-else-if="!etendueSelection" class="filtre-editeur__vide">{{ FIGURE_FILTRE_AUCUNE_VALEUR_TEXT }}</p>
           <template v-else>
             <p class="filtre-editeur__etendue" data-filtre-etendue>{{ texteEtendue }}</p>
+            <p v-if="texteRetenuSelection" class="filtre-editeur__etendue" data-filtre-retenus>{{ texteRetenuSelection }}</p>
             <div class="filtre-editeur__glissieres">
               <label class="filtre-editeur__champ">
                 <span>{{ FIGURE_FILTRE_MINIMUM_LABEL }}</span>

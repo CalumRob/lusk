@@ -604,6 +604,27 @@ function resoudrePredicatSurTerritoire(
   return conditionTriFiltre(condition, valeur)
 }
 
+/**
+ * Le compte retenu d'UNE condition seule (#1089 retour 5), au niveau mesuré,
+ * sur les candidats fournis : la MÊME résolution de prédicat que la figure
+ * (`resoudrePredicatSurTerritoire`), jamais un second compteur. Une condition
+ * libre (inerte) ne retient rien à dire : null.
+ */
+export function compterRetenusCondition(
+  entree: FiltreConditionEntree,
+  candidats: readonly Territoire[],
+  ctx: ContexteFiltre,
+): { retenus: number; total: number } | null {
+  if (entree.libre) return null
+  const parId = indexReference(ctx.reference)
+  const predicat: FiltrePredicat = { kind: 'predicat', source: entree.source, condition: entree.condition }
+  let retenus = 0
+  for (const candidat of candidats) {
+    if (resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId) === 'oui') retenus += 1
+  }
+  return { retenus, total: candidats.length }
+}
+
 export interface AnalyseFiltreCible {
   /** `aucun` : arbre absent, vide ou sans effet pour cette cible (valeurs publiées intactes). */
   effet: EffetFiltre

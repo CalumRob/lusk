@@ -16,7 +16,7 @@ import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
-  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
+  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
   expressionAutomatique, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
   texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
@@ -283,6 +283,38 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     const mesure = recalculerValeurSurPassants(autre, analyse, ctxDept)
     expect(mesure.valeur).toBeNull()
     expect(mesure.raison).toBe('Publication indisponible.')
+  })
+
+  it('compte de condition seule : au-moins et entre, bornes incluses, identique aux passants du moteur', () => {
+    const communes = reference.filter((t) => t.type === 'commune')
+    const auMoins = compterRetenusCondition(
+      { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 25_000 } },
+      communes, ctx)
+    // 25 000 (borne incluse) et 30 000 passent ; 5 000 non.
+    expect(auMoins).toEqual({ retenus: 2, total: 3 })
+    const entre = compterRetenusCondition(
+      { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition: { kind: 'entre', minimum: 10_000, maximum: 30_000 } },
+      communes, ctx)
+    // Borne haute 30 000 incluse.
+    expect(entre).toEqual({ retenus: 2, total: 3 })
+    // Même résolution que la figure : les passants de l'analyse pour la Bretagne.
+    const analyse = analyserFiltrePourCible(
+      pred({ condition: { kind: 'au-moins', valeur: 25_000 } }), bretagne, 'barres', ctx)
+    expect(analyse.passants.length).toBe(auMoins!.retenus)
+  })
+
+  it('compte de condition seule : niveau mesuré EPCI, condition de référence, libre', () => {
+    const mesureEpci = compterRetenusCondition(
+      { source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } },
+      reference.filter((t) => t.type === 'epci'), ctx)
+    expect(mesureEpci).toEqual({ retenus: 1, total: 2 })
+    const densite = compterRetenusCondition(
+      { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
+      reference.filter((t) => t.type === 'commune'), ctx)
+    expect(densite).toEqual({ retenus: 2, total: 3 })
+    expect(compterRetenusCondition(
+      { source: { kind: 'cellule', cellule: population, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true },
+      reference.filter((t) => t.type === 'commune'), ctx)).toBeNull()
   })
 
   it('recalcul filtré d\u2019un comptage (population) sans composantes : absent, jamais une population moyenne', () => {
