@@ -49,7 +49,7 @@ function naviguerOnglets(event: KeyboardEvent) {
           </p>
         </div>
         <div class="accueil-hero-marque" aria-label="Lusk — breton, élan, mouvement">
-          <LuskBrand verticale class="accueil-marque" />
+          <LuskBrand verticale class="accueil-marque" mot-decoratif />
         </div>
         <div class="accueil-hero-acces">
           <nav class="accueil-acces" aria-label="Explorer Lusk">
@@ -288,18 +288,16 @@ function naviguerOnglets(event: KeyboardEvent) {
   text-align: center;
   user-select: none;
 }
-.accueil-hero-marque :deep(.lusk-marque) {
-  /* Owner density revision: +20% on every stop; the ermine keeps its em ratio. */
-  font: 600 clamp(5.4rem, 10.8vw, 9rem)/0.9 var(--font-wordmark);
-  font-style: italic;
-  letter-spacing: -0.02em;
+.accueil-hero-marque .accueil-marque {
+  /* Owner density revision: +20% on every stop; the ermine keeps its em ratio.
+     Host tuning goes through the composer's public custom properties. The
+     wordmark tracking is the outlined SVG's canonical -0.01em (no hero
+     override). */
+  font-size: clamp(5.4rem, 10.8vw, 9rem);
+  --lusk-marque-ecart: 0;
+  --lusk-marque-ermine-em: 1.3em;
+  --lusk-marque-ermine-marge-bas: -0.467em;
   color: color-mix(in oklab, var(--brand-200) 55%, var(--surface-secondary));
-  gap: 0;
-}
-.accueil-hero-marque :deep(.lusk-marque__ermine) {
-  width: 1.3em;
-  height: 1.3em;
-  margin-bottom: -0.467em;
 }
 .accueil-interieur {
   width: 100%;
