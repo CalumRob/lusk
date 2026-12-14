@@ -32,11 +32,14 @@
 #   published : le nom du parquet publié lu par la sentinelle "published"
 #               (file.path(sortie, published)), NULL sinon.
 #
-# Les 12 verrous gardent slugs, vérifieurs, arguments, ordre des sources
+# Les verrous gardent slugs, vérifieurs, arguments, ordre des sources
 # d'attribution et commandes byte-identiques à l'ex-VERIFICATIONS_RUN
 # (avant S5) — épinglé par test-verrous-registre.R sur le graphe complet —
 # sauf `mobilite_e2e`, dont la commande perd son argument cache le
-# 2026-12-13 avec la partie payload v1 retirée du verrou (#1363).
+# 2026-12-13 avec la partie payload v1 retirée du verrou (#1363), et les
+# verrous économie, scindés par sujet en #1424 S7 P3 (Q4) : `economie_e2e`
+# est supprimé, ses assertions d'agrégats se distribuent sur les verrous
+# par bloc (voir verification_donnees_reelles.R).
 
 # verifier_contrat_registre_verrous ---------------------------------------------
 # Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
@@ -210,7 +213,8 @@ verifier_contrat_registre_verrous <- function(registre,
 }
 
 # registre_verrous ------------------------------------------------------------------
-# Les 12 entrées, assemblées à l'appel dans l'ordre de l'ex-VERIFICATIONS_RUN
+# Les entrées, assemblées à l'appel dans l'ordre de l'ex-VERIFICATIONS_RUN
+# (13 depuis #1424 S7 P3 : economie_e2e scindé en quatre verrous de bloc)
 # (mobilité, milieux, économie, programmes). Le contrat rejoue à chaque appel
 # contre sources_registre().
 registre_verrous <- function() {
@@ -297,31 +301,46 @@ registre_verrous <- function() {
       ),
       deps = c("brut_milieux")
     ),
-    # #1360 PR3 : economie_chomage et economie_eco_activites inchangés
-    # (builders couche 1b survivants) ; economie_e2e retravaillé sur les
-    # agrégats v2. Quatre verrous économie retirés avec leur sujet supprimé
-    # (dortoir, LQ SIRENE, LQ-Flores, rangs) ne réapparaissent pas.
+    # #1424 S7 P3 (Q4 : un verrou par sujet) : economie_chomage ->
+    # chomage (brut_chomage seul), economie_eco_activites -> eco_activites
+    # (brut_sirene partagé avec structure), economie_e2e SUPPRIMÉ — ses
+    # assertions se distribuent : tripwire A17 + compte SIRENE -> structure,
+    # comptes Flores a38/a88 -> effectifs, forme d'agrégats + ratios ->
+    # chaque verrou de bloc recevant base_epci comme l'ancien e2e. Les
+    # sources d'attribution se resserrent au sujet de chaque verrou.
+    # (Les quatre verrous économie retirés en #1360 avec leur sujet supprimé
+    # — dortoir, LQ SIRENE, LQ-Flores, rangs — ne réapparaissent pas.)
     declare(
-      slug = "economie_chomage",
-      verifier = "verifier_chomage_economie_reel",
-      donnees = "brut_economie",
-      sources = c("sirene_snapshot", "flores_a38", "flores_a88", "rp_chomage"),
-      deps = c("brut_economie")
-    ),
-    declare(
-      slug = "economie_eco_activites",
-      verifier = "verifier_eco_activites_economie_reel",
-      donnees = "brut_economie",
-      sources = c("sirene_snapshot", "flores_a38", "flores_a88", "rp_chomage"),
-      deps = c("brut_economie")
-    ),
-    declare(
-      slug = "economie_e2e",
-      verifier = "verifier_economie_e2e_reel",
-      donnees = "brut_economie",
+      slug = "chomage",
+      verifier = "verifier_chomage_reel",
+      donnees = "brut_chomage",
       args = list(base_epci = "fichier_epci_extrait"),
-      sources = c("sirene_snapshot", "flores_a38", "flores_a88", "rp_chomage"),
-      deps = c("brut_economie", "fichier_epci_extrait")
+      sources = c("rp_chomage"),
+      deps = c("brut_chomage", "fichier_epci_extrait")
+    ),
+    declare(
+      slug = "eco_activites",
+      verifier = "verifier_eco_activites_reel",
+      donnees = "brut_sirene",
+      args = list(base_epci = "fichier_epci_extrait"),
+      sources = c("sirene_snapshot"),
+      deps = c("brut_sirene", "fichier_epci_extrait")
+    ),
+    declare(
+      slug = "effectifs_salaries",
+      verifier = "verifier_effectifs_salaries_reel",
+      donnees = "brut_effectifs_salaries",
+      args = list(base_epci = "fichier_epci_extrait"),
+      sources = c("flores_a38", "flores_a88"),
+      deps = c("brut_effectifs_salaries", "fichier_epci_extrait")
+    ),
+    declare(
+      slug = "structure_etablissements",
+      verifier = "verifier_structure_etablissements_reel",
+      donnees = "brut_sirene",
+      args = list(base_epci = "fichier_epci_extrait"),
+      sources = c("sirene_snapshot"),
+      deps = c("brut_sirene", "fichier_epci_extrait")
     ),
     # #1364 PR2 : les deux verrous programmes, mêmes slugs, fonctions et
     # arguments qu'hier ; leurs fichier_<id> n'existent que sur le run

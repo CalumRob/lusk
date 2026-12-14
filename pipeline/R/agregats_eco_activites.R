@@ -24,7 +24,7 @@ construire_agregats_eco_activites <- function(sirene_snapshot, base_epci,
 
   # Seuls les comptes survivent — la part communale et la partition
   # 100 %/partiel restent dans la table analytique (eco_activites.R).
-  eco_communes <- construire_eco_activites_economie(
+  eco_communes <- construire_eco_activites(
     sirene_snapshot, artefact)$table
   eco <- completer_communes_agregats(
     eco_communes[c("commune", "n_eco", "n_etablissements")], base_epci,

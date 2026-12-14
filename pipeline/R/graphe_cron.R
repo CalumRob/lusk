@@ -33,12 +33,15 @@ executer_graphe_cron <- function(noms = cibles_cron()) {
 # pas définie ferait sinon tomber le verrou en silence sur une dérive de
 # nommage — on refuse en le nommant. Par défaut, les agrégats
 # historiques du cron léger (population, logement_stock/prix_dvf/dpe — l'ancien
-# habitat scindé en S7 P2 — et économie).
+# habitat scindé en S7 P2 — et les quatre blocs ex-économie scindés en S7 P3).
 cibles_cron <- function(agregats = c("agregats_population",
                                      "agregats_logement_stock",
                                      "agregats_prix_dvf",
                                      "agregats_dpe",
-                                     "agregats_economie"),
+                                     "agregats_eco_activites",
+                                     "agregats_structure_etablissements",
+                                     "agregats_effectifs_salaries",
+                                     "agregats_chomage"),
                         verrous = registre_verrous(),
                         agregats_registre = registre_agregats()) {
   noms_agregats <- vapply(

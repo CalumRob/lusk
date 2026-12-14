@@ -38,7 +38,7 @@
 # retient). Les cellules non observées (0 établissement) n'existent pas ; le
 # profilage (todo 7) et la couche 1b v2 regroupent à la demande —
 # sum(value) par commune × code APE redonne le comptage du grain fin
-# (agreger_sirene_par_activite, analytics_economie_lq.R).
+# (agreger_sirene_par_activite, structure_a17.R).
 
 # Les champs du vocabulaire ODS NON épinglés par le manifeste mais portés par
 # la normalisation : la tranche d'effectifs (métadonnée, en LIBELLÉS ODS) et

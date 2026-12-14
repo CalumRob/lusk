@@ -7,7 +7,7 @@
 # drapeau 0), déclinés aux niveaux puis joints sur le squelette canonique.
 # La cible `agregats_effectifs_salaries` (entrée `effectifs_salaries` de
 # registre_agregats(), ressources_registre.R) via
-# construire_agregats_effectifs_salaries ; brut `brut_flores` via
+# construire_agregats_effectifs_salaries ; brut `brut_effectifs_salaries` via
 # construire_brut_flores ci-dessous. Les définitions de ressources v2
 # vivent dans ressources_effectifs_salaries.R.
 

@@ -7,7 +7,7 @@
 # comptes NA, jamais une somme partielle, Q-E3), déclinés aux niveaux puis
 # joints sur le squelette canonique. La cible `agregats_chomage` (entrée
 # `chomage` de registre_agregats(), ressources_registre.R) via
-# construire_agregats_chomage ; brut `brut_rp_chomage` via
+# construire_agregats_chomage ; brut `brut_chomage` via
 # construire_brut_rp_chomage ci-dessous. Les définitions de ressources v2
 # vivent dans ressources_chomage.R.
 
@@ -34,7 +34,7 @@ construire_agregats_chomage <- function(rp_chomage, base_epci, squelette) {
          ".", call. = FALSE)
   }
 
-  chomage_communes <- construire_chomage_economie(rp_chomage)$table
+  chomage_communes <- construire_chomage(rp_chomage)$table
   chomage <- completer_communes_agregats(
     chomage_communes[c("commune", "chomeurs", "population_active")],
     base_epci)

@@ -1,4 +1,4 @@
-# analytics_economie_lq --------------------------------------------------------
+# structure_a17 --------------------------------------------------------
 # Les deux étapes de comptage SIRENE que la couche 1b v2 consomme encore
 # (#1360 PR1/PR3) : `agreger_sirene_par_activite` (le regroupement de la
 # dimension tranche : somme de `value` par commune × code APE — la table
@@ -6,7 +6,7 @@
 # commune × activité) et `mapper_activites_a17` (la jointure EXACTE à
 # l'artefact épinglé sous-classe → A17, re-sommée par poste, les codes sans
 # correspondance EXCLUS et RAPPORTÉS — jamais silencieux). C'est la matière
-# des comptes `etab_<A17>` de `construire_agregats_economie`, donc de la
+# des comptes `etab_<A17>` de `construire_agregats_structure_etablissements`, donc de la
 # ressource `structure_etablissements`.
 #
 # #1360 PR3 (décision owner Q-E4) : la chaîne LQ de Balassa, l'Histoire
@@ -16,13 +16,13 @@
 # A17 publiées, par la loi unique de lecture. Le seuil
 # SEUIL_PLANCHER_COMMUNES_LQ survit comme plancher communal de la ressource
 # structure (un Statut `suppressed` en commune sous 5 établissements
-# mappés, appliqué dans ressources_economie.R) — son seul consommateur.
+# mappés, appliqué dans ressources_structure_etablissements.R) — son seul consommateur.
 
 # SEUIL_PLANCHER_COMMUNES_LQ ---------------------------------------------------
 # Le plancher de commune gate D (décision 2026-08-05), survécu en PR3 comme
 # plancher de la ressource `structure_etablissements` : en commune, un total
 # MAPPÉ (Σ des 17 postes A17) strictement entre 1 et 5 est `suppressed` sans
-# nombres (ressources_economie.R) — là où l'ancien chaînon LQ excluait la
+# nombres (ressources_structure_etablissements.R) — là où l'ancien chaînon LQ excluait la
 # commune de tout calcul. Verrouillé sur la preuve réelle : min = 10
 # établissements/commune → aucune commune supprimée sur la Bretagne réelle.
 SEUIL_PLANCHER_COMMUNES_LQ <- 5
@@ -84,7 +84,7 @@ agreger_sirene_par_activite <- function(snapshot) {
 # Retourne la liste {mappe, exclusions} :
 #   - mappe      : la table commune × A17 × libellé officiel × n — LA MÊME
 #     FORME que la sortie d'agreger_sirene_par_activite, consommée par
-#     construire_agregats_economie (les comptes etab_<A17>) ;
+#     construire_agregats_structure_etablissements (les comptes etab_<A17>) ;
 #   - exclusions : LE rapport d'exclusion — une ligne par code non mappable,
 #     avec son n total, ses communes concernées et le motif qui nomme
 #     l'artefact. Déterministe : trié par code.

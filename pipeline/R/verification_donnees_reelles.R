@@ -11,7 +11,7 @@
 #
 # La discipline est celle des blocs convertis (test-passage-cog.R,
 # test-qualite-amenagements-reelles.R, test-subventions.R,
-# test-theme-milieux-*.R, test-analytics-economie-*.R,
+# test-theme-milieux-*.R, test-eco-activites.R/test-chomage.R,
 # test-analytics-mobilite-e2e.R, test-programmes-e2e.R) : les verrous de FORMAT
 # sont déplacés tels quels,
 # jamais affaiblis — une dérive de la donnée réelle ou du lecteur fait
@@ -25,9 +25,9 @@
 # `donnees`, fichier_epci_extrait, raccordement_mobilite, le parquet publié
 # et le cache littéral. Une fonction ne hard-code JAMAIS un nom de fichier du
 # cache. Deux formes (voir le registre) :
-#   - sur les tables NORMALISÉES (les blocs analytiques Économie, le run
-#     complet Milieux, le e2e Mobilité) : `donnees` — la liste du BRUT du
-#     graphe déclaré par l'entrée (ex. brut_economie, déjà calculé par le
+#   - sur les tables NORMALISÉES (les blocs SIRENE/Flores/RP chômage, le run
+#     complet Milieux, le e2e Mobilité) : `donnees` — la valeur du BRUT du
+#     graphe déclarée par l'entrée (ex. brut_sirene, déjà calculée par le
 #     graphe) — JAMAIS re-dérivée (pas de re-normalisation, pas d'écriture,
 #     pas de course avec le target brut du graphe) ;
 #   - sur les FICHIERS BRUTS directement (la table de passage COG, le
@@ -563,14 +563,63 @@ verifier_milieux_agregats_reel <- function(donnees) {
   invisible(TRUE)
 }
 
-# verifier_chomage_economie_reel -----------------------------------------------
-# Verrou des blocs convertis de test-analytics-economie-chomage.R : la table
-# rp_chomage réelle (1202 communes × 3 mesures, aucun doublon, le concept
-# censitaire) et le taux construit (une ligne par commune, dans [0, 1],
+# verifier_bloc_agregats_reel ----------------------------------------------------
+# La forme territoriale commune aux quatre verrous par bloc issus de
+# l'ancien bundle économie (issue #1424 S7 P3, Q4 : les verrous se scindent
+# par sujet). Distribution des assertions de l'ancien
+# verifier_economie_e2e_reel (supprimé avec le bundle) :
+#   - comptes de lignes des tables normalisées : sirene_snapshot ->
+#     structure, flores_a38 + flores_a88 -> effectifs (brut_effectifs_salaries parse les
+#     deux, décision owner #1360), rp_chomage -> chômage (déjà asseré par
+#     son verrou de table, 1202 × 3) ;
+#   - la forme des agrégats (1 268 territoires, ventilation par type,
+#     colonnes du bloc présentes, comptes finis et ≥ 0) -> CHAQUE verrou,
+#     via ce helper, sur SON agrégat ;
+#   - le tripwire d'exclusions A17 -> structure ;
+#   - population_active > 0 et taux recomposé dans [0, 1] -> chômage ;
+#   - n_etablissements > 0 et part éco recomposée dans [0, 1] -> eco ;
+#   - le refus d'égalité des codes entre blocs disparaît AVEC la jointure
+#     entre blocs (elle n'existe plus) ; chaque agrégat prouve ses codes
+#     contre le squelette partagé dans finaliser_agregats_territoires.
+# `sujet` préfixe les messages du verrou (ex. « chômage »).
+verifier_bloc_agregats_reel <- function(agregats, colonnes, sujet) {
+  verifier_egale(nrow(agregats), 1268L,
+                 paste0(sujet, " — les territoires des agregats"))
+  verifier_egale(anyDuplicated(agregats$code), 0L,
+                 paste0(sujet, " — aucun doublon de code"))
+  verifier_egale(sum(agregats$type == "commune"), 1202L,
+                 paste0(sujet, " — les communes"))
+  verifier_egale(sum(agregats$type == "epci"), 61L,
+                 paste0(sujet, " — les EPCI"))
+  verifier_egale(sum(agregats$type == "departement"), 4L,
+                 paste0(sujet, " — les départements"))
+  verifier_egale(sum(agregats$type == "region"), 1L,
+                 paste0(sujet, " — la région"))
+
+  verifier_vrai(all(colonnes %in% names(agregats)),
+                sujet, "une composante du bloc absente des agregats")
+  comptes <- agregats[, colonnes, drop = FALSE]
+  verifier_vrai(all(vapply(comptes, function(colonne) all(is.finite(colonne)),
+                           logical(1))),
+                sujet, "un compte non fini dans les agregats réels")
+  verifier_vrai(all(unlist(comptes, use.names = FALSE) >= 0),
+                sujet, "un compte négatif dans les agregats réels")
+
+  invisible(TRUE)
+}
+
+# verifier_chomage_reel --------------------------------------------------------
+# Verrou du bloc chômage (ex-economie_chomage + bloc chômage de l'ancien
+# economie_e2e, #1424 S7 P3) : la table rp_chomage réelle du brut
+# `brut_chomage` (1202 communes × 3 mesures, aucun doublon, le concept
+# censitaire), le taux construit (une ligne par commune, dans [0, 1],
 # aucune suppression, la cohérence structurelle 1T2 = 1 + 2 au dernier
-# arrondi près — INSEE publie les deux côtés indépendamment).
-verifier_chomage_economie_reel <- function(donnees) {
-  rp <- donnees$rp_chomage
+# arrondi près — INSEE publie les deux côtés indépendamment), puis le bloc
+# agrégats chômage construit sur la base réelle (forme territoriale par
+# verifier_bloc_agregats_reel, population active partout > 0, taux
+# recomposé dans [0, 1]).
+verifier_chomage_reel <- function(donnees, base_epci) {
+  rp <- donnees
 
   verifier_egale(length(unique(rp$commune)), 1202L,
                  "chômage — les 1202 communes")
@@ -588,7 +637,7 @@ verifier_chomage_economie_reel <- function(donnees) {
   verifier_vrai(all(rp$vintage == "2023"),
                 "chômage", "le millésime n'est pas porté")
 
-  res <- construire_chomage_economie(rp)
+  res <- construire_chomage(rp)
   d <- res$table
   verifier_egale(nrow(d), 1202L, "chômage — une ligne par commune")
   verifier_egale(anyDuplicated(d$commune), 0L, "chômage — aucun doublon")
@@ -601,18 +650,36 @@ verifier_chomage_economie_reel <- function(donnees) {
   verifier_egale(d$population_active, d$actifs_occupes + d$chomeurs,
                  "chômage — la cohérence 1T2 = 1 + 2", tolerance = 1e-4)
 
+  # Bloc agrégats (ex-economie_e2e restreint au chômage) : le squelette
+  # canonique est construit depuis la base lue (épingle réelle du paquet),
+  # comme la cible `squelette_canonique` du graphe.
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_chomage(
+    rp, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(agregats, c("chomeurs", "population_active"),
+                              "chômage")
+  verifier_vrai(all(agregats$population_active > 0),
+                "chômage", "une population active nulle dans les agregats réels")
+  taux_chomage <- agregats$chomeurs / agregats$population_active
+  verifier_vrai(all(taux_chomage >= 0 & taux_chomage <= 1),
+                "chômage", "un taux de chômage recomposé hors [0, 1]")
+
   invisible(TRUE)
 }
 
-# verifier_eco_activites_economie_reel -----------------------------------------
-# Verrou du bloc converti de test-analytics-economie-green.R : la part des
-# éco-activités sur les 1202 communes réelles — 0 suppression (le minimum
-# observé : 10 établissements actifs), des parts dans [0, 1], et la
+# verifier_eco_activites_reel --------------------------------------------------
+# Verrou du bloc éco-activités (ex-economie_eco_activites + bloc éco de
+# l'ancien economie_e2e, #1424 S7 P3) : la part des éco-activités sur les
+# 1202 communes réelles du brut partagé `brut_sirene` — 0 suppression (le
+# minimum observé : 10 établissements actifs), des parts dans [0, 1], et la
 # distribution verrouillée à la construction (moyenne ~0,32 — un déplacement
-# de plusieurs points signalerait une liste EGSS ou un snapshot changé).
-verifier_eco_activites_economie_reel <- function(donnees) {
-  res <- construire_eco_activites_economie(donnees$sirene_snapshot,
-                                           artefact_egss())
+# de plusieurs points signalerait une liste EGSS ou un snapshot changé) ;
+# puis le bloc agrégats éco construit sur la base réelle (forme territoriale
+# par verifier_bloc_agregats_reel, nombre d'établissements partout > 0, part
+# éco recomposée dans [0, 1]).
+verifier_eco_activites_reel <- function(donnees, base_epci) {
+  res <- construire_eco_activites(donnees, artefact_egss())
   d <- res$table
 
   verifier_egale(nrow(d), 1202L, "éco-activités — les 1202 communes")
@@ -631,112 +698,95 @@ verifier_eco_activites_economie_reel <- function(donnees) {
                  c("22", "29", "35", "56"),
                  "éco-activités — les quatre départements bretons")
 
+  # Bloc agrégats (ex-economie_e2e restreint à l'éco).
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_eco_activites(
+    donnees, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(agregats, c("n_eco", "n_etablissements"),
+                              "éco-activités")
+  verifier_vrai(all(agregats$n_etablissements > 0),
+                "éco-activités", "un nombre d'établissements nul dans les agregats réels")
+  part_eco <- agregats$n_eco / agregats$n_etablissements
+  verifier_vrai(all(part_eco >= 0 & part_eco <= 1),
+                "éco-activités", "une part éco recomposée hors [0, 1]")
+
   invisible(TRUE)
 }
 
-# verifier_economie_e2e_reel ----------------------------------------------------
-# Verrou du bout en bout Économie sur les tables réelles, retravaillé en
-# #1360 PR3 : l'ancien verrou rejouait la chaîne analytique T1-T6 complète
-# puis comptait le payload v1 (1 268 territoires × 3 clés). Cette chaîne et
-# ce payload sont supprimés avec le seam `publier` ; le verrou asserte
-# désormais l'intermédiaire v2 dont les quatre formes sont composées —
-# `construire_agregats_economie` sur les tables normalisées réelles :
-# les comptes verrouillés des tables sources (SIRENE, Flores A38/A88, RP
-# Chômage — rp_emploi a quitté le thème, décision Q-E5), les 1 268 codes
-# (1 202 communes, 61 EPCI,
-# 4 départements, 1 région), les composantes des quatre ressources
-# présentes et finies, le tripwire d'exclusions A17 sur le snapshot réel
-# (tout code APET hors de la correspondance épinglée au-delà de l'inconnue
-# déclarée « 00.00Z » échoue bruyamment — revue PR3 S2 : l'ancien Σ A17 =
-# total mappé était tautologique, le total ÉTANT cette somme par
-# construction), et les ratios recomposés depuis les composantes
-# (chômage, éco-activités) dans [0, 1]. Les formes elles-mêmes sont prouvées
-# par le round-trip tier-2 et les tests de graphe (le verrou ne reçoit que
-# le brut du thème et le chemin de la base EPCI, jamais la référence v2).
-verifier_economie_e2e_reel <- function(donnees, base_epci) {
-  comptes_normalises <- c(
-    sirene_snapshot = 182247L, flores_a38 = 872652L, flores_a88 = 209148L,
-    rp_chomage = 1202L * 3L
-  )
-  for (nom in names(comptes_normalises)) {
-    verifier_egale(nrow(donnees[[nom]]), unname(comptes_normalises[[nom]]),
-                   paste("Économie e2e — la table normalisée", nom))
-  }
+# verifier_effectifs_salaries_reel ---------------------------------------------
+# Verrou du bloc effectifs (nouveau au scindement #1424 S7 P3 : le bloc
+# effectifs de l'ancien economie_e2e, qui n'avait pas de verrou propre) :
+# les comptes verrouillés des deux tables Flores du brut `brut_effectifs_salaries`
+# (a38 parsée sans consommateur v2 — décision owner #1360, elle reste dans
+# le brut ; a88 lue par l'agrégat), puis le bloc agrégats effectifs construit
+# sur la base réelle (forme territoriale par verifier_bloc_agregats_reel).
+# Les formes elles-mêmes sont prouvées par le round-trip tier-2 et les tests
+# de graphe (le verrou ne reçoit que le brut du bloc et le chemin de la base
+# EPCI, jamais la référence v2).
+verifier_effectifs_salaries_reel <- function(donnees, base_epci) {
+  verifier_egale(nrow(donnees$flores_a38), 872652L,
+                 "effectifs — la table normalisée flores_a38")
+  verifier_egale(nrow(donnees$flores_a88), 209148L,
+                 "effectifs — la table normalisée flores_a88")
 
   # Issue #1424 S4 : le squelette canonique est construit depuis la base
   # lue (épingle réelle du paquet — le verrou ne tourne que sur données
   # réelles), comme la cible `squelette_canonique` du graphe.
   base_epci_lue <- lire_epci(base_epci)
-  agregats <- construire_agregats_economie(
+  agregats <- construire_agregats_effectifs_salaries(
     donnees, base_epci_lue,
     squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(
+    agregats, c("effectifs_salaries", "effectifs_salaries_k_contamine"),
+    "effectifs")
 
-  # les 1 268 territoires de la référence, un code par ligne
-  verifier_egale(nrow(agregats), 1268L,
-                 "Économie e2e — les territoires des agregats")
-  verifier_egale(anyDuplicated(agregats$code), 0L,
-                 "Économie e2e — aucun doublon de code")
-  verifier_egale(sum(agregats$type == "commune"), 1202L,
-                 "Économie e2e — les communes")
-  verifier_egale(sum(agregats$type == "epci"), 61L,
-                 "Économie e2e — les EPCI")
-  verifier_egale(sum(agregats$type == "departement"), 4L,
-                 "Économie e2e — les départements")
-  verifier_egale(sum(agregats$type == "region"), 1L,
-                 "Économie e2e — la région")
+  invisible(TRUE)
+}
 
-  # les composantes des quatre ressources sont présentes
-  colonnes_etab <- paste0("etab_", names(VOCABULAIRE_NA17_OFFICIEL))
-  colonnes_comptes <- c("effectifs_salaries", "effectifs_salaries_k_contamine",
-                        "chomeurs", "population_active",
-                        "n_eco", "n_etablissements",
-                        colonnes_etab, "etab_total_mappe")
-  verifier_vrai(all(colonnes_comptes %in% names(agregats)),
-                "Économie e2e", "une composante des ressources absente des agregats")
-  comptes <- agregats[, colonnes_comptes, drop = FALSE]
-  verifier_vrai(all(vapply(comptes, function(colonne) all(is.finite(colonne)),
-                           logical(1))),
-                "Économie e2e", "un compte non fini dans les agregats réels")
-  verifier_vrai(all(unlist(comptes, use.names = FALSE) >= 0),
-                "Économie e2e", "un compte négatif dans les agregats réels")
+# verifier_structure_etablissements_reel ---------------------------------------
+# Verrou du bloc structure (nouveau au scindement #1424 S7 P3 : le bloc
+# structure de l'ancien economie_e2e, qui n'avait pas de verrou propre) :
+# le compte verrouillé du snapshot SIRENE réel (brut partagé `brut_sirene`),
+# le bloc agrégats structure construit sur la base réelle (forme territoriale
+# par verifier_bloc_agregats_reel), et le tripwire d'exclusions A17 sur le
+# snapshot réel (règle de l'ancien verifier_e2e, revue PR3 S2) : le mapper
+# est rejoué sur la vraie table (même implémentation que la couche 1b,
+# jamais recopiée) et tout code APET exclu au-delà de l'inconnue déclarée
+# « 00.00Z » échoue en le nommant — une coupe SIRENE introduisant des
+# sous-classes absentes de la correspondance épinglée ne doit jamais
+# disparaître en silence des comptes structure. « 00.00Z », si elle est
+# présente, ne porte qu'UN établissement (constat 2026-08-21) ; absente
+# (coupe 2026-10), le meilleur cas est l'ensemble vide.
+verifier_structure_etablissements_reel <- function(donnees, base_epci) {
+  verifier_egale(nrow(donnees), 182247L,
+                 "structure — la table normalisée sirene_snapshot")
 
-  # Tripwire d'exclusions A17 sur le snapshot réel (règle de l'ancien
-  # verifier_exclusions_a17, réhébergée ici — revue PR3 S2) : le mapper est
-  # rejoué sur la vraie table (même implémentation que la couche 1b, jamais
-  # recopiée) et tout code APET exclu au-delà de l'inconnue déclarée
-  # « 00.00Z » échoue en le nommant — une coupe SIRENE introduisant des
-  # sous-classes absentes de la correspondance épinglée ne doit jamais
-  # disparaître en silence des comptes structure. « 00.00Z », si elle est
-  # présente, ne porte qu'UN établissement (constat 2026-08-21) ; absente
-  # (coupe 2026-10), le meilleur cas est l'ensemble vide.
+  base_epci_lue <- lire_epci(base_epci)
+  agregats <- construire_agregats_structure_etablissements(
+    donnees, base_epci_lue,
+    squelette = squelette_territoires_canonique(base_epci_lue))
+  verifier_bloc_agregats_reel(
+    agregats,
+    c(paste0("etab_", names(VOCABULAIRE_NA17_OFFICIEL)), "etab_total_mappe"),
+    "structure")
+
   exclusions <- mapper_activites_a17(
-    agreger_sirene_par_activite(donnees$sirene_snapshot))$exclusions
+    agreger_sirene_par_activite(donnees))$exclusions
   codes_exclus <- sort(unique(exclusions$activity_code))
   inconnus <- setdiff(codes_exclus, "00.00Z")
-  verifier_vrai(length(inconnus) == 0L, "Économie e2e — exclusions A17",
+  verifier_vrai(length(inconnus) == 0L, "structure — exclusions A17",
                 paste0("code(s) APET hors correspondance NAF rév. 2 → A17 ",
                        "épinglée : ", paste(inconnus, collapse = ", "),
                        " — coupe SIRENE ou artefact à réviser, jamais ",
                        "une chute silencieuse hors de la structure"))
   if ("00.00Z" %in% codes_exclus) {
     verifier_egale(sum(exclusions$n[exclusions$activity_code == "00.00Z"]), 1L,
-                   "Économie e2e — l'inconnue 00.00Z ne porte qu'un seul établissement")
+                   "structure — l'inconnue 00.00Z ne porte qu'un seul établissement")
   }
   verifier_vrai(all(grepl("naf2_na17_2008", exclusions$motif)),
-                "Économie e2e — exclusions A17",
+                "structure — exclusions A17",
                 "un motif d'exclusion hors artefact épinglé naf2_na17_2008")
-
-  # les ratios se recomposent depuis les composantes, dans [0, 1]
-  verifier_vrai(all(agregats$population_active > 0),
-                "Économie e2e", "une population active nulle dans les agregats réels")
-  taux_chomage <- agregats$chomeurs / agregats$population_active
-  verifier_vrai(all(taux_chomage >= 0 & taux_chomage <= 1),
-                "Économie e2e", "un taux de chômage recomposé hors [0, 1]")
-  verifier_vrai(all(agregats$n_etablissements > 0),
-                "Économie e2e", "un nombre d'établissements nul dans les agregats réels")
-  part_eco <- agregats$n_eco / agregats$n_etablissements
-  verifier_vrai(all(part_eco >= 0 & part_eco <= 1),
-                "Économie e2e", "une part éco recomposée hors [0, 1]")
 
   invisible(TRUE)
 }

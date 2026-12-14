@@ -241,6 +241,26 @@ statut_valeur <- function(valeur) {
   )
 }
 
+# --- Assemblage du long d'une part --------------------------------------------
+# cellules_part(jeu_reference, st, axe, cle) : le long d'une ressource
+# composable sans axe ou à un axe à clé unique — une ligne par cible dans
+# l'ordre du jeu. Numérateur, dénominateur et statut arrivent déjà calculés
+# (statut_part partagé, avec ou sans son plancher optionnel) et alignés sur
+# les lignes réindexées du jeu. Né dans l'ancien ressources_economie.R
+# (cellules_part_economie), généralisé ici #1424 S7 P3 — une seule
+# implémentation pour les parts chômage/éco/structure.
+cellules_part <- function(jeu_reference, st, axe = NULL, cle = NULL) {
+  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                     type = jeu_reference$types_cibles,
+                     stringsAsFactors = FALSE)
+  if (!is.null(axe)) bloc[[axe]] <- cle
+  bloc$numerateur <- st$numerateur
+  bloc$denominateur <- st$denominateur
+  bloc$statut <- st$statut
+  bloc$jeu <- 1L
+  bloc
+}
+
 # --- Départements contributeurs et jeux de sources ------------------------------
 # deps_par_territoire(agregats, jeu_reference) : les départements
 # contributeurs de chaque cible, dérivés des lignes COMMUNES des

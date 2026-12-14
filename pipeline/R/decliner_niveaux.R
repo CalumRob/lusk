@@ -1,4 +1,4 @@
-# analytics_economie_territoires ------------------------------------------------
+# decliner_niveaux ------------------------------------------------
 # La déclinaison communale → territoriale des COMPTES du thème Économie
 # (#1360 PR3) : `decliner_aux_niveaux` est l'unique mécanique d'agrégation
 # par niveau de la couche 1b v2 — la table communale (avec une colonne
@@ -8,7 +8,7 @@
 # commune / département / région), son département, la région. `mesures`
 # nomme les colonnes SOMMÉES (`sum`, NA inclus : un membre manquant rend
 # l'agrégat manquant, jamais une somme partielle — décision Q-E3).
-# `construire_agregats_economie` (theme_economie.R) l'applique à chaque jeu
+# Les quatre `construire_agregats_*` (agregats_*.R, #1424 S7 P3) l'appliquent à chaque jeu
 # de mesures et joint les comptes sur `code` ; les taux publiés sont des
 # ratios de Composantes, jamais recalculés ici.
 #

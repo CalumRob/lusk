@@ -437,11 +437,12 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
 #     en base (même discipline que `forme_reference_territoires`).
 # L'entrée d'agrégat (registre_agregats()) porte les faits qui varient par
 # producteur — brut, symbole de l'agrégateur, table des vintages, entrées
-# supplémentaires tracées NOMMÉES (économie Q-E6 et programmes #1364 PR2 :
+# supplémentaires tracées NOMMÉES (blocs SIRENE Q-E6 et programmes #1364 PR2 :
 # symboles de cibles, jamais d'expressions ni de chemins — un symbole nommé
 # est passé comme argument nommé de l'agrégateur ET porte la dépendance au
 # graphe ; les cibles relais elles-mêmes viennent de `relais`, déclarées
-# une fois par l'appelant — `entrees_agregats_economie()` /
+# une fois par l'appelant — `entrees_agregats_eco_activites()` /
+# `entrees_agregats_structure_etablissements()` /
 # `entrees_agregats_programmes()`). Chaque
 # entrée de ressource doit déclarer CET agrégat et SA table des vintages :
 # refus bruyant sinon, jamais une forme câblée sur le mauvais
@@ -526,44 +527,52 @@ grappe_formes <- function(entree_agregat, ressources, relais = list()) {
   cibles
 }
 
-# entrees_agregats_economie ------------------------------------------------------
-# Les entrées tracées de `construire_agregats_economie` (#1360 PR2,
-# obligations de câblage de la revue PR1 #1413) : chaque entrée que
-# l'agrégateur consomme est une cible visiblement dépendue au graphe —
+# entrees_agregats_eco_activites / entrees_agregats_structure_etablissements ----
+# Les entrées tracées des deux agrégats SIRENE (#1360 PR2, obligations de
+# câblage de la revue PR1 #1413 ; scindées par agrégat en #1424 S7 P3) :
+# chaque entrée que l'agrégateur consomme est une cible visiblement
+# dépendue au graphe —
 #   - la base EPCI et le squelette canonique sont les cibles PARTAGÉES
 #     `base_epci` / `squelette_canonique` (issue #1424 S4, déclarées une
 #     fois ci-dessus — l'ex-relais `base_epci_economie` est supprimé) ;
-#   - les artefacts épinglés EGSS / NAF→A17 : leurs CSV inst/extdata sont
-#     des cibles format = "file" (`fichier_egss_economie`,
-#     `fichier_naf_a17_economie` — le précédent fichier_epci_geo_api et les
-#     épingles raccordement de grappe_couche1 : fraîcheur PAR CONTENU), et
-#     les artefacts construits (`artefact_egss_economie`,
-#     `correspondance_naf_a17_economie`) reçoivent CE chemin tracé en
-#     argument. Les défauts `artefact_egss()` / `artefact_naf_a17()` de
-#     l'agrégateur restent pour les appelants hors graphe (tests) : le
-#     graphe les passe toujours explicitement, donc aucune lecture de
-#     fichier épinglé ne se cache dans la commande agregats_economie.
-entrees_agregats_economie <- function() {
+#   - l'artefact épinglé EGSS (bloc éco) / la correspondance NAF→A17 (bloc
+#     structure) : leurs CSV inst/extdata sont des cibles format = "file"
+#     (`fichier_egss`, `fichier_naf_a17` — le précédent
+#     fichier_epci_geo_api et les épingles raccordement de grappe_couche1 :
+#     fraîcheur PAR CONTENU), et les artefacts construits (`egss_epingle`,
+#     `naf_a17_epingle`) reçoivent CE chemin tracé en argument. Les défauts
+#     `artefact_egss()` / `artefact_naf_a17()` des agrégateurs restent pour
+#     les appelants hors graphe (tests) : le graphe les passe toujours
+#     explicitement, donc aucune lecture de fichier épinglé ne se cache
+#     dans les commandes agregats_eco_activites /
+#     agregats_structure_etablissements. Chaque relais n'est câblé que sur
+#     SON agrégat (relais_par_agregat, assemblage ci-dessous).
+entrees_agregats_eco_activites <- function() {
   list(
     tar_target_raw(
-      "fichier_egss_economie",
+      "fichier_egss",
       bquote(system.file("extdata", EGSS_ARTEFACT_FICHIER,
                          package = "lusk")),
       format = "file"
     ),
     tar_target_raw(
-      "artefact_egss_economie",
-      bquote(artefact_egss(fichier_egss_economie))
-    ),
+      "egss_epingle",
+      bquote(artefact_egss(fichier_egss))
+    )
+  )
+}
+
+entrees_agregats_structure_etablissements <- function() {
+  list(
     tar_target_raw(
-      "fichier_naf_a17_economie",
+      "fichier_naf_a17",
       bquote(system.file("extdata", NAF_A17_ARTEFACT_FICHIER,
                          package = "lusk")),
       format = "file"
     ),
     tar_target_raw(
-      "correspondance_naf_a17_economie",
-      bquote(artefact_naf_a17(fichier_naf_a17_economie))
+      "naf_a17_epingle",
+      bquote(artefact_naf_a17(fichier_naf_a17))
     )
   )
 }
@@ -766,6 +775,15 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
 # ne produit plus que des faits et leurs verrous.
 grappes_couche1 <- unlist(lapply(registre_agregats(), grappe_couche1),
                           recursive = FALSE)
+# Issue #1424 S7 P3 : `brut_sirene` et `vintages_table_sirene` sont déclarés
+# par DEUX entrées jumelles du registre (eco_activites +
+# structure_etablissements — mêmes sources, même builder, exigé par le
+# contrat du registre des agrégats) : grappe_couche1 les génère donc deux
+# fois, à l'identique. On ne garde que la première occurrence de chaque
+# cible partagée — les commandes dédupliquées sont byte-identiques par la
+# construction du contrat, jamais un choix silencieux entre variantes.
+grappes_couche1 <- grappes_couche1[
+  !duplicated(vapply(grappes_couche1, function(t) t$name, character(1)))]
 
 # Issue #1424 S2/S6 : la grappe PAR SOURCE du graphe — exactement les ids que
 # les agrégats déclarent, plus le référentiel partagé TOUJOURS câblé (la
@@ -790,11 +808,12 @@ grappes_sources <- grappe_sources(c(ids_agregats,
 # sans agrégat, est sautée) et une forme ciblée (tar_make(names =
 # "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
 # producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
-# test-targets-graphe-programmes). Les relais d'un agrégat (économie Q-E6,
+# test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6,
 # programmes #1364 PR2) se déclarent une fois, par le NOM de sa cible
 # d'agrégat — donnée du registre, jamais un dispatch par slug.
 relais_par_agregat <- list(
-  agregats_economie = entrees_agregats_economie,
+  agregats_eco_activites = entrees_agregats_eco_activites,
+  agregats_structure_etablissements = entrees_agregats_structure_etablissements,
   agregats_programmes = entrees_agregats_programmes
 )
 agregats_a_formes <- Filter(
