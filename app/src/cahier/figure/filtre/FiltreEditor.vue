@@ -229,7 +229,8 @@ function commettreCellule(): void {
   const source = { kind: 'cellule' as const, cellule: { resource: ressource.resource_id, coordinates: { ...coordsChoisies.value } }, niveau }
   const valeurs = valeursCandidates({ source, condition: { kind: 'au-moins', valeur: 0 } })
   const triees = [...valeurs].sort((a, b) => a - b)
-  const mediane = triees.length ? triees[Math.floor(triees.length / 2)]! : 0
+  const medianeBrute = triees.length ? triees[Math.floor(triees.length / 2)]! : 0
+  const mediane = Number(medianeBrute.toFixed(2))
   commettreEntree({ source, condition: { kind: 'au-moins', valeur: mediane } })
 }
 
@@ -301,6 +302,10 @@ function bornesActuelles(entree: FiltreConditionEntree): { minimum: number; maxi
 }
 const bornesSelection = computed(() =>
   selectionnee.value ? bornesActuelles(selectionnee.value.entree) : null)
+/** L'affichage saisi des bornes : deux décimales propres, jamais le flottant brut. */
+function texteBorne(valeur: number | undefined): string {
+  return valeur === undefined ? '' : String(Number(valeur.toFixed(2)))
+}
 
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
@@ -563,7 +568,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                 <span>{{ FIGURE_FILTRE_MINIMUM_LABEL }}</span>
                 <input
                   type="number" step="any" class="filtre-editeur__input" data-filtre-borne-min
-                  :value="bornesSelection?.minimum ?? ''"
+                  :value="texteBorne(bornesSelection?.minimum)"
                   @input="surBorneSaisie($event, 'minimum')" @change="surBorneChangement($event, 'minimum')"
                 />
               </label>
@@ -571,7 +576,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                 <span>{{ FIGURE_FILTRE_MAXIMUM_LABEL }}</span>
                 <input
                   type="number" step="any" class="filtre-editeur__input" data-filtre-borne-max
-                  :value="bornesSelection?.maximum ?? ''"
+                  :value="texteBorne(bornesSelection?.maximum)"
                   @input="surBorneSaisie($event, 'maximum')" @change="surBorneChangement($event, 'maximum')"
                 />
               </label>
