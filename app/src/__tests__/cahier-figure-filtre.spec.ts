@@ -16,7 +16,7 @@ import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
-  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
+  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
   expressionAutomatique, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
   texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
@@ -146,7 +146,8 @@ describe('filtre — collecte et effets par niveau', () => {
     const epci = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' } })
     expect(effetPredicatFiltre(commune, 'commune', 'nuage')).toBe('inclusion')
     expect(effetPredicatFiltre(commune, 'epci', 'nuage')).toBe('membres')
-    expect(effetPredicatFiltre(epci, 'commune', 'nuage')).toBe('aucun')
+    expect(effetPredicatFiltre(epci, 'commune', 'nuage')).toBe('inclusion')
+    expect(effetPredicatFiltre(epci, 'commune', 'barres')).toBe('aucun')
     expect(effetPredicatFiltre(epci, 'epci', 'barres')).toBe('aucun')
     expect(effetPredicatFiltre(commune, 'region', 'barres')).toBe('membres')
   })
@@ -222,12 +223,18 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     expect(analyse.passants.map((t) => t.territoire)).toEqual(['22002'])
   })
 
-  it('prédicat EPCI sur lignes communes : aucun effet (sans cascade descendante)', () => {
-    const expr = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' } })
+  it('prédicat EPCI sur lignes communes : jugé sur l’EPCI de la commune (ancêtre unique)', () => {
+    const expr = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
     const analyse = analyserFiltrePourCible(expr, communeA, 'nuage', ctx)
-    expect(analyse.effet).toBe('aucun')
+    // EPCI X = 35 000 ≥ 30 000 : la commune passe par son EPCI.
+    expect(analyse.effet).toBe('inclusion')
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['22001'])
     expect(analyse.exclus).toBe(false)
-    expect(analyse.exprElaguee).toBeNull()
+    const communeC = reference.find((t) => t.territoire === '29001')!
+    const analyseC = analyserFiltrePourCible(expr, communeC, 'nuage', ctx)
+    // EPCI Y = 25 000 < 30 000 : exclue, jamais neutre quand l’ancêtre est résolu.
+    expect(analyseC.passants).toEqual([])
+    expect(analyseC.exclus).toBe(true)
   })
 
   it('Barres : prédicat au niveau propre du segment = aucun ; plus fin = membres de la région', () => {
@@ -495,10 +502,13 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
     expect(model.nonTracees.count).toBe(0)
   })
 
-  it('prédicat EPCI sur lignes communes : sans effet, valeurs et comptes inchangés', () => {
+  it('prédicat EPCI sur lignes communes : seules les communes d’EPCI passants sont gardées', () => {
     const epciPop = enSpec(pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } }))
     const model = composerNuage({ ...specNuage, filtre: epciPop })
-    expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '22002', '29001'])
+    // EPCI X (35 000) passe, EPCI Y (25 000) non : 29001 est hors population.
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '22002'])
+    expect(model.nonTracees.count).toBe(0)
+    expect(model.filterInfo?.retenues).toBe(model.points.length)
   })
 
   it('libellé d\u2019aperçu Barres : niveau pluriel et accord, jamais « membres passants »', () => {
@@ -932,6 +942,79 @@ describe('filtre — ancêtres sur référence multi-régions', () => {
     const bretagne = reference.find((t) => t.territoire === '53')!
     expect(descendantsAuNiveau(bretagne, 'commune', reference).map((t) => t.territoire))
       .toEqual(['22001', '22002', '29001'])
+  })
+
+  it('contrepartieAuNiveau : ancêtre unique par les champs, jamais de raccourci première région', () => {
+    expect(contrepartieAuNiveau(parId('22001'), 'epci', referenceMulti)?.territoire).toBe('200000001')
+    expect(contrepartieAuNiveau(parId('22001'), 'departement', referenceMulti)?.territoire).toBe('22')
+    expect(contrepartieAuNiveau(parId('22001'), 'region', referenceMulti)?.territoire).toBe('53')
+    expect(contrepartieAuNiveau(parId('44001'), 'region', referenceMulti)?.territoire).toBe('52')
+    expect(contrepartieAuNiveau(parId('200000001'), 'commune', referenceMulti)).toBeNull()
+    expect(contrepartieAuNiveau(parId('53'), 'region', referenceMulti)?.territoire).toBe('53')
+  })
+
+  it('région mesurée, plusieurs régions sans lien : neutre (aucun effet), lignes conservées', () => {
+    const referenceSansLien: Territoire[] = [
+      { territoire: '56001', type: 'commune', nom: 'S56', epci: '560000005', departement: '56' },
+      { territoire: '560000005', type: 'epci', nom: 'EPCI S', epci: null, departement: '56' },
+      { territoire: '56', type: 'departement', nom: 'Département 56', epci: null, departement: null },
+      { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
+      { territoire: '52', type: 'region', nom: 'Autre région', epci: null, departement: null },
+    ] as Territoire[]
+    const commune = referenceSansLien.find((t) => t.territoire === '56001')!
+    expect(contrepartieAuNiveau(commune, 'region', referenceSansLien)).toBeNull()
+    const cohortsRegion: AdmittedCohort[] = [cohorte(population, 'region', [['53', 100_000], ['52', 100_000]])]
+    const ctxSansLien = { reference: referenceSansLien, cohorts: indexCohorts(cohortsRegion), discovery }
+    const predicatRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
+    const analyse = analyserFiltrePourCible(predicatRegion, commune, 'nuage', ctxSansLien)
+    expect(analyse.effet).toBe('aucun')
+    expect(analyse.exclus).toBe(false)
+  })
+
+  it('région mesurée mono-région sur lignes communes : résolu sur l’unique région', () => {
+    const commune = reference.find((t) => t.territoire === '22001')!
+    expect(contrepartieAuNiveau(commune, 'region', reference)?.territoire).toBe('53')
+    const cohortsRegion: AdmittedCohort[] = [cohorte(population, 'region', [['53', 100_000]])]
+    const ctxMono = { reference, cohorts: indexCohorts(cohortsRegion), discovery }
+    const predicatRegion = pred({ source: { kind: 'cellule', cellule: population, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 50_000 } })
+    const analyse = analyserFiltrePourCible(predicatRegion, commune, 'nuage', ctxMono)
+    expect(analyse.effet).toBe('inclusion')
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['22001'])
+  })
+
+  it('EPCI sur deux départements mesuré au département : ambigu, neutre (aucun effet)', () => {
+    const referenceDeuxDeps: Territoire[] = [
+      { territoire: '22001', type: 'commune', nom: 'A22', epci: '200000009', departement: '22' },
+      { territoire: '29001', type: 'commune', nom: 'C29', epci: '200000009', departement: '29' },
+      { territoire: '200000009', type: 'epci', nom: 'EPCI XY', epci: null, departement: '22' },
+      { territoire: '22', type: 'departement', nom: 'Département 22', epci: null, departement: '53' },
+      { territoire: '29', type: 'departement', nom: 'Département 29', epci: null, departement: '53' },
+      { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
+    ] as Territoire[]
+    const epci = referenceDeuxDeps.find((t) => t.territoire === '200000009')!
+    expect(contrepartieAuNiveau(epci, 'departement', referenceDeuxDeps)).toBeNull()
+    // Sa région reste unique (les deux départements pointent la même).
+    expect(contrepartieAuNiveau(epci, 'region', referenceDeuxDeps)?.territoire).toBe('53')
+    const cohortsDeps: AdmittedCohort[] = [cohorte(population, 'departement', [['22', 100_000], ['29', 100_000]])]
+    const ctxDeux = { reference: referenceDeuxDeps, cohorts: indexCohorts(cohortsDeps), discovery }
+    const predicatDep = pred({ source: { kind: 'cellule', cellule: population, niveau: 'departement' }, condition: { kind: 'au-moins', valeur: 50_000 } })
+    const analyse = analyserFiltrePourCible(predicatDep, epci, 'nuage', ctxDeux)
+    expect(analyse.effet).toBe('aucun')
+    expect(analyse.exclus).toBe(false)
+  })
+
+  it('Bretagne mesurée à l’EPCI : membres = communes des EPCI passants (via leurs communes)', () => {
+    const cohorts = [
+      cohorte(population, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
+      cohorte(population, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+    ]
+    const ctxBretagne = { reference, cohorts: indexCohorts(cohorts), discovery }
+    const bretagne = reference.find((t) => t.territoire === '53')!
+    const predicatEpci = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
+    const analyse = analyserFiltrePourCible(predicatEpci, bretagne, 'nuage', ctxBretagne)
+    expect(analyse.effet).toBe('membres')
+    expect(analyse.niveauCandidats).toBe('epci')
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['200000001'])
   })
 
   it('prédicat au niveau région sur une ligne Bretagne (mono-région) : portée propre résolue', () => {
