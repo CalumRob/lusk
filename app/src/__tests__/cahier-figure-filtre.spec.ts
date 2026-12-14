@@ -1028,11 +1028,11 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     expect(texteAppercuFiltre(absent)).toContain('non calculable pour un sous-ensemble filtré')
 
     const barresAbsent = composerBarres(specBarres(pop10000))
-    expect(texteAppercuFiltre(barresAbsent)).toContain('communes retenues sur 3')
+    expect(texteAppercuFiltre(barresAbsent)).toContain('0 commune retenue sur 3')
     expect(texteAppercuFiltre(barresAbsent)).toContain('non calculable pour un sous-ensemble filtré')
 
     const barresPonderees = composerBarres(specBarres(pop10000), cohortsBarresPonderees)
-    expect(texteAppercuFiltre(barresPonderees)).toContain('communes retenues sur 3')
+    expect(texteAppercuFiltre(barresPonderees)).toContain('2 communes retenues sur 3')
     expect(texteAppercuFiltre(barresPonderees)).not.toContain('non calculable')
 
     expect(texteAppercuFiltre(composerNuage(specNuage))).toBeNull()
