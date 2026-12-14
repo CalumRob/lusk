@@ -1,7 +1,9 @@
 # test-communes-limites ---------------------------------------------------------
 # Le référentiel géométrique des réseaux (issue #139) — le MÊME WFS GeoPF que le
 # fond de carte, donc le MÊME contrat de bbox (#1100). Deux invariants :
-#   1. l'URL du manifeste est DÉRIVÉE du contrat géométrie, jamais recopiée ;
+#   1. l'URL du manifeste est le littéral du contrat géométrie, épinglé égal à
+#      url_geopf_wfs() à l'appel (revue #1439 : littéral même-fichier plutôt
+#      qu'appel au chargement — l'égalité est prouvée ci-dessous) ;
 #   2. le refus bruyant d'une collection vide au seam de lecture — avant OU
 #      après le filtre Bretagne. Le WFS renvoie une FeatureCollection valide
 #      mais sans feature, et un téléchargement HTTP 200 réussi ne doit jamais
@@ -16,6 +18,10 @@ test_that("l'URL communes_limites dérive du bbox géométrie partagé (#1100)",
   expect_true(endsWith(url, paste0("&bbox=", WFS_GEOMETRIE_BBOX)))
   expect_identical(WFS_GEOMETRIE_BBOX, "-5.5,47.0,-0.5,49.0,EPSG:4326")
   expect_false(grepl("bbox=47.0,-5.5", url, fixed = TRUE))
+  # le littéral du fragment (sources_mobilite.R) égale la dérivation du
+  # contrat géométrie à l'appel — une dérive de l'un ou l'autre casse ici.
+  expect_identical(url, url_geopf_wfs("ADMINEXPRESS-COG.LATEST:commune"))
+  expect_identical(URL_COMMUNES_LIMITES_WFS, url)
 })
 
 test_that("lire_communes_limites refuse une collection vide en nommant la source et l'URL", {

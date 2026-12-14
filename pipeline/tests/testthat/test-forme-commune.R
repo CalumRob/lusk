@@ -672,7 +672,7 @@ test_that("v2-schema.sql seeds cellule_status and declares the §1 tables", {
   expect_identical(mots, STATUTS_DE_CELLULE)
 })
 
-test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
+test_that("v2-schema.sql territory carries reference_v2_colonnes() (#1397 PR2)", {
   chemin <- system.file("extdata", "v2-schema.sql", package = "lusk")
   if (!nzchar(chemin)) chemin <- file.path("inst", "extdata", "v2-schema.sql")
   sql <- paste(readLines(chemin, warn = FALSE), collapse = "\n")
@@ -690,7 +690,7 @@ test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
   entrees <- trimws(strsplit(corps, ",", fixed = TRUE)[[1]])
   entrees <- entrees[nzchar(entrees)]
   noms_ddl <- sub("\\s+.*$", "", entrees)
-  expect_identical(noms_ddl, REFERENCE_V2_COLONNES)
+  expect_identical(noms_ddl, reference_v2_colonnes())
   # Types : position entière (PK), le reste en text — et les sept
   # appartenances sont NULLABLE (aucun NOT NULL), sans CHECK nulle part
   # dans le bloc : le validateur R est le seul propriétaire du contrat,
@@ -709,7 +709,7 @@ test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
   }
   expect_false(grepl("\\bCHECK\\b", bloc))
   # La tranche appartenances vient de l'unique déclaration (#1397).
-  expect_identical(REFERENCE_V2_COLONNES[-(1:8)], COLONNES_APPARTENANCES)
+  expect_identical(reference_v2_colonnes()[-(1:8)], COLONNES_APPARTENANCES)
   # #1399 PR2 : le SQL n'énumère ni les types ni les Ensembles — la liste
   # fermée vit dans REFERENCE_V2_TYPES / REFERENCE_V2_SETS_REQUIS (R), le
   # schéma porte le couple UNIQUE et des colonnes libres. Une liste SQL

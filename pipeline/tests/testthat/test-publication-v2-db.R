@@ -334,7 +334,7 @@ v2t_dump_reference <- function(con) {
     info = DBI::dbGetQuery(con, paste0(
       "SELECT id, version FROM reference_info ORDER BY id")),
     territoires = DBI::dbGetQuery(con, paste0(
-      "SELECT ", paste(REFERENCE_V2_COLONNES, collapse = ", "), " ",
+      "SELECT ", paste(reference_v2_colonnes(), collapse = ", "), " ",
       "FROM territory ORDER BY reference_position")),
     jeux = DBI::dbGetQuery(con, paste0(
       "SELECT target_set_id, set_id FROM target_set ",
@@ -743,7 +743,7 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
   # Les sept appartenances (#1397 PR2) : aller-retour fichier ↔ base
   # identique, tranche comprise — commune codée, commune hors AAV/UU
   # (codes NA, catégories portées), non-commune à NA partout.
-  expect_identical(names(lu$territoires), REFERENCE_V2_COLONNES)
+  expect_identical(names(lu$territoires), reference_v2_colonnes())
   for (colonne_app in COLONNES_APPARTENANCES) {
     expect_identical(lu$territoires[[colonne_app]],
                      attendu$territoires[[colonne_app]])

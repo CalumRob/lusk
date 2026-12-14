@@ -328,8 +328,8 @@ verifier_raccordement_reel <- function(artefact, payload) {
   # le contrat doit porter les identifiants attendus du modèle publié, sinon la
   # jointure d'estampilles pourrait passer avec n'importe quelle source.
   ids_canoniques <- "raccordement_gtfs_national"
-  ids_du_contrat <- unique(as.character(INDICATEURS_MOBILITE$source_reference[
-    INDICATEURS_MOBILITE$key %in% cles]))
+  ids_du_contrat <- unique(as.character(indicateurs_mobilite()$source_reference[
+    indicateurs_mobilite()$key %in% cles]))
   verifier_egale(sort(ids_du_contrat), sort(ids_canoniques),
                   "raccordement — les ids de vintage canoniques du contrat")
   verifier_vrai(all(ids_canoniques %in% as.character(vintages$id)),

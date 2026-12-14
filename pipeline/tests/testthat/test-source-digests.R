@@ -24,7 +24,13 @@ test_that("l'agrégat du cache garde une seule empreinte par source_id", {
 })
 
 test_that("les trois pins raccordement lus sont publiés par le writer commun", {
-  attendus <- RACCORDEMENT_NATIONAL_PIN_SHA256
+  attendus <- raccordement_national_pin_sha256()
+  # la fonction (revue #1439 : plus d'objet construit au chargement) rend les
+  # trois empreintes épinglées de leurs fichiers de raccordement, nommées.
+  expect_identical(attendus, c(
+    raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
+    raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
+    population_raccordement = POPULATION_RACCORDEMENT_SHA256))
   local_mocked_bindings(empreinte_fichier_raccordement = function(chemin) {
     nom <- if (identical(basename(chemin), RACCORDEMENT_NATIONAL_ENVELOPPE_FICHIER))
       "raccordement_national_envelope" else if

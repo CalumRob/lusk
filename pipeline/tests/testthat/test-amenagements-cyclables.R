@@ -89,13 +89,13 @@ test_that("verifier_contrat_mobilite_demande_reseaux : le vintage de amenagement
 
 # la source de référence de l'indicateur reseaux ---------------------------------
 
-test_that("INDICATEURS_MOBILITE : reseaux référence amenagements_cyclables (le mode b, sa composante signature)", {
+test_that("indicateurs_mobilite() : reseaux référence amenagements_cyclables (le mode b, sa composante signature)", {
   # la règle du « Reference source » (CONTEXT.md) : la source de la composante
   # SIGNATURE de l'indicateur — pour `reseaux`, le mode b (vélo) est la raison
   # d'être du bloc Mobilité ; la fraîcheur mensuelle du jeu Geovelo est ce que
   # l'indicateur promet. osm_reseaux (t/c) reste une source de l'indicateur,
   # mais la référence est amenagements_cyclables.
-  ind <- INDICATEURS_MOBILITE[INDICATEURS_MOBILITE$key == "reseaux", ]
+  ind <- indicateurs_mobilite()[indicateurs_mobilite()$key == "reseaux", ]
   expect_true("amenagements_cyclables" %in% unlist(ind$sources))
   expect_equal(ind$source_reference, "amenagements_cyclables")
 })

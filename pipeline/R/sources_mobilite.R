@@ -159,11 +159,14 @@ MANIFEST_AMENAGEMENTS_CYCLABLES <- tibble::tribble(
 # Le fragment LIMITES (issue #139) : les limites communales Admin Express COG
 # (WFS data.geopf.fr) — l'attribution des lignes OSM et la surface des densités.
 #
-# L'URL est DÉRIVÉE du contrat géométrie (issue #1100) : même endpoint, même
-# bbox, un seul commentaire d'ordre d'axes — jamais un second littéral qui
-# pourrait se mettre à diverge. La couche diffère du fond de carte (COG
-# complète au lieu de CARTO-PE), seul `type_names` change.
-URL_COMMUNES_LIMITES_WFS <- url_geopf_wfs("ADMINEXPRESS-COG.LATEST:commune")
+# L'URL est le LITTÉRAL du contrat géométrie (issue #1100) : même endpoint,
+# même bbox que url_geopf_wfs() (geometrie.R) — littéral ici plutôt qu'appel
+# au chargement (revue #1439, règle d'ordre de chargement : aucun objet
+# dérivé d'un autre fichier au chargement), épinglé égal à
+# url_geopf_wfs("ADMINEXPRESS-COG.LATEST:commune") par
+# test-communes-limites.R. La couche diffère du fond de carte (COG complète
+# au lieu de CARTO-PE), seul `type_names` change.
+URL_COMMUNES_LIMITES_WFS <- "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG.LATEST%3Acommune&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326"
 
 MANIFEST_COMMUNES_LIMITES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,

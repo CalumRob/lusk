@@ -92,11 +92,15 @@ REFERENCE_V2_SLUG_PAR_TYPE <- c(commune = "communes", epci = "epci",
 # tranche des appartenances géographiques — composée depuis
 # COLONNES_APPARTENANCES (appartenances_geographiques.R), jamais re-listée
 # ici : une seule liste de noms dans le code, le descripteur des zonages
-# reste la seule déclaration des domaines/formats/règles hors.
-REFERENCE_V2_COLONNES <- c("reference_position", "territory_type",
-                           "territory_id", "name", "department_id",
-                           "epci_id", "density_class_code", "littoral_code",
-                           COLONNES_APPARTENANCES)
+# reste la seule déclaration des domaines/formats/règles hors. FONCTION à
+# l'appel (revue #1439, règle d'ordre de chargement) : aucun objet dérivé
+# d'un autre fichier n'est construit au chargement.
+reference_v2_colonnes <- function() {
+  c("reference_position", "territory_type",
+    "territory_id", "name", "department_id",
+    "epci_id", "density_class_code", "littoral_code",
+    COLONNES_APPARTENANCES)
+}
 
 # Format 2 (#1399) : les membres des Ensembles du descripteur sont des
 # positions de référence (entiers), plus des ids nus — l'identité (type,
@@ -335,8 +339,8 @@ normaliser_territoires_reference <- function(territoires) {
     fail_reference_v2("territoires : tableau attendu (une ligne par ",
                       "territoire)")
   }
-  manquantes <- setdiff(REFERENCE_V2_COLONNES, names(territoires))
-  en_trop <- setdiff(names(territoires), REFERENCE_V2_COLONNES)
+  manquantes <- setdiff(reference_v2_colonnes(), names(territoires))
+  en_trop <- setdiff(names(territoires), reference_v2_colonnes())
   if (length(manquantes) || length(en_trop)) {
     fail_reference_v2("colonnes des territoires incorrectes — manquante(s) : ",
                       paste(manquantes, collapse = ", "),
@@ -351,7 +355,7 @@ normaliser_territoires_reference <- function(territoires) {
     fail_reference_v2("reference_position : entiers requis (0-based)")
   }
   o <- order(as.integer(pos_brute))
-  terr <- territoires[o, REFERENCE_V2_COLONNES, drop = FALSE]
+  terr <- territoires[o, reference_v2_colonnes(), drop = FALSE]
   if (!identical(as.integer(terr$reference_position),
                  seq.int(0L, nrow(terr) - 1L))) {
     fail_reference_v2("reference_position non dense : attendu exactement ",
@@ -805,7 +809,7 @@ reference_v2_depuis_canonique <- function(reference) {
   terr <- terr[o, , drop = FALSE]
   terr <- data.frame(
     reference_position = seq.int(0L, nrow(terr) - 1L),
-    terr[, REFERENCE_V2_COLONNES[-1], drop = FALSE],
+    terr[, reference_v2_colonnes()[-1], drop = FALSE],
     stringsAsFactors = FALSE
   )
   rownames(terr) <- NULL

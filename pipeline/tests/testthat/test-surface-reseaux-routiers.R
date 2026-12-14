@@ -173,8 +173,8 @@ test_that("le manifeste Mobilité déclare les quatre états OCS-GE routiers", {
 })
 
 test_that("surface_reseaux_routiers est une clé séparée et descriptive", {
-  indicateur <- INDICATEURS_MOBILITE[
-    INDICATEURS_MOBILITE$key == "surface_reseaux_routiers", ]
+  indicateur <- indicateurs_mobilite()[
+    indicateurs_mobilite()$key == "surface_reseaux_routiers", ]
 
   expect_equal(nrow(indicateur), 1L)
   expect_equal(indicateur$source_reference, "ocsge_reseaux_routiers")

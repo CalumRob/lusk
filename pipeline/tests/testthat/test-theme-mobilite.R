@@ -1578,10 +1578,10 @@ test_that("agreger_offre_territoires : stations-service et densités / 1 000 hab
     "stations_service", "stations_service_1000", "bornes_recharge_1000")))
 })
 
-# INDICATEURS_MOBILITE -----------------------------------------------------------
+# indicateurs_mobilite() -----------------------------------------------------------
 
-test_that("INDICATEURS_MOBILITE : les dix-sept clés retenues, chacune estampillée", {
-  ind <- INDICATEURS_MOBILITE
+test_that("indicateurs_mobilite() : les dix-sept clés retenues, chacune estampillée", {
+  ind <- indicateurs_mobilite()
   expect_equal(nrow(ind), 17L)
   expect_setequal(ind$key, c("voitures_menage", "reseaux", "reseaux_par_habitant",
   "surface_reseaux_routiers", "offre_tc", "bornes_recharge",

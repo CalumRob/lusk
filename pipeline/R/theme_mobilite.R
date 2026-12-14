@@ -115,10 +115,14 @@ VINTAGES_RACCORDEMENT <- tibble::tribble(
 RACCORDEMENT_NATIONAL_PIN_IDS <- c(
   "raccordement_national_envelope", "raccordement_national_matrix",
   "population_raccordement")
-RACCORDEMENT_NATIONAL_PIN_SHA256 <- c(
-  raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
-  raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
-  population_raccordement = POPULATION_RACCORDEMENT_SHA256)
+# Fonction à l'appel (revue #1439, règle d'ordre de chargement) : les trois
+# empreintes épinglées vivent dans leurs fichiers de raccordement.
+raccordement_national_pin_sha256 <- function() {
+  c(
+    raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
+    raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
+    population_raccordement = POPULATION_RACCORDEMENT_SHA256)
+}
 
 # The national curve is derived from these three byte-pinned package inputs.
 # Going forward their observed hashes travel in source-digests.json; a pre-existing
@@ -126,7 +130,7 @@ RACCORDEMENT_NATIONAL_PIN_SHA256 <- c(
 declaration_source_derivee_raccordement <- function() list(
   source_id = "raccordement_gtfs_national", kind = "package",
   inputs = RACCORDEMENT_NATIONAL_PIN_IDS,
-  expected_sha256 = RACCORDEMENT_NATIONAL_PIN_SHA256)
+  expected_sha256 = raccordement_national_pin_sha256())
 
 # VINTAGES_MOBILITE_OCSGE_RESEAUX -----------------------------------------------
 # Les quatre états départementaux sont des entrées techniques du manifeste
@@ -308,13 +312,18 @@ construire_analytiques_mobilite <- function(donnees, base_epci,
   )
 }
 
-# INDICATEURS_MOBILITE ---------------------------------------------------------
+# indicateurs_mobilite ---------------------------------------------------------
 # La table déclarative des DIX-SEPT indicateurs retenus du thème (issue #1048) :
 # les 29 clés du snapshot porté (tot_loss, avg_*, iso_*, share_*, nb_buildings)
 # ont été retirées, ainsi que leurs rangs et leurs estampilles. Chaque clé garde
 # sa source de référence pour l'estampillage T7 ; `offre_tc` est désormais porté
 # par la base GTFS Korrigo, son dénominateur étant le spine d'adresses AEDAR.
-INDICATEURS_MOBILITE <- tibble::tibble(
+# FONCTION à l'appel (revue #1439, règle d'ordre de chargement) : la
+# multiplicité de raccordement_courbe lit grille_raccordement_national()
+# (artefact_raccordement_national.R) — aucun objet dérivé d'un autre fichier
+# n'est construit au chargement.
+indicateurs_mobilite <- function() {
+  tibble::tibble(
   key = c("voitures_menage", "reseaux", "reseaux_par_habitant",
           "surface_reseaux_routiers", "offre_tc", "bornes_recharge",
           "places_stationnement_velo_1000",
@@ -366,7 +375,8 @@ INDICATEURS_MOBILITE <- tibble::tibble(
                        "raccordement_gtfs_national"),
   multiplicite = c(3L, 3L, 3L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 5L,
                    1L, length(grille_raccordement_national()), NA_integer_)
-)
+  )
+}
 
 # APERCU_MOBILITE ---------------------------------------------------------------
 # La table déclarative des clés de l'Aperçu du thème (issue #32, ADR-0007) :
@@ -434,7 +444,7 @@ aligner_indicateur_mobilite <- function(territoires, table_agregee, key, unit) {
 # ciblée, jamais deux assemblages.
 assembler_indicateurs_mobilite <- function(lignes, rangs_combines, territoires,
                                            vintages) {
-  tampons <- INDICATEURS_MOBILITE %>%
+  tampons <- indicateurs_mobilite() %>%
     dplyr::select(key, source_reference) %>%
     dplyr::left_join(vintages, by = c("source_reference" = "id")) %>%
     dplyr::select(key,
@@ -892,7 +902,7 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
   )
 
   validate_payload(payload,
-                   indicateurs = INDICATEURS_MOBILITE,
+                   indicateurs = indicateurs_mobilite(),
                    vintages = vintages,
                    validations = validations_mobilite,
                    apercu = APERCU_MOBILITE)
