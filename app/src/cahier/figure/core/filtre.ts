@@ -426,15 +426,15 @@ export function recalculerValeurSurPassants(
   cell: FigureCell,
   analyse: AnalyseFiltreCible,
   ctx: ContexteFiltre,
-): { valeur: number | null; raison: string | null } {
+): { valeur: number | null; raison: string | null; eligibles: number } {
   if (!analyse.niveauCandidats || analyse.passants.length === 0) {
-    return { valeur: null, raison: FIGURE_REASON_FILTRE_AUCUN_MEMBRE }
+    return { valeur: null, raison: FIGURE_REASON_FILTRE_AUCUN_MEMBRE, eligibles: 0 }
   }
   const niveau = analyse.niveauCandidats
   const cohort = ctx.cohorts.get(`${cellKey(cell)}|${niveau}`)
   if (!cohort) {
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
-    return { valeur: null, raison: lecture.reason }
+    return { valeur: null, raison: lecture.reason, eligibles: 0 }
   }
   const toutesComposantes = analyse.passants.every((passant) => {
     const ligne = cohort.rows.get(passant.territoire)
@@ -442,7 +442,7 @@ export function recalculerValeurSurPassants(
       && typeof ligne?.denominateur === 'number' && Number.isFinite(ligne.denominateur)
   })
   if (!toutesComposantes) {
-    return { valeur: null, raison: FIGURE_REASON_FILTRE_NON_CALCULABLE }
+    return { valeur: null, raison: FIGURE_REASON_FILTRE_NON_CALCULABLE, eligibles: 0 }
   }
   const groupe: number[] = []
   const numerateurs: (number | null)[] = []
@@ -459,9 +459,9 @@ export function recalculerValeurSurPassants(
   const statistique = moyennePoolee({ numerateurs, denominateurs, statuts: statutsLus }, groupe)
   if (statistique.valeur === null) {
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
-    return { valeur: null, raison: lecture.reason ?? FIGURE_REASON_ABSENT }
+    return { valeur: null, raison: lecture.reason ?? FIGURE_REASON_ABSENT, eligibles: statistique.eligibles }
   }
-  return { valeur: statistique.valeur, raison: null }
+  return { valeur: statistique.valeur, raison: null, eligibles: statistique.eligibles }
 }
 
 /**

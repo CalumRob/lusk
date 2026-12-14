@@ -152,7 +152,6 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   // Filtre de population (#1089) : le Nuage applique inclusion + membres. Une
   // ligne exclue est hors population — cachée, jamais comptée non tracée.
   const contexteFiltre = { reference, cohorts: index, discovery }
-  let lignesRetenues = 0
   const colourValuesByKey = new Map<string, number>()
   // Couleur référence (#1369 r17) : catégorie résolue par territoire, sans lecture.
   const referenceParId = colourReference ? indexReference(reference) : null
@@ -171,7 +170,6 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     const identity = territoryIdentity(territory)
     const analyseFiltre = analyserFiltrePourCible(spec.filtre, territory, 'nuage', contexteFiltre)
     if (analyseFiltre.exclus) continue
-    lignesRetenues += 1
     const recalculMembres = analyseFiltre.effet === 'membres'
     const reasons: string[] = []
     let x: number | null = null
@@ -335,7 +333,8 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     subtitleVisible: sousTitre.visible,
     filterInfo: {
       verbalisation: verbaliserFiltre(spec.filtre, { discovery, reference }),
-      retenues: lignesRetenues,
+      // Le compte vient du modèle composé : les points réellement dessinés (#1089 revue b).
+      retenues: points.length,
       total: rows.length,
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,

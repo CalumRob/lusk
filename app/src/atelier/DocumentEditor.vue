@@ -389,7 +389,25 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
         if (!child.content.eq(fragment)) replacements.push({ from, to, text: '', frag: fragment })
         return
       }
-      if ((child.attrs as any).auto === false) return
+      if ((child.attrs as any).auto === false) {
+        // (#1089 revue a) Un texte vidé sans écrit dans la spec (spec.texts) n'est pas un
+        // sous-titre auteur : il redevient auto et le défaut généré (verbalisation du
+        // filtre comprise) reprend sa place, au lieu de disparaître pour toujours.
+        const role = (RÔLE_PAR_NOEUD as any)[name] as string | undefined
+        const ecritSpec = role ? String((spec.texts as any)?.[role] ?? '').trim() : ''
+        if (child.textContent.trim() || ecritSpec) return
+        const wanted0 = String((defaults as any)[name] ?? '')
+        const typeNoeud = state.schema.nodes[name]
+        if (!typeNoeud) return
+        const nouveau = typeNoeud.create(
+          { ...(child.attrs as any), auto: true },
+          wanted0 ? [state.schema.text(wanted0)] : [],
+        )
+        replacements.push({
+          from: pos + 1 + offset, to: pos + 1 + offset + child.nodeSize, text: '', frag: Fragment.fromArray([nouveau]),
+        })
+        return
+      }
       const wanted = String((defaults as any)[name] ?? '')
       const current = child.textContent
       if (current === wanted) return

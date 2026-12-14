@@ -20,7 +20,7 @@ import {
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
-import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
+import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -244,7 +244,11 @@ const CahierDocNodes = defineComponent({
             }
             const inner = inline(c.content as CahierNode[])
             const isAuto = figureTextAttrs?.auto !== false
-            const fallback = (!inner.length && isAuto) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
+            // (#1089 revue a) Vidé et figé auto:false sans écrit dans la spec : le défaut
+            // généré (verbalisation du filtre) s'affiche quand même.
+            const roleTexte = RÔLE_PAR_NOEUD[c.type as NomNoeudTexteFigure]
+            const sansEcrit = !String(roleTexte ? (spec.texts as any)?.[roleTexte] ?? '' : '').trim()
+            const fallback = (!inner.length && (isAuto || sansEcrit)) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
           return h('figure', {

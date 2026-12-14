@@ -1024,7 +1024,7 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     const absent = composeFigure({
       spec: specEpciFiltre, reference, cohorts: cohortsNuageSansComposantes, discovery: discoveryNuage,
     })
-    expect(texteAppercuFiltre(absent)).toContain('lignes retenues')
+    expect(texteAppercuFiltre(absent)).toContain('ligne retenue')
     expect(texteAppercuFiltre(absent)).toContain('non calculable pour un sous-ensemble filtré')
 
     const barresAbsent = composerBarres(specBarres(pop10000))

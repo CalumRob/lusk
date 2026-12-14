@@ -196,15 +196,17 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
         const analyseFiltre = analyserFiltrePourCible(spec.filtre, resolu.territoire, 'barres', contexteFiltre)
         if (analyseFiltre.effet === 'membres') {
-          membresPassantsTotal += analyseFiltre.passants.length
           membresTotal += analyseFiltre.candidats.length
-          passingMembers = analyseFiltre.passants.length
           memberTotal = analyseFiltre.candidats.length
           memberLevel = analyseFiltre.niveauCandidats ?? undefined
           if (analyseFiltre.passants.length === 0) {
+            passingMembers = 0
             reason = FIGURE_REASON_FILTRE_AUCUN_MEMBRE
           } else {
             const recalcule = recalculerValeurSurPassants(segment.cell, analyseFiltre, contexteFiltre)
+            // Le compte vient du modèle composé : les membres réellement utilisés par la poolée (#1089 revue b).
+            passingMembers = recalcule.eligibles
+            membresPassantsTotal += recalcule.eligibles
             reason = recalcule.raison
             if (recalcule.valeur !== null) { value = valeurAffichage(recalcule.valeur, uniteCellule); reason = null }
           }
