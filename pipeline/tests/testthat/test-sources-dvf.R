@@ -29,6 +29,20 @@ test_that("le manifeste couvre 5 années x 4 départements, mêmes colonnes que 
                substr(MANIFEST_DVF$fichier, 5, 8))
 })
 
+test_that("MANIFEST_DVF ne lit aucun objet d'un autre fichier au chargement (revue #1439 S-1)", {
+  # Épingle de valeurs (pas d'audit générique d'ordre de chargement : quatre
+  # objets préexistants hors fragments croisent des fichiers au chargement et
+  # sont hors périmètre) : le défaut `deps` de construire_manifest_dvf() est
+  # l'expression du MÊME fichier, ses valeurs égalent le périmètre
+  # DEPT_BRETAGNE (filter.R), et le manifeste construit à l'appel égale
+  # l'objet du chargement — aucune lecture inter-fichiers au chargement,
+  # aucun couplage à l'ordre alphabétique.
+  expect_identical(deparse(formals(construire_manifest_dvf)$deps),
+                   "names(NOMS_DEPARTEMENTS_DVF)")
+  expect_identical(names(NOMS_DEPARTEMENTS_DVF), DEPT_BRETAGNE)
+  expect_identical(construire_manifest_dvf(), MANIFEST_DVF)
+})
+
 test_that("chaque source a un id et un fichier uniques, une URL au motif stable", {
   # le cache est PLAT (data/raw, sans sous-dossiers) : le nom de fichier local
   # doit être unique par source — jamais de collision entre années

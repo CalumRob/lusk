@@ -38,8 +38,12 @@ ANNEE_DVF <- 2021:2025
 # (docs/research/dvf.md §5 — CSVs régénérés le 2026-05-18).
 DATE_PUBLICATION_DVF <- "2026-05-18"
 
+# Le défaut `deps` est le vecteur du MÊME fichier (noms de NOMS_DEPARTEMENTS_DVF,
+# épinglé égal à DEPT_BRETAGNE par test-sources-dvf.R) : MANIFEST_DVF est
+# construit AU CHARGEMENT ci-dessous, il ne doit lire aucun objet défini dans
+# un autre fichier (revue #1439 S-1 — aucun couplage à l'ordre alphabétique).
 construire_manifest_dvf <- function(annees = ANNEE_DVF,
-                                    deps = DEPT_BRETAGNE) {
+                                    deps = names(NOMS_DEPARTEMENTS_DVF)) {
   tidyr::expand_grid(annee = annees, dep = deps) %>%
     dplyr::mutate(
       id = paste0("dvf_", annee, "_dep", dep),

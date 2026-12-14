@@ -38,14 +38,6 @@ NOMS_DEPARTEMENTS <- c(
   "56" = "Morbihan"
 )
 
-# DEPT_BRETAGNE -------------------------------------------------------------------
-# Les quatre codes de département bretons, la constante partagée du périmètre
-# (filter_bretagne, les lecteurs, les fragments de sources…). Déclarée ICI
-# (issue #1424 S7) plutôt que dans filter.R : le chargement alphabétique charge
-# dvf.R / dpe.R AVANT filter.R, et dvf.R construit son manifeste au chargement
-# sur DEPT_BRETAGNE — la constante doit précéder ses consommateurs de chargement.
-DEPT_BRETAGNE <- c("22", "29", "35", "56")
-
 nom_departement <- function(code) {
   unname(ifelse(is.na(NOMS_DEPARTEMENTS[code]),
                 paste0("Département ", code),
