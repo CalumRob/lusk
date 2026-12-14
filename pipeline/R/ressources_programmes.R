@@ -1,7 +1,7 @@
 # ressources_programmes ---------------------------------------------------------
 # Les définitions de ressources v2 du producteur Programmes & subventions
 # (#1364 PR1, ADR-0053/ADR-0054) : la couche 2 du modèle en deux couches,
-# sur le modèle de ressources_habitat.R / ressources_milieux.R. La couche 1
+# sur le modèle de ressources_logement_stock.R / ressources_milieux.R. La couche 1
 # (sources → intermédiaire territorial large) reste dans
 # theme_programmes.R (`construire_agregats_programmes` = le futur target
 # `agregats_programmes`, câblé au graphe en PR2) ; cette couche tranche cet

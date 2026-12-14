@@ -1,7 +1,7 @@
 # ressources_economie -----------------------------------------------------------
 # Les définitions de ressources v2 du producteur Économie (#1360 PR1,
 # ADR-0053/ADR-0054) : la couche 2 du modèle en deux couches (#1356 Q8
-# révisé), sur le modèle de ressources_habitat.R / ressources_population.R.
+# révisé), sur le modèle de ressources_logement_stock.R / ressources_population.R.
 # La couche 1 (sources -> comptes bruts territoriaux) reste dans les modules
 # de sources et theme_economie.R (`construire_agregats_economie` = le futur
 # target `agregats_economie`, câblé au graphe en PR2) ; cette couche compose

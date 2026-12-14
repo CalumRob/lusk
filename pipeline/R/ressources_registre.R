@@ -1,7 +1,8 @@
 # ressources_registre -----------------------------------------------------------
 # Le registre des ressources des producteurs v2 (issue #1424 S3) : UNE entrée
-# par ressource expédiée (25 = habitat 7, population 7, économie 4, milieux
-# 3, programmes 4 depuis #1364 PR2), assemblé À L'APPEL par
+# par ressource expédiée (25 = logement_stock 4 + dpe 2 + prix_dvf 1, puis
+# population 7, économie 4, milieux 3, programmes 4 depuis #1364 PR2),
+# assemblé À L'APPEL par
 # registre_ressources() — même discipline que sources_registre() (S1) :
 # aucun objet registre au chargement du paquet, l'ordre alphabétique de
 # chargement ne compte jamais. Remplace les ex-vecteurs RESSOURCES_HABITAT /
@@ -22,8 +23,8 @@
 # Mobilité, couche 1 seule — voir l'en-tête de la fonction) : slug, cible
 # (nom), brut d'entrée, agrégateur appelé par symbole, table des vintages et
 # entrées supplémentaires tracées — symboles nommés passés en arguments
-# nommés de l'agrégateur. Issue #1424 S4 : les quatre agrégats à squelette
-# (habitat, population, économie, milieux) reçoivent le squelette
+# nommés de l'agrégateur. Issue #1424 S4 : les agrégats à squelette
+# (logement_stock, prix_dvf, dpe, population, économie, milieux) reçoivent le squelette
 # CANONIQUE partagé (`squelette_canonique`, Q5 option A) ; économie et
 # programmes reçoivent en plus la base EPCI partagée (`base_epci`,
 # cible unique lue par `lire_epci` — les ex-relais par producteur sont
@@ -34,7 +35,8 @@
 #
 # registre_agregats ---------------------------------------------------------------
 # Les agrégats couche 1 du graphe, assemblés à l'appel : un par producteur
-# (les cinq expédiés + Mobilité, couche 1 seule en attendant #1363).
+# (les expédiés — logement_stock/prix_dvf/dpe depuis S7 P2, population,
+# économie, milieux, programmes — + Mobilité, couche 1 seule en attendant #1363).
 # Chaque entrée porte les faits de câblage couche 1 (issue #1424 S6 — les
 # descripteurs `theme_*()` sont morts, leurs pièces vivent ici) : le brut
 # qu'elle consomme et son builder PAR SYMBOLE, la table des vintages et son
@@ -53,15 +55,37 @@
 # brut, ses vintages et la chaîne de raccordement.
 registre_agregats <- function() {
   agregats <- list(
-    habitat = list(
-      slug = "habitat", nom = "agregats_habitat", brut = "brut_habitat",
-      agregateur = "construire_territoires_habitat",
-      vintages = "vintages_table_habitat",
+    # Issue #1424 S7 P2 : l'ancien bundle habitat est scindé en trois
+    # agrégats par famille de sources — stock RP (epci + logements), prix DVF
+    # et DPE (base roulante, builder de vintages réel conservé). L'union de
+    # leurs sources égale les 26 ids de l'ancien bundle, dans le même ordre.
+    logement_stock = list(
+      slug = "logement_stock", nom = "agregats_logement_stock",
+      brut = "brut_logement_stock",
+      agregateur = "construire_agregats_logement_stock",
+      vintages = "vintages_table_logement_stock",
       entrees = list(squelette = as.name("squelette_canonique")),
-      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id,
-                               MANIFEST_DVF$id, MANIFEST_DPE$id)),
-      brut_builder = "construire_donnees_habitat",
-      vintages_builder = "vintages_habitat",
+      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id)),
+      brut_builder = "construire_brut_logement_stock",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    prix_dvf = list(
+      slug = "prix_dvf", nom = "agregats_prix_dvf", brut = "brut_prix_dvf",
+      agregateur = "construire_agregats_prix_dvf",
+      vintages = "vintages_table_prix_dvf",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_DVF$id),
+      brut_builder = "construire_transactions_dvf",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    dpe = list(
+      slug = "dpe", nom = "agregats_dpe", brut = "brut_dpe",
+      agregateur = "construire_agregats_dpe",
+      vintages = "vintages_table_dpe",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_DPE$id),
+      brut_builder = "construire_dpe_processe",
+      vintages_builder = "vintages_dpe",
       raccordement = FALSE),
     population = list(
       slug = "population", nom = "agregats_population",
@@ -212,7 +236,7 @@ verifier_contrat_registre_agregats <- function(agregats,
     # `vintages_builder = NULL` = projection directe du registre par le graphe
     # (issue #1424 S7 P0 : les ex-wrappers `vintages_<thème>()` qui ne faisaient
     # que projeter leur manifeste sont supprimés) ; non-NULL = calcul réel
-    # conservé sous son nom courant (vintages_habitat : le repli DPE sur le
+    # conservé sous son nom de contenu (vintages_dpe : le repli DPE sur le
     # cache ; vintages_mobilite : la source composite OCS-GE réseaux + les
     # épingles du raccordement).
     if (!is.null(entree$vintages_builder)) {
@@ -271,7 +295,8 @@ verifier_contrat_registre_ressources <- function(registre, agregats) {
 
 # registre_ressources -------------------------------------------------------------
 # Les 25 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
-# des producteurs (#1361 habitat, #1359 population, #1360 économie,
+# des producteurs (#1361 habitat désormais scindé logement_stock/dpe/prix_dvf
+# en S7 P2, #1359 population, #1360 économie,
 # #1362 milieux, #1364 programmes — l'ordre des ex-vecteurs RESSOURCES_*).
 # Le contrat rejoue à chaque appel contre registre_agregats().
 registre_ressources <- function() {
@@ -284,9 +309,14 @@ registre_ressources <- function() {
   }
   registre <- c(
     par_producteur(
-      c("mix_logements", "statut", "age_du_bati", "type", "part_passoires",
-        "distribution_dpe", "prix_m2"),
-      "agregats_habitat", "vintages_table_habitat"),
+      c("mix_logements", "statut", "age_du_bati", "type"),
+      "agregats_logement_stock", "vintages_table_logement_stock"),
+    par_producteur(
+      c("part_passoires", "distribution_dpe"),
+      "agregats_dpe", "vintages_table_dpe"),
+    par_producteur(
+      c("prix_m2"),
+      "agregats_prix_dvf", "vintages_table_prix_dvf"),
     par_producteur(
       c("densite", "structure_age", "evolution_population", "taille_menages",
         "taux_solde_naturel", "taux_solde_migratoire", "population"),
