@@ -51,38 +51,9 @@ construire_donnees_economie <- function(cache = "data/raw") {
 # avant (sirene_snapshot est une base `telechargement`, sa vintage vient du
 # sidecar du run, jamais du littéral — issue #1114.)
 
-# completer_communes_agregats_economie ------------------------------------------
-# La complétion aux communes de la base EPCI fournie (couche 1b, Q-E3/D2) :
-# une ligne par commune de la base, dans l'ordre de la base. Le remplissage
-# nommé (colonne -> valeur) ne vaut que pour les communes ABSENTES de la
-# table — une commune présente garde ses comptes tels quels, y compris un
-# NA : un NA présent empoisonne ses agrégats au decliner (jamais de somme
-# partielle, jamais transformé en 0 — revue #1413, should-fix spec : le
-# remplissage par is.na() précédent convertissait silencieusement un NA
-# présent en 0). Une commune de source hors de la base fournie est un
-# refus nommant le code (les reshapes joignent déjà la base : un tel code
-# est une rupture de contrat, jamais un agrégat fantôme). Helper de
-# niveau module (testé directement) plutôt que closure locale.
-completer_communes_agregats_economie <- function(table, base_epci,
-                                                 remplissage = list()) {
-  communes_base <- unique(as.character(base_epci$CODGEO))
-  codes_table <- unique(as.character(table$commune))
-  hors_base <- setdiff(codes_table, communes_base)
-  if (length(hors_base)) {
-    stop("Agregats économie — commune(s) hors de la base EPCI fournie : ",
-         paste(hors_base, collapse = ", "),
-         " (les tables de sources joignent déjà la base ; un code hors ",
-         "base est une rupture de contrat, jamais un agrégat fantôme).",
-         call. = FALSE)
-  }
-  presentes <- communes_base %in% codes_table
-  complete <- dplyr::left_join(
-    tibble::tibble(commune = communes_base), table, by = "commune")
-  for (colonne in names(remplissage)) {
-    complete[[colonne]][!presentes] <- remplissage[[colonne]]
-  }
-  complete
-}
+# (Issue #1424 S7 P3 : la complétion communale vit dans
+# completer_communes_agregats.R — completer_communes_agregats, partagée par
+# les quatre sous-agrégats ; ce bundle transitoire l'appelle encore.)
 
 # construire_agregats_economie ---------------------------------------------------
 # La couche 1b du producteur v2 (#1360 PR1, ADR-0053) : les COMPTES BRUTS par
@@ -123,7 +94,7 @@ completer_communes_agregats_economie <- function(table, base_epci,
 # d'établissements (pas un inconnu), donc les sommes restent complètes.
 # Le remplissage ne vaut que pour les communes ABSENTES de chaque table :
 # une ligne présente garde ses comptes, y compris un NA, qui empoisonne
-# alors ses agrégats (completer_communes_agregats_economie, testé
+# alors ses agrégats (completer_communes_agregats, testé
 # directement). Une commune de source hors de la base fournie est un refus nommant le
 # code (les reshapes joignent déjà la base : un tel code est une rupture
 # de contrat, jamais un agrégat fantôme).
@@ -155,32 +126,20 @@ construire_agregats_economie <- function(donnees, base_epci,
          " (flores_a38 n'est pas requis : les ressources v2 ",
          "ne lisent pas la LQ-Flores, supprimée en PR3).", call. = FALSE)
   }
-  colonnes_base <- setdiff(c("CODGEO", "LIBGEO", "EPCI", "LIBEPCI", "DEP"),
-                           names(base_epci))
-  if (length(colonnes_base)) {
-    stop("Agregats économie — colonne(s) absente(s) de la base EPCI fournie : ",
-         paste(colonnes_base, collapse = ", "), ".", call. = FALSE)
-  }
-  if (anyNA(base_epci$CODGEO) || anyNA(base_epci$DEP) ||
-      anyDuplicated(base_epci$CODGEO)) {
-    stop(paste0("Agregats économie — la base EPCI fournie doit porter un ",
-                "CODGEO unique non manquant par commune et un DEP non ",
-                "manquant."),
-         call. = FALSE)
-  }
+  verifier_base_epci_agregats(base_epci)
 
   # Éco (T3) : seuls les comptes survivent — la part communale et la
   # partition 100 %/partiel restent dans la table green v1.
   eco_communes <- construire_eco_activites_economie(
     donnees$sirene_snapshot, artefact)$table
-  eco <- completer_communes_agregats_economie(
+  eco <- completer_communes_agregats(
     eco_communes[c("commune", "n_eco", "n_etablissements")], base_epci,
     remplissage = list(n_eco = 0, n_etablissements = 0))
 
   # Chômage (T5) : chômeurs et population active PUBLIÉE (1T2) — la colonne
   # actifs_occupes du pivot RP ne traverse jamais (D7).
   chomage_communes <- construire_chomage_economie(donnees$rp_chomage)$table
-  chomage <- completer_communes_agregats_economie(
+  chomage <- completer_communes_agregats(
     chomage_communes[c("commune", "chomeurs", "population_active")], base_epci)
 
   # Effectifs au lieu de travail (Flores A88) : la somme des divisions
@@ -204,7 +163,7 @@ construire_agregats_economie <- function(donnees, base_epci,
     dplyr::transmute(travail, commune,
                      effectifs_salaries = .data$workplace),
     contamines, by = "commune")
-  effectifs <- completer_communes_agregats_economie(
+  effectifs <- completer_communes_agregats(
     effectifs_communes, base_epci,
     remplissage = list(effectifs_salaries_k_contamine = 0))
 
@@ -235,7 +194,7 @@ construire_agregats_economie <- function(donnees, base_epci,
   remplissage_structure <- stats::setNames(
     as.list(rep(0, length(colonnes_etab) + 1L)),
     c(colonnes_etab, "etab_total_mappe"))
-  structure <- completer_communes_agregats_economie(
+  structure <- completer_communes_agregats(
     large[c("commune", colonnes_etab, "etab_total_mappe")], base_epci,
     remplissage = remplissage_structure)
 
@@ -274,46 +233,19 @@ construire_agregats_economie <- function(donnees, base_epci,
     }
   }
   agregats <- Reduce(function(a, b) dplyr::full_join(a, b, by = "code"), blocs)
-  agregats$code <- as.character(agregats$code)
 
   # Identité du territoire : le squelette CANONIQUE fourni en argument
   # (issue #1424 S4, Q5 option A : cible `squelette_canonique` du
   # graphe — l'univers de la référence et sa pluralité départementale
-  # par la population épinglée). Le thème ne dérive plus son squelette
-  # de la base au poids historique `n_etablissements` (le `n_c` SIRENE
-  # du squelette v1) — la sonde S0 a prouvé l'identité des résultats
-  # sur les 61 EPCI réels. Sémantique du squelette partagé épinglée
-  # par les tests : lignes EPCI epci = NA + departement de pluralité,
-  # lignes département departement = code, région sans epci ni
-  # departement.
-  codes_squelette <- as.character(squelette$code)
-  if (anyNA(codes_squelette) || anyDuplicated(codes_squelette)) {
-    stop(paste0("Agregats économie — code(s) manquant(s) ou en double dans ",
-                "le squelette partagé des territoires."),
-         call. = FALSE)
-  }
-  if (!setequal(codes_squelette, agregats$code)) {
-    stop(paste0(
-      "Agregats économie — les territoires du squelette partagé et ceux ",
-      "des comptes déclinés divergent (squelette sans comptes : ",
-      paste(setdiff(codes_squelette, agregats$code), collapse = ", "),
-      " ; comptes sans squelette : ",
-      paste(setdiff(agregats$code, codes_squelette), collapse = ", "), ")."),
-      call. = FALSE)
-  }
-  agregats <- dplyr::left_join(
-    squelette[c("code", "type", "epci", "departement")], agregats,
-    by = "code")
-
-  agregats <- dplyr::select(
-    agregats, "code", "type", "epci", "departement",
-    "effectifs_salaries", "effectifs_salaries_k_contamine",
-    "chomeurs", "population_active", "n_eco", "n_etablissements",
-    dplyr::all_of(colonnes_etab), "etab_total_mappe")
-  agregats <- agregats[order(match(agregats$type, REFERENCE_V2_TYPES),
-                             agregats$code), , drop = FALSE]
-  rownames(agregats) <- NULL
-  agregats
+  # par la population épinglée), assemblé par le helper partagé des
+  # sous-agrégats (completer_communes_agregats.R — extrait verbatim de
+  # cette queue au commit transitoire de #1424 S7 P3, le bundle est
+  # supprimé au commit suivant).
+  finaliser_agregats_territoires(
+    agregats, squelette,
+    c("effectifs_salaries", "effectifs_salaries_k_contamine",
+      "chomeurs", "population_active", "n_eco", "n_etablissements",
+      colonnes_etab, "etab_total_mappe"))
 }
 
 # (Issue #1424 S6 : le descripteur du thème Économie est mort avec les

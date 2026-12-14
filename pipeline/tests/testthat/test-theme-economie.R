@@ -138,3 +138,79 @@ test_that("construire_donnees_economie : assemble les tables des quatre sources"
   expect_equal(appels$chomage, "cache-test")
   expect_equal(appels$flores, 1L)
 })
+
+# Issue #1424 S7 P3, commit transitoire (leçon revue #1441 (a)/(b)) : tant que
+# l'ancien bundle construire_agregats_economie vit encore, chaque
+# sous-agrégat doit égaler EXACTEMENT (identical) le bloc de colonnes
+# correspondant de sa sortie, sur le fixture partagé helper-fixture-agregats.R
+# (commune absente de Flores/RP -> NA qui empoisonne, absente de SIRENE -> 0,
+# K -> drapeau, 00.00Z hors total mappé, dénominateur chômage publié 1T2).
+# Ce test est supprimé avec le bundle au commit de scission ; les valeurs
+# qu'il borne survivent, épinglées bloc par bloc, dans
+# test-agregats-{eco_activites,structure_etablissements,effectifs_salaries,
+# chomage}.R. Cas DISCERNANT inclus : un squelette portant un territoire de
+# plus que la base (99999) — l'ancien bundle refuse à son contrôle squelette,
+# chaque sous-agrégat doit refuser en nommant le code, jamais joindre en
+# silence ; et une commune PRÉSENTE de SIRENE à valeur NA — son NA survit à
+# la complétion (remplissage des seules absentes) et empoisonne l'EPCI, là où
+# un remplissage par is.na() le convertirait en 0.
+test_that("S7 P3 transitoire : les 4 sous-agrégats égalent les blocs du bundle (identical)", {
+  donnees <- donnees_economie_v2_agregats()
+  squelette <- squelette_canonique_depuis_base_test(base_epci_economie)
+  large <- construire_agregats_economie(
+    donnees, base_epci_economie, squelette = squelette)
+  colonnes_identite <- c("code", "type", "epci", "departement")
+
+  eco <- construire_agregats_eco_activites(
+    donnees$sirene_snapshot, base_epci_economie, squelette = squelette)
+  expect_identical(
+    eco, large[, c(colonnes_identite, "n_eco", "n_etablissements"),
+               drop = FALSE])
+
+  structure <- construire_agregats_structure_etablissements(
+    donnees$sirene_snapshot, base_epci_economie, squelette = squelette)
+  expect_identical(
+    structure, large[, c(colonnes_identite,
+                         paste0("etab_", names(VOCABULAIRE_NA17_OFFICIEL)),
+                         "etab_total_mappe"), drop = FALSE])
+
+  effectifs <- construire_agregats_effectifs_salaries(
+    donnees, base_epci_economie, squelette = squelette)
+  expect_identical(
+    effectifs, large[, c(colonnes_identite, "effectifs_salaries",
+                         "effectifs_salaries_k_contamine"), drop = FALSE])
+
+  chomage <- construire_agregats_chomage(
+    donnees$rp_chomage, base_epci_economie, squelette = squelette)
+  expect_identical(
+    chomage, large[, c(colonnes_identite, "chomeurs", "population_active"),
+                   drop = FALSE])
+
+  # DISCERNANT — squelette divergent : un territoire canonique de plus que
+  # la base EPCI (99999). Ni le bundle ni les sous-agrégats ne peuvent
+  # produire une ligne pour lui : refus nommant le code.
+  squelette_divergent <- rbind(
+    squelette,
+    squelette[squelette$code == "22001", ])
+  squelette_divergent$code[nrow(squelette_divergent)] <- "99999"
+  expect_error(construire_agregats_economie(
+    donnees, base_epci_economie, squelette = squelette_divergent), "99999")
+  expect_error(construire_agregats_eco_activites(
+    donnees$sirene_snapshot, base_epci_economie,
+    squelette = squelette_divergent), "99999")
+  expect_error(construire_agregats_effectifs_salaries(
+    donnees, base_epci_economie, squelette = squelette_divergent), "99999")
+
+  # DISCERNANT — présente à NA : 22001 présente dans le snapshot avec une
+  # valeur NA. Le remplissage nommé (0) ne vaut que pour les absentes :
+  # ses comptes restent NA et empoisonnent EPCI X et le département.
+  donnees_na <- donnees
+  donnees_na$sirene_snapshot$value[1L] <- NA_integer_
+  eco_na <- construire_agregats_eco_activites(
+    donnees_na$sirene_snapshot, base_epci_economie, squelette = squelette)
+  expect_true(is.na(eco_na$n_eco[eco_na$code == "22001"]))
+  expect_true(is.na(eco_na$n_etablissements[eco_na$code == "22001"]))
+  expect_true(is.na(eco_na$n_etablissements[eco_na$code == "200000001"]))
+  # La commune absente de SIRENE (29002) reste un 0 observé, pas un NA.
+  expect_equal(eco_na$n_etablissements[eco_na$code == "29002"], 0)
+})

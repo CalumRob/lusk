@@ -890,7 +890,7 @@ test_that("construire_agregats_economie : refus bruyants (données manquantes, h
 # --- Revue #1413 : complétion sans NA→0, identité du squelette partagé,
 # prédicat de part partagé avec plancher optionnel. -----------------------------
 
-test_that("completer_communes_agregats_economie : absente remplie, présente garde son NA (Q-E3)", {
+test_that("completer_communes_agregats : absente remplie, présente garde son NA (Q-E3)", {
   base <- tibble::tibble(CODGEO = c("22001", "22002", "29001"))
   # 22001 PRÉSENTE avec des comptes NA (snapshot corrompu) : son NA doit
   # survivre — il empoisonnera ses agrégats au decliner, jamais transformé
@@ -899,7 +899,7 @@ test_that("completer_communes_agregats_economie : absente remplie, présente gar
   table <- tibble::tibble(commune = c("22001", "22002"),
                           n_eco = c(NA_real_, 4),
                           n_etablissements = c(NA_real_, 4))
-  complete <- completer_communes_agregats_economie(
+  complete <- completer_communes_agregats(
     table, base, remplissage = list(n_eco = 0, n_etablissements = 0))
   expect_identical(complete$commune, c("22001", "22002", "29001"))
   expect_true(is.na(complete$n_eco[complete$commune == "22001"]))
@@ -909,13 +909,13 @@ test_that("completer_communes_agregats_economie : absente remplie, présente gar
   expect_equal(complete$n_etablissements[complete$commune == "29001"], 0)
   # Sans remplissage nommé (chômage, effectifs) : NA des deux côtés —
   # présente NA et absente restent toutes deux inconnues.
-  complete_na <- completer_communes_agregats_economie(table, base)
+  complete_na <- completer_communes_agregats(table, base)
   expect_true(is.na(complete_na$n_eco[complete_na$commune == "22001"]))
   expect_true(is.na(complete_na$n_eco[complete_na$commune == "29001"]))
   # Hors base : refus nommant le code (rappel direct du mécanisme).
   hors <- rbind(table, tibble::tibble(commune = "99999", n_eco = 1,
                                       n_etablissements = 1))
-  expect_error(completer_communes_agregats_economie(hors, base), "99999")
+  expect_error(completer_communes_agregats(hors, base), "99999")
 })
 
 test_that("statut_part : plancher optionnel en commune seulement, défaut inchangé pour les autres thèmes", {
