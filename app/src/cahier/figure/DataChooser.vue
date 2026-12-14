@@ -180,8 +180,10 @@ const territoiresSegments = computed<Territoire[]>(() => {
   const resolus: Territoire[] = []
   for (const barre of draftBars.value.bars) {
     for (const segment of barre.segments) {
-      if (segment.territory.kind === 'fixed') {
-        const trouve = props.reference.find((t) => t.type === segment.territory.type && t.territoire === segment.territory.id)
+      const territoireSegment = segment.territory
+      if (territoireSegment.kind === 'fixed') {
+        const { type, id } = territoireSegment
+        const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
         if (trouve) resolus.push(trouve)
       } else if (props.territoire) resolus.push(props.territoire)
     }

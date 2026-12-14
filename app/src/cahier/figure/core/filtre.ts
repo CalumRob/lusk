@@ -28,7 +28,7 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
 } from '../../content'
-import { attributReference, categoriesReference, indexReference } from '../referencesCouleur'
+import { attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
