@@ -162,6 +162,32 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(emissions[0]![0] as FigureBarsSpec)).toEqual([['b', 'a']])
   })
 
+  it('dans un groupe de trois, glisser la dernière à gauche la met première — et la première à droite, dernière (#1452 revue)', async () => {
+    const specTrois: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+          { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+          { id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const modeleTrois = () => modele([
+      groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1'), sousBarreModele('c', 30, 'g1')]),
+    ])
+    // Un seul créneau + « + » : créneau = 275 px dès x=64. Extrême gauche de a : x≈78.
+    const gauche = monter(specTrois, modeleTrois())
+    await glisser(gauche, 'c', 78)
+    expect(idsParGroupe(gauche.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec)).toEqual([['c', 'a', 'b']])
+
+    // Extrême droite de c : x≈325.
+    const droite = monter(specTrois, modeleTrois())
+    await glisser(droite, 'a', 325)
+    expect(idsParGroupe(droite.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec)).toEqual([['b', 'c', 'a']])
+  })
+
   it('le panneau règle la demi-teinte d’une sous-barre et persiste le réglage', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     // La sélection par défaut est la dernière sous-barre (b).

@@ -429,6 +429,37 @@ describe('CahierBarChart', () => {
     expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
   })
 
+  it('dans son propre groupe, les bords extrêmes sont des réordonnancements vers la première/dernière place (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    // 2 créneaux + « + » : créneau ≈ 183 px dès x=64. Moitié gauche de b1 (groupe g1) : x≈82.
+    await wrapper.find('[data-barre-id="b2"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 82, clientY: 100 })
+    const frontiere = wrapper.find('[data-apercu="insertion-sous-barre"]')
+    expect(frontiere.exists()).toBe(true)
+    const xFrontiere = Number(frontiere.attributes('x1'))
+    expect(xFrontiere).toBeGreaterThan(120)
+    expect(xFrontiere).toBeLessThan(145)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b2', groupeCibleId: 'g1', barreCibleId: 'b1', zone: 'centre', cote: 'avant',
+    }])
+
+    // Moitié droite de b2 (dernière de g1) : x≈229 → centre + après sur b2, jamais un dégagement.
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 229, clientY: 100 })
+    const frontiereFin = wrapper.find('[data-apercu="insertion-sous-barre"]')
+    expect(frontiereFin.exists()).toBe(true)
+    const xFin = Number(frontiereFin.attributes('x1'))
+    expect(xFin).toBeGreaterThan(168)
+    expect(xFin).toBeLessThan(192)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b1', groupeCibleId: 'g1', barreCibleId: 'b2', zone: 'centre', cote: 'apres',
+    }])
+  })
+
   it('glisser une sous-barre : l’aperçu montre le crochet du créneau visé au centre, le trait aux bords (#1452)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

@@ -434,7 +434,10 @@ const apercuGlisser = ref<ApercuGlisser | null>(null)
 /**
  * Le geste visé par le pointeur (#1452) : centre d'un créneau (grouper, ou
  * réordonner dans le sien), bord d'un créneau (avant/après), ou hors de la
- * figure (avant/après) — les bords gardent les 20 % extrêmes du créneau.
+ * figure (avant/après) — les bords gardent les 20 % extrêmes du créneau,
+ * SAUF sur le créneau même de la barre glissée (#1452 revue) : là, tout
+ * dépôt sur une sous-barre est un réordonnancement (moitié gauche = avant,
+ * moitié droite = après), y compris vers la première ou la dernière place.
  */
 function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
   const el = svg.value
@@ -451,9 +454,14 @@ function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
   const n = Math.max(1, groupesDessines.value[indexGroupe]!.barres.length)
   const flottant = fraction * n
   const indexSousBarre = Math.min(n - 1, Math.floor(flottant))
+  const cote = flottant - indexSousBarre < 0.5 ? 'avant' as const : 'apres' as const
+  const lieuGlissee = glissee.value === null ? null : localisateur(glissee.value)
+  if (lieuGlissee && lieuGlissee.indexGroupe === indexGroupe && n > 1) {
+    return { zone: 'centre', indexGroupe, indexSousBarre, cote }
+  }
   if (fraction < 0.2) return { zone: 'avant', indexGroupe, indexSousBarre, cote: null }
   if (fraction > 0.8) return { zone: 'apres', indexGroupe, indexSousBarre, cote: null }
-  return { zone: 'centre', indexGroupe, indexSousBarre, cote: flottant - indexSousBarre < 0.5 ? 'avant' : 'apres' }
+  return { zone: 'centre', indexGroupe, indexSousBarre, cote }
 }
 /**
  * Le seuil de glisser (#1452 revue) : tant que le pointeur n'a pas parcouru
@@ -643,6 +651,14 @@ const apercuDiese = computed(() => {
     propreSousBarre: apercu.indexGroupe === lieuGlissee.indexGroupe && apercu.indexSousBarre === lieuGlissee.indexSousBarre,
   }
 })
+/** La frontière d'insertion DANS le créneau même (#1452 revue) : au bord de la sous-barre visée, selon le côté. */
+function frontiereSousBarre(): number {
+  const apercu = apercuDiese.value
+  if (!apercu) return departCategorie()
+  const centre = centreSousBarre(apercu.indexGroupe, apercu.indexSousBarre)
+  const demi = epaisseurGroupe(apercu.indexGroupe) / 2
+  return apercu.cote === 'apres' ? centre + demi : centre - demi
+}
 function frontiereApercu(): number {
   const apercu = apercuDiese.value
   if (!apercu) return departCategorie()
@@ -832,14 +848,16 @@ const description = computed(() => {
                 :width="horizontale ? zone.largeur : creneau - 4"
                 :height="horizontale ? creneau - 4 : zone.hauteur - 4"
               />
-              <rect
+              <!-- Dans son propre créneau : la frontière d'insertion exacte (avant la première,
+                   entre les sous-barres, après la dernière) plutôt qu'un contour général (#1452 revue). -->
+              <line
                 v-else-if="apercuDiese.zone === 'centre'"
-                class="cahier-barres__apercu-sous-barre"
-                data-apercu="sous-barre"
-                :x="horizontale ? marges.left : centreSousBarre(apercuDiese.indexGroupe, apercuDiese.indexSousBarre) - (epaisseurGroupe(apercuDiese.indexGroupe) + 8) / 2"
-                :y="horizontale ? centreSousBarre(apercuDiese.indexGroupe, apercuDiese.indexSousBarre) - (epaisseurGroupe(apercuDiese.indexGroupe) + 8) / 2 : marges.top + 2"
-                :width="horizontale ? zone.largeur : epaisseurGroupe(apercuDiese.indexGroupe) + 8"
-                :height="horizontale ? epaisseurGroupe(apercuDiese.indexGroupe) + 8 : zone.hauteur - 4"
+                class="cahier-barres__apercu-insertion"
+                data-apercu="insertion-sous-barre"
+                :x1="horizontale ? marges.left : frontiereSousBarre()"
+                :y1="horizontale ? frontiereSousBarre() : marges.top"
+                :x2="horizontale ? marges.left + zone.largeur : frontiereSousBarre()"
+                :y2="horizontale ? frontiereSousBarre() : marges.top + zone.hauteur"
               />
               <line
                 v-else
@@ -973,7 +991,6 @@ const description = computed(() => {
 .cahier-barres__barre--glissee { opacity: 0.55; }
 .cahier-barres__crochet { fill: none; stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 55%, transparent); stroke-width: 1.5; }
 .cahier-barres__apercu-groupe { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 65%, transparent); stroke-width: 2; stroke-dasharray: 5 3; pointer-events: none; }
-.cahier-barres__apercu-sous-barre { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 10%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 65%, transparent); stroke-width: 2; stroke-dasharray: 5 3; pointer-events: none; }
 .cahier-barres__apercu-insertion { stroke: var(--red, var(--accent-primary)); stroke-width: 3; pointer-events: none; }
 .cahier-barres__ajout { cursor: pointer; }
 .cahier-barres__ajout circle { fill: transparent; stroke: var(--red, var(--accent-primary)); stroke-dasharray: 3 2; }
