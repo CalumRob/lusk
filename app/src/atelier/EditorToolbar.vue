@@ -111,6 +111,7 @@ const emit = defineEmits<{
   setFigureCategoryColor: [key: string, color: string | null]
   setFigureColours: [change: { scale?: unknown | null; categories?: Record<string, string> | null }]
   removeFigureEncoding: [encoding: FigureEncoding]
+  removeFigureFilter: []
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
@@ -587,6 +588,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   <span class="ed-figure-row__label">{{ FIGURE_SECTION_FILTRE_LABEL }} :</span>
                   <span class="ed-figure-row__value">{{ resumeFiltre }}</span>
                 </button>
+                <button
+                  v-if="figureSpec?.filtre && Object.keys(figureSpec.filtre.conditions).length > 0"
+                  type="button"
+                  class="ed-figure-row__retirer"
+                  :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_SECTION_FILTRE_LABEL}`"
+                  @mousedown.prevent
+                  @click="emit('removeFigureFilter')"
+                >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
               </div>
             </div>
           </div>

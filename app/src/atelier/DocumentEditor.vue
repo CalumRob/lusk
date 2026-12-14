@@ -701,6 +701,18 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
   },
+  /** Retire le filtre entier (#1089) : même chemin d'écriture que les encodages (undo identique) ; le drapeau du sous-titre est conservé tel quel. */
+  removeFigureFilter: () => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    const suivant = { ...spec }
+    delete suivant.filtre
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: suivant })
+    syncFigureDefaults(ed)
+  },
   editFigure: (encoding?: string) => {
     // The Figure under edition is remembered by id: the modal can outlive the
     // selection, and « Valider » must reach this very Figure wherever it sits.
@@ -846,6 +858,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
         @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => toolbarActions.setFigureColours(v)"
         @remove-figure-encoding="(enc: FigureEncoding) => toolbarActions.removeFigureEncoding(enc)"
+        @remove-figure-filter="() => toolbarActions.removeFigureFilter()"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"

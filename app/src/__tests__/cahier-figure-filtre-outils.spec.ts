@@ -7,9 +7,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { defineComponent, nextTick, ref } from 'vue'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import DocumentEditor from '@/atelier/DocumentEditor.vue'
+import { composeFigure } from '@/cahier/figure/grammar'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
@@ -175,6 +177,84 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
     await ouvrirDonnees(w)
     expect(w.find('[data-filtre-ligne]').exists()).toBe(true)
     expect(w.find('[data-filtre-ligne]').text()).toContain('Rural dispersé')
+  })
+
+  it('Retirer : absent sans filtre ; avec filtre, présent et émet removeFigureFilter (Nuage et Barres)', async () => {
+    const sans = monterBarre(specNuage())
+    await ouvrirDonnees(sans)
+    expect(sans.find('[aria-label="× Retirer Filtre"]').exists()).toBe(false)
+    expect(sans.find('[data-filtre-ligne]').text()).toContain('aucun')
+
+    const avec = monterBarre(specNuage(filtreAB))
+    await ouvrirDonnees(avec)
+    const retirer = avec.find('[aria-label="× Retirer Filtre"]')
+    expect(retirer.exists()).toBe(true)
+    expect(retirer.text()).toBe('× Retirer')
+    await retirer.trigger('click')
+    expect(avec.emitted('removeFigureFilter')).toBeTruthy()
+
+    const barres = monterBarre(specBarres(filtreAB))
+    await ouvrirDonnees(barres)
+    expect(barres.find('[aria-label="× Retirer Filtre"]').exists()).toBe(true)
+  })
+})
+
+describe('retrait du filtre par la rangée (#1089)', () => {
+  it('removeFigureFilter : spec.filtre retiré, drapeau sous-titre inchangé, figure non filtrée, undo possible', async () => {
+    const spec: CahierFigureSpec = {
+      ...specNuage(filtreAB),
+      display: { ...displayedByDefault(), subtitle: true },
+    }
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { id: 'fig-retrait', spec, width: 'full', align: 'left', height: 'normal' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true } },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }],
+    }
+    const ctx = {
+      reference: ref<any>(reference), cohorts: ref<any[]>([]), discovery: ref<any>(discovery),
+      loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+    }
+    const docRef = ref(doc as any)
+    const Harness = defineComponent({
+      components: { DocumentEditor },
+      setup() { return { docRef } },
+      template: '<DocumentEditor ref="ed" :model-value="docRef" :editable="true" @update:modelValue="docRef = $event" />',
+    })
+    const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+    montages.push(wrapper)
+    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor
+    let posFigure = -1
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'figure') posFigure = pos
+      return true
+    })
+    expect(posFigure).toBeGreaterThanOrEqual(0)
+    ed.chain().focus().setNodeSelection(posFigure).run()
+    await nextTick()
+    ;(wrapper.findComponent(DocumentEditor).vm as any).toolbarActions.removeFigureFilter()
+    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    let specApres: any = null
+    ed.state.doc.descendants((node: any) => {
+      if (node.type.name === 'figure') specApres = node.attrs.spec
+      return true
+    })
+    expect(specApres.filtre).toBeUndefined()
+    expect(specApres.display.subtitle).toBe(true)
+    const modele = composeFigure({ spec: specApres, reference, cohorts: [], discovery })
+    expect(modele.filterInfo.verbalisation).toBeNull()
+    expect(modele.subtitle).toBeNull()
+    expect(ed.can().undo()).toBe(true)
   })
 })
 

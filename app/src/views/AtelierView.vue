@@ -736,6 +736,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
                 @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => editorRef!.toolbarActions.setFigureColours(v)"
                 @remove-figure-encoding="(enc: FigureEncoding) => editorRef!.toolbarActions.removeFigureEncoding(enc)"
+                @remove-figure-filter="() => editorRef!.toolbarActions.removeFigureFilter()"
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
