@@ -513,6 +513,8 @@ function texteBorne(valeur: number | undefined): string {
 const glissiereMin = ref<number | null>(null)
 const glissiereMax = ref<number | null>(null)
 let delaiGlissiere: ReturnType<typeof setTimeout> | undefined
+/** Temporisation des bornes SAISIES : même garde que les glissières (S2) — lettre capturée, annulée au changement. */
+let delaiBornes: ReturnType<typeof setTimeout> | undefined
 const glissiereMinAffichee = computed(() => glissiereMin.value ?? bornesSelection.value?.minimum ?? null)
 const glissiereMaxAffichee = computed(() => glissiereMax.value ?? bornesSelection.value?.maximum ?? null)
 function annulerGlissiere(): void {
@@ -528,9 +530,13 @@ function commettreGlissieres(): void {
   if (minimum === null || maximum === null) return
   appliquerBornes(minimum, maximum)
 }
-watch(lettreSelectionnee, () => annulerGlissiere())
+function annulerBornesSaisies(): void {
+  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
+}
+watch(lettreSelectionnee, () => { annulerGlissiere(); annulerBornesSaisies() })
 onUnmounted(() => {
   if (delaiGlissiere) clearTimeout(delaiGlissiere)
+  annulerBornesSaisies()
 })
 
 function appliquerBornes(minimum: number, maximum: number): void {
@@ -548,13 +554,17 @@ function lireNombre(champ: HTMLInputElement): number | null {
   const valeur = Number(champ.value.replace(',', '.'))
   return Number.isFinite(valeur) ? valeur : null
 }
-let delaiBornes: ReturnType<typeof setTimeout> | undefined
 function surBorneSaisie(ev: Event, borne: 'minimum' | 'maximum'): void {
   const valeur = lireNombre(ev.target as HTMLInputElement)
   if (valeur === null) return
   annulerGlissiere()
   if (delaiBornes) clearTimeout(delaiBornes)
+  // La lettre est capturée à la frappe (S2) : si la sélection a changé avant
+  // l'échéance, le commit tombe — jamais appliqué à la mauvaise condition.
+  const lettreSaisie = selectionnee.value?.lettre
   delaiBornes = setTimeout(() => {
+    delaiBornes = undefined
+    if (!lettreSaisie || lettreSelectionnee.value !== lettreSaisie) return
     const bornes = bornesSelection.value
     if (!bornes) return
     if (borne === 'minimum') appliquerBornes(valeur, bornes.maximum)

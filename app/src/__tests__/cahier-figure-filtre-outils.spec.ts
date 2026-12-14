@@ -442,6 +442,32 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
       .toEqual({ kind: 'entre', minimum: 20_000, maximum: 25_000 })
   })
 
+  it('borne tapée puis changement de condition dans les 250 ms : aucun commit sur la mauvaise condition', async () => {
+    const w = monterEditeur({
+      conditions: {
+        A: filtreAB.conditions.A,
+        B: { source: filtreAB.conditions.A.source, condition: { kind: 'au-moins', valeur: 5_000 } },
+      },
+      expression: 'A ET B', auto: true,
+    }, cohortesPop)
+    const min = w.find('[data-filtre-borne-min]')
+    ;(min.element as HTMLInputElement).value = '9000'
+    await min.trigger('input')
+    await w.find('[data-filtre-condition-lettre="B"]').trigger('click')
+    await new Promise((r) => setTimeout(r, 350))
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    // Sans changement de sélection, la même frappe committe normalement — sur B.
+    const minB = w.find('[data-filtre-borne-min]')
+    ;(minB.element as HTMLInputElement).value = '11000'
+    await minB.trigger('input')
+    await new Promise((r) => setTimeout(r, 350))
+    const emis = w.emitted('update:modelValue') ?? []
+    expect(emis).toHaveLength(1)
+    const specEmise = emis.at(-1)?.[0] as any
+    expect(specEmise.conditions.B.condition).toEqual({ kind: 'entre', minimum: 11_000, maximum: 30_000 })
+    expect(specEmise.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
+  })
+
   it('compte retenu de la condition seule : numérique affiché, suit la borne commitée', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
