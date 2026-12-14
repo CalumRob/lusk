@@ -75,9 +75,19 @@ agreger_dvf_par_territoire <- function(transactions, communes) {
 # Une ligne par territoire du squelette canonique fourni + les colonnes prix
 # DVF (médiane poolée + par année, comptes) jointes par code. Issue #1424 S7 P2 :
 # le référentiel des communes de l'extension vient des lignes `commune` du
-# squelette canonique (code/epci/departement) — l'ancien bundle le prenait dans
-# la table RP des communes, dont le squelette canonique est la projection
-# canonique (mêmes codes, mêmes epci/departement depuis la base EPCI).
+# squelette canonique (code/epci/departement) — sémantique DÉCIDÉE à la revue
+# de #1441 (résolution B1, cohérente avec S4 : l'univers canonique pour chaque
+# agrégat) : la couverture DVF/DPE ne dépend plus de la présence de la commune
+# dans le fichier RP. L'ancien bundle prenait ce référentiel dans la table RP
+# des communes (pivot RP ∩ base EPCI), qui jetait silencieusement les points
+# d'une commune canonique absente du pivot. Sur les épingles courantes les
+# deux ensembles sont égaux — observé le 2026-12-14 : mêmes 1 202 codes des
+# deux côtés (0 différence dans chaque sens, îles 22016/29083/29155 présentes
+# des deux côtés) et 7 formes habitat octet-pour-octet identiques à la
+# baseline S0 — le changement de référentiel est donc sans effet sur les
+# données courantes, mais il est épinglé comme comportement décidé (test
+# discriminant dans test-agregats-logement-stock.R), pas comme une
+# équivalence prouvée en général.
 construire_agregats_prix_dvf <- function(transactions, squelette) {
   communes <- squelette[squelette$type == "commune", , drop = FALSE]
   dplyr::left_join(
