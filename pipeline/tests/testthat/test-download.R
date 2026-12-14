@@ -64,34 +64,34 @@ manifeste_mixte <- function() {
 }
 
 test_that("le manifeste liste les sources démographiques avec leurs métadonnées", {
-  expect_s3_class(sources_pour(registre_agregats()[["demographie"]]$sources), "tbl_df")
+  expect_s3_class(sources_pour(registre_agregats()[["population"]]$sources), "tbl_df")
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence", "note",
                     "mode", "type") %in%
-                    names(sources_pour(registre_agregats()[["demographie"]]$sources))))
-  expect_true(all(!duplicated(sources_pour(registre_agregats()[["demographie"]]$sources)$id)))
-  expect_true(all(startsWith(sources_pour(registre_agregats()[["demographie"]]$sources)$url, "https://")))
-  expect_true(all(sources_pour(registre_agregats()[["demographie"]]$sources)$licence == "lov2"))
-  expect_true(all(!is.na(sources_pour(registre_agregats()[["demographie"]]$sources)$note)))
+                    names(sources_pour(registre_agregats()[["population"]]$sources))))
+  expect_true(all(!duplicated(sources_pour(registre_agregats()[["population"]]$sources)$id)))
+  expect_true(all(startsWith(sources_pour(registre_agregats()[["population"]]$sources)$url, "https://")))
+  expect_true(all(sources_pour(registre_agregats()[["population"]]$sources)$licence == "lov2"))
+  expect_true(all(!is.na(sources_pour(registre_agregats()[["population"]]$sources)$note)))
 
   # 4 sources : série historique (pop/superficie/soldes), ménages,
   # détail par âge (PRINC), base des EPCI.
-  expect_equal(nrow(sources_pour(registre_agregats()[["demographie"]]$sources)), 4)
+  expect_equal(nrow(sources_pour(registre_agregats()[["population"]]$sources)), 4)
   expect_setequal(
-    sources_pour(registre_agregats()[["demographie"]]$sources)$vintage,
+    sources_pour(registre_agregats()[["population"]]$sources)$vintage,
     c(serie_historique = "2023", menages = "2023", age_detail = "2023",
       epci = "2025")
   )
 
   # mode de récupération (issue #8) : les 4 sources INSEE sont « cron » —
   # téléchargement direct sans clé (vérifié en direct le 2026-08-03).
-  expect_true(all(sources_pour(registre_agregats()[["demographie"]]$sources)$mode == "cron"))
-  expect_setequal(sources_pour(registre_agregats()[["demographie"]]$sources)$mode, "cron")
+  expect_true(all(sources_pour(registre_agregats()[["population"]]$sources)$mode == "cron"))
+  expect_setequal(sources_pour(registre_agregats()[["population"]]$sources)$mode, "cron")
 
   # type de récupération (issue #13) : les 4 sources sont des « fichier » —
   # URL -> fichier, intégrité vérifiée (le type « api » arrive avec le pull
   # DPE, thème Habitat).
-  expect_true(all(sources_pour(registre_agregats()[["demographie"]]$sources)$type == "fichier"))
+  expect_true(all(sources_pour(registre_agregats()[["population"]]$sources)$type == "fichier"))
 })
 
 test_that("verifier_fichier : un zip valide passe, un fichier corrompu non", {

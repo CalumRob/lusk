@@ -12,7 +12,7 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
   attendu <- list(
     habitat = c("mix_logements", "statut", "age_du_bati", "type",
                 "part_passoires", "distribution_dpe", "prix_m2"),
-    demographie = c("densite", "structure_age", "evolution_population",
+    population = c("densite", "structure_age", "evolution_population",
                     "taille_menages", "taux_solde_naturel",
                     "taux_solde_migratoire", "population"),
     economie = c("effectifs_salaries", "chomage", "eco_activites",
@@ -40,7 +40,7 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
   registre <- registre_ressources()
   agregats <- registre_agregats()
   expect_identical(names(agregats),
-                   c("habitat", "demographie", "economie", "milieux",
+                   c("habitat", "population", "economie", "milieux",
                      "programmes", "mobilite"))
   for (entree in registre) {
     expect_identical(names(entree),
@@ -82,9 +82,9 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                    vintages_builder = "vintages_habitat",
                    sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id,
                                             MANIFEST_DVF$id, MANIFEST_DPE$id))),
-    demographie = list(nom = "agregats_demographie", brut = "brut_demographie",
-                       agregateur = "build_territoires",
-                       brut_builder = "construire_donnees_brut",
+    population = list(nom = "agregats_population", brut = "brut_population",
+                       agregateur = "construire_agregats_population",
+                       brut_builder = "construire_brut_population",
                        vintages_builder = NULL,
                        sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
                                                 MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
@@ -167,7 +167,7 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
   # programmes (cible unique `base_epci` — plus de relais par producteur),
   # les relais propres d'économie (Q-E6) et les conventions SCDL de
   # programmes (#1364 PR2).
-  for (slug in c("habitat", "demographie", "milieux")) {
+  for (slug in c("habitat", "population", "milieux")) {
     expect_identical(names(agregats[[slug]]$entrees), "squelette",
                      info = slug)
     expect_identical(as.character(agregats[[slug]]$entrees$squelette),
@@ -227,7 +227,7 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
 
   # builder des vintages inexistant du namespace : refusé en le nommant.
   fautif <- agregats
-  fautif$demographie$vintages_builder <- "vintages_inexistant"
+  fautif$population$vintages_builder <- "vintages_inexistant"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "vintages_inexistant", fixed = TRUE)
 

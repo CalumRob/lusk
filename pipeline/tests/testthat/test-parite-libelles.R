@@ -19,7 +19,7 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
   # ses libellés sont app-owned (le descripteur v2 est facts-only, testé dans
   # test-ressources-habitat-v2.R). #1359 PR3 : même retrait pour Démographie
   # (INDICATEURS_DEMOGRAPHIE supprimé, descripteur v2 facts-only testé dans
-  # test-ressources-demographie-v2.R). #1360 PR3 : même retrait pour
+  # test-ressources-population-v2.R). #1360 PR3 : même retrait pour
   # Économie (INDICATEURS_ECONOMIE supprimé avec le seam `publier`,
   # descripteur v2 facts-only testé dans test-ressources-economie-v2.R).
   # Exclusions explicites, jamais un skip muet : la parité registre↔JSON

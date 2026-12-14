@@ -232,7 +232,7 @@ test_that("pivoter_serie : un millésime épinglé absent de la source -> erreur
   expect_error(pivoter_serie(sans_1968), "POP_1968")
 })
 
-test_that("assembler_communes + build_territoires : les millésimes POP extra voyagent jusqu'aux agrégats (#1359)", {
+test_that("assembler_communes + construire_agregats_population : les millésimes POP extra voyagent jusqu'aux agrégats (#1359)", {
   brut <- assembler_communes(
     pivoter_serie(dplyr::bind_rows(serie_mini, serie_mini_pop_extra)),
     pivoter_menages(menages_mini),
@@ -241,7 +241,7 @@ test_that("assembler_communes + build_territoires : les millésimes POP extra vo
   )
   expect_equal(brut$population_1975[brut$code == "22001"], 1600)
 
-  agg <- build_territoires(
+  agg <- construire_agregats_population(
     brut, squelette_canonique_depuis_communes_test(brut, brut$population))
   # Région = somme des communes bretonnes du millésime extra.
   expect_equal(agg$population_1975[agg$code == "53"], 1600 + 2500)

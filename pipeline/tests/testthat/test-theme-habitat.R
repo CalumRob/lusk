@@ -15,7 +15,7 @@ test_that("Sources Habitat du registre : les trois fragments + la base des EPCI 
   # la source epci réutilise l'id et l'URL du fragment EPCI partagé (le cache
   # idempotent évite le re-téléchargement)
   ligne_epci <- m[m$id == "epci", ]
-  ref_epci <- sources_pour(registre_agregats()[["demographie"]]$sources)[sources_pour(registre_agregats()[["demographie"]]$sources)$id == "epci", ]
+  ref_epci <- sources_pour(registre_agregats()[["population"]]$sources)[sources_pour(registre_agregats()[["population"]]$sources)$id == "epci", ]
   expect_equal(ligne_epci$url, ref_epci$url)
   expect_equal(ligne_epci$fichier, ref_epci$fichier)
   # les types et modes des sources sont portés (fichier/api, cron/manuel)

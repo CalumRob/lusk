@@ -119,7 +119,7 @@ test_that("la référence territoriale conserve les classes et la provenance sé
   # territoires : reference_territoires sur la table classée).
   fx <- load_fixture()
   territoires <- appliquer_classifications_communales(
-    build_territoires(fx, squelette_canonique_depuis_communes_test(
+    construire_agregats_population(fx, squelette_canonique_depuis_communes_test(
       fx, fx$population)), classes_densite = source
   )
   reference <- reference_territoires(territoires)

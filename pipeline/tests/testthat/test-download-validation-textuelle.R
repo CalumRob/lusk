@@ -93,7 +93,7 @@ test_that("verifier_fichier : le séparateur ',' est détecté et les champs cit
 
 test_that("verifier_fichier : les fixtures CSV du dépôt (',' et ';', CRLF) passent", {
   for (nom in c("programmes-ti-fixture.csv", "sirene-snapshot-fixture.csv",
-                "demographie-fixture.csv")) {
+                "population-fixture.csv")) {
     expect_true(
       verifier_fichier(testthat::test_path("fixtures", nom)),
       info = nom
