@@ -17,7 +17,7 @@ import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
   analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
-  predicatsFiltre, recalculerValeurSurPassants, verbaliserFiltre,
+  predicatsFiltre, recalculerValeurSurPassants, texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
 import type { Territoire } from '@/payload/types'
@@ -232,21 +232,30 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     const sansB = { ...ctx, cohorts: indexCohorts([cohorte(population, 'commune', [['22001', 5_000], ['29001', 25_000]])]) }
     const communeB = reference.find((t) => t.territoire === '22002')!
     const analyse = analyserFiltrePourCible(nie(pred()), communeB, 'nuage', sansB)
-    // NOT Inconnu = Inconnu : membership indéterminée — pas d'exclusion définitive,
-    // la ligne sera non tracée (absence honnête), jamais tracée ni cachée à tort.
+    // Règle d'essai : NOT Inconnu = Inconnu ⇒ EXCLU au sommet (seul un Oui définitif
+    // inclut). La distinction Non/Inconnu reste prouvée dans l'arbre (cas Kleene) ;
+    // un territoire à valeur inconnue n'est jamais inclus par un NOT.
     expect(analyse.passants).toEqual([])
-    expect(analyse.exclus).toBe(false)
+    expect(analyse.exclus).toBe(true)
   })
 
-  it('recalcul filtré : Moyenne des valeurs des passants, jamais la valeur publiée', () => {
+  it('recalcul filtré sans composantes : absent avec la raison honnête, jamais une moyenne devinée', () => {
     const analyse = analyserFiltrePourCible(pred(), bretagne, 'barres', ctx)
     const mesure = recalculerValeurSurPassants(autre, analyse, ctx)
     // autre_indicateur n’a pas de cohorte commune : incomputable, jamais un repli.
     expect(mesure.valeur).toBeNull()
     const ctx2 = { ...ctx, cohorts: indexCohorts([...cohorts, cohorte(autre, 'commune', [['22001', 10], ['22002', 20], ['29001', 60]])]) }
     const mesure2 = recalculerValeurSurPassants(autre, analyserFiltrePourCible(pred(), bretagne, 'barres', ctx2), ctx2)
-    // Passants 22002 (20) et 29001 (60) : moyenne des valeurs = 40.
-    expect(mesure2.valeur).toBe(40)
+    // Lignes sans composantes servies : absent (décision propriétaire), pas la moyenne 40.
+    expect(mesure2.valeur).toBeNull()
+    expect(mesure2.raison).toContain('non calculable pour un sous-ensemble filtré')
+  })
+
+  it('recalcul filtré d\u2019un comptage (population) sans composantes : absent, jamais une population moyenne', () => {
+    const analyse = analyserFiltrePourCible(pred(), bretagne, 'barres', ctx)
+    const mesure = recalculerValeurSurPassants(population, analyse, ctx)
+    expect(mesure.valeur).toBeNull()
+    expect(mesure.raison).toContain('non calculable pour un sous-ensemble filtré')
   })
 
   it('recalcul filtré : composantes portées par les lignes = Moyenne poolée de la loi partagée', () => {
@@ -324,8 +333,14 @@ const discoveryNuage = [
 ] as any
 
 const cohortsNuage: AdmittedCohort[] = [
-  cohorte(indX, 'commune', [['22001', 10], ['22002', 20], ['29001', 30]]),
-  cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', 3]]),
+  // Composantes servies (décision propriétaire) : numérateur = valeur, dénominateur 1 —
+  // la moyenne poolée d'un seul passant redonne sa valeur, celle des passants leur moyenne pondérée.
+  cohorte(indX, 'commune', [['22001', 10], ['22002', 20], ['29001', 30]], (id) => ({
+    numerateur: id === '22001' ? 10 : id === '22002' ? 20 : 30, denominateur: 1,
+  })),
+  cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', 3]], (id) => ({
+    numerateur: id === '22001' ? 1 : id === '22002' ? 2 : 3, denominateur: 1,
+  })),
   cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
   cohorte(indX, 'epci', [['200000001', 999], ['200000002', 888]]),
   cohorte(indY, 'epci', [['200000001', 99], ['200000002', 88]]),
@@ -507,6 +522,14 @@ const cohortsBarres: AdmittedCohort[] = [
   cohorte(voiture, 'region', [['53', 0.99]]),
   cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
 ]
+// Même lecture, composantes servies sur les lignes communales (décision propriétaire :
+// poolée des passantes (10+30)/(50+50) = 0,4 → 40 % affiché).
+const cohortsBarresPonderees: AdmittedCohort[] = [
+  cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]], (id) =>
+    id === '22002' ? { numerateur: 10, denominateur: 50 } : id === '29001' ? { numerateur: 30, denominateur: 50 } : { numerateur: 1, denominateur: 10 }),
+  cohorte(voiture, 'region', [['53', 0.99]]),
+  cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+]
 
 type BarreSpec = CahierFigureSpec['bars']
 function specBarres(filtre?: FiltreExpression, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpec {
@@ -530,16 +553,29 @@ const composerBarres = (spec: CahierFigureSpec, cohorts = cohortsBarres) =>
 const pop10000: FiltreExpression = pred({ condition: { kind: 'au-moins', valeur: 10_000 } })
 
 describe('filtre Barres — membres seulement, jamais la liste', () => {
-  it('Bretagne recalculée sur les communes > 10 000 : 40, jamais la publiée 99', () => {
-    const model = composerBarres(specBarres(pop10000))
+  it('Bretagne recalculée (poolée, composantes servies) sur les communes > 10 000 : 40, jamais la publiée 99', () => {
+    const model = composerBarres(specBarres(pop10000), cohortsBarresPonderees)
     const [bretagne, commune] = model.bars!.bars
     expect(model.bars!.bars.map((b) => b.territory?.id)).toEqual(['53', '22001'])
-    expect(bretagne!.total).toBe(40) // moyenne des passantes 20 et 60 (%)
+    expect(bretagne!.total).toBe(40) // poolée des passantes (10+30)/(50+50) = 0,4 → 40 %
     expect(bretagne!.segments[0]).toMatchObject({ value: 40, passingMembers: 2, memberTotal: 3, memberLevel: 'commune' })
     // Segment au niveau propre du prédicat : valeur publiée intacte.
     expect(commune!.total).toBe(10)
     expect(commune!.segments[0]!.passingMembers).toBeUndefined()
     expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
+  })
+
+  it('Bretagne filtrée sans composantes servies : segment absent, jamais une moyenne devinée', () => {
+    const model = composerBarres(specBarres(pop10000))
+    const [bretagne, commune] = model.bars!.bars
+    expect(model.bars!.bars.map((b) => b.territory?.id)).toEqual(['53', '22001'])
+    expect(bretagne!.missing).toBe(true)
+    expect(bretagne!.total).toBeNull()
+    expect(bretagne!.segments[0]!.value).toBeNull()
+    expect(bretagne!.segments[0]!.reason).toContain('non calculable pour un sous-ensemble filtré')
+    expect(model.legend.entries.find((e) => e.key === bretagne!.segments[0]!.key)?.label).toContain('(non disponible)')
+    // Le segment au niveau propre reste publié, intact.
+    expect(commune!.total).toBe(10)
   })
 
   it('prédicat au niveau propre : la barre reste, même quand le territoire échoue au filtre', () => {
@@ -598,9 +634,9 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
       bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } },
     }
     const model = composeFigure({
-      spec: avecRepere, reference, cohorts: cohortsBarres, discovery: discoveryBarres, cahierTerritory: null,
+      spec: avecRepere, reference, cohorts: cohortsBarresPonderees, discovery: discoveryBarres, cahierTerritory: null,
     })
-    // Région par défaut, filtre communes > 10 000 : moyenne affichée de 20 et 60 = 40, jamais 99.
+    // Région par défaut, filtre communes > 10 000 : poolée des passantes = 40 %, jamais 99.
     expect(model.bars!.repere).toEqual({ value: 40, axis: 'y' })
   })
 
@@ -897,13 +933,14 @@ describe('filtre — prédicats sans effet neutres, exclusion par une seule éva
     expect(analyse.exclus).toBe(true)
   })
 
-  it('Nuage (membreP OU propreQ=Non) avec membres Inconnus : pas d\u2019exclusion, absence honnête', () => {
+  it('Nuage (membreP OU propreQ=Non) avec membres Inconnus : Inconnu au sommet ⇒ exclu (règle d\u2019essai)', () => {
     const ctxSansMembres = { ...ctx, cohorts: indexCohorts(cohorts.filter((c) => c.level !== 'commune')) }
     const propreNon = pred({ source: { kind: 'cellule', cellule: population, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 999_999 } })
     const membreNon = pred({ condition: { kind: 'au-moins', valeur: 999_999 } })
     const analyse = analyserFiltrePourCible(groupe('ou', [membreNon, propreNon]), epciX, 'nuage', ctxSansMembres)
+    // Inconnu ∨ Non = Inconnu : aucun Oui définitif ⇒ hors population, jamais inclus.
     expect(analyse.passants).toEqual([])
-    expect(analyse.exclus).toBe(false)
+    expect(analyse.exclus).toBe(true)
   })
 
   it('lignes retenues : (membre OU propre) tous Non sur EPCI → 0 retenue, 0 non tracée', () => {
@@ -915,5 +952,48 @@ describe('filtre — prédicats sans effet neutres, exclusion par une seule éva
     expect(model.points).toEqual([])
     expect(model.nonTracees.count).toBe(0)
     expect(model.filterInfo).toMatchObject({ retenues: 0, total: 2 })
+  })
+})
+
+/* ------------------------------------------- absent sans composantes (décision propriétaire) */
+
+describe('filtre — agrégat absent tant que les composantes ne sont pas servies', () => {
+  const cohortsNuageSansComposantes: AdmittedCohort[] = [
+    cohorte(indX, 'commune', [['22001', 10], ['22002', 20], ['29001', 30]]),
+    cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', 3]]),
+    cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+    cohorte(indX, 'epci', [['200000001', 999], ['200000002', 888]]),
+    cohorte(indY, 'epci', [['200000001', 99], ['200000002', 88]]),
+    cohorte(popCellule, 'epci', [['200000001', 35_000], ['200000002', 25_000]]),
+  ]
+  const specEpciFiltre: CahierFigureSpec = {
+    ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000,
+  }
+
+  it('Nuage EPCI sans composantes sur les membres : non tracées avec la raison, jamais les publiées', () => {
+    const model = composeFigure({
+      spec: specEpciFiltre, reference, cohorts: cohortsNuageSansComposantes, discovery: discoveryNuage,
+    })
+    expect(model.points).toEqual([])
+    expect(model.nonTracees.count).toBe(2)
+    expect(model.nonTracees.rows.every((r) => r.reasons.some((raison) => raison.includes('non calculable pour un sous-ensemble filtré')))).toBe(true)
+  })
+
+  it('aperçu du panneau : l\u2019absence est dite plainement à côté du compte', () => {
+    const absent = composeFigure({
+      spec: specEpciFiltre, reference, cohorts: cohortsNuageSansComposantes, discovery: discoveryNuage,
+    })
+    expect(texteAppercuFiltre(absent)).toContain('lignes retenues')
+    expect(texteAppercuFiltre(absent)).toContain('non calculable pour un sous-ensemble filtré')
+
+    const barresAbsent = composerBarres(specBarres(pop10000))
+    expect(texteAppercuFiltre(barresAbsent)).toContain('communes retenues sur 3')
+    expect(texteAppercuFiltre(barresAbsent)).toContain('non calculable pour un sous-ensemble filtré')
+
+    const barresPonderees = composerBarres(specBarres(pop10000), cohortsBarresPonderees)
+    expect(texteAppercuFiltre(barresPonderees)).toContain('communes retenues sur 3')
+    expect(texteAppercuFiltre(barresPonderees)).not.toContain('non calculable')
+
+    expect(texteAppercuFiltre(composerNuage(specNuage))).toBeNull()
   })
 })
