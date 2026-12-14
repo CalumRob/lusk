@@ -324,6 +324,36 @@ test_that("construire_agregats_artificialisation : colonnes manquantes refusées
                "epci")
 })
 
+test_that("construire_agregats_artificialisation : bracket sans code commun — refus nommé des millésimes introuvables (revue #1444 D2, miroir S1 enaf)", {
+  brut_etats <- tibble::tibble(
+    code = c("22001", "22002"), nom = c("A", "B"), departement = c("22", "22"),
+    epci = c("200000001", "200000001"), nom_epci = c("X", "X"),
+    artif_m2 = c(400, 300), artif_m3 = c(1200, 800))
+  squelette <- squelette_enaf_artificialisation_fixture(brut_etats)
+
+  # Aucun code commun avec le brut : les constantes du run seraient NA
+  # — refus nommé du contrat, jamais des millésimes NA publiés en silence
+  # (l'asymétrie relevée en revue #1444 D2 — même garde que l'enaf, S1).
+  bracket_disjoint <- tibble::tibble(
+    code = "99001", pop_debut = 10, pop_fin = 20,
+    millesime_debut = 2017L, millesime_fin = 2023L)
+  expect_error(construire_agregats_artificialisation(brut_etats,
+                                                     bracket_disjoint,
+                                                     squelette),
+               "bracket", fixed = TRUE)
+
+  # Recouvrement partiel : les constantes viennent des lignes appariées
+  # (22001 seul apparié) et les populations se dérivent sans refus.
+  bracket_partiel <- tibble::tibble(
+    code = "22001", pop_debut = 1000, pop_fin = 1100,
+    millesime_debut = 2017L, millesime_fin = 2023L)
+  agregats <- construire_agregats_artificialisation(brut_etats,
+                                                    bracket_partiel, squelette)
+  expect_equal(unique(agregats$millesime_debut), 2017L)
+  expect_equal(unique(agregats$millesime_fin), 2023L)
+  expect_equal(agregats$pop_debut[agregats$code == "22001"], 1000)
+})
+
 test_that("construire_brut_etats_ocsge : une commune absente du référentiel géométrique garde NA sur les états, jamais un 0", {
   cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE), add = TRUE)
