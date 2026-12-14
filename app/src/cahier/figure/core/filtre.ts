@@ -705,9 +705,10 @@ export function analyserFiltrePourCible(
 /**
  * Recalcule la valeur d'une Cellule sur les membres passants — décision
  * propriétaire (#1089 revue §1) : UNIQUEMENT par la Moyenne poolée de la loi
- * partagée, depuis les composantes servies. Si un passant ne les porte pas,
- * l'agrégat est ABSENT avec la raison honnête — jamais une moyenne devinée,
- * jamais la valeur publiée en repli.
+ * partagée, depuis les composantes servies. Si un passant MESURÉ ne les porte
+ * pas, l'agrégat est ABSENT avec la raison honnête — jamais une moyenne
+ * devinée, jamais la valeur publiée en repli ; un passant supprimé ou non
+ * disponible est inéligible et écarté par la loi (S5).
  */
 export function recalculerValeurSurPassants(
   cell: FigureCell,
@@ -730,8 +731,12 @@ export function recalculerValeurSurPassants(
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason, eligibles: 0 }
   }
+  // Aligné sur la loi (#1089 revue S5) : seuls les passants MESURÉS doivent
+  // porter leurs composantes ; un passant supprimé ou non disponible est
+  // simplement inéligible — la poolée l'écarte, il ne voide pas l'agrégat.
   const toutesComposantes = analyse.passants.every((passant) => {
     const ligne = cohort.rows.get(passant.territoire)
+    if ((ligne?.status ?? 'not_available') !== 'measured') return true
     return typeof ligne?.numerateur === 'number' && Number.isFinite(ligne.numerateur)
       && typeof ligne?.denominateur === 'number' && Number.isFinite(ligne.denominateur)
   })

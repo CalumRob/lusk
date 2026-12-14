@@ -336,6 +336,30 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     // Poolée des passants : (10 + 30) / (20 + 100) = 1/3 — distincte de la moyenne des taux (0,4).
     expect(mesure.valeur).toBeCloseTo(1 / 3)
   })
+
+  it('recalcul filtré : passant supprimé sans composantes écarté par la loi, valeur sur les éligibles mesurés', () => {
+    const cell = { resource: 'taux', coordinates: {} }
+    const lignes = cohorte(cell, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', null]], (id) =>
+      id === '22002' ? { numerateur: 10, denominateur: 50 } : { numerateur: 1, denominateur: 10 })
+    // 29001 : supprimée, SANS composantes — inéligible, elle ne voide pas l'agrégat (S5).
+    const supprimee: AdmittedCohort = {
+      ...lignes,
+      values: lignes.values.map((v) => {
+        if (v.territory !== '29001') return v
+        const { numerateur: _n, denominateur: _d, ...reste } = v
+        return { ...reste, status: 'suppressed' as const }
+      }),
+    }
+    const ctxS = { ...ctx, cohorts: indexCohorts([...cohorts, supprimee]) }
+    const mesure = recalculerValeurSurPassants(
+      cell,
+      analyserFiltrePourCible(pred({ condition: { kind: 'au-moins', valeur: 10_000 } }), bretagne, 'barres', ctxS),
+      ctxS,
+    )
+    // Passantes : 22002 (mesurée, 10/50) et 29001 (supprimée) → poolée des éligibles = 0,2.
+    expect(mesure.valeur).toBeCloseTo(0.2)
+    expect(mesure.eligibles).toBe(1)
+  })
 })
 
 describe('filtre — verbalisation du sous-titre auto', () => {
