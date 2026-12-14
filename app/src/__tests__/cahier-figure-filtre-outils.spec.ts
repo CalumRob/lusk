@@ -368,7 +368,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     montages.push(wrapper)
     return wrapper
   }
-  const cohortesPop = [{
+  const cohortesPop: any[] = [{
     key: `${cellKey(cellPop)}|commune`, cell: cellPop, level: 'commune', availability: { status: 'available' },
     values: [
       { territory: '22001', type: 'commune', nom: 'A', value: 5_000, status: 'measured', sources: [] },
