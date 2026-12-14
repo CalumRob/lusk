@@ -1,16 +1,17 @@
 /**
  * Le sélecteur de teintes en chaîne (#1391) : kind segmenté, rangées
- * d'arrêts, grille d'atomes dépliée sous la rangée, ensembles catégoriels
- * en rangées sans nom visible.
+ * d'arrêts, grille de couleurs unique dépliée sous la rangée (#1458 :
+ * atomes + presets dédoublonnés, 12 colonnes, sans colonnes de familles),
+ * ensembles catégoriels en rangées sans nom visible.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DOMWrapper, mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
-import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import { PRESETS_ECHELLES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
 import type { CahierFigureSpec, FigureColourScale } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
-import { atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
+import { ENSEMBLES_CATEGORIELS, FAMILLES_ATOMES, atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
 
 const cell = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
 const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
@@ -63,6 +64,15 @@ async function ouvrirPanneau(w: ReturnType<typeof monter>) {
   await w.find('.ed-scale__barre').trigger('click')
 }
 
+/** L'union dédupliquée attendue dans la grille unique (#1458) : atomes, catégoriels, échelles. */
+function tailleGrilleUnique(): number {
+  const vus = new Set<string>()
+  for (const famille of FAMILLES_ATOMES) for (const atome of famille.atomes) vus.add(atome.value.toLowerCase())
+  for (const ensemble of ENSEMBLES_CATEGORIELS) for (const hex of ensemble.colors) vus.add(hex.toLowerCase())
+  for (const preset of PRESETS_ECHELLES) for (const hex of preset.colors) vus.add(hex.toLowerCase())
+  return vus.size
+}
+
 function derniereEchelle(w: ReturnType<typeof monter>): any {
   return (w.emitted('setFigureColours')!.at(-1)![0] as any).scale
 }
@@ -90,7 +100,7 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(panneauFindAll('[data-retirer-arret]')).toHaveLength(0)
   })
 
-  it('cliquer l’arrêt déplie la grille d’atomes sous sa rangée ; un atome remplace l’arrêt dans la chaîne', async () => {
+  it('cliquer l’arrêt déplie la grille unique sous sa rangée ; un atome remplace l’arrêt dans la chaîne (#1458)', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
     await panneauFind('[data-arret="0"]').trigger('click')
@@ -103,7 +113,11 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(grille.text()).not.toContain('Pâle')
     expect(grille.text()).not.toContain('Moyenne')
     expect(grille.text()).not.toContain('Forte')
-    expect(grille.findAll('.ed-atomes__famille')).toHaveLength(13)
+    // Une SEULE grille plate (#1458) : ni colonnes de familles, ni seconde table.
+    expect(grille.findAll('.ed-atomes__famille')).toHaveLength(0)
+    expect(grille.findAll('.ed-category-atomes')).toHaveLength(0)
+    expect(grille.findAll('.presets-couleur')).toHaveLength(1)
+    expect(grille.findAll('[data-preset-color]')).toHaveLength(tailleGrilleUnique())
     expect(grille.text()).toContain('Personnalisé…')
     const mobilitePale = grille.find('[data-atome="mobilite-pale"]')
     expect(mobilitePale.attributes('aria-label')).toBe(`Mobilité, pâle — ${valeurAtome('mobilite', 'pale')}`)
@@ -114,7 +128,7 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(scale.colors).toEqual([valeurAtome('mobilite', 'pale'), atomeForte('#57726F')])
   })
 
-  it('la boîte de presets partagée colore aussi un arrêt, par le même chemin setTeinte (#1452 revue)', async () => {
+  it('une couleur de preset (non atome) de la grille unique colore aussi un arrêt, par le même chemin setTeinte (#1458)', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
     await panneauFind('[data-arret="0"]').trigger('click')

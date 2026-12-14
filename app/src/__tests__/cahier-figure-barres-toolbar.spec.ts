@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DOMWrapper, mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
-import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
-import { atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
+import { PRESETS_ECHELLES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import { ENSEMBLES_CATEGORIELS, FAMILLES_ATOMES, atomeForte, atomePale, valeurAtome } from '@/couleurs/atomes'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 
@@ -59,6 +59,15 @@ function panneauFind(sel: string) {
   const el = document.querySelector(sel)
   if (!el) throw new Error(`panneau introuvable : ${sel}`)
   return new DOMWrapper(el as HTMLElement)
+}
+
+/** L'union dédupliquée attendue dans la grille unique (#1458) : atomes, catégoriels, échelles. */
+function tailleGrilleUnique(): number {
+  const vus = new Set<string>()
+  for (const famille of FAMILLES_ATOMES) for (const atome of famille.atomes) vus.add(atome.value.toLowerCase())
+  for (const ensemble of ENSEMBLES_CATEGORIELS) for (const hex of ensemble.colors) vus.add(hex.toLowerCase())
+  for (const preset of PRESETS_ECHELLES) for (const hex of preset.colors) vus.add(hex.toLowerCase())
+  return vus.size
 }
 afterEach(() => {
   montages.splice(0).forEach((w) => w.unmount())
@@ -319,14 +328,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     // Le panneau de catégorie est téléporté au body, ancré sur son bouton (#1391 retour).
     expect(panneauFind('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
     expect(panneauFind('[aria-label="Couleur de catégorie"]').element.closest('.panneau-ancre')?.parentElement).toBe(document.body)
-    // Une catégorie se colore aussi depuis n'importe quel atome accepté (#1391 retour).
+    // Une catégorie se colore aussi depuis n'importe quel atome accepté, dans la grille unique (#1458).
     const atomeChoisi = panneauFind('[aria-label="Couleur de catégorie"] [data-atome="mobilite-forte"]')
     expect(atomeChoisi.attributes('title')).toContain(valeurAtome('mobilite', 'forte')!)
     await atomeChoisi.trigger('click')
     expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', valeurAtome('mobilite', 'forte')])
   })
 
-  it('le panneau de catégorie est compact et ses presets catégoriels colorent la catégorie (#1452 revue)', async () => {
+  it('le panneau de catégorie est compact et la grille unique colore la catégorie (#1458)', async () => {
     const categories = [
       { key: 'cle-voiture', label: 'Voiture', color: '#111111' },
       { key: 'cle-velo', label: 'Vélo', color: '#222222' },
@@ -340,14 +349,22 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     // Panneau resserré via ses modificateurs, et seulement lui.
     expect(panneauFind('.ed-panel--compact').exists()).toBe(true)
     expect(document.querySelector('.panneau-ancre--compact')).toBeTruthy()
-    // La boîte partagée : les deux familles, dédupliquées par hex (aucun doublon).
+    // La grille unique : atomes + catégoriels + échelles, dédupliqués par hex
+    // (aucun doublon), sans colonnes de familles ni seconde table (#1458).
+    const panneauCategorie = panneauFind('[aria-label="Couleur de catégorie"]')
+    expect(panneauCategorie.findAll('.ed-atomes__famille')).toHaveLength(0)
+    expect(panneauCategorie.findAll('.ed-category-atomes')).toHaveLength(0)
+    expect(panneauCategorie.findAll('.presets-couleur')).toHaveLength(1)
     const pastilles = panneauFindAll('[aria-label="Couleur de catégorie"] [data-preset-color]')
-    expect(pastilles.length).toBeGreaterThan(0)
+    expect(pastilles).toHaveLength(tailleGrilleUnique())
     const hexes = pastilles.map((b) => b.attributes('data-preset-color')!.toLowerCase())
     expect(new Set(hexes).size).toBe(hexes.length)
     expect(hexes).toContain('#8e85c4')
     const presetChoisi = panneauFind('[aria-label="Couleur de catégorie"] [data-preset-color="#8E85C4"]')
+    // #8E85C4 est un atome : l'infobulle porte son nom et son hex.
     expect(presetChoisi.attributes('title')).toContain('#8E85C4')
+    // Preset seul : hex seul en infobulle.
+    expect(panneauFind('[aria-label="Couleur de catégorie"] [data-preset-color="#93bebd"]').attributes('title')).toBe('#93bebd')
     await presetChoisi.trigger('click')
     expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#8E85C4'])
     w.unmount()
