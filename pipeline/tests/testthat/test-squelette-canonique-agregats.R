@@ -133,32 +133,45 @@ test_that("milieux : construire_territoires_milieux consomme le squelette canoni
                 is.na(ile$conso_fenetre))
 })
 
-test_that("économie : construire_agregats_economie consomme le squelette canonique fourni", {
-  donnees <- list(
-    sirene_snapshot = tibble::tibble(
-      commune = c("22001", "56001"),
-      activity_code = c("37.00Z", "37.00Z"),
-      activity_label = c("Assainissement", "Assainissement"),
-      value = c(1L, 9999L)),
-    flores_a88 = tibble::tibble(
-      commune = c("22001", "56001"),
-      activity_code = c("01", "01"),
-      measure = c("effectifs_salaries", "effectifs_salaries"),
-      value = c(3, 4),
-      statut_observation = c("A", "A")),
-    rp_chomage = tibble::tibble(
-      commune = rep(c("22001", "56001"), each = 3),
-      departement = rep(c("22", "56"), each = 3),
-      measure = rep(c("chomeurs", "actifs_occupes", "population_active"), 2),
-      value = c(1, 9, 10, 2, 18, 20)))
+test_that("blocs SIRENE/Flores/RP : les construire_agregats_* consomment le squelette canonique fourni (#1424 S7 P3)", {
+  # Le bloc éco porte le cas discriminant historique (le poids
+  # n_etablissements SIRENE penche pour 56, l'épingle canonique pour 22) ;
+  # les trois autres blocs consomment le même squelette en argument.
+  sirene <- tibble::tibble(
+    commune = c("22001", "56001"),
+    activity_code = c("37.00Z", "37.00Z"),
+    activity_label = c("Assainissement", "Assainissement"),
+    value = c(1L, 9999L))
+  flores_a88 <- tibble::tibble(
+    commune = c("22001", "56001"),
+    activity_code = c("01", "01"),
+    measure = c("effectifs_salaries", "effectifs_salaries"),
+    value = c(3, 4),
+    statut_observation = c("A", "A"))
+  rp_chomage <- tibble::tibble(
+    commune = rep(c("22001", "56001"), each = 3),
+    departement = rep(c("22", "56"), each = 3),
+    measure = rep(c("chomeurs", "actifs_occupes", "population_active"), 2),
+    value = c(1, 9, 10, 2, 18, 20))
 
-  agregats <- construire_agregats_economie(
-    donnees, base_s4, squelette = squelette_s4)
+  agregats <- construire_agregats_eco_activites(
+    sirene, base_s4, squelette = squelette_s4)
   expect_identical(sort(agregats$code), sort(squelette_s4$code))
-  # pluralité canonique (22), pas le poids économie (n_etablissements : 56)
+  # pluralité canonique (22), pas le poids SIRENE (n_etablissements : 56)
   expect_identical(departement_epci(agregats, "200000001"), "22")
   # l'île canonique est une ligne de l'agrégat (complétée depuis la base)
   expect_true("29083" %in% agregats$code)
+
+  for (bloc in list(
+    construire_agregats_structure_etablissements(sirene, base_s4,
+                                                 squelette = squelette_s4),
+    construire_agregats_effectifs_salaries(
+      list(flores_a88 = flores_a88), base_s4, squelette = squelette_s4),
+    construire_agregats_chomage(rp_chomage, base_s4,
+                                squelette = squelette_s4))) {
+    expect_identical(sort(bloc$code), sort(squelette_s4$code))
+    expect_identical(departement_epci(bloc, "200000001"), "22")
+  }
 })
 
 test_that("la référence canonique consomme un squelette préconstruit (cible squelette_canonique du graphe)", {
@@ -179,7 +192,10 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
   # (avec la définition dans compute.R).
   for (fichier in c("agregats_logement_stock.R", "agregats_prix_dvf.R",
                     "agregats_dpe.R", "agregats_population.R",
-                    "theme_economie.R", "theme_milieux.R")) {
+                    "agregats_eco_activites.R",
+                    "agregats_structure_etablissements.R",
+                    "agregats_effectifs_salaries.R", "agregats_chomage.R",
+                    "theme_milieux.R")) {
     lignes <- readLines(file.path(racine, "R", fichier), encoding = "UTF-8")
     code <- lignes[!grepl("^\\s*#", lignes)]
     expect_false(any(grepl("squelette_territoires\\s*\\(", code)),
@@ -190,7 +206,10 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
   for (agregateur in c("construire_agregats_logement_stock",
                        "construire_agregats_prix_dvf", "construire_agregats_dpe",
                        "construire_agregats_population",
-                       "construire_agregats_economie",
+                       "construire_agregats_eco_activites",
+                       "construire_agregats_structure_etablissements",
+                       "construire_agregats_effectifs_salaries",
+                       "construire_agregats_chomage",
                        "construire_territoires_milieux")) {
     expect_true(
       "squelette" %in% names(formals(getFromNamespace(agregateur, "lusk"))),

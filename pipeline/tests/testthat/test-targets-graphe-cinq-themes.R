@@ -36,10 +36,25 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
   # Issue #1424 S2 : le téléchargement n'est plus par thème — `brut_<thème>` et
   # `vintages_table_<thème>` restent, `sources_<thème>` / `fichiers_<thème>`
   # ont disparu au profit des cibles par source (test dédié ci-dessous).
-  for (theme in c("population", "logement_stock", "prix_dvf", "dpe", "economie", "mobilite", "milieux")) {
+  # Depuis #1424 S7 P3, eco + structure partagent brut_sirene /
+  # vintages_table_sirene (une seule cible chacun) — les familles sont
+  # donc nommées explicitement, pas dérivées du slug.
+  familles_couche1 <- list(
+    population = c("brut_population", "vintages_table_population"),
+    logement_stock = c("brut_logement_stock", "vintages_table_logement_stock"),
+    prix_dvf = c("brut_prix_dvf", "vintages_table_prix_dvf"),
+    dpe = c("brut_dpe", "vintages_table_dpe"),
+    eco_activites = c("brut_sirene", "vintages_table_sirene"),
+    structure_etablissements = c("brut_sirene", "vintages_table_sirene"),
+    effectifs_salaries = c("brut_effectifs_salaries",
+                           "vintages_table_effectifs_salaries"),
+    chomage = c("brut_chomage", "vintages_table_chomage"),
+    mobilite = c("brut_mobilite", "vintages_table_mobilite"),
+    milieux = c("brut_milieux", "vintages_table_milieux"))
+  for (theme in names(familles_couche1)) {
     expect_true(
-      all(c(paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
-      info = paste("famille de targets du thème", theme)
+      all(familles_couche1[[theme]] %in% noms),
+      info = paste("famille de targets du producteur", theme)
     )
     expect_false(
       any(c(paste0("sources_", theme), paste0("fichiers_", theme)) %in% noms),
@@ -146,11 +161,10 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_length(ids_registre, 67L)
   expect_setequal(paste0("source_", suffixe_cible_source(ids_registre)),
                   grep("^source_", noms, value = TRUE))
-  # hors les fichiers épinglés non-registre (geo-api EPCI, épingles économie)
+  # hors les fichiers épinglés non-registre (geo-api EPCI, épingles blocs SIRENE)
   fichiers_registre <- setdiff(grep("^fichier_", noms, value = TRUE),
                                c("fichier_epci_geo_api", "fichier_epci_extrait",
-                                 "fichier_egss_economie",
-                                 "fichier_naf_a17_economie"))
+                                 "fichier_egss", "fichier_naf_a17"))
   expect_setequal(paste0("fichier_", suffixe_cible_source(ids_registre)),
                   fichiers_registre)
   expect_true("fichier_bornes_recharges" %in% noms)
@@ -360,29 +374,55 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   # appartenances), câblées sur tout run via la référence canonique.
   ids_partages <- c("epci", MANIFEST_CLASSES_DENSITE$id,
                     MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id)
+  # Entrées explicites (agregat/brut/vintages nommés, pas dérivés du slug) :
+  # depuis #1424 S7 P3 les blocs SIRENE partagent brut_sirene et
+  # vintages_table_sirene — la forme chomage ne tire que rp_chomage, la
+  # forme éco que sirene + egss_epingle, la forme structure que sirene +
+  # naf_a17_epingle, la forme effectifs que flores a38+a88 (a38 parsée dans
+  # son brut, décision owner #1360).
   producteurs <- list(
-    logement_stock = list(forme = "forme_mix_logements", manifest = sources_pour(registre_agregats()[["logement_stock"]]$sources)$id,
-                   relais = character(0)),
-    prix_dvf = list(forme = "forme_prix_m2", manifest = sources_pour(registre_agregats()[["prix_dvf"]]$sources)$id,
-                   relais = character(0)),
-    dpe = list(forme = "forme_distribution_dpe", manifest = sources_pour(registre_agregats()[["dpe"]]$sources)$id,
-                   relais = character(0)),
-    population = list(forme = "forme_population",
+    logement_stock = list(forme = "forme_mix_logements", agregat = "agregats_logement_stock", brut = "brut_logement_stock", vintages = "vintages_table_logement_stock", manifest = sources_pour(registre_agregats()[["logement_stock"]]$sources)$id,
+                   relais = character(0), relais_construits = character(0)),
+    prix_dvf = list(forme = "forme_prix_m2", agregat = "agregats_prix_dvf", brut = "brut_prix_dvf", vintages = "vintages_table_prix_dvf", manifest = sources_pour(registre_agregats()[["prix_dvf"]]$sources)$id,
+                   relais = character(0), relais_construits = character(0)),
+    dpe = list(forme = "forme_distribution_dpe", agregat = "agregats_dpe", brut = "brut_dpe", vintages = "vintages_table_dpe", manifest = sources_pour(registre_agregats()[["dpe"]]$sources)$id,
+                   relais = character(0), relais_construits = character(0)),
+    population = list(forme = "forme_population", agregat = "agregats_population", brut = "brut_population", vintages = "vintages_table_population",
                        manifest = sources_pour(registre_agregats()[["population"]]$sources)$id,
-                       relais = character(0)),
-    economie = list(forme = "forme_chomage",
-                    manifest = sources_pour(registre_agregats()[["economie"]]$sources)$id,
-                    relais = c("fichier_egss_economie",
-                               "fichier_naf_a17_economie")),
-    milieux = list(forme = "forme_artif_par_habitant",
-                   manifest = sources_pour(registre_agregats()[["milieux"]]$sources)$id, relais = character(0))
+                       relais = character(0), relais_construits = character(0)),
+    chomage = list(forme = "forme_chomage", agregat = "agregats_chomage",
+                   brut = "brut_chomage", vintages = "vintages_table_chomage",
+                   manifest = sources_pour(registre_agregats()[["chomage"]]$sources)$id,
+                   relais = character(0), relais_construits = character(0)),
+    eco_activites = list(forme = "forme_eco_activites",
+                         agregat = "agregats_eco_activites",
+                         brut = "brut_sirene",
+                         vintages = "vintages_table_sirene",
+                         manifest = sources_pour(registre_agregats()[["eco_activites"]]$sources)$id,
+                         relais = c("fichier_egss"),
+                         relais_construits = c("egss_epingle")),
+    structure_etablissements = list(
+      forme = "forme_structure_etablissements",
+      agregat = "agregats_structure_etablissements",
+      brut = "brut_sirene", vintages = "vintages_table_sirene",
+      manifest = sources_pour(registre_agregats()[["structure_etablissements"]]$sources)$id,
+      relais = c("fichier_naf_a17"),
+      relais_construits = c("naf_a17_epingle")),
+    effectifs_salaries = list(
+      forme = "forme_effectifs_salaries",
+      agregat = "agregats_effectifs_salaries",
+      brut = "brut_effectifs_salaries",
+      vintages = "vintages_table_effectifs_salaries",
+      manifest = sources_pour(registre_agregats()[["effectifs_salaries"]]$sources)$id,
+      relais = character(0), relais_construits = character(0)),
+    milieux = list(forme = "forme_artif_par_habitant", agregat = "agregats_milieux", brut = "brut_milieux", vintages = "vintages_table_milieux",
+                   manifest = sources_pour(registre_agregats()[["milieux"]]$sources)$id, relais = character(0), relais_construits = character(0))
   )
   for (slug in names(producteurs)) {
     prod <- producteurs[[slug]]
     amont_forme <- amont(prod$forme)
     # son agrégat, son brut, ses vintages et la chaîne de référence entière.
-    expect_true(all(c(paste0("agregats_", slug), paste0("brut_", slug),
-                      paste0("vintages_table_", slug),
+    expect_true(all(c(prod$agregat, prod$brut, prod$vintages,
                       "forme_reference_territoires", "reference_canonique",
                       "base_epci", "squelette_canonique",
                       "fichier_epci_extrait", "fichier_epci_geo_api",
@@ -392,13 +432,12 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
                 info = slug)
     if (length(prod$relais)) {
       expect_true(all(prod$relais %in% amont_forme), info = slug)
-      expect_true(all(c("artefact_egss_economie",
-                        "correspondance_naf_a17_economie") %in% amont_forme),
+      expect_true(all(prod$relais_construits %in% amont_forme),
                   info = slug)
     }
     # EXACTEMENT ses sources : les source_<id>/fichier_<id> amont valent le
     # manifeste du producteur + le référentiel partagé (+ les fichiers
-    # épinglés des relais économie et les deux cibles fichier_ du
+    # épinglés des relais SIRENE et les deux cibles fichier_ du
     # référentiel lui-même) — jamais la source exclusive d'un autre
     # producteur, jamais le brut/l'agrégat/les vintages d'un autre
     # producteur, jamais une forme d'un autre producteur.
@@ -406,7 +445,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     # fichier_epci est amont de TOUS les producteurs : directement pour
     # ceux qui déclarent epci (logement_stock/population/milieux), via
     # base_epci -> fichier_epci_extrait (S4 : la base partagée suit
-    # l'extraction, qui suit le zip par contenu) pour l'économie —
+    # l'extraction, qui suit le zip par contenu) pour les blocs —
     # une nouvelle édition du zip invalide chaque forme.
     sources_attendues <- c(
       paste0("source_", suffixe_cible_source(ids_attendus)),
@@ -415,8 +454,14 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     sources_amont <- grep("^(source_|fichier_)", amont_forme, value = TRUE)
     expect_identical(sort(sources_amont), sort(sources_attendues), info = slug)
     for (autre in setdiff(names(producteurs), slug)) {
-      expect_false(any(c(paste0("brut_", autre), paste0("agregats_", autre),
-                         paste0("vintages_table_", autre)) %in% amont_forme),
+      # Les noms partagés SIRENE (brut_sirene / vintages_table_sirene) sont
+      # ceux des deux blocs SIRENE eux-mêmes : on ne les compte pas comme
+      # une intrusion de l'autre bloc.
+      noms_autre <- setdiff(c(producteurs[[autre]]$agregat,
+                              producteurs[[autre]]$brut,
+                              producteurs[[autre]]$vintages),
+                            c(prod$agregat, prod$brut, prod$vintages))
+      expect_false(any(noms_autre %in% amont_forme),
                    info = paste(slug, "ne doit pas tirer", autre))
     }
     formes_amont <- setdiff(grep("^forme_", amont_forme, value = TRUE),
@@ -425,7 +470,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
-test_that("la clôture du run léger égale l'ancien run restreint (129 cibles, #1424 S6 + S7 P2 : +6 cibles habitat scindées)", {
+test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, #1424 S6 + S7 P2 : +6 habitat, S7 P3 : +8 blocs économie)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -448,7 +493,11 @@ test_that("la clôture du run léger égale l'ancien run restreint (129 cibles, 
     intersect(vus, stems)
   }
   cloture <- amont(cibles_cron())
-  expect_length(cloture, 129L)
+  # 137 = 129 (S7 P2) + 8 net de la scission économie S7 P3 : +18 cibles
+  # (4 agrégats, 3 bruts, 3 vintages, 4 verrous de bloc, 4 relais renommés)
+  # − 10 retirées (bundle + verrous economie_* + relais renommés), toutes
+  # dans la clôture légère puisque le cron build les quatre formes.
+  expect_length(cloture, 137L)
   expect_true(all(cibles_cron() %in% cloture))
   expect_false(any(c("brut_milieux", "agregats_milieux",
                      "vintages_table_milieux", "brut_mobilite",
@@ -462,9 +511,9 @@ test_that("la clôture du run léger égale l'ancien run restreint (129 cibles, 
   expect_false(any(grepl("^pin_", cloture)))
   expect_setequal(grep("^verif_", cloture, value = TRUE),
                   c("verif_milieux_serie_historique",
-                    "verif_economie_chomage",
-                    "verif_economie_eco_activites",
-                    "verif_economie_e2e"))
+                    "verif_chomage", "verif_eco_activites",
+                    "verif_effectifs_salaries",
+                    "verif_structure_etablissements"))
   # les sources tirées sont exactement celles des trois agrégats légers et du
   # référentiel partagé (plus les fichiers épinglés des relais économie et du
   # référentiel lui-même).
@@ -472,13 +521,16 @@ test_that("la clôture du run léger égale l'ancien run restreint (129 cibles, 
   ids_legers <- unique(c(
     agregats$population$sources, agregats$logement_stock$sources,
     agregats$prix_dvf$sources, agregats$dpe$sources,
-    agregats$economie$sources, "epci", MANIFEST_CLASSES_DENSITE$id,
+    agregats$eco_activites$sources,
+    agregats$structure_etablissements$sources,
+    agregats$effectifs_salaries$sources, agregats$chomage$sources,
+    "epci", MANIFEST_CLASSES_DENSITE$id,
     MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id))
   sources_attendues <- c(
     paste0("source_", suffixe_cible_source(ids_legers)),
     paste0("fichier_", suffixe_cible_source(ids_legers)),
     "fichier_epci_geo_api", "fichier_epci_extrait",
-    "fichier_egss_economie", "fichier_naf_a17_economie")
+    "fichier_egss", "fichier_naf_a17")
   expect_setequal(grep("^(source_|fichier_)", cloture, value = TRUE),
                   sources_attendues)
 })
@@ -643,29 +695,34 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   }
 
   # Aucune collision de nom forme_<id> entre thèmes : les 7 ids population,
-  # les 7 ids logement_stock/dpe/prix_dvf, les 4 ids économie (#1360 PR2), les 3 ids milieux
-  # (#1362 PR2), les 4 ids programmes (#1364 PR2) et `reference_territoires`
+  # les 7 ids logement_stock/dpe/prix_dvf, les 4 ids des blocs (#1360 PR2,
+  # scindés en #1424 S7 P3), les 3 ids milieux (#1362 PR2), les 4 ids
+  # programmes (#1364 PR2) et `reference_territoires`
   # sont disjoints (25 ressources au total), et ce sont EXACTEMENT les
   # cibles forme_ du graphe complet.
+  ids_blocs <- c(ids_ressources_registre("effectifs_salaries"),
+                 ids_ressources_registre("chomage"),
+                 ids_ressources_registre("eco_activites"),
+                 ids_ressources_registre("structure_etablissements"))
   expect_length(intersect(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
-  expect_length(intersect(ids_ressources_registre("population"), ids_ressources_registre("economie")), 0L)
-  expect_length(intersect(c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("population"), ids_blocs), 0L)
+  expect_length(intersect(c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")), ids_blocs), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("population")), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
-  expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("milieux"), ids_blocs), 0L)
   expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("population")), 0L)
   expect_length(intersect(ids_ressources_registre("programmes"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
-  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(ids_ressources_registre("programmes"), ids_blocs), 0L)
   expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("milieux")), 0L)
   expect_false("reference_territoires" %in%
                  c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
-                   ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
+                   ids_blocs, ids_ressources_registre("milieux"),
                    ids_ressources_registre("programmes")))
   expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
-                  ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
+                  ids_blocs, ids_ressources_registre("milieux"),
                   ids_ressources_registre("programmes")), 25L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
-                                 ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
+                                 ids_blocs, ids_ressources_registre("milieux"),
                                  ids_ressources_registre("programmes"),
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
@@ -768,29 +825,48 @@ test_that("les commandes forme population du graphe s'exécutent — builder par
   }
 })
 
-test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câblés sur leurs entrées tracées", {
+test_that("blocs SIRENE/Flores/RP v2 (#1360 PR2, scindés #1424 S7 P3) : les 4 agrégats et forme_<id> câblés sur leurs entrées tracées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # L'intermédiaire couche 1b + une cible de fichier par ressource du
-  # registre économie (PR1). #1360 PR3 : aucun target payload_economie ;
-  # ses formes v2 sont câblées.
-  expect_true(all(c("agregats_economie", "base_epci", "squelette_canonique",
-                    "fichier_egss_economie", "artefact_egss_economie",
-                    "fichier_naf_a17_economie",
-                    "correspondance_naf_a17_economie",
-                    paste0("forme_", ids_ressources_registre("economie"))) %in% noms))
-  expect_false("payload_economie" %in% noms)
-  # Les verrous dont le sujet survit restent câblés ; ceux de la chaîne
-  # LQ/rangs/dortoir (supprimée, Q-E4/Q-E5) sont retirés avec elle.
-  expect_true(all(c("verif_economie_chomage", "verif_economie_eco_activites",
-                    "verif_economie_e2e") %in% noms))
+  # Les intermédiaires couche 1b par bloc + une cible de fichier par
+  # ressource (les ids ne changent pas). Aucun target payload_economie
+  # (historique, #1360 PR3).
+  expect_true(all(c("agregats_eco_activites",
+                    "agregats_structure_etablissements",
+                    "agregats_effectifs_salaries", "agregats_chomage",
+                    "base_epci", "squelette_canonique",
+                    "brut_sirene", "brut_effectifs_salaries", "brut_chomage",
+                    "vintages_table_sirene",
+                    "vintages_table_effectifs_salaries",
+                    "vintages_table_chomage",
+                    "fichier_egss", "egss_epingle",
+                    "fichier_naf_a17", "naf_a17_epingle",
+                    paste0("forme_", c("effectifs_salaries", "chomage",
+                                       "eco_activites",
+                                       "structure_etablissements"))) %in% noms))
+  # Garde de RETRAIT sur les noms HISTORIQUES du bundle (S7 P3) : épinglés
+  # tels quels, jamais renommés aux noms courants.
+  expect_false(any(c("agregats_economie", "brut_economie",
+                     "vintages_table_economie", "payload_economie",
+                     "verif_economie_chomage", "verif_economie_eco_activites",
+                     "verif_economie_e2e", "fichier_egss_economie",
+                     "artefact_egss_economie", "fichier_naf_a17_economie",
+                     "correspondance_naf_a17_economie") %in% noms))
+  # Les verrous par sujet sont câblés ; ceux de la chaîne LQ/rangs/dortoir
+  # (supprimée, Q-E4/Q-E5) restent retirés avec elle (noms historiques).
+  expect_true(all(c("verif_chomage", "verif_eco_activites",
+                    "verif_effectifs_salaries",
+                    "verif_structure_etablissements") %in% noms))
   expect_false(any(c("verif_economie_dortoir", "verif_economie_lq",
                      "verif_economie_lq_flores",
                      "verif_economie_rangs") %in% noms))
+  # Le brut et les vintages SIRENE partagés n'existent qu'en un exemplaire.
+  expect_identical(length(which(noms == "brut_sirene")), 1L)
+  expect_identical(length(which(noms == "vintages_table_sirene")), 1L)
 
   reseau <- reseau_graphe()
   aretes <- reseau$edges
@@ -806,29 +882,45 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
   # Les artefacts épinglés EGSS / NAF→A17 entrent comme cibles de fichiers
   # inst/extdata suivies par contenu (le précédent fichier_epci_geo_api /
   # épingles raccordement) : l'artefact construit dépend de SON fichier.
-  expect_true("fichier_egss_economie" %in%
-                dependances("artefact_egss_economie"))
-  expect_true("fichier_naf_a17_economie" %in%
-                dependances("correspondance_naf_a17_economie"))
+  expect_true("fichier_egss" %in% dependances("egss_epingle"))
+  expect_true("fichier_naf_a17" %in% dependances("naf_a17_epingle"))
   # L'entrée supplémentaire générique (Q-E6) : chaque symbole nommé est une
-  # dépendance de agregats_economie, à côté du brut du thème.
-  for (dep in c("brut_economie", "base_epci", "squelette_canonique",
-                "artefact_egss_economie",
-                "correspondance_naf_a17_economie")) {
-    expect_true(dep %in% dependances("agregats_economie"),
-                info = paste("agregats_economie ne dépend pas de", dep))
+  # dépendance de SON agrégat, à côté de SON brut — et d'aucun autre bloc.
+  deps_par_agregat <- list(
+    agregats_eco_activites = c("brut_sirene", "base_epci",
+                               "squelette_canonique", "egss_epingle"),
+    agregats_structure_etablissements = c("brut_sirene", "base_epci",
+                                          "squelette_canonique",
+                                          "naf_a17_epingle"),
+    agregats_effectifs_salaries = c("brut_effectifs_salaries", "base_epci",
+                                    "squelette_canonique"),
+    agregats_chomage = c("brut_chomage", "base_epci",
+                         "squelette_canonique"))
+  for (agregat in names(deps_par_agregat)) {
+    for (dep in deps_par_agregat[[agregat]]) {
+      expect_true(dep %in% dependances(agregat),
+                  info = paste(agregat, "ne dépend pas de", dep))
+    }
   }
-  for (id in ids_ressources_registre("economie")) {
+  # Chaque forme ne dépend que de SON agrégat et de SES vintages.
+  forme_par_ressource <- list(
+    effectifs_salaries = c("agregats_effectifs_salaries",
+                           "vintages_table_effectifs_salaries"),
+    chomage = c("agregats_chomage", "vintages_table_chomage"),
+    eco_activites = c("agregats_eco_activites", "vintages_table_sirene"),
+    structure_etablissements = c("agregats_structure_etablissements",
+                                 "vintages_table_sirene"))
+  for (id in names(forme_par_ressource)) {
     cible <- paste0("forme_", id)
-    for (dep in c("agregats_economie", "forme_reference_territoires",
-                  "vintages_table_economie")) {
+    for (dep in c(forme_par_ressource[[id]],
+                  "forme_reference_territoires")) {
       expect_true(dep %in% dependances(cible),
                   info = paste(cible, "ne dépend pas de", dep))
     }
   }
 })
 
-test_that("grappe_formes : les commandes logement_stock/prix_dvf/dpe/population/économie portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4, S7 P2)", {
+test_that("grappe_formes : les commandes logement_stock/prix_dvf/dpe/population/blocs portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4, S7 P2/P3)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -861,20 +953,36 @@ test_that("grappe_formes : les commandes logement_stock/prix_dvf/dpe/population/
                           "     squelette_canonique\n",
                           "     construire_agregats_population(brut_population, ",
                           "squelette = squelette_canonique)\n }"))
-  # Économie : base partagée + squelette canonique + ses trois entrées
-  # tracées nommées de #1360 PR2, épinglées octet pour octet (retour de
-  # ligne du déparse compris).
-  expect_identical(commande("agregats_economie"),
-                   paste0("{\n     brut_economie\n     base_epci\n",
+  # Blocs SIRENE/Flores/RP (#1424 S7 P3) : base partagée + squelette
+  # canonique + l'entrée tracée propre au bloc (Q-E6 pour éco/structure),
+  # épinglées octet pour octet (retour de ligne du déparse compris).
+  expect_identical(commande("agregats_eco_activites"),
+                   paste0("{\n     brut_sirene\n     base_epci\n",
                           "     squelette_canonique\n",
-                          "     artefact_egss_economie\n",
-                          "     correspondance_naf_a17_economie\n",
-                          "     construire_agregats_economie(brut_economie, ",
+                          "     egss_epingle\n",
+                          "     construire_agregats_eco_activites(brut_sirene, ",
                           "base_epci = base_epci, \n",
                           "         squelette = squelette_canonique, ",
-                          "artefact = artefact_egss_economie, \n",
-                          "         correspondance = correspondance_naf_a17_economie)\n }"))
-  # Les formes logement_stock/prix_dvf/dpe/population/économie gardent leur composition exacte
+                          "artefact = egss_epingle)\n }"))
+  expect_identical(commande("agregats_structure_etablissements"),
+                   paste0("{\n     brut_sirene\n     base_epci\n",
+                          "     squelette_canonique\n",
+                          "     naf_a17_epingle\n",
+                          "     construire_agregats_structure_etablissements(brut_sirene, \n",
+                          "         base_epci = base_epci, squelette = squelette_canonique, \n",
+                          "         correspondance = naf_a17_epingle)\n }"))
+  expect_identical(commande("agregats_effectifs_salaries"),
+                   paste0("{\n     brut_effectifs_salaries\n     base_epci\n",
+                          "     squelette_canonique\n",
+                          "     construire_agregats_effectifs_salaries(brut_effectifs_salaries, \n",
+                          "         base_epci = base_epci, squelette = squelette_canonique)\n }"))
+  expect_identical(commande("agregats_chomage"),
+                   paste0("{\n     brut_chomage\n     base_epci\n",
+                          "     squelette_canonique\n",
+                          "     construire_agregats_chomage(brut_chomage, ",
+                          "base_epci = base_epci, \n",
+                          "         squelette = squelette_canonique)\n }"))
+  # Les formes logement_stock/prix_dvf/dpe/population/blocs gardent leur composition exacte
   # (espaces retirés : aucune dépendance ni appel ne bouge).
   for (slug in c("logement_stock", "dpe", "prix_dvf")) {
     for (id in ids_ressources_registre(slug)) {
@@ -892,10 +1000,17 @@ test_that("grappe_formes : les commandes logement_stock/prix_dvf/dpe/population/
       gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
       info = id)
   }
-  for (id in ids_ressources_registre("economie")) {
+  forme_par_ressource <- list(
+    effectifs_salaries = c("agregats_effectifs_salaries",
+                           "vintages_table_effectifs_salaries"),
+    chomage = c("agregats_chomage", "vintages_table_chomage"),
+    eco_activites = c("agregats_eco_activites", "vintages_table_sirene"),
+    structure_etablissements = c("agregats_structure_etablissements",
+                                 "vintages_table_sirene"))
+  for (id in names(forme_par_ressource)) {
     expect_true(grepl(
-      paste0("ressource_", id,
-             "(agregats_economie,jeu,vintages_table_economie)"),
+      paste0("ressource_", id, "(", forme_par_ressource[[id]][[1L]],
+             ",jeu,", forme_par_ressource[[id]][[2L]], ")"),
       gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
       info = id)
   }
@@ -905,31 +1020,31 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
   env <- charger_pieces_graphe("grappe_formes")
   env$tar_target_raw <- targets::tar_target_raw
 
-  entree_economie <- registre_agregats()[["economie"]]
-  ressources_economie <- Filter(
-    function(r) identical(r$agregat, entree_economie$nom),
+  entree_eco <- registre_agregats()[["eco_activites"]]
+  ressources_eco <- Filter(
+    function(r) identical(r$agregat, entree_eco$nom),
     registre_ressources())
 
   # Symboles nommés valides : aucun refus (la commande générée est prouvée
   # sur le graphe réel dans le bloc fonctionnel ci-dessous).
-  expect_silent(env$grappe_formes(entree_economie, ressources_economie))
+  expect_silent(env$grappe_formes(entree_eco, ressources_eco))
 
   # Sans nom, en double, ou non-symbole (une expression ou une chaîne
   # échapperaient au suivi de dépendances de targets) : refus bruyant
   # nommant le paramètre — jamais une entrée silencieusement ignorée.
-  fautive <- entree_economie
+  fautive <- entree_eco
   fautive$entrees <- list(as.name("base_epci"))
-  expect_error(env$grappe_formes(fautive, ressources_economie),
+  expect_error(env$grappe_formes(fautive, ressources_eco),
                "entrees_agregateur")
   fautive$entrees <- list(base_epci = as.name("a"),
                           base_epci = as.name("b"))
-  expect_error(env$grappe_formes(fautive, ressources_economie),
+  expect_error(env$grappe_formes(fautive, ressources_eco),
                "entrees_agregateur")
   fautive$entrees <- list(base_epci = quote(lire_epci(fichier_epci_extrait)))
-  expect_error(env$grappe_formes(fautive, ressources_economie),
+  expect_error(env$grappe_formes(fautive, ressources_eco),
                "entrees_agregateur")
   fautive$entrees <- list(base_epci = "base_epci")
-  expect_error(env$grappe_formes(fautive, ressources_economie),
+  expect_error(env$grappe_formes(fautive, ressources_eco),
                "entrees_agregateur")
 
   # Une ressource déclarée sur un autre agrégat (ou les vintages d'un
@@ -938,11 +1053,11 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
   ressources_dpe <- Filter(
     function(r) identical(r$agregat, "agregats_dpe"),
     registre_ressources())
-  expect_error(env$grappe_formes(entree_economie, ressources_dpe),
+  expect_error(env$grappe_formes(entree_eco, ressources_dpe),
                "grappe_formes")
 })
 
-test_that("les commandes forme économie du graphe s'exécutent — entrées tracées par symbole, écrivain unique (#1360 PR2)", {
+test_that("les commandes forme des blocs du graphe s'exécutent — entrées tracées par symbole, écrivain unique (#1360 PR2, #1424 S7 P3)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -950,32 +1065,57 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   commande <- function(nom) manifeste$command[manifeste$name == nom]
   propre <- function(nom) gsub("\\s+", "", commande(nom))
 
-  # (a) Structure : l'agrégateur est appelé PAR SYMBOLE sur brut_economie
+  # (a) Structure : chaque agrégateur est appelé PAR SYMBOLE sur SON brut
   # et sur ses entrées SUPPLÉMENTAIRES NOMMÉES (Q-E6) — la base EPCI est
   # lue par lire_epci dans SA cible valeur, les artefacts épinglés sont
   # construits depuis LEUR fichier inst/extdata tracé par contenu ;
   # chaque forme garde la composition logement_stock/prix_dvf/dpe/population.
-  # S4 : la base est la cible partagée unique, lue dans SA commande
+  # S4 : la base est la cible partagée unique, lue dans SA commande.
   expect_true(grepl("lire_epci(fichier_epci_extrait)",
                     propre("base_epci"), fixed = TRUE))
+  # Garde historique : l'ex-relais par producteur ne réapparaît pas.
   expect_false("base_epci_economie" %in% manifeste$name)
   expect_true(grepl('system.file("extdata",EGSS_ARTEFACT_FICHIER,package="lusk")',
-                    propre("fichier_egss_economie"), fixed = TRUE))
-  expect_true(grepl("artefact_egss(fichier_egss_economie)",
-                    propre("artefact_egss_economie"), fixed = TRUE))
+                    propre("fichier_egss"), fixed = TRUE))
+  expect_true(grepl("artefact_egss(fichier_egss)",
+                    propre("egss_epingle"), fixed = TRUE))
   expect_true(grepl('system.file("extdata",NAF_A17_ARTEFACT_FICHIER,package="lusk")',
-                    propre("fichier_naf_a17_economie"), fixed = TRUE))
-  expect_true(grepl("artefact_naf_a17(fichier_naf_a17_economie)",
-                    propre("correspondance_naf_a17_economie"), fixed = TRUE))
+                    propre("fichier_naf_a17"), fixed = TRUE))
+  expect_true(grepl("artefact_naf_a17(fichier_naf_a17)",
+                    propre("naf_a17_epingle"), fixed = TRUE))
   expect_true(grepl(
-    "construire_agregats_economie(brut_economie,base_epci=base_epci,squelette=squelette_canonique,artefact=artefact_egss_economie,correspondance=correspondance_naf_a17_economie)",
-    propre("agregats_economie"), fixed = TRUE))
-  for (id in ids_ressources_registre("economie")) {
+    "construire_agregats_eco_activites(brut_sirene,base_epci=base_epci,squelette=squelette_canonique,artefact=egss_epingle)",
+    propre("agregats_eco_activites"), fixed = TRUE))
+  expect_true(grepl(
+    "construire_agregats_structure_etablissements(brut_sirene,base_epci=base_epci,squelette=squelette_canonique,correspondance=naf_a17_epingle)",
+    propre("agregats_structure_etablissements"), fixed = TRUE))
+  expect_true(grepl(
+    "construire_agregats_effectifs_salaries(brut_effectifs_salaries,base_epci=base_epci,squelette=squelette_canonique)",
+    propre("agregats_effectifs_salaries"), fixed = TRUE))
+  expect_true(grepl(
+    "construire_agregats_chomage(brut_chomage,base_epci=base_epci,squelette=squelette_canonique)",
+    propre("agregats_chomage"), fixed = TRUE))
+  # Les bruts sont appelés par symbole SUR LEUR builder de source.
+  expect_true(grepl("construire_sirene_normalise(cache=",
+                    propre("brut_sirene"), fixed = TRUE))
+  expect_true(grepl("construire_brut_flores(cache=",
+                    propre("brut_effectifs_salaries"), fixed = TRUE))
+  expect_true(grepl("construire_brut_rp_chomage(cache=",
+                    propre("brut_chomage"), fixed = TRUE))
+  forme_par_ressource <- list(
+    effectifs_salaries = c("agregats_effectifs_salaries",
+                           "vintages_table_effectifs_salaries"),
+    chomage = c("agregats_chomage", "vintages_table_chomage"),
+    eco_activites = c("agregats_eco_activites", "vintages_table_sirene"),
+    structure_etablissements = c("agregats_structure_etablissements",
+                                 "vintages_table_sirene"))
+  for (id in names(forme_par_ressource)) {
     cmd <- propre(paste0("forme_", id))
     expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
                       cmd, fixed = TRUE), info = id)
-    expect_true(grepl(paste0("ressource_", id,
-                             "(agregats_economie,jeu,vintages_table_economie)"),
+    expect_true(grepl(paste0("ressource_", id, "(",
+                             forme_par_ressource[[id]][[1L]], ",jeu,",
+                             forme_par_ressource[[id]][[2L]], ")"),
                       cmd, fixed = TRUE), info = id)
     expect_true(grepl(
       "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
@@ -983,61 +1123,80 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   }
 
   # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées
-  # sur le fixture couche 1 partagé (helper-fixture-economie.R — celui
+  # sur le fixture couche 1 partagé (helper-fixture-agregats.R — celui
   # des tests PR1 et du tier-2) : l'évaluation tourne depuis un
   # répertoire temporaire — jamais le cache du dépôt.
-  donnees <- donnees_economie_v2_agregats()
+  donnees <- donnees_agregats_fixture()
   environnement <- new.env(parent = asNamespace("lusk"))
-  environnement$brut_economie <- donnees
-  environnement$base_epci <- base_epci_economie
+  environnement$brut_sirene <- donnees$sirene_snapshot
+  environnement$brut_effectifs_salaries <- list(
+    flores_a88 = donnees$flores_a88)
+  environnement$brut_chomage <- donnees$rp_chomage
+  environnement$base_epci <- base_epci_fixture
   # S4 : le squelette canonique du fixture (base miniature du test)
-  environnement$squelette_canonique <-
-    squelette_canonique_depuis_base_test(base_epci_economie)
-  environnement$artefact_egss_economie <- artefact_egss()
-  environnement$correspondance_naf_a17_economie <- artefact_naf_a17()
-  invisible(capture.output(
-    agregats <- eval(parse(text = commande("agregats_economie"))[[1L]],
-                     envir = environnement)
-  ))
-  expect_identical(agregats, construire_agregats_economie(
-    donnees, base_epci_economie, artefact_egss(), artefact_naf_a17(),
-    squelette = environnement$squelette_canonique))
+  environnement$squelette_canonique <- squelette_agregats_fixture()
+  environnement$egss_epingle <- artefact_egss()
+  environnement$naf_a17_epingle <- artefact_naf_a17()
+  evalue <- function(nom) {
+    invisible(capture.output(
+      valeur <- eval(parse(text = commande(nom))[[1L]],
+                     envir = environnement)))
+    valeur
+  }
+  # Chaque commande agregats_* évaluée égale l'appel direct de SON builder
+  # sur SON brut du fixture (le slug du bloc EST l'id de sa ressource).
+  agregats_par_bloc <- list(
+    eco_activites = evalue("agregats_eco_activites"),
+    structure_etablissements = evalue("agregats_structure_etablissements"),
+    effectifs_salaries = evalue("agregats_effectifs_salaries"),
+    chomage = evalue("agregats_chomage"))
+  expect_identical(
+    agregats_par_bloc$eco_activites,
+    construire_agregats_eco_activites(
+      donnees$sirene_snapshot, base_epci_fixture, artefact_egss(),
+      squelette = environnement$squelette_canonique))
+  expect_identical(
+    agregats_par_bloc$structure_etablissements,
+    construire_agregats_structure_etablissements(
+      donnees$sirene_snapshot, base_epci_fixture, artefact_naf_a17(),
+      squelette = environnement$squelette_canonique))
+  expect_identical(
+    agregats_par_bloc$effectifs_salaries,
+    construire_agregats_effectifs_salaries(
+      environnement$brut_effectifs_salaries, base_epci_fixture,
+      squelette = environnement$squelette_canonique))
+  expect_identical(
+    agregats_par_bloc$chomage,
+    construire_agregats_chomage(
+      donnees$rp_chomage, base_epci_fixture,
+      squelette = environnement$squelette_canonique))
 
   # Les commandes des épingles sont évaluées telles quelles : le fichier
   # tracé résout vers le CSV inst/extdata réel, et l'artefact construit
   # depuis CE chemin est identique à l'artefact par défaut.
-  environnement$fichier_egss_economie <- eval(
-    parse(text = commande("fichier_egss_economie"))[[1L]],
-    envir = environnement)
-  expect_true(file.exists(environnement$fichier_egss_economie))
-  expect_identical(
-    eval(parse(text = commande("artefact_egss_economie"))[[1L]],
-         envir = environnement),
-    artefact_egss())
-  environnement$fichier_naf_a17_economie <- eval(
-    parse(text = commande("fichier_naf_a17_economie"))[[1L]],
-    envir = environnement)
-  expect_true(file.exists(environnement$fichier_naf_a17_economie))
-  expect_identical(
-    eval(parse(text = commande("correspondance_naf_a17_economie"))[[1L]],
-         envir = environnement),
-    artefact_naf_a17())
+  environnement$fichier_egss <- evalue("fichier_egss")
+  expect_true(file.exists(environnement$fichier_egss))
+  expect_identical(evalue("egss_epingle"), artefact_egss())
+  environnement$fichier_naf_a17 <- evalue("fichier_naf_a17")
+  expect_true(file.exists(environnement$fichier_naf_a17))
+  expect_identical(evalue("naf_a17_epingle"), artefact_naf_a17())
 
-  # La référence mini vient du seam partagé : les agregats économie ne
+  # La référence mini vient du seam partagé : les agregats des blocs ne
   # portent pas `nom` (PR1 les a restreints aux comptes), le squelette
-  # CANONIQUE du fixture (celui passé à l'agrégateur, S4) porte l'identité
+  # CANONIQUE du fixture (celui passé aux agrégateurs, S4) porte l'identité
   # — aucun fixture de référence propre à ce fichier.
   territoires_ref <- environnement$squelette_canonique
-  expect_identical(sort(as.character(territoires_ref$code)),
-                   sort(as.character(agregats$code)))
+  for (id in names(agregats_par_bloc)) {
+    expect_identical(sort(as.character(territoires_ref$code)),
+                     sort(as.character(agregats_par_bloc[[id]]$code)),
+                     info = id)
+  }
   recu_ref <- reference_v2_theme_test(
-    territoires_ref, repertoire = tempfile("ref-economie-graphe-"))
-  environnement$agregats_economie <- agregats
+    territoires_ref, repertoire = tempfile("ref-blocs-graphe-"))
   environnement$forme_reference_territoires <- recu_ref$chemin
-  environnement$vintages_table_economie <- vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw")
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
 
-  dossier_travail <- tempfile("graphe-economie-")
+  dossier_travail <- tempfile("graphe-blocs-")
   dir.create(dossier_travail, recursive = TRUE)
   withr::local_dir(dossier_travail)
 
@@ -1047,7 +1206,13 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
     eco_activites = ressource_eco_activites,
     structure_etablissements = ressource_structure_etablissements
   )
-  for (id in ids_ressources_registre("economie")) {
+  for (id in names(builders)) {
+    # Le slug du bloc EST l'id de sa ressource (un agrégat par ressource).
+    environnement[[forme_par_ressource[[id]][[1L]]]] <-
+      agregats_par_bloc[[id]]
+    environnement[[forme_par_ressource[[id]][[2L]]]] <-
+      vintages_depuis_manifest(sources_pour(
+        registre_agregats()[[id]]$sources), cache = "data/raw")
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],
@@ -1056,8 +1221,8 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
     expect_length(chemin, 1L)
     expect_true(file.exists(chemin), info = id)
 
-    res <- builders[[id]](agregats, jeu,
-                          environnement$vintages_table_economie)
+    res <- builders[[id]](agregats_par_bloc[[id]], jeu,
+                          environnement[[forme_par_ressource[[id]][[2L]]]])
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
@@ -1242,8 +1407,16 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
   # directement le registre ; le DPE et Mobilité gardent leur builder réel.
   expect_true(grepl("vintages_depuis_manifest(sources_pour(c(",
                     commande("vintages_table_population"), fixed = TRUE))
-  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_economie"),
+  # Trois tables pour les quatre blocs SIRENE/Flores/RP (#1424 S7 P3) :
+  # sirene (partagée éco+structure, source unique sans c(...)) et rp_chomage
+  # en projection directe à un id, effectifs en projection à deux ids.
+  expect_true(grepl('vintages_depuis_manifest(sources_pour("sirene_snapshot")',
+                    commande("vintages_table_sirene"), fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(",
+                    commande("vintages_table_effectifs_salaries"),
                     fixed = TRUE))
+  expect_true(grepl('vintages_depuis_manifest(sources_pour("rp_chomage")',
+                    commande("vintages_table_chomage"), fixed = TRUE))
   expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_milieux"),
                     fixed = TRUE))
   expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_programmes"),
@@ -1261,22 +1434,29 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   cibles_stem <- reseau$vertices$name[reseau$vertices$type == "stem"]
 
   # Issue #1424 S2 : la frontière de skip est PAR SOURCE, plus par thème —
-  # `brut_<thème>` et `vintages_table_<thème>` dépendent DIRECTEMENT des
+  # chaque `brut_*` / `vintages_table_*` dépend DIRECTEMENT des
   # `fichier_<id>` de LEUR sous-ensemble du registre, et de rien d'autre
-  # (aucun brut/vintages d'un autre thème en amont). Les sources partagées
-  # (`epci`, `serie_historique`) sont les seules cibles communes assumées.
+  # (aucun brut/vintages d'un autre producteur en amont). Les sources
+  # partagées (`epci`, `serie_historique`, le snapshot SIRENE des blocs
+  # éco+structure) sont les seules cibles communes assumées.
   # Issue #1424 S6 : les sous-ensembles viennent des entrées du registre des
-  # agrégats (les six producteurs, programmes inclus — jamais un descripteur).
-  themes <- registre_agregats()
-  for (theme in names(themes)) {
-    attendus <- paste0("fichier_", suffixe_cible_source(themes[[theme]]$sources))
-    for (cible in c(paste0("brut_", theme), paste0("vintages_table_", theme))) {
+  # agrégats (les producteurs, programmes inclus — jamais un descripteur).
+  # #1424 S7 P3 : les cibles sont lues sur les entrées (brut_sirene est
+  # partagé par deux entrées jumelles — vérifié une fois).
+  entrees <- registre_agregats()
+  cibles_brutes_ou_vintages <- unique(unlist(
+    lapply(entrees, function(e) c(e$brut, e$vintages)), use.names = FALSE))
+  vus <- character(0)
+  for (entree in entrees) {
+    attendus <- paste0("fichier_",
+                       suffixe_cible_source(entree$sources))
+    for (cible in c(entree$brut, entree$vintages)) {
+      if (cible %in% vus) next
+      vus <- c(vus, cible)
       deps <- intersect(dependances(cible), cibles_stem)
       expect_setequal(deps, attendus)
-      autres <- paste0(c("brut_", "vintages_table_"),
-                       rep(setdiff(names(themes), theme), each = 2))
-      expect_false(any(autres %in% deps),
-                   info = paste(cible, "dépend d'un autre thème"))
+      expect_false(any(deps %in% cibles_brutes_ou_vintages),
+                   info = paste(cible, "dépend d'un autre brut/vintages"))
     }
   }
   # Les sources partagées sont bien consommées des deux côtés (le partage

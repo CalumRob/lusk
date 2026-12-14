@@ -1,16 +1,16 @@
-# test-analytics-economie-lq ----------------------------------------------------
+# test-structure-a17 ----------------------------------------------------
 # Le comptage SIRENE de la couche 1b v2 (#1360 PR3) : le regroupement de la
 # dimension tranche (somme `value` par commune × code APE) et le MAPPING A17
 # (issue #427 : jointure EXACTE sous_classe = activity_code vers l'artefact
 # épinglé, re-somme des n par commune × A17, libellés officiels ; les codes
 # non mappables sont EXCLUS et RAPPORTÉS — jamais silencieux). C'est la
-# matière des comptes etab_<A17> de construire_agregats_economie.
+# matière des comptes etab_<A17> de construire_agregats_structure_etablissements.
 #
 # #1360 PR3 : la chaîne LQ de Balassa (continue, même-échelle), l'Histoire
 # top-5, la présence régionale, la matrice M, le plancher comme exclusion
 # du calcul et construire_analytique_lq_economie sont supprimés du
 # producteur (décision owner Q-E4) — leurs faits survivent côté lecture :
-# les parts A17 publiées (test-ressources-economie-v2.R, qui redérive la
+# les parts A17 publiées (test-ressources-v2.R, qui redérive la
 # LQ v1 depuis structure_etablissements) et le plancher communal comme
 # Statut. Les assertions LQ/top-5/matrice ci-dessous partent donc avec
 # leur sujet ; le regroupement et le mapping restent testés ici, à la main.

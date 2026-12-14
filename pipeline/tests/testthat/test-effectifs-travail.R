@@ -1,4 +1,4 @@
-# test-analytics-economie-dormitory ---------------------------------------------
+# test-effectifs-travail ---------------------------------------------
 # #1360 PR3 : du module dortoir ne survit que `agreger_effectifs_travail`
 # (la somme Flores A88 au lieu de travail qui nourrit la ressource v2
 # `effectifs_salaries`, décision Q-E2 : aucun plancher sur le total, une

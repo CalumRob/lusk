@@ -1,7 +1,7 @@
 # agregats_eco_activites -------------------------------------------------------
 # Le bloc éco-activités EGSS de l'ancien bundle économie (issue #1424 S7 P3,
 # bloc E2 du design-1424-s7-split §2.3) : le snapshot SIRENE joint à
-# l'artefact EGSS (construire_eco_activites_economie, eco_activites.R) donne
+# l'artefact EGSS (construire_eco_activites, eco_activites.R) donne
 # les comptes communaux n_eco / n_etablissements, complétés aux communes de
 # la base EPCI (absente du snapshot = 0 : le snapshot ne porte que des
 # cellules observées), déclinés aux niveaux puis joints sur le squelette

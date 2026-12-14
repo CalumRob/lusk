@@ -1,4 +1,4 @@
-# test-analytics-economie-green -------------------------------------------------
+# test-eco-activites -------------------------------------------------
 # Le score « vert » (plan economie-analytical-phase, todo 3 / T3) : la part des
 # établissements ACTIFS dans les classes d'éco-activités, commune par commune —
 # la jointure au grain CLASSE (gate H = B : la liste opérationnelle Eurostat
@@ -93,7 +93,7 @@ fixture_sirene_green <- function() {
 
 # construire le fixture prêt pour le calcul
 construire_green_fixture <- function() {
-  construire_eco_activites_economie(fixture_sirene_green(), artefact_egss())
+  construire_eco_activites(fixture_sirene_green(), artefact_egss())
 }
 
 # 1. L'artefact EGSS : versionné, épinglé, testé ---------------------------------
