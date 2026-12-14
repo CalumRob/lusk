@@ -17,7 +17,8 @@ import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
   analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
-  predicatsFiltre, recalculerValeurSurPassants, texteAppercuFiltre, verbaliserFiltre,
+  expressionAutomatique, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
+  texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
 } from '../cahier/figure/core/filtre'
 import type { Territoire } from '@/payload/types'
@@ -1036,5 +1037,90 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     expect(texteAppercuFiltre(barresPonderees)).not.toContain('non calculable')
 
     expect(texteAppercuFiltre(composerNuage(specNuage))).toBeNull()
+  })
+})
+
+/* ------------------------------------------- expression textuelle (revue Partie 2) */
+
+describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => {
+  const conditions = {
+    A: { source: { kind: 'cellule', cellule: population, niveau: 'commune' } as const, condition: { kind: 'au-moins', valeur: 20_000 } as const },
+    B: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' } as const, condition: { kind: 'dans', valeurs: ['7'] } as const },
+    C: { source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' } as const, condition: { kind: 'dans', valeurs: ['C'] } as const },
+  }
+  const evaluerTexte = (texte: string, tris: Record<string, ValeurTriFiltre>) => {
+    const resolu = parserExpressionFiltre(texte, conditions as any)
+    if (!resolu.ok) throw new Error(`parse refusé : ${resolu.erreur.message}`)
+    return evaluerFiltre(resolu.arbre, (p) => {
+      const entree = Object.entries(conditions).find(([, c]) =>
+        JSON.stringify(c.source) === JSON.stringify(p.source) && JSON.stringify(c.condition) === JSON.stringify(p.condition))
+      return entree ? tris[entree[0]]! : 'inconnu'
+    })
+  }
+
+  it('précédence NON > ET > OU : A OU B ET C vaut A OU (B ET C)', () => {
+    expect(evaluerTexte('A OU B ET C', { A: 'non', B: 'oui', C: 'non' })).toBe('non') // B∧C=Non → Non∨Non
+    expect(evaluerTexte('A OU B ET C', { A: 'non', B: 'oui', C: 'oui' })).toBe('oui')
+    expect(evaluerTexte('A OU B ET C', { A: 'oui', B: 'non', C: 'non' })).toBe('oui')
+  })
+
+  it('les deux langues et la casse : « (A et B) or not C »', () => {
+    expect(evaluerTexte('(A et B) or not C', { A: 'oui', B: 'oui', C: 'oui' })).toBe('non')
+    expect(evaluerTexte('(A et B) or not C', { A: 'oui', B: 'oui', C: 'non' })).toBe('oui')
+    expect(evaluerTexte('a Et b', { A: 'oui', B: 'oui', C: 'non' })).toBe('oui')
+    expect(evaluerTexte('NON A', { A: 'oui', B: 'oui', C: 'oui' })).toBe('non')
+  })
+
+  it('parenthèses : A ET (B OU C) ne vaut pas (A ET B) OU C', () => {
+    expect(evaluerTexte('A ET (B OU C)', { A: 'non', B: 'oui', C: 'oui' })).toBe('non')
+    expect(evaluerTexte('(A ET B) OU C', { A: 'non', B: 'oui', C: 'oui' })).toBe('oui')
+  })
+
+  it('erreurs positionnées : paren fermante en trop, manquante, lettre inconnue, condition inutilisée, vide', () => {
+    const trop = parserExpressionFiltre('A ET B)', conditions as any)
+    expect(trop.ok).toBe(false)
+    if (!trop.ok) { expect(trop.erreur.position).toBe(6); expect(trop.erreur.message).toMatch(/parenthèse/i) }
+
+    const manquante = parserExpressionFiltre('(A ET B', conditions as any)
+    expect(manquante.ok).toBe(false)
+    if (!manquante.ok) { expect(manquante.erreur.position).toBe(0); expect(manquante.erreur.message).toMatch(/parenthèse/i) }
+
+    const inconnue = parserExpressionFiltre('A ET Z', conditions as any)
+    expect(inconnue.ok).toBe(false)
+    if (!inconnue.ok) { expect(inconnue.erreur.position).toBe(5); expect(inconnue.erreur.message).toContain('Z') }
+
+    const inutilisee = parserExpressionFiltre('A ET B', conditions as any)
+    expect(inutilisee.ok).toBe(false)
+    if (!inutilisee.ok) { expect(inutilisee.erreur.message).toContain('C') }
+
+    const vide = parserExpressionFiltre('   ', conditions as any)
+    expect(vide.ok).toBe(false)
+    if (!vide.ok) { expect(vide.erreur.message).toMatch(/vide/i) }
+
+    const operateurFinal = parserExpressionFiltre('A ET', conditions as any)
+    expect(operateurFinal.ok).toBe(false)
+    if (!operateurFinal.ok) { expect(operateurFinal.erreur.position).toBe(2) }
+  })
+
+  it('expression automatique : A ET B ET C dans l\u2019ordre des lettres, vide sans condition', () => {
+    expect(expressionAutomatique(conditions as any)).toBe('A ET B ET C')
+    expect(expressionAutomatique({})).toBe('')
+    expect(expressionAutomatique({ B: conditions.B } as any)).toBe('B')
+  })
+
+  it('aller-retour verbatim : le texte stocké est celui tapé, relu tel quel', () => {
+    const spec = { conditions, expression: '(a et B) OR not C', auto: false } as any
+    const resolu = resoudreFiltre(spec)
+    expect(resolu.erreur).toBeNull()
+    expect(spec.expression).toBe('(a et B) OR not C')
+    expect(resolu.arbre).not.toBeNull()
+  })
+
+  it('auto suit les conditions ; tapé une fois, figé (auto:false)', () => {
+    const enAuto = resoudreFiltre({ conditions, expression: expressionAutomatique(conditions as any), auto: true })
+    expect(enAuto.erreur).toBeNull()
+    expect(enAuto.arbre).not.toBeNull()
+    const fige = resoudreFiltre({ conditions, expression: 'C', auto: false })
+    expect(fige.erreur?.message).toContain('A')
   })
 })
