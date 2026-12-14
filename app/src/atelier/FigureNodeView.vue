@@ -49,8 +49,8 @@ function shouldSelectFigure(event: Event): boolean {
   if (!target) return false
   // Clicks inside editable figure texts keep normal caret placement.
   if (target.closest('.cahier-figure-texts')) return false
-  // Une étiquette de barre éditable reçoit son propre clic (caret + saisie).
-  if (target.closest('[data-nom-barre]')) return false
+  // Une étiquette de barre ou de créneau éditable reçoit son propre clic (caret + saisie) (#1452 revue).
+  if (target.closest('[data-nom-barre], [data-nom-groupe]')) return false
   // Keep native controls/links working.
   if (target.closest('button, a, input, select, textarea')) return false
   return typeof props.getPos === 'function'

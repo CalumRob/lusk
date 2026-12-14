@@ -407,6 +407,16 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('editBarLabel')).toBeUndefined()
   })
 
+  it('en Lignes, l’étiquette du créneau s’édite aussi par son id de groupe (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe({ orientation: 'lignes' }), interactive: true } })
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('Rangée doux')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', 'Rangée doux'])
+  })
+
   it('en toile, le crochet paraît sur le créneau visé pendant un glisser au centre — et seulement lui (#1452 revue)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
