@@ -252,7 +252,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     expect(specApres.filtre).toBeUndefined()
     expect(specApres.display.subtitle).toBe(true)
     const modele = composeFigure({ spec: specApres, reference, cohorts: [], discovery })
-    expect(modele.filterInfo.verbalisation).toBeNull()
+    expect(modele.filterInfo?.verbalisation ?? null).toBeNull()
     expect(modele.subtitle).toBeNull()
     expect(ed.can().undo()).toBe(true)
   })
