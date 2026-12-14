@@ -247,7 +247,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     expect(w.find('[data-onglet-barres]').exists()).toBe(true)
     expect(w.find('[data-filtre-onglet]').exists()).toBe(true)
     expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
-    expect(w.find('[data-filtre-effet]').text()).toContain('agrégat')
+    expect(w.find('[data-filtre-effet]').text()).toContain('dans chaque barre')
   })
 
   it('compte sous l’onglet = communes réellement dessinées par le modèle du brouillon', async () => {
@@ -260,7 +260,7 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     await attendreAcquisitions()
     const apercu = w.find('[data-filtre-apercu]')
     expect(apercu.exists()).toBe(true)
-    expect(apercu.text()).toContain('2 lignes retenues sur 3')
+    expect(apercu.text()).toContain('2 communes retenues sur 3')
   })
 })
 
@@ -343,7 +343,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
       conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
       expression: 'A', auto: true,
     }, cohortesPop)
-    // Nuage en lignes communes, prédicat commune : inclusion des lignes.
-    expect(w.find('[data-filtre-effet]').text()).toContain('ne garde que les lignes')
+    // Nuage en communes, prédicat commune : inclusion des communes.
+    expect(w.find('[data-filtre-effet]').text()).toContain('ne garde que les communes')
   })
 })

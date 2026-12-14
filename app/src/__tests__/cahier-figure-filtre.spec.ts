@@ -321,9 +321,16 @@ describe('filtre — verbalisation du sous-titre auto', () => {
   })
 
   it('NOT : préfixe « hors » sur le prédicat et sur le groupe nié', () => {
-    expect(verbaliserFiltre(avec({ A: rural }, 'NON A'), ctx)).toMatch(/^hors /)
+    expect(verbaliserFiltre(avec({ A: rural }, 'NON A'), ctx)).toMatch(/^Hors /)
     const texte = verbaliserFiltre(avec({ A: pop, B: littoral, C: rural }, 'NON (A OU B) ET C'), ctx)
-    expect(texte).toContain('hors (')
+    expect(texte).toContain('Hors (')
+  })
+
+  it('littoral seul : la catégorie sans répéter le nom de l’attribut ; casse des fragments', () => {
+    expect(verbaliserFiltre(avec({ A: littoral }, 'A'), ctx)).toBe('Littorale')
+    const texte = verbaliserFiltre(avec({ A: pop, B: rural }, 'A ET B'), ctx)
+    expect(texte).toContain(' et classe de densité')
+    expect(texte).not.toContain('Littoral :')
   })
 
   it('entre : « entre … et … » ; filtre absent ou vide : null', () => {
@@ -625,8 +632,9 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     const bretagne = model.bars!.bars[0]!
     // 29001 passe le filtre mais sa valeur est absente : seule 22002 entre dans la poolée (10/50 → 20 %).
     expect(bretagne.total).toBe(20)
-    expect(bretagne.segments[0]).toMatchObject({ passingMembers: 1, memberTotal: 3 })
-    expect(texteAppercuFiltre(model)).toContain('1 commune retenue sur 3')
+    expect(bretagne.segments[0]).toMatchObject({ passingMembers: 1, memberTotal: 3, membresRetenus: 2, membresTotal: 3 })
+    // L'aperçu dit les retenues (2), pas les éligibles à la poolée (1).
+    expect(texteAppercuFiltre(model)).toContain('2 communes retenues sur 3')
   })
 
   it('Bretagne filtrée sans composantes servies : segment absent, jamais une moyenne devinée', () => {
@@ -636,6 +644,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     expect(bretagne!.missing).toBe(true)
     expect(bretagne!.total).toBeNull()
     expect(bretagne!.segments[0]!.value).toBeNull()
+    expect(bretagne!.segments[0]).toMatchObject({ membresRetenus: 2, membresTotal: 3, passingMembers: 0 })
     expect(bretagne!.segments[0]!.reason).toContain('non calculable pour un sous-ensemble filtré')
     expect(model.legend.entries.find((e) => e.key === bretagne!.segments[0]!.key)?.label).toContain('(non disponible)')
     // Le segment au niveau propre reste publié, intact.
@@ -1132,12 +1141,15 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     const absent = composeFigure({
       spec: specEpciFiltre, reference, cohorts: cohortsNuageSansComposantes, discovery: discoveryNuage,
     })
-    expect(texteAppercuFiltre(absent)).toContain('ligne retenue')
-    expect(texteAppercuFiltre(absent)).toContain('non calculable pour un sous-ensemble filtré')
+    expect(texteAppercuFiltre(absent)).toContain('0 EPCI retenu sur 2')
+    expect(texteAppercuFiltre(absent)).toContain('\nValeur non calculable : les composantes nécessaires ne sont pas publiées.')
+    expect(texteAppercuFiltre(absent)).not.toContain('— Valeur')
 
     const barresAbsent = composerBarres(specBarres(pop10000))
-    expect(texteAppercuFiltre(barresAbsent)).toContain('0 commune retenue sur 3')
-    expect(texteAppercuFiltre(barresAbsent)).toContain('non calculable pour un sous-ensemble filtré')
+    // Retenues réelles (2 passent) — jamais « 0 » quand des membres passent.
+    expect(texteAppercuFiltre(barresAbsent)).toContain('2 communes retenues sur 3')
+    expect(texteAppercuFiltre(barresAbsent)).toContain('\nValeur non calculable : les composantes nécessaires ne sont pas publiées.')
+    expect(texteAppercuFiltre(barresAbsent)).not.toContain('— Valeur')
 
     const barresPonderees = composerBarres(specBarres(pop10000), cohortsBarresPonderees)
     expect(texteAppercuFiltre(barresPonderees)).toContain('2 communes retenues sur 3')
