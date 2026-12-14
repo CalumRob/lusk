@@ -231,6 +231,25 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     expect(w.emitted('save')).toBeUndefined()
   })
 
+  it('frappe expression et bornes : le plan de lecture ne bouge pas (aucune relecture)', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    const fetchMock = (globalThis as any).fetch as any
+    const appelsAvant = fetchMock.mock.calls.length
+    expect(appelsAvant).toBeGreaterThan(0)
+    const champ = w.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = '(A ET B) OU NON A'
+    await champ.trigger('input')
+    await w.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    const borne = w.find('[data-filtre-borne-min]')
+    ;(borne.element as HTMLInputElement).value = '10000'
+    await borne.trigger('change')
+    await attendreAcquisitions()
+    await new Promise((r) => setTimeout(r, 350))
+    await attendreAcquisitions()
+    expect(fetchMock.mock.calls.length).toBe(appelsAvant)
+  })
+
   it('Annuler ne change rien : aucun save émis', async () => {
     const w = monterChoix(specNuage(filtreAB))
     await attendreAcquisitions()
@@ -476,8 +495,8 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
 
   it('aide d’expression toujours visible sous le champ', async () => {
     const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
-    expect(w.text()).toContain('ET/OU/NON (ou AND/OR/NOT) — les parenthèses passent en premier.')
-    expect(w.text()).toContain('(A ET B) OU NON C · A ET (B OU C)')
+    expect(w.text()).toContain('ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.')
+    expect(w.text()).toContain('Exemple : (A ET B) OU NON C.')
   })
 
   it('phrase d’effet en langage plain pour un prédicat plus fin que les lignes', async () => {

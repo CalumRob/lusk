@@ -757,7 +757,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur__etendue { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; }
 .filtre-editeur__glissieres, .filtre-editeur__bornes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
 .filtre-editeur__glissiere { width: 100%; min-width: 0; max-width: 100%; accent-color: var(--red); }
-.filtre-editeur__expression { display: grid; gap: 6px; padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
+.filtre-editeur__expression { position: sticky; bottom: 0; z-index: 1; background: var(--paper); display: grid; gap: 6px; padding-top: var(--space-2); padding-bottom: var(--space-2); border-top: 1px solid var(--red-soft); }
 .filtre-editeur__erreur { margin: 0; color: var(--red); font: var(--type-figure-legend); }
 .filtre-editeur__apercu { margin: 0; font: 600 0.9rem/1.35 var(--font-body); white-space: pre-line; }
 .filtre-editeur__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }

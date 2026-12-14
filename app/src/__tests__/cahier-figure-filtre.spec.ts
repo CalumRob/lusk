@@ -519,7 +519,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('libellé d\u2019aperçu Barres : niveau pluriel et accord, jamais « membres passants »', () => {
-    expect(figureFiltreRetenusLabel(737, 1202, 'commune')).toMatch(/^737 communes retenues sur 1\s202$/)
+    expect(figureFiltreRetenusLabel(737, 1202, 'commune')).toBe('737 communes retenues sur 1\u202f202')
     expect(figureFiltreRetenusLabel(1, 61, 'epci')).toBe('1 EPCI retenu sur 61')
     expect(figureFiltreRetenusLabel(3, 4, 'departement')).toBe('3 départements retenus sur 4')
     expect(figureFiltreRetenusLabel(1, 1, 'region')).toBe('1 région retenue sur 1')

@@ -265,12 +265,19 @@ async function acquerirValeurs(): Promise<void> {
   }
 }
 
+/**
+ * La signature des lectures du brouillon : clés (Cellule, niveau) seulement.
+ * Taper l'expression ou une borne ne change aucun plan — aucune relecture,
+ * aucun abort/replan par frappe (le JSON du brouillon entier, lui, change).
+ */
+function signatureLectures(): string {
+  const { wantedKeys } = planifierLecturesFigures(
+    [brouillonComplet()], [], props.territoire?.type ?? 'region',
+  )
+  return [...wantedKeys].sort().join('|')
+}
 watch(
-  () => [
-    JSON.stringify(draftBars.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
-      Object.entries(draftEncodings.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
-    )), draftLevel.value, props.discovery, props.reference, props.territoire?.territoire, props.open,
-  ] as const,
+  () => [signatureLectures(), props.discovery, props.open] as const,
   () => { if (props.open) void acquerirValeurs() },
 )
 
