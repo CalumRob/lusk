@@ -242,8 +242,9 @@ verifier_fichier <- function(chemin) {
   if (file.size(chemin) == 0) return(FALSE)
   ext <- tools::file_ext(chemin)
   if (ext == "zip") {
+    # Le listing vit dans l'extracteur unique (extraction.R, #1450 PR2).
     ok <- tryCatch({
-      utils::unzip(chemin, list = TRUE)
+      lister_membres_zip(chemin)
       TRUE
     }, error = function(e) FALSE)
     if (!ok) return(FALSE)

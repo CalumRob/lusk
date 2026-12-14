@@ -5,7 +5,9 @@
 # communales, le patch correctif M2), le SEAM d'extraction des livraisons
 # (.7z Géoplateforme — l'étape manuelle documentée, partagée avec la
 # mobilité : extraire_gpkg_ocsge / decouper_id_ocsge, une seule
-# implémentation), et le brut `brut_artificialisation` (la table des communes de
+# implémentation ; depuis #1450 PR2, appelée par les cibles d'extraction du
+# graphe `fichier_<id>_extrait`, jamais par les bruts), et le brut
+# `brut_artificialisation` (la table des communes de
 # la base EPCI portant leurs états par commune quand les archives sont au
 # cache). Les fragments de sources vivent dans sources_ocsge.R ; l'agrégat
 # qui somme ces états avec la population du bracket vit dans
@@ -394,33 +396,160 @@ chemin_gpkg_extrait <- function(extrait, archive) {
   if (length(correspond) > 0) correspond[1] else NA_character_
 }
 
+# Side-car d'appariement GPKG ↔ archive .7z -------------------------------------
+# Le seul fait de fraîcheur du seam manuel .7z (revue #1456 KEY 1, remplaçant
+# le garde-temps refusé sur le cache réel) : un petit JSON par archive dans
+# le dossier d'extraction (`<stem>.sha256.json`, À CÔTÉ du cache — jamais
+# sous data/raw) enregistrant le couple d'empreintes (archive, GPKG) au
+# moment de l'extraction manuelle constatée. À chaque passage de la cible
+# d'extraction :
+#   - empreinte d'archive INCHANGÉE → accepté, quelles que soient les dates
+#     de modification (re-téléchargement à octets identiques, migration de
+#     cache, outil qui restaure les horodatages stockés : rien ne refuse) ;
+#   - archive CHANGÉE et GPKG inchangé → REFUS bruyant (archive réémise,
+#     GPKG non ré-extrait = périmé par construction, quel que soit l'horloge) ;
+#   - archive changée ET GPKG changé → l'opérateur a ré-extrait : accepté,
+#     le couple est ré-enregistré ;
+#   - side-car ABSENT → le couple courant est enregistré une fois et
+#     accepté (adoption du cache manuel existant — une seule fois) ;
+#   - side-car PRÉSENT mais illisible/invalide (JSON cassé, champ manquant,
+#     empreinte non sha256-hex, `gpkg` ≠ le GPKG cherché) → REFUS bruyant
+#     nommant le side-car et le remède (vérifier le GPKG, puis SUPPRIMER le
+#     side-car pour ré-adopter délibérément) : un enregistrement perdu ou
+#     endommagé ne ré-adopte JAMAIS en silence (revue #1456-delta S1) —
+#     la ré-adoption est un acte explicite de l'opérateur, jamais un reset
+#     automatique. Résiduel nommé de la branche 1 : archive inchangée, le
+#     `gpkg_sha256` enregistré n'est pas comparé (un GPKG modifié sous une
+#     archive inchangée est accepté ; le hachage `format = "file"` aval et
+#     la validation du builder le surface).
+# Le side-car est un REGISTRE de garde, pas une entrée de la cible : la
+# cible `fichier_<id>_extrait` rend toujours le chemin du GPKG,
+# `format = "file"` hache ce seul fichier, et son écriture atomique ne
+# change ni sa valeur de retour ni le hachage targets — l'invalidation
+# aval reste exactement celle du contenu du GPKG. Les empreintes viennent
+# de l'UNIQUE `empreinte_fichier()` (source_lock.R) ; l'écriture passe par
+# l'UNIQUE `ecrire_atomique()` (download.R).
+chemin_sidecar_gpkg_ocsge <- function(extrait, archive) {
+  file.path(extrait, paste0(
+    tools::file_path_sans_ext(basename(archive)), ".sha256.json"))
+}
+
+# Lit un side-car PRÉSENT (l'absence est décidée par l'appelant) : toute
+# forme invalide refuse bruyamment — jamais un NULL ré-adoptable (S1).
+lire_sidecar_gpkg_ocsge <- function(chemin, gpkg) {
+  refuser <- function(detail) {
+    stop("Side-car d'appariement invalide : ", chemin, " (", detail,
+         ") — vérifier l'appariement archive/GPKG, ré-extraire au besoin, ",
+         "puis SUPPRIMER ce side-car pour ré-adopter délibérément le ",
+         "couple courant (", basename(gpkg), ").", call. = FALSE)
+  }
+  erreur_lecture <- FALSE
+  enregistre <- tryCatch(
+    jsonlite::fromJSON(chemin, simplifyVector = FALSE),
+    error = function(e) {
+      erreur_lecture <<- TRUE
+      NULL
+    })
+  if (erreur_lecture) refuser("JSON illisible")
+  # Garde de forme AVANT tout accès `$` (#1456-delta2 N6) : un JSON de
+  # niveau supérieur scalaire (`"bonjour"`, `42`, `null`) n'est pas un
+  # objet — il refuse par le même message nommé, jamais par l'erreur R
+  # brute de l'opérateur `$` sur vecteur atomique.
+  if (!is.list(enregistre)) refuser("forme JSON inattendue (objet attendu)")
+  sha_valide <- function(x) {
+    is.character(x) && length(x) == 1L && grepl("^[0-9a-f]{64}$", x)
+  }
+  if (!sha_valide(enregistre$archive_sha256) ||
+      !sha_valide(enregistre$gpkg_sha256)) {
+    refuser("empreinte archive/GPKG absente ou non sha256 (64 hex)")
+  }
+  if (!is.character(enregistre$gpkg) ||
+      length(enregistre$gpkg) != 1L ||
+      !identical(enregistre$gpkg, basename(gpkg))) {
+    refuser("champ gpkg absent ou ≠ du GPKG cherché")
+  }
+  enregistre
+}
+
+ecrire_sidecar_gpkg_ocsge <- function(chemin, archive_sha256, gpkg_sha256,
+                                      gpkg) {
+  ecrire_atomique(
+    function(temporaire) {
+      writeLines(jsonlite::toJSON(
+        list(archive_sha256 = archive_sha256,
+             gpkg_sha256 = gpkg_sha256,
+             gpkg = basename(gpkg)),
+        pretty = TRUE, auto_unbox = TRUE), temporaire)
+    },
+    chemin)
+  invisible(chemin)
+}
+
+verifier_sidecar_gpkg_ocsge <- function(archive, extrait, gpkg) {
+  chemin <- chemin_sidecar_gpkg_ocsge(extrait, archive)
+  archive_sha256 <- empreinte_fichier(archive)
+  gpkg_sha256 <- empreinte_fichier(gpkg)
+  enregistre <- if (file.exists(chemin)) {
+    lire_sidecar_gpkg_ocsge(chemin, gpkg)
+  } else {
+    NULL
+  }
+  if (is.null(enregistre)) {
+    # Adoption unique : side-car ABSENT seulement (cache manuel
+    # préexistant). Un side-car présent mais invalide a refusé dans
+    # `lire_sidecar_gpkg_ocsge` ci-dessus — jamais d'adoption ici.
+    ecrire_sidecar_gpkg_ocsge(chemin, archive_sha256, gpkg_sha256, gpkg)
+    return(invisible(TRUE))
+  }
+  if (identical(enregistre$archive_sha256, archive_sha256)) {
+    return(invisible(TRUE))
+  }
+  if (identical(enregistre$gpkg_sha256, gpkg_sha256)) {
+    stop(paste0(
+      "L'archive .7z ", basename(archive), " (", archive, ") a changé ",
+      "depuis l'extraction enregistrée, mais le GPKG ", gpkg,
+      " est inchangé — il est périmé par construction (archive réémise, ",
+      "GPKG non ré-extrait). Ré-extraire le .7z (7-Zip ou équivalent) ",
+      "vers : ", extrait, " avant le run."
+    ), call. = FALSE)
+  }
+  # Archive et GPKG ont tous deux changé : ré-extraction manuelle constatée.
+  ecrire_sidecar_gpkg_ocsge(chemin, archive_sha256, gpkg_sha256, gpkg)
+  invisible(TRUE)
+}
+
 # extraire_gpkg_ocsge -----------------------------------------------------------
-# Le SEAM d'extraction des livraisons OCS-GE (le format Géoplateforme est le
-# .7z ; le paquet `archive` n'est pas dans renv.lock et aucun binaire 7-Zip
-# n'est sur le chemin — l'extraction .7z ne peut pas être faite en R sans
-# nouvelle dépendance). DÉCISION issue #234 : le seam le plus petit, documenté
-# et testé.
-#   - le GPKG déjà extrait dans le dossier (peu importe le format d'archive) :
-#     réutilisé tel quel — idempotent, y compris pour le .7z dont l'extraction
-#     manuelle documentée a déjà été faite (un .7z ré-extrait à chaque run ne
-#     le serait pas de toute façon) ;
-#   - un .zip : extrait avec utils::unzip (ce que R sait faire sans dépendance
-#     — le format du FIXTURE de test) ;
-#   - un .7z SANS GPKG déjà extrait : échoue bruyamment avec l'étape manuelle
-#     documentée (7-Zip vers le dossier d'extraction), jamais silencieusement.
-# Le GPKG extrait est cherché par stem (chemin_gpkg_extrait) : le nom de la
-# sous-ressource Géoplateforme est le contrat, pas la disposition dans
-# l'archive (qui peut contenir un dossier).
+# Le SECOND extracteur, documenté (#1450 PR2) — uniquement pour les livraisons
+# OCS-GE, pour deux raisons que l'extracteur générique (`extraire_archive()`,
+# extraction.R) ne peut pas porter :
+#   1. le format réel est le .7z Géoplateforme et aucun extracteur .7z
+#      n'existe en R dans ce dépôt (le paquet `archive` n'est pas dans
+#      renv.lock, aucun binaire 7-Zip sur le chemin — décision #234) : la
+#      branche .7z est le seam MANUEL historique (l'opérateur extrait le GPKG
+#      vers le dossier d'extraction avant le run) ;
+#   2. le membre utile n'est pas un nom déclarable : c'est le GPKG cherché
+#      par stem (chemin_gpkg_extrait ci-dessus — la disposition dans
+#      l'archive est un dossier nommé par le stem de la sous-ressource).
+# Branche zip (le format des fixtures) : délègue à `extraire_archive()` —
+# extraction TOUJOURS complète et écrasante (overwrite = TRUE). L'ancien
+# retour anticipé « déjà extrait » (qui laissait un GPKG périmé lu comme
+# frais quand le zip changeait sous le même nom, revue #1447 KEY 3) est
+# SUPPRIMÉ : la fraîcheur vient de la cible d'extraction du graphe
+# (`fichier_<id>_extrait`, par contenu), jamais d'une présence sur disque.
+# Branche .7z : le GPKG manuel est gardé par le SIDE-CAR d'appariement
+# (`verifier_sidecar_gpkg_ocsge` ci-dessous) — jamais par les dates de
+# modification, qui ne sont pas un fait de provenance dans ce dépôt (un
+# re-téléchargement à octets identiques ou une migration de cache les
+# déplace toutes ; le garde-temps initial a refusé les 11 cibles sur le
+# cache réel, revue #1456 KEY 1). Aucun GPKG : refus étape manuelle.
 extraire_gpkg_ocsge <- function(archive, extrait) {
   if (!file.exists(archive)) {
     stop("L'archive OCS-GE est absente du cache : ", archive, call. = FALSE)
   }
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-  deja <- chemin_gpkg_extrait(extrait, archive)
-  if (!is.na(deja)) return(deja)  # déjà extraite (zip OU .7z manuel) — idempotent
   ext <- tools::file_ext(archive)
   if (ext == "zip") {
-    suppressWarnings(utils::unzip(archive, exdir = extrait, overwrite = FALSE))
+    extraire_archive(archive, extrait, membres = NULL)
     deja <- chemin_gpkg_extrait(extrait, archive)
     if (is.na(deja)) {
       stop("L'archive ", basename(archive), " ne contient aucun GPKG après ",
@@ -429,6 +558,11 @@ extraire_gpkg_ocsge <- function(archive, extrait) {
     return(deja)
   }
   if (ext == "7z") {
+    deja <- chemin_gpkg_extrait(extrait, archive)
+    if (!is.na(deja)) {
+      verifier_sidecar_gpkg_ocsge(archive, extrait, deja)
+      return(deja)
+    }
     stop(paste0(
       "L'extraction du .7z ", basename(archive), " nécessite l'étape MANUELLE ",
       "documentée : aucun extracteur .7z n'est disponible en R (le paquet ",
@@ -439,6 +573,25 @@ extraire_gpkg_ocsge <- function(archive, extrait) {
     ), call. = FALSE)
   }
   stop("Format d'archive OCS-GE inconnu : .", ext, call. = FALSE)
+}
+
+# gpkg_ocsge_trouve ------------------------------------------------------------------
+# Le défaut des arguments « chemin extrait » des builders OCS-GE (appels hors
+# graphe : la cible d'extraction n'a pas tourné, le chemin rejoue la recherche
+# par stem dans le dossier d'extraction du cache — jamais une extraction).
+# Un GPKG introuvable refuse bruyamment en nommant la source ; au graphe, les
+# cibles `fichier_<id>_extrait` passent leurs chemins explicitement.
+gpkg_ocsge_trouve <- function(id, cache) {
+  archive <- file.path(cache, sources_pour(id)$fichier[[1L]])
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
+  chemin <- chemin_gpkg_extrait(extrait, archive)
+  if (is.na(chemin)) {
+    stop("GPKG extrait absent pour ", id, " : aucun .gpkg sous ", extrait,
+         " ne porte le stem de ", basename(archive), " — la cible ",
+         "fichier_", suffixe_source_cible(id), "_extrait doit l'y déposer.",
+         call. = FALSE)
+  }
+  chemin
 }
 
 # decouper_id_ocsge -------------------------------------------------------------
@@ -493,9 +646,25 @@ decouper_id_ocsge <- function(ids) {
 # (code_insee_du_departement, la colonne du référentiel Admin Express).
 construire_donnees_ocsge <- function(cache = "data/raw",
                                      communes,
-                                     sortie = "data/processed/milieux/ocsge_communes.rds") {
-  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+                                     sortie = "data/processed/milieux/ocsge_communes.rds",
+                                     gpkgs_ocsge = NULL,
+                                     gpkgs_patch = NULL) {
+  # Les GPKG extraits viennent des cibles d'extraction du graphe (#1450 PR2 :
+  # vecteurs nommés par id de source — jamais d'extraction ici). Hors graphe
+  # (défauts NULL), chaque GPKG se cherche par stem dans le dossier extrait
+  # du cache (`gpkg_ocsge_trouve`) au moment où son archive est traitée —
+  # jamais tous d'avance (un refus doit nommer la PREMIÈRE archive fautive,
+  # dans l'ordre du manifeste), sans jamais extraire.
+  verifier_gpkg_ocsge <- function(id, chemin) {
+    if (is.null(chemin) || length(chemin) != 1L || is.na(chemin) ||
+        !nzchar(chemin) || !file.exists(chemin)) {
+      stop("Le GPKG extrait de ", id, " est absent ou invalide : ",
+           if (is.null(chemin) || !length(chemin)) "<rien>" else chemin,
+           " — la cible d'extraction doit le déposer avant ce builder.",
+           call. = FALSE)
+    }
+    unname(chemin)
+  }
   if (!"code_insee_du_departement" %in% names(communes)) {
     stop("La couche des communes doit porter code_insee_du_departement (le ",
          "référentiel Admin Express) — le découpage par département de ",
@@ -505,7 +674,14 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   par_archive <- lapply(IDS_OCSGE_ARTIFICIALISATION, function(id) {
     ligne <- MANIFEST_OCSGE[MANIFEST_OCSGE$id == id, ]
     archive <- file.path(cache, ligne$fichier)
-    gpkg <- extraire_gpkg_ocsge(archive, extrait)
+    gpkg <- if (!is.null(gpkgs_ocsge)) {
+      verifier_gpkg_ocsge(id, gpkgs_ocsge[[id]])
+    } else {
+      if (!file.exists(archive)) {
+        stop("L'archive OCS-GE est absente du cache : ", archive, call. = FALSE)
+      }
+      gpkg_ocsge_trouve(id, cache)
+    }
     parts <- decouper_id_ocsge(id)
     etat_brut <- lire_ocsge_artificialisation(gpkg)
     etat <- normaliser_ocsge_artificialisation(etat_brut)
@@ -546,7 +722,11 @@ construire_donnees_ocsge <- function(cache = "data/raw",
              "(le manifeste l'épingle) ou retirer l'archive d'état du ",
              "cache.", call. = FALSE)
       }
-      patch_gpkg <- extraire_gpkg_ocsge(patch_fichier, extrait)
+      patch_gpkg <- if (!is.null(gpkgs_patch)) {
+        verifier_gpkg_ocsge(patch_id, gpkgs_patch[[patch_id]])
+      } else {
+        gpkg_ocsge_trouve(patch_id, cache)
+      }
       correction <- appliquer_patch_correctif(
         etat_brut, lire_patch_correctif(patch_gpkg))
       etat$artif <- etat$artif + correction
@@ -629,7 +809,11 @@ rattacher_ocsge_communes <- function(communes, ocsge) {
 # commune sur cette géométrie et rattacher_ocsge_communes les porte dans la
 # table. L'alignement COG 2025 et ses refus bruyants (table de passage) sont
 # ceux de l'ancien raccord, inchangés.
-construire_etats_ocsge_communes <- function(cache, communes, sortie) {
+construire_etats_ocsge_communes <- function(
+    cache, communes, sortie,
+    gpkgs_ocsge = NULL, gpkgs_patch = NULL,
+    fichier_cog_passage_extrait = file.path(
+      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx")) {
   chemin_limites <- file.path(cache, "communes_limites.geojson")
   if (!file.exists(chemin_limites)) {
     stop("Le référentiel géométrique communes_limites.geojson est absent du ",
@@ -645,17 +829,19 @@ construire_etats_ocsge_communes <- function(cache, communes, sortie) {
   base_codes <- unique(as.character(communes$code))
   hors_base <- setdiff(as.character(limites$code), base_codes)
   if (length(hors_base) > 0) {
-    zip_cog <- file.path(cache, "table_passage_annuelle_2025.zip")
-    if (!file.exists(zip_cog)) {
+    # La table de passage extraite vient de la cible `fichier_cog_passage_extrait`
+    # (#1450 PR2 : le zip COG n'est jamais dézipé ici ; défaut = le chemin
+    # extrait du cache pour les appels hors graphe).
+    if (!file.exists(fichier_cog_passage_extrait)) {
       stop("L'édition du référentiel communes_limites.geojson du cache diffère ",
            "du COG 2025 de la base (", length(hors_base), " code(s) hors base, ",
            "ex. ", paste(utils::head(hors_base, 3), collapse = ", "), ") et la ",
-           "table de passage table_passage_annuelle_2025.zip (le fragment ",
-           "partagé cog_passage, #227) est absente du cache — jamais une NA ",
+           "table de passage extraite est absente (", fichier_cog_passage_extrait,
+           ", le fragment partagé cog_passage, #227) — jamais une NA ",
            "silencieuse : fournir la table de passage ou une géométrie COG ",
            "2025.", call. = FALSE)
     }
-    mappe <- construire_mappe_cog_bretagne(zip_cog)
+    mappe <- construire_mappe_cog_bretagne(fichier_cog_passage_extrait)
     limites$code <- passage_cog(limites$code, mappe)
   }
 
@@ -663,7 +849,8 @@ construire_etats_ocsge_communes <- function(cache, communes, sortie) {
     dplyr::semi_join(communes, by = "code")
   ocsge <- construire_donnees_ocsge(
     cache = cache, communes = limites,
-    sortie = file.path(dirname(sortie), "ocsge_communes.rds")
+    sortie = file.path(dirname(sortie), "ocsge_communes.rds"),
+    gpkgs_ocsge = gpkgs_ocsge, gpkgs_patch = gpkgs_patch
   )
   rattacher_ocsge_communes(communes, ocsge)
 }
@@ -684,18 +871,43 @@ construire_etats_ocsge_communes <- function(cache, communes, sortie) {
 # Persiste la table sous data/processed/milieux/ocsge_communes.rds
 # (idempotent) et la retourne. Le brut ne porte AUCUNE population : le
 # bracket entre dans l'agrégat (agregats_artificialisation.R), jamais ici.
-construire_brut_etats_ocsge <- function(cache = "data/raw",
-                                        sortie = "data/processed/milieux/ocsge_communes.rds") {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-
-  # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
-  # télécharge, on l'extrait ici (idempotent) pour lire l'identité des communes
-  zip_epci <- MANIFEST_EPCI$fichier[[1L]]
-  suppressWarnings(
-    utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
-  )
-  base_epci <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+construire_brut_etats_ocsge <- function(
+    cache = "data/raw",
+    sortie = "data/processed/milieux/ocsge_communes.rds",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_cog_passage_extrait = file.path(
+      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx"),
+    fichier_ocsge_artificialisation_22_2021_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2021", cache),
+    fichier_ocsge_artificialisation_22_2025_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache),
+    fichier_ocsge_artificialisation_29_2021_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2021", cache),
+    fichier_ocsge_artificialisation_29_2024_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache),
+    fichier_ocsge_artificialisation_35_2020_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2020", cache),
+    fichier_ocsge_artificialisation_35_2023_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
+    fichier_ocsge_artificialisation_56_2022_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2022", cache),
+    fichier_ocsge_artificialisation_56_2024_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache),
+    fichier_ocsge_patch_correctif_22_extrait =
+      gpkg_ocsge_trouve("ocsge_patch_correctif_22", cache),
+    fichier_ocsge_patch_correctif_29_extrait =
+      gpkg_ocsge_trouve("ocsge_patch_correctif_29", cache),
+    fichier_ocsge_patch_correctif_56_extrait =
+      gpkg_ocsge_trouve("ocsge_patch_correctif_56", cache)) {
+  # la base des EPCI est partagée : elle parvient par l'argument
+  # `fichier_epci_extrait`, la cible d'extraction unique du graphe
+  # (#1450 PR1 ; défaut = le chemin extrait du cache) — jamais dézipée ici.
+  # Les GPKG des états/patchs et la table de passage COG parviennent de même
+  # par leurs cibles d'extraction (#1450 PR2, `extractions_brut` de l'entrée
+  # `artificialisation` ; défauts = recherche par stem / chemin extrait du
+  # cache pour les appels hors graphe) — aucune archive n'est extraite ici.
+  base_epci <- lire_epci(fichier_epci_extrait)
 
   communes <- base_epci %>%
     dplyr::transmute(
@@ -711,7 +923,30 @@ construire_brut_etats_ocsge <- function(cache = "data/raw",
   # les états par commune. Archives absentes -> la table d'identité inchangée
   # (le chemin rétro-compatible, jamais des colonnes vides inventées).
   if (archives_ocsge_presentes(cache)) {
-    communes <- construire_etats_ocsge_communes(cache, communes, sortie)
+    communes <- construire_etats_ocsge_communes(
+      cache, communes, sortie,
+      gpkgs_ocsge = c(
+        ocsge_artificialisation_22_2021 =
+          fichier_ocsge_artificialisation_22_2021_extrait,
+        ocsge_artificialisation_22_2025 =
+          fichier_ocsge_artificialisation_22_2025_extrait,
+        ocsge_artificialisation_29_2021 =
+          fichier_ocsge_artificialisation_29_2021_extrait,
+        ocsge_artificialisation_29_2024 =
+          fichier_ocsge_artificialisation_29_2024_extrait,
+        ocsge_artificialisation_35_2020 =
+          fichier_ocsge_artificialisation_35_2020_extrait,
+        ocsge_artificialisation_35_2023 =
+          fichier_ocsge_artificialisation_35_2023_extrait,
+        ocsge_artificialisation_56_2022 =
+          fichier_ocsge_artificialisation_56_2022_extrait,
+        ocsge_artificialisation_56_2024 =
+          fichier_ocsge_artificialisation_56_2024_extrait),
+      gpkgs_patch = c(
+        ocsge_patch_correctif_22 = fichier_ocsge_patch_correctif_22_extrait,
+        ocsge_patch_correctif_29 = fichier_ocsge_patch_correctif_29_extrait,
+        ocsge_patch_correctif_56 = fichier_ocsge_patch_correctif_56_extrait),
+      fichier_cog_passage_extrait = fichier_cog_passage_extrait)
   }
 
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)

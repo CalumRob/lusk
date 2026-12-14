@@ -273,17 +273,19 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
     "verif_chomage"
   )
   # série historique partagée (population + ex-milieux) : le verrou ne lit que
-  # fichier_serie_historique — il existe dès que cette cible existe, sans
+  # la cible d'extraction fichier_serie_historique_extrait — il existe dès
+  # que cette cible existe, sans
   # étiquette de thème (comportement dérivé des dépendances, S5).
   expect_identical(
-    noms_verifs_cables(c("brut_population", "fichier_serie_historique",
+    noms_verifs_cables(c("brut_population", "fichier_serie_historique_extrait",
                          "fichier_epci", "fichier_epci_extrait")),
     "verif_serie_historique"
   )
   # mobilité sans la cible raccordement : passage et aménagements restent,
   # raccordement et e2e (qui dépendent de raccordement_mobilite) tombent.
+  # #1450 PR2 : les deux verrous COG dépendent de la cible d'extraction.
   expect_identical(
-    noms_verifs_cables(c("fichier_cog_passage",
+    noms_verifs_cables(c("fichier_cog_passage_extrait",
                          "fichier_amenagements_cyclables",
                          "fichier_epci_extrait", "brut_mobilite")),
     paste0("verif_", c("mobilite_passage_cog", "mobilite_amenagements"))
@@ -302,10 +304,12 @@ commandes_verrous_attendues <- function() {
   list(
     verif_mobilite_passage_cog = paste0(
       'verifier_avec_attribution(verifier_passage_cog_reel,',
-      'list(zip=fichier_cog_passage),"cog_passage"', suffixe),
+      'list(chemin_cog_extrait=fichier_cog_passage_extrait),"cog_passage"',
+      suffixe),
     verif_mobilite_amenagements = paste0(
       'verifier_avec_attribution(verifier_amenagements_cyclables_reel,',
-      'list(parquet=fichier_amenagements_cyclables,zip_cog=fichier_cog_passage),',
+      'list(parquet=fichier_amenagements_cyclables,',
+      'chemin_cog_extrait=fichier_cog_passage_extrait),',
       'c("amenagements_cyclables","cog_passage")', suffixe),
     verif_mobilite_raccordement = paste0(
       'verifier_avec_attribution(verifier_raccordement_reel,',
@@ -329,7 +333,8 @@ commandes_verrous_attendues <- function() {
       'list(fichier=fichier_consoenaf),"consoenaf"', suffixe),
     verif_serie_historique = paste0(
       'verifier_avec_attribution(verifier_serie_historique_reel,',
-      'list(zip=fichier_serie_historique),"serie_historique"', suffixe),
+      'list(chemin_serie_extrait=fichier_serie_historique_extrait),',
+      '"serie_historique"', suffixe),
     # #1424 S7 P5 : les deux verrous ex-milieux scindés reçoivent leur brut
     # (donnees=) et le brut du bracket tracé (bracket=), sources resserrées.
     verif_enaf = paste0(
@@ -435,25 +440,26 @@ test_that("les verrous du run léger sont ceux dont tout l'amont est défini (S6
                        verrous_legers))
   # les verrous ex-milieux restent hors du run léger (leurs bruts ne sont
   # pas définis par les agrégats légers) — seul verif_serie_historique y
-  # entre, par sa seule dépendance fichier_serie_historique (#1424 S7 P5).
+  # entre, par sa seule dépendance d'extraction (#1450 PR2).
   expect_false(any(c("verif_consoenaf", "verif_enaf",
                      "verif_artificialisation") %in% verrous_legers))
 })
 
-test_that("verif_serie_historique ne dépend que de fichier_serie_historique (revue #1436 N-4, S6)", {
+test_that("verif_serie_historique ne dépend que de fichier_serie_historique_extrait (revue #1436 N-4, S6 ; #1450 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   # Épinglé sur le graphe RÉEL : la série historique est une source partagée
-  # population/ex-milieux et ce verrou ne lit que fichier_serie_historique —
-  # sa sélection se dérive de ses dépendances déclarées, sans étiquette de
-  # thème ; il est donc aussi dans la liste du run léger.
+  # population/ex-milieux et ce verrou ne lit que le membre extrait
+  # (cible d'extraction, #1450 PR2) — sa sélection se dérive de ses
+  # dépendances déclarées, sans étiquette de thème ; il est donc aussi dans
+  # la liste du run léger.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
   deps <- intersect(
     unique(aretes$from[aretes$to == "verif_serie_historique"]),
     stems)
-  expect_setequal(deps, "fichier_serie_historique")
+  expect_setequal(deps, "fichier_serie_historique_extrait")
   expect_true("verif_serie_historique" %in% cibles_cron())
 })

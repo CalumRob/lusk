@@ -125,11 +125,14 @@ test_that("construire_donnees_ocsge_reseaux_routiers lit chaque millésime décl
   )
   appels <- new.env()
 
+  # #1450 PR2 : les GPKG parviennent extraits (cibles du graphe) — le builder
+  # ne connaît plus les archives ; seuls les chemins comptent.
+  gpkg_22 <- tempfile("routes-22-", fileext = ".gpkg")
+  gpkg_35 <- tempfile("routes-35-", fileext = ".gpkg")
+  file.create(gpkg_22, gpkg_35)
+  on.exit(unlink(c(gpkg_22, gpkg_35)), add = TRUE)
+
   local_mocked_bindings(
-    extraire_gpkg_ocsge = function(archive, extrait) {
-      appels$archives <- c(appels$archives, archive)
-      "routes.gpkg"
-    },
     lire_ocsge_artificialisation = function(chemin) {
       appels$lectures <- c(appels$lectures, chemin)
       resultat <- brut
@@ -140,12 +143,12 @@ test_that("construire_donnees_ocsge_reseaux_routiers lit chaque millésime décl
   )
 
   resultat <- construire_donnees_ocsge_reseaux_routiers(
-    cache = "cache-test", manifest = manifest, extrait = "extrait-test"
+    cache = "cache-test", manifest = manifest,
+    gpkgs_ocsge = c(ocsge_artificialisation_22_2025 = gpkg_22,
+                    ocsge_artificialisation_35_2023 = gpkg_35)
   )
 
-  expect_equal(appels$archives, c("cache-test/routes-22.7z",
-                                  "cache-test/routes-35.7z"))
-  expect_equal(appels$lectures, c("routes.gpkg", "routes.gpkg"))
+  expect_equal(appels$lectures, c(gpkg_22, gpkg_35))
   expect_equal(resultat$departement, c("22", "35"))
   expect_equal(resultat$millesime, c(2025L, 2023L))
   expect_equal(resultat$aire_m2, c(400, 400))

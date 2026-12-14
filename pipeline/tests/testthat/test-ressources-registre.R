@@ -189,7 +189,8 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     entree <- agregats[[slug]]
     expect_identical(names(entree),
                      c("slug", "nom", "brut", "agregateur", "vintages",
-                       "entrees", "sources", "sources_brut", "brut_builder",
+                       "entrees", "sources", "sources_brut", "extractions_brut",
+                       "brut_builder",
                        "vintages_builder", "raccordement"), info = slug)
     expect_identical(entree$slug, slug)
     expect_identical(entree$nom, attendus[[slug]]$nom, info = slug)
@@ -215,28 +216,72 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     # registre par le graphe) pour les quatre agrégats sans calcul propre.
     expect_identical(entree$sources,
                      as.character(attendus[[slug]]$sources), info = slug)
-    # Revue #1444 KEY 3 + #1424 S7 P6 (D4/D5) : `sources_brut` explicite
-    # là où les fichiers LUS par le brut divergent des sources PROJETÉES
-    # par les vintages — artificialisation (serie projetée jamais lue,
-    # communes_limites + cog_passage lus jamais projetés), flores et
-    # chômage RP (l'xlsx EPCI lu, jamais projeté), mobilité (sncf/dila
-    # projetés jamais lus) ; NULL = `sources` ailleurs.
+    # Revue #1444 KEY 3 + #1424 S7 P6 (D4/D5) + #1450 PR1 : `sources_brut`
+    # explicite là où les fichiers LUS DIRECTEMENT par le brut (son zip)
+    # divergent des sources PROJETÉES par les vintages — artificialisation
+    # (serie projetée jamais lue, communes_limites + cog_passage lus jamais
+    # projetés), mobilité (sncf/dila projetés jamais lus) ; NULL = `sources`
+    # seulement quand aucune extraction n'intervient ni divergence. Les six
+    # bruts qui lisaient la base EPCI ne déclarent PLUS `epci` en
+    # `sources_brut` : ils la lisent via la cible d'extraction
+    # `fichier_epci_extrait` (extractions_brut ci-dessous), dont la fraîcheur
+    # suit le zip par contenu — epci ne serait un `sources_brut` que si le
+    # builder dézipait lui-même.
+    # #1450 PR2 : toutes les sources archives passent par les cibles
+    # d'extraction — `sources_brut` ne garde que les lectures directes
+    # (artificialisation : communes_limites ; mobilité : les sources non
+    # archives), et `character(0)` quand le brut ne lit que des extraits.
     attendus_brut <- switch(slug,
-      artificialisation = as.character(c(
-        MANIFEST_EPCI$id, MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id,
-        MANIFEST_COMMUNES_LIMITES$id, MANIFEST_COG_PASSAGE$id)),
-      effectifs_salaries = as.character(c(MANIFEST_FLORES$id,
-                                          MANIFEST_EPCI$id)),
-      chomage = as.character(c(MANIFEST_RP_CHOMAGE$id, MANIFEST_EPCI$id)),
+      artificialisation = as.character(MANIFEST_COMMUNES_LIMITES$id),
+      enaf = as.character(MANIFEST_CONSOENAF$id),
       mobilite = as.character(c(
-        "logements", MANIFEST_OSM_RESEAUX$id,
-        IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+        MANIFEST_OSM_RESEAUX$id,
         MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
-        MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
-        MANIFEST_COG_PASSAGE$id)),
+        MANIFEST_BORNES$id,
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id)),
+      logement_stock = character(0),
+      population = character(0),
+      effectifs_salaries = character(0),
+      chomage = character(0),
       NULL)
     expect_identical(entree$sources_brut, attendus_brut, info = slug)
+    # #1450 PR1/PR2 : les entrées d'extraction du brut — liste nommée par
+    # l'id de la source atteinte, valeur le SYMBOLE de la cible d'extraction
+    # (écrivain unique, overwrite = TRUE). PR2 : chaque source archive lue
+    # par un brut y est déclarée (EPCI + RP/flores/chômage/COG/korrigo/
+    # OCS-GE) ; NULL seulement sans aucune archive lue.
+    attendus_extractions <- switch(slug,
+      logement_stock = list(epci = symbole_extraction("epci"),
+                            logements = symbole_extraction("logements")),
+      population = list(
+        epci = symbole_extraction("epci"),
+        serie_historique = symbole_extraction("serie_historique"),
+        menages = symbole_extraction("menages"),
+        age_detail = symbole_extraction("age_detail")),
+      effectifs_salaries = list(
+        epci = symbole_extraction("epci"),
+        flores_a38 = symbole_extraction("flores_a38"),
+        flores_a88 = symbole_extraction("flores_a88")),
+      chomage = list(epci = symbole_extraction("epci"),
+                     rp_chomage = symbole_extraction("rp_chomage")),
+      artificialisation = c(
+        list(epci = symbole_extraction("epci"),
+             cog_passage = symbole_extraction("cog_passage")),
+        stats::setNames(lapply(MANIFEST_OCSGE$id, symbole_extraction),
+                        MANIFEST_OCSGE$id),
+        stats::setNames(lapply(MANIFEST_OCSGE_PATCH$id, symbole_extraction),
+                        MANIFEST_OCSGE_PATCH$id)),
+      enaf = list(epci = symbole_extraction("epci")),
+      mobilite = c(
+        list(logements = symbole_extraction("logements"),
+             cog_passage = symbole_extraction("cog_passage"),
+             korrigo = symbole_extraction("korrigo")),
+        stats::setNames(
+          lapply(IDS_OCSGE_ARTIFICIALISATION_COURANTS, symbole_extraction),
+          IDS_OCSGE_ARTIFICIALISATION_COURANTS)),
+      NULL)
+    expect_identical(entree$extractions_brut, attendus_extractions,
+                     info = slug)
     expect_identical(entree$brut_builder, attendus[[slug]]$brut_builder,
                      info = slug)
     expect_identical(entree$vintages_builder,
@@ -403,9 +448,10 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   # des sources ; il peut diverger de `sources` DANS LES DEUX SENS (projeté
   # jamais lu exclu ; lu jamais projeté inclus — artificialisation/flores/
   # chômage). Chaque sous-condition isolée (D1 : doublon, NA, non-caractère).
-  # Lu jamais projeté : LICITE — la série sur l'enaf passe le contrat (le
-  # brut ne la lit pas, mais le contrat ne connaît que le registre ; la
-  # correction vit dans l'entrée réelle, épinglée au graphe).
+  # Lu jamais projeté par SES vintages : LICITE tant que la source est
+  # attestée par LES VINTAGES D'UN agrégat (#1450 PR1, revue #1447 KEY 1) —
+  # la série sur l'enaf passe (population/artificialisation la projettent) ;
+  # la correction des lectures reste épinglée au graphe.
   fautif <- agregats
   fautif$enaf$sources_brut <- "serie_historique"
   expect_true(isTRUE(verifier_contrat_registre_agregats(fautif)))
@@ -413,10 +459,14 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   fautif$enaf$sources_brut <- "source_inexistante"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "sources_brut hors registre", fixed = TRUE)
+  # #1450 PR2 : `character(0)` explicite = AUCUNE lecture directe — licite
+  # seulement avec des extractions (le registre réel le porte : logement_
+  # stock, population, effectifs, chômage ne lisent que des extraits) ;
+  # sans extractions, le brut ne lirait rien : refus nommé.
   fautif <- agregats
-  fautif$enaf$sources_brut <- character(0)
+  fautif$prix_dvf$sources_brut <- character(0)
   expect_error(verifier_contrat_registre_agregats(fautif),
-               "sources_brut doit être", fixed = TRUE)
+               "sources_brut vide sans", fixed = TRUE)
   fautif <- agregats
   fautif$enaf$sources_brut <- c("epci", "epci")
   expect_error(verifier_contrat_registre_agregats(fautif),
@@ -437,6 +487,72 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   fautif$eco_activites$sources_brut <- "epci"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "brut partagé", fixed = TRUE)
+
+  # Attestation des lectures (#1450 PR1, revue #1447 KEY 1) : toute source
+  # LUE par un brut — `sources_brut` effectif OU atteinte via une cible
+  # d'extraction (`extractions_brut`) — doit être attestée par les `sources`
+  # d'au moins un agrégat. `aav2020` est au registre mais projetée par
+  # aucun vintages (référentiel seul) : refus nommé, dans les deux voies.
+  fautif <- agregats
+  fautif$enaf$sources_brut <- "aav2020"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "non attestée", fixed = TRUE)
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(aav2020 = as.name("fichier_epci_extrait"))
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "non attestée", fixed = TRUE)
+  # `extractions_brut` : forme exacte — liste nommée de symboles, noms au
+  # registre des sources, disjoints des `sources_brut` (une source lue via
+  # l'extraction ne se déclare pas aussi en lecture directe du zip), et
+  # chaque cible nommée est un ARGUMENT du builder du brut (le graphe la
+  # lui passe par ce nom).
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <- "fichier_epci_extrait"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "extractions_brut doit être", fixed = TRUE)
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(epci = as.name("fichier_epci_extrait"),
+         epci = as.name("fichier_epci_extrait"))
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "extractions_brut doit être", fixed = TRUE)
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(epci = "fichier_epci_extrait")
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "extractions_brut doit être", fixed = TRUE)
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(source_inexistante = as.name("fichier_epci_extrait"))
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "extractions_brut hors registre", fixed = TRUE)
+  fautif <- agregats
+  fautif$effectifs_salaries$sources_brut <-
+    c(as.character(MANIFEST_FLORES$id), "epci")
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "se recoupent", fixed = TRUE)
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(epci = as.name("cible_sans_argument"))
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sans argument", fixed = TRUE)
+  # #1450 PR2 (revue #1451) : les VALEURS d'extraction sont uniques — deux
+  # ids sur la même cible passeraient le graphe en silence sans cette garde.
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(epci = as.name("fichier_epci_extrait"),
+         logements = as.name("fichier_epci_extrait"))
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "dupliquée", fixed = TRUE)
+  # #1450 PR2 : une extraction sans membres déclarés (membres_extraction())
+  # ne peut pas être câblée — consoenaf est au registre et attestée, mais
+  # aucun membre n'y est déclaré (lecture directe du CSV).
+  fautif <- agregats
+  fautif$logement_stock$extractions_brut <-
+    list(consoenaf = as.name("fichier_epci_extrait"))
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sans membres déclarés", fixed = TRUE)
 
   # Entrée malformée au-delà de la première position (revue #1442 N3) :
   # refus NOMMÉ du contrat, jamais l'erreur brute de `$` — les gardes des

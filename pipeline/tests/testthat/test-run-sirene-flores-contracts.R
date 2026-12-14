@@ -147,7 +147,19 @@ executer_phase_sources <- function(cache, sortie) {
   sirene <- construire_sirene_normalise(
     cache = cache, sortie = file.path(sortie, "sirene_snapshot.rds")
   )
-  flores <- construire_donnees_brut_flores(cache = cache, sortie = sortie)
+  # #1450 PR2 : les cibles d'extraction du graphe tournent AVANT le brut —
+  # le helper rejoue exactement leurs commandes (extracteur unique).
+  extrait <- dossier_extrait_cache(cache)
+  flores_a38 <- extraire_archive(
+    file.path(cache, sources_pour("flores_a38")$fichier[[1L]]), extrait,
+    membres = membres_extraction()[["flores_a38"]])
+  flores_a88 <- extraire_archive(
+    file.path(cache, sources_pour("flores_a88")$fichier[[1L]]), extrait,
+    membres = membres_extraction()[["flores_a88"]])
+  flores <- construire_donnees_brut_flores(
+    cache = cache, sortie = sortie,
+    fichier_flores_a38_extrait = flores_a38,
+    fichier_flores_a88_extrait = flores_a88)
 
   tables <- list(
     sirene_snapshot = list(

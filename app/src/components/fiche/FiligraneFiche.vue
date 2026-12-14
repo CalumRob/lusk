@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 
-import {
-  MARQUE_LUSK_ERMINE,
-  REMPLISSAGES_MARQUE_LUSK,
-} from '@/components/luskBrandMark'
-import type { RoleRemplissageMarqueLusk } from '@/components/luskBrandMark'
+import LuskErmine from '@/components/LuskErmine.vue'
 import {
   FILIGRANE_ALEA_KEY,
   bornesLargeurFiligrane,
@@ -129,10 +125,6 @@ const styleFiligrane = computed<Record<string, string>>(() => ({
     : {}),
 }))
 
-/** Ink stays the locked mark ink; the accent takes this surface's theme anchor. */
-function remplissageFiligrane(role: RoleRemplissageMarqueLusk): string {
-  return role === 'accent' ? 'var(--filigrane-accent)' : REMPLISSAGES_MARQUE_LUSK.ink
-}
 </script>
 
 <template>
@@ -142,10 +134,8 @@ function remplissageFiligrane(role: RoleRemplissageMarqueLusk): string {
     aria-hidden="true"
     :style="styleFiligrane"
   >
-    <!-- The locked ermine geometry (luskBrandMark) with this surface's accent. -->
-    <svg v-if="tirage" :viewBox="MARQUE_LUSK_ERMINE.viewBox" focusable="false">
-      <path v-for="chemin in MARQUE_LUSK_ERMINE.chemins" :key="chemin.d" :d="chemin.d" :fill="remplissageFiligrane(chemin.role)" />
-    </svg>
+    <!-- The locked ermine leaf (luskBrandMark) with this surface's accent. -->
+    <LuskErmine v-if="tirage" accent="var(--filigrane-accent)" />
   </span>
 </template>
 

@@ -20,8 +20,26 @@
 # supprimée) mais reste parsée ici, comme dans l'ancien brut — décision
 # owner #1360, épinglée par test-agregats-effectifs-salaries.R. Seule
 # flores_a88 est lue par l'agrégat ci-dessous.
-construire_brut_flores <- function(cache = "data/raw") {
-  flores <- construire_donnees_brut_flores(cache = cache)
+construire_brut_flores <- function(
+    cache = "data/raw",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_flores_a38_extrait = stats::setNames(
+      file.path(dossier_extrait_cache(cache),
+                c("DS_FLORES_A38_2024_data.csv",
+                  "DS_FLORES_A38_2024_metadata.csv")),
+      c("DS_FLORES_A38_2024_data.csv",
+        "DS_FLORES_A38_2024_metadata.csv")),
+    fichier_flores_a88_extrait = stats::setNames(
+      file.path(dossier_extrait_cache(cache),
+                c("DS_FLORES_A88_2024_data.csv",
+                  "DS_FLORES_A88_2024_metadata.csv")),
+      c("DS_FLORES_A88_2024_data.csv",
+        "DS_FLORES_A88_2024_metadata.csv"))) {
+  flores <- construire_donnees_brut_flores(
+    cache = cache, fichier_epci_extrait = fichier_epci_extrait,
+    fichier_flores_a38_extrait = fichier_flores_a38_extrait,
+    fichier_flores_a88_extrait = fichier_flores_a88_extrait)
   list(
     flores_a38 = flores$flores_a38$table,
     flores_a88 = flores$flores_a88$table

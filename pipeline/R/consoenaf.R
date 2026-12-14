@@ -118,22 +118,18 @@ normaliser_consoenaf <- function(table_conso) {
 # au graphe (entrée `bracket` de l'agrégat), jamais une relecture cachée.
 # Persiste la table des communes sous data/processed/milieux/ (idempotent,
 # comme les builders des sources) et la retourne.
-construire_brut_consoenaf <- function(cache = "data/raw",
-                                     sortie = "data/processed/milieux/consoenaf_communes.rds") {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-
-  # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
-  # télécharge, on l'extrait ici (idempotent) pour lire l'identité des communes
-  zip_epci <- MANIFEST_EPCI$fichier[[1L]]
-  suppressWarnings(
-    utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
-  )
-
+construire_brut_consoenaf <- function(
+    cache = "data/raw",
+    sortie = "data/processed/milieux/consoenaf_communes.rds",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
+  # la base des EPCI est partagée : elle parvient par l'argument
+  # `fichier_epci_extrait`, la cible d'extraction unique du graphe
+  # (#1450 PR1 ; défaut = le chemin extrait du cache) — jamais dézipée ici.
   conso <- normaliser_consoenaf(
     lire_consoenaf(file.path(cache, "conso-com.csv"))
   )
-  base_epci <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+  base_epci <- lire_epci(fichier_epci_extrait)
 
   colonnes_conso <- conso_en_m2(names(conso))
   # Les seules colonnes Cerema de la table (l'identité vient de la base,

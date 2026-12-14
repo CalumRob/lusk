@@ -75,19 +75,13 @@ extraire_voitures <- function(long) {
 }
 
 # lire_voitures_communes --------------------------------------------------------
-# Le lecteur de la demande : décompresse le zip du cache (idempotent — les
-# fichiers déjà extraits sont laissés intacts) et pivote la table longue du
-# cube DS_RP_LOGEMENT_PRINC. Non testé dans la boucle (il lit le vrai fichier) ;
+# Le lecteur de la demande : lit le CSV long EXTRAIT de la cible
+# `fichier_logements_extrait` (#1450 PR2 : aucun dézipage ici, le chemin
+# extrait parvient en argument) et pivote la table longue du cube
+# DS_RP_LOGEMENT_PRINC. Non testé dans la boucle (il lit le vrai fichier) ;
 # le pivot (extraire_voitures) est testé sur la forme réelle.
-lire_voitures_communes <- function(chemin_zip) {
-  extrait <- dossier_extrait_cache(dirname(chemin_zip))
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-  suppressWarnings(
-    utils::unzip(chemin_zip, exdir = extrait, overwrite = FALSE)
-  )
-  long <- lire_csv_long(
-    file.path(extrait, "DS_RP_LOGEMENT_PRINC_2023_data.csv")
-  )
+lire_voitures_communes <- function(chemin_extrait) {
+  long <- lire_csv_long(chemin_extrait)
   extraire_voitures(long)
 }
 

@@ -23,7 +23,7 @@
 
 # --- Le jeu de test : agregats du fixture territorial (le VRAI builder
 # bout-en-bout) + référence mini publiée en fichier via le seam partagé
-# `reference_v2_theme_test` (helper-reference-canonique.R). -------------
+# `reference_v2_minimale_test` (helper-reference-canonique.R). -------------
 enaf_artif_v2_fixture <- local({
   cache <- NULL
   function() {
@@ -44,7 +44,7 @@ enaf_artif_v2_fixture <- local({
       cache = cache_territoire, sortie = tempfile(fileext = ".rds"))
     squelette <- squelette_canonique_depuis_communes_test(
       brut_conso, dplyr::coalesce(brut_conso$naf11art25, 0))
-    recu_ref <- reference_v2_theme_test(
+    recu_ref <- reference_v2_minimale_test(
       construire_agregats_artificialisation(brut_etats, bracket, squelette),
       repertoire = tempfile("ref-enaf-artif-"))
     cache <<- list(

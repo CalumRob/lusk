@@ -145,8 +145,10 @@ test_that("construire_mappe_cog_bretagne : le zip → la table de passage breton
     "22241", "22241", "Plumieux",   # l'identité
     "44006", "44006", "Saint-Nazaire"  # hors Bretagne → tombe
   )
-  zip <- tempfile("cog-", fileext = ".zip")
-  writeLines("pas un zip réel", zip)
+  # #1450 PR2 : le builder lit le classeur EXTRAIT (le lecteur est mocké —
+  # le chemin n'est qu'un jeton pour le mock)
+  zip <- tempfile("table_passage_annuelle_2025-", fileext = ".xlsx")
+  writeLines("pas un xlsx réel", zip)
 
   local_mocked_bindings(
     lire_table_passage = function(chemin) {

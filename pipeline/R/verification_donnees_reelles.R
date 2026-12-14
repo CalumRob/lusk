@@ -33,9 +33,9 @@
 #   - sur les FICHIERS BRUTS directement (la table de passage COG, le
 #     snapshot Geovelo, le CSV CONSOENAF, la série historique, les exports
 #     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<id> à hash
-#     de contenu — la précision du skip par source) ; l'extraction d'un zip
-#     se fait dans un répertoire TEMPORAIRE (jamais data/extracted — pas de
-#     course avec les builders du graphe qui y extraient aussi) ;
+#     de contenu — la précision du skip par source), ou sa cible
+#     d'extraction `fichier_<id>_extrait` pour les archives (#1450 PR2) —
+#     jamais un zip dézipé par le vérifieur ;
 #   - le référentiel partagé extrait (la base des EPCI) arrive en argument
 #     `base_epci` (fichier_epci_extrait — lu par lire_epci, jamais un chemin
 #     en dur).
@@ -111,24 +111,22 @@ ILES_SANS_EPCI <- c("22016", "29083", "29155")
 
 # verifier_passage_cog_reel ----------------------------------------------------
 # Verrou du bloc converti de test-passage-cog.R : la table de passage INSEE
-# RÉELLE (le zip cog_passage, résolu par le manifeste et passé en argument)
+# RÉELLE (le classeur extrait de cog_passage, passé en argument)
 # — les fusions bretonnes 2022→2025 vérifiées sur le fichier réel (Le Cambout
 # + Coëtlogon → Plumieux, Pléven → Val-d'Arguenon, Saint-Launeuc →
 # Merdrignac, Fleurigné → La Chapelle-Fleurigné), l'identité passe, et
 # passage_cog sur de vrais codes Geovelo (COG 2022) ne produit AUCUNE NA —
-# des codes 2025 bretons. L'extraction du zip se fait dans un répertoire
-# TEMPORAIRE (jamais data/extracted — pas de course avec le builder
-# Mobilité du graphe).
-verifier_passage_cog_reel <- function(zip) {
-  verifier_vrai(file.exists(zip),
-                "passage COG", paste("la source COG est absente :", zip))
+# des codes 2025 bretons. Le zip n'est jamais dézipé ici : le vérifieur lit
+# le membre extrait par la cible du graphe (#1450 PR2).
+verifier_passage_cog_reel <- function(chemin_cog_extrait) {
+  chemin_cog_extrait <- chemin_extrait(chemin_cog_extrait,
+                                       "table_passage_annuelle_2025.xlsx")
+  verifier_vrai(file.exists(chemin_cog_extrait),
+                "passage COG",
+                paste("la source COG extraite est absente :",
+                      chemin_cog_extrait))
 
-  extrait <- tempfile("verif-cog-")
-  dir.create(extrait)
-  suppressWarnings(
-    utils::unzip(zip, exdir = extrait, overwrite = FALSE)
-  )
-  brut <- lire_table_passage(file.path(extrait, "table_passage_annuelle_2025.xlsx"))
+  brut <- lire_table_passage(chemin_cog_extrait)
   bretagne <- brut[grepl("^(22|29|35|56)", brut$CODGEO_2025), ]
   mappe <- construire_passage_cog(bretagne)
 
@@ -360,22 +358,22 @@ verifier_raccordement_reel <- function(artefact, payload) {
 # passe le lecteur (412 681 lignes — le compte réel verrouillé de la research
 # note §4), la porte de qualité, et le normaliseur breton (27 797 lignes,
 # EPSG:4326, aucun code 2022 breton survivant non mappé par les fusions
-# vérifiées). Extraction COG en répertoire TEMPORAIRE (jamais data/extracted).
-verifier_amenagements_cyclables_reel <- function(parquet, zip_cog) {
+# vérifiées). La table de passage COG arrive extraite (#1450 PR2).
+verifier_amenagements_cyclables_reel <- function(parquet, chemin_cog_extrait) {
   verifier_vrai(file.exists(parquet),
                 "Aménagements cyclables",
                 paste("le snapshot Geovelo est absent :", parquet))
 
-  # la table de passage COG 2022→2025 (depuis le fichier réel, filtrée
-  # Bretagne) — la même construction que l'orchestrateur du mode `b`, extraite
-  # dans un répertoire temporaire
-  extrait <- tempfile("verif-cog-")
-  dir.create(extrait)
-  suppressWarnings(
-    utils::unzip(zip_cog, exdir = extrait, overwrite = FALSE)
-  )
-  brut_cog <- lire_table_passage(
-    file.path(extrait, "table_passage_annuelle_2025.xlsx"))
+  # la table de passage COG 2022→2025 EXTRAITE (cible
+  # `fichier_cog_passage_extrait`, #1450 PR2), filtrée Bretagne — la même
+  # construction que l'orchestrateur du mode `b`
+  chemin_cog_extrait <- chemin_extrait(chemin_cog_extrait,
+                                       "table_passage_annuelle_2025.xlsx")
+  verifier_vrai(file.exists(chemin_cog_extrait),
+                "Aménagements cyclables",
+                paste("la table de passage COG extraite est absente :",
+                      chemin_cog_extrait))
+  brut_cog <- lire_table_passage(chemin_cog_extrait)
   bretagne_cog <- brut_cog[grepl("^(22|29|35|56)", brut_cog$CODGEO_2025), ]
   mappe <- construire_passage_cog(bretagne_cog)
 
@@ -442,22 +440,18 @@ verifier_consoenaf_reel <- function(fichier) {
 # dur — un nouveau recensement INSEE la fait glisser), et les populations
 # réelles ne sont JAMAIS négatives aux deux bornes (le 0 réel des villages
 # détruits de la Meuse est un dénombrement exact, jamais une corruption).
-# Le zip (résolu par le manifeste et passé en argument) est extrait dans un
-# répertoire TEMPORAIRE (jamais data/extracted — pas de course avec les
-# builders du graphe, et jamais une extraction périmée du dossier partagé).
-verifier_serie_historique_reel <- function(zip) {
-  verifier_vrai(file.exists(zip),
+# La série arrive EXTRAITE par la cible `fichier_serie_historique_extrait`
+# du graphe (#1450 PR2 — jamais un zip dézipé ici, jamais une extraction
+# périmée : la cible écrase toujours le membre).
+verifier_serie_historique_reel <- function(chemin_serie_extrait) {
+  chemin_serie_extrait <- chemin_extrait(chemin_serie_extrait,
+                                         NOM_FICHIER_SERIE_HISTORIQUE)
+  verifier_vrai(file.exists(chemin_serie_extrait),
                 "série historique",
-                paste("la série historique réelle est absente :", zip))
+                paste("la série historique extraite est absente :",
+                      chemin_serie_extrait))
 
-  extrait <- tempfile("verif-serie-")
-  dir.create(extrait, recursive = TRUE)
-  suppressWarnings(
-    utils::unzip(zip, exdir = extrait, overwrite = FALSE)
-  )
-  fichier <- file.path(extrait, NOM_FICHIER_SERIE_HISTORIQUE)
-
-  serie <- lire_serie_historique_pop(fichier)
+  serie <- lire_serie_historique_pop(chemin_serie_extrait)
   verifier_egale(unique(serie$millesime_debut), 2017,
                  "série historique — le millésime de début de la fenêtre")
   verifier_egale(unique(serie$millesime_fin), 2023,

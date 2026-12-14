@@ -13,7 +13,7 @@
 # (population_serie.R), jamais de littéraux recopiés (Q2).
 
 # --- Le jeu de test : agregats du fixture + référence mini publiée en
-# fichier via le seam partagé `reference_v2_theme_test`
+# fichier via le seam partagé `reference_v2_minimale_test`
 # (helper-reference-canonique.R — le seul endroit qui pose les neuf
 # colonnes de classification de la référence mini, #1359 PR2/#1397).
 population_v2_fixture <- local({
@@ -25,7 +25,7 @@ population_v2_fixture <- local({
     fx <- load_fixture()
     agregats <- construire_agregats_population(
       fx, squelette_canonique_depuis_communes_test(fx, fx$population))
-    recu_ref <- reference_v2_theme_test(
+    recu_ref <- reference_v2_minimale_test(
       agregats, repertoire = tempfile("ref-population-"))
     cache <<- list(
       agregats = agregats,

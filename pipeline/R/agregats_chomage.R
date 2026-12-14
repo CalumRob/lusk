@@ -16,8 +16,15 @@
 # (construire_donnees_brut_chomage, reshape_rp_chomage.R — décompression du
 # zip, lecture du long, normalisation, persistance .rds), réduite à sa
 # table (la forme que l'ancien assembleur du bundle assemblait).
-construire_brut_rp_chomage <- function(cache = "data/raw") {
-  construire_donnees_brut_chomage(cache = cache)$table
+construire_brut_rp_chomage <- function(
+    cache = "data/raw",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_rp_chomage_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")) {
+  construire_donnees_brut_chomage(
+    cache = cache, fichier_epci_extrait = fichier_epci_extrait,
+    fichier_rp_chomage_extrait = fichier_rp_chomage_extrait)$table
 }
 
 # construire_agregats_chomage --------------------------------------------------

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { composerCahierPdf, composerDocumentAvecCorpsNatif } from '@/fiche/prototype/cahierPdfComposer'
 import { formatMobiliteBarValue } from '@/fiche/prototype/cahierMobiliteReadings'
 import { projeterRequeteExportFigures } from '@/fiche/prototype/cahierExportAdapters'
-import { MARQUE_LUSK_ERMINE, REMPLISSAGES_MARQUE_LUSK } from '@/components/luskBrandMark'
+import { MARQUE_LUSK_ERMINE, MARQUE_LUSK_MOT, REMPLISSAGES_MARQUE_LUSK } from '@/components/luskBrandMark'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
 import { sousTitreComparaison, texteSousTitre } from '@/fiche/prototype/cahierPdfComparaison'
 import type { SousTitreComparaison } from '@/fiche/prototype/cahierPdfComparaison'
@@ -495,20 +495,53 @@ describe('polices PDF — provenance et marque', () => {
   })
 
   it('garde un seul propriétaire runtime pour les tracés et remplissages de l’hermine', () => {
-    const consommateurs = [
-      'src/fiche/prototype/cahierPdfComposer.ts',
-      'src/components/LuskBrand.vue',
-      'src/components/fiche/FiligraneFiche.vue',
-    ].map((chemin) => [chemin, readFileSync(resolve(process.cwd(), chemin), 'utf8')] as const)
+    const lire = (chemin: string) =>
+      [chemin, readFileSync(resolve(process.cwd(), chemin), 'utf8')] as const
+    // The owner module is the only parser of the two SVG artwork files.
+    const [cheminOwner, owner] = lire('src/components/luskBrandMark.ts')
+    expect(owner, cheminOwner).toContain("from '../assets/brand/lusk-ermine.svg?raw'")
+    expect(owner, cheminOwner).toContain("from '../assets/brand/lusk-wordmark.svg?raw'")
+    // Per-file ownership: each leaf consumes its own owner export; the composer
+    // only composes the leaves; the watermark only uses the ermine leaf; the
+    // PDF painter reads the ermine owner directly.
+    const [cheminErmine, ermine] = lire('src/components/LuskErmine.vue')
+    expect(ermine, cheminErmine).toContain('MARQUE_LUSK_ERMINE')
+    expect(ermine, cheminErmine).toContain('REMPLISSAGES_MARQUE_LUSK')
+    const [cheminMot, mot] = lire('src/components/LuskWordmark.vue')
+    expect(mot, cheminMot).toContain('MARQUE_LUSK_MOT')
+    const [cheminBrand, brand] = lire('src/components/LuskBrand.vue')
+    expect(brand, cheminBrand).toContain('LuskErmine')
+    expect(brand, cheminBrand).toContain('LuskWordmark')
+    expect(brand, cheminBrand).not.toContain('MARQUE_LUSK_ERMINE')
+    expect(brand, cheminBrand).not.toContain('MARQUE_LUSK_MOT')
+    const [cheminFiligrane, filigrane] = lire('src/components/fiche/FiligraneFiche.vue')
+    expect(filigrane, cheminFiligrane).toContain('LuskErmine')
+    expect(filigrane, cheminFiligrane).not.toContain('MARQUE_LUSK_ERMINE')
+    expect(filigrane, cheminFiligrane).not.toContain('<svg')
+    const [cheminPainter, painter] = lire('src/fiche/prototype/cahierPdfComposer.ts')
+    expect(painter, cheminPainter).toContain('MARQUE_LUSK_ERMINE')
+    expect(painter, cheminPainter).toContain('REMPLISSAGES_MARQUE_LUSK')
+    expect(painter, cheminPainter).toContain('MARQUE_LUSK_LOCKUP')
     // Forbid the owner's *current* fills, derived from the owner itself: moving
     // a canonical colour must not leave a stale copy undetected in a consumer.
     const remplissagesInterdits = Object.values(REMPLISSAGES_MARQUE_LUSK)
       .map((remplissage) => remplissage.toLowerCase())
+    const tracesInterdits = [
+      ...MARQUE_LUSK_ERMINE.chemins.map((chemin) => chemin.d),
+      MARQUE_LUSK_MOT.chemin,
+    ]
+    const consommateurs = [
+      [cheminOwner, owner],
+      [cheminErmine, ermine],
+      [cheminMot, mot],
+      [cheminBrand, brand],
+      [cheminFiligrane, filigrane],
+      [cheminPainter, painter],
+    ] as const
     for (const [chemin, source] of consommateurs) {
-      expect(source, chemin).toContain('MARQUE_LUSK_ERMINE')
       expect(remplissageCopie(source, remplissagesInterdits), chemin).toBeUndefined()
-      for (const cheminMarque of MARQUE_LUSK_ERMINE.chemins) {
-        expect(source, chemin).not.toContain(cheminMarque.d)
+      for (const trace of tracesInterdits) {
+        expect(source, chemin).not.toContain(trace)
       }
     }
     // Every path declares a role the fills owner can resolve; a cosmetic path

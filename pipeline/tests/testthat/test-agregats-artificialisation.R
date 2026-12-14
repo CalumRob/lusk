@@ -250,10 +250,13 @@ test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel e
     ),
     file.path(cache, "communes_limites.geojson"), quiet = TRUE
   )
-  # la table de passage du cache (un zip de forme valide — le lecteur du xlsx
-  # est mocké, la convention du pipeline) : 22999 -> 22002 (la fusion), 22001
-  # -> 22001 (l'identité)
-  writeLines("pas un zip réel", file.path(cache, "table_passage_annuelle_2025.zip"))
+  # la table de passage EXTRAITE du cache (le lecteur du xlsx est mocké, la
+  # convention du pipeline — #1450 PR2 : le membre extrait fait foi, pas le
+  # zip) : 22999 -> 22002 (la fusion), 22001 -> 22001 (l'identité)
+  extrait_cog <- dossier_extrait_cache(cache)
+  if (!dir.exists(extrait_cog)) dir.create(extrait_cog, recursive = TRUE)
+  writeLines("xlsx mocké",
+             file.path(extrait_cog, "table_passage_annuelle_2025.xlsx"))
   local_mocked_bindings(
     lire_epci = function(chemin) base_epci_enaf_artificialisation,
     lire_table_passage = function(chemin) tibble::tribble(
@@ -284,6 +287,11 @@ test_that("l'alignement COG 2025 : une édition différente SANS table de passag
   # passage : la traduction est impossible — l'échec est bruyant, jamais une
   # commune NA publiée
   unlink(file.path(cache, "communes_limites.geojson"))
+  # le dossier extrait est PARTAGÉ entre caches du même temporaire (le test
+  # précédent y a déposé un classeur mocké) : le retirer pour ce scénario.
+  cog_extrait <- file.path(dossier_extrait_cache(cache),
+                           "table_passage_annuelle_2025.xlsx")
+  if (file.exists(cog_extrait)) unlink(cog_extrait)
   geom_22001 <- sf::st_polygon(list(polygone_rectangle(0, 0, 100, 100)))
   geom_22999 <- sf::st_polygon(list(polygone_rectangle(100, 0, 200, 100)))
   sf::st_write(

@@ -1,4 +1,4 @@
-# test-theme-programmes ----------------------------------------------------------
+# test-programmes-adhesions -------------------------------------------------------
 # Le thème Programmes & financements (issue #175, ADR-0013) : l'ingestion des
 # cinq sources officielles (les jeux ANCT data.gouv ACV/PVD/CRTE/Territoires
 # d'industrie + le fichier DGALN/ANCT ORT, ressource XLSX uniquement) et le

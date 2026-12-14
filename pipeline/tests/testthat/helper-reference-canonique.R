@@ -1,22 +1,22 @@
 # helper-reference-canonique ---------------------------------------------------
 # TEST ONLY. Ces helpers ne sont JAMAIS appelés par le pipeline de production :
 # les producteurs réels exigent la dimension canonique (#1057). Ils fournissent
-# aux fixtures bornées l'ancienne référence « dérivée des lignes du thème »,
+# aux fixtures bornées l'ancienne référence « dérivée des lignes des territoires »,
 # désormais interdite hors de ce répertoire de tests. Le nom _test explicite
 # rend tout appel accidentel depuis R/ visible en revue.
 
-reference_territoires_theme_test <- function(territoires) {
+reference_territoires_test <- function(territoires) {
   reference_territoires(territoires)
 }
 
-# La référence mini d'un thème publiée en forme v2 (fichier) : les neuf
+# La référence mini publiée en forme v2 (fichier) : les neuf
 # colonnes de classification posées à valeur constante (densité, littoral,
 # sept appartenances #1397) — l'adaptateur v2 les exige (R4, #1358), ce
-# sont des faits de la référence mini, pas du thème. UN seul endroit les
-# pose pour toutes les fixtures de thème (démographie et habitat) :
+# sont des faits de la référence mini. UN seul endroit les
+# pose pour toutes les fixtures (population, logement, économie…) :
 # jamais recopiées par fichier de test.
-reference_v2_theme_test <- function(agregats, repertoire) {
-  ref <- reference_territoires_theme_test(agregats)
+reference_v2_minimale_test <- function(agregats, repertoire) {
+  ref <- reference_territoires_test(agregats)
   ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
                                     NA_character_)
   ref$littoral_code <- ifelse(ref$type == "commune", "NC",
@@ -142,6 +142,6 @@ construire_payload_mobilite_test <- function(analytiques, base_epci, vintages,
     noms_epci_geo_api = noms_epci_geo_api,
     classes_densite = classes_densite,
     classes_littoral = classes_littoral,
-    reference = reference_territoires_theme_test(territoires)
+    reference = reference_territoires_test(territoires)
   )
 }

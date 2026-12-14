@@ -16,7 +16,7 @@
 #     pas la couche construire lourde (Q1) - et la frontiere du skip suit la
 #     frontiere des AGREGATS du registre : les etapes de donnees d'un
 #     producteur ne dependent jamais de celles d'un autre
-#     (test-targets-graphe-cinq-themes) ;
+#     (test-targets-graphe-complet) ;
 #   - un changement de corps d'un builder invalide tout l'aval meme sans
 #     changement d'entrees - le piege de la fraicheur (#325) est gere
 #     nativement par le hash des fonctions importees (Q2) ;
@@ -158,12 +158,19 @@ classes_littoral_sym <- as.name("classes_littoral")
 # Même mécanique (S2) : les quatre zips épinglés sont téléchargés et suivis
 # par `source_<id>` / `fichier_<id>` — les lectures ordonnent sur leurs
 # fichiers par contenu, une par département de zonage jamais touché ne
-# rejoue pas les autres.
-fichiers_appartenances_syms <- lapply(MANIFEST_APPARTENANCES$id, symbole_fichier)
+# rejoue pas les autres. Depuis #1450 PR2, les lecteurs reçoivent les membres
+# EXTRAITS par les cibles `fichier_<id>_extrait` (écrivain unique par zip,
+# empreinte épinglée vérifiée à l'extraction) — jamais un zip dézipé ici.
+fichiers_appartenances_syms <- lapply(
+  MANIFEST_APPARTENANCES$id, symbole_extraction)
+chemins_appartenances <- as.call(c(
+  list(as.name("list")),
+  stats::setNames(fichiers_appartenances_syms, MANIFEST_APPARTENANCES$id)))
 appartenances_cible <- tar_target_raw(
   "appartenances_geographiques",
   as.call(c(list(as.name("{")), fichiers_appartenances_syms,
-            list(bquote(lire_appartenances(.(CACHE_RUN))))))
+            list(as.call(list(as.name("lire_appartenances"),
+                              chemins_appartenances)))))
 )
 appartenances_sym <- as.name("appartenances_geographiques")
 
@@ -173,7 +180,8 @@ appartenances_sym <- as.name("appartenances_geographiques")
 zones_appartenances_cible <- tar_target_raw(
   "zones_appartenances",
   as.call(c(list(as.name("{")), fichiers_appartenances_syms,
-            list(bquote(lire_zones_appartenances(.(CACHE_RUN))))))
+            list(as.call(list(as.name("lire_zones_appartenances"),
+                              chemins_appartenances)))))
 )
 zones_appartenances_sym <- as.name("zones_appartenances")
 
@@ -275,10 +283,12 @@ forme_reference_cible <- tar_target_raw(
 grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   if (!is.list(entree) || is.null(entree$slug) || is.null(entree$brut) ||
       is.null(entree$vintages) || is.null(entree$brut_builder) ||
-      !("vintages_builder" %in% names(entree)) || is.null(entree$sources) ||
+      !("vintages_builder" %in% names(entree)) ||
+      !("extractions_brut" %in% names(entree)) || is.null(entree$sources) ||
       is.null(entree$raccordement) || !is.character(entree$sources)) {
     stop("grappe_couche1 — entree doit être une entrée de ",
          "registre_agregats() (slug, brut, vintages, sources, ",
+         "extractions_brut, ",
          "brut_builder, vintages_builder, raccordement).", call. = FALSE)
   }
   nom <- entree$slug
@@ -293,15 +303,20 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # et la table des vintages dépendent des `fichier_<id>` de LEUR
   # sous-ensemble : la fraîcheur est par source, un octet modifié
   # n'invalide plus que ses consommateurs directs.
-  # Revue #1444 KEY 3 + #1424 S7 P6 D4/D5 : les deux sous-ensembles se
-  # séparent — `sources` (les ids projetés par les vintages ET les deps de
-  # sa commande) contre `sources_brut` effectif (les fichiers que le brut
-  # LIT : explicite ou NULL = `sources`, le défaut ; contraté au registre
-  # des sources dans verifier_contrat_registre_agregats). Les divergences
-  # courent dans les deux sens : projeté jamais lu (la série de
-  # l'artificialisation, sncf/dila de la mobilité) et lu jamais projeté
-  # (communes_limites/cog de l'artificialisation, base EPCI des bruts
-  # Flores/chômage).
+  # Revue #1444 KEY 3 + #1424 S7 P6 D4/D5 + #1450 PR1 : les deux
+  # sous-ensembles se séparent — `sources` (les ids projetés par les
+  # vintages ET les deps de sa commande) contre `sources_brut` effectif
+  # (les fichiers que le brut LIT directement : explicite ou NULL =
+  # `sources`, le défaut ; contraté au registre des sources dans
+  # verifier_contrat_registre_agregats). Les divergences courent dans les
+  # deux sens : projeté jamais lu (la série de l'artificialisation,
+  # sncf/dila de la mobilité) et lu jamais projeté par ses propres
+  # vintages (communes_limites/cog de l'artificialisation). Les sources
+  # lues via une cible d'extraction (`extractions_brut`, #1450 PR1) ne
+  # sont PAS des `sources_brut` : le brut dépend du symbole de la cible
+  # d'extraction (l'écrivain unique — `fichier_epci_extrait` pour la base
+  # EPCI) et le reçoit en argument nommé de même nom ; la fraîcheur du
+  # zip traverse la cible, jamais un dézipage local du brut.
   ids_sources <- entree$sources
   ids_brut <- if (!is.null(entree$sources_brut)) {
     entree$sources_brut
@@ -310,14 +325,27 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   }
   fichiers <- lapply(ids_sources, symbole_fichier)
   fichiers_brut <- lapply(ids_brut, symbole_fichier)
+  symboles_extraction <- if (is.null(entree$extractions_brut)) {
+    list()
+  } else {
+    unname(entree$extractions_brut)
+  }
   brut <- as.name(entree$brut)
   vintages <- as.name(entree$vintages)
 
   # construire : le builder du thème, appelé par son SYMBOLE — un changement
-  # de corps invalide tout l'aval même sans changement d'entrées (Q2).
+  # de corps invalide tout l'aval même sans changement d'entrées (Q2). Les
+  # cibles d'extraction déclarées lui sont passées en arguments nommés
+  # (nom = nom de la cible, valeur = son symbole) — le contrat du registre
+  # garantit que le builder déclare ces formals.
+  arguments_brut <- list(cache = cache)
+  for (symbole_extraction in symboles_extraction) {
+    arguments_brut[[as.character(symbole_extraction)]] <- symbole_extraction
+  }
+  appel_brut <- as.call(c(list(construire), arguments_brut))
   commande_brut <- as.call(c(
-    list(as.name("{")), fichiers_brut,
-    list(bquote(.(construire)(cache = .(cache))))
+    list(as.name("{")), fichiers_brut, symboles_extraction,
+    list(appel_brut)
   ))
 
   # vintages : deux formes (issue #1424 S7 P0 — les ex-wrappers
@@ -603,16 +631,19 @@ entrees_agregats_structure_etablissements <- function() {
 # bracket` : grappe_formes la génère donc deux fois, à l'identique (même
 # fonction ci-dessous) — la première occurrence est gardée à l'assemblage
 # (déduplication ci-dessous, même discipline que brut_sirene). Sa seule
-# dépendance fichier est `fichier_serie_historique` (la série du
-# recensement, fraîcheur par contenu) ; le builder lit le zip SEUL (aucune
-# base EPCI — les communes hors base tombent aux jointures des agrégats).
+# dépendance fichier est la cible d'extraction `fichier_serie_historique_
+# extrait` (la série du recensement, fraîcheur par contenu via le zip ;
+# #1450 PR2) ; le builder lit le membre extrait SEUL (aucune base EPCI — les
+# communes hors base tombent aux jointures des agrégats).
 entrees_agregats_enaf_artificialisation <- function(cache = CACHE_RUN) {
   list(
     tar_target_raw(
       "brut_population_bracket",
       bquote({
-        .(symbole_fichier("serie_historique"))
-        construire_brut_population_bracket(cache = .(cache))
+        .(symbole_extraction("serie_historique"))
+        construire_brut_population_bracket(
+          cache = .(cache),
+          fichier_serie_historique_extrait = fichier_serie_historique_extrait)
       })
     )
   )
@@ -740,54 +771,72 @@ noms_cibles_grappe <- function(cibles) {
   vapply(cibles, function(t) t$name, character(1))
 }
 
-# construire_fichier_epci_extrait ------------------------------------------------
-# Le référentiel partagé des EPCI EXTRAIT (data/extracted/, à côté du cache) :
-# la base transversale que les normalisateurs lisent dans le cache (déclarée
-# sous son zip par les manifestes Démographie/Habitat/Milieux — JAMAIS une
-# source Économie/Mobilité/Programmes). Le target de fichiers la suit PAR
-# CONTENU (une nouvelle édition du zip change l'xlsx -> les verrous qui la
-# lisent rejouent) et garantit l'extraction CONTENT-idempotente : overwrite =
-# TRUE — une nouvelle édition du zip REMPLACE l'xlsx extrait (le hash du
-# target change, les verrous rejouent), un zip inchangé ré-extraie des
-# fichiers byte-identiques (même hash, les verrous sautent). L'ORDRE : le
-# target dépend de `fichier_epci` — la cible de fichier (format = "file",
-# fraîcheur PAR CONTENU du zip), elle-même ordonnée après le téléchargement
-# de `source_epci` (pas de course entre l'extraction et le download du run).
-# Une nouvelle édition du zip invalide donc l'extraction ET tout son aval
-# (base EPCI économie, agrégats/formes économie, chaîne de référence) —
-# dépendre du seul `source_epci` (non-fichier) n'aurait pas vu le contenu.
-# La source est toujours assemblée (référence canonique toujours publiée),
-# sur tout run (S2).
-construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
-  # Issue #1424 S2 : la dépendance est `fichier_epci` (la grappe par source
-  # assemble toujours la source `epci` — la référence canonique, TOUJOURS
-  # publiée, en a besoin) ; le zip se résout dans le REGISTRE
-  # (`sources_pour("epci")`), jamais via un manifeste de thème propriétaire.
-  # La recherche du thème déclarant `epci` et le repli « cache tel quel » des
-  # runs restreints sans lui disparaissent : `fichier_epci`, ordonné après
-  # le téléchargement idempotent de `source_epci`, garantit le zip ET sa
-  # fraîcheur par contenu.
+# construire_cible_extraction ----------------------------------------------------
+# La cible d'extraction d'UNE source archive (#1450 PR2, généralisant l'ancien
+# `construire_fichier_epci_extrait` réservé au référentiel EPCI — `fichier_
+# epci_extrait` en devient une instance, câblée dans les cibles partagées
+# ci-dessous sous le même nom) : `format = "file"`, dépend de `fichier_<id>`
+# (fraîcheur PAR CONTENU du zip), extrait EXACTEMENT les membres déclarés
+# (membres_extraction(), extraction.R) par l'extracteur unique
+# `extraire_archive()` (overwrite = TRUE — une réémission du zip sous le même
+# nom REMPLACE le membre extrait ; revue #1447 KEY 3), et retourne le chemin
+# extrait (scalaire si un seul membre déclaré, vecteur nommé sinon). Les
+# archives OCS-GE (membres character(0)) passent par le second extracteur
+# documenté `extraire_gpkg_ocsge()` (branche .7z manuelle, branche zip
+# déléguée au générique). Les zips épinglés des appartenances passent leur
+# SHA-256 à l'extracteur. L'extraction vit dans data/extracted/ (à côté du
+# cache protégé), ou data/extracted/ocsge/ pour l'OCS-GE — jamais data/raw.
+construire_cible_extraction <- function(id, cache = CACHE_RUN) {
+  membres <- membres_extraction()[[id]]
+  if (is.null(membres)) {
+    stop("construire_cible_extraction — source sans membres déclarés : ", id,
+         " (membres_extraction() ne la déclare pas).", call. = FALSE)
+  }
+  archive <- file.path(cache, sources_pour(id)$fichier[[1L]])
+  if (length(membres) == 0L) {
+    commande <- bquote({
+      .(symbole_fichier(id))
+      extraire_gpkg_ocsge(.(archive),
+                          file.path(dossier_extrait_cache(.(cache)), "ocsge"))
+    })
+  } else {
+    sha256 <- if (id %in% MANIFEST_APPARTENANCES$id) {
+      descripteur_appartenance(id)$sha256
+    } else {
+      NULL
+    }
+    appel <- if (is.null(sha256)) {
+      bquote(extraire_archive(.(archive), dossier_extrait_cache(.(cache)),
+                              membres = .(membres)))
+    } else {
+      bquote(extraire_archive(.(archive), dossier_extrait_cache(.(cache)),
+                              membres = .(membres), sha256 = .(sha256)))
+    }
+    commande <- bquote({
+      .(symbole_fichier(id))
+      res <- .(appel)
+      if (length(res) == 1L) unname(res) else res
+    })
+  }
   tar_target_raw(
-    "fichier_epci_extrait",
-    bquote({
-      .(symbole_fichier("epci"))
-      extrait <- dossier_extrait_cache(.(cache))
-      cible <- file.path(extrait, "EPCI_au_01-01-2025.xlsx")
-      zip_epci <- file.path(.(cache), sources_pour("epci")$fichier[[1L]])
-      if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-      if (!file.exists(zip_epci)) {
-        stop("Le référentiel partagé des EPCI est absent du cache (", zip_epci,
-             ") — la référence canonique et les verrous en ont besoin.",
-             call. = FALSE)
-      }
-      suppressWarnings(utils::unzip(zip_epci, exdir = extrait, overwrite = TRUE))
-      if (!file.exists(cible)) {
-        stop("La base EPCI extraite est absente du cache (", cible,
-             ") — la référence canonique en a besoin.", call. = FALSE)
-      }
-      cible
-    }),
-    format = "file")
+    as.character(symbole_extraction(id)), commande, format = "file")
+}
+
+# grappe_extractions -----------------------------------------------------------------
+# Les cibles d'extraction du graphe : UNE par source archive déclarée
+# (membres_extraction()), `epci` exclue — elle est câblée une fois dans les
+# cibles partagées ci-dessous (instance du même générateur, nom historique
+# `fichier_epci_extrait`). La déclaration est lue UNE fois ici ;
+# `verifier_contrat_registre_agregats()` refuse toute `extractions_brut` non
+# déclarée, et la garde d'assemblage ci-dessous refuse toute cible déclarée
+# au registre des agrégats absente du graphe.
+grappe_extractions <- function(cache = CACHE_RUN) {
+  ids <- setdiff(names(membres_extraction()), "epci")
+  if (anyDuplicated(ids) || anyDuplicated(names(membres_extraction()))) {
+    stop("grappe_extractions — membres_extraction() déclare un id en ",
+         "double.", call. = FALSE)
+  }
+  lapply(ids, function(id) construire_cible_extraction(id, cache = cache))
 }
 
 # Le graphe ---------------------------------------------------------------------
@@ -818,8 +867,12 @@ grappes_couche1 <- grappes_couche1[
 # ET les noms des cibles partagées (garde ci-dessous sur cibles_partagees)
 # sont lus de la même constante que cibles_cron() (graphe_cron.R).
 referentiel_partage <- noms_referentiel_partage()
+# Les sources atteintes via une extraction (#1450 PR1) entrent dans
+# l'union comme les lues directes : leur `fichier_<id>` doit exister pour
+# que la cible d'extraction qui les consomme soit câblée.
 ids_agregats <- unique(unlist(
-  lapply(registre_agregats(), function(a) c(a$sources, a$sources_brut)),
+  lapply(registre_agregats(), function(a) c(a$sources, a$sources_brut,
+                                            names(a$extractions_brut))),
   use.names = FALSE))
 grappes_sources <- grappe_sources(c(ids_agregats,
                                     referentiel_partage$ids_sources))
@@ -830,7 +883,7 @@ grappes_sources <- grappe_sources(c(ids_agregats,
 # de sélection : chaque agrégat à formes du registre est câblé (Mobilité,
 # sans agrégat, est sautée) et une forme ciblée (tar_make(names =
 # "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
-# producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
+# producteur (ensemble exact épinglé par test-targets-graphe-complet et
 # test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6 ;
 # le brut du bracket partagé des deux agrégats ex-milieux depuis #1424 S7 P5)
 # se déclarent une fois, par le NOM de sa cible d'agrégat — donnée du
@@ -879,7 +932,36 @@ grappes_formes <- grappes_formes[
 # le target fichier_epci_extrait est donc câblé pour TOUT run, pas seulement
 # quand un verrou ou le raccordement le demande ; il fait partie des cibles
 # existantes contre lesquelles la sélection des verrous se dérive.
-cible_fichier_epci_extrait <- construire_fichier_epci_extrait()
+cible_fichier_epci_extrait <- construire_cible_extraction("epci")
+# #1450 PR2 : les cibles d'extraction des autres sources archives (une par
+# source déclarée, générées UNE fois depuis membres_extraction()). La garde
+# d'assemblage refuse toute cible déclarée dans `extractions_brut` du
+# registre des agrégats absente du graphe assemblé (le contrat du registre
+# ne voit pas le graphe — revue #1451, nit PR1) : une dérive de nommage
+# refuse ICI, à la construction, jamais un brut câblé sur un symbole absent.
+grappes_extractions <- grappe_extractions()
+noms_cibles_extraction <- c(
+  as.character(symbole_extraction("epci")),
+  vapply(grappes_extractions, function(t) t$name, character(1)))
+if (anyDuplicated(noms_cibles_extraction)) {
+  stop("grappe des cibles d'extraction — cible en double : ",
+       paste(unique(noms_cibles_extraction[
+         duplicated(noms_cibles_extraction)]), collapse = ", "), ".",
+       call. = FALSE)
+}
+cibles_extraction_declarees <- unique(unlist(lapply(
+  registre_agregats(), function(a) {
+    if (is.null(a$extractions_brut)) character(0)
+    else vapply(a$extractions_brut, as.character, character(1))
+  }), use.names = FALSE))
+cibles_extraction_manquantes <- setdiff(
+  cibles_extraction_declarees, noms_cibles_extraction)
+if (length(cibles_extraction_manquantes)) {
+  stop("grappe des cibles d'extraction — cible(s) déclarée(s) au registre ",
+       "absente(s) du graphe : ",
+       paste(cibles_extraction_manquantes, collapse = ", "), ".",
+       call. = FALSE)
+}
 # Les cibles partagées du graphe, assemblées UNE fois (revue #1437 S-1) : la
 # garde vérifie que leurs noms égalent la constante partagée
 # (noms_referentiel_partage) lue aussi par cibles_cron() — une dérive de
@@ -896,7 +978,7 @@ cibles_partagees <- list(
 verifier_cibles_partagees(cibles_partagees, referentiel_partage$cibles)
 cibles_sans_verrous <- c(
   cibles_partagees,
-  grappes_sources, grappes_couche1, grappes_formes
+  grappes_sources, grappes_couche1, grappes_formes, grappes_extractions
 )
 verifications <- grappe_verrous(
   cibles_existantes = noms_cibles_grappe(cibles_sans_verrous))
@@ -913,5 +995,6 @@ list(
   grappes_sources,
   grappes_couche1,
   grappes_formes,
+  grappes_extractions,
   verifications
 )

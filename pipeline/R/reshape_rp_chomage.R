@@ -160,33 +160,23 @@ normaliser_chomage <- function(long, reference) {
 # pipeline, il lit les vrais fichiers — non testé dans la boucle ; les pivots
 # et l'assemblage, eux, le sont sur la forme réelle (test-analytics-economie-
 # chomage.R).
-construire_donnees_brut_chomage <- function(cache = "data/raw",
-                                            sortie = "data/processed/economie/rp_chomage.rds") {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+construire_donnees_brut_chomage <- function(
+    cache = "data/raw",
+    sortie = "data/processed/economie/rp_chomage.rds",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_rp_chomage_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")) {
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 
-  # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
-  # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_RP_CHOMAGE$fichier) {
-    suppressWarnings(
-      utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
-    )
-  }
-
-  # la base EPCI partagée : extraite ici, comme les autres bruts
-  # (#1424 S7 P6 D5 — la lecture suit le zip déclaré `fichier_epci` au
-  # graphe (sources_brut de l'entrée `chomage`), jamais l'extraction
-  # laissée par un autre brut).
-  suppressWarnings(
-    utils::unzip(file.path(cache, sources_pour("epci")$fichier[[1L]]),
-                 exdir = extrait, overwrite = FALSE)
-  )
-
+  # Le long RP chômage et la base EPCI parviennent par leurs cibles
+  # d'extraction uniques du graphe (#1450 PR2 ; défauts = les chemins
+  # extraits du cache) — aucun zip n'est dézipé ici.
   long <- lire_csv_long(
-    file.path(extrait, "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")
+    chemin_extrait(fichier_rp_chomage_extrait,
+                  "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")
   )
-  reference <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+  reference <- lire_epci(fichier_epci_extrait)
 
   resultat <- normaliser_chomage(long, reference)
   readr::write_rds(resultat$table, sortie)
