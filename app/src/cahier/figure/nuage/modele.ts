@@ -313,10 +313,25 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     } else {
       const focal = input.cahierTerritory ?? null
       if (!focal) return undefined
-      const lecture = resolveCohortValue(repere.cellule, focal.type as FigureLevel, focal.territoire, index)
-      if (lecture.value === null || !Number.isFinite(lecture.value)) return undefined
+      // Filtre de population (#1089 revue B2) : le repère variable suit la même
+      // analyse que les lignes — erreur ou focal exclu ⇒ aucun repère ; effet
+      // membres ⇒ recalcul filtré (absent si incomputable) ; sinon valeur propre
+      // intacte. Jamais la valeur publiée non filtrée sous filtre.
+      if (filtreResolu.erreur) return undefined
+      const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, focal, 'nuage', contexteFiltre)
+      if (analyseFiltre.exclus) return undefined
       const ressource = resourceOf(discovery, repere.cellule.resource)
-      value = valeurAffichage(lecture.value, celluleUnit(ressource, repere.cellule))
+      const uniteRepere = celluleUnit(ressource, repere.cellule)
+      if (analyseFiltre.effet === 'membres') {
+        if (analyseFiltre.passants.length === 0) return undefined
+        const recalcule = recalculerValeurSurPassants(repere.cellule, analyseFiltre, contexteFiltre)
+        if (recalcule.valeur === null || !Number.isFinite(recalcule.valeur)) return undefined
+        value = valeurAffichage(recalcule.valeur, uniteRepere)
+      } else {
+        const lecture = resolveCohortValue(repere.cellule, focal.type as FigureLevel, focal.territoire, index)
+        if (lecture.value === null || !Number.isFinite(lecture.value)) return undefined
+        value = valeurAffichage(lecture.value, uniteRepere)
+      }
     }
     return { value, ...(libelle ? { label: libelle } : {}), axis: axe }
   }

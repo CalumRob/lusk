@@ -611,6 +611,69 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
     expect(model.nonTracees.count).toBe(2)
     expect(model.nonTracees.rows.some((r) => r.reasons.some((raison) => raison.includes('non acquise')))).toBe(true)
   })
+
+  it('repère variable : focal exclu par le filtre ⇒ aucun repère dessiné', () => {
+    const spec: CahierFigureSpec = {
+      ...specNuage, filtre: pop20000,
+      reperes: { y: { cellule: indX } },
+    }
+    const model = composeFigure({
+      spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage, cahierTerritory: communeARef,
+    })
+    expect(model.reperes).toBeUndefined()
+  })
+
+  it('repère variable : effet membres sur le focal ⇒ recalcul filtré, jamais la publiée', () => {
+    const specEpciRepere: CahierFigureSpec = {
+      ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000,
+      reperes: { y: { cellule: indX } },
+    }
+    const epciXRef = reference.find((t) => t.territoire === '200000001')!
+    const model = composeFigure({
+      spec: specEpciRepere, reference, cohorts: cohortsNuage, discovery: discoveryNuage, cahierTerritory: epciXRef,
+    })
+    // Passantes d'EPCI X : 22002 seule (30 000 hab.) → composantes 20/1 = 20, jamais 999 (publiée EPCI).
+    expect(model.reperes?.y).toEqual({ value: 20, axis: 'y' })
+  })
+
+  it('repère variable : effet membres incomputable ⇒ aucun repère, jamais la publiée', () => {
+    const specEpciRepere: CahierFigureSpec = {
+      ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: pop20000,
+      reperes: { y: { cellule: indX } },
+    }
+    const epciXRef = reference.find((t) => t.territoire === '200000001')!
+    const sansComposantes = cohortsNuage.map((c) => c.cell.resource === 'ind_x' && c.level === 'commune'
+      ? cohorte(indX, 'commune', [['22001', 10], ['22002', 20], ['29001', 30]])
+      : c)
+    const model = composeFigure({
+      spec: specEpciRepere, reference, cohorts: sansComposantes, discovery: discoveryNuage, cahierTerritory: epciXRef,
+    })
+    expect(model.reperes).toBeUndefined()
+  })
+
+  it('repère variable : expression invalide ⇒ aucun repère', () => {
+    const spec: CahierFigureSpec = {
+      ...specNuage,
+      filtre: { conditions: pop20000.conditions, expression: 'Z', auto: false },
+      reperes: { y: { cellule: indX } },
+    }
+    const model = composeFigure({
+      spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage, cahierTerritory: communeARef,
+    })
+    expect(model.reperes).toBeUndefined()
+  })
+
+  it('repère variable : focal passant à son niveau propre ⇒ valeur publiée intacte', () => {
+    const communeBRef = reference.find((t) => t.territoire === '22002')!
+    const spec: CahierFigureSpec = {
+      ...specNuage, filtre: pop20000,
+      reperes: { y: { cellule: indX } },
+    }
+    const model = composeFigure({
+      spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage, cahierTerritory: communeBRef,
+    })
+    expect(model.reperes?.y).toEqual({ value: 20, axis: 'y' })
+  })
 })
 
 /* -------------------------------------------------------------- Barres */
