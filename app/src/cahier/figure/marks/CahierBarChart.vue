@@ -59,6 +59,12 @@ const props = withDefaults(defineProps<{
   editableLabels?: boolean
   /** La barre choisie, nommée par son id stable — jamais par sa place dessinée. */
   selectedBar?: string | null
+  /**
+   * La toile de l'Atelier (#1452 revue) : aucune infobulle — le panneau de la
+   * toile montre déjà les valeurs, l'infobulle ne ferait qu'y gêner la vue.
+   * La page (Modifier, lecteur) garde l'infobulle comme avant.
+   */
+  toile?: boolean
 }>(), {
   title: '',
   height: 'normal',
@@ -68,6 +74,7 @@ const props = withDefaults(defineProps<{
   interactive: false,
   editableLabels: false,
   selectedBar: null,
+  toile: false,
 })
 
 const emit = defineEmits<{
@@ -905,7 +912,7 @@ const description = computed(() => {
           </div>
           <CahierFigureAxisLabels :geometry="geometrie" :x-ticks="etiquettesX" :y-ticks="etiquettesY" />
           <CahierFigureTooltip
-            v-if="contenu"
+            v-if="contenu && !toile"
             :id="tooltipId"
             class="cahier-figure-tooltip--chart cahier-barres__infobulle"
             :class="{ 'is-above': ancre.above }"

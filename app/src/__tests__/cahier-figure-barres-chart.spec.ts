@@ -121,6 +121,16 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('addBar')).toHaveLength(1)
   })
 
+  it('en toile, aucune infobulle ne gêne la sélection (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+    // Hors toile, la même figure garde son infobulle (page Modifier/lecteur).
+    const page = mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
+    await page.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(page.find('.cahier-figure-tooltip').exists()).toBe(true)
+  })
+
   it('un appui avec un petit déplacement sélectionne, sans glisser ni aperçu (#1452 revue)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

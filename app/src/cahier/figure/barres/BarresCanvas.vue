@@ -198,6 +198,7 @@ const noteCible = computed(() => {
         :height-px="170"
         mode="lecteur"
         interactive
+        toile
         :loading="loading"
         :selected-bar="selection"
         @select-bar="selection = $event"

@@ -126,6 +126,12 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
   })
 
+  it('survoler une sous-barre dans la toile n’ouvre aucune infobulle (#1452 revue)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+  })
+
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
