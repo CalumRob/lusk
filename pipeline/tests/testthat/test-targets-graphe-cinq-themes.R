@@ -46,12 +46,22 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
       info = paste("ancienne famille par thème absente :", theme)
     )
   }
+  # Garde de RETRAIT sur le nom HISTORIQUE (revue #1440 S1) : la famille
+  # par-thème retirée en S2 s'appelait `sources_demographie` /
+  # `fichiers_demographie` sous l'ancien slug — épinglés tels quels, jamais
+  # renommés au slug courant (la boucle ci-dessus couvre les slugs courants).
+  expect_false(any(c("sources_demographie", "fichiers_demographie") %in% noms))
   # aucun des cinq producteurs n'a de target payload_<thème> : la branche
   # payload classique du graphe est supprimée depuis #1362 PR3, et Mobilité
   # produit son payload par son seam propre hors graphe (#1424 S6, Q4-A).
   # Les faits des producteurs expédiés vivent dans les formes forme_<id>.
-  expect_false(any(c("payload_population", "payload_habitat",
-                     "payload_economie", "payload_milieux") %in% noms))
+  # Garde de RETRAIT (revue #1440 B1) : les noms épinglés sont les noms
+  # HISTORIQUES des cibles retirées (`payload_demographie`, retiré en #1359 PR3)
+  # — jamais renommés au slug courant, sinon la garde devient vacante ;
+  # `payload_population` (slug courant) est épinglé EN PLUS, pas à la place.
+  expect_false(any(c("payload_demographie", "payload_population",
+                     "payload_habitat", "payload_economie",
+                     "payload_milieux") %in% noms))
   expect_false("payload_mobilite" %in% noms)
   expect_false(any(grepl("publier_economie|construire_payload_economie|construire_analytiques_economie",
                          manifeste$command)))
@@ -146,9 +156,10 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_true("fichier_bornes_recharges" %in% noms)
   expect_true("fichier_stationnement_velo" %in% noms)
 
-  # Aucune ancienne famille par thème, aucun nom dupliqué.
+  # Aucune ancienne famille par thème (slug courant OU historique démographie,
+  # revue #1440 S1), aucun nom dupliqué.
   expect_false(any(grepl(
-    "^sources_(population|habitat|economie|mobilite|milieux|programmes|classes_densite|classes_littoral|appartenances)$",
+    "^sources_(demographie|population|habitat|economie|mobilite|milieux|programmes|classes_densite|classes_littoral|appartenances)$",
     noms)))
   expect_false(any(grepl("^fichiers_", noms)))
   expect_identical(anyDuplicated(noms), 0L)
@@ -561,9 +572,12 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
 
   # L'intermédiaire partagé + une cible de fichier par ressource du registre
   # population (PR1) : le graphe complet les génère toutes. #1359 PR3 :
-  # aucun target payload_population ; les formes v2 sont câblées.
+  # aucun target payload — garde de retrait sur le nom HISTORIQUE
+  # `payload_demographie` (revue #1440 B1), plus le slug courant en prime ;
+  # les formes v2 sont câblées.
   expect_true(all(c("agregats_population",
                     paste0("forme_", ids_ressources_registre("population"))) %in% noms))
+  expect_false("payload_demographie" %in% noms)
   expect_false("payload_population" %in% noms)
 
   # Dépendances (même lecture que le bloc habitat ci-dessus).
