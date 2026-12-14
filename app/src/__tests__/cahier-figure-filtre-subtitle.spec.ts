@@ -41,9 +41,14 @@ const specBarres: CahierFigureSpec = {
   encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
   texts: {},
   filtre: {
-    kind: 'predicat',
-    source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
-    condition: { kind: 'dans', valeurs: ['7'] },
+    conditions: {
+      A: {
+        source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
+        condition: { kind: 'dans', valeurs: ['7'] },
+      },
+    },
+    expression: 'A',
+    auto: true,
   },
   bars: {
     bars: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }],

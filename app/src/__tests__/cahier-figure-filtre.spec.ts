@@ -37,6 +37,16 @@ const groupe = (operateur: 'et' | 'ou', enfants: FiltreExpression[], neg = false
 })
 const nie = (e: FiltreExpression): FiltreExpression => ({ ...e, neg: !e.neg })
 
+/** Le stockage actuel (#1089 revue) : conditions par lettre + expression verbatim. */
+const entreeDe = (p: FiltrePredicat) => ({ source: p.source, condition: p.condition })
+const enSpec = (p: FiltrePredicat) => ({
+  conditions: { A: entreeDe(p) }, expression: 'A', auto: true,
+})
+const specDe = (
+  conditions: Record<string, { source: FiltrePredicat['source']; condition: FiltrePredicat['condition'] }>,
+  expression?: string,
+) => ({ conditions, expression: expression ?? expressionAutomatique(conditions as any), auto: expression === undefined })
+
 function evaluer(trisCles: ReadonlyArray<readonly [FiltrePredicat, ValeurTriFiltre]>, expr: FiltreExpression): ValeurTriFiltre {
   // Le résolveur réel lit le prédicat (source + condition), jamais son identité :
   // un NOT clone le nœud, la clé structurelle survit à la copie.
@@ -272,20 +282,22 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
 
 describe('filtre — verbalisation du sous-titre auto', () => {
   const ctx = { reference, discovery }
-  const rural: FiltreExpression = {
+  const rural: FiltrePredicat = {
     kind: 'predicat',
     source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
     condition: { kind: 'dans', valeurs: ['7'] },
   }
-  const pop: FiltreExpression = pred()
-  const littoral: FiltreExpression = {
+  const pop: FiltrePredicat = pred()
+  const littoral: FiltrePredicat = {
     kind: 'predicat',
     source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' },
     condition: { kind: 'dans', valeurs: ['C'] },
   }
+  const avec = (conditions: Record<string, FiltrePredicat>, expression: string) =>
+    specDe(Object.fromEntries(Object.entries(conditions).map(([lettre, p]) => [lettre, entreeDe(p)])), expression)
 
   it('AND simple : « et » entre les deux prédicats, libellés jamais codes', () => {
-    const texte = verbaliserFiltre(groupe('et', [rural, pop]), ctx)
+    const texte = verbaliserFiltre(avec({ A: rural, B: pop }, 'A ET B'), ctx)
     expect(texte).toContain('Classe de densité')
     expect(texte).toContain('Rural dispersé')
     expect(texte).toContain('population')
@@ -296,26 +308,26 @@ describe('filtre — verbalisation du sous-titre auto', () => {
   })
 
   it('groupe OU imbriqué dans un ET : parenthèses autour du groupe interne', () => {
-    const texte = verbaliserFiltre(groupe('et', [groupe('ou', [pop, littoral]), rural]), ctx)
+    const texte = verbaliserFiltre(avec({ A: pop, B: littoral, C: rural }, '(A OU B) ET C'), ctx)
     expect(texte).toContain(' ou ')
     expect(texte).toMatch(/\(.+ ou .+\)/)
   })
 
   it('NOT : préfixe « hors » sur le prédicat et sur le groupe nié', () => {
-    expect(verbaliserFiltre(nie(rural), ctx)).toMatch(/^hors /)
-    const texte = verbaliserFiltre(groupe('et', [nie(groupe('ou', [pop, littoral])), rural]), ctx)
+    expect(verbaliserFiltre(avec({ A: rural }, 'NON A'), ctx)).toMatch(/^hors /)
+    const texte = verbaliserFiltre(avec({ A: pop, B: littoral, C: rural }, 'NON (A OU B) ET C'), ctx)
     expect(texte).toContain('hors (')
   })
 
   it('entre : « entre … et … » ; filtre absent ou vide : null', () => {
     const entre = pred({ condition: { kind: 'entre', minimum: 1_000, maximum: 5_000 } })
-    expect(verbaliserFiltre(entre, ctx)).toContain('entre')
+    expect(verbaliserFiltre(enSpec(entre), ctx)).toContain('entre')
     expect(verbaliserFiltre(null, ctx)).toBeNull()
-    expect(verbaliserFiltre(groupe('et', []), ctx)).toBeNull()
+    expect(verbaliserFiltre({ conditions: {}, expression: '', auto: true }, ctx)).toBeNull()
   })
 
   it('aucun compte dans la verbalisation', () => {
-    const texte = verbaliserFiltre(groupe('et', [rural, pop]), ctx) ?? ''
+    const texte = verbaliserFiltre(avec({ A: rural, B: pop }, 'A ET B'), ctx) ?? ''
     expect(texte).not.toMatch(/\d+ communes/)
     expect(texte).not.toMatch(/retenu/)
   })
@@ -359,12 +371,12 @@ const composerNuage = (spec: CahierFigureSpec, extra: { group?: Set<string> | nu
     spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage,
     groupTerritoryIds: extra.group ?? null, focusTerritoryId: extra.focal ?? null,
   })
-const ruralSeulement: FiltreExpression = {
+const ruralSeulement = enSpec({
   kind: 'predicat',
   source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
   condition: { kind: 'dans', valeurs: ['7'] },
-}
-const pop20000: FiltreExpression = pred() // population ≥ 20 000, commune
+})
+const pop20000 = enSpec(pred()) // population ≥ 20 000, commune
 
 describe('filtre Nuage — inclusion des lignes', () => {
   it('rural seulement, sans densité en encodage : exclues cachées, jamais non tracées', () => {
@@ -475,7 +487,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('EPCI entiers inclus/exclus par un prédicat au niveau EPCI', () => {
-    const epciPop: FiltreExpression = pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
+    const epciPop = enSpec(pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } }))
     const model = composerNuage({ ...specEpci, filtre: epciPop })
     expect(model.points.map((p) => p.key)).toEqual(['200000001'])
     // Niveau propre : valeur publiée intacte, aucun recalcul.
@@ -484,7 +496,7 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
   })
 
   it('prédicat EPCI sur lignes communes : sans effet, valeurs et comptes inchangés', () => {
-    const epciPop: FiltreExpression = pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } })
+    const epciPop = enSpec(pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 30_000 } }))
     const model = composerNuage({ ...specNuage, filtre: epciPop })
     expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '22002', '29001'])
   })
@@ -498,25 +510,25 @@ describe('filtre Nuage — membres et EPCI entiers', () => {
 
   it('verbalisation : libellé irrésolu ⇒ générique honnête, jamais un code', () => {
     const ctxV = { discovery: discoveryNuage, reference }
-    const inconnu: FiltreExpression = pred({ source: { kind: 'cellule', cellule: { resource: 'ressource-inconnue-xyz', coordinates: {} }, niveau: 'commune' } })
+    const inconnu = enSpec(pred({ source: { kind: 'cellule', cellule: { resource: 'ressource-inconnue-xyz', coordinates: {} }, niveau: 'commune' } }))
     const texteInconnu = verbaliserFiltre(inconnu, ctxV) ?? ''
     expect(texteInconnu).toContain('variable indisponible')
     expect(texteInconnu).not.toContain('ressource-inconnue-xyz')
 
-    const attributBidon: FiltreExpression = {
+    const attributBidon = enSpec({
       kind: 'predicat',
       source: { kind: 'reference', attribut: 'attribut-bidon', niveau: 'commune' },
       condition: { kind: 'dans', valeurs: ['quelque-chose'] },
-    }
+    })
     const texteAttribut = verbaliserFiltre(attributBidon, ctxV) ?? ''
     expect(texteAttribut).toContain('variable indisponible')
     expect(texteAttribut).not.toContain('attribut-bidon')
 
-    const categorieBidon: FiltreExpression = {
+    const categorieBidon = enSpec({
       kind: 'predicat',
       source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
       condition: { kind: 'dans', valeurs: ['code-bidon-9'] },
-    }
+    })
     const texteCategorie = verbaliserFiltre(categorieBidon, ctxV) ?? ''
     expect(texteCategorie).toContain('variable indisponible')
     expect(texteCategorie).not.toContain('code-bidon-9')
@@ -559,7 +571,7 @@ const cohortsBarresPonderees: AdmittedCohort[] = [
 ]
 
 type BarreSpec = CahierFigureSpec['bars']
-function specBarres(filtre?: FiltreExpression, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpec {
+function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<BarreSpec>['bars']): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
@@ -577,7 +589,7 @@ function specBarres(filtre?: FiltreExpression, barsList?: NonNullable<BarreSpec>
 const communeARef = reference.find((t) => t.territoire === '22001')!
 const composerBarres = (spec: CahierFigureSpec, cohorts = cohortsBarres) =>
   composeFigure({ spec, reference, cohorts, discovery: discoveryBarres, cahierTerritory: communeARef })
-const pop10000: FiltreExpression = pred({ condition: { kind: 'au-moins', valeur: 10_000 } })
+const pop10000 = enSpec(pred({ condition: { kind: 'au-moins', valeur: 10_000 } }))
 
 describe('filtre Barres — membres seulement, jamais la liste', () => {
   it('Bretagne recalculée (poolée, composantes servies) sur les communes > 10 000 : 40, jamais la publiée 99', () => {
@@ -643,7 +655,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
   })
 
   it('aucun passant : segment absent, barre toujours à sa place', () => {
-    const personne = pred({ condition: { kind: 'au-moins', valeur: 999_999 } })
+    const personne = enSpec(pred({ condition: { kind: 'au-moins', valeur: 999_999 } }))
     const model = composerBarres(specBarres(personne))
     expect(model.bars!.bars.map((b) => b.territory?.id)).toEqual(['53', '22001'])
     expect(model.bars!.bars[0]!.missing).toBe(true)
@@ -713,9 +725,9 @@ const clesLectures = (spec: CahierFigureSpec, niveauCahier?: any) =>
   figureReads(spec, niveauCahier).map((r) => `${r.cell.resource}|${r.level}`).sort()
 
 describe('filtre — plan de lecture', () => {
-  it('cellulesLiees joint les Cellules de prédicat, récursivement', () => {
-    const expr = groupe('et', [pop20000, groupe('ou', [ruralSeulement])])
-    const liees = cellulesLiees({ ...specNuage, filtre: expr }).map((c) => c.resource)
+  it('cellulesLiees joint les Cellules des conditions, expression invalide ou non', () => {
+    const filtre = specDe({ A: pop20000.conditions.A!, B: ruralSeulement.conditions.A! }, 'A OU B')
+    const liees = cellulesLiees({ ...specNuage, filtre }).map((c) => c.resource)
     expect(liees).toContain('population')
     expect(liees).toContain('ind_x')
   })
@@ -727,7 +739,7 @@ describe('filtre — plan de lecture', () => {
 
   it('changer un seuil sur une Cellule déjà lue ne change pas le plan (aucune requête)', () => {
     const avant = clesLectures({ ...specNuage, filtre: pop20000 })
-    const apres = clesLectures({ ...specNuage, filtre: pred({ condition: { kind: 'au-moins', valeur: 5_000 } }) })
+    const apres = clesLectures({ ...specNuage, filtre: enSpec(pred({ condition: { kind: 'au-moins', valeur: 5_000 } })) })
     expect(apres).toEqual(avant)
   })
 
@@ -784,37 +796,38 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
       },
     }],
   })
-  const arbreImbrique: FiltreExpression = {
-    kind: 'groupe', operateur: 'et', enfants: [
-      { kind: 'predicat', source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
-      {
-        kind: 'groupe', operateur: 'ou', neg: true, enfants: [
-          { kind: 'predicat', source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 1_000, maximum: 20_000 }, neg: true },
-        ],
-      },
-    ],
+  const filtreStocke = {
+    conditions: {
+      A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
+      B: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 1_000, maximum: 20_000 } },
+    },
+    expression: 'A ET NON B',
+    auto: false,
   }
 
-  it('un Cahier filtré imbriqué survit à parseCahier (le chemin de rechargement réel)', () => {
-    const relu = parseCahier(cahierAvecFiltre(arbreImbrique))
+  it('un Cahier filtré letteré survit à parseCahier, expression verbatim comprise', () => {
+    const relu = parseCahier(cahierAvecFiltre(filtreStocke))
     expect(relu.ok).toBe(true)
     if (!relu.ok) return
-    expect(cahierFigures(relu.cahier)[0]?.filtre).toEqual(arbreImbrique)
+    expect(cahierFigures(relu.cahier)[0]?.filtre).toEqual(filtreStocke)
   })
 
-  it('arbre altéré : kind de nœud inconnu refusé et nommé', () => {
-    const relu = parseCahier(cahierAvecFiltre({ kind: 'bidon', enfants: [] }))
+  it('ancien arbre sérialisé refusé (forme fermée du nouveau stockage)', () => {
+    const relu = parseCahier(cahierAvecFiltre({ kind: 'groupe', operateur: 'et', enfants: [] }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
-    expect(relu.detail).toContain('bidon')
     expect(relu.detail).toContain('figure.filtre')
+  })
+
+  it('expression invalide mais bien formée : acceptée au schéma (la Figure montrera l’erreur)', () => {
+    const relu = parseCahier(cahierAvecFiltre({ ...filtreStocke, expression: 'A ET Z' }))
+    expect(relu.ok).toBe(true)
   })
 
   it('condition inconnue refusée et nommée', () => {
     const relu = parseCahier(cahierAvecFiltre({
-      kind: 'predicat',
-      source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' },
-      condition: { kind: 'presque', valeur: 3 },
+      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'presque', valeur: 3 } } },
+      expression: 'A', auto: true,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
@@ -823,48 +836,46 @@ describe('filtre — schéma fermé du document, aller-retour réel', () => {
 
   it('attribut de référence inconnu refusé et nommé', () => {
     const relu = parseCahier(cahierAvecFiltre({
-      kind: 'predicat',
-      source: { kind: 'reference', attribut: 'attribut-bidon', niveau: 'commune' },
-      condition: { kind: 'dans', valeurs: ['x'] },
+      conditions: { A: { source: { kind: 'reference', attribut: 'attribut-bidon', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['x'] } } },
+      expression: 'A', auto: true,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
     expect(relu.detail).toContain('attribut-bidon')
   })
 
-  it('opérateur de groupe inconnu refusé et nommé', () => {
-    const relu = parseCahier(cahierAvecFiltre({ kind: 'groupe', operateur: 'xor', enfants: [pop20000] }))
+  it('clé de condition qui n’est pas une lettre refusée', () => {
+    const relu = parseCahier(cahierAvecFiltre({
+      conditions: { AB: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
+      expression: 'AB', auto: true,
+    }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
-    expect(relu.detail).toContain('xor')
+    expect(relu.detail).toContain('conditions.AB')
   })
 
-  it('Cellule de prédicat mal formée refusée', () => {
+  it('Cellule de condition mal formée refusée', () => {
     const relu = parseCahier(cahierAvecFiltre({
-      kind: 'predicat',
-      source: { kind: 'cellule', cellule: { resource: 'population', coordinates: { detail: 42 } }, niveau: 'commune' },
-      condition: { kind: 'au-moins', valeur: 1 },
+      conditions: { A: { source: { kind: 'cellule', cellule: { resource: 'population', coordinates: { detail: 42 } }, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
+      expression: 'A', auto: true,
     }))
     expect(relu.ok).toBe(false)
   })
 
   it('entre inversé refusé et nommé', () => {
     const relu = parseCahier(cahierAvecFiltre({
-      kind: 'predicat',
-      source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' },
-      condition: { kind: 'entre', minimum: 20_000, maximum: 1_000 },
+      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'entre', minimum: 20_000, maximum: 1_000 } } },
+      expression: 'A', auto: true,
     }))
     expect(relu.ok).toBe(false)
     if (relu.ok) return
     expect(relu.detail).toContain('minimum')
   })
 
-  it('clé inconnue dans le prédicat refusée', () => {
+  it('clé inconnue dans une condition refusée', () => {
     const relu = parseCahier(cahierAvecFiltre({
-      kind: 'predicat',
-      source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' },
-      condition: { kind: 'au-moins', valeur: 1 },
-      bidon: true,
+      conditions: { A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 }, bidon: true } },
+      expression: 'A', auto: true,
     }))
     expect(relu.ok).toBe(false)
   })
@@ -986,10 +997,10 @@ describe('filtre — prédicats sans effet neutres, exclusion par une seule éva
   })
 
   it('lignes retenues : (membre OU propre) tous Non sur EPCI → 0 retenue, 0 non tracée', () => {
-    const expr: FiltreExpression = groupe('ou', [
-      pred({ condition: { kind: 'au-moins', valeur: 999_999 } }),
-      pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 999_999 } }),
-    ])
+    const expr = specDe({
+      A: entreeDe(pred({ condition: { kind: 'au-moins', valeur: 999_999 } })),
+      B: entreeDe(pred({ source: { kind: 'cellule', cellule: popCellule, niveau: 'epci' }, condition: { kind: 'au-moins', valeur: 999_999 } })),
+    }, 'A OU B')
     const model = composerNuage({ ...specNuage, rows: { kind: 'level', level: 'epci' }, filtre: expr })
     expect(model.points).toEqual([])
     expect(model.nonTracees.count).toBe(0)
@@ -1065,10 +1076,10 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
   })
 
   it('les deux langues et la casse : « (A et B) or not C »', () => {
-    expect(evaluerTexte('(A et B) or not C', { A: 'oui', B: 'oui', C: 'oui' })).toBe('non')
+    expect(evaluerTexte('(A et B) or not C', { A: 'non', B: 'oui', C: 'oui' })).toBe('non')
     expect(evaluerTexte('(A et B) or not C', { A: 'oui', B: 'oui', C: 'non' })).toBe('oui')
-    expect(evaluerTexte('a Et b', { A: 'oui', B: 'oui', C: 'non' })).toBe('oui')
-    expect(evaluerTexte('NON A', { A: 'oui', B: 'oui', C: 'oui' })).toBe('non')
+    expect(evaluerTexte('a Et b OU C', { A: 'oui', B: 'oui', C: 'non' })).toBe('oui')
+    expect(evaluerTexte('(NON A) ET B OU C', { A: 'oui', B: 'oui', C: 'non' })).toBe('non')
   })
 
   it('parenthèses : A ET (B OU C) ne vaut pas (A ET B) OU C', () => {
@@ -1122,5 +1133,55 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
     expect(enAuto.arbre).not.toBeNull()
     const fige = resoudreFiltre({ conditions, expression: 'C', auto: false })
     expect(fige.erreur?.message).toContain('A')
+  })
+
+  it('sous-titre : l’expression tapée en anglais est verbalisée en français', () => {
+    const texte = verbaliserFiltre(
+      specDe({
+        A: entreeDe({ kind: 'predicat', source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } }),
+        B: entreeDe(pred()),
+        C: entreeDe({ kind: 'predicat', source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } }),
+      }, '(A or B) and not C'),
+      { reference, discovery: discoveryNuage },
+    )
+    expect(texte).toBeTruthy()
+    expect(texte).toContain(' ou ')
+    expect(texte).toContain('hors ')
+    expect(texte).not.toMatch(/\bOR\b|\bNOT\b|\band\b/i)
+    expect(texte).toContain('Rural dispersé')
+  })
+})
+
+describe('filtre — expression invalide stockée : erreur honnête, jamais non filtré', () => {
+  const invalide = {
+    conditions: { A: entreeDe(pred()) },
+    expression: 'A ET Z',
+    auto: false,
+  }
+
+  it('Nuage : aucun point, le texte d’erreur tient lieu de vide, sous-titre absent', () => {
+    const model = composerNuage({ ...specNuage, filtre: invalide })
+    expect(model.points).toEqual([])
+    expect(model.filterInfo?.erreur).toContain('Z')
+    expect(model.emptyText).toContain('Z')
+    expect(model.subtitle).toBeNull()
+    expect(texteAppercuFiltre(model)).toContain('Z')
+  })
+
+  it('Barres : segments absents avec la raison, jamais les valeurs publiées, repère absent', () => {
+    const spec = specBarres(invalide)
+    const avecRepere: CahierFigureSpec = { ...spec, bars: { ...spec.bars!, reperes: { y: { cellule: voiture } } } }
+    const model = composeFigure({
+      spec: avecRepere, reference, cohorts: cohortsBarresPonderees, discovery: discoveryBarres, cahierTerritory: null,
+    })
+    expect(model.bars!.bars.every((b) => b.missing)).toBe(true)
+    expect(model.bars!.bars[0]!.segments[0]!.reason).toContain('Z')
+    expect(model.bars!.repere).toBeNull()
+    expect(model.bars!.emptyText).toContain('Z')
+    expect(model.filterInfo?.erreur).toContain('Z')
+  })
+
+  it('le plan de lecture lit quand même les conditions (la correction ne coûte rien)', () => {
+    expect(clesLectures({ ...specNuage, filtre: invalide })).toContain('population|commune')
   })
 })

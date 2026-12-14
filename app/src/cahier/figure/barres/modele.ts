@@ -23,7 +23,7 @@ import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
 import {
   analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
-  resolutionSousTitreFiltre, verbaliserFiltre,
+  resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
@@ -174,6 +174,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // niveau d'un prédicat se recalcule sur ses passants, un prédicat à son
   // niveau propre laisse la valeur publiée intacte.
   const contexteFiltre = { reference, cohorts: index, discovery }
+  // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
+  const filtreResolu = resoudreFiltre(spec.filtre)
   let membresPassantsTotal = 0
   let membresTotal = 0
 
@@ -194,8 +196,12 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        const analyseFiltre = analyserFiltrePourCible(spec.filtre, resolu.territoire, 'barres', contexteFiltre)
-        if (analyseFiltre.effet === 'membres') {
+        const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'barres', contexteFiltre)
+        if (filtreResolu.erreur) {
+          passingMembers = 0
+          memberTotal = 0
+          reason = filtreResolu.erreur.message
+        } else if (analyseFiltre.effet === 'membres') {
           membresTotal += analyseFiltre.candidats.length
           memberTotal = analyseFiltre.candidats.length
           memberLevel = analyseFiltre.niveauCandidats ?? undefined
@@ -314,7 +320,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     // même loi que les segments — recalculé sur les passantes quand son
     // territoire agrège depuis le niveau d'un prédicat, sinon valeur publiée ;
     // incomputable sous filtre ⇒ aucun repère, jamais l'agrégat non filtré.
-    const analyseFiltre = analyserFiltrePourCible(spec.filtre, resolu.territoire, 'barres', contexteFiltre)
+    if (filtreResolu.erreur) return null
+    const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'barres', contexteFiltre)
     if (analyseFiltre.effet === 'membres') {
       if (analyseFiltre.passants.length === 0) return null
       const recalcule = recalculerValeurSurPassants(repereMesure.cellule, analyseFiltre, contexteFiltre)
@@ -407,6 +414,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       verbalisation: verbaliserFiltre(spec.filtre, { discovery, reference }),
       retenues: membresPassantsTotal,
       total: membresTotal,
+      erreur: filtreResolu.erreur?.message ?? null,
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,
@@ -420,7 +428,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'dot' as const }],
     },
     sources: { visible: spec.display.sources, entries: sources },
-    emptyText: toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null,
+    emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
     bars: {
       orientation: barsSpec.orientation,
       sort: barsSpec.sort,
@@ -437,7 +445,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       ticks,
       bars: triees,
       legend,
-      emptyText: toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null,
+      emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
       toutesIndisponibles,
     },
   }

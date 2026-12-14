@@ -65,6 +65,197 @@ export interface FiltreGroupe {
 
 export type FiltreExpression = FiltrePredicat | FiltreGroupe
 
+/* ---------------------------------------------- stockage dans la spec (#1089 revue) */
+
+/** Une condition nommée par sa lettre : source + condition, sans arbre. */
+export interface FiltreConditionEntree {
+  source: FiltreSource
+  condition: FiltreCondition
+}
+
+/**
+ * Le filtre tel que la spec le stocke (#1089 revue) : les conditions par
+ * lettre, le texte d'expression TAPÉ VERBATIM par l'auteur, et le drapeau
+ * `auto` (vrai tant que l'auteur n'a rien tapé : l'expression suit alors
+ * « A ET B ET C… »). L'arbre n'existe qu'au moment de l'évaluation, produit
+ * par `resoudreFiltre` — jamais stocké.
+ */
+export interface FiltreSpecData {
+  conditions: Record<string, FiltreConditionEntree>
+  expression: string
+  auto: boolean
+}
+
+export interface ErreurExpressionFiltre {
+  message: string
+  /** Indice (0-based) dans le texte tapé où le problème se situe. */
+  position: number
+}
+
+export type ResultatParserFiltre =
+  | { ok: true; arbre: FiltreExpression }
+  | { ok: false; erreur: ErreurExpressionFiltre }
+
+/** L'expression automatique : les lettres dans l'ordre, jointes par ET. */
+export function expressionAutomatique(conditions: Record<string, FiltreConditionEntree>): string {
+  return Object.keys(conditions).sort()
+    .map((lettre) => lettre.toUpperCase())
+    .join(' ET ')
+}
+
+interface JetouExpression {
+  type: 'lettre' | 'et' | 'ou' | 'non' | 'paren-ouvrante' | 'paren-fermante'
+  lettre?: string
+  position: number
+}
+
+class InterruptionParseur extends Error {
+  constructor(public readonly erreur: ErreurExpressionFiltre) { super(erreur.message) }
+}
+
+function erreurParseur(message: string, position: number): never {
+  throw new InterruptionParseur({ message, position })
+}
+
+/**
+ * Le parseur d'expression du filtre (#1089 revue) : lettres de conditions,
+ * parenthèses, et les opérateurs ET/AND, OU/OR, NON/NOT indifféremment en
+ * français ou en anglais, toute casse. Précedence NON > ET > OU. Chaque
+ * refus est positionné dans le texte tapé : parenthèse en trop ou manquante,
+ * lettre inconnue, condition inutilisée, expression vide, opérateur final.
+ */
+export function parserExpressionFiltre(
+  texte: string,
+  conditions: Record<string, FiltreConditionEntree>,
+): ResultatParserFiltre {
+  if (!texte.trim()) {
+    return { ok: false, erreur: { message: 'Expression vide : écrivez au moins une lettre de condition.', position: 0 } }
+  }
+  try {
+    const jetons: JetouExpression[] = []
+    let i = 0
+    while (i < texte.length) {
+      const caractere = texte.charAt(i)
+      if (/\s/.test(caractere)) { i += 1; continue }
+      if (caractere === '(') { jetons.push({ type: 'paren-ouvrante', position: i }); i += 1; continue }
+      if (caractere === ')') { jetons.push({ type: 'paren-fermante', position: i }); i += 1; continue }
+      const mot = /^[A-Za-zÀ-ÿ]+/.exec(texte.slice(i))?.[0]
+      if (!mot) erreurParseur(`Caractère inattendu « ${caractere} » : seuls des lettres, des parenthèses et ET, OU, NON sont possibles.`, i)
+      const motMaj = mot.toUpperCase()
+      if (motMaj === 'ET' || motMaj === 'AND') jetons.push({ type: 'et', position: i })
+      else if (motMaj === 'OU' || motMaj === 'OR') jetons.push({ type: 'ou', position: i })
+      else if (motMaj === 'NON' || motMaj === 'NOT') jetons.push({ type: 'non', position: i })
+      else if (mot.length === 1) jetons.push({ type: 'lettre', lettre: motMaj, position: i })
+      else erreurParseur(`Mot « ${mot} » inconnu : écrivez ET, OU, NON ou une lettre de condition.`, i)
+      i += mot.length
+    }
+
+    let index = 0
+    const utilisees = new Set<string>()
+    const actuel = (): JetouExpression | undefined => jetons[index]
+
+    const nie = (expr: FiltreExpression): FiltreExpression => {
+      const copie = { ...expr }
+      if (copie.neg) delete copie.neg
+      else copie.neg = true
+      return copie
+    }
+
+    function parseOu(positionFin: number): FiltreExpression {
+      const enfants = [parseEt(positionFin)]
+      while (actuel()?.type === 'ou') {
+        const operateur = jetons[index++]!
+        enfants.push(parseEt(operateur.position))
+      }
+      return enfants.length === 1 ? enfants[0]! : { kind: 'groupe', operateur: 'ou', enfants }
+    }
+    function parseEt(positionFin: number): FiltreExpression {
+      const enfants = [parseNon(positionFin)]
+      while (actuel()?.type === 'et') {
+        const operateur = jetons[index++]!
+        enfants.push(parseNon(operateur.position))
+      }
+      return enfants.length === 1 ? enfants[0]! : { kind: 'groupe', operateur: 'et', enfants }
+    }
+    function parseNon(positionFin: number): FiltreExpression {
+      const jeton = actuel()
+      if (jeton?.type === 'non') {
+        index += 1
+        return nie(parseNon(jeton.position))
+      }
+      return parsePrimaire(positionFin)
+    }
+    function parsePrimaire(positionFin: number): FiltreExpression {
+      const jeton = actuel()
+      if (!jeton) erreurParseur('Expression incomplète : un opérateur attend une condition derrière lui.', positionFin)
+      if (jeton.type === 'paren-ouvrante') {
+        index += 1
+        if (actuel()?.type === 'paren-fermante') {
+          erreurParseur('Parenthèses vides : écrivez une condition entre elles.', actuel()!.position)
+        }
+        const interne = parseOu(jeton.position)
+        if (actuel()?.type !== 'paren-fermante') {
+          erreurParseur('Parenthèse manquante : celle-ci n’est jamais fermée.', jeton.position)
+        }
+        index += 1
+        return interne
+      }
+      if (jeton.type === 'paren-fermante') erreurParseur('Parenthèse fermante en trop.', jeton.position)
+      if (jeton.type === 'lettre') {
+        const lettre = jeton.lettre!
+        const entree = conditions[lettre]
+        if (!entree) erreurParseur(`Condition ${lettre} inconnue : elle n’est pas dans la liste des conditions.`, jeton.position)
+        utilisees.add(lettre)
+        index += 1
+        return { kind: 'predicat', source: entree.source, condition: entree.condition }
+      }
+      return erreurParseur('Un opérateur ne peut pas commencer une condition.', jeton.position)
+    }
+
+    const arbre = parseOu(0)
+    const reste = actuel()
+    if (reste) {
+      if (reste.type === 'paren-fermante') erreurParseur('Parenthèse fermante en trop.', reste.position)
+      erreurParseur('Opérateur manquant entre deux conditions.', reste.position)
+    }
+    const inutilisees = Object.keys(conditions)
+      .map((lettre) => lettre.toUpperCase())
+      .filter((lettre) => !utilisees.has(lettre))
+      .sort()
+    if (inutilisees.length) {
+      erreurParseur(`Condition${inutilisees.length > 1 ? 's' : ''} inutilisée${inutilisees.length > 1 ? 's' : ''} dans l’expression : ${inutilisees.join(', ')}.`, 0)
+    }
+    return { ok: true, arbre }
+  } catch (e) {
+    if (e instanceof InterruptionParseur) return { ok: false, erreur: e.erreur }
+    throw e
+  }
+}
+
+/**
+ * Résout le stockage de la spec en arbre évaluable : en mode auto,
+ * l'expression suit les conditions ; tapée une fois (`auto: false`), le
+ * texte verbatim fait foi. Aucune condition = aucun filtre, aucune erreur.
+ */
+export function resoudreFiltre(
+  filtre: FiltreSpecData | null | undefined,
+): { arbre: FiltreExpression | null; erreur: ErreurExpressionFiltre | null } {
+  if (!filtre || !Object.keys(filtre.conditions ?? {}).length) return { arbre: null, erreur: null }
+  const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
+  const resolu = parserExpressionFiltre(texte, filtre.conditions)
+  return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
+}
+
+/** Les prédicats des conditions stockées, dans l'ordre des lettres — jamais conditionnés par la validité de l'expression. */
+export function predicatsSpecFiltre(filtre: FiltreSpecData | null | undefined): FiltrePredicat[] {
+  if (!filtre) return []
+  return Object.keys(filtre.conditions).sort()
+    .map((lettre) => {
+      const entree = filtre.conditions[lettre]!
+      return { kind: 'predicat' as const, source: entree.source, condition: entree.condition }
+    })
+}
+
 /** Rang des niveaux dans la chaîne territoriale : commune ⊂ EPCI ⊂ département ⊂ région. */
 export function rangNiveau(niveau: FigureLevel): number { return TYPES_TERRITOIRE.indexOf(niveau) }
 
@@ -154,11 +345,11 @@ export function predicatsFiltre(expr: FiltreExpression | null | undefined): Filt
   return expr.enfants.flatMap((enfant) => predicatsFiltre(enfant))
 }
 
-/** Les Cellules des prédicats Cellule, une fois chacune (le plan de lecture les joint). */
-export function cellulesFiltre(expr: FiltreExpression | null | undefined): FigureCell[] {
+/** Les Cellules des conditions Cellule, une fois chacune (le plan de lecture les joint). */
+export function cellulesFiltre(filtre: FiltreSpecData | null | undefined): FigureCell[] {
   const seen = new Set<string>()
   const out: FigureCell[] = []
-  for (const predicat of predicatsFiltre(expr)) {
+  for (const predicat of predicatsSpecFiltre(filtre)) {
     if (predicat.source.kind !== 'cellule') continue
     const key = cellKey(predicat.source.cellule)
     if (seen.has(key)) continue
@@ -168,11 +359,11 @@ export function cellulesFiltre(expr: FiltreExpression | null | undefined): Figur
   return out
 }
 
-/** Les lectures (Cellule, niveau) des prédicats, sans doublon. */
-export function lecturesFiltre(expr: FiltreExpression | null | undefined): Array<{ cell: FigureCell; level: FigureLevel }> {
+/** Les lectures (Cellule, niveau) des conditions, sans doublon — lues même si l'expression est invalide. */
+export function lecturesFiltre(filtre: FiltreSpecData | null | undefined): Array<{ cell: FigureCell; level: FigureLevel }> {
   const seen = new Set<string>()
   const out: Array<{ cell: FigureCell; level: FigureLevel }> = []
-  for (const predicat of predicatsFiltre(expr)) {
+  for (const predicat of predicatsSpecFiltre(filtre)) {
     if (predicat.source.kind !== 'cellule') continue
     const key = `${cellKey(predicat.source.cellule)}|${predicat.source.niveau}`
     if (seen.has(key)) continue
@@ -182,10 +373,10 @@ export function lecturesFiltre(expr: FiltreExpression | null | undefined): Array
   return out
 }
 
-/** Les niveaux de prédicats plus fins que la cible : les niveaux candidats d'un recalcul. */
-export function niveauxMembresFiltre(expr: FiltreExpression | null | undefined, niveauCible: FigureLevel): FigureLevel[] {
+/** Les niveaux de conditions plus fins que la cible : les niveaux candidats d'un recalcul. */
+export function niveauxMembresFiltre(filtre: FiltreSpecData | null | undefined, niveauCible: FigureLevel): FigureLevel[] {
   const niveaux = new Set<FigureLevel>()
-  for (const predicat of predicatsFiltre(expr)) {
+  for (const predicat of predicatsSpecFiltre(filtre)) {
     if (rangNiveau(predicat.source.niveau) < rangNiveau(niveauCible)) niveaux.add(predicat.source.niveau)
   }
   return [...niveaux]
@@ -470,6 +661,7 @@ export function recalculerValeurSurPassants(
  * absent faute de composantes servies, l'absence dite plainement à côté.
  */
 export function texteAppercuFiltre(modele: FigureModel | null): string | null {
+  if (modele?.filterInfo?.erreur) return modele.filterInfo.erreur
   if (!modele?.filterInfo?.verbalisation) return null
   if (modele.bars) {
     const parties: string[] = []
@@ -550,18 +742,28 @@ function verbaliserNoeud(expr: FiltreExpression, imbrique: boolean, ctx: Context
   return imbrique && enfants.length > 1 ? `(${interne})` : interne
 }
 
+/** La ligne pleine d'une condition pour l'auteur : son libellé, sans lettre. */
+export function libelleConditionFiltre(
+  entree: FiltreConditionEntree,
+  ctx: ContexteVerbalisationFiltre,
+): string {
+  return libellePredicatFiltre({ kind: 'predicat', source: entree.source, condition: entree.condition }, ctx)
+}
+
 /**
- * La verbalisation fidèle récursive du filtre pour le sous-titre auto :
- * « et » / « ou » entre enfants, parenthèses sur les groupes imbriqués,
- * « hors … » pour NOT. Null quand aucun filtre ne doit être décrit.
+ * La verbalisation fidèle du filtre stocké pour le sous-titre auto : les
+ * lettres sont remplacées par le libellé de leur condition, les opérateurs
+ * toujours verbalés en français (« et » / « ou », « hors … » pour NON),
+ * quelle que soit la langue tapée. Null sans filtre valide.
  * Aucun compte ici : il serait faux dans le contexte d'un autre lecteur.
  */
 export function verbaliserFiltre(
-  expr: FiltreExpression | null | undefined,
+  filtre: FiltreSpecData | null | undefined,
   ctx: ContexteVerbalisationFiltre,
 ): string | null {
-  if (!expr || filtreVide(expr)) return null
-  const texte = verbaliserNoeud(expr, false, ctx)
+  const { arbre, erreur } = resoudreFiltre(filtre)
+  if (erreur || !arbre || filtreVide(arbre)) return null
+  const texte = verbaliserNoeud(arbre, false, ctx)
   return texte || null
 }
 

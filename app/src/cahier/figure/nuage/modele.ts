@@ -23,7 +23,7 @@ import { computeNumericColourScale } from '../core/echelleNumerique'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
 import {
   analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
-  resolutionSousTitreFiltre, verbaliserFiltre,
+  resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { CohortIndexMap } from '../core/cohortes'
 import type {
@@ -152,6 +152,8 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   // Filtre de population (#1089) : le Nuage applique inclusion + membres. Une
   // ligne exclue est hors population — cachée, jamais comptée non tracée.
   const contexteFiltre = { reference, cohorts: index, discovery }
+  // Expression invalide (#1089 revue) : erreur honnête, jamais de données non filtrées.
+  const filtreResolu = resoudreFiltre(spec.filtre)
   const colourValuesByKey = new Map<string, number>()
   // Couleur référence (#1369 r17) : catégorie résolue par territoire, sans lecture.
   const referenceParId = colourReference ? indexReference(reference) : null
@@ -168,7 +170,8 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
 
   for (const territory of rows) {
     const identity = territoryIdentity(territory)
-    const analyseFiltre = analyserFiltrePourCible(spec.filtre, territory, 'nuage', contexteFiltre)
+    if (filtreResolu.erreur) continue
+    const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, territory, 'nuage', contexteFiltre)
     if (analyseFiltre.exclus) continue
     const recalculMembres = analyseFiltre.effet === 'membres'
     const reasons: string[] = []
@@ -336,6 +339,7 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
       // Le compte vient du modèle composé : les points réellement dessinés (#1089 revue b).
       retenues: points.length,
       total: rows.length,
+      erreur: filtreResolu.erreur?.message ?? null,
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,
@@ -349,6 +353,6 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     ...(colourLegend ? { colourLegend } : {}),
     ...(reperesResolus ? { reperes: reperesResolus } : {}),
     sources: { visible: spec.display.sources, entries: sources },
-    emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
+    emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (points.length ? null : FIGURE_AUCUN_POINT_TEXT),
   }
 }

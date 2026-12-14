@@ -301,53 +301,55 @@ const validateFiltreCondition = (value: unknown, path: string): string | null =>
   return null
 }
 
-/**
- * L'arbre du filtre de population (#1089) : forme fermée récursive. Les kinds
- * et attributs inconnus sont refusés EN les nommant dans le chemin d'erreur.
- */
-const validateFiltreExpression = (value: unknown, path: string): string | null => {
-  if (!isRecord(value)) return path
-  if (value.neg !== undefined && typeof value.neg !== 'boolean') return `${path}.neg`
-  if (value.kind === 'predicat') {
-    if (!hasOnlyKeys(value, ['kind', 'source', 'condition', 'neg'])) return path
-    const source = value.source
-    if (!isRecord(source)) return `${path}.source`
-    if (source.kind === 'cellule') {
-      if (!hasOnlyKeys(source, ['kind', 'cellule', 'niveau'])) return `${path}.source`
-      if (!isFigureCell(source.cellule)) return `${path}.source.cellule`
-    } else if (source.kind === 'reference') {
-      if (!hasOnlyKeys(source, ['kind', 'attribut', 'niveau'])) return `${path}.source`
-      if (typeof source.attribut !== 'string') return `${path}.source.attribut`
-      const attribut = attributReference(source.attribut)
-      if (!attribut) return `${path}.source.attribut « ${source.attribut} »`
-      if (typeof source.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(source.niveau)) {
-        return `${path}.source.niveau`
-      }
-      if (!(attribut.niveaux as readonly string[]).includes(source.niveau)) {
-        return `${path}.source.niveau « ${source.niveau} »`
-      }
-    } else {
-      return `${path}.source.kind « ${String(source.kind)} »`
-    }
-    if (source.kind === 'cellule' &&
-        (typeof source.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(source.niveau))) {
+const validateFiltreSource = (value: unknown, path: string): string | null => {
+  if (!isRecord(value)) return `${path}.source`
+  if (value.kind === 'cellule') {
+    if (!hasOnlyKeys(value, ['kind', 'cellule', 'niveau'])) return `${path}.source`
+    if (!isFigureCell(value.cellule)) return `${path}.source.cellule`
+    if (typeof value.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(value.niveau)) {
       return `${path}.source.niveau`
-    }
-    return validateFiltreCondition(value.condition, `${path}.condition`)
-  }
-  if (value.kind === 'groupe') {
-    if (!hasOnlyKeys(value, ['kind', 'operateur', 'enfants', 'neg'])) return path
-    if (value.operateur !== 'et' && value.operateur !== 'ou') {
-      return `${path}.operateur « ${String(value.operateur)} »`
-    }
-    if (!Array.isArray(value.enfants)) return `${path}.enfants`
-    for (let i = 0; i < value.enfants.length; i++) {
-      const err = validateFiltreExpression(value.enfants[i], `${path}.enfants[${i}]`)
-      if (err) return err
     }
     return null
   }
-  return `${path}.kind « ${String(value.kind)} »`
+  if (value.kind === 'reference') {
+    if (!hasOnlyKeys(value, ['kind', 'attribut', 'niveau'])) return `${path}.source`
+    if (typeof value.attribut !== 'string') return `${path}.source.attribut`
+    const attribut = attributReference(value.attribut)
+    if (!attribut) return `${path}.source.attribut « ${value.attribut} »`
+    if (typeof value.niveau !== 'string' || !(FIGURE_LEVELS as readonly string[]).includes(value.niveau)) {
+      return `${path}.source.niveau`
+    }
+    if (!(attribut.niveaux as readonly string[]).includes(value.niveau)) {
+      return `${path}.source.niveau « ${value.niveau} »`
+    }
+    return null
+  }
+  return `${path}.source.kind « ${String(value.kind)} »`
+}
+
+/**
+ * Le filtre de population stocké (#1089 revue) : conditions par lettre,
+ * texte d'expression verbatim, drapeau auto — forme fermée. La validité de
+ * l'expression tapée n'est PAS un refus de schéma : une expression invalide
+ * se charge et la Figure montre son erreur, jamais des données non filtrées.
+ * L'ancien arbre sérialisé (`kind: 'predicat' | 'groupe'`) est refusé ici.
+ */
+const validateFiltreSpec = (value: unknown, path: string): string | null => {
+  if (!isRecord(value)) return path
+  if (!hasOnlyKeys(value, ['conditions', 'expression', 'auto'])) return path
+  if (!isRecord(value.conditions)) return `${path}.conditions`
+  for (const [lettre, entree] of Object.entries(value.conditions)) {
+    const p = `${path}.conditions.${lettre}`
+    if (!/^[A-Z]$/.test(lettre)) return p
+    if (!isRecord(entree) || !hasOnlyKeys(entree, ['source', 'condition'])) return p
+    const sourceErr = validateFiltreSource(entree.source, p)
+    if (sourceErr) return sourceErr
+    const conditionErr = validateFiltreCondition(entree.condition, `${p}.condition`)
+    if (conditionErr) return conditionErr
+  }
+  if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
+  if (typeof value.auto !== 'boolean') return `${path}.auto`
+  return null
 }
 
 export function figureSpecInvalidPath(value: unknown): string | null {
@@ -414,7 +416,7 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     if (err) return `figure.${err}`
   }
   if (value.filtre !== undefined) {
-    const err = validateFiltreExpression(value.filtre, 'figure.filtre')
+    const err = validateFiltreSpec(value.filtre, 'figure.filtre')
     if (err) return err
   }
   return null
