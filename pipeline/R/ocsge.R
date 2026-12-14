@@ -443,10 +443,19 @@ lire_sidecar_gpkg_ocsge <- function(chemin, gpkg) {
          "puis SUPPRIMER ce side-car pour ré-adopter délibérément le ",
          "couple courant (", basename(gpkg), ").", call. = FALSE)
   }
+  erreur_lecture <- FALSE
   enregistre <- tryCatch(
     jsonlite::fromJSON(chemin, simplifyVector = FALSE),
-    error = function(e) NULL)
-  if (is.null(enregistre)) refuser("JSON illisible")
+    error = function(e) {
+      erreur_lecture <<- TRUE
+      NULL
+    })
+  if (erreur_lecture) refuser("JSON illisible")
+  # Garde de forme AVANT tout accès `$` (#1456-delta2 N6) : un JSON de
+  # niveau supérieur scalaire (`"bonjour"`, `42`, `null`) n'est pas un
+  # objet — il refuse par le même message nommé, jamais par l'erreur R
+  # brute de l'opérateur `$` sur vecteur atomique.
+  if (!is.list(enregistre)) refuser("forme JSON inattendue (objet attendu)")
   sha_valide <- function(x) {
     is.character(x) && length(x) == 1L && grepl("^[0-9a-f]{64}$", x)
   }

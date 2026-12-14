@@ -202,8 +202,21 @@ chemin_extrait <- function(chemins, membre) {
         identical(basename(chemins[[rang]]), basename(membre))) {
       return(unname(chemins[[rang]]))
     }
+    # Cas déclaré-mais-mal-apparié (#1456-delta2 N7) : le membre est bien
+    # déclaré par cette source, mais le chemin à son rang ne correspond pas
+    # — la source déclarée ne correspond pas aux chemins reçus.
+    stop("Membre extrait ", membre, " : déclaré par ",
+         names(declares)[correspondantes], " au rang ", rang,
+         ", mais le chemin reçu à ce rang (",
+         if (!is.na(rang) && rang <= length(chemins)) {
+           basename(chemins[[rang]])
+         } else {
+           "<aucun>"
+         },
+         ") ne correspond pas — la source déclarée ne correspond pas ",
+         "aux chemins reçus.", call. = FALSE)
   }
   stop("Membre extrait inconnu : ", membre,
-       " (aucune source déclarée ne porte ce membre à la position ",
-       "attendue du vecteur extrait).", call. = FALSE)
+       " — aucune source déclarée (membres_extraction()) ne porte ",
+       "ce membre.", call. = FALSE)
 }
