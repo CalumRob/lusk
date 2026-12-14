@@ -82,13 +82,14 @@ test_that("aucune commande du graphe ne contient de splice bquote non résolu (#
 
 test_that("les ids attendus couvrent TOUS les manifestes téléchargés par le graphe (#1109)", {
   # Les trois familles oubliées par l'ancienne couverture par thèmes :
-  # Programmes, les classifications/appartenances de la référence et les
-  # lectures WFS de géométrie. On les dérive des manifestes réels — les
-  # sous-ensembles du registre des agrégats (S6), dont Programmes.
+  # les blocs ex-programmes, les classifications/appartenances de la
+  # référence et les lectures WFS de géométrie. On les dérive des
+  # manifestes réels — les sous-ensembles du registre des agrégats (S6),
+  # dont les deux blocs ex-programmes (#1424 S7 P4, déjà dans la boucle).
   manifestes <- c(
     lapply(registre_agregats(), function(a) sources_pour(a$sources)),
     list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-         MANIFEST_APPARTENANCES, sources_pour(registre_agregats()[["programmes"]]$sources))
+         MANIFEST_APPARTENANCES)
   )
   ids <- ids_digests_publication(manifestes = manifestes)
   for (m in manifestes) expect_true(all(m$id %in% ids))
@@ -110,7 +111,8 @@ test_that("le fichier publié couvre chaque source réellement lue du run (#1109
 
   # Statuts des quatre téléchargements du graphe : thèmes, Programmes,
   # classifications. Le digest de chaque source lue est porté par le statut.
-  ids_programmes <- sources_pour(registre_agregats()[["programmes"]]$sources)$id
+  ids_programmes <- c(registre_agregats()$membres_programmes$sources,
+                      registre_agregats()$subventions$sources)
   ids_classes <- c(MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id)
   ids <- c("serie_historique", ids_programmes, ids_classes)
   statut <- function(id) {
@@ -148,7 +150,8 @@ test_that("les classifications et Programmes sont hachés puis publiés (#1109)"
   on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
 
   manifestes <- list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-                     sources_pour(registre_agregats()[["programmes"]]$sources))
+                     sources_pour(c(registre_agregats()[["membres_programmes"]]$sources,
+                                    registre_agregats()[["subventions"]]$sources)))
   manifest <- dplyr::bind_rows(lapply(manifestes, function(m) {
     m$sha256 <- NA_character_  # les octets synthétiques ne sont pas ceux du manifeste
     m

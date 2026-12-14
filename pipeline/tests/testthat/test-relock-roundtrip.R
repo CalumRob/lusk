@@ -22,15 +22,17 @@ digest_pour_1122 <- function(id) {
   )
 }
 
-# Les manifestes que le graphe télécharge sur un run complet : les cinq thèmes,
-# les deux classifications partagées du référentiel, et Programmes.
+# Les manifestes que le graphe télécharge sur un run complet : les
+# producteurs du registre des agrégats et les deux classifications
+# partagées du référentiel.
 manifestes_run_1122 <- function() {
-  # Issue #1424 S6 : les sous-ensembles du registre des agrégats (les six
-  # producteurs, programmes inclus) + les deux classifications partagées.
+  # Issue #1424 S6 : les sous-ensembles du registre des agrégats (les
+  # producteurs, les deux blocs ex-programmes inclus depuis #1424 S7 P4 —
+  # l'ancien doublon programmes explicite est absorbé par la boucle)
+  # + les deux classifications partagées.
   c(
     lapply(registre_agregats(), function(a) sources_pour(a$sources)),
-    list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-         sources_pour(registre_agregats()[["programmes"]]$sources))
+    list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL)
   )
 }
 
@@ -63,8 +65,8 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
   dir.create(cache, recursive = TRUE)
   on.exit(unlink(c(run_dir, cache, lock), recursive = TRUE), add = TRUE)
 
-  # Issue #1424 S6 : les six producteurs du registre des agrégats (programmes
-  # inclus) + les deux classifications partagées du référentiel.
+  # Issue #1424 S6 : les producteurs du registre des agrégats (les deux
+  # blocs ex-programmes inclus) + les deux classifications partagées.
   slugs <- names(registre_agregats())
   manifestes <- manifestes_run_1122()
 
@@ -77,7 +79,7 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
   # Les étiquettes ne sont que les clés de la liste de statuts simulés (les
   # ids viennent des manifestes, jamais d'une liste maintenue à la main).
   noms <- c(paste0("statuts_", slugs), "statuts_classes_densite",
-            "statuts_classes_littoral", "statuts_programmes")
+            "statuts_classes_littoral")
   fournir <- stats::setNames(lapply(manifestes, function(m) as.character(m$id)), noms)
   publier_digests_run(lapply(fournir, statut_1122), cache = cache, sortie = run_dir)
 

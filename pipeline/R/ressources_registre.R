@@ -2,7 +2,7 @@
 # Le registre des ressources des producteurs v2 (issue #1424 S3) : UNE entrée
 # par ressource expédiée (25 = logement_stock 4 + dpe 2 + prix_dvf 1, puis
 # population 7, les quatre blocs ex-économie d'une ressource chacun depuis
-# #1424 S7 P3, milieux 3, programmes 4 depuis #1364 PR2),
+# #1424 S7 P3, milieux 3, les deux blocs ex-programmes 2 + 2 depuis #1424 S7 P4),
 # assemblé À L'APPEL par
 # registre_ressources() — même discipline que sources_registre() (S1) :
 # aucun objet registre au chargement du paquet, l'ordre alphabétique de
@@ -28,18 +28,20 @@
 # (logement_stock, prix_dvf, dpe, population, les quatre blocs SIRENE/
 # Flores/RP chômage, milieux) reçoivent le squelette
 # CANONIQUE partagé (`squelette_canonique`, Q5 option A) ; ces blocs et
-# programmes reçoivent en plus la base EPCI partagée (`base_epci`,
-# cible unique lue par `lire_epci` — les ex-relais par producteur sont
-# supprimés). Les autres relais (artefacts EGSS/NAF-A17 des blocs SIRENE,
-# conventions programmes) restent déclarés une fois par
-# entrees_agregats_eco_activites() / entrees_agregats_structure_etablissements() /
-# entrees_agregats_programmes() dans _targets.R.
+# les deux blocs ex-programmes reçoivent en plus la base EPCI partagée
+# (`base_epci`, cible unique lue par `lire_epci` — les ex-relais par
+# producteur sont supprimés). Les autres relais (artefacts EGSS/NAF-A17 des
+# blocs SIRENE) restent déclarés une fois par
+# entrees_agregats_eco_activites() / entrees_agregats_structure_etablissements()
+# dans _targets.R ; les conventions SCDL sont le brut même de l'agrégat des
+# subventions depuis #1424 S7 P4.
 #
 # registre_agregats ---------------------------------------------------------------
 # Les agrégats couche 1 du graphe, assemblés à l'appel : un par producteur
 # (les expédiés — logement_stock/prix_dvf/dpe depuis S7 P2, population,
 # eco_activites/structure_etablissements/effectifs_salaries/chomage depuis
-# S7 P3, milieux, programmes — + Mobilité, couche 1 seule en attendant #1363).
+# S7 P3, milieux, membres_programmes/subventions depuis S7 P4
+# — + Mobilité, couche 1 seule en attendant #1363).
 # Chaque entrée porte les faits de câblage couche 1 (issue #1424 S6 — les
 # descripteurs `theme_*()` sont morts, leurs pièces vivent ici) : le brut
 # qu'elle consomme et son builder PAR SYMBOLE, la table des vintages et son
@@ -51,8 +53,8 @@
 # agrégateur (appelé par symbole au graphe — le suivi d'imports hashe son
 # corps), ses entrées supplémentaires tracées (liste nommée de symboles de
 # cibles : le squelette canonique partagé des agrégats à squelette —
-# S4 —, la base EPCI partagée des blocs SIRENE/Flores/RP et de programmes,
-# les relais propres aux blocs SIRENE (Q-E6) et à programmes (#1364 PR2))
+# S4 —, la base EPCI partagée des blocs SIRENE/Flores/RP et des deux blocs
+# ex-programmes, les relais propres aux blocs SIRENE (Q-E6))
 # et le trait raccordement
 # (la chaîne épinglée de Mobilité jusqu'à #1363). Mobilité n'a ni agrégat ni
 # formes : `nom` et `agregateur` y sont NULL — le graphe ne câble que son
@@ -167,19 +169,40 @@ registre_agregats <- function() {
       brut_builder = "construire_donnees_milieux",
       vintages_builder = NULL,
       raccordement = FALSE),
-    programmes = list(
-      slug = "programmes", nom = "agregats_programmes",
-      brut = "brut_programmes",
-      agregateur = "construire_agregats_programmes",
-      vintages = "vintages_table_programmes",
+    # Issue #1424 S7 P4 : l'ancien bundle programmes est scindé en deux
+    # agrégats par bloc de colonnes — les adhésions ANCT (matrice d'ancrage +
+    # ort_signee) et les subventions SCDL (année de référence + montant annuel
+    # + ventilation par domaine). Les deux blocs du bundle étaient déjà deux
+    # calculs indépendants joints sur l'univers de la base EPCI. Le brut des
+    # subventions EST l'ancien relais de conventions tracé par contenu
+    # (`conventions_subventions_programmes` devient `brut_subventions`, lu par
+    # construire_brut_subventions) ; le brut des adhésions garde son builder
+    # des cinq lecteurs ANCT. L'union de leurs sources égale les 6 ids de
+    # l'ancien bundle, dans le même ordre.
+    membres_programmes = list(
+      slug = "membres_programmes", nom = "agregats_membres_programmes",
+      brut = "brut_membres_programmes",
+      agregateur = "construire_agregats_membres_programmes",
+      vintages = "vintages_table_membres_programmes",
       entrees = list(
-        conventions = as.name("conventions_subventions_programmes"),
         base_epci = as.name("base_epci"),
-        vintages = as.name("vintages_table_programmes")),
+        vintages = as.name("vintages_table_membres_programmes")),
       sources = as.character(c(MANIFEST_ACV$id, MANIFEST_PVD$id,
                                MANIFEST_CRTE$id, MANIFEST_TI$id,
-                               MANIFEST_ORT$id, MANIFEST_SUBVENTIONS$id)),
+                               MANIFEST_ORT$id)),
       brut_builder = "construire_donnees_programmes",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    subventions = list(
+      slug = "subventions", nom = "agregats_subventions",
+      brut = "brut_subventions",
+      agregateur = "construire_agregats_subventions",
+      vintages = "vintages_table_subventions",
+      entrees = list(
+        base_epci = as.name("base_epci"),
+        vintages = as.name("vintages_table_subventions")),
+      sources = as.character(MANIFEST_SUBVENTIONS$id),
+      brut_builder = "construire_brut_subventions",
       vintages_builder = NULL,
       raccordement = FALSE),
     mobilite = list(
@@ -232,12 +255,26 @@ verifier_contrat_registre_agregats <- function(agregats,
                      "namespace lusk : ", nom))
     }
   }
+  # La forme de CHAQUE entrée est vérifiée d'abord : les gardes des
+  # jumelles ci-dessous lisent `brut`/`vintages` (et leurs builders) de
+  # TOUTES les entrées — une entrée malformée située après la position
+  # courante doit refuser par le message nommé du contrat, jamais par
+  # l'erreur brute de l'opérateur `$` sur un vecteur atomique
+  # (revue #1442 N3). La même vérification rejoue dans la boucle
+  # ci-dessous, entrée par entrée, pour les champs restants.
+  for (entree in agregats) {
+    if (!is.list(entree) || !identical(names(entree), champs)) {
+      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
+                     "vintages, entrees, sources, brut_builder, ",
+                     "vintages_builder, raccordement attendus)"))
+    }
+  }
   slugs <- character(0)
   for (entree in agregats) {
     if (!is.list(entree) || !identical(names(entree), champs)) {
-      manquer("entrée malformée (slug, nom, brut, agregateur, vintages, ",
-              "entrees, sources, brut_builder, vintages_builder, ",
-              "raccordement attendus)")
+      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
+                     "vintages, entrees, sources, brut_builder, ",
+                     "vintages_builder, raccordement attendus)"))
     }
     slug <- entree$slug
     if (!is.character(slug) || length(slug) != 1L || is.na(slug) ||
@@ -382,7 +419,8 @@ verifier_contrat_registre_ressources <- function(registre, agregats) {
 # Les 25 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
 # des producteurs (#1361 habitat désormais scindé logement_stock/dpe/prix_dvf
 # en S7 P2, #1359 population, #1360 économie,
-# #1362 milieux, #1364 programmes — l'ordre des ex-vecteurs RESSOURCES_*).
+# #1362 milieux, #1364 programmes scindé membres/subventions en S7 P4
+# — l'ordre des ex-vecteurs RESSOURCES_*).
 # Le contrat rejoue à chaque appel contre registre_agregats().
 registre_ressources <- function() {
   declare <- function(id, agregat, vintages) {
@@ -420,9 +458,11 @@ registre_ressources <- function() {
       c("artif_par_habitant", "conso_enaf_annuel", "part_surface_consoenaf"),
       "agregats_milieux", "vintages_table_milieux"),
     par_producteur(
-      c("couverture_programmes", "convention_valant_ort",
-        "subventions_annuelles", "subventions_par_domaine"),
-      "agregats_programmes", "vintages_table_programmes")
+      c("couverture_programmes", "convention_valant_ort"),
+      "agregats_membres_programmes", "vintages_table_membres_programmes"),
+    par_producteur(
+      c("subventions_annuelles", "subventions_par_domaine"),
+      "agregats_subventions", "vintages_table_subventions")
   )
   verifier_contrat_registre_ressources(registre, registre_agregats())
   registre

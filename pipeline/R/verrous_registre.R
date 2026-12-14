@@ -36,10 +36,13 @@
 # d'attribution et commandes byte-identiques à l'ex-VERIFICATIONS_RUN
 # (avant S5) — épinglé par test-verrous-registre.R sur le graphe complet —
 # sauf `mobilite_e2e`, dont la commande perd son argument cache le
-# 2026-12-13 avec la partie payload v1 retirée du verrou (#1363), et les
-# verrous économie, scindés par sujet en #1424 S7 P3 (Q4) : `economie_e2e`
+# 2026-12-13 avec la partie payload v1 retirée du verrou (#1363), les
+# verrous économie scindés par sujet en #1424 S7 P3 (Q4) : `economie_e2e`
 # est supprimé, ses assertions d'agrégats se distribuent sur les verrous
-# par bloc (voir verification_donnees_reelles.R).
+# par bloc (voir verification_donnees_reelles.R), et le verrou programmes
+# scindé en #1424 S7 P4 : `programmes` est supprimé, ses adhésions vivent
+# dans `membres_programmes` (sur le brut ANCT), ses assertions de
+# subventions dans `subventions` (sur le brut SCDL, augmenté).
 
 # verifier_contrat_registre_verrous ---------------------------------------------
 # Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
@@ -214,8 +217,9 @@ verifier_contrat_registre_verrous <- function(registre,
 
 # registre_verrous ------------------------------------------------------------------
 # Les entrées, assemblées à l'appel dans l'ordre de l'ex-VERIFICATIONS_RUN
-# (13 depuis #1424 S7 P3 : economie_e2e scindé en quatre verrous de bloc)
-# (mobilité, milieux, économie, programmes). Le contrat rejoue à chaque appel
+# (13 depuis #1424 S7 P3, inchangé en nombre en S7 P4 : economie_e2e scindé
+# en quatre verrous de bloc, programmes scindé en membres/subventions)
+# (mobilité, milieux, économie, ex-programmes). Le contrat rejoue à chaque appel
 # contre sources_registre().
 registre_verrous <- function() {
   declare <- function(slug, verifier, donnees = NULL, args = list(),
@@ -342,29 +346,32 @@ registre_verrous <- function() {
       sources = c("sirene_snapshot"),
       deps = c("brut_sirene", "fichier_epci_extrait")
     ),
-    # #1364 PR2 : les deux verrous programmes, mêmes slugs, fonctions et
-    # arguments qu'hier ; leurs fichier_<id> n'existent que sur le run
-    # complet — la sélection dérivée des dépendances les y gate donc déjà.
+    # #1424 S7 P4 (Q4 : un verrou par sujet) : l'ancien verrou programmes
+    # (#1364 PR2) est scindé — `programmes` SUPPRIMÉ (slug historique gardé
+    # absent par les tests). Ses assertions d'adhésions vivent dans
+    # membres_programmes, sur le brut ANCT `brut_membres_programmes` (les
+    # cinq lecteurs ont déjà lu les fichiers dans le brut ; la base EPCI
+    # suit comme chez les blocs économie) ; ses assertions de subventions
+    # (montant non NA, ligne de région, total régional > 0) rejoignent le
+    # verrou subventions, désormais sur le brut SCDL `brut_subventions`
+    # (les conventions déjà normalisées par le brut) — sujet déjà unique,
+    # pointer seulement. Leurs bruts n'existent que sur le run complet —
+    # la sélection dérivée des dépendances les y gate donc déjà.
     declare(
       slug = "subventions",
       verifier = "verifier_subventions_reel",
-      args = list(scdl = "subventions_scdl",
-                  base_epci = "fichier_epci_extrait"),
+      donnees = "brut_subventions",
+      args = list(base_epci = "fichier_epci_extrait"),
       sources = c("subventions_scdl"),
-      deps = c("fichier_subventions_scdl", "fichier_epci_extrait")
+      deps = c("brut_subventions", "fichier_epci_extrait")
     ),
     declare(
-      slug = "programmes",
-      verifier = "verifier_programmes_reel",
-      args = list(acv = "acv", pvd = "pvd", crte = "crte",
-                  ti = "territoires_industrie", ort = "ort",
-                  scdl = "subventions_scdl",
-                  base_epci = "fichier_epci_extrait"),
-      sources = c("acv", "pvd", "crte", "territoires_industrie", "ort",
-                  "subventions_scdl"),
-      deps = c("fichier_acv", "fichier_pvd", "fichier_crte",
-               "fichier_territoires_industrie", "fichier_ort",
-               "fichier_subventions_scdl", "fichier_epci_extrait")
+      slug = "membres_programmes",
+      verifier = "verifier_membres_programmes_reel",
+      donnees = "brut_membres_programmes",
+      args = list(base_epci = "fichier_epci_extrait"),
+      sources = c("acv", "pvd", "crte", "territoires_industrie", "ort"),
+      deps = c("brut_membres_programmes", "fichier_epci_extrait")
     )
   )
   verifier_contrat_registre_verrous(registre)

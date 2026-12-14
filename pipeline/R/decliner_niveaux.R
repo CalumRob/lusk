@@ -8,9 +8,11 @@
 # commune / département / région), son département, la région. `mesures`
 # nomme les colonnes SOMMÉES (`sum`, NA inclus : un membre manquant rend
 # l'agrégat manquant, jamais une somme partielle — décision Q-E3).
-# Les quatre `construire_agregats_*` (agregats_*.R, #1424 S7 P3) l'appliquent à chaque jeu
-# de mesures et joint les comptes sur `code` ; les taux publiés sont des
-# ratios de Composantes, jamais recalculés ici.
+# Les quatre `construire_agregats_*` (agregats_*.R, #1424 S7 P3) l'appliquent à
+# chaque jeu de mesures ; `finaliser_agregats_territoires`
+# (completer_communes_agregats.R) joint ensuite chaque bloc, séparément, sur le
+# squelette canonique — plus de jointure bloc à bloc sur `code`. Les taux
+# publiés sont des ratios de Composantes, jamais recalculés ici.
 #
 # #1360 PR3 : les versions « valeur » (`agreger_effectifs_territoires`,
 # `agreger_chomage_territoires`, `agreger_eco_territoires` — taux calculés

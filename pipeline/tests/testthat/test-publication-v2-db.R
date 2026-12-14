@@ -1487,29 +1487,48 @@ test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exa
   s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
 
-  # Même composition que les cibles agregats_programmes / forme_<id> du
-  # graphe (PR2) : l'agrégateur couche 1b `construire_agregats_programmes`
-  # sur le fixture partagé PR1 (helper-programmes-v2.R — base EPCI, les
-  # cinq tables normalisées, les conventions SCDL normalisées et la table
-  # des vintages du fixture), le jeu lu dans le fichier de référence mini
+  # Même composition que les cibles des deux agrégats ex-programmes /
+  # forme_<id> du graphe (PR2, scindée en #1424 S7 P4) : chaque agrégateur
+  # couche 1b sur le fixture partagé PR1 (helper-programmes-v2.R — base
+  # EPCI, les cinq tables normalisées, les conventions SCDL normalisées et
+  # la table des vintages du fixture, découpée par bloc selon les sources
+  # déclarées au registre), le jeu lu dans le fichier de référence mini
   # (via lire_reference_v2_jeu), le builder de chaque ressource PAR
-  # SYMBOLE, puis l'écrivain unique. Les agregats programmes ne portent
+  # SYMBOLE sur l'agrégat et les vintages de SON bloc (routage dérivé du
+  # registre, refus bruyant sur agrégat inconnu), puis l'écrivain unique.
+  # Les agregats programmes ne portent
   # pas `nom` (couche 1b) : le squelette PARTAGÉ de la référence mini se
   # dérive de la même base EPCI du fixture (poids population constant 1 —
   # chaque EPCI du fixture est mono-département, la pluralité ne dépend
   # pas du poids choisi) — aucun fixture de référence propre à ce fichier.
   base_epci <- base_epci_programmes_v2pgm()
   vintages <- vintages_programmes_v2pgm()
-  agregats <- construire_agregats_programmes(
-    donnees_programmes_v2pgm(), conventions_programmes_v2pgm(),
-    base_epci, vintages)
+  agregat_membres <- construire_agregats_membres_programmes(
+    donnees_programmes_v2pgm(), base_epci, vintages)
+  agregat_subventions <- construire_agregats_subventions(
+    conventions_programmes_v2pgm(), base_epci, vintages)
+  # Le routage par agrégat, dérivé du registre : entrées et vintages de
+  # SON bloc pour chaque ressource, jamais une route par défaut.
+  blocs_par_agregat <- list(
+    agregats_membres_programmes = list(
+      agregats = agregat_membres,
+      vintages = vintages[vintages$id %in%
+                            registre_agregats()$membres_programmes$sources, ,
+                          drop = FALSE]),
+    agregats_subventions = list(
+      agregats = agregat_subventions,
+      vintages = vintages[vintages$id %in%
+                            registre_agregats()$subventions$sources, ,
+                          drop = FALSE]))
   communes_ref <- dplyr::transmute(
     base_epci,
     code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
     nom_epci = LIBEPCI, population = 1)
   territoires_ref <- squelette_territoires(communes_ref)
   expect_identical(sort(as.character(territoires_ref$code)),
-                   sort(as.character(agregats$code)))
+                   sort(as.character(agregat_membres$code)))
+  expect_identical(sort(as.character(territoires_ref$code)),
+                   sort(as.character(agregat_subventions$code)))
   f_ref <- reference_v2_theme_test(territoires_ref, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
@@ -1527,8 +1546,17 @@ test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exa
   # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
-  for (id in ids_ressources_registre("programmes")) {
-    res <- builders[[id]](agregats, jeu, vintages)
+  ids_blocs <- c(ids_ressources_registre("membres_programmes"),
+                 ids_ressources_registre("subventions"))
+  registre_t2 <- registre_ressources()
+  for (id in ids_blocs) {
+    rang <- match(id, vapply(registre_t2, `[[`, character(1), "id"))
+    if (is.na(rang) || !registre_t2[[rang]]$agregat %in% names(blocs_par_agregat)) {
+      stop("tier-2 programmes : routage inconnu pour la ressource ", id,
+           " (agrégat hors des deux blocs ex-programmes).", call. = FALSE)
+    }
+    bloc <- blocs_par_agregat[[registre_t2[[rang]]$agregat]]
+    res <- builders[[id]](bloc$agregats, jeu, bloc$vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
@@ -1623,7 +1651,7 @@ test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exa
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(ids_ressources_registre("programmes")))
+                   sort(ids_blocs))
 })
 
 test_that("aucun schéma v2t_* ne survit au fichier", {

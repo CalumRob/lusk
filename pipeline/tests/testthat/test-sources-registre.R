@@ -77,7 +77,8 @@ manifestes_telecharges <- function() {
     chomage = sources_pour(registre_agregats()[["chomage"]]$sources),
     milieux = sources_pour(registre_agregats()[["milieux"]]$sources),
     mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
-    programmes = sources_pour(registre_agregats()[["programmes"]]$sources),
+    membres_programmes = sources_pour(registre_agregats()[["membres_programmes"]]$sources),
+    subventions = sources_pour(registre_agregats()[["subventions"]]$sources),
     MANIFEST_CLASSES_DENSITE = MANIFEST_CLASSES_DENSITE,
     MANIFEST_CLASSES_LITTORAL = MANIFEST_CLASSES_LITTORAL,
     MANIFEST_APPARTENANCES = MANIFEST_APPARTENANCES

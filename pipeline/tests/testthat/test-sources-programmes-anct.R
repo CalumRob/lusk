@@ -64,7 +64,7 @@ test_that("Sources ANCT (registre) : les quatre jeux ANCT épinglés sur data.go
 })
 
 test_that("Sources ANCT (registre) : la source ORT — la ressource XLSX uniquement", {
-  ort <- sources_pour(registre_agregats()[["programmes"]]$sources)[sources_pour(registre_agregats()[["programmes"]]$sources)$id == "ort", ]
+  ort <- sources_pour(registre_agregats()[["membres_programmes"]]$sources)[sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "ort", ]
 
   # LA ressource XLSX du jeu data.gouv (id ec3eb2fc-…) ; la ressource CSV sert
   # un sous-ensemble Lot-et-Garonne cassé — le contrat refuse tout autre
@@ -91,10 +91,12 @@ test_that("Sources du run programmes (registre) : le run couvre les SIX sources 
   # le run couvre les six sources déclarées : les cinq ANCT/DGALN du ticket
   # #175 + la source SCDL des subventions du ticket #176 — le sous-ensemble
   # du registre que la machinerie partagée consomme (download_sources,
-  # rapport de run, vintages). verifier_contrat_programmes verrouille les
-  # cinq fragments ANCT ; le fragment SCDL garde SA validation
-  # (verifier_contrat_subventions).
-  complet <- sources_pour(registre_agregats()[["programmes"]]$sources)
+  # rapport de run, vintages), désormais réparti entre les deux blocs
+  # scindés (#1424 S7 P4 : adhésions puis subventions, dans cet ordre).
+  # verifier_contrat_programmes verrouille les cinq fragments ANCT ; le
+  # fragment SCDL garde SA validation (verifier_contrat_subventions).
+  complet <- sources_pour(c(registre_agregats()[["membres_programmes"]]$sources,
+                            registre_agregats()[["subventions"]]$sources))
 
   expect_identical(complet$id, c("acv", "pvd", "crte", "territoires_industrie", "ort", "subventions_scdl"))
   expect_equal(nrow(complet), 6L)

@@ -45,11 +45,17 @@ test_that("chaque vintages_table_* dépend des fichier_<id> de son agrégat (S2/
                        paste0("fichiers_", theme)) %in% noms),
                  info = paste("ancienne famille absente :", theme))
   }
-  # Programmes suit la même règle sur ses six sources (déjà dans la boucle
-  # ci-dessus via le registre — épingle explicite conservée)
-  attendus_prog <- paste0("fichier_",
-                          suffixe_cible_source(sources_pour(registre_agregats()[["programmes"]]$sources)$id))
-  expect_true(all(attendus_prog %in% dependances("vintages_table_programmes")))
+  # Les deux blocs ex-programmes suivent la même règle sur leurs
+  # sous-ensembles propres (#1424 S7 P4 : cinq ANCT d'un côté, la SCDL de
+  # l'autre — déjà dans la boucle ci-dessus via le registre, épingle
+  # explicite conservée par bloc, jamais l'ancien slug bundle)
+  for (slug_p4 in c("membres_programmes", "subventions")) {
+    attendus_prog <- paste0("fichier_",
+      suffixe_cible_source(sources_pour(registre_agregats()[[slug_p4]]$sources)$id))
+    expect_true(all(attendus_prog %in% dependances(
+      registre_agregats()[[slug_p4]]$vintages)), info = slug_p4)
+  }
+  expect_false("vintages_table_programmes" %in% noms)
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
 })
 
@@ -75,17 +81,28 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
     expect_true(grepl("sources_pour(", cmd, fixed = TRUE), info = theme)
     expect_false(grepl(paste0("manifeste_", theme), cmd, fixed = TRUE), info = theme)
   }
-  cmd_p <- commande("vintages_table_programmes")
-  expect_true(grepl("verifier_vintages_attestees", cmd_p, fixed = TRUE))
-  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", cmd_p, fixed = TRUE))
-  expect_true(grepl("sources_pour(", cmd_p, fixed = TRUE))
-  expect_false(grepl("fichiers_programmes", cmd_p, fixed = TRUE))
+  # #1424 S7 P4 : les deux tables ex-programmes portent le même garde,
+  # chacune nourrie de SON sous-ensemble (cinq ids pour les adhésions,
+  # un id sans c(...) pour les subventions)
+  for (cible_p4 in c("vintages_table_membres_programmes",
+                     "vintages_table_subventions")) {
+    cmd_p <- commande(cible_p4)
+    expect_true(grepl("verifier_vintages_attestees", cmd_p, fixed = TRUE),
+                info = cible_p4)
+    expect_true(grepl("sources_pour(", cmd_p, fixed = TRUE), info = cible_p4)
+    expect_false(grepl("fichiers_programmes", cmd_p, fixed = TRUE),
+                 info = cible_p4)
+  }
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(",
+                    commande("vintages_table_membres_programmes"), fixed = TRUE))
+  expect_true(grepl('vintages_depuis_manifest(sources_pour("subventions_scdl")',
+                    commande("vintages_table_subventions"), fixed = TRUE))
 })
 
 test_that("les commandes vintages des producteurs sans builder portent les ids déclarés au registre (S7 P0, revue #1439 S-2)", {
   # S7 P0 : les wrappers `vintages_<thème>()` sont supprimés — grappe_couche1
   # projette directement le sous-ensemble du registre pour démographie,
-  # les blocs SIRENE/Flores/RP, milieux et programmes
+  # les blocs SIRENE/Flores/RP, milieux et les deux blocs ex-programmes
   # (`vintages_builder = NULL`). La preuve porte sur le GRAPHE, pas sur une
   # re-projection : les ids LITTÉRAUX dans chaque commande du vrai manifeste
   # (projection directe ET garde attestée, deux occurrences `sources_pour(…)`
@@ -119,7 +136,7 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
 
   for (slug in c("population", "logement_stock", "prix_dvf", "eco_activites",
                  "structure_etablissements", "effectifs_salaries", "chomage",
-                 "milieux", "programmes")) {
+                 "milieux", "membres_programmes", "subventions")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
     # La cible se lit sur l'entrée (sirene est partagée éco+structure).

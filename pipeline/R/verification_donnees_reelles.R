@@ -1158,10 +1158,16 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
 # TOUJOURS valide (le marqueur « Non disponible » n'y figure jamais), des
 # montants non négatifs, l'année complète la plus récente porte des
 # conventions, et les agrégats sont estampillés du vintage hebdomadaire.
-# `scdl` est le chemin de l'export (résolu par le manifeste), `base_epci`
-# celui du référentiel partagé extrait.
-verifier_subventions_reel <- function(scdl, base_epci) {
-  conventions <- normaliser_subventions_scdl(lire_subventions_scdl(scdl))
+# Depuis #1424 S7 P4, `donnees` est le brut SCDL `brut_subventions` (les
+# conventions normalisées — la lecture et la normalisation de l'export réel
+# sont exercées par la cible brut, dont ce verrou dépend) et `base_epci`
+# le chemin du référentiel partagé extrait. Le verrou a en outre gagné les
+# assertions de subventions de l'ancien verrou programmes supprimé
+# (montant d'agrégat jamais NA, ligne de région présente, total régional
+# > 0) — son assertion d'estampille SCDL y était déjà (même source, même
+# vintage hebdomadaire), elle n'est pas doublée.
+verifier_subventions_reel <- function(donnees, base_epci) {
+  conventions <- donnees
 
   verifier_egale(names(conventions),
                  c("commune", "annee", "programme_libl", "montant"),
@@ -1183,11 +1189,21 @@ verifier_subventions_reel <- function(scdl, base_epci) {
                 "subventions", "une estampille de source hors contrat")
   verifier_vrai(all(analytiques$montant >= 0),
                 "subventions", "un montant d'agrégat négatif")
+  # Assertions héritées de l'ancien verrou programmes (#1424 S7 P4) : le
+  # montant d'agrégat jamais NA (plus fort que ≥ 0 ci-dessus, qui le
+  # couvrait implicitement), la ligne de région présente et son total
+  # strictement positif.
+  verifier_vrai(all(!is.na(analytiques$montant)),
+                "subventions", "un montant de subventions NA")
+  verifier_vrai(any(analytiques$type == "region"),
+                "subventions", "aucune ligne de région dans les subventions")
+  verifier_vrai(sum(analytiques$montant[analytiques$type == "region"]) > 0,
+                "subventions", "le total régional des subventions est nul")
 
   invisible(TRUE)
 }
 
-# verifier_programmes_reel ------------------------------------------------------
+# verifier_membres_programmes_reel ----------------------------------------------
 # Verrou des blocs convertis de test-programmes-e2e.R : les inputs FERMÉS du
 # contrat (les listes lauréates, qui ne grandissent pas — ACV 11 communes
 # NOMINATIVEMENT, PVD 135, CRTE 40 contrats, Territoires d'industrie 10) et
@@ -1196,22 +1212,17 @@ verifier_subventions_reel <- function(scdl, base_epci) {
 # seules communes signées NON labellisées, jamais de double badge, une ligne
 # par (territoire × sigle), les estampilles vintage de SA source) — la RÈGLE,
 # jamais un compte figé pour la partie dérivée. Les agrégats de subventions
-# du payload partagé sont vérifiés par verifier_subventions_reel. TOUS les
-# chemins arrivent en arguments (résolus par le manifeste — l'entrée
-# programmes du registre plat des verrous, #1364 PR2 / #1424 S5), jamais un
-# nom de fichier en dur.
-verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
-                                     base_epci) {
-  donnees <- list(
-    acv = lire_acv(acv),
-    pvd = lire_pvd(pvd),
-    crte = lire_crte(crte),
-    territoires_industrie = lire_ti(ti),
-    ort = lire_ort(ort)
-  )
+# du payload partagé sont vérifiés par verifier_subventions_reel — la
+# section de subventions de l'ancien verrou programmes y a déménagé en
+# #1424 S7 P4. Depuis cette scission, `donnees` est le brut ANCT
+# `brut_membres_programmes` (les cinq tables lues par les lecteurs dans le
+# brut — leur lecture du réel est exercée par la cible brut, dont ce verrou
+# dépend) et `base_epci` le chemin du référentiel partagé extrait ; les
+# vintages sont le sous-ensemble ANCT du nouvel agrégat.
+verifier_membres_programmes_reel <- function(donnees, base_epci) {
   base <- lire_epci(base_epci)
   vintages <- vintages_depuis_manifest(
-    sources_pour(registre_agregats()[["programmes"]]$sources),
+    sources_pour(registre_agregats()[["membres_programmes"]]$sources),
     cache = "data/raw")
   membres <- construire_membres_programmes(donnees, base, vintages)
 
@@ -1221,12 +1232,12 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
                  c("territoire", "type", "sigle", "convention_valant_ort",
                    "vintage_source", "vintage_version",
                    "vintage_date_reference", "vintage_date_publication"),
-                 "programmes — la forme de la table des adhésions")
+                 "membres programmes — la forme de la table des adhésions")
   verifier_membres_programmes(membres, base, vintages)
 
   # les inputs FERMÉS : ACV 11 villes lauréates, NOMINATIVEMENT
   acv <- membres[membres$sigle == "ACV", ]
-  verifier_egale(nrow(acv), 11L, "programmes — les villes ACV")
+  verifier_egale(nrow(acv), 11L, "membres programmes — les villes ACV")
   # ACV : le drapeau suit la RÈGLE (TRUE ⟺ présente AU STATUT « Signée » dans
   # le fichier ORT réel), jamais un compte — Lannion (22113) porte une
   # convention « Terminée » dans le cache restauré : le drapeau est FALSE par
@@ -1235,18 +1246,18 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   ort_source <- donnees$ort
   signees_ort <- unique(ort_source$code_commune[ort_source$statut == "Signée"])
   verifier_egale(acv$convention_valant_ort, acv$territoire %in% signees_ort,
-                 "programmes - le drapeau ACV suit la règle « Signée »")
+                 "membres programmes - le drapeau ACV suit la règle « Signée »")
   verifier_egale(sort(acv$territoire),
                  sort(c("22113", "22278", "29151", "29232", "35115", "35236",
                         "35288", "35360", "56121", "56178", "56260")),
-                 "programmes — les 11 villes ACV lauréates")
+                 "membres programmes — les 11 villes ACV lauréates")
 
   # PVD : 135 communes — le drapeau suit la RÈGLE (TRUE ⟺ présente AU STATUT
   # « Signée » dans le fichier ORT réel), jamais un compte
   pvd <- membres[membres$sigle == "PVD", ]
-  verifier_egale(nrow(pvd), 135L, "programmes — les communes PVD")
+  verifier_egale(nrow(pvd), 135L, "membres programmes — les communes PVD")
   verifier_egale(pvd$convention_valant_ort, pvd$territoire %in% signees_ort,
-                 "programmes — le drapeau PVD suit la règle « Signée »")
+                 "membres programmes — le drapeau PVD suit la règle « Signée »")
 
   # les règles de badge : JAMAIS de double badge (aucune commune labellisée
   # ne porte de ligne ORT), les lignes ORT = les communes signées NON
@@ -1254,13 +1265,13 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   ort <- membres[membres$sigle == "ORT", ]
   labellisees <- c(acv$territoire, pvd$territoire)
   verifier_vrai(!any(ort$territoire[ort$type == "commune"] %in% labellisees),
-                "programmes", "un double badge (une commune labellisée avec une ligne ORT)")
+                "membres programmes", "un double badge (une commune labellisée avec une ligne ORT)")
   ort_communes_attendues <- setdiff(signees_ort, labellisees)
   verifier_egale(sort(ort$territoire[ort$type == "commune"]),
                  sort(ort_communes_attendues),
-                 "programmes — les lignes ORT des communes signées non labellisées")
+                 "membres programmes — les lignes ORT des communes signées non labellisées")
   verifier_vrai(all(membres$convention_valant_ort[membres$sigle == "ORT"] == FALSE),
-                "programmes", "le drapeau ORT sur une ligne ORT")
+                "membres programmes", "le drapeau ORT sur une ligne ORT")
 
   # CRTE : les 40 contrats bretons (l'input FERMÉ) — les lignes EPCI sont les
   # paires (contrat × EPCI signataire) du fichier de suivi, une ligne par
@@ -1268,59 +1279,44 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   crte <- membres[membres$sigle == "CRTE", ]
   crte_source <- donnees$crte
   verifier_egale(length(unique(crte_source$id_crte)), 40L,
-                 "programmes — les contrats CRTE")
+                 "membres programmes — les contrats CRTE")
   epcis_crte_attendus <- unique(crte_source$siren_epci[
     crte_source$nature_juridique != "COM"])
   verifier_egale(sort(crte$territoire), sort(epcis_crte_attendus),
-                 "programmes — les EPCIs signataires CRTE")
+                 "membres programmes — les EPCIs signataires CRTE")
   verifier_egale(anyDuplicated(crte[c("territoire", "sigle")]), 0L,
-                 "programmes — aucun doublon CRTE")
+                 "membres programmes — aucun doublon CRTE")
 
   # Territoires d'industrie : les 10 territoires (l'input FERMÉ)
   ti <- membres[membres$sigle == "Territoires d'industrie", ]
   ti_source <- donnees$territoires_industrie
   verifier_egale(length(unique(ti_source$id_ti)), 10L,
-                 "programmes — les territoires d'industrie")
+                 "membres programmes — les territoires d'industrie")
   verifier_egale(sort(ti$territoire), sort(unique(ti_source$siren_epci)),
-                 "programmes — les EPCIs des territoires d'industrie")
+                 "membres programmes — les EPCIs des territoires d'industrie")
 
   # les estampilles vintage : les mises à jour ANCT sur les labels/contrats,
   # l'actualisation PAR LIGNE sur l'ORT (jamais la métadonnée de page)
   verifier_vrai(all(acv$vintage_source ==
                       vintages$source[vintages$id == "acv"]),
-                "programmes", "l'estampille ACV hors contrat")
+                "membres programmes", "l'estampille ACV hors contrat")
   # #1113 : la version du JEU ORT est dérivée de l'actualisation maximale des
   # lignes lues (base `contenu_date`) — l'estampille de chaque ligne ORT doit
   # l'égaler, sans aucune date de publication inventée. Rien n'est figé ici :
   # la valeur attendue vient des données du run, pas d'un littéral de contrat.
   version_ort_attendue <- format(max(as.Date(ort_source$actualisation)), "%Y-%m")
   verifier_vrai(all(ort$vintage_version == version_ort_attendue),
-                "programmes", "le vintage ORT ne vient pas de l'actualisation maximale")
+                "membres programmes", "le vintage ORT ne vient pas de l'actualisation maximale")
   verifier_vrai(all(is.na(ort$vintage_date_publication)),
-                "programmes", "une date de publication sur une ligne ORT")
+                "membres programmes", "une date de publication sur une ligne ORT")
   verifier_vrai(all(!is.na(ort$vintage_date_reference) &
                       grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                             ort$vintage_date_reference)),
-                "programmes", "une actualisation ORT hors format ISO")
+                "membres programmes", "une actualisation ORT hors format ISO")
 
   # une ligne par (territoire × sigle) — l'ingestion ne duplique rien
   verifier_egale(anyDuplicated(membres[c("territoire", "sigle")]), 0L,
-                 "programmes — aucune ligne en double")
-
-  # les agrégats de subventions du payload partagé (issue #178) : la table
-  # estampillée hebdomadaire de la source SCDL, avec une ligne de région
-  conventions <- normaliser_subventions_scdl(lire_subventions_scdl(scdl))
-  subventions <- construire_analytiques_subventions(conventions, base,
-                                                    vintages)
-  verifier_vrai(all(subventions$vintage_source ==
-                      vintages$source[vintages$id == "subventions_scdl"]),
-                "programmes", "une estampille de subventions hors contrat")
-  verifier_vrai(all(!is.na(subventions$montant)),
-                "programmes", "un montant de subventions NA")
-  verifier_vrai(any(subventions$type == "region"),
-                "programmes", "aucune ligne de région dans les subventions")
-  verifier_vrai(sum(subventions$montant[subventions$type == "region"]) > 0,
-                "programmes", "le total régional des subventions est nul")
+                 "membres programmes — aucune ligne en double")
 
   invisible(TRUE)
 }
