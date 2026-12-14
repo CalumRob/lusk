@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { composerCahierPdf, composerDocumentAvecCorpsNatif } from '@/fiche/prototype/cahierPdfComposer'
 import { formatMobiliteBarValue } from '@/fiche/prototype/cahierMobiliteReadings'
 import { projeterRequeteExportFigures } from '@/fiche/prototype/cahierExportAdapters'
-import { MARQUE_LUSK_ERMINE, REMPLISSAGES_MARQUE_LUSK } from '@/components/luskBrandMark'
+import { MARQUE_LUSK_ERMINE, MARQUE_LUSK_MOT, REMPLISSAGES_MARQUE_LUSK } from '@/components/luskBrandMark'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
 import { sousTitreComparaison, texteSousTitre } from '@/fiche/prototype/cahierPdfComparaison'
 import type { SousTitreComparaison } from '@/fiche/prototype/cahierPdfComparaison'
@@ -497,6 +497,7 @@ describe('polices PDF — provenance et marque', () => {
   it('garde un seul propriétaire runtime pour les tracés et remplissages de l’hermine', () => {
     const consommateurs = [
       'src/fiche/prototype/cahierPdfComposer.ts',
+      'src/components/LuskErmine.vue',
       'src/components/LuskBrand.vue',
       'src/components/fiche/FiligraneFiche.vue',
     ].map((chemin) => [chemin, readFileSync(resolve(process.cwd(), chemin), 'utf8')] as const)
@@ -505,12 +506,21 @@ describe('polices PDF — provenance et marque', () => {
     const remplissagesInterdits = Object.values(REMPLISSAGES_MARQUE_LUSK)
       .map((remplissage) => remplissage.toLowerCase())
     for (const [chemin, source] of consommateurs) {
-      expect(source, chemin).toContain('MARQUE_LUSK_ERMINE')
+      expect(source, chemin).toMatch(/MARQUE_LUSK_ERMINE|LuskErmine/)
       expect(remplissageCopie(source, remplissagesInterdits), chemin).toBeUndefined()
       for (const cheminMarque of MARQUE_LUSK_ERMINE.chemins) {
         expect(source, chemin).not.toContain(cheminMarque.d)
       }
     }
+    // The wordmark leaf is the only runtime consumer of the outlined wordmark
+    // path; the composer only composes it.
+    const feuilleMot = readFileSync(resolve(process.cwd(), 'src/components/LuskWordmark.vue'), 'utf8')
+    const compositeur = readFileSync(resolve(process.cwd(), 'src/components/LuskBrand.vue'), 'utf8')
+    expect(feuilleMot).toContain('MARQUE_LUSK_MOT')
+    expect(compositeur).toContain('LuskWordmark')
+    expect(feuilleMot).not.toContain(MARQUE_LUSK_MOT.chemin)
+    expect(compositeur).not.toContain(MARQUE_LUSK_MOT.chemin)
+    expect(compositeur).not.toContain(MARQUE_LUSK_MOT.provenance.sourcePolice)
     // Every path declares a role the fills owner can resolve; a cosmetic path
     // split does not need a test edit. The locked fills' *identity* is the brand
     // owner's contract (`lusk-brand.spec.ts`), not a PDF-ownership incident.
