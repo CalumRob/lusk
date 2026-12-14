@@ -221,10 +221,15 @@ test_that("membres_extraction : chaque archive lue par un brut est déclarée un
     chemins_sans_noms[[1]])
   # confusion de source : le membre a88 demandé sur le vecteur a38 refuse
   # (le basename à la position déclarée ne correspond pas) — jamais le
-  # mauvais fichier rendu en silence.
+  # mauvais fichier rendu en silence. Message du cas déclaré-mais-mal-
+  # apparié (#1456-delta2 N7), distinct du cas non déclaré ci-dessous.
   expect_error(
     chemin_extrait(chemins_sans_noms, "DS_FLORES_A88_2024_metadata.csv"),
-    "inconnu")
+    "ne correspond pas aux chemins reçus")
+  # membre porté par AUCUNE source déclarée : autre message (N7)
+  expect_error(
+    chemin_extrait(chemins_sans_noms, "membre-inexistant.csv"),
+    "aucune source déclarée")
 })
 
 test_that("extraction multi-membres : le round-trip par le store targets perd les noms, le consommateur résout quand même (#1450 PR2 round 2)", {
@@ -247,10 +252,12 @@ test_that("extraction multi-membres : le round-trip par le store targets perd le
   writeLines(c("COD_VAR;COD_MOD;LIB_MOD", "ACTIVITY;CA;libelle"),
              file.path(dossier, "DS_FLORES_A38_2024_metadata.csv"))
   zip <- file.path(cache, "DS_FLORES_A38_2024_CSV_FR.zip")
-  ancien_wd <- setwd(dossier)
-  utils::zip(zip, c("DS_FLORES_A38_2024_data.csv",
-                    "DS_FLORES_A38_2024_metadata.csv"), flags = "-q")
-  setwd(ancien_wd)
+  # with_dir : le répertoire est restauré même si zip échoue (#1456-delta2
+  # N8 — withr est déjà la dépendance des tests, aucun ajout).
+  withr::with_dir(
+    dossier,
+    utils::zip(zip, c("DS_FLORES_A38_2024_data.csv",
+                      "DS_FLORES_A38_2024_metadata.csv"), flags = "-q"))
   unlink(dossier, recursive = TRUE)
 
   # PAS de load_all dans le mini-_targets.R : tar_make(callr_function = NULL)

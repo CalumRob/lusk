@@ -353,6 +353,9 @@ test_that("extraire_gpkg_ocsge (.7z) : un side-car PRÉSENT invalide refuse touj
   ecrire_octets(archive, "archive-v2")
   cas_invalides <- list(
     json_casse = "{ pas du JSON",
+    scalaire_chaine = "\"bonjour\"",
+    scalaire_nombre = "42",
+    top_null = "null",
     champ_manquant = as.character(jsonlite::toJSON(
       list(archive_sha256 = empreinte_fichier(archive)),
       auto_unbox = TRUE)),
