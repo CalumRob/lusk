@@ -14,9 +14,15 @@
 # SA publication (les dates vérifiées dans l'API Géoplateforme, 2026-08-09).
 # La discipline des fragments (issue #13) : une ligne par source, chaque source
 # garde SON vintage, SA référence et SA publication — aucun alignement de date.
+# Depuis #1424 S7 P5, les quatorze ids sont l'union des sources des deux
+# blocs ex-milieux (enaf + artificialisation) — epci dédoublonné.
+sources_ex_milieux <- function() {
+  sources_pour(unique(c(registre_agregats()[["enaf"]]$sources,
+                        registre_agregats()[["artificialisation"]]$sources)))
+}
 
 test_that("Sources ENAF/artificialisation (registre) : les QUATORZE sources, les 11 colonnes standard", {
-  m <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  m <- sources_ex_milieux()
 
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 14L)
@@ -48,7 +54,7 @@ test_that("Sources ENAF/artificialisation (registre) : les QUATORZE sources, les
 })
 
 test_that("Sources ENAF/artificialisation (registre) : la source CONSOENAF épinglée — la ressource CSV conso_com.csv du jeu data.gouv", {
-  conso <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "consoenaf", ]
+  conso <- sources_ex_milieux()[sources_ex_milieux()$id == "consoenaf", ]
 
   # LA ressource : le CSV conso_com.csv du jeu data.gouv (id
   # b258feec-f8ff-4e0a-93b3-baf1fe46ef66, mise en ligne du 24/07/2026) — jamais
@@ -61,7 +67,7 @@ test_that("Sources ENAF/artificialisation (registre) : la source CONSOENAF épin
   expect_equal(conso$date_publication, "2026-07-24") # la mise en ligne après le recalcul
 
   # la source EPCI partagée garde SA forme (la référence, la publication NA)
-  epci <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "epci", ]
+  epci <- sources_ex_milieux()[sources_ex_milieux()$id == "epci", ]
   expect_equal(epci$fichier, "epci_au_01-01-2025.zip")
   expect_equal(epci$vintage, "2025")
   expect_equal(epci$date_reference, "2025-01-01")
@@ -69,7 +75,7 @@ test_that("Sources ENAF/artificialisation (registre) : la source CONSOENAF épin
 })
 
 test_that("Sources ENAF/artificialisation (registre) : la note CONSOENAF documente licence, vintage annuel, recalcul 24/07/2026 et l'anomalie m²/ha", {
-  note <- sources_pour(registre_agregats()[["milieux"]]$sources)$note[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "consoenaf"]
+  note <- sources_ex_milieux()$note[sources_ex_milieux()$id == "consoenaf"]
 
   expect_true(grepl("Licence Ouverte", note))
   expect_true(grepl("annuel", note, ignore.case = TRUE))
@@ -84,7 +90,7 @@ test_that("Sources ENAF/artificialisation (registre) : la note CONSOENAF documen
 })
 
 test_that("Sources ENAF/artificialisation (registre) : la série historique du recensement est la source partagée de la population", {
-  serie <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "serie_historique", ]
+  serie <- sources_ex_milieux()[sources_ex_milieux()$id == "serie_historique", ]
 
   # le MÊME id/URL/fichier que la population (population_serie.R) — le cache
   # idempotent évite le re-téléchargement ; la règle de source d'ADR-0014
@@ -111,7 +117,7 @@ test_that("Sources ENAF/artificialisation (registre) : les HUIT archives d'état
     paste0("ocsge_artificialisation_56_", c(2022, 2024))
   )
   for (id in ids) {
-    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
+    ligne <- sources_ex_milieux()[sources_ex_milieux()$id == id, ]
     expect_equal(nrow(ligne), 1L, info = id)
     expect_true(grepl("OCS GE", ligne$source), info = id)
     expect_true(grepl("millésime", ligne$source), info = id)
@@ -143,7 +149,7 @@ test_that("Sources ENAF/artificialisation (registre) : les HUIT archives d'état
     dep <- spec$dep[i]
     mill <- spec$millesime[i]
     id <- paste0("ocsge_artificialisation_", dep, "_", mill)
-    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
+    ligne <- sources_ex_milieux()[sources_ex_milieux()$id == id, ]
     motif <- paste0("OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D0", dep, "_",
                     mill, "-01-01[.]7z$")
     expect_true(grepl(motif, ligne$fichier), info = id)
@@ -155,12 +161,12 @@ test_that("Sources ENAF/artificialisation (registre) : les HUIT archives d'état
   }
 
   # le DIFF a quitté le manifeste : plus aucune source différentielle
-  expect_false(any(grepl("DIFF", sources_pour(registre_agregats()[["milieux"]]$sources)$fichier)))
+  expect_false(any(grepl("DIFF", sources_ex_milieux()$fichier)))
 })
 
 test_that("Sources ENAF/artificialisation (registre) : la note OCS-GE documente le produit millésimé, l'attribut Artif, la surface en m² (EPSG:2154) et la livraison .7z", {
-  note <- sources_pour(registre_agregats()[["milieux"]]$sources)$note[
-    sources_pour(registre_agregats()[["milieux"]]$sources)$id == "ocsge_artificialisation_22_2021"]
+  note <- sources_ex_milieux()$note[
+    sources_ex_milieux()$id == "ocsge_artificialisation_22_2021"]
   expect_true(grepl("Licence Ouverte", note))
   expect_true(grepl("millésim", note, ignore.case = TRUE))
   expect_true(grepl("artif", note))
@@ -177,7 +183,7 @@ test_that("Sources ENAF/artificialisation (registre) : les TROIS patchs correcti
   ids <- c("ocsge_patch_correctif_22", "ocsge_patch_correctif_29",
            "ocsge_patch_correctif_56")
   for (id in ids) {
-    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
+    ligne <- sources_ex_milieux()[sources_ex_milieux()$id == id, ]
     expect_equal(nrow(ligne), 1L, info = id)
     expect_true(grepl("PATCHCORRECTIF", ligne$fichier), info = id)
     expect_true(grepl("data.geopf.fr/telechargement/download/OCSGE/",
@@ -204,7 +210,7 @@ test_that("Sources ENAF/artificialisation (registre) : les TROIS patchs correcti
   for (i in seq_len(nrow(spec))) {
     dep <- spec$dep[i]
     id <- paste0("ocsge_patch_correctif_", dep)
-    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
+    ligne <- sources_ex_milieux()[sources_ex_milieux()$id == id, ]
     motif <- paste0("OCS-GE_2-0_PATCHCORRECTIF_GPKG_LAMB93_D0", dep, "_",
                     spec$millesime[i], "-01-01[.]7z$")
     expect_true(grepl(motif, ligne$fichier), info = id)
@@ -214,15 +220,15 @@ test_that("Sources ENAF/artificialisation (registre) : les TROIS patchs correcti
 
   # la note documente l'approximation (la bascule au niveau matrice) et le 35
   # sans patch
-  note <- sources_pour(registre_agregats()[["milieux"]]$sources)$note[
-    sources_pour(registre_agregats()[["milieux"]]$sources)$id == "ocsge_patch_correctif_22"]
+  note <- sources_ex_milieux()$note[
+    sources_ex_milieux()$id == "ocsge_patch_correctif_22"]
   expect_true(grepl("inversent", note))
   expect_true(grepl("approximation", note))
   expect_true(grepl("35 n'a pas de patch", note))
 })
 
 test_that("verifier_contrat_enaf_artificialisation : le manifeste réel passe son contrat", {
-  expect_true(verifier_contrat_enaf_artificialisation(sources_pour(registre_agregats()[["milieux"]]$sources)))
+  expect_true(verifier_contrat_enaf_artificialisation(sources_ex_milieux()))
 })
 
 test_that("verifier_contrat_enaf_artificialisation : un manifeste corrompu échoue bruyamment", {
@@ -231,50 +237,50 @@ test_that("verifier_contrat_enaf_artificialisation : un manifeste corrompu écho
   }
 
   # une source manquante (le contrat exige les QUATORZE)
-  manquer(sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id != "consoenaf", ], "QUATORZE")
+  manquer(sources_ex_milieux()[sources_ex_milieux()$id != "consoenaf", ], "QUATORZE")
 
   # un id dupliqué
-  duplique <- dplyr::bind_rows(sources_pour(registre_agregats()[["milieux"]]$sources), sources_pour(registre_agregats()[["milieux"]]$sources)[1, ])
+  duplique <- dplyr::bind_rows(sources_ex_milieux(), sources_ex_milieux()[1, ])
   manquer(duplique, "dupliqu")
 
   # une licence hors contrat (les sources sont Licence Ouverte 2.0)
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$licence[defectueux$id == "consoenaf"] <- "odbl"
   manquer(defectueux, "lov2")
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$licence[defectueux$id == "ocsge_artificialisation_22_2021"] <- "odbl"
   manquer(defectueux, "lov2")
 
   # une source qui n'est pas un fichier téléchargeable
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$mode[defectueux$id == "consoenaf"] <- "manuel"
   manquer(defectueux, "cron")
 
   # le fichier CONSOENAF épinglé ne peut PAS être remplacé (le CSV est LA base)
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$fichier[defectueux$id == "consoenaf"] <- "conso-com-metro.gpkg"
   manquer(defectueux, "conso-com.csv")
 
   # le fichier OCS-GE épinglé ne peut PAS dériver : un millésime changé dans le
   # nom est un signal de fichier déplacé, pas un détail
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$fichier[defectueux$id == "ocsge_artificialisation_22_2021"] <-
     "OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D022_2020-01-01.7z"
   manquer(defectueux, "2021-01-01")
 
   # un différentiel ressorti du chapeau est hors contrat (le DIFF est sorti du
   # manifeste par l'amendement #243 — un fichier _DIFF- est un signal)
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$fichier[defectueux$id == "ocsge_artificialisation_22_2021"] <-
     "OCS-GE-ARTIFICIALISATION_2-0_DIFF-2021-2025_GPKG_LAMB93_D022_2026-07-03.7z"
   manquer(defectueux, "ARTIFICIALISATION_GPKG_LAMB93_D022_2021-01-01")
 
   # une date de publication antérieure à la référence (CONSOENAF ET OCS-GE —
   # la vérification est généralisée à toute source datée)
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$date_publication[defectueux$id == "consoenaf"] <- "2024-01-01"
   manquer(defectueux, "publication")
-  defectueux <- sources_pour(registre_agregats()[["milieux"]]$sources)
+  defectueux <- sources_ex_milieux()
   defectueux$date_publication[defectueux$id == "ocsge_artificialisation_29_2021"] <-
     "2020-01-01"
   manquer(defectueux, "publication")

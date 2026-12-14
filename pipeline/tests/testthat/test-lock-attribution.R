@@ -274,7 +274,27 @@ test_that("les ids d'entrée explicites du registre des verrous excluent les sen
     registre[[match(slug, vapply(registre, function(e) e$slug,
                                  character(1)))]]
   }
-  expect_identical(par_slug("milieux_consoenaf")$sources, "consoenaf")
+  expect_identical(par_slug("consoenaf")$sources, "consoenaf")
+  # #1424 S7 P5 : les sources des deux verrous ex-milieux scindés se
+  # resserrent à leur sujet (le bracket tracé porte serie_historique).
+  expect_identical(par_slug("enaf")$sources,
+                   c("epci", "consoenaf", "serie_historique"))
+  expect_identical(par_slug("artificialisation")$sources,
+                   c("epci", "serie_historique",
+                     "ocsge_artificialisation_22_2021",
+                     "ocsge_artificialisation_22_2025",
+                     "ocsge_artificialisation_29_2021",
+                     "ocsge_artificialisation_29_2024",
+                     "ocsge_artificialisation_35_2020",
+                     "ocsge_artificialisation_35_2023",
+                     "ocsge_artificialisation_56_2022",
+                     "ocsge_artificialisation_56_2024",
+                     "ocsge_patch_correctif_22", "ocsge_patch_correctif_29",
+                     "ocsge_patch_correctif_56"))
+  # les slugs historiques milieux_* restent absents tels quels (garde P1)
+  expect_false(any(vapply(registre, function(e) e$slug, character(1)) %in%
+                     c("milieux_consoenaf", "milieux_serie_historique",
+                       "milieux_agregats")))
   expect_identical(par_slug("mobilite_raccordement")$sources, character(0))
   # #1424 S7 P3 : les sources se resserrent au sujet de chaque verrou de bloc.
   expect_identical(par_slug("chomage")$sources, "rp_chomage")

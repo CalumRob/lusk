@@ -1,15 +1,17 @@
-# helper-milieux ---------------------------------------------------------------
-# Les fixtures partagées du thème Milieux (issue #171) : la base des EPCI du
-# fixture (la forme de lire_epci — les communes de la fixture CONSOENAF), la
-# SÉRIE HISTORIQUE du recensement (la source partagée de la population — la
-# règle de source d'ADR-0014 ; la fixture est déposée dans le dossier extrait
-# du cache, sous le nom exact que le builder lit) et le builder des communes
-# via le VRAI reshape (la fixture CSV dans un cache temporaire, la base des
-# EPCI mockée — jamais de réseau dans la boucle de test). Les tests de reshape
-# (test-theme-milieux-reshape.R), de payload (test-contract-payload-milieux.R)
-# et d'Histoire (test-theme-milieux-histoire.R) consomment ces communes.
+# helper-enaf-artificialisation -------------------------------------------------
+# Les fixtures partagées ENAF + artificialisation (issue #171, scindées par
+# contenu en #1424 S7 P5) : la base des EPCI du fixture (la forme de
+# lire_epci — les communes des fixtures CONSOENAF), la SÉRIE HISTORIQUE du
+# recensement (la source partagée de la population du bracket — la règle de
+# source d'ADR-0014 ; la fixture est déposée dans le dossier extrait du
+# cache, sous le nom exact que les builders lisent) et les builders des
+# trois bruts via les VRAIS builders (les fixtures CSV/GPKG dans un cache
+# temporaire, la base des EPCI mockée — jamais de réseau dans la boucle de
+# test). Les emits : brut_consoenaf_fixture (consoenaf.R), bracket_fixture
+# (population_bracket.R), brut_etats_ocsge_fixture (ocsge.R), squelette et
+# agregats fixtures par bloc.
 
-base_epci_milieux <- tibble::tribble(
+base_epci_consoenaf <- tibble::tribble(
   ~CODGEO, ~LIBGEO, ~EPCI, ~LIBEPCI, ~DEP, ~REG,
   "22001", "Commune A1", "200000001", "EPCI X", "22", "53",
   "22002", "Commune D", "200000001", "EPCI X", "22", "53",
@@ -20,7 +22,7 @@ base_epci_milieux <- tibble::tribble(
 
 # copier_fixture_serie_historique : dépose la fixture CSV de la série
 # historique du recensement dans le dossier extrait d'un cache, sous le nom
-# exact que construire_donnees_milieux lit (l'extraction du zip du cache est
+# exact que construire_brut_population_bracket lit (l'extraction du zip du cache est
 # idempotente — le fichier extrait fait foi, comme pour la base des EPCI).
 copier_fixture_serie_historique <- function(cache) {
   extrait <- dossier_extrait_cache(cache)
@@ -32,36 +34,64 @@ copier_fixture_serie_historique <- function(cache) {
   )
 }
 
-# Issue #1424 S4 : les agregats d'un fixture milieux — le squelette
+# Issue #1424 S4 : le squelette d'un fixture ex-milieux — le squelette
 # canonique est bâti depuis ses communes (épingle = consommation
 # coalescée à 0, le squelette historique du thème ; à défaut de colonne
 # de consommation — tables à la main minimales — épingle constante).
-construire_territoires_milieux_fixture <- function(communes) {
+# Au graphe, UN squelette canonique partagé est passé aux deux agrégats :
+# les fixtures le construisent UNE fois (depuis le brut consommation,
+# comme l'ancien helper) et le passent aux deux builders.
+squelette_enaf_artificialisation_fixture <- function(communes) {
   poids <- if ("naf11art25" %in% names(communes)) {
     dplyr::coalesce(communes$naf11art25, 0)
   } else {
     rep(1, nrow(communes))
   }
-  construire_territoires_milieux(
-    communes,
-    squelette_canonique_depuis_communes_test(communes, poids))
+  squelette_canonique_depuis_communes_test(communes, poids)
 }
 
-communes_fixture_milieux <- function(cache = NULL) {
-  if (is.null(cache)) {
-    cache <- tempfile("cache-milieux-")
-    dir.create(cache)
+# Les agregats d'un bloc sur le fixture : le builder réel, le squelette
+# partagé ci-dessus (construit depuis le brut consommation par défaut).
+agregats_enaf_fixture <- function(brut_conso, bracket, squelette = NULL) {
+  if (is.null(squelette)) {
+    squelette <- squelette_enaf_artificialisation_fixture(brut_conso)
   }
+  construire_agregats_enaf(brut_conso, bracket, squelette)
+}
+
+agregats_artificialisation_fixture <- function(brut_etats, bracket, squelette) {
+  construire_agregats_artificialisation(brut_etats, bracket, squelette)
+}
+
+# Le cache du fixture consommation : la fixture CONSOENAF + la série
+# historique déposée extraite (le bracket s'y lit sur le même cache).
+cache_consoenaf <- function() {
+  cache <- tempfile("cache-consoenaf-")
+  dir.create(cache)
   file.copy(
     testthat::test_path("fixtures", "consoenaf-fixture.csv"),
     file.path(cache, "conso-com.csv"),
     overwrite = TRUE
   )
   copier_fixture_serie_historique(cache)
-  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux,
+  cache
+}
+
+# brut_consoenaf_fixture : le VRAI builder du brut consommation sur le
+# fixture (la base des EPCI mockée — jamais de réseau).
+brut_consoenaf_fixture <- function(cache = NULL) {
+  if (is.null(cache)) cache <- cache_consoenaf()
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_consoenaf,
                         .package = "lusk")
-  construire_donnees_milieux(cache = cache,
-                             sortie = tempfile(fileext = ".rds"))
+  construire_brut_consoenaf(cache = cache,
+                            sortie = tempfile(fileext = ".rds"))
+}
+
+# bracket_fixture : le VRAI builder du brut population du bracket sur le
+# cache du fixture (la série déposée extraite par copier_fixture_*).
+bracket_fixture <- function(cache) {
+  construire_brut_population_bracket(cache = cache,
+                                     sortie = tempfile(fileext = ".rds"))
 }
 
 # Les fixtures du câblage territorial OCS-GE (issue #237, amendés par #243) ---
@@ -71,12 +101,12 @@ communes_fixture_milieux <- function(cache = NULL) {
 # l'amendement #243, CHAQUE commune porte SES états (le produit millésimé
 # couvre tout le département — la « commune sans donnée » serait une
 # corruption, la garde « toute commune a un état > 0 » l'attrape). La même
-# forme que base_epci_milieux (lire_epci). La géométrie du fixture
+# forme que base_epci_consoenaf (lire_epci). La géométrie du fixture
 # (grille_communes_ocsge) est sur la même grille que les polygones d'état et
 # le référentiel communes_limites.geojson — les tests de câblage
 # (test-territoire-ocsge.R) vérifient les valeurs par commune à la main.
 
-base_epci_milieux_ocsge <- tibble::tribble(
+base_epci_enaf_artificialisation <- tibble::tribble(
   ~CODGEO, ~LIBGEO, ~EPCI, ~LIBEPCI, ~DEP, ~REG,
   "22001", "Commune A1", "200000001", "EPCI X", "22", "53",
   "22002", "Commune D", "200000001", "EPCI X", "22", "53",
@@ -245,7 +275,7 @@ fixture_limites_ocsge <- function(codes = names(grille_communes_ocsge)) {
   )
 }
 
-# cache_ocsge_milieux : le cache COMPLET du fixture OCS-GE territorial (issue
+# cache_enaf_artificialisation : le cache COMPLET du fixture OCS-GE territorial (issue
 # #237, amendé par #243, patchs requis depuis #1362) — la fixture CONSOENAF à
 # SEPT communes, la série historique à sept communes (déposée extraite, la
 # forme que le builder lit), les HUIT archives d'état OCS-GE (le .7z de
@@ -258,8 +288,8 @@ fixture_limites_ocsge <- function(codes = names(grille_communes_ocsge)) {
 # la même grille. Zéro réseau : tout est généré ou copié depuis les fixtures.
 # Les valeurs M2 des communes après correction : 22002 400 -> 300,
 # 56001 800 -> 600 (les autres inchangées — voir les polygones ci-dessous).
-cache_ocsge_milieux <- function() {
-  cache <- tempfile("cache-milieux-ocsge-")
+cache_enaf_artificialisation <- function() {
+  cache <- tempfile("cache-enaf-artificialisation-")
   dir.create(cache)
   file.copy(
     testthat::test_path("fixtures", "consoenaf-ocsge-fixture.csv"),
@@ -278,7 +308,7 @@ cache_ocsge_milieux <- function() {
   for (dep in names(polygones_etat_ocsge_territoire)) {
     for (millesime in polygones_etat_ocsge_territoire[[dep]]$fenetre) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
-      ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
+      ligne <- sources_pour(registre_agregats()[["artificialisation"]]$sources)[sources_pour(registre_agregats()[["artificialisation"]]$sources)$id == id, ]
       writeBin(mini_7z(), file.path(cache, ligne$fichier))
       fixture_gpkg_ocsge_territoire(
         file.path(extrait_ocsge, sub("[.]7z$", ".gpkg", ligne$fichier)),
@@ -296,16 +326,16 @@ cache_ocsge_milieux <- function() {
   cache
 }
 
-# communes_fixture_milieux_ocsge : les communes du thème sur le fixture OCS-GE
-# territorial — le VRAI builder (construire_donnees_milieux) sur le cache du
+# brut_etats_ocsge_fixture : le brut des états sur le fixture OCS-GE
+# territorial — le VRAI builder (construire_brut_etats_ocsge) sur le cache du
 # fixture (les archives OCS-GE présentes -> la table porte les états), la base
 # des EPCI mockée (jamais de réseau).
-communes_fixture_milieux_ocsge <- function(cache = NULL) {
-  if (is.null(cache)) cache <- cache_ocsge_milieux()
-  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,
+brut_etats_ocsge_fixture <- function(cache = NULL) {
+  if (is.null(cache)) cache <- cache_enaf_artificialisation()
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
-  construire_donnees_milieux(cache = cache,
-                             sortie = tempfile(fileext = ".rds"))
+  construire_brut_etats_ocsge(cache = cache,
+                              sortie = tempfile(fileext = ".rds"))
 }
 
 # Le fixture du PATCH CORRECTIF M2 (issue #243) --------------------------------
@@ -402,7 +432,7 @@ ajouter_patchs_fixture <- function(cache) {
   for (dep in names(polygones_patch_ocsge_territoire)) {
     spec <- polygones_patch_ocsge_territoire[[dep]]
     id <- paste0("ocsge_patch_correctif_", dep)
-    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
+    ligne <- sources_pour(registre_agregats()[["artificialisation"]]$sources)[sources_pour(registre_agregats()[["artificialisation"]]$sources)$id == id, ]
     writeBin(mini_7z(), file.path(cache, ligne$fichier))
     fixture_gpkg_patch(
       file.path(extrait_ocsge, sub("[.]7z$", ".gpkg", ligne$fichier)),
@@ -412,23 +442,23 @@ ajouter_patchs_fixture <- function(cache) {
   invisible(cache)
 }
 
-# cache_ocsge_milieux_patche : le cache du fixture territorial AVEC les trois
+# cache_enaf_artificialisation_patche : le cache du fixture territorial AVEC les trois
 # patchs correctifs M2 (22/29/56) — le chemin complet du run réel (les états +
 # leur correction), pour les tests du patch (issue #243). Depuis #1362,
-# cache_ocsge_milieux() dépose déjà les patchs (finding M2) : ce seam reste
+# cache_enaf_artificialisation() dépose déjà les patchs (finding M2) : ce seam reste
 # le nom des tests du patch et réaffirme le dépôt (idempotent).
-cache_ocsge_milieux_patche <- function() {
-  cache <- cache_ocsge_milieux()
+cache_enaf_artificialisation_patche <- function() {
+  cache <- cache_enaf_artificialisation()
   ajouter_patchs_fixture(cache)
   cache
 }
 
-# communes_fixture_milieux_ocsge_patchee : les communes du thème sur le cache
-# patché — les états d'artificialisation CORRIGÉS par le patch M2.
-communes_fixture_milieux_ocsge_patchee <- function() {
-  cache <- cache_ocsge_milieux_patche()
-  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,
+# brut_etats_ocsge_fixture_patche : le brut des états sur le cache patché —
+# les états d'artificialisation CORRIGÉS par le patch M2.
+brut_etats_ocsge_fixture_patche <- function() {
+  cache <- cache_enaf_artificialisation_patche()
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
-  construire_donnees_milieux(cache = cache,
-                             sortie = tempfile(fileext = ".rds"))
+  construire_brut_etats_ocsge(cache = cache,
+                              sortie = tempfile(fileext = ".rds"))
 }

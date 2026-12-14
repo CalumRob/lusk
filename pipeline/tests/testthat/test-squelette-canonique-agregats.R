@@ -107,30 +107,39 @@ test_that("prix_dvf/dpe : les agrégats de points consomment le squelette canoni
   expect_true(all(agregats_dpe$dpe_n == 0))
 })
 
-test_that("milieux : construire_territoires_milieux consomme le squelette canonique, couverture Cerema inchangée", {
-  communes <- tibble::tibble(
+test_that("ex-milieux : construire_agregats_enaf et construire_agregats_artificialisation consomment le squelette canonique, couverture Cerema inchangée", {
+  identite <- tibble::tibble(
     code = c("22001", "56001", "29001"),
     nom = c("A22", "B56", "C29"),
     departement = c("22", "56", "29"),
     epci = c("200000001", "200000001", "200000002"),
-    nom_epci = c("EPCI X", "EPCI X", "EPCI Y"),
+    nom_epci = c("EPCI X", "EPCI X", "EPCI Y"))
+  brut_conso <- dplyr::bind_cols(identite, tibble::tibble(
     consoenaf_couvert = TRUE,
     surfcom2025 = 100,
-    naf11art25 = c(1, 9999, 7),
-    conso_fenetre = 1,
+    naf11art25 = c(1, 9999, 7)))
+  bracket <- tibble::tibble(
+    code = identite$code,
     pop_debut = 10, pop_fin = 20,
-    millesime_debut = 2017L, millesime_fin = 2023L,
-    artif_m2 = 10, artif_m3 = 20)
+    millesime_debut = 2017L, millesime_fin = 2023L)
+  brut_etats <- dplyr::bind_cols(identite, tibble::tibble(
+    artif_m2 = 10, artif_m3 = 20))
 
-  agregats <- construire_territoires_milieux(communes, squelette = squelette_s4)
-  expect_identical(agregats$code, squelette_s4$code)
-  # pluralité canonique (22), pas le poids milieux (conso : 56)
-  expect_identical(departement_epci(agregats, "200000001"), "22")
+  agregats_enaf <- construire_agregats_enaf(brut_conso, bracket,
+                                            squelette = squelette_s4)
+  agregats_artif <- construire_agregats_artificialisation(
+    brut_etats, bracket, squelette = squelette_s4)
+  expect_identical(agregats_enaf$code, squelette_s4$code)
+  expect_identical(agregats_artif$code, squelette_s4$code)
+  # pluralité canonique (22), pas le poids ex-milieux (conso : 56)
+  expect_identical(departement_epci(agregats_enaf, "200000001"), "22")
+  expect_identical(departement_epci(agregats_artif, "200000001"), "22")
   # l'île hors couverture Cerema reste une ligne canonique à mesures
   # NA (conso ET états) — jamais rattachee, jamais mesurée (Q6-A)
-  ile <- agregats[agregats$code == "29083", ]
-  expect_true(is.na(ile$naf11art25) && is.na(ile$artif_m2) &&
-                is.na(ile$conso_fenetre))
+  ile_enaf <- agregats_enaf[agregats_enaf$code == "29083", ]
+  ile_artif <- agregats_artif[agregats_artif$code == "29083", ]
+  expect_true(is.na(ile_enaf$naf11art25) && is.na(ile_enaf$conso_fenetre))
+  expect_true(is.na(ile_artif$artif_m2))
 })
 
 test_that("blocs SIRENE/Flores/RP : les construire_agregats_* consomment le squelette canonique fourni (#1424 S7 P3)", {
@@ -195,7 +204,7 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
                     "agregats_eco_activites.R",
                     "agregats_structure_etablissements.R",
                     "agregats_effectifs_salaries.R", "agregats_chomage.R",
-                    "theme_milieux.R")) {
+                    "agregats_enaf.R", "agregats_artificialisation.R")) {
     lignes <- readLines(file.path(racine, "R", fichier), encoding = "UTF-8")
     code <- lignes[!grepl("^\\s*#", lignes)]
     expect_false(any(grepl("squelette_territoires\\s*\\(", code)),
@@ -210,7 +219,8 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
                        "construire_agregats_structure_etablissements",
                        "construire_agregats_effectifs_salaries",
                        "construire_agregats_chomage",
-                       "construire_territoires_milieux")) {
+                       "construire_agregats_enaf",
+                       "construire_agregats_artificialisation")) {
     expect_true(
       "squelette" %in% names(formals(getFromNamespace(agregateur, "lusk"))),
       info = agregateur)

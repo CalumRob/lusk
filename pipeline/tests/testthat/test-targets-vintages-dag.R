@@ -73,7 +73,8 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
                   "vintages_table_sirene",
                   "vintages_table_effectifs_salaries",
                   "vintages_table_chomage", "vintages_table_mobilite",
-                  "vintages_table_milieux")) {
+                  "vintages_table_artificialisation",
+                  "vintages_table_enaf")) {
     theme <- sub("^vintages_table_", "", cible)
     cmd <- commande(cible)
     expect_true(grepl("verifier_vintages_attestees", cmd, fixed = TRUE), info = theme)
@@ -102,7 +103,8 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
 test_that("les commandes vintages des producteurs sans builder portent les ids déclarés au registre (S7 P0, revue #1439 S-2)", {
   # S7 P0 : les wrappers `vintages_<thème>()` sont supprimés — grappe_couche1
   # projette directement le sous-ensemble du registre pour démographie,
-  # les blocs SIRENE/Flores/RP, milieux et les deux blocs ex-programmes
+  # les blocs SIRENE/Flores/RP, les deux blocs ex-milieux et les deux
+  # blocs ex-programmes
   # (`vintages_builder = NULL`). La preuve porte sur le GRAPHE, pas sur une
   # re-projection : les ids LITTÉRAUX dans chaque commande du vrai manifeste
   # (projection directe ET garde attestée, deux occurrences `sources_pour(…)`
@@ -136,7 +138,8 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
 
   for (slug in c("population", "logement_stock", "prix_dvf", "eco_activites",
                  "structure_etablissements", "effectifs_salaries", "chomage",
-                 "milieux", "membres_programmes", "subventions")) {
+                 "artificialisation", "enaf", "membres_programmes",
+                 "subventions")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
     # La cible se lit sur l'entrée (sirene est partagée éco+structure).

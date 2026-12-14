@@ -50,7 +50,9 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
                            "vintages_table_effectifs_salaries"),
     chomage = c("brut_chomage", "vintages_table_chomage"),
     mobilite = c("brut_mobilite", "vintages_table_mobilite"),
-    milieux = c("brut_milieux", "vintages_table_milieux"))
+    artificialisation = c("brut_artificialisation",
+                          "vintages_table_artificialisation"),
+    enaf = c("brut_enaf", "vintages_table_enaf"))
   for (theme in names(familles_couche1)) {
     expect_true(
       all(familles_couche1[[theme]] %in% noms),
@@ -425,8 +427,14 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
       vintages = "vintages_table_effectifs_salaries",
       manifest = sources_pour(registre_agregats()[["effectifs_salaries"]]$sources)$id,
       relais = character(0), relais_construits = character(0)),
-    milieux = list(forme = "forme_artif_par_habitant", agregat = "agregats_milieux", brut = "brut_milieux", vintages = "vintages_table_milieux",
-                   manifest = sources_pour(registre_agregats()[["milieux"]]$sources)$id, relais = character(0), relais_construits = character(0))
+    # #1424 S7 P5 : les deux blocs ex-milieux. Le brut du bracket est un
+    # relais TRACÉ des deux agrégats (pas un fichier_) : il tire
+    # fichier_serie_historique, déjà dans le manifeste artificialisation —
+    # pour enaf, la série entre par ce relais, d'où le manifest élargi.
+    artificialisation = list(forme = "forme_artif_par_habitant", agregat = "agregats_artificialisation", brut = "brut_artificialisation", vintages = "vintages_table_artificialisation",
+                   manifest = sources_pour(registre_agregats()[["artificialisation"]]$sources)$id, relais = character(0), relais_construits = character(0)),
+    enaf = list(forme = "forme_conso_enaf_annuel", agregat = "agregats_enaf", brut = "brut_enaf", vintages = "vintages_table_enaf",
+                   manifest = unique(c(sources_pour(registre_agregats()[["enaf"]]$sources)$id, "serie_historique")), relais = character(0), relais_construits = character(0))
   )
   for (slug in names(producteurs)) {
     prod <- producteurs[[slug]]
@@ -453,7 +461,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     # producteur, jamais une forme d'un autre producteur.
     ids_attendus <- unique(c(prod$manifest, ids_partages))
     # fichier_epci est amont de TOUS les producteurs : directement pour
-    # ceux qui déclarent epci (logement_stock/population/milieux), via
+    # ceux qui déclarent epci (logement_stock/population/enaf/artificialisation), via
     # base_epci -> fichier_epci_extrait (S4 : la base partagée suit
     # l'extraction, qui suit le zip par contenu) pour les blocs —
     # une nouvelle édition du zip invalide chaque forme.
@@ -480,7 +488,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
-test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, #1424 S6 + S7 P2 : +6 habitat, S7 P3 : +8 blocs économie)", {
+test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, #1424 S6 + S7 P2 : +6 habitat, S7 P3 : +8 blocs économie, S7 P5 : inchangée)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -488,7 +496,7 @@ test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, 
   # graphe COMPLET : c'est exactement l'ensemble que construisait l'ancien
   # run restreint aux trois producteurs légers — formes, verrous, sources,
   # bruts, agrégats, relais économie et chaîne du référentiel partagé, rien
-  # de Mobilité, Milieux (hors le verrou série historique) ni Programmes.
+  # de Mobilité, ex-Milieux (hors verif_serie_historique) ni Programmes.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
@@ -511,8 +519,14 @@ test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, 
   expect_true(all(cibles_cron() %in% cloture))
   # La scission programmes (#1424 S7 P4) ne touche pas le run léger :
   # clôture toujours 137, aucun des deux blocs ex-programmes n'y entre.
+  # Idem ex-milieux (#1424 S7 P5) : seul verif_serie_historique (renommé)
+  # y entre — aucun brut/agrégat/vintages des deux blocs, ni le bracket.
   expect_false(any(c("brut_milieux", "agregats_milieux",
-                     "vintages_table_milieux", "brut_mobilite",
+                     "vintages_table_milieux",
+                     "brut_enaf", "agregats_enaf", "vintages_table_enaf",
+                     "brut_artificialisation", "agregats_artificialisation",
+                     "vintages_table_artificialisation",
+                     "brut_population_bracket", "brut_mobilite",
                      "vintages_table_mobilite", "raccordement_mobilite",
                      "brut_membres_programmes", "agregats_membres_programmes",
                      "vintages_table_membres_programmes",
@@ -523,7 +537,7 @@ test_that("la clôture du run léger égale l'ancien run restreint (137 cibles, 
                      "source_acv", "fichier_acv") %in% cloture))
   expect_false(any(grepl("^pin_", cloture)))
   expect_setequal(grep("^verif_", cloture, value = TRUE),
-                  c("verif_milieux_serie_historique",
+                  c("verif_serie_historique",
                     "verif_chomage", "verif_eco_activites",
                     "verif_effectifs_salaries",
                     "verif_structure_etablissements"))
@@ -709,10 +723,14 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
 
   # Aucune collision de nom forme_<id> entre thèmes : les 7 ids population,
   # les 7 ids logement_stock/dpe/prix_dvf, les 4 ids des blocs (#1360 PR2,
-  # scindés en #1424 S7 P3), les 3 ids milieux (#1362 PR2), les 4 ids
+  # scindés en #1424 S7 P3), les 3 ids ex-milieux (#1362 PR2, scindés en
+  # #1424 S7 P5), les 4 ids
   # programmes (#1364 PR2) et `reference_territoires`
   # sont disjoints (25 ressources au total), et ce sont EXACTEMENT les
   # cibles forme_ du graphe complet.
+  # Les deux blocs ex-milieux (#1424 S7 P5) : les 3 ids, sous deux slugs.
+  ids_ex_milieux <- c(ids_ressources_registre("artificialisation"),
+                      ids_ressources_registre("enaf"))
   ids_blocs <- c(ids_ressources_registre("effectifs_salaries"),
                  ids_ressources_registre("chomage"),
                  ids_ressources_registre("eco_activites"),
@@ -720,25 +738,25 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   expect_length(intersect(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
   expect_length(intersect(ids_ressources_registre("population"), ids_blocs), 0L)
   expect_length(intersect(c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")), ids_blocs), 0L)
-  expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("population")), 0L)
-  expect_length(intersect(ids_ressources_registre("milieux"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
-  expect_length(intersect(ids_ressources_registre("milieux"), ids_blocs), 0L)
+  expect_length(intersect(ids_ex_milieux, ids_ressources_registre("population")), 0L)
+  expect_length(intersect(ids_ex_milieux, c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
+  expect_length(intersect(ids_ex_milieux, ids_blocs), 0L)
   # Les deux blocs ex-programmes (#1424 S7 P4) : les 4 ids, sous deux slugs.
   ids_ex_programmes <- c(ids_ressources_registre("membres_programmes"),
                          ids_ressources_registre("subventions"))
   expect_length(intersect(ids_ex_programmes, ids_ressources_registre("population")), 0L)
   expect_length(intersect(ids_ex_programmes, c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
   expect_length(intersect(ids_ex_programmes, ids_blocs), 0L)
-  expect_length(intersect(ids_ex_programmes, ids_ressources_registre("milieux")), 0L)
+  expect_length(intersect(ids_ex_programmes, ids_ex_milieux), 0L)
   expect_false("reference_territoires" %in%
                  c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
-                   ids_blocs, ids_ressources_registre("milieux"),
+                   ids_blocs, ids_ex_milieux,
                    ids_ex_programmes))
   expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
-                  ids_blocs, ids_ressources_registre("milieux"),
+                  ids_blocs, ids_ex_milieux,
                   ids_ex_programmes), 25L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
-                                 ids_blocs, ids_ressources_registre("milieux"),
+                                 ids_blocs, ids_ex_milieux,
                                  ids_ex_programmes,
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
@@ -1249,112 +1267,179 @@ test_that("les commandes forme des blocs du graphe s'exécutent — entrées tra
   }
 })
 
-test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblés sur leurs entrées", {
+test_that("ex-milieux v2 (#1362 PR2, scindé #1424 S7 P5) : agregats_enaf/artificialisation et les 3 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # L'intermédiaire couche 1b + une cible de fichier par ressource du
-  # registre milieux (PR1). #1362 PR3 : aucun target payload_milieux
-  # (dernier thème classique retiré) ; les formes v2 sont le seul chemin
-  # de faits.
-  expect_true(all(c("agregats_milieux",
-                    paste0("forme_", ids_ressources_registre("milieux"))) %in% noms))
+  # Les deux intermédiaires couche 1b + leurs bruts/vintages + le brut du
+  # bracket partagé (UNE cible) + une cible de fichier par ressource des
+  # deux registres ex-milieux (PR1). #1362 PR3 : aucun target payload.
+  expect_true(all(c("agregats_enaf", "agregats_artificialisation",
+                    "brut_enaf", "brut_artificialisation",
+                    "brut_population_bracket",
+                    "vintages_table_enaf", "vintages_table_artificialisation",
+                    paste0("forme_", c(ids_ressources_registre("artificialisation"),
+                                       ids_ressources_registre("enaf")))) %in% noms))
+  expect_identical(sum(noms == "brut_population_bracket"), 1L)
+  # Garde de RETRAIT sur les noms HISTORIQUES du bundle milieux (S7 P5) :
+  # épinglés tels quels, jamais renommés aux slugs courants.
+  expect_false(any(c("agregats_milieux", "brut_milieux",
+                     "vintages_table_milieux") %in% noms))
   expect_false("payload_milieux" %in% noms)
 
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   dependances <- function(cible) unique(aretes$from[aretes$to == cible])
 
-  # L'agrégateur couche 1b est `construire_territoires_milieux(brut,
-  # squelette = squelette_canonique)` (S4) : TOUTES les lectures de
-  # cache (archives OCS-GE et patchs M2, géométrie, base EPCI, série
-  # historique) vivent en amont, dans la construction de `brut_milieux`
-  # (construire_donnees_milieux, suivie par fichiers_milieux) ; la
-  # commande exacte ci-dessous (bloc fonctionnel) épingle ses deux
-  # entrées tracées nommées — aucune lecture de chemin cachée dans
-  # l'agrégateur ne peut donc échapper au graphe.
-  expect_true("brut_milieux" %in% dependances("agregats_milieux"),
-              info = "agregats_milieux ne dépend pas de brut_milieux")
-  expect_true("squelette_canonique" %in% dependances("agregats_milieux"),
-              info = "agregats_milieux ne dépend pas de squelette_canonique")
-  for (id in ids_ressources_registre("milieux")) {
-    cible <- paste0("forme_", id)
-    for (dep in c("agregats_milieux", "forme_reference_territoires",
-                  "vintages_table_milieux")) {
-      expect_true(dep %in% dependances(cible),
-                  info = paste(cible, "ne dépend pas de", dep))
+  # Chaque agrégateur couche 1b reçoit SON brut, le bracket partagé tracé
+  # et le squelette canonique (S4) : TOUTES les lectures de cache
+  # (archives OCS-GE et patchs M2, géométrie, base EPCI, série historique)
+  # vivent en amont, dans les bruts ; la commande exacte ci-dessous (bloc
+  # fonctionnel) épingle ses entrées tracées nommées — aucune lecture de
+  # chemin cachée dans les agrégateurs ne peut échapper au graphe.
+  for (paire in list(
+    list(agregat = "agregats_enaf", brut = "brut_enaf",
+         vintages = "vintages_table_enaf", slug = "enaf"),
+    list(agregat = "agregats_artificialisation",
+         brut = "brut_artificialisation",
+         vintages = "vintages_table_artificialisation",
+         slug = "artificialisation"))) {
+    expect_true(paire$brut %in% dependances(paire$agregat),
+                info = paste(paire$agregat, "ne dépend pas de", paire$brut))
+    expect_true("brut_population_bracket" %in% dependances(paire$agregat),
+                info = paste(paire$agregat, "ne dépend pas du bracket"))
+    expect_true("squelette_canonique" %in% dependances(paire$agregat),
+                info = paste(paire$agregat,
+                             "ne dépend pas de squelette_canonique"))
+    for (id in ids_ressources_registre(paire$slug)) {
+      cible <- paste0("forme_", id)
+      for (dep in c(paire$agregat, "forme_reference_territoires",
+                    paire$vintages)) {
+        expect_true(dep %in% dependances(cible),
+                    info = paste(cible, "ne dépend pas de", dep))
+      }
     }
   }
+  # Le brut du bracket ne suit que la série historique (aucun autre brut,
+  # aucune autre source en amont fichier).
+  deps_bracket <- dependances("brut_population_bracket")
+  expect_identical(sort(grep("^fichier_", deps_bracket, value = TRUE)),
+                   "fichier_serie_historique")
 })
 
-test_that("les commandes forme milieux du graphe s'exécutent — builder par symbole, écrivain unique (#1362 PR2)", {
+test_that("les commandes forme ex-milieux du graphe s'exécutent — builder par symbole, écrivain unique (#1362 PR2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  # (a) Structure : l'intermédiaire appelle construire_territoires_milieux
-  # PAR SYMBOLE sur le brut et le squelette canonique (S4) — la commande
-  # EXACTE : les lectures OCS-GE/EPCI/géométrie restent tracées en amont
-  # par fichiers_milieux -> brut_milieux. Chaque forme lit le jeu dans
+  # (a) Structure : chaque intermédiaire appelle SON agrégateur PAR SYMBOLE
+  # sur son brut, le bracket partagé tracé et le squelette canonique (S4) —
+  # les commandes EXACTES : les lectures OCS-GE/EPCI/géométrie/série
+  # restent tracées en amont par les bruts. Chaque forme lit le jeu dans
   # le fichier de référence, appelle SON builder par symbole sur les
   # trois entrées nommées, puis l'écrivain unique.
-  expect_identical(commande("agregats_milieux"),
-                   paste0("{\n     brut_milieux\n",
+  expect_identical(commande("agregats_enaf"),
+                   paste0("{\n     brut_enaf\n",
+                          "     brut_population_bracket\n",
                           "     squelette_canonique\n",
-                          "     construire_territoires_milieux(brut_milieux, ",
+                          "     construire_agregats_enaf(brut_enaf, ",
+                          "bracket = brut_population_bracket, \n",
+                          "         squelette = squelette_canonique)\n }"))
+  expect_identical(commande("agregats_artificialisation"),
+                   paste0("{\n     brut_artificialisation\n",
+                          "     brut_population_bracket\n",
+                          "     squelette_canonique\n",
+                          "     construire_agregats_artificialisation(brut_artificialisation, \n",
+                          "         bracket = brut_population_bracket, ",
                           "squelette = squelette_canonique)\n }"))
-  for (id in ids_ressources_registre("milieux")) {
-    cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
-    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
-                      cmd, fixed = TRUE), info = id)
-    expect_true(grepl(paste0("ressource_", id,
-                             "(agregats_milieux,jeu,vintages_table_milieux)"),
-                      cmd, fixed = TRUE), info = id)
-    expect_true(grepl(
-      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
-      cmd, fixed = TRUE), info = id)
+  paires <- list(
+    list(agregat = "agregats_enaf", vintages = "vintages_table_enaf",
+         slug = "enaf"),
+    list(agregat = "agregats_artificialisation",
+         vintages = "vintages_table_artificialisation",
+         slug = "artificialisation"))
+  for (paire in paires) {
+    for (id in ids_ressources_registre(paire$slug)) {
+      cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
+      expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                        cmd, fixed = TRUE), info = id)
+      expect_true(grepl(paste0("ressource_", id, "(", paire$agregat,
+                               ",jeu,", paire$vintages, ")"),
+                        cmd, fixed = TRUE), info = id)
+      expect_true(grepl(
+        "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
+        cmd, fixed = TRUE), info = id)
+    }
   }
 
   # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
-  # le fixture territorial OCS-GE commité (helper-milieux.R — le VRAI
-  # builder bout-en-bout, celui des tests PR1) : toutes les entrées sont
-  # résolues AVANT de changer de répertoire (les chemins du fixture sont
-  # relatifs au répertoire des tests) ; l'écrivain par défaut du graphe
-  # écrit sous data/formes_communes (relatif) : l'évaluation tourne depuis
-  # un répertoire temporaire — jamais le cache du dépôt.
-  brut_milieux <- withr::with_dir(file.path(racine, "tests", "testthat"),
-                                  communes_fixture_milieux_ocsge())
+  # le fixture territorial OCS-GE commité (helper-enaf-artificialisation.R
+  # — les VRAIS builders bout-en-bout, ceux des tests PR1) : toutes les
+  # entrées sont résolues AVANT de changer de répertoire (les chemins du
+  # fixture sont relatifs au répertoire des tests) ; l'écrivain par défaut
+  # du graphe écrit sous data/formes_communes (relatif) : l'évaluation
+  # tourne depuis un répertoire temporaire — jamais le cache du dépôt.
+  bruts_fixture <- withr::with_dir(
+    file.path(racine, "tests", "testthat"), {
+      cache <- cache_enaf_artificialisation()
+      local_mocked_bindings(
+        lire_epci = function(chemin) base_epci_enaf_artificialisation,
+        .package = "lusk")
+      list(
+        brut_enaf = construire_brut_consoenaf(
+          cache = cache, sortie = tempfile(fileext = ".rds")),
+        brut_artificialisation = construire_brut_etats_ocsge(
+          cache = cache, sortie = tempfile(fileext = ".rds")),
+        bracket = construire_brut_population_bracket(
+          cache = cache, sortie = tempfile(fileext = ".rds")))
+    })
 
   environnement <- new.env(parent = asNamespace("lusk"))
-  environnement$brut_milieux <- brut_milieux
+  environnement$brut_enaf <- bruts_fixture$brut_enaf
+  environnement$brut_artificialisation <- bruts_fixture$brut_artificialisation
+  environnement$brut_population_bracket <- bruts_fixture$bracket
   # S4 : le squelette canonique du fixture (épingle = conso coalescée —
   # le squelette historique du thème)
   environnement$squelette_canonique <-
     squelette_canonique_depuis_communes_test(
-      brut_milieux, dplyr::coalesce(brut_milieux$naf11art25, 0))
+      bruts_fixture$brut_enaf,
+      dplyr::coalesce(bruts_fixture$brut_enaf$naf11art25, 0))
   invisible(capture.output(
-    agregats <- eval(parse(text = commande("agregats_milieux"))[[1L]],
-                     envir = environnement)
+    agregats_enaf <- eval(parse(text = commande("agregats_enaf"))[[1L]],
+                          envir = environnement)
   ))
-  expect_identical(agregats, construire_territoires_milieux(
-    brut_milieux, squelette = environnement$squelette_canonique))
+  expect_identical(agregats_enaf, construire_agregats_enaf(
+    bruts_fixture$brut_enaf, bruts_fixture$bracket,
+    squelette = environnement$squelette_canonique))
+  invisible(capture.output(
+    agregats_artif <- eval(
+      parse(text = commande("agregats_artificialisation"))[[1L]],
+      envir = environnement)
+  ))
+  expect_identical(agregats_artif, construire_agregats_artificialisation(
+    bruts_fixture$brut_artificialisation, bruts_fixture$bracket,
+    squelette = environnement$squelette_canonique))
 
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
-  # celui de `milieux_v2_fixture` en PR1) : aucun fixture de référence
+  # celui de `enaf_artif_v2_fixture` en PR1) : aucun fixture de référence
   # propre à ce fichier.
   recu_ref <- reference_v2_theme_test(
-    agregats, repertoire = tempfile("ref-milieux-graphe-"))
-  environnement$agregats_milieux <- agregats
+    agregats_artif, repertoire = tempfile("ref-ex-milieux-graphe-"))
+  environnement$agregats_enaf <- agregats_enaf
+  environnement$agregats_artificialisation <- agregats_artif
   environnement$forme_reference_territoires <- recu_ref$chemin
-  environnement$vintages_table_milieux <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
+  environnement$vintages_table_enaf <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["enaf"]]$sources))
+  environnement$vintages_table_artificialisation <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["artificialisation"]]$sources))
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
 
-  dossier_travail <- tempfile("graphe-milieux-")
+  dossier_travail <- tempfile("graphe-ex-milieux-")
   dir.create(dossier_travail, recursive = TRUE)
   withr::local_dir(dossier_travail)
 
@@ -1363,7 +1448,16 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
     conso_enaf_annuel = ressource_conso_enaf_annuel,
     part_surface_consoenaf = ressource_part_surface_consoenaf
   )
-  for (id in ids_ressources_registre("milieux")) {
+  agregats_par_ressource <- list(
+    artif_par_habitant = agregats_artif,
+    conso_enaf_annuel = agregats_enaf,
+    part_surface_consoenaf = agregats_enaf)
+  vintages_par_ressource <- list(
+    artif_par_habitant = environnement$vintages_table_artificialisation,
+    conso_enaf_annuel = environnement$vintages_table_enaf,
+    part_surface_consoenaf = environnement$vintages_table_enaf)
+  for (id in c(ids_ressources_registre("artificialisation"),
+               ids_ressources_registre("enaf"))) {
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],
@@ -1374,8 +1468,8 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
 
     # La forme produite par la commande du graphe est IDENTIQUE à celle de
     # la composition directe builder + écrivain unique (mêmes entrées).
-    res <- builders[[id]](agregats, jeu,
-                          environnement$vintages_table_milieux)
+    res <- builders[[id]](agregats_par_ressource[[id]], jeu,
+                          vintages_par_ressource[[id]])
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
@@ -1433,7 +1527,10 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
                     fixed = TRUE))
   expect_true(grepl('vintages_depuis_manifest(sources_pour("rp_chomage")',
                     commande("vintages_table_chomage"), fixed = TRUE))
-  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_milieux"),
+  # #1424 S7 P5 : les deux tables ex-milieux en projection directe.
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_artificialisation"),
+                    fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_enaf"),
                     fixed = TRUE))
   # #1424 S7 P4 : deux tables ex-programmes en projection directe (cinq ids
   # ANCT pour les adhésions, un id SCDL sans c(...) pour les subventions).
@@ -1482,8 +1579,8 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   }
   # Les sources partagées sont bien consommées des deux côtés (le partage
   # est réel, pas une absence de câblage) : `fichier_epci` est une dépendance
-  # directe des bruts population, logement_stock et milieux.
-  for (theme in c("population", "logement_stock", "milieux")) {
+  # directe des bruts population, logement_stock et enaf.
+  for (theme in c("population", "logement_stock", "enaf")) {
     expect_true("fichier_epci" %in% dependances(paste0("brut_", theme)),
                 info = paste("brut_", theme, "ne suit pas fichier_epci"))
   }

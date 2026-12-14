@@ -20,8 +20,8 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
     chomage = "chomage",
     eco_activites = "eco_activites",
     structure_etablissements = "structure_etablissements",
-    milieux = c("artif_par_habitant", "conso_enaf_annuel",
-                "part_surface_consoenaf"),
+    artificialisation = "artif_par_habitant",
+    enaf = c("conso_enaf_annuel", "part_surface_consoenaf"),
     membres_programmes = c("couverture_programmes", "convention_valant_ort"),
     subventions = c("subventions_annuelles", "subventions_par_domaine")
   )
@@ -45,8 +45,8 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
   expect_identical(names(agregats),
                    c("logement_stock", "prix_dvf", "dpe", "population",
                      "eco_activites", "structure_etablissements",
-                     "effectifs_salaries", "chomage", "milieux",
-                     "membres_programmes", "subventions", "mobilite"))
+                     "effectifs_salaries", "chomage", "artificialisation",
+                     "enaf", "membres_programmes", "subventions", "mobilite"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -142,13 +142,19 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                     brut_builder = "construire_brut_rp_chomage",
                     vintages_builder = NULL,
                     sources = as.character(MANIFEST_RP_CHOMAGE$id)),
-    milieux = list(nom = "agregats_milieux", brut = "brut_milieux",
-                   agregateur = "construire_territoires_milieux",
-                   brut_builder = "construire_donnees_milieux",
+    artificialisation = list(nom = "agregats_artificialisation",
+                   brut = "brut_artificialisation",
+                   agregateur = "construire_agregats_artificialisation",
+                   brut_builder = "construire_brut_etats_ocsge",
                    vintages_builder = NULL,
-                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
+                   sources = as.character(c(MANIFEST_EPCI$id,
                                             MANIFEST_SERIE_HISTORIQUE$id,
                                             MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id))),
+    enaf = list(nom = "agregats_enaf", brut = "brut_enaf",
+                   agregateur = "construire_agregats_enaf",
+                   brut_builder = "construire_brut_consoenaf",
+                   vintages_builder = NULL,
+                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id))),
     membres_programmes = list(
                       nom = "agregats_membres_programmes",
                       brut = "brut_membres_programmes",
@@ -229,9 +235,21 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
   # `base_epci` — plus de relais par producteur), les relais propres aux
   # blocs SIRENE (Q-E6). Depuis #1424 S7 P4, les conventions SCDL sont le
   # brut même de l'agrégat des subventions, plus une entrée.
-  for (slug in c("logement_stock", "prix_dvf", "dpe", "population", "milieux")) {
+  for (slug in c("logement_stock", "prix_dvf", "dpe", "population")) {
     expect_identical(names(agregats[[slug]]$entrees), "squelette",
                      info = slug)
+    expect_identical(as.character(agregats[[slug]]$entrees$squelette),
+                     "squelette_canonique", info = slug)
+  }
+  # Les deux blocs ex-milieux (#1424 S7 P5) : le squelette canonique PLUS
+  # le brut du bracket partagé en entrée tracée (les millésimes de la
+  # fenêtre ENAF, les populations de l'artificialisation) — jamais une
+  # lecture cachée de la série dans un brut.
+  for (slug in c("artificialisation", "enaf")) {
+    expect_identical(names(agregats[[slug]]$entrees),
+                     c("bracket", "squelette"), info = slug)
+    expect_identical(as.character(agregats[[slug]]$entrees$bracket),
+                     "brut_population_bracket", info = slug)
     expect_identical(as.character(agregats[[slug]]$entrees$squelette),
                      "squelette_canonique", info = slug)
   }
@@ -317,7 +335,7 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
 
   # cible brut qui ne suit pas le slug : refusé.
   fautif <- agregats
-  fautif$milieux$brut <- "brut_autre"
+  fautif$enaf$brut <- "brut_autre"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
 
@@ -369,13 +387,13 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   expect_error(verifier_contrat_registre_agregats(fautif),
                "entrée malformée", fixed = TRUE)
   fautif <- agregats
-  fautif$milieux <- list(slug = "milieux")
+  fautif$enaf <- list(slug = "enaf")
   expect_error(verifier_contrat_registre_agregats(fautif),
                "entrée malformée", fixed = TRUE)
 
   # agrégateur sans cible (ou l'inverse) : refusé.
   fautif <- agregats
-  fautif$mobilite$agregateur <- "construire_territoires_milieux"
+  fautif$mobilite$agregateur <- "construire_agregats_enaf"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
 })

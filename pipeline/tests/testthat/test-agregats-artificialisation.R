@@ -1,21 +1,21 @@
-# test-territoire-ocsge --------------------------------------------------------
+# test-agregats-artificialisation ------------------------------------------------
 # Le câblage territorial des valeurs OCS-GE (issue #237, spec #225, amendé par
-# #243) : les états d'artificialisation par commune (ingestion #234 —
-# désormais le produit millésimé « surfaces artificialisées », le DIFF est
-# sorti) entrent dans la table des territoires à CHAQUE niveau — commune = ses
-# propres valeurs, EPCI / département / région = la somme naïve des membres,
-# NA PROPAGÉ (une commune sans donnée rend son niveau NA, jamais un 0
-# inventé). flux_net a QUITTÉ la table (l'amendement #243 : la couche
-# différentielle n'est pas un état). #1362 PR3 : la fenêtre `periode_artif`
-# en chaîne (payload v1) n'est plus dérivée — la provenance par département
-# × millésime vit dans les jeux de sources v2 des builders. Les
-# dénominateurs de population (les millésimes RP 2017/2023
-# de la série historique) restent INTACTS — les millésimes OCS-GE sont portés
-# sous LEUR PROPRE NOM (millesime_ocsge_debut/fin, la collision de noms résolue
-# à la construction). Le raccord se fait dans construire_donnees_milieux quand
-# les archives OCS-GE sont présentes dans le cache ; archives absentes -> la
-# table de base inchangée (le chemin rétro-compatible, les tests existants
-# continuent de passer).
+# #243 ; scindé par contenu en #1424 S7 P5) : les états d'artificialisation
+# par commune (ingestion #234 — désormais le produit millésimé « surfaces
+# artificialisées », le DIFF est sorti) entrent dans les agregats
+# artificialisation à CHAQUE niveau — commune = ses propres valeurs, EPCI /
+# département / région = la somme naïve des membres, NA PROPAGÉ (une commune
+# sans donnée rend son niveau NA, jamais un 0 inventé). flux_net a QUITTÉ la
+# table (l'amendement #243 : la couche différentielle n'est pas un état).
+# #1362 PR3 : la fenêtre `periode_artif` en chaîne (payload v1) n'est plus
+# dérivée — la provenance par département × millésime vit dans les jeux de
+# sources v2 des builders. Les dénominateurs de population (les millésimes
+# RP 2017/2023 de la série historique, le bracket) restent INTACTS — les
+# millésimes OCS-GE sont portés par le brut des états SOUS LEUR PROPRE NOM
+# (millesime_ocsge_debut/fin, la collision de noms résolue à la construction).
+# Le raccord se fait dans construire_brut_etats_ocsge quand les archives
+# OCS-GE sont présentes dans le cache ; archives absentes -> la table
+# d'identité inchangée, sans colonnes d'état (le chemin rétro-compatible).
 #
 # Depuis l'amendement #243, CHAQUE commune du fixture porte SES états (le
 # produit millésimé couvre tout le département) : les valeurs par commune, en
@@ -77,8 +77,11 @@ test_that("rattacher_ocsge_communes : une commune absente de la table OCS-GE gar
 # Le câblage complet sur le fixture --------------------------------------------
 
 test_that("les communes portent LEURS propres valeurs (mono-département), des STOCKS jamais des flux", {
-  communes <- communes_fixture_milieux_ocsge()
-  territoires <- construire_territoires_milieux_fixture(communes)
+  cache <- cache_enaf_artificialisation()
+  brut_etats <- brut_etats_ocsge_fixture(cache)
+  territoires <- agregats_artificialisation_fixture(
+    brut_etats, bracket_fixture(cache),
+    squelette_enaf_artificialisation_fixture(brut_etats))
 
   t <- function(code) territoires[territoires$code == code, ]
   # 22001 : l'état initial 400 m² + le polygone entier à l'état final (400 m²)
@@ -112,7 +115,11 @@ test_that("les communes portent LEURS propres valeurs (mono-département), des S
 })
 
 test_that("les agrégats : EPCI/département/région = la SOMME naïve des membres, NA propagé au niveau", {
-  territoires <- construire_territoires_milieux_fixture(communes_fixture_milieux_ocsge())
+  cache <- cache_enaf_artificialisation()
+  brut_etats <- brut_etats_ocsge_fixture(cache)
+  territoires <- agregats_artificialisation_fixture(
+    brut_etats, bracket_fixture(cache),
+    squelette_enaf_artificialisation_fixture(brut_etats))
   t <- function(code) territoires[territoires$code == code, ]
 
   # EPCI X (mono-département 22) : 22001 + 22002 (M2 corrigé : 400 + 300)
@@ -136,7 +143,11 @@ test_that("les agrégats : EPCI/département/région = la SOMME naïve des membr
 })
 
 test_that("les dénominateurs de population (RP 2017/2023) restent INTACTS — jamais les millésimes OCS-GE à leur place", {
-  territoires <- construire_territoires_milieux_fixture(communes_fixture_milieux_ocsge())
+  cache <- cache_enaf_artificialisation()
+  brut_etats <- brut_etats_ocsge_fixture(cache)
+  territoires <- agregats_artificialisation_fixture(
+    brut_etats, bracket_fixture(cache),
+    squelette_enaf_artificialisation_fixture(brut_etats))
 
   # la fenêtre de population : les deux millésimes RP de la série historique,
   # constants du run (2017-2023), portés tels quels à chaque niveau
@@ -149,12 +160,12 @@ test_that("les dénominateurs de population (RP 2017/2023) restent INTACTS — j
   expect_equal(t("200000001")$pop_fin, 2400 + 1300)
 })
 
-# Le raccord dans construire_donnees_milieux -----------------------------------
+# Le raccord dans construire_brut_etats_ocsge ----------------------------------
 
-test_that("construire_donnees_milieux : les archives OCS-GE présentes dans le cache -> la table des communes porte les états", {
-  cache <- cache_ocsge_milieux()
+test_that("construire_brut_etats_ocsge : les archives OCS-GE présentes dans le cache -> la table des communes porte les états", {
+  cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE))
-  communes <- communes_fixture_milieux_ocsge(cache = cache)
+  communes <- brut_etats_ocsge_fixture(cache = cache)
 
   # les colonnes OCS-GE sont portées par la table des communes
   expect_true(all(c("artif_m2", "artif_m3",
@@ -167,36 +178,48 @@ test_that("construire_donnees_milieux : les archives OCS-GE présentes dans le c
   # une commune du 35 porte SA fenêtre (2020/2023) sous le nom renommé
   expect_equal(communes$millesime_ocsge_debut[communes$code == "35001"], 2020)
   expect_equal(communes$millesime_ocsge_fin[communes$code == "35001"], 2023)
-  # les millésimes RP de la population restent ceux de la série historique
-  expect_equal(unique(communes$millesime_debut), 2017)
-  expect_equal(unique(communes$millesime_fin), 2023)
+  # les millésimes RP de la population restent ceux de la série historique —
+  # ils vivent désormais dans le bracket (population_bracket.R), pas le brut
+  bracket <- bracket_fixture(cache)
+  expect_equal(unique(bracket$millesime_debut), 2017)
+  expect_equal(unique(bracket$millesime_fin), 2023)
 })
 
-test_that("chemin rétro-compatible : les archives OCS-GE ABSENTES du cache -> la table de base inchangée", {
-  communes <- communes_fixture_milieux()
+test_that("chemin rétro-compatible : les archives OCS-GE ABSENTES du cache -> la table d'identité inchangée, aggregates sans états", {
+  cache <- cache_consoenaf()
+  on.exit(unlink(cache, recursive = TRUE), add = TRUE)
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_consoenaf,
+                        .package = "lusk")
+  communes <- construire_brut_etats_ocsge(cache = cache,
+                                          sortie = tempfile(fileext = ".rds"))
 
   # la base du fixture sans OCS-GE ne porte AUCUNE colonne d'état
   expect_false(any(c("artif_m2", "artif_m3") %in% names(communes)))
-  expect_false("periode_artif" %in% names(construire_territoires_milieux_fixture(communes)))
-  # les colonnes du thème sont intactes — le contrat d'avant #237
-  expect_true(all(c("code", "departement", "epci", "conso_fenetre",
-                    "pop_debut", "pop_fin", "millesime_debut", "millesime_fin") %in%
+  expect_true(all(c("code", "nom", "departement", "epci", "nom_epci") %in%
                     names(communes)))
-  # et le territoire agrégé reste le squelette d'avant (5 communes + 2 EPCIs +
-  # 2 départements + la région)
-  territoires <- construire_territoires_milieux_fixture(communes)
+  # l'agrégat artificialisation porte les populations du bracket, SANS états
+  # (le builder de ressource refuse alors bruyamment, Q-M7) ; le territoire
+  # agrégé reste le squelette d'avant (5 communes + 2 EPCIs + 2 départements
+  # + la région du fixture consommation)
+  territoires <- agregats_artificialisation_fixture(
+    communes, bracket_fixture(cache),
+    squelette_enaf_artificialisation_fixture(communes))
+  expect_false(any(c("artif_m2", "artif_m3", "periode_artif") %in%
+                     names(territoires)))
+  expect_true(all(c("pop_debut", "pop_fin",
+                    "millesime_debut", "millesime_fin") %in% names(territoires)))
   expect_equal(nrow(territoires), 10L)
 })
 
-test_that("construire_donnees_milieux : des archives présentes SANS le référentiel communes_limites.geojson échouent bruyamment (jamais un silence)", {
-  cache <- cache_ocsge_milieux()
+test_that("construire_brut_etats_ocsge : des archives présentes SANS le référentiel communes_limites.geojson échouent bruyamment (jamais un silence)", {
+  cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE))
   unlink(file.path(cache, "communes_limites.geojson"))
 
-  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
   expect_error(
-    construire_donnees_milieux(cache = cache, sortie = tempfile(fileext = ".rds")),
+    construire_brut_etats_ocsge(cache = cache, sortie = tempfile(fileext = ".rds")),
     "communes_limites"
   )
 })
@@ -210,7 +233,7 @@ test_that("construire_donnees_milieux : des archives présentes SANS le référe
 # bruyant.
 
 test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel est traduite via passage_cog et re-sommée", {
-  cache <- cache_ocsge_milieux()
+  cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE))
 
   # le référentiel du cache porte 22002 sous son ANCIEN code (22999 — une
@@ -232,7 +255,7 @@ test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel e
   # -> 22001 (l'identité)
   writeLines("pas un zip réel", file.path(cache, "table_passage_annuelle_2025.zip"))
   local_mocked_bindings(
-    lire_epci = function(chemin) base_epci_milieux_ocsge,
+    lire_epci = function(chemin) base_epci_enaf_artificialisation,
     lire_table_passage = function(chemin) tibble::tribble(
       ~CODGEO_2022, ~CODGEO_2025, ~LIBGEO_2025,
       "22999", "22002", "Commune D",
@@ -241,7 +264,7 @@ test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel e
     .package = "lusk"
   )
 
-  communes <- construire_donnees_milieux(cache = cache,
+  communes <- construire_brut_etats_ocsge(cache = cache,
                                          sortie = tempfile(fileext = ".rds"))
 
   # la fusion est ABSORBÉE : 22002 porte les états des polygones de 22999
@@ -254,7 +277,7 @@ test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel e
 })
 
 test_that("l'alignement COG 2025 : une édition différente SANS table de passage échoue bruyamment (jamais une NA silencieuse)", {
-  cache <- cache_ocsge_milieux()
+  cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE))
 
   # le référentiel du cache porte un code hors base (22999) et AUCUNE table de
@@ -272,10 +295,31 @@ test_that("l'alignement COG 2025 : une édition différente SANS table de passag
     file.path(cache, "communes_limites.geojson"), quiet = TRUE
   )
 
-  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
   expect_error(
-    construire_donnees_milieux(cache = cache, sortie = tempfile(fileext = ".rds")),
+    construire_brut_etats_ocsge(cache = cache, sortie = tempfile(fileext = ".rds")),
     "table de passage"
   )
+})
+
+test_that("construire_brut_etats_ocsge : une commune absente du référentiel géométrique garde NA sur les états, jamais un 0", {
+  cache <- cache_enaf_artificialisation()
+  on.exit(unlink(cache, recursive = TRUE), add = TRUE)
+  # le référentiel géométrique du cache perd 29003 : aucun polygone d'état ne
+  # peut lui être agrégé — sa ligne d'identité survit, ses états restent NA
+  # (la jointure à gauche du raccord, comme l'ancien rattacher).
+  unlink(file.path(cache, "communes_limites.geojson"))
+  codes_sans <- setdiff(names(grille_communes_ocsge), "29003")
+  sf::st_write(fixture_limites_ocsge(codes_sans),
+               file.path(cache, "communes_limites.geojson"), quiet = TRUE)
+
+  brut_etats <- brut_etats_ocsge_fixture(cache = cache)
+  ligne <- brut_etats[brut_etats$code == "29003", ]
+  expect_equal(nrow(ligne), 1L)
+  expect_true(is.na(ligne$artif_m2))
+  expect_true(is.na(ligne$artif_m3))
+  expect_true(is.na(ligne$millesime_ocsge_debut))
+  # les autres communes sont mesurées normalement
+  expect_equal(brut_etats$artif_m2[brut_etats$code == "22001"], 400)
 })

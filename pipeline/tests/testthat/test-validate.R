@@ -31,7 +31,7 @@
 # #1362 PR3 : les validations de VALEUR propres à Milieux (négativité des
 # consommations/intensités) sont supprimées avec validations_milieux —
 # la non-négativité devient un verrou données réelles sur les agregats
-# (verifier_milieux_agregats_reel), jamais un Statut (Q-M6).
+# (verifier_enaf_reel), jamais un Statut (Q-M6).
 
 # Le payload synthétique minimal : 2 communes (dont une île sans EPCI,
 # légitime — issue #131), 1 EPCI (SIREN 9 chiffres), la région ; 2 clés

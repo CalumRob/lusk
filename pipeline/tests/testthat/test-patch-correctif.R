@@ -153,10 +153,10 @@ test_that("appliquer_patch_correctif : un polygone du patch qui ne référence a
 
 # Le câblage de bout en bout sur le fixture ---------------------------------------
 
-test_that("construire_donnees_milieux : le patch correctif M2 corrige les états du millésime initial (22/29/56), jamais le M3", {
-  cache <- cache_ocsge_milieux_patche()
+test_that("construire_brut_etats_ocsge : le patch correctif M2 corrige les états du millésime initial (22/29/56), jamais le M3", {
+  cache <- cache_enaf_artificialisation_patche()
   on.exit(unlink(cache, recursive = TRUE))
-  communes <- communes_fixture_milieux_ocsge(cache = cache)
+  communes <- brut_etats_ocsge_fixture(cache = cache)
 
   # 22 : la subdivision inversée de 22002 (100 m² de l'artif 400) ->
   # 22002 M2 400 -> 300 ; 22001 inchangé (ses patchs n'inversent pas)
@@ -178,7 +178,7 @@ test_that("construire_donnees_milieux : le patch correctif M2 corrige les états
   expect_equal(communes$artif_m2[communes$code == "35001"], 400)
 })
 
-test_that("construire_donnees_milieux : un patch M2 attendu mais absent du cache arrête le build bruyamment (#1362, finding M2)", {
+test_that("construire_brut_etats_ocsge : un patch M2 attendu mais absent du cache arrête le build bruyamment (#1362, finding M2)", {
   # Avant #1362, un cache sans l'archive du patch publiait le M2 NON
   # corrigé en silence (22002 M2 400, 56001 M2 800). Depuis la correction
   # du finding M2, un département attendu avec un patch (22/29/56 au
@@ -186,15 +186,15 @@ test_that("construire_donnees_milieux : un patch M2 attendu mais absent du cache
   # nommant le patch — jamais un M2 sous-corrigé silencieux. Le 35, sans
   # patch par conception, passe inchangé (le test bout-en-bout ci-dessus
   # le prouve : 35001 M2 400 sur le cache complet).
-  cache <- cache_ocsge_milieux()
+  cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE))
-  ligne_patch <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "ocsge_patch_correctif_29", ]
+  ligne_patch <- sources_pour(registre_agregats()[["artificialisation"]]$sources)[sources_pour(registre_agregats()[["artificialisation"]]$sources)$id == "ocsge_patch_correctif_29", ]
   unlink(file.path(cache, ligne_patch$fichier))
 
-  local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,
+  local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
   expect_error(
-    construire_donnees_milieux(cache = cache, sortie = tempfile(fileext = ".rds")),
+    construire_brut_etats_ocsge(cache = cache, sortie = tempfile(fileext = ".rds")),
     "ocsge_patch_correctif_29"
   )
 })
