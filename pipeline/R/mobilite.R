@@ -15,14 +15,19 @@
 # cœur partagé (compute.R).
 
 # construire_donnees_mobilite --------------------------------------------------
-# L'acte « trouver la donnée » du thème (issue #1048) : le snapshot porté et la
-# couche bâtiments BDNB ont été retirés. Le spine d'adresses résidentielles AEDAR
-# est lu par construire_sources_offre_mobilite (AEDAR_ADDRESS_ORIGIN_FILE) ; il
-# fournit la population du calcul Offre TC et le poids du thème. L'étage
-# demande/réseaux garde ses sources (RP voitures, OSM t/c, Geovelo b, limites,
-# OCS-GE routier, BPE B316, IRVE, hub vélo, parkings OSM). Aucun artefact
-# d'artefact de snapshot porté n'est écrit. Le paramètre `sources` permet aux tests de
-# passer les fixtures directement — le même chemin de code qu'en production.
+# L'acte « trouver la donnée » du thème (issue #1048 ; basculé sur les bruts
+# source-family par #1363 PR1) : le seam v1 assemble désormais SON ancien
+# `brut_mobilite` depuis les bruts de la scission — un seul lecteur par
+# famille de source (voitures_menage, communes_limites, reseaux_osm,
+# parkings_osm, surface_routiere, amenagements_cyclables, offre_tc, bornes,
+# stationnement, stations_service), aucun RDS dernier-bon (Q-M10). La forme
+# de la liste retournée est INCHANGÉE (mêmes clés, même ordre) : les
+# analytiques v1 et le payload restent byte-identiques (preuve de fixture
+# avant/après bascule, test-bascule-mobilite-pr1.R). `couverture` reste la clé
+# historique, désormais NULL — le diagnostic Geovelo est retiré avec le repli.
+# Les chemins extraits parviennent toujours par les cibles
+# `fichier_<id>_extrait` du graphe (#1450 PR2 ; défauts = chemins extraits du
+# cache pour les appels hors graphe) — aucune archive n'est extraite ici.
 construire_donnees_mobilite <- function(
     cache = "data/raw",
                                         sortie = "data/processed/mobilite",
@@ -41,74 +46,58 @@ construire_donnees_mobilite <- function(
       gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
     fichier_ocsge_artificialisation_56_2024_extrait =
       gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
-  # Les chemins extraits parviennent par les cibles `fichier_<id>_extrait` du
-  # graphe (#1450 PR2, `extractions_brut` de l'entrée `mobilite` ; défauts =
-  # les chemins extraits du cache pour les appels hors graphe) — aucune
-  # archive n'est extraite ici ni dans sa chaîne de lecteurs.
-  fichier_source <- function(id) {
-    sources_pour(id)$fichier[[1L]]
-  }
-
-  voitures <- lire_voitures_communes(
-    # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
-    # (`logements`, le fragment MANIFEST_RP_LOGEMENT du registre) — l'ex-
-    # `rp_logement_princ` était le même fichier sous un doublon d'id.
-    chemin_extrait(fichier_logements_extrait,
-                   "DS_RP_LOGEMENT_PRINC_2023_data.csv")
-  )
-  limites <- lire_communes_limites(
-    file.path(cache, fichier_source("communes_limites"))
-  )
-  ocsge_reseaux_routiers <- construire_donnees_ocsge_reseaux_routiers(
+  voitures <- construire_brut_voitures_menage(
+    cache = cache, fichier_logements_extrait = fichier_logements_extrait)
+  limites <- construire_brut_communes_limites(cache = cache)
+  ocsge_reseaux_routiers <- construire_brut_surface_routiere(
     cache = cache,
-    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
-    gpkgs_ocsge = c(
-      ocsge_artificialisation_22_2025 =
-        fichier_ocsge_artificialisation_22_2025_extrait,
-      ocsge_artificialisation_29_2024 =
-        fichier_ocsge_artificialisation_29_2024_extrait,
-      ocsge_artificialisation_35_2023 =
-        fichier_ocsge_artificialisation_35_2023_extrait,
-      ocsge_artificialisation_56_2024 =
-        fichier_ocsge_artificialisation_56_2024_extrait)
-  )
-  lignes <- lire_lignes_osm(
-    file.path(cache, fichier_source("osm_reseaux"))
-  )
-  # le mode `b` (ADR-0016) : la table Geovelo normalisée via l'orchestrateur —
-  # la table de passage COG vient du zip du cache, le dernier bon vit dans le
-  # dossier processed du thème
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-  amenagements <- construire_amenagements_cyclables(
-    file.path(cache, fichier_source("amenagements_cyclables")),
-    sortie = file.path(sortie, "amenagements_dernier_bon.rds"),
-    vintage = sources_pour("amenagements_cyclables")$date_reference[[1L]],
-    mappe = construire_mappe_cog_bretagne(
-      chemin_extrait(fichier_cog_passage_extrait,
-                     "table_passage_annuelle_2025.xlsx")
-    )
-  )
-  if (is.null(sources)) {
-    sources <- construire_sources_offre_mobilite(
-      cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait)
-    if (is.null(sources$parkings_osm))
-      sources$parkings_osm <- lire_parkings_osm(file.path(cache, fichier_source("osm_reseaux")))
-    if (is.null(sources$stations_service))
-      sources$stations_service <- normaliser_bpe_b316(
-        lire_bpe_b316(file.path(cache, fichier_source("bpe_b316"))))
+    fichier_ocsge_artificialisation_22_2025_extrait =
+      fichier_ocsge_artificialisation_22_2025_extrait,
+    fichier_ocsge_artificialisation_29_2024_extrait =
+      fichier_ocsge_artificialisation_29_2024_extrait,
+    fichier_ocsge_artificialisation_35_2023_extrait =
+      fichier_ocsge_artificialisation_35_2023_extrait,
+    fichier_ocsge_artificialisation_56_2024_extrait =
+      fichier_ocsge_artificialisation_56_2024_extrait)
+  lignes <- construire_brut_reseaux_osm(cache = cache)
+  amenagements <- construire_brut_amenagements_cyclables(
+    cache = cache, fichier_cog_passage_extrait = fichier_cog_passage_extrait)
+  offre <- construire_brut_offre_tc(
+    cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait)
+  parkings <- construire_brut_parkings_osm(cache = cache)
+  stations <- construire_brut_stations_service(cache = cache)
+  bornes <- construire_brut_bornes(cache = cache)
+  velo <- construire_brut_stationnement(cache = cache)
+
+  # compatibilité d'injection de l'ancien seam : un composant fourni par
+  # l'appelant remplace celui du brut correspondant (jamais une seconde
+  # lecture).
+  if (!is.null(sources)) {
+    if (!is.null(sources$korrigo)) offre$korrigo <- sources$korrigo
+    if (!is.null(sources$adresses_residentielles))
+      offre$adresses_residentielles <- sources$adresses_residentielles
+    if (!is.null(sources$bornes_recharges)) bornes <- sources$bornes_recharges
+    if (!is.null(sources$stationnement_velo))
+      velo <- sources$stationnement_velo
+    if (!is.null(sources$parkings_osm)) parkings <- sources$parkings_osm
+    if (!is.null(sources$stations_service))
+      stations <- sources$stations_service
   }
 
-  c(list(
+  list(
     voitures_communes = voitures,
     communes_limites = limites,
     lignes_osm = lignes,
     ocsge_reseaux_routiers = ocsge_reseaux_routiers,
-    parkings_osm = sources$parkings_osm,
-    stations_service = sources$stations_service,
-    amenagements_cyclables = amenagements$table,
-    # le diagnostic de couverture du snapshot Geovelo — la matière du run report
-    couverture = amenagements$couverture
-  ), sources[setdiff(names(sources), c("parkings_osm", "stations_service"))])
+    parkings_osm = parkings,
+    stations_service = stations,
+    amenagements_cyclables = amenagements,
+    couverture = NULL,
+    korrigo = offre$korrigo,
+    adresses_residentielles = offre$adresses_residentielles,
+    bornes_recharges = bornes,
+    stationnement_velo = velo
+  )
 }
 
 # VINTAGES_RACCORDEMENT -----------------------------------------------------------

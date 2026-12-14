@@ -148,7 +148,7 @@ test_that("verifier_contrat_mobilite_demande_reseaux : les trois sources de l'é
                "communes_limites")
 })
 
-test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes les sources du thème", {
+test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes les sources du thème depuis les bruts source-family", {
   table_amenagements <- sf::st_sf(
     id_local = "geovelo_1_29011", code_com_d = "29011", code_com_g = "29011",
     ame_d = "PISTE CYCLABLE", ame_g = "AUCUN",
@@ -164,57 +164,58 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
   )
   appels <- new.env()
   local_mocked_bindings(
-    lire_voitures_communes = function(chemin) {
-      appels$voitures <- chemin
+    construire_brut_voitures_menage = function(cache, fichier_logements_extrait) {
+      appels$voitures <- fichier_logements_extrait
       tibble::tibble(commune = "29011", menages_total = 100,
                      menages_sans_voiture = 10, menages_une_voiture = 70,
                      menages_deux_plus = 20)
     },
-    lire_communes_limites = function(chemin) {
-      appels$limites <- chemin
+    construire_brut_communes_limites = function(cache) {
+      appels$limites_cache <- cache
       sf::st_sf(code_insee = "29011",
                 geometry = sf::st_sfc(sf::st_polygon(
                   list(rbind(c(0, 0), c(1, 0), c(1, 1), c(0, 1), c(0, 0))))),
                 crs = 2154)
     },
-    lire_lignes_osm = function(chemin) {
-      appels$osm <- chemin
+    construire_brut_reseaux_osm = function(cache) {
+      appels$osm_cache <- cache
       sf::st_sf(osm_id = 1L, highway = "residential",
                 geometry = sf::st_sfc(sf::st_linestring(rbind(c(0, 0), c(1, 0)))),
                 crs = 2154)
     },
-    construire_donnees_ocsge_reseaux_routiers = function(
-        cache, manifest, gpkgs_ocsge) {
-      appels$ocsge <- list(cache = cache, manifest = manifest,
-                           gpkgs_ocsge = gpkgs_ocsge)
+    construire_brut_parkings_osm = function(cache) {
+      appels$parkings_cache <- cache
+      sf::st_sf(osm_id = "p1", amenity = "parking",
+                geometry = sf::st_sfc(sf::st_polygon(list(rbind(c(0,0), c(1,0), c(1,1), c(0,1), c(0,0))))), crs = 2154)
+    },
+    construire_brut_stations_service = function(cache) {
+      appels$stations_cache <- cache
+      tibble::tibble(commune = "29011", fuel = 1)
+    },
+    construire_brut_surface_routiere = function(cache, ...) {
+      appels$ocsge <- list(cache = cache, ...)
       table_ocsge
     },
-    construire_mappe_cog_bretagne = function(chemin_extrait) {
-      appels$cog <- chemin_extrait
-      tibble::tribble(~code_2022, ~code_2025, "29011", "29011")
+    construire_brut_amenagements_cyclables = function(cache, fichier_cog_passage_extrait) {
+      appels$amenagements_cache <- cache
+      appels$cog <- fichier_cog_passage_extrait
+      table_amenagements
     },
-    construire_amenagements_cyclables = function(chemin_parquet, sortie,
-                                                 vintage, mappe, lire) {
-      # forcer `mappe` : l'appel COG (mocké) ne se joue qu'à cette lecture
-      appels$mappe <- mappe
-      appels$amenagements <- chemin_parquet
-      appels$amenagements_sortie <- sortie
-      appels$amenagements_vintage <- vintage
-      list(vintage = vintage, table = table_amenagements)
-    },
-    construire_sources_offre_mobilite = function(cache,
-                                                 fichier_korrigo_extrait) {
-      appels$sources <- list(cache = cache,
-                             fichier_korrigo_extrait = fichier_korrigo_extrait)
-      list(parkings_osm = sf::st_sf(osm_id = "p1", amenity = "parking",
-                                   geometry = sf::st_sfc(sf::st_polygon(list(rbind(c(0,0), c(1,0), c(1,1), c(0,1), c(0,0))))), crs = 2154),
-           stations_service = tibble::tibble(commune = "29011", fuel = 1),
-           korrigo = tibble::tibble(stop_id = "AR1"),
+    construire_brut_offre_tc = function(cache, fichier_korrigo_extrait) {
+      appels$korrigo_cache <- cache
+      appels$korrigo <- fichier_korrigo_extrait
+      list(korrigo = tibble::tibble(stop_id = "AR1"),
            adresses_residentielles = sf::st_sf(
              address_id = "a1", code_commune_insee = "29011",
-             geometry = sf::st_sfc(sf::st_point(c(0, 0)), crs = 2154)),
-           bornes_recharges = tibble::tibble(code_insee_commune = "29011"),
-           stationnement_velo = tibble::tibble(geocode_commune = "29011"))
+             geometry = sf::st_sfc(sf::st_point(c(0, 0)), crs = 2154)))
+    },
+    construire_brut_bornes = function(cache) {
+      appels$bornes_cache <- cache
+      tibble::tibble(code_insee_commune = "29011")
+    },
+    construire_brut_stationnement = function(cache) {
+      appels$velo_cache <- cache
+      tibble::tibble(geocode_commune = "29011")
     },
     .package = "lusk"
   )
@@ -233,31 +234,30 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
                   "korrigo", "adresses_residentielles",
                   "bornes_recharges", "stationnement_velo"))
   expect_false("mobilite_snapshot" %in% names(donnees))
+  # Q-M10 : le diagnostic de couverture Geovelo est retiré (clé NULL)
+  expect_null(donnees$couverture)
   expect_equal(appels$voitures,
                file.path(dossier_extrait_cache("cache-test"),
                          "DS_RP_LOGEMENT_PRINC_2023_data.csv"))
   expect_equal(appels$cog,
                file.path(dossier_extrait_cache("cache-test"),
                          "table_passage_annuelle_2025.xlsx"))
-  expect_identical(appels$ocsge$gpkgs_ocsge,
-                   c(ocsge_artificialisation_22_2025 = "ocsge-22.gpkg",
-                     ocsge_artificialisation_29_2024 = "ocsge-29.gpkg",
-                     ocsge_artificialisation_35_2023 = "ocsge-35.gpkg",
-                     ocsge_artificialisation_56_2024 = "ocsge-56.gpkg"))
-  expect_equal(appels$limites,
-               file.path("cache-test", "communes_limites.geojson"))
-  expect_equal(appels$osm, file.path("cache-test", "bretagne-latest.osm.pbf"))
-  expect_identical(appels$ocsge$manifest,
-                   sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS))
-  expect_equal(appels$amenagements,
-               file.path("cache-test", "france-20260807.parquet"))
-  expect_equal(appels$amenagements_sortie,
-               file.path("data/processed/mobilite", "amenagements_dernier_bon.rds"))
-  expect_equal(appels$amenagements_vintage, "2026-08-07")
-  expect_identical(donnees$amenagements_cyclables, table_amenagements)
-  expect_equal(appels$sources$cache, "cache-test")
-  expect_equal(appels$sources$fichier_korrigo_extrait,
+  expect_identical(appels$ocsge$cache, "cache-test")
+  expect_identical(appels$ocsge$fichier_ocsge_artificialisation_22_2025_extrait, "ocsge-22.gpkg")
+  expect_identical(appels$ocsge$fichier_ocsge_artificialisation_29_2024_extrait, "ocsge-29.gpkg")
+  expect_identical(appels$ocsge$fichier_ocsge_artificialisation_35_2023_extrait, "ocsge-35.gpkg")
+  expect_identical(appels$ocsge$fichier_ocsge_artificialisation_56_2024_extrait, "ocsge-56.gpkg")
+  expect_equal(appels$korrigo,
                file.path(dossier_extrait_cache("cache-test"), "stops.txt"))
+  expect_identical(donnees$amenagements_cyclables, table_amenagements)
+  expect_identical(donnees$ocsge_reseaux_routiers, table_ocsge)
+  expect_identical(appels$limites_cache, "cache-test")
+  expect_identical(appels$osm_cache, "cache-test")
+  expect_identical(appels$parkings_cache, "cache-test")
+  expect_identical(appels$stations_cache, "cache-test")
+  expect_identical(appels$bornes_cache, "cache-test")
+  expect_identical(appels$velo_cache, "cache-test")
+  expect_identical(appels$korrigo_cache, "cache-test")
 })
 
 test_that("construire_donnees_mobilite : une source manquante du cache s'arrête bruyamment", {
