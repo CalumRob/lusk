@@ -269,6 +269,22 @@ describe('filtre — analyse pour une cible (inclusion, membres, aucun)', () => 
     expect(mesure2.raison).toContain('non calculable pour un sous-ensemble filtré')
   })
 
+  it('recalcul départemental sur une Cellule non publiée aux communes : raison de publication, jamais « non calculable »', () => {
+    const departement29 = reference.find((t) => t.territoire === '29')!
+    const cohorteIndisponible: AdmittedCohort = {
+      ...cohorte(autre, 'commune', []),
+      availability: { status: 'publication_unavailable', reason: 'publication_absent', family: 'scalar' },
+      values: [],
+    }
+    const ctxDept = { ...ctx, cohorts: indexCohorts([...cohorts, cohorteIndisponible]) }
+    const analyse = analyserFiltrePourCible(pred(), departement29, 'barres', ctxDept)
+    expect(analyse.effet).toBe('membres')
+    expect(analyse.passants.map((t) => t.territoire)).toEqual(['29001'])
+    const mesure = recalculerValeurSurPassants(autre, analyse, ctxDept)
+    expect(mesure.valeur).toBeNull()
+    expect(mesure.raison).toBe('Publication indisponible.')
+  })
+
   it('recalcul filtré d\u2019un comptage (population) sans composantes : absent, jamais une population moyenne', () => {
     const analyse = analyserFiltrePourCible(pred(), bretagne, 'barres', ctx)
     const mesure = recalculerValeurSurPassants(population, analyse, ctx)
@@ -649,6 +665,49 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     expect(model.legend.entries.find((e) => e.key === bretagne!.segments[0]!.key)?.label).toContain('(non disponible)')
     // Le segment au niveau propre reste publié, intact.
     expect(commune!.total).toBe(10)
+  })
+
+  it('segment départemental filtré aux communes, Cellule publiée sans composantes : absent, compte retenu juste', () => {
+    const cohortsDept: AdmittedCohort[] = [
+      cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]]),
+      cohorte(voiture, 'departement', [['29', 0.55]]),
+      cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+    ]
+    const model = composerBarres(specBarres(pop10000, [
+      { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'departement', id: '29' } }] },
+    ]), cohortsDept)
+    const segment = model.bars!.bars[0]!.segments[0]!
+    expect(model.bars!.bars[0]!.missing).toBe(true)
+    expect(segment.value).toBeNull()
+    expect(segment.reason).toContain('non calculable pour un sous-ensemble filtré')
+    expect(segment).toMatchObject({ membresRetenus: 1, membresTotal: 1, passingMembers: 0 })
+    const apercu = texteAppercuFiltre(model)!
+    expect(apercu).toContain('1 commune retenue sur 1')
+    expect(apercu).toContain('\nValeur non calculable : les composantes nécessaires ne sont pas publiées.')
+  })
+
+  it('segment départemental filtré aux communes, Cellule non publiée aux communes : raison de publication honnête, compte juste', () => {
+    const indisponible: AdmittedCohort = {
+      key: `${cellKey(voiture)}|commune`, cell: voiture, level: 'commune',
+      availability: { status: 'publication_unavailable', reason: 'publication_absent', family: 'scalar' },
+      values: [],
+    }
+    const cohortsDept: AdmittedCohort[] = [
+      indisponible,
+      cohorte(voiture, 'departement', [['29', 0.55]]),
+      cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+    ]
+    const model = composerBarres(specBarres(pop10000, [
+      { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'departement', id: '29' } }] },
+    ]), cohortsDept)
+    const segment = model.bars!.bars[0]!.segments[0]!
+    expect(model.bars!.bars[0]!.missing).toBe(true)
+    expect(segment.value).toBeNull()
+    expect(segment.reason).toBe('Publication indisponible.')
+    expect(segment).toMatchObject({ membresRetenus: 1, membresTotal: 1, passingMembers: 0 })
+    const apercu = texteAppercuFiltre(model)!
+    expect(apercu).toContain('1 commune retenue sur 1')
+    expect(apercu).toContain('\nValeur non calculable : les composantes nécessaires ne sont pas publiées.')
   })
 
   it('prédicat au niveau propre : la barre reste, même quand le territoire échoue au filtre', () => {

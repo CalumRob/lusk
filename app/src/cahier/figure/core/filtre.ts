@@ -26,7 +26,7 @@ import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 import {
   FIGURE_FILTRE_ABSENT_SENTENCE,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
-  FIGURE_REASON_FILTRE_NON_CALCULABLE, figureFiltreRetenusLabel,
+  FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
 } from '../../content'
 import { attributReference, categoriesReference, indexReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
@@ -702,6 +702,13 @@ export function recalculerValeurSurPassants(
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason, eligibles: 0 }
   }
+  if (cohort.availability.status !== 'available') {
+    // La Cellule n'est pas publiée au niveau membre (ou sa forme n'y est pas
+    // prise en charge) : il n'y a rien à calculer du tout — la raison honnête
+    // est celle de la lecture, jamais « non calculable pour un sous-ensemble ».
+    const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
+    return { valeur: null, raison: lecture.reason, eligibles: 0 }
+  }
   const toutesComposantes = analyse.passants.every((passant) => {
     const ligne = cohort.rows.get(passant.territoire)
     return typeof ligne?.numerateur === 'number' && Number.isFinite(ligne.numerateur)
@@ -749,7 +756,8 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
         parties.push(figureFiltreRetenusLabel(
           segment.membresRetenus, segment.membresTotal ?? 0, segment.memberLevel ?? 'commune',
         ))
-        if (segment.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE) absent = true
+        if (segment.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
+          || segment.reason === FIGURE_REASON_PUBLICATION) absent = true
       }
     }
     if (!parties.length) return null
@@ -758,7 +766,8 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
   }
   const base = figureFiltreRetenusLabel(modele.filterInfo.retenues, modele.filterInfo.total, modele.level)
   const absent = modele.nonTracees.rows.some((ligne) =>
-    ligne.reasons.some((raison) => raison.includes(FIGURE_REASON_FILTRE_NON_CALCULABLE)))
+    ligne.reasons.some((raison) => raison.includes(FIGURE_REASON_FILTRE_NON_CALCULABLE)
+      || raison === FIGURE_REASON_PUBLICATION))
   return absent ? `${base}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : base
 }
 
