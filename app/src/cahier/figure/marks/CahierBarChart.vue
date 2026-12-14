@@ -669,7 +669,7 @@ const description = computed(() => {
     :data-orientation="bars.orientation"
     :data-echelle-pourcent="bars.percentScale ? '' : undefined"
     :data-chargement="loading ? '' : undefined"
-    :data-interactive="interactive ? '' : undefined"
+    :data-interactive="interactive || editableLabels ? '' : undefined"
   >
     <CahierFigureFrame v-if="dessinerSvg" size="wide" :geometry="geometrie" class="cahier-barres__cadre">
       <template #plot>
@@ -965,6 +965,8 @@ const description = computed(() => {
 .cahier-barres__piste { fill: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 7%, transparent); }
 .cahier-barres__choix { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 45%, transparent); stroke-width: 1; }
 .cahier-barres__barre[role="button"] { cursor: pointer; outline: none; }
+/* Surface interactive (toile + Modifier) : le pointeur partout, jamais le curseur texte hérité du contenu éditable (#1452 revue) — seuls les libellés éditables gardent leur curseur texte. */
+.cahier-barres[data-interactive] .cahier-barres__svg { cursor: pointer; }
 .cahier-barres__barre[role="button"]:focus-visible .cahier-barres__choix { stroke-width: 2; }
 .cahier-barres__barre--glissee { opacity: 0.55; }
 .cahier-barres__crochet { fill: none; stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 55%, transparent); stroke-width: 1.5; }

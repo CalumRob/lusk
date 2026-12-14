@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
@@ -316,6 +318,20 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     const axeX = wrapper.find('[data-figure-text="figureAxisX"]')
     expect(axeX.exists()).toBe(true)
     expect(axeX.element.querySelector(':only-child')?.tagName).toBe('BR')
+    wrapper.unmount()
+  })
+
+  it('la zone graphique est un objet non éditable : ni caret ni sélection de texte n’y naissent (#1452 revue)', async () => {
+    const { wrapper } = await monter([figureTerritoires])
+    const zone = wrapper.find('.cahier-figure-chart-area')
+    expect(zone.attributes('contenteditable')).toBe('false')
+    expect(wrapper.find('.cahier-barres').attributes('contenteditable')).toBe('false')
+    // Les textes restent les seuls lieux de caret de la Figure.
+    expect(wrapper.find('.cahier-figure-texts').exists()).toBe(true)
+    const source = readFileSync(join(process.cwd(), 'src/atelier/FigureNodeView.vue'), 'utf8')
+    expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
+    expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
+    expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
     wrapper.unmount()
   })
 

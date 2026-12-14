@@ -2,6 +2,8 @@
  * Le dessin partagé d'une Figure de Barres (#1369) : rendu du modèle, jamais
  * une règle de composition. Modifier et Aperçu montent le même composant.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
@@ -119,6 +121,21 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('selectBar')![1]).toEqual(['b1'])
     await wrapper.find('[data-ajouter-axe]').trigger('click')
     expect(wrapper.emitted('addBar')).toHaveLength(1)
+  })
+
+  it('la surface interactive porte le curseur pointeur, l’étiquette éditable garde le curseur texte (#1452 revue)', () => {
+    // Toile et page Modifier : surface interactive (barres, créneaux, intervalles).
+    expect(mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+      .find('.cahier-barres').attributes('data-interactive')).toBe('')
+    expect(mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
+      .find('.cahier-barres').attributes('data-interactive')).toBe('')
+    // Aperçu lecteur : aucune surface interactive, curseur par défaut conservé.
+    expect(mount(CahierBarChart, { props: { bars: modeleGroupe() } })
+      .find('.cahier-barres').attributes('data-interactive')).toBeUndefined()
+    // La règle qui pointe le curseur sur toute la surface, et celle du texte éditable.
+    const source = readFileSync(join(process.cwd(), 'src/cahier/figure/marks/CahierBarChart.vue'), 'utf8')
+    expect(source).toContain('.cahier-barres[data-interactive] .cahier-barres__svg { cursor: pointer; }')
+    expect(source).toContain('.cahier-barres__nom--editable { cursor: text; }')
   })
 
   it('en toile, aucune infobulle ne gêne la sélection (#1452 revue)', async () => {

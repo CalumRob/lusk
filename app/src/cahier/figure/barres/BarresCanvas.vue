@@ -191,7 +191,8 @@ const noteCible = computed(() => {
       <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_BARRES_SANS_UNITE_LABEL }}</p>
     </div>
 
-    <div class="barres-canvas__dessin" data-dessin>
+    <!-- Même frontière que la page (#1452 revue) : le dessin est un objet, jamais un lieu de caret. -->
+    <div class="barres-canvas__dessin" data-dessin contenteditable="false">
       <CahierBarChart
         :bars="modeleAffiche"
         height="normal"

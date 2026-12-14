@@ -335,10 +335,13 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     <div v-if="spec" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
 
-      <div class="cahier-figure-chart-area">
+      <!-- Zone objet non éditable (#1452 revue) : aucun caret ni sélection de texte ne naît du graphique ;
+           les seuls lieux de caret de la Figure sont les textes de .cahier-figure-texts. -->
+      <div class="cahier-figure-chart-area" contenteditable="false">
         <CahierScatterCloud
           v-if="modele && modele.mark === 'point'"
           class="cahier-figure__nuage"
+          contenteditable="false"
           :points="scatterPoints"
           title=""
           x-title=""
@@ -370,6 +373,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         <CahierBarChart
           v-else-if="modele && modele.bars"
           class="cahier-figure__barres"
+          contenteditable="false"
           :bars="modele.bars"
           :title="modele.title"
           :height="height"
@@ -393,6 +397,11 @@ const layoutStyle = computed<Record<string, string>>(() => ({
 </template>
 
 <style scoped>
+/* Zone graphique = objet, jamais un lieu de caret (#1452 revue) : pas de sélection de texte au glisser,
+   curseur pointeur (la Figure se sélectionne, elle ne s'édite pas là). Les libellés éditables du
+   graphique gardent leur propre curseur texte (règle du composant de graphique). */
+.cahier-figure-chart-area { user-select: none; cursor: pointer; }
+.cahier-figure-chart-area :deep(svg) { user-select: none; }
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]) { display: none; }

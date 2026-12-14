@@ -126,6 +126,12 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
   })
 
+  it('le dessin de la toile est une zone objet non éditable (#1452 revue)', () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    expect(wrapper.find('[data-dessin]').attributes('contenteditable')).toBe('false')
+    expect(wrapper.find('.cahier-barres').attributes('data-interactive')).toBe('')
+  })
+
   it('survoler une sous-barre dans la toile n’ouvre aucune infobulle (#1452 revue)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
