@@ -53,10 +53,13 @@
 # fragments ; les commandes du graphe les nomment en `fichier_<id>` et le
 # garde des vintages les reçoit du registre) et ceux que son brut LIT
 # réellement (`sources_brut` — NULL = `sources`, le défaut ; revue #1444
-# KEY 3 : les deux listes ne sont pas les mêmes quand les vintages
-# projettent une source que le brut ne lit pas — artificialisation projette
-# `serie_historique` (provenance publiée du ratio) sans la lire, le bracket
-# étant tracé en entrée de l'agrégat), le symbole de son
+# KEY 3 + #1424 S7 P6 D4/D5 : les deux listes divergent dans les DEUX sens
+# — projeté jamais lu (artificialisation projette `serie_historique`
+# sans la lire, le bracket étant tracé en entrée de l'agrégat ; mobilité
+# projetait sncf/dila jamais lus) et lu jamais projeté (artificialisation
+# lit communes_limites + cog_passage ; flores/chômage lisent la base EPCI
+# extraite) — seule l'appartenance au REGISTRE des sources est contractée,
+# la correction des lectures est épinglée au graphe), le symbole de son
 # agrégateur (appelé par symbole au graphe — le suivi d'imports hashe son
 # corps), ses entrées supplémentaires tracées (liste nommée de symboles de
 # cibles : le squelette canonique partagé des agrégats à squelette —
@@ -122,7 +125,10 @@ registre_agregats <- function() {
     # partagée (vintages_table_sirene) — jamais deux tables projetant la
     # même ligne (design §1.3). brut_effectifs_salaries parse a38+a88 comme l'ancien
     # brut les assemblait (a38 sans consommateur v2, décision owner #1360).
-    # L'union de leurs sources égale les 4 ids de l'ancien bundle.
+    # L'union de leurs sources égale les 4 ids de l'ancien bundle. Depuis
+    # #1424 S7 P6 (D5) : les bruts Flores et chômage déclarent en plus la
+    # base EPCI dans `sources_brut` (lus jamais projetés — ils extraient
+    # le zip eux-mêmes, comme les autres bruts).
     eco_activites = list(
       slug = "eco_activites", nom = "agregats_eco_activites",
       brut = "brut_sirene",
@@ -158,7 +164,7 @@ registre_agregats <- function() {
       entrees = list(base_epci = as.name("base_epci"),
                      squelette = as.name("squelette_canonique")),
       sources = as.character(MANIFEST_FLORES$id),
-      sources_brut = NULL,
+      sources_brut = as.character(c(MANIFEST_FLORES$id, MANIFEST_EPCI$id)),
       brut_builder = "construire_brut_flores",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -169,7 +175,7 @@ registre_agregats <- function() {
       entrees = list(base_epci = as.name("base_epci"),
                      squelette = as.name("squelette_canonique")),
       sources = as.character(MANIFEST_RP_CHOMAGE$id),
-      sources_brut = NULL,
+      sources_brut = as.character(c(MANIFEST_RP_CHOMAGE$id, MANIFEST_EPCI$id)),
       brut_builder = "construire_brut_rp_chomage",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -187,7 +193,10 @@ registre_agregats <- function() {
     # tables des vintages, comme population/logement_stock).
     # artificialisation projette `serie_historique` (provenance publiée)
     # sans la lire : son `sources_brut` explicite l'exclut (revue #1444
-    # KEY 3) — le brut ne rebuild pas sur un octet de série.
+    # KEY 3) — le brut ne rebuild pas sur un octet de série. Depuis
+    # #1424 S7 P6 (D5) : il inclut aussi `communes_limites` (le référentiel
+    # géométrique lu quand les archives sont présentes) et `cog_passage`
+    # (le zip COG lu conditionnellement) — lus jamais projetés.
     artificialisation = list(
       slug = "artificialisation", nom = "agregats_artificialisation",
       brut = "brut_artificialisation",
@@ -199,7 +208,9 @@ registre_agregats <- function() {
                                MANIFEST_SERIE_HISTORIQUE$id,
                                MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id)),
       sources_brut = as.character(c(MANIFEST_EPCI$id, MANIFEST_OCSGE$id,
-                                    MANIFEST_OCSGE_PATCH$id)),
+                                    MANIFEST_OCSGE_PATCH$id,
+                                    MANIFEST_COMMUNES_LIMITES$id,
+                                    MANIFEST_COG_PASSAGE$id)),
       brut_builder = "construire_brut_etats_ocsge",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -252,6 +263,11 @@ registre_agregats <- function() {
       brut_builder = "construire_brut_subventions",
       vintages_builder = NULL,
       raccordement = FALSE),
+    # #1424 S7 P6 (D4) : `sources_brut` explicite — les 13 fichiers
+    # réellement lus par le brut (`construire_donnees_mobilite`, chemin de
+    # production) ; `sncf_voyageurs` et `dila_bdl` restent PROJETÉS par
+    # les vintages (provenance publiée), jamais lus — le brut ne rebuild
+    # plus sur leurs octets. La scission par calcul reste #1363.
     mobilite = list(
       slug = "mobilite", nom = NULL, brut = "brut_mobilite",
       agregateur = NULL,
@@ -265,7 +281,13 @@ registre_agregats <- function() {
         MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
         MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
         MANIFEST_DILA_BDL$id)),
-      sources_brut = NULL,
+      sources_brut = as.character(c(
+        "logements", MANIFEST_OSM_RESEAUX$id,
+        IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+        MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+        MANIFEST_COG_PASSAGE$id)),
       brut_builder = "construire_donnees_mobilite",
       vintages_builder = "vintages_mobilite",
       raccordement = TRUE)
@@ -283,8 +305,10 @@ registre_agregats <- function() {
 # partagées entre entrées jumelles — brut_sirene, #1424 S7 P3), entrées
 # supplémentaires = symboles nommés uniques, sources non vides et toutes du
 # registre des sources, `sources_brut` (les fichiers lus par le brut —
-# NULL = `sources` ; règle exacte : effectif ⊆ `sources`, non vide, sans
-# doublon, tous du registre — revue #1444 KEY 3), builders (agrégateur,
+# NULL = `sources` ; règle exacte : non vide, sans doublon ni NA, tous du
+# registre — revue #1444 KEY 3, relâchée #1424 S7 P6 D5 : il DIVERGE de
+# `sources` dans les deux sens, projeté jamais lu exclu, lu jamais
+# projeté inclus), builders (agrégateur,
 # brut, vintages) existants du
 # namespace — le graphe les appelle PAR SYMBOLE, un nom fautif doit refuser
 # ICI, à l'assemblage, jamais au run.
@@ -307,9 +331,10 @@ verifier_contrat_registre_agregats <- function(agregats,
                      "namespace lusk : ", nom))
     }
   }
-  # Les fichiers lus par le brut (revue #1444 KEY 3) : `sources_brut`
-  # explicite, ou NULL = `sources` (le défaut de toutes les entrées sauf
-  # artificialisation, qui projette `serie_historique` sans la lire).
+  # Les fichiers lus par le brut (revue #1444 KEY 3, #1424 S7 P6) :
+  # `sources_brut` explicite, ou NULL = `sources` (le défaut des entrées
+  # sans divergence — artificialisation, flores, chômage et mobilité
+  # déclarent explicitement leurs lectures).
   sources_brut_effectives <- function(entree) {
     if (is.null(entree$sources_brut)) entree$sources else entree$sources_brut
   }
@@ -404,9 +429,13 @@ verifier_contrat_registre_agregats <- function(agregats,
       manquer(paste0("agrégat ", slug, " : source(s) hors registre : ",
                      paste(inconnues, collapse = ", ")))
     }
-    # `sources_brut` explicite (revue #1444 KEY 3) : la règle exacte —
-    # tout fichier lu par le brut est au registre ET projeté par les
-    # vintages (sous-ensemble de `sources`, validé juste au-dessus).
+    # `sources_brut` explicite (revue #1444 KEY 3, relâchée #1424 S7 P6
+    # D5) : la règle exacte — vecteur d'ids non vide, sans doublon ni NA,
+    # tous au REGISTRE des sources. Plus d'exigence de sous-ensemble des
+    # `sources` projetées : un fichier lu sans être projeté (communes_
+    # limites/cog de l'artificialisation, base EPCI des bruts Flores/
+    # chômage) est licite — la correction des lectures vit dans les
+    # entrées réelles, épinglée par les tests de graphe.
     if (!is.null(entree$sources_brut)) {
       if (!is.character(entree$sources_brut) || !length(entree$sources_brut) ||
           anyNA(entree$sources_brut) || anyDuplicated(entree$sources_brut)) {
@@ -417,12 +446,6 @@ verifier_contrat_registre_agregats <- function(agregats,
       if (length(inconnues_brut)) {
         manquer(paste0("agrégat ", slug, " : sources_brut hors registre : ",
                        paste(inconnues_brut, collapse = ", ")))
-      }
-      non_projete <- setdiff(entree$sources_brut, entree$sources)
-      if (length(non_projete)) {
-        manquer(paste0("agrégat ", slug, " : sources_brut hors des sources ",
-                       "projetées par les vintages : ",
-                       paste(non_projete, collapse = ", ")))
       }
     }
     if (!is.logical(entree$raccordement) ||
