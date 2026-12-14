@@ -216,12 +216,22 @@ reference_territoires_canonique_du_cache <- function(cache,
     NULL
   }
   # #1397 : les quatre appartenances sont OBLIGATOIRES sur la référence du
-  # cache — un zip épinglé absent est une erreur nommée (`lire_appartenance()`),
-  # jamais la forme de transition historique gardée par densité/littoral.
-  appartenances_geographiques <- lire_appartenances(cache)
+  # cache — un zip épinglé absent est une erreur nommée, jamais la forme de
+  # transition historique gardée par densité/littoral. Ce seam hors graphe
+  # extrait par l'extracteur unique (#1450 PR2 : empreinte vérifiée, membre
+  # toujours écrasé) avant de lire ; au graphe, les cibles
+  # `fichier_<id>_extrait` portent les chemins.
+  chemins_appartenances <- stats::setNames(
+    lapply(ZONAGES_APPARTENANCE, function(d) {
+      extraire_archive(file.path(cache, d$fichier),
+                       dossier_extrait_cache(cache),
+                       membres = d$membre, sha256 = d$sha256)
+    }),
+    vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"))
+  appartenances_geographiques <- lire_appartenances(chemins_appartenances)
   # #1399 PR1 : les feuilles zonage des mêmes zips épinglés — un zip
   # absent est l'erreur nommée du seam, jamais des niveaux amputés.
-  zones_appartenances <- lire_zones_appartenances(cache)
+  zones_appartenances <- lire_zones_appartenances(chemins_appartenances)
   reference_territoires_canonique(
     lire_epci(chemin_base),
     classes_densite = classes_densite,

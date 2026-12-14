@@ -69,6 +69,13 @@ cibles_cron <- function(agregats = c("agregats_population",
            use.names = FALSE),
     unlist(lapply(sel, function(a) as.character(a$entrees)),
            use.names = FALSE),
+    # Les cibles d'extraction déclarées par les agrégats légers (#1450 PR2 :
+    # un verrou léger peut dépendre d'une cible `fichier_<id>_extrait` —
+    # ex. verif_serie_historique — jamais d'un zip passé en argument).
+    unlist(lapply(sel, function(a) {
+      if (is.null(a$extractions_brut)) character(0)
+      else vapply(a$extractions_brut, as.character, character(1))
+    }), use.names = FALSE),
     referentiel$cibles)
 
   # Refus bruyant, y compris pour une attribution PARTIELLE ou VIDE (issue

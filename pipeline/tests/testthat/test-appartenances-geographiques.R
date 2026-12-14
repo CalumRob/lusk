@@ -561,20 +561,34 @@ test_that("la metadata déclare les quatre zonages seulement quand la référenc
   expect_identical(metadata_appartenances()$publisher, "INSEE")
 })
 
-test_that("le seam xlsx refuse un fichier épinglé absent ou une empreinte fausse", {
+test_that("le seam xlsx refuse un membre extrait absent ; l'extraction refuse un zip absent ou une empreinte fausse", {
+  # #1450 PR2 : la vérification d'empreinte et l'extraction vivent dans
+  # `extraire_archive()` (extraction.R) ; le lecteur lit le membre extrait.
   cache <- tempfile("cache-appartenances-")
   dir.create(cache, recursive = TRUE)
   on.exit(unlink(cache, recursive = TRUE), add = TRUE)
   d <- descripteur_appartenance("aav2020")
+  extrait <- dossier_extrait_cache(cache)
 
-  expect_error(lire_appartenance(d, cache), "introuvable")
+  # le membre extrait n'existe pas : refus nommé du lecteur
+  expect_error(lire_appartenance(d, file.path(extrait, d$membre)),
+               "absent")
+
+  # l'extraction d'un zip absent du cache : refus nommé
+  expect_error(extraire_archive(file.path(cache, d$fichier), extrait,
+                                membres = d$membre, sha256 = d$sha256),
+               "absente")
 
   # Des octets quelconques sous le nom épinglé : l'empreinte refuse avant
   # toute extraction (le lecteur xlsx n'est jamais atteint).
   writeLines("pas un zip", file.path(cache, d$fichier))
-  expect_error(lire_appartenance(d, cache), "empreinte")
-  # Le seam borné des tests désactive le pin EXPLICITEMENT, jamais par défaut.
-  expect_error(lire_appartenance(d, cache, sha256 = NULL), "membre|zip|Excel|sheet")
+  expect_error(extraire_archive(file.path(cache, d$fichier), extrait,
+                                membres = d$membre, sha256 = d$sha256),
+               "empreinte")
+  # Sans pin explicite (seam borné des tests), le zip illisible refuse aussi.
+  expect_error(extraire_archive(file.path(cache, d$fichier), extrait,
+                                membres = d$membre),
+               "illisible|zip")
 })
 
 # --- Feuilles zonage (#1399 PR1) -------------------------------------------------
@@ -707,14 +721,14 @@ test_that("ajouter_zones_reference pose les lignes zonage du squelette classifi�
                "feuille zonage absente")
 })
 
-test_that("le lecteur zonage refuse un zonage sans niveau et un zip absent", {
+test_that("le lecteur zonage refuse un zonage sans niveau et un membre extrait absent", {
   cache <- tempfile("cache-zones-")
   dir.create(cache, recursive = TRUE)
   on.exit(unlink(cache, recursive = TRUE), add = TRUE)
-  expect_error(lire_zones_appartenance(descripteur_appartenance("ze2020"),
-                                       cache),
+  d_ze <- descripteur_appartenance("ze2020")
+  expect_error(lire_zones_appartenance(d_ze, file.path(cache, d_ze$membre)),
                "sans niveau")
-  expect_error(lire_zones_appartenance(descripteur_appartenance("bv2022"),
-                                       cache),
-               "introuvable")
+  d_bv <- descripteur_appartenance("bv2022")
+  expect_error(lire_zones_appartenance(d_bv, file.path(cache, d_bv$membre)),
+               "absent")
 })

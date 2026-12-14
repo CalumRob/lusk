@@ -236,16 +236,20 @@ registre_verrous <- function() {
     declare(
       slug = "mobilite_passage_cog",
       verifier = "verifier_passage_cog_reel",
-      args = list(zip = "cog_passage"),
+      # #1450 PR2 : le vérifieur lit le classeur EXTRAIT (cible d'extraction
+      # `fichier_cog_passage_extrait`), jamais le zip `fichier_cog_passage`.
+      args = list(chemin_cog_extrait = "fichier_cog_passage_extrait"),
       sources = c("cog_passage"),
-      deps = c("fichier_cog_passage")
+      deps = c("fichier_cog_passage_extrait")
     ),
     declare(
       slug = "mobilite_amenagements",
       verifier = "verifier_amenagements_cyclables_reel",
-      args = list(parquet = "amenagements_cyclables", zip_cog = "cog_passage"),
+      args = list(parquet = "amenagements_cyclables",
+                  chemin_cog_extrait = "fichier_cog_passage_extrait"),
       sources = c("amenagements_cyclables", "cog_passage"),
-      deps = c("fichier_amenagements_cyclables", "fichier_cog_passage")
+      deps = c("fichier_amenagements_cyclables",
+               "fichier_cog_passage_extrait")
     ),
     declare(
       slug = "mobilite_raccordement",
@@ -296,9 +300,11 @@ registre_verrous <- function() {
     declare(
       slug = "serie_historique",
       verifier = "verifier_serie_historique_reel",
-      args = list(zip = "serie_historique"),
+      # #1450 PR2 : la série EXTRAITE (cible `fichier_serie_historique_extrait`),
+      # jamais le zip dézipé par le vérifieur.
+      args = list(chemin_serie_extrait = "fichier_serie_historique_extrait"),
       sources = c("serie_historique"),
-      deps = c("fichier_serie_historique")
+      deps = c("fichier_serie_historique_extrait")
     ),
     declare(
       slug = "enaf",

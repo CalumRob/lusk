@@ -73,7 +73,11 @@ normaliser_ocsge_reseaux_routiers <- function(etat, departement) {
 construire_donnees_ocsge_reseaux_routiers <- function(
     cache = "data/raw",
     manifest,
-    extrait = file.path(dossier_extrait_cache(cache), "ocsge")) {
+    gpkgs_ocsge = NULL) {
+  # Les GPKG extraits viennent des cibles `fichier_<id>_extrait` du graphe
+  # (#1450 PR2 : vecteur nommé par id de source) — jamais d'extraction ici.
+  # Hors graphe (défaut NULL), chaque GPKG se cherche par stem dans le
+  # dossier extrait du cache (`gpkg_ocsge_trouve`), sans jamais extraire.
   if (!inherits(manifest, "tbl_df") ||
       !all(c("id", "fichier") %in% names(manifest))) {
     stop("Surface réseau routier corrompue — le manifeste doit porter id et ",
@@ -100,7 +104,19 @@ construire_donnees_ocsge_reseaux_routiers <- function(
     departement <- parties$departement[[1L]]
     millesime_attendu <- parties$millesime[[1L]]
     archive <- file.path(cache, ligne$fichier[[1]])
-    gpkg <- extraire_gpkg_ocsge(archive, extrait)
+    gpkg <- if (!is.null(gpkgs_ocsge)) {
+      chemin <- gpkgs_ocsge[[id]]
+      if (is.null(chemin) || length(chemin) != 1L || is.na(chemin) ||
+          !nzchar(chemin) || !file.exists(chemin)) {
+        stop("Le GPKG extrait de ", id, " est absent ou invalide : ",
+             if (is.null(chemin) || !length(chemin)) "<rien>" else chemin,
+             " — la cible d'extraction doit le déposer avant ce builder.",
+             call. = FALSE)
+      }
+      unname(chemin)
+    } else {
+      gpkg_ocsge_trouve(id, cache)
+    }
     etat <- normaliser_ocsge_reseaux_routiers(
       lire_ocsge_artificialisation(gpkg), departement
     )

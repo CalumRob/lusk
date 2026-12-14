@@ -31,16 +31,13 @@
 # TC », « Bornes de recharge », « Stationnement vélo ».
 
 # lire_stops_gtfs ---------------------------------------------------------------
-# Le lecteur de la base GTFS Korrigo : l'extraction du stops.txt du zip (le
-# fichier qui porte les ARRÊTS de la fédération — 27 297 arrêts, dont 2 919 du
-# réseau STAR de Rennes). Non testé dans la boucle (comme les lecteurs de cache).
-lire_stops_gtfs <- function(chemin) {
-  d <- tempfile("korrigo-gtfs-")
-  dir.create(d)
-  on.exit(unlink(d, recursive = TRUE), add = TRUE)
-  utils::unzip(chemin, files = "stops.txt", exdir = d)
-  readr::read_csv(file.path(d, "stops.txt"), show_col_types = FALSE,
-                  progress = FALSE)
+# Le lecteur de la base GTFS Korrigo : le stops.txt EXTRAIT de la cible
+# `fichier_korrigo_extrait` (le fichier qui porte les ARRÊTS de la fédération
+# — 27 297 arrêts, dont 2 919 du réseau STAR de Rennes ; #1450 PR2 : aucun
+# dézipage ici, le chemin extrait parvient en argument). Non testé dans la
+# boucle (comme les lecteurs de cache).
+lire_stops_gtfs <- function(chemin_extrait) {
+  readr::read_csv(chemin_extrait, show_col_types = FALSE, progress = FALSE)
 }
 
 # normaliser_stops_gtfs ---------------------------------------------------------
@@ -309,7 +306,10 @@ normaliser_stationnement_velo <- function(velo_brut) {
 # construire_donnees_mobilite assemble) : les arrêts GTFS
 # (korrigo), le spine d'adresses (adresses_residentielles), les bornes IRVE
 # (bornes_recharges) et le hub vélo (stationnement_velo).
-construire_sources_offre_mobilite <- function(cache = "data/raw") {
+construire_sources_offre_mobilite <- function(
+    cache = "data/raw",
+    fichier_korrigo_extrait = file.path(
+      dossier_extrait_cache(cache), "stops.txt")) {
   fichier <- function(id) {
     sources_pour(id)$fichier[[1L]]
   }
@@ -318,7 +318,7 @@ construire_sources_offre_mobilite <- function(cache = "data/raw") {
   )
   list(
     korrigo = normaliser_stops_gtfs(
-      lire_stops_gtfs(file.path(cache, fichier("korrigo")))
+      lire_stops_gtfs(fichier_korrigo_extrait)
     ),
     adresses_residentielles = adresses,
     bornes_recharges = normaliser_bornes_recharges(

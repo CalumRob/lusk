@@ -65,7 +65,8 @@
 # ne dézipe jamais lui-même, la fraîcheur du zip traverse la cible). Le
 # contrat exige que toute source LUE (sources_brut effectif ∪ extractions)
 # soit attestée par les `sources` d'au moins un agrégat (revue #1447
-# KEY 1), la correction des lectures étant épinglée au graphe), le symbole de son
+# KEY 1 ; la correction des lectures est épinglée au graphe). Chaque entrée
+# porte aussi le symbole de son
 # agrégateur (appelé par symbole au graphe — le suivi d'imports hashe son
 # corps), ses entrées supplémentaires tracées (liste nommée de symboles de
 # cibles : le squelette canonique partagé des agrégats à squelette —
@@ -88,8 +89,9 @@ registre_agregats <- function() {
       vintages = "vintages_table_logement_stock",
       entrees = list(squelette = as.name("squelette_canonique")),
       sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id)),
-      sources_brut = as.character(MANIFEST_RP_LOGEMENT$id),
-      extractions_brut = list(epci = as.name("fichier_epci_extrait")),
+      sources_brut = character(0),
+      extractions_brut = list(epci = symbole_extraction("epci"),
+                              logements = symbole_extraction("logements")),
       brut_builder = "construire_brut_logement_stock",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -123,10 +125,12 @@ registre_agregats <- function() {
       sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
                                MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
                                MANIFEST_EPCI$id)),
-      sources_brut = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
-                                    MANIFEST_MENAGES$id,
-                                    MANIFEST_AGE_DETAIL$id)),
-      extractions_brut = list(epci = as.name("fichier_epci_extrait")),
+      sources_brut = character(0),
+      extractions_brut = list(
+        epci = symbole_extraction("epci"),
+        serie_historique = symbole_extraction("serie_historique"),
+        menages = symbole_extraction("menages"),
+        age_detail = symbole_extraction("age_detail")),
       brut_builder = "construire_brut_population",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -179,8 +183,11 @@ registre_agregats <- function() {
       entrees = list(base_epci = as.name("base_epci"),
                      squelette = as.name("squelette_canonique")),
       sources = as.character(MANIFEST_FLORES$id),
-      sources_brut = as.character(MANIFEST_FLORES$id),
-      extractions_brut = list(epci = as.name("fichier_epci_extrait")),
+      sources_brut = character(0),
+      extractions_brut = list(
+        epci = symbole_extraction("epci"),
+        flores_a38 = symbole_extraction("flores_a38"),
+        flores_a88 = symbole_extraction("flores_a88")),
       brut_builder = "construire_brut_flores",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -191,8 +198,10 @@ registre_agregats <- function() {
       entrees = list(base_epci = as.name("base_epci"),
                      squelette = as.name("squelette_canonique")),
       sources = as.character(MANIFEST_RP_CHOMAGE$id),
-      sources_brut = as.character(MANIFEST_RP_CHOMAGE$id),
-      extractions_brut = list(epci = as.name("fichier_epci_extrait")),
+      sources_brut = character(0),
+      extractions_brut = list(
+        epci = symbole_extraction("epci"),
+        rp_chomage = symbole_extraction("rp_chomage")),
       brut_builder = "construire_brut_rp_chomage",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -215,7 +224,9 @@ registre_agregats <- function() {
     # géométrique lu quand les archives sont présentes) et `cog_passage`
     # (le zip COG lu conditionnellement) — lus jamais projetés par ses
     # propres vintages. Depuis #1450 PR1, `epci` sort de `sources_brut` :
-    # lu via `fichier_epci_extrait` (extractions_brut).
+    # lu via `fichier_epci_extrait` (extractions_brut). Depuis PR2, les
+    # archives OCS-GE/patchs et le zip COG sortent aussi (extractions) :
+    # seul `communes_limites` (geojson direct) reste en `sources_brut`.
     artificialisation = list(
       slug = "artificialisation", nom = "agregats_artificialisation",
       brut = "brut_artificialisation",
@@ -226,10 +237,16 @@ registre_agregats <- function() {
       sources = as.character(c(MANIFEST_EPCI$id,
                                MANIFEST_SERIE_HISTORIQUE$id,
                                MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id)),
-      sources_brut = as.character(c(MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id,
-                                    MANIFEST_COMMUNES_LIMITES$id,
-                                    MANIFEST_COG_PASSAGE$id)),
-      extractions_brut = list(epci = as.name("fichier_epci_extrait")),
+      sources_brut = as.character(MANIFEST_COMMUNES_LIMITES$id),
+      extractions_brut = c(
+        list(epci = symbole_extraction("epci"),
+             cog_passage = symbole_extraction("cog_passage")),
+        stats::setNames(
+          lapply(MANIFEST_OCSGE$id, symbole_extraction),
+          MANIFEST_OCSGE$id),
+        stats::setNames(
+          lapply(MANIFEST_OCSGE_PATCH$id, symbole_extraction),
+          MANIFEST_OCSGE_PATCH$id)),
       brut_builder = "construire_brut_etats_ocsge",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -241,7 +258,7 @@ registre_agregats <- function() {
                      squelette = as.name("squelette_canonique")),
       sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id)),
       sources_brut = as.character(MANIFEST_CONSOENAF$id),
-      extractions_brut = list(epci = as.name("fichier_epci_extrait")),
+      extractions_brut = list(epci = symbole_extraction("epci")),
       brut_builder = "construire_brut_consoenaf",
       vintages_builder = NULL,
       raccordement = FALSE),
@@ -285,8 +302,8 @@ registre_agregats <- function() {
       brut_builder = "construire_brut_subventions",
       vintages_builder = NULL,
       raccordement = FALSE),
-    # #1424 S7 P6 (D4) : `sources_brut` explicite — les 13 fichiers du
-    # registre lus par le brut (`construire_donnees_mobilite`, chemin de
+    # #1424 S7 P6 (D4) : `sources_brut` explicite — les fichiers du registre
+    # lus directement par le brut (`construire_donnees_mobilite`, chemin de
     # production) ; `sncf_voyageurs` et `dila_bdl` restent PROJETÉS par
     # les vintages (provenance publiée), jamais lus — le brut ne rebuild
     # plus sur leurs octets. La scission par calcul reste #1363.
@@ -304,13 +321,21 @@ registre_agregats <- function() {
         MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
         MANIFEST_DILA_BDL$id)),
       sources_brut = as.character(c(
-        "logements", MANIFEST_OSM_RESEAUX$id,
-        IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+        MANIFEST_OSM_RESEAUX$id,
         MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
-        MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
-        MANIFEST_COG_PASSAGE$id)),
-      extractions_brut = NULL,
+        MANIFEST_BORNES$id,
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id)),
+      # #1450 PR2 : les archives (logements/voitures, COG, GTFS korrigo, les
+      # quatre OCS-GE courants) sont lues via leurs cibles d'extraction —
+      # le brut Mobilité ne dézipe plus rien (ni en direct, ni via ses
+      # lecteurs voitures/COG/stops/réseaux).
+      extractions_brut = c(
+        list(logements = symbole_extraction("logements"),
+             cog_passage = symbole_extraction("cog_passage"),
+             korrigo = symbole_extraction("korrigo")),
+        stats::setNames(
+          lapply(IDS_OCSGE_ARTIFICIALISATION_COURANTS, symbole_extraction),
+          IDS_OCSGE_ARTIFICIALISATION_COURANTS)),
       brut_builder = "construire_donnees_mobilite",
       vintages_builder = "vintages_mobilite",
       raccordement = TRUE)
@@ -461,18 +486,26 @@ verifier_contrat_registre_agregats <- function(agregats,
                      paste(inconnues, collapse = ", ")))
     }
     # `sources_brut` explicite (revue #1444 KEY 3, relâchée #1424 S7 P6
-    # D5) : la règle exacte — vecteur d'ids non vide, sans doublon ni NA,
-    # tous au REGISTRE des sources. Plus d'exigence de sous-ensemble des
+    # D5) : la règle exacte — vecteur d'ids sans doublon ni NA, tous au
+    # REGISTRE des sources. Plus d'exigence de sous-ensemble des
     # `sources` projetées : un fichier lu sans être projeté par SES
     # vintages (communes_limites/cog de l'artificialisation) est licite
     # s'il est attesté ailleurs (garde d'attestation après la boucle) — la
     # correction des lectures vit dans les entrées réelles, épinglée par
-    # les tests de graphe.
+    # les tests de graphe. Depuis #1450 PR2, le vecteur peut être VIDE
+    # (`character(0)` = le brut ne lit aucune source directement) :
+    # licite seulement avec des `extractions_brut` non NULL (toutes ses
+    # lectures passent par les cibles d'extraction) — un brut qui ne lit
+    # rien du tout est refusé.
     if (!is.null(entree$sources_brut)) {
-      if (!is.character(entree$sources_brut) || !length(entree$sources_brut) ||
+      if (!is.character(entree$sources_brut) ||
           anyNA(entree$sources_brut) || anyDuplicated(entree$sources_brut)) {
         manquer(paste0("agrégat ", slug, " : sources_brut doit être un ",
                        "vecteur d'ids non vide et sans doublon"))
+      }
+      if (!length(entree$sources_brut) && is.null(entree$extractions_brut)) {
+        manquer(paste0("agrégat ", slug, " : sources_brut vide sans ",
+                       "extractions_brut — le brut ne lirait aucune source"))
       }
       inconnues_brut <- setdiff(entree$sources_brut, ids_sources)
       if (length(inconnues_brut)) {
@@ -497,11 +530,31 @@ verifier_contrat_registre_agregats <- function(agregats,
         manquer(paste0("agrégat ", slug, " : extractions_brut doit être ",
                        "une liste nommée de symboles, noms uniques"))
       }
+      # Les VALEURS aussi sont uniques (revue #1451, nit du contrat PR1) :
+      # deux ids pointant sur la même cible passeraient le graphe en
+      # silence (déduplication par nom d'argument) — refusé ici.
+      symboles_extraction <- vapply(extractions, as.character, character(1))
+      if (anyDuplicated(symboles_extraction)) {
+        manquer(paste0("agrégat ", slug, " : extractions_brut : cible(s) ",
+                       "d'extraction dupliquée(s) : ",
+                       paste(unique(symboles_extraction[
+                         duplicated(symboles_extraction)]),
+                         collapse = ", ")))
+      }
       inconnues_extraction <- setdiff(names(extractions), ids_sources)
       if (length(inconnues_extraction)) {
         manquer(paste0("agrégat ", slug,
                        " : extractions_brut hors registre : ",
                        paste(inconnues_extraction, collapse = ", ")))
+      }
+      # La cible d'extraction doit être DÉCLARÉE (membres_extraction(),
+      # extraction.R — la déclaration unique des membres par source) : une
+      # extraction sans membres déclarés ne peut pas être câblée au graphe.
+      non_declarees <- setdiff(names(extractions), names(membres_extraction()))
+      if (length(non_declarees)) {
+        manquer(paste0("agrégat ", slug,
+                       " : extractions_brut sans membres déclarés : ",
+                       paste(non_declarees, collapse = ", ")))
       }
       recoupement <- intersect(names(extractions),
                                sources_brut_effectives(entree))

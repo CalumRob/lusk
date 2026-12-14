@@ -164,25 +164,17 @@ construire_donnees_brut_chomage <- function(
     cache = "data/raw",
     sortie = "data/processed/economie/rp_chomage.rds",
     fichier_epci_extrait = file.path(
-      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_rp_chomage_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")) {
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 
-  # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
-  # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_RP_CHOMAGE$fichier) {
-    suppressWarnings(
-      utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
-    )
-  }
-
-  # la base EPCI partagée : reçue par l'argument `fichier_epci_extrait` —
-  # la cible d'extraction unique du graphe (#1450 PR1, déclarée en
-  # `extractions_brut` de l'entrée `chomage`), jamais dézipée ici
-  # (le défaut rejoue le chemin extrait du cache hors graphe).
+  # Le long RP chômage et la base EPCI parviennent par leurs cibles
+  # d'extraction uniques du graphe (#1450 PR2 ; défauts = les chemins
+  # extraits du cache) — aucun zip n'est dézipé ici.
   long <- lire_csv_long(
-    file.path(extrait, "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")
+    chemin_extrait(fichier_rp_chomage_extrait,
+                  "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")
   )
   reference <- lire_epci(fichier_epci_extrait)
 
