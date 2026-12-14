@@ -1,33 +1,17 @@
-# vintages_habitat -------------------------------------------------------------
-# Les trois vintages du thème, honnêtes PAR SOURCE (issue #19, spec #12) :
-#   - RP Logements : millésime annuel (les dates du manifeste) ;
-#   - DVF : livraisons semestrielles (les dates de publication du manifeste) ;
-#   - DPE : base roulante — pas de date de référence unique ; version et
-#     date_publication = la date du pull, lue sur le mtime du cache .rds ;
-#     sans pull (premier run, fixtures), l'horloge devient celle du RUN
-#     (#408 — jamais une ligne publiée sans AUCUNE horloge).
-# Cette table alimente la provenance des descripteurs v2 (une ligne par
-# source du manifeste, projetée par sources_depuis_vintages).
+# vintages_dpe -----------------------------------------------------------------
+# La table des vintages DPE (issue #1424 S7 P2 : le builder réel de l'ancien
+# bundle habitat, resserré sur les 4 sources DPE), honnête PAR SOURCE
+# (issue #19, spec #12) : base roulante — pas de date de référence unique ;
+# version et date_publication = la date du pull, lue sur le mtime du cache
+# .rds ; sans pull (premier run, fixtures), l'horloge devient celle du RUN
+# (#408 — jamais une ligne publiée sans AUCUNE horloge). Les millésimes RP et
+# DVF sont des projections directes du registre (test-agregats-logement-
+# stock.R). Cette table alimente la provenance des descripteurs v2 DPE.
 
-test_that("les vintages Habitat sont par source : RP annuel, DVF semestriel, DPE roulant", {
-  v <- vintages_habitat()
-
-  # RP Logements : le millésime annuel, ses deux dates du manifeste
-  rp <- v[v$id == "logements", ]
-  expect_equal(rp$version, "2023")
-  expect_equal(rp$date_reference, "2023-01-01")
-  expect_equal(rp$date_publication, "2026-06-30")
-
-  # DVF : un millésime par année de la fenêtre, livraisons semestrielles
-  dvf <- v[v$id %in% MANIFEST_DVF$id, ]
-  expect_setequal(dvf$version, as.character(ANNEE_DVF))
-  # chaque millésime a sa date de référence (fin d'année) et SA livraison
-  expect_true(all(dvf$date_reference == paste0(dvf$version, "-12-31")))
-  expect_true(all(dvf$date_publication == DATE_PUBLICATION_DVF))
-  # #1361 PR3 : l'ancienne « source de référence » unique du prix
-  # (dvf_<dernier millésime>_dep22, estampillée sur le payload v1) est
-  # supprimée — la provenance v2 est par cellule (descripteur + jeux de
-  # sources, test-ressources-habitat-v2.R).
+test_that("vintages_dpe : les 4 pulls départementaux, base roulante attestée par le lockfile", {
+  v <- vintages_dpe()
+  expect_setequal(v$id, MANIFEST_DPE$id)
+  expect_length(v$id, 4L)
 
   # DPE : la base roulante — pas de date de référence unique ; sans pull,
   # l'horloge de publication est celle du RUN (#408 : au moins une horloge).
@@ -58,7 +42,7 @@ test_that("la date de pull attestée des DPE vient du lockfile, pas du mtime du 
     Sys.setFileTime(chemin, as.POSIXct("2026-07-01 12:00:00", tz = "UTC"))
   }
 
-  v <- vintages_habitat(cache = cache)
+  v <- vintages_dpe(cache = cache)
 
   dpe <- v[v$id %in% MANIFEST_DPE$id, ]
   # #1103/#1128 : avec un lockfile qui atteste déjà les DPE, un cache sans
@@ -71,9 +55,8 @@ test_that("la date de pull attestée des DPE vient du lockfile, pas du mtime du 
     vapply(dpe$id, function(id) lock[[id]]$acquired_at, character(1))))
   # la base roulante garde sa sémantique : pas de date de référence
   expect_true(all(is.na(dpe$date_reference)))
-  # RP et DVF ne bougent pas : leurs dates restent celles du manifeste
-  expect_equal(v$date_publication[v$id == "logements"], "2026-06-30")
-  expect_equal(v$date_publication[v$id == "dvf_2025_dep22"], "2026-05-18")
+  # la table ne porte que les 4 sources DPE (S7 P2)
+  expect_setequal(v$id, MANIFEST_DPE$id)
 })
 
 # Une attestation DPE (sidecar OU enregistrement de lockfile) : la base roulante
@@ -108,13 +91,12 @@ test_that("DPE : un sidecar valide publie la vintage dérivée (YYYY-MM + horlog
   on.exit(unlink(cache, recursive = TRUE))
   attester_dpe(cache)
 
-  v <- vintages_habitat(cache = cache)
+  v <- vintages_dpe(cache = cache)
   dpe <- v[v$id %in% MANIFEST_DPE$id, ]
   expect_true(all(dpe$version == "2026-11"))
   expect_true(all(dpe$date_publication == "2026-11-18"))
   expect_true(all(is.na(dpe$date_reference)))
-  # RP et DVF (declaree) ne bougent pas
-  expect_equal(v$version[v$id == "logements"], "2023")
+  expect_setequal(v$id, MANIFEST_DPE$id)
 })
 
 test_that("DPE : un enregistrement de lockfile atteste aussi l'horloge d'acquisition (#1118)", {
@@ -148,11 +130,11 @@ test_that("DPE attesté : l'horloge d'acquisition atteint le descripteur v2 (#11
   cache <- tempfile("cache-dpe-descripteur-")
   on.exit(unlink(cache, recursive = TRUE))
   attester_dpe(cache)
-  v <- vintages_habitat(cache = cache)
+  v <- vintages_dpe(cache = cache)
 
-  fx <- load_fixture_habitat()
-  agregats <- construire_territoires_habitat(
-    fx, squelette_canonique_depuis_communes_test(fx$communes,
+  fx <- load_fixture_logement()
+  agregats <- construire_agregats_dpe(
+    fx$dpe, squelette_canonique_depuis_communes_test(fx$communes,
                                                  fx$communes$logements))
   jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
               reference_version = "test-v1")

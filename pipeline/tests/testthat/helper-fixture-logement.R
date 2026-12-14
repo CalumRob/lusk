@@ -1,18 +1,20 @@
-# helper-fixture-habitat -------------------------------------------------------
-# Le jeu de données synthétique du thème Habitat (issue #17, étendu #18) : la
-# même trame que le fixture Démographie (6 communes / 2 EPCIs / 2 départements /
-# région) étendue aux trois sources Habitat, DANS LA FORME des tables processées
-# que construire_donnees_habitat() assemble (les reshape/nettoyages #14/#15/#16
-# sont testés par leurs propres tests ; ici on consomme LEUR sortie) :
+# helper-fixture-logement ------------------------------------------------------
+# Le jeu de données synthétique des trois sources logement/DVF/DPE (issue #17,
+# étendu #18) : la même trame que le fixture Démographie (6 communes /
+# 2 EPCIs / 2 départements / région) étendue aux trois sources, DANS LA FORME
+# des tables processées que les trois bruts assemblent (les
+# reshape/nettoyages #14/#15/#16 sont testés par leurs propres tests ; ici on
+# consomme LEUR sortie) :
 #   - communes   : la table du stock RP Logements (une ligne par commune,
-#                  rp-logement-fixture.csv) ;
+#                  rp-logement-fixture.csv) — le brut `brut_logement_stock` ;
 #   - transactions : la table des mutations DVF dédupliquées (une ligne par
-#                  mutation, dvf-fixture.csv) ;
-#   - dpe        : la table DPE processée — le fixture brut (dpe-
-#                  fixture.csv) passe par nettoyer_dpe() dans le helper, comme
-#                  le fait le pipeline réel (construire_dpe_processe) : les cas
-#                  de dédoublonnage et de pondération des immeubles arrivent
-#                  au compute VRAIMENT résolus, pas préparés à la main.
+#                  mutation, dvf-fixture.csv) — le brut `brut_prix_dvf` ;
+#   - dpe        : la table DPE processée — le fixture brut (dpe-fixture.csv)
+#                  passe par nettoyer_dpe() dans le helper, comme le fait le
+#                  pipeline réel (construire_dpe_processe) : les cas de
+#                  dédoublonnage et de pondération des immeubles arrivent au
+#                  compute VRAIMENT résolus, pas préparés à la main — le brut
+#                  `brut_dpe`.
 # Le jeu couvre : un ex æquo de médiane prix/m² (A1/C), un cas n < 10 (D),
 # un cas poolé-vs-année (B), un cas n < 30 (D), un immeuble pondéré poids > 1
 # (IMM-B1 poids 20, IMM-B2 10 - 1), un dédoublonnage (M-C1 remplacé par M-C2) —
@@ -21,7 +23,7 @@
 # Composantes depuis #1361 PR3) : A1 (22001), B (29001), E (22003)
 # performant, F (22004) passoire, D (22002) le cas n < 30 supprimé.
 
-load_fixture_habitat <- function() {
+load_fixture_logement <- function() {
   communes <- readr::read_csv(
     testthat::test_path("fixtures", "rp-logement-fixture.csv"),
     col_types = readr::cols(
@@ -58,3 +60,100 @@ load_fixture_habitat <- function() {
   )
 }
 
+# --- Le fixture des ressources v2 logement/DVF/DPE (issue #1424 S7 P2) -------
+# Les trois sous-agrégats du fixture commité + le jeu de la référence mini
+# publiée en fichier via le seam partagé `reference_v2_theme_test`
+# (helper-reference-canonique.R) + les trois tables de vintages (projections
+# directes pour le stock et le prix, builder réel pour le DPE). Mémoïsé par
+# session de test, comme l'ancien `habitat_v2_fixture`.
+fixture_ressources_logement <- local({
+  cache <- NULL
+  function() {
+    if (!is.null(cache)) return(cache)
+    # S4 : squelette canonique du fixture (épingle = logements — le
+    # squelette historique du thème, octet pour octet)
+    fx <- load_fixture_logement()
+    squelette <- squelette_canonique_depuis_communes_test(
+      fx$communes, fx$communes$logements)
+    agregats_stock <- construire_agregats_logement_stock(
+      fx$communes, squelette)
+    agregats_dpe <- construire_agregats_dpe(fx$dpe, squelette)
+    agregats_prix <- construire_agregats_prix_dvf(
+      fx$transactions, squelette)
+    recu_ref <- reference_v2_theme_test(
+      agregats_stock, repertoire = tempfile("ref-logement-"))
+    cache <<- list(
+      agregats_stock = agregats_stock,
+      agregats_dpe = agregats_dpe,
+      agregats_prix = agregats_prix,
+      jeu = lire_reference_v2_jeu(recu_ref$chemin),
+      squelette = squelette,
+      vintages_stock = vintages_depuis_manifest(sources_pour(
+        registre_agregats()[["logement_stock"]]$sources)),
+      vintages_dpe = vintages_dpe(),
+      vintages_prix = vintages_depuis_manifest(sources_pour(
+        registre_agregats()[["prix_dvf"]]$sources))
+    )
+    cache
+  }
+})
+
+# L'agrégat (et les vintages) d'UNE ressource du fixture, par son id — le
+# routage par contenu des tests transverses aux trois agrégats (S7 P2).
+agregats_pour_ressource <- function(fx, id) {
+  if (id %in% c("mix_logements", "statut", "age_du_bati", "type")) {
+    fx$agregats_stock
+  } else if (id %in% c("part_passoires", "distribution_dpe")) {
+    fx$agregats_dpe
+  } else {
+    fx$agregats_prix
+  }
+}
+
+vintages_pour_ressource <- function(fx, id) {
+  if (id %in% c("mix_logements", "statut", "age_du_bati", "type")) {
+    fx$vintages_stock
+  } else if (id %in% c("part_passoires", "distribution_dpe")) {
+    fx$vintages_dpe
+  } else {
+    fx$vintages_prix
+  }
+}
+
+# Les vintages d'UNE ressource hors fixture (agregats synthétiques des tests) :
+# projection directe du registre pour le stock et le prix, builder réel DPE.
+vintages_pour_ressource_id <- function(id) {
+  if (id %in% c("mix_logements", "statut", "age_du_bati", "type")) {
+    vintages_depuis_manifest(sources_pour(
+      registre_agregats()[["logement_stock"]]$sources))
+  } else if (id %in% c("part_passoires", "distribution_dpe")) {
+    vintages_dpe()
+  } else {
+    vintages_depuis_manifest(sources_pour(
+      registre_agregats()[["prix_dvf"]]$sources))
+  }
+}
+
+# Une cellule du long produit par un builder.
+cellule_logement_v2 <- function(res, cible, axe = NULL, cle = NULL) {
+  cellules <- res$cellules
+  sel <- cellules$cible == cible
+  if (!is.null(axe)) sel <- sel & cellules[[axe]] == cle
+  bloc <- cellules[sel, , drop = FALSE]
+  expect_equal(nrow(bloc), 1L)
+  bloc
+}
+
+# L'aller-retour écrivain/lecteur : la forme canonique relue du fichier
+# est identique à celle rendue par l'écrivain (même validation, un seul
+# chemin — la forme fichier, jamais une seconde copie).
+ronde_logement_v2 <- function(res, jeu) {
+  recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                               jeu$ordre_cibles,
+                               repertoire = tempfile("formes-logement-"),
+                               types_cibles = jeu$types_cibles)
+  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
+                                      jeu$types_cibles),
+                   recu$forme)
+  recu
+}

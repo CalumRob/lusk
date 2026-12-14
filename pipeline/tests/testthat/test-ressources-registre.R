@@ -10,8 +10,9 @@
 
 test_that("le registre déclare exactement les 25 ressources expédiées, dans l'ordre par slug", {
   attendu <- list(
-    habitat = c("mix_logements", "statut", "age_du_bati", "type",
-                "part_passoires", "distribution_dpe", "prix_m2"),
+    logement_stock = c("mix_logements", "statut", "age_du_bati", "type"),
+    dpe = c("part_passoires", "distribution_dpe"),
+    prix_dvf = c("prix_m2"),
     population = c("densite", "structure_age", "evolution_population",
                     "taille_menages", "taux_solde_naturel",
                     "taux_solde_migratoire", "population"),
@@ -32,7 +33,7 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
   expect_identical(anyDuplicated(toutes), 0L)
   # un slug non scalaire ou inconnu est refusé nommément, jamais une
   # erreur cryptique de condition (revue #1431 N2).
-  expect_error(ids_ressources_registre(c("habitat", "economie")), "un seul agrégat")
+  expect_error(ids_ressources_registre(c("logement_stock", "economie")), "un seul agrégat")
   expect_error(ids_ressources_registre("inconnu"), "slug inconnu")
 })
 
@@ -40,8 +41,8 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
   registre <- registre_ressources()
   agregats <- registre_agregats()
   expect_identical(names(agregats),
-                   c("habitat", "population", "economie", "milieux",
-                     "programmes", "mobilite"))
+                   c("logement_stock", "prix_dvf", "dpe", "population",
+                     "economie", "milieux", "programmes", "mobilite"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -76,12 +77,22 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
 test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par symbole et entrées tracées", {
   agregats <- registre_agregats()
   attendus <- list(
-    habitat = list(nom = "agregats_habitat", brut = "brut_habitat",
-                   agregateur = "construire_territoires_habitat",
-                   brut_builder = "construire_donnees_habitat",
-                   vintages_builder = "vintages_habitat",
-                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id,
-                                            MANIFEST_DVF$id, MANIFEST_DPE$id))),
+    logement_stock = list(nom = "agregats_logement_stock",
+                   brut = "brut_logement_stock",
+                   agregateur = "construire_agregats_logement_stock",
+                   brut_builder = "construire_brut_logement_stock",
+                   vintages_builder = NULL,
+                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id))),
+    prix_dvf = list(nom = "agregats_prix_dvf", brut = "brut_prix_dvf",
+                   agregateur = "construire_agregats_prix_dvf",
+                   brut_builder = "construire_transactions_dvf",
+                   vintages_builder = NULL,
+                   sources = as.character(MANIFEST_DVF$id)),
+    dpe = list(nom = "agregats_dpe", brut = "brut_dpe",
+                   agregateur = "construire_agregats_dpe",
+                   brut_builder = "construire_dpe_processe",
+                   vintages_builder = "vintages_dpe",
+                   sources = as.character(MANIFEST_DPE$id)),
     population = list(nom = "agregats_population", brut = "brut_population",
                        agregateur = "construire_agregats_population",
                        brut_builder = "construire_brut_population",
@@ -167,7 +178,7 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
   # programmes (cible unique `base_epci` — plus de relais par producteur),
   # les relais propres d'économie (Q-E6) et les conventions SCDL de
   # programmes (#1364 PR2).
-  for (slug in c("habitat", "population", "milieux")) {
+  for (slug in c("logement_stock", "prix_dvf", "dpe", "population", "milieux")) {
     expect_identical(names(agregats[[slug]]$entrees), "squelette",
                      info = slug)
     expect_identical(as.character(agregats[[slug]]$entrees$squelette),
@@ -215,13 +226,13 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
 
   # source hors registre des sources : refusé en le nommant.
   fautif <- agregats
-  fautif$habitat$sources <- c(fautif$habitat$sources, "source_inexistante")
+  fautif$logement_stock$sources <- c(fautif$logement_stock$sources, "source_inexistante")
   expect_error(verifier_contrat_registre_agregats(fautif),
                "source_inexistante", fixed = TRUE)
 
   # builder du brut inexistant du namespace : refusé en le nommant.
   fautif <- agregats
-  fautif$habitat$brut_builder <- "construire_inexistant"
+  fautif$logement_stock$brut_builder <- "construire_inexistant"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "construire_inexistant", fixed = TRUE)
 

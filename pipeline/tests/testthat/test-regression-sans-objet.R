@@ -1,8 +1,8 @@
 # test-regression-sans-objet ---------------------------------------------------
 # LE GATE DE RÉGRESSION du fix « Sans objet » (issue #131, décision 2026-08-06).
 #
-# Ce que le gate certifie : les agregats population et les agregats Habitat
-# (#1361 PR3 : plus de payload habitat) ne changent QUE par le retrait des
+# Ce que le gate certifie : les agregats population et les agregats du stock
+# de logements (S7 P2 ; #1361 PR3 : plus de payload habitat) ne changent QUE par le retrait des
 # lignes « Sans objet » — rien d'autre. Le fix touche la
 # machinerie PARTAGÉE (lire_epci normalise le code « ZZZZZZZZZ » de la base
 # INSEE en NA — sources_epci.R ; squelette_territoires refuse de fabriquer
@@ -28,11 +28,11 @@
 #      TOUT le reste — communes, EPCIs réels, départements, région, colonnes
 #      de mesure — est octet-pour-octet identique à l'ancien monde débarrassé
 #      du fantôme ;
-#   3. le post-change (agregats population ; agregats Habitat) ne laisse
+#   3. le post-change (agregats population ; agregats logement_stock) ne laisse
 #      traîner nulle part « Sans objet » / « ZZZZZZZZZ » et porte les îles
 #      en communes sans EPCI.
 # Les lignes non-îles sont comparées au niveau de la TABLE DES TERRITOIRES du
-# thème (construire_agregats_population / construire_territoires_habitat) : c'est
+# thème (construire_agregats_population / construire_agregats_logement_stock) : c'est
 # l'intermédiaire dont dérivent les ressources v2 (#1359 PR3 : plus de
 # payload de la population) — leur identité octet-pour-octet garantit celle des
 # formes entières (les builders sont des fonctions pures de cette table).
@@ -71,7 +71,7 @@ iles_population <- function() {
   )
 }
 
-iles_habitat <- function() {
+iles_logement_stock <- function() {
   tibble::tribble(
     ~code, ~nom, ~departement, ~epci, ~nom_epci,
     ~logements, ~logements_principales, ~logements_secondaires, ~logements_vacants,
@@ -215,31 +215,26 @@ test_that("Population : les agregats ne changent que par le retrait du fantôme 
   expect_true(is.finite(ile55$population) && is.finite(ile55[[COL_POP_DEBUT]]))
 })
 
-# --- 3. Le gate Habitat --------------------------------------------------------
+# --- 3. Le gate du stock de logements -----------------------------------------
+# Depuis S7 P2, le gate se lit sur `agregats_logement_stock` (les communes RP :
+# le fantôme naît de la jointure EPCI des communes) ; le comportement des
+# points DVF/DPE des communes sans EPCI est épinglé dans test-etendre-points.R.
 
-test_that("Habitat : les agregats ne changent que par le retrait du fantôme « Sans objet » (issue #131, #1361 PR3)", {
-  fx <- load_fixture_habitat()
-  brutes <- list(
-    communes = dplyr::bind_rows(fx$communes, iles_habitat()),
-    transactions = fx$transactions,
-    dpe = fx$dpe
-  )
-  normalisees <- list(
-    communes = normaliser_epci_communes(brutes$communes),
-    transactions = fx$transactions,
-    dpe = fx$dpe
-  )
+test_that("Logement stock : les agregats ne changent que par le retrait du fantôme « Sans objet » (issue #131, #1361 PR3, #1424 S7 P2)", {
+  fx <- load_fixture_logement()
+  brutes <- dplyr::bind_rows(fx$communes, iles_logement_stock())
+  normalisees <- normaliser_epci_communes(brutes)
 
-  # le delta au niveau de la table des intermédiaire Habitat (squelette partagé
-  # + agrégats RP/DVF/DPE) : identique, à l'exception du fantôme retiré
+  # le delta au niveau de la table intermédiaire du stock (squelette partagé
+  # + comptes RP sommés) : identique, à l'exception du fantôme retiré
   # S4 : chaque monde reçoit SON squelette canonique (épingle =
   # logements — le fantôme n'existe que dans l'ancien)
-  ancien <- construire_territoires_habitat(
-    brutes, squelette_canonique_depuis_communes_test(brutes$communes,
-                                                     brutes$communes$logements))
-  nouveau <- construire_territoires_habitat(
+  ancien <- construire_agregats_logement_stock(
+    brutes, squelette_canonique_depuis_communes_test(
+      brutes, brutes$logements))
+  nouveau <- construire_agregats_logement_stock(
     normalisees, squelette_canonique_depuis_communes_test(
-      normalisees$communes, normalisees$communes$logements))
+      normalisees, normalisees$logements))
   delta <- ancien %>%
     dplyr::filter(code != "ZZZZZZZZZ") %>%
     dplyr::mutate(epci = dplyr::if_else(code %in% ILES_BRETAGNE,
@@ -247,8 +242,8 @@ test_that("Habitat : les agregats ne changent que par le retrait du fantôme « 
     dplyr::arrange(code)
   expect_identical(delta, nouveau %>% dplyr::arrange(code))
 
-  # #1361 PR3 : Habitat n'a plus de payload v1 — le gate se lit sur
-  # l'intermédiaire `agregats_habitat` (source des ressources v2), sans
+  # #1361 PR3 : plus de payload v1 — le gate se lit sur l'intermédiaire
+  # `agregats_logement_stock` (source des ressources v2 du stock), sans
   # trace du fantôme et avec les îles en communes sans EPCI.
   tab <- nouveau
   expect_false(any(grepl("Sans objet|ZZZZZZZZZ", unlist(tab))))
@@ -258,7 +253,7 @@ test_that("Habitat : les agregats ne changent que par le retrait du fantôme « 
     expect_equal(ligne$type, "commune", info = ile)
     expect_true(is.na(ligne$epci), info = ile)
   }
-  # les EPCIs réels du fixture Habitat (200000001, 200000002), jamais le fantôme
+  # les EPCIs réels du fixture logement (200000001, 200000002), jamais le fantôme
   expect_setequal(tab$code[tab$type == "epci"],
                   c("200000001", "200000002"))
   expect_equal(sum(tab$type == "commune"),

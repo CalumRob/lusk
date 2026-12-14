@@ -17,7 +17,7 @@
 test_that("indicator_labels du fichier épinglé == la colonne libelle du registre (le pipeline déclare la vocabulaire)", {
   # #1361 PR3 : Habitat n'a plus de registre pipeline INDICATEURS_HABITAT —
   # ses libellés sont app-owned (le descripteur v2 est facts-only, testé dans
-  # test-ressources-habitat-v2.R). #1359 PR3 : même retrait pour Démographie
+  # tests ressources logement_stock/dpe/prix_dvf). #1359 PR3 : même retrait pour Démographie
   # (INDICATEURS_DEMOGRAPHIE supprimé, descripteur v2 facts-only testé dans
   # test-ressources-population-v2.R). #1360 PR3 : même retrait pour
   # Économie (INDICATEURS_ECONOMIE supprimé avec le seam `publier`,

@@ -1054,27 +1054,37 @@ test_that("publish-reference refuse un schéma non installé, sans aucun DDL", {
   expect_identical(nrow(tables), 0L)
 })
 
-test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact fichier contre base", {
+test_that("logement/prix/dpe (#1361 PR2, #1424 S7 P2) : les 7 formes des trois agrégats, aller-retour exact fichier contre base", {
   s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
 
   # Même composition que la cible forme_<id> du graphe (PR2) : les agregats
-  # du fixture commité, le jeu lu dans le fichier de référence mini (via
-  # lire_reference_v2_jeu), la table des vintages du thème, le builder de
-  # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
-  # couvre exactement les 11 territoires du fixture (6 communes, 2 EPCI,
-  # 2 départements, région) et vient du seam partagé
-  # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
-  # `habitat_v2_fixture`) : aucun fixture de référence propre à ce fichier.
-  fx <- load_fixture_habitat()
-  agregats <- construire_territoires_habitat(
-    fx, squelette_canonique_depuis_communes_test(fx$communes,
-                                                 fx$communes$logements))
-  f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
+  # du fixture commité (les trois sous-agrégats S7 P2), le jeu lu dans le
+  # fichier de référence mini (via lire_reference_v2_jeu), la table des
+  # vintages de CHAQUE agrégat, le builder de chaque ressource PAR SYMBOLE,
+  # puis l'écrivain unique. La référence mini couvre exactement les 11
+  # territoires du fixture (6 communes, 2 EPCI, 2 départements, région) et
+  # vient du seam partagé `reference_v2_theme_test`
+  # (helper-reference-canonique.R, celui de `fixture_ressources_logement`) :
+  # aucun fixture de référence propre à ce fichier.
+  fx <- load_fixture_logement()
+  squelette <- squelette_canonique_depuis_communes_test(
+    fx$communes, fx$communes$logements)
+  agregats_stock <- construire_agregats_logement_stock(fx$communes, squelette)
+  agregats_dpe <- construire_agregats_dpe(fx$dpe, squelette)
+  agregats_prix <- construire_agregats_prix_dvf(fx$transactions, squelette)
+  f_ref <- reference_v2_theme_test(agregats_stock, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_habitat()
+  agregats_par_ressource <- list(
+    agregats_stock = agregats_stock, agregats_dpe = agregats_dpe,
+    agregats_prix = agregats_prix,
+    vintages_stock = vintages_depuis_manifest(sources_pour(
+      registre_agregats()[["logement_stock"]]$sources)),
+    vintages_dpe = vintages_dpe(),
+    vintages_prix = vintages_depuis_manifest(sources_pour(
+      registre_agregats()[["prix_dvf"]]$sources)))
 
   builders <- list(
     mix_logements = ressource_mix_logements,
@@ -1085,13 +1095,18 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
     distribution_dpe = ressource_distribution_dpe,
     prix_m2 = ressource_prix_m2
   )
-  # Chaque ressource réelle du producteur : fichier relu contre base relue —
-  # forme alignée identique (identical()), descripteur canoniquement égal,
-  # hash de contenu égal (v2t_verifier, l'égalité §7 du fichier). Les
+  # Chaque ressource réelle des trois agrégats : fichier relu contre base
+  # relue — forme alignée identique (identical()), descripteur canoniquement
+  # égal, hash de contenu égal (v2t_verifier, l'égalité §7 du fichier). Les
   # refus/idempotence/rollback sont prouvés par le palier fondation
   # ci-dessus — pas dupliqués ici.
-  for (id in ids_ressources_registre("habitat")) {
-    res <- builders[[id]](agregats, jeu, vintages)
+  ids_7 <- c(ids_ressources_registre("logement_stock"),
+             ids_ressources_registre("dpe"),
+             ids_ressources_registre("prix_dvf"))
+  for (id in ids_7) {
+    res <- builders[[id]](agregats_pour_ressource(agregats_par_ressource, id),
+                          jeu,
+                          vintages_pour_ressource(agregats_par_ressource, id))
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
     expect_identical(recu$resource_id, id)
@@ -1107,7 +1122,7 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(ids_ressources_registre("habitat")))
+                   sort(ids_7))
 })
 
 test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour exact fichier contre base", {

@@ -86,7 +86,7 @@ logements_mini <- tibble::tribble(
 
 # la base des EPCI bretonne (lire_epci, déjà filtrée Bretagne) — même forme
 # que dans le fixture Démographie
-epci_habitat_mini <- tibble::tribble(
+epci_rp_mini <- tibble::tribble(
   ~CODGEO, ~LIBGEO, ~EPCI, ~LIBEPCI, ~DEP, ~REG,
   "22001", "Commune A1", "200000001", "EPCI X", "22", "53",
   "29001", "Commune B", "200000002", "EPCI Y", "29", "53"
@@ -162,7 +162,7 @@ test_that("assembler_communes_rp : la forme du contrat, Bretagne seulement", {
     pivoter_statut_rp(logements_mini),
     pivoter_build_end_rp(logements_mini),
     pivoter_type_rp(logements_mini),
-    epci_habitat_mini
+    epci_rp_mini
   )
 
   # une ligne par commune bretonne ; 44001 éliminée à la jointure

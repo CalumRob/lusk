@@ -163,7 +163,7 @@ test_that("la variable de sélection par thème est retirée : le graphe ignore 
   expect_true(all(c("brut_programmes", "agregats_programmes",
                     "vintages_table_programmes",
                     paste0("forme_", ids_ressources_registre("programmes")),
-                    "brut_population", "brut_habitat", "brut_mobilite") %in% noms))
+                    "brut_population", "brut_logement_stock", "brut_prix_dvf", "brut_dpe", "brut_mobilite") %in% noms))
 })
 
 test_that("clôture amont exacte d'une forme programmes : ses sources, son agrégat, ses relais, la référence", {
@@ -236,7 +236,7 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
   expect_identical(sort(sources_amont), sort(sources_attendues))
   # jamais le brut/l'agrégat/les vintages ni les formes d'un autre
   # producteur, jamais un verrou, jamais publie_programmes
-  for (autre in c("habitat", "population", "economie", "milieux",
+  for (autre in c("logement_stock", "prix_dvf", "dpe", "population", "economie", "milieux",
                   "mobilite")) {
     expect_false(any(c(paste0("brut_", autre), paste0("agregats_", autre),
                        paste0("vintages_table_", autre)) %in% amont_forme),
@@ -264,7 +264,7 @@ test_that("la chaîne programmes ne nourrit que ses formes : rien des CINQ thèm
     paste0("forme_", ids_ressources_registre("programmes")),
     "verif_programmes", "verif_subventions")
   aval <- unique(aretes$to[aretes$from %in% cibles_programmes])
-  cinq_themes <- c("population", "habitat", "economie", "mobilite", "milieux")
+  cinq_themes <- c("population", "logement_stock", "prix_dvf", "dpe", "economie", "mobilite", "milieux")
   cibles_autres <- c(
     paste0("brut_", cinq_themes), paste0("agregats_", cinq_themes),
     paste0("vintages_table_", cinq_themes),
