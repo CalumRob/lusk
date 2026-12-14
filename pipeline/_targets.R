@@ -834,36 +834,27 @@ cibles_partagees <- list(
   classes_densite_cible, classes_littoral_cible, appartenances_cible,
   zones_appartenances_cible, reference_canonique_cible,
   forme_reference_cible, cible_fichier_epci_extrait)
-if (!setequal(noms_cibles_grappe(cibles_partagees),
-              referentiel_partage$cibles)) {
-  stop("noms_referentiel_partage — les cibles partagées assemblées divergent ",
-       "de la constante partagée (assemblées : ",
-       paste(noms_cibles_grappe(cibles_partagees), collapse = ", "),
-       " ; constante : ",
-       paste(referentiel_partage$cibles, collapse = ", "), ").",
-       call. = FALSE)
-}
+# La garde elle-même vit dans le paquet (`verifier_cibles_partagees`,
+# sources_registre.R — issue #1424 S7, carry-over D-1 : testable contre une
+# constante divergente) ; l'appelant passe la lecture déjà faite ci-dessus.
+verifier_cibles_partagees(cibles_partagees, referentiel_partage$cibles)
 cibles_sans_verrous <- c(
   cibles_partagees,
   grappes_sources, grappes_couche1, grappes_formes
 )
-verifications <- c(
-  grappe_verrous(cibles_existantes = noms_cibles_grappe(cibles_sans_verrous)),
-  list(cible_fichier_epci_extrait)
-)
+verifications <- grappe_verrous(
+  cibles_existantes = noms_cibles_grappe(cibles_sans_verrous))
 
-
+# La liste finale REPREND `cibles_partagees` telle quelle (issue #1424 S7,
+# carry-over D-3) : plus aucune seconde énumération à la main des cibles
+# partagées — un oubli dans la liste finale est structurellement impossible,
+# et la garde ci-dessus couvre exactement ce qui part au graphe.
+# NB : `cible_fichier_epci_extrait` n'est plus ré-ajoutée aux verifications
+# (elle est déjà dans `cibles_partagees` — l'ancien doublon disparaît avec
+# la reprise).
 list(
-  fichier_epci_geo_api_cible,
-  base_epci_cible,
-  squelette_canonique_cible,
+  cibles_partagees,
   grappes_sources,
-  classes_densite_cible,
-  classes_littoral_cible,
-  appartenances_cible,
-  zones_appartenances_cible,
-  reference_canonique_cible,
-  forme_reference_cible,
   grappes_couche1,
   grappes_formes,
   verifications

@@ -80,6 +80,32 @@ test_that("noms_referentiel_partage : la source unique des ids et cibles partag�
                      "forme_reference_territoires"))
 })
 
+test_that("verifier_cibles_partagees refuse une liste assemblée divergente en nommant les deux listes (revue #1437 D-1)", {
+  # Test sensible à la mutation : sans la garde extraite de _targets.R
+  # (`verifier_cibles_partagees`), ou si elle devient un no-op, les
+  # expect_error ci-dessous échouent — la garde du graphe n'est plus une
+  # ligne morte non testée.
+  assemblees <- lapply(noms_referentiel_partage()$cibles,
+                       function(nom) list(name = nom))
+  expect_true(verifier_cibles_partagees(assemblees))
+
+  # un renommage : le refus nomme le nom assemblé fautif ET la constante.
+  divergentes <- assemblees
+  divergentes[[1]]$name <- "cible_renommee"
+  expect_error(verifier_cibles_partagees(divergentes),
+               "divergent", fixed = TRUE)
+  expect_error(verifier_cibles_partagees(divergentes),
+               "cible_renommee", fixed = TRUE)
+  expect_error(verifier_cibles_partagees(divergentes),
+               "fichier_epci_geo_api", fixed = TRUE)
+
+  # une omission : même refus.
+  expect_error(verifier_cibles_partagees(assemblees[-1]),
+               "divergent", fixed = TRUE)
+  expect_error(verifier_cibles_partagees(assemblees[-1]),
+               "fichier_epci_geo_api", fixed = TRUE)
+})
+
 test_that("un verrou aux sources légères mais aux deps orphelines refuse bruyamment (revue #1437 S-1)", {
   # Une dérive de nommage (dep renommée) ferait tomber silencieusement le
   # verrou du run léger : cibles_cron refuse en nommant le verrou et la dep.
@@ -89,6 +115,46 @@ test_that("un verrou aux sources légères mais aux deps orphelines refuse bruya
   fautif[[rang]]$deps <- "brut_renomme"
   expect_error(cibles_cron(verrous = fautif), "economie_chomage", fixed = TRUE)
   expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
+})
+
+test_that("cibles_cron refuse un verrou léger à attribution partielle dont la dep a dérivé (revue #1437 D-2)", {
+  # L'attribution gagne une source hors run léger ET la dep est renommée :
+  # la forme S6 (toutes les sources dans le run) laissait tomber le verrou
+  # en silence ; le verrou consomme le brut léger (`donnees`), il relève du
+  # run par construction — refus bruyant nommant slug et dep.
+  fautif <- registre_verrous()
+  rang <- match("economie_chomage",
+                vapply(fautif, `[[`, character(1), "slug"))
+  fautif[[rang]]$sources <- c(fautif[[rang]]$sources, "consoenaf")
+  fautif[[rang]]$deps <- "brut_renomme"
+  expect_error(cibles_cron(verrous = fautif), "economie_chomage", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
+})
+
+test_that("cibles_cron refuse un verrou léger à sources vidées dont la dep a dérivé (revue #1437 D-2)", {
+  # Même dérive, attribution vidée : le brut léger consommé (`donnees`)
+  # signe l'intention légère — jamais de chute silencieuse.
+  fautif <- registre_verrous()
+  rang <- match("economie_e2e",
+                vapply(fautif, `[[`, character(1), "slug"))
+  fautif[[rang]]$sources <- character(0)
+  fautif[[rang]]$deps <- c("brut_renomme", "fichier_epci_extrait")
+  expect_error(cibles_cron(verrous = fautif), "economie_e2e", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
+})
+
+test_that("cibles_cron refuse un verrou sans sources mais à dep définie quand l'autre dep a dérivé (revue #1437 D-2)", {
+  # Verrou à attribution vide (mobilite_raccordement au registre) : une dep
+  # encore définie par le run léger signe un verrou du run dont l'autre dep
+  # a dérivé — refus bruyant, plus de chute silencieuse.
+  fautif <- registre_verrous()
+  rang <- match("mobilite_raccordement",
+                vapply(fautif, `[[`, character(1), "slug"))
+  fautif[[rang]]$deps <- c("raccordement_renomme", "fichier_epci_extrait")
+  expect_error(cibles_cron(verrous = fautif),
+               "mobilite_raccordement", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif),
+               "raccordement_renomme", fixed = TRUE)
 })
 
 test_that("tar_make(names = …) + callr_function = NULL ne construit que la clôture nommée (#1424 S6)", {

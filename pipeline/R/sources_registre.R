@@ -230,3 +230,28 @@ noms_referentiel_partage <- function() {
       "reference_canonique", "forme_reference_territoires")
   )
 }
+
+# verifier_cibles_partagees -------------------------------------------------------
+# La garde de construction du graphe sur les noms partagés (issue #1424 S7,
+# carry-over D-1 de la revue #1437) : fonction testable appelée par
+# _targets.R sur `cibles_partagees` — les noms assemblés doivent égaler la
+# constante partagée, sinon refus bruyant nommant les deux listes. Extraite
+# ici (plutôt qu'inline dans _targets.R) pour être testable contre une
+# constante divergente : sans cette extraction la garde n'avait aucun test
+# qui échoue si on la supprime. `noms_attendus` défaut = la constante ;
+# _targets.R passe explicitement la lecture `referentiel_partage` qu'il a
+# déjà faite pour la grappe par source — même source, jamais une rellecture.
+verifier_cibles_partagees <- function(
+    cibles_assemblees,
+    noms_attendus = noms_referentiel_partage()$cibles) {
+  noms <- vapply(cibles_assemblees, function(t) t$name, character(1))
+  if (!setequal(noms, noms_attendus)) {
+    stop("noms_referentiel_partage — les cibles partagées assemblées divergent ",
+         "de la constante partagée (assemblées : ",
+         paste(noms, collapse = ", "),
+         " ; constante : ",
+         paste(noms_attendus, collapse = ", "), ").",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
