@@ -870,6 +870,27 @@ describe('filtre — plan de lecture', () => {
     expect(cles).toContain('population|commune') // prédicat
   })
 
+  it('Barres : repère variable relu au niveau membre du prédicat (recalcul du repère)', () => {
+    const spec = specBarres(pop10000)
+    const avecRepere: CahierFigureSpec = {
+      ...spec,
+      bars: { ...spec.bars!, reperes: { y: { cellule: { resource: 'ind_x', coordinates: {} } } } },
+    }
+    const cles = clesLectures(avecRepere, 'region')
+    expect(cles).toContain('ind_x|region') // niveau propre du repère
+    expect(cles).toContain('ind_x|commune') // recalcul filtré sur les passantes
+  })
+
+  it('Nuage : repère variable relu au niveau membre du prédicat (recalcul du repère)', () => {
+    const spec: CahierFigureSpec = {
+      ...specNuage, filtre: pop20000,
+      reperes: { y: { cellule: { resource: 'acces_voiture', coordinates: {} } } },
+    }
+    const cles = clesLectures(spec, 'region')
+    expect(cles).toContain('acces_voiture|region')
+    expect(cles).toContain('acces_voiture|commune')
+  })
+
   it('les sources servies incluent la Cellule de prédicat', () => {
     const popAvecSource: AdmittedCohort = {
       ...cohorte(popCellule, 'commune', [['22001', 5_000]]),
