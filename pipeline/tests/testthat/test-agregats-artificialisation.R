@@ -303,6 +303,27 @@ test_that("l'alignement COG 2025 : une édition différente SANS table de passag
   )
 })
 
+test_that("construire_agregats_artificialisation : colonnes manquantes refusées nommément (bracket tronqué ou brut sans identité)", {
+  brut_etats <- tibble::tibble(
+    code = "22001", nom = "A", departement = "22", epci = "200000001",
+    nom_epci = "X", artif_m2 = 400, artif_m3 = 500)
+  bracket <- tibble::tibble(
+    code = "22001", pop_debut = 100, pop_fin = 120,
+    millesime_debut = 2017L, millesime_fin = 2023L)
+  squelette <- squelette_enaf_artificialisation_fixture(brut_etats)
+
+  sans_pop <- bracket
+  sans_pop$pop_fin <- NULL
+  expect_error(construire_agregats_artificialisation(brut_etats, sans_pop,
+                                                     squelette),
+               "pop_fin")
+
+  sans_epci <- brut_etats[, names(brut_etats) != "epci"]
+  expect_error(construire_agregats_artificialisation(sans_epci, bracket,
+                                                     squelette),
+               "epci")
+})
+
 test_that("construire_brut_etats_ocsge : une commune absente du référentiel géométrique garde NA sur les états, jamais un 0", {
   cache <- cache_enaf_artificialisation()
   on.exit(unlink(cache, recursive = TRUE), add = TRUE)

@@ -449,6 +449,38 @@ test_that("construire_agregats_enaf : la fenêtre glissante du bracket — seuls
   expect_equal(t("200000001")$conso_fenetre, 30)
 })
 
+test_that("construire_agregats_enaf : colonnes manquantes refusées nommément (refus seul, jamais une somme sur un brut tronqué)", {
+  tables <- communes_sans_couverture()
+  squelette <- squelette_enaf_artificialisation_fixture(tables$brut_conso)
+
+  sans_surface <- tables$brut_conso
+  sans_surface$surfcom2025 <- NULL
+  expect_error(construire_agregats_enaf(sans_surface, tables$bracket,
+                                       squelette),
+               "surfcom2025")
+
+  sans_millesimes <- tables$bracket
+  sans_millesimes$millesime_fin <- NULL
+  expect_error(construire_agregats_enaf(tables$brut_conso, sans_millesimes,
+                                       squelette),
+               "millesime_fin")
+})
+
+test_that("construire_agregats_enaf : aucun niveau couvert (table entière hors couverture) — mesures NA, jamais la somme vide 0", {
+  brut_conso <- tibble::tibble(
+    code = "22099", nom = "Commune Ile", departement = "22",
+    epci = "200000001", nom_epci = "EPCI X",
+    consoenaf_couvert = FALSE,
+    naf21art25 = NA_real_, surfcom2025 = NA_real_)
+  bracket <- tibble::tibble(code = "22099", pop_debut = 100, pop_fin = 120,
+                            millesime_debut = 2017L, millesime_fin = 2023L)
+  squelette <- squelette_enaf_artificialisation_fixture(brut_conso)
+  agregats <- construire_agregats_enaf(brut_conso, bracket, squelette)
+  expect_true(all(is.na(agregats$naf21art25)))
+  expect_true(all(is.na(agregats$conso_fenetre)))
+  expect_true(all(is.na(agregats$surfcom2025)))
+})
+
 test_that("construire_agregats_enaf : fenêtre sans annuel — commune couverte à 0 fini, hors couverture à NA", {
   # bracket 2017-2017 : aucun annuel ne tombe dans [2017, 2017) — la fenêtre
   # mesure zéro consommation pour une couverte, jamais un 0 inventé pour

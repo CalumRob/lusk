@@ -164,7 +164,7 @@ construire_agregats_enaf <- function(donnees, bracket, squelette) {
   } else {
     mesures <- data.frame(code = character(0), stringsAsFactors = FALSE)
     for (colonne in colonnes_couvertes) {
-      mesures[[colonne]] <- NA_real_
+      mesures[[colonne]] <- rep(NA_real_, nrow(mesures))
     }
   }
   mesures <- mesures[c("code", colonnes_couvertes)]
