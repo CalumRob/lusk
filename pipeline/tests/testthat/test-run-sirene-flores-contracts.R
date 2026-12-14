@@ -1,4 +1,4 @@
-# test-run-economie-contracts ---------------------------------------------------
+# test-run-sirene-flores-contracts ---------------------------------------------------
 # Le test de bout en bout de la phase source-table du thème Économie/Emploi
 # (plan economie-pipeline-contracts, todo 8) : le run complet « télécharger →
 # extraire → normaliser → profiler » des familles de sources restantes —
@@ -158,7 +158,7 @@ executer_phase_sources <- function(cache, sortie) {
     flores_a88 = flores$flores_a88
   )
 
-  profil <- profil_economie(tables, reference_contrats,
+  profil <- profil_sirene_flores(tables, reference_contrats,
                             cible = file.path(sortie, "profil"))
   list(tables = tables, profil = profil, sortie = sortie)
 }

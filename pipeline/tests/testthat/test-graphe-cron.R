@@ -40,30 +40,37 @@ test_that("une cible en échec est signalée par le retour", {
   expect_false(executer_graphe_cron())
 })
 
-test_that("cibles_cron : les 18 formes légères et leurs 4 verrous, par agrégat", {
+test_that("cibles_cron : les 18 formes légères et leurs 5 verrous, par agrégat", {
   # épinglé : les formes des agrégats population/logement/emploi
-  # (population, logement_stock/dpe/prix_dvf, économie) dans l'ordre du registre des ressources,
+  # (population, logement_stock/dpe/prix_dvf, les quatre blocs SIRENE/
+  # Flores/RP chômage) dans l'ordre du registre des ressources,
   # puis les verrous dont TOUTES les dépendances sont définies par ce run —
-  # les trois verrous économie (brut économie) et verif_milieux_serie_historique
+  # les quatre verrous de bloc (deps = leur brut + l'extrait EPCI partagé)
+  # et verif_milieux_serie_historique
   # (qui ne lit que fichier_serie_historique, source de l'agrégat population),
-  # dans l'ordre du registre des verrous.
+  # dans l'ordre du registre des verrous (#1424 S7 P3 : economie_e2e
+  # supprimé, remplacé par effectifs_salaries + structure_etablissements).
   expect_identical(cibles_cron(), c(
     paste0("forme_", c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))),
     paste0("forme_", ids_ressources_registre("population")),
-    paste0("forme_", ids_ressources_registre("economie")),
+    paste0("forme_", c(ids_ressources_registre("effectifs_salaries"),
+                       ids_ressources_registre("chomage"),
+                       ids_ressources_registre("eco_activites"),
+                       ids_ressources_registre("structure_etablissements"))),
     "verif_milieux_serie_historique",
-    "verif_economie_chomage",
-    "verif_economie_eco_activites",
-    "verif_economie_e2e"))
-  expect_length(cibles_cron(), 22L)
+    "verif_chomage",
+    "verif_eco_activites",
+    "verif_effectifs_salaries",
+    "verif_structure_etablissements"))
+  expect_length(cibles_cron(), 23L)
 
   # un agrégat inconnu est refusé nommément, jamais ignoré.
   expect_error(cibles_cron(agregats = "agregats_inexistant"),
                "agregats_inexistant", fixed = TRUE)
 })
 
-# La clôture amont de cette liste dans le graphe complet (= l'ancien run
-# restreint, 123 cibles) est épinglée dans test-targets-graphe-cinq-themes.R
+# La clôture amont de cette liste dans le graphe complet (137 cibles depuis
+# #1424 S7 P3) est épinglée dans test-targets-graphe-cinq-themes.R
 # (lecture réseau mémoïsée partagée — budget série par test).
 
 test_that("noms_referentiel_partage : la source unique des ids et cibles partagées (revue #1437 S-1)", {
@@ -110,10 +117,10 @@ test_that("un verrou aux sources légères mais aux deps orphelines refuse bruya
   # Une dérive de nommage (dep renommée) ferait tomber silencieusement le
   # verrou du run léger : cibles_cron refuse en nommant le verrou et la dep.
   fautif <- registre_verrous()
-  rang <- match("economie_chomage",
+  rang <- match("chomage",
                 vapply(fautif, `[[`, character(1), "slug"))
   fautif[[rang]]$deps <- "brut_renomme"
-  expect_error(cibles_cron(verrous = fautif), "economie_chomage", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif), "chomage", fixed = TRUE)
   expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
 })
 
@@ -123,11 +130,11 @@ test_that("cibles_cron refuse un verrou léger à attribution partielle dont la 
   # en silence ; le verrou consomme le brut léger (`donnees`), il relève du
   # run par construction — refus bruyant nommant slug et dep.
   fautif <- registre_verrous()
-  rang <- match("economie_chomage",
+  rang <- match("chomage",
                 vapply(fautif, `[[`, character(1), "slug"))
   fautif[[rang]]$sources <- c(fautif[[rang]]$sources, "consoenaf")
   fautif[[rang]]$deps <- "brut_renomme"
-  expect_error(cibles_cron(verrous = fautif), "economie_chomage", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif), "chomage", fixed = TRUE)
   expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
 })
 
@@ -135,11 +142,12 @@ test_that("cibles_cron refuse un verrou léger à sources vidées dont la dep a 
   # Même dérive, attribution vidée : le brut léger consommé (`donnees`)
   # signe l'intention légère — jamais de chute silencieuse.
   fautif <- registre_verrous()
-  rang <- match("economie_e2e",
+  rang <- match("effectifs_salaries",
                 vapply(fautif, `[[`, character(1), "slug"))
   fautif[[rang]]$sources <- character(0)
   fautif[[rang]]$deps <- c("brut_renomme", "fichier_epci_extrait")
-  expect_error(cibles_cron(verrous = fautif), "economie_e2e", fixed = TRUE)
+  expect_error(cibles_cron(verrous = fautif), "effectifs_salaries",
+               fixed = TRUE)
   expect_error(cibles_cron(verrous = fautif), "brut_renomme", fixed = TRUE)
 })
 

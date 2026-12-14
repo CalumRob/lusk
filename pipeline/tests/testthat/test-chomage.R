@@ -1,4 +1,4 @@
-# test-analytics-economie-chomage -----------------------------------------------
+# test-chomage -----------------------------------------------
 # Le chômage au sens du recensement du thème Économie/Emploi (plan
 # economie-analytical-phase, gate G — NOUVELLE source RP) : l'indicateur 3
 # « Chômage (population active) » de docs/themes/economie-emploi.md — la part
@@ -315,7 +315,7 @@ test_that("un fixture 100 % emploi au lieu de travail échoue bruyamment, jamais
 
 test_that("le taux à la main : 2 chômeurs / 10 actifs -> 0.2 (la paire du contrat)", {
   f <- charger_fixture_chomage()
-  res <- construire_chomage_economie(normaliser_chomage(f, epci_chomage_mini)$table)
+  res <- construire_chomage(normaliser_chomage(f, epci_chomage_mini)$table)
   d <- res$table
   taux <- function(code) d$taux_chomage[d$commune == code]
 
@@ -337,7 +337,7 @@ test_that("la sémantique EMPSTA_ENQ : seuls chômeurs et population active entr
   # 22001 porte des inactifs ("3"=90, "31"=10, "33"=30, "35"=15, "36"=25,
   # "35T36"=20) et un total ("_T"=102) : AUCUN n'entre dans le taux — la paire
   # 2/10 reste exacte (jamais 2/(10+90+...))
-  res <- construire_chomage_economie(
+  res <- construire_chomage(
     normaliser_chomage(charger_fixture_chomage(), epci_chomage_mini)$table
   )
   d <- res$table
@@ -355,7 +355,7 @@ test_that("la sémantique EMPSTA_ENQ : seuls chômeurs et population active entr
 })
 
 test_that("un taux non calculable est NA et rapporté — jamais un zéro ou un infini inventé", {
-  res <- construire_chomage_economie(
+  res <- construire_chomage(
     normaliser_chomage(charger_fixture_chomage(), epci_chomage_mini)$table
   )
   d <- res$table
@@ -374,10 +374,10 @@ test_that("un taux non calculable est NA et rapporté — jamais un zéro ou un 
 
 test_that("le schéma de la table : commune × 1 taux, colonnes du contrat, déterminisme (ADR-0002)", {
   f <- charger_fixture_chomage()
-  d1 <- construire_chomage_economie(
+  d1 <- construire_chomage(
     normaliser_chomage(f, epci_chomage_mini)$table
   )$table
-  d2 <- construire_chomage_economie(
+  d2 <- construire_chomage(
     normaliser_chomage(f, epci_chomage_mini)$table
   )$table
 

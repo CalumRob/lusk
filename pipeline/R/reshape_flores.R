@@ -1,4 +1,4 @@
-# reshape_economie_flores -------------------------------------------------------
+# reshape_flores -------------------------------------------------------------------
 # Le remodelage de la source Flores du thème Économie/Emploi (plan
 # economie-pipeline-contracts, todo 5) : le produit INSEE 8266010 « Nombre
 # d'établissements et effectifs salariés par secteur d'activité et tranche

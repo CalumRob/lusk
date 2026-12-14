@@ -1204,43 +1204,52 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
                    sort(ids_ressources_registre("population")))
 })
 
-test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exact fichier contre base", {
+test_that("blocs SIRENE/Flores/RP (#1360 PR2, scindés #1424 S7 P3) : les 4 formes, aller-retour exact fichier contre base", {
   s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
 
-  # Même composition que les cibles agregats_economie / forme_<id> du
-  # graphe (PR2) : l'agrégateur couche 1b sur le fixture layer-1 partagé
-  # (`donnees_economie_v2_agregats` + `base_epci_economie`,
-  # helper-fixture-economie.R — celui des tests PR1), les artefacts
+  # Même composition que les cibles agregats_<bloc> / forme_<id> du graphe
+  # (PR2) : chaque agrégateur couche 1b de bloc sur le fixture layer-1
+  # partagé (`donnees_agregats_fixture` + `base_epci_fixture`,
+  # helper-fixture-agregats.R — celui des tests PR1), les artefacts
   # épinglés explicites, le jeu lu dans le fichier de référence mini (via
-  # lire_reference_v2_jeu), la table des vintages du thème, le builder de
-  # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence
-  # mini couvre exactement les 9 territoires du fixture (4 communes,
+  # lire_reference_v2_jeu), la table des vintages de CHAQUE bloc (sirene
+  # partagée éco+structure), le builder de chaque ressource PAR SYMBOLE
+  # sur SON agrégat de bloc, puis l'écrivain unique. La référence mini
+  # couvre exactement les 9 territoires du fixture (4 communes,
   # 2 EPCI, 2 départements, région) et vient du seam partagé
-  # `reference_v2_theme_test` : les agregats économie ne portent pas
+  # `reference_v2_theme_test` : les agregats des blocs ne portent pas
   # `nom` (PR1 les a restreints aux comptes), le squelette PARTAGÉ le
-  # dérive de la même base EPCI (poids n_etablissements, celui de
-  # construire_agregats_economie) — aucun fixture de référence propre à
-  # ce fichier.
-  agregats <- construire_agregats_economie(
-    donnees_economie_v2_agregats(), base_epci_economie,
-    artefact_egss(), artefact_naf_a17(),
-    squelette = squelette_canonique_depuis_base_test(base_epci_economie))
+  # dérive de la même base EPCI (poids n_etablissements du bloc éco) —
+  # aucun fixture de référence propre à ce fichier.
+  donnees <- donnees_agregats_fixture()
+  squelette <- squelette_canonique_depuis_base_test(base_epci_fixture)
+  agregats_par_bloc <- list(
+    eco_activites = construire_agregats_eco_activites(
+      donnees$sirene_snapshot, base_epci_fixture, artefact_egss(),
+      squelette = squelette),
+    structure_etablissements = construire_agregats_structure_etablissements(
+      donnees$sirene_snapshot, base_epci_fixture, artefact_naf_a17(),
+      squelette = squelette),
+    effectifs_salaries = construire_agregats_effectifs_salaries(
+      donnees, base_epci_fixture, squelette = squelette),
+    chomage = construire_agregats_chomage(
+      donnees$rp_chomage, base_epci_fixture, squelette = squelette))
+  agregats_eco <- agregats_par_bloc$eco_activites
   communes_ref <- dplyr::transmute(
-    base_epci_economie,
+    base_epci_fixture,
     code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
     nom_epci = LIBEPCI,
-    n_etablissements = agregats$n_etablissements[match(CODGEO,
-                                                       agregats$code)])
+    n_etablissements = agregats_eco$n_etablissements[match(
+      CODGEO, agregats_eco$code)])
   territoires_ref <- squelette_territoires(communes_ref,
                                            poids = "n_etablissements")
   expect_identical(sort(as.character(territoires_ref$code)),
-                   sort(as.character(agregats$code)))
+                   sort(as.character(agregats_eco$code)))
   f_ref <- reference_v2_theme_test(territoires_ref, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw")
 
   builders <- list(
     effectifs_salaries = ressource_effectifs_salaries,
@@ -1248,14 +1257,17 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
     eco_activites = ressource_eco_activites,
     structure_etablissements = ressource_structure_etablissements
   )
-  # Chaque ressource réelle du producteur : fichier relu contre base relue —
+  # Chaque ressource réelle de son bloc : fichier relu contre base relue —
   # forme alignée identique (identical()), descripteur canoniquement égal,
   # hash de contenu égal, reference_version égale (v2t_verifier, l'égalité
   # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
-  for (id in ids_ressources_registre("economie")) {
-    res <- builders[[id]](agregats, jeu, vintages)
+  for (id in names(builders)) {
+    # Le slug du bloc EST l'id de sa ressource (un agrégat par ressource).
+    vintages <- vintages_depuis_manifest(sources_pour(
+      registre_agregats()[[id]]$sources), cache = "data/raw")
+    res <- builders[[id]](agregats_par_bloc[[id]], jeu, vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
@@ -1326,7 +1338,8 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
-                   sort(ids_ressources_registre("economie")))
+                   sort(c("effectifs_salaries", "chomage", "eco_activites",
+                          "structure_etablissements")))
 })
 
 test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact fichier contre base", {

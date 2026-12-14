@@ -1,4 +1,4 @@
-# test-profile-economie ----------------------------------------------------------
+# test-profil-sirene-flores ----------------------------------------------------------
 # Le profilage et la validation « commune d'abord » du thème Économie/Emploi
 # (todo 7, plan economie-pipeline-contracts ; docs/themes/economie-emploi.md
 # §Pipeline notes — étape 3 « profile »). Le profilage consomme les sorties
@@ -104,8 +104,8 @@ valeur_suppression <- function(profil, table, statut) {
   suppr$lignes[suppr$statut == statut]
 }
 
-test_that("profil_economie : une section de rapport par table, dans l'ordre du contrat", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+test_that("profil_sirene_flores : une section de rapport par table, dans l'ordre du contrat", {
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # les trois tables du contrat, dans l'ordre — jamais une table fusionnée
   expect_named(profil, c("sirene_snapshot", "flores_a38", "flores_a88"))
@@ -119,7 +119,7 @@ test_that("profil_economie : une section de rapport par table, dans l'ordre du c
 })
 
 test_that("la couverture communale contre le référentiel partagé (commune-first)", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # SIRENE : les 4 communes bretonnes des fixtures sont présentes (une par
   # département) ; aucune absente, aucune inconnue
@@ -150,7 +150,7 @@ test_that("la couverture communale contre le référentiel partagé (commune-fir
 })
 
 test_that("comptes déterministes : lignes, communes, activités, mesures, total brut", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # SIRENE (todo 9, diffusion non retenue) : 5 cellules observées (7
   # établissements actifs), 4 communes, 4 codes APE, 1 mesure, 7 établissements
@@ -164,7 +164,7 @@ test_that("comptes déterministes : lignes, communes, activités, mesures, total
 })
 
 test_that("les cellules distinguent zéro observé, omis, manquant — jamais confondus", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # SIRENE : table creuse et sans zéro ni manquant — les cellules non
   # observées n'existent pas (0 établissement), elles sont OMISES : 80
@@ -184,7 +184,7 @@ test_that("les cellules distinguent zéro observé, omis, manquant — jamais co
 })
 
 test_that("la suppression est comptée là où la source la porte, et nommée", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # SIRENE : le statut de diffusion de la source n'est pas retenu (todo 9) —
   # chaque établissement actif avec commune et code APE exploitables compte,
@@ -211,7 +211,7 @@ test_that("la suppression est comptée là où la source la porte, et nommée", 
 })
 
 test_that("les exclusions sont agrégées par motif, total en tête", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # SIRENE : 7 établissements exclus, un motif documenté par ligne
   expect_equal(profil$sirene_snapshot$exclusions$lignes[
@@ -244,7 +244,7 @@ test_that("les exclusions sont agrégées par motif, total en tête", {
 })
 
 test_that("les résumés de sparsité / fiabilité sont déterministes", {
-  profil <- profil_economie(construire_tables_profil(), reference_profil)
+  profil <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # SIRENE : 5/80 cellules observées, max 2 établissements, moyenne 7/5,
   # aucune part de zéro ni de manquant
@@ -274,8 +274,8 @@ test_that("relancer le profilage sur les mêmes fixtures : preuves octet-pour-oc
   # l'acceptance clé du todo 7 : le déterminisme. Le rapport est une liste
   # pure de tibbles — deux appels sur les mêmes fixtures sont identiques
   # objet pour objet...
-  p1 <- profil_economie(construire_tables_profil(), reference_profil)
-  p2 <- profil_economie(construire_tables_profil(), reference_profil)
+  p1 <- profil_sirene_flores(construire_tables_profil(), reference_profil)
+  p2 <- profil_sirene_flores(construire_tables_profil(), reference_profil)
   expect_identical(p1, p2)
 
   # ...et les FICHIERS écrits sont byte-pour-byte identiques (l'écriture
@@ -283,8 +283,8 @@ test_that("relancer le profilage sur les mêmes fixtures : preuves octet-pour-oc
   d1 <- tempfile("profil-")
   d2 <- tempfile("profil-")
   on.exit(unlink(c(d1, d2), recursive = TRUE), add = TRUE)
-  ecrire_profil_economie(p1, d1)
-  ecrire_profil_economie(p2, d2)
+  ecrire_profil_sirene_flores(p1, d1)
+  ecrire_profil_sirene_flores(p2, d2)
 
   expect_setequal(list.files(d1), list.files(d2))
   for (f in list.files(d1)) {
@@ -295,20 +295,20 @@ test_that("relancer le profilage sur les mêmes fixtures : preuves octet-pour-oc
 })
 
 test_that("les preuves profilées vivent sous data/processed/, un JSON par table", {
-  p <- profil_economie(construire_tables_profil(), reference_profil)
+  p <- profil_sirene_flores(construire_tables_profil(), reference_profil)
   d <- tempfile("profil-")
   on.exit(unlink(d, recursive = TRUE), add = TRUE)
 
-  ecrire_profil_economie(p, d)
+  ecrire_profil_sirene_flores(p, d)
 
   # un JSON par table, nommé <id>-profil.json
   expect_setequal(
     list.files(d),
-    paste0(TABLES_ECONOMIE_PROFIL, "-profil.json")
+    paste0(TABLES_PROFIL_SIRENE_FLORES, "-profil.json")
   )
   # la cible par défaut est le dossier Économie/Emploi des données processées
   # (data/ étant gitignoré, seul le chemin est vérifié — jamais public/)
-  expect_match(as.character(formals(ecrire_profil_economie)$cible),
+  expect_match(as.character(formals(ecrire_profil_sirene_flores)$cible),
                "data/processed/economie/profil")
   # le JSON relu en retour garde la distinction zéro / omis / manquant
   relu <- jsonlite::fromJSON(file.path(d, "flores_a38-profil.json"))
@@ -316,7 +316,7 @@ test_that("les preuves profilées vivent sous data/processed/, un JSON par table
 })
 
 test_that("aucune colonne analytique n'est créée (ni LQ, ni rang, ni matrice)", {
-  p <- profil_economie(construire_tables_profil(), reference_profil)
+  p <- profil_sirene_flores(construire_tables_profil(), reference_profil)
 
   # le vocabulaire entier des métriques profilées est descriptif : ni LQ, ni
   # relatedness, ni green/nitrogen, ni matrice, ni rang, ni seuil de présence
@@ -331,7 +331,7 @@ test_that("aucune colonne analytique n'est créée (ni LQ, ni rang, ni matrice)"
   # et la sérialisation écrite ne contient aucun vocabulaire analytique
   d <- tempfile("profil-")
   on.exit(unlink(d, recursive = TRUE), add = TRUE)
-  ecrire_profil_economie(p, d)
+  ecrire_profil_sirene_flores(p, d)
   texte <- paste(vapply(
     list.files(d, full.names = TRUE),
     function(f) paste(readLines(f, warn = FALSE), collapse = "\n"),
@@ -344,10 +344,10 @@ test_that("toutes les lignes normalisées passent les contrôles commune/référ
   # le profilage est LA validation commune-first : aucune ligne ne cite une
   # commune hors du référentiel breton — les quatre tables des fixtures
   # passent sans erreur
-  expect_no_error(profil_economie(construire_tables_profil(), reference_profil))
+  expect_no_error(profil_sirene_flores(construire_tables_profil(), reference_profil))
 
   # et la couverture le prouve : communes_inconnues = 0 partout
-  p <- profil_economie(construire_tables_profil(), reference_profil)
+  p <- profil_sirene_flores(construire_tables_profil(), reference_profil)
   for (id in names(p)) {
     expect_equal(valeur_metric(p, id, "couverture", "communes_inconnues"), 0)
   }
@@ -358,11 +358,11 @@ test_that("échec bruyant : une commune corrompue est refusée avec le nom de la
   tables <- construire_tables_profil()
   tables$sirene_snapshot$table$commune[1] <- "2200"
   expect_error(
-    profil_economie(tables, reference_profil),
+    profil_sirene_flores(tables, reference_profil),
     "sirene_snapshot"
   )
   expect_error(
-    profil_economie(tables, reference_profil),
+    profil_sirene_flores(tables, reference_profil),
     "COG"
   )
 
@@ -371,11 +371,11 @@ test_that("échec bruyant : une commune corrompue est refusée avec le nom de la
   tables2 <- construire_tables_profil()
   tables2$flores_a38$table$commune[1] <- "99999"
   expect_error(
-    profil_economie(tables2, reference_profil),
+    profil_sirene_flores(tables2, reference_profil),
     "flores_a38"
   )
   expect_error(
-    profil_economie(tables2, reference_profil),
+    profil_sirene_flores(tables2, reference_profil),
     "référentiel Bretagne"
   )
 })
@@ -386,11 +386,11 @@ test_that("échec bruyant : un statut de suppression non classé est refusé ave
   tables <- construire_tables_profil()
   tables$flores_a88$table$statut_observation[1] <- "Z"
   expect_error(
-    profil_economie(tables, reference_profil),
+    profil_sirene_flores(tables, reference_profil),
     "flores_a88"
   )
   expect_error(
-    profil_economie(tables, reference_profil),
+    profil_sirene_flores(tables, reference_profil),
     "statut d'observation non classé"
   )
 
@@ -399,11 +399,11 @@ test_that("échec bruyant : un statut de suppression non classé est refusé ave
   tables2 <- construire_tables_profil()
   tables2$sirene_snapshot$table$etat_administratif[1] <- "A"
   expect_error(
-    profil_economie(tables2, reference_profil),
+    profil_sirene_flores(tables2, reference_profil),
     "sirene_snapshot"
   )
   expect_error(
-    profil_economie(tables2, reference_profil),
+    profil_sirene_flores(tables2, reference_profil),
     "statut administratif non classé"
   )
 
@@ -412,11 +412,11 @@ test_that("échec bruyant : un statut de suppression non classé est refusé ave
   tables3 <- construire_tables_profil()
   tables3$sirene_snapshot$exclusions$raison[1] <- "inconnue"
   expect_error(
-    profil_economie(tables3, reference_profil),
+    profil_sirene_flores(tables3, reference_profil),
     "sirene_snapshot"
   )
   expect_error(
-    profil_economie(tables3, reference_profil),
+    profil_sirene_flores(tables3, reference_profil),
     "motif d'exclusion non classé"
   )
 })
@@ -426,15 +426,15 @@ test_that("échec bruyant : une table absente ou une référence sans CODGEO", {
 
   # une table du contrat manque -> l'erreur nomme la table absente
   sans_table <- tables[names(tables) != "flores_a88"]
-  expect_error(profil_economie(sans_table, reference_profil), "flores_a88")
+  expect_error(profil_sirene_flores(sans_table, reference_profil), "flores_a88")
 
   # une table inattendue -> l'erreur la nomme
   avec_extra <- tables
   avec_extra$autre_table <- avec_extra$flores_a88
-  expect_error(profil_economie(avec_extra, reference_profil), "autre_table")
+  expect_error(profil_sirene_flores(avec_extra, reference_profil), "autre_table")
 
   # la référence sans la colonne CODGEO (la clé des jointures) est refusée
   mauvaise_ref <- reference_profil
   mauvaise_ref$CODGEO <- NULL
-  expect_error(profil_economie(tables, mauvaise_ref), "CODGEO")
+  expect_error(profil_sirene_flores(tables, mauvaise_ref), "CODGEO")
 })

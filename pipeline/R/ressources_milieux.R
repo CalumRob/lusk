@@ -2,7 +2,7 @@
 # Les définitions de ressources v2 du producteur Milieux (#1362 PR1,
 # ADR-0053/ADR-0054) : la couche 2 du modèle en deux couches (#1356 Q8
 # révisé), sur le modèle de ressources_logement_stock.R / ressources_population.R
-# / ressources_economie.R. La couche 1 (sources -> intermédiaire territorial
+# / ressources_eco_activites.R. La couche 1 (sources -> intermédiaire territorial
 # large) reste dans theme_milieux.R (`construire_territoires_milieux(brut)`
 # = le futur target `agregats_milieux`, câblé au graphe en PR2) ; cette
 # couche compose cet intermédiaire en Cellules de Forme commune — ni

@@ -1,11 +1,11 @@
-# analytics_economie_chomage -----------------------------------------------------
+# chomage -----------------------------------------------------
 # L'indicateur « Chômage (population active) » du thème Économie/Emploi (plan
 # economie-analytical-phase, gate G, ticket #94) : la part de la population
 # active résidente de 15 à 64 ans au chômage, commune par commune — le taux
 # INSEE officiel de la table EMP T4 du dossier complet (formules_emp.pdf) :
 # taux = chômeurs / population active = EMPSTA_ENQ=="2" / EMPSTA_ENQ=="1T2",
 # dans [0, 1]. Il se calcule sur la table normalisée rp_chomage.rds
-# (reshape_economie_chomage.R) : commune × mesure, 3 mesures par commune.
+# (reshape_rp_chomage.R) : commune × mesure, 3 mesures par commune.
 #
 # ⚠️ CAVEAT DU CONCEPT (documenté dans le code ET la note du manifeste — fiche
 # conseils INSEE « Activité – Emploi – Chômage », juin 2026,
@@ -83,13 +83,13 @@ rapport_suppression_chomage <- function(table) {
     dplyr::arrange(commune)
 }
 
-# construire_chomage_economie ---------------------------------------------------
+# construire_chomage ---------------------------------------------------
 # L'acte « calculer » de l'indicateur : la table normalisée rp_chomage (le
 # fichier réel) -> la table commune × taux + le rapport de suppression. Le
 # département est porté depuis le référentiel breton de la table normalisée.
 # La table est triée par commune — même commune + mêmes données -> même table,
 # toujours (ADR-0002).
-construire_chomage_economie <- function(rp_chomage) {
+construire_chomage <- function(rp_chomage) {
   departements <- dplyr::distinct(rp_chomage[c("commune", "departement")])
 
   table <- calculer_taux_chomage(rp_chomage) %>%

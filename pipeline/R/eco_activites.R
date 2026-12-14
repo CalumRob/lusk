@@ -1,4 +1,4 @@
-# analytics_economie_green ------------------------------------------------------
+# eco_activites ------------------------------------------------------
 # Le score « vert » (plan economie-analytical-phase, todo 3 / T3, gate H = B) :
 # la part des établissements ACTIFS dans les classes d'éco-activités, commune
 # par commune — la jointure au grain CLASSE entre le snapshot SIRENE (APET
@@ -162,12 +162,12 @@ rapport_suppression_eco <- function(table) {
     dplyr::arrange(commune)
 }
 
-# construire_eco_activites_economie ----------------------------------------------
+# construire_eco_activites ----------------------------------------------
 # L'acte « calculer » du score vert : le snapshot SIRENE normalisé (la table
 # sirene_snapshot réelle) + l'artefact EGSS -> la table communale commune × 1
 # part + le rapport de suppression. Le contrat de l'artefact est vérifié AVANT
 # tout calcul : un artefact corrompu s'arrête ici, bruyamment.
-construire_eco_activites_economie <- function(snapshot, artefact) {
+construire_eco_activites <- function(snapshot, artefact) {
   verifier_contrat_egss(artefact)
 
   table <- agreger_part_eco_par_commune(snapshot, artefact)

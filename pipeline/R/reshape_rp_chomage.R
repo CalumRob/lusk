@@ -1,4 +1,4 @@
-# reshape_economie_chomage ------------------------------------------------------
+# reshape_rp_chomage ---------------------------------------------------------------
 # Le remodelage de la source RP Chômage du thème Économie/Emploi (plan
 # economie-analytical-phase, gate G, ticket #94) : le fichier long INSEE
 # harmonisé « Population active et chômage » (DS_RP_EMPLOI_LR_PRINC — le
@@ -26,7 +26,7 @@
 #     fichier porte aussi l'historique 2012/2017 — hors contrat).
 #
 # Le taux INSEE officiel (formules_emp.pdf, table EMP T4) : chômeurs /
-# population active = "2" / "1T2" — calculé dans analytics_economie_chomage.R,
+# population active = "2" / "1T2" — calculé dans chomage.R,
 # pas ici : la table rp_chomage porte les MESURES, jamais le ratio.
 #
 # ⚠️ CAVEAT DU CONCEPT (fiche conseils INSEE « Activité – Emploi – Chômage »,

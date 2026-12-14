@@ -1,5 +1,6 @@
-# profil_economie ----------------------------------------------------------------
-# Le profilage et la validation « commune d'abord » du thème Économie/Emploi
+# profil_sirene_flores ----------------------------------------------------------------
+# Le profilage et la validation « commune d'abord » des tables SIRENE/Flores
+# (ex-thème Économie/Emploi, renommé par contenu en #1424 S7 P3)
 # (plan economie-pipeline-contracts, todo 7 ; docs/themes/economie-emploi.md
 # §Pipeline notes — étape 3 « profile »). Il s'exécute indépendamment pour
 # CHAQUE table normalisée profilée (sirene_snapshot, flores_a38, flores_a88
@@ -29,18 +30,18 @@
 # descriptives. Aucun payload de fiche publié : les preuves ne sortent QUE
 # sous pipeline/data/processed/ (le dossier data/ reste gitignoré).
 
-# TABLES_ECONOMIE_PROFIL --------------------------------------------------------
+# TABLES_PROFIL_SIRENE_FLORES --------------------------------------------------------
 # Les trois tables profilées, dans l'ordre du contrat (une section de rapport
 # par table, jamais de table fusionnée). L'ordre est figé : le rapport agrégé
 # est déterministe. #1360 PR3 : rp_emploi retiré avec sa section de profil
 # (la source a quitté le thème, décision Q-E5).
-TABLES_ECONOMIE_PROFIL <- c(
+TABLES_PROFIL_SIRENE_FLORES <- c(
   "sirene_snapshot", "flores_a38", "flores_a88"
 )
 
 # STATUTS_OBSERVATION_FLORES ----------------------------------------------------
 # Le vocabulaire fermé des statuts d'observation Flores (résolu sur le fichier
-# réel 2024, reshape_economie_flores.R) : A = observation normale, K = valeur
+# réel 2024, reshape_flores.R) : A = observation normale, K = valeur
 # NON diffusée (cellule non publiée — valeur NA, jamais convertie en zéro),
 # W = observation d'inclusion (valeur d'une autre catégorie incluse ici).
 # Tout autre statut est une suppression non classée : le profilage refuse.
@@ -67,7 +68,7 @@ NOTE_FIABILITE_FLORES <- paste0(
 valider_communes_table <- function(table, reference, nom_table) {
   if (!"commune" %in% names(table)) {
     stop(sprintf(
-      "Profil Économie — %s : la colonne commune manque à la table normalisée.",
+      "Profil SIRENE/Flores — %s : la colonne commune manque à la table normalisée.",
       nom_table
     ), call. = FALSE)
   }
@@ -79,7 +80,7 @@ valider_communes_table <- function(table, reference, nom_table) {
   if (length(mal_formees) > 0) {
     affichees <- ifelse(is.na(mal_formees), "<NA>", mal_formees)
     stop(sprintf(
-      "Profil Économie — %s : commune(s) au format COG invalide : %s.",
+      "Profil SIRENE/Flores — %s : commune(s) au format COG invalide : %s.",
       nom_table, paste(sort(affichees), collapse = ", ")
     ), call. = FALSE)
   }
@@ -89,7 +90,7 @@ valider_communes_table <- function(table, reference, nom_table) {
   inconnues <- setdiff(communes, reference$CODGEO)
   if (length(inconnues) > 0) {
     stop(sprintf(
-      "Profil Économie — %s : commune(s) absente(s) du référentiel Bretagne : %s.",
+      "Profil SIRENE/Flores — %s : commune(s) absente(s) du référentiel Bretagne : %s.",
       nom_table, paste(sort(inconnues), collapse = ", ")
     ), call. = FALSE)
   }
@@ -108,7 +109,7 @@ valider_vocabulaire <- function(donnees, var, vocabulaire, nom_table, libelle) {
   if (length(inconnues) > 0) {
     affichees <- ifelse(is.na(inconnues), "<NA>", inconnues)
     stop(sprintf(
-      "Profil Économie — %s : %s non classé(s) : %s.",
+      "Profil SIRENE/Flores — %s : %s non classé(s) : %s.",
       nom_table, libelle, paste(sort(affichees), collapse = ", ")
     ), call. = FALSE)
   }
@@ -353,7 +354,7 @@ profil_table_flores <- function(resultat, reference) {
   )
 }
 
-# profil_economie ---------------------------------------------------------------
+# profil_sirene_flores ---------------------------------------------------------------
 # L'acte « profiler » du thème : les TROIS tables normalisées (les listes
 # {table, exclusions} renvoyées par les normalisateurs) + LE référentiel
 # partagé (lire_epci — la MÊME référence que les jointures) -> la preuve
@@ -361,20 +362,20 @@ profil_table_flores <- function(resultat, reference) {
 # que les normalisateurs joignent). `cible` : quand il est fourni, les preuves
 # sont écrites sous ce dossier (défaut : data/processed/economie/profil/) ;
 # sans cible, le profil est retourné pur — la forme de test.
-profil_economie <- function(tables, reference, cible = NULL) {
+profil_sirene_flores <- function(tables, reference, cible = NULL) {
   ids <- names(tables)
-  manquantes <- setdiff(TABLES_ECONOMIE_PROFIL, ids)
+  manquantes <- setdiff(TABLES_PROFIL_SIRENE_FLORES, ids)
   if (length(manquantes) > 0) {
-    stop("Profil Économie — tables absentes : ",
+    stop("Profil SIRENE/Flores — tables absentes : ",
          paste(manquantes, collapse = ", "), ".", call. = FALSE)
   }
-  inattendues <- setdiff(ids, TABLES_ECONOMIE_PROFIL)
+  inattendues <- setdiff(ids, TABLES_PROFIL_SIRENE_FLORES)
   if (length(inattendues) > 0) {
-    stop("Profil Économie — tables inattendues : ",
+    stop("Profil SIRENE/Flores — tables inattendues : ",
          paste(inattendues, collapse = ", "), ".", call. = FALSE)
   }
   if (!"CODGEO" %in% names(reference)) {
-    stop("Profil Économie — la référence doit porter la colonne CODGEO ",
+    stop("Profil SIRENE/Flores — la référence doit porter la colonne CODGEO ",
          "(la base EPCI bretonne de lire_epci).", call. = FALSE)
   }
 
@@ -384,12 +385,12 @@ profil_economie <- function(tables, reference, cible = NULL) {
     flores_a88 = profil_table_flores(tables$flores_a88, reference)
   )
 
-  if (!is.null(cible)) ecrire_profil_economie(profil, cible)
+  if (!is.null(cible)) ecrire_profil_sirene_flores(profil, cible)
 
   profil
 }
 
-# ecrire_profil_economie --------------------------------------------------------
+# ecrire_profil_sirene_flores --------------------------------------------------------
 # Persiste les preuves profilées sous le dossier Économie/Emploi des données
 # processées (data/processed/economie/profil/) : un JSON par table,
 # <id>-profil.json. Écriture déterministe (dataframe = "rows", ordre de lignes
@@ -397,7 +398,7 @@ profil_economie <- function(tables, reference, cible = NULL) {
 # fixtures produisent des fichiers OCTET-POUR-OCTET identiques — la preuve
 # demandée par l'acceptance du todo 7. Jamais de payload de fiche ici : la
 # cible vit sous pipeline/data/ (gitignoré), pas sous public/.
-ecrire_profil_economie <- function(profil, cible = "data/processed/economie/profil") {
+ecrire_profil_sirene_flores <- function(profil, cible = "data/processed/economie/profil") {
   if (!dir.exists(cible)) dir.create(cible, recursive = TRUE)
   for (id in names(profil)) {
     jsonlite::write_json(

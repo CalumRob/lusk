@@ -19,8 +19,9 @@
 # Le registre fait 67 lignes (une par fichier), déclarées une fois chacune
 # dans les fragments liés par sources_registre(). Les neuf manifestes de thème
 # et référentiels, eux, restent des vues : bind_rows des neuf porte toujours
-# 75 lignes (les lignes partagées y figurent sous chaque thème qui les
-# consomme), 67 ids et 67 fichiers uniques.
+# 76 lignes (les lignes partagées y figurent sous chaque thème qui les
+# consomme — le snapshot SIRENE sous ses deux blocs depuis #1424 S7 P3),
+# 67 ids et 67 fichiers uniques.
 # Le graphe télécharge désormais par source depuis le registre (S2,
 # test-targets-graphe-*) : les formes publiées ne bougent pas.
 
@@ -70,7 +71,10 @@ manifestes_telecharges <- function() {
     logement_stock = sources_pour(registre_agregats()[["logement_stock"]]$sources),
     prix_dvf = sources_pour(registre_agregats()[["prix_dvf"]]$sources),
     dpe = sources_pour(registre_agregats()[["dpe"]]$sources),
-    economie = sources_pour(registre_agregats()[["economie"]]$sources),
+    eco_activites = sources_pour(registre_agregats()[["eco_activites"]]$sources),
+    structure_etablissements = sources_pour(registre_agregats()[["structure_etablissements"]]$sources),
+    effectifs_salaries = sources_pour(registre_agregats()[["effectifs_salaries"]]$sources),
+    chomage = sources_pour(registre_agregats()[["chomage"]]$sources),
     milieux = sources_pour(registre_agregats()[["milieux"]]$sources),
     mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
     programmes = sources_pour(registre_agregats()[["programmes"]]$sources),
@@ -160,15 +164,16 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   expect_equal(ligne_serie$date_publication, "2026-06-30")
 })
 
-test_that("sources_registre() : les sous-ensembles des agrégats (75 lignes) recouvrent le registre (67)", {
+test_that("sources_registre() : les sous-ensembles des agrégats (76 lignes) recouvrent le registre (67)", {
   # Issue #1424 S7 P0 : les manifestes-vues de thème sont supprimés — le fait
   # prouvé ici est celui qui survit : les ids déclarés par les agrégats (lus
   # dans le registre) recouvrent exactement les 67 ids, chaque ligne partagée
   # (`epci`, `serie_historique`, `logements`, OCS-GE courants) comptée par
-  # consommateur : 75 lignes au total, 67 ids et 67 fichiers uniques, aucun
-  # id retiré.
+  # consommateur : 76 lignes au total (75 avant #1424 S7 P3, le snapshot
+  # SIRENE comptant désormais pour ses deux blocs éco et structure), 67 ids
+  # et 67 fichiers uniques, aucun id retiré.
   U <- dplyr::bind_rows(manifestes_telecharges())
-  expect_equal(nrow(U), 75L)
+  expect_equal(nrow(U), 76L)
   expect_equal(length(unique(U$id)), 67L)
   expect_equal(length(unique(U$fichier)), 67L)
   expect_false(any(IDS_SOURCES_RETIRES %in% U$id))
@@ -392,7 +397,7 @@ test_that("le registre s'assemble à l'appel, indépendamment de l'ordre des fic
   # MANIFEST_* déjà chargés) a lieu à l'appel, quand tous les fichiers du
   # package sont chargés. La correction ne dépend donc d'aucun ordre
   # alphabétique — le layout S7 (sources_*.R, où sources_registre.R trierait
-  # avant sources_rp.R) reste sûr sans retouche. Un bind_rows de 75 lignes
+  # avant sources_rp.R) reste sûr sans retouche. Un bind_rows de 76 lignes
   # déclarées est sans coût : pas de valeur cachée au niveau supérieur.
   expect_true(is.function(sources_registre))
   expect_false(exists("SOURCES", envir = asNamespace("lusk"), inherits = FALSE))

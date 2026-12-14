@@ -1,9 +1,9 @@
-# analytics_economie_dormitory ---------------------------------------------------
+# effectifs_travail ---------------------------------------------------
 # #1360 PR3 : de l'ancien module dortoir (ratio lieu de travail / lieu de
 # résidence + classification, todo 4 du plan economie-analytical-phase) ne
 # survivent que les deux fonctions que la ressource v2
 # `effectifs_salaries` consomme, via la couche 1b
-# (`construire_agregats_economie`) :
+# (`construire_agregats_effectifs_salaries`) :
 #   - `lignes_effectifs_salaries_flores` — le PÉRIMÈTRE « effectifs salariés
 #     au lieu de travail » de la table Flores A88 (mesure
 #     `effectifs_salaries`, secteurs ≠ _T) : UNE définition partagée par la
@@ -26,7 +26,7 @@
 # A88 : mesure « effectifs_salaries », secteurs ≠ _T (le total _T
 # double-compterait la somme des divisions). UNE définition partagée par la
 # somme ci-dessous et par le drapeau K de la couche 1b v2
-# (construire_agregats_economie, theme_economie.R) — revue #1413 N3 : le
+# (construire_agregats_effectifs_salaries, agregats_effectifs_salaries.R) — revue #1413 N3 : le
 # périmètre du total et celui de son secret ne peuvent pas diverger.
 lignes_effectifs_salaries_flores <- function(flores_a88) {
   flores_a88 %>%
