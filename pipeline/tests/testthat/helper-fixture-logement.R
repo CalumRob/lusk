@@ -99,38 +99,53 @@ fixture_ressources_logement <- local({
 })
 
 # L'agrégat (et les vintages) d'UNE ressource du fixture, par son id — le
-# routage par contenu des tests transverses aux trois agrégats (S7 P2).
-agregats_pour_ressource <- function(fx, id) {
-  if (id %in% c("mix_logements", "statut", "age_du_bati", "type")) {
-    fx$agregats_stock
-  } else if (id %in% c("part_passoires", "distribution_dpe")) {
-    fx$agregats_dpe
-  } else {
-    fx$agregats_prix
+# routage est DÉRIVÉ du registre des ressources (revue #1441 S3) : un id
+# inconnu ou un agrégat inattendu refuse bruyamment, jamais un défaut
+# silencieux vers le prix.
+routage_ressource <- function(id) {
+  registre <- registre_ressources()
+  rang <- match(id, vapply(registre, `[[`, character(1), "id"))
+  if (is.na(rang)) {
+    stop("routage fixture — id inconnu du registre des ressources : ", id,
+         call. = FALSE)
   }
+  registre[[rang]]$agregat
+}
+
+agregats_pour_ressource <- function(fx, id) {
+  switch(routage_ressource(id),
+         agregats_logement_stock = fx$agregats_stock,
+         agregats_dpe = fx$agregats_dpe,
+         agregats_prix_dvf = fx$agregats_prix,
+         stop("agregats_pour_ressource — agrégat inattendu pour ", id,
+              call. = FALSE))
 }
 
 vintages_pour_ressource <- function(fx, id) {
-  if (id %in% c("mix_logements", "statut", "age_du_bati", "type")) {
-    fx$vintages_stock
-  } else if (id %in% c("part_passoires", "distribution_dpe")) {
-    fx$vintages_dpe
-  } else {
-    fx$vintages_prix
-  }
+  switch(routage_ressource(id),
+         agregats_logement_stock = fx$vintages_stock,
+         agregats_dpe = fx$vintages_dpe,
+         agregats_prix_dvf = fx$vintages_prix,
+         stop("vintages_pour_ressource — agrégat inattendu pour ", id,
+              call. = FALSE))
 }
 
-# Les vintages d'UNE ressource hors fixture (agregats synthétiques des tests) :
-# projection directe du registre pour le stock et le prix, builder réel DPE.
+# Les vintages d'UNE ressource hors fixture (agregats synthétiques des tests),
+# dérivés de SON entrée du registre des agrégats : projection directe quand
+# `vintages_builder` est NULL, builder réel DPE sinon.
 vintages_pour_ressource_id <- function(id) {
-  if (id %in% c("mix_logements", "statut", "age_du_bati", "type")) {
-    vintages_depuis_manifest(sources_pour(
-      registre_agregats()[["logement_stock"]]$sources))
-  } else if (id %in% c("part_passoires", "distribution_dpe")) {
+  agregat <- routage_ressource(id)
+  agregats <- registre_agregats()
+  noms <- vapply(agregats, function(a) if (is.null(a$nom)) "" else a$nom,
+                 character(1))
+  entree <- agregats[[match(agregat, noms)]]
+  if (is.null(entree$vintages_builder)) {
+    vintages_depuis_manifest(sources_pour(entree$sources))
+  } else if (identical(entree$vintages_builder, "vintages_dpe")) {
     vintages_dpe()
   } else {
-    vintages_depuis_manifest(sources_pour(
-      registre_agregats()[["prix_dvf"]]$sources))
+    stop("vintages_pour_ressource_id — builder de vintages inattendu pour ",
+         id, " : ", entree$vintages_builder, call. = FALSE)
   }
 }
 
