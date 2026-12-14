@@ -171,11 +171,27 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
   })
 })
 
-/** Le niveau du territoire du premier segment de Barres : celui contre lequel l'effet du filtre se juge. */
-const niveauSegmentBarres = computed<FigureLevel>(() => {
-  const segment = draftBars.value.bars[0]?.segments[0]
-  if (segment?.territory.kind === 'fixed') return segment.territory.type
-  return props.territoire?.type ?? 'region'
+/**
+ * Les territoires résolus des segments de Barres (#1089 revue S1) : les candidats
+ * du filtre aux Barres sont l'union de leurs membres/contreparties au niveau
+ * mesuré — jamais le niveau de lignes global.
+ */
+const territoiresSegments = computed<Territoire[]>(() => {
+  const resolus: Territoire[] = []
+  for (const barre of draftBars.value.bars) {
+    for (const segment of barre.segments) {
+      if (segment.territory.kind === 'fixed') {
+        const trouve = props.reference.find((t) => t.type === segment.territory.type && t.territoire === segment.territory.id)
+        if (trouve) resolus.push(trouve)
+      } else if (props.territoire) resolus.push(props.territoire)
+    }
+  }
+  return resolus
+})
+/** Le niveau commun des segments, s'il est unique : celui contre lequel l'effet se juge ; null = mixte. */
+const niveauSegmentBarres = computed<FigureLevel | null>(() => {
+  const niveaux = new Set(territoiresSegments.value.map((t) => t.type as FigureLevel))
+  return niveaux.size === 1 ? [...niveaux][0]! : null
 })
 
 /** Le compte sous l'onglet Filtre : celui du modèle composé du brouillon (débouncé), jamais un second calcul. */
@@ -913,6 +929,7 @@ function onLevelChange(next: FigureLevel): void {
         v-model="draftFiltre"
         :niveau-lignes="draftLevel"
         :niveau-segment="niveauSegmentBarres"
+        :territoires-segments="territoiresSegments"
         :mode="estBarres ? 'barres' : 'nuage'"
         :discovery="props.discovery"
         :reference="props.reference"

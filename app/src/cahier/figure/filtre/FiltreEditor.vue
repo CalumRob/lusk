@@ -22,7 +22,8 @@ import {
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
-  FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
+  FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
+  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
   FIGURE_FILTRE_RETIRER_CONDITION_LABEL, figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
@@ -49,8 +50,13 @@ defineOptions({ name: 'FiltreEditor' })
 const props = withDefaults(defineProps<{
   modelValue: FiltreSpecData
   niveauLignes: FigureLevel
-  /** Barres : niveau du territoire des segments — l'effet se juge contre lui, pas contre le niveau de lignes. */
-  niveauSegment?: FigureLevel
+  /**
+   * Barres : niveau COMMUN des territoires de segments — l'effet se juge contre
+   * lui ; null quand les segments n'ont pas tous le même niveau (phrase neutre).
+   */
+  niveauSegment?: FigureLevel | null
+  /** Barres : territoires résolus des segments — les candidats sont leur union au niveau mesuré (S1). */
+  territoiresSegments?: readonly Territoire[]
   mode: 'nuage' | 'barres'
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
@@ -147,6 +153,9 @@ const phraseEffet = computed(() => {
   if (sel.entree.libre) return 'Sans effet tant qu’aucune borne n’est posée.'
   if (sel.entree.condition.kind === 'dans' && sel.entree.condition.valeurs.length === 0) {
     return FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
+  }
+  if (props.mode === 'barres' && props.territoiresSegments?.length && !props.niveauSegment) {
+    return FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT
   }
   const mesure = sel.entree.source.niveau
   const niveauEffet = props.mode === 'barres' && props.niveauSegment ? props.niveauSegment : props.niveauLignes
@@ -318,13 +327,24 @@ function commettreCellule(): void {
  * un rescannage de la référence par appel coûtait à chaque tick de glissière.
  */
 const cacheCandidats = new WeakMap<object, Map<string, Set<string>>>()
+/**
+ * La source des candidats : aux Barres, les segments eux-mêmes (union de leurs
+ * membres/contreparties — S1) ; sinon, les lignes de la figure. La clé de
+ * mémoïsation suit la source, jamais le contenu des candidats.
+ */
+function cleCandidats(): string {
+  if (props.mode === 'barres' && props.territoiresSegments?.length) {
+    return `segments:${props.territoiresSegments.map((t) => `${t.type}:${t.territoire}`).join(',')}`
+  }
+  return props.niveauLignes
+}
 function identifiantsCandidats(niveau: FigureLevel): Set<string> {
   let parReference = cacheCandidats.get(props.reference)
   if (!parReference) {
     parReference = new Map()
     cacheCandidats.set(props.reference, parReference)
   }
-  const cle = `${props.niveauLignes}|${niveau}`
+  const cle = `${cleCandidats()}|${niveau}`
   const enCache = parReference.get(cle)
   if (enCache) return enCache
   const calcule = calculerIdentifiantsCandidats(niveau)
@@ -332,6 +352,22 @@ function identifiantsCandidats(niveau: FigureLevel): Set<string> {
   return calcule
 }
 function calculerIdentifiantsCandidats(niveau: FigureLevel): Set<string> {
+  if (props.mode === 'barres' && props.territoiresSegments?.length) {
+    const ids = new Set<string>()
+    for (const territoireSegment of props.territoiresSegments) {
+      const typeSegment = territoireSegment.type as FigureLevel
+      if (niveau === typeSegment) ids.add(territoireSegment.territoire)
+      else if (rangNiveau(niveau) < rangNiveau(typeSegment)) {
+        for (const descendant of descendantsAuNiveau(territoireSegment, niveau, props.reference)) {
+          ids.add(descendant.territoire)
+        }
+      } else {
+        const ancetre = ancetreAuNiveau(territoireSegment, niveau, props.reference)
+        if (ancetre) ids.add(ancetre.territoire)
+      }
+    }
+    return ids
+  }
   const lignes = props.reference.filter((t) => t.type === props.niveauLignes)
   if (niveau === props.niveauLignes) return new Set(lignes.map((t) => t.territoire))
   const ids = new Set<string>()

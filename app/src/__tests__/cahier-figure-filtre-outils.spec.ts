@@ -491,6 +491,45 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 2 communes sur 3')
   })
 
+  it('Barres : candidats = membres du segment départemental fixe, pas les lignes (S1)', async () => {
+    const departement29: any = { territoire: '29', type: 'departement', nom: 'Finistère', epci: null, departement: null }
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: {
+          conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 20_000 } } },
+          expression: 'A', auto: true,
+        },
+        niveauLignes: 'commune', niveauSegment: 'departement', territoiresSegments: [departement29],
+        mode: 'barres', discovery, reference, cohorts: cohortesPop,
+      },
+    })
+    montages.push(w)
+    // Seule 29001 (25 000 hab.) est membre du 29 : étendue et compte restreints au segment.
+    expect(w.find('[data-filtre-etendue]').text()).toMatch(/min 25\s000 · médiane 25\s000 · max 25\s000/)
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 1 commune sur 1')
+    expect(w.find('[data-filtre-effet]').text()).toBe('Elle ne compte, dans chaque barre, que les communes qui la valident.')
+  })
+
+  it('Barres : segments de niveaux mixtes, candidats en union et phrase d’effet neutre (S1)', async () => {
+    const departement29: any = { territoire: '29', type: 'departement', nom: 'Finistère', epci: null, departement: null }
+    const region53 = reference.find((t) => t.territoire === '53')!
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: {
+          conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 20_000 } } },
+          expression: 'A', auto: true,
+        },
+        niveauLignes: 'commune', niveauSegment: null, territoiresSegments: [departement29, region53],
+        mode: 'barres', discovery, reference, cohorts: cohortesPop,
+      },
+    })
+    montages.push(w)
+    expect(w.find('[data-filtre-effet]').text())
+      .toBe('Dans les barres où elle s’applique, elle ne compte que les territoires qui la valident.')
+    // Union {29001} ∪ {22001, 22002, 29001} = les 3 communes ; ≥ 20 000 en retient 2.
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 2 communes sur 3')
+  })
+
   it('« mesurée sur » limité aux niveaux publiés de la Cellule', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
