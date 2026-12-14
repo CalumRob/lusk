@@ -267,87 +267,82 @@ MANIFEST_APPARTENANCES <- tibble::tibble(
 )
 
 # lire_appartenance --------------------------------------------------------------
-# LE seam xlsx, volontairement mince : vérifie l'empreinte SHA-256 du zip
-# épinglé (`verifier_empreinte_fichier()`, précédent littoral), extrait le
-# membre dans le dossier d'extraction du cache sans jamais écraser
-# (`overwrite = FALSE`, patron EPCI de reshape_rp_logement.R), et lit la
-# feuille en texte intégral. Aucune validation métier ici — elle vit dans
-# `normaliser_appartenance()`.
+# LE seam xlsx, volontairement mince (#1450 PR2) : lit le membre EXTRAIT par la
+# cible `fichier_<id>_extrait` (l'extracteur unique `extraire_archive()`
+# vérifie l'empreinte SHA-256 du zip épinglé et écrase toujours le membre —
+# plus aucune extraction ici, plus de membre périmé possible). Aucune
+# validation métier ici — elle vit dans `normaliser_appartenance()`.
+# `chemin_xlsx` est le chemin scalaire ou le vecteur nommé de la cible
+# d'extraction (un seul membre déclaré par zonage).
 #
 # Non testé unitairement contre un fichier réel : `renv.lock` ne contient
 # aucun écrivain xlsx (ni writexl ni openxlsx) et il est interdit d'en
 # ajouter un pour fabriquer un fixture. La preuve sur les épingles réelles
-# est celle de PR3 ; les erreurs d'identité du seam (fichier absent,
-# empreinte fausse) sont couvertes ici même.
-# L'extraction du membre xlsx du zip épinglé : LE seam d'accès aux octets,
-# partagé composition (#1397) et feuilles zonage (#1399) — une seule
-# vérification d'empreinte, une seule extraction jamais-écraser.
-extraire_membre_appartenance <- function(descripteur, cache,
-                                         sha256 = descripteur$sha256) {
-  chemin_zip <- file.path(cache, descripteur$fichier)
-  if (!file.exists(chemin_zip)) {
-    stop("Appartenance ", descripteur$id, " introuvable : fichier épinglé ",
-         "absent du cache (", chemin_zip, ") — la référence ne peut pas ",
-         "être construite sans ses quatre appartenances (#1397).",
-         call. = FALSE)
-  }
-  if (!is.null(sha256)) {
-    if (!grepl("^[0-9a-f]{64}$", sha256) ||
-        !verifier_empreinte_fichier(chemin_zip, sha256)) {
-      stop("Appartenance ", descripteur$id, " invalide : l'empreinte SHA-256 ",
-           "du zip ne correspond pas au pin de production (", sha256, ").",
-           call. = FALSE)
-    }
-  }
-  extrait <- dossier_extrait_cache(cache)
-  dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
-  suppressWarnings(utils::unzip(chemin_zip, files = descripteur$membre,
-                                 exdir = extrait, overwrite = FALSE))
-  chemin_xlsx <- file.path(extrait, descripteur$membre)
+# est celle de PR3 ; les erreurs d'identité du seam (membre extrait absent)
+# sont couvertes ici même, celles de l'extraction (zip absent, empreinte
+# fausse) par test-extraction.R.
+lire_appartenance <- function(descripteur, chemin_xlsx) {
+  chemin_xlsx <- chemin_extrait(chemin_xlsx, descripteur$membre)
   if (!file.exists(chemin_xlsx)) {
-    stop("Appartenance ", descripteur$id, " invalide : membre ",
-         descripteur$membre, " absent du zip épinglé.", call. = FALSE)
+    stop("Appartenance ", descripteur$id, " invalide : membre extrait ",
+         "absent (", chemin_xlsx, ") — la cible d'extraction doit le ",
+         "déposer avant ce lecteur.", call. = FALSE)
   }
-  chemin_xlsx
-}
-
-lire_appartenance <- function(descripteur, cache,
-                              sha256 = descripteur$sha256) {
-  chemin_xlsx <- extraire_membre_appartenance(descripteur, cache, sha256)
   readxl::read_excel(chemin_xlsx, sheet = descripteur$feuille,
                      skip = descripteur$skip, col_types = "text")
 }
 
-# Les quatre bases brutes, nommées par id de descripteur. Un zip absent est
-# une erreur nommée dans `lire_appartenance()` — jamais un NULL silencieux.
-lire_appartenances <- function(cache) {
+# Les quatre bases brutes, nommées par id de descripteur, depuis les chemins
+# extraits nommés par id (`chemins` : liste ou vecteur nommé — la forme que
+# le graphe câble depuis les quatre cibles d'extraction). Un id manquant est
+# une erreur nommée — jamais un NULL silencieux.
+lire_appartenances <- function(chemins) {
   stats::setNames(
-    lapply(ZONAGES_APPARTENANCE, function(d) lire_appartenance(d, cache)),
+    lapply(ZONAGES_APPARTENANCE, function(d) {
+      if (is.null(chemins[[d$id]])) {
+        stop("Appartenance ", d$id, " invalide : chemin extrait non fourni ",
+             "parmi les cibles d'extraction (reçu : ",
+             paste(names(chemins), collapse = ", "), ").", call. = FALSE)
+      }
+      lire_appartenance(d, chemins[[d$id]])
+    }),
     vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"))
 }
 
 # lire_zones_appartenance --------------------------------------------------------
-# Le seam xlsx des feuilles ZONAGE (#1399) : même zip épinglé, même
-# vérification d'empreinte (via `extraire_membre_appartenance()`), autre
-# feuille du même classeur — la liste des zones du zonage (code, libellé).
-# Un zonage sans niveau (ZE) n'a pas de feuille zonage à lire : refus nommé.
-lire_zones_appartenance <- function(descripteur, cache,
-                                    sha256 = descripteur$sha256) {
+# Le seam xlsx des feuilles ZONAGE (#1399) : même membre extrait que la
+# composition, autre feuille du même classeur — la liste des zones du zonage
+# (code, libellé). Un zonage sans niveau (ZE) n'a pas de feuille zonage à
+# lire : refus nommé.
+lire_zones_appartenance <- function(descripteur, chemin_xlsx) {
   if (is.na(descripteur$niveau)) {
     stop("Appartenance ", descripteur$id, " : zonage sans niveau, aucune ",
          "feuille zonage (#1399) — seul un niveau se lit ainsi.",
          call. = FALSE)
   }
-  chemin_xlsx <- extraire_membre_appartenance(descripteur, cache, sha256)
+  chemin_xlsx <- chemin_extrait(chemin_xlsx, descripteur$membre)
+  if (!file.exists(chemin_xlsx)) {
+    stop("Appartenance ", descripteur$id, " invalide : membre extrait ",
+         "absent (", chemin_xlsx, ") — la cible d'extraction doit le ",
+         "déposer avant ce lecteur.", call. = FALSE)
+  }
   readxl::read_excel(chemin_xlsx, sheet = descripteur$feuille_zones,
                      skip = descripteur$skip_zones, col_types = "text")
 }
 
-# Les feuilles zonage brutes des seuls zonages-niveaux, nommées par id.
-lire_zones_appartenances <- function(cache) {
+# Les feuilles zonage brutes des seuls zonages-niveaux, nommées par id, depuis
+# les chemins extraits nommés par id (même forme que `lire_appartenances()`).
+lire_zones_appartenances <- function(chemins) {
   zonages_niveau <- Filter(function(d) !is.na(d$niveau), ZONAGES_APPARTENANCE)
   stats::setNames(
-    lapply(zonages_niveau, function(d) lire_zones_appartenance(d, cache)),
+    lapply(zonages_niveau, function(d) {
+      if (is.null(chemins[[d$id]])) {
+        stop("Appartenance ", d$id, " invalide : chemin extrait non fourni ",
+             "parmi les cibles d'extraction (reçu : ",
+             paste(names(chemins), collapse = ", "), ").", call. = FALSE)
+      }
+      lire_zones_appartenance(d, chemins[[d$id]])
+    }),
     vapply(zonages_niveau, `[[`, "", "id"))
 }
 

@@ -801,14 +801,14 @@ empreinte_fichier_raccordement <- function(chemin) {
 # preparer_raccordement -------------------------------------------------------------
 # L'ORCHESTRATION du calcul du raccordement : les contrats des artefacts
 # épinglés sont vérifiés (matrice + population — un substitut s'arrête là où
-# il est lu), la projection COG est résolue depuis le zip INSEE du cache
-# (cog_passage — l'extraction vit dans un répertoire TEMPORAIRE, jamais
-# data/extracted : pas de course avec les builders), le calcul tourne et
+# il est lu), la projection COG est résolue depuis la table de passage
+# EXTRAITE (cog_passage — cible `fichier_cog_passage_extrait`, #1450 PR2),
+# le calcul tourne et
 # l'enveloppe est PERSISTÉE sous sortie/RACCORDEMENT_ARTEFACT.
 # Déterministe : l'enveloppe ne porte AUCUN horodatage — deux exécutions sur
 # les mêmes entrées produisent le même fichier octet pour octet (le skip du
 # graphe en dépend).
-preparer_raccordement <- function(zip_cog, chemin_base_epci = NULL,
+preparer_raccordement <- function(chemin_cog_extrait, chemin_base_epci = NULL,
                                   sortie = "data/processed/mobilite") {
   matrice <- lire_matrice_temps_mairies()
   stopifnot(identical(
@@ -817,12 +817,11 @@ preparer_raccordement <- function(zip_cog, chemin_base_epci = NULL,
   stopifnot(identical(verifier_contrat_population_raccordement(population),
                       TRUE))
 
-  extrait <- tempfile("raccordement-cog-")
-  dir.create(extrait)
-  on.exit(unlink(extrait, recursive = TRUE), add = TRUE)
-  suppressWarnings(utils::unzip(zip_cog, exdir = extrait, overwrite = FALSE))
+  # La table de passage extraite parvient en argument (#1450 PR2 : la cible
+  # `fichier_cog_passage_extrait` la dépose ; plus aucune extraction ici —
+  # l'ancien dézipage en répertoire temporaire disparaît avec lui).
   large <- lire_table_passage(
-    file.path(extrait, "table_passage_annuelle_2025.xlsx"))
+    chemin_extrait(chemin_cog_extrait, "table_passage_annuelle_2025.xlsx"))
   codes_cog <- resoudre_codes_cog(sort(unique(matrice$from_id)), large)
 
   # les niveaux agrégés : le référentiel partagé extrait (fichier_epci_

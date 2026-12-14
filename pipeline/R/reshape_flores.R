@@ -291,35 +291,38 @@ construire_donnees_brut_flores <- function(
     cache = "data/raw",
     sortie = "data/processed/economie",
     fichier_epci_extrait = file.path(
-      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_flores_a38_extrait = stats::setNames(
+      file.path(dossier_extrait_cache(cache),
+                c("DS_FLORES_A38_2024_data.csv",
+                  "DS_FLORES_A38_2024_metadata.csv")),
+      c("DS_FLORES_A38_2024_data.csv",
+        "DS_FLORES_A38_2024_metadata.csv")),
+    fichier_flores_a88_extrait = stats::setNames(
+      file.path(dossier_extrait_cache(cache),
+                c("DS_FLORES_A88_2024_data.csv",
+                  "DS_FLORES_A88_2024_metadata.csv")),
+      c("DS_FLORES_A88_2024_data.csv",
+        "DS_FLORES_A88_2024_metadata.csv"))) {
   if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
 
-  # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
-  # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_FLORES$fichier) {
-    suppressWarnings(
-      utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
-    )
-  }
-
-  # la base EPCI partagée : reçue par l'argument `fichier_epci_extrait` —
-  # la cible d'extraction unique du graphe (#1450 PR1, déclarée en
-  # `extractions_brut` de l'entrée `effectifs_salaries`), jamais dézipée
-  # ici (le défaut rejoue le chemin extrait du cache hors graphe).
+  # Les longs + dictionnaires Flores et la base EPCI parviennent par leurs
+  # cibles d'extraction uniques du graphe (#1450 PR2 ; défauts = les chemins
+  # extraits du cache) — aucun zip n'est dézipé ici.
   reference <- lire_epci(fichier_epci_extrait)
   long_a38 <- lire_csv_long(
-    file.path(extrait, "DS_FLORES_A38_2024_data.csv")
+    chemin_extrait(fichier_flores_a38_extrait, "DS_FLORES_A38_2024_data.csv")
   )
   long_a88 <- lire_csv_long(
-    file.path(extrait, "DS_FLORES_A88_2024_data.csv")
+    chemin_extrait(fichier_flores_a88_extrait, "DS_FLORES_A88_2024_data.csv")
   )
   dict_a38 <- lire_dictionnaire_flores(
-    file.path(extrait, "DS_FLORES_A38_2024_metadata.csv")
+    chemin_extrait(fichier_flores_a38_extrait,
+                   "DS_FLORES_A38_2024_metadata.csv")
   )
   dict_a88 <- lire_dictionnaire_flores(
-    file.path(extrait, "DS_FLORES_A88_2024_metadata.csv")
+    chemin_extrait(fichier_flores_a88_extrait,
+                   "DS_FLORES_A88_2024_metadata.csv")
   )
 
   a38 <- normaliser_flores_a38(long_a38, reference, dict_a38)

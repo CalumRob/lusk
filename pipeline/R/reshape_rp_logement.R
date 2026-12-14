@@ -187,21 +187,17 @@ construire_donnees_brut_rp <- function(
     cache = "data/raw",
     sortie = "data/processed/communes_rp_logement.rds",
     fichier_epci_extrait = file.path(
-      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_logements_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_LOGEMENT_PRINC_2023_data.csv")) {
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 
-  # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
-  # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_RP_LOGEMENT$fichier) {
-    suppressWarnings(
-      utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
-    )
-  }
-
+  # Le CSV long RP et la base EPCI parviennent par leurs cibles d'extraction
+  # uniques du graphe (#1450 PR2 ; défauts = les chemins extraits du cache)
+  # — aucun zip n'est dézipé ici.
   long <- lire_csv_long(
-    file.path(extrait, "DS_RP_LOGEMENT_PRINC_2023_data.csv")
+    chemin_extrait(fichier_logements_extrait,
+                  "DS_RP_LOGEMENT_PRINC_2023_data.csv")
   )
   epci <- lire_epci(fichier_epci_extrait)
 

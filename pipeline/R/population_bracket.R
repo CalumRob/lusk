@@ -62,8 +62,8 @@ lire_serie_historique_pop <- function(chemin) {
 }
 
 # construire_brut_population_bracket --------------------------------------------
-# Le brut du bracket : extrait le zip de la série historique du cache
-# (idempotent — le même seam que l'ancien assembleur du bundle), lit la
+# Le brut du bracket : lit la série historique extraite par la cible
+# `fichier_serie_historique_extrait` du graphe (#1450 PR2), lit la
 # population du bracket (lire_serie_historique_pop ci-dessus), persiste la
 # table sous data/processed/milieux/ et la retourne — une ligne par commune
 # de la série : code, pop_debut, pop_fin, millesime_debut, millesime_fin.
@@ -71,22 +71,20 @@ lire_serie_historique_pop <- function(chemin) {
 # base tombent aux jointures À GAUCHE des agrégats (artificialisation joint
 # le bracket sur ses communes ; enaf n'en lit que les millésimes par code),
 # exactement comme l'ancien left_join de l'assembleur sur la base.
-construire_brut_population_bracket <- function(cache = "data/raw",
-                                               sortie = "data/processed/milieux/population_bracket.rds") {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-
-  # la série historique du recensement est partagée entre les thèmes (le même
-  # id/URL que Démographie) : le manifeste du thème la télécharge, on l'extrait
-  # ici (idempotent) pour lire la population du bracket — la fenêtre dérive
-  # des deux millésimes RP les plus récents de la donnée (la règle des deux
-  # horloges, ADR-0014)
-  zip_serie <- MANIFEST_SERIE_HISTORIQUE$fichier[[1L]]
-  suppressWarnings(
-    utils::unzip(file.path(cache, zip_serie), exdir = extrait, overwrite = FALSE)
-  )
+construire_brut_population_bracket <- function(
+    cache = "data/raw",
+    sortie = "data/processed/milieux/population_bracket.rds",
+    fichier_serie_historique_extrait = file.path(
+      dossier_extrait_cache(cache), NOM_FICHIER_SERIE_HISTORIQUE)) {
+  # La série historique est partagée entre les thèmes (le même id/URL que
+  # Démographie) : elle parvient par la cible d'extraction unique
+  # `fichier_serie_historique_extrait` du graphe (#1450 PR2 ; défaut = le
+  # chemin extrait du cache) — jamais dézipée ici. La fenêtre dérive des
+  # deux millésimes RP les plus récents de la donnée (la règle des deux
+  # horloges, ADR-0014).
   bracket <- lire_serie_historique_pop(
-    file.path(extrait, NOM_FICHIER_SERIE_HISTORIQUE))
+    chemin_extrait(fichier_serie_historique_extrait,
+                   NOM_FICHIER_SERIE_HISTORIQUE))
 
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
   readr::write_rds(bracket, sortie)

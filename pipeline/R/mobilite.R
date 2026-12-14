@@ -23,9 +23,28 @@
 # OCS-GE routier, BPE B316, IRVE, hub vélo, parkings OSM). Aucun artefact
 # d'artefact de snapshot porté n'est écrit. Le paramètre `sources` permet aux tests de
 # passer les fixtures directement — le même chemin de code qu'en production.
-construire_donnees_mobilite <- function(cache = "data/raw",
+construire_donnees_mobilite <- function(
+    cache = "data/raw",
                                         sortie = "data/processed/mobilite",
-                                        sources = NULL) {
+                                        sources = NULL,
+    fichier_logements_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_LOGEMENT_PRINC_2023_data.csv"),
+    fichier_cog_passage_extrait = file.path(
+      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx"),
+    fichier_korrigo_extrait = file.path(
+      dossier_extrait_cache(cache), "stops.txt"),
+    fichier_ocsge_artificialisation_22_2025_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache),
+    fichier_ocsge_artificialisation_29_2024_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache),
+    fichier_ocsge_artificialisation_35_2023_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
+    fichier_ocsge_artificialisation_56_2024_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
+  # Les chemins extraits parviennent par les cibles `fichier_<id>_extrait` du
+  # graphe (#1450 PR2, `extractions_brut` de l'entrée `mobilite` ; défauts =
+  # les chemins extraits du cache pour les appels hors graphe) — aucune
+  # archive n'est extraite ici ni dans sa chaîne de lecteurs.
   fichier_source <- function(id) {
     sources_pour(id)$fichier[[1L]]
   }
@@ -34,14 +53,24 @@ construire_donnees_mobilite <- function(cache = "data/raw",
     # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
     # (`logements`, le fragment MANIFEST_RP_LOGEMENT du registre) — l'ex-
     # `rp_logement_princ` était le même fichier sous un doublon d'id.
-    file.path(cache, fichier_source("logements"))
+    chemin_extrait(fichier_logements_extrait,
+                   "DS_RP_LOGEMENT_PRINC_2023_data.csv")
   )
   limites <- lire_communes_limites(
     file.path(cache, fichier_source("communes_limites"))
   )
   ocsge_reseaux_routiers <- construire_donnees_ocsge_reseaux_routiers(
     cache = cache,
-    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS)
+    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+    gpkgs_ocsge = c(
+      ocsge_artificialisation_22_2025 =
+        fichier_ocsge_artificialisation_22_2025_extrait,
+      ocsge_artificialisation_29_2024 =
+        fichier_ocsge_artificialisation_29_2024_extrait,
+      ocsge_artificialisation_35_2023 =
+        fichier_ocsge_artificialisation_35_2023_extrait,
+      ocsge_artificialisation_56_2024 =
+        fichier_ocsge_artificialisation_56_2024_extrait)
   )
   lignes <- lire_lignes_osm(
     file.path(cache, fichier_source("osm_reseaux"))
@@ -55,11 +84,13 @@ construire_donnees_mobilite <- function(cache = "data/raw",
     sortie = file.path(sortie, "amenagements_dernier_bon.rds"),
     vintage = sources_pour("amenagements_cyclables")$date_reference[[1L]],
     mappe = construire_mappe_cog_bretagne(
-      file.path(cache, fichier_source("cog_passage"))
+      chemin_extrait(fichier_cog_passage_extrait,
+                     "table_passage_annuelle_2025.xlsx")
     )
   )
   if (is.null(sources)) {
-    sources <- construire_sources_offre_mobilite(cache)
+    sources <- construire_sources_offre_mobilite(
+      cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait)
     if (is.null(sources$parkings_osm))
       sources$parkings_osm <- lire_parkings_osm(file.path(cache, fichier_source("osm_reseaux")))
     if (is.null(sources$stations_service))

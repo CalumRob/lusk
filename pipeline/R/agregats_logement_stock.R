@@ -25,9 +25,13 @@
 construire_brut_logement_stock <- function(
     cache = "data/raw",
     fichier_epci_extrait = file.path(
-      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
-  construire_donnees_brut_rp(cache = cache,
-                             fichier_epci_extrait = fichier_epci_extrait)
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"),
+    fichier_logements_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_LOGEMENT_PRINC_2023_data.csv")) {
+  construire_donnees_brut_rp(
+    cache = cache,
+    fichier_epci_extrait = fichier_epci_extrait,
+    fichier_logements_extrait = fichier_logements_extrait)
 }
 
 # La construction de la table des territoires du stock -----------------------
