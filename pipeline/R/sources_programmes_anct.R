@@ -1,4 +1,4 @@
-# manifest_programmes -----------------------------------------------------------
+# sources_programmes_anct --------------------------------------------------------
 # Le manifeste du thème Programmes & financements (issue #175, ADR-0013) : les
 # CINQ sources officielles du payload `programmes` — une ligne par source, la
 # même convention que les manifestes des autres thèmes (issue #13) :

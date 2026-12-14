@@ -148,8 +148,10 @@ declaration_source_derivee_ocsge <- function() list(
   inputs = c(IDS_OCSGE_ARTIFICIALISATION_COURANTS, "communes_limites", "epci"))
 
 # vintages_mobilite ------------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le
-# manifeste — une source, SA référence et SA publication, jamais alignées.
+# Le builder de vintages Mobilité (calcul réel conservé en S7 P0) : la
+# projection du sous-ensemble Mobilité du registre — une source, SA
+# référence et SA publication, jamais alignées — moins les entrées techniques
+# OCS-GE, plus les épingles du raccordement et la source composite réseaux.
 # Les fragments snapshot et bâtiments ont été retirés en #1048 — aucune ligne
 # de vintage ne référence plus le snapshot retiré (le catalogue ne le cite
 # plus depuis le slice 2). Depuis l'issue #486, les DEUX faits construits du

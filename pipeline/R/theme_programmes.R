@@ -4,8 +4,8 @@
 # (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
-#   - le manifeste CONCATÉNÉ : les CINQ fragments par source (ACV, PVD, CRTE,
-#     Territoires d'industrie, ORT), dans sources_programmes_anct.R — chacun garde
+#   - les CINQ fragments par source (ACV, PVD, CRTE, Territoires
+#     d'industrie, ORT), dans sources_programmes_anct.R — chacun garde
 #     SON contrat, SON vintage, SA référence et SA publication ;
 #   - les LECTEURS de sources (lire_acv, lire_pvd, lire_crte, lire_ti,
 #     lire_ort) : la normalisation des fichiers de cache, chacun filtré
@@ -13,8 +13,7 @@
 #     fixtures (jamais le réseau) ;
 #   - la construction des données : construire_donnees_programmes assemble les
 #     cinq tables normalisées en UNE liste nommée ;
-#   - le builder de vintages (la projection générique depuis le manifeste,
-#     vintages_depuis_manifest, vintage.R) ;
+#   - les vintages : projection directe du registre (depuis S7 P0) ;
 #   - le CALCUL des lignes d'adhésion : construire_membres_programmes — une
 #     ligne par (territoire × programme) au niveau d'ancrage du programme, le
 #     drapeau « convention valant ORT », les estampilles vintage. Les règles de
@@ -33,12 +32,8 @@
 #     theme_programmes_faits.R et les Parquets retenus public/data/
 #     programmes_*.parquet) est RETIRÉ (#1364 PR3) — plus aucune écriture
 #     .rds ni payload v1 ;
-#   - le manifeste COMPLET du run : MANIFEST_PROGRAMMES_COMPLET — les CINQ
-#     sources ANCT/DGALN du manifeste #175 + la source SCDL des subventions
-#     (#176), pour que le téléchargement, le rapport de run et la table
-#     partagée des vintages couvrent aussi la source des subventions (issue
-#     #178 : « the module's source vintages are merged into the shared vintages
-#     table »).
+#   - le run couvre les SIX sources (cinq ANCT/DGALN #175 + SCDL des
+#     subventions #176) via le registre des sources (issue #178).
 # Ce qui N'y vit PAS : aucun calcul de subventions (ticket #176 — le module
 # subventions.R garde SES seams), aucune modification de
 # theme_demographie/theme_habitat.

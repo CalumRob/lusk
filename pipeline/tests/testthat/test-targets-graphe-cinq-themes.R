@@ -337,17 +337,17 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   ids_partages <- c("epci", MANIFEST_CLASSES_DENSITE$id,
                     MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id)
   producteurs <- list(
-    habitat = list(forme = "forme_prix_m2", manifest = MANIFEST_HABITAT$id,
+    habitat = list(forme = "forme_prix_m2", manifest = sources_pour(registre_agregats()[["habitat"]]$sources)$id,
                    relais = character(0)),
     demographie = list(forme = "forme_population",
-                       manifest = MANIFEST_DEMOGRAPHIE$id,
+                       manifest = sources_pour(registre_agregats()[["demographie"]]$sources)$id,
                        relais = character(0)),
     economie = list(forme = "forme_chomage",
-                    manifest = MANIFEST_ECONOMIE$id,
+                    manifest = sources_pour(registre_agregats()[["economie"]]$sources)$id,
                     relais = c("fichier_egss_economie",
                                "fichier_naf_a17_economie")),
     milieux = list(forme = "forme_artif_par_habitant",
-                   manifest = MANIFEST_MILIEUX$id, relais = character(0))
+                   manifest = sources_pour(registre_agregats()[["milieux"]]$sources)$id, relais = character(0))
   )
   for (slug in names(producteurs)) {
     prod <- producteurs[[slug]]
@@ -672,7 +672,7 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
     agregats, repertoire = tempfile("ref-demographie-graphe-"))
   environnement$agregats_demographie <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
-  environnement$vintages_table_demographie <- vintages_demographie()
+  environnement$vintages_table_demographie <- vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
 
   dossier_travail <- tempfile("graphe-demographie-")
@@ -965,7 +965,7 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
     territoires_ref, repertoire = tempfile("ref-economie-graphe-"))
   environnement$agregats_economie <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
-  environnement$vintages_table_economie <- vintages_economie()
+  environnement$vintages_table_economie <- vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw")
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
 
   dossier_travail <- tempfile("graphe-economie-")
@@ -1101,7 +1101,7 @@ test_that("les commandes forme milieux du graphe s'exécutent — builder par sy
     agregats, repertoire = tempfile("ref-milieux-graphe-"))
   environnement$agregats_milieux <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
-  environnement$vintages_table_milieux <- vintages_milieux()
+  environnement$vintages_table_milieux <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
 
   dossier_travail <- tempfile("graphe-milieux-")
@@ -1165,7 +1165,17 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
   # signature du builder, jamais sur les noms
   expect_true(grepl("vintages_habitat(cache =", commande("vintages_table_habitat"),
                     fixed = TRUE))
-  expect_true(grepl("vintages_demographie()", commande("vintages_table_demographie"),
+  # S7 P0 : les quatre agrégats sans calcul propre de vintages projettent
+  # directement le registre ; Habitat et Mobilité gardent leur builder réel.
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(",
+                    commande("vintages_table_demographie"), fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_economie"),
+                    fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_milieux"),
+                    fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_programmes"),
+                    fixed = TRUE))
+  expect_true(grepl("vintages_mobilite(cache =", commande("vintages_table_mobilite"),
                     fixed = TRUE))
 })
 
@@ -1250,8 +1260,9 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
   env$getFromNamespace <- getFromNamespace
 
   # une entrée JETABLE construite ici (jamais dans le paquet), dans la forme
-  # du registre des agrégats (#1424 S6) et pointant des builders RÉELS du
-  # namespace (ceux de la démographie) — la preuve porte sur la MÉCANIQUE du
+  # du registre des agrégats (#1424 S6 ; S7 P0 : vintages_builder = NULL,
+  # projection directe) pointant le builder de brut RÉEL du namespace (celui
+  # de la démographie) — la preuve porte sur la MÉCANIQUE du
   # graphe : la fabrique construit la famille de cibles d'une entrée
   # arbitraire. L'EXÉCUTION d'un sixième thème (avec SES pièces et SA ligne
   # de registre) est prouvée par le test mini-graphe « futur thème »
@@ -1262,7 +1273,7 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
     vintages = "vintages_table_jetable",
     sources = registre_agregats()$demographie$sources,
     brut_builder = "construire_donnees_brut",
-    vintages_builder = "vintages_demographie",
+    vintages_builder = NULL,
     raccordement = FALSE
   )
 

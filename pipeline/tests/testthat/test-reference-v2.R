@@ -164,7 +164,7 @@ test_that("les neuf sources viennent des constantes existantes du paquet", {
                           "uu2020", "ze2020"))
 
   par_id <- function(id) sources[[match(id, ids)]]
-  ligne_epci <- MANIFEST_DEMOGRAPHIE[MANIFEST_DEMOGRAPHIE$id == "epci", ]
+  ligne_epci <- sources_pour(registre_agregats()[["demographie"]]$sources)[sources_pour(registre_agregats()[["demographie"]]$sources)$id == "epci", ]
   expect_identical(par_id("epci")$vintage_id, ligne_epci$vintage[[1]])
   expect_identical(par_id("epci")$observation_date,
                    as.Date(ligne_epci$date_reference[[1]]))

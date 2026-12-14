@@ -80,34 +80,49 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                    agregateur = "construire_territoires_habitat",
                    brut_builder = "construire_donnees_habitat",
                    vintages_builder = "vintages_habitat",
-                   manifest = MANIFEST_HABITAT),
+                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id,
+                                            MANIFEST_DVF$id, MANIFEST_DPE$id))),
     demographie = list(nom = "agregats_demographie", brut = "brut_demographie",
                        agregateur = "build_territoires",
                        brut_builder = "construire_donnees_brut",
-                       vintages_builder = "vintages_demographie",
-                       manifest = MANIFEST_DEMOGRAPHIE),
+                       vintages_builder = NULL,
+                       sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
+                                                MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
+                                                MANIFEST_EPCI$id))),
     economie = list(nom = "agregats_economie", brut = "brut_economie",
                     agregateur = "construire_agregats_economie",
                     brut_builder = "construire_donnees_economie",
-                    vintages_builder = "vintages_economie",
-                    manifest = MANIFEST_ECONOMIE),
+                    vintages_builder = NULL,
+                    sources = as.character(c(MANIFEST_SIRENE$id, MANIFEST_FLORES$id,
+                                             MANIFEST_RP_CHOMAGE$id))),
     milieux = list(nom = "agregats_milieux", brut = "brut_milieux",
                    agregateur = "construire_territoires_milieux",
                    brut_builder = "construire_donnees_milieux",
-                   vintages_builder = "vintages_milieux",
-                   manifest = MANIFEST_MILIEUX),
+                   vintages_builder = NULL,
+                   sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
+                                            MANIFEST_SERIE_HISTORIQUE$id,
+                                            MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id))),
     programmes = list(nom = "agregats_programmes", brut = "brut_programmes",
                       agregateur = "construire_agregats_programmes",
                       brut_builder = "construire_donnees_programmes",
-                      vintages_builder = "vintages_programmes",
-                      manifest = MANIFEST_PROGRAMMES_COMPLET),
+                      vintages_builder = NULL,
+                      sources = as.character(c(MANIFEST_ACV$id, MANIFEST_PVD$id,
+                                               MANIFEST_CRTE$id, MANIFEST_TI$id,
+                                               MANIFEST_ORT$id, MANIFEST_SUBVENTIONS$id))),
     # Mobilité (issue #1363) : une entrée couche 1 seule — ni agrégat ni
     # formes, le brut et les vintages vivent du registre comme les autres.
     mobilite = list(nom = NULL, brut = "brut_mobilite",
                     agregateur = NULL,
                     brut_builder = "construire_donnees_mobilite",
                     vintages_builder = "vintages_mobilite",
-                    manifest = MANIFEST_MOBILITE)
+                    sources = as.character(c(
+                      "logements", MANIFEST_OSM_RESEAUX$id,
+                      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+                      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+                      MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+                      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+                      MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+                      MANIFEST_DILA_BDL$id)))
   )
   for (slug in names(attendus)) {
     entree <- agregats[[slug]]
@@ -127,19 +142,22 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     expect_identical(entree$vintages, paste0("vintages_table_", slug),
                      info = slug)
     # Issue #1424 S6 : les faits couche 1 sont déclarés par l'entrée —
-    # sources du brut et des vintages (les ids du manifeste, dans l'ordre),
+    # sources du brut et des vintages (les ids des fragments, dans l'ordre),
     # builders du brut et des vintages par symbole (existants) — jamais un
-    # descripteur.
+    # descripteur. S7 P0 : `vintages_builder = NULL` (projection directe du
+    # registre par le graphe) pour les quatre agrégats sans calcul propre.
     expect_identical(entree$sources,
-                     as.character(attendus[[slug]]$manifest$id), info = slug)
+                     as.character(attendus[[slug]]$sources), info = slug)
     expect_identical(entree$brut_builder, attendus[[slug]]$brut_builder,
                      info = slug)
     expect_identical(entree$vintages_builder,
                      attendus[[slug]]$vintages_builder, info = slug)
     expect_true(is.function(getFromNamespace(entree$brut_builder, "lusk")),
                 info = slug)
-    expect_true(is.function(getFromNamespace(entree$vintages_builder, "lusk")),
-                info = slug)
+    if (!is.null(entree$vintages_builder)) {
+      expect_true(is.function(getFromNamespace(entree$vintages_builder, "lusk")),
+                  info = slug)
+    }
     expect_identical(entree$raccordement, identical(slug, "mobilite"),
                      info = slug)
   }

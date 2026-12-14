@@ -1,4 +1,4 @@
-# manifest_economie_chomage ------------------------------------------------------
+# sources_rp_chomage ------------------------------------------------------------
 # La source RP Chômage du thème Économie/Emploi (plan economie-analytical-phase,
 # gate G — NOUVELLE source RP, ticket #94) : le contrat de la table
 # « rp_chomage » et de l'indicateur « chomage_economie » (docs/themes/

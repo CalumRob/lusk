@@ -202,8 +202,8 @@ test_that("absences délibérées de vintages.json (ADR-0048 §3bis) — aucun a
   # lectures réseau géométrie, lignes techniques OCS-GE (une source éditoriale
   # les remplace), classifications dont la vintage vit dans source_records.
   tables <- list(
-    vintages_demographie(), vintages_habitat(), vintages_economie(),
-    vintages_mobilite(), vintages_milieux(), vintages_programmes()
+    vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources)), vintages_habitat(), vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw"),
+    vintages_mobilite(), vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources)), vintages_depuis_manifest(sources_pour(registre_agregats()[["programmes"]]$sources), cache = "data/raw")
   )
   ids <- unique(unlist(lapply(tables, function(t) t$id), use.names = FALSE))
 

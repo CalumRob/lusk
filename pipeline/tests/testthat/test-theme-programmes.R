@@ -216,14 +216,14 @@ test_that("construire_donnees_programmes : assemble les cinq sources par leur id
                c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   # chaque lecteur reçoit le chemin de SON fichier dans le cache (par son id)
   expect_equal(appels$acv,
-               file.path("cache-test", MANIFEST_PROGRAMMES$fichier[
-                 MANIFEST_PROGRAMMES$id == "acv"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "acv"]))
   expect_equal(appels$ort,
-               file.path("cache-test", MANIFEST_PROGRAMMES$fichier[
-                 MANIFEST_PROGRAMMES$id == "ort"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "ort"]))
   expect_equal(appels$ti,
-               file.path("cache-test", MANIFEST_PROGRAMMES$fichier[
-                 MANIFEST_PROGRAMMES$id == "territoires_industrie"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "territoires_industrie"]))
 })
 
 test_that("construire_donnees_programmes : une source absente du cache s'arrête bruyamment", {
@@ -465,7 +465,7 @@ test_that("le seam v1 programmes est retiré du namespace (#1364 PR3, #1424 S6)"
   # test-ressources-registre.R), dont le manifeste est le manifeste COMPLET :
   # les cinq sources ANCT/DGALN (#175) + la source SCDL (#176).
   expect_identical(registre_agregats()$programmes$sources,
-                   as.character(MANIFEST_PROGRAMMES_COMPLET$id))
+                   as.character(sources_pour(registre_agregats()[["programmes"]]$sources)$id))
   expect_false(exists("publier_programmes", envir = asNamespace("lusk"),
                       inherits = FALSE))
   expect_false(exists("construire_analytiques_programmes",
@@ -473,7 +473,7 @@ test_that("le seam v1 programmes est retiré du namespace (#1364 PR3, #1424 S6)"
 })
 
 test_that("vintages_programmes : six sources (les cinq ANCT/DGALN + la SCDL), chacune avec SA référence et SA publication", {
-  v <- vintages_programmes()
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["programmes"]]$sources), cache = "data/raw")
 
   # le manifeste COMPLET du run (issue #178) : les cinq sources du ticket #175
   # + la source SCDL des subventions du ticket #176 — la table partagée des

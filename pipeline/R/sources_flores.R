@@ -1,4 +1,4 @@
-# manifest_economie_flores ----------------------------------------------------
+# sources_flores ----------------------------------------------------------------
 # Les deux sources Flores du thème Économie/Emploi (plan economie-pipeline-
 # contracts, todo 2) : INSEE 8266010 « Nombre d'établissements et effectifs
 # salariés par secteur d'activité et tranche d'effectifs détaillés fin 2024 »

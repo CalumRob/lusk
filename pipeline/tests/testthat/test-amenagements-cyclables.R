@@ -18,10 +18,10 @@
 # autres sources épinglées). Le vintage est la date du snapshot (2026-08),
 # jamais « aujourd'hui ».
 
-# le fragment dans le manifeste concaténé -------------------------------------
+# le fragment dans le registre des sources -------------------------------------
 
-test_that("MANIFEST_MOBILITE : le fragment amenagements_cyclables — Geovelo, cron mensuel, ODbL", {
-  frag <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "amenagements_cyclables", ]
+test_that("Sources Mobilité (registre) : le fragment amenagements_cyclables — Geovelo, cron mensuel, ODbL", {
+  frag <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "amenagements_cyclables", ]
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$fichier, "france-20260807.parquet")
@@ -35,8 +35,8 @@ test_that("MANIFEST_MOBILITE : le fragment amenagements_cyclables — Geovelo, c
   expect_false(frag$date_publication < frag$date_reference)
 })
 
-test_that("MANIFEST_MOBILITE : osm_reseaux reste le fragment des modes t/c (le pbf n'est pas retiré)", {
-  frag <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "osm_reseaux", ]
+test_that("Sources Mobilité (registre) : osm_reseaux reste le fragment des modes t/c (le pbf n'est pas retiré)", {
+  frag <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "osm_reseaux", ]
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$fichier, "bretagne-latest.osm.pbf")
@@ -47,41 +47,41 @@ test_that("MANIFEST_MOBILITE : osm_reseaux reste le fragment des modes t/c (le p
 # verifier_contrat_mobilite_demande_reseaux -------------------------------------
 
 test_that("verifier_contrat_mobilite_demande_reseaux : les deux fragments épinglés (osm t/c, amenagements b)", {
-  expect_true(verifier_contrat_mobilite_demande_reseaux(MANIFEST_MOBILITE))
+  expect_true(verifier_contrat_mobilite_demande_reseaux(sources_pour(registre_agregats()[["mobilite"]]$sources)))
 
-  osm <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "osm_reseaux", ]
+  osm <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "osm_reseaux", ]
   expect_true(verifier_contrat_mobilite_demande_reseaux(
     dplyr::bind_rows(osm,
-                     MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "amenagements_cyclables", ],
-                     MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "logements", ],
-                     MANIFEST_MOBILITE[MANIFEST_MOBILITE$id == "communes_limites", ])))
+                     sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "amenagements_cyclables", ],
+                     sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "logements", ],
+                     sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "communes_limites", ])))
 })
 
 test_that("verifier_contrat_mobilite_demande_reseaux : amenagements_cyclables hors contrat (mauvais fichier) échoue", {
   # le contrat épingle le snapshot parquet mensuel — jamais le geojson (305 Mo)
   # ni un autre millésime
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   i <- which(defectueux$id == "amenagements_cyclables")
   defectueux$fichier[i] <- "france-20260807.geojson"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "parquet")
 })
 
 test_that("verifier_contrat_mobilite_demande_reseaux : le mode de amenagements_cyclables est cron (jamais manuel)", {
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   i <- which(defectueux$id == "amenagements_cyclables")
   defectueux$mode[i] <- "manuel"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "cron")
 })
 
 test_that("verifier_contrat_mobilite_demande_reseaux : osm_reseaux reste manuel (le pbf, jamais un cron)", {
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   i <- which(defectueux$id == "osm_reseaux")
   defectueux$mode[i] <- "cron"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "manuel")
 })
 
 test_that("verifier_contrat_mobilite_demande_reseaux : le vintage de amenagements_cyclables est le mois du snapshot", {
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   i <- which(defectueux$id == "amenagements_cyclables")
   defectueux$vintage[i] <- "2026"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "vintage")

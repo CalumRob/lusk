@@ -1,10 +1,11 @@
-# manifest_habitat_dvf ---------------------------------------------------------
+# dvf ------------------------------------------------------------------------
 # Le fragment de la source Habitat « DVF géolocalisées » (Etalab) — la
 # deuxième source du thème Habitat (issue #15). Convention de la vague 2 :
 # chaque source Habitat vit dans SON fragment (DVF ici ; RP Logements et DPE
 # dans d'autres tickets), portant SON manifeste et SA construction de données.
-# Le module Habitat assemble les trois fragments dans MANIFEST_HABITAT,
-# consommé par le graphe via le registre des sources. Ce fichier ne touche pas
+# Le registre des sources (sources_registre.R) assemble ce fragment avec
+# ceux des autres familles ; le graphe le consomme via le registre. Ce
+# fichier ne touche pas
 # à la machinerie partagée (download/compute/publish) : il la consomme.
 
 # Le manifeste ---------------------------------------------------------------

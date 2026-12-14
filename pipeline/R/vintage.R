@@ -6,8 +6,9 @@
 # en ligne réelle — ce que le watchdog comparera à data.gouv pour déclencher
 # le pipeline). `id` reste dans la table pour un pointage explicite par source.
 # Issue #13 : le build des vintages est générique — il se projette depuis le
-# manifeste DU THÈME ; le module du thème expose son builder (vintages_<theme>)
-# qui passe son propre manifeste.
+# sous-ensemble de sources de l'agrégat (depuis #1424 S7 P0, grappe_couche1
+# projette directement le registre ; les builders réels conservés — Habitat,
+# Mobilité — appellent cette même projection sur leur sous-ensemble).
 # Issue #1103 : la table publiée porte la vintage DÉRIVÉE de chaque source.
 # Quand les octets du run égalent ceux du lockfile, la valeur est celle du
 # lockfile (déterministe, sans horloge) ; sinon elle vient du digest du run,

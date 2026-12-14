@@ -62,17 +62,17 @@ test_that("le téléchargement Milieux est idempotent : une seule fois, le cache
   )
 
   # premier appel : les sources du manifeste sont téléchargées (les quatorze)
-  premier <- download_sources(MANIFEST_MILIEUX, cache)
+  premier <- download_sources(sources_pour(registre_agregats()[["milieux"]]$sources), cache)
   attendus <- c("epci_au_01-01-2025.zip", "conso-com.csv",
                 "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip",
                 MANIFEST_OCSGE$fichier, MANIFEST_OCSGE_PATCH$fichier)
   expect_setequal(telecharge, attendus)
-  expect_equal(premier$status, rep("frais", nrow(MANIFEST_MILIEUX)))
+  expect_equal(premier$status, rep("frais", nrow(sources_pour(registre_agregats()[["milieux"]]$sources))))
 
   # deuxième appel : le cache fait foi, RIEN n'est re-téléchargé
-  second <- download_sources(MANIFEST_MILIEUX, cache)
+  second <- download_sources(sources_pour(registre_agregats()[["milieux"]]$sources), cache)
   expect_setequal(telecharge, attendus)
-  expect_equal(second$status, rep("frais", nrow(MANIFEST_MILIEUX)))
+  expect_equal(second$status, rep("frais", nrow(sources_pour(registre_agregats()[["milieux"]]$sources))))
   expect_equal(sum(telecharge == "conso-com.csv"), 1L)
   expect_equal(sum(grepl("[.]7z$", telecharge)), 11L)
 })

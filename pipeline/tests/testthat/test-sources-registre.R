@@ -61,16 +61,17 @@ expect_ensemble_info <- function(objet, attendu, info = "") {
   )
 }
 
-# Les neuf manifestes que le graphe télécharge aujourd'hui (inventaire
-# design-1424 §1.1), dans l'ordre de l'assemblage du registre.
+# Les sous-ensembles déclarés par les agrégats (issue #1424 S7 P0 : les
+# manifestes-vues de thème sont supprimés — chaque agrégat déclare ses ids de
+# fragments, lus dans le registre), dans l'ordre de l'assemblage du registre.
 manifestes_telecharges <- function() {
   list(
-    MANIFEST_DEMOGRAPHIE = MANIFEST_DEMOGRAPHIE,
-    MANIFEST_HABITAT = MANIFEST_HABITAT,
-    MANIFEST_ECONOMIE = MANIFEST_ECONOMIE,
-    MANIFEST_MILIEUX = MANIFEST_MILIEUX,
-    MANIFEST_MOBILITE = MANIFEST_MOBILITE,
-    MANIFEST_PROGRAMMES_COMPLET = MANIFEST_PROGRAMMES_COMPLET,
+    demographie = sources_pour(registre_agregats()[["demographie"]]$sources),
+    habitat = sources_pour(registre_agregats()[["habitat"]]$sources),
+    economie = sources_pour(registre_agregats()[["economie"]]$sources),
+    milieux = sources_pour(registre_agregats()[["milieux"]]$sources),
+    mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
+    programmes = sources_pour(registre_agregats()[["programmes"]]$sources),
     MANIFEST_CLASSES_DENSITE = MANIFEST_CLASSES_DENSITE,
     MANIFEST_CLASSES_LITTORAL = MANIFEST_CLASSES_LITTORAL,
     MANIFEST_APPARTENANCES = MANIFEST_APPARTENANCES
@@ -139,8 +140,8 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   # La ligne gardée de la série historique est le fragment canonique
   # MANIFEST_SERIE_HISTORIQUE, lié par Démographie (S2). Ses champs
   # PUBLIÉS sont épinglés au littéral sur la ligne du REGISTRE (revue #1428
-  # S-3 : comparer registre et MANIFEST_DEMOGRAPHIE serait vacu — la vue lie
-  # le même fragment) : une dérive du fragment canonique échouerait ici.
+  # S-3 : comparer registre et sous-ensemble démographie du registre serait
+  # vacu — même ligne) : une dérive du fragment canonique échouerait ici.
   # Seule la `note` (non publiée) est celle du fragment Milieux ; les pins
   # littéraux de la même ligne vivent aussi dans test-vintage.R et
   # test-sources-enaf-artificialisation.R.
@@ -157,48 +158,27 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   expect_equal(ligne_serie$date_publication, "2026-06-30")
 })
 
-test_that("sources_registre() : les neuf manifestes-vues (75 lignes) recouvrent le registre (67)", {
+test_that("sources_registre() : les sous-ensembles des agrégats (75 lignes) recouvrent le registre (67)", {
+  # Issue #1424 S7 P0 : les manifestes-vues de thème sont supprimés — le fait
+  # prouvé ici est celui qui survit : les ids déclarés par les agrégats (lus
+  # dans le registre) recouvrent exactement les 67 ids, chaque ligne partagée
+  # (`epci`, `serie_historique`, `logements`, OCS-GE courants) comptée par
+  # consommateur : 75 lignes au total, 67 ids et 67 fichiers uniques, aucun
+  # id retiré.
   U <- dplyr::bind_rows(manifestes_telecharges())
-  # Les vues lient les lignes partagées sous chaque thème consommateur :
-  # 75 lignes au total, mais 67 ids et 67 fichiers uniques — et aucun id retiré.
   expect_equal(nrow(U), 75L)
   expect_equal(length(unique(U$id)), 67L)
   expect_equal(length(unique(U$fichier)), 67L)
   expect_false(any(IDS_SOURCES_RETIRES %in% U$id))
-
-  # Aucune ligne inventée, aucune ligne perdue : le registre est exactement
-  # l'ensemble des ids des vues, et chaque ligne de vue est identique à la
-  # ligne du registre (les fragments partagés sont liés, jamais retapés —
-  # une copie divergente échouerait ici cellule par cellule).
   expect_setequal(registre$id, unique(U$id))
-  for (i in seq_len(nrow(U))) {
-    ligne <- U[i, , drop = FALSE]
-    expect_ensemble_info(
-      colonnes_differentes_registre(ligne, ligne_par_id_registre(registre, ligne$id[[1]])),
-      character(0),
-      info = ligne$id[[1]])
-  }
-
-  # Chaque manifeste de thème est une vue exacte du registre sur ses ids :
-  # mêmes ids, mêmes lignes (à l'ordre de vue près, propre à chaque thème).
-  for (m in manifestes_telecharges()) {
-    vue <- sources_pour(m$id)
-    expect_setequal(vue$id, m$id)
-    for (i in seq_len(nrow(m))) {
-      expect_ensemble_info(
-        colonnes_differentes_registre(m[i, , drop = FALSE],
-                                      ligne_par_id_registre(vue, m$id[[i]])),
-        character(0),
-        info = m$id[[1]])
-    }
-  }
 })
 
 test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise à l'identique", {
   fragments <- list(
-    # Siège de `menages` et `age_detail` (propres à Démographie) ; ses lignes
-    # `serie_historique`/`epci` sont les fragments liés ci-dessous.
-    MANIFEST_DEMOGRAPHIE = MANIFEST_DEMOGRAPHIE,
+    # `menages` et `age_detail` (propres à Démographie), sièges dans
+    # sources_rp.R depuis S7 P0.
+    MANIFEST_MENAGES = MANIFEST_MENAGES,
+    MANIFEST_AGE_DETAIL = MANIFEST_AGE_DETAIL,
     MANIFEST_EPCI = MANIFEST_EPCI,
     MANIFEST_RP_LOGEMENT = MANIFEST_RP_LOGEMENT,
     MANIFEST_DVF = MANIFEST_DVF,
@@ -255,23 +235,26 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
   }
 })
 
-test_that("sources_registre() : l'artefact pull de la copie epci Habitat est le seul écart brut", {
-  epci_demo <- ligne_par_id_registre(MANIFEST_DEMOGRAPHIE, "epci")
-  epci_habitat <- ligne_par_id_registre(MANIFEST_HABITAT, "epci")
-  epci_milieux <- ligne_par_id_registre(MANIFEST_MILIEUX, "epci")
-
-  # En espace brut (design-1424 §1.2) : la copie Habitat porte une colonne
-  # `pull` présente mais NULL (artefact du bind_rows avec le fragment DPE) —
-  # c'est le SEUL écart avec les copies Démographie/Milieux, qui n'ont pas la
-  # colonne. Dans le schéma union du registre, les trois copies sont
-  # indiscernables : l'élément pull de la ligne gardée est NULL.
-  expect_true("pull" %in% names(MANIFEST_HABITAT))
-  expect_null(epci_habitat$pull[[1]])
-  expect_false("pull" %in% names(MANIFEST_DEMOGRAPHIE))
-  expect_identical(names(MANIFEST_MILIEUX), names(MANIFEST_DEMOGRAPHIE))
-  expect_setequal(colonnes_differentes_registre(epci_demo, epci_habitat), character(0))
-  expect_setequal(colonnes_differentes_registre(epci_demo, epci_milieux), character(0))
-  expect_null(ligne_par_id_registre(registre, "epci")$pull[[1]])
+test_that("sources_registre() : la ligne epci gardée est celle du fragment unique (pull NULL)", {
+  # Issue #1424 S7 P0 : il n'y a plus de copies par thème de la ligne `epci` —
+  # un seul fragment (MANIFEST_EPCI), une seule ligne du registre, lue par les
+  # trois agrégats consommateurs. L'élément `pull` de la ligne gardée est NULL
+  # (la colonne liste du schéma union, remplie par le fragment DPE).
+  epci_registre <- ligne_par_id_registre(registre, "epci")
+  expect_setequal(
+    colonnes_differentes_registre(epci_registre,
+                                  ligne_par_id_registre(MANIFEST_EPCI, "epci")),
+    character(0))
+  expect_null(epci_registre$pull[[1]])
+  for (slug in c("demographie", "habitat", "milieux")) {
+    expect_true("epci" %in% registre_agregats()[[slug]]$sources, info = slug)
+    expect_true(setequal(
+      colonnes_differentes_registre(
+        ligne_par_id_registre(
+          sources_pour(registre_agregats()[[slug]]$sources), "epci"),
+        epci_registre),
+      character(0)), info = slug)
+  }
 })
 
 test_that("sources_registre() : les extras du schéma union sont repris des fragments", {

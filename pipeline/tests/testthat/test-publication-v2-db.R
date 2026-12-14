@@ -1132,7 +1132,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_demographie()
+  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
 
   builders <- list(
     densite = ressource_densite,
@@ -1225,7 +1225,7 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_economie()
+  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw")
 
   builders <- list(
     effectifs_salaries = ressource_effectifs_salaries,
@@ -1335,7 +1335,7 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
-  vintages <- vintages_milieux()
+  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
 
   builders <- list(
     artif_par_habitant = ressource_artif_par_habitant,

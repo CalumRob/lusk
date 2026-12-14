@@ -1,4 +1,4 @@
-# manifest_economie_sirene -----------------------------------------------------
+# sources_sirene ------------------------------------------------------------------
 # Le fragment de la source « SIRENE — extrait régional data.bretagne.bzh »
 # (todo 9, plan economie-pipeline-contracts — la bascule régionale) — la
 # première source du thème Économie/Emploi. Depuis le todo 9, la source n'est
@@ -8,7 +8,7 @@
 # l'URL, vocabulaire ODS. Convention des vagues 1-3 : chaque source Économie
 # vit dans SON fragment (SIRENE ici ; Flores A38/A88 et RP Emploi dans
 # d'autres tickets), portant SON manifeste et SA construction de données. Le
-# module Économie assemble les fragments dans MANIFEST_ECONOMIE, consommé
+# registre des sources assemble ce fragment, consommé
 # par le graphe via le registre des sources. Ce fichier ne touche pas à la
 # machinerie partagée (download/compute/publish) : il la consomme.
 
@@ -73,7 +73,7 @@ DATE_REFERENCE_SIRENE_SNAPSHOT <- "2026-09-30"
 DATE_PUBLICATION_SIRENE_SNAPSHOT <- "2026-11-18"
 
 # MANIFEST_SIRENE ------------------------------------------------------
-# Les 11 colonnes standard du manifeste (même forme que MANIFEST_DEMOGRAPHIE et
+# Les 11 colonnes standard du manifeste (même forme que les fragments RP et
 # MANIFEST_DVF), puis les champs spécifiques au snapshot SIRENE :
 #   - naf_version       : la nomenclature épinglée (NAF rév. 2, APET 5 chiffres
 #     — le jeu régional porte nomenclatureactiviteprincipaleetablissement =

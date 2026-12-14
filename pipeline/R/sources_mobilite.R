@@ -1,12 +1,12 @@
-# manifest_mobilite -------------------------------------------------------------
+# sources_mobilite ----------------------------------------------------------------
 # Les FRAGMENTS de manifeste du thème Mobilité (issues #137 tracer bullet, #138
 # la chaîne analytique flagship, #139 l'étage demande/réseaux, #140 le sous-bloc
 # « L'offre de mobilité alternative ») — la convention des fragments par source
-# (issue #13, la même forme que MANIFEST_ECONOMIE) : UNE ligne par source, jamais
+# (issue #13, la convention des fragments par source) : UNE ligne par source, jamais
 # de doublon de cache, chaque source garde SON vintage, SA référence et SA
 # publication.
 #
-# Les fragments (concaténés dans MANIFEST_MOBILITE, l'ordre du manifeste) :
+# Les fragments (liés par le registre des sources, dans l'ordre historique) :
 #   - logements          (issue #139, fragment DEMANDE — MANIFEST_RP_LOGEMENT
 #     lié, issue #1424 S2) : le cube RP exploitation principale
 #     DS_RP_LOGEMENT_PRINC (le code de table LOG T12 « Équipement automobile
@@ -37,7 +37,7 @@
 #
 # La discipline des fragments (issue #13) : chaque fragment porte SON
 # verifier_contrat_* (ce que la machinerie et les tests exigent de SES lignes),
-# et verifier_contrat_manifest_mobilite vérifie le manifeste concaténé — les
+# et verifier_contrat_manifest_mobilite vérifie la table projetée du registre — les
 # ids uniques, les fragments au contrat, les dates bien formées (la publication
 # jamais antérieure à la référence). Un manifeste corrompu échoue là où il est
 # construit, jamais plus tard dans la machinerie.
@@ -53,8 +53,8 @@
 # RP logements — c'était un doublon de MANIFEST_RP_LOGEMENT (même fichier
 # DS_RP_LOGEMENT_PRINC, id `rp_logement_princ`, date_publication 2026-07-29).
 # L'id canonique est `logements` (décision 2026-12-13, date_publication du
-# dossier complet 2026-06-30) : MANIFEST_MOBILITE lie MANIFEST_RP_LOGEMENT
-# ci-dessous, et le lecteur des voitures/ménage résout le fichier par l'id
+# dossier complet 2026-06-30) : le registre lie MANIFEST_RP_LOGEMENT,
+# et le lecteur des voitures/ménage résout le fichier par l'id
 # `logements`. La table LOG T12 documentée dans l'ancienne note du fragment
 # (dont la dimension CARS porte les comptes) reste la source des voitures par
 # ménage — lue dans le même fichier extrait.
@@ -108,7 +108,7 @@ MANIFEST_OSM_RESEAUX <- tibble::tribble(
 # séparée `surface_reseaux_routiers` (#552) ne sont plus déclarés ici sous
 # les ids `ocsge_reseaux_*` — c'étaient les mêmes archives que les
 # `ocsge_artificialisation_*` de Milieux (MANIFEST_OCSGE, seul siège
-# de la déclaration). MANIFEST_MOBILITE lie ci-dessous le sous-ensemble
+# de la déclaration). Le registre lie le sous-ensemble
 # courant IDS_OCSGE_ARTIFICIALISATION_COURANTS de ce fragment, sous les ids
 # canoniques ; le calcul lit les couples `code_us`/`aire` de la couche
 # officielle et ignore volontairement l'attribut `artif`. Les lignes sont des

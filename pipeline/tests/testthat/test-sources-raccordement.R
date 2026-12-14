@@ -134,7 +134,7 @@ test_that("TRIPWIRE — les contrats des nouvelles sources refusent les corrupti
 
 
 test_that("le manifeste concaténé porte les QUINZE sources conservées du thème", {
-  m <- MANIFEST_MOBILITE
+  m <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 15L)
   expect_equal(nrow(m), length(unique(m$id)))

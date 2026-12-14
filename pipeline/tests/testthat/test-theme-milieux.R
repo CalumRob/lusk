@@ -70,9 +70,9 @@ test_that("construire_territoires_milieux : le squelette partagé — communes +
 })
 
 test_that("vintages_milieux : la projection générique depuis le manifeste (les quatorze sources, OCS-GE compris, #234 amendé #243)", {
-  v <- vintages_milieux()
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
 
-  expect_equal(nrow(v), nrow(MANIFEST_MILIEUX))
+  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["milieux"]]$sources)))
   expect_setequal(v$id, c("epci", "consoenaf", "serie_historique",
                           "ocsge_artificialisation_22_2021",
                           "ocsge_artificialisation_22_2025",

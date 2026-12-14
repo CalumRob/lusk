@@ -16,9 +16,10 @@
 # les agregats).
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
-#   - le manifeste CONCATÉNÉ du thème (manifest_milieux.R) : la source
-#     CONSOENAF + la base des EPCI partagée + la série historique du
-#     recensement (la source partagée de la population du bracket, #174) ;
+#   - les fragments de sources du thème (sources_consoenaf.R, sources_rp.R,
+#     sources_ocsge.R — la source CONSOENAF + la base des EPCI partagée +
+#     la série historique du recensement, source partagée de la population
+#     du bracket, #174 ; ex-manifest_milieux.R éclaté par famille en S7 P0) ;
 #   - la construction des données : le lecteur du CSV (lire_consoenaf), le
 #     reshape (normaliser_consoenaf — l'anomalie d'unité m²/ha, le filtre
 #     Bretagne), le lecteur de la population (lire_serie_historique_pop — la
@@ -32,8 +33,7 @@
 #     d'ENAF (comme Démographie pèse par la population et Habitat par les
 #     logements, Milieux pèse par les hectares consommés) ; la surface
 #     s'agrège avec les consommations ;
-#   - les vintages du thème (vintages_milieux, la projection du manifeste)
-#     et le descripteur v2 (theme_milieux, trait `forme_commune_v2`).
+#   - les vintages du thème (projection directe du registre depuis S7 P0).
 # Ce qui N'y vit PAS : aucune modification de la machinerie partagée.
 
 # NOM_FICHIER_SERIE_HISTORIQUE -------------------------------------------------

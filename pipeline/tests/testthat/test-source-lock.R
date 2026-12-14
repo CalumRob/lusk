@@ -181,7 +181,7 @@ test_that("le vintage ORT vient de l'actualisation maximale des lignes lues (#11
   # Le digest du run est réutilisé par la table publiée : la version est la
   # dérivée, la référence est la date d'actualisation maximale, et la publication
   # reste NA (ORT n'a pas de date de publication inventée).
-  manifest <- MANIFEST_PROGRAMMES[MANIFEST_PROGRAMMES$id == "ort", ]
+  manifest <- sources_pour(registre_agregats()[["programmes"]]$sources)[sources_pour(registre_agregats()[["programmes"]]$sources)$id == "ort", ]
   manifest$fichier <- fichier
   v <- vintages_depuis_manifest(manifest, cache = cache, lock = lock_fixture())
   expect_identical(v$version, "2026-11")

@@ -9,9 +9,8 @@
 # ressources v2 (ressources_habitat.R), plus par un payload.
 #
 # #1361 PR3 : ce module ne porte plus que les pièces du graphe et de la
-# couche intermédiaire — le manifeste des sources (les trois fragments
-# #14/#15/#16 + la base des EPCI partagée), le builder de vintages, la
-# construction des données, la construction de la table des territoires
+# couche intermédiaire — le builder de vintages (calcul réel DPE, conservé),
+# la construction des données, la construction de la table des territoires
 # (l'intermédiaire partagé `agregats_habitat` : squelette + colonnes
 # d'agrégation du thème, poids bruts et médianes non supprimées) — aucun
 # target payload v1 n'en sort plus.
@@ -19,7 +18,7 @@
 # anciens constructeurs d'indicateurs v1 (parts publiées, scalaires, rangs,
 # directions, validations, Histoires) sont supprimés avec le payload.
 
-# (Issue #1424 S7 P0 : la concatenation MANIFEST_HABITAT est supprimée — les
+# (Issue #1424 S7 P0 : la concaténation MANIFEST_HABITAT est supprimée — les
 # fragments RP logements / DVF / DPE / EPCI vivent dans leurs fichiers de
 # famille (sources_rp_logement.R, dvf.R, dpe.R, sources_epci.R) et le registre
 # des sources les assemble ; ce module ne déclare plus aucun manifeste.)

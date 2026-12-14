@@ -1,4 +1,4 @@
-# manifest_habitat_rp ----------------------------------------------------------
+# sources_rp_logement -----------------------------------------------------------
 # La source RP Logements (dossier complet) du thème Habitat (issue #14) : le
 # fichier résolu par la recherche (docs/research/rp-logements.md), vérifié
 # contre les sources primaires le 2026-08-03.

@@ -5,8 +5,7 @@
 # le thème. Le squelette partagé ne change pas quand un producteur arrive.
 #
 # #1359 PR3 : ce module ne porte plus que les pièces du graphe et de
-# la couche intermédiaire — le manifeste des sources, le builder de
-# vintages, la construction des données, la construction de la table des
+# la couche intermédiaire — la construction des données, la construction de la table des
 # territoires (l'intermédiaire partagé `agregats_demographie` : squelette
 # partagé + colonnes d'agrégation du thème, comptes bruts) — aucun target
 # payload v1 n'en sort plus. Les définitions de ressources v2 vivent dans

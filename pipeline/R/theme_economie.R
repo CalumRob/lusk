@@ -4,8 +4,7 @@
 # (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 #
 # #1360 PR3 : ce module ne porte plus que les pièces du graphe et de la
-# couche intermédiaire — le manifeste des sources (SIRENE régional, Flores
-# A38/A88, RP Chômage), le builder de vintages, la construction des données
+# couche intermédiaire — la construction des données
 # (les builders de sources assemblés en une liste nommée) et la construction
 # des agregats (`construire_agregats_economie`, la couche 1b v2 lue par les
 # quatre builders de ressources_economie.R). Le seam de publication

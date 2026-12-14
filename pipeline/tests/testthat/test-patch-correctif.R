@@ -188,7 +188,7 @@ test_that("construire_donnees_milieux : un patch M2 attendu mais absent du cache
   # le prouve : 35001 M2 400 sur le cache complet).
   cache <- cache_ocsge_milieux()
   on.exit(unlink(cache, recursive = TRUE))
-  ligne_patch <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == "ocsge_patch_correctif_29", ]
+  ligne_patch <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == "ocsge_patch_correctif_29", ]
   unlink(file.path(cache, ligne_patch$fichier))
 
   local_mocked_bindings(lire_epci = function(chemin) base_epci_milieux_ocsge,

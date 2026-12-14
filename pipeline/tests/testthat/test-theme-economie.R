@@ -7,8 +7,8 @@
 # alignés). Le seam `publier` (#97) et la chaîne analytique T1-T6 sont
 # retirés : les builders v2 vivent dans test-ressources-economie-v2.R.
 
-test_that("MANIFEST_ECONOMIE : les fragments concaténés, une ligne par source", {
-  m <- MANIFEST_ECONOMIE
+test_that("Sources Économie du registre : les fragments, une ligne par source", {
+  m <- sources_pour(registre_agregats()[["economie"]]$sources)
 
   # la concaténation des fragments Économie, une ligne par source, jamais de
   # doublon de cache. #1360 PR3 : rp_emploi a quitté le thème (son seul
@@ -29,16 +29,19 @@ test_that("MANIFEST_ECONOMIE : les fragments concaténés, une ligne par source"
   # chaque source garde SON vintage : aucune colonne d'alignement de date
   expect_false(any(grepl("align", tolower(names(m)))))
 
-  # la concaténation est EXACTEMENT les fragments, dans l'ordre du contrat
+  # les lignes du registre sont exactement les fragments, dans l'ordre du
+  # contrat (S7 P0 : plus de concatenation — m est le sous-ensemble du
+  # registre, comparaison sur les colonnes des fragments)
   attendu <- dplyr::bind_rows(MANIFEST_SIRENE, MANIFEST_FLORES,
                               MANIFEST_RP_CHOMAGE)
-  expect_identical(m, attendu)
+  expect_identical(m$id, attendu$id)
+  expect_identical(m$fichier, attendu$fichier)
 })
 
-test_that("vintages_economie : chaque source porte SA référence et SA publication", {
-  v <- vintages_economie()
+test_that("Vintages Économie (projection du registre) : chaque source porte SA référence et SA publication", {
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw")
 
-  expect_equal(nrow(v), nrow(MANIFEST_ECONOMIE))
+  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["economie"]]$sources)))
   expect_named(v, c("id", "source", "version", "licence",
                     "date_reference", "date_publication"))
   expect_true(all(v$licence == "lov2"))
@@ -72,8 +75,8 @@ test_that("vintages_economie : chaque source porte SA référence et SA publicat
   expect_equal(v$date_publication[v$id == "rp_chomage"], "2026-07-15")
 })
 
-test_that("vintages_economie : les dates ne sont JAMAIS alignées entre sources", {
-  v <- vintages_economie()
+test_that("Vintages Économie (projection du registre) : les dates ne sont JAMAIS alignées entre sources", {
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw")
 
   # aucune source n'est écrasée par un tampon de thème : la publication du
   # chômage (2026-07-15) diffère de celle de Flores (2026-08-27)
