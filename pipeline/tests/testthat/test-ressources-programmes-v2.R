@@ -117,6 +117,54 @@ test_that("construire_agregats_programmes : univers, ancrages et montants (réut
                communes$montant_annuel)
 })
 
+test_that("scission S7 P4 (transitoire, bundle encore vivant) : chaque sous-agrégat égale le sous-ensemble de colonnes du bundle", {
+  # Preuve d'extraction (#1424 S7 P4, même geste que P2/P3) : tant que
+  # `construire_agregats_programmes` vit encore, chaque nouvel agrégat doit
+  # être identique() au sous-ensemble de colonnes du bundle sur le fixture,
+  # le cas P-D4 (signées sans actualisation) et le cas île sans EPCI — les
+  # trois endroits où la scission pourrait diverger en silence. Ce test est
+  # retiré avec le bundle ; les valeurs à la main ci-dessous restent les
+  # preuves permanentes par bloc.
+  verifier_egalite_scission <- function(donnees, base) {
+    vint <- vintages_programmes_v2pgm()
+    bundle <- construire_agregats_programmes(
+      donnees, conventions_programmes_v2pgm(), base, vint)
+    membres <- construire_agregats_membres_programmes(donnees, base, vint)
+    subventions <- construire_agregats_subventions(
+      conventions_programmes_v2pgm(), base, vint)
+    cols_membres <- c("code", "type", "departement", "epci",
+                      unname(COLONNES_MEM_PROGRAMMES), "ort_signee")
+    expect_identical(membres, bundle[, cols_membres, drop = FALSE])
+    domaines <- setdiff(names(bundle), COLONNES_RESERVEES_AGREGATS_PROGRAMMES)
+    cols_subventions <- c("code", "type", "departement", "epci",
+                          "annee_reference", "montant_annuel", domaines)
+    expect_identical(subventions, bundle[, cols_subventions, drop = FALSE])
+  }
+
+  verifier_egalite_scission(donnees_programmes_v2pgm(),
+                            base_epci_programmes_v2pgm())
+
+  # P-D4 : labellisée et non-labellisée signées SANS actualisation.
+  donnees_pd4 <- donnees_programmes_v2pgm()
+  donnees_pd4$acv <- dplyr::bind_rows(donnees_pd4$acv, tibble::tibble(
+    code_commune = "22005", nom_commune = "Commune H", id_acv = "ACV003"))
+  donnees_pd4$ort <- dplyr::bind_rows(donnees_pd4$ort, tibble::tribble(
+    ~code_commune, ~statut, ~actualisation,
+    "22005", "Signée", NA_character_,
+    "22006", "Signée", NA_character_))
+  base_pd4 <- dplyr::bind_rows(base_epci_programmes_v2pgm(), tibble::tribble(
+    ~CODGEO, ~LIBGEO, ~EPCI, ~LIBEPCI, ~DEP, ~REG,
+    "22005", "Commune H", "200000001", "EPCI X", "22", "53",
+    "22006", "Commune I", "200000001", "EPCI X", "22", "53"))
+  verifier_egalite_scission(donnees_pd4, base_pd4)
+
+  # Île sans EPCI signée datée : ORT commune, aucun fantôme EPCI.
+  donnees_ile <- donnees_programmes_v2pgm()
+  donnees_ile$ort <- dplyr::bind_rows(donnees_ile$ort, tibble::tibble(
+    code_commune = "29155", statut = "Signée", actualisation = "2026-02-15"))
+  verifier_egalite_scission(donnees_ile, base_epci_programmes_v2pgm())
+})
+
 test_that("construire_agregats_programmes : P-D4 épinglé — signée sans actualisation", {
   # Une labellisée signée SANS date (22005 ACV) et une non-labellisée
   # signée sans date (22006) ajoutées au fixture : le drapeau rider de la
