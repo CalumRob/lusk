@@ -366,7 +366,6 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-cellule="population"]').trigger('click')
-    await w.find('[data-filtre-commmettre-cellule]').trigger('click')
     let emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
     expect(emis.conditions.A.libre).toBe(true)
     expect(emis.expression).toBe('')
@@ -439,6 +438,40 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     montages.push(w)
     expect(w.find('[data-filtre-lecture]').text()).toBe('Lecture en cours…')
     expect(w.text()).not.toContain('Aucune valeur lue')
+  })
+
+  it('sélecteur : sa propre vue (titre, pas de réglages), clic immédiat, coordonnées au dernier choix', async () => {
+    const discoveryCoords = [...discovery, {
+      resource_id: 'avec_coords', label: 'Avec coordonnées', unit: '', theme_id: 'economie',
+      allowed_levels: ['commune'],
+      cellule: {
+        coordinates: [
+          { name: 'a', values: [{ value: '1', label: 'Un' }] },
+          { name: 'b', values: [{ value: '2', label: 'Deux' }] },
+        ],
+        default_point: {},
+      },
+    }] as any
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: { conditions: {}, expression: '', auto: true },
+        niveauLignes: 'commune', mode: 'nuage', discovery: discoveryCoords, reference, cohorts: [],
+      },
+    })
+    montages.push(w)
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    // Vue propre : titre présent, aucun réglage de condition derrière.
+    expect(w.find('.filtre-editeur__selecteur').text()).toContain('Choisir une variable')
+    expect(w.find('[data-filtre-niveau]').exists()).toBe(false)
+    await w.find('[data-filtre-choix-cellule="avec_coords"]').trigger('click')
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    await w.find('[data-filtre-coordonnee="a"]').setValue('1')
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    await w.find('[data-filtre-coordonnee="b"]').setValue('2')
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.source.cellule).toEqual({ resource: 'avec_coords', coordinates: { a: '1', b: '2' } })
+    expect(emis.conditions.A.libre).toBe(true)
+    expect(w.find('.filtre-editeur__selecteur').exists()).toBe(false)
   })
 
   it('aide d’expression toujours visible sous le champ', async () => {

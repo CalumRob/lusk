@@ -18,11 +18,11 @@ import { celluleCoordinateLabel, celluleTexte, celluleUnit, resourceForCell } fr
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
-  FIGURE_DETAILS_LABEL, FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT,
+  FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT,
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
-  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL, FIGURE_FILTRE_UTILISER_VARIABLE_LABEL,
+  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
 } from '@/cahier/content'
@@ -232,9 +232,14 @@ function ouvrirSelecteur(cible: NonNullable<typeof selecteurOuvert.value>): void
   recherche.value = ''
   ressourceChoisieId.value = null
   coordsChoisies.value = {}
-  // Le sélecteur vit dans le panneau de droite : le ramener en vue (téléphone surtout).
+  // Le sélecteur est sa propre vue du panneau de droite : retour en haut, jamais au milieu des réglages.
   void nextTick(() => {
-    document.querySelector('.filtre-editeur__selecteur')?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' })
+    document.querySelector('.filtre-editeur__selecteur')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
+  })
+}
+function revenirAuDetail(): void {
+  void nextTick(() => {
+    document.querySelector('[data-filtre-detail]')?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
   })
 }
 function lettreLibre(): string | null {
@@ -251,6 +256,13 @@ function choisirRessource(ressource: FigureDiscoveryResource): void {
     if (defaut) coords[coord.name] = defaut
   }
   coordsChoisies.value = coords
+  // Un clic sur la variable la commet sur-le-champ quand ses coordonnées sont complètes par défaut.
+  if (coordsCompletes()) commettreCellule()
+}
+function surCoordonneeChoisie(nom: string, valeur: string): void {
+  coordsChoisies.value = { ...coordsChoisies.value, [nom]: valeur }
+  // Le dernier détail choisi commet la condition, sans bouton supplémentaire.
+  if (coordsCompletes()) commettreCellule()
 }
 function coordsCompletes(): boolean {
   const ressource = ressourceChoisie.value
@@ -271,6 +283,7 @@ function commettreEntree(entree: FiltreConditionEntree): void {
   avecEntree(lettre, entree)
   lettreSelectionnee.value = lettre
   selecteurOuvert.value = null
+  revenirAuDetail()
 }
 function choisirReference(attributKey: string): void {
   const attribut = attributReference(attributKey)
@@ -559,7 +572,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
       </section>
 
       <section v-if="selectionnee || selecteurOuvert" class="filtre-editeur__droite" data-filtre-detail>
-        <template v-if="selectionnee">
+        <template v-if="selectionnee && !selecteurOuvert">
         <p class="filtre-editeur__detail-titre">
           <span class="filtre-editeur__lettre">{{ selectionnee.lettre }}</span>
           {{ ligneCondition(selectionnee.entree) }}
@@ -637,6 +650,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
         </template>
 
         <div v-if="selecteurOuvert" class="filtre-editeur__selecteur">
+          <p class="filtre-editeur__label">{{ FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL }}</p>
           <label class="filtre-editeur__champ">
             <span>{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
             <input
@@ -670,7 +684,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
               <select
                 class="filtre-editeur__input" :data-filtre-coordonnee="coord.name"
                 :value="coordsChoisies[coord.name] ?? ''"
-                @change="coordsChoisies = { ...coordsChoisies, [coord.name]: ($event.target as HTMLSelectElement).value }"
+                @change="surCoordonneeChoisie(coord.name, ($event.target as HTMLSelectElement).value)"
               >
                 <option value="" disabled>Choisir…</option>
                 <option v-for="valeur in coord.values" :key="valeur.value" :value="valeur.value">
@@ -678,11 +692,6 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                 </option>
               </select>
             </div>
-            <p class="filtre-editeur__label">{{ FIGURE_DETAILS_LABEL }}</p>
-            <button
-              type="button" class="filtre-editeur__btn" data-filtre-commmettre-cellule
-              :disabled="!coordsCompletes()" @click="commettreCellule"
-            >{{ FIGURE_FILTRE_UTILISER_VARIABLE_LABEL }}</button>
           </template>
         </div>
       </section>
