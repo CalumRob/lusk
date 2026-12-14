@@ -2,7 +2,7 @@
 # Le remodelage de la source RP Chômage du thème Économie/Emploi (plan
 # economie-analytical-phase, gate G, ticket #94) : le fichier long INSEE
 # harmonisé « Population active et chômage » (DS_RP_EMPLOI_LR_PRINC — le
-# dossier complet des principaux indicateurs, contrat MANIFEST_ECONOMIE_CHOMAGE)
+# dossier complet des principaux indicateurs, contrat MANIFEST_RP_CHOMAGE)
 # vers la table « rp_chomage » : une ligne longue et creuse par commune bretonne
 # × mesure du chômage (chômeurs | actifs occupés | population active), portant
 # l'enveloppe commune du thème (commune | departement | concept | measure |
@@ -98,8 +98,8 @@ pivoter_chomage <- function(long) {
 # ligne. Rien d'autre : aucune colonne Flores/SIRENE, aucun ratio ni rang — la
 # table porte les mesures, jamais le taux.
 assembler_chomage <- function(pivote, reference,
-                              source_id = MANIFEST_ECONOMIE_CHOMAGE$id,
-                              vintage_annee = MANIFEST_ECONOMIE_CHOMAGE$vintage) {
+                              source_id = MANIFEST_RP_CHOMAGE$id,
+                              vintage_annee = MANIFEST_RP_CHOMAGE$vintage) {
   pivote %>%
     dplyr::inner_join(reference, by = c("commune" = "CODGEO")) %>%
     dplyr::transmute(
@@ -168,7 +168,7 @@ construire_donnees_brut_chomage <- function(cache = "data/raw",
 
   # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
   # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_ECONOMIE_CHOMAGE$fichier) {
+  for (f in MANIFEST_RP_CHOMAGE$fichier) {
     suppressWarnings(
       utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
     )

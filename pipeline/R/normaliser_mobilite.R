@@ -16,7 +16,7 @@
 # extraire_voitures -------------------------------------------------------------
 # Le pivot PUR de la demande : depuis la table longue du cube
 # DS_RP_LOGEMENT_PRINC (lire_csv_long), les comptes voitures/ménage par
-# commune — le code de table épinglé LOG T12 (manifest_mobilite.R). Le filtre
+# commune — le code de table épinglé LOG T12 (sources_mobilite.R). Le filtre
 # sélectionne les lignes « nombre de ménages » (RP_MEASURE = DWELLINGS) des
 # résidences principales (OCS = DW_MAIN) au recensement 2023, avec les
 # dimensions résiduelles au total (_T), croisées par la dimension CARS :
@@ -111,7 +111,7 @@ lire_voitures_communes <- function(chemin_zip) {
 lire_communes_limites <- function(chemin) {
   limites <- sf::st_read(chemin, quiet = TRUE)
   brut_n <- nrow(limites)
-  url <- MANIFEST_MOBILITE_COMMUNES_LIMITES$url[[1]]
+  url <- MANIFEST_COMMUNES_LIMITES$url[[1]]
   if (brut_n == 0L) {
     stop(
       "Collection de géométrie VIDE pour 'communes_limites' : 0 feature ",

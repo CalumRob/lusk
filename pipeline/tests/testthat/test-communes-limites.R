@@ -8,7 +8,7 @@
 #      produire un référentiel silencieusement vide.
 
 test_that("l'URL communes_limites dérive du bbox géométrie partagé (#1100)", {
-  url <- MANIFEST_MOBILITE_COMMUNES_LIMITES$url[[1]]
+  url <- MANIFEST_COMMUNES_LIMITES$url[[1]]
 
   expect_true(startsWith(url, "https://data.geopf.fr/wfs/ows?"))
   expect_true(grepl("ADMINEXPRESS-COG.LATEST%3Acommune", url, fixed = TRUE))

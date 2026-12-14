@@ -10,7 +10,7 @@
 # (fixtures/sirene-snapshot-fixture.csv) reproduit le vocabulaire ODS RÉEL de
 # l'export (libellés « Actif »/« Fermé », tranches en libellés,
 # classeetablissement = libellé APET) ; les champs exacts viennent du CONTRAT
-# (MANIFEST_ECONOMIE_SIRENE) — la normalisation consomme le manifeste, elle ne
+# (MANIFEST_SIRENE) — la normalisation consomme le manifeste, elle ne
 # le re-épingle pas. Aucun appel réseau dans la boucle de test
 # (docs/architecture.md §Testing).
 
@@ -35,9 +35,9 @@ test_that("l'enveloppe commune et les champs SIRENE : la forme du contrat", {
   # la mesure est le nombre d'établissements ACTIFS ; la source et le millésime
   # viennent du manifeste (jamais recopiés à la main)
   expect_true(all(res$table$measure == "ETABLISSEMENTS_ACTIFS"))
-  expect_true(all(res$table$source == MANIFEST_ECONOMIE_SIRENE$source))
-  expect_true(all(res$table$vintage == MANIFEST_ECONOMIE_SIRENE$vintage))
-  expect_true(all(res$table$naf_version == MANIFEST_ECONOMIE_SIRENE$naf_version))
+  expect_true(all(res$table$source == MANIFEST_SIRENE$source))
+  expect_true(all(res$table$vintage == MANIFEST_SIRENE$vintage))
+  expect_true(all(res$table$naf_version == MANIFEST_SIRENE$naf_version))
 })
 
 test_that("communes bretonnes uniquement : tous les codes sont des codes de référence 22/29/35/56", {
@@ -218,7 +218,7 @@ test_that("le rapport d'exclusions compte les lignes inutilisables avec leur mot
 test_that("le contrat du manifeste est vérifié avant la normalisation", {
   # la normalisation consomme le CONTRAT : un manifeste qui le viole (URL
   # historique data.gouv) arrête la normalisation avant tout filtrage
-  mauvais <- MANIFEST_ECONOMIE_SIRENE
+  mauvais <- MANIFEST_SIRENE
   mauvais$url <- paste0(
     "https://www.data.gouv.fr/api/1/datasets/r/",
     "88fbb6b4-0320-443e-b739-b4376a012c32"

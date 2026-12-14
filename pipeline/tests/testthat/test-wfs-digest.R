@@ -142,7 +142,7 @@ test_that("des features différentes donnent des digests géométrie différents
 resoudre_limites <- function(brut, cache) {
   resoudre_source(
     id = "communes_limites",
-    url = MANIFEST_MOBILITE_COMMUNES_LIMITES$url[[1]],
+    url = MANIFEST_COMMUNES_LIMITES$url[[1]],
     fichier = "communes_limites.geojson", cache = cache,
     lock = tempfile("lock-vide-limites-"),
     horloge = as.Date("2026-11-22"), vintage_basis = "telechargement",

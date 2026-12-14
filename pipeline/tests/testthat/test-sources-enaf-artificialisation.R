@@ -1,4 +1,4 @@
-# test-manifest-milieux ---------------------------------------------------------
+# test-sources-enaf-artificialisation ---------------------------------------------------------
 # Le manifeste du thème Milieux (issue #171, étendu par #234, amendé par #243) :
 # la source CONSOENAF — le jeu Cerema « Consommation d'espaces naturels,
 # agricoles et forestiers du 1er janvier 2011 au 1er janvier 2025 » (data.gouv.fr,

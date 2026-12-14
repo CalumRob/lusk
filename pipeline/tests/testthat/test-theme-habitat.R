@@ -8,8 +8,8 @@ test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée",
 
   # le manifeste du thème concatène les trois fragments (#14/#15/#16) et la
   # source « epci » partagée (le référentiel commune -> EPCI -> département)
-  expect_setequal(m$id, c("epci", "logements", MANIFEST_HABITAT_DVF$id,
-                          MANIFEST_HABITAT_DPE$id))
+  expect_setequal(m$id, c("epci", "logements", MANIFEST_DVF$id,
+                          MANIFEST_DPE$id))
   # une ligne par source, jamais de doublon
   expect_equal(nrow(m), length(unique(m$id)))
   # la source epci réutilise l'id et l'URL du manifeste Démographie (le cache
@@ -54,7 +54,7 @@ test_that("vintages_habitat : les DPE (base roulante) portent l'horloge du run s
   # pull (le cas des tests), l'horloge de publication est celle du RUN — la
   # règle des deux horloges (#408) interdit une ligne sans AUCUNE date ; la
   # référence reste NA, la sémantique roulante d'ADR-0009 intacte.
-  for (id in MANIFEST_HABITAT_DPE$id) {
+  for (id in MANIFEST_DPE$id) {
     # Issue #1114 : la version suit le format dérivé YYYY-MM ; l'horloge complète
     # reste dans date_publication (jamais un jour dans `version`).
     expect_equal(v$version[v$id == id], lire_lock()[[id]]$vintage, info = id)

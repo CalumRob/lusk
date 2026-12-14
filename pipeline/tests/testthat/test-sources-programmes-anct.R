@@ -1,4 +1,4 @@
-# test-manifest-programmes ------------------------------------------------------
+# test-sources-programmes-anct ------------------------------------------------------
 # Le manifeste du thème Programmes & financements (issue #175) : les CINQ
 # sources officielles du payload `programmes` (ADR-0013) — les quatre jeux
 # ANCT sur data.gouv.fr (ACV, PVD, CRTE, Territoires d'industrie) et le fichier

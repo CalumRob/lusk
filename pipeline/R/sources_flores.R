@@ -40,7 +40,7 @@
 #   - tranches_effectifs : la sémantique des tranches d'effectifs (9 tranches
 #                          pour A38, absentes pour A88) ;
 #   - geographie         : le grain géographique natif (communes).
-MANIFEST_ECONOMIE_FLORES <- tibble::tribble(
+MANIFEST_FLORES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type, ~classification, ~mesures, ~tranches_effectifs, ~geographie,
   "flores_a38",
   "INSEE — Flores : nombre d'établissements et effectifs salariés par secteur d'activité (A38)",
@@ -67,7 +67,7 @@ MANIFEST_ECONOMIE_FLORES <- tibble::tribble(
 # fichier de test exerce le chemin heureux (le manifeste réel) et les chemins
 # d'échec (ids dupliqués, ids échangés A38/A88, déclaration de tranches
 # manquante, donnée étiquetée SIRENE/NAF).
-verifier_contrat_flores <- function(manifest = MANIFEST_ECONOMIE_FLORES) {
+verifier_contrat_flores <- function(manifest = MANIFEST_FLORES) {
   colonnes <- c("id", "source", "url", "fichier", "vintage", "date_reference",
                 "date_publication", "licence", "note", "mode", "type",
                 "classification", "mesures", "tranches_effectifs", "geographie")

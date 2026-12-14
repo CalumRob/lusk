@@ -167,8 +167,8 @@ test_that("le manifeste Mobilité déclare les quatre états OCS-GE routiers", {
   expect_true(all(lignes$type == "fichier"))
   # les lignes liées sont celles du fragment canonique Milieux, à l'identique
   expect_identical(lignes$fichier,
-                   MANIFEST_MILIEUX_OCSGE$fichier[
-                     MANIFEST_MILIEUX_OCSGE$id %in% ids])
+                   MANIFEST_OCSGE$fichier[
+                     MANIFEST_OCSGE$id %in% ids])
   expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_", MANIFEST_MOBILITE$id)))
 })
 

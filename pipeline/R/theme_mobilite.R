@@ -32,7 +32,7 @@ construire_donnees_mobilite <- function(cache = "data/raw",
 
   voitures <- lire_voitures_communes(
     # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
-    # (`logements`, MANIFEST_HABITAT_RP lié dans MANIFEST_MOBILITE) — l'ex-
+    # (`logements`, MANIFEST_RP_LOGEMENT lié dans MANIFEST_MOBILITE) — l'ex-
     # `rp_logement_princ` était le même fichier sous un doublon d'id.
     file.path(cache, fichier_source("logements"))
   )

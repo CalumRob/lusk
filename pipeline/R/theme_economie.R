@@ -31,9 +31,9 @@
 # partagé (déclarée par les manifestes Démographie/Habitat) — jamais
 # re-déclarée ici.
 MANIFEST_ECONOMIE <- dplyr::bind_rows(
-  MANIFEST_ECONOMIE_SIRENE,
-  MANIFEST_ECONOMIE_FLORES,
-  MANIFEST_ECONOMIE_CHOMAGE
+  MANIFEST_SIRENE,
+  MANIFEST_FLORES,
+  MANIFEST_RP_CHOMAGE
 )
 
 # construire_donnees_economie --------------------------------------------------

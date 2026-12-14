@@ -33,7 +33,7 @@
 # France Travail, qui n'existent pas à la commune). Le recensement lisse la
 # collecte sur cinq années : la valeur 2023 est une moyenne quinquennale.
 # La clé commune est GEO (GEO_OBJECT=COM), filtrée Bretagne via DEPT_BRETAGNE.
-MANIFEST_ECONOMIE_CHOMAGE <- tibble::tribble(
+MANIFEST_RP_CHOMAGE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
   "rp_chomage",
   "INSEE — Population active et chômage (dossier complet, principaux indicateurs, exploitation principale)",

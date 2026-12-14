@@ -5,7 +5,7 @@
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
 #   - le manifeste CONCATÉNÉ : les CINQ fragments par source (ACV, PVD, CRTE,
-#     Territoires d'industrie, ORT), dans manifest_programmes.R — chacun garde
+#     Territoires d'industrie, ORT), dans sources_programmes_anct.R — chacun garde
 #     SON contrat, SON vintage, SA référence et SA publication ;
 #   - les LECTEURS de sources (lire_acv, lire_pvd, lire_crte, lire_ti,
 #     lire_ort) : la normalisation des fichiers de cache, chacun filtré

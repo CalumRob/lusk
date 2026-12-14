@@ -1,7 +1,7 @@
 # test-reshape-economie-flores ---------------------------------------------------
 # Le remodelage de la source Flores du thème Économie/Emploi (plan
 # economie-pipeline-contracts, todo 5) : du produit INSEE 8266010 (Flores,
-# contrat MANIFEST_ECONOMIE_FLORES) vers DEUX tables longues et creuses
+# contrat MANIFEST_FLORES) vers DEUX tables longues et creuses
 # INDÉPENDANTES — flores_a38 et flores_a88, une par nomenclature agrégée
 # NATIVE, jamais fusionnées. Chaque table porte l'enveloppe commune du thème,
 # le concept d'emploi au LIEU DE TRAVAIL, la classification native, la tranche

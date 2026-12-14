@@ -90,7 +90,7 @@ test_that("vintages_mobilite : quinze sources publiques incluent la production n
     expect_equal(osm$date_reference, verrou_osm$date_reference)
     expect_equal(osm$date_publication, verrou_osm$acquired_at)
   } else {
-    expect_equal(osm$version, MANIFEST_MOBILITE_OSM_RESEAUX$vintage)
+    expect_equal(osm$version, MANIFEST_OSM_RESEAUX$vintage)
   }
   lim <- v[v$id == "communes_limites", ]
   # Sans run (pas de digest), le vintage déclaré reste publié tel quel ; dès
@@ -1043,10 +1043,10 @@ test_that("fusionner_reseaux_velo_communes : la table b s'intègre à la table t
 # Le vocabulaire (CONTEXT.md) : « L'offre de mobilité alternative », « Offre
 # TC », « Bornes de recharge », « Stationnement vélo ».
 
-# MANIFEST_MOBILITE_KORRIGO -----------------------------------------------------
+# MANIFEST_KORRIGO -----------------------------------------------------
 
-test_that("MANIFEST_MOBILITE_KORRIGO : la base GTFS Korrigo — les arrêts (stops.txt), ODbL", {
-  frag <- MANIFEST_MOBILITE_KORRIGO
+test_that("MANIFEST_KORRIGO : la base GTFS Korrigo — les arrêts (stops.txt), ODbL", {
+  frag <- MANIFEST_KORRIGO
 
   # le fragment porte UNE source — la base GTFS Korrigo, dont le stops.txt
   # (27 297 arrêts, la fédération complète incluant le réseau STAR de Rennes)
@@ -1068,10 +1068,10 @@ test_that("MANIFEST_MOBILITE_KORRIGO : la base GTFS Korrigo — les arrêts (sto
 
 # MANIFEST_MOBILITE_BATIMENTS ---------------------------------------------------
 
-# MANIFEST_MOBILITE_BORNES ------------------------------------------------------
+# MANIFEST_BORNES ------------------------------------------------------
 
-test_that("MANIFEST_MOBILITE_BORNES : le fichier consolidé IRVE, Licence Ouverte, vintage verrouillé", {
-  frag <- MANIFEST_MOBILITE_BORNES
+test_that("MANIFEST_BORNES : le fichier consolidé IRVE, Licence Ouverte, vintage verrouillé", {
+  frag <- MANIFEST_BORNES
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "bornes-recharges")
@@ -1084,10 +1084,10 @@ test_that("MANIFEST_MOBILITE_BORNES : le fichier consolidé IRVE, Licence Ouvert
   expect_true(verifier_contrat_mobilite_bornes(frag))
 })
 
-# MANIFEST_MOBILITE_STATIONNEMENT_VELO ------------------------------------------
+# MANIFEST_STATIONNEMENT_VELO ------------------------------------------
 
-test_that("MANIFEST_MOBILITE_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, ODbL", {
-  frag <- MANIFEST_MOBILITE_STATIONNEMENT_VELO
+test_that("MANIFEST_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, ODbL", {
+  frag <- MANIFEST_STATIONNEMENT_VELO
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "stationnement-velo")

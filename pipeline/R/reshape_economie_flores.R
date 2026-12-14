@@ -2,7 +2,7 @@
 # Le remodelage de la source Flores du thème Économie/Emploi (plan
 # economie-pipeline-contracts, todo 5) : le produit INSEE 8266010 « Nombre
 # d'établissements et effectifs salariés par secteur d'activité et tranche
-# d'effectifs détaillés fin 2024 » (Flores, contrat MANIFEST_ECONOMIE_FLORES)
+# d'effectifs détaillés fin 2024 » (Flores, contrat MANIFEST_FLORES)
 # vers DEUX tables longues et creuses indépendantes — flores_a38 et
 # flores_a88 — une par nomenclature agrégée NATIVE, jamais fusionnées (le
 # manifeste : « DEUX ids et DEUX caches distincts — jamais une seule ligne
@@ -147,10 +147,10 @@ pivoter_flores_a88 <- function(long) {
 # nomenclatures restent des tables SÉPARÉES (jamais fusionnées).
 assembler_flores_a38 <- function(
     pivote, reference, dictionnaire_activites,
-    source_id = MANIFEST_ECONOMIE_FLORES$id[
-      MANIFEST_ECONOMIE_FLORES$classification == "A38"],
-    vintage_annee = MANIFEST_ECONOMIE_FLORES$vintage[
-      MANIFEST_ECONOMIE_FLORES$classification == "A38"]) {
+    source_id = MANIFEST_FLORES$id[
+      MANIFEST_FLORES$classification == "A38"],
+    vintage_annee = MANIFEST_FLORES$vintage[
+      MANIFEST_FLORES$classification == "A38"]) {
   pivote %>%
     dplyr::inner_join(reference, by = c("commune" = "CODGEO")) %>%
     dplyr::transmute(
@@ -176,10 +176,10 @@ assembler_flores_a38 <- function(
 # Même contrat pour la nomenclature A88 — sans tranche d'effectifs.
 assembler_flores_a88 <- function(
     pivote, reference, dictionnaire_activites,
-    source_id = MANIFEST_ECONOMIE_FLORES$id[
-      MANIFEST_ECONOMIE_FLORES$classification == "A88"],
-    vintage_annee = MANIFEST_ECONOMIE_FLORES$vintage[
-      MANIFEST_ECONOMIE_FLORES$classification == "A88"]) {
+    source_id = MANIFEST_FLORES$id[
+      MANIFEST_FLORES$classification == "A88"],
+    vintage_annee = MANIFEST_FLORES$vintage[
+      MANIFEST_FLORES$classification == "A88"]) {
   pivote %>%
     dplyr::inner_join(reference, by = c("commune" = "CODGEO")) %>%
     dplyr::transmute(
@@ -295,7 +295,7 @@ construire_donnees_brut_flores <- function(cache = "data/raw",
 
   # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
   # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_ECONOMIE_FLORES$fichier) {
+  for (f in MANIFEST_FLORES$fichier) {
     suppressWarnings(
       utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
     )

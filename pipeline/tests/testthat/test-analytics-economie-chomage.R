@@ -5,7 +5,7 @@
 # de la population active résidente de 15 à 64 ans au chômage, commune par
 # commune.
 #
-# La source (contrat épinglé par MANIFEST_ECONOMIE_CHOMAGE, résolu contre les
+# La source (contrat épinglé par MANIFEST_RP_CHOMAGE, résolu contre les
 # sources primaires le 2026-08-05) : le dossier complet du recensement
 # « Population active et chômage – Principaux indicateurs »,
 # DS_RP_EMPLOI_LR_PRINC, exploitation principale — le fichier derrière la table
@@ -69,62 +69,62 @@ epci_chomage_mini <- tibble::tribble(
   "56001", "Commune D", "200000004", "EPCI W", "56", "53"
 )
 
-# 1. Le contrat de la source : MANIFEST_ECONOMIE_CHOMAGE -------------------------
+# 1. Le contrat de la source : MANIFEST_RP_CHOMAGE -------------------------
 
-test_that("MANIFEST_ECONOMIE_CHOMAGE : une seule source, mêmes colonnes que les autres fragments, id rp_chomage", {
-  expect_s3_class(MANIFEST_ECONOMIE_CHOMAGE, "tbl_df")
+test_that("MANIFEST_RP_CHOMAGE : une seule source, mêmes colonnes que les autres fragments, id rp_chomage", {
+  expect_s3_class(MANIFEST_RP_CHOMAGE, "tbl_df")
   expect_equal(
-    names(MANIFEST_ECONOMIE_CHOMAGE),
+    names(MANIFEST_RP_CHOMAGE),
     c("id", "source", "url", "fichier", "vintage", "date_reference",
       "date_publication", "licence", "note", "mode", "type")
   )
-  expect_equal(nrow(MANIFEST_ECONOMIE_CHOMAGE), 1)
-  expect_equal(MANIFEST_ECONOMIE_CHOMAGE$id, "rp_chomage")
-  expect_true(all(!is.na(MANIFEST_ECONOMIE_CHOMAGE$note)))
+  expect_equal(nrow(MANIFEST_RP_CHOMAGE), 1)
+  expect_equal(MANIFEST_RP_CHOMAGE$id, "rp_chomage")
+  expect_true(all(!is.na(MANIFEST_RP_CHOMAGE$note)))
   # le contrat est valide au sens du vérificateur
-  expect_length(verifier_contrat_rp_chomage(MANIFEST_ECONOMIE_CHOMAGE), 0)
+  expect_length(verifier_contrat_rp_chomage(MANIFEST_RP_CHOMAGE), 0)
 })
 
-test_that("MANIFEST_ECONOMIE_CHOMAGE : source officielle INSEE, fichier et dates épinglés", {
+test_that("MANIFEST_RP_CHOMAGE : source officielle INSEE, fichier et dates épinglés", {
   # le dossier complet « Population active et chômage – Principaux indicateurs »
   # (DS_RP_EMPLOI_LR_PRINC, exploitation principale) — résolu contre le
   # catalogue Melodi le 2026-08-05 (produit émis le 2026-07-15)
   expect_match(
-    MANIFEST_ECONOMIE_CHOMAGE$url,
+    MANIFEST_RP_CHOMAGE$url,
     "DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR"
   )
-  expect_equal(MANIFEST_ECONOMIE_CHOMAGE$fichier,
+  expect_equal(MANIFEST_RP_CHOMAGE$fichier,
                "DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR.zip")
-  expect_equal(MANIFEST_ECONOMIE_CHOMAGE$vintage, "2023")
-  expect_equal(MANIFEST_ECONOMIE_CHOMAGE$date_reference, "2023-01-01")
-  expect_equal(MANIFEST_ECONOMIE_CHOMAGE$date_publication, "2026-07-15")
-  expect_true(all(MANIFEST_ECONOMIE_CHOMAGE$licence == "lov2"))
-  expect_true(all(MANIFEST_ECONOMIE_CHOMAGE$mode == "cron"))
-  expect_true(all(MANIFEST_ECONOMIE_CHOMAGE$type == "fichier"))
+  expect_equal(MANIFEST_RP_CHOMAGE$vintage, "2023")
+  expect_equal(MANIFEST_RP_CHOMAGE$date_reference, "2023-01-01")
+  expect_equal(MANIFEST_RP_CHOMAGE$date_publication, "2026-07-15")
+  expect_true(all(MANIFEST_RP_CHOMAGE$licence == "lov2"))
+  expect_true(all(MANIFEST_RP_CHOMAGE$mode == "cron"))
+  expect_true(all(MANIFEST_RP_CHOMAGE$type == "fichier"))
 })
 
-test_that("MANIFEST_ECONOMIE_CHOMAGE : le caveat du concept censitaire est déclaré dans la note", {
+test_that("MANIFEST_RP_CHOMAGE : le caveat du concept censitaire est déclaré dans la note", {
   # le concept : chômage AU SENS DU RECENSEMENT — jamais la mesure BIT, jamais
   # la mesure administrative France Travail/DARES (le contrat l'exige dans le
   # code ET la déclaration de la source)
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "chômage")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "recensement")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "BIT")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "France Travail")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "DARES")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "chômage")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "recensement")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "BIT")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "France Travail")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "DARES")
   # la clé commune GEO (GEO_OBJECT=COM), le filtre Bretagne et les filtres du
   # taux (EMPSTA_ENQ, Y15T64) sont déclarés
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "GEO_OBJECT=COM")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "DEPT_BRETAGNE")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "EMPSTA_ENQ")
-  expect_match(MANIFEST_ECONOMIE_CHOMAGE$note, "Y15T64")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "GEO_OBJECT=COM")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "DEPT_BRETAGNE")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "EMPSTA_ENQ")
+  expect_match(MANIFEST_RP_CHOMAGE$note, "Y15T64")
 })
 
 test_that("le vérificateur rejette un contrat qui labellise la mesure comme chômage BIT ou France Travail", {
   # remplacer le caveau censitaire par la mesure administrative : la garde
   # « recensement » saute — jamais un taux France Travail/DARES publié comme
   # indicateur du pipeline (gsub : TOUTES les occurrences du concept sautent)
-  mauvais <- MANIFEST_ECONOMIE_CHOMAGE
+  mauvais <- MANIFEST_RP_CHOMAGE
   mauvais$note <- gsub("recensement", "France Travail/DARES", mauvais$note)
   problemes <- verifier_contrat_rp_chomage(mauvais)
   expect_true(any(grepl("recensement", problemes)))
@@ -134,24 +134,24 @@ test_that("le vérificateur rejette un contrat au mauvais id, à la mauvaise URL
   # id faux (celui d'une autre famille de sources) — les sources restent
   # indépendantes (#1360 PR3 : rp_emploi a quitté le thème, l'id témoin
   # reste « un autre id », ici flores_a88)
-  mauvais_id <- MANIFEST_ECONOMIE_CHOMAGE
+  mauvais_id <- MANIFEST_RP_CHOMAGE
   mauvais_id$id <- "flores_a88"
   expect_true(any(grepl("id", verifier_contrat_rp_chomage(mauvais_id))))
 
   # URL non officielle
-  mauvaise_url <- MANIFEST_ECONOMIE_CHOMAGE
+  mauvaise_url <- MANIFEST_RP_CHOMAGE
   mauvaise_url$url <- "http://api.insee.fr/melodi/file/DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR"
   expect_true(any(grepl("URL", verifier_contrat_rp_chomage(mauvaise_url))))
 
   # dates incohérentes : la publication doit être postérieure ou égale à la
   # référence (2023-01-01) — jamais l'inverse
-  mauvaises_dates <- MANIFEST_ECONOMIE_CHOMAGE
+  mauvaises_dates <- MANIFEST_RP_CHOMAGE
   mauvaises_dates$date_publication <- "2022-12-31"
   expect_true(any(grepl("date", verifier_contrat_rp_chomage(mauvaises_dates))))
 })
 
-test_that("MANIFEST_ECONOMIE_CHOMAGE alimente la table des vintages partagée", {
-  v <- vintages_depuis_manifest(MANIFEST_ECONOMIE_CHOMAGE)
+test_that("MANIFEST_RP_CHOMAGE alimente la table des vintages partagée", {
+  v <- vintages_depuis_manifest(MANIFEST_RP_CHOMAGE)
   expect_equal(nrow(v), 1)
   expect_named(v, c("id", "source", "version", "licence",
                     "date_reference", "date_publication"))

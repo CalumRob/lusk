@@ -316,7 +316,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
 # sur un petit GPKG de fixture (jamais de réseau dans la boucle de test). La
 # source : les HUIT archives millésimées « surfaces artificialisées » du
 # produit OCS GE Artificialisation v2.0 de la Géoplateforme (DEUX millésimes
-# par département breton, MANIFEST_MILIEUX_OCSGE) — le référentiel ZAN de
+# par département breton, MANIFEST_OCSGE) — le référentiel ZAN de
 # l'État. Depuis l'amendement #243 (ADR-0017), le DIFF est sorti : les couches
 # différentielles `zan_evol_*` ne portent QUE les changements — le bug
 # flux-et-état documenté dans docs/research/ocs-ge-etat-vs-flux.md — et
@@ -891,7 +891,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
 # rétro-compatible) laisse la table de base inchangée — jamais un échec,
 # jamais des colonnes vides inventées.
 archives_ocsge_presentes <- function(cache) {
-  all(file.exists(file.path(cache, MANIFEST_MILIEUX_OCSGE$fichier)))
+  all(file.exists(file.path(cache, MANIFEST_OCSGE$fichier)))
 }
 
 # rattacher_ocsge_communes ------------------------------------------------------

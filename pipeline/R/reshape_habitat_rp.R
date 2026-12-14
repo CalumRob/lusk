@@ -191,7 +191,7 @@ construire_donnees_brut_rp <- function(cache = "data/raw",
 
   # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
   # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_HABITAT_RP$fichier) {
+  for (f in MANIFEST_RP_LOGEMENT$fichier) {
     suppressWarnings(
       utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
     )

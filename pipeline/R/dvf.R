@@ -62,7 +62,7 @@ construire_manifest_dvf <- function(annees = ANNEE_DVF,
                   date_publication, licence, note, mode, type)
 }
 
-MANIFEST_HABITAT_DVF <- construire_manifest_dvf()
+MANIFEST_DVF <- construire_manifest_dvf()
 
 # Le reshape ---------------------------------------------------------------
 # Des fichiers bruts — une ligne par local/parcelle d'une mutation, le prix
@@ -180,7 +180,7 @@ nettoyer_transactions_dvf <- function(transactions) {
 # réseau dans la boucle de test.
 construire_transactions_dvf <- function(cache = "data/raw",
                                         sortie = "data/processed/transactions_dvf.rds",
-                                        manifest = MANIFEST_HABITAT_DVF) {
+                                        manifest = MANIFEST_DVF) {
   tables <- lapply(file.path(cache, manifest$fichier), lire_transactions_dvf)
   brut <- dplyr::bind_rows(tables)
 

@@ -46,7 +46,7 @@ ETIQUETTES_DPE_V2 <- c("A", "B", "C", "D", "E", "F", "G")
 # aucun wrapper ici, aucune copie locale.
 
 # Les jeux DPE d'un territoire : un index par département contributeur,
-# dans le dictionnaire des quatre pulls (MANIFEST_HABITAT_DPE). La
+# dans le dictionnaire des quatre pulls (MANIFEST_DPE). La
 # résolution des index est le helper partagé index_sources
 # (ressources_commun.R) — jamais une seconde copie locale.
 jeux_dpe_par_cible <- function(deps, sources) {
@@ -260,7 +260,7 @@ ressource_part_passoires <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   st <- statut_dpe_habitat(lignes$dpe_fg_n, lignes$dpe_n)
-  sources <- sources_depuis_vintages(MANIFEST_HABITAT_DPE$id, vintages)
+  sources <- sources_depuis_vintages(MANIFEST_DPE$id, vintages)
   deps <- deps_par_territoire(agregats, jeu_reference)
   jeux <- jeux_distincts(jeux_dpe_par_cible(deps, sources))
   cellules <- data.frame(
@@ -293,7 +293,7 @@ ressource_distribution_dpe <- function(agregats, jeu_reference, vintages) {
                             "distribution_dpe")
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
-  sources <- sources_depuis_vintages(MANIFEST_HABITAT_DPE$id, vintages)
+  sources <- sources_depuis_vintages(MANIFEST_DPE$id, vintages)
   deps <- deps_par_territoire(agregats, jeu_reference)
   jeux <- jeux_distincts(jeux_dpe_par_cible(deps, sources))
   blocs <- Map(function(cle, colonne) {
@@ -344,7 +344,7 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
                             "prix_m2")
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
-  sources <- sources_depuis_vintages(MANIFEST_HABITAT_DVF$id, vintages)
+  sources <- sources_depuis_vintages(MANIFEST_DVF$id, vintages)
   deps <- deps_par_territoire(agregats, jeu_reference)
 
   # Les ensembles de sources par (coordonnée, cible) : millésime de la

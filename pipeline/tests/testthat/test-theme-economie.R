@@ -30,8 +30,8 @@ test_that("MANIFEST_ECONOMIE : les fragments concaténés, une ligne par source"
   expect_false(any(grepl("align", tolower(names(m)))))
 
   # la concaténation est EXACTEMENT les fragments, dans l'ordre du contrat
-  attendu <- dplyr::bind_rows(MANIFEST_ECONOMIE_SIRENE, MANIFEST_ECONOMIE_FLORES,
-                              MANIFEST_ECONOMIE_CHOMAGE)
+  attendu <- dplyr::bind_rows(MANIFEST_SIRENE, MANIFEST_FLORES,
+                              MANIFEST_RP_CHOMAGE)
   expect_identical(m, attendu)
 })
 

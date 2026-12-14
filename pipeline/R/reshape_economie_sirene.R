@@ -10,7 +10,7 @@
 # commune et code APE exploitables compte, quelle que soit sa diffusion) — les
 # jumelles O/P d'une même cellule fusionnent en une ligne. Comme
 # reshape_habitat_rp.R, ce fragment lit le cache brut et produit la table
-# processée ; le manifeste (manifest_economie_sirene.R, todo 1) est le CONTRAT
+# processée ; le manifeste (sources_sirene.R, todo 1) est le CONTRAT
 # consommé ici — les champs exacts du vocabulaire ODS
 # (codecommuneetablissement, etatadministratifetablissement,
 # activiteprincipaleetablissement, classeetablissement), la source, le
@@ -68,7 +68,7 @@ RAISONS_EXCLUSION_SIRENE <- c(
 # violation du manifeste (URL historique, règle absente, ...) arrête la
 # normalisation.
 normaliser_sirene_snapshot <- function(snapshot,
-                                       manifest = MANIFEST_ECONOMIE_SIRENE) {
+                                       manifest = MANIFEST_SIRENE) {
   # le contrat d'abord — la normalisation consomme un manifeste valide
   verifier_contrat_sirene_snapshot(manifest)
 
@@ -237,7 +237,7 @@ lire_snapshot_sirene <- function(chemin) {
 # persistance est le même que pour le fichier réel.
 construire_sirene_normalise <- function(cache = "data/raw",
                                         sortie = "data/processed/economie/sirene_snapshot.rds",
-                                        manifest = MANIFEST_ECONOMIE_SIRENE,
+                                        manifest = MANIFEST_SIRENE,
                                         snapshot = NULL) {
   if (is.null(snapshot)) {
     snapshot <- lire_snapshot_sirene(file.path(cache, manifest$fichier))

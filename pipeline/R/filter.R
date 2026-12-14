@@ -4,9 +4,9 @@
 # forme du contrat de compute (le fixture).
 # Issue #13 : la construction des données EST spécifique au thème — elle vit
 # dans le module du thème (theme_demographie.R). Ici ne restent que les pièces
-# partagées : le filtre Bretagne et le lecteur CSV long.
-
-DEPT_BRETAGNE <- c("22", "29", "35", "56")
+# partagées : le filtre Bretagne et le lecteur CSV long. La constante
+# DEPT_BRETAGNE vit dans compute.R depuis #1424 S7 (chargement alphabétique :
+# dvf.R la consomme au chargement, avant filter.R).
 
 filter_bretagne <- function(donnees) {
   donnees %>%

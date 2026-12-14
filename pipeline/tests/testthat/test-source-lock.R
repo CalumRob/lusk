@@ -361,7 +361,7 @@ test_that("vintages_depuis_manifest ignore un sidecar devenu périmé", {
   )
   writeBin(octets_fixture("v2 beaucoup plus long\n"), cible)
   Sys.setFileTime(cible, as.POSIXct("2027-02-03T12:00:00", tz = "UTC"))
-  m <- MANIFEST_MOBILITE_KORRIGO
+  m <- MANIFEST_KORRIGO
   m$fichier <- "flux.bin"
   v <- vintages_depuis_manifest(m, cache = cache, lock = tempfile("lock-vide-"))
   # Pas de digest fiable : le vintage déclaré reste publié (jamais un faux).

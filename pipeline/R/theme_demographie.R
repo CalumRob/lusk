@@ -33,12 +33,12 @@
 # pull, mise en cache — aucun pull Démographie aujourd'hui, le seam arrive
 # avec le pull DPE (Habitat).
 # Issue #1424 S2 : ce manifeste est une VUE du registre des sources — la
-# série historique est le fragment canonique MANIFEST_MILIEUX_SERIE_HISTORIQUE
+# série historique est le fragment canonique MANIFEST_SERIE_HISTORIQUE
 # (manifest_milieux.R, partagé avec Milieux) et la base EPCI le fragment
-# MANIFEST_EPCI (manifest_epci.R) ; seules `menages` et `age_detail`, propres
+# MANIFEST_EPCI (sources_epci.R) ; seules `menages` et `age_detail`, propres
 # à Démographie, sont déclarées ici. L'ordre des lignes est inchangé.
 MANIFEST_DEMOGRAPHIE <- dplyr::bind_rows(
-  MANIFEST_MILIEUX_SERIE_HISTORIQUE,
+  MANIFEST_SERIE_HISTORIQUE,
   tibble::tribble(
     ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
     "menages",

@@ -132,18 +132,18 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   expect_equal(ligne_logements$date_reference, "2023-01-01")
   expect_equal(ligne_logements$date_publication, "2026-06-30")
   expect_setequal(
-    colonnes_differentes_registre(ligne_logements, ligne_par_id_registre(MANIFEST_HABITAT_RP, "logements")),
+    colonnes_differentes_registre(ligne_logements, ligne_par_id_registre(MANIFEST_RP_LOGEMENT, "logements")),
     character(0)
   )
 
   # La ligne gardée de la série historique est le fragment canonique
-  # MANIFEST_MILIEUX_SERIE_HISTORIQUE, lié par Démographie (S2). Ses champs
+  # MANIFEST_SERIE_HISTORIQUE, lié par Démographie (S2). Ses champs
   # PUBLIÉS sont épinglés au littéral sur la ligne du REGISTRE (revue #1428
   # S-3 : comparer registre et MANIFEST_DEMOGRAPHIE serait vacu — la vue lie
   # le même fragment) : une dérive du fragment canonique échouerait ici.
   # Seule la `note` (non publiée) est celle du fragment Milieux ; les pins
   # littéraux de la même ligne vivent aussi dans test-vintage.R et
-  # test-manifest-milieux.R.
+  # test-sources-enaf-artificialisation.R.
   ligne_serie <- ligne_par_id_registre(registre, "serie_historique")
   expect_equal(ligne_serie$source, "INSEE — Série historique du recensement")
   expect_equal(ligne_serie$licence, "lov2")
@@ -200,31 +200,31 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
     # `serie_historique`/`epci` sont les fragments liés ci-dessous.
     MANIFEST_DEMOGRAPHIE = MANIFEST_DEMOGRAPHIE,
     MANIFEST_EPCI = MANIFEST_EPCI,
-    MANIFEST_HABITAT_RP = MANIFEST_HABITAT_RP,
-    MANIFEST_HABITAT_DVF = MANIFEST_HABITAT_DVF,
-    MANIFEST_HABITAT_DPE = MANIFEST_HABITAT_DPE,
-    MANIFEST_ECONOMIE_SIRENE = MANIFEST_ECONOMIE_SIRENE,
-    MANIFEST_ECONOMIE_FLORES = MANIFEST_ECONOMIE_FLORES,
-    MANIFEST_ECONOMIE_CHOMAGE = MANIFEST_ECONOMIE_CHOMAGE,
-    MANIFEST_MILIEUX_CONSOENAF = MANIFEST_MILIEUX_CONSOENAF,
-    MANIFEST_MILIEUX_SERIE_HISTORIQUE = MANIFEST_MILIEUX_SERIE_HISTORIQUE,
-    MANIFEST_MILIEUX_OCSGE = MANIFEST_MILIEUX_OCSGE,
-    MANIFEST_MILIEUX_PATCH = MANIFEST_MILIEUX_PATCH,
-    MANIFEST_MOBILITE_OSM_RESEAUX = MANIFEST_MOBILITE_OSM_RESEAUX,
-    MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES = MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES,
-    MANIFEST_MOBILITE_COMMUNES_LIMITES = MANIFEST_MOBILITE_COMMUNES_LIMITES,
-    MANIFEST_MOBILITE_KORRIGO = MANIFEST_MOBILITE_KORRIGO,
-    MANIFEST_MOBILITE_BORNES = MANIFEST_MOBILITE_BORNES,
-    MANIFEST_MOBILITE_STATIONNEMENT_VELO = MANIFEST_MOBILITE_STATIONNEMENT_VELO,
-    MANIFEST_MOBILITE_BPE_B316 = MANIFEST_MOBILITE_BPE_B316,
-    MANIFEST_MOBILITE_COG_PASSAGE = MANIFEST_MOBILITE_COG_PASSAGE,
-    MANIFEST_MOBILITE_SNCF_VOYAGEURS = MANIFEST_MOBILITE_SNCF_VOYAGEURS,
-    MANIFEST_MOBILITE_DILA_BDL = MANIFEST_MOBILITE_DILA_BDL,
-    MANIFEST_PROGRAMMES_ACV = MANIFEST_PROGRAMMES_ACV,
-    MANIFEST_PROGRAMMES_PVD = MANIFEST_PROGRAMMES_PVD,
-    MANIFEST_PROGRAMMES_CRTE = MANIFEST_PROGRAMMES_CRTE,
-    MANIFEST_PROGRAMMES_TI = MANIFEST_PROGRAMMES_TI,
-    MANIFEST_PROGRAMMES_ORT = MANIFEST_PROGRAMMES_ORT,
+    MANIFEST_RP_LOGEMENT = MANIFEST_RP_LOGEMENT,
+    MANIFEST_DVF = MANIFEST_DVF,
+    MANIFEST_DPE = MANIFEST_DPE,
+    MANIFEST_SIRENE = MANIFEST_SIRENE,
+    MANIFEST_FLORES = MANIFEST_FLORES,
+    MANIFEST_RP_CHOMAGE = MANIFEST_RP_CHOMAGE,
+    MANIFEST_CONSOENAF = MANIFEST_CONSOENAF,
+    MANIFEST_SERIE_HISTORIQUE = MANIFEST_SERIE_HISTORIQUE,
+    MANIFEST_OCSGE = MANIFEST_OCSGE,
+    MANIFEST_OCSGE_PATCH = MANIFEST_OCSGE_PATCH,
+    MANIFEST_OSM_RESEAUX = MANIFEST_OSM_RESEAUX,
+    MANIFEST_AMENAGEMENTS_CYCLABLES = MANIFEST_AMENAGEMENTS_CYCLABLES,
+    MANIFEST_COMMUNES_LIMITES = MANIFEST_COMMUNES_LIMITES,
+    MANIFEST_KORRIGO = MANIFEST_KORRIGO,
+    MANIFEST_BORNES = MANIFEST_BORNES,
+    MANIFEST_STATIONNEMENT_VELO = MANIFEST_STATIONNEMENT_VELO,
+    MANIFEST_BPE_B316 = MANIFEST_BPE_B316,
+    MANIFEST_COG_PASSAGE = MANIFEST_COG_PASSAGE,
+    MANIFEST_SNCF_VOYAGEURS = MANIFEST_SNCF_VOYAGEURS,
+    MANIFEST_DILA_BDL = MANIFEST_DILA_BDL,
+    MANIFEST_ACV = MANIFEST_ACV,
+    MANIFEST_PVD = MANIFEST_PVD,
+    MANIFEST_CRTE = MANIFEST_CRTE,
+    MANIFEST_TI = MANIFEST_TI,
+    MANIFEST_ORT = MANIFEST_ORT,
     MANIFEST_SUBVENTIONS = MANIFEST_SUBVENTIONS,
     MANIFEST_CLASSES_DENSITE = MANIFEST_CLASSES_DENSITE,
     MANIFEST_CLASSES_LITTORAL = MANIFEST_CLASSES_LITTORAL,
@@ -235,7 +235,7 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
   # L'IDENTIQUE (S2 : les fragments des doublons retirés —
   # MANIFEST_MOBILITE_RP_LOGEMENT, MANIFEST_MOBILITE_OCSGE_RESEAUX — ont
   # disparu avec leurs lignes ; MANIFEST_EPCI est le siège unique de `epci`,
-  # MANIFEST_MILIEUX_SERIE_HISTORIQUE celui de `serie_historique`) ; les ids
+  # MANIFEST_SERIE_HISTORIQUE celui de `serie_historique`) ; les ids
   # des fragments couvrent exactement le registre.
   ids_fragments <- unique(unlist(lapply(fragments, function(f) f$id)))
   expect_setequal(ids_fragments, registre$id)
@@ -277,18 +277,18 @@ test_that("sources_registre() : l'artefact pull de la copie epci Habitat est le 
 test_that("sources_registre() : les extras du schéma union sont repris des fragments", {
   # pull DPE : les fonctions de pull arrivent intactes dans le registre
   dpe_registre <- ligne_par_id_registre(registre, "dpe_22")
-  expect_identical(dpe_registre$pull[[1]], MANIFEST_HABITAT_DPE$pull[[1]])
+  expect_identical(dpe_registre$pull[[1]], MANIFEST_DPE$pull[[1]])
   expect_true(is.function(dpe_registre$pull[[1]]))
 
   # extras SIRENE (lus par reshape_economie_sirene.R) et Flores
   sirene <- ligne_par_id_registre(registre, "sirene_snapshot")
   expect_setequal(
-    colonnes_differentes_registre(sirene, ligne_par_id_registre(MANIFEST_ECONOMIE_SIRENE, "sirene_snapshot")),
+    colonnes_differentes_registre(sirene, ligne_par_id_registre(MANIFEST_SIRENE, "sirene_snapshot")),
     character(0)
   )
   flores <- ligne_par_id_registre(registre, "flores_a88")
   expect_setequal(
-    colonnes_differentes_registre(flores, ligne_par_id_registre(MANIFEST_ECONOMIE_FLORES, "flores_a88")),
+    colonnes_differentes_registre(flores, ligne_par_id_registre(MANIFEST_FLORES, "flores_a88")),
     character(0)
   )
 
@@ -297,7 +297,7 @@ test_that("sources_registre() : les extras du schéma union sont repris des frag
                    MANIFEST_CLASSES_DENSITE$sha256)
   expect_false(anyNA(registre$sha256[registre$id %in% MANIFEST_APPARTENANCES$id]))
   expect_equal(ligne_par_id_registre(registre, "osm_reseaux")$vintage_basis,
-               ligne_par_id_registre(MANIFEST_MOBILITE_OSM_RESEAUX, "osm_reseaux")$vintage_basis)
+               ligne_par_id_registre(MANIFEST_OSM_RESEAUX, "osm_reseaux")$vintage_basis)
 })
 
 # --- verifier_contrat_sources ---------------------------------------------------

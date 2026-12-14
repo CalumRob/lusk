@@ -10,8 +10,8 @@
 # graphe télécharge par source depuis ce registre (`source_<id>` /
 # `fichier_<id>`, _targets.R) et chaque manifeste de thème est une VUE du
 # registre sur son sous-ensemble d'ids (les fragments partagés y sont liés
-# une seule fois : MANIFEST_EPCI, MANIFEST_MILIEUX_SERIE_HISTORIQUE,
-# MANIFEST_HABITAT_RP et le sous-ensemble courant de MANIFEST_MILIEUX_OCSGE).
+# une seule fois : MANIFEST_EPCI, MANIFEST_SERIE_HISTORIQUE,
+# MANIFEST_RP_LOGEMENT et le sous-ensemble courant de MANIFEST_OCSGE).
 #
 # AUCUN objet registre au chargement du package — délibéré (revue #1427) :
 # un assemblage au niveau supérieur dépendrait de l'ordre alphabétique de
@@ -38,11 +38,11 @@
 # sa date_publication 2026-06-30 (Q2) est celle du dossier complet que toutes
 # les lignes RP portent ; la date 2026-07-29 de la copie Mobilité a disparu
 # avec sa déclaration. Pour `serie_historique`, la ligne gardée est le
-# fragment MANIFEST_MILIEUX_SERIE_HISTORIQUE (déclaré dans
+# fragment MANIFEST_SERIE_HISTORIQUE (déclaré dans
 # manifest_milieux.R, que theme_demographie.R lie) : seule sa `note` — non
 # publiée — diffère de l'ancienne copie Démographie, tous les champs publiés
 # (id, source, vintage, dates, licence) sont identiques. Pour `epci`, la
-# ligne gardée est MANIFEST_EPCI (manifest_epci.R), à l'identique de ses
+# ligne gardée est MANIFEST_EPCI (sources_epci.R), à l'identique de ses
 # trois anciennes copies.
 #
 # Schéma = union des colonnes des manifestes d'aujourd'hui (COLONNES_SOURCES) :
@@ -149,23 +149,23 @@ IDS_SOURCES_RETIRES <- c(
 sources_registre <- function() {
   registre <- dplyr::bind_rows(
     MANIFEST_DEMOGRAPHIE,
-    MANIFEST_HABITAT_RP,
-    MANIFEST_HABITAT_DVF,
-    MANIFEST_HABITAT_DPE,
+    MANIFEST_RP_LOGEMENT,
+    MANIFEST_DVF,
+    MANIFEST_DPE,
     MANIFEST_ECONOMIE,
-    MANIFEST_MILIEUX_CONSOENAF,
-    MANIFEST_MILIEUX_OCSGE,
-    MANIFEST_MILIEUX_PATCH,
-    MANIFEST_MOBILITE_OSM_RESEAUX,
-    MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES,
-    MANIFEST_MOBILITE_COMMUNES_LIMITES,
-    MANIFEST_MOBILITE_KORRIGO,
-    MANIFEST_MOBILITE_BORNES,
-    MANIFEST_MOBILITE_STATIONNEMENT_VELO,
-    MANIFEST_MOBILITE_BPE_B316,
-    MANIFEST_MOBILITE_COG_PASSAGE,
-    MANIFEST_MOBILITE_SNCF_VOYAGEURS,
-    MANIFEST_MOBILITE_DILA_BDL,
+    MANIFEST_CONSOENAF,
+    MANIFEST_OCSGE,
+    MANIFEST_OCSGE_PATCH,
+    MANIFEST_OSM_RESEAUX,
+    MANIFEST_AMENAGEMENTS_CYCLABLES,
+    MANIFEST_COMMUNES_LIMITES,
+    MANIFEST_KORRIGO,
+    MANIFEST_BORNES,
+    MANIFEST_STATIONNEMENT_VELO,
+    MANIFEST_BPE_B316,
+    MANIFEST_COG_PASSAGE,
+    MANIFEST_SNCF_VOYAGEURS,
+    MANIFEST_DILA_BDL,
     MANIFEST_PROGRAMMES_COMPLET,
     MANIFEST_CLASSES_DENSITE,
     MANIFEST_CLASSES_LITTORAL,

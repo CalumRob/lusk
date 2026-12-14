@@ -65,7 +65,7 @@ test_that("le téléchargement Milieux est idempotent : une seule fois, le cache
   premier <- download_sources(MANIFEST_MILIEUX, cache)
   attendus <- c("epci_au_01-01-2025.zip", "conso-com.csv",
                 "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip",
-                MANIFEST_MILIEUX_OCSGE$fichier, MANIFEST_MILIEUX_PATCH$fichier)
+                MANIFEST_OCSGE$fichier, MANIFEST_OCSGE_PATCH$fichier)
   expect_setequal(telecharge, attendus)
   expect_equal(premier$status, rep("frais", nrow(MANIFEST_MILIEUX)))
 

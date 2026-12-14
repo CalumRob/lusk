@@ -18,8 +18,8 @@
 # 11 colonnes standard, une ligne par source, SON vintage, SA référence et SA
 # publication, un contrat qui refuse tout écart en nommant le champ fautif.
 
-test_that("MANIFEST_MOBILITE_KORRIGO : re-pinné sur le millésime frais v80335", {
-  frag <- MANIFEST_MOBILITE_KORRIGO
+test_that("MANIFEST_KORRIGO : re-pinné sur le millésime frais v80335", {
+  frag <- MANIFEST_KORRIGO
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "korrigo")
@@ -47,8 +47,8 @@ test_that("MANIFEST_MOBILITE_KORRIGO : re-pinné sur le millésime frais v80335"
   expect_true(verifier_contrat_mobilite_korrigo(frag))
 })
 
-test_that("MANIFEST_MOBILITE_SNCF_VOYAGEURS : l'autorité ferroviaire seule, ODbL constaté", {
-  frag <- MANIFEST_MOBILITE_SNCF_VOYAGEURS
+test_that("MANIFEST_SNCF_VOYAGEURS : l'autorité ferroviaire seule, ODbL constaté", {
+  frag <- MANIFEST_SNCF_VOYAGEURS
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "sncf_voyageurs")
@@ -76,8 +76,8 @@ test_that("MANIFEST_MOBILITE_SNCF_VOYAGEURS : l'autorité ferroviaire seule, ODb
   expect_true(verifier_contrat_mobilite_sncf_voyageurs(frag))
 })
 
-test_that("MANIFEST_MOBILITE_DILA_BDL : l'archive des mairies, Licence Ouverte 2.0", {
-  frag <- MANIFEST_MOBILITE_DILA_BDL
+test_that("MANIFEST_DILA_BDL : l'archive des mairies, Licence Ouverte 2.0", {
+  frag <- MANIFEST_DILA_BDL
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "dila_bdl")
@@ -108,26 +108,26 @@ test_that("TRIPWIRE — les contrats des nouvelles sources refusent les corrupti
   # korrigo : revenir au millésime périmé est un échec (le contrat épingle le
   # re-pin frais — un retour en arrière doit être un changement EXPLICITE du
   # contrat, jamais un silence)
-  perime <- MANIFEST_MOBILITE_KORRIGO
+  perime <- MANIFEST_KORRIGO
   perime$vintage <- "2026-02"
   expect_error(verifier_contrat_mobilite_korrigo(perime), "vintage")
 
   # sncf : la licence attendue est ODbL — une autre licence est refusée, et le
   # mode cron aussi (pin-on-acquisition : jamais de re-téléchargement muet)
-  faux_sncf <- MANIFEST_MOBILITE_SNCF_VOYAGEURS
+  faux_sncf <- MANIFEST_SNCF_VOYAGEURS
   faux_sncf$licence <- "lov2"
   expect_error(verifier_contrat_mobilite_sncf_voyageurs(faux_sncf), "licence")
-  faux_sncf <- MANIFEST_MOBILITE_SNCF_VOYAGEURS
+  faux_sncf <- MANIFEST_SNCF_VOYAGEURS
   faux_sncf$mode <- "cron"
   expect_error(verifier_contrat_mobilite_sncf_voyageurs(faux_sncf), "mode")
 
   # dila : publication antérieure à la référence — dates incohérentes refusées
-  faux_dila <- MANIFEST_MOBILITE_DILA_BDL
+  faux_dila <- MANIFEST_DILA_BDL
   faux_dila$date_publication <- "2026-08-24"
   expect_error(verifier_contrat_mobilite_dila_bdl(faux_dila), "dates")
 
   # dila : un autre fichier que l'archive v4 est refusé
-  faux_dila <- MANIFEST_MOBILITE_DILA_BDL
+  faux_dila <- MANIFEST_DILA_BDL
   faux_dila$fichier <- "all_latest.zip"
   expect_error(verifier_contrat_mobilite_dila_bdl(faux_dila), "fichier")
 })

@@ -35,12 +35,12 @@
 # une date de page. verifier_contrat_programmes (ci-dessous) valide le
 # manifeste concaténé et ses fragments.
 
-# MANIFEST_PROGRAMMES_ACV -------------------------------------------------------
+# MANIFEST_ACV -------------------------------------------------------
 # Le fragment ACV : le jeu ANCT « Programme Action cœur de ville »
 # (data.gouv.fr, id 5acc7eddc751df5e21efdf20), fichier « Liste des communes
 # bénéficiaires (COG 2025) » (liste-acv-com2025-20250704.csv, mise en ligne le
 # 2025-09-24). Colonnes : insee_com, lib_com, id_acv, lib_acv, date_signature.
-MANIFEST_PROGRAMMES_ACV <- tibble::tribble(
+MANIFEST_ACV <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "acv",
@@ -61,12 +61,12 @@ MANIFEST_PROGRAMMES_ACV <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_PROGRAMMES_PVD -------------------------------------------------------
+# MANIFEST_PVD -------------------------------------------------------
 # Le fragment PVD : le jeu ANCT « Programme Petites villes de demain »
 # (data.gouv.fr, id 5fc1259b703620ed60a49d97), fichier « Liste des communes
 # bénéficiaires (COG 2025) » (liste-pvd-com2025-20260427.csv, mise en ligne le
 # 2026-04-27). Colonnes : insee_com, lib_com, id_pvd, date_signature.
-MANIFEST_PROGRAMMES_PVD <- tibble::tribble(
+MANIFEST_PVD <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "pvd",
@@ -87,7 +87,7 @@ MANIFEST_PROGRAMMES_PVD <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_PROGRAMMES_CRTE ------------------------------------------------------
+# MANIFEST_CRTE ------------------------------------------------------
 # Le fragment CRTE : le jeu ANCT « Contrat de relance et de transition
 # écologique » (data.gouv.fr, id 60799532757dbdef335c00c5). LA source est le
 # fichier « Suivi du périmètre (COG 2025) » (liste-crte-grpt2025-20250717.csv,
@@ -97,7 +97,7 @@ MANIFEST_PROGRAMMES_PVD <- tibble::tribble(
 # liste des contrats, la liste des communes couvertes) ne disent pas qui a
 # signé : le premier n'a pas le grain EPCI, le second associe des communes à
 # des contrats sans les intercommunalités signataires.
-MANIFEST_PROGRAMMES_CRTE <- tibble::tribble(
+MANIFEST_CRTE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "crte",
@@ -126,14 +126,14 @@ MANIFEST_PROGRAMMES_CRTE <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_PROGRAMMES_TI --------------------------------------------------------
+# MANIFEST_TI --------------------------------------------------------
 # Le fragment Territoires d'industrie : le jeu « liste des Territoires
 # d'industrie et des communes concernées » (opendata.caissedesdepots.fr,
 # moissonné sur data.gouv.fr, id 5fa9901d5a498251f21963ea), ressource CSV
 # (délimiteur ';', une ligne par commune du territoire, avec le code officiel
 # de l'EPCI). Le territoire (id_ti) regroupe des EPCIs : le badge est ancré à
 # l'EPCI. 10 territoires bretons, 32 EPCIs.
-MANIFEST_PROGRAMMES_TI <- tibble::tribble(
+MANIFEST_TI <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "territoires_industrie",
@@ -158,7 +158,7 @@ MANIFEST_PROGRAMMES_TI <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_PROGRAMMES_ORT -------------------------------------------------------
+# MANIFEST_ORT -------------------------------------------------------
 # Le fragment ORT : le jeu DGALN/ANCT « Liste des communes couvertes par des
 # opérations de revitalisation de territoire » (data.gouv.fr, id
 # 63c69d70de98bf9a1fa11948). LA ressource est le classeur XLSX (id
@@ -173,7 +173,7 @@ MANIFEST_PROGRAMMES_TI <- tibble::tribble(
 # n'est jamais citée (référence et publication source NA). Depuis #1113 la base
 # est `contenu_date` : la VERSION du jeu est dérivée de l'actualisation
 # maximale des lignes (le manifeste ne déclare aucun vintage — NA).
-MANIFEST_PROGRAMMES_ORT <- tibble::tribble(
+MANIFEST_ORT <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "ort",
@@ -214,11 +214,11 @@ MANIFEST_PROGRAMMES_ORT <- tibble::tribble(
 # ORT. CINQ lignes, cinq ids uniques, chaque source garde SON vintage. Validé
 # par verifier_contrat_programmes.
 MANIFEST_PROGRAMMES <- dplyr::bind_rows(
-  MANIFEST_PROGRAMMES_ACV,
-  MANIFEST_PROGRAMMES_PVD,
-  MANIFEST_PROGRAMMES_CRTE,
-  MANIFEST_PROGRAMMES_TI,
-  MANIFEST_PROGRAMMES_ORT
+  MANIFEST_ACV,
+  MANIFEST_PVD,
+  MANIFEST_CRTE,
+  MANIFEST_TI,
+  MANIFEST_ORT
 )
 
 # verifier_contrat_programmes ---------------------------------------------------

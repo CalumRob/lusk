@@ -27,12 +27,12 @@
 # déjà, on réutilise le MÊME id/URL — le cache idempotent évite le
 # re-téléchargement).
 MANIFEST_HABITAT <- dplyr::bind_rows(
-  # La ligne `epci` partagée, déclarée une seule fois (manifest_epci.R,
+  # La ligne `epci` partagée, déclarée une seule fois (sources_epci.R,
   # issue #1424 S2).
   MANIFEST_EPCI,
-  MANIFEST_HABITAT_RP,
-  MANIFEST_HABITAT_DVF,
-  MANIFEST_HABITAT_DPE
+  MANIFEST_RP_LOGEMENT,
+  MANIFEST_DVF,
+  MANIFEST_DPE
 )
 
 # La construction des données du thème ----------------------------------------

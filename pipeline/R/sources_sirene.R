@@ -72,9 +72,9 @@ VINTAGE_SIRENE_SNAPSHOT <- "2026-10"
 DATE_REFERENCE_SIRENE_SNAPSHOT <- "2026-09-30"
 DATE_PUBLICATION_SIRENE_SNAPSHOT <- "2026-11-18"
 
-# MANIFEST_ECONOMIE_SIRENE ------------------------------------------------------
+# MANIFEST_SIRENE ------------------------------------------------------
 # Les 11 colonnes standard du manifeste (même forme que MANIFEST_DEMOGRAPHIE et
-# MANIFEST_HABITAT_DVF), puis les champs spécifiques au snapshot SIRENE :
+# MANIFEST_DVF), puis les champs spécifiques au snapshot SIRENE :
 #   - naf_version       : la nomenclature épinglée (NAF rév. 2, APET 5 chiffres
 #     — le jeu régional porte nomenclatureactiviteprincipaleetablissement =
 #     'NAFRev2') ;
@@ -100,7 +100,7 @@ DATE_PUBLICATION_SIRENE_SNAPSHOT <- "2026-11-18"
 # fait à la main (ADR-0004, même famille que OSM/BDNB/OCS GE). Type :
 # « fichier » — URL -> fichier, le cache est le CSV d'export (intégrité
 # vérifiée par verifier_fichier ; issue #13).
-MANIFEST_ECONOMIE_SIRENE <- tibble::tribble(
+MANIFEST_SIRENE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "sirene_snapshot",
