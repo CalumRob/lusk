@@ -789,12 +789,15 @@ function sansCouleurRetiree(colours: CahierFigureSpec['colours'], gardeCouleur: 
 
 function onCancel(): void { emit('cancel') }
 
+/** Le niveau Nuage mis de côté pendant un passage par les Barres : chaque type garde son brouillon dans la session. */
+let niveauNuageConserve: FigureLevel | null = null
 function onPrereglageChange(id: string): void {
+  const avant = prereglage.value
   draftPrereglageId.value = id
   const next = props.prereglages.find((p) => p.id === id) ?? props.prereglages[0]!
   if (next.mark === 'bar') {
-    draftEncodings.value = {}
-    draftBars.value = props.spec?.bars ?? barresVides()
+    // Ni les encodages ni le niveau du Nuage ne sont perdus : Valider ne commit que le type actif.
+    if (avant.mark !== 'bar') niveauNuageConserve = draftLevel.value
     // Bascule vers Barres sur une figure neuve ou non-Barres : communes ; édition Barres : niveau conservé.
     if (props.spec?.mark !== 'bar') draftLevel.value = 'commune'
     activeEncoding.value = null
@@ -802,7 +805,7 @@ function onPrereglageChange(id: string): void {
     resetDetail()
     return
   }
-  draftBars.value = barresVides()
+  if (avant.mark === 'bar' && niveauNuageConserve) draftLevel.value = niveauNuageConserve
   // keep encodings that still apply
   const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
   for (const enc of next.encodings) {

@@ -314,6 +314,37 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
     expect(sauvegarde.rows.level).toBe('commune')
   })
 
+  it('bascule Nuage ↔ Barres en insertion : les deux brouillons survivent, Valider ne commit que l’actif', async () => {
+    const w = mount(DataChooser, {
+      props: {
+        open: true, discovery, loading: false, error: null,
+        level: 'commune', spec: null, targetEncoding: 'x',
+        prereglages: FIGURE_PREREGLAGES, reference, territoire: reference[5]!,
+      },
+    })
+    montages.push(w)
+    await attendreAcquisitions()
+    const itemX = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Indicateur X'))!
+    await itemX.trigger('click')
+    await w.find('.choix-donnees__niveau select').setValue('epci')
+    await w.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    await attendreAcquisitions()
+    const itemPop = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Population'))!
+    await itemPop.trigger('click')
+    await attendreAcquisitions()
+    await w.findAll('button').find((b) => b.text() === 'Nuage de points')!.trigger('click')
+    await attendreAcquisitions()
+    expect(w.find('[data-onglet="x"]').text()).toContain('Indicateur X')
+    expect((w.find('.choix-donnees__niveau select').element as HTMLSelectElement).value).toBe('epci')
+    await w.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    await attendreAcquisitions()
+    expect(w.find('[data-onglet="toile"]').text()).toContain('1 barre')
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    expect(sauvegarde.mark).toBe('bar')
+    expect(sauvegarde.bars?.bars).toHaveLength(1)
+  })
+
   it('édition d’une Barres existante : le niveau stocké est conservé', async () => {
     const w = monterChoix(specBarres(), null)
     await attendreAcquisitions()
