@@ -207,19 +207,10 @@ MANIFEST_ORT <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_PROGRAMMES -----------------------------------------------------------
-# Le manifeste CONCATÉNÉ du thème (la même forme que MANIFEST_ECONOMIE /
-# MANIFEST_MOBILITE) : les fragments, dans l'ordre — les deux labels ANCT
-# (ACV, PVD), les deux contrats (CRTE, Territoires d'industrie), puis l'outil
-# ORT. CINQ lignes, cinq ids uniques, chaque source garde SON vintage. Validé
-# par verifier_contrat_programmes.
-MANIFEST_PROGRAMMES <- dplyr::bind_rows(
-  MANIFEST_ACV,
-  MANIFEST_PVD,
-  MANIFEST_CRTE,
-  MANIFEST_TI,
-  MANIFEST_ORT
-)
+# (Issue #1424 S7 P0 : la concaténation MANIFEST_PROGRAMMES est supprimée —
+# les cinq fragments ci-dessus sont liés par le registre des sources ;
+# verifier_contrat_programmes valide la table des cinq ids projetée du
+# registre.)
 
 # verifier_contrat_programmes ---------------------------------------------------
 # La validation du contrat du manifeste (la discipline des fragments, comme

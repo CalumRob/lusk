@@ -245,8 +245,7 @@ verifier_lecture <- function(table, colonnes, source) {
 # nommée (la forme que le calcul consomme).
 construire_donnees_programmes <- function(cache = "data/raw") {
   chemin <- function(id) {
-    file.path(cache, MANIFEST_PROGRAMMES$fichier[
-      MANIFEST_PROGRAMMES$id == id])
+    file.path(cache, sources_pour(id)$fichier[[1L]])
   }
   list(
     acv = lire_acv(chemin("acv")),
@@ -257,22 +256,12 @@ construire_donnees_programmes <- function(cache = "data/raw") {
   )
 }
 
-# MANIFEST_PROGRAMMES_COMPLET ---------------------------------------------------
-# Le manifeste COMPLET du run du thème (issue #178) : les CINQ sources du
-# manifeste #175 (MANIFEST_PROGRAMMES — ACV, PVD, CRTE, Territoires
-# d'industrie, ORT) + la source SCDL des subventions (#176 — MANIFEST_SUBVENTIONS,
-# subventions_scdl, l'export hebdomadaire de data.bretagne.bzh). C'est LE
-# manifeste que la machinerie partagée consomme (download_sources, rapport de
-# run) — le run télécharge et trace les SIX sources du payload. Le manifeste
-# #175 reste intact (verifier_contrat_programmes continue de verrouiller SES
-# cinq fragments) ; le fragment SCDL garde SA validation (verifier_contrat_
-# subventions). MANIFEST_PROGRAMMES_COMPLET est construit ICI (après les deux
-# modules) : l'ordre de chargement des fichiers garantit que MANIFEST_SUBVENTIONS
-# existe déjà.
-MANIFEST_PROGRAMMES_COMPLET <- dplyr::bind_rows(
-  MANIFEST_PROGRAMMES,
-  MANIFEST_SUBVENTIONS
-)
+# (Issue #1424 S7 P0 : les concatenations MANIFEST_PROGRAMMES et
+# MANIFEST_PROGRAMMES_COMPLET sont supprimées — les cinq fragments ANCT vivent
+# dans sources_programmes_anct.R, le fragment SCDL dans subventions.R, et le
+# registre des sources les assemble ; ce module ne déclare plus aucun
+# manifeste. verifier_contrat_programmes verrouille toujours les cinq
+# fragments ANCT, verifier_contrat_subventions le fragment SCDL.)
 
 # vintages_programmes ----------------------------------------------------------
 # Le builder de vintages du thème : la projection générique depuis le manifeste

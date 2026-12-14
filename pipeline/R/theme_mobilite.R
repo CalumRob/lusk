@@ -27,12 +27,12 @@ construire_donnees_mobilite <- function(cache = "data/raw",
                                         sortie = "data/processed/mobilite",
                                         sources = NULL) {
   fichier_source <- function(id) {
-    MANIFEST_MOBILITE$fichier[MANIFEST_MOBILITE$id == id]
+    sources_pour(id)$fichier[[1L]]
   }
 
   voitures <- lire_voitures_communes(
     # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
-    # (`logements`, MANIFEST_RP_LOGEMENT lié dans MANIFEST_MOBILITE) — l'ex-
+    # (`logements`, le fragment MANIFEST_RP_LOGEMENT du registre) — l'ex-
     # `rp_logement_princ` était le même fichier sous un doublon d'id.
     file.path(cache, fichier_source("logements"))
   )
@@ -41,7 +41,7 @@ construire_donnees_mobilite <- function(cache = "data/raw",
   )
   ocsge_reseaux_routiers <- construire_donnees_ocsge_reseaux_routiers(
     cache = cache,
-    manifest = MANIFEST_MOBILITE
+    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS)
   )
   lignes <- lire_lignes_osm(
     file.path(cache, fichier_source("osm_reseaux"))
@@ -53,8 +53,7 @@ construire_donnees_mobilite <- function(cache = "data/raw",
   amenagements <- construire_amenagements_cyclables(
     file.path(cache, fichier_source("amenagements_cyclables")),
     sortie = file.path(sortie, "amenagements_dernier_bon.rds"),
-    vintage = MANIFEST_MOBILITE$date_reference[
-      MANIFEST_MOBILITE$id == "amenagements_cyclables"],
+    vintage = sources_pour("amenagements_cyclables")$date_reference[[1L]],
     mappe = construire_mappe_cog_bretagne(
       file.path(cache, fichier_source("cog_passage"))
     )
@@ -161,12 +160,10 @@ vintages_mobilite <- function(cache = "data/raw") {
   # composite `ocsge_reseaux_routiers` ci-dessous. Issue #1424 S2 : sous leurs
   # ids canoniques `ocsge_artificialisation_*` (les ex-`ocsge_reseaux_*`).
   ids_techniques <- IDS_OCSGE_ARTIFICIALISATION_COURANTS
+  manifest <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   dplyr::bind_rows(
     vintages_depuis_manifest(
-      MANIFEST_MOBILITE[
-        !MANIFEST_MOBILITE$id %in% ids_techniques,
-        , drop = FALSE
-      ],
+      manifest[!manifest$id %in% ids_techniques, , drop = FALSE],
       cache = cache
     ),
     VINTAGES_RACCORDEMENT,

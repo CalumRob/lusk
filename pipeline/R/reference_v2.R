@@ -737,7 +737,7 @@ ids_sources_reference_v2 <- function() {
 
 sources_reference_v2 <- function() {
   c(list(
-    entree_source_manifest(MANIFEST_DEMOGRAPHIE, "epci"),
+    entree_source_manifest(MANIFEST_EPCI, "epci"),
     entree_source_manifest(MANIFEST_CLASSES_DENSITE,
                            "classe_densite_communale"),
     entree_source_manifest(MANIFEST_CLASSES_LITTORAL,

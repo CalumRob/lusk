@@ -556,42 +556,11 @@ MANIFEST_DILA_BDL <- tibble::tribble(
   "manuel", "fichier"
 )
 
-# MANIFEST_MOBILITE -------------------------------------------------------------
-# Le manifeste CONCATÉNÉ du thème (la même forme que MANIFEST_ECONOMIE) : les
-# fragments, dans l'ordre — le snapshot porté (l'horloge lente du flagship), les
-# trois sources de l'étage demande/réseaux (issue #139 : le cube RP voitures,
-# l'extrait OSM, les limites communales), puis les quatre sources du sous-bloc
-# « L'offre de mobilité alternative » (issue #140 : korrigo GTFS,
-# l'adresse AEDAR, bornes-recharges, stationnement-velo). Depuis l'issue
-# #222 (ticket #227), le manifeste porte aussi la table de passage COG partagée
-# (cog_passage) ; depuis le ticket #228, le mode `b` de `reseaux` est alimenté
-# par le jeu Geovelo (amenagements_cyclables) ; depuis l'issue #485 (le
-# raccordement), les DEUX sources ferroviaires/géocodage de la fondation
-# données : sncf_voyageurs (le rail national, TGV inclus) et dila_bdl (les
-# points mairie). QUINZE lignes, quinze ids uniques, chaque source garde SON
-# vintage. Validé par verifier_contrat_manifest_mobilite.
-# Contrainte d'ordre de chargement (revue #1428 S-8) : ce bind au chargement
-# lie MANIFEST_RP_LOGEMENT, MANIFEST_OCSGE et
-# IDS_OCSGE_ARTIFICIALISATION_COURANTS — correct tant que l'ordre
-# alphabétique de chargement (pas de Collate dans DESCRIPTION) place
-# sources_rp_logement.R et manifest_milieux.R AVANT sources_mobilite.R ;
-# une rupture de cet ordre échoue bruyamment au chargement. Les renommages
-# S7 revisiteront ce siège.
-MANIFEST_MOBILITE <- dplyr::bind_rows(
-  MANIFEST_RP_LOGEMENT,
-  MANIFEST_OSM_RESEAUX,
-  MANIFEST_OCSGE[MANIFEST_OCSGE$id %in%
-                           IDS_OCSGE_ARTIFICIALISATION_COURANTS, ],
-  MANIFEST_AMENAGEMENTS_CYCLABLES,
-  MANIFEST_COMMUNES_LIMITES,
-  MANIFEST_KORRIGO,
-  MANIFEST_BORNES,
-  MANIFEST_STATIONNEMENT_VELO,
-  MANIFEST_BPE_B316,
-  MANIFEST_COG_PASSAGE,
-  MANIFEST_SNCF_VOYAGEURS,
-  MANIFEST_DILA_BDL
-)
+# (Issue #1424 S7 P0 : la concaténation MANIFEST_MOBILITE est supprimée — les
+# fragments ci-dessus (plus MANIFEST_RP_LOGEMENT et le sous-ensemble courant
+# de MANIFEST_OCSGE, sièges uniques hors ce fichier) sont liés par le registre
+# des sources dans l'ordre historique ; verifier_contrat_manifest_mobilite
+# valide la table projetée du registre sur les ids Mobilité.)
 
 # verifier_contrat_mobilite_demande_reseaux --------------------------------------
 # La VALIDATION du contrat des trois sources de l'étage demande/réseaux

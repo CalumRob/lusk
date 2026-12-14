@@ -204,7 +204,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
 
   # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
   # télécharge, on l'extrait ici (idempotent) pour lire l'identité des communes
-  zip_epci <- MANIFEST_MILIEUX$fichier[MANIFEST_MILIEUX$id == "epci"]
+  zip_epci <- MANIFEST_EPCI$fichier[[1L]]
   suppressWarnings(
     utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
   )
@@ -214,7 +214,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
   # ici (idempotent) pour lire la population du bracket — la fenêtre dérive
   # des deux millésimes RP les plus récents de la donnée (la règle des deux
   # horloges, ADR-0014)
-  zip_serie <- MANIFEST_MILIEUX$fichier[MANIFEST_MILIEUX$id == "serie_historique"]
+  zip_serie <- MANIFEST_SERIE_HISTORIQUE$fichier[[1L]]
   suppressWarnings(
     utils::unzip(file.path(cache, zip_serie), exdir = extrait, overwrite = FALSE)
   )
@@ -792,7 +792,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   }
 
   par_archive <- lapply(IDS_OCSGE_ARTIFICIALISATION, function(id) {
-    ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+    ligne <- MANIFEST_OCSGE[MANIFEST_OCSGE$id == id, ]
     archive <- file.path(cache, ligne$fichier)
     gpkg <- extraire_gpkg_ocsge(archive, extrait)
     parts <- decouper_id_ocsge(id)
@@ -822,7 +822,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
     # du stock départemental sans aucun refus). Le 35, sans patch par
     # conception, passe inchangé.
     patch_id <- paste0("ocsge_patch_correctif_", parts$departement)
-    patch_ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == patch_id, ]
+    patch_ligne <- MANIFEST_OCSGE_PATCH[MANIFEST_OCSGE_PATCH$id == patch_id, ]
     if (nrow(patch_ligne) == 1L &&
         parts$millesime == as.integer(patch_ligne$vintage)) {
       patch_fichier <- file.path(cache, patch_ligne$fichier)
@@ -852,7 +852,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   # millésimes portés par commune (millesime_ocsge_debut/fin). Le parse des
   # ids est le MÊME que la boucle (decouper_id_ocsge — jamais deux regex).
   bornes <- decouper_id_ocsge(
-    MANIFEST_MILIEUX$id[MANIFEST_MILIEUX$id %in% IDS_OCSGE_ARTIFICIALISATION]
+    MANIFEST_OCSGE$id[MANIFEST_OCSGE$id %in% IDS_OCSGE_ARTIFICIALISATION]
   ) %>%
     dplyr::group_by(departement) %>%
     dplyr::mutate(borne = dplyr::if_else(

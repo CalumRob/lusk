@@ -19,21 +19,10 @@
 # anciens constructeurs d'indicateurs v1 (parts publiées, scalaires, rangs,
 # directions, validations, Histoires) sont supprimés avec le payload.
 
-# MANIFEST_HABITAT ------------------------------------------------------------
-# Le manifeste du thème : les trois fragments concaténés (RP Logements #14,
-# DVF #15, DPE #16) PLUS la source partagée « epci » — la base des EPCI à
-# fiscalité propre (le référentiel commune -> EPCI -> département -> région que
-# toute table des territoires consomme ; le manifeste Démographie la déclare
-# déjà, on réutilise le MÊME id/URL — le cache idempotent évite le
-# re-téléchargement).
-MANIFEST_HABITAT <- dplyr::bind_rows(
-  # La ligne `epci` partagée, déclarée une seule fois (sources_epci.R,
-  # issue #1424 S2).
-  MANIFEST_EPCI,
-  MANIFEST_RP_LOGEMENT,
-  MANIFEST_DVF,
-  MANIFEST_DPE
-)
+# (Issue #1424 S7 P0 : la concatenation MANIFEST_HABITAT est supprimée — les
+# fragments RP logements / DVF / DPE / EPCI vivent dans leurs fichiers de
+# famille (sources_rp_logement.R, dvf.R, dpe.R, sources_epci.R) et le registre
+# des sources les assemble ; ce module ne déclare plus aucun manifeste.)
 
 # La construction des données du thème ----------------------------------------
 # L'acte « trouver la donnée » : assemble les trois tables processées (RP
@@ -48,7 +37,7 @@ construire_donnees_habitat <- function(cache = "data/raw") {
 
   # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
   # télécharge, on l'extrait ici (idempotent) pour le builder RP qui la lit
-  zip_epci <- MANIFEST_HABITAT$fichier[MANIFEST_HABITAT$id == "epci"]
+  zip_epci <- sources_pour("epci")$fichier[[1L]]
   suppressWarnings(
     utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
   )
@@ -334,15 +323,16 @@ vintages_habitat <- function(cache = "data/raw") {
   # pull DPE portent la vintage DÉRIVÉE (base `telechargement`). On ne recolle
   # plus le mtime du .rds dans `version` : la date complète reste dans
   # `date_publication`, la version suit le format dérivé YYYY-MM.
-  v <- vintages_depuis_manifest(MANIFEST_HABITAT, cache = cache)
-  dpe_ids <- MANIFEST_HABITAT$id[MANIFEST_HABITAT$type == "api"]
+  manifest <- sources_pour(registre_agregats()[["habitat"]]$sources)
+  v <- vintages_depuis_manifest(manifest, cache = cache)
+  dpe_ids <- manifest$id[manifest$type == "api"]
   for (id in dpe_ids) {
     version <- v$version[v$id == id]
     # Sans attestation (aucun run — premier build, fixtures), le manifeste DPE
     # ne déclare pas de vintage (NA) : l'horloge du pull reste le mtime du .rds,
     # à défaut celle du run (#408 — jamais une ligne sans aucune date).
     if (!is.na(version) && nzchar(version)) next
-    chemin <- file.path(cache, MANIFEST_HABITAT$fichier[MANIFEST_HABITAT$id == id])
+    chemin <- file.path(cache, manifest$fichier[manifest$id == id])
     date_pull <- if (file.exists(chemin)) {
       as.Date(file.info(chemin)$mtime)
     } else {
