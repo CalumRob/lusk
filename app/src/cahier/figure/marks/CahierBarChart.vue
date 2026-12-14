@@ -722,10 +722,12 @@ const description = computed(() => {
               :data-groupe="groupe.id"
               :data-groupe-index="indexGroupe"
             >
+              <!-- Aucun crochet statique dans la figure rendue (#1452 revue) : il ne paraît que
+                   comme aperçu du geste de regroupement dans la toile, sur le créneau visé au centre. -->
               <path
-                v-if="groupe.barres.length > 1"
+                v-if="toile && apercuDiese && apercuDiese.zone === 'centre' && !apercuDiese.propreGroupe && apercuDiese.indexGroupe === indexGroupe"
                 class="cahier-barres__crochet"
-                data-crochet-groupe
+                :data-crochet-groupe="groupe.id"
                 :d="crochet(indexGroupe)"
                 aria-hidden="true"
               />

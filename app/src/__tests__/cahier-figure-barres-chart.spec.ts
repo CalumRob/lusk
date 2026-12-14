@@ -351,8 +351,8 @@ describe('CahierBarChart', () => {
     const milieuPaire = (x1 + Number(premier!.attributes('width')) / 2 + x2 + Number(second!.attributes('width')) / 2) / 2
     const centreCreneau = Number(wrapper.find('[data-nom-groupe="g1"]').attributes('x'))
     expect(Math.abs(milieuPaire - centreCreneau)).toBeLessThan(2)
-    // Le crochet ne marque que les créneaux à plusieurs sous-barres.
-    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(1)
+    // Aucun crochet statique dans la figure rendue (#1452 revue) : seulement l'aperçu de glisser en toile.
+    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
     // Le libellé du créneau est celui du groupe, pas une répétition des sous-barres.
     expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Mobilité douce')
     expect(wrapper.find('[data-nom-barre="b3"]').text()).toContain('Piéton')
@@ -407,6 +407,18 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('editBarLabel')).toBeUndefined()
   })
 
+  it('en toile, le crochet paraît sur le créneau visé pendant un glisser au centre — et seulement lui (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
+    expect(wrapper.findAll('[data-crochet-groupe]').map((n) => n.attributes('data-crochet-groupe'))).toEqual(['g2'])
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
+  })
+
   it('glisser une sous-barre : l’aperçu montre le crochet du créneau visé au centre, le trait aux bords (#1452)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
@@ -416,6 +428,13 @@ describe('CahierBarChart', () => {
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
     expect(wrapper.find('[data-apercu="groupe"]').exists()).toBe(true)
     expect(wrapper.emitted('dropBar')).toBeUndefined()
+    // Hors toile (page), le même geste ne dessine jamais le crochet.
+    const page = mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
+    const svgPage = page.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svgPage.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await page.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await page.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
+    expect(page.findAll('[data-crochet-groupe]')).toHaveLength(0)
     // Bord avant du même créneau : trait d'insertion, toujours rien d'écrit.
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 256, clientY: 100 })
     expect(wrapper.find('[data-apercu="insertion"]').exists()).toBe(true)
