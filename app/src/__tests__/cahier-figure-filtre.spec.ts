@@ -16,7 +16,7 @@ import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import {
-  analyserFiltrePourCible, ancetreAuNiveau, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
+  analyserFiltrePourCible, ancetreAuNiveau, avecSousTitreActiveSiFiltreAjoute, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
   expressionAutomatique, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
   texteAppercuFiltre, verbaliserFiltre,
   type FiltreCondition, type FiltreExpression, type FiltrePredicat, type ValeurTriFiltre,
@@ -533,10 +533,15 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(model.filterInfo?.verbalisation ?? null).toBeNull()
   })
 
-  it('sous-titre auto : verbalisation visible tant que le filtre existe', () => {
-    const model = composerNuage({ ...specNuage, filtre: ruralSeulement })
-    expect(model.subtitleVisible).toBe(true)
-    expect(model.subtitle).toContain('Rural dispersé')
+  it('sous-titre auto : la verbalisation suit le drapeau d’affichage, jamais forcée visible', () => {
+    const cache = composerNuage({ ...specNuage, filtre: ruralSeulement })
+    expect(cache.subtitle).toContain('Rural dispersé')
+    expect(cache.subtitleVisible).toBe(false)
+    const visible = composerNuage({
+      ...specNuage, filtre: ruralSeulement, display: { ...specNuage.display, subtitle: true },
+    })
+    expect(visible.subtitle).toContain('Rural dispersé')
+    expect(visible.subtitleVisible).toBe(true)
   })
 
   it('sous-titre écrit : il gagne sur la verbalisation, et reste régi par l’affichage', () => {
@@ -559,6 +564,26 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(avec.subtitle).toBeTruthy()
     expect(sans.subtitle).toBeNull()
     expect(sans.subtitleVisible).toBe(false)
+  })
+
+  it('activation du sous-titre à l’ajout du filtre : transition vide→actif seulement', () => {
+    const sansFiltre: CahierFigureSpec = { ...specNuage }
+    const avecFiltre: CahierFigureSpec = { ...specNuage, filtre: ruralSeulement }
+    // vide → actif : le drapeau passe à true.
+    expect(avecSousTitreActiveSiFiltreAjoute(sansFiltre, avecFiltre).display.subtitle).toBe(true)
+    expect(avecSousTitreActiveSiFiltreAjoute(null, avecFiltre).display.subtitle).toBe(true)
+    // déjà actif → le OFF de l’auteur est respecté.
+    expect(avecSousTitreActiveSiFiltreAjoute(avecFiltre, avecFiltre).display.subtitle).toBe(false)
+    // actif → retiré : drapeau inchangé.
+    expect(avecSousTitreActiveSiFiltreAjoute(avecFiltre, sansFiltre).display.subtitle).toBe(false)
+    // aucun filtre avant ni après : inchangé.
+    expect(avecSousTitreActiveSiFiltreAjoute(null, sansFiltre).display.subtitle).toBe(false)
+    // sous-titre écrit + activation : le drapeau le révèle, le texte est conservé.
+    const ecrit = avecSousTitreActiveSiFiltreAjoute(sansFiltre, {
+      ...avecFiltre, texts: { subtitle: 'Maison' },
+    })
+    expect(ecrit.display.subtitle).toBe(true)
+    expect(ecrit.texts.subtitle).toBe('Maison')
   })
 })
 
@@ -880,10 +905,15 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     expect(model.bars!.bars[0]!.segments[0]!.reason).toContain('Aucun membre')
   })
 
-  it('sous-titre Barres : verbalisation auto visible, écrit gagne', () => {
+  it('sous-titre Barres : verbalisation présente suivant le drapeau, écrit gagne', () => {
     const auto = composerBarres(specBarres(pop10000))
-    expect(auto.subtitleVisible).toBe(true)
+    expect(auto.subtitleVisible).toBe(false)
     expect(auto.subtitle).toContain('Population')
+    const visible = composerBarres({
+      ...specBarres(pop10000),
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+    })
+    expect(visible.subtitleVisible).toBe(true)
     const ecrit = composerBarres({
       ...specBarres(pop10000),
       display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },

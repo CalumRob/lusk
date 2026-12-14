@@ -916,16 +916,42 @@ export function verbaliserFiltre(
 
 /**
  * Le sous-titre résolu d'une Figure filtrée : un sous-titre écrit par l'auteur
- * gagne toujours (et reste régi par `display.subtitle`) ; sinon l'auto porte
- * la verbalisation du filtre, visible tant que le filtre existe.
+ * gagne toujours sur la verbalisation ; sinon l'auto porte la verbalisation du
+ * filtre. La VISIBILITÉ suit toujours et partout `display.subtitle` (#1089
+ * revue, lien dur) : l'ajout d'un filtre active le drapeau au commit
+ * (`avecSousTitreActiveSiFiltreAjoute`), l'auteur peut ensuite l'éteindre.
  */
 export function resolutionSousTitreFiltre(
   spec: CahierFigureSpec,
   ctx: ContexteVerbalisationFiltre,
 ): { texte: string | null; visible: boolean } {
+  const visible = spec.display.subtitle === true
   const ecrit = spec.texts.subtitle?.trim()
-  if (ecrit) return { texte: ecrit, visible: spec.display.subtitle === true }
+  if (ecrit) return { texte: ecrit, visible }
   const verbalisation = verbaliserFiltre(spec.filtre, ctx)
-  if (verbalisation) return { texte: verbalisation, visible: true }
-  return { texte: null, visible: spec.display.subtitle === true }
+  if (verbalisation) return { texte: verbalisation, visible }
+  return { texte: null, visible }
+}
+
+/** Un filtre est actif s'il se résout en un arbre non vide, sans erreur d'expression. */
+export function filtreActif(filtre: FiltreSpecData | null | undefined): boolean {
+  if (!filtre) return false
+  const { arbre, erreur } = resoudreFiltre(filtre)
+  return !erreur && arbre !== null && !filtreVide(arbre)
+}
+
+/**
+ * Activation du sous-titre à l'ajout d'un filtre (#1089 revue, lien dur) —
+ * transition pure appliquée au commit du dialogue : avant inactif → après
+ * actif passe `display.subtitle` à `true` ; filtre déjà actif = le drapeau de
+ * l'auteur est respecté tel quel (son OFF reste OFF) ; filtre retiré =
+ * drapeau inchangé.
+ */
+export function avecSousTitreActiveSiFiltreAjoute(
+  avant: CahierFigureSpec | null | undefined,
+  apres: CahierFigureSpec,
+): CahierFigureSpec {
+  if (filtreActif(avant?.filtre) || !filtreActif(apres.filtre)) return apres
+  if (apres.display.subtitle === true) return apres
+  return { ...apres, display: { ...apres.display, subtitle: true } }
 }

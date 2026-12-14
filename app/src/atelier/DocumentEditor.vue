@@ -16,6 +16,7 @@ import { extensionsCahier, dansTableau } from './editorSchema'
 import { setFigureAttrs } from './figureAttrs'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import { avecSousTitreActiveSiFiltreAjoute } from '@/cahier/figure/core/filtre'
 import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
@@ -558,11 +559,13 @@ function insertTable(rows: number, cols: number) { if (editor.value?.isActive('t
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
   if (!ed) return
+  // Même commit que l'édition (#1089 revue) : une figure neuve filtrée démarre sous-titre actif.
+  const specFinale = avecSousTitreActiveSiFiltreAjoute(null, spec)
   ;(ed.storage as any).figureTextAuto.suppress = true
   try {
     ed.chain().focus().insertContent({
       type: 'figure',
-      attrs: { spec, id: nextFigureId() },
+      attrs: { spec: specFinale, id: nextFigureId() },
       content: [
         { type: 'figureTitle', attrs: { auto: true } },
         { type: 'figureSubtitle', attrs: { auto: true } },
@@ -754,7 +757,11 @@ const toolbarActions = {
     if (!found) return
     // Une Couleur changée par le dialogue repart de son défaut : les couleurs
     // héritées décrivaient l'ancienne variable (#1369 r15).
-    const specFinal = specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec)
+    // Ajout d'un filtre : le sous-titre s'active au même commit (#1089 revue, lien dur).
+    const specFinal = avecSousTitreActiveSiFiltreAjoute(
+      found.node.attrs.spec as CahierFigureSpec,
+      specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec),
+    )
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specFinal })
     figureEditEncoding.value = null
     syncFigureDefaults(ed)
