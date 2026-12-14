@@ -115,6 +115,19 @@ function groupesCopies(spec: FigureBarsSpec): FigureBarGroup[] {
   return spec.bars.map((groupe) => ({ ...groupe, barres: [...groupe.barres] }))
 }
 
+/**
+ * Un groupe redevenu singleton perd son libellé de créneau (#1452 revue) : le
+ * libellé écrit primant sur le nom de la barre, un singleton libellé serait
+ * inchangeable (l'édition d'un singleton nomme sa barre). Le créneau retombe
+ * sur le nom de sa dernière sous-barre.
+ */
+function sansLibelleSiSingleton(groupe: FigureBarGroup): FigureBarGroup {
+  if (groupe.barres.length !== 1 || !groupe.libelle) return groupe
+  const suivant: FigureBarGroup = { ...groupe }
+  delete suivant.libelle
+  return suivant
+}
+
 /** Ajoute une barre comme NOUVEAU groupe à la fin de l'axe, avec des id stables neufs (#1452). */
 export function ajouterBarre(spec: FigureBarsSpec, segment: FigureBarSegment): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
@@ -163,12 +176,12 @@ export function retirerSegment(spec: FigureBarsSpec, barId: string, segmentIndex
   if (!lieu) return spec
   const bars = base.bars
     .map((groupe, i) => (i === lieu.indexGroupe
-      ? {
+      ? sansLibelleSiSingleton({
         ...groupe,
         barres: groupe.barres
           .map((barre, j) => (j === lieu.indexBarre ? { ...barre, segments: barre.segments.filter((_, k) => k !== segmentIndex) } : barre))
           .filter((barre) => barre.segments.length > 0),
-      }
+      })
       : groupe))
     .filter((groupe) => groupe.barres.length > 0)
   const next: FigureBarsSpec = { ...base, bars }
@@ -257,6 +270,7 @@ export function degagerBarre(spec: FigureBarsSpec, barId: string): FigureBarsSpe
   const barre = groupe.barres[lieu.indexBarre]!
   const bars = groupesCopies(base)
   bars[lieu.indexGroupe]!.barres.splice(lieu.indexBarre, 1)
+  bars[lieu.indexGroupe] = sansLibelleSiSingleton(bars[lieu.indexGroupe]!)
   bars.splice(lieu.indexGroupe + 1, 0, { id: nouvelIdGroupe(base), barres: [barre] })
   return { ...base, bars }
 }
@@ -423,6 +437,8 @@ export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarre
       groupeCible.barres.splice(Math.min(1, groupeCible.barres.length), 0, barreGlissee)
     }
   }
+  // Un groupe que le geste a laissé singleton perd son libellé de créneau (#1452 revue).
+  for (let i = 0; i < groupes.length; i++) groupes[i] = sansLibelleSiSingleton(groupes[i]!)
   if (JSON.stringify(groupes) === instantane) return spec
   return { ...base, bars: groupes, sort: 'manuel' }
 }

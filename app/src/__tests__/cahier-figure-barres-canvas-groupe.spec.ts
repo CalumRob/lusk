@@ -168,6 +168,25 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(rendu.bars[0]!.libelle).toBeUndefined()
   })
 
+  it('un singleton portant un libellé de créneau expose le champ du panneau pour le rendre à l’auto (#1452 revue)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1', libelle: 'Ancien libellé',
+        barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1')]), name: 'Ancien libellé', customLabel: true },
+    ]))
+    const champ = wrapper.find('[data-libelle-groupe]')
+    expect(champ.exists()).toBe(true)
+    ;(champ.element as HTMLInputElement).value = '   '
+    await champ.trigger('change')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.bars[0]!.libelle).toBeUndefined()
+  })
+
   it('« Ajouter dans le groupe » et « Hors du groupe » passent par le panneau (téléphone)', async () => {
     const spec: FigureBarsSpec = {
       bars: [{

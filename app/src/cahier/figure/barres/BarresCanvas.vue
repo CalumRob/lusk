@@ -239,7 +239,7 @@ const noteCible = computed(() => {
           @click="surDemiTeinte"
         >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
       </header>
-      <label v-if="groupeChoisi !== null && groupeChoisi.barres.length > 1 && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
+      <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
         <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
         <input
           type="text"

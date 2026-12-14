@@ -91,7 +91,8 @@ const groupesDessines = computed<FigureBarGroupModel[]>(() => {
     id: barre.groupeId ?? `groupe-${i}`,
     name: barre.name,
     defaultName: barre.defaultName ?? barre.name,
-    customLabel: barre.customLabel ?? false,
+    // Un modèle sans groupes n'a pas de libellé de créneau : jamais de surcharge de groupe dérivée.
+    customLabel: false,
     barres: [barre],
     sourceIndex: i,
     missing: barre.missing,
@@ -557,12 +558,17 @@ function debuterEdition(index: number): void {
   if (props.interactive) emit('selectBar', idDe(index))
   focusEdition()
 }
-/** Le libellé d'un créneau : singleton = sa barre (comportement historique) ; sinon le créneau, par l'id du groupe. */
+/**
+ * Le libellé d'un créneau : singleton sans libellé de créneau = sa barre
+ * (comportement historique) ; créneau multi-sous-barres ou singleton portant
+ * un libellé (#1452 revue : sinon ce libellé serait inchangeable) = le
+ * créneau, par l'id du groupe.
+ */
 function debuterEditionGroupe(indexGroupe: number): void {
   if (!peutEditerNom.value) return
   const groupe = groupesDessines.value[indexGroupe]
   if (!groupe) return
-  if (groupe.barres.length === 1) {
+  if (groupe.barres.length === 1 && !groupe.customLabel) {
     debuterEdition(indexPlat(indexGroupe, 0))
     return
   }
@@ -775,8 +781,8 @@ const description = computed(() => {
               <text
                 class="cahier-barres__nom cahier-figure-tick-label"
                 :class="{ 'cahier-barres__nom--editable': peutEditerNom }"
-                :data-nom-barre="groupe.barres.length === 1 ? (groupe.barres[0]!.id ?? groupe.barres[0]!.key) : undefined"
-                :data-nom-groupe="groupe.barres.length > 1 ? groupe.id : undefined"
+                :data-nom-barre="groupe.barres.length === 1 && !groupe.customLabel ? (groupe.barres[0]!.id ?? groupe.barres[0]!.key) : undefined"
+                :data-nom-groupe="groupe.barres.length > 1 || groupe.customLabel ? groupe.id : undefined"
                 :tabindex="peutEditerNom ? 0 : undefined"
                 :role="peutEditerNom ? 'button' : undefined"
                 :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${groupe.name}` : undefined"

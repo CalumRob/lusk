@@ -335,6 +335,23 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
   })
 
+  it('un singleton portant un libellé de créneau s’édite comme un créneau, pas comme sa barre (#1452 revue)', async () => {
+    const piegee = modele({
+      groupes: [{
+        id: 'g1', name: 'Libellé du créneau', defaultName: 'Nom de la barre', customLabel: true,
+        barres: [sousBarre('b1', 'Nom de la barre', 50, { groupeId: 'g1' })], sourceIndex: 0, missing: false,
+      }],
+    })
+    const wrapper = mount(CahierBarChart, { props: { bars: piegee, interactive: true } })
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('   ')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', null])
+    expect(wrapper.emitted('editBarLabel')).toBeUndefined()
+  })
+
   it('glisser une sous-barre : l’aperçu montre le crochet du créneau visé au centre, le trait aux bords (#1452)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

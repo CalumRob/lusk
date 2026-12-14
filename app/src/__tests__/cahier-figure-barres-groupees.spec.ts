@@ -314,6 +314,33 @@ describe('brouillon groupé (#1452)', () => {
     expect(spec.bars[0]!.barres.map((b) => b.id)).toEqual(['b'])
   })
 
+  it('un groupe redevenu singleton perd son libellé de créneau (retrait, dégagement) — sinon inchangeable (#1452 revue)', () => {
+    let spec = barsSpec([
+      { id: 'g1', libelle: 'Mon créneau', barres: [{ id: 'a', ...barre(cellA) }, { id: 'b', ...barre(cellB) }] },
+    ])
+    // Retirer la seconde sous-barre : le groupe singleton retombe sur le nom de sa barre.
+    spec = retirerSegment(spec, 'b', 0)
+    expect(spec.bars[0]!.barres.map((b) => b.id)).toEqual(['a'])
+    expect(spec.bars[0]!.libelle).toBeUndefined()
+    expect(compose(specDe(spec)).groupes![0]!.name).toBe(compose(specDe(spec)).groupes![0]!.barres[0]!.name)
+
+    // Dégager une sous-barre d'un groupe libellé de deux : le restant perd son libellé.
+    const spec2 = barsSpec([
+      { id: 'g1', libelle: 'Mon créneau', barres: [{ id: 'a', ...barre(cellA) }, { id: 'b', ...barre(cellB) }] },
+    ])
+    const degage = degagerBarre(spec2, 'b')
+    expect(degage.bars[0]!.libelle).toBeUndefined()
+    expect(degage.bars[0]!.barres.map((b) => b.id)).toEqual(['a'])
+
+    // Sauvegarde/rechargement : la spec résultante valide et rend le nom de la barre.
+    const rechargee = JSON.parse(JSON.stringify(degage)) as FigureBarsSpec
+    expect(normaliserPartBarres(rechargee).bars[0]!.libelle).toBeUndefined()
+    expect(documentInvalidPath(docAvecBars(rechargee))).toBeNull()
+    const model = compose(specDe(rechargee))
+    expect(model.groupes).toHaveLength(2)
+    expect(model.groupes![0]!.name).toBe(model.groupes![0]!.barres[0]!.name)
+  })
+
   it('dégager une sous-barre la met en singleton juste après son groupe', () => {
     const spec = barsSpec([
       { id: 'g1', barres: [{ id: 'a', ...barre(cellA) }, { id: 'b', ...barre(cellB) }] },
@@ -394,6 +421,18 @@ describe('glisser groupé (#1452)', () => {
       barId: 'c', groupeCibleId: 'g1', barreCibleId: 'a', zone: 'centre', cote: 'avant', ordreDessineGroupes: ['g1'],
     })
     expect(idsParGroupe(avant)).toEqual([['c', 'a', 'b']])
+  })
+
+  it('glisser une sous-barre hors d’un groupe libellé de deux laisse un singleton sans libellé (#1452 revue)', () => {
+    const spec = barsSpec([
+      { id: 'g1', libelle: 'Mon créneau', barres: [{ id: 'a', ...barre(cellA) }, { id: 'b', ...barre(cellB) }] },
+      { id: 'g2', barres: [{ id: 'd', ...barre(cellD) }] },
+    ])
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'b', groupeCibleId: 'g2', barreCibleId: 'd', zone: 'centre', cote: null, ordreDessineGroupes: ['g1', 'g2'],
+    })
+    expect(idsParGroupe(next)).toEqual([['a'], ['d', 'b']])
+    expect(next.bars[0]!.libelle).toBeUndefined()
   })
 
   it('un dépôt sans effet rend la spec d’entrée inchangée', () => {
