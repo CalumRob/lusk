@@ -457,7 +457,7 @@ def test_member_fields_pin_the_v2_schema_territory_columns():
     # #1399 PR2 revue S2 — choix Python (pas un test R lisant le tuple
     # Python) : le DDL est l'artefact dont les deux côtés dépendent déjà,
     # et le test R `test-forme-commune.R` épingle DDL ↔
-    # REFERENCE_V2_COLONNES ; égalité transitive Python ↔ DDL ferme donc
+    # reference_v2_colonnes() ; égalité transitive Python ↔ DDL ferme donc
     # Python ↔ R sans coupler cette suite à la syntaxe R (dont
     # COLONNES_APPARTENANCES est composé côté descripteur). `_MEMBER_FIELDS`
     # doit égaler les colonnes `territory` du schéma moins l'identité
