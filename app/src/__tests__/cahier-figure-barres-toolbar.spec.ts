@@ -23,7 +23,7 @@ function specBarres(bars: Partial<NonNullable<CahierFigureSpec['bars']>> = {}): 
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
     display: displayedByDefault(), texts: {},
     bars: {
-      bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }],
+      bars: [{ barres: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule', colourSource: 'cellule', ...bars,
     },
@@ -274,7 +274,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(avecPourcent.text()).toContain('Échelle 0–100 %')
     const sansPourcent = monter({
       ...specBarres(),
-      bars: { ...specBarres().bars!, bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
+      bars: { ...specBarres().bars!, bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }] },
     })
     await ouvrirSection(sansPourcent, 'Données')
     await ouvrirSection(sansPourcent, 'Barres')
@@ -324,6 +324,33 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(atomeChoisi.attributes('title')).toContain(valeurAtome('mobilite', 'forte')!)
     await atomeChoisi.trigger('click')
     expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', valeurAtome('mobilite', 'forte')])
+  })
+
+  it('le panneau de catégorie est compact et ses presets catégoriels colorent la catégorie (#1452 revue)', async () => {
+    const categories = [
+      { key: 'cle-voiture', label: 'Voiture', color: '#111111' },
+      { key: 'cle-velo', label: 'Vélo', color: '#222222' },
+    ]
+    const w = monter(specBarres(), { figureCategories: categories, figureColourType: 'categoriel' })
+    await ouvrirSection(w, 'Données')
+    await ouvrirSection(w, 'Barres')
+    await ouvrirSection(w, 'Ligne de repère')
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
+    await w.findAll('.ed-btn--category').find((b) => b.text().includes('Voiture'))!.trigger('click')
+    // Panneau resserré via ses modificateurs, et seulement lui.
+    expect(panneauFind('.ed-panel--compact').exists()).toBe(true)
+    expect(document.querySelector('.panneau-ancre--compact')).toBeTruthy()
+    // La boîte partagée : les deux familles, dédupliquées par hex (aucun doublon).
+    const pastilles = panneauFindAll('[aria-label="Couleur de catégorie"] [data-preset-color]')
+    expect(pastilles.length).toBeGreaterThan(0)
+    const hexes = pastilles.map((b) => b.attributes('data-preset-color')!.toLowerCase())
+    expect(new Set(hexes).size).toBe(hexes.length)
+    expect(hexes).toContain('#8e85c4')
+    const presetChoisi = panneauFind('[aria-label="Couleur de catégorie"] [data-preset-color="#8E85C4"]')
+    expect(presetChoisi.attributes('title')).toContain('#8E85C4')
+    await presetChoisi.trigger('click')
+    expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#8E85C4'])
+    w.unmount()
   })
 
   it('les panneaux de couleur sont DANS la section Couleurs ; divergent et Continu se règlent sur un Nuage numérique (#1369)', async () => {

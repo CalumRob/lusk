@@ -1,0 +1,274 @@
+/**
+ * La toile de Barres groupées montée (#1452) : glisser (centre = grouper,
+ * bord = réordonner, hors = dégager), gestes du panneau (demi-teinte, libellé
+ * du créneau, ajout dans le groupe, hors du groupe) — une écriture par dépôt.
+ */
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
+import type {
+  FigureBarGroupModel, FigureBarModel, FigureBarsModel, FigureBarsSpec,
+} from '@/cahier/figure/barres/types'
+import type { Territoire } from '@/payload/types'
+
+const reference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: 'EPCI A' },
+] as Territoire[]
+
+function sousBarreModele(id: string, total: number, groupeId: string): FigureBarModel {
+  return {
+    id, key: id, name: id, territory: { id: '22001', type: 'commune', nom: 'Commune A' },
+    total, missing: false, sourceIndex: 0, groupeId,
+    segments: [{ key: `seg-${id}`, cellLabel: id, value: total, reason: null, unit: '%', fill: '#111111', fraction: 1 }],
+  }
+}
+
+function groupeModele(id: string, barres: FigureBarModel[]): FigureBarGroupModel {
+  return { id, name: barres[0]!.name, defaultName: barres[0]!.name, barres, sourceIndex: 0, missing: false }
+}
+
+function modele(groupes: FigureBarGroupModel[]): FigureBarsModel {
+  return {
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne',
+    repere: null, nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: '%',
+    minimum: 0, maximum: 100, ticks: [0, 50, 100],
+    bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,
+  }
+}
+
+function specBarres(spec: FigureBarsSpec) {
+  return spec
+}
+
+const cellule = (resource: string) => ({ resource, coordinates: { x: resource } })
+
+function specSimple(): FigureBarsSpec {
+  return {
+    bars: [
+      { id: 'ga', barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }] },
+      { id: 'gb', barres: [{ id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] }] },
+    ],
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+  }
+}
+
+function modeleSimple(): FigureBarsModel {
+  return modele([
+    groupeModele('ga', [sousBarreModele('a', 50, 'ga')]),
+    groupeModele('gb', [sousBarreModele('b', 20, 'gb')]),
+  ])
+}
+
+function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel) {
+  return mount(BarresCanvas, {
+    props: {
+      spec: specBarres(spec),
+      modele: modeleFigure,
+      reference,
+      cahier: null,
+      unite: '%',
+      loading: false,
+      cible: { kind: 'nouvelle' } as const,
+    },
+  })
+}
+
+/** Glisse une sous-barre vers clientX (Colonnes, largeur 640, créneau ≈183 px depuis x=64, 2 créneaux + « + »). */
+async function glisser(wrapper: ReturnType<typeof monter>, barreId: string, clientX: number) {
+  const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+  svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  await wrapper.find(`[data-barre-id="${barreId}"]`).trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+  await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX, clientY: 100 })
+  await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+}
+
+const idsParGroupe = (spec: FigureBarsSpec) => spec.bars.map((g) => g.barres.map((b) => b.id))
+
+describe('toile de Barres groupées (#1452)', () => {
+  it('glisser au centre d’un créneau groupe la barre glissée, en une seule écriture au dépôt', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await glisser(wrapper, 'a', 339)
+    const emissions = wrapper.emitted('update:spec')!
+    expect(emissions).toHaveLength(1)
+    const next = emissions[0]![0] as FigureBarsSpec
+    expect(idsParGroupe(next)).toEqual([['b', 'a']])
+  })
+
+  it('glisser au bord après réordonne les créneaux', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await glisser(wrapper, 'a', 412)
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(idsParGroupe(next)).toEqual([['b'], ['a']])
+    expect(next.sort).toBe('manuel')
+  })
+
+  it('glisser une sous-barre hors de la figure la dégage en fin d’axe', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [
+        {
+          id: 'g1',
+          barres: [
+            { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+            { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+          ],
+        },
+        { id: 'g2', barres: [{ id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] }] },
+      ],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
+      groupeModele('g2', [sousBarreModele('c', 30, 'g2')]),
+    ]))
+    await glisser(wrapper, 'a', 522)
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
+  })
+
+  it('le dessin de la toile est une zone objet non éditable (#1452 revue)', () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    expect(wrapper.find('[data-dessin]').attributes('contenteditable')).toBe('false')
+    expect(wrapper.find('.cahier-barres').attributes('data-interactive')).toBe('')
+  })
+
+  it('survoler une sous-barre dans la toile n’ouvre aucune infobulle (#1452 revue)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+  })
+
+  it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 203, clientY: 101 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 203, clientY: 101 })
+    expect(wrapper.emitted('update:spec')).toBeUndefined()
+  })
+
+  it('en Lignes, glisser au centre d’un créneau groupe aussi (axe vertical) (#1452 revue)', async () => {
+    const spec = { ...specSimple(), orientation: 'lignes' as const }
+    const wrapper = monter(spec, { ...modeleSimple(), orientation: 'lignes' })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    // Vue 640×170 : créneau ≈ 39 px dès y=16 (2 créneaux + « + ») ; centre du 2ᵉ ≈ y=75.
+    svg.getBoundingClientRect = () => ({ width: 640, height: 170, left: 0, top: 0, right: 640, bottom: 170, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 300, clientY: 75 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    const emissions = wrapper.emitted('update:spec')!
+    expect(emissions).toHaveLength(1)
+    expect(idsParGroupe(emissions[0]![0] as FigureBarsSpec)).toEqual([['b', 'a']])
+  })
+
+  it('dans un groupe de trois, glisser la dernière à gauche la met première — et la première à droite, dernière (#1452 revue)', async () => {
+    const specTrois: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+          { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+          { id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const modeleTrois = () => modele([
+      groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1'), sousBarreModele('c', 30, 'g1')]),
+    ])
+    // Un seul créneau + « + » : créneau = 275 px dès x=64. Extrême gauche de a : x≈78.
+    const gauche = monter(specTrois, modeleTrois())
+    await glisser(gauche, 'c', 78)
+    expect(idsParGroupe(gauche.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec)).toEqual([['c', 'a', 'b']])
+
+    // Extrême droite de c : x≈325.
+    const droite = monter(specTrois, modeleTrois())
+    await glisser(droite, 'a', 325)
+    expect(idsParGroupe(droite.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec)).toEqual([['b', 'c', 'a']])
+  })
+
+  it('le panneau règle la demi-teinte d’une sous-barre et persiste le réglage', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    // La sélection par défaut est la dernière sous-barre (b).
+    const bascule = wrapper.find('[data-demi-teinte]')
+    expect(bascule.attributes('aria-pressed')).toBe('false')
+    await bascule.trigger('click')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.bars[1]!.barres[0]!.demiTeinte).toBe(true)
+    expect(next.bars[0]!.barres[0]!.demiTeinte).toBeUndefined()
+  })
+
+  it('le panneau écrit le libellé du créneau par l’id du groupe et le rend à l’auto par un blanc', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+          { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
+    ]))
+    const champ = wrapper.find('[data-libelle-groupe]')
+    expect(champ.exists()).toBe(true)
+    ;(champ.element as HTMLInputElement).value = '  Mon créneau  '
+    await champ.trigger('change')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.bars[0]!.libelle).toBe('Mon créneau')
+
+    const auLarge = monter({ ...next, bars: next.bars }, modele([
+      { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]), name: 'Mon créneau', customLabel: true },
+    ]))
+    const champ2 = auLarge.find('[data-libelle-groupe]')
+    ;(champ2.element as HTMLInputElement).value = '   '
+    await champ2.trigger('change')
+    const rendu = auLarge.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(rendu.bars[0]!.libelle).toBeUndefined()
+  })
+
+  it('un singleton portant un libellé de créneau expose le champ du panneau pour le rendre à l’auto (#1452 revue)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1', libelle: 'Ancien libellé',
+        barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1')]), name: 'Ancien libellé', customLabel: true },
+    ]))
+    const champ = wrapper.find('[data-libelle-groupe]')
+    expect(champ.exists()).toBe(true)
+    ;(champ.element as HTMLInputElement).value = '   '
+    await champ.trigger('change')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.bars[0]!.libelle).toBeUndefined()
+  })
+
+  it('« Ajouter dans le groupe » et « Hors du groupe » passent par le panneau (téléphone)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+          { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
+    ]))
+    await wrapper.find('[data-ajouter-dans-groupe]').trigger('click')
+    expect(wrapper.emitted('ajouterDansGroupe')!.at(-1)).toEqual(['g1'])
+
+    await wrapper.find('[data-degager-groupe]').trigger('click')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    // La sélection par défaut est b : elle se dégage derrière son groupe.
+    expect(idsParGroupe(next)).toEqual([['a'], ['b']])
+  })
+})

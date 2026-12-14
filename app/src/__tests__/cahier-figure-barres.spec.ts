@@ -82,19 +82,23 @@ function barre(cell: FigureBar['segments'][number]['cell'], territory?: FigureBa
   return { segments: [{ cell, territory: territory ?? { kind: 'cahier' } }] }
 }
 
-function bars(override: Partial<FigureBarsSpec> = {}): FigureBarsSpec {
+/** Les barres d'un fixture : la liste plate devient des groupes singletons (#1452). */
+type BarsOverride = Omit<Partial<FigureBarsSpec>, 'bars'> & { bars?: FigureBar[] }
+
+function bars(override: BarsOverride = {}): FigureBarsSpec {
+  const { bars: liste, ...reste } = override
   return {
-    bars: [barre(voiture)],
+    bars: (liste ?? [barre(voiture)]).map((b) => ({ barres: [b] })),
     orientation: 'colonnes',
     sort: 'manuel',
     percentScale: false,
     nameSource: 'cellule',
     colourSource: 'cellule',
-    ...override,
+    ...reste,
   }
 }
 
-function spec(override: Partial<CahierFigureSpec> = {}, barsOverride: Partial<FigureBarsSpec> = {}): CahierFigureSpec {
+function spec(override: Partial<CahierFigureSpec> = {}, barsOverride: BarsOverride = {}): CahierFigureSpec {
   return {
     ...figurePourPrereglage('barres', 'commune')!,
     bars: bars(barsOverride),
@@ -184,7 +188,7 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
     const segment = model.bars!.bars[0]!.segments[1]!
     expect(segment.value).toBeNull()
     expect(model.bars!.bars[0]!.total).toBeNull()
-    const legende = model.bars!.legend.find((entry) => entry.key === segment.key)!
+    const legende = model.bars!.legend.find((entry) => entry.categoryKey === segment.key)!
     expect(legende.missing).toBe(true)
   })
 
@@ -244,7 +248,7 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
       bars: bars({ bars: [barre(voiture), barre(velo)] }),
     })).bars!
     expect(personnalise.bars[0]!.segments[0]!.fill).toBe('#123456')
-    expect(personnalise.legend.find((e) => e.key === cleVoiture)?.color).toBe('#123456')
+    expect(personnalise.legend.find((e) => e.categoryKey === cleVoiture)?.color).toBe('#123456')
     expect(personnalise.bars[1]!.segments[0]!.fill).toBe(palette[1])
   })
 
@@ -258,7 +262,7 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
       bars: bars({ bars: deuxTerritoires, colourSource: 'territoire' }),
     })
     const modelTerritoire = compose(specTerritoire)
-    expect(modelTerritoire.bars!.legend.map((e) => [e.key, e.label])).toEqual([
+    expect(modelTerritoire.bars!.legend.map((e) => [e.categoryKey, e.label])).toEqual([
       ['22001', 'Commune A'],
       ['53', 'Bretagne'],
     ])
@@ -358,7 +362,7 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(noms).toContain('à vélo · Vélo')
   })
 
-  it('la légende ne répète pas une couleur : une entrée par Cellule', () => {
+  it('la légende ne répète pas une couleur : une entrée par Cellule, même en groupes (#1452)', () => {
     const model = compose(spec({ bars: bars({ bars: [
       barre(voiture),
       barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
@@ -381,14 +385,14 @@ describe('Figure de Barres — échelle, repère et options', () => {
     const absente = model.legend.entries.find((e) => e.key === cellKey(velo))!
     expect(absente.label).toContain('Vélo')
     expect(absente.label).toContain('(non disponible)')
-    expect(model.bars!.legend.find((e) => e.key === cellKey(velo))!.label).not.toContain('non disponible')
+    expect(model.bars!.legend.find((e) => e.categoryKey === cellKey(velo))!.label).not.toContain('non disponible')
   })
 
   it('sous un tri, la légende suit l’ordre dessiné des barres (#1369 r7)', () => {
     const model = compose(spec({ bars: bars({ bars: [barre(velo), barre(voiture)], sort: 'descendant' }) }))
     expect(model.bars!.bars.map((b) => b.segments[0]!.key)).toEqual([cellKey(voiture), cellKey(velo)])
-    expect(model.bars!.legend.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
-    expect(model.legend.entries.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
+    expect(model.bars!.legend.map((e) => e.categoryKey)).toEqual([cellKey(voiture), cellKey(velo)])
+    expect(model.legend.entries.map((e) => e.key)).toEqual(model.bars!.legend.map((e) => e.key))
   })
 
   it('les entrées portent la marque carrée et la teinte de leur clé', () => {

@@ -61,15 +61,21 @@ const SPEC_BARRES = {
   bars: {
     bars: [
       {
-        id: 'barre-alpha',
-        segments: [
-          { cell: cell('population'), territory: { kind: 'cahier' } },
-          { cell: cell('ind_x'), territory: { kind: 'fixed', type: 'region', id: '53' } },
-        ],
+        id: 'groupe-alpha',
+        barres: [{
+          id: 'barre-alpha',
+          segments: [
+            { cell: cell('population'), territory: { kind: 'cahier' } },
+            { cell: cell('ind_x'), territory: { kind: 'fixed', type: 'region', id: '53' } },
+          ],
+        }],
       },
       {
-        id: 'barre-beta',
-        segments: [{ cell: cell('ind_y'), territory: { kind: 'cahier' } }],
+        id: 'groupe-beta',
+        barres: [{
+          id: 'barre-beta',
+          segments: [{ cell: cell('ind_y'), territory: { kind: 'cahier' } }],
+        }],
       },
     ],
     orientation: 'lignes', sort: 'descendant', percentScale: true,
@@ -316,7 +322,7 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     expect(originale!.node.attrs.spec).toEqual(SPEC_BARRES)
     expect(copie!.node.attrs.spec).toEqual(originale!.node.attrs.spec)
     expect(copie!.node.attrs.spec.bars).not.toBe(originale!.node.attrs.spec.bars)
-    expect(copie!.node.attrs.spec.bars.bars[0].segments[0]).not.toBe(originale!.node.attrs.spec.bars.bars[0].segments[0])
+    expect(copie!.node.attrs.spec.bars.bars[0].barres[0].segments[0]).not.toBe(originale!.node.attrs.spec.bars.bars[0].barres[0].segments[0])
     expect(copie!.node.attrs.spec.bars.labels).toEqual({ 'barre-alpha': 'Nom écrit alpha' })
     expect(copie!.node.attrs.spec.bars.labels).not.toBe(originale!.node.attrs.spec.bars.labels)
     expect(copie!.node.attrs.spec.bars.reperes.x).toEqual({ value: 42, axis: 'x', label: 'Repère barres' })

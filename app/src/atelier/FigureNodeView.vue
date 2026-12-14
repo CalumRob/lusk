@@ -8,7 +8,7 @@ import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { setFigureAttrs } from './figureAttrs'
-import { definirLibelleBarre } from '@/cahier/figure/barres/brouillon'
+import { definirLibelleBarre, definirLibelleGroupe } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
@@ -49,8 +49,8 @@ function shouldSelectFigure(event: Event): boolean {
   if (!target) return false
   // Clicks inside editable figure texts keep normal caret placement.
   if (target.closest('.cahier-figure-texts')) return false
-  // Une étiquette de barre éditable reçoit son propre clic (caret + saisie).
-  if (target.closest('[data-nom-barre]')) return false
+  // Une étiquette de barre ou de créneau éditable reçoit son propre clic (caret + saisie) (#1452 revue).
+  if (target.closest('[data-nom-barre], [data-nom-groupe]')) return false
   // Keep native controls/links working.
   if (target.closest('button, a, input, select, textarea')) return false
   return typeof props.getPos === 'function'
@@ -65,13 +65,22 @@ function selectFigureNode(): void {
 function onFigurePointerDown(event: PointerEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode()
+  // Même frontière que le mousedown (#1452 revue) : ProseMirror amorce aussi sa
+  // sélection au glisser depuis pointerdown — elle ne doit jamais naître ici.
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 function onFigureMouseDown(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode()
-  // Prevent ProseMirror from moving selection away from the node on mouse/touch click.
+  // Prevent ProseMirror from moving selection away from the node on mouse/touch click,
+  // and stop its own drag-selection setup: a drag starting in the chart zone must
+  // never grow into a text selection spanning the figure texts (#1452 revue).
+  // (The mousedown preventDefault already barred native node-drag from here;
+  // moving a block stays on its grip handle.)
   event.preventDefault()
+  event.stopPropagation()
 }
 
 function onFigureClick(event: MouseEvent): void {
@@ -301,6 +310,12 @@ function onEditBarLabel(barId: string, libelle: string | null): void {
   if (!current?.bars) return
   mettreAJourSpec({ ...current, bars: definirLibelleBarre(current.bars, barId, libelle) })
 }
+
+function onEditGroupLabel(groupeId: string, libelle: string | null): void {
+  const current = spec.value
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleGroupe(current.bars, groupeId, libelle) })
+}
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,
   '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
@@ -329,10 +344,13 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     <div v-if="spec" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
 
-      <div class="cahier-figure-chart-area">
+      <!-- Zone objet non éditable (#1452 revue) : aucun caret ni sélection de texte ne naît du graphique ;
+           les seuls lieux de caret de la Figure sont les textes de .cahier-figure-texts. -->
+      <div class="cahier-figure-chart-area" contenteditable="false">
         <CahierScatterCloud
           v-if="modele && modele.mark === 'point'"
           class="cahier-figure__nuage"
+          contenteditable="false"
           :points="scatterPoints"
           title=""
           x-title=""
@@ -364,6 +382,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         <CahierBarChart
           v-else-if="modele && modele.bars"
           class="cahier-figure__barres"
+          contenteditable="false"
           :bars="modele.bars"
           :title="modele.title"
           :height="height"
@@ -373,6 +392,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :y-title="axisYText"
           @geometry="onGeometry"
           @edit-bar-label="onEditBarLabel"
+          @edit-group-label="onEditGroupLabel"
         />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
@@ -386,6 +406,11 @@ const layoutStyle = computed<Record<string, string>>(() => ({
 </template>
 
 <style scoped>
+/* Zone graphique = objet, jamais un lieu de caret (#1452 revue) : pas de sélection de texte au glisser,
+   curseur pointeur (la Figure se sélectionne, elle ne s'édite pas là). Les libellés éditables du
+   graphique gardent leur propre curseur texte (règle du composant de graphique). */
+.cahier-figure-chart-area { user-select: none; cursor: pointer; }
+.cahier-figure-chart-area :deep(svg) { user-select: none; }
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]) { display: none; }

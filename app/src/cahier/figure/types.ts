@@ -139,9 +139,10 @@ export {
   FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
 } from './barres/types'
 export type {
-  FigureBar, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
+  FigureBar, FigureBarGroup, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
   FigureBarSort, FigureBarsSpec, FigureTerritoryBinding,
 } from './barres/types'
+export { groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './barres/types'
 export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'
 import type { FigureBarsSpec } from './barres/types'
 import type { FiltreSpecData } from './core/filtre'

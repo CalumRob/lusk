@@ -71,7 +71,7 @@ function specBarres(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
     bars: {
-      bars: [{ segments: [{ cell: cellPop, territory: { kind: 'fixed' as const, type: 'region' as const, id: '53' } }] }],
+      bars: [{ barres: [{ segments: [{ cell: cellPop, territory: { kind: 'fixed' as const, type: 'region' as const, id: '53' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'territoire', colourSource: 'territoire',
     },

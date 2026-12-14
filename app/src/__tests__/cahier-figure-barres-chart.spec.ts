@@ -2,14 +2,16 @@
  * Le dessin partagé d'une Figure de Barres (#1369) : rendu du modèle, jamais
  * une règle de composition. Modifier et Aperçu montent le même composant.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import type { FigureBarsModel } from '@/cahier/figure/barres/types'
+import type { FigureBarGroupModel, FigureBarModel, FigureBarsModel } from '@/cahier/figure/barres/types'
 
 function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
-  return {
+  const fusionne: FigureBarsModel = {
     orientation: 'colonnes',
     sort: 'manuel',
     percentScale: false,
@@ -29,6 +31,7 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
       { id: 'b2', key: 'b2', name: 'Accès à vélo', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, total: null, missing: true, sourceIndex: 1,
         segments: [{ key: 's2', cellLabel: 'Accès à vélo', value: null, reason: 'Valeur absente.', unit: '%', fill: '#222222', fraction: 0 }] },
     ],
+    groupes: [],
     legend: [
       { key: 's1', label: 'Accès en voiture', color: '#111111', missing: false },
       { key: 's2', label: 'Accès à vélo', color: '#222222', missing: true },
@@ -37,6 +40,19 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     toutesIndisponibles: false,
     ...override,
   }
+  // Sans groupes explicites dans la surcharge : un créneau singleton par barre, comme la composition.
+  if (!override.groupes) {
+    fusionne.groupes = fusionne.bars.map((barre, i) => ({
+      id: barre.groupeId ?? `groupe-${i}`,
+      name: barre.name,
+      defaultName: barre.defaultName ?? barre.name,
+      customLabel: false,
+      barres: [barre],
+      sourceIndex: i,
+      missing: barre.missing,
+    }))
+  }
+  return fusionne
 }
 
 describe('CahierBarChart', () => {
@@ -44,7 +60,8 @@ describe('CahierBarChart', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele() } })
     expect(wrapper.findAll('[data-segment]')).toHaveLength(1)
     expect(wrapper.find('[data-barre="1"]').attributes('data-indisponible')).toBe('')
-    expect(wrapper.find('[data-barre="1"]').text()).toContain('Accès à vélo')
+    // Le nom d'une barre singleton est le libellé de son créneau (#1452).
+    expect(wrapper.find('[data-nom-barre="b2"]').text()).toContain('Accès à vélo')
     expect(wrapper.find('[data-barre="1"]').text()).toContain('non disponible')
     expect(wrapper.find('[data-barre="0"]').attributes('data-total')).toBe('50')
   })
@@ -53,7 +70,7 @@ describe('CahierBarChart', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ repere: { value: 42, label: 'Moyenne', axis: 'y' } }) } })
     const svg = wrapper.find('svg').element
     const enfants = [...svg.children]
-    const rangRepere = enfants.findIndex((el) => el.querySelector('[data-repere]') ?? el.getAttribute?.('data-repere'))
+    const rangRepere = enfants.findIndex((el) => el.matches('[data-repere]') || el.querySelector('[data-repere]'))
     const rangsBarres = enfants
       .map((el, i) => (el.querySelector?.('[data-barre]') ? i : -1))
       .filter((i) => i >= 0)
@@ -106,6 +123,45 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('addBar')).toHaveLength(1)
   })
 
+  it('la surface interactive porte le curseur pointeur, l’étiquette éditable garde le curseur texte (#1452 revue)', () => {
+    // Toile et page Modifier : surface interactive (barres, créneaux, intervalles).
+    expect(mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+      .find('.cahier-barres').attributes('data-interactive')).toBe('')
+    expect(mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
+      .find('.cahier-barres').attributes('data-interactive')).toBe('')
+    // Aperçu lecteur : aucune surface interactive, curseur par défaut conservé.
+    expect(mount(CahierBarChart, { props: { bars: modeleGroupe() } })
+      .find('.cahier-barres').attributes('data-interactive')).toBeUndefined()
+    // La règle qui pointe le curseur sur toute la surface, et celle du texte éditable.
+    const source = readFileSync(join(process.cwd(), 'src/cahier/figure/marks/CahierBarChart.vue'), 'utf8')
+    expect(source).toContain('.cahier-barres[data-interactive] .cahier-barres__svg { cursor: pointer; }')
+    expect(source).toContain('.cahier-barres__nom--editable { cursor: text; }')
+  })
+
+  it('en toile, aucune infobulle ne gêne la sélection (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+    // Hors toile, la même figure garde son infobulle (page Modifier/lecteur).
+    const page = mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
+    await page.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(page.find('.cahier-figure-tooltip').exists()).toBe(true)
+  })
+
+  it('un appui avec un petit déplacement sélectionne, sans glisser ni aperçu (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 202, clientY: 102 })
+    expect(wrapper.find('[data-apercu="groupe"]').exists()).toBe(false)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 202, clientY: 102 })
+    expect(wrapper.emitted('dropBar')).toBeUndefined()
+    // Le clic qui suit l'appui reste une sélection ordinaire.
+    await wrapper.find('[data-barre-id="b1"]').trigger('click')
+    expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
+  })
+
   it('sous un tri, le glisser nomme les barres par leur id, jamais par leur place dessinée', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ sort: 'descendant' }), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
@@ -113,7 +169,10 @@ describe('CahierBarChart', () => {
     await wrapper.find('[data-barre="0"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 600, clientY: 0 })
     await wrapper.find('.cahier-barres__svg').trigger('pointerup')
-    expect(wrapper.emitted('reorder')!.at(-1)).toEqual(['b1', 'b2'])
+    // Au-delà du dernier créneau : le geste « hors figure après » de la barre glissée (#1452).
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b1', groupeCibleId: null, barreCibleId: null, zone: 'hors-apres', cote: null,
+    }])
   })
 
   it('n\'imprime aucune valeur sur les barres : elle vit dans l\'infobulle partagée', async () => {
@@ -186,7 +245,7 @@ describe('CahierBarChart', () => {
     await etiquette.trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await etiquette.trigger('click')
     expect(wrapper.find('[data-edition-nom]').exists()).toBe(true)
-    expect(wrapper.emitted('reorder')).toBeUndefined()
+    expect(wrapper.emitted('dropBar')).toBeUndefined()
   })
 
   it('la largeur réglée change l’épaisseur des barres, en Colonnes comme en Lignes (#1369)', () => {
@@ -250,5 +309,179 @@ describe('CahierBarChart', () => {
     expect(vue.find('[data-edition-auto]').text()).toBe('Automatique')
     await vue.find('[data-edition-auto]').trigger('click')
     expect(vue.emitted('editBarLabel')!.at(-1)).toEqual(['b1', null])
+  })
+
+  /* ------------------------------------------------ Barres groupées (#1452) */
+
+  function sousBarre(id: string, nom: string, total: number | null, extra: Partial<FigureBarModel> = {}): FigureBarModel {
+    return {
+      id, key: id, name: nom, territory: { id: '22001', type: 'commune', nom: 'Commune A' },
+      total, missing: total === null, sourceIndex: 0,
+      segments: [{ key: `seg-${id}`, cellLabel: nom, value: total, reason: total === null ? 'Valeur absente.' : null, unit: '%', fill: '#111111', fraction: total === null ? 0 : 1 }],
+      ...extra,
+    }
+  }
+
+  function modeleGroupe(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
+    const b1 = sousBarre('b1', 'Voiture', 50, { groupeId: 'g1' })
+    const b2 = sousBarre('b2', 'Vélo', 20, { groupeId: 'g1', demiTeinte: true })
+    b2.segments[0]!.fill = 'color-mix(in srgb, #222222 45%, transparent)'
+    const b3 = sousBarre('b3', 'Piéton', 30, { groupeId: 'g2' })
+    const groupes: FigureBarGroupModel[] = [
+      { id: 'g1', name: 'Mobilité douce', barres: [b1, b2], sourceIndex: 0, missing: false },
+      { id: 'g2', name: 'Piéton', barres: [b3], sourceIndex: 1, missing: false },
+    ]
+    return {
+      ...modele({ groupes, bars: [b1, b2, b3] }),
+      ...override,
+    }
+  }
+
+  it('un groupe dessine ses sous-barres côte à côte dans son créneau, avec son crochet (#1452)', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe() } })
+    expect(wrapper.findAll('[data-groupe]')).toHaveLength(2)
+    expect(wrapper.find('[data-groupe="g1"]').findAll('[data-barre-id]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-segment]')).toHaveLength(3)
+    const [premier, second] = wrapper.find('[data-groupe="g1"]').findAll('[data-segment]')
+    const x1 = Number(premier!.attributes('x'))
+    const x2 = Number(second!.attributes('x'))
+    expect(x2).toBeGreaterThan(x1)
+    expect(x2).toBeGreaterThanOrEqual(x1 + Number(premier!.attributes('width')))
+    // Le groupe forme une paire serrée au centre du créneau (le libellé du créneau y est centré).
+    const milieuPaire = (x1 + Number(premier!.attributes('width')) / 2 + x2 + Number(second!.attributes('width')) / 2) / 2
+    const centreCreneau = Number(wrapper.find('[data-nom-groupe="g1"]').attributes('x'))
+    expect(Math.abs(milieuPaire - centreCreneau)).toBeLessThan(2)
+    // Aucun crochet statique dans la figure rendue (#1452 revue) : seulement l'aperçu de glisser en toile.
+    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
+    // Le libellé du créneau est celui du groupe, pas une répétition des sous-barres.
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Mobilité douce')
+    expect(wrapper.find('[data-nom-barre="b3"]').text()).toContain('Piéton')
+  })
+
+  it('en Lignes, les sous-barres d’un groupe se dessinent en rangées dans le créneau (#1452)', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe({ orientation: 'lignes' }) } })
+    expect(wrapper.findAll('[data-groupe]')).toHaveLength(2)
+    const segments = wrapper.find('[data-groupe="g1"]').findAll('[data-segment]')
+    expect(segments).toHaveLength(2)
+    const y1 = Number(segments[0]!.attributes('y'))
+    const y2 = Number(segments[1]!.attributes('y'))
+    expect(y2).toBeGreaterThan(y1)
+    expect(y2).toBeGreaterThanOrEqual(y1 + Number(segments[0]!.attributes('height')))
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Mobilité douce')
+  })
+
+  it('la demi-teinte d’une sous-barre arrive au segment dessiné (#1452)', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe() } })
+    const segment = wrapper.find('[data-barre-id="b2"] [data-segment]')
+    expect(segment.attributes('fill')).toBe('color-mix(in srgb, #222222 45%, transparent)')
+    expect(segment.attributes('data-demi-teinte')).toBe('')
+    expect(wrapper.find('[data-barre-id="b1"] [data-segment]').attributes('data-demi-teinte')).toBeUndefined()
+  })
+
+  it('le libellé d’un créneau multi-sous-barres s’édite par l’id du groupe (#1452)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('Modes doux')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', 'Modes doux'])
+    // L'édition du créneau sélectionne sa première sous-barre dans la toile.
+    expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
+  })
+
+  it('un singleton portant un libellé de créneau s’édite comme un créneau, pas comme sa barre (#1452 revue)', async () => {
+    const piegee = modele({
+      groupes: [{
+        id: 'g1', name: 'Libellé du créneau', defaultName: 'Nom de la barre', customLabel: true,
+        barres: [sousBarre('b1', 'Nom de la barre', 50, { groupeId: 'g1' })], sourceIndex: 0, missing: false,
+      }],
+    })
+    const wrapper = mount(CahierBarChart, { props: { bars: piegee, interactive: true } })
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('   ')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', null])
+    expect(wrapper.emitted('editBarLabel')).toBeUndefined()
+  })
+
+  it('en Lignes, l’étiquette du créneau s’édite aussi par son id de groupe (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe({ orientation: 'lignes' }), interactive: true } })
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('Rangée doux')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('editGroupLabel')!.at(-1)).toEqual(['g1', 'Rangée doux'])
+  })
+
+  it('en toile, le crochet paraît sur le créneau visé pendant un glisser au centre — et seulement lui (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
+    expect(wrapper.findAll('[data-crochet-groupe]').map((n) => n.attributes('data-crochet-groupe'))).toEqual(['g2'])
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
+  })
+
+  it('dans son propre groupe, les bords extrêmes sont des réordonnancements vers la première/dernière place (#1452 revue)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    // 2 créneaux + « + » : créneau ≈ 183 px dès x=64. Moitié gauche de b1 (groupe g1) : x≈82.
+    await wrapper.find('[data-barre-id="b2"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 82, clientY: 100 })
+    const frontiere = wrapper.find('[data-apercu="insertion-sous-barre"]')
+    expect(frontiere.exists()).toBe(true)
+    const xFrontiere = Number(frontiere.attributes('x1'))
+    expect(xFrontiere).toBeGreaterThan(120)
+    expect(xFrontiere).toBeLessThan(145)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b2', groupeCibleId: 'g1', barreCibleId: 'b1', zone: 'centre', cote: 'avant',
+    }])
+
+    // Moitié droite de b2 (dernière de g1) : x≈229 → centre + après sur b2, jamais un dégagement.
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 229, clientY: 100 })
+    const frontiereFin = wrapper.find('[data-apercu="insertion-sous-barre"]')
+    expect(frontiereFin.exists()).toBe(true)
+    const xFin = Number(frontiereFin.attributes('x1'))
+    expect(xFin).toBeGreaterThan(168)
+    expect(xFin).toBeLessThan(192)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b1', groupeCibleId: 'g1', barreCibleId: 'b2', zone: 'centre', cote: 'apres',
+    }])
+  })
+
+  it('glisser une sous-barre : l’aperçu montre le crochet du créneau visé au centre, le trait aux bords (#1452)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    // 2 créneaux + « + » : créneau ≈ 183 px à partir de x=64. Centre du 2ᵉ créneau : x≈339.
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
+    expect(wrapper.find('[data-apercu="groupe"]').exists()).toBe(true)
+    expect(wrapper.emitted('dropBar')).toBeUndefined()
+    // Hors toile (page), le même geste ne dessine jamais le crochet.
+    const page = mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
+    const svgPage = page.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svgPage.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await page.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await page.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
+    expect(page.findAll('[data-crochet-groupe]')).toHaveLength(0)
+    // Bord avant du même créneau : trait d'insertion, toujours rien d'écrit.
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 256, clientY: 100 })
+    expect(wrapper.find('[data-apercu="insertion"]').exists()).toBe(true)
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b1', groupeCibleId: 'g2', barreCibleId: 'b3', zone: 'avant', cote: null,
+    }])
   })
 })

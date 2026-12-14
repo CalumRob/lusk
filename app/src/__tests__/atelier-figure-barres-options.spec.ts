@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
@@ -296,6 +298,51 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('l’étiquette d’un créneau groupé s’édite sur la page (mousedown compris) et s’écrit dans la spec (#1452 revue)', async () => {
+    const specGroupe = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [{
+          id: 'g1',
+          barres: [
+            { id: 'ba', segments: [{ cell, territory: { kind: 'cahier' } }] },
+            { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
+          ],
+        }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }
+    const figureGroupe = { type: 'figure', attrs: { spec: specGroupe, width: 'full', align: 'left', height: 'normal', id: 'fig-g' }, content: textes() }
+    const { wrapper, vm } = await monter([figureGroupe as any])
+    const libelleDe = () => {
+      let libelle: unknown
+      vm.editor.state.doc.descendants((n: any) => {
+        if (n.type.name === 'figure') libelle = n.attrs.spec.bars.bars[0].libelle
+      })
+      return libelle
+    }
+    // Le mousedown réel du navigateur passe par shouldSelectFigure : l'étiquette de créneau y est exemptée.
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('mousedown')
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('  Mon créneau  ')
+    await champ.trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(libelleDe()).toBe('Mon créneau')
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Mon créneau')
+    // Vider le champ rend le nom automatique de la première sous-barre.
+    await wrapper.find('[data-nom-groupe="g1"]').trigger('click')
+    const champ2 = wrapper.find('[data-edition-nom]')
+    await champ2.setValue('   ')
+    await champ2.trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(libelleDe()).toBeUndefined()
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Indicateur A')
+    wrapper.unmount()
+  })
+
   it('la légende de la page rend les nœuds d’entrée : glyphe carré hors texte, texte du document (#1369)', async () => {
     const { wrapper } = await monter([figure])
     const legende = wrapper.find('[data-figure-text="figureLegend"]')
@@ -316,6 +363,65 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     const axeX = wrapper.find('[data-figure-text="figureAxisX"]')
     expect(axeX.exists()).toBe(true)
     expect(axeX.element.querySelector(':only-child')?.tagName).toBe('BR')
+    wrapper.unmount()
+  })
+
+  it('la zone graphique est un objet non éditable : ni caret ni sélection de texte n’y naissent (#1452 revue)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const zone = wrapper.find('.cahier-figure-chart-area')
+    expect(zone.attributes('contenteditable')).toBe('false')
+    expect(wrapper.find('.cahier-barres').attributes('contenteditable')).toBe('false')
+    // Les textes restent les seuls lieux de caret de la Figure.
+    expect(wrapper.find('.cahier-figure-texts').exists()).toBe(true)
+    const source = readFileSync(join(process.cwd(), 'src/atelier/FigureNodeView.vue'), 'utf8')
+    expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
+    expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
+    expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
+    // Un mousedown né sur une barre sélectionne la Figure et ne laisse aucun
+    // geste de sélection de texte se mettre en place (preventDefault + arrêt).
+    const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
+    const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    barre.dispatchEvent(evenement)
+    await settle()
+    expect(evenement.defaultPrevented).toBe(true)
+    const pointeur = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+    barre.dispatchEvent(pointeur)
+    expect(pointeur.defaultPrevented).toBe(true)
+    expect(vm.editor.state.selection.node?.type.name).toBe('figure')
+    wrapper.unmount()
+  })
+
+  it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {
+    const ck = cellKey(cell)
+    const specTeinte = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [{
+          id: 'g1',
+          barres: [
+            { id: 'ba', demiTeinte: true, segments: [{ cell, territory: { kind: 'cahier' } }] },
+            { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
+          ],
+        }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }
+    // Nœud hérité (ancienne clé = catégorie) édité par l'auteur, avant toute synchronisation.
+    const contenuLegende = [
+      { type: 'figureLegendEntry', attrs: { key: ck, auto: false }, content: [{ type: 'text', text: 'Entrée éditée' }] },
+    ]
+    const figureTeinte = {
+      type: 'figure',
+      attrs: { spec: specTeinte, width: 'full', align: 'left', height: 'normal', id: 'fig-teinte' },
+      content: textes().map((n) => (n.type === 'figureLegend' ? { ...n, content: contenuLegende } : n)),
+    }
+    const { wrapper, vm } = await monter([figureTeinte as any])
+    const entrees = entreesLegende(vm.editor)
+    // La teintée, dessinée d'abord, hérite du nœud édité sous SA clé ; la pleine couleur repart en auto.
+    expect(entrees.map((e) => e.key)).toEqual([`${ck}#demi-teinte`, ck])
+    expect(entrees.map((e) => e.texte)).toEqual(['Entrée éditée', 'Indicateur A'])
+    expect(entrees.filter((e) => e.texte === 'Entrée éditée')).toHaveLength(1)
     wrapper.unmount()
   })
 

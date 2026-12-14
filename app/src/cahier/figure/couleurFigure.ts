@@ -10,6 +10,7 @@
  * même règle.
  */
 
+import type { FigureBarLegendEntry } from './barres/types'
 import type { FigureModel } from './core/types'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
@@ -42,11 +43,25 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     // autre source restent dans la spec mais ne sont pas listées — jamais
     // affichées en code brut.
     const stored = spec.colours?.categories ?? {}
-    return (modele?.bars?.legend ?? []).map((entree) => ({
-      key: entree.key,
-      label: entree.label,
-      color: stored[entree.key] ?? entree.color,
-    }))
+    // Une entrée de couleur par catégorie (#1452) : la légende en porte une par
+    // teinte, la couleur enregistrée reste nommée par sa clé de catégorie —
+    // l'échantillon retenu est celui de la pleine couleur quand elle existe.
+    const choisies = new Map<string, FigureBarLegendEntry>()
+    const ordreCles: string[] = []
+    for (const entree of modele?.bars?.legend ?? []) {
+      const cle = entree.categoryKey ?? entree.key
+      const courante = choisies.get(cle)
+      if (!courante) {
+        choisies.set(cle, entree)
+        ordreCles.push(cle)
+      } else if (courante.demiTeinte && !entree.demiTeinte) {
+        choisies.set(cle, entree)
+      }
+    }
+    return ordreCles.map((cle) => {
+      const entree = choisies.get(cle)!
+      return { key: cle, label: entree.label, color: stored[cle] ?? entree.color }
+    })
   }
   const stored = spec.colours?.categories
   if (stored && Object.keys(stored).length) {

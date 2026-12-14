@@ -23,7 +23,7 @@ function spec(override: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     display: displayedByDefault(),
     texts: {},
     bars: {
-      bars: [{ segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }],
+      bars: [{ barres: [{ segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes',
       sort: 'manuel',
       percentScale: false,
@@ -59,8 +59,8 @@ describe('schéma Figure Barres (#1369)', () => {
       bars: {
         ...spec().bars!,
         bars: [
-          { segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }, { cell: { resource: 'b', coordinates: {} }, territory: { kind: 'cahier' } }] },
-          { segments: [{ cell: { resource: 'c', coordinates: { x: '1' } }, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+          { barres: [{ segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }, { cell: { resource: 'b', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
+          { barres: [{ segments: [{ cell: { resource: 'c', coordinates: { x: '1' } }, territory: { kind: 'fixed', type: 'region', id: '53' } }] }] },
         ],
         orientation: 'lignes',
         sort: 'descendant',
@@ -82,7 +82,7 @@ describe('schéma Figure Barres (#1369)', () => {
     const avecNoms = spec({
       bars: {
         ...spec().bars!,
-        bars: [{ id: 'ma-barre', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }],
+        bars: [{ barres: [{ id: 'ma-barre', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] }],
         labels: { 'ma-barre': 'Mon nom' },
         inclineLabels: true,
       },
@@ -95,8 +95,8 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avec({
       ...spec().bars!,
       bars: [
-        { id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
-        { id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
+        { barres: [{ id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] },
+        { barres: [{ id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] },
       ],
     })).toContain('figure.bars.bars')
   })
@@ -232,6 +232,55 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avec({ ...spec().bars!, reperes: { y: { cellule: CELLULE } } })).toBeNull()
     expect(avec({ ...spec().bars!, barWidth: 'geante' })).toContain('figure.bars.barWidth')
     expect(avec({ ...spec().bars!, barWidth: 'large' })).toBeNull()
+  })
+
+  it('accepte les groupes à plusieurs sous-barres, leur libellé et la demi-teinte (#1452)', () => {
+    const groupe = spec({
+      bars: {
+        ...spec().bars!,
+        bars: [
+          {
+            id: 'g1', libelle: 'Mon créneau',
+            barres: [
+              { id: 'a', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
+              { id: 'b', demiTeinte: true, segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
+            ],
+          },
+          { barres: [{ segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] },
+        ],
+      },
+    })
+    expect(documentInvalidPath(doc(groupe))).toBeNull()
+    // L'ancienne forme plate reste acceptée (conversion à la lecture, #1452).
+    const plat = spec({
+      bars: {
+        ...spec().bars!,
+        bars: [{ id: 'a', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] as never,
+      },
+    })
+    expect(documentInvalidPath(doc(plat))).toBeNull()
+  })
+
+  it('refuse un groupe vide, un libellé blanc, une demi-teinte non booléenne et des id de groupes doublonnés ou confondus avec des barres (#1452)', () => {
+    const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
+    const base = spec().bars!
+    const uneBarre = { segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }
+    expect(avec({ ...base, bars: [{ barres: [] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...base, bars: [{ libelle: '   ', barres: [uneBarre] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...base, bars: [{ libelle: 'x'.repeat(121), barres: [uneBarre] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...base, bars: [{ barres: [{ demiTeinte: 'oui', ...uneBarre }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...base, bars: [{ extra: 1, barres: [uneBarre] }] })).toContain('figure.bars.bars')
+    expect(avec({
+      ...base,
+      bars: [
+        { id: 'g', barres: [uneBarre] },
+        { id: 'g', barres: [uneBarre] },
+      ],
+    })).toContain('figure.bars.bars')
+    expect(avec({
+      ...base,
+      bars: [{ id: 'a', barres: [{ id: 'a', ...uneBarre }] }],
+    })).toContain('figure.bars.bars')
   })
 
   it("refuse des barres sur un Nuage, un Nuage encodé avec des barres, et un mark bar sans encodage mais avec bars d'un autre mark", () => {

@@ -226,7 +226,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await new DOMWrapper(option).trigger('click')
     await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
     const saved = w.emitted('save')![0]![0] as CahierFigureSpec
-    expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
     w.unmount()
   })
 
@@ -240,7 +240,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(saved.mark).toBe('bar')
     expect(saved.encodings).toEqual({})
     expect(saved.bars!.bars).toHaveLength(1)
-    expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
     void texts
   })
 
@@ -249,7 +249,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
-        bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }],
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
         orientation: 'lignes', sort: 'descendant', percentScale: false, nameSource: 'territoire', colourSource: 'territoire',
       },
     }
@@ -257,7 +257,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await flushPromises()
     expect(w.findAll('[data-barre]')).toHaveLength(1)
     expect(w.find('[data-orientation="lignes"]').exists()).toBe(true)
-    expect(w.find('[data-barre="0"]').text()).toContain('Commune A')
+    expect(w.find('[data-nom-barre="barre-0"]').text()).toContain('Commune A')
   })
 
   it('les Cellules utilisables ouvrent la liste, les grisées suivent avec leur raison — aussi en recherche (#1369)', async () => {
@@ -278,7 +278,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
-        bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }],
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
       },
     }
@@ -312,8 +312,8 @@ describe('DataChooser — toile de Barres (#1369)', () => {
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
         bars: [
-          { segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] },
-          { segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] },
+          { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] }] },
+          { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
         ],
         orientation: 'colonnes', sort: 'descendant', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
       },
@@ -344,8 +344,8 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
     const saved = w.emitted('save')![0]![0] as CahierFigureSpec
     // C'est la seconde barre de la spec qui a changé ; la première est intacte.
-    expect(saved.bars!.bars[1]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
-    expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'commune', id: '22002' })
+    expect(saved.bars!.bars[1]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'commune', id: '22002' })
     w.unmount()
   })
 })

@@ -34,7 +34,7 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
 import { sansPrefixe } from '@/cahier/figure/barres/modele'
-import type { FigureBarsModel } from '@/cahier/figure/barres/types'
+import type { FigureBarDropGesture, FigureBarsModel, FigureBarGroupModel } from '@/cahier/figure/barres/types'
 import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
@@ -59,6 +59,12 @@ const props = withDefaults(defineProps<{
   editableLabels?: boolean
   /** La barre choisie, nommée par son id stable — jamais par sa place dessinée. */
   selectedBar?: string | null
+  /**
+   * La toile de l'Atelier (#1452 revue) : aucune infobulle — le panneau de la
+   * toile montre déjà les valeurs, l'infobulle ne ferait qu'y gêner la vue.
+   * La page (Modifier, lecteur) garde l'infobulle comme avant.
+   */
+  toile?: boolean
 }>(), {
   title: '',
   height: 'normal',
@@ -68,19 +74,51 @@ const props = withDefaults(defineProps<{
   interactive: false,
   editableLabels: false,
   selectedBar: null,
+  toile: false,
 })
 
 const emit = defineEmits<{
   selectBar: [barId: string]
-  reorder: [fromId: string, toId: string]
+  /** Un glisser déposé (#1452) : la géométrie du geste, la composition se décide dans le brouillon. */
+  dropBar: [geste: FigureBarDropGesture]
   addBar: []
   editBarLabel: [barId: string, label: string | null]
+  /** Le libellé d'un créneau multi-sous-barres (#1452), par l'id du groupe. */
+  editGroupLabel: [groupeId: string, label: string | null]
   geometry: [box: ScatterTitleBox]
 }>()
 
-/** L'id stable d'une barre dessinée (repli : sa clé de modèle). */
+/**
+ * Les créneaux dessinés (#1452 revue) : ceux du modèle composé — la couture
+ * de composition garantit `groupes`, le rendu ne synthétise plus rien.
+ */
+const groupesDessines = computed<FigureBarGroupModel[]>(() => props.bars.groupes)
+
+/** Les sous-barres dans l'ordre dessiné (créneau par créneau). */
+const barresDessinees = computed(() => groupesDessines.value.flatMap((groupe) => groupe.barres))
+
+/** La place plate (ordre dessiné) d'une sous-barre de créneau. */
+function indexPlat(indexGroupe: number, indexSousBarre: number): number {
+  let plat = 0
+  for (let gi = 0; gi < indexGroupe; gi++) plat += groupesDessines.value[gi]?.barres.length ?? 0
+  return plat + indexSousBarre
+}
+
+/** Le créneau et la place d'une sous-barre de l'ordre dessiné. */
+function localisateur(plat: number): { indexGroupe: number; indexSousBarre: number } {
+  let reste = plat
+  for (let gi = 0; gi < groupesDessines.value.length; gi++) {
+    const n = groupesDessines.value[gi]!.barres.length
+    if (reste < n) return { indexGroupe: gi, indexSousBarre: reste }
+    reste -= n
+  }
+  const dernier = groupesDessines.value.length - 1
+  return { indexGroupe: Math.max(0, dernier), indexSousBarre: Math.max(0, (groupesDessines.value[dernier]?.barres.length ?? 1) - 1) }
+}
+
+/** L'id stable d'une sous-barre dessinée (repli : sa clé de modèle). */
 function idDe(index: number): string {
-  const barre = props.bars.bars[index]
+  const barre = barresDessinees.value[index]
   return barre?.id ?? barre?.key ?? `barre-${index}`
 }
 
@@ -105,8 +143,9 @@ onMounted(() => {
 onBeforeUnmount(() => observateur?.disconnect())
 
 const horizontale = computed(() => props.bars.orientation === 'lignes')
-const nombre = computed(() => props.bars.bars.length)
-const emplacements = computed(() => Math.max(1, nombre.value + (props.interactive ? 1 : 0)))
+const nombre = computed(() => barresDessinees.value.length)
+const nombreGroupes = computed(() => groupesDessines.value.length)
+const emplacements = computed(() => Math.max(1, nombreGroupes.value + (props.interactive ? 1 : 0)))
 const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
 
 /* ------------------------------------------------ géométrie : celle du nuage */
@@ -160,11 +199,11 @@ function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[]
  * coupe — la marge du bas (et celle de gauche pour la première barre) grandit
  * de la projection du plus long libellé, dans la Figure.
  */
-const plusLongNom = computed(() => props.bars.bars.reduce((maximum, barre) => Math.max(maximum, barre.name.length), 0))
+const plusLongNom = computed(() => groupesDessines.value.reduce((maximum, groupe) => Math.max(maximum, groupe.name.length), 0))
 const debordementIncline = computed(() => plusLongNom.value * LARGEUR_CARACTERE * Math.SQRT1_2)
 
-function lignesNom(index: number): string[] {
-  const nom = props.bars.bars[index]?.name ?? ''
+function lignesNom(indexGroupe: number): string[] {
+  const nom = groupesDessines.value[indexGroupe]?.name ?? ''
   if (horizontale.value) return envelopper(nom, maxLignes.value, 3)
   if (tourner.value) return [nom]
   return envelopper(nom, maxLignes.value, 3)
@@ -176,7 +215,7 @@ const basNoms = computed(() => {
     const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
     return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
   }
-  const lignes = Math.max(1, ...props.bars.bars.map((_, i) => lignesNom(i).length))
+  const lignes = Math.max(1, ...groupesDessines.value.map((_, i) => lignesNom(i).length))
   return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
 })
 
@@ -211,15 +250,28 @@ const zone = computed(() => ({
   largeur: Math.max(40, largeur.value - marges.value.left - marges.value.right),
   hauteur: Math.max(40, hauteurTotale.value - marges.value.top - marges.value.bottom),
 }))
+/** La largeur d'un CRÉNEAU (l'emplacement d'un groupe) sur l'axe des catégories. */
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
-/** L'épaisseur : « moyenne » garde exactement l'ancienne épaisseur (#1369). */
-const epaisseur = computed(() => {
+/** L'écart entre sous-barres d'un même créneau (#1452). */
+const ECART_SOUS_BARRES = 4
+
+/**
+ * L'épaisseur d'une SOUS-BARRE (#1452) : l'épaisseur historique du créneau
+ * (#1369, « moyenne » inchangée en singleton) partagée entre ses sous-barres,
+ * resserrée pour que le groupe tienne dans son créneau avec ses écarts.
+ */
+function epaisseurGroupe(indexGroupe: number): number {
   const plafond = horizontale.value ? 26 : 44
   const moyenne = Math.min(plafond, Math.max(8, creneau.value * 0.55))
-  if (props.bars.barWidth === 'fine') return Math.max(6, moyenne * 0.55)
-  if (props.bars.barWidth === 'large') return Math.min(Math.max(8, creneau.value * 0.82), plafond * 1.6)
-  return moyenne
-})
+  let totale: number
+  if (props.bars.barWidth === 'fine') totale = Math.max(6, moyenne * 0.55)
+  else if (props.bars.barWidth === 'large') totale = Math.min(Math.max(8, creneau.value * 0.82), plafond * 1.6)
+  else totale = moyenne
+  const n = Math.max(1, groupesDessines.value[indexGroupe]?.barres.length ?? 1)
+  const part = totale / n
+  const ajustee = (creneau.value * 0.9 - (n - 1) * ECART_SOUS_BARRES) / n
+  return Math.max(4, Math.min(part, ajustee))
+}
 
 /** La boîte du titre tourné : celle de la géométrie réelle (le texte la suit par CSS). */
 const boite = computed<ScatterTitleBox>(() => ({
@@ -248,16 +300,32 @@ function pos(valeur: number): number {
 }
 const base = computed(() => pos(Math.max(0, minimum.value)))
 
+function departCategorie(): number {
+  return horizontale.value ? marges.value.top : marges.value.left
+}
+
+/** Le centre d'un créneau sur l'axe des catégories. */
 function centre(i: number): number {
-  return (horizontale.value ? marges.value.top : marges.value.left) + creneau.value * (i + 0.5)
+  return departCategorie() + creneau.value * (i + 0.5)
+}
+
+/**
+ * Le centre d'une sous-barre (#1452) : les sous-barres d'un créneau forment un
+ * groupe serré au centre du créneau — en singleton, le centre du créneau,
+ * comme avant les groupes.
+ */
+function centreSousBarre(indexGroupe: number, indexSousBarre: number): number {
+  const n = Math.max(1, groupesDessines.value[indexGroupe]?.barres.length ?? 1)
+  const pas = epaisseurGroupe(indexGroupe) + ECART_SOUS_BARRES
+  return centre(indexGroupe) + (indexSousBarre - (n - 1) / 2) * pas
 }
 
 /** Les graduations de valeur (étiquetées) et de catégorie (traits seuls) : celles du cadre partagé. */
 const graduationsValeur = computed<CahierFigureAxisTick[]>(() => props.bars.ticks.map((tick) => ({
   key: `v-${tick}`, position: pos(tick), label: format(tick),
 })))
-const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => props.bars.bars.map((barre, i) => ({
-  key: `c-${barre.key}`, position: centre(i), label: null,
+const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => groupesDessines.value.map((groupe, i) => ({
+  key: `c-${groupe.id}`, position: centre(i), label: null,
 })))
 const xTicks = computed(() => (horizontale.value ? graduationsValeur.value : graduationsCategorie.value))
 const yTicks = computed(() => (horizontale.value ? graduationsCategorie.value : graduationsValeur.value))
@@ -267,10 +335,11 @@ const etiquettesY = computed(() => (horizontale.value ? [] : graduationsValeur.v
 /* ------------------------------------------------ rectangles d'une barre */
 interface Rectangle { key: string; x: number; y: number; width: number; height: number; fill: string }
 
-function rectangles(index: number): Rectangle[] {
-  const barre = props.bars.bars[index]
+function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
+  const barre = groupesDessines.value[indexGroupe]?.barres[indexSousBarre]
   if (!barre) return []
-  const c = centre(index)
+  const c = centreSousBarre(indexGroupe, indexSousBarre)
+  const epaisseur = epaisseurGroupe(indexGroupe)
   let cumul = 0
   const out: Rectangle[] = []
   for (const segment of barre.segments) {
@@ -279,9 +348,9 @@ function rectangles(index: number): Rectangle[] {
     cumul += segment.value
     const haut = pos(cumul)
     if (horizontale.value) {
-      out.push({ key: segment.key, x: Math.min(bas, haut), y: c - epaisseur.value / 2, width: Math.abs(haut - bas), height: epaisseur.value, fill: segment.fill })
+      out.push({ key: segment.key, x: Math.min(bas, haut), y: c - epaisseur / 2, width: Math.abs(haut - bas), height: epaisseur, fill: segment.fill })
     } else {
-      out.push({ key: segment.key, x: c - epaisseur.value / 2, y: Math.min(bas, haut), width: epaisseur.value, height: Math.abs(bas - haut), fill: segment.fill })
+      out.push({ key: segment.key, x: c - epaisseur / 2, y: Math.min(bas, haut), width: epaisseur, height: Math.abs(bas - haut), fill: segment.fill })
     }
   }
   return out
@@ -290,13 +359,25 @@ function rectangles(index: number): Rectangle[] {
 /** Le repère dans le cadre : trait et valeur toujours lisibles ; le libellé, vide par défaut, ne paraît que s'il est écrit. */
 const repere = computed(() => props.bars.repere)
 
-function yNom(index: number): number {
-  if (horizontale.value) return centre(index) + 4 - (lignesNom(index).length - 1) * (INTERLIGNE / 2)
+function yNom(indexGroupe: number): number {
+  if (horizontale.value) return centre(indexGroupe) + 4 - (lignesNom(indexGroupe).length - 1) * (INTERLIGNE / 2)
   // Même resserrement que les graduations X du cadre partagé (#1391 retour).
   return marges.value.top + zone.value.hauteur + 18
 }
-function xNom(index: number): number {
-  return horizontale.value ? marges.value.left - 14 : centre(index)
+function xNom(indexGroupe: number): number {
+  return horizontale.value ? marges.value.left - 14 : centre(indexGroupe)
+}
+
+/** Le crochet d'un créneau multi-sous-barres (#1452) : sous le tracé (Colonnes) ou à gauche des noms (Lignes). */
+function crochet(indexGroupe: number): string {
+  const debut = departCategorie() + creneau.value * indexGroupe
+  const fin = debut + creneau.value
+  if (horizontale.value) {
+    const x = marges.value.left - 6
+    return `M ${x} ${debut + 2} L ${x + 5} ${debut + 2} M ${x} ${debut + 2} L ${x} ${fin - 2} L ${x + 5} ${fin - 2}`
+  }
+  const y = marges.value.top + zone.value.hauteur + 4
+  return `M ${debut + 2} ${y} L ${debut + 2} ${y + 5} M ${debut + 2} ${y} L ${fin - 2} ${y} L ${fin - 2} ${y + 5}`
 }
 
 /* ------------------------------------------------ infobulle (le mécanisme partagé) */
@@ -304,7 +385,7 @@ const actif = ref<number | null>(null)
 const tooltipId = `cahier-barres-tooltip-${Math.random().toString(36).slice(2, 9)}`
 
 const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltipRow[] } | null>(() => {
-  const barre = actif.value === null ? null : props.bars.bars[actif.value]
+  const barre = actif.value === null ? null : barresDessinees.value[actif.value]
   if (!barre) return null
   const rows: CahierTooltipRow[] = barre.segments.map((segment) => ({
     label: sansPrefixe(segment.cellLabel, props.bars.sharedName),
@@ -315,15 +396,24 @@ const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltip
   if (barre.segments.length > 1 && barre.total !== null) {
     rows.push({ label: FIGURE_BARRES_TOTAL_LABEL, value: valeurAvecUnite(barre.total), tone: 'neutral' })
   }
-  return { title: barre.name, subtitle: barre.territory?.nom, rows }
+  // Dans un créneau à plusieurs sous-barres, le sous-titre porte aussi le nom du créneau (#1452).
+  const lieu = actif.value === null ? null : localisateur(actif.value)
+  const groupe = lieu ? groupesDessines.value[lieu.indexGroupe] : null
+  const parties = [
+    groupe && groupe.barres.length > 1 ? groupe.name : null,
+    barre.territory?.nom ?? null,
+  ].filter(Boolean)
+  return { title: barre.name, subtitle: parties.length ? parties.join(' · ') : undefined, rows }
 })
 
 const ancre = computed(() => {
   const index = actif.value
-  const barre = index === null ? null : props.bars.bars[index]
+  const barre = index === null ? null : barresDessinees.value[index]
   if (index === null || !barre) return { x: '50%', y: '8px', above: false }
+  const lieu = localisateur(index)
   const fin = pos(barre.total ?? 0)
-  const point = horizontale.value ? { x: fin, y: centre(index) } : { x: centre(index), y: fin }
+  const c = centreSousBarre(lieu.indexGroupe, lieu.indexSousBarre)
+  const point = horizontale.value ? { x: fin, y: c } : { x: c, y: fin }
   return scatterTooltipAnchor(point, geometrie.value, largeur.value, 0)
 })
 
@@ -332,35 +422,104 @@ const svg = ref<SVGSVGElement | null>(null)
 const glissee = ref<number | null>(null)
 const survolee = ref<number | null>(null)
 
-function indexDepuisPointeur(e: PointerEvent): number | null {
+/** L'aperçu local d'un glisser en cours (#1452) : refs locales pendant le geste, rien n'est écrit avant le dépôt. */
+interface ApercuGlisser {
+  zone: FigureBarDropGesture['zone']
+  indexGroupe: number
+  indexSousBarre: number
+  cote: 'avant' | 'apres' | null
+}
+const apercuGlisser = ref<ApercuGlisser | null>(null)
+
+/**
+ * Le geste visé par le pointeur (#1452) : centre d'un créneau (grouper, ou
+ * réordonner dans le sien), bord d'un créneau (avant/après), ou hors de la
+ * figure (avant/après) — les bords gardent les 20 % extrêmes du créneau,
+ * SAUF sur le créneau même de la barre glissée (#1452 revue) : là, tout
+ * dépôt sur une sous-barre est un réordonnancement (moitié gauche = avant,
+ * moitié droite = après), y compris vers la première ou la dernière place.
+ */
+function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
   const el = svg.value
-  if (!el || !nombre.value) return null
+  if (!el || !nombreGroupes.value) return null
   const rect = el.getBoundingClientRect()
   if (!rect.width || !rect.height) return null
   const echelle = rect.width / largeur.value
   const position = horizontale.value ? (e.clientY - rect.top) / echelle : (e.clientX - rect.left) / echelle
-  const depart = horizontale.value ? marges.value.top : marges.value.left
-  const index = Math.floor((position - depart) / creneau.value)
-  return Math.max(0, Math.min(nombre.value - 1, index))
+  const relatif = (position - departCategorie()) / creneau.value
+  if (relatif < 0) return { zone: 'hors-avant', indexGroupe: -1, indexSousBarre: 0, cote: null }
+  const indexGroupe = Math.floor(relatif)
+  if (indexGroupe >= nombreGroupes.value) return { zone: 'hors-apres', indexGroupe: nombreGroupes.value, indexSousBarre: 0, cote: null }
+  const fraction = relatif - indexGroupe
+  const n = Math.max(1, groupesDessines.value[indexGroupe]!.barres.length)
+  const flottant = fraction * n
+  const indexSousBarre = Math.min(n - 1, Math.floor(flottant))
+  const cote = flottant - indexSousBarre < 0.5 ? 'avant' as const : 'apres' as const
+  const lieuGlissee = glissee.value === null ? null : localisateur(glissee.value)
+  if (lieuGlissee && lieuGlissee.indexGroupe === indexGroupe && n > 1) {
+    return { zone: 'centre', indexGroupe, indexSousBarre, cote }
+  }
+  if (fraction < 0.2) return { zone: 'avant', indexGroupe, indexSousBarre, cote: null }
+  if (fraction > 0.8) return { zone: 'apres', indexGroupe, indexSousBarre, cote: null }
+  return { zone: 'centre', indexGroupe, indexSousBarre, cote }
 }
+/**
+ * Le seuil de glisser (#1452 revue) : tant que le pointeur n'a pas parcouru
+ * 4 px depuis l'appui, le geste reste un clic (sélection) — aucun aperçu,
+ * aucun dépôt. Au-delà, le glisser s'arme et se comporte comme avant.
+ */
+const SEUIL_GLISSER_PX = 4
+const departGlisser = ref<{ x: number; y: number } | null>(null)
+const glisserArme = ref(false)
+
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
-  // en gardant l'ordre dessiné (voir `deplacerBarreParIds`).
+  // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
   if (!props.interactive) return
   glissee.value = index
   survolee.value = index
+  departGlisser.value = { x: e.clientX, y: e.clientY }
+  glisserArme.value = false
+  apercuGlisser.value = null
   ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
   e.preventDefault()
 }
 function onPointerMove(e: PointerEvent): void {
-  if (glissee.value !== null) survolee.value = indexDepuisPointeur(e)
+  if (glissee.value === null) return
+  if (!glisserArme.value) {
+    const depart = departGlisser.value
+    if (!depart || Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < SEUIL_GLISSER_PX) return
+    glisserArme.value = true
+  }
+  survolee.value = indexDepuisPointeur(e)
+  apercuGlisser.value = gesteDepuisPointeur(e)
 }
-function onPointerUp(): void {
+function indexDepuisPointeur(e: PointerEvent): number | null {
+  const apercu = gesteDepuisPointeur(e)
+  if (!apercu || apercu.indexGroupe < 0 || apercu.indexGroupe >= nombreGroupes.value) return survolee.value
+  return indexPlat(apercu.indexGroupe, apercu.indexSousBarre)
+}
+function onPointerUp(e?: PointerEvent): void {
   const de = glissee.value
-  const vers = survolee.value
+  const arme = glisserArme.value
+  const apercu = arme ? (apercuGlisser.value ?? (e ? gesteDepuisPointeur(e) : null)) : null
   glissee.value = null
   survolee.value = null
-  if (de !== null && vers !== null && de !== vers) emit('reorder', idDe(de), idDe(vers))
+  apercuGlisser.value = null
+  departGlisser.value = null
+  glisserArme.value = false
+  if (de === null || !arme || !apercu) return
+  const groupeCible = apercu.indexGroupe >= 0 && apercu.indexGroupe < nombreGroupes.value
+    ? groupesDessines.value[apercu.indexGroupe]!
+    : null
+  const barreCible = groupeCible?.barres[apercu.indexSousBarre] ?? null
+  emit('dropBar', {
+    barId: idDe(de),
+    groupeCibleId: groupeCible?.id ?? null,
+    barreCibleId: barreCible ? (barreCible.id ?? barreCible.key) : null,
+    zone: apercu.zone,
+    cote: apercu.cote,
+  })
 }
 function selectionner(index: number): void {
   if (props.interactive) emit('selectBar', idDe(index))
@@ -378,15 +537,25 @@ function toucher(index: number): void {
 }
 /* ------------------------------------------------ édition du nom d'une barre */
 const peutEditerNom = computed(() => props.interactive || props.editableLabels)
-const edition = ref<{ barId: string; texte: string } | null>(null)
-const barreEditee = computed(() => (edition.value
-  ? props.bars.bars.find((barre) => (barre.id ?? barre.key) === edition.value!.barId) ?? null
+/**
+ * L'édition d'un libellé (#1452) : une sous-barre (créneau singleton, comme
+ * avant) ou le créneau entier (plusieurs sous-barres) — par id stable.
+ */
+const edition = ref<{ kind: 'barre' | 'groupe'; id: string; texte: string } | null>(null)
+const barreEditee = computed(() => (edition.value?.kind === 'barre'
+  ? barresDessinees.value.find((barre) => (barre.id ?? barre.key) === edition.value!.id) ?? null
   : null))
-const indexEdite = computed(() => (edition.value
-  ? props.bars.bars.findIndex((barre) => (barre.id ?? barre.key) === edition.value!.barId)
-  : -1))
+const groupeEdite = computed(() => (edition.value?.kind === 'groupe'
+  ? groupesDessines.value.find((groupe) => groupe.id === edition.value!.id) ?? null
+  : null))
+const indexGroupeEdite = computed(() => {
+  if (!edition.value) return -1
+  if (edition.value.kind === 'groupe') return groupesDessines.value.findIndex((groupe) => groupe.id === edition.value!.id)
+  const plat = barresDessinees.value.findIndex((barre) => (barre.id ?? barre.key) === edition.value!.id)
+  return plat < 0 ? -1 : localisateur(plat).indexGroupe
+})
 const editionStyle = computed(() => {
-  const i = indexEdite.value
+  const i = indexGroupeEdite.value
   if (i < 0) return {}
   const x = horizontale.value ? Math.max(0, xNom(i) - 180) : xNom(i)
   return {
@@ -395,17 +564,38 @@ const editionStyle = computed(() => {
     transform: horizontale.value ? 'translate(0, -50%)' : tourner.value ? 'translate(-50%, -130%)' : 'translate(-50%, -150%)',
   }
 })
-function debuterEdition(index: number): void {
-  if (!peutEditerNom.value) return
-  const barre = props.bars.bars[index]
-  if (!barre) return
-  edition.value = { barId: idDe(index), texte: barre.name }
-  if (props.interactive) emit('selectBar', idDe(index))
+function focusEdition(): void {
   void nextTick(() => {
     const champ = trace.value?.querySelector<HTMLInputElement>('[data-edition-nom]')
     champ?.focus()
     champ?.select()
   })
+}
+function debuterEdition(index: number): void {
+  if (!peutEditerNom.value) return
+  const barre = barresDessinees.value[index]
+  if (!barre) return
+  edition.value = { kind: 'barre', id: idDe(index), texte: barre.name }
+  if (props.interactive) emit('selectBar', idDe(index))
+  focusEdition()
+}
+/**
+ * Le libellé d'un créneau : singleton sans libellé de créneau = sa barre
+ * (comportement historique) ; créneau multi-sous-barres ou singleton portant
+ * un libellé (#1452 revue : sinon ce libellé serait inchangeable) = le
+ * créneau, par l'id du groupe.
+ */
+function debuterEditionGroupe(indexGroupe: number): void {
+  if (!peutEditerNom.value) return
+  const groupe = groupesDessines.value[indexGroupe]
+  if (!groupe) return
+  if (groupe.barres.length === 1 && !groupe.customLabel) {
+    debuterEdition(indexPlat(indexGroupe, 0))
+    return
+  }
+  edition.value = { kind: 'groupe', id: groupe.id, texte: groupe.name }
+  if (props.interactive) emit('selectBar', groupe.barres[0]!.id ?? groupe.barres[0]!.key)
+  focusEdition()
 }
 /**
  * Un appui sur l'étiquette ne démarre jamais le glisser de la barre : sans ce
@@ -418,18 +608,21 @@ function onTickPointerDown(e: PointerEvent): void {
 function validerEdition(): void {
   const enCours = edition.value
   if (!enCours) return
-  const barre = barreEditee.value
-  edition.value = null
   const texte = enCours.texte.trim()
-  const automatique = barre?.defaultName ?? barre?.name ?? texte
-  emit('editBarLabel', enCours.barId, !texte || texte === automatique ? null : texte)
+  const automatique = enCours.kind === 'groupe'
+    ? (groupeEdite.value?.defaultName ?? groupeEdite.value?.name ?? texte)
+    : (barreEditee.value?.defaultName ?? barreEditee.value?.name ?? texte)
+  edition.value = null
+  if (enCours.kind === 'groupe') emit('editGroupLabel', enCours.id, !texte || texte === automatique ? null : texte)
+  else emit('editBarLabel', enCours.id, !texte || texte === automatique ? null : texte)
 }
 function annulerEdition(): void { edition.value = null }
 function reinitialiserEdition(): void {
   const enCours = edition.value
   if (!enCours) return
   edition.value = null
-  emit('editBarLabel', enCours.barId, null)
+  if (enCours.kind === 'groupe') emit('editGroupLabel', enCours.id, null)
+  else emit('editBarLabel', enCours.id, null)
 }
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') { actif.value = null; return }
@@ -442,13 +635,43 @@ function onKeydown(e: KeyboardEvent): void {
 watch(() => props.bars, () => { actif.value = null })
 
 /* ------------------------------------------------ états */
-const dessinerSvg = computed(() => props.interactive || (props.bars.bars.length > 0 && !props.bars.toutesIndisponibles))
+const dessinerSvg = computed(() => props.interactive || (barresDessinees.value.length > 0 && !props.bars.toutesIndisponibles))
 const montrerMessage = computed(() => !props.interactive &&
-  (props.bars.bars.length === 0 || props.bars.toutesIndisponibles) && props.mode === 'lecteur')
-const absentAuModele = computed(() => props.bars.bars.length === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+  (barresDessinees.value.length === 0 || props.bars.toutesIndisponibles) && props.mode === 'lecteur')
+const absentAuModele = computed(() => barresDessinees.value.length === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+
+/** L'aperçu du geste en cours (#1452) : crochet du créneau visé contre trait d'insertion aux bords. */
+const apercuDiese = computed(() => {
+  const apercu = apercuGlisser.value
+  if (glissee.value === null || !apercu) return null
+  const lieuGlissee = localisateur(glissee.value)
+  return {
+    ...apercu,
+    propreGroupe: apercu.indexGroupe === lieuGlissee.indexGroupe,
+    propreSousBarre: apercu.indexGroupe === lieuGlissee.indexGroupe && apercu.indexSousBarre === lieuGlissee.indexSousBarre,
+  }
+})
+/** La frontière d'insertion DANS le créneau même (#1452 revue) : au bord de la sous-barre visée, selon le côté. */
+function frontiereSousBarre(): number {
+  const apercu = apercuDiese.value
+  if (!apercu) return departCategorie()
+  const centre = centreSousBarre(apercu.indexGroupe, apercu.indexSousBarre)
+  const demi = epaisseurGroupe(apercu.indexGroupe) / 2
+  return apercu.cote === 'apres' ? centre + demi : centre - demi
+}
+function frontiereApercu(): number {
+  const apercu = apercuDiese.value
+  if (!apercu) return departCategorie()
+  if (apercu.zone === 'hors-avant') return departCategorie()
+  if (apercu.zone === 'hors-apres') return departCategorie() + creneau.value * nombreGroupes.value
+  return departCategorie() + creneau.value * (apercu.indexGroupe + (apercu.zone === 'apres' ? 1 : 0))
+}
 
 const description = computed(() => {
   const parties = [props.title || 'Figure', `${nombre.value} barre${nombre.value > 1 ? 's' : ''}`]
+  if (nombreGroupes.value !== nombre.value) {
+    parties.splice(1, 0, `${nombreGroupes.value} créneau${nombreGroupes.value > 1 ? 'x' : ''}`)
+  }
   if (props.bars.unit) parties.push(`unité ${props.bars.unit}`)
   if (props.bars.toutesIndisponibles) parties.push(FIGURE_BARRES_NON_DISPONIBLE_LABEL)
   return parties.join(' · ')
@@ -462,7 +685,7 @@ const description = computed(() => {
     :data-orientation="bars.orientation"
     :data-echelle-pourcent="bars.percentScale ? '' : undefined"
     :data-chargement="loading ? '' : undefined"
-    :data-interactive="interactive ? '' : undefined"
+    :data-interactive="interactive || editableLabels ? '' : undefined"
   >
     <CahierFigureFrame v-if="dessinerSvg" size="wide" :geometry="geometrie" class="cahier-barres__cadre">
       <template #plot>
@@ -509,88 +732,143 @@ const description = computed(() => {
             <CahierFigureAxes :geometry="geometrie" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
 
             <g
-              v-for="(barre, index) in bars.bars"
-              :key="barre.key"
-              class="cahier-barres__barre"
-              :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === idDe(index), 'cahier-barres__barre--glissee': interactive && glissee === index, 'cahier-barres__barre--active': actif === index }"
-              :data-barre="index"
-              :data-barre-id="idDe(index)"
-              :data-nom="barre.name"
-              :data-total="barre.total ?? 'absent'"
-              :data-indisponible="barre.missing ? '' : undefined"
-              :tabindex="interactive ? 0 : undefined"
-              :role="interactive ? 'button' : undefined"
-              :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
-              :aria-pressed="interactive ? selectedBar === idDe(index) : undefined"
-              @click="selectionner(index); toucher(index)"
-              @keydown.enter.prevent="selectionner(index)"
-              @keydown.space.prevent="selectionner(index)"
-              @pointerdown="pointeurPose($event); onPointerDown(index, $event)"
-              @pointerenter="$event.pointerType === 'mouse' && survol(index)"
-              @pointerleave="quitter($event)"
-              @focus="survol(index)"
-              @blur="survol(null)"
+              v-for="(groupe, indexGroupe) in groupesDessines"
+              :key="groupe.id"
+              class="cahier-barres__groupe"
+              :data-groupe="groupe.id"
+              :data-groupe-index="indexGroupe"
             >
-              <!-- Toute la tranche de la barre se survole, pas seulement son trait. -->
-              <rect
-                class="cahier-barres__zone"
-                :x="horizontale ? marges.left : centre(index) - creneau / 2"
-                :y="horizontale ? centre(index) - creneau / 2 : marges.top"
-                :width="horizontale ? zone.largeur : creneau"
-                :height="horizontale ? creneau : zone.hauteur"
+              <!-- Aucun crochet statique dans la figure rendue (#1452 revue) : il ne paraît que
+                   comme aperçu du geste de regroupement dans la toile, sur le créneau visé au centre. -->
+              <path
+                v-if="toile && apercuDiese && apercuDiese.zone === 'centre' && !apercuDiese.propreGroupe && apercuDiese.indexGroupe === indexGroupe"
+                class="cahier-barres__crochet"
+                :data-crochet-groupe="groupe.id"
+                :d="crochet(indexGroupe)"
+                aria-hidden="true"
               />
-              <rect
-                v-if="interactive && selectedBar === idDe(index)"
-                class="cahier-barres__choix"
-                :x="horizontale ? marges.left : centre(index) - epaisseur / 2 - 4"
-                :y="horizontale ? centre(index) - epaisseur / 2 - 4 : marges.top"
-                :width="horizontale ? zone.largeur : epaisseur + 8"
-                :height="horizontale ? epaisseur + 8 : zone.hauteur"
-              />
-              <template v-if="!barre.missing">
+              <g
+                v-for="(barre, indexSousBarre) in groupe.barres"
+                :key="barre.key"
+                class="cahier-barres__barre"
+                :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === (barre.id ?? barre.key), 'cahier-barres__barre--glissee': interactive && glisserArme && glissee === indexPlat(indexGroupe, indexSousBarre), 'cahier-barres__barre--active': actif === indexPlat(indexGroupe, indexSousBarre) }"
+                :data-barre="indexPlat(indexGroupe, indexSousBarre)"
+                :data-barre-id="barre.id ?? barre.key"
+                :data-sous-barre="indexSousBarre"
+                :data-nom="barre.name"
+                :data-total="barre.total ?? 'absent'"
+                :data-indisponible="barre.missing ? '' : undefined"
+                :data-demi-teinte="barre.demiTeinte ? '' : undefined"
+                :tabindex="interactive ? 0 : undefined"
+                :role="interactive ? 'button' : undefined"
+                :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
+                :aria-pressed="interactive ? selectedBar === (barre.id ?? barre.key) : undefined"
+                @click="selectionner(indexPlat(indexGroupe, indexSousBarre)); toucher(indexPlat(indexGroupe, indexSousBarre))"
+                @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
+                @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
+                @pointerdown="pointeurPose($event); onPointerDown(indexPlat(indexGroupe, indexSousBarre), $event)"
+                @pointerenter="$event.pointerType === 'mouse' && survol(indexPlat(indexGroupe, indexSousBarre))"
+                @pointerleave="quitter($event)"
+                @focus="survol(indexPlat(indexGroupe, indexSousBarre))"
+                @blur="survol(null)"
+              >
+                <!-- Toute la tranche de la sous-barre se survole, pas seulement son trait. -->
                 <rect
-                  v-for="rect in rectangles(index)"
-                  :key="rect.key"
-                  class="cahier-barres__segment"
-                  :data-segment="rect.key"
-                  :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
-                  :fill="rect.fill"
+                  class="cahier-barres__zone"
+                  :x="horizontale ? marges.left : departCategorie() + creneau * (indexGroupe + indexSousBarre / groupe.barres.length)"
+                  :y="horizontale ? departCategorie() + creneau * (indexGroupe + indexSousBarre / groupe.barres.length) : marges.top"
+                  :width="horizontale ? zone.largeur : creneau / groupe.barres.length"
+                  :height="horizontale ? creneau / groupe.barres.length : zone.hauteur"
                 />
-              </template>
-              <text
-                v-else
-                class="cahier-barres__indisponible"
-                :x="horizontale ? base + 6 : centre(index)"
-                :y="horizontale ? centre(index) + 4 : base - 6"
-                :text-anchor="horizontale ? 'start' : 'middle'"
-                data-etat="indisponible"
-              >{{ loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL }}</text>
+                <rect
+                  v-if="interactive && selectedBar === (barre.id ?? barre.key)"
+                  class="cahier-barres__choix"
+                  :x="horizontale ? marges.left : centreSousBarre(indexGroupe, indexSousBarre) - epaisseurGroupe(indexGroupe) / 2 - 4"
+                  :y="horizontale ? centreSousBarre(indexGroupe, indexSousBarre) - epaisseurGroupe(indexGroupe) / 2 - 4 : marges.top"
+                  :width="horizontale ? zone.largeur : epaisseurGroupe(indexGroupe) + 8"
+                  :height="horizontale ? epaisseurGroupe(indexGroupe) + 8 : zone.hauteur"
+                />
+                <template v-if="!barre.missing">
+                  <rect
+                    v-for="rect in rectangles(indexGroupe, indexSousBarre)"
+                    :key="rect.key"
+                    class="cahier-barres__segment"
+                    :data-segment="rect.key"
+                    :data-demi-teinte="barre.demiTeinte ? '' : undefined"
+                    :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
+                    :fill="rect.fill"
+                  />
+                </template>
+                <text
+                  v-else
+                  class="cahier-barres__indisponible"
+                  :x="horizontale ? base + 6 : centreSousBarre(indexGroupe, indexSousBarre)"
+                  :y="horizontale ? centreSousBarre(indexGroupe, indexSousBarre) + 4 : base - 6"
+                  :text-anchor="horizontale ? 'start' : 'middle'"
+                  data-etat="indisponible"
+                >{{ loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL }}</text>
+              </g>
 
               <text
                 class="cahier-barres__nom cahier-figure-tick-label"
                 :class="{ 'cahier-barres__nom--editable': peutEditerNom }"
-                :data-nom-barre="idDe(index)"
+                :data-nom-barre="groupe.barres.length === 1 && !groupe.customLabel ? (groupe.barres[0]!.id ?? groupe.barres[0]!.key) : undefined"
+                :data-nom-groupe="groupe.barres.length > 1 || groupe.customLabel ? groupe.id : undefined"
                 :tabindex="peutEditerNom ? 0 : undefined"
                 :role="peutEditerNom ? 'button' : undefined"
-                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${barre.name}` : undefined"
-                :x="xNom(index)"
-                :y="yNom(index)"
+                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${groupe.name}` : undefined"
+                :x="xNom(indexGroupe)"
+                :y="yNom(indexGroupe)"
                 :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
-                :transform="!horizontale && tourner ? `rotate(-45 ${centre(index)} ${yNom(index)})` : undefined"
+                :transform="!horizontale && tourner ? `rotate(-45 ${centre(indexGroupe)} ${yNom(indexGroupe)})` : undefined"
                 @pointerdown="onTickPointerDown"
-                @click.stop="debuterEdition(index)"
-                @keydown.stop.enter.prevent="debuterEdition(index)"
-                @keydown.stop.space.prevent="debuterEdition(index)"
+                @click.stop="debuterEditionGroupe(indexGroupe)"
+                @keydown.stop.enter.prevent="debuterEditionGroupe(indexGroupe)"
+                @keydown.stop.space.prevent="debuterEditionGroupe(indexGroupe)"
               >
                 <tspan
-                  v-for="(ligne, i) in lignesNom(index)"
+                  v-for="(ligne, i) in lignesNom(indexGroupe)"
                   :key="i"
-                  :x="xNom(index)"
+                  :x="xNom(indexGroupe)"
                   :dy="i === 0 ? 0 : INTERLIGNE"
                 >{{ ligne }}</tspan>
-                <title>{{ barre.name }}</title>
+                <title>{{ groupe.name }}</title>
               </text>
             </g>
+
+            <!-- Aperçu du glisser en cours (#1452) : crochet du créneau visé au centre,
+                 trait d'insertion aux bords — jamais écrit avant le dépôt. -->
+            <template v-if="apercuDiese">
+              <rect
+                v-if="apercuDiese.zone === 'centre' && !apercuDiese.propreGroupe"
+                class="cahier-barres__apercu-groupe"
+                data-apercu="groupe"
+                :x="horizontale ? marges.left : centre(apercuDiese.indexGroupe) - creneau / 2 + 2"
+                :y="horizontale ? centre(apercuDiese.indexGroupe) - creneau / 2 + 2 : marges.top + 2"
+                :width="horizontale ? zone.largeur : creneau - 4"
+                :height="horizontale ? creneau - 4 : zone.hauteur - 4"
+              />
+              <!-- Dans son propre créneau : la frontière d'insertion exacte (avant la première,
+                   entre les sous-barres, après la dernière) plutôt qu'un contour général (#1452 revue). -->
+              <line
+                v-else-if="apercuDiese.zone === 'centre'"
+                class="cahier-barres__apercu-insertion"
+                data-apercu="insertion-sous-barre"
+                :x1="horizontale ? marges.left : frontiereSousBarre()"
+                :y1="horizontale ? frontiereSousBarre() : marges.top"
+                :x2="horizontale ? marges.left + zone.largeur : frontiereSousBarre()"
+                :y2="horizontale ? frontiereSousBarre() : marges.top + zone.hauteur"
+              />
+              <line
+                v-else
+                class="cahier-barres__apercu-insertion"
+                data-apercu="insertion"
+                :x1="horizontale ? marges.left : frontiereApercu()"
+                :y1="horizontale ? frontiereApercu() : marges.top"
+                :x2="horizontale ? marges.left + zone.largeur : frontiereApercu()"
+                :y2="horizontale ? frontiereApercu() : marges.top + zone.hauteur"
+              />
+            </template>
 
             <!-- Repère partagé (#1369) : APRÈS les barres et leurs piles, avant
                  la couche d'infobulle — jamais caché sous les données. -->
@@ -615,20 +893,20 @@ const description = computed(() => {
               @keydown.space.prevent="emit('addBar')"
             >
               <circle
-                :cx="horizontale ? marges.left : centre(nombre)"
-                :cy="horizontale ? centre(nombre) : base"
+                :cx="horizontale ? marges.left : centre(nombreGroupes)"
+                :cy="horizontale ? centre(nombreGroupes) : base"
                 r="9"
               />
               <text
-                :x="horizontale ? marges.left : centre(nombre)"
-                :y="horizontale ? centre(nombre) + 4 : base + 4"
+                :x="horizontale ? marges.left : centre(nombreGroupes)"
+                :y="horizontale ? centre(nombreGroupes) + 4 : base + 4"
                 text-anchor="middle"
                 aria-hidden="true"
               >+</text>
             </g>
           </svg>
           <div
-            v-if="peutEditerNom && edition && barreEditee"
+            v-if="peutEditerNom && edition && (barreEditee || groupeEdite)"
             class="cahier-barres__edition"
             data-edition-nom-boite
             :style="editionStyle"
@@ -638,13 +916,13 @@ const description = computed(() => {
               data-edition-nom
               type="text"
               maxlength="120"
-              :aria-label="`${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${barreEditee.defaultName ?? barreEditee.name}`"
+              :aria-label="`${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${edition.kind === 'groupe' ? (groupeEdite?.defaultName ?? groupeEdite?.name ?? '') : (barreEditee?.defaultName ?? barreEditee?.name ?? '')}`"
               @keydown.stop.enter.prevent="validerEdition"
               @keydown.stop.esc.prevent="annulerEdition"
               @blur="validerEdition"
             />
             <button
-              v-if="barreEditee.customLabel"
+              v-if="edition.kind === 'groupe' ? groupeEdite?.customLabel : barreEditee?.customLabel"
               type="button"
               class="cahier-barres__edition-auto"
               data-edition-auto
@@ -654,7 +932,7 @@ const description = computed(() => {
           </div>
           <CahierFigureAxisLabels :geometry="geometrie" :x-ticks="etiquettesX" :y-ticks="etiquettesY" />
           <CahierFigureTooltip
-            v-if="contenu"
+            v-if="contenu && !toile"
             :id="tooltipId"
             class="cahier-figure-tooltip--chart cahier-barres__infobulle"
             :class="{ 'is-above': ancre.above }"
@@ -707,8 +985,13 @@ const description = computed(() => {
 .cahier-barres__piste { fill: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 7%, transparent); }
 .cahier-barres__choix { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 45%, transparent); stroke-width: 1; }
 .cahier-barres__barre[role="button"] { cursor: pointer; outline: none; }
+/* Surface interactive (toile + Modifier) : le pointeur partout, jamais le curseur texte hérité du contenu éditable (#1452 revue) — seuls les libellés éditables gardent leur curseur texte. */
+.cahier-barres[data-interactive] .cahier-barres__svg { cursor: pointer; }
 .cahier-barres__barre[role="button"]:focus-visible .cahier-barres__choix { stroke-width: 2; }
 .cahier-barres__barre--glissee { opacity: 0.55; }
+.cahier-barres__crochet { fill: none; stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 55%, transparent); stroke-width: 1.5; }
+.cahier-barres__apercu-groupe { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 65%, transparent); stroke-width: 2; stroke-dasharray: 5 3; pointer-events: none; }
+.cahier-barres__apercu-insertion { stroke: var(--red, var(--accent-primary)); stroke-width: 3; pointer-events: none; }
 .cahier-barres__ajout { cursor: pointer; }
 .cahier-barres__ajout circle { fill: transparent; stroke: var(--red, var(--accent-primary)); stroke-dasharray: 3 2; }
 .cahier-barres__ajout text { fill: var(--red, var(--accent-primary)); font: 600 0.75rem/1 var(--font-figure-label, var(--font-body)); }

@@ -12,16 +12,20 @@ import { computed, ref, watch } from 'vue'
 import { ChartBar, ChartColumn } from 'lucide-vue-next'
 
 import {
-  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_LIGNES_LABEL,
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_DEMI_TEINTE_LABEL,
+  FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
+  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
-import { definirLibelleBarre, definirTerritoire, deplacerBarreParIds, retirerSegment } from '@/cahier/figure/barres/brouillon'
-import { idBarre } from '@/cahier/figure/barres/types'
-import type { FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import {
+  appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
+  degagerBarre, retirerSegment,
+} from '@/cahier/figure/barres/brouillon'
+import { idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
+import type { FigureBarDropGesture, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -31,27 +35,28 @@ const props = defineProps<{
   cahier: Territoire | null
   unite: string | null
   loading: boolean
-  /** La barre que le prochain choix de Cellule remplira, nommée par son id. */
-  cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string }
+  /** La barre que le prochain choix de Cellule remplira, nommée par son id (de barre ou de groupe, #1452). */
+  cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureBarsSpec]
   ajouter: []
   empiler: [barId: string]
+  ajouterDansGroupe: [groupeId: string]
 }>()
 
 const MODELE_VIDE: FigureBarsModel = {
   orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne', repere: null,
   nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: null,
-  minimum: 0, maximum: 1, ticks: [0, 1], bars: [], legend: [], emptyText: null,
+  minimum: 0, maximum: 1, ticks: [0, 1], bars: [], groupes: [], legend: [], emptyText: null,
   toutesIndisponibles: true,
 }
 
-/** La sélection est un id de barre : le tri dessiné ne la déplace jamais. */
+/** La sélection est un id de sous-barre : le tri dessiné ne la déplace jamais (#1452). */
 const selection = ref<string | null>(null)
 watch(
-  () => props.spec.bars.map((barre, index) => idBarre(barre, index)),
+  () => sousBarres(props.spec).map((sous) => idBarre(sous.barre, sous.indexPlat)),
   (ids) => {
     if (!ids.length) { selection.value = null; return }
     if (selection.value === null || !ids.includes(selection.value)) selection.value = ids[ids.length - 1]!
@@ -60,10 +65,20 @@ watch(
 )
 
 const modeleAffiche = computed<FigureBarsModel>(() => props.modele ?? MODELE_VIDE)
+const plats = computed(() => sousBarres(props.spec))
 const indexChoisi = computed(() => (selection.value === null
   ? -1
-  : props.spec.bars.findIndex((barre, index) => idBarre(barre, index) === selection.value)))
-const barreChoisie = computed(() => (indexChoisi.value < 0 ? null : props.spec.bars[indexChoisi.value] ?? null))
+  : plats.value.findIndex((sous) => idBarre(sous.barre, sous.indexPlat) === selection.value)))
+const barreChoisie = computed(() => (indexChoisi.value < 0 ? null : plats.value[indexChoisi.value]?.barre ?? null))
+/** Le créneau de la sous-barre choisie, nommé par l'id de son groupe (#1452). */
+const groupeChoisi = computed(() => (indexChoisi.value < 0 ? null : plats.value[indexChoisi.value]?.groupe ?? null))
+const idGroupeChoisi = computed(() => {
+  const sous = indexChoisi.value < 0 ? null : plats.value[indexChoisi.value]
+  return sous ? idGroupe(sous.groupe, sous.indexGroupe) : null
+})
+const groupeModeleChoisi = computed(() => (idGroupeChoisi.value === null || !props.modele?.groupes
+  ? null
+  : props.modele.groupes.find((groupe) => groupe.id === idGroupeChoisi.value) ?? null))
 const modeleChoisi = computed(() => (selection.value === null
   ? null
   : props.modele?.bars.find((barre) => (barre.id ?? barre.key) === selection.value) ?? null))
@@ -82,20 +97,38 @@ function choisirOrientation(orientation: FigureBarsSpec['orientation']): void {
   emit('update:spec', { ...props.spec, orientation })
 }
 
-function surReordonnancement(deId: string, versId: string): void {
-  const ordreDessine = modeleAffiche.value.bars.map((barre) => barre.id ?? barre.key)
-  emit('update:spec', deplacerBarreParIds(props.spec, ordreDessine, deId, versId))
-  selection.value = deId
+/** Le dépôt d'un glisser (#1452) : une seule écriture de spec, au dépôt, depuis l'ordre dessiné. */
+function surGlisser(geste: FigureBarDropGesture): void {
+  const ordreDessineGroupes = modeleAffiche.value.groupes?.length
+    ? modeleAffiche.value.groupes.map((groupe) => groupe.id)
+    : props.spec.bars.map((groupe, i) => idGroupe(groupe, i))
+  const next = appliquerGlisserBarre(props.spec, { ...geste, ordreDessineGroupes })
+  if (next !== props.spec) emit('update:spec', next)
+  selection.value = geste.barId
 }
 
 function surRetrait(barId: string, segmentIndex: number): void {
-  const derniere = ((indexChoisi.value >= 0 ? props.spec.bars[indexChoisi.value] : null)?.segments.length ?? 0) === 1
+  const derniere = (barreChoisie.value?.segments.length ?? 0) === 1
   emit('update:spec', retirerSegment(props.spec, barId, segmentIndex))
   if (derniere) selection.value = null
 }
 
 function surNomBarre(barId: string, libelle: string | null): void {
   emit('update:spec', definirLibelleBarre(props.spec, barId, libelle))
+}
+
+function surNomGroupe(groupeId: string, libelle: string | null): void {
+  emit('update:spec', definirLibelleGroupe(props.spec, groupeId, libelle))
+}
+
+function surDemiTeinte(): void {
+  if (selection.value === null) return
+  emit('update:spec', definirDemiTeinte(props.spec, selection.value, !(barreChoisie.value?.demiTeinte ?? false)))
+}
+
+function surDegager(): void {
+  if (selection.value === null) return
+  emit('update:spec', degagerBarre(props.spec, selection.value))
 }
 
 function onTerritoire(barId: string | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
@@ -118,6 +151,12 @@ const menuAncre = ref<HTMLElement | null>(null)
 
 const noteCible = computed(() => {
   const cible = props.cible
+  if (cible.kind === 'groupe') {
+    const nom = props.modele?.groupes?.find((groupe) => groupe.id === cible.groupeId)?.name
+    return nom
+      ? `Le prochain indicateur choisi s’ajoutera dans le créneau « ${nom} ».`
+      : 'Le prochain indicateur choisi s’ajoutera dans le créneau choisi.'
+  }
   if (cible.kind !== 'segment') return "Le prochain indicateur choisi s'ajoutera au bout de l'axe."
   const nom = props.modele?.bars.find((barre) => (barre.id ?? barre.key) === cible.barId)?.name
   return nom
@@ -152,18 +191,21 @@ const noteCible = computed(() => {
       <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_BARRES_SANS_UNITE_LABEL }}</p>
     </div>
 
-    <div class="barres-canvas__dessin" data-dessin>
+    <!-- Même frontière que la page (#1452 revue) : le dessin est un objet, jamais un lieu de caret. -->
+    <div class="barres-canvas__dessin" data-dessin contenteditable="false">
       <CahierBarChart
         :bars="modeleAffiche"
         height="normal"
         :height-px="170"
         mode="lecteur"
         interactive
+        toile
         :loading="loading"
         :selected-bar="selection"
         @select-bar="selection = $event"
-        @reorder="surReordonnancement"
+        @drop-bar="surGlisser"
         @edit-bar-label="surNomBarre"
+        @edit-group-label="surNomGroupe"
         @add-bar="emit('ajouter')"
       />
     </div>
@@ -177,7 +219,40 @@ const noteCible = computed(() => {
             : format(modeleChoisi!.total!) }}
         </span>
         <button type="button" class="barres-canvas__action" @click="emit('empiler', selection)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
+        <button
+          v-if="idGroupeChoisi !== null"
+          type="button"
+          class="barres-canvas__action"
+          data-ajouter-dans-groupe
+          @click="emit('ajouterDansGroupe', idGroupeChoisi)"
+        >{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
+        <button
+          v-if="groupeChoisi !== null && groupeChoisi.barres.length > 1"
+          type="button"
+          class="barres-canvas__action"
+          data-degager-groupe
+          @click="surDegager"
+        >{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
+        <button
+          type="button"
+          class="barres-canvas__action"
+          data-demi-teinte
+          :aria-pressed="barreChoisie?.demiTeinte ?? false"
+          @click="surDemiTeinte"
+        >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
       </header>
+      <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
+        <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
+        <input
+          type="text"
+          data-libelle-groupe
+          maxlength="120"
+          :value="groupeModeleChoisi?.name ?? groupeChoisi.libelle ?? ''"
+          :placeholder="groupeModeleChoisi?.defaultName ?? ''"
+          :aria-label="FIGURE_BARRES_LIBELLE_CRENEAU_LABEL"
+          @change="surNomGroupe(idGroupeChoisi!, ($event.target as HTMLInputElement).value)"
+        />
+      </label>
       <ul class="barres-canvas__segments">
         <li
           v-for="(segment, segmentIndex) in barreChoisie.segments"
@@ -246,6 +321,9 @@ const noteCible = computed(() => {
 .barres-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
 .barres-canvas__action:hover { color: var(--red); border-color: var(--red); }
 .barres-canvas__hint, .barres-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.barres-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.barres-canvas__libelle-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
+.barres-canvas__libelle-groupe input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
 @media (max-width: 760px) {
   .barres-canvas__territoire { flex: 1 1 9rem; }
   .barres-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }
