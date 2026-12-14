@@ -200,10 +200,13 @@ describe('rangée Filtre des Données (#1089 revue)', () => {
 })
 
 describe('retrait du filtre par la rangée (#1089)', () => {
-  it('removeFigureFilter : spec.filtre retiré, drapeau sous-titre inchangé, figure non filtrée, undo possible', async () => {
+  async function attendreTicks(): Promise<void> {
+    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+  }
+  async function monterDocumentFiltre(subtitle: boolean) {
     const spec: CahierFigureSpec = {
       ...specNuage(filtreAB),
-      display: { ...displayedByDefault(), subtitle: true },
+      display: { ...displayedByDefault(), subtitle },
     }
     const doc = {
       type: 'doc',
@@ -232,7 +235,7 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     })
     const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
     montages.push(wrapper)
-    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
+    await attendreTicks()
     const ed = (wrapper.findComponent(DocumentEditor).vm as any).editor
     let posFigure = -1
     ed.state.doc.descendants((node: any, pos: number) => {
@@ -242,19 +245,43 @@ describe('retrait du filtre par la rangée (#1089)', () => {
     expect(posFigure).toBeGreaterThanOrEqual(0)
     ed.chain().focus().setNodeSelection(posFigure).run()
     await nextTick()
-    ;(wrapper.findComponent(DocumentEditor).vm as any).toolbarActions.removeFigureFilter()
-    for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
-    let specApres: any = null
-    ed.state.doc.descendants((node: any) => {
-      if (node.type.name === 'figure') specApres = node.attrs.spec
-      return true
-    })
-    expect(specApres.filtre).toBeUndefined()
-    expect(specApres.display.subtitle).toBe(true)
-    const modele = composeFigure({ spec: specApres, reference, cohorts: [], discovery })
+    const specFigure = (): CahierFigureSpec => {
+      let trouvee: any = null
+      ed.state.doc.descendants((node: any) => {
+        if (node.type.name === 'figure') trouvee = node.attrs.spec
+        return true
+      })
+      return trouvee as CahierFigureSpec
+    }
+    return {
+      ed,
+      specFigure,
+      retirer: () => (wrapper.findComponent(DocumentEditor).vm as any).toolbarActions.removeFigureFilter() as void,
+    }
+  }
+
+  it('removeFigureFilter : filtre retiré, drapeau inchangé, undo exécuté restaure le filtre', async () => {
+    const { ed, specFigure, retirer } = await monterDocumentFiltre(true)
+    retirer()
+    await attendreTicks()
+    expect(specFigure().filtre).toBeUndefined()
+    expect(specFigure().display.subtitle).toBe(true)
+    const modele = composeFigure({ spec: specFigure(), reference, cohorts: [], discovery })
     expect(modele.filterInfo?.verbalisation ?? null).toBeNull()
     expect(modele.subtitle).toBeNull()
     expect(ed.can().undo()).toBe(true)
+    ed.chain().focus().undo().run()
+    await attendreTicks()
+    expect(Object.keys(specFigure().filtre!.conditions).sort()).toEqual(['A', 'B'])
+    expect(specFigure().display.subtitle).toBe(true)
+  })
+
+  it('removeFigureFilter avec sous-titre OFF : le drapeau reste false', async () => {
+    const { specFigure, retirer } = await monterDocumentFiltre(false)
+    retirer()
+    await attendreTicks()
+    expect(specFigure().filtre).toBeUndefined()
+    expect(specFigure().display.subtitle).toBe(false)
   })
 })
 

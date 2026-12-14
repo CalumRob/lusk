@@ -584,6 +584,25 @@ describe('filtre Nuage — inclusion des lignes', () => {
     })
     expect(ecrit.display.subtitle).toBe(true)
     expect(ecrit.texts.subtitle).toBe('Maison')
+    // Filtre libre seul : inactif, aucune activation forcée au commit.
+    const libreSeul: CahierFigureSpec = {
+      ...specNuage,
+      filtre: {
+        conditions: { A: { ...ruralSeulement.conditions.A!, libre: true } },
+        expression: '', auto: true,
+      },
+    }
+    expect(avecSousTitreActiveSiFiltreAjoute(sansFiltre, libreSeul).display.subtitle).toBe(false)
+    // Filtre « dans » vide seul : inerte (S6), donc inactif lui aussi.
+    const dansVide: CahierFigureSpec = {
+      ...specNuage,
+      filtre: enSpec({
+        kind: 'predicat',
+        source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
+        condition: { kind: 'dans', valeurs: [] },
+      }),
+    }
+    expect(avecSousTitreActiveSiFiltreAjoute(sansFiltre, dansVide).display.subtitle).toBe(false)
   })
 })
 
