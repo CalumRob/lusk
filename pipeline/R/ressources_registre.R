@@ -1,6 +1,6 @@
 # ressources_registre -----------------------------------------------------------
 # Le registre des ressources des producteurs v2 (issue #1424 S3) : UNE entrée
-# par ressource expédiée (25 = habitat 7, démographie 7, économie 4, milieux
+# par ressource expédiée (25 = habitat 7, population 7, économie 4, milieux
 # 3, programmes 4 depuis #1364 PR2), assemblé À L'APPEL par
 # registre_ressources() — même discipline que sources_registre() (S1) :
 # aucun objet registre au chargement du paquet, l'ordre alphabétique de
@@ -23,7 +23,7 @@
 # (nom), brut d'entrée, agrégateur appelé par symbole, table des vintages et
 # entrées supplémentaires tracées — symboles nommés passés en arguments
 # nommés de l'agrégateur. Issue #1424 S4 : les quatre agrégats à squelette
-# (habitat, démographie, économie, milieux) reçoivent le squelette
+# (habitat, population, économie, milieux) reçoivent le squelette
 # CANONIQUE partagé (`squelette_canonique`, Q5 option A) ; économie et
 # programmes reçoivent en plus la base EPCI partagée (`base_epci`,
 # cible unique lue par `lire_epci` — les ex-relais par producteur sont
@@ -63,15 +63,15 @@ registre_agregats <- function() {
       brut_builder = "construire_donnees_habitat",
       vintages_builder = "vintages_habitat",
       raccordement = FALSE),
-    demographie = list(
-      slug = "demographie", nom = "agregats_demographie",
-      brut = "brut_demographie", agregateur = "build_territoires",
-      vintages = "vintages_table_demographie",
+    population = list(
+      slug = "population", nom = "agregats_population",
+      brut = "brut_population", agregateur = "construire_agregats_population",
+      vintages = "vintages_table_population",
       entrees = list(squelette = as.name("squelette_canonique")),
       sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
                                MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
                                MANIFEST_EPCI$id)),
-      brut_builder = "construire_donnees_brut",
+      brut_builder = "construire_brut_population",
       vintages_builder = NULL,
       raccordement = FALSE),
     economie = list(
@@ -271,7 +271,7 @@ verifier_contrat_registre_ressources <- function(registre, agregats) {
 
 # registre_ressources -------------------------------------------------------------
 # Les 25 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
-# des producteurs (#1361 habitat, #1359 démographie, #1360 économie,
+# des producteurs (#1361 habitat, #1359 population, #1360 économie,
 # #1362 milieux, #1364 programmes — l'ordre des ex-vecteurs RESSOURCES_*).
 # Le contrat rejoue à chaque appel contre registre_agregats().
 registre_ressources <- function() {
@@ -290,7 +290,7 @@ registre_ressources <- function() {
     par_producteur(
       c("densite", "structure_age", "evolution_population", "taille_menages",
         "taux_solde_naturel", "taux_solde_migratoire", "population"),
-      "agregats_demographie", "vintages_table_demographie"),
+      "agregats_population", "vintages_table_population"),
     par_producteur(
       c("effectifs_salaries", "chomage", "eco_activites",
         "structure_etablissements"),

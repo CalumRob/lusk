@@ -1,9 +1,9 @@
-# ressources_demographie -------------------------------------------------------
-# Les définitions de ressources v2 du producteur Démographie (#1359 PR1,
+# ressources_population -------------------------------------------------------
+# Les définitions de ressources v2 de la population (#1359 PR1,
 # ADR-0053) : la couche 2 du modèle en deux couches (#1356 Q8 révisé), sur
 # le modèle de ressources_habitat.R. La couche 1 (sources -> intermédiaire
-# territorial) reste dans theme_demographie.R (`build_territoires` = le
-# futur target `agregats_demographie`, PR2) ; cette couche compose ces
+# territorial) vit dans agregats_population.R (`construire_agregats_population` =
+# la cible `agregats_population`) ; cette couche compose ces
 # intermédiaires en Cellules de Forme commune — ni recalcul, ni seconde
 # copie d'un fait : chaque builder tranche l'intermédiaire déjà calculé.
 # Une définition par ressource, nommée par son resource_id, appelée par
@@ -17,13 +17,13 @@
 #
 # Contrat d'entrée, uniforme pour les sept builders (même forme que
 # l'habitat) :
-#   agregats      : sortie de build_territoires(brut_demographie) — une
+#   agregats      : sortie de construire_agregats_population(brut_population) — une
 #                   ligne par territoire, réindexée ici sur l'ordre du jeu.
 #   jeu_reference : list(ordre_cibles, reference_version) — lu dans le
 #                   fichier de référence publié par lire_reference_v2_jeu()
 #                   (PR2) ; c'est lui, et lui seul, qui fixe l'alignement.
-#   vintages      : la table des vintages du thème (target
-#                   vintages_table_demographie au graphe) — la provenance
+#   vintages      : la table des vintages de la population (target
+#                   vintages_table_population au graphe) — la provenance
 #                   du descripteur s'y projette via le helper partagé
 #                   (ressources_commun.R), jamais depuis le JSON d'app.
 # Sortie : list(cellules, descripteur) — `cellules` est la table LONGUE
@@ -37,17 +37,17 @@
 # `evolution_population` —, les 2 taux des anciennes Histoires, et
 # `population` en valeur par millésime) ; numérateurs différence assumés
 # (négatifs permis, Q1) ; fenêtres en coordonnée `periode`, clés et durée
-# dérivées des constantes épinglées du pivot de theme_demographie.R (Q2) ;
+# dérivées des constantes épinglées du pivot de population_serie.R (Q2) ;
 # dénominateur de `structure_age` = la somme de ses 14 cellules, source
-# unique {age_detail} (Q7) ; aucun seuil de suppression dans le thème :
+# unique {age_detail} (Q7) ; aucun seuil de suppression pour la population :
 # dénominateur nul ou entrée manquante => not_available, numérateur nul
 # => measured (Q6).
 
-# Les ressources du thème vivent dans le registre unique
+# Les ressources vivent dans le registre unique
 # (ressources_registre.R, #1424 S3).
 
 # --- Statuts ------------------------------------------------------------------
-# Démographie n'a AUCUN seuil de suppression : les parts passent toutes
+# La population n'a AUCUN seuil de suppression : les parts passent toutes
 # par le mapping partagé statut_part (ressources_commun.R) — mesuré ssi
 # numérateur et dénominateur finis et dénominateur > 0, numérateur nul ou
 # négatif compris ; sinon not_available sans nombres (Q6).
@@ -60,7 +60,7 @@
 # Le dénominateur commun des deux taux : durée (fenêtre épinglée du pivot)
 # x population moyenne ((POP préc. + POP cour.) / 2, convention INSEE).
 # Un seul helper pour les deux builders — ils ne peuvent pas diverger.
-denominateur_taux_demographie <- function(population_precedente, population) {
+denominateur_taux_population <- function(population_precedente, population) {
   DUREE_TRAJECTOIRE *
     (as.numeric(population_precedente) + as.numeric(population)) / 2
 }
@@ -70,7 +70,7 @@ denominateur_taux_demographie <- function(population_precedente, population) {
 # Le long d'une ressource composable sans axe ou à un axe à clé unique :
 # une ligne par cible dans l'ordre du jeu. Numérateur et dénominateur
 # arrivent déjà alignés sur les lignes réindexées du jeu.
-cellules_part_demographie <- function(jeu_reference, numerateur, denominateur,
+cellules_part_population <- function(jeu_reference, numerateur, denominateur,
                                       axe = NULL, cle = NULL) {
   st <- statut_part(numerateur, denominateur)
   bloc <- data.frame(cible = jeu_reference$ordre_cibles,
@@ -84,11 +84,11 @@ cellules_part_demographie <- function(jeu_reference, numerateur, denominateur,
   bloc
 }
 
-# Les descripteurs démographie s'assemblent par l'assembleur partagé
+# Les descripteurs de la population s'assemblent par l'assembleur partagé
 # descripteur_ressource (ressources_commun.R) : un jeu de sources unique
 # (list(1L)) — le jeu fidèle de CHAQUE cellule, mesurée ou vide
 # (numérateur et dénominateur puisent dans le même ensemble).
-# Dérivation auditée (#1407) : agreger_territoires_demographie somme les
+# Dérivation auditée (#1407) : agreger_territoires_population somme les
 # comptes communaux par niveau (commune = ligne source, EPCI/département/
 # région = somme des communes) et chaque builder ne fait que trancher des
 # Composantes de ces comptes — les sept ressources déclarent donc
@@ -106,7 +106,7 @@ ressource_densite <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
-    cellules = cellules_part_demographie(
+    cellules = cellules_part_population(
       jeu_reference, lignes$population, lignes$superficie_km2),
     descripteur = descripteur_ressource(
       "densite", "hab/km²", TRUE, list(), jeu_reference,
@@ -168,7 +168,7 @@ ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
-    cellules = cellules_part_demographie(
+    cellules = cellules_part_population(
       jeu_reference,
       as.numeric(lignes$population) - as.numeric(lignes[[COL_POP_DEBUT]]),
       lignes[[COL_POP_DEBUT]],
@@ -191,7 +191,7 @@ ressource_taille_menages <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
-    cellules = cellules_part_demographie(
+    cellules = cellules_part_population(
       jeu_reference, lignes$population_menages, lignes$menages),
     descripteur = descripteur_ressource(
       "taille_menages", "pers./ménage", TRUE, list(), jeu_reference,
@@ -212,10 +212,10 @@ ressource_taux_solde_naturel <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
-    cellules = cellules_part_demographie(
+    cellules = cellules_part_population(
       jeu_reference,
       as.numeric(lignes$naissances) - as.numeric(lignes$deces),
-      denominateur_taux_demographie(lignes$population_precedente,
+      denominateur_taux_population(lignes$population_precedente,
                                     lignes$population),
       axe = "periode", cle = CLE_PERIODE_TRAJECTOIRE),
     descripteur = descripteur_ressource(
@@ -240,11 +240,11 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   solde_naturel <- as.numeric(lignes$naissances) - as.numeric(lignes$deces)
   list(
-    cellules = cellules_part_demographie(
+    cellules = cellules_part_population(
       jeu_reference,
       (as.numeric(lignes$population) -
          as.numeric(lignes$population_precedente)) - solde_naturel,
-      denominateur_taux_demographie(lignes$population_precedente,
+      denominateur_taux_population(lignes$population_precedente,
                                     lignes$population),
       axe = "periode", cle = CLE_PERIODE_TRAJECTOIRE),
     descripteur = descripteur_ressource(

@@ -11,7 +11,7 @@
 # Ce qui N'y vit PAS : aucun calcul d'indicateur de la grille (la matière
 # analytique est au ticket #138, l'assemblage des clés au #141 — les parts
 # d'isolation sont CALCULÉES par le chaînon et ASSEMBLÉES ici), aucune
-# modification de theme_demographie / theme_economie / theme_habitat ni du
+# modification d'agregats_population.R / theme_economie / theme_habitat ni du
 # cœur partagé (compute.R).
 
 # construire_donnees_mobilite --------------------------------------------------

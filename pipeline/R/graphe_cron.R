@@ -32,8 +32,8 @@ executer_graphe_cron <- function(noms = cibles_cron()) {
 # verrou léger par construction (critère ci-dessous) dont une dépendance n'est
 # pas définie ferait sinon tomber le verrou en silence sur une dérive de
 # nommage — on refuse en le nommant. Par défaut, les trois agrégats
-# historiques du cron léger (démographie, habitat, économie).
-cibles_cron <- function(agregats = c("agregats_demographie",
+# historiques du cron léger (population, habitat, économie).
+cibles_cron <- function(agregats = c("agregats_population",
                                      "agregats_habitat",
                                      "agregats_economie"),
                         verrous = registre_verrous(),

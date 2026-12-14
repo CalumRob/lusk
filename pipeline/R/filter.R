@@ -3,7 +3,7 @@
 # transforme les fichiers longs INSEE (GEO/RP_MEASURE/.../OBS_VALUE) en la
 # forme du contrat de compute (le fixture).
 # Issue #13 : la construction des données EST spécifique au thème — elle vit
-# dans le module du thème (theme_demographie.R). Ici ne restent que les pièces
+# dans le module de l'agrégat (agregats_population.R). Ici ne restent que les pièces
 # partagées : le filtre Bretagne et le lecteur CSV long.
 
 DEPT_BRETAGNE <- c("22", "29", "35", "56")
