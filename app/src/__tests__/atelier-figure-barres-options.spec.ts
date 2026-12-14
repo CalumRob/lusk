@@ -319,6 +319,40 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('plain + teinté de la même variable : deux nœuds de légende, l’entrée éditée héritée survit une seule fois (#1452 revue)', async () => {
+    const ck = cellKey(cell)
+    const specTeinte = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [{
+          id: 'g1',
+          barres: [
+            { id: 'ba', demiTeinte: true, segments: [{ cell, territory: { kind: 'cahier' } }] },
+            { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
+          ],
+        }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }
+    // Nœud hérité (ancienne clé = catégorie) édité par l'auteur, avant toute synchronisation.
+    const contenuLegende = [
+      { type: 'figureLegendEntry', attrs: { key: ck, auto: false }, content: [{ type: 'text', text: 'Entrée éditée' }] },
+    ]
+    const figureTeinte = {
+      type: 'figure',
+      attrs: { spec: specTeinte, width: 'full', align: 'left', height: 'normal', id: 'fig-teinte' },
+      content: textes().map((n) => (n.type === 'figureLegend' ? { ...n, content: contenuLegende } : n)),
+    }
+    const { wrapper, vm } = await monter([figureTeinte as any])
+    const entrees = entreesLegende(vm.editor)
+    // La teintée, dessinée d'abord, hérite du nœud édité sous SA clé ; la pleine couleur repart en auto.
+    expect(entrees.map((e) => e.key)).toEqual([`${ck}#demi-teinte`, ck])
+    expect(entrees.map((e) => e.texte)).toEqual(['Entrée éditée', 'Indicateur A'])
+    expect(entrees.filter((e) => e.texte === 'Entrée éditée')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('les entrées de légende sont des nœuds du document, créés par la sync hors historique (#1369)', async () => {
     const { wrapper, vm } = await monter([figureTerritoires])
     const entrees = entreesLegende(vm.editor)

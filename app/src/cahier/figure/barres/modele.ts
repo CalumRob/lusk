@@ -446,23 +446,25 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
 
   // La légende suit l'ordre DESSINÉ des sous-barres (#1452) : une entrée par
-  // couleur (clé de catégorie), à sa première apparition dessinée — en figure
-  // groupée, une entrée par sous-barre dès que leurs variables/territoires
-  // diffèrent, et le rendu singleton reste identique à avant les groupes.
+  // couleur ET par teinte — une sous-barre en demi-teinte a sa propre entrée
+  // (clé suffixée), la pleine couleur garde sa clé historique ; le rendu
+  // singleton sans demi-teinte reste identique à avant les groupes.
   const legend: FigureBarLegendEntry[] = []
   const legendeParCle = new Map<string, FigureBarLegendEntry>()
   for (const barre of triees) {
     barre.segments.forEach((segment, segmentIndex) => {
-      const existante = legendeParCle.get(segment.key)
+      const cle = barre.demiTeinte ? `${segment.key}#demi-teinte` : segment.key
+      const existante = legendeParCle.get(cle)
       if (!existante) {
         const entree: FigureBarLegendEntry = {
-          key: segment.key,
+          key: cle,
           categoryKey: segment.key,
+          demiTeinte: barre.demiTeinte ?? false,
           label: libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel,
           color: segment.fill,
           missing: segment.value === null,
         }
-        legendeParCle.set(segment.key, entree)
+        legendeParCle.set(cle, entree)
         legend.push(entree)
       } else if (segment.value === null) {
         existante.missing = true

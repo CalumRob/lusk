@@ -371,13 +371,26 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, categoryKey: undefined, label: entree.label }))
         const consommees = new Set<string>()
         const nouvelles = entreesModele.map((entree) => {
-          let trouvee = existantes.get(entree.key)
-          if ((!trouvee || consommees.has(entree.key)) && entree.categoryKey) {
-            const legacy = existantes.get(entree.categoryKey)
-            if (legacy && !consommees.has(entree.categoryKey)) trouvee = legacy
+          // Chaque nœud existant ne sert qu'UNE fois (#1452 revue) : clé exacte
+          // d'abord, sinon la clé héritée de la catégorie — un nœud édité
+          // retrouvé sous une autre clé est recréé sous la clé courante, jamais
+          // partagé entre deux entrées.
+          let trouvee: { node: PMNode; auto: boolean } | undefined
+          let cleTrouvee: string | null = null
+          const exacte = existantes.get(entree.key)
+          if (exacte && !consommees.has(entree.key)) {
+            trouvee = exacte
+            cleTrouvee = entree.key
+          } else if (entree.categoryKey && existantes.has(entree.categoryKey) && !consommees.has(entree.categoryKey)) {
+            trouvee = existantes.get(entree.categoryKey)
+            cleTrouvee = entree.categoryKey
           }
-          if (trouvee) consommees.add(trouvee === existantes.get(entree.key) ? entree.key : entree.categoryKey!)
-          if (trouvee && !trouvee.auto) return trouvee.node
+          if (cleTrouvee) consommees.add(cleTrouvee)
+          if (trouvee && !trouvee.auto) {
+            return cleTrouvee === entree.key || !cleTrouvee
+              ? trouvee.node
+              : typeEntree.create({ key: entree.key, auto: false }, trouvee.node.content)
+          }
           return typeEntree.create(
             { key: entree.key, auto: true },
             entree.label ? [state.schema.text(entree.label)] : [],

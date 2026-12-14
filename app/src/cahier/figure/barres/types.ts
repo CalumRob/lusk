@@ -284,6 +284,8 @@ export interface FigureBarLegendEntry {
   key: string
   /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
   categoryKey?: string
+  /** Demi-teinte de la sous-barre (#1452 revue) : la teinte fait partie de l'identité de l'entrée. */
+  demiTeinte?: boolean
   label: string
   color: string
   missing: boolean

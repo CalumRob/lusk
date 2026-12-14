@@ -260,6 +260,27 @@ describe('composition groupée (#1452)', () => {
     expect(entreeAttenuee.color).toBe(attenuee!.segments[0]!.fill)
   })
 
+  it('plain + teinté de la même variable : deux entrées de légende, deux échantillons (#1452 revue)', () => {
+    const model = compose(specDe(barsSpec([
+      groupe(barre(voiture), barre(voiture, { demiTeinte: true })),
+    ])))
+    expect(model.legend).toHaveLength(2)
+    expect(model.legend.map((e) => e.key)).toEqual([cellKey(voiture), `${cellKey(voiture)}#demi-teinte`])
+    expect(model.legend.map((e) => e.categoryKey)).toEqual([cellKey(voiture), cellKey(voiture)])
+    expect(model.legend[0]!.color).not.toContain('color-mix')
+    expect(model.legend[1]!.color).toContain('color-mix(in srgb,')
+    expect(model.legend[0]!.color).not.toBe(model.legend[1]!.color)
+  })
+
+  it('sans demi-teinte, la légende garde sa clé historique unique par couleur', () => {
+    const model = compose(specDe(barsSpec([
+      groupe(barre(voiture), barre(velo)),
+      groupe(barre(voiture)),
+    ])))
+    expect(model.legend.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
+    expect(model.legend.every((e) => !e.key.includes('#'))).toBe(true)
+  })
+
   it('la légende suit les sous-barres dessinées : une entrée par couleur, dans l’ordre du dessin', () => {
     const model = compose(specDe(barsSpec([
       groupe(barre(voiture), barre(velo)),
