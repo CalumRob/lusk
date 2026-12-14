@@ -292,6 +292,10 @@ describe('CahierBarChart', () => {
     const x2 = Number(second!.attributes('x'))
     expect(x2).toBeGreaterThan(x1)
     expect(x2).toBeGreaterThanOrEqual(x1 + Number(premier!.attributes('width')))
+    // Le groupe forme une paire serrée au centre du créneau (le libellé du créneau y est centré).
+    const milieuPaire = (x1 + Number(premier!.attributes('width')) / 2 + x2 + Number(second!.attributes('width')) / 2) / 2
+    const centreCreneau = Number(wrapper.find('[data-nom-groupe="g1"]').attributes('x'))
+    expect(Math.abs(milieuPaire - centreCreneau)).toBeLessThan(2)
     // Le crochet ne marque que les créneaux à plusieurs sous-barres.
     expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(1)
     // Le libellé du créneau est celui du groupe, pas une répétition des sous-barres.

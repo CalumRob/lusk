@@ -256,9 +256,13 @@ const zone = computed(() => ({
 }))
 /** La largeur d'un CRÉNEAU (l'emplacement d'un groupe) sur l'axe des catégories. */
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
+/** L'écart entre sous-barres d'un même créneau (#1452). */
+const ECART_SOUS_BARRES = 4
+
 /**
  * L'épaisseur d'une SOUS-BARRE (#1452) : l'épaisseur historique du créneau
- * (#1369, « moyenne » inchangée en singleton) partagée entre ses sous-barres.
+ * (#1369, « moyenne » inchangée en singleton) partagée entre ses sous-barres,
+ * resserrée pour que le groupe tienne dans son créneau avec ses écarts.
  */
 function epaisseurGroupe(indexGroupe: number): number {
   const plafond = horizontale.value ? 26 : 44
@@ -268,7 +272,9 @@ function epaisseurGroupe(indexGroupe: number): number {
   else if (props.bars.barWidth === 'large') totale = Math.min(Math.max(8, creneau.value * 0.82), plafond * 1.6)
   else totale = moyenne
   const n = Math.max(1, groupesDessines.value[indexGroupe]?.barres.length ?? 1)
-  return Math.max(4, totale / n)
+  const part = totale / n
+  const ajustee = (creneau.value * 0.9 - (n - 1) * ECART_SOUS_BARRES) / n
+  return Math.max(4, Math.min(part, ajustee))
 }
 
 /** La boîte du titre tourné : celle de la géométrie réelle (le texte la suit par CSS). */
@@ -307,10 +313,15 @@ function centre(i: number): number {
   return departCategorie() + creneau.value * (i + 0.5)
 }
 
-/** Le centre d'une sous-barre dans son créneau (#1452). */
+/**
+ * Le centre d'une sous-barre (#1452) : les sous-barres d'un créneau forment un
+ * groupe serré au centre du créneau — en singleton, le centre du créneau,
+ * comme avant les groupes.
+ */
 function centreSousBarre(indexGroupe: number, indexSousBarre: number): number {
   const n = Math.max(1, groupesDessines.value[indexGroupe]?.barres.length ?? 1)
-  return departCategorie() + creneau.value * (indexGroupe + (indexSousBarre + 0.5) / n)
+  const pas = epaisseurGroupe(indexGroupe) + ECART_SOUS_BARRES
+  return centre(indexGroupe) + (indexSousBarre - (n - 1) / 2) * pas
 }
 
 /** Les graduations de valeur (étiquetées) et de catégorie (traits seuls) : celles du cadre partagé. */
@@ -804,10 +815,10 @@ const description = computed(() => {
                 v-else-if="apercuDiese.zone === 'centre'"
                 class="cahier-barres__apercu-sous-barre"
                 data-apercu="sous-barre"
-                :x="horizontale ? marges.left : departCategorie() + creneau * (apercuDiese.indexGroupe + apercuDiese.indexSousBarre / Math.max(1, groupesDessines[apercuDiese.indexGroupe]?.barres.length ?? 1)) + 2"
-                :y="horizontale ? departCategorie() + creneau * (apercuDiese.indexGroupe + apercuDiese.indexSousBarre / Math.max(1, groupesDessines[apercuDiese.indexGroupe]?.barres.length ?? 1)) + 2 : marges.top + 2"
-                :width="horizontale ? zone.largeur : creneau / Math.max(1, groupesDessines[apercuDiese.indexGroupe]?.barres.length ?? 1) - 4"
-                :height="horizontale ? creneau / Math.max(1, groupesDessines[apercuDiese.indexGroupe]?.barres.length ?? 1) - 4 : zone.hauteur - 4"
+                :x="horizontale ? marges.left : centreSousBarre(apercuDiese.indexGroupe, apercuDiese.indexSousBarre) - (epaisseurGroupe(apercuDiese.indexGroupe) + 8) / 2"
+                :y="horizontale ? centreSousBarre(apercuDiese.indexGroupe, apercuDiese.indexSousBarre) - (epaisseurGroupe(apercuDiese.indexGroupe) + 8) / 2 : marges.top + 2"
+                :width="horizontale ? zone.largeur : epaisseurGroupe(apercuDiese.indexGroupe) + 8"
+                :height="horizontale ? epaisseurGroupe(apercuDiese.indexGroupe) + 8 : zone.hauteur - 4"
               />
               <line
                 v-else
