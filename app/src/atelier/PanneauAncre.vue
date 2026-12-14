@@ -9,9 +9,14 @@
  * panneau de classes imbriqué), jamais rogné par le défilement du slot ni
  * peint sous le contenu de la page.
  *
- * Choix de comportement : sur défilement extérieur (slot ou page) le
- * panneau se referme ; sur redimensionnement de la fenêtre il se replace.
- * Le défilement interne du panneau lui-même (panneau haut) ne le referme pas.
+ * Choix de comportement (#1452 revue) : le panneau ne se referme JAMAIS sur
+ * défilement — un défilement extérieur (slot ou page) le REPLACE sur son
+ * déclencheur, borné au viewport, au plus une fois par frame (rAF) pour ne
+ * pas marteler le layout ; le redimensionnement le replace aussi. Le
+ * défilement interne du panneau lui-même (panneau haut) ne le touche pas.
+ * Seuls Échap, un clic extérieur et les actions du panneau le referment :
+ * la table complète doit rester atteignable quelle que soit la place de
+ * l'ancre dans la page.
  */
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
@@ -48,10 +53,16 @@ function placer(): void {
   stylePos.value = { left: `${left}px`, top: `${top}px`, visibility: 'visible' }
 }
 
+/** Repositionnement différé à la frame suivante, fusionné : une rafale de scrolls = un seul placer(). */
+let rafEnAttente: number | null = null
 function surDefilement(ev: Event): void {
-  // Le défilement interne du panneau ne le referme pas ; tout autre défilement oui.
+  // Le défilement interne du panneau ne le touche pas ; tout autre défilement le replace (jamais de fermeture).
   if (el.value && ev.target instanceof Node && el.value.contains(ev.target)) return
-  emit('fermer')
+  if (rafEnAttente !== null) return
+  rafEnAttente = requestAnimationFrame(() => {
+    rafEnAttente = null
+    placer()
+  })
 }
 function surRedimensionnement(): void { placer() }
 
@@ -62,6 +73,10 @@ function brancher(): void {
 function debrancher(): void {
   window.removeEventListener('resize', surRedimensionnement)
   window.removeEventListener('scroll', surDefilement, true)
+  if (rafEnAttente !== null) {
+    cancelAnimationFrame(rafEnAttente)
+    rafEnAttente = null
+  }
 }
 
 watch(() => props.ouvert, async (estOuvert) => {
