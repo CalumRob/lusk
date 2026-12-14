@@ -1008,8 +1008,8 @@ function onLevelChange(next: FigureLevel): void {
 </template>
 
 <style scoped>
-.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(720px, 100%); max-width: 100%; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
-.choix-donnees__entete { display: grid; gap: var(--space-3); }
+.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(720px, 100%); max-width: 100%; min-width: 0; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__entete { display: grid; gap: var(--space-3); min-width: 0; }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
 .choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
@@ -1017,7 +1017,7 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__filtre { grid-column: 1 / -1; min-width: 0; }
 .choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
 .choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
-.choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; align-items: start; }
+.choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; align-items: start; }
 .choix-donnees__etat { min-height: 0; overflow-y: auto; }
 .choix-donnees__gauche, .choix-donnees__droite { min-width: 0; display: grid; gap: var(--space-3); }
 .choix-donnees__references { display: grid; gap: 4px; }
