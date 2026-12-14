@@ -31,10 +31,13 @@ executer_graphe_cron <- function(noms = cibles_cron()) {
 # sans aucune étiquette de thème. Refus bruyant (S-1, élargi en S7/D-2) : un
 # verrou léger par construction (critère ci-dessous) dont une dépendance n'est
 # pas définie ferait sinon tomber le verrou en silence sur une dérive de
-# nommage — on refuse en le nommant. Par défaut, les trois agrégats
-# historiques du cron léger (population, habitat, économie).
+# nommage — on refuse en le nommant. Par défaut, les agrégats
+# historiques du cron léger (population, logement_stock/prix_dvf/dpe — l'ancien
+# habitat scindé en S7 P2 — et économie).
 cibles_cron <- function(agregats = c("agregats_population",
-                                     "agregats_habitat",
+                                     "agregats_logement_stock",
+                                     "agregats_prix_dvf",
+                                     "agregats_dpe",
                                      "agregats_economie"),
                         verrous = registre_verrous(),
                         agregats_registre = registre_agregats()) {

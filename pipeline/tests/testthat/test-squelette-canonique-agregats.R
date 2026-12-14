@@ -68,31 +68,43 @@ test_that("population : construire_agregats_population consomme le squelette can
   expect_identical(agregats$population[agregats$code == "56001"], 9999)
 })
 
-test_that("habitat : construire_territoires_habitat consomme le squelette canonique fourni", {
+test_that("logement_stock : construire_agregats_logement_stock consomme le squelette canonique fourni (S7 P2)", {
   communes <- tibble::tibble(
     code = c("22001", "56001", "29001"),
     nom = c("A22", "B56", "C29"),
     departement = c("22", "56", "29"),
     epci = c("200000001", "200000001", "200000002"),
     nom_epci = c("EPCI X", "EPCI X", "EPCI Y"))
-  for (colonne in COLONNES_HABITAT_RP) communes[[colonne]] <- 0
+  for (colonne in COLONNES_LOGEMENT_STOCK) communes[[colonne]] <- 0
   communes$logements <- c(1, 9999, 7)
-  donnees <- list(
-    communes = communes,
-    transactions = tibble::tibble(
-      code_commune = character(), departement = character(),
-      annee = integer(), valeur_fonciere = numeric(),
-      surface_reelle_bati = numeric()),
-    dpe = tibble::tibble(
-      code_insee_ban = character(), etiquette_dpe = character(),
-      poids = numeric()))
 
-  agregats <- construire_territoires_habitat(donnees, squelette = squelette_s4)
+  agregats <- construire_agregats_logement_stock(communes,
+                                                 squelette = squelette_s4)
   expect_identical(agregats$code, squelette_s4$code)
-  # pluralité canonique (22), pas le poids habitat (logements : 56)
+  # pluralité canonique (22), pas le poids logements (9999 en 56)
   expect_identical(departement_epci(agregats, "200000001"), "22")
   expect_true(is.na(agregats$logements[agregats$code == "29083"]))
   expect_identical(agregats$logements[agregats$code == "56001"], 9999)
+})
+
+test_that("prix_dvf/dpe : les agrégats de points consomment le squelette canonique fourni (S7 P2)", {
+  transactions <- tibble::tibble(
+    code_commune = character(), departement = character(),
+    annee = character(), valeur_fonciere = numeric(),
+    surface_reelle_bati = numeric())
+  agregats_prix <- construire_agregats_prix_dvf(transactions,
+                                                squelette = squelette_s4)
+  expect_identical(agregats_prix$code, squelette_s4$code)
+  expect_identical(departement_epci(agregats_prix, "200000001"), "22")
+  expect_true(all(agregats_prix$prix_m2_n == 0L))
+
+  dpe_vide <- tibble::tibble(
+    code_insee_ban = character(), etiquette_dpe = character(),
+    poids = numeric())
+  agregats_dpe <- construire_agregats_dpe(dpe_vide, squelette = squelette_s4)
+  expect_identical(agregats_dpe$code, squelette_s4$code)
+  expect_identical(departement_epci(agregats_dpe, "200000001"), "22")
+  expect_true(all(agregats_dpe$dpe_n == 0))
 })
 
 test_that("milieux : construire_territoires_milieux consomme le squelette canonique, couverture Cerema inchangée", {
@@ -165,7 +177,8 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
   # construire_territoires_mobilite) migre sous #1363, et
   # reference_territoires_canonique.R est LE site unique autorisé
   # (avec la définition dans compute.R).
-  for (fichier in c("theme_habitat.R", "agregats_population.R",
+  for (fichier in c("agregats_logement_stock.R", "agregats_prix_dvf.R",
+                    "agregats_dpe.R", "agregats_population.R",
                     "theme_economie.R", "theme_milieux.R")) {
     lignes <- readLines(file.path(racine, "R", fichier), encoding = "UTF-8")
     code <- lignes[!grepl("^\\s*#", lignes)]
@@ -174,7 +187,9 @@ test_that("aucun agrégateur producteur ne rappelle squelette_territoires( — l
   }
   # chaque agrégateur prend le squelette canonique en argument requis
   # (le graphe le passe toujours — cible `squelette_canonique`)
-  for (agregateur in c("construire_territoires_habitat", "construire_agregats_population",
+  for (agregateur in c("construire_agregats_logement_stock",
+                       "construire_agregats_prix_dvf", "construire_agregats_dpe",
+                       "construire_agregats_population",
                        "construire_agregats_economie",
                        "construire_territoires_milieux")) {
     expect_true(

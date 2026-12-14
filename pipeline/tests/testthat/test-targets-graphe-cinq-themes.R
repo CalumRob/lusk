@@ -36,7 +36,7 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
   # Issue #1424 S2 : le téléchargement n'est plus par thème — `brut_<thème>` et
   # `vintages_table_<thème>` restent, `sources_<thème>` / `fichiers_<thème>`
   # ont disparu au profit des cibles par source (test dédié ci-dessous).
-  for (theme in c("population", "habitat", "economie", "mobilite", "milieux")) {
+  for (theme in c("population", "logement_stock", "prix_dvf", "dpe", "economie", "mobilite", "milieux")) {
     expect_true(
       all(c(paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
@@ -182,8 +182,8 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   expect_false(grepl("(^|[^A-Za-z0-9_])source_epci([^A-Za-z0-9_]|$)",
                      commande("fichier_epci_extrait")),
                info = "fichier_epci_extrait dépend encore directement de source_epci")
-  expect_true(grepl("fichier_epci", commande("brut_habitat"), fixed = TRUE))
-  expect_true(grepl("fichier_logements", commande("brut_habitat"), fixed = TRUE))
+  expect_true(grepl("fichier_epci", commande("brut_logement_stock"), fixed = TRUE))
+  expect_true(grepl("fichier_logements", commande("brut_logement_stock"), fixed = TRUE))
   expect_true(grepl("fichier_logements", commande("brut_mobilite"), fixed = TRUE))
 })
 
@@ -288,41 +288,54 @@ test_that("forme_reference_territoires : la commande du graphe s'exécute — ad
                    adaptee$descripteur$reference_version)
 })
 
-test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblés sur leurs entrées", {
+test_that("logement/prix/dpe v2 (#1361 PR2, #1424 S7 P2) : les trois agrégats et les 7 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # L'intermédiaire partagé + une cible de fichier par ressource du registre
-  # habitat (PR1) : le graphe les génère toutes quand habitat est sélectionné.
-  expect_true(all(c("agregats_habitat",
-                    paste0("forme_", ids_ressources_registre("habitat"))) %in% noms))
-  # #1361 PR3 : aucun target payload_habitat ; les formes v2 sont câblées.
+  # Les trois intermédiaires (S7 P2 : l'ancien agregats_habitat scindé) + une
+  # cible de fichier par ressource du registre de chaque agrégat.
+  agregats_attendus <- list(
+    logement_stock = list(brut = "brut_logement_stock",
+                          vintages = "vintages_table_logement_stock"),
+    prix_dvf = list(brut = "brut_prix_dvf",
+                    vintages = "vintages_table_prix_dvf"),
+    dpe = list(brut = "brut_dpe", vintages = "vintages_table_dpe"))
+  expect_true(all(c(paste0("agregats_", names(agregats_attendus)),
+                    unlist(lapply(agregats_attendus, `[[`, "brut"), use.names = FALSE),
+                    unlist(lapply(agregats_attendus, `[[`, "vintages"), use.names = FALSE),
+                    paste0("forme_", c(ids_ressources_registre("logement_stock"),
+                                       ids_ressources_registre("dpe"),
+                                       ids_ressources_registre("prix_dvf")))) %in% noms))
+  # Garde de RETRAIT sur les noms HISTORIQUES du bundle habitat (S7 P2) :
+  # épinglés tels quels, jamais renommés aux slugs courants.
+  expect_false(any(c("agregats_habitat", "brut_habitat",
+                     "vintages_table_habitat") %in% noms))
   expect_false("payload_habitat" %in% noms)
 
-  # Dépendances (même lecture que test-targets-vintages-dag.R : from =
-  # dépendance, to = cible dépendante).
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   dependances <- function(cible) unique(aretes$from[aretes$to == cible])
 
-  expect_true("brut_habitat" %in% dependances("agregats_habitat"),
-              info = "agregats_habitat ne dépend pas de brut_habitat")
-  # S4 : le squelette canonique partagé est une entrée tracée de l'agrégat
-  expect_true("squelette_canonique" %in% dependances("agregats_habitat"),
-              info = "agregats_habitat ne dépend pas de squelette_canonique")
-  for (id in ids_ressources_registre("habitat")) {
-    cible <- paste0("forme_", id)
-    for (dep in c("agregats_habitat", "forme_reference_territoires",
-                  "vintages_table_habitat")) {
-      expect_true(dep %in% dependances(cible),
-                  info = paste(cible, "ne dépend pas de", dep))
+  for (slug in names(agregats_attendus)) {
+    agregat <- paste0("agregats_", slug)
+    brut <- agregats_attendus[[slug]]$brut
+    vintages <- agregats_attendus[[slug]]$vintages
+    expect_true(brut %in% dependances(agregat),
+                info = paste(agregat, "ne dépend pas de", brut))
+    expect_true("squelette_canonique" %in% dependances(agregat),
+                info = paste(agregat, "ne dépend pas de squelette_canonique"))
+    for (id in ids_ressources_registre(slug)) {
+      cible <- paste0("forme_", id)
+      for (dep in c(agregat, "forme_reference_territoires", vintages)) {
+        expect_true(dep %in% dependances(cible),
+                    info = paste(cible, "ne dépend pas de", dep))
+      }
     }
   }
 })
-
 test_that("une forme ciblée ne tire que son agrégat, la référence et les sources de son producteur (sélection chirurgicale, #1424 S3)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
@@ -348,7 +361,11 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   ids_partages <- c("epci", MANIFEST_CLASSES_DENSITE$id,
                     MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id)
   producteurs <- list(
-    habitat = list(forme = "forme_prix_m2", manifest = sources_pour(registre_agregats()[["habitat"]]$sources)$id,
+    logement_stock = list(forme = "forme_mix_logements", manifest = sources_pour(registre_agregats()[["logement_stock"]]$sources)$id,
+                   relais = character(0)),
+    prix_dvf = list(forme = "forme_prix_m2", manifest = sources_pour(registre_agregats()[["prix_dvf"]]$sources)$id,
+                   relais = character(0)),
+    dpe = list(forme = "forme_distribution_dpe", manifest = sources_pour(registre_agregats()[["dpe"]]$sources)$id,
                    relais = character(0)),
     population = list(forme = "forme_population",
                        manifest = sources_pour(registre_agregats()[["population"]]$sources)$id,
@@ -387,7 +404,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
     # producteur, jamais une forme d'un autre producteur.
     ids_attendus <- unique(c(prod$manifest, ids_partages))
     # fichier_epci est amont de TOUS les producteurs : directement pour
-    # ceux qui déclarent epci (habitat/population/milieux), via
+    # ceux qui déclarent epci (logement_stock/population/milieux), via
     # base_epci -> fichier_epci_extrait (S4 : la base partagée suit
     # l'extraction, qui suit le zip par contenu) pour l'économie —
     # une nouvelle édition du zip invalide chaque forme.
@@ -408,7 +425,7 @@ test_that("une forme ciblée ne tire que son agrégat, la référence et les sou
   }
 })
 
-test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, #1424 S6)", {
+test_that("la clôture du run léger égale l'ancien run restreint (129 cibles, #1424 S6 + S7 P2 : +6 cibles habitat scindées)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -431,7 +448,7 @@ test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, 
     intersect(vus, stems)
   }
   cloture <- amont(cibles_cron())
-  expect_length(cloture, 123L)
+  expect_length(cloture, 129L)
   expect_true(all(cibles_cron() %in% cloture))
   expect_false(any(c("brut_milieux", "agregats_milieux",
                      "vintages_table_milieux", "brut_mobilite",
@@ -453,7 +470,8 @@ test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, 
   # référentiel lui-même).
   agregats <- registre_agregats()
   ids_legers <- unique(c(
-    agregats$population$sources, agregats$habitat$sources,
+    agregats$population$sources, agregats$logement_stock$sources,
+    agregats$prix_dvf$sources, agregats$dpe$sources,
     agregats$economie$sources, "epci", MANIFEST_CLASSES_DENSITE$id,
     MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id))
   sources_attendues <- c(
@@ -465,69 +483,89 @@ test_that("la clôture du run léger égale l'ancien run restreint (123 cibles, 
                   sources_attendues)
 })
 
-test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
+test_that("les commandes forme logement/prix/dpe du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2, #1424 S7 P2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  # (a) Structure : l'intermédiaire appelle construire_territoires_habitat
-  # PAR SYMBOLE sur brut_habitat ; chaque forme lit le jeu dans le fichier
-  # de référence, appelle SON builder par symbole sur les trois entrées
-  # nommées, puis l'écrivain unique — la composition exacte de la note §2.2.
-  expect_true(grepl(
-    "construire_territoires_habitat(brut_habitat,squelette=squelette_canonique)",
-    gsub("\\s+", "", commande("agregats_habitat")),
-    fixed = TRUE))
-  for (id in ids_ressources_registre("habitat")) {
-    cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
-    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
-                      cmd, fixed = TRUE), info = id)
-    expect_true(grepl(paste0("ressource_", id,
-                             "(agregats_habitat,jeu,vintages_table_habitat)"),
-                      cmd, fixed = TRUE), info = id)
+  # (a) Structure : chaque agrégat appelle SON constructeur par symbole sur
+  # SON brut ; chaque forme lit le jeu dans le fichier de référence, appelle
+  # SON builder par symbole sur SON agrégat et SES vintages, puis l'écrivain
+  # unique.
+  agregats_attendus <- list(
+    logement_stock = list(brut = "brut_logement_stock",
+                          constructeur = "construire_agregats_logement_stock",
+                          vintages = "vintages_table_logement_stock"),
+    prix_dvf = list(brut = "brut_prix_dvf",
+                    constructeur = "construire_agregats_prix_dvf",
+                    vintages = "vintages_table_prix_dvf"),
+    dpe = list(brut = "brut_dpe", constructeur = "construire_agregats_dpe",
+               vintages = "vintages_table_dpe"))
+  for (slug in names(agregats_attendus)) {
+    entree <- agregats_attendus[[slug]]
     expect_true(grepl(
-      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
-      cmd, fixed = TRUE), info = id)
+      paste0(entree$constructeur, "(", entree$brut,
+             ",squelette=squelette_canonique)"),
+      gsub("\\s+", "", commande(paste0("agregats_", slug))),
+      fixed = TRUE), info = slug)
+    for (id in ids_ressources_registre(slug)) {
+      cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
+      expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                        cmd, fixed = TRUE), info = id)
+      expect_true(grepl(paste0("ressource_", id, "(agregats_", slug,
+                               ",jeu,", entree$vintages, ")"),
+                        cmd, fixed = TRUE), info = id)
+      expect_true(grepl(
+        "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
+        cmd, fixed = TRUE), info = id)
+    }
   }
 
   # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
-  # le fixture habitat (même patron que forme_reference_territoires
+  # le fixture logement (même patron que forme_reference_territoires
   # ci-dessus, #1394). Le fixture se charge depuis le répertoire des tests
-  # (test_path y est relatif — le graphe ci-dessus a mis le cwd à la racine)
-  # et toutes les entrées sont résolues AVANT de changer de répertoire
-  # (cache des vintages) ; l'écrivain par défaut du graphe écrit sous
-  # data/formes_communes (relatif) : l'évaluation tourne depuis un
-  # répertoire temporaire — jamais le cache du dépôt.
-  brut_habitat <- withr::with_dir(file.path(racine, "tests", "testthat"),
-                                  load_fixture_habitat())
+  # et toutes les entrées sont résolues AVANT de changer de répertoire ;
+  # l'évaluation tourne depuis un répertoire temporaire — jamais le cache.
+  fx <- withr::with_dir(file.path(racine, "tests", "testthat"),
+                        load_fixture_logement())
+  squelette <- squelette_canonique_depuis_communes_test(
+    fx$communes, fx$communes$logements)
 
   environnement <- new.env(parent = asNamespace("lusk"))
-  environnement$brut_habitat <- brut_habitat
-  # S4 : le squelette canonique du fixture (épingle = logements — le
-  # squelette historique du thème)
-  environnement$squelette_canonique <-
-    squelette_canonique_depuis_communes_test(
-      brut_habitat$communes, brut_habitat$communes$logements)
-  invisible(capture.output(
-    agregats <- eval(parse(text = commande("agregats_habitat"))[[1L]],
-                     envir = environnement)
-  ))
-  expect_identical(agregats, construire_territoires_habitat(
-    brut_habitat, squelette = environnement$squelette_canonique))
+  environnement$brut_logement_stock <- fx$communes
+  environnement$brut_prix_dvf <- fx$transactions
+  environnement$brut_dpe <- fx$dpe
+  environnement$squelette_canonique <- squelette
+  agregats_stock <- eval(parse(text = commande("agregats_logement_stock"))[[1L]],
+                         envir = environnement)
+  expect_identical(agregats_stock, construire_agregats_logement_stock(
+    fx$communes, squelette = squelette))
+  agregats_prix <- eval(parse(text = commande("agregats_prix_dvf"))[[1L]],
+                        envir = environnement)
+  expect_identical(agregats_prix, construire_agregats_prix_dvf(
+    fx$transactions, squelette = squelette))
+  agregats_dpe <- eval(parse(text = commande("agregats_dpe"))[[1L]],
+                       envir = environnement)
+  expect_identical(agregats_dpe, construire_agregats_dpe(
+    fx$dpe, squelette = squelette))
 
-  # La référence mini vient du seam partagé (helper-reference-canonique.R,
-  # celui de `habitat_v2_fixture`) : aucun fixture de référence propre à
-  # ce fichier.
+  # La référence mini vient du seam partagé (helper-reference-canonique.R).
   recu_ref <- reference_v2_theme_test(
-    agregats, repertoire = tempfile("ref-habitat-graphe-"))
-  environnement$agregats_habitat <- agregats
+    agregats_stock, repertoire = tempfile("ref-logement-graphe-"))
+  environnement$agregats_logement_stock <- agregats_stock
+  environnement$agregats_prix_dvf <- agregats_prix
+  environnement$agregats_dpe <- agregats_dpe
   environnement$forme_reference_territoires <- recu_ref$chemin
-  environnement$vintages_table_habitat <- vintages_habitat()
+  environnement$vintages_table_logement_stock <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["logement_stock"]]$sources))
+  environnement$vintages_table_prix_dvf <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["prix_dvf"]]$sources))
+  environnement$vintages_table_dpe <- vintages_dpe()
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
 
-  dossier_travail <- tempfile("graphe-habitat-")
+  dossier_travail <- tempfile("graphe-logement-")
   dir.create(dossier_travail, recursive = TRUE)
   withr::local_dir(dossier_travail)
 
@@ -540,7 +578,15 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
     distribution_dpe = ressource_distribution_dpe,
     prix_m2 = ressource_prix_m2
   )
-  for (id in ids_ressources_registre("habitat")) {
+  fixture <- list(
+    agregats_stock = agregats_stock, agregats_dpe = agregats_dpe,
+    agregats_prix = agregats_prix,
+    vintages_stock = environnement$vintages_table_logement_stock,
+    vintages_dpe = environnement$vintages_table_dpe,
+    vintages_prix = environnement$vintages_table_prix_dvf)
+  for (id in c(ids_ressources_registre("logement_stock"),
+               ids_ressources_registre("dpe"),
+               ids_ressources_registre("prix_dvf"))) {
     invisible(capture.output(
       chemin <- eval(
         parse(text = commande(paste0("forme_", id)))[[1L]],
@@ -549,10 +595,8 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
     expect_length(chemin, 1L)
     expect_true(file.exists(chemin), info = id)
 
-    # La forme produite par la commande du graphe est IDENTIQUE à celle de
-    # la composition directe builder + écrivain unique (mêmes entrées).
-    res <- builders[[id]](agregats, jeu,
-                          environnement$vintages_table_habitat)
+    res <- builders[[id]](agregats_pour_ressource(fixture, id), jeu,
+                          vintages_pour_ressource(fixture, id))
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
@@ -562,7 +606,6 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
     expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
   }
 })
-
 test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> câblés sur leurs entrées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
@@ -580,7 +623,7 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   expect_false("payload_demographie" %in% noms)
   expect_false("payload_population" %in% noms)
 
-  # Dépendances (même lecture que le bloc habitat ci-dessus).
+  # Dépendances (même lecture que le bloc logement/prix/dpe ci-dessus).
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   dependances <- function(cible) unique(aretes$from[aretes$to == cible])
@@ -600,28 +643,28 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   }
 
   # Aucune collision de nom forme_<id> entre thèmes : les 7 ids population,
-  # les 7 ids habitat, les 4 ids économie (#1360 PR2), les 3 ids milieux
+  # les 7 ids logement_stock/dpe/prix_dvf, les 4 ids économie (#1360 PR2), les 3 ids milieux
   # (#1362 PR2), les 4 ids programmes (#1364 PR2) et `reference_territoires`
   # sont disjoints (25 ressources au total), et ce sont EXACTEMENT les
   # cibles forme_ du graphe complet.
-  expect_length(intersect(ids_ressources_registre("population"), ids_ressources_registre("habitat")), 0L)
+  expect_length(intersect(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
   expect_length(intersect(ids_ressources_registre("population"), ids_ressources_registre("economie")), 0L)
-  expect_length(intersect(ids_ressources_registre("habitat"), ids_ressources_registre("economie")), 0L)
+  expect_length(intersect(c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")), ids_ressources_registre("economie")), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("population")), 0L)
-  expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("habitat")), 0L)
+  expect_length(intersect(ids_ressources_registre("milieux"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
   expect_length(intersect(ids_ressources_registre("milieux"), ids_ressources_registre("economie")), 0L)
   expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("population")), 0L)
-  expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("habitat")), 0L)
+  expect_length(intersect(ids_ressources_registre("programmes"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))), 0L)
   expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("economie")), 0L)
   expect_length(intersect(ids_ressources_registre("programmes"), ids_ressources_registre("milieux")), 0L)
   expect_false("reference_territoires" %in%
-                 c(ids_ressources_registre("population"), ids_ressources_registre("habitat"),
+                 c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                    ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
                    ids_ressources_registre("programmes")))
-  expect_length(c(ids_ressources_registre("population"), ids_ressources_registre("habitat"),
+  expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                   ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
                   ids_ressources_registre("programmes")), 25L)
-  id_formes <- paste0("forme_", c(ids_ressources_registre("population"), ids_ressources_registre("habitat"),
+  id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                  ids_ressources_registre("economie"), ids_ressources_registre("milieux"),
                                  ids_ressources_registre("programmes"),
                                  "reference_territoires"))
@@ -641,7 +684,7 @@ test_that("les commandes forme population du graphe s'exécutent — builder par
   # sur brut_population (sortie couche 1, aucun nouveau calcul) ; chaque
   # forme lit le jeu dans le fichier de référence, appelle SON builder par
   # symbole sur les trois entrées nommées, puis l'écrivain unique — la même
-  # composition que la grappe habitat.
+  # composition que la grappe logement/prix/dpe.
   expect_true(grepl(
     "construire_agregats_population(brut_population,squelette=squelette_canonique)",
     gsub("\\s+", "", commande("agregats_population")),
@@ -659,7 +702,7 @@ test_that("les commandes forme population du graphe s'exécutent — builder par
   }
 
   # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
-  # le fixture population commité (même patron que le bloc habitat
+  # le fixture population commité (même patron que le bloc logement/prix/dpe
   # ci-dessus) : l'évaluation tourne depuis un répertoire temporaire —
   # jamais le cache du dépôt.
   brut_population <- withr::with_dir(file.path(racine, "tests", "testthat"),
@@ -785,7 +828,7 @@ test_that("économie v2 (#1360 PR2) : agregats_economie et les 4 forme_<id> câb
   }
 })
 
-test_that("grappe_formes : les commandes habitat/population/économie portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4)", {
+test_that("grappe_formes : les commandes logement_stock/prix_dvf/dpe/population/économie portent leurs entrées tracées nommées, octet pour octet (#1360 PR2 Q-E6, #1424 S4, S7 P2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -796,12 +839,22 @@ test_that("grappe_formes : les commandes habitat/population/économie portent le
   # puis chaque entrée tracée comme symbole nu (la dépendance), puis
   # l'agrégateur par symbole avec ses entrées en arguments NOMMÉS.
   # Issue #1424 S4 : le squelette canonique partagé est l'entrée de
-  # habitat/population (et d'économie/milieux) — plus aucune commande
+  # logement_stock/prix_dvf/dpe/population (et d'économie/milieux) — plus aucune commande
   # d'agrégat à squelette sans lui.
-  expect_identical(commande("agregats_habitat"),
-                   paste0("{\n     brut_habitat\n",
+  expect_identical(commande("agregats_logement_stock"),
+                   paste0("{\n     brut_logement_stock\n",
                           "     squelette_canonique\n",
-                          "     construire_territoires_habitat(brut_habitat, ",
+                          "     construire_agregats_logement_stock(brut_logement_stock, ",
+                          "squelette = squelette_canonique)\n }"))
+  expect_identical(commande("agregats_prix_dvf"),
+                   paste0("{\n     brut_prix_dvf\n",
+                          "     squelette_canonique\n",
+                          "     construire_agregats_prix_dvf(brut_prix_dvf, ",
+                          "squelette = squelette_canonique)\n }"))
+  expect_identical(commande("agregats_dpe"),
+                   paste0("{\n     brut_dpe\n",
+                          "     squelette_canonique\n",
+                          "     construire_agregats_dpe(brut_dpe, ",
                           "squelette = squelette_canonique)\n }"))
   expect_identical(commande("agregats_population"),
                    paste0("{\n     brut_population\n",
@@ -821,14 +874,16 @@ test_that("grappe_formes : les commandes habitat/population/économie portent le
                           "         squelette = squelette_canonique, ",
                           "artefact = artefact_egss_economie, \n",
                           "         correspondance = correspondance_naf_a17_economie)\n }"))
-  # Les formes habitat/population/économie gardent leur composition exacte
+  # Les formes logement_stock/prix_dvf/dpe/population/économie gardent leur composition exacte
   # (espaces retirés : aucune dépendance ni appel ne bouge).
-  for (id in ids_ressources_registre("habitat")) {
-    expect_true(grepl(
-      paste0("ressource_", id,
-             "(agregats_habitat,jeu,vintages_table_habitat)"),
-      gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
-      info = id)
+  for (slug in c("logement_stock", "dpe", "prix_dvf")) {
+    for (id in ids_ressources_registre(slug)) {
+      expect_true(grepl(
+        paste0("ressource_", id,
+               "(agregats_", slug, ",jeu,vintages_table_", slug, ")"),
+        gsub("\\s+", "", commande(paste0("forme_", id))), fixed = TRUE),
+        info = id)
+    }
   }
   for (id in ids_ressources_registre("population")) {
     expect_true(grepl(
@@ -880,10 +935,10 @@ test_that("grappe_formes : les entrées supplémentaires sont des symboles nomm�
   # Une ressource déclarée sur un autre agrégat (ou les vintages d'un
   # autre producteur) est refusée : jamais une forme câblée sur le
   # mauvais intermédiaire.
-  ressources_habitat <- Filter(
-    function(r) identical(r$agregat, "agregats_habitat"),
+  ressources_dpe <- Filter(
+    function(r) identical(r$agregat, "agregats_dpe"),
     registre_ressources())
-  expect_error(env$grappe_formes(entree_economie, ressources_habitat),
+  expect_error(env$grappe_formes(entree_economie, ressources_dpe),
                "grappe_formes")
 })
 
@@ -899,7 +954,7 @@ test_that("les commandes forme économie du graphe s'exécutent — entrées tra
   # et sur ses entrées SUPPLÉMENTAIRES NOMMÉES (Q-E6) — la base EPCI est
   # lue par lire_epci dans SA cible valeur, les artefacts épinglés sont
   # construits depuis LEUR fichier inst/extdata tracé par contenu ;
-  # chaque forme garde la composition habitat/population.
+  # chaque forme garde la composition logement_stock/prix_dvf/dpe/population.
   # S4 : la base est la cible partagée unique, lue dans SA commande
   expect_true(grepl("lire_epci(fichier_epci_extrait)",
                     propre("base_epci"), fixed = TRUE))
@@ -1174,13 +1229,17 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
   # planifiée et le champ lui-même est retiré des métadonnées en #900.
   expect_false(any(grepl("modeles_lecture|modeles_territoire", manifeste$command)))
 
-  # vintages : le cache atteint le builder qui le DÉCLARE (Habitat lit la date
+  # vintages : le cache atteint le builder qui le DÉCLARE (le DPE lit la date
   # de pull des DPE sur le mtime du cache — issue #19) — dispatch sur la
   # signature du builder, jamais sur les noms
-  expect_true(grepl("vintages_habitat(cache =", commande("vintages_table_habitat"),
+  expect_true(grepl("vintages_dpe(cache =", commande("vintages_table_dpe"),
+                    fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_logement_stock"),
+                    fixed = TRUE))
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_prix_dvf"),
                     fixed = TRUE))
   # S7 P0 : les quatre agrégats sans calcul propre de vintages projettent
-  # directement le registre ; Habitat et Mobilité gardent leur builder réel.
+  # directement le registre ; le DPE et Mobilité gardent leur builder réel.
   expect_true(grepl("vintages_depuis_manifest(sources_pour(c(",
                     commande("vintages_table_population"), fixed = TRUE))
   expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_economie"),
@@ -1222,8 +1281,8 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   }
   # Les sources partagées sont bien consommées des deux côtés (le partage
   # est réel, pas une absence de câblage) : `fichier_epci` est une dépendance
-  # directe des bruts population, habitat et milieux.
-  for (theme in c("population", "habitat", "milieux")) {
+  # directe des bruts population, logement_stock et milieux.
+  for (theme in c("population", "logement_stock", "milieux")) {
     expect_true("fichier_epci" %in% dependances(paste0("brut_", theme)),
                 info = paste("brut_", theme, "ne suit pas fichier_epci"))
   }

@@ -42,13 +42,13 @@ test_that("une cible en échec est signalée par le retour", {
 
 test_that("cibles_cron : les 18 formes légères et leurs 4 verrous, par agrégat", {
   # épinglé : les formes des agrégats population/logement/emploi
-  # (population, habitat, économie) dans l'ordre du registre des ressources,
+  # (population, logement_stock/dpe/prix_dvf, économie) dans l'ordre du registre des ressources,
   # puis les verrous dont TOUTES les dépendances sont définies par ce run —
   # les trois verrous économie (brut économie) et verif_milieux_serie_historique
   # (qui ne lit que fichier_serie_historique, source de l'agrégat population),
   # dans l'ordre du registre des verrous.
   expect_identical(cibles_cron(), c(
-    paste0("forme_", ids_ressources_registre("habitat")),
+    paste0("forme_", c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf"))),
     paste0("forme_", ids_ressources_registre("population")),
     paste0("forme_", ids_ressources_registre("economie")),
     "verif_milieux_serie_historique",

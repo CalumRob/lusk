@@ -204,9 +204,8 @@ lire_dpe_caches <- function(cache = "data/raw", manifest = MANIFEST_DPE) {
 }
 
 # construire_dpe_processe ------------------------------------------------------
-# La construction des données du thème Habitat côté DPE : le seam du module
-# du thème (construire_donnees) — lire les caches et nettoyer en table DPE
-# processée (une ligne par logement-équivalent, nettoyer_dpe.R).
+# Le brut DPE (`brut_dpe`, issue #1424 S7 P2) : lire les caches et nettoyer
+# en table DPE processée (une ligne par logement-équivalent, nettoyer_dpe.R).
 construire_dpe_processe <- function(cache = "data/raw") {
   nettoyer_dpe(lire_dpe_caches(cache))
 }

@@ -13,7 +13,7 @@
 # sources (index_sources) sont eux aussi partagés — une seule
 # implémentation, habitat et Milieux les consomment tels quels.
 #
-# Contrat commun des builders (voir ressources_habitat.R) :
+# Contrat commun des builders (voir ressources_logement_stock.R) :
 #   agregats      : intermédiaire territorial du thème — réindexé ici sur
 #                   l'ordre du jeu, jamais supposé dans cet ordre.
 #   jeu_reference : list(ordre_cibles, reference_version) lu dans le fichier
@@ -178,7 +178,7 @@ sources_depuis_vintages <- function(ids, vintages) {
 # devient ici not_available au lieu d'un mesuré que l'écrivain refuserait
 # ensuite — la forme habitat historique en !is.na laissait passer Inf des
 # deux côtés. Sur des données finies les deux formes coïncident, épinglé
-# par les hash de contenu habitat (test-ressources-habitat-v2.R).
+# par les hash de contenu habitat (tests ressources logement_stock/dpe/prix_dvf).
 # Numérateur nul ou négatif : mesuré (zéro et déclin sont des faits).
 #
 # Plancher communal OPTIONNEL (revue #1413 N2) : `seuil` + `en_commune`

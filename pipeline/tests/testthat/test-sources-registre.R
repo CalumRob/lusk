@@ -67,7 +67,9 @@ expect_ensemble_info <- function(objet, attendu, info = "") {
 manifestes_telecharges <- function() {
   list(
     population = sources_pour(registre_agregats()[["population"]]$sources),
-    habitat = sources_pour(registre_agregats()[["habitat"]]$sources),
+    logement_stock = sources_pour(registre_agregats()[["logement_stock"]]$sources),
+    prix_dvf = sources_pour(registre_agregats()[["prix_dvf"]]$sources),
+    dpe = sources_pour(registre_agregats()[["dpe"]]$sources),
     economie = sources_pour(registre_agregats()[["economie"]]$sources),
     milieux = sources_pour(registre_agregats()[["milieux"]]$sources),
     mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
@@ -246,7 +248,7 @@ test_that("sources_registre() : la ligne epci gardée est celle du fragment uniq
                                   ligne_par_id_registre(MANIFEST_EPCI, "epci")),
     character(0))
   expect_null(epci_registre$pull[[1]])
-  for (slug in c("population", "habitat", "milieux")) {
+  for (slug in c("population", "logement_stock", "milieux")) {
     expect_true("epci" %in% registre_agregats()[[slug]]$sources, info = slug)
     expect_true(setequal(
       colonnes_differentes_registre(

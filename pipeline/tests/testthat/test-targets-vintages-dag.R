@@ -55,7 +55,7 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  for (theme in c("population", "habitat", "economie", "mobilite", "milieux")) {
+  for (theme in c("population", "logement_stock", "prix_dvf", "dpe", "economie", "mobilite", "milieux")) {
     cmd <- commande(paste0("vintages_table_", theme))
     expect_true(grepl("verifier_vintages_attestees", cmd, fixed = TRUE), info = theme)
     # le garde lit le sous-ensemble du registre, pas un manifeste de thème
@@ -103,7 +103,7 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
   cache_vide <- tempfile("cache-vintages-s2-")
   dir.create(cache_vide, recursive = TRUE)
 
-  for (slug in c("population", "economie", "milieux", "programmes")) {
+  for (slug in c("population", "logement_stock", "prix_dvf", "economie", "milieux", "programmes")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
     cmd <- commande(paste0("vintages_table_", slug))
@@ -116,18 +116,17 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
     }
   }
 
-  # Habitat : les lignes non-API valent la projection ; les lignes DPE
-  # (base roulante) suivent le repli historique du builder (lockfile/sidecar,
-  # sinon date du run) — jamais une ligne sans horloge.
-  hab <- vintages_habitat(cache_vide)
+  # DPE (S7 P2) : la table ne porte que les 4 sources de la base roulante ;
+  # ses lignes suivent le repli du builder réel (lockfile/sidecar, sinon date
+  # du run) — jamais une ligne sans horloge. Identité/source/licence égales à
+  # la projection directe des mêmes sources.
+  hab <- vintages_dpe(cache_vide)
   proj_hab <- trie(vintages_depuis_manifest(
-    sources_pour(sources_pour(registre_agregats()[["habitat"]]$sources)$id), cache = cache_vide))
-  ids_api <- sources_pour(registre_agregats()[["habitat"]]$sources)$id[sources_pour(registre_agregats()[["habitat"]]$sources)$type == "api"]
-  expect_identical(trie(hab[!hab$id %in% ids_api, ]),
-                   trie(proj_hab[!proj_hab$id %in% ids_api, ]))
-  expect_setequal(hab$id[hab$id %in% ids_api], ids_api)
-  expect_true(all(grepl("^[0-9]{4}-[0-9]{2}$",
-                        hab$version[hab$id %in% ids_api])))
+    sources_pour(registre_agregats()[["dpe"]]$sources), cache = cache_vide))
+  expect_identical(trie(hab[, c("id", "source", "licence")]),
+                   trie(proj_hab[, c("id", "source", "licence")]))
+  expect_setequal(hab$id, MANIFEST_DPE$id)
+  expect_true(all(grepl("^[0-9]{4}-[0-9]{2}$", hab$version)))
 
   # Mobilité (non expédiée) : la table perd son doublon RP — la ligne
   # voitures/ménage est `logements` datée 2026-06-30 (Q2), et les quatre

@@ -1,7 +1,7 @@
 # ressources_population -------------------------------------------------------
 # Les définitions de ressources v2 de la population (#1359 PR1,
 # ADR-0053) : la couche 2 du modèle en deux couches (#1356 Q8 révisé), sur
-# le modèle de ressources_habitat.R. La couche 1 (sources -> intermédiaire
+# le modèle de ressources_logement_stock.R. La couche 1 (sources -> intermédiaire
 # territorial) vit dans agregats_population.R (`construire_agregats_population` =
 # la cible `agregats_population`) ; cette couche compose ces
 # intermédiaires en Cellules de Forme commune — ni recalcul, ni seconde

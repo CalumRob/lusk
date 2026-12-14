@@ -1,4 +1,4 @@
-# reshape_habitat_rp -----------------------------------------------------------
+# reshape_rp_logement ----------------------------------------------------------
 # Le remodelage de la source RP Logements (issue #14) : les fichiers longs
 # INSEE (DS_RP_LOGEMENT_PRINC, docs/research/rp-logements.md) vers la table
 # des communes bretonnes par le stock de logements — une ligne par commune,
@@ -183,7 +183,7 @@ assembler_communes_rp <- function(logements, statut, build_end, type, epci) {
 # La base des EPCI est le référentiel partagé des territoires (le fragment
 # MANIFEST_EPCI, sources_epci.R, la télécharge via le graphe par source).
 construire_donnees_brut_rp <- function(cache = "data/raw",
-                                       sortie = "data/processed/communes_habitat_rp.rds") {
+                                       sortie = "data/processed/communes_rp_logement.rds") {
   extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)

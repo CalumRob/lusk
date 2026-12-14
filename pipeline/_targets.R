@@ -268,7 +268,7 @@ forme_reference_cible <- tar_target_raw(
 # enregistrée jusqu'à #1363), les producteurs expédiés publient des formes
 # communes v2 (grappe_formes, #1424 S3). Le dispatch restant est celui de la
 # SIGNATURE du builder de vintages (issue #19) : le cache atteint le builder
-# qui le déclare (vintages_habitat lit la date de pull des DPE sur le mtime
+# qui le déclare (vintages_dpe lit la date de pull des DPE sur le mtime
 # du cache) — dispatch sur formals(), jamais sur les noms. Les builders sont
 # appelés PAR SYMBOLE (le nom du registre inséré par as.name() — le suivi
 # d'imports hashe leur corps) : plus aucune résolution inverse d'objet.
@@ -310,7 +310,7 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # supprimés). `vintages_builder = NULL` = projection directe du
   # sous-ensemble du registre (`vintages_depuis_manifest(sources_pour(ids),
   # cache = …)`) ; non-NULL = calcul réel conservé sous son nom courant
-  # (vintages_habitat : le repli DPE sur le cache ; vintages_mobilite : la
+  # (vintages_dpe : le repli DPE sur le cache ; vintages_mobilite : la
   # source composite OCS-GE réseaux + les épingles), appelé par symbole —
   # le cache atteint le builder qui le déclare (dispatch sur la signature).
   # Le builder est résolu par son NOM du registre, à la construction

@@ -9,7 +9,7 @@
 # n'est PAS une dimension (décision todo 9 : chaque établissement actif avec
 # commune et code APE exploitables compte, quelle que soit sa diffusion) — les
 # jumelles O/P d'une même cellule fusionnent en une ligne. Comme
-# reshape_habitat_rp.R, ce fragment lit le cache brut et produit la table
+# reshape_rp_logement.R, ce fragment lit le cache brut et produit la table
 # processée ; le manifeste (sources_sirene.R, todo 1) est le CONTRAT
 # consommé ici — les champs exacts du vocabulaire ODS
 # (codecommuneetablissement, etatadministratifetablissement,
