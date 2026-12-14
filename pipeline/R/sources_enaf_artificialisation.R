@@ -57,7 +57,7 @@ verifier_contrat_enaf_artificialisation <- function(manifest) {
   if (fichiers[["serie_historique"]] != "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip") {
     manquer("fichier", paste0(
       "le contrat épingle le zip DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip de la ",
-      "série historique du recensement (le même fichier que Démographie)"))
+      "série historique du recensement (le même fichier que la population)"))
   }
   # les huit archives d'état OCS-GE : le fichier Géoplateforme ÉPINGLÉ, motif
   # OCS-GE_2-0_ARTIFICIALISATION_GPKG_LAMB93_D0{XX}_{YYYY}-01-01.7z — le

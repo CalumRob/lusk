@@ -28,8 +28,9 @@ MANIFEST_SERIE_HISTORIQUE <- tibble::tribble(
   "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
   paste0(
     "La population du recensement 1968-2023 (POP), mesurée par l'INSEE — la ",
-    "source partagée de la population (le même id/URL que Démographie, le ",
-    "cache idempotent évite le re-téléchargement). L'Histoire du thème (#174) ",
+    "source partagée de la population (un seul id/URL pour tous les ",
+    "consommateurs, le cache idempotent évite le re-téléchargement). L'Histoire ",
+    "du thème (#174) ",
     "la consomme pour la règle de source d'ADR-0014 : la population vient ",
     "TOUJOURS de la série historique, jamais des champs embarqués de ",
     "CONSOENAF (une seule population vraie par fiche) — et pour la règle des ",
