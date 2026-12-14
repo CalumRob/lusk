@@ -134,7 +134,7 @@ async function attendreAcquisitions(): Promise<void> {
   for (let i = 0; i < 5; i++) { await flushPromises(); await nextTick() }
 }
 
-function monterChoix(spec: CahierFigureSpec, targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' = 'filtre') {
+function monterChoix(spec: CahierFigureSpec, targetEncoding: 'filtre' | 'x' | 'y' | 'size' | 'colour' | null = 'filtre') {
   const wrapper = mount(DataChooser, {
     props: {
       open: true, discovery, loading: false, error: null,
@@ -262,6 +262,40 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     const apercu = w.find('[data-filtre-apercu]')
     expect(apercu.exists()).toBe(true)
     expect(apercu.text()).toContain('2 communes retenues sur 3')
+  })
+})
+
+describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
+  it('insertion Barres (bascule de préréglage) : les lignes naissent aux communes', async () => {
+    const w = mount(DataChooser, {
+      props: {
+        open: true, discovery, loading: false, error: null,
+        level: 'commune', spec: null, targetEncoding: null,
+        prereglages: FIGURE_PREREGLAGES, reference, territoire: reference[5]!,
+      },
+    })
+    montages.push(w)
+    await attendreAcquisitions()
+    const typeBarres = w.findAll('button').find((b) => b.text() === 'Barres')!
+    await typeBarres.trigger('click')
+    await attendreAcquisitions()
+    const item = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Population'))!
+    await item.trigger('click')
+    await attendreAcquisitions()
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    expect(sauvegarde.rows.level).toBe('commune')
+  })
+
+  it('édition d’une Barres existante : le niveau stocké est conservé', async () => {
+    const w = monterChoix(specBarres(), null)
+    await attendreAcquisitions()
+    const typeBarres = w.findAll('button').find((b) => b.text() === 'Barres')!
+    await typeBarres.trigger('click')
+    await attendreAcquisitions()
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    expect(sauvegarde.rows.level).toBe('region')
   })
 })
 

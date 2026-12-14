@@ -322,7 +322,8 @@ function initFromProps(): void {
     draftBars.value = barresVides()
     draftEncodings.value = {}
     if (first.mark === 'bar') {
-      draftLevel.value = props.territoire?.type ?? 'region'
+      // Nouvelle figure : « Territoires » démarre aux communes, jamais au territoire du Cahier.
+      draftLevel.value = 'commune'
       activeEncoding.value = null
     } else {
       draftLevel.value = props.level ?? 'commune'
@@ -747,7 +748,8 @@ function onPrereglageChange(id: string): void {
   if (next.mark === 'bar') {
     draftEncodings.value = {}
     draftBars.value = props.spec?.bars ?? barresVides()
-    draftLevel.value = props.territoire?.type ?? 'region'
+    // Bascule vers Barres sur une figure neuve ou non-Barres : communes ; édition Barres : niveau conservé.
+    if (props.spec?.mark !== 'bar') draftLevel.value = 'commune'
     activeEncoding.value = null
     cibleBarre.value = { kind: 'nouvelle' }
     resetDetail()
