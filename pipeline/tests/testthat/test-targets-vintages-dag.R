@@ -69,13 +69,31 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
   expect_false(grepl("fichiers_programmes", cmd_p, fixed = TRUE))
 })
 
-test_that("les projections directes des producteurs sans builder de vintages valent la projection du registre (S2/S7 P0)", {
+test_that("les commandes vintages des producteurs sans builder portent les ids déclarés au registre (S7 P0, revue #1439 S-2)", {
   # S7 P0 : les wrappers `vintages_<thème>()` sont supprimés — grappe_couche1
   # projette directement le sous-ensemble du registre pour démographie,
-  # économie, milieux et programmes (`vintages_builder = NULL`). La preuve :
-  # la projection directe de chaque sous-ensemble déclaré porte exactement
-  # ses ids, une ligne par source, horloges présentes (égalité à l'ordre des
-  # lignes près — l'ordre d'une table de vintages n'est pas publié).
+  # économie, milieux et programmes (`vintages_builder = NULL`). La preuve
+  # porte sur le GRAPHE, pas sur une re-projection : les ids LITTÉRAUX dans
+  # chaque commande `vintages_table_<slug>` du vrai manifeste (projection
+  # directe ET garde attestée, deux occurrences `sources_pour(c(…))`) égalent
+  # exactement les sources déclarées de l'agrégat, dans l'ordre du registre.
+  # Un mutant émettant un mauvais sous-ensemble dans la commande — deps
+  # correctes par ailleurs — casse cette assertion.
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) {
+    gsub("\\s+", " ", manifeste$command[manifeste$name == nom])
+  }
+  ids_des_sources_pour <- function(cmd) {
+    groupes <- regmatches(
+      cmd, gregexpr('sources_pour\\(c\\(([^)]*)\\)\\)', cmd))[[1]]
+    lapply(groupes, function(g) {
+      contenu <- sub('^sources_pour\\(c\\((.*)\\)\\)$', '\\1', g)
+      ids <- regmatches(contenu, gregexpr('"[^"]+"', contenu))[[1]]
+      gsub('"', "", ids, fixed = TRUE)
+    })
+  }
   trie <- function(tab) {
     tab <- as.data.frame(tab)
     tab <- tab[order(tab$id), , drop = FALSE]
@@ -88,12 +106,14 @@ test_that("les projections directes des producteurs sans builder de vintages val
   for (slug in c("demographie", "economie", "milieux", "programmes")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
-    tab <- vintages_depuis_manifest(sources_pour(entree$sources),
-                                    cache = cache_vide)
-    expect_true(setequal(tab$id, entree$sources), info = slug)
-    expect_equal(nrow(tab), length(entree$sources), info = slug)
-    expect_named(tab, c("id", "source", "version", "licence",
-                        "date_reference", "date_publication"), info = slug)
+    cmd <- commande(paste0("vintages_table_", slug))
+    expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", cmd,
+                      fixed = TRUE), info = slug)
+    ensembles <- ids_des_sources_pour(cmd)
+    expect_true(length(ensembles) == 2L, info = slug)
+    for (ids in ensembles) {
+      expect_identical(ids, entree$sources, info = slug)
+    }
   }
 
   # Habitat : les lignes non-API valent la projection ; les lignes DPE
