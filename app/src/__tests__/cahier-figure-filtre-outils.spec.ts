@@ -244,7 +244,8 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
   it('Barres : onglets toile | Filtre, le Filtre s’ouvre sur la rangée des Données', async () => {
     const w = monterChoix(specBarres(filtreAB))
     await attendreAcquisitions()
-    expect(w.find('[data-onglet-barres]').exists()).toBe(true)
+    expect(w.find('[data-onglet="toile"]').exists()).toBe(true)
+    expect(w.find('[data-onglet="toile"]').text()).toContain('barre')
     expect(w.find('[data-filtre-onglet]').exists()).toBe(true)
     expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
     expect(w.find('[data-filtre-effet]').text()).toContain('dans chaque barre')

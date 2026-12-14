@@ -40,6 +40,7 @@ import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 import { composeFigure, type FigureModel } from './grammar'
 import BarresCanvas from './barres/BarresCanvas.vue'
 import FiltreEditor from './filtre/FiltreEditor.vue'
+import OngletsDonnees, { type OngletDonnee } from './OngletsDonnees.vue'
 import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
@@ -166,11 +167,52 @@ const apercuFiltreBrouillon = computed<string | null>(() => texteAppercuFiltre(m
 const erreurFiltreBrouillon = computed(() =>
   Object.keys(draftFiltre.value.conditions).length ? resoudreFiltre(draftFiltre.value).erreur : null)
 const resumeFiltreBrouillon = computed(() => {
-  if (!Object.keys(draftFiltre.value.conditions).length) return FIGURE_FILTRE_AUCUN_LABEL
+  const actives = Object.values(draftFiltre.value.conditions).filter((c) => !c.libre)
+  if (!actives.length) return FIGURE_FILTRE_AUCUN_LABEL
   return verbaliserFiltre(draftFiltre.value, { discovery: props.discovery, reference: props.reference })
-    ?? draftFiltre.value.expression
-    ?? FIGURE_FILTRE_AUCUN_LABEL
+    ?? (draftFiltre.value.expression || FIGURE_FILTRE_AUCUN_LABEL)
 })
+
+/** Les cellules de la bande partagée (#1089 revue C) : mêmes formes Nuage et Barres. */
+const ongletsNuage = computed<OngletDonnee[]>(() => [
+  ...FIGURE_ENCODINGS.map((enc) => ({
+    id: enc,
+    label: FIGURE_ENCODING_COURT_LABELS[enc],
+    choix: encodingStateLabel(enc),
+    actif: activeEncoding.value === enc && onglet.value !== 'filtre',
+    requis: isRequired(enc),
+    rempli: celluleValide(draftEncodings.value[enc]),
+    retirerLabel: draftEncodings.value[enc] !== undefined && draftEncodings.value[enc] !== null && !isRequired(enc)
+      ? FIGURE_RETIRER_VARIABLE_LABEL
+      : null,
+  })),
+  {
+    id: 'filtre',
+    label: FIGURE_SECTION_FILTRE_LABEL,
+    choix: resumeFiltreBrouillon.value,
+    actif: onglet.value === 'filtre',
+    rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre),
+  },
+])
+const ongletsBarres = computed<OngletDonnee[]>(() => [
+  {
+    id: 'toile',
+    label: FIGURE_SECTION_BARRES_LABEL,
+    choix: `${draftBars.value.bars.length} barre${draftBars.value.bars.length > 1 ? 's' : ''}`,
+    actif: onglet.value !== 'filtre',
+  },
+  {
+    id: 'filtre',
+    label: FIGURE_SECTION_FILTRE_LABEL,
+    choix: resumeFiltreBrouillon.value,
+    actif: onglet.value === 'filtre',
+    rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre),
+  },
+])
+function surOngletNuage(id: string): void {
+  if (id === 'filtre') onglet.value = 'filtre'
+  else selectEncoding(id as FigureEncoding)
+}
 
 let controleurValeurs: AbortController | null = null
 let sequenceValeurs = 0
@@ -784,54 +826,19 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <div v-if="!estBarres && mode !== 'variable'" class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
-        <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="choix-donnees__enc-cell">
-          <button
-            type="button"
-            class="choix-donnees__enc"
-            :class="{ 'choix-donnees__enc--actif': activeEncoding === enc && onglet !== 'filtre', 'choix-donnees__enc--rempli': celluleValide(draftEncodings[enc]) }"
-            :aria-pressed="activeEncoding === enc && onglet !== 'filtre'"
-            @click="selectEncoding(enc)"
-          >
-            <span class="choix-donnees__enc-nom">
-              {{ FIGURE_ENCODING_COURT_LABELS[enc] }}
-              <span v-if="isRequired(enc)" class="choix-donnees__requis" aria-hidden="true">*</span>
-            </span>
-            <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
-          </button>
-          <button
-            v-if="draftEncodings[enc] !== undefined && draftEncodings[enc] !== null && !isRequired(enc)"
-            type="button"
-            class="choix-donnees__enc-retirer"
-            :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_ENCODING_COURT_LABELS[enc]}`"
-            @click="retirerEncodage(enc)"
-          >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
-        </div>
-        <div class="choix-donnees__enc-cell">
-          <button
-            type="button"
-            class="choix-donnees__enc"
-            :class="{ 'choix-donnees__enc--actif': onglet === 'filtre', 'choix-donnees__enc--rempli': Object.keys(draftFiltre.conditions).length > 0 }"
-            :aria-pressed="onglet === 'filtre'"
-            data-filtre-onglet
-            @click="onglet = 'filtre'"
-          >
-            <span class="choix-donnees__enc-nom">{{ FIGURE_SECTION_FILTRE_LABEL }}</span>
-            <span class="choix-donnees__enc-valeur">{{ resumeFiltreBrouillon }}</span>
-          </button>
-        </div>
-      </div>
+      <OngletsDonnees
+        v-if="!estBarres && mode !== 'variable'"
+        :onglets="ongletsNuage"
+        :aria-label="FIGURE_SECTION_DONNEES_LABEL"
+        @select="surOngletNuage"
+        @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
+      />
 
-      <div v-if="estBarres && mode !== 'variable'" class="choix-donnees__onglets" role="tablist">
-        <button
-          type="button" class="choix-donnees__onglet" data-onglet-barres
-          :aria-pressed="onglet !== 'filtre'" @click="onglet = 'donnees'"
-        >{{ FIGURE_SECTION_BARRES_LABEL }}</button>
-        <button
-          type="button" class="choix-donnees__onglet" data-filtre-onglet
-          :aria-pressed="onglet === 'filtre'" @click="onglet = 'filtre'"
-        >{{ FIGURE_SECTION_FILTRE_LABEL }}</button>
-      </div>
+      <OngletsDonnees
+        v-if="estBarres && mode !== 'variable'"
+        :onglets="ongletsBarres"
+        @select="(id: string) => (onglet = id === 'filtre' ? 'filtre' : 'donnees')"
+      />
 
       <label v-if="!estBarres && mode !== 'variable'" class="choix-donnees__niveau">
         <span>{{ FIGURE_NIVEAU_LABEL }}</span>
@@ -1005,20 +1012,7 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
 .choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.choix-donnees__strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.choix-donnees__onglets { display: flex; flex-wrap: wrap; gap: 6px; }
-.choix-donnees__onglet { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
-.choix-donnees__onglet[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__filtre { grid-column: 1 / -1; min-width: 0; }
-.choix-donnees__enc-cell { display: grid; gap: 2px; min-width: 0; }
-.choix-donnees__enc-retirer { justify-self: start; padding: 0 2px; border: 0; background: transparent; color: var(--text-secondary); font: 400 0.75rem/1.3 var(--font-body); cursor: pointer; }
-.choix-donnees__enc-retirer:hover { color: var(--red); text-decoration: underline; }
-.choix-donnees__enc { display: grid; gap: 2px; text-align: left; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
-.choix-donnees__enc--actif { outline: 2px solid var(--red); outline-offset: 1px; }
-.choix-donnees__enc--rempli .choix-donnees__enc-valeur { color: var(--editorial-ink, var(--ink)); }
-.choix-donnees__enc-nom { font: 600 0.82rem/1.2 var(--font-body); color: var(--text-secondary); }
-.choix-donnees__enc-valeur { font: 400 0.82rem/1.3 var(--font-body); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.choix-donnees__requis { color: var(--red); margin-left: 2px; }
 .choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
 .choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
 .choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; align-items: start; }
@@ -1068,7 +1062,6 @@ function onLevelChange(next: FigureLevel): void {
   .choix-donnees__pane--hidden-mobile { display: none !important; }
   .choix-donnees { width: 100%; min-height: 100%; }
   .choix-donnees__corps { grid-template-columns: 1fr; }
-  .choix-donnees__strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .choix-donnees__liste { max-height: 40vh; }
   .choix-donnees__details { max-height: none; }
 }
