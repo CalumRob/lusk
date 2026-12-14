@@ -287,6 +287,11 @@ test_that("l'alignement COG 2025 : une édition différente SANS table de passag
   # passage : la traduction est impossible — l'échec est bruyant, jamais une
   # commune NA publiée
   unlink(file.path(cache, "communes_limites.geojson"))
+  # le dossier extrait est PARTAGÉ entre caches du même temporaire (le test
+  # précédent y a déposé un classeur mocké) : le retirer pour ce scénario.
+  cog_extrait <- file.path(dossier_extrait_cache(cache),
+                           "table_passage_annuelle_2025.xlsx")
+  if (file.exists(cog_extrait)) unlink(cog_extrait)
   geom_22001 <- sf::st_polygon(list(polygone_rectangle(0, 0, 100, 100)))
   geom_22999 <- sf::st_polygon(list(polygone_rectangle(100, 0, 200, 100)))
   sf::st_write(
