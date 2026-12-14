@@ -23,11 +23,13 @@ import {
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
   FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
-  FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
-  FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
-  FIGURE_FILTRE_RETIRER_CONDITION_LABEL, figureFiltreRetientLabel,
+  FIGURE_FILTRE_EFFET_AUCUN_TEXT, FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
+  FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
+  FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
+  figureFiltreEffetInclusionAutreNiveauLabel, figureFiltreEffetInclusionMemeNiveauLabel,
+  figureFiltreEffetMembresBarresLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
-  FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL, PLURIELS_NIVEAUX,
+  FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
@@ -106,11 +108,8 @@ function avecEntree(lettre: string, entree: FiltreConditionEntree): void {
 
 /* ---------------------------------------------------------- lignes de conditions */
 
-const NIVEAU_PLURIEL: Record<FigureLevel, string> = {
-  commune: 'les communes', epci: 'les EPCI', departement: 'les départements', region: 'les régions',
-}
 function ligneCondition(entree: FiltreConditionEntree): string {
-  return `${libelleConditionFiltre(entree, ctxVerbalisation.value)} — mesurée sur ${NIVEAU_PLURIEL[entree.source.niveau]}`
+  return `${libelleConditionFiltre(entree, ctxVerbalisation.value)} — mesurée sur ${FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[entree.source.niveau]}`
 }
 /** Le nom de la variable d'une condition : cliquable dans la ligne, il ouvre le sélecteur. */
 function nomVariable(entree: FiltreConditionEntree): string {
@@ -138,20 +137,10 @@ function ouvrirPourLettre(lettre: string): void {
   lettreSelectionnee.value = lettre
   ouvrirSelecteur({ mode: 'remplacement', lettre })
 }
-/** Le nom pluriel du niveau en minuscule de phrase (« les communes », « les EPCI »). */
-function nomPluriel(niveau: FigureLevel): string {
-  return niveau === 'epci' ? 'EPCI' : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
-}
-const NIVEAU_SINGULIER_TEXTE: Record<FigureLevel, string> = {
-  commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
-}
-const articleNiveau: Record<FigureLevel, string> = {
-  commune: 'la commune', epci: 'l’EPCI', departement: 'le département', region: 'la région',
-}
 const phraseEffet = computed(() => {
   const sel = selectionnee.value
   if (!sel) return ''
-  if (sel.entree.libre) return 'Sans effet tant qu’aucune borne n’est posée.'
+  if (sel.entree.libre) return FIGURE_FILTRE_EFFET_LIBRE_TEXT
   if (sel.entree.condition.kind === 'dans' && sel.entree.condition.valeurs.length === 0) {
     return FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
   }
@@ -162,19 +151,16 @@ const phraseEffet = computed(() => {
   const niveauEffet = props.mode === 'barres' && props.niveauSegment ? props.niveauSegment : props.niveauLignes
   const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
-    if (props.mode === 'barres') {
-      return `Elle ne compte, dans chaque barre, que les ${nomPluriel(mesure)} qui la valident.`
-    }
-    const accord = mesure === 'commune' || mesure === 'region' ? 'retenues' : 'retenus'
-    return `Elle recalcule chaque ${NIVEAU_SINGULIER_TEXTE[props.niveauLignes]} sur ses ${nomPluriel(mesure)} ${accord}.`
+    return props.mode === 'barres'
+      ? figureFiltreEffetMembresBarresLabel(mesure)
+      : figureFiltreEffetRecalculLabel(props.niveauLignes, mesure)
   }
   if (effet === 'inclusion') {
-    if (mesure === props.niveauLignes) {
-      return `Elle ne garde que les ${nomPluriel(props.niveauLignes)} qui la valident.`
-    }
-    return `Elle garde les ${nomPluriel(props.niveauLignes)} dont ${articleNiveau[mesure]} la valide.`
+    return mesure === props.niveauLignes
+      ? figureFiltreEffetInclusionMemeNiveauLabel(props.niveauLignes)
+      : figureFiltreEffetInclusionAutreNiveauLabel(props.niveauLignes, mesure)
   }
-  return 'Sans effet sur cette figure : la barre garde sa valeur publiée.'
+  return FIGURE_FILTRE_EFFET_AUCUN_TEXT
 })
 
 function retirerCondition(lettre: string): void {
@@ -696,7 +682,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                   :data-filtre-choisir-variable="lettre"
                   :aria-label="`${FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL} (${lettre})`"
                   @click.stop="ouvrirPourLettre(lettre)"
-                >{{ partiesLigne(modelValue.conditions[lettre]!).nom }}</button>{{ partiesLigne(modelValue.conditions[lettre]!).apres }} — mesurée sur {{ NIVEAU_PLURIEL[modelValue.conditions[lettre]!.source.niveau] }}
+                >{{ partiesLigne(modelValue.conditions[lettre]!).nom }}</button>{{ partiesLigne(modelValue.conditions[lettre]!).apres }} — mesurée sur {{ FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[modelValue.conditions[lettre]!.source.niveau] }}
               </span>
               <button
                 type="button" class="filtre-editeur__retirer-croix"
@@ -726,7 +712,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
           <span>{{ FIGURE_FILTRE_MESUREE_SUR_LABEL }}</span>
           <select class="filtre-editeur__input" data-filtre-niveau :value="selectionnee.entree.source.niveau" @change="surNiveau">
             <option v-for="niveau in niveauxOptions(selectionnee.entree)" :key="niveau" :value="niveau">
-              {{ NIVEAU_PLURIEL[niveau] }}
+              {{ FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE[niveau] }}
             </option>
           </select>
         </label>

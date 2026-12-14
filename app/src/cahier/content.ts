@@ -315,6 +315,41 @@ export const FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT = 'Ce filtre ne change pas les
 export const FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT = 'Dans les barres où elle s’applique, elle ne compte que les territoires qui la valident.'
 /** Phrase d'effet d'une condition « dans » sans catégorie choisie (#1089 revue S6) : inerte comme une libre. */
 export const FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT = 'Sans effet tant qu’aucune catégorie n’est choisie.'
+/** Phrase d'effet d'une condition libre (#1089 revue nits) : aucune borne posée, aucun effet. */
+export const FIGURE_FILTRE_EFFET_LIBRE_TEXT = 'Sans effet tant qu’aucune borne n’est posée.'
+/** Phrase d'effet sans relation avec la cible (#1089 revue nits) : la valeur publiée reste. */
+export const FIGURE_FILTRE_EFFET_AUCUN_TEXT = 'Sans effet sur cette figure : la barre garde sa valeur publiée.'
+/** Le pluriel d'un niveau précédé de l'article, pour « mesurée sur les communes » (#1089 revue nits). */
+export const FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE: Record<FigureLevel, string> = {
+  commune: 'les communes', epci: 'les EPCI', departement: 'les départements', region: 'les régions',
+}
+/** L'article d'un niveau au singulier, pour « dont l'EPCI la valide » (#1089 revue nits). */
+export const FIGURE_FILTRE_NIVEAU_ARTICLE: Record<FigureLevel, string> = {
+  commune: 'la commune', epci: 'l’EPCI', departement: 'le département', region: 'la région',
+}
+/** Le nom pluriel du niveau en minuscule de phrase (« communes », « EPCI ») (#1089 revue nits). */
+export function figureFiltreNomPluriel(niveau: FigureLevel): string {
+  return niveau === 'epci'
+    ? 'EPCI'
+    : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
+}
+/** Effet membres aux Barres (#1089 revue nits) : la barre ne compte que les membres validants. */
+export function figureFiltreEffetMembresBarresLabel(niveauMesure: FigureLevel): string {
+  return `Elle ne compte, dans chaque barre, que les ${figureFiltreNomPluriel(niveauMesure)} qui la valident.`
+}
+/** Effet membres au Nuage (#1089 revue nits) : chaque ligne est recalculée sur ses membres validants. */
+export function figureFiltreEffetRecalculLabel(niveauLignes: FigureLevel, niveauMesure: FigureLevel): string {
+  const accord = niveauMesure === 'commune' || niveauMesure === 'region' ? 'retenues' : 'retenus'
+  return `Elle recalcule chaque ${FIGURE_FILTRE_NIVEAU_SINGULIER[niveauLignes]} sur ses ${figureFiltreNomPluriel(niveauMesure)} ${accord}.`
+}
+/** Effet inclusion au niveau propre (#1089 revue nits). */
+export function figureFiltreEffetInclusionMemeNiveauLabel(niveauLignes: FigureLevel): string {
+  return `Elle ne garde que les ${figureFiltreNomPluriel(niveauLignes)} qui la valident.`
+}
+/** Effet inclusion sur l'ancêtre (#1089 revue nits). */
+export function figureFiltreEffetInclusionAutreNiveauLabel(niveauLignes: FigureLevel, niveauMesure: FigureLevel): string {
+  return `Elle garde les ${figureFiltreNomPluriel(niveauLignes)} dont ${FIGURE_FILTRE_NIVEAU_ARTICLE[niveauMesure]} la valide.`
+}
 /** Phrase d'absence du compte d'aperçu (#1089 revue) : sa propre ligne, jamais jointe par un tiret. */
 export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les composantes nécessaires ne sont pas publiées.'
 export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'
@@ -329,18 +364,14 @@ export function figureFiltreRetenuLabel(retenues: number, total: number, niveau:
 /** Repli honnête quand aucun libellé lecteur ne se résout (#1089 revue item 6) : jamais un code. */
 export const FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL = 'variable indisponible'
 
-const FIGURE_FILTRE_NIVEAU_SINGULIER = {
+export const FIGURE_FILTRE_NIVEAU_SINGULIER = {
   commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
 } as const
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
 
 /** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */
 function figureFiltreNomNiveau(retenues: number, niveau: FigureLevel): string {
-  return retenues > 1
-    ? (niveau === 'epci'
-      ? 'EPCI'
-      : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1))
-    : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
+  return retenues > 1 ? figureFiltreNomPluriel(niveau) : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
 }
 
 /** « 737 communes retenues sur 1 202 » : le niveau pluriel existant, l'accord du niveau. */

@@ -657,6 +657,36 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(w.find('[data-filtre-etendue]').text()).toMatch(/min 5\s000 · médiane 25\s000 · max 30\s000/)
   })
 
+  it('éco-activités : ressource sans coordonnées, cohorte arrivant après le montage (régression nommée, retour 3)', async () => {
+    const discoveryEco = [...discovery, {
+      resource_id: 'eco_activites', label: 'Part des éco-activités', unit: '%', theme_id: 'economie',
+      allowed_levels: ['commune', 'epci', 'departement', 'region'],
+      cellule: { coordinates: [], default_point: null },
+    }] as any
+    const celluleEco = { resource: 'eco_activites', coordinates: {} }
+    const cohorteEco: any[] = [{
+      key: `${cellKey(celluleEco)}|commune`, cell: celluleEco, level: 'commune', availability: { status: 'available' },
+      values: [
+        { territory: '22001', type: 'commune', nom: 'A', value: 0.125, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'B', value: 0.34, status: 'measured', sources: [] },
+        { territory: '29001', type: 'commune', nom: 'C', value: 0.22, status: 'measured', sources: [] },
+      ],
+    }]
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: {
+          conditions: { A: { source: { kind: 'cellule', cellule: celluleEco, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true } },
+          expression: '', auto: true,
+        },
+        niveauLignes: 'commune', mode: 'nuage', discovery: discoveryEco, reference, cohorts: [],
+      },
+    })
+    montages.push(w)
+    expect(w.text()).toContain('Aucune valeur lue pour cette variable')
+    await w.setProps({ cohorts: cohorteEco })
+    expect(w.find('[data-filtre-etendue]').text()).toMatch(/min 12,5 · médiane 22 · max 34/)
+  })
+
   it('cohorte qui arrive après coup : les valeurs apparaissent (cache jamais empoisonné par l’absence)', async () => {
     const w = monterEditeur({
       conditions: { A: { ...filtreAB.conditions.A, libre: true } },

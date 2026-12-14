@@ -1448,7 +1448,7 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
 
     const inutilisee = parserExpressionFiltre('A ET B', conditions as any)
     expect(inutilisee.ok).toBe(false)
-    if (!inutilisee.ok) { expect(inutilisee.erreur.message).toContain('C') }
+    if (!inutilisee.ok) { expect(inutilisee.erreur.message).toContain('C'); expect(inutilisee.erreur.position).toBe('A ET B'.length) }
 
     const vide = parserExpressionFiltre('   ', conditions as any)
     expect(vide.ok).toBe(false)

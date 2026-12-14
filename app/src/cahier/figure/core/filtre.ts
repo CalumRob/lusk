@@ -250,7 +250,9 @@ export function parserExpressionFiltre(
       .filter((lettre) => !utilisees.has(lettre))
       .sort()
     if (inutilisees.length) {
-      erreurParseur(`Condition${inutilisees.length > 1 ? 's' : ''} inutilisée${inutilisees.length > 1 ? 's' : ''} dans l’expression : ${inutilisees.join(', ')}.`, 0)
+      // La lettre manquante se pointe en fin du texte tapé (#1089 revue nits) :
+      // c'est là qu'elle s'ajoute — jamais une position 0 arbitraire.
+      erreurParseur(`Condition${inutilisees.length > 1 ? 's' : ''} inutilisée${inutilisees.length > 1 ? 's' : ''} dans l’expression : ${inutilisees.join(', ')}.`, texte.length)
     }
     return { ok: true, arbre }
   } catch (e) {
