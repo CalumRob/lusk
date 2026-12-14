@@ -72,3 +72,12 @@ calculer_bornes_communes <- function(bornes, base_epci) {
     dplyr::arrange(commune)
 }
 
+# construire_brut_bornes ---------------------------------------------------------
+# Le brut v2 des bornes de recharge (issue #1363 PR1) : le fichier IRVE direct
+# lu et normalisé en la table contrat {code_insee_commune, id_station_itinerance}
+# — identique à l'ancien composant bornes_recharges du brut Mobilité.
+construire_brut_bornes <- function(cache = "data/raw") {
+  normaliser_bornes_recharges(
+    lire_bornes_recharges(
+      file.path(cache, sources_pour("bornes-recharges")$fichier[[1L]])))
+}

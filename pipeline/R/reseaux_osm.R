@@ -116,3 +116,19 @@ lire_parkings_osm <- function(chemin_pbf) {
   normaliser_parkings_osm(x)
 }
 
+# construire_brut_reseaux_osm / construire_brut_parkings_osm ---------------------
+# Les deux bruts OSM de la couche 1 v2 (issue #1363 PR1) : la couche `lines`
+# normalisée (mode t/c) et la couche `multipolygons` des parkings normalisée,
+# lus dans le MÊME pbf Geofabrik via les lecteurs uniques. `brut_reseaux_osm`
+# est primaire de l'agrégat réseaux et partagé par l'agrégat stationnement ;
+# `brut_parkings_osm` est un relais partagé (aucun agrégat ne l'a pour brut
+# primaire). La fraîcheur vient de `fichier_osm_reseaux` par contenu.
+construire_brut_reseaux_osm <- function(cache = "data/raw") {
+  lire_lignes_osm(
+    file.path(cache, sources_pour("osm_reseaux")$fichier[[1L]]))
+}
+
+construire_brut_parkings_osm <- function(cache = "data/raw") {
+  lire_parkings_osm(
+    file.path(cache, sources_pour("osm_reseaux")$fichier[[1L]]))
+}

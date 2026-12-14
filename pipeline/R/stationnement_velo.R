@@ -134,3 +134,13 @@ calculer_stationnement_velo_communes <- function(velo) {
     dplyr::arrange(commune)
 }
 
+# construire_brut_stationnement ------------------------------------------------
+# Le brut v2 du hub stationnement vélo (issue #1363 PR1) : le fichier direct
+# lu et normalisé en une ligne par (commune × millésime) — identique à l'ancien
+# composant stationnement_velo du brut Mobilité (la sélection du dernier
+# millésime est l'affaire de l'agrégat).
+construire_brut_stationnement <- function(cache = "data/raw") {
+  normaliser_stationnement_velo(
+    lire_stationnement_velo(
+      file.path(cache, sources_pour("stationnement-velo")$fichier[[1L]])))
+}

@@ -182,3 +182,16 @@ agreger_voitures_territoires <- function(voitures_communes, base_epci) {
     dplyr::arrange(code, detail)
 }
 
+# construire_brut_voitures_menage ------------------------------------------------
+# Le brut v2 de la demande (issue #1363 PR1) : le cube RP logements ÉTRAIT lu
+# par la cible d'extraction `fichier_logements_extrait` (aucun dézippage ici) et
+# pivoté par extraire_voitures — identique à l'ancien composant voitures de
+# construire_donnees_mobilite.
+construire_brut_voitures_menage <- function(
+    cache = "data/raw",
+    fichier_logements_extrait = file.path(
+      dossier_extrait_cache(cache), "DS_RP_LOGEMENT_PRINC_2023_data.csv")) {
+  lire_voitures_communes(
+    chemin_extrait(fichier_logements_extrait,
+                   "DS_RP_LOGEMENT_PRINC_2023_data.csv"))
+}

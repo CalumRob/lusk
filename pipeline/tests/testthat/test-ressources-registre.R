@@ -46,7 +46,10 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
                    c("logement_stock", "prix_dvf", "dpe", "population",
                      "eco_activites", "structure_etablissements",
                      "effectifs_salaries", "chomage", "artificialisation",
-                     "enaf", "membres_programmes", "subventions", "mobilite"))
+                     "enaf", "membres_programmes", "subventions", "mobilite",
+                     "voitures_menage", "reseaux", "surface_routiere",
+                     "offre_tc", "offre_cyclable", "stationnement",
+                     "ravitaillement", "raccordement"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -292,7 +295,8 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
       expect_true(is.function(getFromNamespace(entree$vintages_builder, "lusk")),
                   info = slug)
     }
-    expect_identical(entree$raccordement, identical(slug, "mobilite"),
+    expect_identical(entree$raccordement,
+                     slug %in% c("mobilite", "raccordement"),
                      info = slug)
   }
   # les entrées supplémentaires tracées sont déclarées par symboles nommés :

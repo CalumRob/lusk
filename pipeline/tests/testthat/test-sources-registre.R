@@ -79,6 +79,14 @@ manifestes_telecharges <- function() {
     artificialisation = sources_pour(registre_agregats()[["artificialisation"]]$sources),
     enaf = sources_pour(registre_agregats()[["enaf"]]$sources),
     mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
+    voitures_menage = sources_pour(registre_agregats()[["voitures_menage"]]$sources),
+    reseaux = sources_pour(registre_agregats()[["reseaux"]]$sources),
+    surface_routiere = sources_pour(registre_agregats()[["surface_routiere"]]$sources),
+    offre_tc = sources_pour(registre_agregats()[["offre_tc"]]$sources),
+    offre_cyclable = sources_pour(registre_agregats()[["offre_cyclable"]]$sources),
+    stationnement = sources_pour(registre_agregats()[["stationnement"]]$sources),
+    ravitaillement = sources_pour(registre_agregats()[["ravitaillement"]]$sources),
+    raccordement = sources_pour(registre_agregats()[["raccordement"]]$sources),
     membres_programmes = sources_pour(registre_agregats()[["membres_programmes"]]$sources),
     subventions = sources_pour(registre_agregats()[["subventions"]]$sources),
     MANIFEST_CLASSES_DENSITE = MANIFEST_CLASSES_DENSITE,
@@ -97,9 +105,9 @@ registre <- sources_registre()
 
 # --- le registre lui-même ------------------------------------------------------
 
-test_that("sources_registre() : 67 lignes, id et fichier uniques, schéma union exact", {
+test_that("sources_registre() : 68 lignes, id et fichier uniques, schéma union exact", {
   expect_s3_class(registre, "tbl_df")
-  expect_equal(nrow(registre), 67L)
+  expect_equal(nrow(registre), 68L)
   expect_equal(anyDuplicated(registre$id), 0L)
   expect_equal(anyDuplicated(registre$fichier), 0L)
   expect_false(anyNA(registre$id))
@@ -167,7 +175,7 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   expect_equal(ligne_serie$date_publication, "2026-06-30")
 })
 
-test_that("sources_registre() : les sous-ensembles des agrégats (77 lignes) recouvrent le registre (67)", {
+test_that("sources_registre() : les sous-ensembles des agrégats (102 lignes) recouvrent le registre (68)", {
   # Issue #1424 S7 P0 : les manifestes-vues de thème sont supprimés — le fait
   # prouvé ici est celui qui survit : les ids déclarés par les agrégats (lus
   # dans le registre) recouvrent exactement les 67 ids, chaque ligne partagée
@@ -177,9 +185,9 @@ test_that("sources_registre() : les sous-ensembles des agrégats (77 lignes) rec
   # 75 avant #1424 S7 P3, le snapshot SIRENE comptant pour ses deux blocs
   # éco et structure), 67 ids et 67 fichiers uniques, aucun id retiré.
   U <- dplyr::bind_rows(manifestes_telecharges())
-  expect_equal(nrow(U), 77L)
-  expect_equal(length(unique(U$id)), 67L)
-  expect_equal(length(unique(U$fichier)), 67L)
+  expect_equal(nrow(U), 102L)
+  expect_equal(length(unique(U$id)), 68L)
+  expect_equal(length(unique(U$fichier)), 68L)
   expect_false(any(IDS_SOURCES_RETIRES %in% U$id))
   expect_setequal(registre$id, unique(U$id))
 })
@@ -208,6 +216,7 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
     MANIFEST_BORNES = MANIFEST_BORNES,
     MANIFEST_STATIONNEMENT_VELO = MANIFEST_STATIONNEMENT_VELO,
     MANIFEST_BPE_B316 = MANIFEST_BPE_B316,
+    MANIFEST_AEDAR_ADRESSES = MANIFEST_AEDAR_ADRESSES,
     MANIFEST_COG_PASSAGE = MANIFEST_COG_PASSAGE,
     MANIFEST_SNCF_VOYAGEURS = MANIFEST_SNCF_VOYAGEURS,
     MANIFEST_DILA_BDL = MANIFEST_DILA_BDL,

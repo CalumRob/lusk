@@ -53,6 +53,25 @@ AEDAR_AGGREGATE_LEVEL_COLUMNS <- list(
 # resources never carry. It is a separate pinned input, resolved by name in the
 # raw cache unless LUSK_AEDAR_ADDRESS_ORIGINS points elsewhere.
 AEDAR_ADDRESS_ORIGIN_FILE <- "aedar-address-origins-2026v1.parquet"
+# Pin SHA-256 du spine (#1363 PR1, Q-A4) : la valeur réelle est calculée sur
+# le fichier du PC au temps de la preuve PR4 — aucune valeur n'est inventée
+# ici. Tant que la constante est NA, la lecture ne compare rien ; dès qu'elle
+# est fixée, verifier_pin_aedar_adresses() refuse toute divergence d'octets.
+AEDAR_ADRESSES_SHA256 <- NA_character_
+
+verifier_pin_aedar_adresses <- function(chemin) {
+  if (is.na(AEDAR_ADRESSES_SHA256) || !nzchar(AEDAR_ADRESSES_SHA256)) {
+    return(invisible(FALSE))
+  }
+  observe <- empreinte_fichier(chemin)
+  if (!identical(observe, AEDAR_ADRESSES_SHA256)) {
+    stop("Spine d'adresses AEDAR — empreinte SHA-256 divergente pour ",
+         basename(chemin), " (attendu ", AEDAR_ADRESSES_SHA256,
+         ", observé ", if (is.null(observe)) "<absent>" else observe, ").",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
 
 # Single resolution seam shared by the density and littoral pool builders and
 # read_aedar_comparison_inputs: an explicit LUSK_AEDAR_ADDRESS_ORIGINS wins,

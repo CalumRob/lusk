@@ -49,3 +49,12 @@ lire_communes_limites <- function(chemin) {
   bretagne %>% sf::st_make_valid()
 }
 
+# construire_brut_communes_limites -----------------------------------------------
+# Le brut relais partagé `brut_communes_limites` (issue #1363 PR1) : lit le
+# GeoJSON Admin Express filtré Bretagne par le lecteur unique
+# lire_communes_limites ; la fraîcheur vient de la cible `fichier_communes_limites`
+# (déclarée en amont par le graphe).
+construire_brut_communes_limites <- function(cache = "data/raw") {
+  lire_communes_limites(
+    file.path(cache, sources_pour("communes_limites")$fichier[[1L]]))
+}

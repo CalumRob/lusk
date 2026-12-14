@@ -68,6 +68,7 @@ lire_adresses_residentielles <- function(chemin) {
          ") — le spine AEDAR enregistré est requis par Offre TC.",
          call. = FALSE)
   }
+  verifier_pin_aedar_adresses(chemin)
   as.data.frame(nanoparquet::read_parquet(chemin))[
     c("address_id", "code_insee", "lon", "lat")
   ]
@@ -221,5 +222,23 @@ construire_sources_offre_mobilite <- function(
     stationnement_velo = normaliser_stationnement_velo(
       lire_stationnement_velo(file.path(cache, fichier("stationnement-velo")))
     )
+  )
+}
+
+# construire_brut_offre_tc ------------------------------------------------------
+# Le brut v2 de l'offre TC (issue #1363 PR1) : les arrêts GTFS lus dans
+# l'extraction `fichier_korrigo_extrait` et le spine d'adresses résidentielles
+# AEDAR lu dans sa source enregistrée `aedar_adresses` (cible `fichier_aedar_adresses`,
+# jamais l'override d'environnement dans le chemin du graphe). Retourne la liste
+# des deux tables normalisées — les deux composants de l'ancien brut Mobilité.
+construire_brut_offre_tc <- function(
+    cache = "data/raw",
+    fichier_korrigo_extrait = file.path(
+      dossier_extrait_cache(cache), "stops.txt")) {
+  list(
+    korrigo = normaliser_stops_gtfs(lire_stops_gtfs(fichier_korrigo_extrait)),
+    adresses_residentielles = normaliser_adresses_residentielles(
+      lire_adresses_residentielles(
+        file.path(cache, sources_pour("aedar_adresses")$fichier[[1L]])))
   )
 }
