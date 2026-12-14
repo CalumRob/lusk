@@ -3,6 +3,9 @@
  * La bande d'onglets des Données (#1089 revue) : UNE forme partagée pour les
  * pas du Nuage (X / Y / Taille / Couleur / Filtre) et les onglets des Barres
  * (Barres / Filtre) — mêmes cellules (nom + choix courant), mêmes classes.
+ * Sémantique honnête (#1089 revue S4) : boutons-presse simples (`aria-pressed`)
+ * dans un `role="group"` — ce ne sont pas des tabs ARIA (aucun panneau lié,
+ * aucune navigation clavier en flèches à promettre).
  */
 export interface OngletDonnee {
   id: string
@@ -26,7 +29,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="choix-donnees__strip" role="tablist" :aria-label="ariaLabel">
+  <div class="choix-donnees__strip" role="group" :aria-label="ariaLabel">
     <div v-for="onglet in onglets" :key="onglet.id" class="choix-donnees__enc-cell">
       <button
         type="button"

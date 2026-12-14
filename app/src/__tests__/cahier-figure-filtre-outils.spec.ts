@@ -490,6 +490,18 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(specEmise.conditions.A.condition).toEqual({ kind: 'au-moins', valeur: 20_000 })
   })
 
+  it('carte de condition : lettre et nom de variable sont de vrais boutons (S4)', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    const variable = w.find('[data-filtre-choisir-variable="A"]')
+    expect(variable.element.tagName).toBe('BUTTON')
+    const lettre = w.find('[data-filtre-condition-lettre="A"]')
+    expect(lettre.element.tagName).toBe('BUTTON')
+    await variable.trigger('click')
+    expect(w.find('.filtre-editeur__selecteur').exists()).toBe(true)
+  })
+
   it('compte retenu de la condition seule : numérique affiché, suit la borne commitée', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,

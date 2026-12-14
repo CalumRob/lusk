@@ -684,20 +684,20 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                 class="filtre-editeur__condition"
                 :data-filtre-condition-lettre="lettre"
                 :aria-pressed="lettre === lettreSelectionnee"
+                :aria-label="ligneCondition(modelValue.conditions[lettre]!)"
                 @click="lettreSelectionnee = lettre"
               >
                 <span class="filtre-editeur__lettre">{{ lettre }}</span>
-                <span class="filtre-editeur__condition-texte">
-                  {{ partiesLigne(modelValue.conditions[lettre]!).avant }}<span
-                    class="filtre-editeur__variable" tabindex="0"
-                    :data-filtre-choisir-variable="lettre"
-                    role="button"
-                    :aria-label="`${FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL} (${lettre})`"
-                    @click.stop="ouvrirPourLettre(lettre)"
-                    @keydown.enter.stop.prevent="ouvrirPourLettre(lettre)"
-                  >{{ partiesLigne(modelValue.conditions[lettre]!).nom }}</span>{{ partiesLigne(modelValue.conditions[lettre]!).apres }} — mesurée sur {{ NIVEAU_PLURIEL[modelValue.conditions[lettre]!.source.niveau] }}
-                </span>
               </button>
+              <span class="filtre-editeur__condition-texte">
+                {{ partiesLigne(modelValue.conditions[lettre]!).avant }}<button
+                  type="button"
+                  class="filtre-editeur__variable"
+                  :data-filtre-choisir-variable="lettre"
+                  :aria-label="`${FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL} (${lettre})`"
+                  @click.stop="ouvrirPourLettre(lettre)"
+                >{{ partiesLigne(modelValue.conditions[lettre]!).nom }}</button>{{ partiesLigne(modelValue.conditions[lettre]!).apres }} — mesurée sur {{ NIVEAU_PLURIEL[modelValue.conditions[lettre]!.source.niveau] }}
+              </span>
               <button
                 type="button" class="filtre-editeur__retirer-croix"
                 :data-filtre-retirer-condition="lettre"
@@ -872,10 +872,10 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
 .filtre-editeur__condition-ligne { display: grid; gap: 2px; }
 .filtre-editeur__condition-carte { display: flex; align-items: flex-start; gap: 2px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); min-width: 0; }
 .filtre-editeur__condition-carte--active { outline: 2px solid var(--red); outline-offset: 1px; background: color-mix(in srgb, var(--red) 8%, transparent); }
-.filtre-editeur__condition { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 auto; text-align: left; padding: 0.4rem 0.5rem; border: 0; background: transparent; color: inherit; font: 400 0.9rem/1.35 var(--font-body); cursor: pointer; min-width: 0; }
+.filtre-editeur__condition { flex: 0 0 auto; padding: 0.4rem 0.2rem 0.4rem 0.5rem; border: 0; background: transparent; cursor: pointer; }
 .filtre-editeur__lettre { flex: 0 0 auto; font: 700 0.95rem/1.2 var(--font-body); color: var(--red); }
-.filtre-editeur__condition-texte { min-width: 0; overflow-wrap: anywhere; }
-.filtre-editeur__variable { color: var(--red); text-decoration: underline; cursor: pointer; }
+.filtre-editeur__condition-texte { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 0.4rem 0; font: 400 0.9rem/1.35 var(--font-body); }
+.filtre-editeur__variable { padding: 0; border: 0; background: transparent; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; }
 .filtre-editeur__variable:hover, .filtre-editeur__variable:focus-visible { outline: none; font-weight: 600; }
 .filtre-editeur__retirer-croix { flex: 0 0 auto; padding: 0.3rem 0.5rem; border: 0; background: transparent; color: var(--text-secondary); font: 400 1rem/1 var(--font-body); cursor: pointer; }
 .filtre-editeur__retirer-croix:hover { color: var(--red); }
