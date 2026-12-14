@@ -65,13 +65,22 @@ function selectFigureNode(): void {
 function onFigurePointerDown(event: PointerEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode()
+  // Même frontière que le mousedown (#1452 revue) : ProseMirror amorce aussi sa
+  // sélection au glisser depuis pointerdown — elle ne doit jamais naître ici.
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 function onFigureMouseDown(event: MouseEvent): void {
   if (!shouldSelectFigure(event)) return
   selectFigureNode()
-  // Prevent ProseMirror from moving selection away from the node on mouse/touch click.
+  // Prevent ProseMirror from moving selection away from the node on mouse/touch click,
+  // and stop its own drag-selection setup: a drag starting in the chart zone must
+  // never grow into a text selection spanning the figure texts (#1452 revue).
+  // (The mousedown preventDefault already barred native node-drag from here;
+  // moving a block stays on its grip handle.)
   event.preventDefault()
+  event.stopPropagation()
 }
 
 function onFigureClick(event: MouseEvent): void {

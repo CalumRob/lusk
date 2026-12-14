@@ -367,7 +367,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
   })
 
   it('la zone graphique est un objet non éditable : ni caret ni sélection de texte n’y naissent (#1452 revue)', async () => {
-    const { wrapper } = await monter([figureTerritoires])
+    const { wrapper, vm } = await monter([figureTerritoires])
     const zone = wrapper.find('.cahier-figure-chart-area')
     expect(zone.attributes('contenteditable')).toBe('false')
     expect(wrapper.find('.cahier-barres').attributes('contenteditable')).toBe('false')
@@ -377,6 +377,17 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(source).toContain('class="cahier-figure-chart-area" contenteditable="false"')
     expect(source).toContain('.cahier-figure-chart-area { user-select: none; cursor: pointer; }')
     expect(source).toContain('.cahier-figure-chart-area :deep(svg) { user-select: none; }')
+    // Un mousedown né sur une barre sélectionne la Figure et ne laisse aucun
+    // geste de sélection de texte se mettre en place (preventDefault + arrêt).
+    const barre = wrapper.find('[data-barre="0"]').element as HTMLElement
+    const evenement = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    barre.dispatchEvent(evenement)
+    await settle()
+    expect(evenement.defaultPrevented).toBe(true)
+    const pointeur = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+    barre.dispatchEvent(pointeur)
+    expect(pointeur.defaultPrevented).toBe(true)
+    expect(vm.editor.state.selection.node?.type.name).toBe('figure')
     wrapper.unmount()
   })
 
