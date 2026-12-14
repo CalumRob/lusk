@@ -527,7 +527,7 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
   it('aide d’expression toujours visible sous le champ', async () => {
     const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
     expect(w.text()).toContain('ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.')
-    expect(w.text()).toContain('Exemple : (A ET B) OU NON C.')
+    expect(w.text()).toContain('Exemple : A ET (B OU NON C).')
   })
 
   it('phrase d’effet en langage plain pour un prédicat plus fin que les lignes', async () => {
