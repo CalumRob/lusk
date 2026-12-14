@@ -88,9 +88,15 @@ describe('Accueil — direction approuvée #1027', () => {
   it('conserve la signature et l’hermine, sans légende de prononciation mais avec un nom accessible', async () => {
     const { wrapper } = await monter()
     expect(wrapper.find('.accueil-hero .lusk-marque__ermine').exists()).toBe(true)
-    expect(wrapper.find('.lusk-marque__mot').text()).toBe('lusk')
+    const mot = wrapper.find('.lusk-marque__mot')
+    expect(mot.exists()).toBe(true)
+    // The hero block is a labelled image, so the outlined wordmark drawing
+    // itself is hidden from assistive technology (never double-announced).
+    const marque = wrapper.get('.accueil-hero-marque')
+    expect(marque.attributes('role')).toBe('img')
+    expect(marque.attributes('aria-label')).toBe('Lusk — breton, élan, mouvement')
+    expect(mot.attributes('aria-hidden')).toBe('true')
     expect(wrapper.find('.accueil-marque-caption').exists()).toBe(false)
-    expect(wrapper.get('.accueil-hero-marque').attributes('aria-label')).toBe('Lusk — breton, élan, mouvement')
     expect(wrapper.find('.accueil-accroche').text()).toBe('Intelligence territoriale en Bretagne')
   })
 

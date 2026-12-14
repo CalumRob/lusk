@@ -41,6 +41,7 @@ const fixture = JSON.parse(readFileSync(
   baseline: { y: number }
   derived: {
     svgTopAboveBaseline: number
+    wordTopAboveBaseline: number
     pathInkTopInBox: number
     pathInkBottomInBox: number
     pathWordToErmineGap: number
@@ -109,6 +110,9 @@ describe('#1024 — placement du lockup : la géométrie partagée, pas un litt�
     expect(font.yMax('l')).toBe(1434)
     expect(font.yMax('k')).toBe(1434)
     expect(MARQUE_LUSK_LOCKUP.ascensionEncreMotEm).toBe(font.yMax('l')! / font.unitsPerEm)
+    // The old live-text line-box baseline fact (used by the vertical lockup
+    // calibration of the outlined wordmark) is the fixture's own measurement.
+    expect(MARQUE_LUSK_LOCKUP.baseMotLigneEm).toBeCloseTo(fixture.derived.wordTopAboveBaseline, 10)
     // The two remaining inputs are real header measurements (read-only capture):
     // the ink gap from the word ascender to the ermine top, and the ermine ink
     // top inside its box.

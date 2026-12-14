@@ -76,13 +76,21 @@ afterEach(() => {
 const LIENS_NAV = ['Territoires', 'Indicateurs', 'Atelier', 'Sources', 'À propos']
 
 describe('AppHeader — le mot-clé et la navigation', () => {
-  it('renders the locked brand lockup — ermine + italic "lusk" — linking to /', async () => {
+  it('renders the locked brand lockup — ermine + outlined "lusk" — linking to /', async () => {
     const { wrapper } = await montage()
 
     const marque = wrapper.find('.en-tete-marque')
-    expect(marque.text()).toBe('lusk')
     expect(marque.find('.lusk-marque__ermine').exists()).toBe(true)
+    const mot = marque.find('.lusk-marque__mot')
+    expect(mot.exists()).toBe(true)
+    expect(mot.attributes('viewBox')).toBeTruthy()
+    // The link carries the accessible name; the wordmark leaf is decorative so
+    // "lusk" is not announced a second time inside it.
     expect(marque.attributes('aria-label')).toBe('lusk — Accueil')
+    expect(mot.attributes('aria-hidden')).toBe('true')
+    expect(mot.attributes('role')).toBeUndefined()
+    expect(mot.attributes('aria-label')).toBeUndefined()
+    expect(marque.findAll('[aria-label="lusk"]')).toHaveLength(0)
     expect(marque.attributes('href')).toBe('/')
   })
 
