@@ -1030,3 +1030,173 @@ DIRECTIONS_MOBILITE <- list(
 # vintages, brut, trait raccordement) sont déclarées par l'entrée `mobilite`
 # de registre_agregats() (ressources_registre.R) et câblées par
 # grappe_couche1.)
+
+# agreger_offre_territoires -----------------------------------------------------
+# Le sous-bloc aux QUATRE niveaux de territoire (commune / EPCI / département /
+# région), chaque indicateur agrégé par SA règle (CONTEXT.md « Taille » — un
+# agrégat est RECALCULÉ depuis les parties, jamais une moyenne de valeurs) :
+#   - offre_tc (une part) : la moyenne pondérée par les ADRESSES du spine
+#     — Σ (part × n_adresses) ÷ Σ n_adresses, le dénominateur même de la
+#     part (le poids EST le nombre d'adresses qui fonde la part, jamais un
+#     poids étranger). Les communes sans adresse n'ont pas de part — elles
+#     n'entrent dans aucun agrégat ;
+#   - bornes_recharge (un compte) : la SOMME des stations communales, avec le
+#     ZÉRO porté par toute commune du référentiel sans station (une commune
+#     sans borne a 0 borne — un fait, jamais un NA) ;
+#   - places_stationnement_velo_1000 (un taux) : Σ places ÷ Σ population
+#     × 1 000 — recomposé depuis les parties, jamais la moyenne des taux ;
+#   - les densités de ravitaillement (#953) : stations_service (un compte)
+#     SOMMÉ, stations_service_1000 et bornes_recharge_1000 (des taux)
+#     RECOMPOSÉS depuis les comptes et la population du hub — le zéro observé
+#     reste un fait, une observation BPE absente propage NA ;
+#   - offre_cyclable (issue #231, la figure « L'offre cyclable ») : une clé
+#     MULTI-MESURE (5 détails) — les longueurs protégé/partagé/total SOMMÉES,
+#     les km/1 000 hab RECOMPOSÉS depuis les parties (Σ km ÷ Σ population
+#     × 1 000, jamais la moyenne des taux communaux), le ZÉRO porté par toute
+#     commune sans aménagement (un fait, jamais un NA — la même règle que les
+#     bornes).
+# Sortie longue (code × key × detail × value), une ligne par (territoire ×
+# clé × détail), triée par code puis clé puis détail — déterministe. Depuis
+# l'issue #231, la sortie porte une colonne `detail` : NA pour les clés
+# scalaires du sous-bloc (offre_tc / bornes_recharge /
+# places_stationnement_velo_1000), le nom de la mesure pour offre_cyclable —
+# la forme longue du contrat, la même que les autres clés multi-mesures du
+# payload. Les communes sans EPCI (les îles) n'agrègent à AUCUN niveau EPCI
+# (la règle du fix « Sans objet » #131).
+agreger_offre_territoires <- function(offre_tc_communes, bornes_communes,
+                                       velo_communes, base_epci,
+                                       offre_cyclable_communes = NULL,
+                                       stationnement_voiture_communes = NULL,
+                                       fuel_communes = NULL) {
+  ref <- base_epci[c("CODGEO", "EPCI", "DEP")]
+
+  # offre_tc : la moyenne pondérée par les adresses du spine (le
+  # dénominateur de la part) — jamais la moyenne des parts communales
+  ctx_tc <- offre_tc_communes %>%
+    dplyr::left_join(ref, by = c("commune" = "CODGEO"))
+  offre_tc <- dplyr::bind_rows(
+    ctx_tc %>% dplyr::transmute(code = commune, value = part_proche),
+    ctx_tc %>% dplyr::filter(!is.na(EPCI)) %>%
+      dplyr::group_by(code = EPCI) %>%
+      dplyr::summarise(value = sum(part_proche * n_adresses) / sum(n_adresses),
+                       .groups = "drop"),
+    ctx_tc %>% dplyr::group_by(code = DEP) %>%
+      dplyr::summarise(value = sum(part_proche * n_adresses) / sum(n_adresses),
+                       .groups = "drop"),
+    ctx_tc %>% dplyr::summarise(
+      code = "53",
+      value = sum(part_proche * n_adresses) / sum(n_adresses),
+      .groups = "drop")
+  ) %>%
+    dplyr::mutate(key = "offre_tc", detail = NA_character_)
+
+  # le bloc ravitaillement (issue #953) : le compte de bornes IRVE et son taux,
+  # le compte B316 des stations-service et son taux. Il vit dans SA fonction
+  # partagée avec la matérialisation scalaire ciblée (#989) — les deux chemins
+  # exécutent le MÊME code, jamais deux arithmétiques qui pourraient diverger.
+  ravitaillement <- agreger_ravitaillement_territoires(
+    bornes_communes, velo_communes, fuel_communes, ref)
+  bornes <- ravitaillement$bornes
+  bornes_1000 <- ravitaillement$bornes_1000
+
+  # velo : Σ places ÷ Σ population × 1 000 — recomposé depuis les parties
+  # (jamais la moyenne des taux) ; les communes sans EPCI n'agrègent à aucun
+  # niveau EPCI
+  ctx_v <- velo_communes %>%
+    dplyr::left_join(ref, by = c("commune" = "CODGEO"))
+  velo <- dplyr::bind_rows(
+    ctx_v %>% dplyr::transmute(code = commune, value = places_1000),
+    ctx_v %>% dplyr::filter(!is.na(EPCI)) %>%
+      dplyr::group_by(code = EPCI) %>%
+      dplyr::summarise(value = sum(places) / sum(population) * 1000,
+                       .groups = "drop"),
+    ctx_v %>% dplyr::group_by(code = DEP) %>%
+      dplyr::summarise(value = sum(places) / sum(population) * 1000,
+                       .groups = "drop"),
+    ctx_v %>% dplyr::summarise(
+      code = "53",
+      value = sum(places) / sum(population) * 1000,
+      .groups = "drop")
+  ) %>%
+    dplyr::mutate(key = "places_stationnement_velo_1000",
+                  detail = NA_character_)
+
+  # offre_cyclable (issue #231) : les cinq mesures de la figure, chacune
+  # agrégée par SA règle — les longueurs (protégé/partagé/total) SOMMÉES, les
+  # km/1 000 hab RECOMPOSÉS depuis les parties (Σ km ÷ Σ population × 1 000).
+  # La commune sans aménagement porte 0 (la forme de calculer_offre_cyclable_
+  # communes : TOUTES les communes de l'univers y figurent) ; les communes
+  # sans EPCI n'agrègent à aucun niveau EPCI.
+  cyclable <- NULL
+  if (!is.null(offre_cyclable_communes)) {
+    # les km/1 000 hab sont RECOMPOSÉS depuis les LONGUEURS (la colonne sœur)
+    # — Σ km ÷ Σ population × 1 000, jamais une somme de taux
+    longueur_des_taux <- c(protege_km_1000 = "protege_longueur",
+                           partage_km_1000 = "partage_longueur")
+    mesures_longueur <- c("protege_longueur", "partage_longueur",
+                          "total_longueur")
+    mesures_taux <- c("protege_km_1000", "partage_km_1000")
+    ctx_c <- offre_cyclable_communes %>%
+      dplyr::left_join(ref, by = c("commune" = "CODGEO"))
+    agreger_longueur_c <- function(colonne) {
+      dplyr::bind_rows(
+        ctx_c %>% dplyr::transmute(code = commune, valeur = .data[[colonne]]),
+        ctx_c %>% dplyr::filter(!is.na(EPCI)) %>%
+          dplyr::group_by(code = EPCI) %>%
+          dplyr::summarise(valeur = sum(.data[[colonne]]), .groups = "drop"),
+        ctx_c %>% dplyr::group_by(code = DEP) %>%
+          dplyr::summarise(valeur = sum(.data[[colonne]]), .groups = "drop"),
+        ctx_c %>% dplyr::summarise(code = "53",
+                                   valeur = sum(.data[[colonne]]),
+                                   .groups = "drop")
+      ) %>%
+        dplyr::transmute(code, key = "offre_cyclable",
+                         detail = colonne, value = valeur)
+    }
+    agreger_taux_c <- function(colonne) {
+      colonne_longueur <- longueur_des_taux[[colonne]]
+      dplyr::bind_rows(
+        ctx_c %>% dplyr::transmute(code = commune, valeur = .data[[colonne]]),
+        ctx_c %>% dplyr::filter(!is.na(EPCI)) %>%
+          dplyr::group_by(code = EPCI) %>%
+          dplyr::summarise(
+            valeur = sum(.data[[colonne_longueur]]) / sum(population) * 1000,
+            .groups = "drop"),
+        ctx_c %>% dplyr::group_by(code = DEP) %>%
+          dplyr::summarise(
+            valeur = sum(.data[[colonne_longueur]]) / sum(population) * 1000,
+            .groups = "drop"),
+        ctx_c %>% dplyr::summarise(
+          code = "53",
+          valeur = sum(.data[[colonne_longueur]]) / sum(population) * 1000,
+          .groups = "drop")
+      ) %>%
+        dplyr::transmute(code, key = "offre_cyclable",
+                         detail = colonne, value = valeur)
+    }
+    cyclable <- dplyr::bind_rows(
+      lapply(c(mesures_longueur, mesures_taux), function(colonne) {
+        if (colonne %in% mesures_longueur) {
+          agreger_longueur_c(colonne)
+        } else {
+          agreger_taux_c(colonne)
+        }
+      })
+    )
+  }
+
+  voiture <- NULL
+  if (!is.null(stationnement_voiture_communes)) {
+    voiture <- agreger_stationnement_voiture_territoires(
+      stationnement_voiture_communes, velo_communes, base_epci)
+  }
+  ratios <- NULL
+  if (!is.null(fuel_communes)) {
+    # Le compte de stations-service B316 et son taux / 1 000 hab sont produits
+    # par le bloc ravitaillement partagé (#953/#989) — jamais recomposés ici.
+    ratios <- dplyr::bind_rows(ravitaillement$ratio, ravitaillement$stations)
+  }
+  dplyr::bind_rows(offre_tc, bornes, bornes_1000, velo, cyclable, voiture, ratios) %>%
+    dplyr::select(code, key, detail, value, dplyr::any_of("rider")) %>%
+    dplyr::arrange(code, key, detail)
+}
