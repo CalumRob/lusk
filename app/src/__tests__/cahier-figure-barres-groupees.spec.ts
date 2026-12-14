@@ -255,12 +255,11 @@ describe('composition groupée (#1452)', () => {
     expect(attenuee!.segments[0]!.fill).toContain('color-mix(in srgb,')
     expect(attenuee!.segments[0]!.fill).toContain(' 45%, transparent)')
     // La légende porte l’entrée de la sous-barre atténuée, à sa couleur rendue.
-    const entreeAttenuee = model.legend.find((e) => e.key.startsWith(`${attenuee!.id}#`))!
+    const entreeAttenuee = model.legend.find((e) => e.categoryKey === cellKey(velo))!
     expect(entreeAttenuee.color).toBe(attenuee!.segments[0]!.fill)
-    expect(entreeAttenuee.categoryKey).toBe(cellKey(velo))
   })
 
-  it('la légende a une entrée par sous-barre (par segment pour une pile), nommée par la sous-barre', () => {
+  it('la légende suit les sous-barres dessinées : une entrée par couleur, dans l’ordre du dessin', () => {
     const model = compose(specDe(barsSpec([
       groupe(barre(voiture), barre(velo)),
       groupe({
@@ -270,15 +269,10 @@ describe('composition groupée (#1452)', () => {
         ],
       }),
     ])))
-    // voiture, vélo, puis la pile : 2 segments — 4 entrées, toutes à clé unique.
-    expect(model.legend).toHaveLength(4)
-    expect(new Set(model.legend.map((e) => e.key)).size).toBe(4)
-    expect(model.legend.map((e) => e.categoryKey)).toEqual([
-      cellKey(voiture), cellKey(velo), cellKey(voiture), cellKey(velo),
-    ])
-    for (const sous of model.groupes!.flatMap((g) => g.barres)) {
-      expect(model.legend.some((e) => e.key.startsWith(`${sous.id}#`))).toBe(true)
-    }
+    // Deux variables sur trois sous-barres (la pile répète les deux couleurs) :
+    // deux entrées, à leur première apparition dessinée.
+    expect(model.legend.map((e) => e.categoryKey)).toEqual([cellKey(voiture), cellKey(velo)])
+    expect(model.legend.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
   })
 })
 

@@ -280,11 +280,7 @@ export interface FigureBarGroupModel {
 }
 
 export interface FigureBarLegendEntry {
-  /**
-   * La clé d'entrée de légende (#1452) : unique par sous-barre et par segment
-   * (`<id de sous-barre>#<clé de couleur>`), pour que la synchronisation des
-   * nœuds de légende nomme chaque sous-barre sans collision.
-   */
+  /** La clé de l'entrée : sa clé de couleur, dans l'ordre dessiné des sous-barres (#1452). */
   key: string
   /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
   categoryKey?: string

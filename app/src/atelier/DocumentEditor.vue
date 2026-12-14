@@ -359,11 +359,24 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
             existantes.set(String(petit.attrs.key ?? ''), { node: petit, auto: petit.attrs.auto !== false })
           }
         })
+        // Barres (#1452) : une entrée par sous-barre, nommée par son id ; les
+        // nœuds hérités (clé = clé de couleur) restent retrouvables par la
+        // catégorie — une entrée éditée survit à la migration des clés.
         const entreesModele = spec.bars && model.bars
-          ? model.bars.legend.map((entree) => ({ key: entree.key, label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label }))
-          : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, label: entree.label }))
+          ? model.bars.legend.map((entree) => ({
+            key: entree.key,
+            categoryKey: entree.categoryKey,
+            label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+          }))
+          : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, categoryKey: undefined, label: entree.label }))
+        const consommees = new Set<string>()
         const nouvelles = entreesModele.map((entree) => {
-          const trouvee = existantes.get(entree.key)
+          let trouvee = existantes.get(entree.key)
+          if ((!trouvee || consommees.has(entree.key)) && entree.categoryKey) {
+            const legacy = existantes.get(entree.categoryKey)
+            if (legacy && !consommees.has(entree.categoryKey)) trouvee = legacy
+          }
+          if (trouvee) consommees.add(trouvee === existantes.get(entree.key) ? entree.key : entree.categoryKey!)
           if (trouvee && !trouvee.auto) return trouvee.node
           return typeEntree.create(
             { key: entree.key, auto: true },

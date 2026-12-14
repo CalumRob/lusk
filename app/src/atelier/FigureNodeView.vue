@@ -8,7 +8,7 @@ import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { setFigureAttrs } from './figureAttrs'
-import { definirLibelleBarre } from '@/cahier/figure/barres/brouillon'
+import { definirLibelleBarre, definirLibelleGroupe } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
@@ -301,6 +301,12 @@ function onEditBarLabel(barId: string, libelle: string | null): void {
   if (!current?.bars) return
   mettreAJourSpec({ ...current, bars: definirLibelleBarre(current.bars, barId, libelle) })
 }
+
+function onEditGroupLabel(groupeId: string, libelle: string | null): void {
+  const current = spec.value
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleGroupe(current.bars, groupeId, libelle) })
+}
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,
   '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
@@ -373,6 +379,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :y-title="axisYText"
           @geometry="onGeometry"
           @edit-bar-label="onEditBarLabel"
+          @edit-group-label="onEditGroupLabel"
         />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>

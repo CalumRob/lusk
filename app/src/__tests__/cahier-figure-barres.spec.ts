@@ -362,15 +362,13 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(noms).toContain('à vélo · Vélo')
   })
 
-  it('la légende a une entrée par sous-barre (#1452), même à couleur partagée', () => {
+  it('la légende ne répète pas une couleur : une entrée par Cellule, même en groupes (#1452)', () => {
     const model = compose(spec({ bars: bars({ bars: [
       barre(voiture),
       barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
     ] }) }))
-    expect(model.bars!.legend).toHaveLength(2)
-    expect(model.bars!.legend.map((e) => e.categoryKey)).toEqual([cellKey(voiture), cellKey(voiture)])
-    expect(new Set(model.bars!.legend.map((e) => e.key)).size).toBe(2)
-    expect(model.legend.entries).toHaveLength(2)
+    expect(model.bars!.legend).toHaveLength(1)
+    expect(model.legend.entries).toHaveLength(1)
   })
 
   it('pas de texte de légende joint pour les Barres (#1369 r7) : la légende est rendue entrée par entrée', () => {
@@ -384,7 +382,7 @@ describe('Figure de Barres — échelle, repère et options', () => {
   it('une entrée absente est signalée dans SON libellé de légende', () => {
     const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }),
       { cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '29001')! })
-    const absente = model.legend.entries.find((e) => e.key === `barre-1#${cellKey(velo)}`)!
+    const absente = model.legend.entries.find((e) => e.key === cellKey(velo))!
     expect(absente.label).toContain('Vélo')
     expect(absente.label).toContain('(non disponible)')
     expect(model.bars!.legend.find((e) => e.categoryKey === cellKey(velo))!.label).not.toContain('non disponible')

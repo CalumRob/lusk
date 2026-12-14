@@ -446,18 +446,27 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
 
   // La légende suit l'ordre DESSINÉ des sous-barres (#1452) : une entrée par
-  // occurrence (sous-barre, segment), nommée par l'id de la sous-barre — les
-  // piles gardent une entrée par segment de couleur, comme avant.
+  // couleur (clé de catégorie), à sa première apparition dessinée — en figure
+  // groupée, une entrée par sous-barre dès que leurs variables/territoires
+  // diffèrent, et le rendu singleton reste identique à avant les groupes.
   const legend: FigureBarLegendEntry[] = []
+  const legendeParCle = new Map<string, FigureBarLegendEntry>()
   for (const barre of triees) {
     barre.segments.forEach((segment, segmentIndex) => {
-      legend.push({
-        key: `${barre.id}#${segment.key}`,
-        categoryKey: segment.key,
-        label: libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel,
-        color: segment.fill,
-        missing: segment.value === null,
-      })
+      const existante = legendeParCle.get(segment.key)
+      if (!existante) {
+        const entree: FigureBarLegendEntry = {
+          key: segment.key,
+          categoryKey: segment.key,
+          label: libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel,
+          color: segment.fill,
+          missing: segment.value === null,
+        }
+        legendeParCle.set(segment.key, entree)
+        legend.push(entree)
+      } else if (segment.value === null) {
+        existante.missing = true
+      }
     })
   }
   // Même règle pour la légende : la part qui distingue chaque entrée.

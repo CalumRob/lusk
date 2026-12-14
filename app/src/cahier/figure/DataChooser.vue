@@ -25,7 +25,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
-  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
+  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_SECTION_BARRES_LABEL, FIGURE_SECTION_FILTRE_LABEL,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
@@ -45,9 +45,10 @@ import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
 import {
-  ajouterBarre, barresVides, empilerSegment, raisonUniteDifferente, segmentDe,
+  ajouterBarre, ajouterBarreDansGroupe, assurerIdsBarres, barresVides, empilerSegment, raisonUniteDifferente, segmentDe,
   uniteIndicateur, uniteVerrouillee,
 } from './barres/brouillon'
+import { sousBarres } from './barres/types'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -121,8 +122,8 @@ function isRequired(enc: FigureEncoding): boolean { return requiredEncodings.val
 
 const estBarres = computed(() => prereglage.value.mark === 'bar')
 const draftBars = ref<FigureBarsSpec>(barresVides())
-/** Ce que le prochain choix de Cellule remplira : une nouvelle barre ou une pile. */
-const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string }>({ kind: 'nouvelle' })
+/** Ce que le prochain choix de Cellule remplira : un nouveau groupe, une pile, ou une sous-barre dans un groupe (#1452). */
+const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }>({ kind: 'nouvelle' })
 const draftCohorts = ref<AdmittedCohort[]>([])
 const valeursChargement = ref(false)
 /** L'unité de la première barre : toute autre unité est grisée, avec la raison. */
@@ -178,8 +179,8 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
  */
 const territoiresSegments = computed<Territoire[]>(() => {
   const resolus: Territoire[] = []
-  for (const barre of draftBars.value.bars) {
-    for (const segment of barre.segments) {
+  for (const sous of sousBarres(draftBars.value)) {
+    for (const segment of sous.barre.segments) {
       const territoireSegment = segment.territory
       if (territoireSegment.kind === 'fixed') {
         const { type, id } = territoireSegment
@@ -242,7 +243,7 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
   {
     id: 'toile',
     label: FIGURE_SECTION_BARRES_LABEL,
-    choix: `${draftBars.value.bars.length} barre${draftBars.value.bars.length > 1 ? 's' : ''}`,
+    choix: `${sousBarres(draftBars.value).length} barre${sousBarres(draftBars.value).length > 1 ? 's' : ''}`,
     actif: onglet.value !== 'filtre',
   },
   {
@@ -312,7 +313,7 @@ watch(
 /** La raison de griser un indicateur de la liste, ou null quand son unité convient. */
 function raisonUnite(hit: { resource: FigureDiscoveryResource }): string | null {
   const unite = uniteIndicateur(hit.resource as any, hit.resource.resource_id, hit.resource.cellule?.default_point)
-  return raisonUniteDifferente(uniteBarres.value, unite, draftBars.value.bars.length === 0)
+  return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(draftBars.value).length === 0)
 }
 
 /** Entre la Cellule choisie (coordonnées complètes) dans la toile. */
@@ -324,7 +325,9 @@ function commettreSegment(): boolean {
   const segment = segmentDe({ resource: res.resource_id, coordinates: { ...draftCoords.value } })
   draftBars.value = cibleBarre.value.kind === 'nouvelle'
     ? ajouterBarre(draftBars.value, segment)
-    : empilerSegment(draftBars.value, cibleBarre.value.barId, segment)
+    : cibleBarre.value.kind === 'groupe'
+      ? ajouterBarreDansGroupe(draftBars.value, cibleBarre.value.groupeId, segment)
+      : empilerSegment(draftBars.value, cibleBarre.value.barId, segment)
   cibleBarre.value = { kind: 'nouvelle' }
   resetDetail()
   return true
@@ -369,7 +372,7 @@ function initFromProps(): void {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
     draftLevel.value = s.rows.level
     draftEncodings.value = { ...s.encodings }
-    draftBars.value = s.bars ?? barresVides()
+    draftBars.value = s.bars ? assurerIdsBarres(s.bars) : barresVides()
     if (estBarres.value) {
       activeEncoding.value = null
     } else {
@@ -624,7 +627,9 @@ const primaryActionLabel = computed(() => {
   if (props.mode === 'variable') return FIGURE_VALIDER_LABEL
   if (estBarres.value) {
     if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
-    return cibleBarre.value.kind === 'nouvelle' ? FIGURE_AJOUTER_LABEL : FIGURE_BARRES_EMPILER_LABEL
+    return cibleBarre.value.kind === 'nouvelle'
+      ? FIGURE_AJOUTER_LABEL
+      : cibleBarre.value.kind === 'groupe' ? FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL : FIGURE_BARRES_EMPILER_LABEL
   }
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
@@ -960,6 +965,7 @@ function onLevelChange(next: FigureLevel): void {
           @update:spec="draftBars = $event"
           @ajouter="cibleBarre = { kind: 'nouvelle' }"
           @empiler="(barId: string) => (cibleBarre = { kind: 'segment', barId })"
+          @ajouter-dans-groupe="(groupeId: string) => (cibleBarre = { kind: 'groupe', groupeId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
           <div v-if="!estBarres && mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
