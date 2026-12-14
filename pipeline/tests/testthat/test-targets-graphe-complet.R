@@ -1695,7 +1695,12 @@ test_that("aucun builder de R/ n'extrait le zip EPCI — l'écrivain unique est 
             trouves <<- c(trouves, texte)
           }
         }
-        for (elt in as.list(y)[-1L]) rec(elt)
+        # Les arguments manquants (formals de fonctions internes…) lèvent
+        # une erreur à la traversée — ils ne portent aucun appel : on les
+        # saute, le reste du corps continue d'être audité.
+        for (elt in as.list(y)[-1L]) {
+          tryCatch(rec(elt), error = function(e) NULL)
+        }
       }
       invisible(NULL)
     }

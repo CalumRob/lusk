@@ -15,24 +15,19 @@
 # (`vintages_builder = NULL` au registre, issue #1424 S7 P0).
 
 # construire_brut_logement_stock -------------------------------------------------
-# Le brut du stock de logements : extrait la base EPCI partagée (le seul
-# consommateur de l'extraction — l'ancien assembleur du bundle la faisait
-# pour les trois sources), puis délègue au builder RP (reshape_rp_logement.R :
-# décompression du cache RP, lecture du long + de la base extraite, pivots,
-# table des communes bretonnes). Idempotent par construction, comme les
-# builders des sources.
-construire_brut_logement_stock <- function(cache = "data/raw") {
-  extrait <- dossier_extrait_cache(cache)
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
-
-  # la base des EPCI est partagée : le registre la télécharge, on l'extrait
-  # ici (idempotent) pour le builder RP qui la lit dans data/extracted
-  zip_epci <- sources_pour("epci")$fichier[[1L]]
-  suppressWarnings(
-    utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
-  )
-
-  construire_donnees_brut_rp(cache = cache)
+# Le brut du stock de logements : délègue au builder RP
+# (reshape_rp_logement.R : décompression du cache RP, lecture du long + de
+# la base EPCI extraite, pivots, table des communes bretonnes). La base
+# EPCI lui parvient par l'argument `fichier_epci_extrait` — le chemin de
+# la cible d'extraction unique du graphe (#1450 PR1 : aucun dézipage ici ;
+# le défaut rejoue le chemin extrait du cache pour les appels hors graphe).
+# Idempotent par construction, comme les builders des sources.
+construire_brut_logement_stock <- function(
+    cache = "data/raw",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
+  construire_donnees_brut_rp(cache = cache,
+                             fichier_epci_extrait = fichier_epci_extrait)
 }
 
 # La construction de la table des territoires du stock -----------------------

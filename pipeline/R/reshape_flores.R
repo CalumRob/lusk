@@ -287,8 +287,11 @@ lire_dictionnaire_flores <- function(chemin) {
 # fusionnée. Comme les autres builders du pipeline, il lit les vrais fichiers —
 # non testé dans la boucle ; les pivots et l'assemblage, eux, le sont sur la
 # forme réelle (test-reshape-economie-flores.R).
-construire_donnees_brut_flores <- function(cache = "data/raw",
-                                           sortie = "data/processed/economie") {
+construire_donnees_brut_flores <- function(
+    cache = "data/raw",
+    sortie = "data/processed/economie",
+    fichier_epci_extrait = file.path(
+      dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")) {
   extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
@@ -301,16 +304,11 @@ construire_donnees_brut_flores <- function(cache = "data/raw",
     )
   }
 
-  # la base EPCI partagée : extraite ici, comme les autres bruts
-  # (#1424 S7 P6 D5 — la lecture suit le zip déclaré `fichier_epci` au
-  # graphe (sources_brut de l'entrée `effectifs_salaries`), jamais
-  # l'extraction laissée par un autre brut).
-  suppressWarnings(
-    utils::unzip(file.path(cache, sources_pour("epci")$fichier[[1L]]),
-                 exdir = extrait, overwrite = FALSE)
-  )
-
-  reference <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+  # la base EPCI partagée : reçue par l'argument `fichier_epci_extrait` —
+  # la cible d'extraction unique du graphe (#1450 PR1, déclarée en
+  # `extractions_brut` de l'entrée `effectifs_salaries`), jamais dézipée
+  # ici (le défaut rejoue le chemin extrait du cache hors graphe).
+  reference <- lire_epci(fichier_epci_extrait)
   long_a38 <- lire_csv_long(
     file.path(extrait, "DS_FLORES_A38_2024_data.csv")
   )
