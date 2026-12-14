@@ -442,6 +442,28 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
       .toEqual({ kind: 'entre', minimum: 20_000, maximum: 25_000 })
   })
 
+  it('expression : maxlength 500 dans l’éditeur, Valider bloqué au-delà dans le dialogue (S3)', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    expect(w.find('[data-filtre-expression]').attributes('maxlength')).toBe('500')
+
+    const expression501 = `A${' ET A'.repeat(125)}`
+    expect(expression501).toHaveLength(501)
+    const bloque = monterChoix(specNuage({
+      conditions: { A: filtreAB.conditions.A }, expression: expression501, auto: false,
+    }))
+    await attendreAcquisitions()
+    expect(boutonParTexte(bloque, 'Valider').attributes('disabled')).toBeDefined()
+
+    const expression497 = `A${' ET A'.repeat(124)}`
+    const libre = monterChoix(specNuage({
+      conditions: { A: filtreAB.conditions.A }, expression: expression497, auto: false,
+    }))
+    await attendreAcquisitions()
+    expect(boutonParTexte(libre, 'Valider').attributes('disabled')).toBeUndefined()
+  })
+
   it('borne tapée puis changement de condition dans les 250 ms : aucun commit sur la mauvaise condition', async () => {
     const w = monterEditeur({
       conditions: {

@@ -160,6 +160,18 @@ export function parserExpressionFiltre(
     const utilisees = new Set<string>()
     const actuel = (): JetouExpression | undefined => jetons[index]
 
+    // Borne de profondeur (#1089 revue S3) : au-delà, refus positionné — jamais
+    // d'erreur de pile (RangeError) sur un texte tapé hostile ou maladroit.
+    const PROFONDEUR_MAX_EXPRESSION = 100
+    let profondeur = 0
+    const aprofondir = (position: number): void => {
+      profondeur += 1
+      if (profondeur > PROFONDEUR_MAX_EXPRESSION) {
+        erreurParseur('Expression trop imbriquée : simplifiez les parenthèses et les négations.', position)
+      }
+    }
+    const retrecir = (): void => { profondeur -= 1 }
+
     const nie = (expr: FiltreExpression): FiltreExpression => {
       const copie = { ...expr }
       if (copie.neg) delete copie.neg
@@ -187,7 +199,10 @@ export function parserExpressionFiltre(
       const jeton = actuel()
       if (jeton?.type === 'non') {
         index += 1
-        return nie(parseNon(jeton.position))
+        aprofondir(jeton.position)
+        const interne = parseNon(jeton.position)
+        retrecir()
+        return nie(interne)
       }
       return parsePrimaire(positionFin)
     }
@@ -199,7 +214,9 @@ export function parserExpressionFiltre(
         if (actuel()?.type === 'paren-fermante') {
           erreurParseur('Parenthèses vides : écrivez une condition entre elles.', actuel()!.position)
         }
+        aprofondir(jeton.position)
         const interne = parseOu(jeton.position)
+        retrecir()
         if (actuel()?.type !== 'paren-fermante') {
           erreurParseur('Parenthèse manquante : celle-ci n’est jamais fermée.', jeton.position)
         }

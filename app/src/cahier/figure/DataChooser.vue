@@ -26,7 +26,7 @@ import {
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
-  FIGURE_FILTRE_AUCUN_LABEL, FIGURE_SECTION_BARRES_LABEL, FIGURE_SECTION_FILTRE_LABEL,
+  FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_SECTION_BARRES_LABEL, FIGURE_SECTION_FILTRE_LABEL,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
@@ -717,7 +717,9 @@ const canValidate = computed(() => {
       ? draftBars.value.bars.length > 0
       : missingRequired.value.length === 0
   // Une expression de filtre invalide ne se valide jamais : elle resterait sans effet honnête (#1089 revue).
-  return base && !erreurFiltreBrouillon.value
+  // Borne de longueur (S3) : au-delà, Valider reste bloqué même si le texte parse.
+  const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
+  return base && !erreurFiltreBrouillon.value && expressionDansLaBorne
 })
 
 const validationReason = computed(() => {

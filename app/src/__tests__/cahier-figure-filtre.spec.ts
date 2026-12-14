@@ -1459,6 +1459,19 @@ describe('filtre — parseur d\u2019expression (ET/AND, OU/OR, NON/NOT)', () => 
     if (!operateurFinal.ok) { expect(operateurFinal.erreur.position).toBe(2) }
   })
 
+  it('imbrication au-delà de 100 : refus positionné, jamais RangeError (S3)', () => {
+    const profondes = `${'('.repeat(150)}A${')'.repeat(150)}`
+    const refusees = parserExpressionFiltre(profondes, conditions as any)
+    expect(refusees.ok).toBe(false)
+    if (!refusees.ok) {
+      expect(refusees.erreur.message).toContain('trop imbriquée')
+      expect(refusees.erreur.position).toBeGreaterThan(0)
+    }
+    expect(parserExpressionFiltre(`${'NON '.repeat(150)}A`, conditions as any).ok).toBe(false)
+    const borne = `${'('.repeat(100)}A${')'.repeat(100)}`
+    expect(parserExpressionFiltre(borne, conditions as any).ok).toBe(true)
+  })
+
   it('expression automatique : A ET B ET C dans l\u2019ordre des lettres, vide sans condition', () => {
     expect(expressionAutomatique(conditions as any)).toBe('A ET B ET C')
     expect(expressionAutomatique({})).toBe('')

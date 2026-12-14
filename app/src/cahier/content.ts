@@ -299,6 +299,8 @@ export const FIGURE_FILTRE_CONDITIONS_LABEL = 'Conditions'
 export const FIGURE_FILTRE_EXPRESSION_LABEL = 'Expression'
 export const FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS = 'ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.'
 export const FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES = 'Exemple : A ET (B OU NON C).'
+/** Borne de longueur de l'expression tapée (#1089 revue S3) : saisie bornée, validation bloquée au-delà. */
+export const FIGURE_FILTRE_EXPRESSION_MAX_LENGTH = 500
 export const FIGURE_FILTRE_MESUREE_SUR_LABEL = 'Mesurée sur'
 export const FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL = 'Choisir une variable'
 export const FIGURE_FILTRE_VARIABLES_LABEL = 'Variables'

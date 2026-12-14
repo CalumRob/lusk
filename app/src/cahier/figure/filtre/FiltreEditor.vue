@@ -21,6 +21,7 @@ import {
   FIGURE_FILTRE_AJOUTER_CONDITION_LABEL, FIGURE_FILTRE_AUCUNE_CONDITION_TEXT,
   FIGURE_FILTRE_AUCUNE_VALEUR_TEXT, FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL, FIGURE_FILTRE_CONDITIONS_LABEL,
   FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES, FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS, FIGURE_FILTRE_EXPRESSION_LABEL,
+  FIGURE_FILTRE_EXPRESSION_MAX_LENGTH,
   FIGURE_FILTRE_MAXIMUM_LABEL, FIGURE_FILTRE_MESUREE_SUR_LABEL,
   FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT, FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT,
   FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
@@ -847,6 +848,7 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
         <input
           class="filtre-editeur__input filtre-editeur__input--expression" type="text"
           data-filtre-expression autocomplete="off" spellcheck="false"
+          :maxlength="FIGURE_FILTRE_EXPRESSION_MAX_LENGTH"
           :value="expressionAffichee" @input="surExpression"
         />
       </label>
