@@ -207,4 +207,88 @@ test_that("membres_extraction : chaque archive lue par un brut est déclarée un
   expect_identical(chemin_extrait("scalaire.csv", "membre.csv"),
                    "scalaire.csv")
   expect_identical(chemin_extrait(c("membre.csv" = "x"), "membre.csv"), "x")
+  # #1450 PR2 round 2 (bug du cache réel) : un vecteur multi-membres relu du
+  # store targets arrive SANS noms — la résolution se fait par la position
+  # déclarée (rang dans membres_extraction()) confirmée par le basename.
+  chemins_sans_noms <- file.path(
+    "extrait",
+    c("DS_FLORES_A38_2024_data.csv", "DS_FLORES_A38_2024_metadata.csv"))
+  expect_identical(
+    chemin_extrait(chemins_sans_noms, "DS_FLORES_A38_2024_metadata.csv"),
+    chemins_sans_noms[[2]])
+  expect_identical(
+    chemin_extrait(chemins_sans_noms, "DS_FLORES_A38_2024_data.csv"),
+    chemins_sans_noms[[1]])
+  # confusion de source : le membre a88 demandé sur le vecteur a38 refuse
+  # (le basename à la position déclarée ne correspond pas) — jamais le
+  # mauvais fichier rendu en silence.
+  expect_error(
+    chemin_extrait(chemins_sans_noms, "DS_FLORES_A88_2024_metadata.csv"),
+    "inconnu")
+})
+
+test_that("extraction multi-membres : le round-trip par le store targets perd les noms, le consommateur résout quand même (#1450 PR2 round 2)", {
+  # Le bug du cache réel : la valeur d'une cible format = "file" multi-
+  # membres revient du store SANS ses noms ; l'ancien lookup par nom
+  # refusait (« Membre extrait inconnu … (disponibles : ) ») alors que les
+  # appels directs en mémoire passaient. Ce mini-graphe targets en
+  # répertoire temporaire rejoue la chaîne exacte du générateur réel
+  # (zip → cible d'extraction → consommateur) à travers le store.
+  racine <- tempfile("toy-store-")
+  dir.create(racine, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE), add = TRUE)
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+
+  dossier <- tempfile("flores-zip-")
+  dir.create(dossier)
+  writeLines(c("GEO;OBS_VALUE", "22001;5"),
+             file.path(dossier, "DS_FLORES_A38_2024_data.csv"))
+  writeLines(c("COD_VAR;COD_MOD;LIB_MOD", "ACTIVITY;CA;libelle"),
+             file.path(dossier, "DS_FLORES_A38_2024_metadata.csv"))
+  zip <- file.path(cache, "DS_FLORES_A38_2024_CSV_FR.zip")
+  ancien_wd <- setwd(dossier)
+  utils::zip(zip, c("DS_FLORES_A38_2024_data.csv",
+                    "DS_FLORES_A38_2024_metadata.csv"), flags = "-q")
+  setwd(ancien_wd)
+  unlink(dossier, recursive = TRUE)
+
+  # PAS de load_all dans le mini-_targets.R : tar_make(callr_function = NULL)
+  # évalue en session, où le paquet est déjà chargé par testthat — un
+  # load_all ici rechargerait le namespace et casserait les mocks des
+  # fichiers suivants (même discipline que helper-targets-structure.R).
+  writeLines(c(
+    "library(targets)",
+    sprintf("cache <- '%s'", normalizePath(cache, winslash = "/")),
+    sprintf("zip <- '%s'", normalizePath(zip, winslash = "/")),
+    "list(",
+    "  tar_target(fichier_flores_a38, zip, format = 'file'),",
+    paste0("  tar_target(fichier_flores_a38_extrait, ",
+           "{ fichier_flores_a38; res <- extraire_archive(zip, ",
+           "dossier_extrait_cache(cache), ",
+           "membres = membres_extraction()[['flores_a38']]); ",
+           "if (length(res) == 1L) unname(res) else res }, ",
+           "format = 'file'),"),
+    paste0("  tar_target(consommateur, ",
+           "{ fichier_flores_a38_extrait; ",
+           "chemin_extrait(fichier_flores_a38_extrait, ",
+           "'DS_FLORES_A38_2024_metadata.csv') })"),
+    ")"
+  ), file.path(racine, "_targets.R"))
+
+  withr::local_dir(racine)
+  targets::tar_make(callr_function = NULL)
+
+  # la valeur relue du store a bien perdu ses noms (le fait du bug)…
+  valeur <- targets::tar_read(fichier_flores_a38_extrait)
+  expect_null(names(valeur))
+  expect_length(valeur, 2L)
+  # …et le consommateur a résolu le membre metadata par la règle unique
+  expect_identical(
+    targets::tar_read(consommateur),
+    file.path(dossier_extrait_cache(cache),
+              "DS_FLORES_A38_2024_metadata.csv"))
+  expect_identical(
+    readLines(targets::tar_read(consommateur))[[1]],
+    "COD_VAR;COD_MOD;LIB_MOD")
 })

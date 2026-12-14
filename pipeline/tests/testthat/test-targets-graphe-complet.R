@@ -1752,11 +1752,13 @@ test_that("les étapes de données d'un producteur ne dépendent jamais de celle
 })
 
 test_that("aucun code de R/ n'extrait hors l'extracteur unique — audit du namespace et de _targets.R (#1450 PR2)", {
-  # Audit structurel généralisé (revue #1451 KEY 4) : on marche corps ET
-  # défauts de formals (`formals()`) de TOUTES les fonctions du namespace
-  # (donc tous les builders/lecteurs de pipeline/R/) et on recueille tout
-  # appel d'extraction (unzip, utils::unzip, unarchive, archive_read,
-  # sevenzip, untar — tête en forme directe ou via do.call). Le marcheur
+  # Audit structurel généralisé (revue #1451 KEY 4, étendu revue #1456) : on
+  # marche corps ET défauts de formals (`formals()`) de TOUTES les fonctions
+  # du namespace (donc tous les builders/lecteurs de pipeline/R/) et on
+  # recueille tout appel d'extraction (unzip, utils::unzip, unarchive,
+  # archive_read, archive_extract, sevenzip, untar — tête directe, ou
+  # do.call/eval/system/system2 nommant une extraction, ou affectation
+  # d'alias). Le marcheur
   # descend dans les pairlists (défauts des fonctions internes comprises)
   # et saute les arguments manquants sans arrêter la traversée : une forme
   # variable-de-boucle ou un défaut de formal ne peut plus passer entre
@@ -1850,6 +1852,12 @@ test_that("aucun code de R/ n'extrait hors l'extracteur unique — audit du name
   expect_true(length(auditer_fonction(sonde(
     "function(z) { f <- utils::unzip; f(z) }"))) >= 1L,
     info = "sonde alias non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(z) eval(parse(text = \"utils::unzip(z)\"))"))) >= 1L,
+    info = "sonde eval non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(z) system2(\"7z\", c(\"x\", z))"))) >= 1L,
+    info = "sonde system2 non détectée")
   expect_identical(auditer_fonction(sonde("function(x) x + 1")),
                    character(0))
 

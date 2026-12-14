@@ -304,6 +304,8 @@ test_that("extraire_gpkg_ocsge (.7z) : le side-car d'empreintes gouverne les qua
   expect_error(extraire_gpkg_ocsge(archive, extrait), "extraire le .7z")
   expect_error(extraire_gpkg_ocsge(archive, extrait),
                fixed = TRUE, "OCS-GE_2-0_TEST_2021-01-01.7z")
+  expect_error(extraire_gpkg_ocsge(archive, extrait),
+               fixed = TRUE, "OCS-GE_2-0_TEST_2021-01-01.gpkg")
   expect_error(extraire_gpkg_ocsge(archive, extrait), "périmé")
 
   # branche les deux changés : ré-extraction manuelle constatée → accepté
@@ -312,6 +314,77 @@ test_that("extraire_gpkg_ocsge (.7z) : le side-car d'empreintes gouverne les qua
   expect_identical(extraire_gpkg_ocsge(archive, extrait), gpkg)
   enregistre2 <- jsonlite::fromJSON(sidecar, simplifyVector = FALSE)
   expect_identical(enregistre2$gpkg_sha256, empreinte_fichier(gpkg))
+  ecrire_octets(archive, "archive-v3")
+  expect_error(extraire_gpkg_ocsge(archive, extrait), "extraire le .7z")
+})
+
+test_that("extraire_gpkg_ocsge (.7z) : un side-car PRÉSENT invalide refuse toujours — seule l'absence adopte (S1)", {
+  # Revue #1456-delta S1 : présent-illisible ≠ absent. Chaque forme
+  # d'invalidité refuse en nommant le side-car et le remède (suppression
+  # délibérée), même quand le couple courant serait périmé (archive v2 +
+  # GPKG v1 stale ci-dessous) — jamais de ré-adoption silencieuse.
+  racine <- tempfile("ocsge-sidecar-invalide-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
+  dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
+
+  archive <- file.path(cache, "OCS-GE_2-0_TEST_2021-01-01.7z")
+  gpkg <- file.path(extrait, "OCS-GE_2-0_TEST_2021-01-01.gpkg")
+  ecrire_octets <- function(chemin, texte) {
+    con <- file(chemin, "wb")
+    on.exit(close(con))
+    writeBin(charToRaw(texte), con)
+  }
+  ecrire_octets(archive, "archive-v1")
+  ecrire_octets(gpkg, "gpkg-v1")
+  expect_identical(extraire_gpkg_ocsge(archive, extrait), gpkg)
+  sidecar <- chemin_sidecar_gpkg_ocsge(extrait, archive)
+  # le side-car vit sous extracted/ocsge, jamais sous data/raw (le cache)
+  expect_true(grepl("extracted/ocsge", gsub("\\\\", "/", sidecar),
+                    fixed = TRUE))
+  expect_false(startsWith(normalizePath(sidecar, winslash = "/"),
+                          normalizePath(cache, winslash = "/")))
+
+  # la paire devient périmée (archive v2, GPKG v1 intact) : avec un side-car
+  # intact elle refuserait la branche archive-changée ; corrompu, elle doit
+  # refuser le SIDE-CAR — dans les quatre formes d'invalidité.
+  ecrire_octets(archive, "archive-v2")
+  cas_invalides <- list(
+    json_casse = "{ pas du JSON",
+    champ_manquant = as.character(jsonlite::toJSON(
+      list(archive_sha256 = empreinte_fichier(archive)),
+      auto_unbox = TRUE)),
+    sha_non_hex = as.character(jsonlite::toJSON(
+      list(archive_sha256 = "bogus-a", gpkg_sha256 = "bogus-g",
+           gpkg = basename(gpkg)), auto_unbox = TRUE)),
+    gpkg_ne_correspond_pas = as.character(jsonlite::toJSON(
+      list(archive_sha256 = empreinte_fichier(archive),
+           gpkg_sha256 = empreinte_fichier(gpkg),
+           gpkg = "autre.gpkg"), auto_unbox = TRUE))
+  )
+  for (nom_cas in names(cas_invalides)) {
+    writeLines(cas_invalides[[nom_cas]], sidecar)
+    expect_error(extraire_gpkg_ocsge(archive, extrait), "Side-car",
+                 info = nom_cas)
+    expect_error(extraire_gpkg_ocsge(archive, extrait),
+                 fixed = TRUE, basename(sidecar), info = nom_cas)
+    expect_error(extraire_gpkg_ocsge(archive, extrait), "SUPPRIMER",
+                   info = nom_cas)
+    # jamais ré-adopté en silence : le contenu invalide est toujours là,
+    # octet pour octet (aucune ré-écriture par le refus)
+    expect_identical(paste(readLines(sidecar, warn = FALSE),
+                           collapse = "\n"),
+                     cas_invalides[[nom_cas]],
+                     info = paste(nom_cas, "n'a pas été ré-adopté"))
+  }
+
+  # le remède nommé fonctionne : suppression délibérée → adoption du
+  # couple courant, puis la garde reprend (archive seule refuse ensuite)
+  unlink(sidecar)
+  expect_identical(extraire_gpkg_ocsge(archive, extrait), gpkg)
+  expect_identical(extraire_gpkg_ocsge(archive, extrait), gpkg)
   ecrire_octets(archive, "archive-v3")
   expect_error(extraire_gpkg_ocsge(archive, extrait), "extraire le .7z")
 })
