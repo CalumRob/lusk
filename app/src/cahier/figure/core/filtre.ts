@@ -54,6 +54,8 @@ export interface FiltrePredicat {
   condition: FiltreCondition
   /** « ne pas » : la négation survit dans l'arbre sérialisé. */
   neg?: boolean
+  /** Condition numérique fraîche, sans borne encore posée : inerte (neutre), jamais verbalisée. */
+  libre?: boolean
 }
 
 export interface FiltreGroupe {
@@ -387,10 +389,12 @@ export function niveauxMembresFiltre(filtre: FiltreSpecData | null | undefined, 
 export type EffetFiltre = 'inclusion' | 'membres' | 'aucun'
 
 /**
- * L'effet dérivé d'un prédicat pour une cible à `niveauCible` : même niveau =
- * inclusion des lignes (Nuage) ou valeur propre intacte (Barres, sans effet) ;
- * plus fin = restriction des membres ; plus grossier que les lignes = sans
- * effet (la cascade descendante est différée, jamais silencieuse).
+ * L'effet dérivé d'un prédicat pour une cible à `niveauCible` (revue #1089) :
+ * plus fin que la cible = restriction des membres ; même niveau = inclusion
+ * des lignes au Nuage, valeur propre intacte aux Barres ; plus grossier que
+ * la cible = les unités sont jugées sur leur ancêtre unique au niveau mesuré
+ * au Nuage (`contrepartieAuNiveau`, neutre quand il est introuvable), sans
+ * effet aux Barres (membres seulement, jamais l'inverse).
  */
 export function effetPredicatFiltre(
   predicat: FiltrePredicat,
@@ -399,9 +403,9 @@ export function effetPredicatFiltre(
 ): EffetFiltre {
   const rang = rangNiveau(predicat.source.niveau)
   const cible = rangNiveau(niveauCible)
-  if (rang > cible) return 'aucun'
+  if (rang < cible) return 'membres'
   if (rang === cible) return mode === 'barres' ? 'aucun' : 'inclusion'
-  return 'membres'
+  return mode === 'nuage' ? 'inclusion' : 'aucun'
 }
 
 export function libelleEffetFiltre(effet: EffetFiltre): string {
@@ -480,9 +484,69 @@ function chaineDe(territoire: Territoire, index: IndexTerritoiresFiltre): Territ
   return chaine
 }
 
-/** L'ancêtre (ou soi-même) d'un candidat au niveau demandé, ou null. */
+/** L'ancêtre (ou soi-même) d'un candidat au niveau demandé, ou null — voir `contrepartieAuNiveau`. */
 export function ancetreAuNiveau(candidat: Territoire, niveau: FigureLevel, reference: readonly Territoire[]): Territoire | null {
-  return chaineDe(candidat, indexDe(reference)).find((t) => t.type === niveau) ?? null
+  return contrepartieAuNiveau(candidat, niveau, reference)
+}
+
+function regionUniqueDeDepartement(
+  departement: Territoire | null,
+  index: IndexTerritoiresFiltre,
+): Territoire | null {
+  if (!departement) return null
+  if (departement.departement && departement.departement !== departement.territoire) {
+    const liee = index.parTypeId.get(`region:${departement.departement}`)
+    if (liee) return liee
+  }
+  return index.regions.length === 1 ? index.regions[0]! : null
+}
+
+/**
+ * L'UNIQUE résolution de relation du filtre (#1089 revue) : la contrepartie
+ * d'un territoire au niveau mesuré, construite depuis l'index de la
+ * référence — champs `epci`/`departement` des territoires, expansion
+ * partagée `developperMembresNiveau` (via `descendantsAuNiveau`) pour les
+ * portées. Même niveau = soi-même. Plus grossier = l'ancêtre unique porté
+ * par les champs ; un EPCI à cheval sur plusieurs départements n'a pas
+ * d'ancêtre département unique (mais peut garder une région unique quand
+ * ses départements y pointent tous). Région : lien département → région
+ * réel, ou l'unique région de la référence — jamais la première d'une
+ * liste multi-régions. Plus fin que le territoire = pas d'ancêtre (les
+ * membres relèvent du chemin d'expansion, pas d'ici). Introuvable ou
+ * ambigu = null : l'appelant rend le prédicat `neutre` pour cette unité.
+ */
+export function contrepartieAuNiveau(
+  territoire: Territoire,
+  niveauMesure: FigureLevel,
+  reference: readonly Territoire[],
+): Territoire | null {
+  const index = indexDe(reference)
+  if (niveauMesure === territoire.type) {
+    return index.parTypeId.get(`${territoire.type}:${territoire.territoire}`) ?? territoire
+  }
+  if (rangNiveau(niveauMesure) < rangNiveau(territoire.type as FigureLevel)) return null
+  if (territoire.type === 'epci' && (niveauMesure === 'departement' || niveauMesure === 'region')) {
+    const departements = new Set<string>()
+    for (const commune of descendantsAuNiveau(territoire, 'commune', reference)) {
+      if (commune.departement) departements.add(commune.departement)
+    }
+    if (departements.size > 1) {
+      if (niveauMesure === 'departement') return null
+      const regions = new Set<string>()
+      for (const id of departements) {
+        const region = regionUniqueDeDepartement(index.parTypeId.get(`departement:${id}`) ?? null, index)
+        if (!region) return null
+        regions.add(region.territoire)
+      }
+      return regions.size === 1 ? index.parTypeId.get(`region:${[...regions][0]!}`) ?? null : null
+    }
+    if (departements.size === 1 && niveauMesure === 'departement') {
+      return index.parTypeId.get(`departement:${[...departements][0]!}`) ?? null
+    }
+  }
+  const candidats = chaineDe(territoire, index).filter((t) => t.type === niveauMesure)
+  const uniques = new Map(candidats.map((t) => [t.territoire, t]))
+  return uniques.size === 1 ? [...uniques.values()][0]! : null
 }
 
 /**
@@ -582,20 +646,23 @@ export function analyserFiltrePourCible(
   const candidats = aMembres ? descendantsAuNiveau(cible, niveauCandidats, ctx.reference) : [cible]
   const parId = indexReference(ctx.reference)
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
-    if (!applicable(predicat)) return 'neutre'
+    if (!applicable(predicat) || predicat.libre) return 'neutre'
     const niveau = predicat.source.niveau
     if (niveau === candidat.type) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId)
     if (rangNiveau(niveau) > rangNiveau(candidat.type as FigureLevel)) {
-      const ancetre = ancetreAuNiveau(candidat, niveau, ctx.reference)
-      return ancetre ? resoudrePredicatSurTerritoire(predicat, ancetre, ctx, parId) : 'inconnu'
+      // Unité sous le niveau mesuré : jugée sur son ancêtre unique, neutre sinon.
+      const contrepartie = contrepartieAuNiveau(candidat, niveau, ctx.reference)
+      return contrepartie ? resoudrePredicatSurTerritoire(predicat, contrepartie, ctx, parId) : 'neutre'
     }
     return 'inconnu'
   }
   const evaluations = candidats.map((candidat) => evaluerFiltreNeutre(filtre, resoudrePour(candidat)))
+  // Tout neutre = aucune relation résolue pour cette cible : sans effet, jamais une exclusion.
+  if (evaluations.length && evaluations.every((evaluation) => evaluation === 'neutre')) return aucun
   const passants = candidats.filter((_, index) => evaluations[index] === 'oui')
   const exclus = mode === 'nuage'
-    && passants.length === 0
-    && evaluations.every((evaluation) => evaluation !== 'oui')
+    && evaluations.length > 0
+    && evaluations.every((evaluation) => evaluation === 'non' || evaluation === 'inconnu')
   return {
     effet: aMembres ? 'membres' : 'inclusion',
     exprElaguee: filtre,
