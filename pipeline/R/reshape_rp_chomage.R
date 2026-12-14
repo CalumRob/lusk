@@ -174,6 +174,15 @@ construire_donnees_brut_chomage <- function(cache = "data/raw",
     )
   }
 
+  # la base EPCI partagée : extraite ici, comme les autres bruts
+  # (#1424 S7 P6 D5 — la lecture suit le zip déclaré `fichier_epci` au
+  # graphe (sources_brut de l'entrée `chomage`), jamais l'extraction
+  # laissée par un autre brut).
+  suppressWarnings(
+    utils::unzip(file.path(cache, sources_pour("epci")$fichier[[1L]]),
+                 exdir = extrait, overwrite = FALSE)
+  )
+
   long <- lire_csv_long(
     file.path(extrait, "DS_RP_EMPLOI_LR_PRINC_2023_data.csv")
   )

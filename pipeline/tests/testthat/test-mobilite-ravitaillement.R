@@ -1,4 +1,4 @@
-# test-theme-mobilite-ravitaillement ---------------------------------------------
+# test-mobilite-ravitaillement -------------------------------------------------
 # Le verrou « données réelles » des densités de ravitaillement (issue #953) : la
 # preuve est testée sur son SEAM DE VÉRIFICATION, pas sur une arithmétique de
 # helper. Les entrées synthétiques sont mélangées et multi-territoires — le

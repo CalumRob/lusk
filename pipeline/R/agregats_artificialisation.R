@@ -197,10 +197,21 @@ construire_agregats_artificialisation <- function(donnees, bracket, squelette) {
   # les millésimes de la fenêtre : des constantes du run — la première valeur
   # non manquante des communes jointes au bracket (la fenêtre de POPULATION —
   # jamais les millésimes OCS-GE, les deux horloges ne sont jamais confondues)
-  territoires$millesime_debut <-
-    constante_millesime_fenetre(base$millesime_debut)
-  territoires$millesime_fin <-
-    constante_millesime_fenetre(base$millesime_fin)
+  millesime_debut <- constante_millesime_fenetre(base$millesime_debut)
+  millesime_fin <- constante_millesime_fenetre(base$millesime_fin)
+  # Refus nommé (revue #1444 D2, miroir du S1 de l'enaf) : un bracket sans
+  # aucun code commun avec les communes du brut ne porte aucun millésime
+  # apparié — les constantes du run seraient NA et publiées en silence.
+  # Sur un bracket réel (France entière) le recouvrement est total par
+  # construction ; ce refus ne vise que les entrées disjointes.
+  if (is.na(millesime_debut) || is.na(millesime_fin)) {
+    manquer("bracket", paste0(
+      "aucun millésime du bracket sur les communes du brut ",
+      "(aucun code commun avec la série historique) — les millésimes de ",
+      "la fenêtre du bracket ne peuvent pas être dérivés"))
+  }
+  territoires$millesime_debut <- millesime_debut
+  territoires$millesime_fin <- millesime_fin
 
   territoires
 }

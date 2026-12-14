@@ -301,6 +301,15 @@ construire_donnees_brut_flores <- function(cache = "data/raw",
     )
   }
 
+  # la base EPCI partagée : extraite ici, comme les autres bruts
+  # (#1424 S7 P6 D5 — la lecture suit le zip déclaré `fichier_epci` au
+  # graphe (sources_brut de l'entrée `effectifs_salaries`), jamais
+  # l'extraction laissée par un autre brut).
+  suppressWarnings(
+    utils::unzip(file.path(cache, sources_pour("epci")$fichier[[1L]]),
+                 exdir = extrait, overwrite = FALSE)
+  )
+
   reference <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
   long_a38 <- lire_csv_long(
     file.path(extrait, "DS_FLORES_A38_2024_data.csv")

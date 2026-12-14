@@ -1,7 +1,7 @@
 # Slow tier (#1172): the complete Mobility fixture uses the committed territory universe and
-# Subject files: pipeline/R/theme_mobilite.R, pipeline/R/calcul_raccordement.R, app/src/payload/theme-metadata, public/data
+# Subject files: pipeline/R/mobilite.R, pipeline/R/calcul_raccordement.R, app/src/payload/theme-metadata, public/data
 # national raccordement artefact. It protects all 17 indicator keys/ranks/clocks and loud theme validation.
-# Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-theme-mobilite-whole-payload.R', package='lusk')"
+# Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-mobilite-whole-payload.R', package='lusk')"
 
 # fixture_raccordement ------------------------------------------------------------
 # L'assembleur national consomme un résultat complet et validé, jamais une

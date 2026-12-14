@@ -293,12 +293,15 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # et la table des vintages dépendent des `fichier_<id>` de LEUR
   # sous-ensemble : la fraîcheur est par source, un octet modifié
   # n'invalide plus que ses consommateurs directs.
-  # Revue #1444 KEY 3 : les deux sous-ensembles se séparent — `sources`
-  # (les ids projetés par les vintages ET les deps de sa commande) contre
-  # `sources_brut` effectif (les fichiers que le brut LIT : explicite ou
-  # NULL = `sources`, le défaut ; contraté ⊆ `sources` dans
-  # verifier_contrat_registre_agregats). Seule artificialisation diverge
-  # aujourd'hui (serie projetée, jamais lue par son brut).
+  # Revue #1444 KEY 3 + #1424 S7 P6 D4/D5 : les deux sous-ensembles se
+  # séparent — `sources` (les ids projetés par les vintages ET les deps de
+  # sa commande) contre `sources_brut` effectif (les fichiers que le brut
+  # LIT : explicite ou NULL = `sources`, le défaut ; contraté au registre
+  # des sources dans verifier_contrat_registre_agregats). Les divergences
+  # courent dans les deux sens : projeté jamais lu (la série de
+  # l'artificialisation, sncf/dila de la mobilité) et lu jamais projeté
+  # (communes_limites/cog de l'artificialisation, base EPCI des bruts
+  # Flores/chômage).
   ids_sources <- entree$sources
   ids_brut <- if (!is.null(entree$sources_brut)) {
     entree$sources_brut
@@ -468,8 +471,8 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
 # formes communes v2 sont le seul chemin de faits. Pour les deux agrégats
 # ex-milieux (#1424 S7 P5) : l'agrégateur lit son brut propre
 # (`brut_enaf` / `brut_artificialisation`, fraîcheur par les `fichier_<id>`
-# de grappe_couche1 — les lectures géométriques hors manifeste du brut des
-# états, communes_limites/cog_passage, le restent, inchangées) plus
+# de grappe_couche1 — depuis #1424 S7 P6, communes_limites/cog_passage y
+# sont déclarés dans `sources_brut` de l'artificialisation) plus
 # l'entrée tracée `bracket` (`brut_population_bracket`, le relais partagé
 # entrees_agregats_enaf_artificialisation ci-dessous : les millésimes de la
 # fenêtre ENAF et les populations de l'artificialisation — une seule
@@ -816,7 +819,7 @@ grappes_couche1 <- grappes_couche1[
 # sont lus de la même constante que cibles_cron() (graphe_cron.R).
 referentiel_partage <- noms_referentiel_partage()
 ids_agregats <- unique(unlist(
-  lapply(registre_agregats(), function(a) a$sources),
+  lapply(registre_agregats(), function(a) c(a$sources, a$sources_brut)),
   use.names = FALSE))
 grappes_sources <- grappe_sources(c(ids_agregats,
                                     referentiel_partage$ids_sources))
