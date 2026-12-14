@@ -11,7 +11,7 @@
 # de la donnée, dérivations couverture/rider `source` aux niveaux
 # remplis, subventions `repool` grain `subventions_conventions`.
 # Les nombres à la main sont ceux déjà épinglés par
-# test-theme-programmes.R, test-theme-programmes-faits.R et
+# test-programmes-adhesions.R, test-theme-programmes-faits.R et
 # test-subventions.R (45000 pour 22001 en 2025, domaines
 # Agriculture/Développement économique, île sans EPCI comptant au
 # département/région seuls) : les assertions migrent sans affaiblissement.

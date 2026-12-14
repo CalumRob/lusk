@@ -23,7 +23,7 @@
 # tire AUCUNE source ANCT.
 #
 # Deux portes, aucune donnée réelle (CI-safe), le même motif que
-# test-targets-graphe-cinq-themes :
+# test-targets-graphe-complet :
 #   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le
 #     _targets.R du pipeline) — présence unique, commandes par symbole,
 #     clôture amont exacte ;
@@ -254,7 +254,7 @@ test_that("clôture amont exacte d'une forme de chaque bloc : ses sources, son a
   aretes <- reseau$edges
   stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
   # clôture amont restreinte aux cibles du graphe (même lecture que le
-  # test de sélection chirurgicale de test-targets-graphe-cinq-themes)
+  # test de sélection chirurgicale de test-targets-graphe-complet)
   amont <- function(cible) {
     vus <- cible
     file <- cible

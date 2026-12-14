@@ -1,5 +1,5 @@
-# test-targets-graphe-cinq-themes -------------------------------------------------
-# Issue #341 : le graphe targets généralisé aux CINQ producteurs — piloté par
+# test-targets-graphe-complet ------------------------------------------------------
+# Issue #341 : le graphe targets généralisé aux producteurs — piloté par
 # les registres (sources, agrégats, ressources, verrous), jamais une liste de
 # pas par producteur ni un nom de thème en dur. Issue #1424 S6 : le graphe
 # définit TOUJOURS toutes les cibles ; la sélection se fait par noms
@@ -9,17 +9,17 @@
 #
 # Deux portes complémentaires, aucune donnée réelle (CI-safe — US 15) :
 #   - STRUCTURE : le VRAI graphe (tar_manifest / tar_network sur le _targets.R
-#     du pipeline) — les cinq familles de targets présentes, et l'ISOLATION
+#     du pipeline) — les familles de targets des producteurs présentes, et l'ISOLATION
 #     par producteur des étapes de données (aucune arête entre les cibles de
 #     données de deux producteurs — la sémantique de skip au niveau du graphe) ;
-#   - FIXTURES : le mini-paquet plurithème (helper-targets-fixtures) — un
-#     deuxième thème se câble dans un mini-graphe FABRIQUE par la seule entrée
-#     du registre toy (la propriété « futur thème » qui tourne), et un
-#     changement de pièce d'un thème n'invalide que SON aval.
+#   - FIXTURES : le mini-paquet multi-producteurs (helper-targets-fixtures) — un
+#     deuxième producteur se câble dans un mini-graphe FABRIQUE par la seule entrée
+#     du registre toy (la propriété « futur producteur » qui tourne), et un
+#     changement de pièce d'un producteur n'invalide que SON aval.
 # La preuve de bout en bout sur données réelles reste test-targets-byte-identical.R
 # (detecter_changement FALSE sur le même cache).
 
-test_that("le graphe câble les cinq producteurs depuis les registres — aucun pas par thème", {
+test_that("le graphe câble les producteurs depuis les registres — aucun pas par producteur", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   # le graphe complet (toujours défini en entier, S6). Issue #341 (course en
@@ -30,9 +30,9 @@ test_that("le graphe câble les cinq producteurs depuis les registres — aucun 
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # les cinq grappes couche 1 : la MÊME famille de targets par producteur,
+  # les grappes couche 1 : la MÊME famille de targets par producteur,
   # nommée depuis le slug de l'entrée du registre — une liste de pas par
-  # thème n'existe nulle part.
+  # producteur n'existe nulle part.
   # Issue #1424 S2 : le téléchargement n'est plus par thème — `brut_<thème>` et
   # `vintages_table_<thème>` restent, `sources_<thème>` / `fichiers_<thème>`
   # ont disparu au profit des cibles par source (test dédié ci-dessous).
@@ -641,7 +641,7 @@ test_that("les commandes forme logement/prix/dpe du graphe s'exécutent — buil
     fx$dpe, squelette = squelette))
 
   # La référence mini vient du seam partagé (helper-reference-canonique.R).
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     agregats_stock, repertoire = tempfile("ref-logement-graphe-"))
   environnement$agregats_logement_stock <- agregats_stock
   environnement$agregats_prix_dvf <- agregats_prix
@@ -826,7 +826,7 @@ test_that("les commandes forme population du graphe s'exécutent — builder par
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `population_v2_fixture`) : aucun fixture de référence propre
   # à ce fichier.
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     agregats, repertoire = tempfile("ref-population-graphe-"))
   environnement$agregats_population <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
@@ -1235,7 +1235,7 @@ test_that("les commandes forme des blocs du graphe s'exécutent — entrées tra
                      sort(as.character(agregats_par_bloc[[id]]$code)),
                      info = id)
   }
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     territoires_ref, repertoire = tempfile("ref-blocs-graphe-"))
   environnement$forme_reference_territoires <- recu_ref$chemin
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
@@ -1438,7 +1438,7 @@ test_that("les commandes forme ex-milieux du graphe s'exécutent — builder par
   # La référence mini vient du seam partagé (helper-reference-canonique.R,
   # celui de `enaf_artif_v2_fixture` en PR1) : aucun fixture de référence
   # propre à ce fichier.
-  recu_ref <- reference_v2_theme_test(
+  recu_ref <- reference_v2_minimale_test(
     agregats_artif, repertoire = tempfile("ref-ex-milieux-graphe-"))
   environnement$agregats_enaf <- agregats_enaf
   environnement$agregats_artificialisation <- agregats_artif
@@ -1553,7 +1553,7 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
                     fixed = TRUE))
 })
 
-test_that("les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème, S2)", {
+test_that("les étapes de données d'un producteur ne dépendent jamais de celles d'un autre (skip par producteur, S2)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   reseau <- reseau_graphe()
@@ -1758,7 +1758,7 @@ test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro �
   expect_identical(targets::tar_read(brut_toy2)$base2, c(1L, 2L, 3L))
 })
 
-test_that("sémantique de skip par thème : un changement de pièce de toy ne touche pas toy2", {
+test_that("sémantique de skip par producteur : un changement de pièce de toy ne touche pas toy2", {
   projet <- installer_mini_projet_multi()
   withr::local_dir(projet)
 

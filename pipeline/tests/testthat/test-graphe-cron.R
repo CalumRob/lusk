@@ -72,7 +72,7 @@ test_that("cibles_cron : les 18 formes légères et leurs 5 verrous, par agréga
 
 # La clôture amont de cette liste dans le graphe complet (137 cibles depuis
 # #1424 S7 P3, inchangée en compte en P5 — seul le verrou serie_historique
-# est renommé) est épinglée dans test-targets-graphe-cinq-themes.R
+# est renommé) est épinglée dans test-targets-graphe-complet.R
 # (lecture réseau mémoïsée partagée — budget série par test).
 
 test_that("noms_referentiel_partage : la source unique des ids et cibles partagées (revue #1437 S-1)", {

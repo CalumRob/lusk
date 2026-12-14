@@ -62,7 +62,7 @@ load_fixture_logement <- function() {
 
 # --- Le fixture des ressources v2 logement/DVF/DPE (issue #1424 S7 P2) -------
 # Les trois sous-agrégats du fixture commité + le jeu de la référence mini
-# publiée en fichier via le seam partagé `reference_v2_theme_test`
+# publiée en fichier via le seam partagé `reference_v2_minimale_test`
 # (helper-reference-canonique.R) + les trois tables de vintages (projections
 # directes pour le stock et le prix, builder réel pour le DPE). Mémoïsé par
 # session de test, comme l'ancien `habitat_v2_fixture`.
@@ -80,7 +80,7 @@ fixture_ressources_logement <- local({
     agregats_dpe <- construire_agregats_dpe(fx$dpe, squelette)
     agregats_prix <- construire_agregats_prix_dvf(
       fx$transactions, squelette)
-    recu_ref <- reference_v2_theme_test(
+    recu_ref <- reference_v2_minimale_test(
       agregats_stock, repertoire = tempfile("ref-logement-"))
     cache <<- list(
       agregats_stock = agregats_stock,

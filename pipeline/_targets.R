@@ -16,7 +16,7 @@
 #     pas la couche construire lourde (Q1) - et la frontiere du skip suit la
 #     frontiere des AGREGATS du registre : les etapes de donnees d'un
 #     producteur ne dependent jamais de celles d'un autre
-#     (test-targets-graphe-cinq-themes) ;
+#     (test-targets-graphe-complet) ;
 #   - un changement de corps d'un builder invalide tout l'aval meme sans
 #     changement d'entrees - le piege de la fraicheur (#325) est gere
 #     nativement par le hash des fonctions importees (Q2) ;
@@ -830,7 +830,7 @@ grappes_sources <- grappe_sources(c(ids_agregats,
 # de sélection : chaque agrégat à formes du registre est câblé (Mobilité,
 # sans agrégat, est sautée) et une forme ciblée (tar_make(names =
 # "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
-# producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
+# producteur (ensemble exact épinglé par test-targets-graphe-complet et
 # test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6 ;
 # le brut du bracket partagé des deux agrégats ex-milieux depuis #1424 S7 P5)
 # se déclarent une fois, par le NOM de sa cible d'agrégat — donnée du

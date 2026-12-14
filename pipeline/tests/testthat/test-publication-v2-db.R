@@ -1064,7 +1064,7 @@ test_that("logement/prix/dpe (#1361 PR2, #1424 S7 P2) : les 7 formes des trois a
   # vintages de CHAQUE agrégat, le builder de chaque ressource PAR SYMBOLE,
   # puis l'écrivain unique. La référence mini couvre exactement les 11
   # territoires du fixture (6 communes, 2 EPCI, 2 départements, région) et
-  # vient du seam partagé `reference_v2_theme_test`
+  # vient du seam partagé `reference_v2_minimale_test`
   # (helper-reference-canonique.R, celui de `fixture_ressources_logement`) :
   # aucun fixture de référence propre à ce fichier.
   fx <- load_fixture_logement()
@@ -1073,7 +1073,7 @@ test_that("logement/prix/dpe (#1361 PR2, #1424 S7 P2) : les 7 formes des trois a
   agregats_stock <- construire_agregats_logement_stock(fx$communes, squelette)
   agregats_dpe <- construire_agregats_dpe(fx$dpe, squelette)
   agregats_prix <- construire_agregats_prix_dvf(fx$transactions, squelette)
-  f_ref <- reference_v2_theme_test(agregats_stock, repertoire = rep)
+  f_ref <- reference_v2_minimale_test(agregats_stock, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
@@ -1137,13 +1137,13 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
   # couvre exactement les 9 territoires du fixture (4 communes, 2 EPCI,
   # 2 départements, région) et vient du seam partagé
-  # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
+  # `reference_v2_minimale_test` (helper-reference-canonique.R, celui de
   # `population_v2_fixture`) : aucun fixture de référence propre à ce
   # fichier.
   fx <- load_fixture()
   agregats <- construire_agregats_population(
     fx, squelette_canonique_depuis_communes_test(fx, fx$population))
-  f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
+  f_ref <- reference_v2_minimale_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
@@ -1218,7 +1218,7 @@ test_that("blocs SIRENE/Flores/RP (#1360 PR2, scindés #1424 S7 P3) : les 4 form
   # sur SON agrégat de bloc, puis l'écrivain unique. La référence mini
   # couvre exactement les 9 territoires du fixture (4 communes,
   # 2 EPCI, 2 départements, région) et vient du seam partagé
-  # `reference_v2_theme_test` : les agregats des blocs ne portent pas
+  # `reference_v2_minimale_test` : les agregats des blocs ne portent pas
   # `nom` (PR1 les a restreints aux comptes), le squelette PARTAGÉ le
   # dérive de la même base EPCI (poids n_etablissements du bloc éco) —
   # aucun fixture de référence propre à ce fichier.
@@ -1246,7 +1246,7 @@ test_that("blocs SIRENE/Flores/RP (#1360 PR2, scindés #1424 S7 P3) : les 4 form
                                            poids = "n_etablissements")
   expect_identical(sort(as.character(territoires_ref$code)),
                    sort(as.character(agregats_eco$code)))
-  f_ref <- reference_v2_theme_test(territoires_ref, repertoire = rep)
+  f_ref <- reference_v2_minimale_test(territoires_ref, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
@@ -1356,7 +1356,7 @@ test_that("ex-milieux (#1362 PR2, scindés #1424 S7 P5) : les 3 formes, aller-re
   # l'agrégat et les vintages de SON bloc (routage dérivé du registre,
   # refus bruyant sur agrégat inconnu), puis l'écrivain unique. La
   # référence mini couvre exactement les territoires du fixture et vient
-  # du seam partagé `reference_v2_theme_test`
+  # du seam partagé `reference_v2_minimale_test`
   # (helper-reference-canonique.R) : aucun fixture de référence propre à ce
   # fichier.
   cache_territoire <- cache_enaf_artificialisation()
@@ -1373,7 +1373,7 @@ test_that("ex-milieux (#1362 PR2, scindés #1424 S7 P5) : les 3 formes, aller-re
   agregats_enaf <- construire_agregats_enaf(brut_conso, bracket, squelette)
   agregats_artif <- construire_agregats_artificialisation(
     brut_etats, bracket, squelette)
-  f_ref <- reference_v2_theme_test(agregats_artif, repertoire = rep)
+  f_ref <- reference_v2_minimale_test(agregats_artif, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
@@ -1561,7 +1561,7 @@ test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exa
                    sort(as.character(agregat_membres$code)))
   expect_identical(sort(as.character(territoires_ref$code)),
                    sort(as.character(agregat_subventions$code)))
-  f_ref <- reference_v2_theme_test(territoires_ref, repertoire = rep)
+  f_ref <- reference_v2_minimale_test(territoires_ref, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)

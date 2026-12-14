@@ -366,7 +366,7 @@ test_that("les bruts ex-milieux : une commune de la base absente du fichier Cere
   # hors couverture : la fenêtre dérivée reste NA chez l'île
   expect_true(is.na(
     agregats$enaf$conso_fenetre[agregats$enaf$code == "22099"]))
-  recu_ref <- reference_v2_theme_test(agregats$enaf,
+  recu_ref <- reference_v2_minimale_test(agregats$enaf,
                                       repertoire = tempfile("ref-ile-"))
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
   vintages_enaf <- vintages_depuis_manifest(sources_pour(registre_agregats()[["enaf"]]$sources))

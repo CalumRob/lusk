@@ -1,4 +1,4 @@
-# test-theme-programmes-domaines-scdl ------------------------------------------
+# test-subventions-domaines-scdl --------------------------------------------------
 # La nomenclature des domaines SCDL est déclarée dans theme_programmes.json
 # (issue #1151). Deux structures portent la MÊME énumération fermée :
 #   - indicator_pages$subventions_par_domaine$list$categories : le profil et la
