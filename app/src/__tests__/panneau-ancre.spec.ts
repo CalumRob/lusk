@@ -86,6 +86,25 @@ describe('PanneauAncre — défilement (#1452 revue)', () => {
     wrapper.unmount()
   })
 
+  it('ancre détachée pendant l’ouverture : le panneau se referme au lieu de sauter en haut à gauche (#1452 revue)', async () => {
+    const { wrapper, panneau, ancre } = monterPanneau({ left: 8, right: 382, top: 200, bottom: 232 })
+    await flushRaf()
+    const topAvant = panneau.style.top
+    const leftAvant = panneau.style.left
+    ancre.remove()
+    window.dispatchEvent(new Event('scroll'))
+    await flushRaf()
+    expect(wrapper.emitted('fermer')).toHaveLength(1)
+    // Aucun saut orphelin vers (0,0) : la position n'a pas été réécrite.
+    expect(panneau.style.top).toBe(topAvant)
+    expect(panneau.style.left).toBe(leftAvant)
+    // Et pas de rafale : un second défilement n'émet pas une seconde fois.
+    window.dispatchEvent(new Event('scroll'))
+    await flushRaf()
+    expect(wrapper.emitted('fermer')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('un défilement interne du panneau ne le touche pas; Échap le referme toujours', async () => {
     const { wrapper, panneau } = monterPanneau({ left: 8, right: 382, top: 200, bottom: 232 })
     await flushRaf()

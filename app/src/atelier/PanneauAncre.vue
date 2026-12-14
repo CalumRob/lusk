@@ -37,10 +37,22 @@ const emit = defineEmits<{ fermer: [] }>()
 const el = ref<HTMLElement | null>(null)
 const stylePos = ref<Record<string, string>>({ visibility: 'hidden' })
 
+/** Évite d'émettre `fermer` en rafale tant que le parent n'a pas refermé (#1452 revue). */
+let dejaFerme = false
+
 function placer(): void {
   const panneau = el.value
   if (!panneau) return
-  // Sans déclencheur mesurable (montage détaché en test), le panneau se borne au viewport.
+  // Déclencheur capturé mais détaché du document : le panneau n'a plus d'ancre,
+  // il se referme au lieu de sauter en haut à gauche et d'y traîner (#1452 revue).
+  if (props.ancre && !props.ancre.isConnected) {
+    if (!dejaFerme) {
+      dejaFerme = true
+      emit('fermer')
+    }
+    return
+  }
+  // Sans déclencheur capturé (montage détaché en test), le panneau se borne au viewport.
   const ancre = props.ancre?.isConnected ? props.ancre : null
   const r = ancre
     ? ancre.getBoundingClientRect()
@@ -83,6 +95,7 @@ function debrancher(): void {
 
 watch(() => props.ouvert, async (estOuvert) => {
   if (!estOuvert) { debrancher(); return }
+  dejaFerme = false
   stylePos.value = { visibility: 'hidden' }
   await nextTick()
   placer()
