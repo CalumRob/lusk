@@ -18,9 +18,10 @@
 #     2026-06-30 de la ligne Habitat (logements).
 # Le registre fait 67 lignes (une par fichier), déclarées une fois chacune
 # dans les fragments liés par sources_registre(). Les neuf manifestes de thème
-# et référentiels, eux, restent des vues : bind_rows des neuf porte toujours
-# 76 lignes (les lignes partagées y figurent sous chaque thème qui les
-# consomme — le snapshot SIRENE sous ses deux blocs depuis #1424 S7 P3),
+# et référentiels, eux, restent des vues : bind_rows des ensembles porte
+# 77 lignes (les lignes partagées y figurent sous chaque agrégat qui les
+# consomme — le snapshot SIRENE sous ses deux blocs depuis #1424 S7 P3,
+# epci sous ses deux blocs ex-milieux depuis #1424 S7 P5),
 # 67 ids et 67 fichiers uniques.
 # Le graphe télécharge désormais par source depuis le registre (S2,
 # test-targets-graphe-*) : les formes publiées ne bougent pas.
@@ -75,7 +76,8 @@ manifestes_telecharges <- function() {
     structure_etablissements = sources_pour(registre_agregats()[["structure_etablissements"]]$sources),
     effectifs_salaries = sources_pour(registre_agregats()[["effectifs_salaries"]]$sources),
     chomage = sources_pour(registre_agregats()[["chomage"]]$sources),
-    milieux = sources_pour(registre_agregats()[["milieux"]]$sources),
+    artificialisation = sources_pour(registre_agregats()[["artificialisation"]]$sources),
+    enaf = sources_pour(registre_agregats()[["enaf"]]$sources),
     mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
     membres_programmes = sources_pour(registre_agregats()[["membres_programmes"]]$sources),
     subventions = sources_pour(registre_agregats()[["subventions"]]$sources),
@@ -165,16 +167,17 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   expect_equal(ligne_serie$date_publication, "2026-06-30")
 })
 
-test_that("sources_registre() : les sous-ensembles des agrégats (76 lignes) recouvrent le registre (67)", {
+test_that("sources_registre() : les sous-ensembles des agrégats (77 lignes) recouvrent le registre (67)", {
   # Issue #1424 S7 P0 : les manifestes-vues de thème sont supprimés — le fait
   # prouvé ici est celui qui survit : les ids déclarés par les agrégats (lus
   # dans le registre) recouvrent exactement les 67 ids, chaque ligne partagée
   # (`epci`, `serie_historique`, `logements`, OCS-GE courants) comptée par
-  # consommateur : 76 lignes au total (75 avant #1424 S7 P3, le snapshot
-  # SIRENE comptant désormais pour ses deux blocs éco et structure), 67 ids
-  # et 67 fichiers uniques, aucun id retiré.
+  # consommateur : 77 lignes au total (76 avant #1424 S7 P5, epci comptant
+  # désormais pour ses deux blocs ex-milieux enaf et artificialisation ;
+  # 75 avant #1424 S7 P3, le snapshot SIRENE comptant pour ses deux blocs
+  # éco et structure), 67 ids et 67 fichiers uniques, aucun id retiré.
   U <- dplyr::bind_rows(manifestes_telecharges())
-  expect_equal(nrow(U), 76L)
+  expect_equal(nrow(U), 77L)
   expect_equal(length(unique(U$id)), 67L)
   expect_equal(length(unique(U$fichier)), 67L)
   expect_false(any(IDS_SOURCES_RETIRES %in% U$id))
@@ -246,7 +249,8 @@ test_that("sources_registre() : chaque ligne de fragment MANIFEST_* est reprise 
 test_that("sources_registre() : la ligne epci gardée est celle du fragment unique (pull NULL)", {
   # Issue #1424 S7 P0 : il n'y a plus de copies par thème de la ligne `epci` —
   # un seul fragment (MANIFEST_EPCI), une seule ligne du registre, lue par les
-  # trois agrégats consommateurs. L'élément `pull` de la ligne gardée est NULL
+  # agrégats consommateurs (population, logement_stock, les deux blocs
+  # ex-milieux depuis #1424 S7 P5). L'élément `pull` de la ligne gardée est NULL
   # (la colonne liste du schéma union, remplie par le fragment DPE).
   epci_registre <- ligne_par_id_registre(registre, "epci")
   expect_setequal(
@@ -254,7 +258,8 @@ test_that("sources_registre() : la ligne epci gardée est celle du fragment uniq
                                   ligne_par_id_registre(MANIFEST_EPCI, "epci")),
     character(0))
   expect_null(epci_registre$pull[[1]])
-  for (slug in c("population", "logement_stock", "milieux")) {
+  for (slug in c("population", "logement_stock", "enaf",
+                 "artificialisation")) {
     expect_true("epci" %in% registre_agregats()[[slug]]$sources, info = slug)
     expect_true(setequal(
       colonnes_differentes_registre(
@@ -398,7 +403,7 @@ test_that("le registre s'assemble à l'appel, indépendamment de l'ordre des fic
   # MANIFEST_* déjà chargés) a lieu à l'appel, quand tous les fichiers du
   # package sont chargés. La correction ne dépend donc d'aucun ordre
   # alphabétique — le layout S7 (sources_*.R, où sources_registre.R trierait
-  # avant sources_rp.R) reste sûr sans retouche. Un bind_rows de 76 lignes
+  # avant sources_rp.R) reste sûr sans retouche. Un bind_rows de 77 lignes
   # déclarées est sans coût : pas de valeur cachée au niveau supérieur.
   expect_true(is.function(sources_registre))
   expect_false(exists("SOURCES", envir = asNamespace("lusk"), inherits = FALSE))
