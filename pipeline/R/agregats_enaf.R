@@ -7,7 +7,7 @@
 # fourni + les colonnes de consommation (annuels et totaux de période, déjà
 # en hectares), la surface communale surfcom2025 (m², jamais convertie ici)
 # et la consommation de la fenêtre du bracket (`conso_fenetre`).
-# Fonction PURE : donnees (le brut `brut_consoenaf`, consoenaf.R), bracket
+# Fonction PURE : donnees (le brut `brut_enaf`, consoenaf.R), bracket
 # (le brut `brut_population_bracket`, population_bracket.R) et squelette
 # entrent en ARGUMENTS — jamais un chemin de cache lu ici. Le bracket n'est
 # consommé que pour ses MILLESIMES (la fenêtre de `conso_fenetre`) : les

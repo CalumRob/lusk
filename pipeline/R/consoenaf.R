@@ -2,12 +2,17 @@
 # Le module source CONSOENAF (issue #1424 S7 P5 — ex-theme_milieux.R scindé
 # par contenu) : la lecture du CSV Cerema CONSOENAF, le reshape m² -> ha
 # (l'anomalie d'unité du dictionnaire, ADR-0014), la sélection des annuels
-# de la fenêtre du bracket, et le brut `brut_consoenaf` — la table des
+# de la fenêtre du bracket, et le brut `brut_enaf` — la table des
 # communes de la base EPCI avec les consommations Cerema jointes À GAUCHE
 # (le drapeau de couverture `consoenaf_couvert`, #1362 décision A).
 # Le fragment de source vit dans sources_consoenaf.R ; l'agrégat qui somme
 # ces consommations (avec la fenêtre du bracket) vit dans agregats_enaf.R ;
 # les ressources v2 dans ressources_enaf.R.
+# TRAJECTOIRE ZAN (#173) : la formule annualise les fenêtres natives avant
+# le rapport — naf11art21 couvre la décennie de référence 2011-2021 (10 ans)
+# et naf21art25 couvre 2021-2025 (4 ans : naf{AA}art{BB} = BB−AA tranches
+# annuelles, 1er janvier 2021 -> 1er janvier 2025) — le rapport des rythmes
+# (÷ 10 contre ÷ 4) se lit dans les colonnes du brut, jamais en dur.
 
 # lire_consoenaf ---------------------------------------------------------------
 # Le lecteur du CSV CONSOENAF (conso_com.csv) : tout est lu en chaînes — les

@@ -6,7 +6,7 @@
 # ligne par territoire du squelette canonique fourni + artif_m2 / artif_m3
 # (m², l'unité native de l'ingestion, quand le brut les porte) et
 # pop_debut / pop_fin sommés sur TOUTES les communes membres. Fonction
-# PURE : donnees (le brut `brut_etats_ocsge`, ocsge.R — identité + états),
+# PURE : donnees (le brut `brut_artificialisation`, ocsge.R — identité + états),
 # bracket (le brut `brut_population_bracket`, population_bracket.R) et
 # squelette entrent en ARGUMENTS — jamais un chemin de cache lu ici.
 #

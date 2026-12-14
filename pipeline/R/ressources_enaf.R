@@ -41,6 +41,23 @@ colonnes_conso_annuelles_enaf <- function(agregats) {
   stats::setNames(annuelles[ord], as.character(annees[ord]))
 }
 
+# Dérivation auditée (ADR-0054, décision #1362) : les deux ressources ENAF
+# sont des faits de SOURCE publiés au grain commune par Cerema (la
+# conversion m² -> ha est une conversion d'unité, pas une dérivation) —
+# `source` en commune, `sum` de communes au-dessus
+# (derivation_somme_communes, le helper partagé) : aucune part n'est sommée
+# en ratios, la part publiée est un ratio de Composantes dont numérateur
+# et dénominateur sont eux-mêmes des sommes de communes. Le `sum` se lit
+# « somme des communes couvertes par la source » (décision owner A, #1362 —
+# forme-commune.md § dérivation) : une commune absente du fichier Cerema
+# (Île-de-Sein, Île-Molène) est exclue des totaux et `not_available` chez
+# elle ; les totaux mesurés le sont pour ce qu'ils couvrent.
+# Statut de la ressource valeur : mesuré ssi la valeur est finie — le
+# mapping partagé statut_valeur (ressources_commun.R), AUCUNE copie locale
+# (une consommation nulle est un fait mesuré ; une valeur négative serait
+# mesurée telle quelle — la non-négativité est un verrou réel, jamais un
+# Statut, Q-M6).
+
 # conso_enaf_annuel : la consommation annuelle d'ENAF en hectares (les
 # champs natifs naf{AA}art{AA+1}, déjà convertis m² -> ha au reshape),
 # publiée comme valeur seule — un total de surface n'a pas de
@@ -103,7 +120,7 @@ ressource_part_surface_consoenaf <- function(agregats, jeu_reference, vintages) 
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
-    cellules = cellules_part_milieux(
+    cellules = cellules_part_artificialisation(
       jeu_reference,
       statut_part(lignes$naf21art25,
                   as.numeric(lignes$surfcom2025) / M2_PAR_HA_ENAF),

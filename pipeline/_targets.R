@@ -453,12 +453,16 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
 # payload v1 d'habitat, de démographie, d'économie et de milieux
 # n'existent plus (branche payload classique supprimée depuis #1362 PR3 ;
 # les descripteurs et leur trait déclaratif sont morts en #1424 S6) : les
-# formes communes v2 sont le seul chemin de faits. Pour milieux (sans
-# entrée supplémentaire) :
-# l'agrégateur ne lit que `brut_milieux`, dont les entrées du manifeste
-# sont déjà suivies par les `fichier_<id>` de Milieux (cf. design #1362
-# §2.3 ; deux lectures géométriques hors manifeste préexistantes ne le
-# sont pas, inchangées). Aucune cible de publication en base.
+# formes communes v2 sont le seul chemin de faits. Pour les deux agrégats
+# ex-milieux (#1424 S7 P5) : l'agrégateur lit son brut propre
+# (`brut_enaf` / `brut_artificialisation`, fraîcheur par les `fichier_<id>`
+# de grappe_couche1 — les lectures géométriques hors manifeste du brut des
+# états, communes_limites/cog_passage, le restent, inchangées) plus
+# l'entrée tracée `bracket` (`brut_population_bracket`, le relais partagé
+# entrees_agregats_enaf_artificialisation ci-dessous : les millésimes de la
+# fenêtre ENAF et les populations de l'artificialisation — une seule
+# lecture de la série historique, jamais cachée dans un brut) et le
+# squelette canonique partagé. Aucune cible de publication en base.
 grappe_formes <- function(entree_agregat, ressources, relais = list()) {
   entrees_agregateur <- entree_agregat$entrees
   if (!is.list(entree_agregat) || is.null(entree_agregat$nom) ||
@@ -578,6 +582,27 @@ entrees_agregats_structure_etablissements <- function() {
   )
 }
 
+# Issue #1424 S7 P5 : le brut du bracket, relais PARTAGÉ des deux agrégats
+# ex-milieux (enaf + artificialisation déclarent la même entrée tracée
+# `bracket` dans registre_agregats()). UNE seule cible `brut_population_
+# bracket` : grappe_formes la génère donc deux fois, à l'identique (même
+# fonction ci-dessous) — la première occurrence est gardée à l'assemblage
+# (déduplication ci-dessous, même discipline que brut_sirene). Sa seule
+# dépendance fichier est `fichier_serie_historique` (la série du
+# recensement, fraîcheur par contenu) ; le builder lit le zip SEUL (aucune
+# base EPCI — les communes hors base tombent aux jointures des agrégats).
+entrees_agregats_enaf_artificialisation <- function(cache = CACHE_RUN) {
+  list(
+    tar_target_raw(
+      "brut_population_bracket",
+      bquote({
+        .(symbole_fichier("serie_historique"))
+        construire_brut_population_bracket(cache = .(cache))
+      })
+    )
+  )
+}
+
 # Issue #1424 S7 P4 : l'ancien relais `conventions_subventions_programmes`
 # (la seule entrée tracée propre au bundle programmes, #1364 PR2 Q-P6) est
 # devenu le brut nommé de l'agrégat des subventions (`brut_subventions`,
@@ -617,8 +642,8 @@ entrees_agregats_structure_etablissements <- function() {
 #     dépend QUE de SES sources (`fichier_<id>`, la cible de fichiers PAR
 #     SOURCE de la grappe par source, ordonnée après son téléchargement) —
 #     jamais de tout le thème ;
-#   - sur les tables normalisées (les blocs analytiques Économie, le run
-#     complet Milieux, le e2e Mobilité) : le verrou reçoit le brut déclaré
+#   - sur les tables normalisées (les blocs analytiques Économie, les
+#     bruts ex-milieux, le e2e Mobilité) : le verrou reçoit le brut déclaré
 #     (`donnees = brut_<slug>` — déjà calculé par le graphe, jamais re-dérivé :
 #     pas de course d'écriture avec les builders) et suit sa fraîcheur (toutes
 #     les sources du brut + ses lecteurs).
@@ -648,9 +673,9 @@ entrees_agregats_structure_etablissements <- function() {
 # n'existe dans le graphe que si TOUTES ses `deps` figurent parmi
 # `cibles_existantes` (les cibles du graphe hors verrous, assemblées ci-dessous)
 # — jamais d'une étiquette de thème. Le graphe étant toujours complet (S6),
-# les 12 verrous y sont ; un build ciblé ne les tire que s'ils sont nommés —
-# par exemple `verif_milieux_serie_historique` ne lit que
-# `fichier_serie_historique` (source partagée Population/Milieux), sa clôture
+# les 14 verrous y sont ; un build ciblé ne les tire que s'ils sont nommés —
+# par exemple `verif_serie_historique` ne lit que
+# `fichier_serie_historique` (source partagée Population/ex-milieux), sa clôture
 # est exactement ce fichier et son téléchargement. `cibles_existantes` est
 # REQUIS (revue #1436 N-5) : l'oublier câblerait zéro verrou en silence.
 grappe_verrous <- function(registre = registre_verrous(),
@@ -791,14 +816,17 @@ grappes_sources <- grappe_sources(c(ids_agregats,
 # sans agrégat, est sautée) et une forme ciblée (tar_make(names =
 # "forme_<id>")) ne tire que son agrégat, la référence et les sources de son
 # producteur (ensemble exact épinglé par test-targets-graphe-cinq-themes et
-# test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6)
+# test-targets-graphe-programmes). Les relais d'un agrégat (blocs SIRENE Q-E6 ;
+# le brut du bracket partagé des deux agrégats ex-milieux depuis #1424 S7 P5)
 # se déclarent une fois, par le NOM de sa cible d'agrégat — donnée du
 # registre, jamais un dispatch par slug. (Depuis #1424 S7 P4, les
 # conventions SCDL sont le brut de l'agrégat des subventions : plus de
 # relais programmes.)
 relais_par_agregat <- list(
   agregats_eco_activites = entrees_agregats_eco_activites,
-  agregats_structure_etablissements = entrees_agregats_structure_etablissements
+  agregats_structure_etablissements = entrees_agregats_structure_etablissements,
+  agregats_artificialisation = entrees_agregats_enaf_artificialisation,
+  agregats_enaf = entrees_agregats_enaf_artificialisation
 )
 agregats_a_formes <- Filter(
   function(entree) !is.null(entree$agregateur),
@@ -812,6 +840,15 @@ grappes_formes <- unlist(lapply(agregats_a_formes, function(entree) {
   grappe_formes(entree, ressources_agregat, relais = relais)
 }), recursive = FALSE)
 if (is.null(grappes_formes)) grappes_formes <- list()
+# Issue #1424 S7 P5 : `brut_population_bracket` est déclaré par les DEUX
+# agrégats ex-milieux (relais identique, même fonction
+# entrees_agregats_enaf_artificialisation) : grappe_formes le génère donc
+# deux fois, à l'identique. On ne garde que la première occurrence — les
+# commandes dédupliquées sont byte-identiques par construction (même
+# fonction, même cache), jamais un choix silencieux entre variantes
+# (même discipline que la déduplication de grappe_couche1 ci-dessus).
+grappes_formes <- grappes_formes[
+  !duplicated(vapply(grappes_formes, function(t) t$name, character(1)))]
 
 # Les verrous « données réelles » du registre plat (issue #1424 S5/S6) : les
 # verrous ex-programmes (#1364 PR2, scindés par sujet en #1424 S7 P4) vivent

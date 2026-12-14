@@ -25,7 +25,7 @@
 #               (#1103, lock_attribution.R) — lus tels quels, jamais dérivés
 #               d'un manifeste de thème ; les sentinelles d'arguments en sont
 #               exclues (elles n'y entrent que si le verrou les lit comme
-#               sources réelles via son brut : epci chez milieux_agregats) ;
+#               sources réelles via son brut : epci chez enaf/artificialisation) ;
 #   deps      : les cibles du graphe dont le verrou dépend — TOUTES doivent
 #               exister dans le graphe du run pour que `verif_<slug>` y soit
 #               câblé (sélection dérivée des dépendances, S5) ;
@@ -42,7 +42,11 @@
 # par bloc (voir verification_donnees_reelles.R), et le verrou programmes
 # scindé en #1424 S7 P4 : `programmes` est supprimé, ses adhésions vivent
 # dans `membres_programmes` (sur le brut ANCT), ses assertions de
-# subventions dans `subventions` (sur le brut SCDL, augmenté).
+# subventions dans `subventions` (sur le brut SCDL, augmenté) ; les
+# verrous milieux renommés au contenu et `milieux_agregats` scindé en
+# #1424 S7 P5 : `enaf` (checks conso sur brut_consoenaf) et
+# `artificialisation` (états positifs sur brut_etats_ocsge), chacun avec
+# le brut du bracket en argument tracé.
 
 # verifier_contrat_registre_verrous ---------------------------------------------
 # Le contrat du registre : au moins une entrée, champs exacts (aucune clé de
@@ -218,8 +222,9 @@ verifier_contrat_registre_verrous <- function(registre,
 # registre_verrous ------------------------------------------------------------------
 # Les entrées, assemblées à l'appel dans l'ordre de l'ex-VERIFICATIONS_RUN
 # (13 depuis #1424 S7 P3, inchangé en nombre en S7 P4 : economie_e2e scindé
-# en quatre verrous de bloc, programmes scindé en membres/subventions)
-# (mobilité, milieux, économie, ex-programmes). Le contrat rejoue à chaque appel
+# en quatre verrous de bloc, programmes scindé en membres/subventions ;
+# 14 depuis #1424 S7 P5 : milieux_agregats scindé en enaf/artificialisation)
+# (mobilité, ex-milieux, économie, ex-programmes). Le contrat rejoue à chaque appel
 # contre sources_registre().
 registre_verrous <- function() {
   declare <- function(slug, verifier, donnees = NULL, args = list(),
@@ -273,29 +278,43 @@ registre_verrous <- function() {
       deps = c("brut_mobilite", "fichier_epci_extrait",
                "raccordement_mobilite")
     ),
+    # #1424 S7 P5 : les ex-verrous milieux_* sont renommés au contenu
+    # (`milieux_consoenaf` -> `consoenaf`, `milieux_serie_historique` ->
+    # `serie_historique` — slugs historiques gardés absents par les tests,
+    # jamais réutilisés) et `milieux_agregats` (#1362 PR3) est SCINDÉ par
+    # sujet : `enaf` (la forme territoriale + les checks de consommation
+    # sur brut_consoenaf) et `artificialisation` (la forme + les états
+    # positifs sur brut_etats_ocsge), chacun recevant le brut du bracket
+    # comme argument tracé (l'agrégat se reconstruit comme au graphe).
     declare(
-      slug = "milieux_consoenaf",
+      slug = "consoenaf",
       verifier = "verifier_consoenaf_reel",
       args = list(fichier = "consoenaf"),
       sources = c("consoenaf"),
       deps = c("fichier_consoenaf")
     ),
     declare(
-      slug = "milieux_serie_historique",
+      slug = "serie_historique",
       verifier = "verifier_serie_historique_reel",
       args = list(zip = "serie_historique"),
       sources = c("serie_historique"),
       deps = c("fichier_serie_historique")
     ),
-    # #1362 PR3 : milieux_agregats (ex-milieux_histoires) lit le brut Milieux
-    # déjà calculé ; ses sources d'attribution sont les 14 ids du manifeste
-    # Milieux historique, epci en tête.
     declare(
-      slug = "milieux_agregats",
-      verifier = "verifier_milieux_agregats_reel",
-      donnees = "brut_milieux",
+      slug = "enaf",
+      verifier = "verifier_enaf_reel",
+      donnees = "brut_enaf",
+      args = list(bracket = "brut_population_bracket"),
+      sources = c("epci", "consoenaf", "serie_historique"),
+      deps = c("brut_enaf", "brut_population_bracket")
+    ),
+    declare(
+      slug = "artificialisation",
+      verifier = "verifier_artificialisation_reel",
+      donnees = "brut_artificialisation",
+      args = list(bracket = "brut_population_bracket"),
       sources = c(
-        "epci", "consoenaf", "serie_historique",
+        "epci", "serie_historique",
         "ocsge_artificialisation_22_2021", "ocsge_artificialisation_22_2025",
         "ocsge_artificialisation_29_2021", "ocsge_artificialisation_29_2024",
         "ocsge_artificialisation_35_2020", "ocsge_artificialisation_35_2023",
@@ -303,7 +322,7 @@ registre_verrous <- function() {
         "ocsge_patch_correctif_22", "ocsge_patch_correctif_29",
         "ocsge_patch_correctif_56"
       ),
-      deps = c("brut_milieux")
+      deps = c("brut_artificialisation", "brut_population_bracket")
     ),
     # #1424 S7 P3 (Q4 : un verrou par sujet) : economie_chomage ->
     # chomage (brut_chomage seul), economie_eco_activites -> eco_activites

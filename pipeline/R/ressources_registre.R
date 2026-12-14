@@ -2,7 +2,8 @@
 # Le registre des ressources des producteurs v2 (issue #1424 S3) : UNE entrée
 # par ressource expédiée (25 = logement_stock 4 + dpe 2 + prix_dvf 1, puis
 # population 7, les quatre blocs ex-économie d'une ressource chacun depuis
-# #1424 S7 P3, milieux 3, les deux blocs ex-programmes 2 + 2 depuis #1424 S7 P4),
+# #1424 S7 P3, les deux blocs ex-milieux (artificialisation 1 + enaf 2) depuis
+# #1424 S7 P5, les deux blocs ex-programmes 2 + 2 depuis #1424 S7 P4),
 # assemblé À L'APPEL par
 # registre_ressources() — même discipline que sources_registre() (S1) :
 # aucun objet registre au chargement du paquet, l'ordre alphabétique de
@@ -26,7 +27,7 @@
 # entrées supplémentaires tracées — symboles nommés passés en arguments
 # nommés de l'agrégateur. Issue #1424 S4 : les agrégats à squelette
 # (logement_stock, prix_dvf, dpe, population, les quatre blocs SIRENE/
-# Flores/RP chômage, milieux) reçoivent le squelette
+# Flores/RP chômage, les deux blocs ex-milieux) reçoivent le squelette
 # CANONIQUE partagé (`squelette_canonique`, Q5 option A) ; ces blocs et
 # les deux blocs ex-programmes reçoivent en plus la base EPCI partagée
 # (`base_epci`, cible unique lue par `lire_epci` — les ex-relais par
@@ -40,7 +41,8 @@
 # Les agrégats couche 1 du graphe, assemblés à l'appel : un par producteur
 # (les expédiés — logement_stock/prix_dvf/dpe depuis S7 P2, population,
 # eco_activites/structure_etablissements/effectifs_salaries/chomage depuis
-# S7 P3, milieux, membres_programmes/subventions depuis S7 P4
+# S7 P3, artificialisation/enaf depuis S7 P5,
+# membres_programmes/subventions depuis S7 P4
 # — + Mobilité, couche 1 seule en attendant #1363).
 # Chaque entrée porte les faits de câblage couche 1 (issue #1424 S6 — les
 # descripteurs `theme_*()` sont morts, leurs pièces vivent ici) : le brut
@@ -158,15 +160,39 @@ registre_agregats <- function() {
       brut_builder = "construire_brut_rp_chomage",
       vintages_builder = NULL,
       raccordement = FALSE),
-    milieux = list(
-      slug = "milieux", nom = "agregats_milieux", brut = "brut_milieux",
-      agregateur = "construire_territoires_milieux",
-      vintages = "vintages_table_milieux",
-      entrees = list(squelette = as.name("squelette_canonique")),
-      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
+    # Issue #1424 S7 P5 : l'ancien bundle milieux est scindé en deux
+    # agrégats par famille de mesures — la consommation ENAF Cerema
+    # (sommes sur les communes COUVERTES, fenêtre du bracket dérivée à
+    # l'agrégat) et l'artificialisation OCS-GE (états + populations du
+    # bracket, sommés sur tous les membres). Le brut du bracket
+    # (`brut_population_bracket`, cible relais entrees_agregats_enaf_
+    # artificialisation dans _targets.R) est l'entrée PARTAGÉE des deux
+    # agrégats : il donne les dénominateurs de l'artificialisation et les
+    # millésimes de la fenêtre ENAF — la dépendance est tracée au graphe
+    # (entrée `bracket`), jamais une relecture. L'union de leurs sources
+    # égale les 14 ids de l'ancien bundle (epci projeté par les deux
+    # tables des vintages, comme population/logement_stock).
+    artificialisation = list(
+      slug = "artificialisation", nom = "agregats_artificialisation",
+      brut = "brut_artificialisation",
+      agregateur = "construire_agregats_artificialisation",
+      vintages = "vintages_table_artificialisation",
+      entrees = list(bracket = as.name("brut_population_bracket"),
+                     squelette = as.name("squelette_canonique")),
+      sources = as.character(c(MANIFEST_EPCI$id,
                                MANIFEST_SERIE_HISTORIQUE$id,
                                MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id)),
-      brut_builder = "construire_donnees_milieux",
+      brut_builder = "construire_brut_etats_ocsge",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    enaf = list(
+      slug = "enaf", nom = "agregats_enaf", brut = "brut_enaf",
+      agregateur = "construire_agregats_enaf",
+      vintages = "vintages_table_enaf",
+      entrees = list(bracket = as.name("brut_population_bracket"),
+                     squelette = as.name("squelette_canonique")),
+      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id)),
+      brut_builder = "construire_brut_consoenaf",
       vintages_builder = NULL,
       raccordement = FALSE),
     # Issue #1424 S7 P4 : l'ancien bundle programmes est scindé en deux
@@ -260,8 +286,9 @@ verifier_contrat_registre_agregats <- function(agregats,
   # TOUTES les entrées — une entrée malformée située après la position
   # courante doit refuser par le message nommé du contrat, jamais par
   # l'erreur brute de l'opérateur `$` sur un vecteur atomique
-  # (revue #1442 N3). La même vérification rejoue dans la boucle
-  # ci-dessous, entrée par entrée, pour les champs restants.
+  # (revue #1442 N3). Cette pré-boucle est l'UNIQUE vérification de forme
+  # (revue #1443 N2 : la répétition dans la boucle principale était
+  # inaccessible — la pré-boucle refuse d'abord).
   for (entree in agregats) {
     if (!is.list(entree) || !identical(names(entree), champs)) {
       manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
@@ -271,11 +298,6 @@ verifier_contrat_registre_agregats <- function(agregats,
   }
   slugs <- character(0)
   for (entree in agregats) {
-    if (!is.list(entree) || !identical(names(entree), champs)) {
-      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
-                     "vintages, entrees, sources, brut_builder, ",
-                     "vintages_builder, raccordement attendus)"))
-    }
     slug <- entree$slug
     if (!is.character(slug) || length(slug) != 1L || is.na(slug) ||
         !nzchar(slug)) {
@@ -419,8 +441,8 @@ verifier_contrat_registre_ressources <- function(registre, agregats) {
 # Les 25 entrées expédiées, assemblées à l'appel dans l'ordre des inventaires
 # des producteurs (#1361 habitat désormais scindé logement_stock/dpe/prix_dvf
 # en S7 P2, #1359 population, #1360 économie,
-# #1362 milieux, #1364 programmes scindé membres/subventions en S7 P4
-# — l'ordre des ex-vecteurs RESSOURCES_*).
+# #1362 milieux scindé artificialisation/enaf en S7 P5, #1364 programmes
+# scindé membres/subventions en S7 P4 — l'ordre des ex-vecteurs RESSOURCES_*).
 # Le contrat rejoue à chaque appel contre registre_agregats().
 registre_ressources <- function() {
   declare <- function(id, agregat, vintages) {
@@ -455,8 +477,11 @@ registre_ressources <- function() {
       c("structure_etablissements"), "agregats_structure_etablissements",
       "vintages_table_sirene"),
     par_producteur(
-      c("artif_par_habitant", "conso_enaf_annuel", "part_surface_consoenaf"),
-      "agregats_milieux", "vintages_table_milieux"),
+      c("artif_par_habitant"),
+      "agregats_artificialisation", "vintages_table_artificialisation"),
+    par_producteur(
+      c("conso_enaf_annuel", "part_surface_consoenaf"),
+      "agregats_enaf", "vintages_table_enaf"),
     par_producteur(
       c("couverture_programmes", "convention_valant_ort"),
       "agregats_membres_programmes", "vintages_table_membres_programmes"),
