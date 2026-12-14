@@ -19,11 +19,15 @@
 # pas un nom de membre déclarable : elles passent par le second extracteur
 # documenté `extraire_gpkg_ocsge()` (ocsge.R), dont la branche zip délègue à
 # `extraire_archive()` ci-dessous et dont la branche .7z est le seam manuel
-# historique (#234), gardé par la fraîcheur de la cible.
+# historique (#234), gardé par un side-car d'empreintes archive↔GPKG
+# (ocsge.R, #1450 PR2 revue).
 #
 # Audit structurel (test-targets-graphe-complet.R) : AUCUN appel unzip/7z
 # dans pipeline/R hors les deux fonctions de ce fichier —
-# `lister_membres_zip()` et `extraire_archive()`.
+# `lister_membres_zip()` et `extraire_archive()` (affirmation sur l'arbre
+# vérifiée par grep + le marcheur de l'audit ; le marcheur ne voit pas les
+# formes d'indirection contrivées — alias de fonction, `eval(parse(...))`
+# — qu'aucun code du dépôt ne pratique).
 
 # membres_extraction -------------------------------------------------------------
 # La déclaration UNIQUE, par id de source archive, des membres que les
@@ -77,8 +81,10 @@ symbole_extraction <- function(id) {
 }
 
 # lister_membres_zip ---------------------------------------------------------------
-# Le listing d'un zip (le seul appel `unzip(list = TRUE)` du dépôt, déplacé ici
-# depuis download.R) : une archive illisible refuse bruyamment, nommée.
+# Le listing d'un zip (le seul appel `unzip(list = TRUE)` de pipeline/R,
+# déplacé ici depuis download.R — le script hors graphe
+# scripts/benchmark-raccordement-gtfs.R liste aussi, hors pipeline/R) :
+# une archive illisible refuse bruyamment, nommée.
 lister_membres_zip <- function(archive) {
   membres <- tryCatch(
     utils::unzip(archive, list = TRUE),
@@ -95,13 +101,16 @@ lister_membres_zip <- function(archive) {
 # L'extracteur générique UNIQUE (zip) : extrait les membres déclarés —
 # EXACTEMENT eux — dans `extrait`, TOUJOURS en écrasant (`overwrite = TRUE` :
 # la fraîcheur vient de la cible `fichier_<id>_extrait`, jamais d'un fichier
-# extrait laissé par un run précédent). `membres = NULL` extrait tous les
-# membres fichiers de l'archive (le seam OCS-GE zip, dont le membre utile est
-# cherché par stem après coup). `sha256` non NULL vérifie l'empreinte de
+# extrait laissé par un run précédent). `membres` est REQUIS (aucun défaut :
+# omettre les membres ne doit jamais extraire silencieusement autre chose
+# que ce qui est déclaré) ; la valeur explicite `membres = NULL` est
+# l'opt-in « tous les membres fichiers de l'archive », réservé au seam OCS-GE
+# zip dont le membre utile est cherché par stem après coup — tout autre
+# appelant déclare ses membres. `sha256` non NULL vérifie l'empreinte de
 # l'archive avant extraction (les zips épinglés des appartenances).
 # Retour : vecteur nommé (nom = membre, valeur = chemin extrait) des membres
 # extraits. Un .7z refuse ici : voir `extraire_gpkg_ocsge()` (ocsge.R).
-extraire_archive <- function(archive, extrait, membres = NULL, sha256 = NULL) {
+extraire_archive <- function(archive, extrait, membres, sha256 = NULL) {
   if (!file.exists(archive)) {
     stop("Archive absente du cache : ", archive,
          " — la cible d'extraction ne peut pas l'extraire.", call. = FALSE)
@@ -159,12 +168,19 @@ extraire_archive <- function(archive, extrait, membres = NULL, sha256 = NULL) {
 
 # chemin_extrait ---------------------------------------------------------------------
 # Le chemin d'un membre dans le résultat d'une cible d'extraction : nommé par
-# le membre quand la cible porte plusieurs membres (flores), le seul élément
-# quand elle n'en porte qu'un (scalaire ou vecteur nommé de longueur 1).
-# Un membre inconnu refuse bruyamment en nommant les disponibles.
+# le membre quand la cible porte plusieurs membres (flores). Une cible à un
+# seul membre rend un scalaire SANS nom (le générateur de _targets.R déballe
+# le vecteur de longueur 1) : le scalaire non nommé de longueur 1 est accepté
+# pour tout membre demandé — mais un vecteur NOMMÉ dont le nom ne correspond
+# pas refuse, même de longueur 1 (un nom porté est un fait déclaré, jamais
+# ignoré). Un membre inconnu refuse bruyamment en nommant les disponibles.
 chemin_extrait <- function(chemins, membre) {
-  if (!is.null(names(chemins)) && membre %in% names(chemins)) {
-    return(unname(chemins[[membre]]))
+  if (!is.null(names(chemins)) && any(nzchar(names(chemins)))) {
+    if (membre %in% names(chemins)) {
+      return(unname(chemins[[membre]]))
+    }
+    stop("Membre extrait inconnu : ", membre, " (disponibles : ",
+         paste(names(chemins), collapse = ", "), ").", call. = FALSE)
   }
   if (length(chemins) == 1L) return(unname(chemins[[1L]]))
   stop("Membre extrait inconnu : ", membre, " (disponibles : ",

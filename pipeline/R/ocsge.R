@@ -396,6 +396,95 @@ chemin_gpkg_extrait <- function(extrait, archive) {
   if (length(correspond) > 0) correspond[1] else NA_character_
 }
 
+# Side-car d'appariement GPKG ↔ archive .7z -------------------------------------
+# Le seul fait de fraîcheur du seam manuel .7z (revue #1456 KEY 1, remplaçant
+# le garde-temps refusé sur le cache réel) : un petit JSON par archive dans
+# le dossier d'extraction (`<stem>.sha256.json`, À CÔTÉ du cache — jamais
+# sous data/raw) enregistrant le couple d'empreintes (archive, GPKG) au
+# moment de l'extraction manuelle constatée. À chaque passage de la cible
+# d'extraction :
+#   - empreinte d'archive INCHANGÉE → accepté, quelles que soient les dates
+#     de modification (re-téléchargement à octets identiques, migration de
+#     cache, outil qui restaure les horodatages stockés : rien ne refuse) ;
+#   - archive CHANGÉE et GPKG inchangé → REFUS bruyant (archive réémise,
+#     GPKG non ré-extrait = périmé par construction, quel que soit l'horloge) ;
+#   - archive changée ET GPKG changé → l'opérateur a ré-extrait : accepté,
+#     le couple est ré-enregistré ;
+#   - aucun side-car (ou illisible) → le couple courant est enregistré une
+#     fois et accepté (adoption du cache manuel existant — une seule fois,
+#     jamais un ré-enregistrement silencieux ensuite).
+# Le side-car est un REGISTRE de garde, pas une entrée de la cible : la
+# cible `fichier_<id>_extrait` rend toujours le chemin du GPKG,
+# `format = "file"` hache ce seul fichier, et son écriture atomique ne
+# change ni sa valeur de retour ni le hachage targets — l'invalidation
+# aval reste exactement celle du contenu du GPKG. Les empreintes viennent
+# de l'UNIQUE `empreinte_fichier()` (source_lock.R) ; l'écriture passe par
+# l'UNIQUE `ecrire_atomique()` (download.R).
+chemin_sidecar_gpkg_ocsge <- function(extrait, archive) {
+  file.path(extrait, paste0(
+    tools::file_path_sans_ext(basename(archive)), ".sha256.json"))
+}
+
+lire_sidecar_gpkg_ocsge <- function(chemin) {
+  if (!file.exists(chemin)) return(NULL)
+  enregistre <- tryCatch(
+    jsonlite::fromJSON(chemin, simplifyVector = FALSE),
+    error = function(e) NULL)
+  if (is.null(enregistre) ||
+      !is.character(enregistre$archive_sha256) ||
+      length(enregistre$archive_sha256) != 1L ||
+      !nzchar(enregistre$archive_sha256) ||
+      !is.character(enregistre$gpkg_sha256) ||
+      length(enregistre$gpkg_sha256) != 1L ||
+      !nzchar(enregistre$gpkg_sha256)) {
+    return(NULL)
+  }
+  enregistre
+}
+
+ecrire_sidecar_gpkg_ocsge <- function(chemin, archive_sha256, gpkg_sha256,
+                                      gpkg) {
+  ecrire_atomique(
+    function(temporaire) {
+      writeLines(jsonlite::toJSON(
+        list(archive_sha256 = archive_sha256,
+             gpkg_sha256 = gpkg_sha256,
+             gpkg = basename(gpkg)),
+        pretty = TRUE, auto_unbox = TRUE), temporaire)
+    },
+    chemin)
+  invisible(chemin)
+}
+
+verifier_sidecar_gpkg_ocsge <- function(archive, extrait, gpkg) {
+  chemin <- chemin_sidecar_gpkg_ocsge(extrait, archive)
+  archive_sha256 <- empreinte_fichier(archive)
+  gpkg_sha256 <- empreinte_fichier(gpkg)
+  enregistre <- lire_sidecar_gpkg_ocsge(chemin)
+  if (is.null(enregistre)) {
+    # Adoption unique (cache manuel préexistant ou side-car illisible) : le
+    # couple courant est enregistré une fois, la fois suivante les branches
+    # ci-dessous gouvernent.
+    ecrire_sidecar_gpkg_ocsge(chemin, archive_sha256, gpkg_sha256, gpkg)
+    return(invisible(TRUE))
+  }
+  if (identical(enregistre$archive_sha256, archive_sha256)) {
+    return(invisible(TRUE))
+  }
+  if (identical(enregistre$gpkg_sha256, gpkg_sha256)) {
+    stop(paste0(
+      "L'archive .7z ", basename(archive), " (", archive, ") a changé ",
+      "depuis l'extraction enregistrée, mais le GPKG ", gpkg,
+      " est inchangé — il est périmé par construction (archive réémise, ",
+      "GPKG non ré-extrait). Ré-extraire le .7z (7-Zip ou équivalent) ",
+      "vers : ", extrait, " avant le run."
+    ), call. = FALSE)
+  }
+  # Archive et GPKG ont tous deux changé : ré-extraction manuelle constatée.
+  ecrire_sidecar_gpkg_ocsge(chemin, archive_sha256, gpkg_sha256, gpkg)
+  invisible(TRUE)
+}
+
 # extraire_gpkg_ocsge -----------------------------------------------------------
 # Le SECOND extracteur, documenté (#1450 PR2) — uniquement pour les livraisons
 # OCS-GE, pour deux raisons que l'extracteur générique (`extraire_archive()`,
@@ -414,10 +503,12 @@ chemin_gpkg_extrait <- function(extrait, archive) {
 # frais quand le zip changeait sous le même nom, revue #1447 KEY 3) est
 # SUPPRIMÉ : la fraîcheur vient de la cible d'extraction du graphe
 # (`fichier_<id>_extrait`, par contenu), jamais d'une présence sur disque.
-# Branche .7z : le GPKG manuel est rendu seulement s'il porte une date de
-# modification au moins égale à celle de son archive — un GPKG antérieur à
-# un .7z fraîchement (re)téléchargé refuse bruyamment (ré-extraire), jamais
-# lu en silence. Aucun GPKG : refus avec l'étape manuelle documentée.
+# Branche .7z : le GPKG manuel est gardé par le SIDE-CAR d'appariement
+# (`verifier_sidecar_gpkg_ocsge` ci-dessous) — jamais par les dates de
+# modification, qui ne sont pas un fait de provenance dans ce dépôt (un
+# re-téléchargement à octets identiques ou une migration de cache les
+# déplace toutes ; le garde-temps initial a refusé les 11 cibles sur le
+# cache réel, revue #1456 KEY 1). Aucun GPKG : refus étape manuelle.
 extraire_gpkg_ocsge <- function(archive, extrait) {
   if (!file.exists(archive)) {
     stop("L'archive OCS-GE est absente du cache : ", archive, call. = FALSE)
@@ -436,14 +527,7 @@ extraire_gpkg_ocsge <- function(archive, extrait) {
   if (ext == "7z") {
     deja <- chemin_gpkg_extrait(extrait, archive)
     if (!is.na(deja)) {
-      if (file.mtime(deja) < file.mtime(archive)) {
-        stop(paste0(
-          "Le GPKG extrait ", deja, " est ANTÉRIEUR à son archive .7z ",
-          basename(archive), " — il peut être périmé (archive réémise ou ",
-          "re-téléchargée sans ré-extraction). Ré-extraire le .7z (7-Zip ou ",
-          "équivalent) vers : ", extrait, " avant le run."
-        ), call. = FALSE)
-      }
+      verifier_sidecar_gpkg_ocsge(archive, extrait, deja)
       return(deja)
     }
     stop(paste0(
