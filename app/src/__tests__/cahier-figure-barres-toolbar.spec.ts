@@ -23,7 +23,7 @@ function specBarres(bars: Partial<NonNullable<CahierFigureSpec['bars']>> = {}): 
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
     display: displayedByDefault(), texts: {},
     bars: {
-      bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }],
+      bars: [{ barres: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule', colourSource: 'cellule', ...bars,
     },
@@ -274,7 +274,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(avecPourcent.text()).toContain('Échelle 0–100 %')
     const sansPourcent = monter({
       ...specBarres(),
-      bars: { ...specBarres().bars!, bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
+      bars: { ...specBarres().bars!, bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }] },
     })
     await ouvrirSection(sansPourcent, 'Données')
     await ouvrirSection(sansPourcent, 'Barres')

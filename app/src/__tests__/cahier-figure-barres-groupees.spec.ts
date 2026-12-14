@@ -19,6 +19,7 @@ import {
   degagerBarre, retirerSegment, segmentDe,
 } from '../cahier/figure/barres/brouillon'
 import { normaliserPartBarres } from '../cahier/figure/barres/types'
+import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import type {
   CahierFigureSpec, FigureBar, FigureBarGroup, FigureBarsSpec,
 } from '../cahier/figure/types'
@@ -28,7 +29,7 @@ const voiture = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
 const velo = { resource: 'acces_velo', coordinates: { mode: 'velo' } }
 const age = { resource: 'structure_age', coordinates: { detail: '65-79' } }
 
-const discovery = [
+const discovery: FigureDiscoveryResource[] = [
   {
     resource_id: 'acces_voiture', label: 'Accès en voiture', unit: '%',
     cellule: { coordinates: [{ name: 'mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }] }], default_point: { mode: 'voiture' } },

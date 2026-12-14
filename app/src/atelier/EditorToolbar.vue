@@ -15,6 +15,7 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { sousBarres } from '@/cahier/figure/barres/types'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
@@ -184,7 +185,7 @@ const barsSpec = computed(() => figureSpec.value?.bars ?? null)
 const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
 /** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
 const uniteBarres = computed(() => {
-  const premier = barsSpec.value?.bars[0]?.segments[0]
+  const premier = barsSpec.value ? sousBarres(barsSpec.value)[0]?.barre.segments[0] : undefined
   if (!premier) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premier.cell.resource)
   return celluleUnit(ressource as any, premier.cell)

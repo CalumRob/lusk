@@ -60,7 +60,7 @@ describe('planifierLecturesFigures', () => {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
-        bars: [{ segments: [{ cell: { resource: 'a', coordinates: {} }, territory: { kind: 'cahier' } }] }],
+        bars: [{ barres: [{ segments: [{ cell: { resource: 'a', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
         reperes: { y: { cellule: celluleRepere } },
       },

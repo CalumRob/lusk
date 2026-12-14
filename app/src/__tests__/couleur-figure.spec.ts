@@ -72,7 +72,7 @@ describe('couleurFigure (#1336)', () => {
       encodings: {},
       colours: { categories: { 'cle-voiture': '#123456' } },
       bars: {
-        bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }],
+        bars: [{ barres: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false,
         nameSource: 'cellule', colourSource: 'cellule',
       },

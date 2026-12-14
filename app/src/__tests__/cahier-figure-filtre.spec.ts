@@ -794,8 +794,8 @@ function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<B
     texts: {}, ...(filtre ? { filtre } : {}),
     bars: {
       bars: barsList ?? [
-        { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
-        { segments: [{ cell: voiture, territory: { kind: 'cahier' } }] },
+        { barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }] },
+        { barres: [{ segments: [{ cell: voiture, territory: { kind: 'cahier' } }] }] },
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'territoire', colourSource: 'territoire',
@@ -857,7 +857,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
       cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     ]
     const model = composerBarres(specBarres(pop10000, [
-      { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'departement', id: '29' } }] },
+      { barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'departement', id: '29' } }] }] },
     ]), cohortsDept)
     const segment = model.bars!.bars[0]!.segments[0]!
     expect(model.bars!.bars[0]!.missing).toBe(true)
@@ -881,7 +881,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
       cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     ]
     const model = composerBarres(specBarres(pop10000, [
-      { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'departement', id: '29' } }] },
+      { barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'departement', id: '29' } }] }] },
     ]), cohortsDept)
     const segment = model.bars!.bars[0]!.segments[0]!
     expect(model.bars!.bars[0]!.missing).toBe(true)
@@ -895,7 +895,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
   it('prédicat au niveau propre : la barre reste, même quand le territoire échoue au filtre', () => {
     const model = composerBarres(specBarres(pop10000, [
-      { segments: [{ cell: voiture, territory: { kind: 'cahier' } }] },
+      { barres: [{ segments: [{ cell: voiture, territory: { kind: 'cahier' } }] }] },
     ]))
     expect(model.bars!.bars).toHaveLength(1)
     expect(model.bars!.bars[0]!.total).toBe(10) // 22001 fait 5 000 hab. : aucune exclusion en Barres
@@ -905,7 +905,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
   it('segment filtré incomputable : absent honnête, jamais la valeur non filtrée', () => {
     const sansMembres = cohortsBarres.filter((c) => !(c.cell.resource === 'acces_voiture' && c.level === 'commune'))
     const model = composerBarres(specBarres(pop10000, [
-      { segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+      { barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }] },
     ]), sansMembres)
     const barre = model.bars!.bars[0]!
     expect(barre.missing).toBe(true)

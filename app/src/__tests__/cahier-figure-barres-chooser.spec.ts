@@ -312,8 +312,8 @@ describe('DataChooser — toile de Barres (#1369)', () => {
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
         bars: [
-          { segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] },
-          { segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] },
+          { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] }] },
+          { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
         ],
         orientation: 'colonnes', sort: 'descendant', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
       },

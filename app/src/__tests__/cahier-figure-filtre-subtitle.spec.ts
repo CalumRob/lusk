@@ -51,7 +51,7 @@ const specBarres: CahierFigureSpec = {
     auto: true,
   },
   bars: {
-    bars: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }],
+    bars: [{ barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }] }],
     orientation: 'colonnes', sort: 'manuel', percentScale: false,
     nameSource: 'territoire', colourSource: 'territoire',
   },
