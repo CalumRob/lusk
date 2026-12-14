@@ -373,6 +373,59 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(emis.expression).toBe('A')
   })
 
+  it('clic sur le nom de la variable : le sélecteur s’ouvre dans le panneau de droite, sans lien séparé', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A, B: filtreAB.conditions.B }, expression: 'A ET B', auto: true,
+    }, cohortesPop)
+    expect(w.find('[data-filtre-changer-variable]').exists()).toBe(false)
+    await w.find('[data-filtre-choisir-variable="B"]').trigger('click')
+    expect(w.find('[data-filtre-detail] .filtre-editeur__selecteur').exists()).toBe(true)
+    // La ligne reste la sélection ; la suppression est le petit × de la carte.
+    const croix = w.find('[data-filtre-retirer-condition="B"]')
+    expect(croix.text()).toBe('×')
+    expect(croix.attributes('aria-label')).toContain('B')
+    await croix.trigger('click')
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(Object.keys(emis.conditions)).toEqual(['A'])
+  })
+
+  it('recherche du sélecteur : elle filtre aussi les attributs de référence', async () => {
+    const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    const recherche = w.find('.filtre-editeur__selecteur input[type="search"]')
+    await recherche.setValue('voiture')
+    expect(w.findAll('[data-filtre-choix-reference]').length).toBe(0)
+    expect(w.find('.filtre-editeur__references').exists()).toBe(false)
+    await recherche.setValue('littoral')
+    const references = w.findAll('[data-filtre-choix-reference]')
+    expect(references.map((b) => b.attributes('data-filtre-choix-reference'))).toEqual(['littoral'])
+  })
+
+  it('histogramme : la plage choisie est colorée, le reste grisé ; libre = tout grisé', async () => {
+    const entre = monterEditeur({
+      conditions: { A: { source: filtreAB.conditions.A.source, condition: { kind: 'entre', minimum: 10_000, maximum: 30_000 } } },
+      expression: 'A', auto: true,
+    }, cohortesPop)
+    const classesEntre = entre.findAll('.filtre-editeur__classe')
+    const selectionnees = entre.findAll('.filtre-editeur__classe--selectionnee')
+    expect(classesEntre.length).toBe(16)
+    expect(selectionnees.length).toBeGreaterThan(0)
+    expect(selectionnees.length).toBeLessThan(classesEntre.length)
+
+    const libre = monterEditeur({
+      conditions: { A: { ...filtreAB.conditions.A, libre: true } },
+      expression: '', auto: true,
+    }, cohortesPop)
+    expect(libre.findAll('.filtre-editeur__classe--selectionnee').length).toBe(0)
+    expect(libre.findAll('.filtre-editeur__classe').length).toBe(16)
+  })
+
+  it('aide d’expression toujours visible sous le champ', async () => {
+    const w = monterEditeur({ conditions: {}, expression: '', auto: true }, cohortesPop)
+    expect(w.text()).toContain('ET/OU/NON (ou AND/OR/NOT) — les parenthèses passent en premier.')
+    expect(w.text()).toContain('(A ET B) OU NON C · A ET (B OU C)')
+  })
+
   it('phrase d’effet en langage plain pour un prédicat plus fin que les lignes', async () => {
     const w = monterEditeur({
       conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },

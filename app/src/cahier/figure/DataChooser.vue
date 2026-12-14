@@ -8,7 +8,7 @@
  * détail, sans classement par score. Le choix n'entre dans le document qu'au
  * « Valider ».
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
@@ -93,6 +93,15 @@ const activeEncoding = ref<FigureEncoding | null>(null)
 function filtreVideBrouillon(): FiltreSpecData { return { conditions: {}, expression: '', auto: true } }
 const draftFiltre = ref<FiltreSpecData>(filtreVideBrouillon())
 const onglet = ref<'donnees' | 'filtre'>('donnees')
+/** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms) : composer à chaque frappe coûterait cher. */
+const brouillonApercu = ref<CahierFigureSpec | null>(null)
+let delaiApercu: ReturnType<typeof setTimeout> | undefined
+function programmerApercu(): void {
+  if (delaiApercu) clearTimeout(delaiApercu)
+  delaiApercu = setTimeout(() => {
+    brouillonApercu.value = JSON.parse(JSON.stringify(brouillonComplet())) as CahierFigureSpec
+  }, 250)
+}
 
 /* détail : ressource choisie + valeurs de coordonnées en cours */
 const selectedResourceId = ref<string | null>(null)
@@ -162,8 +171,18 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
   })
 })
 
-/** Le compte sous l'onglet Filtre : celui du modèle composé du brouillon, jamais un second calcul. */
-const apercuFiltreBrouillon = computed<string | null>(() => texteAppercuFiltre(modeleBrouillon.value))
+/** Le compte sous l'onglet Filtre : celui du modèle composé du brouillon (débouncé), jamais un second calcul. */
+const modeleApercuFiltre = computed<FigureModel | null>(() => {
+  if (props.mode === 'variable' || !brouillonApercu.value) return null
+  return composeFigure({
+    spec: brouillonApercu.value,
+    reference: props.reference,
+    cohorts: draftCohorts.value,
+    discovery: props.discovery,
+    cahierTerritory: props.territoire,
+  })
+})
+const apercuFiltreBrouillon = computed<string | null>(() => texteAppercuFiltre(modeleApercuFiltre.value))
 const erreurFiltreBrouillon = computed(() =>
   Object.keys(draftFiltre.value.conditions).length ? resoudreFiltre(draftFiltre.value).erreur : null)
 const resumeFiltreBrouillon = computed(() => {
@@ -246,6 +265,16 @@ watch(
     )), draftLevel.value, props.discovery, props.reference, props.territoire?.territoire, props.open,
   ] as const,
   () => { if (props.open) void acquerirValeurs() },
+)
+
+/** L'aperçu du filtre suit le brouillon avec 250 ms de délai : les cases de l'histogramme sont en cache, la composition non. */
+watch(
+  () => [
+    JSON.stringify(draftBars.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
+      Object.entries(draftEncodings.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
+    )), draftLevel.value, props.open,
+  ] as const,
+  () => { if (props.open && props.mode === 'figure') programmerApercu() },
 )
 
 /** La raison de griser un indicateur de la liste, ou null quand son unité convient. */
@@ -335,6 +364,10 @@ function initFromProps(): void {
   resetDetail()
   // if editing, load the active encoding's current cell into detail
   if (s && !estBarres.value) loadEncodingIntoDetail(activeEncoding.value)
+  // Différé d'un tick : le watcher d'ouverture immédiat tourne avant les déclarations du bas du setup.
+  void nextTick(() => {
+    brouillonApercu.value = JSON.parse(JSON.stringify(brouillonComplet())) as CahierFigureSpec
+  })
 }
 
 watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: true })
