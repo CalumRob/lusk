@@ -466,6 +466,35 @@ test_that("construire_agregats_enaf : colonnes manquantes refusées nommément (
                "millesime_fin")
 })
 
+test_that("construire_agregats_enaf : bracket sans code commun — refus nommé des millésimes introuvables (revue #1444 S1)", {
+  brut_conso <- tibble::tibble(
+    code = c("22001", "22099"), nom = c("A", "Ile"),
+    departement = c("22", "22"), epci = c("200000001", "200000001"),
+    nom_epci = c("X", "X"), consoenaf_couvert = c(TRUE, TRUE),
+    naf17art18 = c(400, 100), naf21art25 = c(100, 50),
+    surfcom2025 = c(1000000, 500000))
+  squelette <- squelette_enaf_artificialisation_fixture(brut_conso)
+
+  # Aucun code commun avec le brut : les constantes de fenêtre seraient NA
+  # — refus nommé du contrat, jamais l'erreur obscure de sous-ensemble.
+  bracket_disjoint <- tibble::tibble(
+    code = "99001", pop_debut = 10, pop_fin = 20,
+    millesime_debut = 2017L, millesime_fin = 2023L)
+  expect_error(construire_agregats_enaf(brut_conso, bracket_disjoint,
+                                        squelette),
+               "bracket", fixed = TRUE)
+
+  # Recouvrement partiel : les constantes viennent des lignes appariées
+  # (22001 seul apparié) et la fenêtre se dérive normalement partout.
+  bracket_partiel <- tibble::tibble(
+    code = "22001", pop_debut = 1000, pop_fin = 1100,
+    millesime_debut = 2017L, millesime_fin = 2023L)
+  agregats <- construire_agregats_enaf(brut_conso, bracket_partiel, squelette)
+  expect_equal(agregats$conso_fenetre[agregats$code == "22001"], 400)
+  expect_equal(agregats$conso_fenetre[agregats$code == "22099"], 100)
+  expect_equal(unique(agregats$millesime_debut), 2017L)
+})
+
 test_that("construire_agregats_enaf : aucun niveau couvert (table entière hors couverture) — mesures NA, jamais la somme vide 0", {
   brut_conso <- tibble::tibble(
     code = "22099", nom = "Commune Ile", departement = "22",

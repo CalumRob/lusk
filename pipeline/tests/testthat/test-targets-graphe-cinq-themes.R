@@ -1557,6 +1557,9 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   # (aucun brut/vintages d'un autre producteur en amont). Les sources
   # partagées (`epci`, `serie_historique`, le snapshot SIRENE des blocs
   # éco+structure) sont les seules cibles communes assumées.
+  # Revue #1444 KEY 3 : le sous-ensemble du BRUT est `sources_brut`
+  # effectif (explicite ou NULL = `sources`), celui des vintages reste
+  # `sources` — artificialisation diverge (serie projetée, jamais lue).
   # Issue #1424 S6 : les sous-ensembles viennent des entrées du registre des
   # agrégats (les producteurs, programmes inclus — jamais un descripteur).
   # #1424 S7 P3 : les cibles sont lues sur les entrées (brut_sirene est
@@ -1566,17 +1569,36 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
     lapply(entrees, function(e) c(e$brut, e$vintages)), use.names = FALSE))
   vus <- character(0)
   for (entree in entrees) {
-    attendus <- paste0("fichier_",
-                       suffixe_cible_source(entree$sources))
-    for (cible in c(entree$brut, entree$vintages)) {
+    attendus_vintages <- paste0("fichier_",
+                                suffixe_cible_source(entree$sources))
+    sources_brut <- if (!is.null(entree$sources_brut)) {
+      entree$sources_brut
+    } else {
+      entree$sources
+    }
+    attendus_brut <- paste0("fichier_",
+                            suffixe_cible_source(sources_brut))
+    for (paire_cible in list(list(cible = entree$brut,
+                                  attendus = attendus_brut),
+                             list(cible = entree$vintages,
+                                  attendus = attendus_vintages))) {
+      cible <- paire_cible$cible
       if (cible %in% vus) next
       vus <- c(vus, cible)
       deps <- intersect(dependances(cible), cibles_stem)
-      expect_setequal(deps, attendus)
+      expect_setequal(deps, paire_cible$attendus)
       expect_false(any(deps %in% cibles_brutes_ou_vintages),
                    info = paste(cible, "dépend d'un autre brut/vintages"))
     }
   }
+  # KEY 3 épinglé nommément : le brut des états ne suit PAS la série
+  # (projetée par ses vintages, lue par le bracket tracé de l'agrégat).
+  expect_false("fichier_serie_historique" %in%
+                 dependances("brut_artificialisation"),
+               info = "brut_artificialisation ne lit pas la série")
+  expect_true("fichier_serie_historique" %in%
+                dependances("vintages_table_artificialisation"),
+              info = "les vintages artificialisation projettent la série")
   # Les sources partagées sont bien consommées des deux côtés (le partage
   # est réel, pas une absence de câblage) : `fichier_epci` est une dépendance
   # directe des bruts population, logement_stock et enaf.

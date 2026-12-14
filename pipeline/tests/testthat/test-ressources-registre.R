@@ -189,7 +189,7 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     entree <- agregats[[slug]]
     expect_identical(names(entree),
                      c("slug", "nom", "brut", "agregateur", "vintages",
-                       "entrees", "sources", "brut_builder",
+                       "entrees", "sources", "sources_brut", "brut_builder",
                        "vintages_builder", "raccordement"), info = slug)
     expect_identical(entree$slug, slug)
     expect_identical(entree$nom, attendus[[slug]]$nom, info = slug)
@@ -215,6 +215,15 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     # registre par le graphe) pour les quatre agrégats sans calcul propre.
     expect_identical(entree$sources,
                      as.character(attendus[[slug]]$sources), info = slug)
+    # Revue #1444 KEY 3 : `sources_brut` explicite pour artificialisation
+    # seule (la serie projetée sans être lue), NULL = `sources` ailleurs.
+    expect_identical(entree$sources_brut,
+                     if (identical(slug, "artificialisation")) {
+                       as.character(c(MANIFEST_EPCI$id, MANIFEST_OCSGE$id,
+                                      MANIFEST_OCSGE_PATCH$id))
+                     } else {
+                       NULL
+                     }, info = slug)
     expect_identical(entree$brut_builder, attendus[[slug]]$brut_builder,
                      info = slug)
     expect_identical(entree$vintages_builder,
@@ -375,6 +384,29 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   fautif$chomage$vintages <- "vintages_table_autre"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
+
+  # `sources_brut` (revue #1444 KEY 3) : la règle exacte — effectif ⊆
+  # `sources`, non vide, tous au registre ; chaque garde isolée.
+  fautif <- agregats
+  fautif$enaf$sources_brut <- "serie_historique"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sources_brut hors des sources", fixed = TRUE)
+  fautif <- agregats
+  fautif$enaf$sources_brut <- "source_inexistante"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sources_brut hors registre", fixed = TRUE)
+  fautif <- agregats
+  fautif$enaf$sources_brut <- character(0)
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sources_brut doit être", fixed = TRUE)
+  # Branche BRUT des jumelles isolée sur `sources_brut` effectif : éco
+  # déclare un sous-ensemble explicite divergent de celui de structure
+  # (NULL = sources) sous le même `brut_sirene` — le refus vient de la
+  # branche brut, avant tout garde de sous-ensemble.
+  fautif <- agregats
+  fautif$eco_activites$sources_brut <- "epci"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "brut partagé", fixed = TRUE)
 
   # Entrée malformée au-delà de la première position (revue #1442 N3) :
   # refus NOMMÉ du contrat, jamais l'erreur brute de `$` — les gardes des
