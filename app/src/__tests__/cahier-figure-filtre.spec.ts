@@ -380,6 +380,32 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(model.points.map((p) => [p.x, p.y])).toEqual([[20, 2], [30, 3]])
   })
 
+  it('compte retenu = points réellement dessinés (Y manquant sur une commune retenue)', () => {
+    const sansY = cohortsNuage.map((c) => c.cell.resource === 'ind_y' && c.level === 'commune'
+      ? cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', null]], (id) => ({
+        numerateur: id === '22001' ? 1 : id === '22002' ? 2 : 3, denominateur: 1,
+      }))
+      : c)
+    const model = composeFigure({ spec: { ...specNuage, filtre: ruralSeulement }, reference, cohorts: sansY, discovery: discoveryNuage })
+    expect(model.points.map((p) => p.key)).toEqual(['22001'])
+    expect(model.filterInfo?.retenues).toBe(model.points.length)
+    expect(model.nonTracees.rows.map((r) => r.territory.id)).toEqual(['29001'])
+  })
+
+  it('compte retenu = points dessinés sous groupe + focal (focal non tracé non compté)', () => {
+    const sansY = cohortsNuage.map((c) => c.cell.resource === 'ind_y' && c.level === 'commune'
+      ? cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', null]], (id) => ({
+        numerateur: id === '22001' ? 1 : id === '22002' ? 2 : 3, denominateur: 1,
+      }))
+      : c)
+    const model = composeFigure({
+      spec: { ...specNuage, filtre: ruralSeulement }, reference, cohorts: sansY, discovery: discoveryNuage,
+      groupTerritoryIds: new Set(['22001', '29001']), focusTerritoryId: '29001',
+    })
+    expect(model.points.map((p) => p.key)).toEqual(['22001'])
+    expect(model.filterInfo?.retenues).toBe(model.points.length)
+  })
+
   it('sans filtre : comportement inchangé, aucun sous-titre généré', () => {
     const model = composerNuage(specNuage)
     expect(model.points).toHaveLength(3)
@@ -563,6 +589,21 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     expect(commune!.total).toBe(10)
     expect(commune!.segments[0]!.passingMembers).toBeUndefined()
     expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
+  })
+
+  it('compte Barres = membres réellement utilisés par la poolée (passant sans valeur exclu)', () => {
+    const partiellementManquant: AdmittedCohort[] = [
+      cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', null]], (id) =>
+        id === '22002' ? { numerateur: 10, denominateur: 50 } : id === '29001' ? { numerateur: 30, denominateur: 50 } : { numerateur: 1, denominateur: 10 }),
+      cohorte(voiture, 'region', [['53', 0.99]]),
+      cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
+    ]
+    const model = composerBarres(specBarres(pop10000), partiellementManquant)
+    const bretagne = model.bars!.bars[0]!
+    // 29001 passe le filtre mais sa valeur est absente : seule 22002 entre dans la poolée (10/50 → 20 %).
+    expect(bretagne.total).toBe(20)
+    expect(bretagne.segments[0]).toMatchObject({ passingMembers: 1, memberTotal: 3 })
+    expect(texteAppercuFiltre(model)).toContain('1 commune retenue sur 3')
   })
 
   it('Bretagne filtrée sans composantes servies : segment absent, jamais une moyenne devinée', () => {
