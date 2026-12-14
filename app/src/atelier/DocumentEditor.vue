@@ -10,10 +10,12 @@ import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
+import { NodeSelection } from '@tiptap/pm/state'
 
 import EditorToolbar from './EditorToolbar.vue'
-import { extensionsCahier, dansTableau } from './editorSchema'
+import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 import { setFigureAttrs } from './figureAttrs'
+import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import { avecSousTitreActiveSiFiltreAjoute } from '@/cahier/figure/core/filtre'
@@ -786,6 +788,26 @@ const toolbarActions = {
     const tr = ed.state.tr.delete(found.pos, found.pos + found.node.nodeSize)
     ed.view.dispatch(tr)
   },
+  /**
+   * « Dupliquer la figure » (#1448) : copie profonde de la Figure sélectionnée
+   * (spec, filtre, textes et drapeaux `auto` compris), id régénéré comme à
+   * l'insertion, insérée juste après l'original ; la copie devient la
+   * sélection. Une seule transaction — un annuler retire la copie — et le
+   * marqueur de suppression auto comme pour les options de Figure, pour que
+   * l'insertion ne fige pas les textes recopiés.
+   */
+  duplicateFigure: () => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const copie = ed.state.schema.nodeFromJSON(dupliquerFigureJson(found.node.toJSON()))
+    const apres = found.pos + found.node.nodeSize
+    const tr = ed.state.tr.insert(apres, copie)
+    tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
+    tr.setSelection(NodeSelection.create(tr.doc, apres))
+    ed.view.dispatch(tr)
+  },
 }
 
 defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
@@ -861,6 +883,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @remove-figure-filter="() => toolbarActions.removeFigureFilter()"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
+        @duplicate-figure="() => toolbarActions.duplicateFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"

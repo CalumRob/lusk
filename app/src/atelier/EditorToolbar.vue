@@ -5,7 +5,7 @@ import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
-  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -114,6 +114,7 @@ const emit = defineEmits<{
   removeFigureFilter: []
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
+  duplicateFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
   setFigureBars: [change: ChangementBarres]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
@@ -539,6 +540,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
       <div class="ed-figure-head">
         <span v-if="!isPhone" class="ed-context-label">Figure</span>
         <button v-if="isPhone" type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="figurePanelOpen" @mousedown.prevent @click="basculerFigurePanneau">Figure</button>
+        <button type="button" class="ed-btn" title="Dupliquer la figure" aria-label="Dupliquer la figure" @mousedown.prevent @click="emit('duplicateFigure')"><Copy :size="16" /></button>
         <button type="button" class="ed-btn ed-btn--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @mousedown.prevent @click="emit('removeFigure')"><Trash2 :size="16" /></button>
       </div>
 
