@@ -85,7 +85,7 @@ pivoter_serie <- function(long) {
   # Tout autre millésime POP présent dans le fichier est conservé sous
   # population_<année> (#1359 : la ressource v2 `population` les publie) —
   # colonnes en plus seulement, rien n'est retiré des colonnes épinglées,
-  # donc les sorties démographie existantes sont inchangées.
+  # donc les sorties existantes de la population sont inchangées.
   extras <- grep("^POP_[0-9]+$", names(pivote), value = TRUE)
   if (length(extras)) {
     names(pivote)[match(extras, names(pivote))] <-
