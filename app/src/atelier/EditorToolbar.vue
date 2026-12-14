@@ -54,7 +54,6 @@ import {
   PRESETS_PALETTES_CATEGORIELLES, teintesDeLaChaine,
   type PresetPaletteCategorielle,
 } from '@/cahier/figure/echellesCouleur'
-import { FAMILLES_ATOMES } from '@/couleurs/atomes'
 import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
 import PanneauAncre from './PanneauAncre.vue'
@@ -772,20 +771,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
                           >×</button>
                         </div>
                         <div v-if="arretOuvert === index" class="ed-atomes" role="group" :aria-label="libelleTeinte(index)">
-                          <div v-for="famille in FAMILLES_ATOMES" :key="famille.id" class="ed-atomes__famille">
-                            <button
-                              v-for="atome in famille.atomes"
-                              :key="atome.id"
-                              type="button"
-                              class="ed-swatch"
-                              :data-atome="atome.id"
-                              :style="{ background: atome.value, outline: teinte.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }"
-                              :title="atome.ariaLabel"
-                              :aria-label="atome.ariaLabel"
-                              @mousedown.prevent
-                              @click="setTeinte(index, atome.value)"
-                            />
-                          </div>
                           <PresetsCouleur :selection="teinte" @choisir="(hex) => setTeinte(index, hex)" />
                           <div class="ed-atomes__personnalise-rang">
                             <label class="ed-custom-color ed-atomes__personnalise" :title="FIGURE_PERSONNALISE_LABEL">{{ FIGURE_PERSONNALISE_LABEL }}<input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" /></label>
@@ -889,11 +874,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   </div>
                   <PanneauAncre large compact :ouvert="Boolean(isFigure && ouvert === 'figureCategory' && categorieOuverte)" :ancre="declencheur" @fermer="ouvert = ''">
                   <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors ed-panel--compact" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
-                    <div class="ed-category-atomes">
-                      <div v-for="famille in FAMILLES_ATOMES" :key="famille.id" class="ed-atomes__famille">
-                        <button v-for="atome in famille.atomes" :key="atome.id" type="button" class="ed-swatch" :data-atome="atome.id" :style="{ background: atome.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color.toLowerCase() === atome.value.toLowerCase() ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="atome.ariaLabel" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${atome.ariaLabel}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, atome.value))" />
-                      </div>
-                    </div>
                     <PresetsCouleur :selection="couleurCategorieOuverte" @choisir="(hex) => pick(() => emit('setFigureCategoryColor', categorieOuverte as string, hex))" />
                     <div class="ed-panel__actions">
                       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
@@ -1166,21 +1146,16 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-panel--classes { width: 100%; }
 /* Dans la surimpression ancrée, le panneau perd sa bordure de séparation en flux. */
 .panneau-ancre .ed-panel { border-top: 0; padding: 0; }
-/* Grille d'atomes en flux (#1391, retour propriétaire) : pleine largeur du
-   panneau, aucun nom visible — rangées par famille (pâle, moyenne, forte de
-   gauche à droite ; les neutres en rangée propre), libellés portés par les
+/* Éditeur d'arrêt en flux (#1391, grille unique #1458) : pleine largeur du
+   panneau, aucun nom visible — la grille plate partagée (atomes + presets
+   dédoublonnés) au-dessus de la tuile libre, libellés portés par les
    infobulles et aria-label des pastilles. Rien ne dépasse la boîte. */
 .ed-atomes { display: grid; gap: 6px; width: 100%; min-width: 0; box-sizing: border-box; padding: 6px; border: 1px solid var(--editorial-page-border-color, #ddd); }
-.ed-atomes__famille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; justify-items: center; min-width: 0; }
 .ed-atomes__personnalise-rang { display: flex; justify-content: flex-end; padding-top: 2px; }
 .ed-atomes__personnalise { font-size: 11px; }
 .ed-atomes__personnalise input[type="color"] { width: 24px; height: 24px; }
-.ed-category-atomes { display: grid; gap: 6px; width: 100%; min-width: 0; }
 /* Panneau de catégorie resserré (#1452 revue) : modificateur seul, les autres panneaux gardent leur densité. */
 .ed-panel--compact { gap: 4px; }
-.ed-panel--compact .ed-category-atomes { gap: 3px; }
-.ed-panel--compact .ed-atomes__famille { gap: 3px; }
-.ed-panel--compact .ed-swatch { width: 20px; height: 20px; }
 .ed-panel--compact .ed-panel__actions { gap: 4px; }
 .ed-panel--compact .ed-custom-color input[type="color"] { width: 22px; height: 22px; }
 .ed-presets--strips { grid-template-columns: minmax(0, 1fr); }
