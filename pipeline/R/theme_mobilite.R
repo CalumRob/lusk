@@ -27,12 +27,12 @@ construire_donnees_mobilite <- function(cache = "data/raw",
                                         sortie = "data/processed/mobilite",
                                         sources = NULL) {
   fichier_source <- function(id) {
-    MANIFEST_MOBILITE$fichier[MANIFEST_MOBILITE$id == id]
+    sources_pour(id)$fichier[[1L]]
   }
 
   voitures <- lire_voitures_communes(
     # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
-    # (`logements`, MANIFEST_HABITAT_RP lié dans MANIFEST_MOBILITE) — l'ex-
+    # (`logements`, le fragment MANIFEST_RP_LOGEMENT du registre) — l'ex-
     # `rp_logement_princ` était le même fichier sous un doublon d'id.
     file.path(cache, fichier_source("logements"))
   )
@@ -41,7 +41,7 @@ construire_donnees_mobilite <- function(cache = "data/raw",
   )
   ocsge_reseaux_routiers <- construire_donnees_ocsge_reseaux_routiers(
     cache = cache,
-    manifest = MANIFEST_MOBILITE
+    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS)
   )
   lignes <- lire_lignes_osm(
     file.path(cache, fichier_source("osm_reseaux"))
@@ -53,8 +53,7 @@ construire_donnees_mobilite <- function(cache = "data/raw",
   amenagements <- construire_amenagements_cyclables(
     file.path(cache, fichier_source("amenagements_cyclables")),
     sortie = file.path(sortie, "amenagements_dernier_bon.rds"),
-    vintage = MANIFEST_MOBILITE$date_reference[
-      MANIFEST_MOBILITE$id == "amenagements_cyclables"],
+    vintage = sources_pour("amenagements_cyclables")$date_reference[[1L]],
     mappe = construire_mappe_cog_bretagne(
       file.path(cache, fichier_source("cog_passage"))
     )
@@ -116,10 +115,14 @@ VINTAGES_RACCORDEMENT <- tibble::tribble(
 RACCORDEMENT_NATIONAL_PIN_IDS <- c(
   "raccordement_national_envelope", "raccordement_national_matrix",
   "population_raccordement")
-RACCORDEMENT_NATIONAL_PIN_SHA256 <- c(
-  raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
-  raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
-  population_raccordement = POPULATION_RACCORDEMENT_SHA256)
+# Fonction à l'appel (revue #1439, règle d'ordre de chargement) : les trois
+# empreintes épinglées vivent dans leurs fichiers de raccordement.
+raccordement_national_pin_sha256 <- function() {
+  c(
+    raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
+    raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
+    population_raccordement = POPULATION_RACCORDEMENT_SHA256)
+}
 
 # The national curve is derived from these three byte-pinned package inputs.
 # Going forward their observed hashes travel in source-digests.json; a pre-existing
@@ -127,7 +130,7 @@ RACCORDEMENT_NATIONAL_PIN_SHA256 <- c(
 declaration_source_derivee_raccordement <- function() list(
   source_id = "raccordement_gtfs_national", kind = "package",
   inputs = RACCORDEMENT_NATIONAL_PIN_IDS,
-  expected_sha256 = RACCORDEMENT_NATIONAL_PIN_SHA256)
+  expected_sha256 = raccordement_national_pin_sha256())
 
 # VINTAGES_MOBILITE_OCSGE_RESEAUX -----------------------------------------------
 # Les quatre états départementaux sont des entrées techniques du manifeste
@@ -149,8 +152,10 @@ declaration_source_derivee_ocsge <- function() list(
   inputs = c(IDS_OCSGE_ARTIFICIALISATION_COURANTS, "communes_limites", "epci"))
 
 # vintages_mobilite ------------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le
-# manifeste — une source, SA référence et SA publication, jamais alignées.
+# Le builder de vintages Mobilité (calcul réel conservé en S7 P0) : la
+# projection du sous-ensemble Mobilité du registre — une source, SA
+# référence et SA publication, jamais alignées — moins les entrées techniques
+# OCS-GE, plus les épingles du raccordement et la source composite réseaux.
 # Les fragments snapshot et bâtiments ont été retirés en #1048 — aucune ligne
 # de vintage ne référence plus le snapshot retiré (le catalogue ne le cite
 # plus depuis le slice 2). Depuis l'issue #486, les DEUX faits construits du
@@ -161,12 +166,10 @@ vintages_mobilite <- function(cache = "data/raw") {
   # composite `ocsge_reseaux_routiers` ci-dessous. Issue #1424 S2 : sous leurs
   # ids canoniques `ocsge_artificialisation_*` (les ex-`ocsge_reseaux_*`).
   ids_techniques <- IDS_OCSGE_ARTIFICIALISATION_COURANTS
+  manifest <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   dplyr::bind_rows(
     vintages_depuis_manifest(
-      MANIFEST_MOBILITE[
-        !MANIFEST_MOBILITE$id %in% ids_techniques,
-        , drop = FALSE
-      ],
+      manifest[!manifest$id %in% ids_techniques, , drop = FALSE],
       cache = cache
     ),
     VINTAGES_RACCORDEMENT,
@@ -309,13 +312,18 @@ construire_analytiques_mobilite <- function(donnees, base_epci,
   )
 }
 
-# INDICATEURS_MOBILITE ---------------------------------------------------------
+# indicateurs_mobilite ---------------------------------------------------------
 # La table déclarative des DIX-SEPT indicateurs retenus du thème (issue #1048) :
 # les 29 clés du snapshot porté (tot_loss, avg_*, iso_*, share_*, nb_buildings)
 # ont été retirées, ainsi que leurs rangs et leurs estampilles. Chaque clé garde
 # sa source de référence pour l'estampillage T7 ; `offre_tc` est désormais porté
 # par la base GTFS Korrigo, son dénominateur étant le spine d'adresses AEDAR.
-INDICATEURS_MOBILITE <- tibble::tibble(
+# FONCTION à l'appel (revue #1439, règle d'ordre de chargement) : la
+# multiplicité de raccordement_courbe lit grille_raccordement_national()
+# (artefact_raccordement_national.R) — aucun objet dérivé d'un autre fichier
+# n'est construit au chargement.
+indicateurs_mobilite <- function() {
+  tibble::tibble(
   key = c("voitures_menage", "reseaux", "reseaux_par_habitant",
           "surface_reseaux_routiers", "offre_tc", "bornes_recharge",
           "places_stationnement_velo_1000",
@@ -367,7 +375,8 @@ INDICATEURS_MOBILITE <- tibble::tibble(
                        "raccordement_gtfs_national"),
   multiplicite = c(3L, 3L, 3L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 5L,
                    1L, length(grille_raccordement_national()), NA_integer_)
-)
+  )
+}
 
 # APERCU_MOBILITE ---------------------------------------------------------------
 # La table déclarative des clés de l'Aperçu du thème (issue #32, ADR-0007) :
@@ -435,7 +444,7 @@ aligner_indicateur_mobilite <- function(territoires, table_agregee, key, unit) {
 # ciblée, jamais deux assemblages.
 assembler_indicateurs_mobilite <- function(lignes, rangs_combines, territoires,
                                            vintages) {
-  tampons <- INDICATEURS_MOBILITE %>%
+  tampons <- indicateurs_mobilite() %>%
     dplyr::select(key, source_reference) %>%
     dplyr::left_join(vintages, by = c("source_reference" = "id")) %>%
     dplyr::select(key,
@@ -893,7 +902,7 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
   )
 
   validate_payload(payload,
-                   indicateurs = INDICATEURS_MOBILITE,
+                   indicateurs = indicateurs_mobilite(),
                    vintages = vintages,
                    validations = validations_mobilite,
                    apercu = APERCU_MOBILITE)

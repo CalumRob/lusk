@@ -38,8 +38,10 @@
 # Chaque entrée porte les faits de câblage couche 1 (issue #1424 S6 — les
 # descripteurs `theme_*()` sont morts, leurs pièces vivent ici) : le brut
 # qu'elle consomme et son builder PAR SYMBOLE, la table des vintages et son
-# builder PAR SYMBOLE, les ids de sources du brut et des vintages (dans
-# l'ordre du manifeste — les commandes du graphe les nomment en `fichier_<id>`
+# builder PAR SYMBOLE — ou NULL quand le graphe projette directement le
+# registre des sources (S7 P0, plus de wrapper de projection), les ids de
+# sources du brut et des vintages (dans
+# l'ordre des fragments — les commandes du graphe les nomment en `fichier_<id>`
 # et le garde des vintages les reçoit du registre), le symbole de son
 # agrégateur (appelé par symbole au graphe — le suivi d'imports hashe son
 # corps), ses entrées supplémentaires tracées (liste nommée de symboles de
@@ -56,7 +58,8 @@ registre_agregats <- function() {
       agregateur = "construire_territoires_habitat",
       vintages = "vintages_table_habitat",
       entrees = list(squelette = as.name("squelette_canonique")),
-      sources = as.character(MANIFEST_HABITAT$id),
+      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_RP_LOGEMENT$id,
+                               MANIFEST_DVF$id, MANIFEST_DPE$id)),
       brut_builder = "construire_donnees_habitat",
       vintages_builder = "vintages_habitat",
       raccordement = FALSE),
@@ -65,9 +68,11 @@ registre_agregats <- function() {
       brut = "brut_demographie", agregateur = "build_territoires",
       vintages = "vintages_table_demographie",
       entrees = list(squelette = as.name("squelette_canonique")),
-      sources = as.character(MANIFEST_DEMOGRAPHIE$id),
+      sources = as.character(c(MANIFEST_SERIE_HISTORIQUE$id,
+                               MANIFEST_MENAGES$id, MANIFEST_AGE_DETAIL$id,
+                               MANIFEST_EPCI$id)),
       brut_builder = "construire_donnees_brut",
-      vintages_builder = "vintages_demographie",
+      vintages_builder = NULL,
       raccordement = FALSE),
     economie = list(
       slug = "economie", nom = "agregats_economie", brut = "brut_economie",
@@ -77,18 +82,21 @@ registre_agregats <- function() {
                      squelette = as.name("squelette_canonique"),
                      artefact = as.name("artefact_egss_economie"),
                      correspondance = as.name("correspondance_naf_a17_economie")),
-      sources = as.character(MANIFEST_ECONOMIE$id),
+      sources = as.character(c(MANIFEST_SIRENE$id, MANIFEST_FLORES$id,
+                               MANIFEST_RP_CHOMAGE$id)),
       brut_builder = "construire_donnees_economie",
-      vintages_builder = "vintages_economie",
+      vintages_builder = NULL,
       raccordement = FALSE),
     milieux = list(
       slug = "milieux", nom = "agregats_milieux", brut = "brut_milieux",
       agregateur = "construire_territoires_milieux",
       vintages = "vintages_table_milieux",
       entrees = list(squelette = as.name("squelette_canonique")),
-      sources = as.character(MANIFEST_MILIEUX$id),
+      sources = as.character(c(MANIFEST_EPCI$id, MANIFEST_CONSOENAF$id,
+                               MANIFEST_SERIE_HISTORIQUE$id,
+                               MANIFEST_OCSGE$id, MANIFEST_OCSGE_PATCH$id)),
       brut_builder = "construire_donnees_milieux",
-      vintages_builder = "vintages_milieux",
+      vintages_builder = NULL,
       raccordement = FALSE),
     programmes = list(
       slug = "programmes", nom = "agregats_programmes",
@@ -99,16 +107,25 @@ registre_agregats <- function() {
         conventions = as.name("conventions_subventions_programmes"),
         base_epci = as.name("base_epci"),
         vintages = as.name("vintages_table_programmes")),
-      sources = as.character(MANIFEST_PROGRAMMES_COMPLET$id),
+      sources = as.character(c(MANIFEST_ACV$id, MANIFEST_PVD$id,
+                               MANIFEST_CRTE$id, MANIFEST_TI$id,
+                               MANIFEST_ORT$id, MANIFEST_SUBVENTIONS$id)),
       brut_builder = "construire_donnees_programmes",
-      vintages_builder = "vintages_programmes",
+      vintages_builder = NULL,
       raccordement = FALSE),
     mobilite = list(
       slug = "mobilite", nom = NULL, brut = "brut_mobilite",
       agregateur = NULL,
       vintages = "vintages_table_mobilite",
       entrees = list(),
-      sources = as.character(MANIFEST_MOBILITE$id),
+      sources = as.character(c(
+        "logements", MANIFEST_OSM_RESEAUX$id,
+        IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+        MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+        MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+        MANIFEST_DILA_BDL$id)),
       brut_builder = "construire_donnees_mobilite",
       vintages_builder = "vintages_mobilite",
       raccordement = TRUE)
@@ -192,7 +209,15 @@ verifier_contrat_registre_agregats <- function(agregats,
     }
     if (!is.null(entree$agregateur)) builder_existe(entree$agregateur, slug)
     builder_existe(entree$brut_builder, slug)
-    builder_existe(entree$vintages_builder, slug)
+    # `vintages_builder = NULL` = projection directe du registre par le graphe
+    # (issue #1424 S7 P0 : les ex-wrappers `vintages_<thème>()` qui ne faisaient
+    # que projeter leur manifeste sont supprimés) ; non-NULL = calcul réel
+    # conservé sous son nom courant (vintages_habitat : le repli DPE sur le
+    # cache ; vintages_mobilite : la source composite OCS-GE réseaux + les
+    # épingles du raccordement).
+    if (!is.null(entree$vintages_builder)) {
+      builder_existe(entree$vintages_builder, slug)
+    }
   }
   if (anyDuplicated(slugs)) {
     manquer(paste0("slug dupliqué : ",

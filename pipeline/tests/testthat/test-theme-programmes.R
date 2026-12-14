@@ -96,8 +96,8 @@ donnees_programmes_fixture <- function() {
   )
 }
 
-# Les vintages du fixture — la projection du manifeste (vintages_programmes) :
-# une ligne par source, l'id du manifeste comme clé.
+# Les vintages du fixture — la projection directe du registre :
+# une ligne par source, l'id de la source comme clé.
 vintages_programmes_fixture <- function() {
   tibble::tribble(
     ~id, ~source, ~version, ~licence, ~date_reference, ~date_publication,
@@ -216,14 +216,14 @@ test_that("construire_donnees_programmes : assemble les cinq sources par leur id
                c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   # chaque lecteur reçoit le chemin de SON fichier dans le cache (par son id)
   expect_equal(appels$acv,
-               file.path("cache-test", MANIFEST_PROGRAMMES$fichier[
-                 MANIFEST_PROGRAMMES$id == "acv"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "acv"]))
   expect_equal(appels$ort,
-               file.path("cache-test", MANIFEST_PROGRAMMES$fichier[
-                 MANIFEST_PROGRAMMES$id == "ort"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "ort"]))
   expect_equal(appels$ti,
-               file.path("cache-test", MANIFEST_PROGRAMMES$fichier[
-                 MANIFEST_PROGRAMMES$id == "territoires_industrie"]))
+               file.path("cache-test", sources_pour(registre_agregats()[["programmes"]]$sources)$fichier[
+                 sources_pour(registre_agregats()[["programmes"]]$sources)$id == "territoires_industrie"]))
 })
 
 test_that("construire_donnees_programmes : une source absente du cache s'arrête bruyamment", {
@@ -462,20 +462,20 @@ test_that("le seam v1 programmes est retiré du namespace (#1364 PR3, #1424 S6)"
   # #1364 PR3 : plus de `publier` ni de `construire_analytiques` programmes ;
   # #1424 S6 : plus de descripteur — les pièces du graphe vivent dans
   # l'entrée `programmes` de registre_agregats() (épinglée par
-  # test-ressources-registre.R), dont le manifeste est le manifeste COMPLET :
+  # test-ressources-registre.R), dont les sources déclarées sont les six du run :
   # les cinq sources ANCT/DGALN (#175) + la source SCDL (#176).
   expect_identical(registre_agregats()$programmes$sources,
-                   as.character(MANIFEST_PROGRAMMES_COMPLET$id))
+                   as.character(sources_pour(registre_agregats()[["programmes"]]$sources)$id))
   expect_false(exists("publier_programmes", envir = asNamespace("lusk"),
                       inherits = FALSE))
   expect_false(exists("construire_analytiques_programmes",
                       envir = asNamespace("lusk"), inherits = FALSE))
 })
 
-test_that("vintages_programmes : six sources (les cinq ANCT/DGALN + la SCDL), chacune avec SA référence et SA publication", {
-  v <- vintages_programmes()
+test_that("Vintages Programmes (projection directe du registre) : six sources (les cinq ANCT/DGALN + la SCDL), chacune avec SA référence et SA publication", {
+  v <- vintages_depuis_manifest(sources_pour(registre_agregats()[["programmes"]]$sources), cache = "data/raw")
 
-  # le manifeste COMPLET du run (issue #178) : les cinq sources du ticket #175
+  # le run couvre les six sources (issue #178) : les cinq sources du ticket #175
   # + la source SCDL des subventions du ticket #176 — la table partagée des
   # vintages porte la source des subventions après un run du thème
   expect_equal(nrow(v), 6L)

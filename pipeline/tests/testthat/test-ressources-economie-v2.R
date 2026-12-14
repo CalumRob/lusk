@@ -15,7 +15,7 @@
 # SIRENE) à tous les niveaux pour `eco_activites`/`structure_etablissements`.
 
 # --- Le jeu de test : vintages épinglées à la main (les valeurs que
-# vintages_economie() atteste hors run — les mêmes dates que
+# vintages_depuis_manifest(sources_pour(registre_agregats()[["economie"]]$sources), cache = "data/raw") atteste hors run — les mêmes dates que
 # test-theme-economie.R, y compris rp_chomage 2026-07-15, jamais la date
 # périmée du JSON d'app 2026-06-30) et jeu de référence manuel aligné. ----
 vintages_economie_v2 <- tibble::tibble(

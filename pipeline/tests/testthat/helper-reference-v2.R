@@ -7,7 +7,7 @@
 # par le builder preuve réel (hors dépôt).
 
 charger_reference_v2 <- function(con, territoire, version, ensembles) {
-  colonnes <- REFERENCE_V2_COLONNES
+  colonnes <- reference_v2_colonnes()
   if (!all(colonnes %in% names(territoire))) {
     stop("charger_reference_v2 : colonnes territoire manquantes : ",
          paste(setdiff(colonnes, names(territoire)), collapse = ", "),

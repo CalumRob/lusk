@@ -311,7 +311,7 @@ normaliser_stationnement_velo <- function(velo_brut) {
 # (bornes_recharges) et le hub vélo (stationnement_velo).
 construire_sources_offre_mobilite <- function(cache = "data/raw") {
   fichier <- function(id) {
-    MANIFEST_MOBILITE$fichier[MANIFEST_MOBILITE$id == id]
+    sources_pour(id)$fichier[[1L]]
   }
   adresses <- normaliser_adresses_residentielles(
     lire_adresses_residentielles(file.path(cache, AEDAR_ADDRESS_ORIGIN_FILE))

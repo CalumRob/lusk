@@ -180,9 +180,8 @@ assembler_communes_rp <- function(logements, statut, build_end, type, epci) {
 # L'acte « trouver la donnée » de la source : décompresse le cache brut, lit le
 # fichier long RP Logements + la base des EPCI (partagée), et produit la table
 # des communes bretonnes par le stock de logements dans la forme du contrat.
-# La base des EPCI est le référentiel partagé des territoires (le fragment de
-# manifeste Démographie la télécharge ; le manifeste du thème Habitat — T3 —
-# concatènera les fragments).
+# La base des EPCI est le référentiel partagé des territoires (le fragment
+# MANIFEST_EPCI, sources_epci.R, la télécharge via le graphe par source).
 construire_donnees_brut_rp <- function(cache = "data/raw",
                                        sortie = "data/processed/communes_habitat_rp.rds") {
   extrait <- dossier_extrait_cache(cache)
@@ -191,7 +190,7 @@ construire_donnees_brut_rp <- function(cache = "data/raw",
 
   # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
   # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_HABITAT_RP$fichier) {
+  for (f in MANIFEST_RP_LOGEMENT$fichier) {
     suppressWarnings(
       utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
     )

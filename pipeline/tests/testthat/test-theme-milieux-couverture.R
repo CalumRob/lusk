@@ -143,7 +143,7 @@ test_that("ressources v2 : l'île est measured en artif, not_available en consom
     types_cibles = agregats$type,
     reference_version = "test-couverture"
   )
-  vintages <- vintages_milieux()
+  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
   cellule <- function(res, cible, axe = NULL, cle = NULL) {
     sel <- res$cellules$cible == cible
     if (!is.null(axe)) sel <- sel & res$cellules[[axe]] == cle
@@ -298,7 +298,7 @@ test_that("construire_donnees_milieux : une commune de la base absente du fichie
   recu_ref <- reference_v2_theme_test(agregats,
                                       repertoire = tempfile("ref-ile-"))
   jeu <- lire_reference_v2_jeu(recu_ref$chemin)
-  vintages <- vintages_milieux()
+  vintages <- vintages_depuis_manifest(sources_pour(registre_agregats()[["milieux"]]$sources))
 
   artif <- ressource_artif_par_habitant(agregats, jeu, vintages)
   ile_artif <- artif$cellules[artif$cellules$cible == "22099" &

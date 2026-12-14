@@ -50,7 +50,7 @@ test_that("le run complet câble les formes programmes une fois, sans publie_pro
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
   expect_false(any(grepl("^fichier_programmes_", noms)))
   # les six sources vivent dans la grappe par source (S2), pas en bespoke
-  ids_programmes <- MANIFEST_PROGRAMMES_COMPLET$id
+  ids_programmes <- sources_pour(registre_agregats()[["programmes"]]$sources)$id
   expect_true(all(paste0("source_", suffixe_cible_source(ids_programmes)) %in% noms))
   expect_true(all(paste0("fichier_", suffixe_cible_source(ids_programmes)) %in% noms))
 })
@@ -66,21 +66,21 @@ test_that("les commandes programmes appellent leurs builders et relais PAR SYMBO
   # fichiers du sous-ensemble registre (les six du manifeste complet)
   expect_true(grepl("construire_donnees_programmes(cache=",
                     commande("brut_programmes"), fixed = TRUE))
-  for (id in MANIFEST_PROGRAMMES_COMPLET$id) {
+  for (id in sources_pour(registre_agregats()[["programmes"]]$sources)$id) {
     expect_true(grepl(paste0("fichier_", suffixe_cible_source(id)),
                       commande("brut_programmes"), fixed = TRUE), info = id)
   }
   expect_false(grepl("fichiers_programmes", commande("brut_programmes"),
                      fixed = TRUE))
 
-  # les vintages : projection du builder par symbole + garde attestée,
+  # les vintages : projection directe du registre (S7 P0) + garde attestée,
   # ordonnées après les mêmes fichiers par contenu
-  expect_true(grepl("vintages_programmes(cache=", commande("vintages_table_programmes"),
+  expect_true(grepl("vintages_depuis_manifest(sources_pour(c(", commande("vintages_table_programmes"),
                     fixed = TRUE))
   expect_true(grepl("verifier_vintages_attestees(table_vintages,sources_pour(",
                     commande("vintages_table_programmes"), fixed = TRUE))
   # le môle de garde reçoit l'exact sous-ensemble registre du producteur
-  for (id in MANIFEST_PROGRAMMES_COMPLET$id) {
+  for (id in sources_pour(registre_agregats()[["programmes"]]$sources)$id) {
     expect_true(grepl(paste0('"', id, '"'),
                       commande("vintages_table_programmes"), fixed = TRUE),
                 info = id)
@@ -224,7 +224,7 @@ test_that("clôture amont exacte d'une forme programmes : ses sources, son agré
   # SCDL, via le brut, les vintages et le relais de conventions), le zip
   # EPCI (via la base partagée) et le référentiel partagé de la référence
   # canonique — jamais la source exclusive d'un autre producteur
-  ids_attendus <- unique(c(MANIFEST_PROGRAMMES_COMPLET$id, "epci",
+  ids_attendus <- unique(c(sources_pour(registre_agregats()[["programmes"]]$sources)$id, "epci",
                            MANIFEST_CLASSES_DENSITE$id,
                            MANIFEST_CLASSES_LITTORAL$id,
                            MANIFEST_APPARTENANCES$id))
@@ -257,8 +257,8 @@ test_that("la chaîne programmes ne nourrit que ses formes : rien des CINQ thèm
   aretes <- reseau$edges
 
   cibles_programmes <- c(
-    paste0("source_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
-    paste0("fichier_", suffixe_cible_source(MANIFEST_PROGRAMMES_COMPLET$id)),
+    paste0("source_", suffixe_cible_source(sources_pour(registre_agregats()[["programmes"]]$sources)$id)),
+    paste0("fichier_", suffixe_cible_source(sources_pour(registre_agregats()[["programmes"]]$sources)$id)),
     "brut_programmes", "vintages_table_programmes", "agregats_programmes",
     "conventions_subventions_programmes",
     paste0("forme_", ids_ressources_registre("programmes")),

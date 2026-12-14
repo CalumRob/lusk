@@ -112,7 +112,7 @@ test_that("l'adaptateur canonicalise l'ordre mélangé et dérive les huit jeux"
   expect_true(anyDuplicated(paste(canon$territoires$territory_type,
                                    canon$territoires$territory_id,
                                    sep = "\r")) == 0L)
-  expect_identical(names(canon$territoires), REFERENCE_V2_COLONNES)
+  expect_identical(names(canon$territoires), reference_v2_colonnes())
 
   # L'île garde epci_id NA ; la pluralité du producteur est portée telle quelle.
   expect_true(is.na(canon$territoires$epci_id[
@@ -164,7 +164,7 @@ test_that("les neuf sources viennent des constantes existantes du paquet", {
                           "uu2020", "ze2020"))
 
   par_id <- function(id) sources[[match(id, ids)]]
-  ligne_epci <- MANIFEST_DEMOGRAPHIE[MANIFEST_DEMOGRAPHIE$id == "epci", ]
+  ligne_epci <- sources_pour(registre_agregats()[["demographie"]]$sources)[sources_pour(registre_agregats()[["demographie"]]$sources)$id == "epci", ]
   expect_identical(par_id("epci")$vintage_id, ligne_epci$vintage[[1]])
   expect_identical(par_id("epci")$observation_date,
                    as.Date(ligne_epci$date_reference[[1]]))
@@ -208,11 +208,11 @@ test_that("les neuf sources viennent des constantes existantes du paquet", {
 test_that("les appartenances de la référence ne dérivent pas du descripteur (#1397 fix)", {
   # Une seule liste de noms : la tranche appartenances de la table est
   # COLONNES_APPARTENANCES, dans l'ordre des sorties du descripteur.
-  expect_identical(REFERENCE_V2_COLONNES[1:8],
+  expect_identical(reference_v2_colonnes()[1:8],
                    c("reference_position", "territory_type", "territory_id",
                      "name", "department_id", "epci_id",
                      "density_class_code", "littoral_code"))
-  expect_identical(REFERENCE_V2_COLONNES[-(1:8)], COLONNES_APPARTENANCES)
+  expect_identical(reference_v2_colonnes()[-(1:8)], COLONNES_APPARTENANCES)
   sorties <- unlist(lapply(ZONAGES_APPARTENANCE, function(d) {
     c(d$colonne_sortie_id, d$colonne_sortie_categorie)
   }), use.names = FALSE)

@@ -135,7 +135,7 @@ describe('registre Méthodes — la parité avec la table vintages commise', () 
   })
 
   it('épingle l’URL WFS des limites communales — bbox lon,lat du contrat géométrie (#1100)', () => {
-    // La MÊME URL que le manifeste pipeline (MANIFEST_MOBILITE_COMMUNES_LIMITES,
+    // La MÊME URL que le manifeste pipeline (MANIFEST_COMMUNES_LIMITES,
     // dérivée de WFS_GEOMETRIE_BBOX) : un bbox lat,lon renvoie une
     // FeatureCollection valide mais vide. Ce test casse si un côté diverge.
     const url = SOURCES_METHODES.communes_limites.url

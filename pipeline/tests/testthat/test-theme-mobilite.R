@@ -11,8 +11,8 @@
 # les pièces du graphe Mobilité vivent dans le registre des agrégats ;
 # `publier_mobilite` reste une fonction non enregistrée jusqu'à #1363.)
 
-test_that("MANIFEST_MOBILITE : les quinze sources retenues, les 11 colonnes standard", {
-  m <- MANIFEST_MOBILITE
+test_that("Sources Mobilité du registre : les quinze sources retenues, les 11 colonnes standard", {
+  m <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 15L)
   expect_equal(nrow(m), length(unique(m$id)))
@@ -90,7 +90,7 @@ test_that("vintages_mobilite : quinze sources publiques incluent la production n
     expect_equal(osm$date_reference, verrou_osm$date_reference)
     expect_equal(osm$date_publication, verrou_osm$acquired_at)
   } else {
-    expect_equal(osm$version, MANIFEST_MOBILITE_OSM_RESEAUX$vintage)
+    expect_equal(osm$version, MANIFEST_OSM_RESEAUX$vintage)
   }
   lim <- v[v$id == "communes_limites", ]
   # Sans run (pas de digest), le vintage déclaré reste publié tel quel ; dès
@@ -110,39 +110,39 @@ test_that("vintages_mobilite : quinze sources publiques incluent la production n
 
 test_that("verifier_contrat_mobilite_demande_reseaux : les trois sources de l'étage demande/réseaux, épinglées", {
   # le manifeste réel passe la validation des fragments demande/réseaux
-  expect_true(verifier_contrat_mobilite_demande_reseaux(MANIFEST_MOBILITE))
+  expect_true(verifier_contrat_mobilite_demande_reseaux(sources_pour(registre_agregats()[["mobilite"]]$sources)))
 
   # voitures/ménage : LE fichier RP exploitation principale épinglé (le code de
   # table LOG T12 — jamais un autre fichier MELODI du dossier complet, qui ne
   # porte pas les voitures), licence Ouverte, mode cron (fichier melodi normal)
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$fichier[defectueux$id == "logements"] <-
     "DS_RP_MENAGES_COMP_2023_CSV_FR.zip"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "DS_RP_LOGEMENT_PRINC")
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$licence[defectueux$id == "logements"] <- "odbl"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "lov2")
 
   # réseaux : LE pbf Geofabrik épinglé, ODbL (ADR-0001), mode manuel (l'extrait
   # 312 Mo — jamais un cron), et la référence est le timestamp d'extraction
   # (le vintage n'est JAMAIS « aujourd'hui » : référence ≤ publication)
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$fichier[defectueux$id == "osm_reseaux"] <- "france-latest.osm.pbf"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "bretagne-latest")
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$licence[defectueux$id == "osm_reseaux"] <- "lov2"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "odbl")
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$mode[defectueux$id == "osm_reseaux"] <- "cron"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "manuel")
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$date_reference[defectueux$id == "osm_reseaux"] <- "2026-08-06"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "extraction")
 
   # limites communales : le WFS Admin Express épinglé, Licence Ouverte
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$fichier[defectueux$id == "communes_limites"] <- "autre.geojson"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "communes_limites")
@@ -225,7 +225,8 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
   expect_equal(appels$limites,
                file.path("cache-test", "communes_limites.geojson"))
   expect_equal(appels$osm, file.path("cache-test", "bretagne-latest.osm.pbf"))
-  expect_identical(appels$ocsge$manifest, MANIFEST_MOBILITE)
+  expect_identical(appels$ocsge$manifest,
+                   sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS))
   expect_equal(appels$amenagements,
                file.path("cache-test", "france-20260807.parquet"))
   expect_equal(appels$amenagements_sortie,
@@ -1043,10 +1044,10 @@ test_that("fusionner_reseaux_velo_communes : la table b s'intègre à la table t
 # Le vocabulaire (CONTEXT.md) : « L'offre de mobilité alternative », « Offre
 # TC », « Bornes de recharge », « Stationnement vélo ».
 
-# MANIFEST_MOBILITE_KORRIGO -----------------------------------------------------
+# MANIFEST_KORRIGO -----------------------------------------------------
 
-test_that("MANIFEST_MOBILITE_KORRIGO : la base GTFS Korrigo — les arrêts (stops.txt), ODbL", {
-  frag <- MANIFEST_MOBILITE_KORRIGO
+test_that("MANIFEST_KORRIGO : la base GTFS Korrigo — les arrêts (stops.txt), ODbL", {
+  frag <- MANIFEST_KORRIGO
 
   # le fragment porte UNE source — la base GTFS Korrigo, dont le stops.txt
   # (27 297 arrêts, la fédération complète incluant le réseau STAR de Rennes)
@@ -1066,12 +1067,10 @@ test_that("MANIFEST_MOBILITE_KORRIGO : la base GTFS Korrigo — les arrêts (sto
   expect_true(verifier_contrat_mobilite_korrigo(frag))
 })
 
-# MANIFEST_MOBILITE_BATIMENTS ---------------------------------------------------
+# MANIFEST_BORNES ------------------------------------------------------
 
-# MANIFEST_MOBILITE_BORNES ------------------------------------------------------
-
-test_that("MANIFEST_MOBILITE_BORNES : le fichier consolidé IRVE, Licence Ouverte, vintage verrouillé", {
-  frag <- MANIFEST_MOBILITE_BORNES
+test_that("MANIFEST_BORNES : le fichier consolidé IRVE, Licence Ouverte, vintage verrouillé", {
+  frag <- MANIFEST_BORNES
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "bornes-recharges")
@@ -1084,10 +1083,10 @@ test_that("MANIFEST_MOBILITE_BORNES : le fichier consolidé IRVE, Licence Ouvert
   expect_true(verifier_contrat_mobilite_bornes(frag))
 })
 
-# MANIFEST_MOBILITE_STATIONNEMENT_VELO ------------------------------------------
+# MANIFEST_STATIONNEMENT_VELO ------------------------------------------
 
-test_that("MANIFEST_MOBILITE_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, ODbL", {
-  frag <- MANIFEST_MOBILITE_STATIONNEMENT_VELO
+test_that("MANIFEST_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, ODbL", {
+  frag <- MANIFEST_STATIONNEMENT_VELO
 
   expect_equal(nrow(frag), 1L)
   expect_equal(frag$id, "stationnement-velo")
@@ -1103,19 +1102,19 @@ test_that("MANIFEST_MOBILITE_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, O
 
 # verifier_contrat_manifest_mobilite --------------------------------------------
 
-test_that("verifier_contrat_manifest_mobilite : le manifeste concaténé passe son contrat", {
-  # le manifeste réel passe sa propre validation de contrat
-  expect_true(verifier_contrat_manifest_mobilite(MANIFEST_MOBILITE))
+test_that("verifier_contrat_manifest_mobilite : la table projetée du registre passe son contrat", {
+  # la table réelle du registre passe sa propre validation de contrat
+  expect_true(verifier_contrat_manifest_mobilite(sources_pour(registre_agregats()[["mobilite"]]$sources)))
 
     # un manifeste amputé d'une source échoue bruyamment (les QUINZE sources du
   # thème — les quatre de l'étage demande/réseaux (#139) + les
   # quatre du sous-bloc (#140) + la table de passage COG partagée (#222/#227)
   # + les deux sources du raccordement (#485))
-  defectueux <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id != "korrigo", ]
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id != "korrigo", ]
      expect_error(verifier_contrat_manifest_mobilite(defectueux), "QUINZE")
 
   # un id dupliqué échoue
-  defectueux <- MANIFEST_MOBILITE
+  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
   defectueux$id[defectueux$id == "bornes-recharges"] <- "korrigo"
   expect_error(verifier_contrat_manifest_mobilite(defectueux), "dupliqu")
 })
@@ -1579,10 +1578,10 @@ test_that("agreger_offre_territoires : stations-service et densités / 1 000 hab
     "stations_service", "stations_service_1000", "bornes_recharge_1000")))
 })
 
-# INDICATEURS_MOBILITE -----------------------------------------------------------
+# indicateurs_mobilite() -----------------------------------------------------------
 
-test_that("INDICATEURS_MOBILITE : les dix-sept clés retenues, chacune estampillée", {
-  ind <- INDICATEURS_MOBILITE
+test_that("indicateurs_mobilite() : les dix-sept clés retenues, chacune estampillée", {
+  ind <- indicateurs_mobilite()
   expect_equal(nrow(ind), 17L)
   expect_setequal(ind$key, c("voitures_menage", "reseaux", "reseaux_par_habitant",
   "surface_reseaux_routiers", "offre_tc", "bornes_recharge",

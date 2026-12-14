@@ -48,7 +48,7 @@ STATUTS_OBSERVATION_FLORES <- c("A", "K", "W")
 
 # NOTE_FIABILITE_FLORES ---------------------------------------------------------
 # L'avertissement de fiabilité de la source, porté par le manifeste
-# (MANIFEST_ECONOMIE_FLORES$note) : à l'échelle communale, les données Flores
+# (MANIFEST_FLORES$note) : à l'échelle communale, les données Flores
 # n'ont pas été validées par des experts. Le rapport le répète — la sparsité
 # et la suppression se lisent à la lumière de cet avertissement.
 NOTE_FIABILITE_FLORES <- paste0(

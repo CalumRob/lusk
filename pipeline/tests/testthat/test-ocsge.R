@@ -244,8 +244,8 @@ test_that("extraire_gpkg_ocsge : le .7z — l'étape MANUELLE documentée, idemp
   # un .7z (faux mais de signature valide — le contrat de forme du cache) au
   # nom EXACT du manifeste, sans GPKG déjà extrait : l'étape manuelle
   # documentée est exigée, jamais un échec silencieux
-  archive <- file.path(cache, MANIFEST_MILIEUX$fichier[
-    MANIFEST_MILIEUX$id == "ocsge_artificialisation_22_2021"])
+  archive <- file.path(cache, sources_pour(registre_agregats()[["milieux"]]$sources)$fichier[
+    sources_pour(registre_agregats()[["milieux"]]$sources)$id == "ocsge_artificialisation_22_2021"])
   writeBin(mini_7z(), archive)
   expect_error(extraire_gpkg_ocsge(archive, extrait), "MANUELLE")
   expect_error(extraire_gpkg_ocsge(archive, extrait), "7-Zip")
@@ -271,7 +271,7 @@ test_that("extraire_gpkg_ocsge : le .7z — l'étape MANUELLE documentée, idemp
 deposer_patchs_sans_effet <- function(cache, extrait) {
   for (dep in c("22", "29", "56")) {
     id <- paste0("ocsge_patch_correctif_", dep)
-    ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+    ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
     millesime <- as.integer(ligne$vintage)
     writeBin(mini_7z(), file.path(cache, ligne$fichier))
     chemin <- file.path(extrait, sub("[.]7z$", ".gpkg", ligne$fichier))
@@ -311,7 +311,7 @@ test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque dé
   for (dep in names(fenetres)) {
     for (millesime in as.integer(strsplit(fenetres[[dep]], "-")[[1]])) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
-      ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+      ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
       writeBin(mini_7z(), file.path(cache, ligne$fichier))
       dxdy <- as.integer(strsplit(decalages[[dep]], ";")[[1]])
       fixture_gpkg_ocsge(
@@ -378,15 +378,15 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
   for (dep in c("22", "35")) {
     for (millesime in if (dep == "22") c(2021, 2025) else c(2020, 2023)) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
-      ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+      ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
       writeBin(mini_7z(), file.path(cache, ligne$fichier))
     }
   }
   # le fichier 22 : P1 seul (entier dans 22001), les deux millésimes
   for (millesime in c(2021, 2025)) {
     fixture_gpkg_ocsge(
-      file.path(extrait, sub("[.]7z$", ".gpkg", MANIFEST_MILIEUX$fichier[
-        MANIFEST_MILIEUX$id == paste0("ocsge_artificialisation_22_", millesime)])),
+      file.path(extrait, sub("[.]7z$", ".gpkg", sources_pour(registre_agregats()[["milieux"]]$sources)$fichier[
+        sources_pour(registre_agregats()[["milieux"]]$sources)$id == paste0("ocsge_artificialisation_22_", millesime)])),
       millesime, 22, dx = 0, dy = 0,
       polygones = tibble::tribble(
         ~x0, ~y0, ~x1, ~y1, ~artif, ~aire,
@@ -399,8 +399,8 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
   # (150,50) est entier dans 35001. Fenêtre 2020-2023.
   for (millesime in c(2020, 2023)) {
     fixture_gpkg_ocsge(
-      file.path(extrait, sub("[.]7z$", ".gpkg", MANIFEST_MILIEUX$fichier[
-        MANIFEST_MILIEUX$id == paste0("ocsge_artificialisation_35_", millesime)])),
+      file.path(extrait, sub("[.]7z$", ".gpkg", sources_pour(registre_agregats()[["milieux"]]$sources)$fichier[
+        sources_pour(registre_agregats()[["milieux"]]$sources)$id == paste0("ocsge_artificialisation_35_", millesime)])),
       millesime, 35, dx = 0, dy = 0
     )
   }
@@ -408,7 +408,7 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
   for (dep in c("29", "56")) {
     for (millesime in if (dep == "29") c(2021, 2024) else c(2022, 2024)) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
-      ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+      ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
       writeBin(mini_7z(), file.path(cache, ligne$fichier))
       fixture_gpkg_ocsge(
         file.path(extrait, sub("[.]7z$", ".gpkg", ligne$fichier)),
@@ -457,7 +457,7 @@ test_that("construire_donnees_ocsge : le millésime de l'archive qui dérive de 
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
 
   id <- "ocsge_artificialisation_22_2021"
-  ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
+  ligne <- sources_pour(registre_agregats()[["milieux"]]$sources)[sources_pour(registre_agregats()[["milieux"]]$sources)$id == id, ]
   writeBin(mini_7z(), file.path(cache, ligne$fichier))
   # le GPKG déposé porte un millésime DIFFÉRENT de celui épinglé au manifeste
   fixture_gpkg_ocsge(

@@ -30,7 +30,7 @@ manifestes_run_1122 <- function() {
   c(
     lapply(registre_agregats(), function(a) sources_pour(a$sources)),
     list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-         MANIFEST_PROGRAMMES_COMPLET)
+         sources_pour(registre_agregats()[["programmes"]]$sources))
   )
 }
 

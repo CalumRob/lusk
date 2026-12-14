@@ -1,10 +1,11 @@
-# manifest_habitat_dvf ---------------------------------------------------------
+# dvf ------------------------------------------------------------------------
 # Le fragment de la source Habitat « DVF géolocalisées » (Etalab) — la
 # deuxième source du thème Habitat (issue #15). Convention de la vague 2 :
 # chaque source Habitat vit dans SON fragment (DVF ici ; RP Logements et DPE
 # dans d'autres tickets), portant SON manifeste et SA construction de données.
-# Le module Habitat assemble les trois fragments dans MANIFEST_HABITAT,
-# consommé par le graphe via le registre des sources. Ce fichier ne touche pas
+# Le registre des sources (sources_registre.R) assemble ce fragment avec
+# ceux des autres familles ; le graphe le consomme via le registre. Ce
+# fichier ne touche pas
 # à la machinerie partagée (download/compute/publish) : il la consomme.
 
 # Le manifeste ---------------------------------------------------------------
@@ -37,8 +38,12 @@ ANNEE_DVF <- 2021:2025
 # (docs/research/dvf.md §5 — CSVs régénérés le 2026-05-18).
 DATE_PUBLICATION_DVF <- "2026-05-18"
 
+# Le défaut `deps` est le vecteur du MÊME fichier (noms de NOMS_DEPARTEMENTS_DVF,
+# épinglé égal à DEPT_BRETAGNE par test-sources-dvf.R) : MANIFEST_DVF est
+# construit AU CHARGEMENT ci-dessous, il ne doit lire aucun objet défini dans
+# un autre fichier (revue #1439 S-1 — aucun couplage à l'ordre alphabétique).
 construire_manifest_dvf <- function(annees = ANNEE_DVF,
-                                    deps = DEPT_BRETAGNE) {
+                                    deps = names(NOMS_DEPARTEMENTS_DVF)) {
   tidyr::expand_grid(annee = annees, dep = deps) %>%
     dplyr::mutate(
       id = paste0("dvf_", annee, "_dep", dep),
@@ -62,7 +67,7 @@ construire_manifest_dvf <- function(annees = ANNEE_DVF,
                   date_publication, licence, note, mode, type)
 }
 
-MANIFEST_HABITAT_DVF <- construire_manifest_dvf()
+MANIFEST_DVF <- construire_manifest_dvf()
 
 # Le reshape ---------------------------------------------------------------
 # Des fichiers bruts — une ligne par local/parcelle d'une mutation, le prix
@@ -180,7 +185,7 @@ nettoyer_transactions_dvf <- function(transactions) {
 # réseau dans la boucle de test.
 construire_transactions_dvf <- function(cache = "data/raw",
                                         sortie = "data/processed/transactions_dvf.rds",
-                                        manifest = MANIFEST_HABITAT_DVF) {
+                                        manifest = MANIFEST_DVF) {
   tables <- lapply(file.path(cache, manifest$fichier), lire_transactions_dvf)
   brut <- dplyr::bind_rows(tables)
 

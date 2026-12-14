@@ -1,4 +1,4 @@
-# test-manifest-programmes ------------------------------------------------------
+# test-sources-programmes-anct ------------------------------------------------------
 # Le manifeste du thème Programmes & financements (issue #175) : les CINQ
 # sources officielles du payload `programmes` (ADR-0013) — les quatre jeux
 # ANCT sur data.gouv.fr (ACV, PVD, CRTE, Territoires d'industrie) et le fichier
@@ -11,8 +11,8 @@
 # Depuis #1113 sa base est `contenu_date` : la version du JEU est dérivée de
 # l'actualisation maximale des lignes, le manifeste ne déclare aucun vintage.
 
-test_that("MANIFEST_PROGRAMMES : les cinq sources du thème, les 11 colonnes standard", {
-  m <- MANIFEST_PROGRAMMES
+test_that("Sources ANCT (registre) : les cinq sources du thème, les 11 colonnes standard", {
+  m <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
 
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 5L)
@@ -34,8 +34,8 @@ test_that("MANIFEST_PROGRAMMES : les cinq sources du thème, les 11 colonnes sta
   expect_false(any(grepl("align", tolower(names(m)))))
 })
 
-test_that("MANIFEST_PROGRAMMES : les quatre jeux ANCT épinglés sur data.gouv.fr", {
-  m <- MANIFEST_PROGRAMMES
+test_that("Sources ANCT (registre) : les quatre jeux ANCT épinglés sur data.gouv.fr", {
+  m <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
 
   acv <- m[m$id == "acv", ]
   expect_equal(acv$fichier, "liste-acv-com2025-20250704.csv")
@@ -63,8 +63,8 @@ test_that("MANIFEST_PROGRAMMES : les quatre jeux ANCT épinglés sur data.gouv.f
   expect_equal(ti$date_reference, "2022-12-31")
 })
 
-test_that("MANIFEST_PROGRAMMES : la source ORT — la ressource XLSX uniquement", {
-  ort <- MANIFEST_PROGRAMMES[MANIFEST_PROGRAMMES$id == "ort", ]
+test_that("Sources ANCT (registre) : la source ORT — la ressource XLSX uniquement", {
+  ort <- sources_pour(registre_agregats()[["programmes"]]$sources)[sources_pour(registre_agregats()[["programmes"]]$sources)$id == "ort", ]
 
   # LA ressource XLSX du jeu data.gouv (id ec3eb2fc-…) ; la ressource CSV sert
   # un sous-ensemble Lot-et-Garonne cassé — le contrat refuse tout autre
@@ -84,19 +84,19 @@ test_that("MANIFEST_PROGRAMMES : la source ORT — la ressource XLSX uniquement"
 })
 
 test_that("verifier_contrat_programmes : le manifeste réel passe son contrat", {
-  expect_true(verifier_contrat_programmes(MANIFEST_PROGRAMMES))
+  expect_true(verifier_contrat_programmes(sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))))
 })
 
-test_that("MANIFEST_PROGRAMMES_COMPLET : le run couvre les SIX sources du payload (issue #178)", {
-  # le manifeste COMPLET du thème : les cinq sources ANCT/DGALN du ticket #175
-  # + la source SCDL des subventions du ticket #176 — c'est LE manifeste que la
-  # machinerie partagée consomme (download_sources, rapport de run, vintages).
-  # Le manifeste #175 reste intact (verifier_contrat_programmes verrouille SES
-  # cinq fragments) ; le fragment SCDL garde SA validation (verifier_contrat_
-  # subventions).
-  complet <- MANIFEST_PROGRAMMES_COMPLET
+test_that("Sources du run programmes (registre) : le run couvre les SIX sources du payload (issue #178)", {
+  # le run couvre les six sources déclarées : les cinq ANCT/DGALN du ticket
+  # #175 + la source SCDL des subventions du ticket #176 — le sous-ensemble
+  # du registre que la machinerie partagée consomme (download_sources,
+  # rapport de run, vintages). verifier_contrat_programmes verrouille les
+  # cinq fragments ANCT ; le fragment SCDL garde SA validation
+  # (verifier_contrat_subventions).
+  complet <- sources_pour(registre_agregats()[["programmes"]]$sources)
 
-  expect_equal(complet, dplyr::bind_rows(MANIFEST_PROGRAMMES, MANIFEST_SUBVENTIONS))
+  expect_identical(complet$id, c("acv", "pvd", "crte", "territoires_industrie", "ort", "subventions_scdl"))
   expect_equal(nrow(complet), 6L)
   expect_equal(nrow(complet), length(unique(complet$id)))
   expect_true("subventions_scdl" %in% complet$id)
@@ -114,35 +114,35 @@ test_that("verifier_contrat_programmes : un manifeste corrompu échoue bruyammen
   }
 
   # une source manquante (le contrat exige les CINQ)
-  manquer(MANIFEST_PROGRAMMES[MANIFEST_PROGRAMMES$id != "ort", ], "CINQ")
+  manquer(sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))[sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))$id != "ort", ], "CINQ")
 
   # un id dupliqué
-  duplique <- dplyr::bind_rows(MANIFEST_PROGRAMMES, MANIFEST_PROGRAMMES[1, ])
+  duplique <- dplyr::bind_rows(sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort")), sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))[1, ])
   manquer(duplique, "dupliqu")
 
   # la source ORT ne peut PAS être remplacée par la ressource CSV cassée
-  defectueux <- MANIFEST_PROGRAMMES
+  defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   defectueux$fichier[defectueux$id == "ort"] <- "ort-subset-lot-garonne.csv"
   manquer(defectueux, "XLSX")
 
   # une licence hors contrat (toutes les sources sont Licence Ouverte)
-  defectueux <- MANIFEST_PROGRAMMES
+  defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   defectueux$licence[defectueux$id == "acv"] <- "odbl"
   manquer(defectueux, "lov2")
 
   # une source qui n'est pas un fichier téléchargeable
-  defectueux <- MANIFEST_PROGRAMMES
+  defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   defectueux$mode[defectueux$id == "pvd"] <- "manuel"
   manquer(defectueux, "cron")
 
   # une date de publication antérieure à la référence (ACV)
-  defectueux <- MANIFEST_PROGRAMMES
+  defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   defectueux$date_publication[defectueux$id == "acv"] <- "2024-01-01"
   manquer(defectueux, "publication")
 
   # la source ORT ne doit JAMAIS recevoir une date inventée (le contrat exige
   # que SA fraîcheur reste par ligne — référence et publication NA)
-  defectueux <- MANIFEST_PROGRAMMES
+  defectueux <- sources_pour(c("acv", "pvd", "crte", "territoires_industrie", "ort"))
   defectueux$date_reference[defectueux$id == "ort"] <- "2025-05-14"
   manquer(defectueux, "PAR LIGNE")
 })

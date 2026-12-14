@@ -19,7 +19,7 @@ test_that("les vintages Habitat sont par source : RP annuel, DVF semestriel, DPE
   expect_equal(rp$date_publication, "2026-06-30")
 
   # DVF : un millésime par année de la fenêtre, livraisons semestrielles
-  dvf <- v[v$id %in% MANIFEST_HABITAT_DVF$id, ]
+  dvf <- v[v$id %in% MANIFEST_DVF$id, ]
   expect_setequal(dvf$version, as.character(ANNEE_DVF))
   # chaque millésime a sa date de référence (fin d'année) et SA livraison
   expect_true(all(dvf$date_reference == paste0(dvf$version, "-12-31")))
@@ -33,7 +33,7 @@ test_that("les vintages Habitat sont par source : RP annuel, DVF semestriel, DPE
   # l'horloge de publication est celle du RUN (#408 : au moins une horloge).
   # Issue #1114 : la version est au format dérivé YYYY-MM, la date complète
   # reste dans date_publication (plus jamais un jour dans `version`).
-  dpe <- v[v$id %in% MANIFEST_HABITAT_DPE$id, ]
+  dpe <- v[v$id %in% MANIFEST_DPE$id, ]
   lock <- lire_lock()
   expect_true(all(is.na(dpe$date_reference)))
   # #1118/#1128 : l'horloge des DPE est l'acquisition ATTESTÉE par le lockfile,
@@ -51,16 +51,16 @@ test_that("la date de pull attestée des DPE vient du lockfile, pas du mtime du 
   on.exit(unlink(cache, recursive = TRUE))
 
   # un pull « a eu lieu » : les .rds du cache existent, mtime fixé
-  for (id in MANIFEST_HABITAT_DPE$id) {
-    chemin <- file.path(cache, MANIFEST_HABITAT_DPE$fichier[
-      MANIFEST_HABITAT_DPE$id == id])
+  for (id in MANIFEST_DPE$id) {
+    chemin <- file.path(cache, MANIFEST_DPE$fichier[
+      MANIFEST_DPE$id == id])
     readr::write_rds(tibble::tibble(x = 1), chemin)
     Sys.setFileTime(chemin, as.POSIXct("2026-07-01 12:00:00", tz = "UTC"))
   }
 
   v <- vintages_habitat(cache = cache)
 
-  dpe <- v[v$id %in% MANIFEST_HABITAT_DPE$id, ]
+  dpe <- v[v$id %in% MANIFEST_DPE$id, ]
   # #1103/#1128 : avec un lockfile qui atteste déjà les DPE, un cache sans
   # sidecar reprend l'acquisition verrouillée — le mtime du .rds ne pilote plus
   # la vintage publiée. Version YYYY-MM, horloge complète dans date_publication.
@@ -85,8 +85,8 @@ test_that("la date de pull attestée des DPE vient du lockfile, pas du mtime du 
 attester_dpe <- function(cache, acquired_at = "2026-11-18",
                          vintage = "2026-11", lock = NULL) {
   dir.create(cache, recursive = TRUE, showWarnings = FALSE)
-  for (id in MANIFEST_HABITAT_DPE$id) {
-    f <- MANIFEST_HABITAT_DPE$fichier[MANIFEST_HABITAT_DPE$id == id]
+  for (id in MANIFEST_DPE$id) {
+    f <- MANIFEST_DPE$fichier[MANIFEST_DPE$id == id]
     cible <- file.path(cache, f)
     readr::write_rds(tibble::tibble(x = 1), cible)
     Sys.setFileTime(cible, as.POSIXct(paste0(acquired_at, "T12:00:00"), tz = "UTC"))
@@ -109,7 +109,7 @@ test_that("DPE : un sidecar valide publie la vintage dérivée (YYYY-MM + horlog
   attester_dpe(cache)
 
   v <- vintages_habitat(cache = cache)
-  dpe <- v[v$id %in% MANIFEST_HABITAT_DPE$id, ]
+  dpe <- v[v$id %in% MANIFEST_DPE$id, ]
   expect_true(all(dpe$version == "2026-11"))
   expect_true(all(dpe$date_publication == "2026-11-18"))
   expect_true(all(is.na(dpe$date_reference)))
@@ -125,13 +125,13 @@ test_that("DPE : un enregistrement de lockfile atteste aussi l'horloge d'acquisi
   on.exit(unlink(cache, recursive = TRUE))
   verrou <- tempfile("lock-dpe-")
   on.exit(unlink(verrou), add = TRUE)
-  ecrire_lock(lapply(MANIFEST_HABITAT_DPE$id, function(id) {
+  ecrire_lock(lapply(MANIFEST_DPE$id, function(id) {
     list(source_id = id, sha256 = paste0("sha-", id),
          acquired_at = "2026-10-05", vintage_basis = "telechargement",
          vintage = "2026-10", date_reference = NA_character_)
   }), verrou)
 
-  v <- vintages_depuis_manifest(MANIFEST_HABITAT_DPE, cache = cache,
+  v <- vintages_depuis_manifest(MANIFEST_DPE, cache = cache,
                                 lock = verrou, exiger_attestation = TRUE)
   expect_true(all(v$version == "2026-10"))
   expect_true(all(v$date_publication == "2026-10-05"))
@@ -158,7 +158,7 @@ test_that("DPE attesté : l'horloge d'acquisition atteint le descripteur v2 (#11
               reference_version = "test-v1")
   res <- ressource_part_passoires(agregats, jeu, v)
   src <- res$descripteur$sources
-  expect_setequal(src$source_id, MANIFEST_HABITAT_DPE$id)
+  expect_setequal(src$source_id, MANIFEST_DPE$id)
   expect_true(all(src$vintage_id == "2026-11"))
   expect_true(all(as.character(src$publication_date) == "2026-11-18"))
   expect_true(all(is.na(src$observation_date)))

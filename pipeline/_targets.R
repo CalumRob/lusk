@@ -275,7 +275,7 @@ forme_reference_cible <- tar_target_raw(
 grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   if (!is.list(entree) || is.null(entree$slug) || is.null(entree$brut) ||
       is.null(entree$vintages) || is.null(entree$brut_builder) ||
-      is.null(entree$vintages_builder) || is.null(entree$sources) ||
+      !("vintages_builder" %in% names(entree)) || is.null(entree$sources) ||
       is.null(entree$raccordement) || !is.character(entree$sources)) {
     stop("grappe_couche1 — entree doit être une entrée de ",
          "registre_agregats() (slug, brut, vintages, sources, ",
@@ -283,7 +283,9 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   }
   nom <- entree$slug
   construire <- as.name(entree$brut_builder)
-  vintages_fn <- as.name(entree$vintages_builder)
+  vintages_fn <- if (!is.null(entree$vintages_builder)) {
+    as.name(entree$vintages_builder)
+  }
 
   # Issue #1424 S2 : plus de téléchargement par agrégat dans cette grappe —
   # les `source_<id>` / `fichier_<id>` vivent dans `grappe_sources`
@@ -303,15 +305,26 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
     list(bquote(.(construire)(cache = .(cache))))
   ))
 
-  # vintages : le builder prend le cache seulement s'il le déclare — le
-  # dispatch sur la signature (Démographie n'en prend pas, Habitat lit les
-  # dates de pull DPE sur le cache). Le builder est résolu par son NOM du
-  # registre, à la construction seulement (jamais dans la commande).
-  builder_vintages <- getFromNamespace(entree$vintages_builder, "lusk")
-  appel_vintages <- if ("cache" %in% names(formals(builder_vintages))) {
-    bquote(.(vintages_fn)(cache = .(cache)))
+  # vintages : deux formes (issue #1424 S7 P0 — les ex-wrappers
+  # `vintages_<thème>()` qui ne faisaient que projeter leur manifeste sont
+  # supprimés). `vintages_builder = NULL` = projection directe du
+  # sous-ensemble du registre (`vintages_depuis_manifest(sources_pour(ids),
+  # cache = …)`) ; non-NULL = calcul réel conservé sous son nom courant
+  # (vintages_habitat : le repli DPE sur le cache ; vintages_mobilite : la
+  # source composite OCS-GE réseaux + les épingles), appelé par symbole —
+  # le cache atteint le builder qui le déclare (dispatch sur la signature).
+  # Le builder est résolu par son NOM du registre, à la construction
+  # seulement (jamais dans la commande).
+  appel_vintages <- if (is.null(entree$vintages_builder)) {
+    bquote(vintages_depuis_manifest(sources_pour(.(ids_sources)),
+                                     cache = .(cache)))
   } else {
-    bquote(.(vintages_fn)())
+    builder_vintages <- getFromNamespace(entree$vintages_builder, "lusk")
+    if ("cache" %in% names(formals(builder_vintages))) {
+      bquote(.(vintages_fn)(cache = .(cache)))
+    } else {
+      bquote(.(vintages_fn)())
+    }
   }
   # Issue #1114 : la table des vintages court APRÈS la résolution des octets de
   # SES sources. Les `fichier_<id>` ordonnent les téléchargements (les
@@ -821,36 +834,27 @@ cibles_partagees <- list(
   classes_densite_cible, classes_littoral_cible, appartenances_cible,
   zones_appartenances_cible, reference_canonique_cible,
   forme_reference_cible, cible_fichier_epci_extrait)
-if (!setequal(noms_cibles_grappe(cibles_partagees),
-              referentiel_partage$cibles)) {
-  stop("noms_referentiel_partage — les cibles partagées assemblées divergent ",
-       "de la constante partagée (assemblées : ",
-       paste(noms_cibles_grappe(cibles_partagees), collapse = ", "),
-       " ; constante : ",
-       paste(referentiel_partage$cibles, collapse = ", "), ").",
-       call. = FALSE)
-}
+# La garde elle-même vit dans le paquet (`verifier_cibles_partagees`,
+# sources_registre.R — issue #1424 S7, carry-over D-1 : testable contre une
+# constante divergente) ; l'appelant passe la lecture déjà faite ci-dessus.
+verifier_cibles_partagees(cibles_partagees, referentiel_partage$cibles)
 cibles_sans_verrous <- c(
   cibles_partagees,
   grappes_sources, grappes_couche1, grappes_formes
 )
-verifications <- c(
-  grappe_verrous(cibles_existantes = noms_cibles_grappe(cibles_sans_verrous)),
-  list(cible_fichier_epci_extrait)
-)
+verifications <- grappe_verrous(
+  cibles_existantes = noms_cibles_grappe(cibles_sans_verrous))
 
-
+# La liste finale REPREND `cibles_partagees` telle quelle (issue #1424 S7,
+# carry-over D-3) : plus aucune seconde énumération à la main des cibles
+# partagées — un oubli dans la liste finale est structurellement impossible,
+# et la garde ci-dessus couvre exactement ce qui part au graphe.
+# NB : `cible_fichier_epci_extrait` n'est plus ré-ajoutée aux verifications
+# (elle est déjà dans `cibles_partagees` — l'ancien doublon disparaît avec
+# la reprise).
 list(
-  fichier_epci_geo_api_cible,
-  base_epci_cible,
-  squelette_canonique_cible,
+  cibles_partagees,
   grappes_sources,
-  classes_densite_cible,
-  classes_littoral_cible,
-  appartenances_cible,
-  zones_appartenances_cible,
-  reference_canonique_cible,
-  forme_reference_cible,
   grappes_couche1,
   grappes_formes,
   verifications

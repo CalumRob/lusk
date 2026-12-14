@@ -14,7 +14,7 @@
 # Le manifeste DPE avec des pulls de FAUX (jamais de réseau) — chaque pull
 # enregistre son département dans `tire` et renvoie une ligne synthétique.
 manifeste_dpe_factice <- function(tire = new.env()) {
-  m <- MANIFEST_HABITAT_DPE
+  m <- MANIFEST_DPE
   m$pull <- lapply(m$id, function(id) {
     dep <- sub("dpe_", "", id)
     force(dep)
@@ -42,28 +42,28 @@ manifeste_dpe_factice <- function(tire = new.env()) {
 }
 
 test_that("le manifeste Habitat DPE liste les 4 départements bretons en api manuel", {
-  expect_s3_class(MANIFEST_HABITAT_DPE, "tbl_df")
+  expect_s3_class(MANIFEST_DPE, "tbl_df")
   expect_true(all(c("id", "source", "url", "fichier", "vintage",
                     "date_reference", "date_publication", "licence", "note",
-                    "mode", "type", "pull") %in% names(MANIFEST_HABITAT_DPE)))
+                    "mode", "type", "pull") %in% names(MANIFEST_DPE)))
 
-  expect_equal(nrow(MANIFEST_HABITAT_DPE), 4)
-  expect_setequal(MANIFEST_HABITAT_DPE$id, c("dpe_22", "dpe_29", "dpe_35", "dpe_56"))
-  expect_equal(MANIFEST_HABITAT_DPE$fichier,
+  expect_equal(nrow(MANIFEST_DPE), 4)
+  expect_setequal(MANIFEST_DPE$id, c("dpe_22", "dpe_29", "dpe_35", "dpe_56"))
+  expect_equal(MANIFEST_DPE$fichier,
                c("dpe_22.rds", "dpe_29.rds", "dpe_35.rds", "dpe_56.rds"))
 
   # type api, mode manuel — les premiers runs sont lourds (ADR-0004), jamais
   # touchés par le cron
-  expect_true(all(MANIFEST_HABITAT_DPE$type == "api"))
-  expect_true(all(MANIFEST_HABITAT_DPE$mode == "manuel"))
+  expect_true(all(MANIFEST_DPE$type == "api"))
+  expect_true(all(MANIFEST_DPE$mode == "manuel"))
 
-  expect_true(all(startsWith(MANIFEST_HABITAT_DPE$url, "https://")))
-  expect_true(all(MANIFEST_HABITAT_DPE$licence == "lov2"))
-  expect_true(all(!is.na(MANIFEST_HABITAT_DPE$note)))
+  expect_true(all(startsWith(MANIFEST_DPE$url, "https://")))
+  expect_true(all(MANIFEST_DPE$licence == "lov2"))
+  expect_true(all(!is.na(MANIFEST_DPE$note)))
 
   # la colonne pull porte une fonction par source (une closure par département)
-  expect_true(is.list(MANIFEST_HABITAT_DPE$pull))
-  expect_true(all(vapply(MANIFEST_HABITAT_DPE$pull, is.function, logical(1))))
+  expect_true(is.list(MANIFEST_DPE$pull))
+  expect_true(all(vapply(MANIFEST_DPE$pull, is.function, logical(1))))
 })
 
 test_that("download_sources : les pulls DPE sont appelés, mis en cache (.rds), et re-tirés jamais", {
@@ -114,7 +114,7 @@ test_that("la closure de pull du manifeste capture le département de sa ligne",
     .package = "lusk"
   )
 
-  res <- MANIFEST_HABITAT_DPE$pull[[2]]()   # la ligne dpe_29
+  res <- MANIFEST_DPE$pull[[2]]()   # la ligne dpe_29
   expect_equal(vu, "29")
   expect_equal(res$departement, "29")
 })
@@ -246,7 +246,7 @@ test_that("lire_dpe_caches combine les caches .rds du manifeste", {
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
 
-  for (f in MANIFEST_HABITAT_DPE$fichier) {
+  for (f in MANIFEST_DPE$fichier) {
     dep <- sub("\\.rds$", "", sub("dpe_", "", f))
     readr::write_rds(
       tibble::tibble(numero_dpe = paste0("DPE-", dep), code_departement_ban = dep),

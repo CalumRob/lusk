@@ -233,6 +233,14 @@ do not adapt, polish or extend v1 to make new work fit; if v1 seems to require i
 
 ### R / renv in worktrees (pipeline) — READ BEFORE RUNNING ANY R
 
+**Load-order rule (owner, 2026-12-14, #1424 S7).** `pipeline/R` top-level code defines
+functions and self-contained literal constants only; anything derived at load time from an
+object defined in another file is a function computed at call time (precedent:
+`sources_registre()`). File loading is alphabetical and must never matter — no `Collate:`
+field, no roxygen `@include`. Enforced by `pipeline/tests/testthat/test-ordre-chargement.R`,
+which sources every `pipeline/R` file alone into a fresh environment and fails naming the
+file and symbol on any top-level reference to another file's object.
+
 The R pipeline (`pipeline/`) uses renv, which stores each project's package library at
 `%LOCALAPPDATA%\R\cache\R\renv\library\pipeline-<hash>\...`, keyed by a hash of the project
 directory path. A **git worktree is a different path → a different hash → an EMPTY renv library**

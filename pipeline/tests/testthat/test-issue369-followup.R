@@ -31,15 +31,15 @@ test_that("BPE B316 protects the canonical FACILITIES/NB_EQUIP export shape", {
     GEO = c("29001", "29002"), FACILITIES = c("B316", "B316"),
     NB_EQUIP = c("2", "0")))
   expect_equal(x, tibble::tibble(commune = c("29001", "29002"), fuel = c(2, 0)))
-  expect_identical(MANIFEST_MOBILITE_BPE_B316$url,
+  expect_identical(MANIFEST_BPE_B316$url,
                    "https://www.insee.fr/fr/statistiques/fichier/8217525/BPE25.parquet")
-  expect_identical(MANIFEST_MOBILITE_BPE_B316$fichier, "BPE25.parquet")
-  expect_identical(MANIFEST_MOBILITE_BPE_B316$vintage, "2025")
+  expect_identical(MANIFEST_BPE_B316$fichier, "BPE25.parquet")
+  expect_identical(MANIFEST_BPE_B316$vintage, "2025")
   expect_silent(verifier_contrat_mobilite_bpe_b316(
-    MANIFEST_MOBILITE_BPE_B316,
+    MANIFEST_BPE_B316,
     tibble::tibble(GEO = "29001", FACILITIES = "B316", NB_EQUIP = "2")))
   expect_error(verifier_contrat_mobilite_bpe_b316(
-    MANIFEST_MOBILITE_BPE_B316, tibble::tibble(GEO = "29001", OBS_VALUE = "2")),
+    MANIFEST_BPE_B316, tibble::tibble(GEO = "29001", OBS_VALUE = "2")),
     "GEO/FACILITIES/NB_EQUIP")
   expect_silent(verifier_contenu_bpe_b316(
     tibble::tibble(GEO = "29001", FACILITIES = "B316", NB_EQUIP = "2")))

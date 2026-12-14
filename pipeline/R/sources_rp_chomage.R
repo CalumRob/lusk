@@ -1,4 +1,4 @@
-# manifest_economie_chomage ------------------------------------------------------
+# sources_rp_chomage ------------------------------------------------------------
 # La source RP Chômage du thème Économie/Emploi (plan economie-analytical-phase,
 # gate G — NOUVELLE source RP, ticket #94) : le contrat de la table
 # « rp_chomage » et de l'indicateur « chomage_economie » (docs/themes/
@@ -33,7 +33,7 @@
 # France Travail, qui n'existent pas à la commune). Le recensement lisse la
 # collecte sur cinq années : la valeur 2023 est une moyenne quinquennale.
 # La clé commune est GEO (GEO_OBJECT=COM), filtrée Bretagne via DEPT_BRETAGNE.
-MANIFEST_ECONOMIE_CHOMAGE <- tibble::tribble(
+MANIFEST_RP_CHOMAGE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
   "rp_chomage",
   "INSEE — Population active et chômage (dossier complet, principaux indicateurs, exploitation principale)",

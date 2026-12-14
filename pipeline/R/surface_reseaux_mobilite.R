@@ -81,7 +81,7 @@ construire_donnees_ocsge_reseaux_routiers <- function(
   }
 
   # Issue #1424 S2 : les états courants portent les ids canoniques du
-  # registre (`ocsge_artificialisation_<DD>_<AAAA>`, MANIFEST_MILIEUX_OCSGE) —
+  # registre (`ocsge_artificialisation_<DD>_<AAAA>`, MANIFEST_OCSGE) —
   # les ex-`ocsge_reseaux_*` étaient les mêmes archives sous un doublon d'id.
   ids <- manifest$id[grepl("^ocsge_artificialisation_[0-9]{2}_[0-9]{4}$",
                            manifest$id)]

@@ -392,7 +392,7 @@ export type Histoire = HistoireDemographie | HistoireHabitat | HistoireEconomie 
 
 /**
  * The programme sigles of the payload contract (ADR-0013, the ANCT/DGALN
- * sources of the MANIFEST_PROGRAMMES_COMPLET): the two commune labels (ACV,
+ * sources declared in the source registry): the two commune labels (ACV,
  * PVD), the two EPCI contracts (CRTE, Territoires d'industrie) and the ORT
  * tool-badge (commune + EPCI rows). « Territoires d'industrie » is the sigle
  * provisional — the programme is officially named without an acronym (PRD

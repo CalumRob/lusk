@@ -4,8 +4,8 @@
 # (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
-#   - le manifeste CONCATÉNÉ : les CINQ fragments par source (ACV, PVD, CRTE,
-#     Territoires d'industrie, ORT), dans manifest_programmes.R — chacun garde
+#   - les CINQ fragments par source (ACV, PVD, CRTE, Territoires
+#     d'industrie, ORT), dans sources_programmes_anct.R — chacun garde
 #     SON contrat, SON vintage, SA référence et SA publication ;
 #   - les LECTEURS de sources (lire_acv, lire_pvd, lire_crte, lire_ti,
 #     lire_ort) : la normalisation des fichiers de cache, chacun filtré
@@ -13,8 +13,7 @@
 #     fixtures (jamais le réseau) ;
 #   - la construction des données : construire_donnees_programmes assemble les
 #     cinq tables normalisées en UNE liste nommée ;
-#   - le builder de vintages (la projection générique depuis le manifeste,
-#     vintages_depuis_manifest, vintage.R) ;
+#   - les vintages : projection directe du registre (depuis S7 P0) ;
 #   - le CALCUL des lignes d'adhésion : construire_membres_programmes — une
 #     ligne par (territoire × programme) au niveau d'ancrage du programme, le
 #     drapeau « convention valant ORT », les estampilles vintage. Les règles de
@@ -33,12 +32,8 @@
 #     theme_programmes_faits.R et les Parquets retenus public/data/
 #     programmes_*.parquet) est RETIRÉ (#1364 PR3) — plus aucune écriture
 #     .rds ni payload v1 ;
-#   - le manifeste COMPLET du run : MANIFEST_PROGRAMMES_COMPLET — les CINQ
-#     sources ANCT/DGALN du manifeste #175 + la source SCDL des subventions
-#     (#176), pour que le téléchargement, le rapport de run et la table
-#     partagée des vintages couvrent aussi la source des subventions (issue
-#     #178 : « the module's source vintages are merged into the shared vintages
-#     table »).
+#   - le run couvre les SIX sources (cinq ANCT/DGALN #175 + SCDL des
+#     subventions #176) via le registre des sources (issue #178).
 # Ce qui N'y vit PAS : aucun calcul de subventions (ticket #176 — le module
 # subventions.R garde SES seams), aucune modification de
 # theme_demographie/theme_habitat.
@@ -245,8 +240,7 @@ verifier_lecture <- function(table, colonnes, source) {
 # nommée (la forme que le calcul consomme).
 construire_donnees_programmes <- function(cache = "data/raw") {
   chemin <- function(id) {
-    file.path(cache, MANIFEST_PROGRAMMES$fichier[
-      MANIFEST_PROGRAMMES$id == id])
+    file.path(cache, sources_pour(id)$fichier[[1L]])
   }
   list(
     acv = lire_acv(chemin("acv")),
@@ -257,39 +251,18 @@ construire_donnees_programmes <- function(cache = "data/raw") {
   )
 }
 
-# MANIFEST_PROGRAMMES_COMPLET ---------------------------------------------------
-# Le manifeste COMPLET du run du thème (issue #178) : les CINQ sources du
-# manifeste #175 (MANIFEST_PROGRAMMES — ACV, PVD, CRTE, Territoires
-# d'industrie, ORT) + la source SCDL des subventions (#176 — MANIFEST_SUBVENTIONS,
-# subventions_scdl, l'export hebdomadaire de data.bretagne.bzh). C'est LE
-# manifeste que la machinerie partagée consomme (download_sources, rapport de
-# run) — le run télécharge et trace les SIX sources du payload. Le manifeste
-# #175 reste intact (verifier_contrat_programmes continue de verrouiller SES
-# cinq fragments) ; le fragment SCDL garde SA validation (verifier_contrat_
-# subventions). MANIFEST_PROGRAMMES_COMPLET est construit ICI (après les deux
-# modules) : l'ordre de chargement des fichiers garantit que MANIFEST_SUBVENTIONS
-# existe déjà.
-MANIFEST_PROGRAMMES_COMPLET <- dplyr::bind_rows(
-  MANIFEST_PROGRAMMES,
-  MANIFEST_SUBVENTIONS
-)
+# (Issue #1424 S7 P0 : les concaténations MANIFEST_PROGRAMMES et
+# MANIFEST_PROGRAMMES_COMPLET sont supprimées — les cinq fragments ANCT vivent
+# dans sources_programmes_anct.R, le fragment SCDL dans subventions.R, et le
+# registre des sources les assemble ; ce module ne déclare plus aucun
+# manifeste. verifier_contrat_programmes verrouille toujours les cinq
+# fragments ANCT, verifier_contrat_subventions le fragment SCDL.)
 
-# vintages_programmes ----------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le manifeste
-# COMPLET du run (vintages_depuis_manifest, vintage.R) — les CINQ sources du
-# manifeste #175 + la source SCDL des subventions (#176, subventions_scdl).
-# Chaque source garde SA référence et SA publication. L'ORT : version « en
-# continu », référence et publication NA (la fraîcheur est par ligne, la
-# métadonnée de page est périmée). La projection couvre le manifeste COMPLET
-# pour que la table PARTAGÉE des vintages porte aussi la source des
-# subventions après un run du thème (issue #178, issue #124 — upsert par id,
-# jamais l'écrasement last-writer-wins des sources des autres thèmes).
-vintages_programmes <- function(cache = "data/raw") {
-  # Issue #1114 : le cache atteint la projection pour lire les sidecars écrits
-  # par le téléchargement — sans lui, les sources roulantes publieraient le
-  # littéral du manifeste. Le graphe appelle ce builder APRÈS les `fichier_<id>` de la grappe par source.
-  vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET, cache = cache)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_programmes est supprimé — la table
+# des vintages Programmes (cinq sources ANCT + SCDL, l'ORT en continu à
+# référence/publication NA) est la projection directe du registre par
+# grappe_couche1 (`vintages_builder = NULL`), le cache lui parvient comme
+# avant pour les sidecars du run, issue #1114.)
 
 # conventions_ort_signees / codes_ort_signees ----------------------------------
 # L'UNIQUE prédicat « convention signée » du thème (revue #1425 S5) :

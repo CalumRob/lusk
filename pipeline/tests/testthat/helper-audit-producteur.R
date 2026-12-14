@@ -14,7 +14,7 @@ AUTORISATIONS_RESEAU <- list(
   list(fichier = "^R/download\\.R$", motif = "utils::download\\.file\\(",
        raison = "resoudre_source() hache et enregistre un digest par source de manifeste",
        couvert = TRUE),
-  list(fichier = "^R/manifest_habitat_dpe\\.R$", motif = "httr2::(request|req_perform)\\(",
+  list(fichier = "^R/dpe\\.R$", motif = "httr2::(request|req_perform)\\(",
        raison = "pull api DPE : tirer_api() -> resoudre_source() enregistre le digest .rds",
        couvert = TRUE),
   list(fichier = "^R/geometrie\\.R$", motif = "httr2::(request|req_perform)\\(",

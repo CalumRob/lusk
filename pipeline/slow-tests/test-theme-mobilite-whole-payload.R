@@ -131,7 +131,7 @@ test_that("validations_mobilite : le raccordement hors domaine ou hors grille fa
     payload$indicateurs$key == "raccordement_tc" &
       payload$indicateurs$territoire == "22001"] <- 1.5
   expect_error(validate_payload(
-    payload, indicateurs = INDICATEURS_MOBILITE,
+    payload, indicateurs = indicateurs_mobilite(),
     vintages = vintages_mobilite(), validations = validations_mobilite,
     apercu = APERCU_MOBILITE), "population joignable")
 
@@ -141,7 +141,7 @@ test_that("validations_mobilite : le raccordement hors domaine ou hors grille fa
                     payload$indicateurs$detail == "t0090")
   payload$indicateurs$detail[courbe[1]] <- "t0091"
   expect_error(validate_payload(
-    payload, indicateurs = INDICATEURS_MOBILITE,
+    payload, indicateurs = indicateurs_mobilite(),
     vintages = vintages_mobilite(), validations = validations_mobilite,
     apercu = APERCU_MOBILITE), "grille publiée")
 
@@ -151,7 +151,7 @@ test_that("validations_mobilite : le raccordement hors domaine ou hors grille fa
                     payload$indicateurs$detail == "t0000")
   payload$indicateurs$detail[courbe[1]] <- "90 minutes"
   expect_error(validate_payload(
-    payload, indicateurs = INDICATEURS_MOBILITE,
+    payload, indicateurs = indicateurs_mobilite(),
     vintages = vintages_mobilite(), validations = validations_mobilite,
     apercu = APERCU_MOBILITE), "grille publiée")
 })

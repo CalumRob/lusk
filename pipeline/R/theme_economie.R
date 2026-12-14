@@ -4,8 +4,7 @@
 # (ressources_registre.R, #1424 S6) sans jamais nommer le thème.
 #
 # #1360 PR3 : ce module ne porte plus que les pièces du graphe et de la
-# couche intermédiaire — le manifeste des sources (SIRENE régional, Flores
-# A38/A88, RP Chômage), le builder de vintages, la construction des données
+# couche intermédiaire — la construction des données
 # (les builders de sources assemblés en une liste nommée) et la construction
 # des agregats (`construire_agregats_economie`, la couche 1b v2 lue par les
 # quatre builders de ressources_economie.R). Le seam de publication
@@ -17,24 +16,12 @@
 # Ce qui ne vit pas ici : aucun alignement de dates entre sources, aucune
 # comparaison (les LQ et rangs sont une loi de lecture côté app, Q-E4).
 
-# MANIFEST_ECONOMIE ------------------------------------------------------------
-# Le manifeste du thème : les fragments concaténés (la convention des
-# fragments par source, issue #13) — une ligne par source, jamais de doublon de
-# cache. Chaque source garde son vintage : SIRENE 2026-10 (référence
-# 2026-09-30, publication 2026-11-18), Flores A38/A88 2024 (référence
-# 2024-12-31, rechargement géographie 2026 publié 2026-08-27), RP Chômage
-# 2023 (référence 2023-01-01, publication 2026-07-15). #1360 PR3 : le
-# fragment RP Emploi (rp_emploi) a quitté le thème avec la chaîne dortoir
-# (décision owner Q-E5) — son seul consommateur producteur. Le référentiel
-# partagé « epci » n'est PAS une source Économie : la base des EPCI bretonne
-# est la ressource transversale que les normalisateurs lisent dans le cache
-# partagé (déclarée par les manifestes Démographie/Habitat) — jamais
-# re-déclarée ici.
-MANIFEST_ECONOMIE <- dplyr::bind_rows(
-  MANIFEST_ECONOMIE_SIRENE,
-  MANIFEST_ECONOMIE_FLORES,
-  MANIFEST_ECONOMIE_CHOMAGE
-)
+# (Issue #1424 S7 P0 : la concaténation MANIFEST_ECONOMIE est supprimée — les
+# fragments SIRENE / Flores / RP chômage vivent dans sources_sirene.R /
+# sources_flores.R / sources_rp_chomage.R (chaque source garde son vintage :
+# SIRENE 2026-10, Flores 2024, RP chômage 2023) et le registre des sources
+# les assemble ; ce module ne déclare plus aucun manifeste. Le référentiel
+# partagé « epci » n'est PAS une source Économie : jamais re-déclaré ici.)
 
 # construire_donnees_economie --------------------------------------------------
 # L'acte « trouver la donnée » du thème : les builders de sources — chacun
@@ -58,15 +45,11 @@ construire_donnees_economie <- function(cache = "data/raw") {
   )
 }
 
-# vintages_economie ------------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le manifeste
-# (vintages_depuis_manifest, vintage.R) — chaque source garde SA référence et
-# SA publication, AUCUN alignement.
-vintages_economie <- function(cache = "data/raw") {
-  # Issue #1114 : le cache atteint la projection — sirene_snapshot est une base
-  # `telechargement`, sa vintage vient du sidecar du run, jamais du littéral.
-  vintages_depuis_manifest(MANIFEST_ECONOMIE, cache = cache)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_economie est supprimé — la table
+# des vintages Économie est la projection directe du registre par
+# grappe_couche1 (`vintages_builder = NULL`) ; le cache lui parvient comme
+# avant (sirene_snapshot est une base `telechargement`, sa vintage vient du
+# sidecar du run, jamais du littéral — issue #1114.)
 
 # completer_communes_agregats_economie ------------------------------------------
 # La complétion aux communes de la base EPCI fournie (couche 1b, Q-E3/D2) :

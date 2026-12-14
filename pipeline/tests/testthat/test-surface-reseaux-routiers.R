@@ -155,26 +155,26 @@ test_that("le manifeste Mobilité déclare les quatre états OCS-GE routiers", {
   # Issue #1424 S2 : les états courants portent les ids canoniques du registre
   # (les ex-`ocsge_reseaux_*` étaient les mêmes archives sous un doublon d'id).
   ids <- IDS_OCSGE_ARTIFICIALISATION_COURANTS
-  lignes <- MANIFEST_MOBILITE[MANIFEST_MOBILITE$id %in% ids, ]
+  lignes <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id %in% ids, ]
 
   expect_setequal(ids, c("ocsge_artificialisation_22_2025",
                          "ocsge_artificialisation_29_2024",
                          "ocsge_artificialisation_35_2023",
                          "ocsge_artificialisation_56_2024"))
-  expect_true(all(ids %in% MANIFEST_MOBILITE$id))
+  expect_true(all(ids %in% sources_pour(registre_agregats()[["mobilite"]]$sources)$id))
   expect_equal(lignes$id, ids)
   expect_true(all(lignes$licence == "lov2"))
   expect_true(all(lignes$type == "fichier"))
   # les lignes liées sont celles du fragment canonique Milieux, à l'identique
   expect_identical(lignes$fichier,
-                   MANIFEST_MILIEUX_OCSGE$fichier[
-                     MANIFEST_MILIEUX_OCSGE$id %in% ids])
-  expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_", MANIFEST_MOBILITE$id)))
+                   MANIFEST_OCSGE$fichier[
+                     MANIFEST_OCSGE$id %in% ids])
+  expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_", sources_pour(registre_agregats()[["mobilite"]]$sources)$id)))
 })
 
 test_that("surface_reseaux_routiers est une clé séparée et descriptive", {
-  indicateur <- INDICATEURS_MOBILITE[
-    INDICATEURS_MOBILITE$key == "surface_reseaux_routiers", ]
+  indicateur <- indicateurs_mobilite()[
+    indicateurs_mobilite()$key == "surface_reseaux_routiers", ]
 
   expect_equal(nrow(indicateur), 1L)
   expect_equal(indicateur$source_reference, "ocsge_reseaux_routiers")

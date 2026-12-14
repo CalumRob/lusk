@@ -1,17 +1,17 @@
-# manifest_mobilite -------------------------------------------------------------
+# sources_mobilite ----------------------------------------------------------------
 # Les FRAGMENTS de manifeste du thème Mobilité (issues #137 tracer bullet, #138
 # la chaîne analytique flagship, #139 l'étage demande/réseaux, #140 le sous-bloc
 # « L'offre de mobilité alternative ») — la convention des fragments par source
-# (issue #13, la même forme que MANIFEST_ECONOMIE) : UNE ligne par source, jamais
+# (issue #13, la convention des fragments par source) : UNE ligne par source, jamais
 # de doublon de cache, chaque source garde SON vintage, SA référence et SA
 # publication.
 #
-# Les fragments (concaténés dans MANIFEST_MOBILITE, l'ordre du manifeste) :
-#   - logements          (issue #139, fragment DEMANDE — MANIFEST_HABITAT_RP
+# Les fragments (liés par le registre des sources, dans l'ordre historique) :
+#   - logements          (issue #139, fragment DEMANDE — MANIFEST_RP_LOGEMENT
 #     lié, issue #1424 S2) : le cube RP exploitation principale
 #     DS_RP_LOGEMENT_PRINC (le code de table LOG T12 « Équipement automobile
 #     des ménages ») — les voitures/ménage de la demande.
-#   - ocsge_artificialisation_* courants (MANIFEST_MILIEUX_OCSGE lié,
+#   - ocsge_artificialisation_* courants (MANIFEST_OCSGE lié,
 #     issue #1424 S2) : les quatre états OCS-GE courants de la clé
 #     `surface_reseaux_routiers`, sous leurs ids canoniques.
 #   - osm_reseaux        (issue #139, fragment RESEAUX) : l'extrait Geofabrik
@@ -37,7 +37,7 @@
 #
 # La discipline des fragments (issue #13) : chaque fragment porte SON
 # verifier_contrat_* (ce que la machinerie et les tests exigent de SES lignes),
-# et verifier_contrat_manifest_mobilite vérifie le manifeste concaténé — les
+# et verifier_contrat_manifest_mobilite vérifie la table projetée du registre — les
 # ids uniques, les fragments au contrat, les dates bien formées (la publication
 # jamais antérieure à la référence). Un manifeste corrompu échoue là où il est
 # construit, jamais plus tard dans la machinerie.
@@ -50,19 +50,19 @@
 #     est documenté dans la note du fragment korrigo ;
 # Fragment DEMANDE (logements, lié) -------------------------------------------------
 # Issue #1424 S2 : le fragment DEMANDE ne déclare plus sa propre ligne du cube
-# RP logements — c'était un doublon de MANIFEST_HABITAT_RP (même fichier
+# RP logements — c'était un doublon de MANIFEST_RP_LOGEMENT (même fichier
 # DS_RP_LOGEMENT_PRINC, id `rp_logement_princ`, date_publication 2026-07-29).
 # L'id canonique est `logements` (décision 2026-12-13, date_publication du
-# dossier complet 2026-06-30) : MANIFEST_MOBILITE lie MANIFEST_HABITAT_RP
-# ci-dessous, et le lecteur des voitures/ménage résout le fichier par l'id
+# dossier complet 2026-06-30) : le registre lie MANIFEST_RP_LOGEMENT,
+# et le lecteur des voitures/ménage résout le fichier par l'id
 # `logements`. La table LOG T12 documentée dans l'ancienne note du fragment
 # (dont la dimension CARS porte les comptes) reste la source des voitures par
 # ménage — lue dans le même fichier extrait.
 
-# MANIFEST_MOBILITE_OSM_RESEAUX ------------------------------------------------
+# MANIFEST_OSM_RESEAUX ------------------------------------------------
 # Le fragment RESEAUX (issue #139) : l'extrait Geofabrik Bretagne — les réseaux
 # t/b/c, le timestamp d'extraction comme référence (jamais « aujourd'hui »).
-MANIFEST_MOBILITE_OSM_RESEAUX <- tibble::tribble(
+MANIFEST_OSM_RESEAUX <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type, ~vintage_basis,
   # ————————————————————————————————————————————————————————————————————————
@@ -103,19 +103,19 @@ MANIFEST_MOBILITE_OSM_RESEAUX <- tibble::tribble(
   "manuel", "fichier", "contenu_timestamp"
 )
 
-# MANIFEST_MOBILITE_OCSGE -------------------------------------------------------
+# OCS-GE COURANTS (fragment MANIFEST_OCSGE, lié par le registre) ----------------
 # Issue #1424 S2 : les quatre états OCS-GE courants qui alimentent la clé
 # séparée `surface_reseaux_routiers` (#552) ne sont plus déclarés ici sous
 # les ids `ocsge_reseaux_*` — c'étaient les mêmes archives que les
-# `ocsge_artificialisation_*` de Milieux (MANIFEST_MILIEUX_OCSGE, seul siège
-# de la déclaration). MANIFEST_MOBILITE lie ci-dessous le sous-ensemble
+# `ocsge_artificialisation_*` de Milieux (MANIFEST_OCSGE, seul siège
+# de la déclaration). Le registre lie le sous-ensemble
 # courant IDS_OCSGE_ARTIFICIALISATION_COURANTS de ce fragment, sous les ids
 # canoniques ; le calcul lit les couples `code_us`/`aire` de la couche
 # officielle et ignore volontairement l'attribut `artif`. Les lignes sont des
 # entrées techniques du manifeste (téléchargement) ; la clé publie le vintage
 # composite `ocsge_reseaux_routiers` (vintages_mobilite).
 
-# MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES --------------------------------------
+# MANIFEST_AMENAGEMENTS_CYCLABLES --------------------------------------
 # Le fragment AMENAGEMENTS CYCLABLES (issue #222, ticket #228) : la source du
 # mode `b` (vélo) de `reseaux` — le jeu Geovelo « Aménagements cyclables
 # France Métropolitaine » (data.gouv.fr, ODbL — ADR-0001), snapshot parquet
@@ -129,7 +129,7 @@ MANIFEST_MOBILITE_OSM_RESEAUX <- tibble::tribble(
 # le manifeste épingle un snapshot précis (france-20260807.parquet, 64,5 Mo,
 # 412 681 lignes) ; la mise à jour mensuelle du pin est le travail du Watchdog.
 # Le VINTAGE est la date du snapshot (2026-08), jamais « aujourd'hui ».
-MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES <- tibble::tribble(
+MANIFEST_AMENAGEMENTS_CYCLABLES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "amenagements_cyclables",
@@ -155,17 +155,20 @@ MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_MOBILITE_COMMUNES_LIMITES -------------------------------------------
+# MANIFEST_COMMUNES_LIMITES -------------------------------------------
 # Le fragment LIMITES (issue #139) : les limites communales Admin Express COG
 # (WFS data.geopf.fr) — l'attribution des lignes OSM et la surface des densités.
 #
-# L'URL est DÉRIVÉE du contrat géométrie (issue #1100) : même endpoint, même
-# bbox, un seul commentaire d'ordre d'axes — jamais un second littéral qui
-# pourrait se mettre à diverge. La couche diffère du fond de carte (COG
-# complète au lieu de CARTO-PE), seul `type_names` change.
-URL_COMMUNES_LIMITES_WFS <- url_geopf_wfs("ADMINEXPRESS-COG.LATEST:commune")
+# L'URL est le LITTÉRAL du contrat géométrie (issue #1100) : même endpoint,
+# même bbox que url_geopf_wfs() (geometrie.R) — littéral ici plutôt qu'appel
+# au chargement (revue #1439, règle d'ordre de chargement : aucun objet
+# dérivé d'un autre fichier au chargement), épinglé égal à
+# url_geopf_wfs("ADMINEXPRESS-COG.LATEST:commune") par
+# test-communes-limites.R. La couche diffère du fond de carte (COG complète
+# au lieu de CARTO-PE), seul `type_names` change.
+URL_COMMUNES_LIMITES_WFS <- "https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=ADMINEXPRESS-COG.LATEST%3Acommune&count=3000&outputFormat=application/json&bbox=-5.5,47.0,-0.5,49.0,EPSG:4326"
 
-MANIFEST_MOBILITE_COMMUNES_LIMITES <- tibble::tribble(
+MANIFEST_COMMUNES_LIMITES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   # ————————————————————————————————————————————————————————————————————————
@@ -193,7 +196,7 @@ MANIFEST_MOBILITE_COMMUNES_LIMITES <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_MOBILITE_KORRIGO ----------------------------------------------------
+# MANIFEST_KORRIGO ----------------------------------------------------
 # Le fragment KORRIGO (issue #140, le sous-bloc « Offre TC ») : la base
 # multimodale GTFS Korrigo (Bretagne Mobilité, data.bretagne.bzh) — le zip GTFS
 # est le cache ; le stops.txt de la fédération est LA source des arrêts de
@@ -235,7 +238,7 @@ MANIFEST_MOBILITE_COMMUNES_LIMITES <- tibble::tribble(
 #     RESEAUX_SANS_SERVICE_ACCEPTES_KORRIGO_80335 (presence_reseaux_tc.R). ODbL
 #     (ADR-0001) : attribution « © OpenStreetMap contributors » portée par
 #     l'indicateur et la Méthodes.
-MANIFEST_MOBILITE_KORRIGO <- tibble::tribble(
+MANIFEST_KORRIGO <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type, ~vintage_basis,
   "korrigo",
@@ -275,7 +278,7 @@ MANIFEST_MOBILITE_KORRIGO <- tibble::tribble(
   "cron", "fichier", "telechargement"
 )
 
-# MANIFEST_MOBILITE_BORNES -----------------------------------------------------
+# MANIFEST_BORNES -----------------------------------------------------
 # Le fragment BORNES (issue #140, « Bornes de recharge ») : le fichier
 # consolidé IRVE (Etalab, federé sur data.bretagne.bzh, schéma 2.2.0) — les
 # bornes de recharge pour véhicules électriques, une ligne par POINT DE CHARGE
@@ -289,7 +292,7 @@ MANIFEST_MOBILITE_KORRIGO <- tibble::tribble(
 # 2026-07-28 ; la PUBLICATION est le traitement ODS du fichier exporté
 # (2026-08-04 — le fichier téléchargé porte des mises à jour date_maj jusqu'au
 # 2026-08-04, la référence du contrat reste le rafraîchissement déclaré).
-MANIFEST_MOBILITE_BORNES <- tibble::tribble(
+MANIFEST_BORNES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type, ~vintage_basis,
   "bornes-recharges",
@@ -319,7 +322,7 @@ MANIFEST_MOBILITE_BORNES <- tibble::tribble(
   "cron", "fichier", "contenu_date"
 )
 
-# MANIFEST_MOBILITE_STATIONNEMENT_VELO -----------------------------------------
+# MANIFEST_STATIONNEMENT_VELO -----------------------------------------
 # Le fragment STATIONNEMENT VELO (issue #140, « Stationnement vélo ») : le hub
 # Ecolab « Nombre de places de stationnement vélo pour 1 000 hab. » (dataset
 # data.gouv.fr 67f989c8d9b3a8440f204aa7, tag ecospheres-indicateurs), fichier
@@ -338,7 +341,7 @@ MANIFEST_MOBILITE_BORNES <- tibble::tribble(
 # Vintage : l'annuel du hub (2022–2025) ; la référence est la date de la mesure
 # la plus récente (2025-01-01), la publication la mise en ligne du fichier
 # (resource last_modified 2026-02-03).
-MANIFEST_MOBILITE_STATIONNEMENT_VELO <- tibble::tribble(
+MANIFEST_STATIONNEMENT_VELO <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "stationnement-velo",
@@ -366,7 +369,7 @@ MANIFEST_MOBILITE_STATIONNEMENT_VELO <- tibble::tribble(
   "cron", "fichier"
 )
 
-MANIFEST_MOBILITE_BPE_B316 <- tibble::tribble(
+MANIFEST_BPE_B316 <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "bpe_b316", "INSEE — Base permanente des équipements (BPE25), fichier détail géolocalisé, filtre analytique B316 stations-service",
@@ -397,7 +400,7 @@ verifier_contrat_mobilite_bpe_b316 <- function(fragment, contenu = NULL) {
   invisible(TRUE)
 }
 
-# MANIFEST_MOBILITE_COG_PASSAGE ------------------------------------------------
+# MANIFEST_COG_PASSAGE ------------------------------------------------
 # Le fragment COG PASSAGE (issue #222, ticket #227) : la table de passage
 # annuelle INSEE 2022 → 2025 — le composant PARTAGÉ (le même pattern que la
 # base EPCI partagée de Milieux : un id/URL unique, le cache idempotent évite
@@ -418,7 +421,7 @@ verifier_contrat_mobilite_bpe_b316 <- function(fragment, contenu = NULL) {
 # publication la mise en ligne (2026-05-06 — la version corrigée, 3 lignes
 # incohérentes supprimées). Le lecteur + les builders vivent dans geometrie.R
 # (les helpers partagés du référentiel), pas dans le thème.
-MANIFEST_MOBILITE_COG_PASSAGE <- tibble::tribble(
+MANIFEST_COG_PASSAGE <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "cog_passage",
@@ -445,7 +448,7 @@ MANIFEST_MOBILITE_COG_PASSAGE <- tibble::tribble(
   "cron", "fichier"
 )
 
-# MANIFEST_MOBILITE_SNCF_VOYAGEURS -----------------------------------------------
+# MANIFEST_SNCF_VOYAGEURS -----------------------------------------------
 # Le fragment SNCF VOYAGEURS (issue #485, parent #482 — le raccordement) :
 # l'export GTFS national « Réseau SNCF TGV, Intercités et TER », l'AUTORITÉ
 # FERROVIAIRE SEULE du raccordement. La raison (décision #12 de la recherche,
@@ -469,7 +472,7 @@ MANIFEST_MOBILITE_COG_PASSAGE <- tibble::tribble(
 # 151 jours, refresh quasi journalier au fil de l'eau) n'a PAS de promesse de
 # fraîcheur automatique — chaque millésime est acquis et ré-épinglé à la main,
 # sha256 à l'acquisition, estampillé dans les vintages ; mode « manuel ».
-MANIFEST_MOBILITE_SNCF_VOYAGEURS <- tibble::tribble(
+MANIFEST_SNCF_VOYAGEURS <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "sncf_voyageurs",
@@ -506,7 +509,7 @@ MANIFEST_MOBILITE_SNCF_VOYAGEURS <- tibble::tribble(
   "manuel", "fichier"
 )
 
-# MANIFEST_MOBILITE_DILA_BDL -------------------------------------------------------
+# MANIFEST_DILA_BDL -------------------------------------------------------
 # Le fragment DILA BDL (issue #485, parent #482 — le raccordement) : l'archive
 # v4 de la « Base de données locales » de Service-public.gouv.fr (DILA) — le
 # géocodage MAIRIE À Mairie du raccordement. L'entrée « Mairie » de chaque
@@ -523,7 +526,7 @@ MANIFEST_MOBILITE_SNCF_VOYAGEURS <- tibble::tribble(
 # ~348 Mo reconstruits presque chaque jour : horloge lente, mode « manuel »
 # (jamais un cron) — l'édition épinglée est celle du 2026-08-25 (last-modified
 # serveur), celle vérifiée pendant la recherche (sha256 54da4f0bd418c59a…).
-MANIFEST_MOBILITE_DILA_BDL <- tibble::tribble(
+MANIFEST_DILA_BDL <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type,
   "dila_bdl",
@@ -556,52 +559,21 @@ MANIFEST_MOBILITE_DILA_BDL <- tibble::tribble(
   "manuel", "fichier"
 )
 
-# MANIFEST_MOBILITE -------------------------------------------------------------
-# Le manifeste CONCATÉNÉ du thème (la même forme que MANIFEST_ECONOMIE) : les
-# fragments, dans l'ordre — le snapshot porté (l'horloge lente du flagship), les
-# trois sources de l'étage demande/réseaux (issue #139 : le cube RP voitures,
-# l'extrait OSM, les limites communales), puis les quatre sources du sous-bloc
-# « L'offre de mobilité alternative » (issue #140 : korrigo GTFS,
-# l'adresse AEDAR, bornes-recharges, stationnement-velo). Depuis l'issue
-# #222 (ticket #227), le manifeste porte aussi la table de passage COG partagée
-# (cog_passage) ; depuis le ticket #228, le mode `b` de `reseaux` est alimenté
-# par le jeu Geovelo (amenagements_cyclables) ; depuis l'issue #485 (le
-# raccordement), les DEUX sources ferroviaires/géocodage de la fondation
-# données : sncf_voyageurs (le rail national, TGV inclus) et dila_bdl (les
-# points mairie). QUINZE lignes, quinze ids uniques, chaque source garde SON
-# vintage. Validé par verifier_contrat_manifest_mobilite.
-# Contrainte d'ordre de chargement (revue #1428 S-8) : ce bind au chargement
-# lie MANIFEST_HABITAT_RP, MANIFEST_MILIEUX_OCSGE et
-# IDS_OCSGE_ARTIFICIALISATION_COURANTS — correct tant que l'ordre
-# alphabétique de chargement (pas de Collate dans DESCRIPTION) place
-# manifest_habitat_rp.R et manifest_milieux.R AVANT manifest_mobilite.R ;
-# une rupture de cet ordre échoue bruyamment au chargement. Les renommages
-# S7 revisiteront ce siège.
-MANIFEST_MOBILITE <- dplyr::bind_rows(
-  MANIFEST_HABITAT_RP,
-  MANIFEST_MOBILITE_OSM_RESEAUX,
-  MANIFEST_MILIEUX_OCSGE[MANIFEST_MILIEUX_OCSGE$id %in%
-                           IDS_OCSGE_ARTIFICIALISATION_COURANTS, ],
-  MANIFEST_MOBILITE_AMENAGEMENTS_CYCLABLES,
-  MANIFEST_MOBILITE_COMMUNES_LIMITES,
-  MANIFEST_MOBILITE_KORRIGO,
-  MANIFEST_MOBILITE_BORNES,
-  MANIFEST_MOBILITE_STATIONNEMENT_VELO,
-  MANIFEST_MOBILITE_BPE_B316,
-  MANIFEST_MOBILITE_COG_PASSAGE,
-  MANIFEST_MOBILITE_SNCF_VOYAGEURS,
-  MANIFEST_MOBILITE_DILA_BDL
-)
+# (Issue #1424 S7 P0 : la concaténation MANIFEST_MOBILITE est supprimée — les
+# fragments ci-dessus (plus MANIFEST_RP_LOGEMENT et le sous-ensemble courant
+# de MANIFEST_OCSGE, sièges uniques hors ce fichier) sont liés par le registre
+# des sources dans l'ordre historique ; verifier_contrat_manifest_mobilite
+# valide la table projetée du registre sur les ids Mobilité.)
 
 # verifier_contrat_mobilite_demande_reseaux --------------------------------------
 # La VALIDATION du contrat des trois sources de l'étage demande/réseaux
-# (issue #139), dans le manifeste COMPLET du thème : chaque fragment est
+# (issue #139), sur la table projetée du registre : chaque fragment est
 # isolé par son id puis vérifié sur son contrat — le fichier épinglé, la
 # licence, le mode et les dates. Toute violation — id absent, fichier hors
 # contrat, licence non attendue, mode non attendu, dates mal formées,
 # publication antérieure à la référence — échoue bruyamment en nommant le
 # champ fautif. Le snapshot porté a SA propre validation
-# de chaque fragment ; le manifeste réel et les fixtures
+# de chaque fragment ; la table réelle du registre et les fixtures
 # négatives exécutent les deux.
 verifier_contrat_mobilite_demande_reseaux <- function(manifest) {
   manquer <- function(champ, detail) {
@@ -1017,18 +989,17 @@ verifier_contrat_mobilite_ocsge_reseaux <- function(manifest) {
 }
 
 # verifier_contrat_manifest_mobilite --------------------------------------------
-# Le contrat du MANIFESTE CONCATÉNÉ du thème (issues #139 + #140 + #222 + #485,
-# la même idée que les contrats de manifeste des fragments) : DIX-HUIT lignes,
-# dix-huit ids uniques et exacts (le snapshot porté + les quatre sources de
-# l'état OCS-GE routier + les quatre sources de
-# l'étage demande/réseaux + les quatre sources du sous-bloc + l'export
-# accessibilité + la BPE B316 et la
-# table de passage COG partagée + les deux sources du raccordement), chaque
-# fragment passe SON contrat, les dates du manifeste sont bien formées (la
+# Le contrat de la table Mobilité projetée du registre (issues #139 + #140 +
+# #222 + #485 ; depuis #1424 S7 P0 il n'y a plus de manifeste concaténé — les
+# tests passent sources_pour(ids Mobilité)) : QUINZE lignes, quinze ids uniques
+# et exacts (logements + osm_reseaux + les quatre états OCS-GE courants +
+# amenagements_cyclables + communes_limites + korrigo + bornes-recharges +
+# stationnement-velo + bpe_b316 + cog_passage + sncf_voyageurs + dila_bdl),
+# chaque fragment passe SON contrat, les dates sont bien formées (la
 # publication jamais antérieure à la référence) et chaque id de la table des
-# indicateurs du thème est couvert par une source du manifeste. Un manifeste
-# corrompu — une source manquante, un id dupliqué, une licence hors contrat,
-# un fragment incohérent — échoue bruyamment en nommant le champ fautif.
+# indicateurs du thème est couvert par une source. Une table corrompue — une
+# source manquante, un id dupliqué, une licence hors contrat, un fragment
+# incohérent — échoue bruyamment en nommant le champ fautif.
 verifier_contrat_manifest_mobilite <- function(manifest) {
   manquer <- function(champ, detail) {
     stop(sprintf("Contrat Mobilité manifeste violé — %s : %s.", champ, detail),
@@ -1038,7 +1009,7 @@ verifier_contrat_manifest_mobilite <- function(manifest) {
     manquer("forme", "le manifeste doit être un tibble")
   }
   if (nrow(manifest) != 15L) {
-    manquer("forme", paste0("le manifeste concaténé porte QUINZE sources (les ",
+    manquer("forme", paste0("la table projetée du registre porte QUINZE sources (les ",
                             "quatre de l'étage demande/réseaux ",
                              "(#139) + les quatre états OCS-GE routiers (#552) + ",
                               "les quatre du sous-bloc (#140) + la ",

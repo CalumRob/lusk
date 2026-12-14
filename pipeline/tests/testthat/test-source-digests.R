@@ -24,7 +24,13 @@ test_that("l'agrégat du cache garde une seule empreinte par source_id", {
 })
 
 test_that("les trois pins raccordement lus sont publiés par le writer commun", {
-  attendus <- RACCORDEMENT_NATIONAL_PIN_SHA256
+  attendus <- raccordement_national_pin_sha256()
+  # la fonction (revue #1439 : plus d'objet construit au chargement) rend les
+  # trois empreintes épinglées de leurs fichiers de raccordement, nommées.
+  expect_identical(attendus, c(
+    raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
+    raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
+    population_raccordement = POPULATION_RACCORDEMENT_SHA256))
   local_mocked_bindings(empreinte_fichier_raccordement = function(chemin) {
     nom <- if (identical(basename(chemin), RACCORDEMENT_NATIONAL_ENVELOPPE_FICHIER))
       "raccordement_national_envelope" else if
@@ -82,7 +88,7 @@ test_that("les ids attendus couvrent TOUS les manifestes téléchargés par le g
   manifestes <- c(
     lapply(registre_agregats(), function(a) sources_pour(a$sources)),
     list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-         MANIFEST_APPARTENANCES, MANIFEST_PROGRAMMES_COMPLET)
+         MANIFEST_APPARTENANCES, sources_pour(registre_agregats()[["programmes"]]$sources))
   )
   ids <- ids_digests_publication(manifestes = manifestes)
   for (m in manifestes) expect_true(all(m$id %in% ids))
@@ -104,7 +110,7 @@ test_that("le fichier publié couvre chaque source réellement lue du run (#1109
 
   # Statuts des quatre téléchargements du graphe : thèmes, Programmes,
   # classifications. Le digest de chaque source lue est porté par le statut.
-  ids_programmes <- MANIFEST_PROGRAMMES_COMPLET$id
+  ids_programmes <- sources_pour(registre_agregats()[["programmes"]]$sources)$id
   ids_classes <- c(MANIFEST_CLASSES_DENSITE$id, MANIFEST_CLASSES_LITTORAL$id)
   ids <- c("serie_historique", ids_programmes, ids_classes)
   statut <- function(id) {
@@ -142,7 +148,7 @@ test_that("les classifications et Programmes sont hachés puis publiés (#1109)"
   on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
 
   manifestes <- list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
-                     MANIFEST_PROGRAMMES_COMPLET)
+                     sources_pour(registre_agregats()[["programmes"]]$sources))
   manifest <- dplyr::bind_rows(lapply(manifestes, function(m) {
     m$sha256 <- NA_character_  # les octets synthétiques ne sont pas ceux du manifeste
     m

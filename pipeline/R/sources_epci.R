@@ -1,12 +1,9 @@
-# manifest_epci -------------------------------------------------------------------
+# sources_epci ------------------------------------------------------------------
 # Le fragment PARTAGÉ de la base des EPCI (issue #1424, tranche S2) : la ligne
 # `epci` déclarée UNE seule fois ici — Démographie, Habitat et Milieux la
-# référencent dans leurs manifestes (MANIFEST_DEMOGRAPHIE, MANIFEST_HABITAT,
-# MANIFEST_MILIEUX sont des vues du registre des sources sur ce fragment et
-# les leurs, jamais des copies retapées). Le fichier trie avant
-# manifest_habitat_*.R, manifest_milieux.R et les theme_*.R (ordre alphabétique
-# de chargement du paquet, sans Collate) : les trois manifestes peuvent le
-# référencer à la construction.
+# la référencent dans le registre des sources (issue #1424 S7 P0 : les
+# concatenations de thème sont supprimées — ce fragment est le siège unique
+# de la ligne, lié une fois par sources_registre()).
 MANIFEST_EPCI <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
   "epci",

@@ -28,10 +28,10 @@ executer_graphe_cron <- function(noms = cibles_cron()) {
 # Un verrou n'entre dans le run léger que si tout son amont y est défini —
 # par exemple `verif_milieux_serie_historique`, qui ne lit que
 # `fichier_serie_historique` (source de l'agrégat population), y est inclus
-# sans aucune étiquette de thème. Refus bruyant (S-1) : un verrou dont TOUTES
-# les sources d'attribution sont dans le run léger mais dont une dépendance
-# n'y est pas définie ferait sinon tomber le verrou en silence sur une dérive
-# de nommage — on refuse en le nommant. Par défaut, les trois agrégats
+# sans aucune étiquette de thème. Refus bruyant (S-1, élargi en S7/D-2) : un
+# verrou léger par construction (critère ci-dessous) dont une dépendance n'est
+# pas définie ferait sinon tomber le verrou en silence sur une dérive de
+# nommage — on refuse en le nommant. Par défaut, les trois agrégats
 # historiques du cron léger (démographie, habitat, économie).
 cibles_cron <- function(agregats = c("agregats_demographie",
                                      "agregats_habitat",
@@ -65,11 +65,31 @@ cibles_cron <- function(agregats = c("agregats_demographie",
            use.names = FALSE),
     referentiel$cibles)
 
+  # Refus bruyant, y compris pour une attribution PARTIELLE ou VIDE (issue
+  # #1424 S7, carry-over D-2 de la revue #1437) : un verrou est « léger par
+  # construction » — donc jamais perdu en silence — s'il consomme le brut
+  # d'un agrégat léger (`donnees`), ou s'il n'a pas de `donnees` et lit au
+  # moins une source du run léger, ou si ses sources d'attribution sont
+  # vides mais qu'une de ses deps est définie par ce run (une dep déjà
+  # définie signe un verrou du run léger dont l'autre dep a dérivé).
+  # Forme antérieure (S6) : seules les attributions NON VIDES et ENTIÈREMENT
+  # légères refusaient — un verrou léger dont l'attribution gagnait une
+  # source hors run, ou se vidait, tombait en silence. Restent hors refus,
+  # par construction et non par dérive, les verrous sans `donnees`, sans
+  # source légère et sans dep définie (mobilite_* : hors run léger de
+  # toute façon, leur présence au graphe complet est épinglée ailleurs) —
+  # les distinguer d'une dérive y est impossible sans une seconde liste.
+  bruts_legers <- unlist(lapply(sel, function(a) {
+    c(a$brut, a$vintages, a$nom)
+  }), use.names = FALSE)
   for (v in verrous) {
-    if (length(v$sources) && all(v$sources %in% ids_sources) &&
-        !all(v$deps %in% definies)) {
-      stop("cibles_cron — verrou ", v$slug, " : toutes ses sources sont ",
-           "dans le run léger mais sa ou ses dépendances ne le sont pas : ",
+    intention_legere <-
+      (!is.null(v$donnees) && v$donnees %in% bruts_legers) ||
+      (is.null(v$donnees) && any(v$sources %in% ids_sources)) ||
+      (length(v$sources) == 0L && any(v$deps %in% definies))
+    if (intention_legere && !all(v$deps %in% definies)) {
+      stop("cibles_cron — verrou ", v$slug, " : il relève du run léger ",
+           "mais sa ou ses dépendances n'y sont pas définies : ",
            paste(setdiff(v$deps, definies), collapse = ", "),
            " (dérive de nommage ?).", call. = FALSE)
     }

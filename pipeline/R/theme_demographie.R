@@ -5,8 +5,7 @@
 # le thème. Le squelette partagé ne change pas quand un producteur arrive.
 #
 # #1359 PR3 : ce module ne porte plus que les pièces du graphe et de
-# la couche intermédiaire — le manifeste des sources, le builder de
-# vintages, la construction des données, la construction de la table des
+# la couche intermédiaire — la construction des données, la construction de la table des
 # territoires (l'intermédiaire partagé `agregats_demographie` : squelette
 # partagé + colonnes d'agrégation du thème, comptes bruts) — aucun target
 # payload v1 n'en sort plus. Les définitions de ressources v2 vivent dans
@@ -14,48 +13,13 @@
 # (parts publiées, scalaire des moins de 20 ans, rangs, directions,
 # validations, Aperçu, Histoires) sont supprimés avec le payload.
 
-# MANIFEST_DEMOGRAPHIE ---------------------------------------------------------
-# La table des sources vérifiées (docs/research/rp-dossier-complet.md). Deux
-# dates par source (point 5) :
-#   - date_reference   : la date de référence de la donnée (« RP 2023 » = au
-#     1er janvier 2023) — ce que le tampon de fraîcheur affiche.
-#   - date_publication : la date de mise en ligne réelle — ce que le watchdog
-#     comparera à data.gouv (ADR-0001). Vérifiée sur l'API data.gouv le
-#     2026-08-03 (created_at des ressources 2023 = 2026-06-30). La base des
-#     EPCI vit sur insee.fr, qui n'expose pas de date de fichier : NA, à
-#     compléter par le watchdog.
-# Le mode de récupération (issue #8, ADR-0004) : « cron » = le runner
-# télécharge directement (petit fichier HTTP sans clé), « manuel » = trop gros
-# / outil de bureau / clé API (OSM, OCS GE, BDNB). Les 4 sources INSEE
-# Démographie sont toutes « cron » (vérifié en direct le 2026-08-03).
-# Et le type de récupération (issue #13) : « fichier » = URL -> fichier,
-# intégrité vérifiée (le comportement historique) ; « api » = une fonction de
-# pull, mise en cache — aucun pull Démographie aujourd'hui, le seam arrive
-# avec le pull DPE (Habitat).
-# Issue #1424 S2 : ce manifeste est une VUE du registre des sources — la
-# série historique est le fragment canonique MANIFEST_MILIEUX_SERIE_HISTORIQUE
-# (manifest_milieux.R, partagé avec Milieux) et la base EPCI le fragment
-# MANIFEST_EPCI (manifest_epci.R) ; seules `menages` et `age_detail`, propres
-# à Démographie, sont déclarées ici. L'ordre des lignes est inchangé.
-MANIFEST_DEMOGRAPHIE <- dplyr::bind_rows(
-  MANIFEST_MILIEUX_SERIE_HISTORIQUE,
-  tibble::tribble(
-    ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
-    "menages",
-    "INSEE — Ménages (dossier complet)",
-    "https://api.insee.fr/melodi/file/DS_RP_MENAGES_COMP/DS_RP_MENAGES_COMP_2023_CSV_FR",
-    "DS_RP_MENAGES_COMP_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
-    "Nombre de ménages (DWELLINGS) et population des ménages (DWELLINGS_POPSIZE)",
-    "cron", "fichier",
-    "age_detail",
-    "INSEE — Population par sexe et âge (PRINC)",
-    "https://api.insee.fr/melodi/file/DS_RP_POPULATION_PRINC/DS_RP_POPULATION_PRINC_2023_CSV_FR",
-    "DS_RP_POPULATION_PRINC_2023_CSV_FR.zip", "2023", "2023-01-01", "2026-06-30", "lov2",
-    "Structure par âge : 7 tranches exhaustives, par sexe (F / M)",
-    "cron", "fichier"
-  ),
-  MANIFEST_EPCI
-)
+# (Issue #1424 S7 P0 : la concaténation MANIFEST_DEMOGRAPHIE est supprimée —
+# les quatre fragments du dossier complet (série historique, ménages,
+# population par âge, EPCI) vivent dans sources_rp.R / sources_epci.R et le
+# registre des sources les assemble ; ce module ne déclare plus aucun
+# manifeste. Les dates des sources (référence / publication, vérifiées sur
+# l'API data.gouv le 2026-08-03) et le mode « cron » de ces quatre sources
+# INSEE sont portés par ces fragments.)
 
 # Le contrat FIXE de la structure par âge (issue #390) -------------------------
 # LA source de vérité des tranches et des sexes : le pivot des sources
@@ -350,7 +314,8 @@ construire_donnees_brut <- function(cache = "data/raw",
 
   # décompresse (idempotent : overwrite = FALSE — les fichiers déjà extraits
   # sont laissés intacts, sans spammer de warning à chaque relance)
-  for (f in MANIFEST_DEMOGRAPHIE$fichier) {
+  for (f in sources_pour(c("serie_historique", "menages",
+                           "age_detail", "epci"))$fichier) {
     suppressWarnings(
       utils::unzip(file.path(cache, f), exdir = extrait, overwrite = FALSE)
     )
@@ -455,12 +420,9 @@ build_territoires <- function(communes, squelette) {
   agreger_territoires_demographie(communes, squelette)
 }
 
-# Le builder de vintages du thème ---------------------------------------------
-# Les vintages se projettent depuis le manifeste (vintages_depuis_manifest,
-# vintage.R) — le thème déclare simplement SON manifeste.
-vintages_demographie <- function() {
-  vintages_depuis_manifest(MANIFEST_DEMOGRAPHIE)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_demographie est supprimé — la
+# table des vintages Démographie est la projection directe du registre des
+# sources par grappe_couche1 (`vintages_builder = NULL` au registre).)
 
 # (Issue #1424 S6 : le descripteur du thème Démographie est mort avec les
 # autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont

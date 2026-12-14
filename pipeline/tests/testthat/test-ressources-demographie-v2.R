@@ -30,7 +30,7 @@ demographie_v2_fixture <- local({
     cache <<- list(
       agregats = agregats,
       jeu = lire_reference_v2_jeu(recu_ref$chemin),
-      vintages = vintages_demographie()
+      vintages = vintages_depuis_manifest(sources_pour(registre_agregats()[["demographie"]]$sources))
     )
     cache
   }

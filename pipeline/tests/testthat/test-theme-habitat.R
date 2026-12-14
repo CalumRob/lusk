@@ -3,19 +3,19 @@
 # savoir pour faire tourner Habitat sans jamais nommer le thème (pièces du
 # graphe déclarées par le registre des agrégats depuis #1424 S6).
 
-test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée", {
-  m <- MANIFEST_HABITAT
+test_that("Sources Habitat du registre : les trois fragments + la base des EPCI partagée", {
+  m <- sources_pour(registre_agregats()[["habitat"]]$sources)
 
-  # le manifeste du thème concatène les trois fragments (#14/#15/#16) et la
+  # le registre lie les trois fragments (#14/#15/#16) et la
   # source « epci » partagée (le référentiel commune -> EPCI -> département)
-  expect_setequal(m$id, c("epci", "logements", MANIFEST_HABITAT_DVF$id,
-                          MANIFEST_HABITAT_DPE$id))
+  expect_setequal(m$id, c("epci", "logements", MANIFEST_DVF$id,
+                          MANIFEST_DPE$id))
   # une ligne par source, jamais de doublon
   expect_equal(nrow(m), length(unique(m$id)))
-  # la source epci réutilise l'id et l'URL du manifeste Démographie (le cache
+  # la source epci réutilise l'id et l'URL du fragment EPCI partagé (le cache
   # idempotent évite le re-téléchargement)
   ligne_epci <- m[m$id == "epci", ]
-  ref_epci <- MANIFEST_DEMOGRAPHIE[MANIFEST_DEMOGRAPHIE$id == "epci", ]
+  ref_epci <- sources_pour(registre_agregats()[["demographie"]]$sources)[sources_pour(registre_agregats()[["demographie"]]$sources)$id == "epci", ]
   expect_equal(ligne_epci$url, ref_epci$url)
   expect_equal(ligne_epci$fichier, ref_epci$fichier)
   # les types et modes des sources sont portés (fichier/api, cron/manuel)
@@ -35,7 +35,7 @@ test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée",
 
 test_that("vintages_habitat : une ligne par source, dates de référence DVF", {
   v <- vintages_habitat()
-  expect_equal(nrow(v), nrow(MANIFEST_HABITAT))
+  expect_equal(nrow(v), nrow(sources_pour(registre_agregats()[["habitat"]]$sources)))
   expect_named(v, c("id", "source", "version", "licence",
                     "date_reference", "date_publication"))
   expect_true(all(v$licence == "lov2"))
@@ -54,7 +54,7 @@ test_that("vintages_habitat : les DPE (base roulante) portent l'horloge du run s
   # pull (le cas des tests), l'horloge de publication est celle du RUN — la
   # règle des deux horloges (#408) interdit une ligne sans AUCUNE date ; la
   # référence reste NA, la sémantique roulante d'ADR-0009 intacte.
-  for (id in MANIFEST_HABITAT_DPE$id) {
+  for (id in MANIFEST_DPE$id) {
     # Issue #1114 : la version suit le format dérivé YYYY-MM ; l'horloge complète
     # reste dans date_publication (jamais un jour dans `version`).
     expect_equal(v$version[v$id == id], lire_lock()[[id]]$vintage, info = id)

@@ -81,7 +81,7 @@ test_that("les publications millésimées gardent leur base declaree", {
   expect_false(any(IDS_SOURCES_RETIRES %in% names(b)))
   # #1128 : SIRENE est un snapshot MENSUEL — la coupe déclarée (2026-10) est
   # sa vintage, pas le mois d'acquisition. Le relock #1105 l'avait dérivée en
-  # "2026-11", publiant une vintage fausse (test-manifest-economie-sirene).
+  # "2026-11", publiant une vintage fausse (test-sources-sirene).
   expect_equal(b[["sirene_snapshot"]], "declaree")
   # idem pour la SCDL : manifeste et métadonnée producteur déclarent la même
   # vintage (2026-08-05) ; la dérivation #1105 la faisait diverger des faits.

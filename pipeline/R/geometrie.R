@@ -62,7 +62,7 @@ WFS_GEOMETRIE_BASE <- "https://data.geopf.fr/wfs/ows"
 
 # url_geopf_wfs ---------------------------------------------------------------
 # Le constructeur partagé d'une GetFeature sur le WFS GeoPF : le fond de carte
-# (geometrie.R) ET le référentiel des limites communales (manifest_mobilite.R)
+# (geometrie.R) ET le référentiel des limites communales (sources_mobilite.R)
 # passent par ici. Un seul bbox (`WFS_GEOMETRIE_BBOX`), un seul commentaire
 # d'ordre d'axes — jamais une deuxième copie du littéral (#1100). `type_names`
 # est la couche demandée, propre à chaque site.

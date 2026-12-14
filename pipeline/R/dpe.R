@@ -1,4 +1,4 @@
-# manifest_habitat_dpe ----------------------------------------------------------
+# dpe ------------------------------------------------------------------------
 # La source Habitat ADEME DPE (issue #16) — le PREMIER type « api » du
 # pipeline (issue #13) : pas une URL -> fichier, mais une fonction de pull
 # paginée, mise en cache dans un .rds par tirer_api()/download_sources().
@@ -146,9 +146,9 @@ pull_departement <- function(departement, base = URL_BASE_DPE, taille = 1000L,
     )
 }
 
-# MANIFEST_HABITAT_DPE ---------------------------------------------------------
+# MANIFEST_DPE ---------------------------------------------------------
 # La table des sources DPE vérifiées — une ligne par département breton
-# (22 · 29 · 35 · 56). Mêmes colonnes que MANIFEST_DEMOGRAPHIE (le contrat du
+# (22 · 29 · 35 · 56). Mêmes colonnes que les fragments RP (sources_rp.R)
 # manifeste, issue #13) PLUS la colonne `pull` (une closure par ligne qui
 # capture le code du département). Deux dates : date_reference et
 # date_publication sont NA — la base DPE est ROULANTE (mise à jour
@@ -158,7 +158,7 @@ pull_departement <- function(departement, base = URL_BASE_DPE, taille = 1000L,
 # ticket ultérieur.
 # Mode « manuel » (ADR-0004) : le premier run est lourd (~664 k DPE), le cron
 # ne doit jamais tenter le pull tout seul (issue #12, user story 8).
-MANIFEST_HABITAT_DPE <- tibble::tibble(
+MANIFEST_DPE <- tibble::tibble(
   id = c("dpe_22", "dpe_29", "dpe_35", "dpe_56"),
   source = rep(
     "ADEME — Observatoire DPE, logements existants",
@@ -193,7 +193,7 @@ MANIFEST_HABITAT_DPE <- tibble::tibble(
 # Lit les caches .rds du manifeste (un par département) et les combine en une
 # seule table brute — l'entrée du nettoyage. Échoue fort si un cache manque :
 # une source manuelle jamais téléchargée doit être visible, pas silencieuse.
-lire_dpe_caches <- function(cache = "data/raw", manifest = MANIFEST_HABITAT_DPE) {
+lire_dpe_caches <- function(cache = "data/raw", manifest = MANIFEST_DPE) {
   cibles <- file.path(cache, manifest$fichier)
   manquants <- cibles[!file.exists(cibles)]
   if (length(manquants) > 0) {

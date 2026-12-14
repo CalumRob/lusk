@@ -1,4 +1,4 @@
-# manifest_habitat_rp ----------------------------------------------------------
+# sources_rp_logement -----------------------------------------------------------
 # La source RP Logements (dossier complet) du thème Habitat (issue #14) : le
 # fichier résolu par la recherche (docs/research/rp-logements.md), vérifié
 # contre les sources primaires le 2026-08-03.
@@ -12,11 +12,12 @@
 # (taille : R1 ... R_GE5), RP_MEASURE (DWELLINGS pour les comptes).
 #
 # C'est un FRAGMENT de manifeste « par source » (convention vague 2, issue
-# #13) : T3 concatènera MANIFEST_HABITAT_RP avec les fragments DVF (issue #15)
-# et DPE (issue #16) dans le manifeste du thème Habitat. Une source, mode
+# #13) : T3 concaténait MANIFEST_RP_LOGEMENT avec les fragments DVF (issue #15)
+# et DPE (issue #16) dans le manifeste du thème Habitat — concaténation
+# supprimée en #1424 S7 P0, le registre lie ce fragment directement. Une source, mode
 # « cron » (téléchargement direct sans clé — vérifié en direct le 2026-08-03),
 # type « fichier » (URL -> fichier, intégrité vérifiée).
-MANIFEST_HABITAT_RP <- tibble::tribble(
+MANIFEST_RP_LOGEMENT <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication, ~licence, ~note, ~mode, ~type,
   "logements",
   "INSEE — Logements (dossier complet)",
