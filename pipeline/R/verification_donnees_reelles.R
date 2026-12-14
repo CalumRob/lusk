@@ -158,7 +158,7 @@ verifier_passage_cog_reel <- function(zip) {
 # est la seule matière. Depuis #728 le raccordement publié est le modèle
 # sortant « arrêt à arrêt » (source raccordement_gtfs_national), pas l'ancien
 # artefact mairie-à-mairie : le verrou consacre le MÊME lecteur canonique que
-# la publication (lire_artefact_raccordement_national, theme_mobilite.R) —
+# la publication (lire_artefact_raccordement_national, mobilite.R) —
 # jamais l'ancien lire_raccordement, dont le répertoire analytique n'est plus
 # produit par le graphe depuis #728 (#1070). Ce que le verrou asserte sur les
 # sorties PUBLIÉES :
@@ -994,7 +994,7 @@ verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
   dir.create(sortie_analytiques)
   analytiques <- construire_analytiques_mobilite(donnees, base,
                                                  sortie = sortie_analytiques)
-  # Le verrou lit LA MÊME épingle canonique que la publication (theme_mobilite.R
+  # Le verrou lit LA MÊME épingle canonique que la publication (mobilite.R
   # : analytiques$raccordement <- lire_artefact_raccordement_national()) ; le
   # lecteur normalise le chemin rendu par la cible à la frontière (#1070),
   # jamais l'ancien artefact mairie ni son répertoire analytique disparu.

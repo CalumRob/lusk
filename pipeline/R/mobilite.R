@@ -1,4 +1,4 @@
-# theme_mobilite ---------------------------------------------------------------
+# mobilite ---------------------------------------------------------------------
 # Le module du thème Mobilité (issues #137/#138/#139/#140 + #1048) : le
 # graphe le consomme via l'entrée `mobilite` du registre des agrégats
 # (ressources_registre.R, #1424 S6) sans jamais nommer le thème. Depuis

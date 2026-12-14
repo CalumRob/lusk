@@ -1,4 +1,4 @@
-# test-theme-mobilite ----------------------------------------------------------
+# test-mobilite ----------------------------------------------------------------
 # Le producteur Mobilité (issue #137, tracer bullet) : tout ce que la
 # machinerie partagée doit savoir pour faire tourner Mobilité sans jamais
 # nommer le thème : le manifeste de la source portée (l'analyse d'accessibilité
