@@ -74,15 +74,20 @@ test_that("construire_brut_rp_chomage : la table du builder de source, réduite 
   table_chomage <- tibble::tibble(commune = "22001", value = 5)
   appels <- new.env()
   local_mocked_bindings(
-    construire_donnees_brut_chomage = function(cache) {
+    construire_donnees_brut_chomage = function(cache, fichier_epci_extrait) {
       appels$cache <- cache
+      appels$fichier_epci_extrait <- fichier_epci_extrait
       list(table = table_chomage, exclusions = tibble::tibble())
     },
     .package = "lusk"
   )
 
-  brut <- construire_brut_rp_chomage(cache = "cache-test")
+  # #1450 PR1 : le chemin extrait EPCI est passé tel quel au builder de
+  # source — le brut ne dézipe plus le zip lui-même.
+  brut <- construire_brut_rp_chomage(cache = "cache-test",
+                                     fichier_epci_extrait = "chemin-epci-test.xlsx")
 
   expect_identical(brut, table_chomage)
   expect_equal(appels$cache, "cache-test")
+  expect_identical(appels$fichier_epci_extrait, "chemin-epci-test.xlsx")
 })
