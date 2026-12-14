@@ -341,7 +341,8 @@ const validateFiltreSpec = (value: unknown, path: string): string | null => {
   for (const [lettre, entree] of Object.entries(value.conditions)) {
     const p = `${path}.conditions.${lettre}`
     if (!/^[A-Z]$/.test(lettre)) return p
-    if (!isRecord(entree) || !hasOnlyKeys(entree, ['source', 'condition'])) return p
+    if (!isRecord(entree) || !hasOnlyKeys(entree, ['source', 'condition', 'libre'])) return p
+    if (entree.libre !== undefined && typeof entree.libre !== 'boolean') return `${p}.libre`
     const sourceErr = validateFiltreSource(entree.source, p)
     if (sourceErr) return sourceErr
     const conditionErr = validateFiltreCondition(entree.condition, `${p}.condition`)

@@ -73,6 +73,8 @@ export type FiltreExpression = FiltrePredicat | FiltreGroupe
 export interface FiltreConditionEntree {
   source: FiltreSource
   condition: FiltreCondition
+  /** Numérique fraîche sans borne posée : inerte (« neutre »), hors expression automatique et verbalisation. */
+  libre?: boolean
 }
 
 /**
@@ -98,9 +100,11 @@ export type ResultatParserFiltre =
   | { ok: true; arbre: FiltreExpression }
   | { ok: false; erreur: ErreurExpressionFiltre }
 
-/** L'expression automatique : les lettres dans l'ordre, jointes par ET. */
+/** L'expression automatique : les lettres actives dans l'ordre, jointes par ET (les libres en sont absentes). */
 export function expressionAutomatique(conditions: Record<string, FiltreConditionEntree>): string {
-  return Object.keys(conditions).sort()
+  return Object.keys(conditions)
+    .filter((lettre) => !conditions[lettre]!.libre)
+    .sort()
     .map((lettre) => lettre.toUpperCase())
     .join(' ET ')
 }
@@ -209,7 +213,10 @@ export function parserExpressionFiltre(
         if (!entree) erreurParseur(`Condition ${lettre} inconnue : elle n’est pas dans la liste des conditions.`, jeton.position)
         utilisees.add(lettre)
         index += 1
-        return { kind: 'predicat', source: entree.source, condition: entree.condition }
+        return {
+          kind: 'predicat', source: entree.source, condition: entree.condition,
+          ...(entree.libre ? { libre: true } : {}),
+        }
       }
       return erreurParseur('Un opérateur ne peut pas commencer une condition.', jeton.position)
     }
@@ -221,6 +228,7 @@ export function parserExpressionFiltre(
       erreurParseur('Opérateur manquant entre deux conditions.', reste.position)
     }
     const inutilisees = Object.keys(conditions)
+      .filter((lettre) => !conditions[lettre]!.libre)
       .map((lettre) => lettre.toUpperCase())
       .filter((lettre) => !utilisees.has(lettre))
       .sort()
@@ -242,7 +250,9 @@ export function parserExpressionFiltre(
 export function resoudreFiltre(
   filtre: FiltreSpecData | null | undefined,
 ): { arbre: FiltreExpression | null; erreur: ErreurExpressionFiltre | null } {
-  if (!filtre || !Object.keys(filtre.conditions ?? {}).length) return { arbre: null, erreur: null }
+  if (!filtre || !Object.keys(filtre.conditions ?? {}).some((lettre) => !filtre.conditions[lettre]!.libre)) {
+    return { arbre: null, erreur: null }
+  }
   const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
   const resolu = parserExpressionFiltre(texte, filtre.conditions)
   return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
@@ -254,7 +264,10 @@ export function predicatsSpecFiltre(filtre: FiltreSpecData | null | undefined): 
   return Object.keys(filtre.conditions).sort()
     .map((lettre) => {
       const entree = filtre.conditions[lettre]!
-      return { kind: 'predicat' as const, source: entree.source, condition: entree.condition }
+      return {
+        kind: 'predicat' as const, source: entree.source, condition: entree.condition,
+        ...(entree.libre ? { libre: true } : {}),
+      }
     })
 }
 
@@ -333,10 +346,10 @@ export function conditionTriFiltre(condition: FiltreCondition, observe: unknown)
   }
 }
 
-/** Vrai quand l'arbre ne porte aucun prédicat : absent = aucun filtre. */
+/** Vrai quand l'arbre ne porte aucun prédicat actif (libres compris) : absent = aucun filtre. */
 export function filtreVide(expr: FiltreExpression | null | undefined): boolean {
   if (!expr) return true
-  if (expr.kind === 'predicat') return false
+  if (expr.kind === 'predicat') return expr.libre === true
   return expr.enfants.every((enfant) => filtreVide(enfant))
 }
 
@@ -635,7 +648,8 @@ export function analyserFiltrePourCible(
   const aucun: AnalyseFiltreCible = { effet: 'aucun', exprElaguee: null, niveauCandidats: null, candidats: [], passants: [], exclus: false }
   if (!filtre || filtreVide(filtre)) return aucun
   const niveauCible = cible.type as FigureLevel
-  const applicable = (predicat: FiltrePredicat) => effetPredicatFiltre(predicat, niveauCible, mode) !== 'aucun'
+  const applicable = (predicat: FiltrePredicat) =>
+    !predicat.libre && effetPredicatFiltre(predicat, niveauCible, mode) !== 'aucun'
   const feuillesApplicables = predicatsFiltre(filtre).filter(applicable)
   if (feuillesApplicables.length === 0) return aucun
 
@@ -779,6 +793,7 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
   }
   const ressource = resourceForCell(ctx.discovery, source.cellule.resource)
   const nom = celluleTexte(ressource, source.cellule) || ressource?.label?.trim() || FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL
+  if (predicat.libre) return minuscule(nom)
   const unite = celluleUnit(ressource, source.cellule)
   const suffixe = unite ? ` ${unite}` : ''
   switch (condition.kind) {

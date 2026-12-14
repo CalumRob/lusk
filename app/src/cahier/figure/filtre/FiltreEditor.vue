@@ -227,11 +227,8 @@ function commettreCellule(): void {
   const publies = niveauxPublies(ressource)
   const niveau = publies.includes(props.niveauLignes) ? props.niveauLignes : publies[0]!
   const source = { kind: 'cellule' as const, cellule: { resource: ressource.resource_id, coordinates: { ...coordsChoisies.value } }, niveau }
-  const valeurs = valeursCandidates({ source, condition: { kind: 'au-moins', valeur: 0 } })
-  const triees = [...valeurs].sort((a, b) => a - b)
-  const medianeBrute = triees.length ? triees[Math.floor(triees.length / 2)]! : 0
-  const mediane = Number(medianeBrute.toFixed(2))
-  commettreEntree({ source, condition: { kind: 'au-moins', valeur: mediane } })
+  // Numérique fraîche : inerte tant qu'aucune borne n'est posée (slider ou saisie).
+  commettreEntree({ source, condition: { kind: 'au-moins', valeur: 0 }, libre: true })
 }
 
 /* ---------------------------------------------------------- valeurs candidates et histogramme */
@@ -294,6 +291,7 @@ const histogramme = computed(() => {
 })
 function bornesActuelles(entree: FiltreConditionEntree): { minimum: number; maximum: number } | null {
   const etendue = etendueSelection.value
+  if (entree.libre) return etendue
   const c = entree.condition
   if (c.kind === 'entre') return { minimum: c.minimum, maximum: c.maximum }
   if (c.kind === 'au-moins') return { minimum: c.valeur, maximum: etendue?.maximum ?? c.valeur }
@@ -313,7 +311,9 @@ function appliquerBornes(minimum: number, maximum: number): void {
   const condition: FiltreCondition = {
     kind: 'entre', minimum, maximum: Math.max(maximum, minimum),
   }
-  avecEntree(sel.lettre, { ...sel.entree, condition })
+  const entree: FiltreConditionEntree = { ...sel.entree, condition }
+  delete entree.libre
+  avecEntree(sel.lettre, entree)
 }
 function lireNombre(champ: HTMLInputElement): number | null {
   if (!champ.value.trim()) return null
