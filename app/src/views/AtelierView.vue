@@ -703,7 +703,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="discovery ?? []"
                 :figure-reference="editorRef!.toolbarState.figureReference ?? []"
-                :figure-filter-preview="editorRef!.toolbarState.figureFilterPreview ?? null"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -743,7 +742,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
-                @set-figure-filter="(v: any) => editorRef!.toolbarActions.setFigureFilter(v)"
               />
             </div>
           </aside>

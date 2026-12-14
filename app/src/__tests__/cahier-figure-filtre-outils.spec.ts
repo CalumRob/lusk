@@ -1,60 +1,75 @@
 /**
- * Boîte à outils — bloc « Filtre » (#1089) : l'arbre se lit et s'écrit dans le
- * panneau, avec niveau, effet dérivé et aperçu vivant. Les interactions
- * cliquent de vraies commandes et lisent l'événement émis vers le document.
+ * Filtre de population — rangée Données et onglet Filtre du dialogue
+ * (#1089 revue) : plus de bloc dans la boîte à outils. La rangée « Filtre »
+ * des Données ouvre le dialogue sur l'onglet Filtre ; les conditions y sont
+ * letterées, l'expression tapée verbatim, le compte vient du modèle composé.
+ * Le client sémantique est doublé ; aucune requête réelle.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import DataChooser from '@/cahier/figure/DataChooser.vue'
+import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
+import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { Territoire } from '@/payload/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
-import type { FiltreExpression } from '@/cahier/figure/core/filtre'
+import { cellKey } from '@/atelier/state'
+import { observationCohort } from './helpers/atelierFixtures'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
   { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' },
+  { territoire: '29001', type: 'commune', nom: 'Commune C', epci: '200000002', departement: '29', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
   { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
+  { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' },
   { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
 ] as Territoire[]
 
 const discovery = [
   {
-    resource_id: 'population', label: 'Population', unit: 'hab.', allowed_levels: ['commune', 'epci', 'region'],
+    resource_id: 'population', label: 'Population', unit: 'hab.', theme_id: 'demographie',
+    allowed_levels: ['commune', 'epci', 'region'],
     cellule: { coordinates: [], default_point: {} },
   },
   {
-    resource_id: 'acces_voiture', label: 'Accès en voiture', unit: '%', allowed_levels: ['commune', 'epci', 'region'],
-    cellule: { coordinates: [{ name: 'mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }, { value: 'velo', label: 'Vélo', unit: '%' }] }], default_point: { mode: 'voiture' } },
+    resource_id: 'ind_x', label: 'Indicateur X', unit: '', theme_id: 'economie',
+    allowed_levels: ['commune', 'epci'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+  {
+    resource_id: 'ind_y', label: 'Indicateur Y', unit: '', theme_id: 'economie',
+    allowed_levels: ['commune', 'epci'],
+    cellule: { coordinates: [], default_point: {} },
   },
 ] as any
 
-const cell = { resource: 'population', coordinates: {} }
-const popPred: FiltreExpression = {
-  kind: 'predicat',
-  source: { kind: 'cellule', cellule: cell, niveau: 'commune' },
-  condition: { kind: 'au-moins', valeur: 20_000 },
-}
-const ruralPred: FiltreExpression = {
-  kind: 'predicat',
-  source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' },
-  condition: { kind: 'dans', valeurs: ['7'] },
+const cellPop = { resource: 'population', coordinates: {} }
+const filtreAB = {
+  conditions: {
+    A: { source: { kind: 'cellule' as const, cellule: cellPop, niveau: 'commune' as const }, condition: { kind: 'au-moins' as const, valeur: 20_000 } },
+    B: { source: { kind: 'reference' as const, attribut: 'classe-densite', niveau: 'commune' as const }, condition: { kind: 'dans' as const, valeurs: ['7'] } },
+  },
+  expression: 'A ET B',
+  auto: true,
 }
 
-function specNuage(filtre?: FiltreExpression): CahierFigureSpec {
+function specNuage(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
   return {
     prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-    encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
+    encodings: { x: { resource: 'ind_x', coordinates: {} }, y: { resource: 'ind_y', coordinates: {} } },
+    display: displayedByDefault(), texts: {},
     ...(filtre ? { filtre } : {}),
   }
 }
-function specBarres(filtre?: FiltreExpression): CahierFigureSpec {
+function specBarres(filtre?: CahierFigureSpec['filtre']): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
     bars: {
-      bars: [{ segments: [{ cell, territory: { kind: 'fixed', type: 'region', id: '53' } }] }],
+      bars: [{ segments: [{ cell: cellPop, territory: { kind: 'fixed' as const, type: 'region' as const, id: '53' } }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'territoire', colourSource: 'territoire',
     },
@@ -65,7 +80,7 @@ function specBarres(filtre?: FiltreExpression): CahierFigureSpec {
 const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 const hotes: HTMLElement[] = []
 const montages: Array<{ unmount: () => void }> = []
-function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
+function monterBarre(spec: CahierFigureSpec) {
   const hote = document.createElement('div')
   document.body.appendChild(hote)
   hotes.push(hote)
@@ -75,185 +90,241 @@ function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
       editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
       isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
       figureAttrs: { spec }, figureDiscovery: discovery, figureReference: reference,
-      ...extra,
     },
   })
   montages.push(wrapper)
   return wrapper
 }
+async function ouvrirDonnees(w: ReturnType<typeof monterBarre>): Promise<void> {
+  const bouton = w.findAll('button.ed-btn--section').find((b) => b.text().includes('Données'))!
+  await bouton.trigger('click')
+}
+
+beforeEach(() => {
+  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('fetch', fakeFetch())
+})
 afterEach(() => {
   montages.splice(0).forEach((w) => w.unmount())
   hotes.splice(0).forEach((h) => h.remove())
+  vi.unstubAllGlobals()
 })
-beforeEach(() => {
-  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-})
-async function ouvrirFiltre(w: ReturnType<typeof monter>): Promise<void> {
-  const bouton = w.findAll('button.ed-btn--section').find((b) => b.text().includes('Filtre'))
-  if (bouton) await bouton.trigger('click')
+
+const VALEURS: Record<string, Array<[string, number]>> = {
+  population: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]],
+  ind_x: [['22001', 10], ['22002', 20], ['29001', 30]],
+  ind_y: [['22001', 1], ['22002', 2], ['29001', 3]],
 }
-const dernierFiltre = (w: ReturnType<typeof monter>) =>
-  (w.emitted('setFigureFilter')?.at(-1)?.[0] ?? null) as FiltreExpression | null
-
-describe('boîte à outils — bloc Filtre (#1089)', () => {
-  it('section fermée par défaut ; ouverte sans filtre : « Aucun filtre » et ajout', async () => {
-    const w = monter(specNuage())
-    const bouton = w.findAll('button.ed-btn--section').find((b) => b.text().includes('Filtre'))!
-    expect(bouton.attributes('aria-expanded')).toBe('false')
-    await ouvrirFiltre(w)
-    expect(w.text()).toContain('Aucun filtre')
-    await w.find('[data-filtre-ajouter-racine]').trigger('click')
-    const emis = dernierFiltre(w)
-    expect(emis).toMatchObject({ kind: 'groupe', operateur: 'et' })
-    if (emis?.kind === 'groupe') expect(emis.enfants[0]).toMatchObject({ kind: 'predicat' })
-  })
-
-  it('prédicat existant : niveau en badge, effet « exclut des lignes », seuil éditable', async () => {
-    const w = monter(specNuage(popPred))
-    await ouvrirFiltre(w)
-    expect(w.find('[data-filtre-badge-niveau]').text()).toBe('Commune')
-    expect(w.find('[data-filtre-effet]').text()).toContain('exclut des lignes')
-    expect(w.find('[data-filtre-negation]').attributes('aria-pressed')).toBe('false')
-    const champ = w.find('[data-filtre-valeur]')
-    ;(champ.element as HTMLInputElement).value = '5000'
-    await champ.trigger('change')
-    expect(dernierFiltre(w)).toMatchObject({
-      kind: 'predicat', condition: { kind: 'au-moins', valeur: 5000 },
+function fakeFetch(): ReturnType<typeof vi.fn> {
+  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{"items":[]}')) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
+    const results = (body.items ?? []).map((item) => {
+      const lignes = item.target.type === 'commune' ? (VALEURS[item.resource] ?? [['22001', 1]]) : [['53', 1]]
+      const niveau = item.target.type === 'region' ? 'region' : (item.target.type as 'commune')
+      const rows = item.target.type === 'commune' ? lignes : [['53', 99]] as Array<[string, number]>
+      return {
+        id: item.id, resource: item.resource, status: 'available',
+        data: observationCohort(item.resource, niveau as 'commune', rows),
+      }
     })
+    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+  })
+}
+async function attendreAcquisitions(): Promise<void> {
+  for (let i = 0; i < 5; i++) { await flushPromises(); await nextTick() }
+}
+
+function monterChoix(spec: CahierFigureSpec, targetEncoding: string = 'filtre') {
+  const wrapper = mount(DataChooser, {
+    props: {
+      open: true, discovery, loading: false, error: null,
+      level: 'commune', spec, targetEncoding,
+      prereglages: FIGURE_PREREGLAGES, reference, territoire: reference[4]!,
+    },
+  })
+  montages.push(wrapper)
+  return wrapper
+}
+const boutonParTexte = (w: { findAll: (s: string) => Array<{ text: () => string; trigger: (e?: string) => Promise<void>; attributes: (n: string) => string | undefined }> }, texte: string) =>
+  w.findAll('button').find((b) => b.text() === texte)!
+
+describe('rangée Filtre des Données (#1089 revue)', () => {
+  it('sans filtre : « Filtre : aucun », le clic ouvre le dialogue sur l’onglet Filtre', async () => {
+    const w = monterBarre(specNuage())
+    await ouvrirDonnees(w)
+    const ligne = w.find('[data-filtre-ligne]')
+    expect(ligne.exists()).toBe(true)
+    expect(ligne.text()).toContain('Filtre :')
+    expect(ligne.text()).toContain('aucun')
+    // Aucune section « Filtre » dans la boîte à outils.
+    expect(w.findAll('button.ed-btn--section').some((b) => b.text().trim() === 'Filtre')).toBe(false)
+    await ligne.trigger('click')
+    expect(w.emitted('editFigure')?.at(-1)).toEqual(['filtre'])
   })
 
-  it('« ne pas » bascule la négation du prédicat puis du groupe', async () => {
-    const arbre: FiltreExpression = { kind: 'groupe', operateur: 'et', enfants: [popPred] }
-    const w = monter(specNuage(arbre))
-    await ouvrirFiltre(w)
-    const negations = w.findAll('[data-filtre-negation]')
-    expect(negations.length).toBeGreaterThanOrEqual(2) // groupe racine + prédicat
-    await negations[negations.length - 1]!.trigger('click')
-    expect(dernierFiltre(w)).toMatchObject({ kind: 'groupe', enfants: [{ neg: true }] })
-    await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
-    await negations[0]!.trigger('click')
-    expect(dernierFiltre(w)).toMatchObject({ kind: 'groupe', neg: true })
+  it('avec filtre : le résumé est la verbalisation des conditions', async () => {
+    const w = monterBarre(specNuage(filtreAB))
+    await ouvrirDonnees(w)
+    const ligne = w.find('[data-filtre-ligne]')
+    expect(ligne.text()).toContain('Rural dispersé')
+    expect(ligne.text()).toContain('population')
   })
 
-  it('combinateur et/ ou du groupe, ajout de groupe imbriqué, retrait de prédicat', async () => {
-    const arbre: FiltreExpression = { kind: 'groupe', operateur: 'et', enfants: [popPred, ruralPred] }
-    const w = monter(specNuage(arbre))
-    await ouvrirFiltre(w)
-    await w.find('[data-filtre-operateur="ou"]').trigger('click')
-    expect(dernierFiltre(w)).toMatchObject({ kind: 'groupe', operateur: 'ou' })
-    await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
-    await w.find('[data-filtre-ajouter-groupe]').trigger('click')
-    const avecGroupe = dernierFiltre(w)
-    expect(avecGroupe?.kind).toBe('groupe')
-    if (avecGroupe?.kind === 'groupe') {
-      expect(avecGroupe.enfants).toHaveLength(3)
-      expect(avecGroupe.enfants[2]).toMatchObject({ kind: 'groupe' })
+  it('Barres : la même rangée existe dans les Données', async () => {
+    const w = monterBarre(specBarres(filtreAB))
+    await ouvrirDonnees(w)
+    expect(w.find('[data-filtre-ligne]').exists()).toBe(true)
+    expect(w.find('[data-filtre-ligne]').text()).toContain('Rural dispersé')
+  })
+})
+
+describe('dialogue — onglet Filtre (#1089 revue)', () => {
+  it('s’ouvre sur les conditions letterées avec leur niveau en texte, expression automatique', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
+    expect(w.find('[data-filtre-condition-lettre="B"]').exists()).toBe(true)
+    expect(w.text()).toContain('mesurée sur les communes')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A ET B')
+    // La rangée de l'onglet Nuage est là, à côté des encodages.
+    expect(w.find('[data-filtre-onglet]').exists()).toBe(true)
+  })
+
+  it('« + Condition » ajoute C via le navigateur de variables ; l’expression auto suit', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    expect(w.find('[data-filtre-condition-lettre="C"]').exists()).toBe(true)
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A ET B ET C')
+    // Catégories comptées pour la condition de référence choisie.
+    expect(w.find('[data-filtre-categorie="C"]').exists()).toBe(true)
+  })
+
+  it('expression tapée verbatim : Valider stocke le texte tel quel, auto:false', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    const champ = w.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = '(A et B) OR not C'
+    await champ.trigger('input')
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    expect(sauvegarde).toBeTruthy()
+    expect(sauvegarde.filtre?.expression).toBe('(A et B) OR not C')
+    expect(sauvegarde.filtre?.auto).toBe(false)
+    expect(Object.keys(sauvegarde.filtre!.conditions).sort()).toEqual(['A', 'B', 'C'])
+  })
+
+  it('expression invalide : erreur positionnée en ligne, Valider refusé', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    const champ = w.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = 'A ET Z'
+    await champ.trigger('input')
+    const erreur = w.find('[data-filtre-erreur]')
+    expect(erreur.exists()).toBe(true)
+    expect(erreur.text()).toContain('Z')
+    expect(erreur.text()).toMatch(/position/i)
+    expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
+    expect(w.emitted('save')).toBeUndefined()
+  })
+
+  it('Annuler ne change rien : aucun save émis', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await boutonParTexte(w, 'Annuler').trigger('click')
+    expect(w.emitted('cancel')).toBeTruthy()
+    expect(w.emitted('save')).toBeUndefined()
+  })
+
+  it('Barres : onglets toile | Filtre, le Filtre s’ouvre sur la rangée des Données', async () => {
+    const w = monterChoix(specBarres(filtreAB))
+    await attendreAcquisitions()
+    expect(w.find('[data-onglet-barres]').exists()).toBe(true)
+    expect(w.find('[data-filtre-onglet]').exists()).toBe(true)
+    expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
+    expect(w.find('[data-filtre-effet]').text()).toContain('agrégat')
+  })
+
+  it('compte sous l’onglet = communes réellement dessinées par le modèle du brouillon', async () => {
+    const filtrePop = {
+      conditions: { A: filtreAB.conditions.A },
+      expression: 'A',
+      auto: true,
     }
-    await w.setProps({ figureAttrs: { spec: specNuage(avecGroupe!) } })
-    await w.findAll('[data-filtre-retirer]').at(0)!.trigger('click')
-    const sansPremier = dernierFiltre(w)
-    if (sansPremier?.kind === 'groupe') expect(sansPremier.enfants).toHaveLength(2)
-    else throw new Error('groupe attendu')
+    const w = monterChoix(specNuage(filtrePop))
+    await attendreAcquisitions()
+    const apercu = w.find('[data-filtre-apercu]')
+    expect(apercu.exists()).toBe(true)
+    expect(apercu.text()).toContain('2 lignes retenues sur 3')
   })
+})
 
-  it('retirer tout le filtre émet null', async () => {
-    const w = monter(specNuage(popPred))
-    await ouvrirFiltre(w)
-    await w.find('[data-filtre-retirer-tout]').trigger('click')
-    expect(w.emitted('setFigureFilter')!.at(-1)).toEqual([null])
-  })
-
-  it('prédicat référence : cases à libellés résolus, jamais de codes', async () => {
-    const w = monter(specNuage(ruralPred))
-    await ouvrirFiltre(w)
-    expect(w.text()).toContain('Rural dispersé')
-    expect(w.text()).toContain('Grande ville')
-    const rurale = w.find('[data-filtre-categorie="7"]')
-    expect((rurale.element as HTMLInputElement).checked).toBe(true)
-    await w.find('[data-filtre-categorie="1"]').setValue(true)
-    const emis = dernierFiltre(w)
-    expect(emis).toMatchObject({ kind: 'predicat', condition: { kind: 'dans' } })
-    if (emis?.kind === 'predicat' && emis.condition.kind === 'dans') {
-      expect(emis.condition.valeurs).toHaveLength(2)
-      expect(emis.condition.valeurs).toContain('7')
-      expect(emis.condition.valeurs).toContain('1')
-    }
-  })
-
-  it('sélecteur d’attribut : passer à Littoral réinitialise les valeurs aux catégories', async () => {
-    const w = monter(specNuage(ruralPred))
-    await ouvrirFiltre(w)
-    const select = w.find('[data-filtre-attribut]')
-    await select.setValue('reference:littoral')
-    const emis = dernierFiltre(w)
-    expect(emis).toMatchObject({
-      kind: 'predicat',
-      source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' },
-      condition: { kind: 'dans' },
+describe('éditeur de condition — histogramme et « mesurée sur »', () => {
+  function monterEditeur(modelValue: unknown, cohorts: unknown[] = []) {
+    const wrapper = mount(FiltreEditor, {
+      props: {
+        modelValue, niveauLignes: 'commune', mode: 'nuage',
+        discovery, reference, cohorts,
+      },
     })
-  })
+    montages.push(wrapper)
+    return wrapper
+  }
+  const cohortesPop = [{
+    key: `${cellKey(cellPop)}|commune`, cell: cellPop, level: 'commune', availability: { status: 'available' },
+    values: [
+      { territory: '22001', type: 'commune', nom: 'A', value: 5_000, status: 'measured', sources: [] },
+      { territory: '22002', type: 'commune', nom: 'B', value: 30_000, status: 'measured', sources: [] },
+      { territory: '29001', type: 'commune', nom: 'C', value: 25_000, status: 'measured', sources: [] },
+    ],
+  }]
 
-  it('condition entre : deux bornes commettent ensemble', async () => {
-    const w = monter(specNuage(popPred))
-    await ouvrirFiltre(w)
-    await w.find('[data-filtre-condition]').setValue('entre')
-    expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'entre' } })
-    await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
-    const min = w.find('[data-filtre-valeur]')
-    ;(min.element as HTMLInputElement).value = '1000'
+  it('borne tapée : la condition entre porte les deux bornes', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    expect(w.find('[data-filtre-histogramme]').exists()).toBe(true)
+    const min = w.find('[data-filtre-borne-min]')
+    ;(min.element as HTMLInputElement).value = '10000'
     await min.trigger('change')
-    // Le parent réel répercute le spec émis avant la saisie suivante.
-    await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
-    const max = w.find('[data-filtre-valeur-max]')
-    ;(max.element as HTMLInputElement).value = '9000'
-    await max.trigger('change')
-    expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'entre', minimum: 1000, maximum: 9000 } })
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.condition).toEqual({ kind: 'entre', minimum: 10_000, maximum: 30_000 })
   })
 
-  it('prédicat plus grossier que les lignes : effet « sans effet » libellé, jamais silencieux', async () => {
-    const epciPred: FiltreExpression = {
-      kind: 'predicat',
-      source: { kind: 'cellule', cellule: cell, niveau: 'epci' },
-      condition: { kind: 'au-moins', valeur: 30_000 },
-    }
-    const w = monter(specNuage(epciPred))
-    await ouvrirFiltre(w)
-    expect(w.find('[data-filtre-badge-niveau]').text()).toBe('EPCI')
-    expect(w.find('[data-filtre-effet]').text()).toContain('sans effet sur ces lignes')
+  it('glissière : déplacer la borne haute met à jour la condition', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    const glissiere = w.find('[data-filtre-borne-max-glissiere]')
+    ;(glissiere.element as HTMLInputElement).value = '25000'
+    await glissiere.trigger('input')
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.condition).toMatchObject({ kind: 'entre', maximum: 25_000 })
   })
 
-  it('aperçu vivant : le zéro est affiché tel quel dans le panneau', async () => {
-    const w = monter(specNuage(popPred), { figureFilterPreview: '0 ligne retenue sur 3' })
-    await ouvrirFiltre(w)
-    expect(w.find('[data-filtre-apercu]').text()).toContain('0 ligne retenue sur 3')
+  it('« mesurée sur » limité aux niveaux publiés de la Cellule', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    const select = w.find('[data-filtre-niveau]')
+    const options = select.findAll('option').map((o) => o.text())
+    expect(options).toEqual(['les communes', 'les EPCI', 'les régions'])
+    await select.setValue('epci')
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.source.niveau).toBe('epci')
   })
 
-  it('seuil : la saisie (input) commet après un court délai, l\u2019aperçu suit la frappe', async () => {
-    vi.useFakeTimers()
-    try {
-      const w = monter(specNuage(popPred))
-      await ouvrirFiltre(w)
-      const champ = w.find('[data-filtre-valeur]')
-      ;(champ.element as HTMLInputElement).value = '7000'
-      await champ.trigger('input')
-      expect(w.emitted('setFigureFilter')).toBeUndefined()
-      await vi.advanceTimersByTimeAsync(300)
-      expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'au-moins', valeur: 7000 } })
-      // Une saisie invalide ne commet jamais de valeur.
-      await w.setProps({ figureAttrs: { spec: specNuage(dernierFiltre(w)!) } })
-      const champ2 = w.find('[data-filtre-valeur]')
-      ;(champ2.element as HTMLInputElement).value = ''
-      await champ2.trigger('input')
-      await vi.advanceTimersByTimeAsync(300)
-      expect(dernierFiltre(w)).toMatchObject({ condition: { kind: 'au-moins', valeur: 7000 } })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('Barres : le bloc Filtre existe aussi, effet membre pour un prédicat commune sur lignes région', () => {
-    const w = monter(specBarres(popPred))
-    const bouton = w.findAll('button.ed-btn--section').find((b) => b.text().includes('Filtre'))
-    expect(bouton).toBeTruthy()
+  it('phrase d’effet en langage plain pour un prédicat plus fin que les lignes', async () => {
+    const w = monterEditeur({
+      conditions: { A: { source: { kind: 'cellule', cellule: cellPop, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } } },
+      expression: 'A', auto: true,
+    }, cohortesPop)
+    // Nuage en lignes communes, prédicat commune : inclusion des lignes.
+    expect(w.find('[data-filtre-effet]').text()).toContain('ne garde que les lignes')
   })
 })
