@@ -250,6 +250,25 @@ describe('dialogue — onglet Filtre (#1089 revue)', () => {
     expect(fetchMock.mock.calls.length).toBe(appelsAvant)
   })
 
+  it('rafale de glissière : aucun fetch pendant le geste, plan inchangé après le commit', async () => {
+    const w = monterChoix(specNuage(filtreAB))
+    await attendreAcquisitions()
+    const fetchMock = (globalThis as any).fetch as any
+    const appelsAvant = fetchMock.mock.calls.length
+    expect(appelsAvant).toBeGreaterThan(0)
+    await w.find('[data-filtre-condition-lettre="A"]').trigger('click')
+    const glissiere = w.find('[data-filtre-borne-min-glissiere]')
+    for (const valeur of ['21000', '22000', '23000']) {
+      ;(glissiere.element as HTMLInputElement).value = valeur
+      await glissiere.trigger('input')
+    }
+    expect(fetchMock.mock.calls.length).toBe(appelsAvant)
+    await new Promise((r) => setTimeout(r, 350))
+    await attendreAcquisitions()
+    await new Promise((r) => setTimeout(r, 350))
+    expect(fetchMock.mock.calls.length).toBe(appelsAvant)
+  })
+
   it('Annuler ne change rien : aucun save émis', async () => {
     const w = monterChoix(specNuage(filtreAB))
     await attendreAcquisitions()
@@ -389,15 +408,38 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(emis.conditions.A.condition).toEqual({ kind: 'entre', minimum: 10_000, maximum: 30_000 })
   })
 
-  it('glissière : déplacer la borne haute met à jour la condition', async () => {
+  it('glissière : rafale d’input sans émission, un seul commit après la pause', async () => {
+    const w = monterEditeur({
+      conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
+    }, cohortesPop)
+    const glissiere = w.find('[data-filtre-borne-min-glissiere]')
+    for (const valeur of ['21000', '22000', '23000']) {
+      ;(glissiere.element as HTMLInputElement).value = valeur
+      await glissiere.trigger('input')
+    }
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    // Le pouce suit la position locale pendant le geste, sans rien committer.
+    expect((glissiere.element as HTMLInputElement).value).toBe('23000')
+    await new Promise((r) => setTimeout(r, 350))
+    const emis = w.emitted('update:modelValue') ?? []
+    expect(emis).toHaveLength(1)
+    expect((emis.at(-1)?.[0] as any).conditions.A.condition)
+      .toEqual({ kind: 'entre', minimum: 23_000, maximum: 30_000 })
+  })
+
+  it('glissière : le change (relâchement) commit immédiatement, sans attendre la pause', async () => {
     const w = monterEditeur({
       conditions: { A: filtreAB.conditions.A }, expression: 'A', auto: true,
     }, cohortesPop)
     const glissiere = w.find('[data-filtre-borne-max-glissiere]')
     ;(glissiere.element as HTMLInputElement).value = '25000'
     await glissiere.trigger('input')
-    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
-    expect(emis.conditions.A.condition).toMatchObject({ kind: 'entre', maximum: 25_000 })
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    await glissiere.trigger('change')
+    const emis = w.emitted('update:modelValue') ?? []
+    expect(emis).toHaveLength(1)
+    expect((emis.at(-1)?.[0] as any).conditions.A.condition)
+      .toEqual({ kind: 'entre', minimum: 20_000, maximum: 25_000 })
   })
 
   it('« mesurée sur » limité aux niveaux publiés de la Cellule', async () => {

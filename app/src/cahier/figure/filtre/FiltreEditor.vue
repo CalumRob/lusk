@@ -12,7 +12,7 @@
  * et les cohortes déjà lues, et rend chaque changement au parent. Rien
  * n'entre dans le document avant le « Valider » du dialogue.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
@@ -91,9 +91,8 @@ function emettre(next: FiltreSpecData): void {
   emit('update:modelValue', next)
 }
 function avecEntree(lettre: string, entree: FiltreConditionEntree): void {
-  const next = clonerSpec()
-  next.conditions[lettre] = entree
-  emettre(next)
+  // Copie du seul chemin changé (la condition) : jamais de clonage JSON du spec entier.
+  emettre({ ...props.modelValue, conditions: { ...props.modelValue.conditions, [lettre]: entree } })
 }
 
 /* ---------------------------------------------------------- lignes de conditions */
@@ -308,8 +307,26 @@ function commettreCellule(): void {
 
 /* ---------------------------------------------------------- valeurs candidates et étendue observée */
 
-/** Les territoires candidats de la figure, ramenés au niveau mesuré de la condition. */
+/**
+ * Les territoires candidats de la figure, ramenés au niveau mesuré de la condition.
+ * Mémoïsés par identité de la référence (WeakMap), niveau de lignes et niveau mesuré :
+ * un rescannage de la référence par appel coûtait à chaque tick de glissière.
+ */
+const cacheCandidats = new WeakMap<object, Map<string, Set<string>>>()
 function identifiantsCandidats(niveau: FigureLevel): Set<string> {
+  let parReference = cacheCandidats.get(props.reference)
+  if (!parReference) {
+    parReference = new Map()
+    cacheCandidats.set(props.reference, parReference)
+  }
+  const cle = `${props.niveauLignes}|${niveau}`
+  const enCache = parReference.get(cle)
+  if (enCache) return enCache
+  const calcule = calculerIdentifiantsCandidats(niveau)
+  parReference.set(cle, calcule)
+  return calcule
+}
+function calculerIdentifiantsCandidats(niveau: FigureLevel): Set<string> {
   const lignes = props.reference.filter((t) => t.type === props.niveauLignes)
   if (niveau === props.niveauLignes) return new Set(lignes.map((t) => t.territoire))
   const ids = new Set<string>()
@@ -357,7 +374,11 @@ interface EtendueCache {
  * résultat (leçon #1089 retour 3 : un cache empoisonné par le calcul fait
  * avant l'arrivée de la cohorte la rendait invisible pour toujours).
  */
-const cacheEtendues = new Map<string, EtendueCache>()
+/**
+ * Clé O(1) : l'ensemble des candidats mémoïsé EST l'identité (référence, niveau de
+ * lignes, niveau mesuré) — on s'en sert comme clé WeakMap, plus aucun tri+join des id.
+ */
+const cacheEtendues = new WeakMap<Set<string>, Map<string, EtendueCache>>()
 function cohorteDe(entree: FiltreConditionEntree) {
   if (entree.source.kind !== 'cellule') return undefined
   const { cellule, niveau } = entree.source
@@ -367,8 +388,13 @@ function etenduePour(entree: FiltreConditionEntree): EtendueCache | null {
   if (!cohorteDe(entree)) return null
   const { cellule, niveau } = entree.source.kind === 'cellule' ? entree.source : (null as never)
   const candidats = identifiantsCandidats(niveau)
-  const cle = `${cellKey(cellule)}|${niveau}|${[...candidats].sort().join(',')}`
-  const enCache = cacheEtendues.get(cle)
+  let parCandidats = cacheEtendues.get(candidats)
+  if (!parCandidats) {
+    parCandidats = new Map()
+    cacheEtendues.set(candidats, parCandidats)
+  }
+  const cle = cellKey(cellule)
+  const enCache = parCandidats.get(cle)
   if (enCache) return enCache
   const valeurs = valeursCandidates(entree)
   let calcule: EtendueCache
@@ -383,7 +409,7 @@ function etenduePour(entree: FiltreConditionEntree): EtendueCache | null {
       nombre: triees.length,
     }
   }
-  cacheEtendues.set(cle, calcule)
+  parCandidats.set(cle, calcule)
   return calcule
 }
 const cohorteSelection = computed(() => (selectionnee.value ? cohorteDe(selectionnee.value.entree) : undefined))
@@ -414,6 +440,36 @@ function texteBorne(valeur: number | undefined): string {
   return valeur === undefined ? '' : String(Number(valeur.toFixed(2)))
 }
 
+/**
+ * Position LOCALE des glissières pendant un déplacement : les ticks `input` ne
+ * touchent que ces deux refs — rien ne remonte au parent (ni clone, ni émission,
+ * ni re-planification) tant que le geste n'est pas posé. Le commit suit la même
+ * temporisation que les bornes saisies : 250 ms de pause, ou immédiatement au
+ * `change` (relâchement).
+ */
+const glissiereMin = ref<number | null>(null)
+const glissiereMax = ref<number | null>(null)
+let delaiGlissiere: ReturnType<typeof setTimeout> | undefined
+const glissiereMinAffichee = computed(() => glissiereMin.value ?? bornesSelection.value?.minimum ?? null)
+const glissiereMaxAffichee = computed(() => glissiereMax.value ?? bornesSelection.value?.maximum ?? null)
+function annulerGlissiere(): void {
+  if (delaiGlissiere) { clearTimeout(delaiGlissiere); delaiGlissiere = undefined }
+  glissiereMin.value = null
+  glissiereMax.value = null
+}
+function commettreGlissieres(): void {
+  const minimum = glissiereMinAffichee.value
+  const maximum = glissiereMaxAffichee.value
+  glissiereMin.value = null
+  glissiereMax.value = null
+  if (minimum === null || maximum === null) return
+  appliquerBornes(minimum, maximum)
+}
+watch(lettreSelectionnee, () => annulerGlissiere())
+onUnmounted(() => {
+  if (delaiGlissiere) clearTimeout(delaiGlissiere)
+})
+
 function appliquerBornes(minimum: number, maximum: number): void {
   const sel = selectionnee.value
   if (!sel || !Number.isFinite(minimum) || !Number.isFinite(maximum)) return
@@ -433,6 +489,7 @@ let delaiBornes: ReturnType<typeof setTimeout> | undefined
 function surBorneSaisie(ev: Event, borne: 'minimum' | 'maximum'): void {
   const valeur = lireNombre(ev.target as HTMLInputElement)
   if (valeur === null) return
+  annulerGlissiere()
   if (delaiBornes) clearTimeout(delaiBornes)
   delaiBornes = setTimeout(() => {
     const bornes = bornesSelection.value
@@ -442,6 +499,7 @@ function surBorneSaisie(ev: Event, borne: 'minimum' | 'maximum'): void {
   }, 250)
 }
 function surBorneChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
+  annulerGlissiere()
   if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
   const champ = ev.target as HTMLInputElement
   const valeur = lireNombre(champ)
@@ -455,10 +513,21 @@ function surBorneChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
 }
 function surGlissiere(ev: Event, borne: 'minimum' | 'maximum'): void {
   const valeur = lireNombre(ev.target as HTMLInputElement)
-  const bornes = bornesSelection.value
-  if (valeur === null || !bornes) return
-  if (borne === 'minimum') appliquerBornes(valeur, bornes.maximum)
-  else appliquerBornes(bornes.minimum, valeur)
+  if (valeur === null) return
+  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
+  if (borne === 'minimum') glissiereMin.value = valeur
+  else glissiereMax.value = valeur
+  if (delaiGlissiere) clearTimeout(delaiGlissiere)
+  delaiGlissiere = setTimeout(() => { delaiGlissiere = undefined; commettreGlissieres() }, 250)
+}
+function surGlissiereChangement(ev: Event, borne: 'minimum' | 'maximum'): void {
+  const valeur = lireNombre(ev.target as HTMLInputElement)
+  if (valeur === null) return
+  if (delaiBornes) { clearTimeout(delaiBornes); delaiBornes = undefined }
+  if (borne === 'minimum') glissiereMin.value = valeur
+  else glissiereMax.value = valeur
+  if (delaiGlissiere) { clearTimeout(delaiGlissiere); delaiGlissiere = undefined }
+  commettreGlissieres()
 }
 
 /* ---------------------------------------------------------- « mesurée sur » et catégories */
@@ -612,8 +681,8 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                   type="range" class="filtre-editeur__glissiere" data-filtre-borne-min-glissiere
                   :min="etendueSelection!.minimum" :max="etendueSelection!.maximum"
                   :step="(etendueSelection!.maximum - etendueSelection!.minimum) / 100 || 1"
-                  :value="bornesSelection?.minimum ?? etendueSelection!.minimum"
-                  @input="surGlissiere($event, 'minimum')"
+                  :value="glissiereMinAffichee ?? etendueSelection!.minimum"
+                  @input="surGlissiere($event, 'minimum')" @change="surGlissiereChangement($event, 'minimum')"
                 />
               </label>
               <label class="filtre-editeur__champ">
@@ -622,8 +691,8 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
                   type="range" class="filtre-editeur__glissiere" data-filtre-borne-max-glissiere
                   :min="etendueSelection!.minimum" :max="etendueSelection!.maximum"
                   :step="(etendueSelection!.maximum - etendueSelection!.minimum) / 100 || 1"
-                  :value="bornesSelection?.maximum ?? etendueSelection!.maximum"
-                  @input="surGlissiere($event, 'maximum')"
+                  :value="glissiereMaxAffichee ?? etendueSelection!.maximum"
+                  @input="surGlissiere($event, 'maximum')" @change="surGlissiereChangement($event, 'maximum')"
                 />
               </label>
             </div>
