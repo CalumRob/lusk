@@ -214,6 +214,10 @@ export const FIGURE_REASON_PUBLICATION = 'Publication indisponible.'
 export const FIGURE_REASON_SHAPE = 'Forme de cohorte non prise en charge.'
 export const FIGURE_REASON_MISSING_ROW = 'Absence de donnée.'
 export const FIGURE_REASON_ABSENT = 'Valeur absente.'
+/** Un filtre de population qui ne laisse aucun membre passant (#1089). */
+export const FIGURE_REASON_FILTRE_AUCUN_MEMBRE = 'Aucun membre ne passe le filtre.'
+/** Un agrégat filtré dont les composantes ne sont pas servies (#1089, décision propriétaire) : absent, jamais deviné. */
+export const FIGURE_REASON_FILTRE_NON_CALCULABLE = 'Valeur non calculable pour un sous-ensemble filtré.'
 
 export const FIGURE_AUCUN_POINT_TEXT = 'Aucun territoire ne porte les deux valeurs.'
 export const FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT = 'Données non disponibles pour ce territoire.'
@@ -280,6 +284,111 @@ export function figureSansUniteLabel(unite: string): string {
 /** Une unité déclarée, refusée par une figure sans unité (#1369). */
 export function figureUniteDifferenteSansUniteLabel(): string {
   return "Unité différente : cette figure n'a pas d'unité."
+}
+
+/* ------------------------------------------ Filtre de population (#1089) */
+
+export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
+export const FIGURE_FILTRE_AUCUN_TEXT = 'Aucun filtre'
+export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
+export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'
+export const FIGURE_FILTRE_RETIRER_LABEL = 'Retirer'
+export const FIGURE_FILTRE_RETIRER_CONDITION_LABEL = 'Retirer la condition'
+export const FIGURE_FILTRE_CONDITION_LABEL = 'Condition'
+export const FIGURE_FILTRE_CONDITIONS_LABEL = 'Conditions'
+export const FIGURE_FILTRE_EXPRESSION_LABEL = 'Expression'
+export const FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS = 'ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.'
+export const FIGURE_FILTRE_EXPRESSION_AIDE_EXEMPLES = 'Exemple : A ET (B OU NON C).'
+/** Borne de longueur de l'expression tapée (#1089 revue S3) : saisie bornée, validation bloquée au-delà. */
+export const FIGURE_FILTRE_EXPRESSION_MAX_LENGTH = 500
+export const FIGURE_FILTRE_MESUREE_SUR_LABEL = 'Mesurée sur'
+export const FIGURE_FILTRE_CHOISIR_VARIABLE_LABEL = 'Choisir une variable'
+export const FIGURE_FILTRE_VARIABLES_LABEL = 'Variables'
+export const FIGURE_FILTRE_MINIMUM_LABEL = 'Minimum'
+export const FIGURE_FILTRE_MAXIMUM_LABEL = 'Maximum'
+export const FIGURE_FILTRE_AUCUNE_CONDITION_TEXT = 'Aucune condition : la figure n’est pas filtrée.'
+export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette variable à ce niveau pour l’instant.'
+export const FIGURE_FILTRE_LECTURE_EN_COURS_TEXT = 'Lecture en cours…'
+/** Filtre sans effet membres sur aucune barre (#1089 revue S6) : ligne pleine de l'aperçu, jamais un blanc. */
+export const FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des barres.'
+/** Phrase d'effet aux Barres quand les segments n'ont pas tous le même niveau (#1089 revue S1) : neutre, jugée barre par barre. */
+export const FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT = 'Dans les barres où elle s’applique, elle ne compte que les territoires qui la valident.'
+/** Phrase d'effet d'une condition « dans » sans catégorie choisie (#1089 revue S6) : inerte comme une libre. */
+export const FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT = 'Sans effet tant qu’aucune catégorie n’est choisie.'
+/** Phrase d'effet d'une condition libre (#1089 revue nits) : aucune borne posée, aucun effet. */
+export const FIGURE_FILTRE_EFFET_LIBRE_TEXT = 'Sans effet tant qu’aucune borne n’est posée.'
+/** Phrase d'effet sans relation avec la cible (#1089 revue nits) : la valeur publiée reste. */
+export const FIGURE_FILTRE_EFFET_AUCUN_TEXT = 'Sans effet sur cette figure : la barre garde sa valeur publiée.'
+/** Le pluriel d'un niveau précédé de l'article, pour « mesurée sur les communes » (#1089 revue nits). */
+export const FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE: Record<FigureLevel, string> = {
+  commune: 'les communes', epci: 'les EPCI', departement: 'les départements', region: 'les régions',
+}
+/** L'article d'un niveau au singulier, pour « dont l'EPCI la valide » (#1089 revue nits). */
+export const FIGURE_FILTRE_NIVEAU_ARTICLE: Record<FigureLevel, string> = {
+  commune: 'la commune', epci: 'l’EPCI', departement: 'le département', region: 'la région',
+}
+/** Le nom pluriel du niveau en minuscule de phrase (« communes », « EPCI ») (#1089 revue nits). */
+export function figureFiltreNomPluriel(niveau: FigureLevel): string {
+  return niveau === 'epci'
+    ? 'EPCI'
+    : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
+}
+/** Effet membres aux Barres (#1089 revue nits) : la barre ne compte que les membres validants. */
+export function figureFiltreEffetMembresBarresLabel(niveauMesure: FigureLevel): string {
+  return `Elle ne compte, dans chaque barre, que les ${figureFiltreNomPluriel(niveauMesure)} qui la valident.`
+}
+/** Effet membres au Nuage (#1089 revue nits) : chaque ligne est recalculée sur ses membres validants. */
+export function figureFiltreEffetRecalculLabel(niveauLignes: FigureLevel, niveauMesure: FigureLevel): string {
+  const accord = niveauMesure === 'commune' || niveauMesure === 'region' ? 'retenues' : 'retenus'
+  return `Elle recalcule chaque ${FIGURE_FILTRE_NIVEAU_SINGULIER[niveauLignes]} sur ses ${figureFiltreNomPluriel(niveauMesure)} ${accord}.`
+}
+/** Effet inclusion au niveau propre (#1089 revue nits). */
+export function figureFiltreEffetInclusionMemeNiveauLabel(niveauLignes: FigureLevel): string {
+  return `Elle ne garde que les ${figureFiltreNomPluriel(niveauLignes)} qui la valident.`
+}
+/** Effet inclusion sur l'ancêtre (#1089 revue nits). */
+export function figureFiltreEffetInclusionAutreNiveauLabel(niveauLignes: FigureLevel, niveauMesure: FigureLevel): string {
+  return `Elle garde les ${figureFiltreNomPluriel(niveauLignes)} dont ${FIGURE_FILTRE_NIVEAU_ARTICLE[niveauMesure]} la valide.`
+}
+/** Phrase d'absence du compte d'aperçu (#1089 revue) : sa propre ligne, jamais jointe par un tiret. */
+export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les composantes nécessaires ne sont pas publiées.'
+export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'
+export const FIGURE_FILTRE_AU_PLUS_LABEL = 'au plus'
+export const FIGURE_FILTRE_ENTRE_LABEL = 'entre'
+export const FIGURE_FILTRE_DANS_LABEL = 'dans'
+/** Le compte retenu au niveau de la figure : « 737 communes retenues sur 1 202 ». */
+export function figureFiltreRetenuLabel(retenues: number, total: number, niveau: FigureLevel = 'commune'): string {
+  return figureFiltreRetenusLabel(retenues, total, niveau)
+}
+
+/** Repli honnête quand aucun libellé lecteur ne se résout (#1089 revue item 6) : jamais un code. */
+export const FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL = 'variable indisponible'
+
+export const FIGURE_FILTRE_NIVEAU_SINGULIER = {
+  commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
+} as const
+const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
+
+/** Le nom du niveau accordé au compte : pluriel existant, singulier quand le compte vaut 1. */
+function figureFiltreNomNiveau(retenues: number, niveau: FigureLevel): string {
+  return retenues > 1 ? figureFiltreNomPluriel(niveau) : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
+}
+
+/** « 737 communes retenues sur 1 202 » : le niveau pluriel existant, l'accord du niveau. */
+export function figureFiltreRetenusLabel(retenues: number, total: number, niveau: FigureLevel): string {
+  const feminin = niveau === 'commune' || niveau === 'region'
+  const accord = retenues > 1
+    ? (feminin ? 'retenues' : 'retenus')
+    : (feminin ? 'retenue' : 'retenu')
+  return `${FORMAT_COMPTE_FILTRE.format(retenues)} ${figureFiltreNomNiveau(retenues, niveau)} ${accord} sur ${FORMAT_COMPTE_FILTRE.format(total)}`
+}
+
+/**
+ * « Retient 312 communes sur 1 202 » (#1089 retour 5) : le compte d'UNE condition
+ * seule, à son niveau mesuré — jamais « retenues » (accord du verbe), aucun tiret.
+ */
+export function figureFiltreRetientLabel(retenues: number, total: number, niveau: FigureLevel): string {
+  return `Retient ${FORMAT_COMPTE_FILTRE.format(retenues)} ${figureFiltreNomNiveau(retenues, niveau)} sur ${FORMAT_COMPTE_FILTRE.format(total)}`
 }
 
 /** Le libellé de chaque encodage demandé par un style de figure. */

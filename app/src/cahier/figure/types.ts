@@ -144,6 +144,7 @@ export type {
 } from './barres/types'
 export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'
 import type { FigureBarsSpec } from './barres/types'
+import type { FiltreSpecData } from './core/filtre'
 import type { FigureReperes } from './repere/types'
 
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
@@ -168,6 +169,12 @@ export interface CahierFigureSpec {
   bars?: FigureBarsSpec
   /** Les repères par axe du Nuage (#1369 r15) ; les Barres portent les leurs dans `bars`. */
   reperes?: FigureReperes
+  /**
+   * Le filtre de population de l'auteur (#1089, essai) : conditions par
+   * lettre + texte d'expression tapé verbatim + drapeau auto. Absent ou
+   * sans condition = aucun filtre, comportement inchangé.
+   */
+  filtre?: FiltreSpecData
 }
 
 /** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */

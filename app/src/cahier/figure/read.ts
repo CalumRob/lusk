@@ -15,8 +15,9 @@ import {
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
-import { cellulesLiees } from './grammar'
-import type { CahierFigureSpec, FigureLevel } from './types'
+import { lecturesFiltre, niveauxMembresFiltre } from './core/filtre'
+import { cellulesDuNuage } from './nuage/modele'
+import type { CahierFigureSpec, FigureCell, FigureLevel } from './types'
 
 export type { AcquisitionOptions }
 export type { CelluleRefRead }
@@ -28,19 +29,50 @@ export function figureReadLevel(spec: CahierFigureSpec): FigureLevel {
 
 /** Les lectures exactes d'une Figure, sans doublon interne. */
 export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel | null): CelluleRefRead[] {
+  // Filtre de population (#1089) : les prédicats se lisent à leur niveau propre,
+  // et les Cellules recalculées au niveau membre des prédicats plus fins. Un
+  // seuil changé sur une Cellule déjà lue ne modifie pas ce plan.
+  const ajouteLecturesFiltre = (reads: CelluleRefRead[], seen: Set<string>, cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>) => {
+    for (const lecture of lecturesFiltre(spec.filtre)) {
+      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      reads.push({ cell: lecture.cell, level: lecture.level })
+    }
+    for (const { cell, niveauCible } of cellulesRecalcul) {
+      for (const niveau of niveauxMembresFiltre(spec.filtre, niveauCible)) {
+        const key = `${cellKey(cell)}|${niveau}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        reads.push({ cell, level: niveau })
+      }
+    }
+  }
   if (spec.bars) {
     const niveauDefaut = niveauCahier ?? 'region'
     const seen = new Set<string>()
     const reads: CelluleRefRead[] = []
+    const cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }> = []
     for (const barre of spec.bars.bars) {
       for (const segment of barre.segments) {
         const level = segment.territory.kind === 'fixed' ? segment.territory.type : niveauDefaut
         const key = `${cellKey(segment.cell)}|${level}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        reads.push({ cell: segment.cell, level })
+        if (!seen.has(key)) {
+          seen.add(key)
+          reads.push({ cell: segment.cell, level })
+        }
+        cellulesRecalcul.push({ cell: segment.cell, niveauCible: level })
       }
     }
+    // Le repère variable se recalcule comme un segment lié au Cahier (#1089 revue B1) :
+    // sa lecture aux niveaux membres des prédicats plus fins entre dans le plan AVANT
+    // les lectures du filtre, sinon son recalcul filtré n'a jamais sa cohorte.
+    const repereVariableBarres = [spec.bars.reperes?.x, spec.bars.reperes?.y]
+      .find((repere) => repere && 'cellule' in repere)
+    if (repereVariableBarres && 'cellule' in repereVariableBarres) {
+      cellulesRecalcul.push({ cell: repereVariableBarres.cellule, niveauCible: niveauDefaut })
+    }
+    ajouteLecturesFiltre(reads, seen, cellulesRecalcul)
     // Le repère variable se lit comme un segment lié au Cahier (#1369 r16).
     const repereVariable = [spec.bars.reperes?.x, spec.bars.reperes?.y]
       .find((repere) => repere && 'cellule' in repere)
@@ -50,7 +82,21 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     }
     return reads
   }
-  const reads = cellulesLiees(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
+  const reads: CelluleRefRead[] = cellulesDuNuage(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
+  const cellulesRecalculNuage = cellulesDuNuage(spec).map((cell) => ({ cell, niveauCible: figureReadLevel(spec) }))
+  // Le repère variable du Nuage se recalcule sur le focal comme les lignes (#1089 revue B1/B2).
+  if (niveauCahier) {
+    for (const repere of [spec.reperes?.x, spec.reperes?.y]) {
+      if (repere && 'cellule' in repere) {
+        cellulesRecalculNuage.push({ cell: repere.cellule, niveauCible: niveauCahier })
+      }
+    }
+  }
+  ajouteLecturesFiltre(
+    reads,
+    new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`)),
+    cellulesRecalculNuage,
+  )
   // Repères variables (#1369 r16) : lus au niveau du territoire focal, jamais
   // sans territoire — pas de lecture, pas de ligne.
   if (niveauCahier) {

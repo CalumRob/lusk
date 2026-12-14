@@ -34,10 +34,10 @@ export interface CelluleLabelParts {
 
 const DETAIL_AXES = ['detail', 'declared_detail'] as const
 
-export function resourceForCell(
-  discovery: readonly DiscoveryResource[],
+export function resourceForCell<T extends { resource_id: string }>(
+  discovery: readonly T[],
   resourceId: string,
-): DiscoveryResource | undefined {
+): T | undefined {
   return discovery.find((resource) => resource.resource_id === resourceId)
 }
 

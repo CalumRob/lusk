@@ -15,6 +15,9 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { Territoire } from '@/payload/types'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
@@ -30,7 +33,7 @@ import {
   FIGURE_AJOUTER_ARRET_LABEL, FIGURE_ARRETS_MAX_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
-  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
+  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL, FIGURE_FILTRE_AUCUN_LABEL,
   FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
@@ -80,13 +83,15 @@ const props = defineProps<{
   figureCategories?: Array<{ key: string; label: string; color: string }>
   figureColourType?: 'numerique' | 'categoriel' | null
   figureColourDomain?: { min: number; max: number } | null
-  figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
+  figureDiscovery?: readonly FigureDiscoveryResource[]
   /** L'étendue de l'axe des valeurs d'une Figure de Barres : la ligne de repère naît dedans. */
   figureBarsAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe Y d'un Nuage : son repère naît en son milieu (#1369). */
   figureYAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe X d'un Nuage : son repère peut basculer dessus (#1369 r15). */
   figureXAxis?: { minimum: number; maximum: number } | null
+  /** La référence territoriale : catégories des prédicats de référence (#1089). */
+  figureReference?: readonly Territoire[]
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -106,6 +111,7 @@ const emit = defineEmits<{
   setFigureCategoryColor: [key: string, color: string | null]
   setFigureColours: [change: { scale?: unknown | null; categories?: Record<string, string> | null }]
   removeFigureEncoding: [encoding: FigureEncoding]
+  removeFigureFilter: []
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
@@ -161,6 +167,15 @@ const figurePrereglageLabel = computed(() => {
 })
 
 const figureSpec = computed(() => (props.figureAttrs?.spec ?? null) as CahierFigureSpec | null)
+
+/** Le résumé de la rangée « Filtre » des Données (#1089 revue) : la verbalisation, ou « aucun ». */
+const resumeFiltre = computed(() => {
+  const filtre = figureSpec.value?.filtre
+  if (!filtre || !Object.keys(filtre.conditions).length) return FIGURE_FILTRE_AUCUN_LABEL
+  return verbaliserFiltre(filtre, { discovery: props.figureDiscovery ?? [], reference: props.figureReference ?? [] })
+    ?? filtre.expression
+    ?? FIGURE_FILTRE_AUCUN_LABEL
+})
 
 /* ------------------------------------------------- barres (#1369) */
 
@@ -561,6 +576,27 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
               </div>
               </template>
+              <div class="ed-figure-row-wrap">
+                <button
+                  type="button"
+                  class="ed-figure-row"
+                  data-filtre-ligne
+                  :aria-label="`${FIGURE_SECTION_FILTRE_LABEL} : ${resumeFiltre}`"
+                  @mousedown.prevent
+                  @click="emit('editFigure', 'filtre' as FigureEncoding)"
+                >
+                  <span class="ed-figure-row__label">{{ FIGURE_SECTION_FILTRE_LABEL }} :</span>
+                  <span class="ed-figure-row__value">{{ resumeFiltre }}</span>
+                </button>
+                <button
+                  v-if="figureSpec?.filtre && Object.keys(figureSpec.filtre.conditions).length > 0"
+                  type="button"
+                  class="ed-figure-row__retirer"
+                  :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_SECTION_FILTRE_LABEL}`"
+                  @mousedown.prevent
+                  @click="emit('removeFigureFilter')"
+                >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+              </div>
             </div>
           </div>
 

@@ -20,7 +20,7 @@ import {
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
-import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
+import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -244,7 +244,12 @@ const CahierDocNodes = defineComponent({
             }
             const inner = inline(c.content as CahierNode[])
             const isAuto = figureTextAttrs?.auto !== false
-            const fallback = (!inner.length && isAuto) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
+            // (#1089 revue a + B3) Vidé et figé auto:false sans écrit dans la spec :
+            // le défaut généré ne reprend sa place que pour le SOUS-TITRE. Un
+            // titre/légende/source vidé délibérément reste vide.
+            const roleTexte = RÔLE_PAR_NOEUD[c.type as NomNoeudTexteFigure]
+            const sansEcrit = !String(roleTexte ? (spec.texts as any)?.[roleTexte] ?? '' : '').trim()
+            const fallback = (!inner.length && (isAuto || (roleTexte === 'subtitle' && sansEcrit))) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
           return h('figure', {
@@ -262,7 +267,7 @@ const CahierDocNodes = defineComponent({
               '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
             },
             'data-hide-title': !show.title ? '' : undefined,
-            'data-hide-subtitle': !show.subtitle ? '' : undefined,
+            'data-hide-subtitle': !show.subtitle && !model.subtitleVisible ? '' : undefined,
             'data-hide-axes': !show.axisTitles ? '' : undefined,
             'data-hide-legend': !show.legend ? '' : undefined,
             'data-colour-scale': model.colourLegend ? '' : undefined,

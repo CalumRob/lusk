@@ -16,6 +16,7 @@ import { extensionsCahier, dansTableau } from './editorSchema'
 import { setFigureAttrs } from './figureAttrs'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import { avecSousTitreActiveSiFiltreAjoute } from '@/cahier/figure/core/filtre'
 import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
@@ -388,7 +389,27 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
         if (!child.content.eq(fragment)) replacements.push({ from, to, text: '', frag: fragment })
         return
       }
-      if ((child.attrs as any).auto === false) return
+      if ((child.attrs as any).auto === false) {
+        // (#1089 revue a + B3) Seul le SOUS-TITRE vidé sans écrit dans la spec
+        // (spec.texts.subtitle) n'est pas un texte auteur : il redevient auto et
+        // le défaut généré (verbalisation du filtre comprise) reprend sa place.
+        // Un titre/légende/source vidé délibérément reste vide — jamais ressuscité.
+        const role = (RÔLE_PAR_NOEUD as any)[name] as string | undefined
+        if (role !== 'subtitle') return
+        const ecritSpec = String((spec.texts as any)?.subtitle ?? '').trim()
+        if (child.textContent.trim() || ecritSpec) return
+        const wanted0 = String((defaults as any)[name] ?? '')
+        const typeNoeud = state.schema.nodes[name]
+        if (!typeNoeud) return
+        const nouveau = typeNoeud.create(
+          { ...(child.attrs as any), auto: true },
+          wanted0 ? [state.schema.text(wanted0)] : [],
+        )
+        replacements.push({
+          from: pos + 1 + offset, to: pos + 1 + offset + child.nodeSize, text: '', frag: Fragment.fromArray([nouveau]),
+        })
+        return
+      }
       const wanted = String((defaults as any)[name] ?? '')
       const current = child.textContent
       if (current === wanted) return
@@ -538,11 +559,13 @@ function insertTable(rows: number, cols: number) { if (editor.value?.isActive('t
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
   if (!ed) return
+  // Même commit que l'édition (#1089 revue) : une figure neuve filtrée démarre sous-titre actif.
+  const specFinale = avecSousTitreActiveSiFiltreAjoute(null, spec)
   ;(ed.storage as any).figureTextAuto.suppress = true
   try {
     ed.chain().focus().insertContent({
       type: 'figure',
-      attrs: { spec, id: nextFigureId() },
+      attrs: { spec: specFinale, id: nextFigureId() },
       content: [
         { type: 'figureTitle', attrs: { auto: true } },
         { type: 'figureSubtitle', attrs: { auto: true } },
@@ -589,6 +612,7 @@ const toolbarState = computed(() => ({
   figureBarsAxis: figureBarsAxis.value,
   figureYAxis: figureYAxis.value,
   figureXAxis: figureXAxis.value,
+  figureReference: figureCtx?.reference.value ?? null,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -677,6 +701,18 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
   },
+  /** Retire le filtre entier (#1089) : même chemin d'écriture que les encodages (undo identique) ; le drapeau du sous-titre est conservé tel quel. */
+  removeFigureFilter: () => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    const suivant = { ...spec }
+    delete suivant.filtre
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: suivant })
+    syncFigureDefaults(ed)
+  },
   editFigure: (encoding?: string) => {
     // The Figure under edition is remembered by id: the modal can outlive the
     // selection, and « Valider » must reach this very Figure wherever it sits.
@@ -733,7 +769,11 @@ const toolbarActions = {
     if (!found) return
     // Une Couleur changée par le dialogue repart de son défaut : les couleurs
     // héritées décrivaient l'ancienne variable (#1369 r15).
-    const specFinal = specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec)
+    // Ajout d'un filtre : le sous-titre s'active au même commit (#1089 revue, lien dur).
+    const specFinal = avecSousTitreActiveSiFiltreAjoute(
+      found.node.attrs.spec as CahierFigureSpec,
+      specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec),
+    )
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specFinal })
     figureEditEncoding.value = null
     syncFigureDefaults(ed)
@@ -784,6 +824,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-y-axis="figureYAxis"
         :figure-x-axis="figureXAxis"
         :figure-discovery="figureCtx?.discovery.value ?? []"
+        :figure-reference="figureCtx?.reference.value ?? []"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -817,6 +858,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
         @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => toolbarActions.setFigureColours(v)"
         @remove-figure-encoding="(enc: FigureEncoding) => toolbarActions.removeFigureEncoding(enc)"
+        @remove-figure-filter="() => toolbarActions.removeFigureFilter()"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"

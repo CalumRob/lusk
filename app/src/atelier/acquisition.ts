@@ -143,6 +143,11 @@ function normaliseEntry(entry: unknown): CohortValue | null {
   if (!isRecord(entry)) return null
   const territory = territoryOf(entry)
   if (!territory) return null
+  // Pas de composantes ici (#1089 revue B4) : `numerateur`/`denominateur` ne
+  // sont pas des champs du contrat de lecture v1, et les compteurs génériques
+  // servis (`support_count`/`denominator_count`) ne sont pas des composantes
+  // déclarées — les mapper devinerait la sémantique. Quand le catalogue v2
+  // déclarera les composantes d'une Cellule, elles se mapperont ici.
   return {
     territory: territory.id,
     type: territory.type,
