@@ -3,10 +3,11 @@
 # du membre périmé (revue #1447 KEY 3) : un zip réémis sous le MÊME nom de
 # fichier ne doit jamais laisser le brut lire l'ancien membre extrait. Sur
 # `main`, chaque brut dézipait avec `unzip(overwrite = FALSE)` — le test
-# rejoue ce chemin historique explicitement (rouge : les valeurs restent
-# celles de la première édition) puis le chemin du graphe actuel
-# (cible d'extraction `extraire_archive()` + brut branché sur le chemin
-# extrait — vert : les nouvelles valeurs sont lues).
+# rejoue le corps de l'ancien brut tel quel (démonstration rouge : les
+# valeurs restent celles de la première édition) puis le chemin du graphe
+# actuel (cible d'extraction `extraire_archive()` + brut branché sur le
+# chemin extrait — vert : les nouvelles valeurs sont lues, et un brut qui
+# ignorerait l'argument pour re-dézipper en `overwrite = FALSE` échouerait).
 
 # fabriquer_zip_serie -------------------------------------------------------------
 # Un zip de fixture de la série historique sous le nom EXACT du cache
@@ -64,13 +65,20 @@ test_that("extraire_archive : membres déclarés exactement, toujours écrasés,
 
   # une archive absente : refus nommant le chemin
   expect_error(
-    extraire_archive(file.path(cache, "absent.zip"), extrait),
+    extraire_archive(file.path(cache, "absent.zip"), extrait,
+                     membres = "membre-lu.csv"),
     "absent")
 
   # un .7z ne passe pas par l'extracteur générique (seam documenté ocsge.R)
   faux7z <- file.path(cache, "archive.7z")
   writeLines("pas un 7z", faux7z)
-  expect_error(extraire_archive(faux7z, extrait), "7z|7-Zip")
+  expect_error(extraire_archive(faux7z, extrait, membres = "stops.txt"),
+               "7z|7-Zip")
+
+  # `membres` est requis (#1450 PR2 revue) : l'omettre refuse à l'appel —
+  # aucun défaut silencieux n'extrait « tout » par accident ; seul le seam
+  # OCS-GE zip passe explicitement `membres = NULL`.
+  expect_error(extraire_archive(zip, extrait), "membres")
 
   # l'empreinte épinglée gouverne avant extraction
   con <- file(zip, "rb")
@@ -100,23 +108,37 @@ test_that("extraire_archive : un membre réémis sous le même nom de zip est to
   fabriquer_zip_serie(cache, 100, 120)
   zip <- file.path(cache, "DS_RP_SERIE_HISTORIQUE_2023_CSV_FR.zip")
 
-  # --- le chemin historique de `main` (rouge) ---------------------------------
-  # Ancien comportement des bruts : unzip(overwrite = FALSE) dans le dossier
-  # partagé — la première extraction fait foi indéfiniment.
-  suppressWarnings(utils::unzip(zip, exdir = extrait, overwrite = FALSE))
-  ancien <- lire_serie_historique_pop(
-    file.path(extrait, NOM_FICHIER_SERIE_HISTORIQUE))
+  # --- le corps de l'ancien brut de `main`, rejoué tel quel (rouge) ----------
+  # `construire_brut_population_bracket` de main dézipait lui-même avec
+  # overwrite = FALSE dans le dossier partagé, puis lisait le membre extrait.
+  # Cette réplique locale rejoue ce corps à l'identique sur le cache fixture :
+  # c'est une DÉMONSTRATION du mécanisme (elle passe aussi sur HEAD, par
+  # construction) — la sonde discriminante du nouveau contrat est le segment
+  # vert ci-dessous, et le rejeu de la cible d'extraction est épinglé au
+  # graphe (format = "file" + dépendances, test-targets-graphe-complet).
+  ancien_brut_bracket <- function(cache) {
+    extrait <- dossier_extrait_cache(cache)
+    if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+    zip_serie <- MANIFEST_SERIE_HISTORIQUE$fichier[[1L]]
+    suppressWarnings(
+      utils::unzip(file.path(cache, zip_serie), exdir = extrait,
+                   overwrite = FALSE)
+    )
+    lire_serie_historique_pop(
+      file.path(extrait, NOM_FICHIER_SERIE_HISTORIQUE))
+  }
+
+  ancien <- ancien_brut_bracket(cache)
   expect_equal(ancien$pop_debut, 100)
   expect_equal(ancien$pop_fin, 120)
 
   # le zip change sous le MÊME nom de fichier (réémission corrigée)
   fabriquer_zip_serie(cache, 200, 240)
 
-  # ROUGE sur l'ancien chemin : overwrite = FALSE laisse le membre périmé —
-  # le brut lirait 100/120 en attestant le zip réémis.
-  suppressWarnings(utils::unzip(zip, exdir = extrait, overwrite = FALSE))
-  perime <- lire_serie_historique_pop(
-    file.path(extrait, NOM_FICHIER_SERIE_HISTORIQUE))
+  # ROUGE (démonstration) : l'ancien corps relit le membre périmé 100/120
+  # alors que le zip du cache porte 200/240 — le brut de main attestait le
+  # zip réémis en publiant les anciennes valeurs.
+  perime <- ancien_brut_bracket(cache)
   expect_equal(perime$pop_debut, 100)
   expect_equal(perime$pop_fin, 120)
 
@@ -178,4 +200,11 @@ test_that("membres_extraction : chaque archive lue par un brut est déclarée un
 
   # un membre inconnu dans le résultat d'une cible refuse bruyamment
   expect_error(chemin_extrait(c(a = "x", b = "y"), "c.csv"), "inconnu")
+  # un vecteur NOMMÉ de longueur 1 dont le nom ne correspond pas refuse
+  # aussi (#1450 PR2 revue) : un nom porté est un fait déclaré — seul le
+  # scalaire non nommé (cible à un membre déballeée) passe pour tout membre.
+  expect_error(chemin_extrait(c("autre.csv" = "x"), "membre.csv"), "inconnu")
+  expect_identical(chemin_extrait("scalaire.csv", "membre.csv"),
+                   "scalaire.csv")
+  expect_identical(chemin_extrait(c("membre.csv" = "x"), "membre.csv"), "x")
 })

@@ -1775,11 +1775,19 @@ test_that("aucun code de R/ n'extrait hors l'extracteur unique — audit du name
             ""
           }
           texte <- paste(deparse(y), collapse = " ")
-          if (grepl("unzip|unarchive|archive_read|sevenzip|untar",
-                    nom_tete, ignore.case = TRUE) ||
-              (identical(nom_tete, "do.call") &&
-               grepl("unzip|unarchive|archive_read|sevenzip|untar",
-                     texte, ignore.case = TRUE))) {
+          # Motif d'extraction (#1450 PR2 revue, angles morts résiduels) :
+          # têtes directes (dont archive_extract), do.call/eval/system*
+          # dont le texte nomme une extraction, et affectation d'un alias
+          # (`f <- utils::unzip`) — les formes contrivées restantes
+          # (`eval(parse(...))` opaque) restent le grep indépendant.
+          motif_extraction <- paste0(
+            "unzip|unarchive|archive_read|archive_extract|sevenzip|untar")
+          if (grepl(motif_extraction, nom_tete, ignore.case = TRUE) ||
+              ((nom_tete %in% c("do.call", "eval", "system", "system2")) &&
+               grepl(paste0(motif_extraction, "|7z|7-Zip"), texte,
+                     ignore.case = TRUE)) ||
+              (nom_tete %in% c("<-", "=", "assign") &&
+               grepl(motif_extraction, texte, ignore.case = TRUE))) {
             trouves <<- c(trouves, texte)
           }
         }
@@ -1832,6 +1840,16 @@ test_that("aucun code de R/ n'extrait hors l'extracteur unique — audit du name
   expect_true(length(auditer_fonction(sonde(
     "function(f) { f(, 1); utils::unzip(\"a.zip\") }"))) >= 1L,
     info = "sonde argument manquant masquant un unzip")
+  # #1450 PR2 revue : formes résiduelles prouvées aveugles — motif étendu.
+  expect_true(length(auditer_fonction(sonde(
+    "function(z) archive::archive_extract(z)"))) >= 1L,
+    info = "sonde archive_extract non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(z) system(paste(\"7z x\", z))"))) >= 1L,
+    info = "sonde system 7z non détectée")
+  expect_true(length(auditer_fonction(sonde(
+    "function(z) { f <- utils::unzip; f(z) }"))) >= 1L,
+    info = "sonde alias non détectée")
   expect_identical(auditer_fonction(sonde("function(x) x + 1")),
                    character(0))
 
