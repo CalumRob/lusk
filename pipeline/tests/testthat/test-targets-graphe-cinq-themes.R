@@ -1599,10 +1599,31 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   expect_true("fichier_serie_historique" %in%
                 dependances("vintages_table_artificialisation"),
               info = "les vintages artificialisation projettent la série")
+  # #1424 S7 P6 D4 : le brut mobilité ne DÉCLARE PLUS sncf/dila (jamais
+  # lus par construire_donnees_mobilite) — ses vintages les projettent
+  # toujours (le download ordonne la table, la provenance publiée survit).
+  for (fichier in c("fichier_sncf_voyageurs", "fichier_dila_bdl")) {
+    expect_false(fichier %in% dependances("brut_mobilite"),
+                 info = paste("brut_mobilite ne lit pas", fichier))
+    expect_true(fichier %in% dependances("vintages_table_mobilite"),
+                info = paste("vintages_table_mobilite projette", fichier))
+  }
+  # #1424 S7 P6 D5 : le brut des états LIT le référentiel communes_limites
+  # (toujours, archives présentes) et le zip COG (conditionnel) — deux
+  # dépendances fichier déclarées, jamais projetées par ses vintages.
+  for (fichier in c("fichier_communes_limites", "fichier_cog_passage")) {
+    expect_true(fichier %in% dependances("brut_artificialisation"),
+                info = paste("brut_artificialisation lit", fichier))
+    expect_false(fichier %in% dependances("vintages_table_artificialisation"),
+                 info = paste("vintages artificialisation ne projette pas",
+                              fichier))
+  }
   # Les sources partagées sont bien consommées des deux côtés (le partage
   # est réel, pas une absence de câblage) : `fichier_epci` est une dépendance
-  # directe des bruts population, logement_stock et enaf.
-  for (theme in c("population", "logement_stock", "enaf")) {
+  # directe des bruts qui extraient la base eux-mêmes — population,
+  # logement_stock, enaf, et depuis #1424 S7 P6 (D5) effectifs/chômage.
+  for (theme in c("population", "logement_stock", "enaf",
+                  "effectifs_salaries", "chomage")) {
     expect_true("fichier_epci" %in% dependances(paste0("brut_", theme)),
                 info = paste("brut_", theme, "ne suit pas fichier_epci"))
   }
