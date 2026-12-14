@@ -972,6 +972,106 @@ construire_ocsge_milieux <- function(cache, communes, sortie) {
   rattacher_ocsge_communes(communes, ocsge)
 }
 
+# construire_etats_ocsge_communes ------------------------------------------------
+# Le raccord des états sur une table de communes identité (issue #1424 S7 P5 —
+# le corps de l'ancien construire_ocsge_milieux, extrait verbatim sous son nom
+# de contenu) : le référentiel géométrique PARTAGÉ communes_limites.geojson
+# (le même WFS Admin Express que le thème Mobilité lit — lire_communes_limites,
+# la source partagée) est lu, aligné sur les codes INSEE de la table
+# (code_insee -> code), puis construire_donnees_ocsge agrège les états par
+# commune sur cette géométrie et rattacher_ocsge_communes les porte dans la
+# table. L'alignement COG 2025 et ses refus bruyants (table de passage) sont
+# ceux de l'ancien raccord, inchangés.
+construire_etats_ocsge_communes <- function(cache, communes, sortie) {
+  chemin_limites <- file.path(cache, "communes_limites.geojson")
+  if (!file.exists(chemin_limites)) {
+    stop("Le référentiel géométrique communes_limites.geojson est absent du ",
+         "cache (", chemin_limites, ") — nécessaire au raccord OCS-GE (le ",
+         "même WFS Admin Express que le thème Mobilité, la source partagée).",
+         call. = FALSE)
+  }
+  limites <- lire_communes_limites(chemin_limites) %>%
+    dplyr::rename(code = code_insee)
+
+  # l'édition du cache : tout code du référentiel doit appartenir à la base
+  # (COG 2025). Hors base -> l'édition diffère -> traduire via passage_cog.
+  base_codes <- unique(as.character(communes$code))
+  hors_base <- setdiff(as.character(limites$code), base_codes)
+  if (length(hors_base) > 0) {
+    zip_cog <- file.path(cache, "table_passage_annuelle_2025.zip")
+    if (!file.exists(zip_cog)) {
+      stop("L'édition du référentiel communes_limites.geojson du cache diffère ",
+           "du COG 2025 de la base (", length(hors_base), " code(s) hors base, ",
+           "ex. ", paste(utils::head(hors_base, 3), collapse = ", "), ") et la ",
+           "table de passage table_passage_annuelle_2025.zip (le fragment ",
+           "partagé cog_passage, #227) est absente du cache — jamais une NA ",
+           "silencieuse : fournir la table de passage ou une géométrie COG ",
+           "2025.", call. = FALSE)
+    }
+    mappe <- construire_mappe_cog_bretagne(zip_cog)
+    limites$code <- passage_cog(limites$code, mappe)
+  }
+
+  limites <- limites %>%
+    dplyr::semi_join(communes, by = "code")
+  ocsge <- construire_donnees_ocsge(
+    cache = cache, communes = limites,
+    sortie = file.path(dirname(sortie), "ocsge_communes.rds")
+  )
+  rattacher_ocsge_communes(communes, ocsge)
+}
+
+# construire_brut_etats_ocsge ----------------------------------------------------
+# Le brut des états OCS-GE (issue #1424 S7 P5) : la table des communes de la
+# base EPCI (l'identité partagée, lue par lire_epci) portant, QUAND les huit
+# archives d'état sont présentes dans le cache, les états d'artificialisation
+# par commune (artif_m2 / artif_m3 + millesime_ocsge_debut/fin) via
+# construire_etats_ocsge_communes ci-dessus — le même raccord que l'ancien
+# assembleur du bundle, restreint à ses entrées propres. Archives ABSENTES ->
+# la table d'identité inchangée, SANS colonne d'état (le chemin
+# rétro-compatible de l'ancien builder : l'agrégat artificialisation porte
+# alors ses populations sans états, et le builder de ressource refuse
+# bruyamment les colonnes OCS-GE absentes, Q-M7). Une commune de la base
+# absente de la table OCS-GE agrégée garde NA sur les états (la jointure à
+# gauche de rattacher_ocsge_communes — jamais un 0 inventé).
+# Persiste la table sous data/processed/milieux/ocsge_communes.rds
+# (idempotent) et la retourne. Le brut ne porte AUCUNE population : le
+# bracket entre dans l'agrégat (agregats_artificialisation.R), jamais ici.
+construire_brut_etats_ocsge <- function(cache = "data/raw",
+                                        sortie = "data/processed/milieux/ocsge_communes.rds") {
+  extrait <- dossier_extrait_cache(cache)
+  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+
+  # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
+  # télécharge, on l'extrait ici (idempotent) pour lire l'identité des communes
+  zip_epci <- MANIFEST_EPCI$fichier[[1L]]
+  suppressWarnings(
+    utils::unzip(file.path(cache, zip_epci), exdir = extrait, overwrite = FALSE)
+  )
+  base_epci <- lire_epci(file.path(extrait, "EPCI_au_01-01-2025.xlsx"))
+
+  communes <- base_epci %>%
+    dplyr::transmute(
+      code = CODGEO,
+      nom = LIBGEO,
+      departement = DEP,
+      epci = EPCI,
+      nom_epci = LIBEPCI
+    )
+
+  # les états OCS-GE (issue #237, spec #225, amendé par #243) : quand les HUIT
+  # archives d'état du manifeste sont présentes dans le cache, la table porte
+  # les états par commune. Archives absentes -> la table d'identité inchangée
+  # (le chemin rétro-compatible, jamais des colonnes vides inventées).
+  if (archives_ocsge_presentes(cache)) {
+    communes <- construire_etats_ocsge_communes(cache, communes, sortie)
+  }
+
+  if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
+  readr::write_rds(communes, sortie)
+  communes
+}
+
 # La construction de la table des territoires du thème -------------------------
 # Le squelette partagé (squelette_territoires, compute.R) fournit les codes,
 # les vrais noms, la hiérarchie et la règle de pluralité départementale ; le
