@@ -14,7 +14,12 @@
  *  - `lusk-wordmark.svg` — the outlined `lusk` wordmark from the bundled
  *    synthetic-oblique face (`src/assets/fonts/pdf/newsreader-600-italic.ttf`),
  *    canonical tracking `-0.01em`, tight ink viewBox, `fill="currentColor"`.
- *    Its provenance travels on the SVG root and is parsed below.
+ *    Its path also carries the deliberate optical weight calibration (#1455,
+ *    owner visual review round 3): a `currentColor` stroke of 5 font units
+ *    (0.0025em at unitsPerEm 2000) with round joins, matching the approved
+ *    browser live-text weight, which rasterises ~3% heavier than the same
+ *    outline filled alone. Its provenance travels on the SVG root and is
+ *    parsed below.
  *
  * This module imports the SVG files with `?raw`, parses `viewBox`, paths,
  * roles, fills and provenance, and exposes the geometry/ratios/provenance facts
@@ -49,6 +54,9 @@ interface CheminSvgAnalyse {
   readonly d: string
   readonly role: string | undefined
   readonly fill: string
+  readonly stroke: string
+  readonly strokeWidth: string
+  readonly strokeLinejoin: string
 }
 
 interface SvgAnalyse {
@@ -66,7 +74,14 @@ function analyserSvg(source: string, nom: string): SvgAnalyse {
   const chemins = Array.from(source.matchAll(/<path\b([^>]*)\/>/g), (match) => {
     const attributs = lireAttributs(match[1]!)
     if (!attributs.d) throw new Error(`SVG ${nom} : chemin sans attribut d`)
-    return { d: attributs.d, role: attributs['data-role'], fill: attributs.fill ?? '' }
+    return {
+      d: attributs.d,
+      role: attributs['data-role'],
+      fill: attributs.fill ?? '',
+      stroke: attributs.stroke ?? '',
+      strokeWidth: attributs['stroke-width'] ?? '',
+      strokeLinejoin: attributs['stroke-linejoin'] ?? '',
+    }
   })
   if (!chemins.length) throw new Error(`SVG ${nom} : aucun chemin`)
   return { viewBox, attributsRacine, chemins }
@@ -127,6 +142,38 @@ const cheminMot = motSvg.chemins[0]!
 if (cheminMot.fill !== 'currentColor') {
   throw new Error(`SVG lusk-wordmark.svg : fill currentColor attendu (reçu ${cheminMot.fill || 'absent'})`)
 }
+if (cheminMot.stroke !== 'currentColor') {
+  throw new Error(`SVG lusk-wordmark.svg : stroke currentColor attendu (reçu ${cheminMot.stroke || 'absent'})`)
+}
+const calibrationOptiqueUnites = Number(
+  attributRequis(motSvg.attributsRacine, 'data-calibration-optique-unites', 'lusk-wordmark.svg'),
+)
+type JointureTrait = 'miter' | 'round' | 'bevel'
+
+function lireJointureTrait(valeur: string, nom: string): JointureTrait {
+  if (valeur === 'miter' || valeur === 'round' || valeur === 'bevel') return valeur
+  throw new Error(`SVG lusk-wordmark.svg : ${nom} invalide (${valeur || 'absent'})`)
+}
+
+const calibrationOptiqueJointure = lireJointureTrait(
+  attributRequis(motSvg.attributsRacine, 'data-calibration-optique-jointure', 'lusk-wordmark.svg'),
+  'data-calibration-optique-jointure',
+)
+const largeurTraitUnites = Number(cheminMot.strokeWidth)
+if (!Number.isFinite(calibrationOptiqueUnites) || calibrationOptiqueUnites <= 0) {
+  throw new Error(`SVG lusk-wordmark.svg : calibration optique invalide (${calibrationOptiqueUnites})`)
+}
+if (!Number.isFinite(largeurTraitUnites) || largeurTraitUnites !== calibrationOptiqueUnites) {
+  throw new Error(
+    `SVG lusk-wordmark.svg : stroke-width ${cheminMot.strokeWidth || 'absent'} ne correspond pas à la calibration ${calibrationOptiqueUnites}`,
+  )
+}
+const jointureMot = lireJointureTrait(cheminMot.strokeLinejoin, 'stroke-linejoin')
+if (jointureMot !== calibrationOptiqueJointure) {
+  throw new Error(
+    `SVG lusk-wordmark.svg : stroke-linejoin ${cheminMot.strokeLinejoin || 'absent'} attendu ${calibrationOptiqueJointure}`,
+  )
+}
 
 export const MARQUE_LUSK_MOT = {
   viewBox: motSvg.viewBox,
@@ -134,6 +181,15 @@ export const MARQUE_LUSK_MOT = {
   chemin: cheminMot.d,
   /** Inherited colour of the wordmark fill. */
   remplissage: cheminMot.fill,
+  /** Optical weight calibration applied to the outlined path (#1455 round 3). */
+  trait: {
+    /** Inherited stroke colour, matching the fill. */
+    couleur: cheminMot.stroke,
+    /** Centred stroke width in font units (of `provenance.unitesParEm`). */
+    largeurUnites: largeurTraitUnites,
+    /** Join style of the calibrated stroke. */
+    jointure: jointureMot,
+  },
   /** Provenance of the outlined wordmark, recorded on the SVG root. */
   provenance: {
     /** App-relative path of the bundled synthetic-oblique TTF. */
@@ -146,6 +202,10 @@ export const MARQUE_LUSK_MOT = {
     espacementEm: Number(attributRequis(motSvg.attributsRacine, 'data-espacement-em', 'lusk-wordmark.svg')),
     /** Units per em of the source face. */
     unitesParEm: Number(attributRequis(motSvg.attributsRacine, 'data-unites-par-em', 'lusk-wordmark.svg')),
+    /** Optical stroke calibration width in font units (#1455 round 3). */
+    calibrationOptiqueUnites,
+    /** Optical stroke calibration join style. */
+    calibrationOptiqueJointure,
   },
 } as const
 

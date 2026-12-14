@@ -8,8 +8,11 @@
  *    literal anywhere in runtime TS/Vue).
  *  - `lusk-wordmark.svg` is the outlined `lusk` from the bundled
  *    synthetic-oblique face with tight ink viewBox and `fill="currentColor"`;
- *    its provenance (source TTF, manifest SHA-256, glyphs, tracking) travels
- *    on the SVG root and equals the PDF role's canonical tracking.
+ *    its path also carries the deliberate optical weight calibration
+ *    (#1455 round 3: `currentColor` stroke of 5 font units, round joins);
+ *    its provenance (source TTF, manifest SHA-256, glyphs, tracking,
+ *    calibration) travels on the SVG root and equals the PDF role's
+ *    canonical tracking.
  *  - The derivative `public/favicon.svg` carries the same new ermine body path.
  */
 import { createHash } from 'node:crypto'
@@ -78,6 +81,14 @@ describe('#1455 — les SVG sont la seule source des tracés', () => {
     expect(MARQUE_LUSK_MOT.chemin).toBe(mot.chemins[0]!.d)
     expect(MARQUE_LUSK_MOT.remplissage).toBe('currentColor')
     expect(mot.chemins[0]!.fill).toBe('currentColor')
+    expect(mot.chemins[0]!.stroke).toBe('currentColor')
+    expect(mot.chemins[0]!['stroke-width']).toBe('5')
+    expect(mot.chemins[0]!['stroke-linejoin']).toBe('round')
+    expect(MARQUE_LUSK_MOT.trait).toEqual({
+      couleur: 'currentColor',
+      largeurUnites: 5,
+      jointure: 'round',
+    })
   })
 
   it('aucun TS/Vue runtime ne duplique un tracé ou un remplissage', () => {
@@ -166,9 +177,38 @@ describe('#1455 — provenance du mot outliné', () => {
     expect(sourceMot).toContain(`data-sha256-police="${face!.sha256}"`)
   })
 
+  it('porte la calibration optique du poids du mot, documentée et liée au tracé', () => {
+    const provenance = MARQUE_LUSK_MOT.provenance
+    expect(provenance.calibrationOptiqueUnites).toBe(5)
+    expect(provenance.calibrationOptiqueJointure).toBe('round')
+    // The path attributes and the root provenance agree; the stroke inherits
+    // the fill colour so hosts keep colouring through `currentColor`.
+    expect(MARQUE_LUSK_MOT.trait.largeurUnites).toBe(provenance.calibrationOptiqueUnites)
+    expect(MARQUE_LUSK_MOT.trait.jointure).toBe(provenance.calibrationOptiqueJointure)
+    expect(MARQUE_LUSK_MOT.trait.couleur).toBe(MARQUE_LUSK_MOT.remplissage)
+    // The calibration is optical weight only, well under a glyph stem: it
+    // cannot replace the outline geometry or change the tight ink box.
+    expect(MARQUE_LUSK_MOT.trait.largeurUnites).toBeGreaterThan(0)
+    expect(MARQUE_LUSK_MOT.trait.largeurUnites).toBeLessThan(20)
+    expect(MARQUE_LUSK_MOT.viewBox).toBe('0 0 3774 1458')
+    const sourceMot = lireTexte('src/assets/brand/lusk-wordmark.svg')
+    expect(sourceMot).toContain('data-calibration-optique-unites="5"')
+    expect(sourceMot).toContain('data-calibration-optique-jointure="round"')
+    expect(sourceMot).toContain('stroke="currentColor"')
+    expect(sourceMot).toContain('stroke-width="5"')
+    expect(sourceMot).toContain('stroke-linejoin="round"')
+    expect(sourceMot).toContain('Optical calibration (#1455)')
+  })
+
   it('le générateur du mot est committé et documenté', () => {
     const generateur = lireTexte('scripts/derive-wordmark-outline.py')
     expect(generateur).toContain('TRACKING_EM = -0.01')
+    expect(generateur).toContain('STROKE_WIDTH_UNITS = 5')
+    expect(generateur).toContain('STROKE_LINEJOIN = "round"')
+    expect(generateur).toContain('STROKE_COLOUR = "currentColor"')
+    expect(generateur).toContain('data-calibration-optique-unites')
+    expect(generateur).toContain('stroke-width=')
+    expect(generateur).toContain('stroke-linejoin=')
     expect(generateur).toContain('newsreader-600-italic')
     expect(generateur).toContain('manifest.json')
     expect(generateur).toContain(sourceTtf.split('/').slice(-1)[0]!)

@@ -138,6 +138,10 @@ describe('#1455 — compositeur mince : feuilles et placement mesuré', () => {
     expect(mot.attributes('aria-label')).toBeUndefined()
     expect(mot.get('path').attributes('d')).toBe(MARQUE_LUSK_MOT.chemin)
     expect(mot.get('path').attributes('fill')).toBe('currentColor')
+    // Optical weight calibration (#1455 round 3), applied on the rendered path.
+    expect(mot.get('path').attributes('stroke')).toBe('currentColor')
+    expect(mot.get('path').attributes('stroke-width')).toBe('5')
+    expect(mot.get('path').attributes('stroke-linejoin')).toBe('round')
   })
 
   it('place le mot outliné à l’écart d’encre mesuré sous le haut de la boîte ermine', () => {
