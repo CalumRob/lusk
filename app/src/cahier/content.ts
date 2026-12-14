@@ -456,6 +456,8 @@ export const FIGURE_TEINTES_PANEL_LABEL = 'Teintes de l’échelle'
 export const FIGURE_CATEGORIES_LABEL = 'Catégories'
 export const FIGURE_COULEUR_REPERE_LABEL = 'Couleur du repère'
 export const FIGURE_COULEUR_CATEGORIE_LABEL = 'Couleur de catégorie'
+export const FIGURE_PRESETS_CATEGORIELLES_LABEL = 'Catégorielles'
+export const FIGURE_PRESETS_ECHELLES_LABEL = 'Échelles'
 export const FIGURE_CLASSES_NOMBRE_LABEL = 'Nombre de classes'
 /** L'option continue du sélecteur de classes : ∞ vaut le mode continu (#1391 retour). */
 export const FIGURE_CLASSES_INFINI_LABEL = '∞'

@@ -28,7 +28,9 @@ const props = withDefaults(defineProps<{
   ancre: HTMLElement | null
   /** Panneau large (sélecteur de Teintes) : largeur fixe bornée au viewport. */
   large?: boolean
-}>(), { large: false })
+  /** Panneau compact (#1452 revue) : padding resserré pour les tables denses (couleur de catégorie). */
+  compact?: boolean
+}>(), { large: false, compact: false })
 
 const emit = defineEmits<{ fermer: [] }>()
 
@@ -103,7 +105,7 @@ function surEchap(): void {
       v-if="ouvert"
       ref="el"
       class="panneau-ancre"
-      :class="{ 'panneau-ancre--large': large }"
+      :class="{ 'panneau-ancre--large': large, 'panneau-ancre--compact': compact }"
       :style="stylePos"
       tabindex="-1"
       @keydown.escape.stop="surEchap"
@@ -131,5 +133,6 @@ function surEchap(): void {
   color: var(--editorial-ink, var(--ink, #1b1b1b));
 }
 .panneau-ancre--large { width: min(20rem, calc(100vw - 24px)); }
+.panneau-ancre--compact { padding: 8px; }
 .panneau-ancre:focus { outline: none; }
 </style>

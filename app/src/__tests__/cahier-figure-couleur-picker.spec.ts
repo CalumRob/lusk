@@ -114,6 +114,19 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(scale.colors).toEqual([valeurAtome('mobilite', 'pale'), atomeForte('#57726F')])
   })
 
+  it('la boîte de presets partagée colore aussi un arrêt, par le même chemin setTeinte (#1452 revue)', async () => {
+    const w = monter(specNuage())
+    await ouvrirPanneau(w)
+    await panneauFind('[data-arret="0"]').trigger('click')
+    const grille = panneauFind('.ed-atomes')
+    const pastille = grille.find('[data-preset-color="#93bebd"]')
+    expect(pastille.exists()).toBe(true)
+    await pastille.trigger('click')
+    const scale = derniereEchelle(w)
+    expect(scale).toMatchObject({ preset: 'chaine', kind: 'sequentielle' })
+    expect(scale.colors).toEqual(['#93bebd', atomeForte('#57726F')])
+  })
+
   it('« + Ajouter un arrêt » insère avant Fin (grille ouverte sur le nouvel arrêt), retirable, plafond 5', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
