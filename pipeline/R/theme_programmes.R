@@ -256,29 +256,18 @@ construire_donnees_programmes <- function(cache = "data/raw") {
   )
 }
 
-# (Issue #1424 S7 P0 : les concatenations MANIFEST_PROGRAMMES et
+# (Issue #1424 S7 P0 : les concaténations MANIFEST_PROGRAMMES et
 # MANIFEST_PROGRAMMES_COMPLET sont supprimées — les cinq fragments ANCT vivent
 # dans sources_programmes_anct.R, le fragment SCDL dans subventions.R, et le
 # registre des sources les assemble ; ce module ne déclare plus aucun
 # manifeste. verifier_contrat_programmes verrouille toujours les cinq
 # fragments ANCT, verifier_contrat_subventions le fragment SCDL.)
 
-# vintages_programmes ----------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le manifeste
-# COMPLET du run (vintages_depuis_manifest, vintage.R) — les CINQ sources du
-# manifeste #175 + la source SCDL des subventions (#176, subventions_scdl).
-# Chaque source garde SA référence et SA publication. L'ORT : version « en
-# continu », référence et publication NA (la fraîcheur est par ligne, la
-# métadonnée de page est périmée). La projection couvre le manifeste COMPLET
-# pour que la table PARTAGÉE des vintages porte aussi la source des
-# subventions après un run du thème (issue #178, issue #124 — upsert par id,
-# jamais l'écrasement last-writer-wins des sources des autres thèmes).
-vintages_programmes <- function(cache = "data/raw") {
-  # Issue #1114 : le cache atteint la projection pour lire les sidecars écrits
-  # par le téléchargement — sans lui, les sources roulantes publieraient le
-  # littéral du manifeste. Le graphe appelle ce builder APRÈS les `fichier_<id>` de la grappe par source.
-  vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET, cache = cache)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_programmes est supprimé — la table
+# des vintages Programmes (cinq sources ANCT + SCDL, l'ORT en continu à
+# référence/publication NA) est la projection directe du registre par
+# grappe_couche1 (`vintages_builder = NULL`), le cache lui parvient comme
+# avant pour les sidecars du run, issue #1114.)
 
 # conventions_ort_signees / codes_ort_signees ----------------------------------
 # L'UNIQUE prédicat « convention signée » du thème (revue #1425 S5) :

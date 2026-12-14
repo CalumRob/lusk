@@ -421,12 +421,9 @@ build_territoires <- function(communes, squelette) {
   agreger_territoires_demographie(communes, squelette)
 }
 
-# Le builder de vintages du thème ---------------------------------------------
-# Les vintages se projettent depuis le manifeste (vintages_depuis_manifest,
-# vintage.R) — le thème déclare simplement SON manifeste.
-vintages_demographie <- function() {
-  vintages_depuis_manifest(MANIFEST_DEMOGRAPHIE)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_demographie est supprimé — la
+# table des vintages Démographie est la projection directe du registre des
+# sources par grappe_couche1 (`vintages_builder = NULL` au registre).)
 
 # (Issue #1424 S6 : le descripteur du thème Démographie est mort avec les
 # autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont

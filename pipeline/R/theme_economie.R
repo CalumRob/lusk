@@ -46,15 +46,11 @@ construire_donnees_economie <- function(cache = "data/raw") {
   )
 }
 
-# vintages_economie ------------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le manifeste
-# (vintages_depuis_manifest, vintage.R) — chaque source garde SA référence et
-# SA publication, AUCUN alignement.
-vintages_economie <- function(cache = "data/raw") {
-  # Issue #1114 : le cache atteint la projection — sirene_snapshot est une base
-  # `telechargement`, sa vintage vient du sidecar du run, jamais du littéral.
-  vintages_depuis_manifest(MANIFEST_ECONOMIE, cache = cache)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_economie est supprimé — la table
+# des vintages Économie est la projection directe du registre par
+# grappe_couche1 (`vintages_builder = NULL`) ; le cache lui parvient comme
+# avant (sirene_snapshot est une base `telechargement`, sa vintage vient du
+# sidecar du run, jamais du littéral — issue #1114.)
 
 # completer_communes_agregats_economie ------------------------------------------
 # La complétion aux communes de la base EPCI fournie (couche 1b, Q-E3/D2) :

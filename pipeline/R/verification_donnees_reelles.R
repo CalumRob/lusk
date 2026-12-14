@@ -1160,7 +1160,9 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
     ort = lire_ort(ort)
   )
   base <- lire_epci(base_epci)
-  vintages <- vintages_programmes()
+  vintages <- vintages_depuis_manifest(
+    sources_pour(registre_agregats()[["programmes"]]$sources),
+    cache = "data/raw")
   membres <- construire_membres_programmes(donnees, base, vintages)
 
   # le contrat de forme ET la validation forte du payload (elle s'arrête
@@ -1235,8 +1237,7 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   # les estampilles vintage : les mises à jour ANCT sur les labels/contrats,
   # l'actualisation PAR LIGNE sur l'ORT (jamais la métadonnée de page)
   verifier_vrai(all(acv$vintage_source ==
-                      vintages_programmes()$source[
-                        vintages_programmes()$id == "acv"]),
+                      vintages$source[vintages$id == "acv"]),
                 "programmes", "l'estampille ACV hors contrat")
   # #1113 : la version du JEU ORT est dérivée de l'actualisation maximale des
   # lignes lues (base `contenu_date`) — l'estampille de chaque ligne ORT doit
@@ -1262,8 +1263,7 @@ verifier_programmes_reel <- function(acv, pvd, crte, ti, ort, scdl,
   subventions <- construire_analytiques_subventions(conventions, base,
                                                     vintages)
   verifier_vrai(all(subventions$vintage_source ==
-                      vintages_programmes()$source[
-                        vintages_programmes()$id == "subventions_scdl"]),
+                      vintages$source[vintages$id == "subventions_scdl"]),
                 "programmes", "une estampille de subventions hors contrat")
   verifier_vrai(all(!is.na(subventions$montant)),
                 "programmes", "un montant de subventions NA")

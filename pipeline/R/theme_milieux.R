@@ -1139,13 +1139,9 @@ verifier_etats_milieux_positifs <- function(agregats) {
   invisible(TRUE)
 }
 
-# vintages_milieux --------------------------------------------------------------
-# Le builder de vintages du thème : la projection générique depuis le manifeste
-# (vintages_depuis_manifest, vintage.R) — chaque source garde SA référence et
-# SA publication, aucun alignement.
-vintages_milieux <- function() {
-  vintages_depuis_manifest(MANIFEST_MILIEUX)
-}
+# (Issue #1424 S7 P0 : le wrapper vintages_milieux est supprimé — la table
+# des vintages Milieux est la projection directe du registre par
+# grappe_couche1 (`vintages_builder = NULL`).)
 
 # (Issue #1424 S6 : le descripteur du thème Milieux est mort avec les
 # autres — les pièces du graphe (manifeste, vintages, brut, agrégateur) sont
