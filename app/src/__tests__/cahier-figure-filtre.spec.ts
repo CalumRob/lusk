@@ -169,6 +169,9 @@ const discovery = [
   { resource_id: 'autre_indicateur', label: 'Autre indicateur', unit: '%', theme_id: 'mobilite', indicator_id: 'autre', sources: [], allowed_levels: ['commune'] },
 ] as any
 
+// Cohortes fabriquées APRÈS le parseur (#1089 revue B4) : les composantes
+// (`numerateur`/`denominateur`) injectées ici contournent l'acquisition, qui
+// ne les lit jamais du contrat v1 — elles prouvent le moteur, pas le transport.
 function cohorte(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<[string, number | null]>, extra?: (id: string) => Record<string, unknown>): AdmittedCohort {
   return {
     key: `${cellKey(cell)}|${level}`, cell, level: level as AdmittedCohort['level'],
