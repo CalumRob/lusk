@@ -341,6 +341,38 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
 
+  # Branche VINTAGES des jumelles, isolée (revue #1442 S1) : les sondes
+  # ci-dessus divergent le brut partagé (ou les sources, qui font d'abord
+  # refuser la branche brut) — aucune n'isole la branche vintages. Ici le
+  # brut partagé reste licite (mêmes sources, même builder) et SEUL le
+  # builder des vintages diverge sous le nom partagé
+  # `vintages_table_sirene` : le refus doit venir de la branche vintages.
+  fautif <- agregats
+  fautif$structure_etablissements$vintages_builder <- "vintages_dpe"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "vintages partagées")
+  # Un nom de vintages propre à une seule entrée mais pas à son slug :
+  # refusé (même discipline que le brut singleton ci-dessus).
+  fautif <- agregats
+  fautif$chomage$vintages <- "vintages_table_autre"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "Contrat du registre des agrégats")
+
+  # Entrée malformée au-delà de la première position (revue #1442 N3) :
+  # refus NOMMÉ du contrat, jamais l'erreur brute de `$` — les gardes des
+  # jumelles lisent toutes les entrées avant leur validation propre, donc
+  # un vecteur atomique à la place d'une entrée faisait lever l'opérateur
+  # lui-même. Les deux formes (valeur atomique, liste tronquée) refusent
+  # par le même message d'entrée malformée.
+  fautif <- agregats
+  fautif$chomage <- "pas une entree"
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "entrée malformée", fixed = TRUE)
+  fautif <- agregats
+  fautif$milieux <- list(slug = "milieux")
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "entrée malformée", fixed = TRUE)
+
   # agrégateur sans cible (ou l'inverse) : refusé.
   fautif <- agregats
   fautif$mobilite$agregateur <- "construire_territoires_milieux"

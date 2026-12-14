@@ -247,8 +247,9 @@ statut_valeur <- function(valeur) {
 # l'ordre du jeu. Numérateur, dénominateur et statut arrivent déjà calculés
 # (statut_part partagé, avec ou sans son plancher optionnel) et alignés sur
 # les lignes réindexées du jeu. Né dans l'ancien ressources_economie.R
-# (cellules_part_economie), généralisé ici #1424 S7 P3 — une seule
-# implémentation pour les parts chômage/éco/structure.
+# (cellules_part_economie), déplacé et renommé ici #1424 S7 P3 pour ses
+# trois consommateurs chômage/éco/structure — signature et corps inchangés,
+# pas une généralisation : une seule implémentation, sous son nom court.
 cellules_part <- function(jeu_reference, st, axe = NULL, cle = NULL) {
   bloc <- data.frame(cible = jeu_reference$ordre_cibles,
                      type = jeu_reference$types_cibles,

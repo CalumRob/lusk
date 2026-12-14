@@ -255,12 +255,26 @@ verifier_contrat_registre_agregats <- function(agregats,
                      "namespace lusk : ", nom))
     }
   }
+  # La forme de CHAQUE entrée est vérifiée d'abord : les gardes des
+  # jumelles ci-dessous lisent `brut`/`vintages` (et leurs builders) de
+  # TOUTES les entrées — une entrée malformée située après la position
+  # courante doit refuser par le message nommé du contrat, jamais par
+  # l'erreur brute de l'opérateur `$` sur un vecteur atomique
+  # (revue #1442 N3). La même vérification rejoue dans la boucle
+  # ci-dessous, entrée par entrée, pour les champs restants.
+  for (entree in agregats) {
+    if (!is.list(entree) || !identical(names(entree), champs)) {
+      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
+                     "vintages, entrees, sources, brut_builder, ",
+                     "vintages_builder, raccordement attendus)"))
+    }
+  }
   slugs <- character(0)
   for (entree in agregats) {
     if (!is.list(entree) || !identical(names(entree), champs)) {
-      manquer("entrée malformée (slug, nom, brut, agregateur, vintages, ",
-              "entrees, sources, brut_builder, vintages_builder, ",
-              "raccordement attendus)")
+      manquer(paste0("entrée malformée (slug, nom, brut, agregateur, ",
+                     "vintages, entrees, sources, brut_builder, ",
+                     "vintages_builder, raccordement attendus)"))
     }
     slug <- entree$slug
     if (!is.character(slug) || length(slug) != 1L || is.na(slug) ||
