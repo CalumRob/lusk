@@ -29,10 +29,10 @@ import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type {
-  FigureBar, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
+  FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
   FigureBarsSpec, FigureTerritoryBinding,
 } from './types'
-import { idBarre } from './types'
+import { groupesDesBarres, idBarre, idGroupe, sousBarres } from './types'
 
 /**
  * Le territoire que la référence porte : sa région, jamais un identifiant ou
@@ -78,6 +78,30 @@ export function trierBarres(barres: readonly FigureBarModel[], sort: FigureBarsS
 }
 
 /**
+ * L'ordre montré des CRÉNEAUX (#1452) : le tri se fait sur le total de la
+ * PREMIÈRE sous-barre de chaque groupe (absente = toujours en dernier) ; en
+ * « manuel », l'ordre écrit des groupes. Les sous-barres gardent leur ordre.
+ */
+export function trierGroupes<T extends { barres: FigureBarModel[]; sourceIndex: number }>(
+  groupes: readonly T[],
+  sort: FigureBarsSpec['sort'],
+): T[] {
+  if (sort === 'manuel') return [...groupes]
+  const direction = sort === 'descendant' ? -1 : 1
+  const cle = (groupe: T): { total: number | null; missing: boolean } => {
+    const premiere = groupe.barres[0]
+    return { total: premiere?.total ?? null, missing: premiere?.missing ?? true }
+  }
+  return [...groupes].sort((a, b) => {
+    const ka = cle(a)
+    const kb = cle(b)
+    if (ka.missing !== kb.missing) return ka.missing ? 1 : -1
+    if (ka.missing || kb.missing) return a.sourceIndex - b.sourceIndex
+    return (ka.total! - kb.total!) * direction || a.sourceIndex - b.sourceIndex
+  })
+}
+
+/**
  * Le préfixe commun, mot à mot, d'une liste de libellés : la part partagée
  * d'un axe. Vide quand un seul libellé ou aucun mot commun. Les séparateurs
  * de fin (`—`, `·`, `,`, `:`) ne font pas partie de la part partagée.
@@ -117,12 +141,14 @@ export function entreesLegendeBarres(legend: readonly FigureBarLegendEntry[]): F
 export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
   const seen = new Set<string>()
   const out: FigureCell[] = []
-  for (const barre of spec.bars) {
-    for (const segment of barre.segments) {
-      const key = `${segment.cell.resource}|${JSON.stringify(segment.cell.coordinates)}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push(segment.cell)
+  for (const groupe of groupesDesBarres(spec)) {
+    for (const barre of groupe.barres) {
+      for (const segment of barre.segments) {
+        const key = `${segment.cell.resource}|${JSON.stringify(segment.cell.coordinates)}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(segment.cell)
+      }
     }
   }
   return out
@@ -141,8 +167,9 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
       sources.push(source)
     }
   }
-  for (const barre of spec.bars?.bars ?? []) {
-    for (const segment of barre.segments) {
+  for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {
+    for (const barre of groupe.barres) {
+      for (const segment of barre.segments) {
       const niveau = segment.territory.kind === 'fixed' ? segment.territory.type : spec.rows.level
       ajoute(sourcesOfCells([segment.cell], niveau, byKey))
       // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
@@ -150,6 +177,7 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
         ...lecturesFiltre(spec.filtre),
         ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
       ], byKey))
+      }
     }
   }
   return sources
@@ -162,7 +190,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const cahier = input.cahierTerritory ?? null
   const index = indexCohorts(admitted)
   const parCle = new Map(admitted.map((cohort) => [cohort.key, cohort]))
-  const legendeParCle = new Map<string, FigureBarLegendEntry>()
+  // Le libellé de légende de chaque occurrence (sous-barre, segment), capturé à la composition (#1452).
+  const libelleLegendeParOccurrence = new Map<string, string>()
   const couleurCellule = new Map<string, number>()
   const couleurTerritoire = new Map<string, number>()
   const sources: CohortSource[] = []
@@ -179,7 +208,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
-  for (const [sourceIndex, barre] of barsSpec.bars.entries()) {
+  const platsEcrits = sousBarres(barsSpec)
+  for (const sous of platsEcrits) {
+    const barre = sous.barre
+    const sourceIndex = sous.indexPlat
     const segments: FigureBarSegmentModel[] = []
     let territoireBarre: FigureBarTerritory | null = null
     for (const segment of barre.segments) {
@@ -259,9 +291,9 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       fill = spec.colours?.categories?.[legendKey]
         ?? palette[rangs.get(legendKey)! % Math.max(1, palette.length)]
         ?? 'currentColor'
-      const existing = legendeParCle.get(legendKey)
-      if (!existing) legendeParCle.set(legendKey, { key: legendKey, label, color: fill, missing: value === null })
-      else if (value === null) existing.missing = true
+      // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix des barres comparées d'AEDAR.
+      if (barre.demiTeinte) fill = `color-mix(in srgb, ${fill} 45%, transparent)`
+      libelleLegendeParOccurrence.set(`${idBarre(barre, sourceIndex)}#${segments.length}`, label)
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
         ...(passingMembers !== undefined ? { passingMembers, memberTotal, memberLevel } : {}),
@@ -275,10 +307,26 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       ? (segments[0]?.cellLabel ?? '')
       : (territoireBarre?.nom ?? '')
     const id = idBarre(barre, sourceIndex)
-    barres.push({ id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex })
+    barres.push({
+      id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
+      groupeId: idGroupe(sous.groupe, sous.indexGroupe), demiTeinte: barre.demiTeinte ?? false,
+    })
   }
 
-  const triees = trierBarres(barres, barsSpec.sort)
+  // Les créneaux écrits (#1452), dans l'ordre d'écriture des groupes.
+  const groupesEcrits: Array<{ id: string; libelle?: string; barres: FigureBarModel[]; sourceIndex: number }> = []
+  for (const sous of platsEcrits) {
+    const gid = idGroupe(sous.groupe, sous.indexGroupe)
+    let courant = groupesEcrits[groupesEcrits.length - 1]
+    if (!courant || courant.id !== gid) {
+      courant = { id: gid, libelle: sous.groupe.libelle, barres: [], sourceIndex: sous.indexGroupe }
+      groupesEcrits.push(courant)
+    }
+    courant.barres.push(barres[sous.indexPlat]!)
+  }
+  // Le tri porte sur la première sous-barre de chaque créneau (#1452).
+  const groupesTries = trierGroupes(groupesEcrits, barsSpec.sort)
+  const triees = groupesTries.flatMap((groupe) => groupe.barres)
   // Le nom d'une barre est la part qui la distingue des autres ; la part
   // commune devient le titre de la Figure, jamais répétée six fois.
   const prefixeBarres = barsSpec.nameSource === 'cellule' ? prefixeCommun(barres.map((barre) => barre.name)) : ''
@@ -306,6 +354,22 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       barre.customLabel = true
     }
   }
+  // Les créneaux rendus (#1452) : le libellé écrit du groupe prime, sinon le
+  // nom (déjà traité) de la première sous-barre — en singleton, le créneau EST
+  // sa barre et le rendu est inchangé.
+  const groupesModele: FigureBarGroupModel[] = groupesTries.map((groupe) => {
+    const premier = groupe.barres[0]!
+    const libelleEcrit = groupe.libelle?.trim()
+    return {
+      id: groupe.id,
+      name: libelleEcrit || premier.name,
+      defaultName: premier.name,
+      customLabel: Boolean(libelleEcrit),
+      barres: groupe.barres,
+      sourceIndex: groupe.sourceIndex,
+      missing: premier.missing,
+    }
+  })
   const toutesIndisponibles = triees.every((barre) => barre.missing)
   const valeurs = triees.flatMap((barre) => (barre.total === null ? [] : [barre.total]))
   // Le repère dessiné est celui de l'axe de mesure (#1369 r15). Variable
@@ -347,7 +411,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     ? [0, 25, 50, 75, 100]
     : Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
-  const axeCellule = barsSpec.bars[0]?.segments[0]?.cell
+  const axeCellule = platsEcrits[0]?.barre.segments[0]?.cell
   const valeurEncoding = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
   const categorieEncoding = barsSpec.orientation === 'colonnes' ? 'x' : 'y'
   const axes: FigureModel['axes'] = {}
@@ -377,23 +441,25 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       visible: spec.display.axisTitles,
       unit: null,
       minimum: 0,
-      maximum: Math.max(1, barres.length),
+      maximum: Math.max(1, groupesModele.length),
     }
   }
 
-  // La légende suit l'ordre DESSINÉ des barres (#1369 r7) : première
-  // apparition de chaque clé dans les barres triées.
-  const ordreDessine: string[] = []
+  // La légende suit l'ordre DESSINÉ des sous-barres (#1452) : une entrée par
+  // occurrence (sous-barre, segment), nommée par l'id de la sous-barre — les
+  // piles gardent une entrée par segment de couleur, comme avant.
+  const legend: FigureBarLegendEntry[] = []
   for (const barre of triees) {
-    for (const segment of barre.segments) {
-      if (!ordreDessine.includes(segment.key)) ordreDessine.push(segment.key)
-    }
+    barre.segments.forEach((segment, segmentIndex) => {
+      legend.push({
+        key: `${barre.id}#${segment.key}`,
+        categoryKey: segment.key,
+        label: libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel,
+        color: segment.fill,
+        missing: segment.value === null,
+      })
+    })
   }
-  const legend = [...legendeParCle.values()].sort((a, b) => {
-    const rangA = ordreDessine.indexOf(a.key)
-    const rangB = ordreDessine.indexOf(b.key)
-    return (rangA < 0 ? Number.MAX_SAFE_INTEGER : rangA) - (rangB < 0 ? Number.MAX_SAFE_INTEGER : rangB)
-  })
   // Même règle pour la légende : la part qui distingue chaque entrée.
   if (barsSpec.colourSource === 'cellule') {
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
@@ -451,6 +517,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       maximum: domaine.maximum,
       ticks,
       bars: triees,
+      groupes: groupesModele,
       legend,
       emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
       toutesIndisponibles,

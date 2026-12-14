@@ -21,7 +21,7 @@ function spec(bars: Array<Array<{ cell: typeof voiture; territory: { kind: 'cahi
     display: { title: true, axisTitles: true, legend: true, sources: true },
     texts: {},
     bars: {
-      bars: bars.map((segments) => ({ segments })),
+      bars: bars.map((segments) => ({ barres: [{ segments }] })),
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule', colourSource: 'cellule',
     },

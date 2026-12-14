@@ -48,16 +48,150 @@ export interface FigureBar {
    */
   id?: string
   segments: FigureBarSegment[]
+  /**
+   * Demi-teinte (#1452) : la sous-barre se dessine à ~45 % de sa couleur, jamais
+   * en automatique — un réglage manuel par sous-barre, absent = pleine couleur.
+   */
+  demiTeinte?: boolean
 }
 
-/** L'id d'une barre de la spec : le sien, sinon sa place écrite (anciens documents). */
+/**
+ * Un groupe de barres (#1452) : un créneau de l'axe des catégories portant une
+ * ou plusieurs sous-barres côte à côte. Les anciens documents (une barre par
+ * créneau) sont le cas dégénéré : un groupe par barre.
+ */
+export interface FigureBarGroup {
+  /** L'identité stable du groupe : le libellé du créneau et le glisser le nomment par cet id. */
+  id?: string
+  /**
+   * Le libellé du créneau écrit par l'auteur (#1452) : distinct des noms de
+   * sous-barres (`labels`, par id de barre) pour ne jamais les confondre.
+   * Absent = le nom automatique de la première sous-barre.
+   */
+  libelle?: string
+  barres: FigureBar[]
+}
+
+/** L'id d'une sous-barre de la spec : le sien, sinon sa place écrite (anciens documents). */
 export function idBarre(barre: FigureBar, index: number): string {
   return barre.id?.trim() ? barre.id : `barre-${index}`
 }
 
-/** La part Barres d'une Figure : les barres et les options qui les décrivent. */
+/** L'id d'un groupe de la spec : le sien, sinon sa place écrite (anciens documents). */
+export function idGroupe(groupe: FigureBarGroup, index: number): string {
+  return groupe.id?.trim() ? groupe.id : `groupe-${index}`
+}
+
+/* --------------------------------------------------- couture de lecture (#1452)
+ * LE seul endroit qui connaît les deux formes stockées : la forme groupée
+ * courante (`bars` = groupes) et l'ancienne forme plate (une barre par
+ * créneau, documents d'avant #1452). Tout consommateur passe par
+ * `groupesDesBarres` / `sousBarres` / `normaliserPartBarres` — aucune branche
+ * de forme ailleurs.
+ */
+
+/** Une part Barres brute : les groupes courants, ou les barres plates d'un ancien document. */
+export type FigureBarsSpecBrute = Omit<FigureBarsSpec, 'bars'> & {
+  bars: readonly (FigureBar | FigureBarGroup)[]
+}
+
+function estGroupeBarre(valeur: unknown): valeur is FigureBarGroup {
+  return typeof valeur === 'object' && valeur !== null
+    && 'barres' in valeur && Array.isArray((valeur as { barres?: unknown }).barres)
+}
+
+/**
+ * Les groupes d'une part Barres, quelle que soit sa forme stockée : une barre
+ * plate devient un groupe singleton (sans id écrit — `idGroupe` le dérive de
+ * sa place, qui est alors sa place plate d'origine).
+ */
+export function groupesDesBarres(spec: { bars: readonly (FigureBar | FigureBarGroup)[] }): FigureBarGroup[] {
+  return spec.bars.map((entree) => (estGroupeBarre(entree)
+    ? entree
+    : { barres: [entree as FigureBar] }))
+}
+
+/** Une sous-barre aplatie : son groupe, sa place dans le groupe, sa place écrite globale. */
+export interface FigureSousBarre {
+  groupe: FigureBarGroup
+  indexGroupe: number
+  barre: FigureBar
+  indexBarre: number
+  /** La place écrite globale (en parcourant les groupes dans l'ordre) : celle des anciens documents. */
+  indexPlat: number
+}
+
+/** Toutes les sous-barres d'une part Barres, dans l'ordre écrit. */
+export function sousBarres(spec: { bars: readonly (FigureBar | FigureBarGroup)[] }): FigureSousBarre[] {
+  const out: FigureSousBarre[] = []
+  groupesDesBarres(spec).forEach((groupe, indexGroupe) => {
+    groupe.barres.forEach((barre, indexBarre) => {
+      out.push({ groupe, indexGroupe, barre, indexBarre, indexPlat: out.length })
+    })
+  })
+  return out
+}
+
+/**
+ * La conversion (#1452) : une part Barres quelconque devient la forme groupée
+ * courante, avec des id ÉCRITS partout (sous-barres d'abord — un id dérivé
+ * `barre-<place plate>` est matérialisé tel quel, pour que les `labels` des
+ * anciens documents continuent de nommer la même barre ; puis les groupes,
+ * uniques parmi tous les id). Idempotente : une part déjà groupée et idée
+ * ressort à l'identique (mêmes objets quand rien ne manque).
+ */
+export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec {
+  const plats = sousBarres(spec)
+  const pris = new Set<string>()
+  const idParPlat = new Map<number, string>()
+  let change = false
+  for (const sous of plats) {
+    const ecrit = sous.barre.id?.trim() ? sous.barre.id : null
+    if (ecrit && !pris.has(ecrit)) {
+      pris.add(ecrit)
+      idParPlat.set(sous.indexPlat, ecrit)
+    } else {
+      change = true
+      const derive = idBarre(sous.barre, sous.indexPlat)
+      let candidat = derive
+      let suffixe = 2
+      while (pris.has(candidat)) candidat = `${derive}-${suffixe++}`
+      pris.add(candidat)
+      idParPlat.set(sous.indexPlat, candidat)
+    }
+  }
+  const groupes = groupesDesBarres(spec).map((groupe, indexGroupe) => {
+    const ecrit = groupe.id?.trim() ? groupe.id : null
+    let idGroupeMat: string
+    if (ecrit && !pris.has(ecrit)) {
+      idGroupeMat = ecrit
+    } else {
+      change = true
+      const derive = idGroupe(groupe, indexGroupe)
+      let candidat = derive
+      let suffixe = 2
+      while (pris.has(candidat)) candidat = `${derive}-${suffixe++}`
+      idGroupeMat = candidat
+    }
+    pris.add(idGroupeMat)
+    let groupeChange = idGroupeMat !== groupe.id
+    const barres = groupe.barres.map((barre) => {
+      const indexPlat = plats.findIndex((s) => s.barre === barre)
+      const idMat = idParPlat.get(indexPlat)!
+      if (idMat !== barre.id) groupeChange = true
+      return idMat === barre.id ? barre : { ...barre, id: idMat }
+    })
+    return groupeChange ? { ...groupe, id: idGroupeMat, barres } : groupe
+  })
+  if (!change && groupes.every((groupe, i) => groupe === groupesDesBarres(spec)[i])) {
+    return spec as FigureBarsSpec
+  }
+  return { ...spec, bars: groupes }
+}
+
+/** La part Barres d'une Figure : les groupes (créneaux) et les options qui les décrivent (#1452). */
 export interface FigureBarsSpec {
-  bars: FigureBar[]
+  bars: FigureBarGroup[]
   orientation: FigureBarOrientation
   sort: FigureBarSort
   /** Échelle fixée 0–100 %, offerte seulement pour une unité « % ». */
@@ -120,13 +254,57 @@ export interface FigureBarModel {
   missing: boolean
   /** L'index écrit par l'auteur : le tri ne perd jamais la barre d'origine. */
   sourceIndex: number
+  /** Le groupe (créneau) de cette sous-barre, par son id stable (#1452). */
+  groupeId?: string
+  /** Demi-teinte de l'auteur (#1452) : les segments se dessinent à ~45 % de leur couleur. */
+  demiTeinte?: boolean
+}
+
+/**
+ * Un créneau rendu (#1452) : ses sous-barres côte à côte, dans l'ordre dessiné.
+ * Le nom du créneau est le libellé écrit de son groupe, sinon le nom de sa
+ * première sous-barre.
+ */
+export interface FigureBarGroupModel {
+  id: string
+  name: string
+  /** Le nom automatique du créneau (celui de la première sous-barre) : le « reset » y revient. */
+  defaultName?: string
+  /** Vrai quand l'auteur a écrit le libellé de ce créneau. */
+  customLabel?: boolean
+  barres: FigureBarModel[]
+  /** L'index écrit du groupe : le tri ne le perd jamais. */
+  sourceIndex: number
+  /** Vrai quand la première sous-barre (clé du tri) est sans valeur. */
+  missing: boolean
 }
 
 export interface FigureBarLegendEntry {
+  /**
+   * La clé d'entrée de légende (#1452) : unique par sous-barre et par segment
+   * (`<id de sous-barre>#<clé de couleur>`), pour que la synchronisation des
+   * nœuds de légende nomme chaque sous-barre sans collision.
+   */
   key: string
+  /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
+  categoryKey?: string
   label: string
   color: string
   missing: boolean
+}
+
+/** Le geste d'un glisser déposé dans la toile (#1452) : aucune règle ici, la géométrie seule parle. */
+export interface FigureBarDropGesture {
+  /** La sous-barre glissée, par son id stable. */
+  barId: string
+  /** Le créneau visé, par son id stable ; null hors des créneaux. */
+  groupeCibleId: string | null
+  /** La sous-barre visée (centre du sien créneau seulement), par son id stable. */
+  barreCibleId: string | null
+  /** Centre d'un créneau, bord d'un créneau (avant/après), ou hors de la figure (avant/après). */
+  zone: 'centre' | 'avant' | 'apres' | 'hors-avant' | 'hors-apres'
+  /** Dans le créneau même (≥ 2 sous-barres) : avant ou après la sous-barre visée. */
+  cote: 'avant' | 'apres' | null
 }
 
 /** Le modèle rendu d'une Figure de Barres. */
@@ -145,7 +323,10 @@ export interface FigureBarsModel {
   minimum: number
   maximum: number
   ticks: number[]
+  /** Les sous-barres dans l'ordre DESSINÉ (créneaux triés, sous-barres dans le leur). */
   bars: FigureBarModel[]
+  /** Les créneaux dans l'ordre DESSINÉ (#1452) ; absent = un créneau singleton par barre (anciens modèles). */
+  groupes?: FigureBarGroupModel[]
   legend: FigureBarLegendEntry[]
   emptyText: string | null
   toutesIndisponibles: boolean

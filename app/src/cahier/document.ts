@@ -175,23 +175,58 @@ const validateReperesObject = (value: unknown, path: string): string | null => {
   return null
 }
 
-/** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
+/** Une sous-barre stockée (#1452) : segments ordonnés, demi-teinte booléenne ou absente. */
+const figureBarInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'segments', 'demiTeinte'])) return 'bars.bars'
+  if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return 'bars.bars'
+  if (value.demiTeinte !== undefined && typeof value.demiTeinte !== 'boolean') return 'bars.bars'
+  if (!Array.isArray(value.segments) || value.segments.length === 0) return 'bars.bars'
+  for (const segment of value.segments) {
+    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return 'bars.bars'
+    if (!isFigureCell(segment.cell)) return 'bars.bars'
+    if (!isTerritoryBinding(segment.territory)) return 'bars.bars'
+  }
+  return null
+}
+
+/**
+ * La part Barres : groupes ordonnés de sous-barres ordonnées, options fermées
+ * (#1369, groupes #1452). L'ancienne forme plate (une barre par créneau) reste
+ * acceptée à la lecture : la couture de `barres/types.ts` la convertit en
+ * groupes singletons — le validateur refuse seulement ce qu'elle ne rend pas.
+ */
 const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!isRecord(value) ||
       !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
-  for (const barre of value.bars) {
-    if (!isRecord(barre) || !hasOnlyKeys(barre, ['id', 'segments'])) return 'bars.bars'
-    if (barre.id !== undefined && (typeof barre.id !== 'string' || barre.id.trim() === '' || barre.id.length > 120)) return 'bars.bars'
-    if (!Array.isArray(barre.segments) || barre.segments.length === 0) return 'bars.bars'
-    for (const segment of barre.segments) {
-      if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return 'bars.bars'
-      if (!isFigureCell(segment.cell)) return 'bars.bars'
-      if (!isTerritoryBinding(segment.territory)) return 'bars.bars'
+  const idsBarres: string[] = []
+  const idsGroupes: string[] = []
+  for (const entree of value.bars) {
+    if (!isRecord(entree)) return 'bars.bars'
+    if ('barres' in entree) {
+      // Forme courante : un groupe (créneau) de sous-barres.
+      if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres'])) return 'bars.bars'
+      if (entree.id !== undefined && (typeof entree.id !== 'string' || entree.id.trim() === '' || entree.id.length > 120)) return 'bars.bars'
+      if (entree.libelle !== undefined && (typeof entree.libelle !== 'string' || entree.libelle.trim() === '' || entree.libelle.length > 120)) return 'bars.bars'
+      if (!Array.isArray(entree.barres) || entree.barres.length === 0) return 'bars.bars'
+      if (typeof entree.id === 'string') idsGroupes.push(entree.id)
+      for (const barre of entree.barres) {
+        const err = figureBarInvalidPath(barre)
+        if (err) return err
+        const id = (barre as { id?: unknown }).id
+        if (typeof id === 'string') idsBarres.push(id)
+      }
+    } else {
+      // Ancienne forme plate : la barre elle-même est le créneau.
+      const err = figureBarInvalidPath(entree)
+      if (err) return err
+      const id = (entree as { id?: unknown }).id
+      if (typeof id === 'string') idsBarres.push(id)
     }
   }
-  const ids = value.bars.map((barre) => (barre as { id?: unknown }).id).filter((id) => typeof id === 'string')
-  if (new Set(ids).size !== ids.length) return 'bars.bars'
+  if (new Set(idsBarres).size !== idsBarres.length) return 'bars.bars'
+  if (new Set(idsGroupes).size !== idsGroupes.length) return 'bars.bars'
+  if (idsGroupes.some((id) => idsBarres.includes(id))) return 'bars.bars'
   if (typeof value.orientation !== 'string' || !(FIGURE_BAR_ORIENTATIONS as readonly string[]).includes(value.orientation)) return 'bars.orientation'
   if (typeof value.sort !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sort)) return 'bars.sort'
   if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'

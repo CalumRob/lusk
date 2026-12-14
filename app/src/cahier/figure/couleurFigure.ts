@@ -42,11 +42,17 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     // autre source restent dans la spec mais ne sont pas listées — jamais
     // affichées en code brut.
     const stored = spec.colours?.categories ?? {}
-    return (modele?.bars?.legend ?? []).map((entree) => ({
-      key: entree.key,
-      label: entree.label,
-      color: stored[entree.key] ?? entree.color,
-    }))
+    // Une entrée de couleur par catégorie (#1452) : la légende en porte une par
+    // sous-barre, la couleur enregistrée reste nommée par sa clé de catégorie.
+    const vues = new Set<string>()
+    const categories: CategorieCouleur[] = []
+    for (const entree of modele?.bars?.legend ?? []) {
+      const cle = entree.categoryKey ?? entree.key
+      if (vues.has(cle)) continue
+      vues.add(cle)
+      categories.push({ key: cle, label: entree.label, color: stored[cle] ?? entree.color })
+    }
+    return categories
   }
   const stored = spec.colours?.categories
   if (stored && Object.keys(stored).length) {

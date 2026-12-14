@@ -15,6 +15,7 @@ import {
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
+import { sousBarres } from './barres/types'
 import { lecturesFiltre, niveauxMembresFiltre } from './core/filtre'
 import { cellulesDuNuage } from './nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from './types'
@@ -53,7 +54,8 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     const seen = new Set<string>()
     const reads: CelluleRefRead[] = []
     const cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }> = []
-    for (const barre of spec.bars.bars) {
+    for (const sous of sousBarres(spec.bars)) {
+      const barre = sous.barre
       for (const segment of barre.segments) {
         const level = segment.territory.kind === 'fixed' ? segment.territory.type : niveauDefaut
         const key = `${cellKey(segment.cell)}|${level}`
