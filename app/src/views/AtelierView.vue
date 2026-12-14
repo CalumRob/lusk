@@ -739,6 +739,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @remove-figure-filter="() => editorRef!.toolbarActions.removeFigureFilter()"
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
+                @duplicate-figure="() => editorRef!.toolbarActions.duplicateFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
