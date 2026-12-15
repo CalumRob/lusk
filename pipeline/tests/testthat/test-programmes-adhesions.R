@@ -199,7 +199,7 @@ test_that("date_iso : l'actualisation ORT en ISO, quelle que soit la forme lue",
                         date_iso(c("46076.5860", "2026-04-01 09:30:00")))))
 })
 
-test_that("construire_donnees_programmes : assemble les cinq sources par leur id de manifeste", {
+test_that("construire_donnees_programmes : assemble les cinq sources par les chemins que le graphe fige", {
   appels <- new.env()
   local_mocked_bindings(
     lire_acv = function(chemin) { appels$acv <- chemin; tibble::tibble(code_commune = "22001") },
@@ -210,20 +210,27 @@ test_that("construire_donnees_programmes : assemble les cinq sources par leur id
     .package = "lusk"
   )
 
-  donnees <- construire_donnees_programmes(cache = "cache-test")
+  # Issue #1462 : les cinq chemins résolus sont des faits du registre figés
+  # par le graphe (faits_registre_brut) et passés en arguments — le builder
+  # ne lit plus les ids lui-même.
+  manifeste <- sources_pour(registre_agregats()[["membres_programmes"]]$sources)
+  chemin_de <- function(id) {
+    file.path("cache-test", manifeste$fichier[manifeste$id == id])
+  }
+  donnees <- construire_donnees_programmes(
+    cache = "cache-test",
+    fichier_acv = chemin_de("acv"),
+    fichier_pvd = chemin_de("pvd"),
+    fichier_crte = chemin_de("crte"),
+    fichier_territoires_industrie = chemin_de("territoires_industrie"),
+    fichier_ort = chemin_de("ort"))
 
   expect_named(donnees,
                c("acv", "pvd", "crte", "territoires_industrie", "ort"))
-  # chaque lecteur reçoit le chemin de SON fichier dans le cache (par son id)
-  expect_equal(appels$acv,
-               file.path("cache-test", sources_pour(registre_agregats()[["membres_programmes"]]$sources)$fichier[
-                 sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "acv"]))
-  expect_equal(appels$ort,
-               file.path("cache-test", sources_pour(registre_agregats()[["membres_programmes"]]$sources)$fichier[
-                 sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "ort"]))
-  expect_equal(appels$ti,
-               file.path("cache-test", sources_pour(registre_agregats()[["membres_programmes"]]$sources)$fichier[
-                 sources_pour(registre_agregats()[["membres_programmes"]]$sources)$id == "territoires_industrie"]))
+  # chaque lecteur reçoit le chemin de SON fichier dans le cache
+  expect_equal(appels$acv, chemin_de("acv"))
+  expect_equal(appels$ort, chemin_de("ort"))
+  expect_equal(appels$ti, chemin_de("territoires_industrie"))
 })
 
 test_that("construire_donnees_programmes : une source absente du cache s'arrête bruyamment", {
@@ -233,7 +240,14 @@ test_that("construire_donnees_programmes : une source absente du cache s'arrête
     .package = "lusk"
   )
   expect_error(
-    construire_donnees_programmes(cache = "cache-test"),
+    construire_donnees_programmes(
+      cache = "cache-test",
+      fichier_acv = file.path("cache-test", "liste-acv-com2025-20250704.csv"),
+      fichier_pvd = file.path("cache-test", "liste-pvd-com2025-20260427.csv"),
+      fichier_crte = file.path("cache-test", "liste-crte-grpt2025-20250717.csv"),
+      fichier_territoires_industrie =
+        file.path("cache-test", "liste-ti-communes.csv"),
+      fichier_ort = file.path("cache-test", "ort-conventions.xlsx")),
     "liste-pvd"
   )
 })

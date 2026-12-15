@@ -52,22 +52,21 @@ test_that("lire_adresses_residentielles : lit le parquet du cache, applique le p
   chemin <- tempfile(fileext = ".parquet")
   on.exit(unlink(chemin), add = TRUE)
   nanoparquet::write_parquet(fixture_adresses(), chemin)
-  etat <- new.env(parent = emptyenv())
-  etat$sha <- empreinte_fichier(chemin)
-  local_mocked_bindings(
-    sources_registre = function() tibble::tibble(
-      id = "aedar_adresses", sha256 = etat$sha),
-    .package = "lusk")
-  lu <- lire_adresses_residentielles(chemin)
+  # Issue #1462 : le pin SHA-256 du spine est un ARGUMENT (le graphe le fige
+  # depuis le registre, faits_registre_brut) — le lecteur ne lit plus le
+  # registre lui-même.
+  sha <- empreinte_fichier(chemin)
+  lu <- lire_adresses_residentielles(chemin, sha)
   expect_equal(nrow(lu), 3L)
   expect_equal(lu$address_id, fixture_adresses()$address_id)
 
-  # un pin de registre qui ne correspond pas aux octets refuse la lecture
-  etat$sha <- paste(rep("0", 64L), collapse = "")
-  expect_error(lire_adresses_residentielles(chemin), "SHA-256 divergente")
+  # un pin qui ne correspond pas aux octets refuse la lecture
+  faux_sha <- paste(rep("0", 64L), collapse = "")
+  expect_error(lire_adresses_residentielles(chemin, faux_sha),
+               "SHA-256 divergente")
 
   expect_error(
-    lire_adresses_residentielles(file.path(tempfile(), "absent.parquet")),
+    lire_adresses_residentielles(file.path(tempfile(), "absent.parquet"), sha),
     "absente du cache"
   )
 })

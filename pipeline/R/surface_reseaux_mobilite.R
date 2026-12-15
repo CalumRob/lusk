@@ -115,7 +115,7 @@ construire_donnees_ocsge_reseaux_routiers <- function(
       }
       unname(chemin)
     } else {
-      gpkg_ocsge_trouve(id, cache)
+      gpkg_ocsge_trouve(id, cache, manifest)
     }
     etat <- normaliser_ocsge_reseaux_routiers(
       lire_ocsge_artificialisation(gpkg), departement
@@ -280,20 +280,37 @@ agreger_surface_reseaux_routiers_territoires <- function(communes, base_epci) {
 # Le brut v2 de la surface routière (issue #1363 PR1) : les quatre GPKG OCS-GE
 # courants EXTRAITS (cibles d'extraction, aucun dézippage ici) lus par le
 # builder unique des états OCS-GE ; identique à l'ancien composant
-# ocsge_reseaux_routiers de construire_donnees_mobilite.
+# ocsge_reseaux_routiers de construire_donnees_mobilite. Le manifeste OCS-GE
+# (`manifest_ocsge` : lignes id/fichier/vintage des sources OCS-GE déclarées
+# par le brut) est un fait du registre figé par le graphe
+# (`faits_registre_brut()`, issue #1462) — le builder n'appelle plus
+# `sources_pour()` ni aucun fragment `MANIFEST_*` (revue #1467) ; il en
+# retient les quatre états courants.
 construire_brut_surface_routiere <- function(
     cache = "data/raw",
     fichier_ocsge_artificialisation_22_2025_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_29_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_35_2023_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_56_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache,
+                        manifest_ocsge),
+    manifest_ocsge) {
+  manifest_courant <- manifest_ocsge[
+    as.character(manifest_ocsge$id) %in% IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+    , drop = FALSE]
+  if (nrow(manifest_courant) != length(IDS_OCSGE_ARTIFICIALISATION_COURANTS)) {
+    stop("Surface réseau routier corrompue — le manifeste OCS-GE doit porter ",
+         "les quatre états courants.", call. = FALSE)
+  }
   construire_donnees_ocsge_reseaux_routiers(
     cache = cache,
-    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+    manifest = manifest_courant,
     gpkgs_ocsge = c(
       ocsge_artificialisation_22_2025 =
         fichier_ocsge_artificialisation_22_2025_extrait,

@@ -72,18 +72,19 @@ construire_amenagements_cyclables <- function(
 
 # construire_brut_amenagements_cyclables ------------------------------------------
 # Le brut v2 `brut_amenagements_cyclables` (#1363 PR1) : lit le snapshot
-# Géovélo épinglé par le registre (`amenagements_cyclables`) et la table de
-# passage COG extraite (`fichier_cog_passage_extrait`, cible d'extraction du
-# graphe), passe la porte de qualité sans repli (Q-M10) et normalise en la
-# table de calcul. Une racine hors graphe reçoit le chemin extrait par défaut
-# du cache — aucun dézippage ici.
+# Géovélo épinglé (`fichier_amenagements_cyclables`, chemin résolu figé par le
+# graphe depuis le registre, issue #1462) et la table de passage COG extraite
+# (`fichier_cog_passage_extrait`, cible d'extraction du graphe), passe la porte
+# de qualité sans repli (Q-M10) et normalise en la table de calcul. Une racine
+# hors graphe reçoit le chemin extrait par défaut du cache — aucun dézippage
+# ici.
 construire_brut_amenagements_cyclables <- function(
     cache = "data/raw",
     fichier_cog_passage_extrait = file.path(
-      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx")) {
+      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx"),
+    fichier_amenagements_cyclables) {
   construire_amenagements_cyclables(
-    file.path(cache,
-              sources_pour("amenagements_cyclables")$fichier[[1L]]),
+    fichier_amenagements_cyclables,
     mappe = construire_mappe_cog_bretagne(
       chemin_extrait(fichier_cog_passage_extrait,
                      "table_passage_annuelle_2025.xlsx")))

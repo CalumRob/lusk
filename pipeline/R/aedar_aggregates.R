@@ -54,40 +54,17 @@ AEDAR_AGGREGATE_LEVEL_COLUMNS <- list(
 # raw cache unless LUSK_AEDAR_ADDRESS_ORIGINS points elsewhere.
 AEDAR_ADDRESS_ORIGIN_FILE <- "aedar-address-origins-2026v1.parquet"
 
-# pin_spine_aedar : l'UNIQUE lecture du pin SHA-256 du spine — depuis la colonne
-# `sha256` de la ligne de source `aedar_adresses` du registre, à l'appel (le
-# pin n'a pas de seconde copie en constante). Un pin absent, dupliqué ou hors
-# format 64 hex refuse bruyamment : aucun chemin no-op silencieux.
-pin_spine_aedar <- function(sources = sources_registre()) {
-  if (!is.data.frame(sources) || !all(c("id", "sha256") %in% names(sources))) {
-    stop("Spine d'adresses AEDAR — le registre des sources doit porter id et ",
-         "sha256.", call. = FALSE)
-  }
-  lignes <- sources[as.character(sources$id) == "aedar_adresses", ,
-                    drop = FALSE]
-  if (nrow(lignes) != 1L) {
-    stop("Spine d'adresses AEDAR — la ligne de source 'aedar_adresses' est ",
-         "absente ou dupliquée dans le registre.", call. = FALSE)
-  }
-  pin <- as.character(lignes$sha256[[1L]])
-  if (length(pin) != 1L || is.na(pin) || !nzchar(pin)) {
-    stop("Spine d'adresses AEDAR — pin SHA-256 absent de la ligne de source ",
-         "aedar_adresses.", call. = FALSE)
-  }
-  if (!grepl("^[0-9a-f]{64}$", pin)) {
-    stop("Spine d'adresses AEDAR — pin SHA-256 invalide (64 hexadécimaux ",
-         "attendus) : ", pin, ".", call. = FALSE)
-  }
-  pin
-}
-
-# verifier_pin_aedar_adresses : la garde d'octets du spine, active sur tout
-# chemin de lecture (v1 et v2). Elle réutilise le vérificateur générique des
-# sources épinglées `verifier_empreinte_fichier()` (download.R, le même que le
-# résolveur de sources) sur le pin lu dans le registre ; toute divergence ou
-# absence du fichier refuse bruyamment.
-verifier_pin_aedar_adresses <- function(chemin, sources = sources_registre()) {
-  pin <- pin_spine_aedar(sources)
+# verifier_pin_aedar_octets : l'UNIQUE garde d'octets du spine AEDAR, pour le
+# pin SHA-256 DÉJÀ résolu que le graphe fige en littéral dans la commande du
+# brut (`faits_registre_brut()`, issues #1462/revue #1467 : le pin voyage en
+# argument, aucun lecteur ne va le chercher dans le registre). Elle réutilise
+# le vérificateur générique des sources épinglées `verifier_empreinte_fichier()`
+# (download.R) et la garde de FORMAT partagée `verifier_format_sha256()` ; un
+# pin absent/hors format, un fichier absent ou des octets divergents refusent
+# bruyamment — aucun chemin no-op silencieux.
+verifier_pin_aedar_octets <- function(chemin, pin) {
+  pin <- verifier_format_sha256(pin, champ = "pin SHA-256",
+                                contexte = "Spine d'adresses AEDAR")
   if (!file.exists(chemin)) {
     stop("Spine d'adresses AEDAR absent : ", chemin, ".", call. = FALSE)
   }

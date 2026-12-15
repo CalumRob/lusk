@@ -465,7 +465,8 @@ test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque dé
 
   communes <- fixture_communes_ocsge()  # une commune par département
   agg <- construire_donnees_ocsge(cache = cache, communes = communes,
-                                  sortie = sortie)
+                                  sortie = sortie,
+                                  manifest_ocsge = manifest_ocsge_attendu())
 
   # une ligne par commune, chacune la mesure de SON département (P1 simple :
   # artif = 400 à CHAQUE millésime — un état, jamais un flux) sur SES deux
@@ -561,7 +562,8 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
 
   communes <- fixture_communes_ocsge(codes = c("22001", "35001"))
   agg <- construire_donnees_ocsge(cache = cache, communes = communes,
-                                  sortie = sortie)
+                                  sortie = sortie,
+                                  manifest_ocsge = manifest_ocsge_attendu())
 
   # UNE ligne pour 22001, avec SES millésimes (22 : 2021-2025) — les slivers du
   # fichier 35 tombés dans son quartier sont ÉCARTÉS (la fenêtre par
@@ -602,7 +604,8 @@ test_that("construire_donnees_ocsge : le millésime de l'archive qui dérive de 
   expect_error(
     construire_donnees_ocsge(cache = cache,
                              communes = fixture_communes_ocsge(codes = "22001"),
-                             sortie = tempfile(fileext = ".rds")),
+                             sortie = tempfile(fileext = ".rds"),
+                             manifest_ocsge = manifest_ocsge_attendu()),
     "2021"
   )
 })
@@ -615,7 +618,8 @@ test_that("construire_donnees_ocsge : une archive absente du cache échoue bruya
   communes <- fixture_communes_ocsge(codes = c("22001"))
   expect_error(
     construire_donnees_ocsge(cache = cache, communes = communes,
-                             sortie = tempfile(fileext = ".rds")),
+                             sortie = tempfile(fileext = ".rds"),
+                             manifest_ocsge = manifest_ocsge_attendu()),
     "absente du cache"
   )
 })

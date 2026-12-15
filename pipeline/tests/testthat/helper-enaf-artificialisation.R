@@ -20,6 +20,16 @@ base_epci_consoenaf <- tibble::tribble(
   "29003", "Commune NA", "200000002", "EPCI Y", "29", "53"
 )
 
+# manifest_ocsge_attendu : le fait `manifest_ocsge` que le graphe fige pour les
+# builders OCS-GE (issue #1462, revue #1467) — les lignes (id, fichier,
+# vintage) des sources OCS-GE demandées, dans l'ordre du registre. Lu sur
+# `sources_pour()`, la même source que `faits_registre_brut()`, jamais recopié.
+manifest_ocsge_attendu <- function(ids = c(IDS_OCSGE_ARTIFICIALISATION,
+                                           IDS_OCSGE_PATCH_CORRECTIF)) {
+  lignes <- sources_pour(ids)
+  lignes[, c("id", "fichier", "vintage")]
+}
+
 # copier_fixture_serie_historique : dépose la fixture CSV de la série
 # historique du recensement dans le dossier extrait d'un cache, sous le nom
 # exact que construire_brut_population_bracket lit (l'extraction du zip du cache est
@@ -334,8 +344,10 @@ brut_etats_ocsge_fixture <- function(cache = NULL) {
   if (is.null(cache)) cache <- cache_enaf_artificialisation()
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
-  construire_brut_etats_ocsge(cache = cache,
-                              sortie = tempfile(fileext = ".rds"))
+  construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"),
+    manifest_ocsge = manifest_ocsge_attendu())
 }
 
 # Le fixture du PATCH CORRECTIF M2 (issue #243) --------------------------------
@@ -459,6 +471,8 @@ brut_etats_ocsge_fixture_patche <- function() {
   cache <- cache_enaf_artificialisation_patche()
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
-  construire_brut_etats_ocsge(cache = cache,
-                              sortie = tempfile(fileext = ".rds"))
+  construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"),
+    manifest_ocsge = manifest_ocsge_attendu())
 }

@@ -29,6 +29,12 @@ test_that("construire_donnees_mobilite + analytiques v1 : identical() avant/apr�
     stationnement_velo = pr1_stationnement_velo()
   )
 
+  # Issue #1462 : les faits du registre (chemins résolus, pin AEDAR, manifeste
+  # OCS-GE courant) sont passés comme le graphe les fige. Lus AVANT les mocks
+  # (le contrat du registre inspecte les formals des builders réels).
+  faits <- faits_registre_brut(registre_agregats()$mobilite,
+                               cache = "cache-test")
+
   # mocks des bruts source-family : le seam v1 n'a plus qu'un seul chemin de
   # lecture, celui des bruts (aucune injection `sources=` ni lecture réelle)
   local_mocked_bindings(
@@ -46,12 +52,13 @@ test_that("construire_donnees_mobilite + analytiques v1 : identical() avant/apr�
     .package = "lusk"
   )
 
-  donnees <- construire_donnees_mobilite(
-    cache = "cache-test",
-    fichier_ocsge_artificialisation_22_2025_extrait = "g22.gpkg",
-    fichier_ocsge_artificialisation_29_2024_extrait = "g29.gpkg",
-    fichier_ocsge_artificialisation_35_2023_extrait = "g35.gpkg",
-    fichier_ocsge_artificialisation_56_2024_extrait = "g56.gpkg")
+  donnees <- do.call(construire_donnees_mobilite,
+    c(list(cache = "cache-test",
+           fichier_ocsge_artificialisation_22_2025_extrait = "g22.gpkg",
+           fichier_ocsge_artificialisation_29_2024_extrait = "g29.gpkg",
+           fichier_ocsge_artificialisation_35_2023_extrait = "g35.gpkg",
+           fichier_ocsge_artificialisation_56_2024_extrait = "g56.gpkg"),
+      faits))
 
   expect_identical(names(donnees), names(donnees_attendu))
   expect_identical(donnees, donnees_attendu)

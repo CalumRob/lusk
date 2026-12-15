@@ -222,18 +222,22 @@ verifier_lecture <- function(table, colonnes, source) {
 
 # construire_donnees_programmes ------------------------------------------------
 # L'acte « trouver la donnée » du thème : les cinq lecteurs — chacun lit SON
-# fichier dans le cache (par son id de manifeste) — assemblés en UNE liste
-# nommée (la forme que le calcul consomme).
-construire_donnees_programmes <- function(cache = "data/raw") {
-  chemin <- function(id) {
-    file.path(cache, sources_pour(id)$fichier[[1L]])
-  }
+# fichier dans le cache — assemblés en UNE liste nommée (la forme que le calcul
+# consomme). Les cinq chemins résolus sont des faits du registre figés par le
+# graphe (`faits_registre_brut()`, issue #1462) : le builder ne résout plus les
+# ids lui-même.
+construire_donnees_programmes <- function(cache = "data/raw",
+                                          fichier_acv,
+                                          fichier_pvd,
+                                          fichier_crte,
+                                          fichier_territoires_industrie,
+                                          fichier_ort) {
   list(
-    acv = lire_acv(chemin("acv")),
-    pvd = lire_pvd(chemin("pvd")),
-    crte = lire_crte(chemin("crte")),
-    territoires_industrie = lire_ti(chemin("territoires_industrie")),
-    ort = lire_ort(chemin("ort"))
+    acv = lire_acv(fichier_acv),
+    pvd = lire_pvd(fichier_pvd),
+    crte = lire_crte(fichier_crte),
+    territoires_industrie = lire_ti(fichier_territoires_industrie),
+    ort = lire_ort(fichier_ort)
   )
 }
 

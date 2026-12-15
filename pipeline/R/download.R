@@ -289,6 +289,28 @@ verifier_source <- function(chemin, sha256 = NULL) {
   verifier_fichier(chemin) && verifier_empreinte_fichier(chemin, sha256)
 }
 
+# verifier_format_sha256 -------------------------------------------------------
+# LA garde de FORMAT d'une empreinte SHA-256 épinglée (64 hexadécimaux
+# minuscules, non vide) — une seule implémentation, partagée par le pin du
+# spine AEDAR (`verifier_pin_aedar_octets`, aedar_aggregates.R) et les faits
+# du registre que le graphe fige (`faits_registre_brut`, issue #1462/revue
+# #1467). `champ` nomme la valeur dans le message, `contexte` le préfixe
+# (« <contexte> — <champ> ... »), `suffixe_absent` la fin du message d'absence
+# (« . » ou « de la ligne de source <id>. »).
+verifier_format_sha256 <- function(valeur, champ = "pin SHA-256", contexte = "",
+                                   suffixe_absent = ".") {
+  valeur <- as.character(valeur)
+  prefixe <- if (nzchar(contexte)) paste0(contexte, " — ") else ""
+  if (length(valeur) != 1L || is.na(valeur) || !nzchar(valeur)) {
+    stop(prefixe, champ, " absent", suffixe_absent, call. = FALSE)
+  }
+  if (!grepl("^[0-9a-f]{64}$", valeur)) {
+    stop(prefixe, champ, " invalide (64 hexadécimaux attendus) : ", valeur,
+         ".", call. = FALSE)
+  }
+  valeur
+}
+
 # TELECHARGEMENT_TIMEOUT ------------------------------------------------------
 # Le timeout de téléchargement en secondes (issue #105). Sur R 4.4.1 (version
 # épinglée), utils::download.file n'a PAS d'argument `timeout` — le seul levier

@@ -54,7 +54,7 @@ lire_communes_limites <- function(chemin) {
 # GeoJSON Admin Express filtré Bretagne par le lecteur unique
 # lire_communes_limites ; la fraîcheur vient de la cible `fichier_communes_limites`
 # (déclarée en amont par le graphe).
-construire_brut_communes_limites <- function(cache = "data/raw") {
-  lire_communes_limites(
-    file.path(cache, sources_pour("communes_limites")$fichier[[1L]]))
+construire_brut_communes_limites <- function(cache = "data/raw",
+                                             fichier_communes_limites) {
+  lire_communes_limites(fichier_communes_limites)
 }

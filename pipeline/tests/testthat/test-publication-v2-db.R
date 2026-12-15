@@ -1364,8 +1364,11 @@ test_that("ex-milieux (#1362 PR2, scindés #1424 S7 P5) : les 3 formes, aller-re
                         .package = "lusk")
   brut_conso <- construire_brut_consoenaf(cache = cache_territoire,
                                           sortie = tempfile(fileext = ".rds"))
-  brut_etats <- construire_brut_etats_ocsge(cache = cache_territoire,
-                                            sortie = tempfile(fileext = ".rds"))
+  brut_etats <- construire_brut_etats_ocsge(
+    cache = cache_territoire, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites =
+      file.path(cache_territoire, "communes_limites.geojson"),
+    manifest_ocsge = manifest_ocsge_attendu())
   bracket <- construire_brut_population_bracket(
     cache = cache_territoire, sortie = tempfile(fileext = ".rds"))
   squelette <- squelette_canonique_depuis_communes_test(
