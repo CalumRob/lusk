@@ -495,7 +495,13 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     reasons: barre.segments.map((segment) => segment.reason).filter((raison): raison is string => Boolean(raison)),
   }))
 
-  const sousTitre = resolutionSousTitreFiltre(spec, { discovery, reference })
+  // Noms rendus des créneaux pour le sous-titre auto (#1453 revue) : le libellé
+  // écrit du groupe prime dans la résolution, sinon ce nom (première sous-barre).
+  const sousTitre = resolutionSousTitreFiltre(
+    spec,
+    { discovery, reference },
+    new Map(groupesModele.map((groupe) => [groupe.id, groupe.name])),
+  )
   return {
     mark: spec.mark,
     level: spec.rows.level,

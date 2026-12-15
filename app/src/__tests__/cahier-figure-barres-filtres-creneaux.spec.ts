@@ -20,7 +20,7 @@ import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import { figureReads } from '@/cahier/figure/read'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
-import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { avecSousTitreActiveSiFiltreAjoute, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import {
@@ -265,6 +265,51 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     // L'autre créneau garde sa valeur publiée (région 99 %), jamais contaminée.
     expect(sain!.barres[0]!.segments[0]!.value).toBe(99)
     expect(model.filterInfo?.erreur).toContain('Z')
+  })
+
+  it('sous-titre auto : filtres de créneaux seuls, verbalisés par créneau et joints', () => {
+    const spec = {
+      ...specBarres(undefined, [
+        groupe('g1', { libelle: 'Créneau littoral', filtre: littoralC }),
+        groupe('g2', { libelle: 'Créneau rural', filtre: rural }),
+        groupe('g3', { libelle: 'Créneau libre' }),
+      ]),
+      display: { ...displayedByDefault(), subtitle: true },
+    }
+    const model = composeFigure({
+      spec, reference, cohorts, discovery,
+      cahierTerritory: reference.find((t) => t.territoire === '22001')!,
+    })
+    expect(model.subtitle).toBe(
+      'Créneau littoral : Littorale · Créneau rural : Classe de densité : Rural dispersé',
+    )
+    expect(model.subtitleVisible).toBe(true)
+  })
+
+  it('sous-titre auto : figure puis créneaux ; un sous-titre écrit gagne toujours', () => {
+    const base = {
+      ...specBarres(rural, [groupe('g1', { libelle: 'Créneau littoral', filtre: littoralC })]),
+      display: { ...displayedByDefault(), subtitle: true },
+    }
+    const cahier = reference.find((t) => t.territoire === '22001')!
+    const combine = composeFigure({ spec: base, reference, cohorts, discovery, cahierTerritory: cahier })
+    expect(combine.subtitle).toBe('Classe de densité : Rural dispersé · Créneau littoral : Littorale')
+    const ecrit = composeFigure({
+      spec: { ...base, texts: { subtitle: 'Sous-titre écrit' } },
+      reference, cohorts, discovery, cahierTerritory: cahier,
+    })
+    expect(ecrit.subtitle).toBe('Sous-titre écrit')
+  })
+
+  it('activation du sous-titre : un filtre de créneau seul l’active, un libre non', () => {
+    const sans = specBarres(undefined, [groupe('g1')])
+    const avecCreneau = specBarres(undefined, [groupe('g1', { filtre: littoralC })])
+    expect(avecSousTitreActiveSiFiltreAjoute(sans, avecCreneau).display.subtitle).toBe(true)
+    expect(avecSousTitreActiveSiFiltreAjoute(null, avecCreneau).display.subtitle).toBe(true)
+    const libreSeul = specBarres(undefined, [groupe('g1', { filtre: libre })])
+    expect(avecSousTitreActiveSiFiltreAjoute(sans, libreSeul).display.subtitle).toBe(false)
+    // Déjà actif avant (par un créneau) : le drapeau OFF de l'auteur est respecté.
+    expect(avecSousTitreActiveSiFiltreAjoute(avecCreneau, avecCreneau).display.subtitle).toBe(false)
   })
 
   it('plan de lecture : prédicat de créneau et recalcul au niveau membre lus aux côtés de la figure', () => {

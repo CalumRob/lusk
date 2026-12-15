@@ -31,6 +31,7 @@ import {
 import { attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import { groupesDesBarres, idGroupe } from '../types'
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
@@ -944,13 +945,34 @@ export function verbaliserFiltre(
 export function resolutionSousTitreFiltre(
   spec: CahierFigureSpec,
   ctx: ContexteVerbalisationFiltre,
+  /** Noms rendus des créneaux Barres par id de groupe (#1453 revue) : leur libellé écrit prime toujours. */
+  libellesCreneaux?: ReadonlyMap<string, string>,
 ): { texte: string | null; visible: boolean } {
   const visible = spec.display.subtitle === true
   const ecrit = spec.texts.subtitle?.trim()
   if (ecrit) return { texte: ecrit, visible }
-  const verbalisation = verbaliserFiltre(spec.filtre, ctx)
-  if (verbalisation) return { texte: verbalisation, visible }
-  return { texte: null, visible }
+  const parties: string[] = []
+  const verbalisationFigure = verbaliserFiltre(spec.filtre, ctx)
+  if (verbalisationFigure) parties.push(verbalisationFigure)
+  // Filtres de créneaux (#1453 revue) : « <libellé du créneau> : <verbalisation> »,
+  // dans l'ordre écrit des créneaux, joints à la figure par « · ».
+  if (spec.bars) {
+    groupesDesBarres(spec.bars).forEach((groupe, indexGroupe) => {
+      const verbalisation = verbaliserFiltre(groupe.filtre, ctx)
+      if (!verbalisation) return
+      const premiereCellule = groupe.barres[0]?.segments[0]?.cell
+      const libelleAuto = premiereCellule
+        ? celluleTexte(resourceForCell(ctx.discovery, premiereCellule.resource), premiereCellule)
+            || resourceForCell(ctx.discovery, premiereCellule.resource)?.label?.trim()
+        : ''
+      const libelle = groupe.libelle?.trim()
+        || libellesCreneaux?.get(idGroupe(groupe, indexGroupe))?.trim()
+        || libelleAuto?.trim()
+        || `Groupe ${indexGroupe + 1}`
+      parties.push(`${libelle} : ${verbalisation}`)
+    })
+  }
+  return { texte: parties.length ? parties.join(' · ') : null, visible }
 }
 
 /** Un filtre est actif s'il se résout en un arbre non vide, sans erreur d'expression. */
@@ -960,18 +982,27 @@ export function filtreActif(filtre: FiltreSpecData | null | undefined): boolean 
   return !erreur && arbre !== null && !filtreVide(arbre)
 }
 
+/** Un filtre actif quelque part sur la spec : figure, ou l'un de ses créneaux Barres (#1453 revue). */
+export function specAvecFiltreActif(
+  spec: CahierFigureSpec | null | undefined,
+): boolean {
+  if (!spec) return false
+  if (filtreActif(spec.filtre)) return true
+  return spec.bars ? groupesDesBarres(spec.bars).some((groupe) => filtreActif(groupe.filtre)) : false
+}
+
 /**
  * Activation du sous-titre à l'ajout d'un filtre (#1089 revue, lien dur) —
  * transition pure appliquée au commit du dialogue : avant inactif → après
  * actif passe `display.subtitle` à `true` ; filtre déjà actif = le drapeau de
  * l'auteur est respecté tel quel (son OFF reste OFF) ; filtre retiré =
- * drapeau inchangé.
+ * drapeau inchangé. « Actif » vaut pour la figure ET les créneaux (#1453).
  */
 export function avecSousTitreActiveSiFiltreAjoute(
   avant: CahierFigureSpec | null | undefined,
   apres: CahierFigureSpec,
 ): CahierFigureSpec {
-  if (filtreActif(avant?.filtre) || !filtreActif(apres.filtre)) return apres
+  if (specAvecFiltreActif(avant) || !specAvecFiltreActif(apres)) return apres
   if (apres.display.subtitle === true) return apres
   return { ...apres, display: { ...apres.display, subtitle: true } }
 }
