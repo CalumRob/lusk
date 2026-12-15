@@ -80,8 +80,10 @@
 # Les bruts source-family de Mobilité (#1363 PR1) portent le nom de leur
 # famille de source, pas celui de leur slug d'agrégat : `brut_reseaux_osm`,
 # `brut_amenagements_cyclables`, `brut_bornes` sont les primaires de `reseaux`,
-# `offre_cyclable` et `ravitaillement` (design-1363 §2.1–2.2). Le contrat du
-# registre accepte ces noms déclarés et refuse tout autre nom hors
+# `offre_cyclable` et `ravitaillement` (design-1363 §2.1–2.2) ; `brut_aedar_agregats`
+# (PR4) suit la même exception nommée par sa famille de sources
+# (`aedar_aggregate_*`) plutôt que par son slug d'agrégat `aedar`. Le contrat
+# du registre accepte ces noms déclarés et refuse tout autre nom hors
 # `brut_<slug>` (test-ressources-registre).
 bruts_mobilite_nommes_par_contenu <- function() {
   c("brut_reseaux_osm", "brut_amenagements_cyclables", "brut_bornes",

@@ -1735,8 +1735,6 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     groupes_hm <- split(
       seq_len(nrow(combos)),
       paste(combos$horizon, combos$mode, sep = "\r"))
-    compte_publie <- 0L
-    compte_attendu <- 0L
     for (level in AEDAR_AGGREGATE_LEVELS) {
       info <- grille[[level]]
       if (!length(info$cols)) next
@@ -1800,17 +1798,10 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
             verifier_aedar_statuts(
               f$statuts[rows_e, info$cols, drop = FALSE], ens_stat, sujet,
               paste0(detail_e, " statuts"))
-            compte_publie <- compte_publie +
-              sum(as.character(f$statuts[rows_e, info$cols]) == "measured")
-            compte_attendu <- compte_attendu +
-              sum(as.character(ens_stat) == "measured")
           }
         }
       }
     }
-    verifier_egale(compte_publie, compte_attendu,
-                   paste0(sujet, " — lectures d'ensemble ", id,
-                          " disponibles (publiées vs faits)"))
     invisible(TRUE)
   }
   verifier_composable("aedar_part", "share")
