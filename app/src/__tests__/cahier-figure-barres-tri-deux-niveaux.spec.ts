@@ -394,17 +394,23 @@ describe('contrôles de tri dans l’onglet Barres (#1490)', () => {
 })
 
 describe('migration des anciens documents (#1490)', () => {
+  // Clés des créneaux (première sous-barre écrite) : g1 = 20, g2 = 60, g3 = 30.
+  // L'ordre écrit des groupes [g1, g2, g3] diffère donc des trois ordres triés :
+  // manuel [g1, g2, g3], descendant [g2, g3, g1], ascendant [g1, g3, g2].
   const groupes = [
     groupe('g1', barre('a', velo), barre('b', age)),
     groupe('g2', barreRegionale('c', voiture), barre('d', voiture)),
+    groupe('g3', barreRegionale('e', velo), barre('f', age)),
   ]
 
   it('un ancien document (un seul sort) garde ses créneaux triés et ses sous-barres en ordre écrit', () => {
     const attendus: Record<FigureBarsSpec['sort'], { groupes: string[]; sous: string[][] }> = {
-      manuel: { groupes: ['g1', 'g2'], sous: [['a', 'b'], ['c', 'd']] },
-      descendant: { groupes: ['g2', 'g1'], sous: [['c', 'd'], ['a', 'b']] },
-      ascendant: { groupes: ['g1', 'g2'], sous: [['a', 'b'], ['c', 'd']] },
+      manuel: { groupes: ['g1', 'g2', 'g3'], sous: [['a', 'b'], ['c', 'd'], ['e', 'f']] },
+      descendant: { groupes: ['g2', 'g3', 'g1'], sous: [['c', 'd'], ['e', 'f'], ['a', 'b']] },
+      ascendant: { groupes: ['g1', 'g3', 'g2'], sous: [['a', 'b'], ['e', 'f'], ['c', 'd']] },
     }
+    // Les trois ordres de créneaux attendus sont distincts : chaque tri est discriminant.
+    expect(new Set(Object.values(attendus).map((attendu) => attendu.groupes.join('|'))).size).toBe(3)
     for (const sort of ['manuel', 'descendant', 'ascendant'] as const) {
       const ancien = barsSpec(groupes, { sort })
       delete ancien.sortSousBarres
