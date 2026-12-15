@@ -81,6 +81,14 @@ avec_registre_sources <- function(lignes, code) {
 test_that("les commandes de brut ne changent que sur une ligne qu'elles déclarent (#1462)", {
   lignes_reelles <- sources_registre()
   reference <- grappes_brut_commandes()
+  # les bruts du registre ET les trois relais partagés sont bien comparés
+  expect_true(all(c("brut_reseaux_osm", "brut_surface_routiere",
+                    "brut_offre_tc", "brut_amenagements_cyclables",
+                    "brut_stationnement", "brut_bornes",
+                    "brut_membres_programmes", "brut_artificialisation",
+                    "brut_mobilite", "brut_communes_limites",
+                    "brut_parkings_osm", "brut_stations_service") %in%
+                    names(reference)))
 
   # (1) une ligne factice que personne ne déclare : AUCUNE commande de brut
   # ne bouge (avant #1462, tous les bruts qui atteignaient sources_registre

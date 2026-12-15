@@ -62,14 +62,17 @@ normaliser_stops_gtfs <- function(stops_brut) {
 # address_id, code_insee, lon, lat). C'est la population qui remplace la couche
 # bâtiments dans le calcul Offre TC (décision propriétaire 2026-11-18) : chaque
 # adresse est un point, et le code commune est son appartenance administrative.
+# Le pin SHA-256 du spine est reçu en ARGUMENT (issue #1462) : le graphe le fige
+# depuis le registre (`faits_registre_brut()`) et le passe au brut — le lecteur
+# n'atteint plus `sources_registre()`.
 # Non testé dans la boucle (comme les autres lecteurs de cache).
-lire_adresses_residentielles <- function(chemin) {
+lire_adresses_residentielles <- function(chemin, pin) {
   if (!file.exists(chemin)) {
     stop("Population d'adresses résidentielles absente du cache (", chemin,
          ") — le spine AEDAR enregistré est requis par Offre TC.",
          call. = FALSE)
   }
-  verifier_pin_aedar_adresses(chemin)
+  verifier_pin_aedar_octets(chemin, pin)
   as.data.frame(nanoparquet::read_parquet(chemin))[
     c("address_id", "code_insee", "lon", "lat")
   ]
@@ -199,16 +202,20 @@ calculer_part_proches_arret_communes <- function(stops, adresses,
 # Le brut v2 de l'offre TC (issue #1363 PR1) : les arrêts GTFS lus dans
 # l'extraction `fichier_korrigo_extrait` et le spine d'adresses résidentielles
 # AEDAR lu dans sa source enregistrée `aedar_adresses` (cible `fichier_aedar_adresses`,
-# jamais l'override d'environnement dans le chemin du graphe). Retourne la liste
-# des deux tables normalisées — les deux composants de l'ancien brut Mobilité.
+# jamais l'override d'environnement dans le chemin du graphe). Le chemin du
+# spine et son pin SHA-256 sont des faits du registre figés par le graphe
+# (`faits_registre_brut()`, issue #1462) : le builder ne résout plus rien.
+# Retourne la liste des deux tables normalisées — les deux composants de
+# l'ancien brut Mobilité.
 construire_brut_offre_tc <- function(
     cache = "data/raw",
     fichier_korrigo_extrait = file.path(
-      dossier_extrait_cache(cache), "stops.txt")) {
+      dossier_extrait_cache(cache), "stops.txt"),
+    fichier_aedar_adresses,
+    pin_aedar_adresses) {
   list(
     korrigo = normaliser_stops_gtfs(lire_stops_gtfs(fichier_korrigo_extrait)),
     adresses_residentielles = normaliser_adresses_residentielles(
-      lire_adresses_residentielles(
-        file.path(cache, sources_pour("aedar_adresses")$fichier[[1L]])))
+      lire_adresses_residentielles(fichier_aedar_adresses, pin_aedar_adresses))
   )
 }

@@ -581,8 +581,26 @@ extraire_gpkg_ocsge <- function(archive, extrait) {
 # par stem dans le dossier d'extraction du cache — jamais une extraction).
 # Un GPKG introuvable refuse bruyamment en nommant la source ; au graphe, les
 # cibles `fichier_<id>_extrait` passent leurs chemins explicitement.
+# Issue #1462 : le nom d'archive se lit dans les FRAGMENTS canoniques OCS-GE
+# (`MANIFEST_OCSGE`, `MANIFEST_OCSGE_PATCH` — les mêmes que lit déjà
+# `construire_donnees_ocsge`), jamais dans le registre des sources assemblé :
+# ce défaut est atteint par les builders de brut, qui ne doivent plus
+# atteindre `sources_registre()` (édition du registre => reconstruction).
+fichier_archive_ocsge <- function(id) {
+  lignes <- dplyr::bind_rows(
+    MANIFEST_OCSGE[, c("id", "fichier")],
+    MANIFEST_OCSGE_PATCH[, c("id", "fichier")])
+  fichier <- as.character(lignes$fichier[lignes$id == id])
+  if (length(fichier) != 1L) {
+    stop("Archive OCS-GE inconnue du manifeste : ", id, " (",
+         if (length(fichier) == 0L) "absente" else "dupliquée", ").",
+         call. = FALSE)
+  }
+  fichier
+}
+
 gpkg_ocsge_trouve <- function(id, cache) {
-  archive <- file.path(cache, sources_pour(id)$fichier[[1L]])
+  archive <- file.path(cache, fichier_archive_ocsge(id))
   extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
   chemin <- chemin_gpkg_extrait(extrait, archive)
   if (is.na(chemin)) {
@@ -813,8 +831,9 @@ construire_etats_ocsge_communes <- function(
     cache, communes, sortie,
     gpkgs_ocsge = NULL, gpkgs_patch = NULL,
     fichier_cog_passage_extrait = file.path(
-      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx")) {
-  chemin_limites <- file.path(cache, "communes_limites.geojson")
+      dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx"),
+    fichier_communes_limites) {
+  chemin_limites <- fichier_communes_limites
   if (!file.exists(chemin_limites)) {
     stop("Le référentiel géométrique communes_limites.geojson est absent du ",
          "cache (", chemin_limites, ") — nécessaire au raccord OCS-GE (le ",
@@ -899,7 +918,8 @@ construire_brut_etats_ocsge <- function(
     fichier_ocsge_patch_correctif_29_extrait =
       gpkg_ocsge_trouve("ocsge_patch_correctif_29", cache),
     fichier_ocsge_patch_correctif_56_extrait =
-      gpkg_ocsge_trouve("ocsge_patch_correctif_56", cache)) {
+      gpkg_ocsge_trouve("ocsge_patch_correctif_56", cache),
+    fichier_communes_limites) {
   # la base des EPCI est partagée : elle parvient par l'argument
   # `fichier_epci_extrait`, la cible d'extraction unique du graphe
   # (#1450 PR1 ; défaut = le chemin extrait du cache) — jamais dézipée ici.
@@ -907,6 +927,9 @@ construire_brut_etats_ocsge <- function(
   # par leurs cibles d'extraction (#1450 PR2, `extractions_brut` de l'entrée
   # `artificialisation` ; défauts = recherche par stem / chemin extrait du
   # cache pour les appels hors graphe) — aucune archive n'est extraite ici.
+  # Le référentiel géométrique `communes_limites` (sources_brut de l'entrée)
+  # arrive par son chemin résolu (issue #1462 : fait du registre figé par le
+  # graphe, plus de nom de fichier codé en dur dans le raccord).
   base_epci <- lire_epci(fichier_epci_extrait)
 
   communes <- base_epci %>%
@@ -946,7 +969,8 @@ construire_brut_etats_ocsge <- function(
         ocsge_patch_correctif_22 = fichier_ocsge_patch_correctif_22_extrait,
         ocsge_patch_correctif_29 = fichier_ocsge_patch_correctif_29_extrait,
         ocsge_patch_correctif_56 = fichier_ocsge_patch_correctif_56_extrait),
-      fichier_cog_passage_extrait = fichier_cog_passage_extrait)
+      fichier_cog_passage_extrait = fichier_cog_passage_extrait,
+      fichier_communes_limites = fichier_communes_limites)
   }
 
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)

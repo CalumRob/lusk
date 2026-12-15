@@ -28,6 +28,10 @@
 # Les chemins extraits parviennent toujours par les cibles
 # `fichier_<id>_extrait` du graphe (#1450 PR2 ; défauts = chemins extraits du
 # cache pour les appels hors graphe) — aucune archive n'est extraite ici.
+# Depuis #1462, les faits du registre lus par les bruts source-family (chemins
+# résolus des sources directes, pin du spine AEDAR, manifeste OCS-GE courant)
+# parviennent aussi en arguments — figés par le graphe à la construction — et
+# sont transmis tels quels aux bruts.
 construire_donnees_mobilite <- function(
     cache = "data/raw",
                                         sortie = "data/processed/mobilite",
@@ -44,10 +48,24 @@ construire_donnees_mobilite <- function(
     fichier_ocsge_artificialisation_35_2023_extrait =
       gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
     fichier_ocsge_artificialisation_56_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache),
+    fichier_osm_reseaux,
+    fichier_amenagements_cyclables,
+    fichier_communes_limites,
+    fichier_bornes_recharges,
+    fichier_stationnement_velo,
+    fichier_bpe_b316,
+    fichier_aedar_adresses,
+    pin_aedar_adresses,
+    manifest_ocsge_courant) {
+  # Issue #1462 : les faits du registre lus par les bruts source-family (les
+  # chemins résolus des sources directes, le pin du spine AEDAR, le manifeste
+  # OCS-GE courant) sont figés par le graphe et reçus ici en arguments, puis
+  # transmis tels quels à chaque brut — le seam v1 n'en résout aucun.
   voitures <- construire_brut_voitures_menage(
     cache = cache, fichier_logements_extrait = fichier_logements_extrait)
-  limites <- construire_brut_communes_limites(cache = cache)
+  limites <- construire_brut_communes_limites(
+    cache = cache, fichier_communes_limites = fichier_communes_limites)
   ocsge_reseaux_routiers <- construire_brut_surface_routiere(
     cache = cache,
     fichier_ocsge_artificialisation_22_2025_extrait =
@@ -57,16 +75,25 @@ construire_donnees_mobilite <- function(
     fichier_ocsge_artificialisation_35_2023_extrait =
       fichier_ocsge_artificialisation_35_2023_extrait,
     fichier_ocsge_artificialisation_56_2024_extrait =
-      fichier_ocsge_artificialisation_56_2024_extrait)
-  lignes <- construire_brut_reseaux_osm(cache = cache)
+      fichier_ocsge_artificialisation_56_2024_extrait,
+    manifest_ocsge_courant = manifest_ocsge_courant)
+  lignes <- construire_brut_reseaux_osm(
+    cache = cache, fichier_osm_reseaux = fichier_osm_reseaux)
   amenagements <- construire_brut_amenagements_cyclables(
-    cache = cache, fichier_cog_passage_extrait = fichier_cog_passage_extrait)
+    cache = cache, fichier_cog_passage_extrait = fichier_cog_passage_extrait,
+    fichier_amenagements_cyclables = fichier_amenagements_cyclables)
   offre <- construire_brut_offre_tc(
-    cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait)
-  parkings <- construire_brut_parkings_osm(cache = cache)
-  stations <- construire_brut_stations_service(cache = cache)
-  bornes <- construire_brut_bornes(cache = cache)
-  velo <- construire_brut_stationnement(cache = cache)
+    cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait,
+    fichier_aedar_adresses = fichier_aedar_adresses,
+    pin_aedar_adresses = pin_aedar_adresses)
+  parkings <- construire_brut_parkings_osm(
+    cache = cache, fichier_osm_reseaux = fichier_osm_reseaux)
+  stations <- construire_brut_stations_service(
+    cache = cache, fichier_bpe_b316 = fichier_bpe_b316)
+  bornes <- construire_brut_bornes(
+    cache = cache, fichier_bornes_recharges = fichier_bornes_recharges)
+  velo <- construire_brut_stationnement(
+    cache = cache, fichier_stationnement_velo = fichier_stationnement_velo)
 
   list(
     voitures_communes = voitures,

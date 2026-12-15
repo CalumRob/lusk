@@ -280,7 +280,10 @@ agreger_surface_reseaux_routiers_territoires <- function(communes, base_epci) {
 # Le brut v2 de la surface routière (issue #1363 PR1) : les quatre GPKG OCS-GE
 # courants EXTRAITS (cibles d'extraction, aucun dézippage ici) lus par le
 # builder unique des états OCS-GE ; identique à l'ancien composant
-# ocsge_reseaux_routiers de construire_donnees_mobilite.
+# ocsge_reseaux_routiers de construire_donnees_mobilite. Le manifeste des
+# états courants (`manifest_ocsge_courant` : id + fichier des quatre lignes
+# que le builder lit) est un fait du registre figé par le graphe
+# (`faits_registre_brut()`, issue #1462) — le builder ne l'appelle plus.
 construire_brut_surface_routiere <- function(
     cache = "data/raw",
     fichier_ocsge_artificialisation_22_2025_extrait =
@@ -290,10 +293,11 @@ construire_brut_surface_routiere <- function(
     fichier_ocsge_artificialisation_35_2023_extrait =
       gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
     fichier_ocsge_artificialisation_56_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache),
+    manifest_ocsge_courant) {
   construire_donnees_ocsge_reseaux_routiers(
     cache = cache,
-    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+    manifest = manifest_ocsge_courant,
     gpkgs_ocsge = c(
       ocsge_artificialisation_22_2025 =
         fichier_ocsge_artificialisation_22_2025_extrait,

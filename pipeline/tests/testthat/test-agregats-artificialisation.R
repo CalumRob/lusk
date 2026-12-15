@@ -190,8 +190,9 @@ test_that("chemin rétro-compatible : les archives OCS-GE ABSENTES du cache -> l
   on.exit(unlink(cache, recursive = TRUE), add = TRUE)
   local_mocked_bindings(lire_epci = function(chemin) base_epci_consoenaf,
                         .package = "lusk")
-  communes <- construire_brut_etats_ocsge(cache = cache,
-                                          sortie = tempfile(fileext = ".rds"))
+  communes <- construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"))
 
   # la base du fixture sans OCS-GE ne porte AUCUNE colonne d'état
   expect_false(any(c("artif_m2", "artif_m3") %in% names(communes)))
@@ -219,7 +220,9 @@ test_that("construire_brut_etats_ocsge : des archives présentes SANS le référ
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
   expect_error(
-    construire_brut_etats_ocsge(cache = cache, sortie = tempfile(fileext = ".rds")),
+    construire_brut_etats_ocsge(
+      cache = cache, sortie = tempfile(fileext = ".rds"),
+      fichier_communes_limites = file.path(cache, "communes_limites.geojson")),
     "communes_limites"
   )
 })
@@ -267,8 +270,9 @@ test_that("l'alignement COG 2025 : une édition plus ancienne du référentiel e
     .package = "lusk"
   )
 
-  communes <- construire_brut_etats_ocsge(cache = cache,
-                                         sortie = tempfile(fileext = ".rds"))
+  communes <- construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"))
 
   # la fusion est ABSORBÉE : 22002 porte les états des polygones de 22999
   # (l'archive 22 les agrège sous le code traduit — la re-somme avant la
@@ -306,7 +310,9 @@ test_that("l'alignement COG 2025 : une édition différente SANS table de passag
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
   expect_error(
-    construire_brut_etats_ocsge(cache = cache, sortie = tempfile(fileext = ".rds")),
+    construire_brut_etats_ocsge(
+      cache = cache, sortie = tempfile(fileext = ".rds"),
+      fichier_communes_limites = file.path(cache, "communes_limites.geojson")),
     "table de passage"
   )
 })

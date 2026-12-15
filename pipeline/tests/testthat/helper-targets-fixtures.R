@@ -273,6 +273,11 @@ charger_pieces_graphe <- function(noms) {
   # du namespace, jamais une copie (une seule définition, comme avant).
   assign("suffixe_source_cible",
          getFromNamespace("suffixe_source_cible", "lusk"), envir = env)
+  # issue #1462 : grappe_couche1 résout les faits du registre des sources à la
+  # construction par cette fonction du paquet — définition de production,
+  # jamais une copie locale.
+  assign("faits_registre_brut",
+         getFromNamespace("faits_registre_brut", "lusk"), envir = env)
   env
 }
 

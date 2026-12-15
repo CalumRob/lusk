@@ -97,9 +97,14 @@ test_that("construire_brut_communes_limites ≡ ancien composant limites", {
   local_mocked_bindings(
     lire_communes_limites = function(chemin) { vu$chemin <- chemin; fixture },
     .package = "lusk")
-  expect_identical(construire_brut_communes_limites(cache = "cache-test"),
-                   fixture)
-  expect_equal(vu$chemin, file.path("cache-test", "communes_limites.geojson"))
+  # Issue #1462 : le chemin résolu du référentiel est un argument (le graphe le
+  # fige en littéral depuis le registre) — le builder ne le résout plus.
+  chemin_limites <- file.path("cache-test", "communes_limites.geojson")
+  expect_identical(
+    construire_brut_communes_limites(cache = "cache-test",
+                                     fichier_communes_limites = chemin_limites),
+    fixture)
+  expect_equal(vu$chemin, chemin_limites)
 })
 
 test_that("construire_brut_reseaux_osm et brut_parkings_osm ≡ anciens composants OSM", {
@@ -114,9 +119,13 @@ test_that("construire_brut_reseaux_osm et brut_parkings_osm ≡ anciens composan
     lire_lignes_osm = function(chemin) { vu$lignes <- chemin; lignes },
     lire_parkings_osm = function(chemin) { vu$parkings <- chemin; parkings },
     .package = "lusk")
-  expect_identical(construire_brut_reseaux_osm(cache = "cache-test"), lignes)
-  expect_identical(construire_brut_parkings_osm(cache = "cache-test"), parkings)
   attendu <- file.path("cache-test", "bretagne-latest.osm.pbf")
+  expect_identical(
+    construire_brut_reseaux_osm(cache = "cache-test",
+                                fichier_osm_reseaux = attendu), lignes)
+  expect_identical(
+    construire_brut_parkings_osm(cache = "cache-test",
+                                 fichier_osm_reseaux = attendu), parkings)
   expect_equal(vu$lignes, attendu)
   expect_equal(vu$parkings, attendu)
 })
@@ -129,8 +138,10 @@ test_that("construire_brut_stations_service ≡ normaliser_bpe_b316(lire_bpe_b31
   local_mocked_bindings(
     lire_bpe_b316 = function(chemin) { vu$chemin <- chemin; fixture },
     .package = "lusk")
-  res <- construire_brut_stations_service(cache = "cache-test")
-  expect_equal(vu$chemin, file.path("cache-test", "BPE25.parquet"))
+  chemin_bpe <- file.path("cache-test", "BPE25.parquet")
+  res <- construire_brut_stations_service(cache = "cache-test",
+                                          fichier_bpe_b316 = chemin_bpe)
+  expect_equal(vu$chemin, chemin_bpe)
   expect_identical(res, normaliser_bpe_b316(fixture))
 })
 
@@ -145,17 +156,20 @@ test_that("construire_brut_surface_routiere ≡ ancien composant OCS-GE (mêmes 
       vu$cache <- cache; vu$manifest <- manifest; vu$gpkgs <- gpkgs_ocsge
       fixture
     }, .package = "lusk")
+  # Issue #1462 : le manifeste courant (id + fichier) est un fait du registre
+  # figé par le graphe et passé en argument — plus de sources_pour() ici.
+  manifeste <- sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS)
   args <- list(
     fichier_ocsge_artificialisation_22_2025_extrait = "g22.gpkg",
     fichier_ocsge_artificialisation_29_2024_extrait = "g29.gpkg",
     fichier_ocsge_artificialisation_35_2023_extrait = "g35.gpkg",
-    fichier_ocsge_artificialisation_56_2024_extrait = "g56.gpkg")
+    fichier_ocsge_artificialisation_56_2024_extrait = "g56.gpkg",
+    manifest_ocsge_courant = manifeste)
   res <- do.call(construire_brut_surface_routiere,
                  c(list(cache = "cache-test"), args))
   expect_identical(res, fixture)
   expect_identical(vu$cache, "cache-test")
-  expect_identical(vu$manifest,
-                   sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS))
+  expect_identical(vu$manifest, manifeste)
   expect_identical(vu$gpkgs,
                    c(ocsge_artificialisation_22_2025 = "g22.gpkg",
                      ocsge_artificialisation_29_2024 = "g29.gpkg",
@@ -171,16 +185,26 @@ test_that("construire_brut_offre_tc ≡ anciens composants korrigo + spine", {
   local_mocked_bindings(
     lire_stops_gtfs = function(chemin) { vu$stops <- chemin; stops },
     normaliser_stops_gtfs = function(x) { vu$norm_stops <- x; x },
-    lire_adresses_residentielles = function(chemin) { vu$spine <- chemin; adresses },
+    lire_adresses_residentielles = function(chemin, pin) {
+      vu$spine <- chemin; vu$pin <- pin; adresses
+    },
     normaliser_adresses_residentielles = function(x) { vu$norm_spine <- x; x },
     .package = "lusk")
-  res <- construire_brut_offre_tc(cache = "cache-test")
+  # Issue #1462 : chemin du spine et pin SHA-256 sont des arguments figés par
+  # le graphe depuis le registre.
+  spine <- sources_pour("aedar_adresses")
+  res <- construire_brut_offre_tc(
+    cache = "cache-test",
+    fichier_aedar_adresses =
+      file.path("cache-test", spine$fichier[[1L]]),
+    pin_aedar_adresses = spine$sha256[[1L]])
   expect_identical(res, list(korrigo = stops,
                              adresses_residentielles = adresses))
   expect_equal(vu$stops, file.path(dossier_extrait_cache("cache-test"),
                                    "stops.txt"))
   expect_equal(vu$spine,
                file.path("cache-test", "aedar-address-origins-2026v1.parquet"))
+  expect_identical(vu$pin, spine$sha256[[1L]])
   expect_identical(vu$norm_stops, stops)
   expect_identical(vu$norm_spine, adresses)
 })
@@ -197,10 +221,16 @@ test_that("construire_brut_bornes / brut_stationnement ≡ anciens composants", 
     lire_stationnement_velo = function(chemin) { vu$velo <- chemin; velo },
     normaliser_stationnement_velo = function(x) { vu$norm_velo <- x; x },
     .package = "lusk")
-  expect_identical(construire_brut_bornes(cache = "cache-test"), bornes)
-  expect_identical(construire_brut_stationnement(cache = "cache-test"), velo)
-  expect_equal(vu$bornes, file.path("cache-test", "bornes-recharges.csv"))
-  expect_equal(vu$velo, file.path("cache-test", "stationnement-velo-commune.csv"))
+  chemin_bornes <- file.path("cache-test", "bornes-recharges.csv")
+  chemin_velo <- file.path("cache-test", "stationnement-velo-commune.csv")
+  expect_identical(
+    construire_brut_bornes(cache = "cache-test",
+                           fichier_bornes_recharges = chemin_bornes), bornes)
+  expect_identical(
+    construire_brut_stationnement(
+      cache = "cache-test", fichier_stationnement_velo = chemin_velo), velo)
+  expect_equal(vu$bornes, chemin_bornes)
+  expect_equal(vu$velo, chemin_velo)
 })
 
 test_that("construire_brut_raccordement : reçoit la cible du trait ou résout l'épingle", {

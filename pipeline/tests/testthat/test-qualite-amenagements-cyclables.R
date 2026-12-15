@@ -267,11 +267,14 @@ test_that("construire_brut_amenagements_cyclables : lit le snapshot épinglé et
   )
   chemin_cog <- file.path("cache-test", "extraits",
                           "table_passage_annuelle_2025.xlsx")
+  # Issue #1462 : le chemin résolu du snapshot est un argument figé par le
+  # graphe (le builder ne lit plus le registre).
+  chemin_snapshot <- file.path("cache-test", "france-20260807.parquet")
   res <- construire_brut_amenagements_cyclables(
-    cache = "cache-test", fichier_cog_passage_extrait = chemin_cog)
+    cache = "cache-test", fichier_cog_passage_extrait = chemin_cog,
+    fichier_amenagements_cyclables = chemin_snapshot)
   expect_identical(res, table_fixture)
-  expect_equal(vu$parquet,
-               file.path("cache-test", "france-20260807.parquet"))
+  expect_equal(vu$parquet, chemin_snapshot)
   expect_identical(vu$cog, chemin_cog)
   expect_true(isTRUE(vu$porte))
   expect_true(isTRUE(vu$normalise))

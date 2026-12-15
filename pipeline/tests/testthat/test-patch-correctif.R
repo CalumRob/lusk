@@ -194,7 +194,9 @@ test_that("construire_brut_etats_ocsge : un patch M2 attendu mais absent du cach
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
   expect_error(
-    construire_brut_etats_ocsge(cache = cache, sortie = tempfile(fileext = ".rds")),
+    construire_brut_etats_ocsge(
+      cache = cache, sortie = tempfile(fileext = ".rds"),
+      fichier_communes_limites = file.path(cache, "communes_limites.geojson")),
     "ocsge_patch_correctif_29"
   )
 })

@@ -1480,7 +1480,9 @@ test_that("les commandes forme ex-milieux du graphe s'exécutent — builder par
         brut_enaf = construire_brut_consoenaf(
           cache = cache, sortie = tempfile(fileext = ".rds")),
         brut_artificialisation = construire_brut_etats_ocsge(
-          cache = cache, sortie = tempfile(fileext = ".rds")),
+          cache = cache, sortie = tempfile(fileext = ".rds"),
+          fichier_communes_limites =
+            file.path(cache, "communes_limites.geojson")),
         bracket = construire_brut_population_bracket(
           cache = cache, sortie = tempfile(fileext = ".rds")))
     })
@@ -1950,15 +1952,19 @@ test_that("la fabrique réelle construit la famille de cibles d'une entrée arbi
   # graphe : la fabrique construit la famille de cibles d'une entrée
   # arbitraire. L'EXÉCUTION d'un sixième thème (avec SES pièces et SA ligne
   # de registre) est prouvée par le test mini-graphe « futur thème »
-  # ci-dessous.
+  # ci-dessous. Issue #1462 : l'entrée porte les extractions de la population
+  # (le builder réel déclare ses formels `fichier_*_extrait`) et `sources_brut`
+  # du registre.
+  population <- registre_agregats()$population
   jetable <- list(
     slug = "jetable",
     brut = "brut_jetable",
     vintages = "vintages_table_jetable",
-    sources = registre_agregats()$population$sources,
+    sources = population$sources,
+    sources_brut = population$sources_brut,
     brut_builder = "construire_brut_population",
     vintages_builder = NULL,
-    extractions_brut = NULL,
+    extractions_brut = population$extractions_brut,
     raccordement = FALSE
   )
 

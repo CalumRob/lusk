@@ -52,10 +52,14 @@ SORTIE_RUN <- Sys.getenv("LUSK_SORTIE", unset = "../public/data")
 # thème depuis S2 : `grappe_sources`, assemblée en bas de script, génère UNE
 # cible `source_<id>` et UNE cible de fichier `fichier_<id>` par source du
 # registre consommée par un agrégat ou le référentiel partagé ; les commandes
-# résolvent leur ligne par `sources_pour(<id>)` — une source ajoutée au
-# registre invalide sa seule cible et son aval direct). L'appelant restreint
-# le build par les noms (`tar_make(names = …)`) ; le cron nomme sa liste en
-# code (graphe_cron.R, `cibles_cron()`).
+# des sources et des vintages résolvent leur ligne par `sources_pour(<id>)` —
+# une source ajoutée au registre invalide sa seule cible et son aval direct).
+# Issue #1462 : les commandes de BRUT ne résolvent plus rien à l'exécution —
+# `grappe_couche1` fige leurs faits du registre en littéraux
+# (`faits_registre_brut()`) pour qu'une ligne ajoutée ailleurs ne les
+# invalide jamais. L'appelant restreint le build par les noms
+# (`tar_make(names = …)`) ; le cron nomme sa liste en code (graphe_cron.R,
+# `cibles_cron()`).
 
 # Les symboles PAR SOURCE (issue #1424 S2). Le nom d'une cible est
 # `source_<id>` / `fichier_<id>` ; la conversion id -> suffixe de cible vit
@@ -338,9 +342,34 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # cibles d'extraction déclarées lui sont passées en arguments nommés
   # (nom = nom de la cible, valeur = son symbole) — le contrat du registre
   # garantit que le builder déclare ces formals.
+  # Issue #1462 : les FAITS DU REGISTRE dont le brut a besoin (chemins résolus
+  # des sources directes `fichier_<id>`, pin `pin_<id>`, manifeste OCS-GE
+  # courant `manifest_ocsge_courant`) sont résolus ICI, à la construction, et
+  # insérés en LITTÉRAUX dans la commande — le builder ne lit jamais
+  # `sources_pour()` / le registre à l'exécution, donc `targets` n'invalide un
+  # brut que sur une ligne qu'IL déclare (ou sur son propre corps), jamais sur
+  # une ligne ajoutée ou modifiée ailleurs. Dispatch sur formals() : seuls les
+  # faits qu'un builder déclare lui sont passés ; un formel de fait sans valeur
+  # refuse à la construction (jamais une commande au chemin manquant).
+  fn_brut <- getFromNamespace(entree$brut_builder, "lusk")
+  formels_brut <- names(formals(fn_brut))
   arguments_brut <- list(cache = cache)
   for (symbole_extraction in symboles_extraction) {
     arguments_brut[[as.character(symbole_extraction)]] <- symbole_extraction
+  }
+  faits_brut <- faits_registre_brut(entree, cache = cache)
+  formels_faits <- grep("^(fichier_|pin_)|^manifest_ocsge_courant$",
+                        formels_brut, value = TRUE)
+  sans_valeur <- setdiff(formels_faits, c(as.character(symboles_extraction),
+                                          names(faits_brut)))
+  if (length(sans_valeur)) {
+    stop("grappe_couche1 — le builder ", entree$brut_builder, " déclare le(s) ",
+         "formel(s) ", paste(sans_valeur, collapse = ", "), " sans fait de ",
+         "registre ni cible d'extraction correspondante (issue #1462).",
+         call. = FALSE)
+  }
+  for (nom_fait in intersect(formels_brut, names(faits_brut))) {
+    arguments_brut[[nom_fait]] <- faits_brut[[nom_fait]]
   }
   # #1363 PR1 (§2.5) : le trait raccordement fournit le chemin de l'épingle au
   # brut qui le déclare en argument (construire_brut_raccordement). L'ancien
@@ -348,8 +377,7 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # argument : le dispatch se fait sur formals(), jamais sur le slug.
   trait_brut <- NULL
   if (isTRUE(entree$raccordement)) {
-    fn_brut <- getFromNamespace(entree$brut_builder, "lusk")
-    if ("raccordement_raccordement" %in% names(formals(fn_brut))) {
+    if ("raccordement_raccordement" %in% formels_brut) {
       trait_brut <- as.name(paste0("raccordement_", nom))
       arguments_brut[["raccordement_raccordement"]] <- trait_brut
     }
@@ -669,31 +697,49 @@ entrees_agregats_enaf_artificialisation <- function(cache = CACHE_RUN) {
 # sont le brut primaire d'aucun agrégat ; chaque relais suit le contenu de
 # SON fichier source (fichier_<id>) par le `fichier_<id>` du graphe et appelle
 # son builder par contenu. Déclarés une fois, dédupliqués à l'assemblage
-# (même discipline que le bracket ex-milieux).
+# (même discipline que le bracket ex-milieux). Issue #1462 : le chemin résolu
+# de la source est figé ici, en littéral (faits_registre_brut), comme pour
+# les bruts de grappe_couche1 — le builder n'atteint plus sources_registre().
 entrees_agregats_mobilite <- function(cache = CACHE_RUN) {
   fichier_communes_limites <- symbole_fichier(MANIFEST_COMMUNES_LIMITES$id)
   fichier_osm_reseaux <- symbole_fichier(MANIFEST_OSM_RESEAUX$id)
   fichier_bpe_b316 <- symbole_fichier(MANIFEST_BPE_B316$id)
+  entree_relais <- function(id) {
+    list(sources = id, sources_brut = id, extractions_brut = NULL)
+  }
+  faits_communes_limites <- faits_registre_brut(
+    entree_relais(MANIFEST_COMMUNES_LIMITES$id), cache = cache)
+  faits_osm_reseaux <- faits_registre_brut(
+    entree_relais(MANIFEST_OSM_RESEAUX$id), cache = cache)
+  faits_bpe_b316 <- faits_registre_brut(
+    entree_relais(MANIFEST_BPE_B316$id), cache = cache)
   list(
     tar_target_raw(
       "brut_communes_limites",
       bquote({
         .(fichier_communes_limites)
-        construire_brut_communes_limites(cache = .(cache))
+        construire_brut_communes_limites(
+          cache = .(cache),
+          fichier_communes_limites =
+            .(faits_communes_limites$fichier_communes_limites))
       })
     ),
     tar_target_raw(
       "brut_parkings_osm",
       bquote({
         .(fichier_osm_reseaux)
-        construire_brut_parkings_osm(cache = .(cache))
+        construire_brut_parkings_osm(
+          cache = .(cache),
+          fichier_osm_reseaux = .(faits_osm_reseaux$fichier_osm_reseaux))
       })
     ),
     tar_target_raw(
       "brut_stations_service",
       bquote({
         .(fichier_bpe_b316)
-        construire_brut_stations_service(cache = .(cache))
+        construire_brut_stations_service(
+          cache = .(cache),
+          fichier_bpe_b316 = .(faits_bpe_b316$fichier_bpe_b316))
       })
     )
   )

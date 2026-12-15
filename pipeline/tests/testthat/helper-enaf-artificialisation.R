@@ -334,8 +334,9 @@ brut_etats_ocsge_fixture <- function(cache = NULL) {
   if (is.null(cache)) cache <- cache_enaf_artificialisation()
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
-  construire_brut_etats_ocsge(cache = cache,
-                              sortie = tempfile(fileext = ".rds"))
+  construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"))
 }
 
 # Le fixture du PATCH CORRECTIF M2 (issue #243) --------------------------------
@@ -459,6 +460,7 @@ brut_etats_ocsge_fixture_patche <- function() {
   cache <- cache_enaf_artificialisation_patche()
   local_mocked_bindings(lire_epci = function(chemin) base_epci_enaf_artificialisation,
                         .package = "lusk")
-  construire_brut_etats_ocsge(cache = cache,
-                              sortie = tempfile(fileext = ".rds"))
+  construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"))
 }

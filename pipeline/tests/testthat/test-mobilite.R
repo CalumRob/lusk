@@ -162,6 +162,14 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
       c(0, 0), c(20, 0), c(20, 20), c(0, 20), c(0, 0)
     ))), crs = 2154)
   )
+  # #1450 PR2 : les chemins extraits sont passés par le graphe — le test les
+  # fournit explicitement (les défauts rejoueraient le dossier extrait).
+  # #1462 : de même pour les faits du registre (chemins résolus, pin AEDAR,
+  # manifeste OCS-GE courant) : le seam v1 les reçoit et les transmet.
+  # Lus AVANT les mocks : le contrat du registre inspecte les formals des
+  # builders réels, que les mocks remplacent par des `function(...)`.
+  faits <- faits_registre_brut(registre_agregats()$mobilite,
+                               cache = "cache-test")
   appels <- new.env()
   local_mocked_bindings(
     construire_brut_voitures_menage = function(cache, fichier_logements_extrait) {
@@ -170,63 +178,74 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
                      menages_sans_voiture = 10, menages_une_voiture = 70,
                      menages_deux_plus = 20)
     },
-    construire_brut_communes_limites = function(cache) {
+    construire_brut_communes_limites = function(cache, fichier_communes_limites) {
       appels$limites_cache <- cache
+      appels$limites_fichier <- fichier_communes_limites
       sf::st_sf(code_insee = "29011",
                 geometry = sf::st_sfc(sf::st_polygon(
                   list(rbind(c(0, 0), c(1, 0), c(1, 1), c(0, 1), c(0, 0))))),
                 crs = 2154)
     },
-    construire_brut_reseaux_osm = function(cache) {
+    construire_brut_reseaux_osm = function(cache, fichier_osm_reseaux) {
       appels$osm_cache <- cache
+      appels$osm_fichier <- fichier_osm_reseaux
       sf::st_sf(osm_id = 1L, highway = "residential",
                 geometry = sf::st_sfc(sf::st_linestring(rbind(c(0, 0), c(1, 0)))),
                 crs = 2154)
     },
-    construire_brut_parkings_osm = function(cache) {
+    construire_brut_parkings_osm = function(cache, fichier_osm_reseaux) {
       appels$parkings_cache <- cache
+      appels$parkings_fichier <- fichier_osm_reseaux
       sf::st_sf(osm_id = "p1", amenity = "parking",
                 geometry = sf::st_sfc(sf::st_polygon(list(rbind(c(0,0), c(1,0), c(1,1), c(0,1), c(0,0))))), crs = 2154)
     },
-    construire_brut_stations_service = function(cache) {
+    construire_brut_stations_service = function(cache, fichier_bpe_b316) {
       appels$stations_cache <- cache
+      appels$stations_fichier <- fichier_bpe_b316
       tibble::tibble(commune = "29011", fuel = 1)
     },
     construire_brut_surface_routiere = function(cache, ...) {
       appels$ocsge <- list(cache = cache, ...)
       table_ocsge
     },
-    construire_brut_amenagements_cyclables = function(cache, fichier_cog_passage_extrait) {
+    construire_brut_amenagements_cyclables = function(cache, fichier_cog_passage_extrait,
+                                                      fichier_amenagements_cyclables) {
       appels$amenagements_cache <- cache
       appels$cog <- fichier_cog_passage_extrait
+      appels$amenagements_fichier <- fichier_amenagements_cyclables
       table_amenagements
     },
-    construire_brut_offre_tc = function(cache, fichier_korrigo_extrait) {
+    construire_brut_offre_tc = function(cache, fichier_korrigo_extrait,
+                                        fichier_aedar_adresses,
+                                        pin_aedar_adresses) {
       appels$korrigo_cache <- cache
       appels$korrigo <- fichier_korrigo_extrait
+      appels$spine <- fichier_aedar_adresses
+      appels$pin <- pin_aedar_adresses
       list(korrigo = tibble::tibble(stop_id = "AR1"),
            adresses_residentielles = sf::st_sf(
              address_id = "a1", code_commune_insee = "29011",
              geometry = sf::st_sfc(sf::st_point(c(0, 0)), crs = 2154)))
     },
-    construire_brut_bornes = function(cache) {
+    construire_brut_bornes = function(cache, fichier_bornes_recharges) {
       appels$bornes_cache <- cache
+      appels$bornes_fichier <- fichier_bornes_recharges
       tibble::tibble(code_insee_commune = "29011")
     },
-    construire_brut_stationnement = function(cache) {
+    construire_brut_stationnement = function(cache, fichier_stationnement_velo) {
       appels$velo_cache <- cache
+      appels$velo_fichier <- fichier_stationnement_velo
       tibble::tibble(geocode_commune = "29011")
     },
     .package = "lusk"
   )
-  # #1450 PR2 : les chemins extraits sont passés par le graphe — le test les
-  # fournit explicitement (les défauts rejoueraient le dossier extrait).
-  donnees <- construire_donnees_mobilite(
-    cache = "cache-test",
-    fichier_ocsge_artificialisation_22_2025_extrait = "ocsge-22.gpkg",
-    fichier_ocsge_artificialisation_29_2024_extrait = "ocsge-29.gpkg",
-    fichier_ocsge_artificialisation_35_2023_extrait = "ocsge-35.gpkg",
-    fichier_ocsge_artificialisation_56_2024_extrait = "ocsge-56.gpkg")
+  donnees <- do.call(construire_donnees_mobilite,
+    c(list(cache = "cache-test",
+           fichier_ocsge_artificialisation_22_2025_extrait = "ocsge-22.gpkg",
+           fichier_ocsge_artificialisation_29_2024_extrait = "ocsge-29.gpkg",
+           fichier_ocsge_artificialisation_35_2023_extrait = "ocsge-35.gpkg",
+           fichier_ocsge_artificialisation_56_2024_extrait = "ocsge-56.gpkg"),
+      faits))
   expect_named(donnees,
                 c("voitures_communes", "communes_limites", "lignes_osm",
                   "ocsge_reseaux_routiers", "parkings_osm",
@@ -247,6 +266,8 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
   expect_identical(appels$ocsge$fichier_ocsge_artificialisation_29_2024_extrait, "ocsge-29.gpkg")
   expect_identical(appels$ocsge$fichier_ocsge_artificialisation_35_2023_extrait, "ocsge-35.gpkg")
   expect_identical(appels$ocsge$fichier_ocsge_artificialisation_56_2024_extrait, "ocsge-56.gpkg")
+  expect_identical(appels$ocsge$manifest_ocsge_courant,
+                   faits$manifest_ocsge_courant)
   expect_equal(appels$korrigo,
                file.path(dossier_extrait_cache("cache-test"), "stops.txt"))
   expect_identical(donnees$amenagements_cyclables, table_amenagements)
@@ -258,6 +279,17 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
   expect_identical(appels$bornes_cache, "cache-test")
   expect_identical(appels$velo_cache, "cache-test")
   expect_identical(appels$korrigo_cache, "cache-test")
+  # chaque fait du registre arrive tel quel au brut qui le déclare (#1462)
+  expect_identical(appels$limites_fichier, faits$fichier_communes_limites)
+  expect_identical(appels$osm_fichier, faits$fichier_osm_reseaux)
+  expect_identical(appels$parkings_fichier, faits$fichier_osm_reseaux)
+  expect_identical(appels$stations_fichier, faits$fichier_bpe_b316)
+  expect_identical(appels$amenagements_fichier,
+                   faits$fichier_amenagements_cyclables)
+  expect_identical(appels$spine, faits$fichier_aedar_adresses)
+  expect_identical(appels$pin, faits$pin_aedar_adresses)
+  expect_identical(appels$bornes_fichier, faits$fichier_bornes_recharges)
+  expect_identical(appels$velo_fichier, faits$fichier_stationnement_velo)
 })
 
 test_that("construire_donnees_mobilite : une source manquante du cache s'arrête bruyamment", {
@@ -267,8 +299,12 @@ test_that("construire_donnees_mobilite : une source manquante du cache s'arrête
     },
     .package = "lusk"
   )
-  expect_error(construire_donnees_mobilite(cache = "cache-test"),
-               "DS_RP_LOGEMENT_PRINC")
+  faits <- faits_registre_brut(registre_agregats()$mobilite,
+                               cache = "cache-test")
+  expect_error(
+    do.call(construire_donnees_mobilite,
+            c(list(cache = "cache-test"), faits)),
+    "DS_RP_LOGEMENT_PRINC")
 })
 
 # Le chaînon analytique flagship (issue #138) ----------------------------------

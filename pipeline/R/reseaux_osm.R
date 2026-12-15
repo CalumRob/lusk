@@ -123,12 +123,12 @@ lire_parkings_osm <- function(chemin_pbf) {
 # est primaire de l'agrégat réseaux et partagé par l'agrégat stationnement ;
 # `brut_parkings_osm` est un relais partagé (aucun agrégat ne l'a pour brut
 # primaire). La fraîcheur vient de `fichier_osm_reseaux` par contenu.
-construire_brut_reseaux_osm <- function(cache = "data/raw") {
-  lire_lignes_osm(
-    file.path(cache, sources_pour("osm_reseaux")$fichier[[1L]]))
+construire_brut_reseaux_osm <- function(cache = "data/raw",
+                                        fichier_osm_reseaux) {
+  lire_lignes_osm(fichier_osm_reseaux)
 }
 
-construire_brut_parkings_osm <- function(cache = "data/raw") {
-  lire_parkings_osm(
-    file.path(cache, sources_pour("osm_reseaux")$fichier[[1L]]))
+construire_brut_parkings_osm <- function(cache = "data/raw",
+                                         fichier_osm_reseaux) {
+  lire_parkings_osm(fichier_osm_reseaux)
 }

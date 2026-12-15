@@ -325,8 +325,9 @@ test_that("les bruts ex-milieux : une commune de la base absente du fichier Cere
                         .package = "lusk")
   brut_conso <- construire_brut_consoenaf(cache = cache,
                                           sortie = tempfile(fileext = ".rds"))
-  brut_etats <- construire_brut_etats_ocsge(cache = cache,
-                                            sortie = tempfile(fileext = ".rds"))
+  brut_etats <- construire_brut_etats_ocsge(
+    cache = cache, sortie = tempfile(fileext = ".rds"),
+    fichier_communes_limites = file.path(cache, "communes_limites.geojson"))
   bracket <- construire_brut_population_bracket(
     cache = cache, sortie = tempfile(fileext = ".rds"))
 

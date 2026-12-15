@@ -99,7 +99,7 @@ normaliser_bpe_b316 <- function(x) {
 # Le brut relais partagé `brut_stations_service` (issue #1363 PR1) : lit le
 # parquet BPE 2025 par le lecteur unique et le normalise en la table contrat
 # commune/fuel (une ligne par commune couverte, zéro explicite compris).
-construire_brut_stations_service <- function(cache = "data/raw") {
-  normaliser_bpe_b316(
-    lire_bpe_b316(file.path(cache, sources_pour("bpe_b316")$fichier[[1L]])))
+construire_brut_stations_service <- function(cache = "data/raw",
+                                             fichier_bpe_b316) {
+  normaliser_bpe_b316(lire_bpe_b316(fichier_bpe_b316))
 }
