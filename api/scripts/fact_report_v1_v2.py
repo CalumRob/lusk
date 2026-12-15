@@ -324,8 +324,7 @@ def classify_group(group_key: str, rules: Mapping[str, Any], *,
                    examples: Optional[Sequence[Mapping[str, Any]]] = None) -> dict:
     """Exact group match first, then ordered glob patterns; else unclassified.
 
-    Guard: a 
-ewer vintage rule is refused when the compared facts carry the
+    Guard: a "newer vintage" rule is refused when the compared facts carry the
     same source vintage id (a different observation/reference date alone is
     provenance presentation, never a newer vintage).
     """
