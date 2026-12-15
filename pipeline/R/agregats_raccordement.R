@@ -70,9 +70,9 @@ construire_brut_raccordement <- function(cache = "data/raw",
 # vintages_raccordement ---------------------------------------------------------
 # La table des vintages du raccordement v2 (issue #1363 PR1) : les deux lignes
 # épinglées du modèle national (population RP 2023 et matrice GTFS nationale
-# figée) — la ligne historique mairie `matrice_temps_mairies` meurt avec la
-# chaîne mairie (Q-M11, retrait au slice suivant). Les sources d'attestation
-# restent sncf_voyageurs et dila_bdl (déclarées au registre).
+# figée) — la ligne historique mairie-mairie est retirée avec sa chaîne
+# (Q-M11, #1363 PR5). Les sources d'attestation restent sncf_voyageurs et
+# dila_bdl (déclarées au registre).
 vintages_raccordement <- function(cache = "data/raw") {
   VINTAGES_RACCORDEMENT
 }

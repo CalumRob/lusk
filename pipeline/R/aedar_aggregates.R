@@ -81,10 +81,10 @@ verifier_pin_aedar_octets <- function(chemin, pin) {
   invisible(TRUE)
 }
 
-# Single resolution seam shared by the density and littoral pool builders and
-# read_aedar_comparison_inputs: an explicit LUSK_AEDAR_ADDRESS_ORIGINS wins,
-# otherwise the registered spine is resolved by name in the raw cache. Both
-# builders use this helper so the precedence can never drift between them.
+# Single resolution seam shared by the density and littoral pool builders: an
+# explicit LUSK_AEDAR_ADDRESS_ORIGINS wins, otherwise the registered spine is
+# resolved by name in the raw cache. Both builders use this helper so the
+# precedence can never drift between them.
 aedar_address_origin_path <- function(raw_dir=file.path("data","raw"),
     configured=Sys.getenv("LUSK_AEDAR_ADDRESS_ORIGINS",unset="")) {
   explicit<-length(configured)==1L&&!is.na(configured)&&nzchar(configured)

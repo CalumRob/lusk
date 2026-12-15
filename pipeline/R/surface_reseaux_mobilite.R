@@ -236,8 +236,8 @@ calculer_surface_reseaux_routiers_communes <- function(ocsge, limites) {
 # construire_brut_surface_routiere ----------------------------------------------
 # Le brut v2 de la surface routière (issue #1363 PR1) : les quatre GPKG OCS-GE
 # courants EXTRAITS (cibles d'extraction, aucun dézippage ici) lus par le
-# builder unique des états OCS-GE ; identique à l'ancien composant
-# ocsge_reseaux_routiers de construire_donnees_mobilite. Le manifeste OCS-GE
+# builder unique des états OCS-GE (l'ancien composant du seam v1 est retiré,
+# #1363 PR5). Le manifeste OCS-GE
 # (`manifest_ocsge` : lignes id/fichier/vintage des sources OCS-GE déclarées
 # par le brut) est un fait du registre figé par le graphe
 # (`faits_registre_brut()`, issue #1462) — le builder n'appelle plus

@@ -36,11 +36,10 @@
 #     sont pas dérivables du propre pipeline de Lusk), ODbL (producteur OSM).
 #
 # La discipline des fragments (issue #13) : chaque fragment porte SON
-# verifier_contrat_* (ce que la machinerie et les tests exigent de SES lignes),
-# et verifier_contrat_manifest_mobilite vérifie la table projetée du registre — les
-# ids uniques, les fragments au contrat, les dates bien formées (la publication
-# jamais antérieure à la référence). Un manifeste corrompu échoue là où il est
-# construit, jamais plus tard dans la machinerie.
+# verifier_contrat_* (ce que la machinerie et les tests exigent de SES lignes) ;
+# la table projetée du registre est liée par le registre des sources. Un
+# manifeste corrompu échoue là où il est construit, jamais plus tard dans la
+# machinerie.
 #
 # Ce qui n'y figure PLUS (la correction de la première passe, issue #140) :
 #   - mobibreizh-stops : le fichier ne porte AUCUN arrêt du réseau STAR de
@@ -562,8 +561,7 @@ MANIFEST_DILA_BDL <- tibble::tribble(
 # (Issue #1424 S7 P0 : la concaténation MANIFEST_MOBILITE est supprimée — les
 # fragments ci-dessus (plus MANIFEST_RP_LOGEMENT et le sous-ensemble courant
 # de MANIFEST_OCSGE, sièges uniques hors ce fichier) sont liés par le registre
-# des sources dans l'ordre historique ; verifier_contrat_manifest_mobilite
-# valide la table projetée du registre sur les ids Mobilité.)
+# des sources dans l'ordre historique.)
 
 # verifier_contrat_mobilite_demande_reseaux --------------------------------------
 # La VALIDATION du contrat des trois sources de l'étage demande/réseaux
