@@ -20,6 +20,7 @@ import {
   wheelZoomFactor,
   zoomOrigin,
 } from '@/cahier/figure/marks/cahierScatterViewport'
+import { domRect } from './helpers/domRect'
 
 class ResizeObserverMock {
   observe() { /* no-op */ }
@@ -108,10 +109,7 @@ function mountCloud(options: MountOptions = {}) {
   const svg = wrapper.get('.cahier-scatter-svg')
   // Par défaut, échelle 1 : les pixels client valent les unités SVG (viewBox 440 × 300 à la largeur par défaut).
   const box = options.box ?? { left: 0, top: 0, width: 440, height: 300 }
-  vi.spyOn(svg.element, 'getBoundingClientRect').mockReturnValue({
-    left: box.left, top: box.top, width: box.width, height: box.height,
-    right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top, toJSON: () => ({}),
-  } as DOMRect)
+  vi.spyOn(svg.element, 'getBoundingClientRect').mockReturnValue(domRect(box))
   return { wrapper, svg }
 }
 
@@ -608,6 +606,34 @@ describe('CahierScatterCloud — pointeur → viewBox sous letterboxing (#1482)'
     const apres = circleAt(wrapper, 1)
     expect(apres.x - avant.x).toBeCloseTo(40, 2)
     expect(apres.y - avant.y).toBeCloseTo(-20, 2)
+    wrapper.unmount()
+  })
+
+  it('survole, tolère 24 px CSS et sélectionne au clic sous une seconde boîte (échelle 1,25 + marge verticale)', async () => {
+    // viewBox 440 × 300 dans une boîte 550 × 550 : meet → échelle 1,25, marge haute (550 − 300 × 1,25) / 2 = 87,5 px.
+    const BOITE2 = { left: 30, top: 70, width: 550, height: 550 }
+    const echelle = 550 / 440
+    const margeY = (550 - 300 * echelle) / 2
+    const { wrapper, svg } = mountCloud({ box: BOITE2 })
+    const b = circleAt(wrapper, 1)
+    const client = { x: 30 + b.x * echelle, y: 70 + margeY + b.y * echelle }
+    const cercle = (index: number) => wrapper.findAll('.cahier-scatter-points circle')[index]!
+
+    svg.element.dispatchEvent(pointer('pointermove', client.x, client.y))
+    await wrapper.vm.$nextTick()
+    expect(cercle(1).classes()).toContain('is-selected')
+
+    // 20 px CSS = 16 unités viewBox ≤ tolérance 24 px (19,2 unités) ; 30 px = 24 unités > 19,2.
+    svg.element.dispatchEvent(pointer('pointermove', client.x + 20, client.y))
+    await wrapper.vm.$nextTick()
+    expect(cercle(1).classes()).toContain('is-selected')
+    svg.element.dispatchEvent(pointer('pointermove', client.x + 30, client.y))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.cahier-scatter-points circle').some((c) => c.classes().includes('is-selected'))).toBe(false)
+
+    svg.element.dispatchEvent(pointer('pointerdown', client.x, client.y))
+    svg.element.dispatchEvent(pointer('pointerup', client.x, client.y))
+    expect(wrapper.emitted('open')).toEqual([['b']])
     wrapper.unmount()
   })
 })

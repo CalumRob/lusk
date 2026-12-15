@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import type { FigureBarGroupModel, FigureBarModel, FigureBarsModel } from '@/cahier/figure/barres/types'
+import { domRect } from './helpers/domRect'
 
 function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
   const fusionne: FigureBarsModel = {
@@ -151,7 +152,7 @@ describe('CahierBarChart', () => {
   it('un appui avec un petit déplacement sélectionne, sans glisser ni aperçu (#1452 revue)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 202, clientY: 102 })
     expect(wrapper.find('[data-apercu="groupe"]').exists()).toBe(false)
@@ -165,7 +166,7 @@ describe('CahierBarChart', () => {
   it('un glisser armé consomme le clic terminal : le dépôt ne désélectionne pas la barre ; un clic simple sélectionne ensuite', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
     await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 339, clientY: 100 })
@@ -182,7 +183,7 @@ describe('CahierBarChart', () => {
   it('sous un tri, le glisser nomme les barres par leur id, jamais par leur place dessinée', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ sort: 'descendant' }), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     await wrapper.find('[data-barre="0"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 600, clientY: 0 })
     await wrapper.find('.cahier-barres__svg').trigger('pointerup')
@@ -437,7 +438,7 @@ describe('CahierBarChart', () => {
   it('en toile, le crochet paraît sur le créneau visé pendant un glisser au centre — et seulement lui (#1452 revue)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     expect(wrapper.findAll('[data-crochet-groupe]')).toHaveLength(0)
     await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
@@ -449,7 +450,7 @@ describe('CahierBarChart', () => {
   it('dans son propre groupe, les bords extrêmes sont des réordonnancements vers la première/dernière place (#1452 revue)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     // 2 créneaux + « + » : créneau ≈ 183 px dès x=64. Moitié gauche de b1 (groupe g1) : x≈82.
     await wrapper.find('[data-barre-id="b2"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 82, clientY: 100 })
@@ -480,7 +481,7 @@ describe('CahierBarChart', () => {
   it('glisser une sous-barre : l’aperçu montre le crochet du créneau visé au centre, le trait aux bords (#1452)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     // 2 créneaux + « + » : créneau ≈ 183 px à partir de x=64. Centre du 2ᵉ créneau : x≈339.
     await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
@@ -489,7 +490,7 @@ describe('CahierBarChart', () => {
     // Hors toile (page), le même geste ne dessine jamais le crochet.
     const page = mount(CahierBarChart, { props: { bars: modeleGroupe(), editableLabels: true } })
     const svgPage = page.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svgPage.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svgPage.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     await page.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await page.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
     expect(page.findAll('[data-crochet-groupe]')).toHaveLength(0)
@@ -510,15 +511,6 @@ describe('CahierBarChart', () => {
  * geste et la même ancre d'infobulle.
  */
 describe('CahierBarChart — pointeur → viewBox sous letterboxing (#1482)', () => {
-  function mockRect(svg: HTMLElement, box: { left?: number; top?: number; width: number; height: number }): void {
-    const left = box.left ?? 0
-    const top = box.top ?? 0
-    svg.getBoundingClientRect = () => ({
-      left, top, width: box.width, height: box.height,
-      right: left + box.width, bottom: top + box.height, x: left, y: top, toJSON: () => ({}),
-    }) as DOMRect
-  }
-
   function lireAncreX(wrapper: ReturnType<typeof mount>): number {
     const style = wrapper.find('.cahier-figure-tooltip').attributes('style') ?? ''
     const match = /--cahier-figure-tooltip-anchor-x:\s*([^;]+)/.exec(style)
@@ -530,7 +522,7 @@ describe('CahierBarChart — pointeur → viewBox sous letterboxing (#1482)', ()
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
     // Boîte 640 × 200 pour un viewBox 640 × 340 : meet → échelle 10/17, marge gauche 131,76 px.
-    mockRect(svg, { width: 640, height: 200 })
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 200 })
     const echelle = 200 / 340
     const margeX = (640 - 640 * echelle) / 2
     // Repère visuel du point viewBox (428, 100) : dans le bord « après » du créneau g2 (≥ 430,67 en viewBox).
@@ -549,7 +541,7 @@ describe('CahierBarChart — pointeur → viewBox sous letterboxing (#1482)', ()
       props: { bars: modeleGroupe({ orientation: 'lignes' }), interactive: true, toile: true },
     })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    mockRect(svg, { left: 20, top: 30, width: 640, height: 200 })
+    svg.getBoundingClientRect = () => domRect({ left: 20, top: 30, width: 640, height: 200 })
     const echelle = 200 / 340
     // Point viewBox y = 115 (début du créneau g2, zone « avant »), rendu dans la boîte.
     const clientX = 300
@@ -565,7 +557,7 @@ describe('CahierBarChart — pointeur → viewBox sous letterboxing (#1482)', ()
   it('l’infobulle s’ancre sur la barre rendue sous letterboxing, et lit preserveAspectRatio du SVG', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe() } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    mockRect(svg, { width: 640, height: 200 })
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 200 })
     const segment = wrapper.find('[data-barre="0"] [data-segment]')
     const point = {
       x: Number(segment.attributes('x')) + Number(segment.attributes('width')) / 2,
@@ -585,6 +577,26 @@ describe('CahierBarChart — pointeur → viewBox sous letterboxing (#1482)', ()
     const ancreDroite = ((margeDroite + point.x * echelle) / 640) * 100
     expect(lireAncreX(wrapper)).toBeCloseTo(ancreDroite, 2)
     expect(ancreDroite).not.toBeCloseTo(ancreMeet, 2)
+  })
+
+  it('en toile, un clic à la position rendue d’une barre sélectionne exactement cette barre sous letterboxing', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 200 })
+    const echelle = 200 / 340
+    const margeX = (640 - 640 * echelle) / 2
+    const clic = async (vbX: number) => {
+      svg.dispatchEvent(Object.assign(new Event('click', { bubbles: true }), {
+        clientX: margeX + vbX * echelle,
+        clientY: 100 * echelle,
+      }))
+      await wrapper.vm.$nextTick()
+      return wrapper.emitted('selectBar')!.at(-1)
+    }
+    // 2 créneaux + « + » : créneau = 550/3 ; g1 [b1, b2] centré en 155,67 (pas 26 → b1 en 142,67), g2 [b3] centré en 339.
+    const creneau = (640 - 64 - 26) / 3
+    expect(await clic(64 + creneau * 0.5 - 13)).toEqual(['b1'])
+    expect(await clic(64 + creneau * 1.5)).toEqual(['b3'])
   })
 })
 })

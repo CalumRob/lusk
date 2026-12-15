@@ -24,6 +24,7 @@ import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import { entreesLegendeCourbes } from '@/cahier/figure/courbe/modele'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { domRect } from './helpers/domRect'
 
 const HORIZONS = [
   { value: '5', label: '5 min', unit: 'minutes' },
@@ -400,12 +401,33 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
  * et une échelle uniforme réduite — pas un pourcentage brut du viewBox.
  */
 describe('CahierLineChart — ancre d’infobulle sous letterboxing (#1482)', () => {
+  it('en toile, un clic à la position rendue d’un point sélectionne sa série sous letterboxing', async () => {
+    const w = monter(modele([
+      serieModele('s1', 'Accès', [10, 20, 30, 40]),
+      serieModele('s2', 'Vélo', [40, 30, 20, 10]),
+    ]), { interactive: true, toile: true })
+    const svg = w.find('.cahier-courbe__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => domRect({ left: 100, top: 50, width: 640, height: 200 })
+    const echelle = 200 / 340
+    const margeX = (640 - 640 * echelle) / 2
+    const clic = async (cle: string) => {
+      const zone = w.find(`[data-zone-point="${cle}"]`)
+      const point = { x: Number(zone.attributes('cx')), y: Number(zone.attributes('cy')) }
+      svg.dispatchEvent(Object.assign(new Event('click', { bubbles: true }), {
+        clientX: 100 + margeX + point.x * echelle,
+        clientY: 50 + point.y * echelle,
+      }))
+      await w.vm.$nextTick()
+      return w.emitted('selectSerie')!.at(-1)
+    }
+    expect(await clic('s1|5')).toEqual(['s1'])
+    expect(await clic('s2|5')).toEqual(['s2'])
+  })
+
   it('ancre l’infobulle au point rendu, marge et échelle de preserveAspectRatio comprises', async () => {
     const w = monter(modele([serieModele('s1', 'Accès aux équipements', [10, 20, 30, 40])]))
     const svg = w.find('.cahier-courbe__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({
-      left: 0, top: 0, width: 640, height: 200, right: 640, bottom: 200, x: 0, y: 0, toJSON: () => ({}),
-    }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 200 })
     const zone = w.find('[data-zone-point="s1|15"]')
     const point = { x: Number(zone.attributes('cx')), y: Number(zone.attributes('cy')) }
     const echelle = 200 / 340

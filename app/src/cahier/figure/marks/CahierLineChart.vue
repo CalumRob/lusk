@@ -33,7 +33,7 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, scatterTooltipAnchor, type ScatterTitleBox,
+  CAHIER_SCATTER_HEIGHTS, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import { useCahierRenderedBox } from './useCahierRenderedBox'
 
@@ -287,6 +287,40 @@ function estSelectionnee(serie: FigureCourbeSerieModel): boolean {
 function selectionner(serie: FigureCourbeSerieModel): void {
   if (props.interactive) emit('selectSerie', serie.id)
 }
+/**
+ * Un clic sur le dessin (#1482) : le point le plus proche du pointeur dans les
+ * unités viewBox (tolérance 12 px CSS, comme la zone de survol) nomme sa série ;
+ * un clic sur un trait loin d'un point garde la série du `<g>` cliqué.
+ */
+function surClicSurface(e: MouseEvent): void {
+  if (!props.interactive) return
+  const origine = e.target as Element | null
+  if (origine?.closest?.('[data-ajouter-serie]')) return
+  const cible = origine?.closest?.('[data-serie-id]')
+  const idCible = cible?.getAttribute('data-serie-id') ?? null
+  const serieCible = idCible === null
+    ? null
+    : seriesRendues.value.find((entree) => entree.serie.id === idCible)?.serie ?? null
+  let seriePointeur: FigureCourbeSerieModel | null = null
+  if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+    const boite = boiteSvg.lireBoite()
+    if (boite) {
+      const par = boiteSvg.preserveAspectRatio()
+      const viewBox = { width: largeur.value, height: hauteurTotale.value }
+      const point = pointerToViewBox(e, boite, viewBox, par)
+      if (point) {
+        const transform = viewBoxTransform(boite, viewBox, par)
+        const tolerance = 12 / Math.max(transform.scaleX, transform.scaleY)
+        const candidats = pointsRendus.value
+          .filter((candidat): candidat is PointRendu & { y: number } => candidat.y !== null)
+          .map((candidat) => ({ x: candidat.x, y: candidat.y, serie: candidat.serie }))
+        seriePointeur = nearestScatterPoint(candidats, point.x, point.y, tolerance)?.serie ?? null
+      }
+    }
+  }
+  const serie = seriePointeur ?? serieCible
+  if (serie) selectionner(serie)
+}
 function survol(index: number | null): void { actif.value = index }
 const indexDePoint = (serieId: string, index: number): number =>
   pointsRendus.value.findIndex((candidat) => candidat.serie.id === serieId && candidat.index === index)
@@ -344,6 +378,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
             :aria-describedby="actif !== null && !interactive ? tooltipId : undefined"
             @keydown="onKeydown"
             @blur="survol(null)"
+            @click="surClicSurface"
           >
             <g class="cahier-courbe__grille" aria-hidden="true">
               <template v-for="tick in courbe.ticks" :key="`t-${tick}`">
@@ -378,7 +413,6 @@ const description = computed(() => figureCourbeDescriptionLabel(
               :role="interactive ? 'button' : undefined"
               :aria-label="interactive ? `${entree.serie.name}${entree.serie.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
               :aria-pressed="interactive ? estSelectionnee(entree.serie) : undefined"
-              @click="selectionner(entree.serie)"
               @keydown.enter.prevent="selectionner(entree.serie)"
               @keydown.space.prevent="selectionner(entree.serie)"
             >

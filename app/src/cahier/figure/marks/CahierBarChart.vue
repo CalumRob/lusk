@@ -492,6 +492,55 @@ function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
   if (fraction > 0.8) return { zone: 'apres', indexGroupe, indexSousBarre, cote: null }
   return { zone: 'centre', indexGroupe, indexSousBarre, cote }
 }
+
+/**
+ * L'index plat de la sous-barre sous une position de l'axe des catégories
+ * (unités viewBox) : même découpage que la zone de survol (`__zone`), chaque
+ * sous-barre occupant sa part du créneau (#1482).
+ */
+function indexBarreDepuisPosition(position: number): number | null {
+  const relatif = (position - departCategorie()) / creneau.value
+  if (!(relatif >= 0) || relatif >= nombreGroupes.value) return null
+  const indexGroupe = Math.floor(relatif)
+  const groupe = groupesDessines.value[indexGroupe]
+  if (!groupe) return null
+  const n = Math.max(1, groupe.barres.length)
+  const indexSousBarre = Math.min(n - 1, Math.floor((relatif - indexGroupe) * n))
+  return indexPlat(indexGroupe, indexSousBarre)
+}
+/** L'index plat désigné par un pointeur, via la boîte rendue partagée du SVG, ou null. */
+function indexBarreDepuisEvenement(e: MouseEvent): number | null {
+  if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return null
+  const boite = boiteSvg.lireBoite()
+  if (!boite) return null
+  const point = pointerToViewBox(
+    e,
+    boite,
+    { width: largeur.value, height: hauteurTotale.value },
+    boiteSvg.preserveAspectRatio(),
+  )
+  if (!point) return null
+  const perpendiculaire = horizontale.value ? point.x : point.y
+  const dansPlot = horizontale.value
+    ? perpendiculaire >= marges.value.left && perpendiculaire <= marges.value.left + zone.value.largeur
+    : perpendiculaire >= marges.value.top && perpendiculaire <= marges.value.top + zone.value.hauteur
+  if (!dansPlot) return null
+  return indexBarreDepuisPosition(horizontale.value ? point.y : point.x)
+}
+/**
+ * Un clic sur le dessin (#1482) : l'index vient du pointeur converti en unités
+ * viewBox (même boîte rendue que le glisser et l'infobulle), avec repli sur le
+ * `<g>` cliqué quand aucun pointeur géométrique n'est disponible (tests DOM
+ * sans rect, clic synthétique clavier).
+ */
+function surClicBarre(e: MouseEvent): void {
+  const cible = (e.target as Element | null)?.closest?.('.cahier-barres__barre')
+  const indexCible = cible ? Number(cible.getAttribute('data-barre')) : Number.NaN
+  const index = indexBarreDepuisEvenement(e) ?? (Number.isInteger(indexCible) ? indexCible : null)
+  if (index === null || index < 0 || index >= nombre.value) return
+  selectionner(index)
+  toucher(index)
+}
 /**
  * Le seuil de glisser (#1452 revue) : tant que le pointeur n'a pas parcouru
  * 4 px depuis l'appui, le geste reste un clic (sélection) — aucun aperçu,
@@ -752,6 +801,7 @@ const description = computed(() => {
             @pointercancel="onPointerUp"
             @keydown="onKeydown"
             @blur="survol(null)"
+            @click="surClicBarre"
           >
             <!-- Échelle 0–100 % : le fond pâle porte l'étendue complète. -->
             <rect
@@ -812,7 +862,6 @@ const description = computed(() => {
                 :role="interactive ? 'button' : undefined"
                 :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
                 :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
-                @click="selectionner(indexPlat(indexGroupe, indexSousBarre)); toucher(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @pointerdown="pointeurPose($event); onPointerDown(indexPlat(indexGroupe, indexSousBarre), $event)"
