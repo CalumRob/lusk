@@ -16,7 +16,7 @@ import type { Territoire } from '@/payload/types'
 import { documentInvalidPath } from '@/cahier/document'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { composeFigure } from '../cahier/figure/grammar'
-import { barresVides } from '../cahier/figure/barres/brouillon'
+import { appliquerGlisserBarre, barresVides } from '../cahier/figure/barres/brouillon'
 import { normaliserPartBarres } from '../cahier/figure/barres/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import type {
@@ -247,6 +247,71 @@ describe('tri des créneaux : clé = première sous-barre écrite (#1490)', () =
     expect(descendant.groupes!.map((g) => g.id)).toEqual(['g1', 'g2', 'g3'])
     const ascendant = compose(specDe(barsSpec(egalite, { sort: 'ascendant' })))
     expect(ascendant.groupes!.map((g) => g.id)).toEqual(['g3', 'g1', 'g2'])
+  })
+})
+
+describe('glisser dans la toile : bascule le seul niveau concerné (#1490)', () => {
+  function specGlisser(sortSousBarres: FigureBarsSpec['sortSousBarres'] = 'ascendant'): FigureBarsSpec {
+    return barsSpec([
+      groupe('g1', barre('a', velo), barre('b', age)),
+      groupe('g2', barre('c', voiture)),
+    ], { sort: 'descendant', sortSousBarres })
+  }
+
+  it('glisser une sous-barre au centre : tri des sous-barres en manuel, tri des créneaux conservé', () => {
+    const spec = specGlisser('ascendant')
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: 'g1', barreCibleId: 'b', zone: 'centre', cote: 'apres',
+      ordreDessineGroupes: ['g1', 'g2'],
+    })
+    expect(next.sortSousBarres).toBe('manuel')
+    expect(next.sort).toBe('descendant')
+    expect(next.bars[0]!.barres.map((b) => b.id)).toEqual(['b', 'a'])
+  })
+
+  it('glisser une sous-barre dans un autre créneau : tri des sous-barres en manuel seulement', () => {
+    const spec = specGlisser('ascendant')
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: 'g2', barreCibleId: 'c', zone: 'centre', cote: null,
+      ordreDessineGroupes: ['g1', 'g2'],
+    })
+    expect(next.sortSousBarres).toBe('manuel')
+    expect(next.sort).toBe('descendant')
+    expect(next.bars.map((g) => g.barres.map((b) => b.id))).toEqual([['b'], ['c', 'a']])
+  })
+
+  it('glisser au bord d’un créneau : tri des créneaux en manuel, tri des sous-barres conservé', () => {
+    const spec = specGlisser('ascendant')
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: 'g2', barreCibleId: 'c', zone: 'apres', cote: null,
+      ordreDessineGroupes: ['g1', 'g2'],
+    })
+    expect(next.sort).toBe('manuel')
+    expect(next.sortSousBarres).toBe('ascendant')
+    expect(next.bars.map((g) => g.barres.map((b) => b.id))).toEqual([['b'], ['c'], ['a']])
+  })
+
+  it('glisser hors figure : tri des créneaux en manuel, tri des sous-barres conservé', () => {
+    const spec = specGlisser('ascendant')
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: null, barreCibleId: null, zone: 'hors-apres', cote: null,
+      ordreDessineGroupes: ['g1', 'g2'],
+    })
+    expect(next.sort).toBe('manuel')
+    expect(next.sortSousBarres).toBe('ascendant')
+  })
+
+  it('si le niveau concerné est déjà en manuel, l’autre tri reste intact', () => {
+    const spec = barsSpec([
+      groupe('g1', barre('a', velo), barre('b', age)),
+      groupe('g2', barre('c', voiture)),
+    ], { sort: 'ascendant', sortSousBarres: 'descendant' })
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: 'g1', barreCibleId: 'b', zone: 'centre', cote: 'apres',
+      ordreDessineGroupes: ['g1', 'g2'],
+    })
+    expect(next.sort).toBe('ascendant')
+    expect(next.sortSousBarres).toBe('manuel')
   })
 })
 

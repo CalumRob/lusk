@@ -405,11 +405,12 @@ describe('glisser groupé (#1452)', () => {
   const idsGroupes = (spec: FigureBarsSpec) => spec.bars.map((g) => g.id)
   const idsParGroupe = (spec: FigureBarsSpec) => spec.bars.map((g) => g.barres.map((b) => b.id))
 
-  it('centre d’un créneau : la glissée y entre deuxième, la première y reste ; tri → manuel', () => {
+  it('centre d’un créneau : la glissée y entre deuxième, la première y reste ; tri des sous-barres → manuel (#1490)', () => {
     const next = appliquerGlisserBarre(specTrois(), {
       barId: 'a', groupeCibleId: 'gb', barreCibleId: 'b', zone: 'centre', cote: null, ordreDessineGroupes: ordre,
     })
-    expect(next.sort).toBe('manuel')
+    expect(next.sort).toBe('descendant')
+    expect(next.sortSousBarres).toBe('manuel')
     expect(idsParGroupe(next)).toEqual([['b', 'a'], ['c']])
   })
 

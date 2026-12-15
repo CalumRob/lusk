@@ -356,7 +356,7 @@ export function deplacerBarre(spec: FigureBarsSpec, from: number, to: number): F
 
 /** Le geste complet d'un glisser déposé (#1452), avec l'ordre dessiné des groupes pour partir du dessin. */
 export interface GlisserBarreSpec extends FigureBarDropGesture {
-  /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et passe en manuel. */
+  /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et bascule son niveau en manuel (#1490). */
   ordreDessineGroupes: readonly string[]
 }
 
@@ -373,8 +373,11 @@ export interface GlisserBarreSpec extends FigureBarDropGesture {
  * - bord de son propre créneau (≥ 2) : la sous-barre se dégage juste avant/après ;
  * - hors figure (avant/après) : singleton en tête/queue de l'axe (dégagé si besoin).
  *
- * Tout glisser passe la Figure en « Ordre manuel » en gardant l'ordre dessiné.
- * Un dépôt qui ne change rien rend la spec d'entrée telle quelle.
+ * La réorganisation bascule en « manuel » le SEUL niveau concerné (#1490) :
+ * le centre d'un créneau règle les sous-barres (tri des sous-barres manuel),
+ * les bords et l'extérieur déplacent les créneaux (tri des créneaux manuel) ;
+ * l'autre niveau garde son tri. Un dépôt qui ne change rien rend la spec
+ * d'entrée telle quelle.
  */
 export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarreSpec): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
@@ -465,6 +468,9 @@ export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarre
   // Un groupe que le geste a laissé singleton perd son libellé de créneau (#1452 revue).
   for (let i = 0; i < groupes.length; i++) groupes[i] = sansLibelleSiSingleton(groupes[i]!)
   if (JSON.stringify(groupes) === instantane) return spec
+  // Le geste centre réordonne les sous-barres d'un créneau ; les bords et
+  // l'extérieur déplacent les créneaux — seul ce niveau-là passe en manuel.
+  if (glisse.zone === 'centre') return { ...base, bars: groupes, sortSousBarres: 'manuel' }
   return { ...base, bars: groupes, sort: 'manuel' }
 }
 
