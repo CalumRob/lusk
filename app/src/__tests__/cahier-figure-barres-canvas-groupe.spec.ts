@@ -103,6 +103,30 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(next.sort).toBe('manuel')
   })
 
+  it('glisser bascule le seul niveau concerné et les contrôles reflètent le basculement (#1490)', async () => {
+    const spec: FigureBarsSpec = { ...specSimple(), sort: 'descendant', sortSousBarres: 'ascendant' }
+    // Bord d'un créneau : seul le tri des créneaux bascule en manuel.
+    const bord = monter(spec, modeleSimple())
+    await glisser(bord, 'a', 412)
+    const apresBord = bord.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(apresBord.sort).toBe('manuel')
+    expect(apresBord.sortSousBarres).toBe('ascendant')
+    await bord.setProps({ spec: apresBord })
+    expect(bord.find('[data-tri-creneaux="manuel"]').attributes('aria-pressed')).toBe('true')
+    expect(bord.find('[data-tri-creneaux="descendant"]').attributes('aria-pressed')).toBe('false')
+    expect(bord.find('[data-tri-sous-barres="ascendant"]').attributes('aria-pressed')).toBe('true')
+
+    // Centre d'un créneau : seul le tri des sous-barres bascule en manuel.
+    const centre = monter(spec, modeleSimple())
+    await glisser(centre, 'a', 339)
+    const apresCentre = centre.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(apresCentre.sort).toBe('descendant')
+    expect(apresCentre.sortSousBarres).toBe('manuel')
+    await centre.setProps({ spec: apresCentre })
+    expect(centre.find('[data-tri-creneaux="descendant"]').attributes('aria-pressed')).toBe('true')
+    expect(centre.find('[data-tri-sous-barres="manuel"]').attributes('aria-pressed')).toBe('true')
+  })
+
   it('glisser une sous-barre hors de la figure la dégage en fin d’axe', async () => {
     const spec: FigureBarsSpec = {
       bars: [
