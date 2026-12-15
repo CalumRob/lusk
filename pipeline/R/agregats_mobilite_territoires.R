@@ -9,6 +9,12 @@
 # Les lignes COMMUNES du squelette fixent l'appartenance epci/département et
 # l'univers : une commune absente de `donnees` porte NA sur ses colonnes ; les
 # îles sans EPCI n'agrègent à aucun niveau EPCI ; la région est « 53 ».
+# `sommer_niveaux_territoires` (agregats_enaf.R) n'est pas réutilisé ici : sa
+# somme propage NA (sémantique tous-membres), alors que la mobilité a DEUX
+# lois déclarées par agrégat — couvert (les NA ne contribuent pas) et poison
+# B316 (un NA membre rend le groupe NA) — plus le filtre des îles hors EPCI et
+# la jointure finale sur toute la table du squelette (pas seulement les
+# communes présentes).
 agreger_sur_squelette_mobilite <- function(donnees, squelette, colonnes,
                                            poison = character(0)) {
   manquer <- function(detail) {
@@ -87,5 +93,13 @@ joindre_population_mobilite <- function(table, population) {
   population <- population %>%
     dplyr::mutate(code = as.character(code)) %>%
     dplyr::select(code, population)
-  dplyr::left_join(table, population, by = "code")
+  sortie <- dplyr::left_join(table, population, by = "code")
+  invalides <- is.na(sortie$population) | !is.finite(sortie$population) |
+    sortie$population <= 0
+  if (any(invalides)) {
+    stop("Agrégat mobilité — population canonique absente ou non positive ",
+         "pour : ", paste(utils::head(sortie$code[invalides], 10L),
+                          collapse = ", "), ".", call. = FALSE)
+  }
+  sortie
 }

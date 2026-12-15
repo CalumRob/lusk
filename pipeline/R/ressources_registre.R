@@ -335,7 +335,12 @@ registre_agregats <- function() {
         MANIFEST_OSM_RESEAUX$id,
         MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
         MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id)),
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+        # #1363 PR1 : le seam v1 consomme désormais le brut offre_tc qui lit le
+        # spine enregistré — la fraîcheur du brut_mobilite le suit. Le spine
+        # reste hors des `sources` projetées (vintages_mobilite inchangés)
+        # et attesté par l'agrégat offre_tc.
+        MANIFEST_AEDAR_ADRESSES$id)),
       # #1450 PR2 : les archives (logements/voitures, COG, GTFS korrigo, les
       # quatre OCS-GE courants) sont lues via leurs cibles d'extraction —
       # le brut Mobilité ne dézipe plus rien (ni en direct, ni via ses

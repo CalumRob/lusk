@@ -1,5 +1,5 @@
 # test-agregats-mobilite-pr1 ------------------------------------------------------
-# La scission par calcul #1363 PR1 : les huits agrégats couche 1 non-AEDAR et
+# La scission par calcul #1363 PR1 : les huit agrégats couche 1 non-AEDAR et
 # leur égalité avec les sorties v1 encore vivantes (construire_analytiques_mobilite).
 # Fixtures : 5 communes dont une île sans EPCI, une commune absente de certaines
 # sources (29002), un zéro observé (29001 offre_tc, 22002 bornes).
@@ -40,13 +40,13 @@ test_that("voitures_menage : comptes sommés par squelette, couverture et île r
         dplyr::transmute(code, detail, value = .data[[col_num]] / menages_total)
     })) %>%
     dplyr::arrange(code, detail)
-  v1_tri <- v1 %>% dplyr::filter(code %in% attendu$code | detail == "x") %>%
-    dplyr::arrange(code, detail)
   # seules les lignes présentes dans v1 (les communes absentes n'ont pas de ligne v1)
   attendu_present <- attendu %>%
     dplyr::inner_join(v1 %>% dplyr::distinct(code) %>% dplyr::mutate(present = TRUE),
                       by = "code") %>%
     dplyr::select(-present) %>% dplyr::arrange(code, detail)
+  v1_tri <- v1 %>% dplyr::filter(code %in% attendu_present$code) %>%
+    dplyr::arrange(code, detail)
   expect_equal(attendu_present$value, v1_tri$value, tolerance = 1e-12)
 })
 
@@ -63,6 +63,11 @@ test_that("reseaux : longueurs t/b/c + population canonique, commune absente = N
   expect_equal(lire("22001", "longueur_b"), 1.6)
   # la population vient du dénominateur canonique passé (Q-M9), pas du hub
   expect_equal(lire("53", "population"), 10500)
+  # une population canonique absente est un refus bruyant (M-D27)
+  expect_error(construire_agregats_reseaux(
+    pr1_lignes(), pr1_amenagements(), pr1_limites(),
+    pr1_population() %>% dplyr::filter(code != "53"), sq),
+    "population canonique")
   # niveau EPCI : EPCI Y n'agrège que 29001 (29002 absente), pas l'île
   attendu_c_epci_y <- calculer_reseaux_communes(pr1_lignes(), pr1_limites()) %>%
     dplyr::filter(commune == "29001") %>% dplyr::pull(longueur_c)

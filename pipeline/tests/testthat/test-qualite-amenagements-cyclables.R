@@ -17,12 +17,10 @@
 #     filtre, Bretagne nrow > 0 (attrape un filtre cassé ou un snapshot cassé
 #     seulement en Bretagne). Des modes d'échec distincts, des messages
 #     distincts.
-#   - construire_amenagements_cyclables : l'orchestrateur du REPLI — lit le
-#     parquet frais, normalise, passe la porte. Succès : la table normalisée
-#     est mise en cache comme `dernier_bon` (+ la date du snapshot), la table +
-#     le vintage sont retournés. Échec : le `dernier_bon` du cache est lu — s'il
-#     est absent, erreur dure ; sinon la table + SON vintage (la date du dernier
-#     bon, jamais celle du cassé, jamais « aujourd'hui ») sont retournés.
+#   - construire_amenagements_cyclables : l'orchestrateur, SANS repli (Q-M10,
+#     #1363 PR1) — lit le parquet frais, passe la porte (échec BRUYANT) puis
+#     normalise. Aucun RDS `dernier_bon` n'est lu ni écrit ; la provenance est
+#     toujours le snapshot épinglé.
 # Les fixtures sont construites inline (la convention du pipeline — le réseau
 # n'entre jamais dans la boucle de test).
 
