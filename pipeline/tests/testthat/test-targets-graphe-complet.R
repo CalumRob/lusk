@@ -2183,57 +2183,115 @@ test_that("graphe complet : dépendances exactes des nouveaux agrégats et bruts
   manifeste <- manifeste_graphe()
   commande <- function(nom) gsub("\\s+", "", manifeste$command[manifeste$name == nom])
 
+  # Pins EXACTS (égalité d'ensemble, jamais une simple inclusion) : les
+  # agrégats reçoivent leurs bruts, leurs entrées nommées et leur builder.
   agregats_attendus <- list(
-    agregats_voitures_menage = c("brut_voitures_menage", "squelette_canonique"),
-    agregats_reseaux = c("brut_reseaux_osm", "brut_amenagements_cyclables",
-                         "brut_communes_limites", "agregats_population",
-                         "squelette_canonique"),
-    agregats_surface_routiere = c("brut_surface_routiere", "brut_communes_limites",
-                                  "squelette_canonique"),
-    agregats_offre_tc = c("brut_offre_tc", "squelette_canonique"),
-    agregats_offre_cyclable = c("brut_amenagements_cyclables",
-                                "agregats_population", "squelette_canonique"),
-    agregats_stationnement = c("brut_stationnement", "brut_parkings_osm",
-                               "brut_reseaux_osm", "brut_communes_limites",
-                               "agregats_population", "squelette_canonique"),
-    agregats_ravitaillement = c("brut_bornes", "brut_stations_service",
-                                "agregats_population", "squelette_canonique"),
-    agregats_raccordement = c("brut_raccordement", "squelette_canonique")
+    agregats_voitures_menage = c("brut_voitures_menage",
+      "construire_agregats_voitures_menage", "squelette_canonique"),
+    agregats_reseaux = c("agregats_population", "brut_amenagements_cyclables",
+      "brut_communes_limites", "brut_reseaux_osm",
+      "construire_agregats_reseaux", "squelette_canonique"),
+    agregats_surface_routiere = c("brut_communes_limites",
+      "brut_surface_routiere", "construire_agregats_surface_routiere",
+      "squelette_canonique"),
+    agregats_offre_tc = c("brut_offre_tc", "construire_agregats_offre_tc",
+      "squelette_canonique"),
+    agregats_offre_cyclable = c("agregats_population",
+      "brut_amenagements_cyclables", "construire_agregats_offre_cyclable",
+      "squelette_canonique"),
+    agregats_stationnement = c("agregats_population", "brut_communes_limites",
+      "brut_parkings_osm", "brut_reseaux_osm", "brut_stationnement",
+      "construire_agregats_stationnement", "squelette_canonique"),
+    agregats_ravitaillement = c("agregats_population", "brut_bornes",
+      "brut_stations_service", "construire_agregats_ravitaillement",
+      "squelette_canonique"),
+    agregats_raccordement = c("brut_raccordement",
+      "construire_agregats_raccordement", "squelette_canonique")
   )
   for (cible in names(agregats_attendus)) {
-    expect_true(all(agregats_attendus[[cible]] %in% dependances(cible)),
-                info = paste(cible, "deps"))
-    expect_false(any(grepl("^forme_", dependances(cible))), info = cible)
+    expect_identical(sort(dependances(cible)),
+                     sort(agregats_attendus[[cible]]),
+                     info = paste(cible, "deps"))
   }
 
   bruts_attendus <- list(
-    brut_voitures_menage = "fichier_logements_extrait",
-    brut_communes_limites = "fichier_communes_limites",
-    brut_reseaux_osm = "fichier_osm_reseaux",
-    brut_parkings_osm = "fichier_osm_reseaux",
-    brut_amenagements_cyclables = c("fichier_amenagements_cyclables",
-                                    "fichier_cog_passage_extrait"),
-    brut_surface_routiere = paste0("fichier_",
-      c("ocsge_artificialisation_22_2025", "ocsge_artificialisation_29_2024",
-        "ocsge_artificialisation_35_2023",
-        "ocsge_artificialisation_56_2024"), "_extrait"),
-    brut_offre_tc = c("fichier_korrigo_extrait", "fichier_aedar_adresses"),
-    brut_stationnement = "fichier_stationnement_velo",
-    brut_bornes = "fichier_bornes_recharges",
-    brut_stations_service = "fichier_bpe_b316",
-    brut_raccordement = "raccordement_raccordement"
+    brut_voitures_menage = c("construire_brut_voitures_menage",
+      "fichier_logements_extrait"),
+    brut_communes_limites = c("construire_brut_communes_limites",
+      "fichier_communes_limites"),
+    brut_reseaux_osm = c("construire_brut_reseaux_osm",
+      "fichier_osm_reseaux"),
+    brut_parkings_osm = c("construire_brut_parkings_osm",
+      "fichier_osm_reseaux"),
+    brut_amenagements_cyclables = c("construire_brut_amenagements_cyclables",
+      "fichier_amenagements_cyclables", "fichier_cog_passage_extrait"),
+    brut_surface_routiere = c("construire_brut_surface_routiere",
+      paste0("fichier_",
+        c("ocsge_artificialisation_22_2025",
+          "ocsge_artificialisation_29_2024",
+          "ocsge_artificialisation_35_2023",
+          "ocsge_artificialisation_56_2024"), "_extrait")),
+    brut_offre_tc = c("construire_brut_offre_tc", "fichier_korrigo_extrait",
+      "fichier_aedar_adresses"),
+    brut_stationnement = c("construire_brut_stationnement",
+      "fichier_stationnement_velo"),
+    brut_bornes = c("construire_brut_bornes", "fichier_bornes_recharges"),
+    brut_stations_service = c("construire_brut_stations_service",
+      "fichier_bpe_b316"),
+    brut_raccordement = c("construire_brut_raccordement",
+      "raccordement_raccordement")
   )
   for (brut in names(bruts_attendus)) {
-    deps <- dependances(brut)
-    expect_true(all(bruts_attendus[[brut]] %in% deps),
-                info = paste(brut, "deps"))
-    # aucun zip lu directement : les archives passent par les extractions
-    for (interdit in c("fichier_logements", "fichier_cog_passage",
-                       "fichier_korrigo")) {
-      expect_false(interdit %in% deps,
-                   info = paste(brut, "dépend du zip", interdit))
-    }
+    expect_identical(sort(dependances(brut)), sort(bruts_attendus[[brut]]),
+                     info = paste(brut, "deps"))
   }
+
+  # vintages : chaque table a son amont EXACT (fichiers, helpers, builder)
+  vintages_attendus <- list(
+    vintages_table_voitures_menage = c("fichier_logements", "sources_pour",
+      "verifier_vintages_attestees", "vintages_depuis_manifest"),
+    vintages_table_reseaux = c("fichier_amenagements_cyclables",
+      "fichier_cog_passage", "fichier_communes_limites",
+      "fichier_osm_reseaux", "fichier_serie_historique", "sources_pour",
+      "verifier_vintages_attestees", "vintages_depuis_manifest"),
+    vintages_table_surface_routiere = c("fichier_communes_limites",
+      "fichier_ocsge_artificialisation_22_2025",
+      "fichier_ocsge_artificialisation_29_2024",
+      "fichier_ocsge_artificialisation_35_2023",
+      "fichier_ocsge_artificialisation_56_2024", "sources_pour",
+      "verifier_vintages_attestees", "vintages_surface_routiere"),
+    vintages_table_offre_tc = c("fichier_aedar_adresses", "fichier_korrigo",
+      "sources_pour", "verifier_vintages_attestees", "vintages_offre_tc"),
+    vintages_table_offre_cyclable = c("fichier_amenagements_cyclables",
+      "fichier_cog_passage", "fichier_serie_historique", "sources_pour",
+      "verifier_vintages_attestees", "vintages_depuis_manifest"),
+    vintages_table_stationnement = c("fichier_communes_limites",
+      "fichier_osm_reseaux", "fichier_serie_historique",
+      "fichier_stationnement_velo", "sources_pour",
+      "verifier_vintages_attestees", "vintages_depuis_manifest"),
+    vintages_table_ravitaillement = c("fichier_bornes_recharges",
+      "fichier_bpe_b316", "fichier_serie_historique", "sources_pour",
+      "verifier_vintages_attestees", "vintages_depuis_manifest"),
+    vintages_table_raccordement = c("fichier_dila_bdl",
+      "fichier_sncf_voyageurs", "sources_pour",
+      "verifier_vintages_attestees", "vintages_raccordement")
+  )
+  for (v in names(vintages_attendus)) {
+    expect_identical(sort(dependances(v)), sort(vintages_attendus[[v]]),
+                     info = paste(v, "deps"))
+  }
+
+  # le trait raccordement nouveau et la source spine : amont exact lui aussi
+  expect_identical(sort(dependances("raccordement_raccordement")), sort(c(
+    "lire_artefact_raccordement_national",
+    "pin_population_raccordement",
+    "pin_raccordement_national_enveloppe_raccordement",
+    "pin_raccordement_national_matrice_raccordement",
+    "RECETTE_RACCORDEMENT_NATIONAL")))
+  expect_identical(sort(dependances("fichier_aedar_adresses")),
+                   sort(c("source_aedar_adresses", "sources_pour")))
+  expect_identical(sort(dependances("source_aedar_adresses")),
+                   sort(c("download_sources", "sources_pour")))
   # le brut raccordement reçoit le trait en argument nommé (traçabilité)
   expect_true(grepl("raccordement_raccordement=raccordement_raccordement",
                     commande("brut_raccordement"), fixed = TRUE))

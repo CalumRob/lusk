@@ -580,3 +580,20 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
 })
+
+test_that("contrat des agrégats : l'exemption sources_brut vide exige le formal raccordement_raccordement", {
+  agregats <- registre_agregats()
+  # l'entrée réelle raccordement passe : son builder déclare le trait câblé
+  expect_true("raccordement_raccordement" %in%
+    names(formals(getFromNamespace("construire_brut_raccordement", "lusk"))))
+  expect_true(isTRUE(verifier_contrat_registre_agregats(agregats)))
+  # un drapeau raccordement = TRUE ne suffit pas : un builder SANS le formal
+  # câblé, sans sources_brut ni extractions_brut, ne lirait rien du tout
+  fautif <- agregats
+  fautif$raccordement$brut_builder <- "construire_brut_offre_tc"
+  expect_true(isTRUE(fautif$raccordement$raccordement))
+  expect_identical(fautif$raccordement$sources_brut, character(0))
+  expect_null(fautif$raccordement$extractions_brut)
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sources_brut vide sans extractions_brut", fixed = TRUE)
+})

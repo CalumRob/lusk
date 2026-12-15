@@ -173,6 +173,25 @@ pr1_stationnement_velo <- function() {
   )
 }
 
+# Fixture Q-M9 : le hub porte SA population (dénominateur des taux v1 encore
+# vivants), volontairement distincte de la population RP 2023 canonique de
+# pr1_population() sur 22001 (900 vs 1 000), 29001 (2 500 vs 3 000) et l'île
+# 29083 (600 vs 500). Les comptes de places sont inchangés : seul le
+# dénominateur discrimine.
+pr1_stationnement_velo_hub_divergent <- function() {
+  tibble::tribble(
+    ~geocode_commune, ~annee, ~places, ~population,
+    "22001", "2024", 10, 800,
+    "22001", "2025", 30, 900,
+    "22002", "2025", 0, 2000,
+    "29001", "2025", 30, 2500,
+    "29083", "2025", 5, 600,
+    "29002", "2025", 0, 4000
+  ) %>%
+    dplyr::mutate(places_1000 = places / population * 1000) %>%
+    dplyr::select(geocode_commune, annee, places, population, places_1000)
+}
+
 # --- ravitaillement ---------------------------------------------------------
 pr1_bornes <- function() {
   tibble::tribble(

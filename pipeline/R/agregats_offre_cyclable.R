@@ -9,14 +9,12 @@
 # positive, M-D27).
 construire_agregats_offre_cyclable <- function(brut_amenagements_cyclables,
                                                population, squelette) {
-  pop_communes <- squelette %>%
-    dplyr::filter(type == "commune") %>%
-    dplyr::transmute(commune = as.character(code)) %>%
-    dplyr::left_join(
-      population %>%
-        dplyr::transmute(commune = as.character(code),
-                         population = population),
-      by = "commune")
+  pop_communes <- joindre_population_mobilite(
+    squelette %>%
+      dplyr::filter(type == "commune") %>%
+      dplyr::transmute(code = as.character(code)),
+    population) %>%
+    dplyr::transmute(commune = as.character(code), population = population)
   communes <- calculer_offre_cyclable_communes(
     brut_amenagements_cyclables, pop_communes) %>%
     dplyr::transmute(code = as.character(commune), protege_longueur,

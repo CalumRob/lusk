@@ -233,6 +233,92 @@ test_that("raccordement : courbes au format large, zero_structurel, densité éc
   expect_equal(ag$share_t0000[ag$code == "53"], 0.1)
 })
 
+test_that("Q-M9 : population canonique ≠ hub — agrégats et v1 gardent chacun leur dénominateur", {
+  sq <- pr1_squelette()
+  base_epci <- pr1_base_epci()
+  pop <- pr1_population()
+  hub <- pr1_stationnement_velo_hub_divergent()
+
+  # précondition du fixture : le hub diffère de la canonique sur 22001, 29001
+  # et 29083
+  hub_latest <- calculer_stationnement_velo_communes(hub)
+  expect_equal(hub_latest$population[hub_latest$commune == "22001"], 900)
+  expect_equal(hub_latest$population[hub_latest$commune == "29001"], 2500)
+  expect_equal(hub_latest$population[hub_latest$commune == "29083"], 600)
+  expect_equal(pop$population[pop$code == "22001"], 1000)
+  expect_equal(pop$population[pop$code == "29001"], 3000)
+  expect_equal(pop$population[pop$code == "29083"], 500)
+
+  # --- agrégats v2 : la population portée est la canonique RP 2023 (Q-M9) ---
+  ag_st <- construire_agregats_stationnement(
+    hub, pr1_parkings(), pr1_lignes(), pr1_limites(), pop, sq)
+  expect_equal(ag_st$population[ag_st$code == "22001"], 1000)
+  expect_equal(ag_st$population[ag_st$code == "29083"], 500)
+  expect_equal(ag_st$population[ag_st$code == "53"], 10500)
+  ag_c <- construire_agregats_offre_cyclable(pr1_amenagements(), pop, sq)
+  expect_equal(ag_c$population[ag_c$code == "22001"], 1000)
+  expect_equal(ag_c$population[ag_c$code == "29001"], 3000)
+  expect_equal(ag_c$partage_longueur[ag_c$code == "29001"], 1)
+  ag_ra <- construire_agregats_ravitaillement(
+    pr1_bornes(), pr1_stations_service(), pop, sq)
+  expect_equal(ag_ra$population[ag_ra$code == "22001"], 1000)
+  ag_r <- construire_agregats_reseaux(
+    pr1_lignes(), pr1_amenagements(), pr1_limites(), pop, sq)
+  expect_equal(ag_r$population[ag_r$code == "22001"], 1000)
+
+  # --- v1 analytiques : toujours la population du hub, inchangés (jusqu'à PR5) ---
+  donnees <- list(
+    adresses_residentielles = pr1_adresses(),
+    voitures_communes = pr1_voitures(),
+    communes_limites = pr1_limites(),
+    lignes_osm = pr1_lignes(),
+    ocsge_reseaux_routiers = pr1_ocsge(),
+    amenagements_cyclables = pr1_amenagements(),
+    korrigo = pr1_stops(),
+    bornes_recharges = pr1_bornes(),
+    stationnement_velo = hub,
+    parkings_osm = pr1_parkings(),
+    stations_service = pr1_stations_service()
+  )
+  sortie <- tempfile("mob-qm9-")
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  v1 <- construire_analytiques_mobilite(donnees, base_epci, sortie = sortie)
+  expect_equal(v1$stationnement_velo_communes$population[
+    v1$stationnement_velo_communes$commune == "22001"], 900)
+
+  lire_v1 <- function(key, detail = NA_character_, code = "22001") {
+    ref <- v1$offre_territoires[v1$offre_territoires$key == key &
+      v1$offre_territoires$code == code, ]
+    if (!is.na(detail)) ref <- ref[ref$detail == detail, ]
+    ref$value
+  }
+  # les taux v1 dérivent du hub : 22001 = 30 places / 900 hab × 1 000 (et non
+  # 30 / 1 000), 29001 = 1,0 km partagé / 2 500 hab × 1 000 (et non 3 000)
+  expect_equal(lire_v1("places_stationnement_velo_1000"), 30 / 900 * 1000,
+               tolerance = 1e-12)
+  expect_equal(lire_v1("offre_cyclable", "protege_km_1000"),
+               1.6 / 900 * 1000, tolerance = 1e-12)
+  expect_equal(lire_v1("offre_cyclable", "partage_km_1000", code = "29001"),
+               1 / 2500 * 1000, tolerance = 1e-12)
+  expect_equal(lire_v1("bornes_recharge_1000"), 2 / 900 * 1000,
+               tolerance = 1e-12)
+  expect_equal(lire_v1("stations_service_1000"), 2 / 900 * 1000,
+               tolerance = 1e-12)
+  # les agrégats v2, eux, recomposent les mêmes longueurs avec la canonique
+  expect_equal(ag_c$protege_longueur[ag_c$code == "22001"] /
+                 ag_c$population[ag_c$code == "22001"] * 1000,
+               1.6 / 1000 * 1000, tolerance = 1e-12)
+  expect_equal(ag_c$partage_longueur[ag_c$code == "29001"] /
+                 ag_c$population[ag_c$code == "29001"] * 1000,
+               1 / 3000 * 1000, tolerance = 1e-12)
+  # la canonique aurait donné un autre taux : le fixture discrimine bien le hub
+  expect_false(isTRUE(all.equal(lire_v1("places_stationnement_velo_1000"),
+                                30 / 1000 * 1000)))
+  expect_false(isTRUE(all.equal(
+    lire_v1("offre_cyclable", "partage_km_1000", code = "29001"),
+    1 / 3000 * 1000)))
+})
+
 test_that("égalité globale : les huit agrégats recomposent construire_analytiques_mobilite", {
   sq <- pr1_squelette()
   base_epci <- pr1_base_epci()
@@ -319,13 +405,19 @@ test_that("égalité globale : les huit agrégats recomposent construire_analyti
     expect_equal(rec$value[match(ref$code, rec$code)], ref$value,
                  tolerance = 1e-12, info = detail)
   }
-  rec <- ag_c %>% dplyr::filter(!is.na(.data$population)) %>%
-    dplyr::transmute(code, value = protege_longueur / population * 1000)
-  ref <- v1$offre_territoires[v1$offre_territoires$key == "offre_cyclable" &
-                                v1$offre_territoires$detail == "protege_km_1000" &
-                                v1$offre_territoires$code %in% rec$code, ]
-  expect_equal(rec$value[match(ref$code, rec$code)], ref$value,
-               tolerance = 1e-12)
+  for (detail in c("protege_km_1000", "partage_km_1000")) {
+    mode <- sub("_km_1000$", "", detail)
+    rec <- ag_c %>% dplyr::filter(!is.na(.data$population)) %>%
+      dplyr::transmute(code,
+                       value = .data[[paste0(mode, "_longueur")]] /
+                         population * 1000)
+    ref <- v1$offre_territoires[
+      v1$offre_territoires$key == "offre_cyclable" &
+        v1$offre_territoires$detail == detail &
+        v1$offre_territoires$code %in% rec$code, ]
+    expect_equal(rec$value[match(ref$code, rec$code)], ref$value,
+                 tolerance = 1e-12, info = detail)
+  }
   # --- stationnement ---
   ag_st <- construire_agregats_stationnement(
     pr1_stationnement_velo(), pr1_parkings(), pr1_lignes(), pr1_limites(), pop, sq)

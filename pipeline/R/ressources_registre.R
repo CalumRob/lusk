@@ -648,18 +648,31 @@ verifier_contrat_registre_agregats <- function(agregats,
     # les tests de graphe. Depuis #1450 PR2, le vecteur peut être VIDE
     # (`character(0)` = le brut ne lit aucune source directement) :
     # licite seulement avec des `extractions_brut` non NULL (toutes ses
-    # lectures passent par les cibles d'extraction) — un brut qui ne lit
-    # rien du tout est refusé.
+    # lectures passent par les cibles d'extraction) ou quand le trait
+    # raccordement est câblé sur le builder (formal `raccordement_raccordement`,
+    # ci-dessous) — un brut qui ne lit rien du tout est refusé.
     if (!is.null(entree$sources_brut)) {
       if (!is.character(entree$sources_brut) ||
           anyNA(entree$sources_brut) || anyDuplicated(entree$sources_brut)) {
         manquer(paste0("agrégat ", slug, " : sources_brut doit être un ",
                        "vecteur d'ids non vide et sans doublon"))
       }
-      if (!length(entree$sources_brut) && is.null(entree$extractions_brut) &&
-          !isTRUE(entree$raccordement)) {
-        manquer(paste0("agrégat ", slug, " : sources_brut vide sans ",
-                       "extractions_brut — le brut ne lirait aucune source"))
+      # L'exemption « sources_brut vide » n'est licite que si le trait
+      # raccordement fournit réellement l'entrée au brut : le builder du brut
+      # doit déclarer le formal `raccordement_raccordement` (le MÊME test que
+      # `_targets.R` + `grappe_couche1`, qui ne câble le trait que sur ce
+      # formal). Un drapeau `raccordement = TRUE` sur un builder sans le trait
+      # ne suffit pas — le brut ne lirait rien du tout.
+      if (!length(entree$sources_brut) && is.null(entree$extractions_brut)) {
+        fn_brut <- tryCatch(
+          getFromNamespace(entree$brut_builder, "lusk"),
+          error = function(e) NULL)
+        trait_cable <- is.function(fn_brut) &&
+          "raccordement_raccordement" %in% names(formals(fn_brut))
+        if (!trait_cable) {
+          manquer(paste0("agrégat ", slug, " : sources_brut vide sans ",
+                         "extractions_brut — le brut ne lirait aucune source"))
+        }
       }
       inconnues_brut <- setdiff(entree$sources_brut, ids_sources)
       if (length(inconnues_brut)) {
