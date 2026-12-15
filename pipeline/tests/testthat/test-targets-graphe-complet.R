@@ -2588,3 +2588,41 @@ test_that("graphe complet : chaîne AEDAR PR4 (brut épinglé, agrégat, vintage
                     paste0("source_", ids), paste0("fichier_", ids))
   expect_false(any(exclus_aedar %in% cloture))
 })
+
+test_that("les noms historiques retir?s restent absents du paquet et du d?p?t (#1363 PR5)", {
+  retires <- c(
+    "publier_mobilite", "construire_payload_mobilite",
+    "construire_indicateurs_mobilite", "assembler_indicateurs_mobilite",
+    "aligner_indicateur_mobilite", "construire_rangs_detail",
+    "construire_apercu_mobilite", "indicateurs_mobilite",
+    "construire_territoires_mobilite", "construire_analytiques_mobilite",
+    "construire_donnees_mobilite", "vintages_mobilite",
+    "agreger_offre_territoires", "agreger_voitures_territoires",
+    "agreger_reseaux_territoires", "agreger_reseaux_par_habitant_territoires",
+    "agreger_surface_reseaux_routiers_territoires",
+    "agreger_ravitaillement_territoires",
+    "agreger_stationnement_voiture_territoires",
+    "compute_ranks", "assemble_apercu", "validate_payload",
+    "rang_ordinal_par_groupe", "taille_groupe", "groupes_comparaison",
+    "direction_de", "verifier_horloges_vintage",
+    "lignes_indicateurs_raccordement_national",
+    "preparer_raccordement", "lire_raccordement", "calculer_raccordement",
+    "resoudre_codes_cog", "artefact_mairies_bretagne",
+    "lire_mairies_bretagne", "artefact_matrice_temps",
+    "lire_matrice_temps_mairies", "read_aedar_density_aggregate",
+    "read_aedar_littoral_aggregate", "read_aedar_publication_presets",
+    "project_aedar_fixed_comparisons", "project_aedar_density_comparisons"
+  )
+  for (nom in retires) {
+    expect_false(exists(nom, envir = asNamespace("lusk"), inherits = FALSE),
+                 info = nom)
+  }
+  racine <- pkgload::pkg_path()
+  for (fichier in c("R/mobilite.R", "R/artefact_raccordement.R",
+                    "inst/extdata/mairies_bretagne.csv",
+                    "inst/extdata/matrice_temps_mairies.csv.gz")) {
+    expect_false(file.exists(file.path(racine, fichier)), info = fichier)
+  }
+  expect_false(file.exists(file.path(racine, "..", "public", "data",
+                                     "indicateurs_mobilite.parquet")))
+})
