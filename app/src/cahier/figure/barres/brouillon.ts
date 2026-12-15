@@ -70,7 +70,10 @@ export function changerBarres(spec: FigureBarsSpec, change: ChangementBarres): F
 
 /** La part Barres d'une nouvelle Figure : vide, en colonnes, dans l'ordre de l'auteur. */
 export function barresVides(): FigureBarsSpec {
-  return { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' }
+  return {
+    bars: [], orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel',
+    percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+  }
 }
 
 /** Le segment par défaut d'une Cellule : le territoire du Cahier. */

@@ -152,6 +152,13 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
   const pris = new Set<string>()
   const idParPlat = new Map<number, string>()
   let change = false
+  // Migration (#1490) : un ancien document (un seul `sort`, celui des créneaux)
+  // reçoit le tri des sous-barres en « manuel » — rendu identique.
+  let complet: FigureBarsSpecBrute = spec
+  if (spec.sortSousBarres === undefined) {
+    change = true
+    complet = { ...spec, sortSousBarres: FIGURE_BAR_SORT_SOUS_BARRES_MIGRATION }
+  }
   for (const sous of plats) {
     const ecrit = sous.barre.id?.trim() ? sous.barre.id : null
     if (ecrit && !pris.has(ecrit)) {
@@ -167,7 +174,7 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
       idParPlat.set(sous.indexPlat, candidat)
     }
   }
-  const groupes = groupesDesBarres(spec).map((groupe, indexGroupe) => {
+  const groupes = groupesDesBarres(complet).map((groupe, indexGroupe) => {
     const ecrit = groupe.id?.trim() ? groupe.id : null
     let idGroupeMat: string
     if (ecrit && !pris.has(ecrit)) {
@@ -193,14 +200,29 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
   if (!change && groupes.every((groupe, i) => groupe === groupesDesBarres(spec)[i])) {
     return spec as FigureBarsSpec
   }
-  return { ...spec, bars: groupes }
+  return { ...complet, bars: groupes } as FigureBarsSpec
+}
+
+/** Le tri des sous-barres d'un ancien document (un seul `sort`) : « manuel » (#1490). */
+export const FIGURE_BAR_SORT_SOUS_BARRES_MIGRATION: FigureBarSort = 'manuel'
+
+/** Le tri effectif des sous-barres dans chaque créneau : lu, absent = « manuel » (#1490). */
+export function sortSousBarresDe(spec: { sortSousBarres?: FigureBarSort }): FigureBarSort {
+  return spec.sortSousBarres ?? FIGURE_BAR_SORT_SOUS_BARRES_MIGRATION
 }
 
 /** La part Barres d'une Figure : les groupes (créneaux) et les options qui les décrivent (#1452). */
 export interface FigureBarsSpec {
   bars: FigureBarGroup[]
   orientation: FigureBarOrientation
+  /** Le tri des CRÉNEAUX entre eux (#1369) : clé = total de la première sous-barre écrite (#1490). */
   sort: FigureBarSort
+  /**
+   * Le tri des SOUS-BARRES dans chaque créneau (#1490), indépendant du tri des
+   * créneaux : clé = total de la sous-barre. Absent = « manuel » (migration :
+   * l'ancien document n'avait qu'un tri, celui des créneaux).
+   */
+  sortSousBarres?: FigureBarSort
   /** Échelle fixée 0–100 %, offerte seulement pour une unité « % ». */
   percentScale: boolean
   nameSource: FigureBarNameSource
@@ -315,7 +337,10 @@ export interface FigureBarDropGesture {
 /** Le modèle rendu d'une Figure de Barres. */
 export interface FigureBarsModel {
   orientation: FigureBarOrientation
+  /** Le tri des créneaux (#1369, #1490). */
   sort: FigureBarSort
+  /** Le tri des sous-barres dans chaque créneau (#1490), résolu (absent = manuel). */
+  sortSousBarres: FigureBarSort
   percentScale: boolean
   inclineLabels: boolean
   barWidth: FigureBarWidth

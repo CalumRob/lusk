@@ -30,7 +30,7 @@ function groupeModele(id: string, barres: FigureBarModel[]): FigureBarGroupModel
 
 function modele(groupes: FigureBarGroupModel[]): FigureBarsModel {
   return {
-    orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne',
+    orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne',
     repere: null, nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: '%',
     minimum: 0, maximum: 100, ticks: [0, 50, 100],
     bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,
