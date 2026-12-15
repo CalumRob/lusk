@@ -54,6 +54,53 @@ AEDAR_AGGREGATE_LEVEL_COLUMNS <- list(
 # raw cache unless LUSK_AEDAR_ADDRESS_ORIGINS points elsewhere.
 AEDAR_ADDRESS_ORIGIN_FILE <- "aedar-address-origins-2026v1.parquet"
 
+# pin_spine_aedar : l'UNIQUE lecture du pin SHA-256 du spine — depuis la colonne
+# `sha256` de la ligne de source `aedar_adresses` du registre, à l'appel (le
+# pin n'a pas de seconde copie en constante). Un pin absent, dupliqué ou hors
+# format 64 hex refuse bruyamment : aucun chemin no-op silencieux.
+pin_spine_aedar <- function(sources = sources_registre()) {
+  if (!is.data.frame(sources) || !all(c("id", "sha256") %in% names(sources))) {
+    stop("Spine d'adresses AEDAR — le registre des sources doit porter id et ",
+         "sha256.", call. = FALSE)
+  }
+  lignes <- sources[as.character(sources$id) == "aedar_adresses", ,
+                    drop = FALSE]
+  if (nrow(lignes) != 1L) {
+    stop("Spine d'adresses AEDAR — la ligne de source 'aedar_adresses' est ",
+         "absente ou dupliquée dans le registre.", call. = FALSE)
+  }
+  pin <- as.character(lignes$sha256[[1L]])
+  if (length(pin) != 1L || is.na(pin) || !nzchar(pin)) {
+    stop("Spine d'adresses AEDAR — pin SHA-256 absent de la ligne de source ",
+         "aedar_adresses.", call. = FALSE)
+  }
+  if (!grepl("^[0-9a-f]{64}$", pin)) {
+    stop("Spine d'adresses AEDAR — pin SHA-256 invalide (64 hexadécimaux ",
+         "attendus) : ", pin, ".", call. = FALSE)
+  }
+  pin
+}
+
+# verifier_pin_aedar_adresses : la garde d'octets du spine, active sur tout
+# chemin de lecture (v1 et v2). Elle réutilise le vérificateur générique des
+# sources épinglées `verifier_empreinte_fichier()` (download.R, le même que le
+# résolveur de sources) sur le pin lu dans le registre ; toute divergence ou
+# absence du fichier refuse bruyamment.
+verifier_pin_aedar_adresses <- function(chemin, sources = sources_registre()) {
+  pin <- pin_spine_aedar(sources)
+  if (!file.exists(chemin)) {
+    stop("Spine d'adresses AEDAR absent : ", chemin, ".", call. = FALSE)
+  }
+  if (!verifier_empreinte_fichier(chemin, pin)) {
+    observe <- empreinte_fichier(chemin)
+    stop("Spine d'adresses AEDAR — empreinte SHA-256 divergente pour ",
+         basename(chemin), " (attendu ", pin,
+         ", observé ", if (is.null(observe)) "<absent>" else observe, ").",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 # Single resolution seam shared by the density and littoral pool builders and
 # read_aedar_comparison_inputs: an explicit LUSK_AEDAR_ADDRESS_ORIGINS wins,
 # otherwise the registered spine is resolved by name in the raw cache. Both

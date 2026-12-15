@@ -275,3 +275,32 @@ agreger_surface_reseaux_routiers_territoires <- function(communes, base_epci) {
   ) %>%
     dplyr::arrange(code)
 }
+
+# construire_brut_surface_routiere ----------------------------------------------
+# Le brut v2 de la surface routière (issue #1363 PR1) : les quatre GPKG OCS-GE
+# courants EXTRAITS (cibles d'extraction, aucun dézippage ici) lus par le
+# builder unique des états OCS-GE ; identique à l'ancien composant
+# ocsge_reseaux_routiers de construire_donnees_mobilite.
+construire_brut_surface_routiere <- function(
+    cache = "data/raw",
+    fichier_ocsge_artificialisation_22_2025_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache),
+    fichier_ocsge_artificialisation_29_2024_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache),
+    fichier_ocsge_artificialisation_35_2023_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
+    fichier_ocsge_artificialisation_56_2024_extrait =
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
+  construire_donnees_ocsge_reseaux_routiers(
+    cache = cache,
+    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+    gpkgs_ocsge = c(
+      ocsge_artificialisation_22_2025 =
+        fichier_ocsge_artificialisation_22_2025_extrait,
+      ocsge_artificialisation_29_2024 =
+        fichier_ocsge_artificialisation_29_2024_extrait,
+      ocsge_artificialisation_35_2023 =
+        fichier_ocsge_artificialisation_35_2023_extrait,
+      ocsge_artificialisation_56_2024 =
+        fichier_ocsge_artificialisation_56_2024_extrait))
+}

@@ -71,6 +71,9 @@ VINTAGE_BASIS_PAR_ID <- c(
   communes_limites = "telechargement",
   `stationnement-velo` = "declaree",
   bpe_b316 = "declaree",
+  # #1363 PR1 (Q-A4) : spine d'adresses AEDAR, source dérivée épinglée par
+  # octets (millésime déclaré 2026-v1).
+  aedar_adresses = "declaree",
   cog_passage = "declaree",
   sncf_voyageurs = "telechargement",
   dila_bdl = "telechargement",
