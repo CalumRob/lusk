@@ -4,14 +4,21 @@
  */
 import { describe, expect, it } from 'vitest'
 
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
 import { documentInvalidPath } from '@/cahier/document'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { composeFigure } from '@/cahier/figure/grammar'
 import { compterMembresGenerateur, sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { combinerFiltresEt, resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
-import type { FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource } from '@/cahier/figure/barres/types'
+import type {
+  FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+} from '@/cahier/figure/barres/types'
 import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
 import type { FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { displayedByDefault } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 
 const reference: Territoire[] = [
@@ -27,6 +34,43 @@ const reference: Territoire[] = [
 ]
 
 const CELL = { resource: 'indicateur', coordinates: {} }
+
+const DISCOVERY: FigureDiscoveryResource[] = [
+  { resource_id: 'indicateur', label: 'Indicateur', unit: '%', cellule: { coordinates: [], default_point: {} } },
+]
+
+const COHORTES: AdmittedCohort[] = [
+  {
+    key: `${cellKey(CELL)}|commune`, cell: CELL, level: 'commune', availability: { status: 'available' },
+    values: [
+      { territory: '22001', type: 'commune', nom: 'Commune A', value: 0.1, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22002', type: 'commune', nom: 'Commune B', value: 0.2, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29001', type: 'commune', nom: 'Commune C', value: 0.3, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29002', type: 'commune', nom: 'Commune D', value: null, status: 'not_available', sources: [] },
+    ],
+  },
+  {
+    key: `${cellKey(CELL)}|epci`, cell: CELL, level: 'epci', availability: { status: 'available' },
+    values: [
+      { territory: '200000001', type: 'epci', nom: 'EPCI X', value: 0.15, status: 'measured', sources: [] },
+      { territory: '200000002', type: 'epci', nom: 'EPCI Y', value: 0.25, status: 'measured', sources: [] },
+    ],
+  },
+  {
+    key: `${cellKey(CELL)}|region`, cell: CELL, level: 'region', availability: { status: 'available' },
+    values: [
+      { territory: '53', type: 'region', nom: 'Bretagne', value: 0.4, status: 'measured', sources: [] },
+    ],
+  },
+]
+
+const littoralC: FiltreSpecData = {
+  conditions: {
+    A: { source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } },
+  },
+  expression: 'A',
+  auto: true,
+}
 
 const rural: FiltreSpecData = {
   conditions: {
@@ -120,6 +164,60 @@ function docCourbe(territory: unknown): unknown {
       colourSource: 'cellule',
     },
   })
+}
+
+function figureBarres(
+  groupes: FigureBarGroup[],
+  override: Partial<CahierFigureSpec> = {},
+  barsExtra: Partial<FigureBarsSpec> = {},
+): CahierFigureSpec {
+  return {
+    prereglage: 'barres',
+    mark: 'bar',
+    rows: { kind: 'level', level: 'region' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    bars: {
+      bars: groupes,
+      orientation: 'colonnes',
+      sort: 'manuel',
+      percentScale: false,
+      nameSource: 'territoire',
+      colourSource: 'territoire',
+      ...barsExtra,
+    },
+    ...override,
+  }
+}
+
+function composerBarres(spec: CahierFigureSpec, cahier: Territoire | null = null) {
+  const modele = composeFigure({ spec, reference, cohorts: COHORTES, discovery: DISCOVERY, cahierTerritory: cahier })
+  expect(modele.bars).toBeTruthy()
+  return modele.bars!
+}
+
+function groupe(id: string, barres: FigureBarGroup['barres']): FigureBarGroup {
+  return { id, barres }
+}
+
+function barreGen(
+  id: string,
+  binding: FigureTerritoryBinding,
+  placement: 'dans-groupe' | 'nouveaux-groupes',
+  extra: Record<string, unknown> = {},
+) {
+  return { id, segments: [{ cell: CELL, territory: binding, placement }], ...extra }
+}
+
+const GEN_EPCI_X: FigureTerritoryBinding = {
+  kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune',
+}
+const GEN_EPCI_Y: FigureTerritoryBinding = {
+  kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000002' }, level: 'commune',
+}
+const GEN_CAHIER: FigureTerritoryBinding = {
+  kind: 'generator', source: { kind: 'cahier' }, level: 'commune',
 }
 
 /* --------------------------------------------------------------- schéma */
@@ -254,6 +352,121 @@ describe('comptage des membres générateurs (#1487)', () => {
       reference,
     )
     expect(compte.retenus.map((t) => t.territoire)).toEqual(['22001'])
+  })
+})
+
+/* ------------------------------------------------------- expansion modèle Barres */
+
+describe('expansion modèle Barres (#1487)', () => {
+  it('dans le créneau : une sous-barre membre par territoire retenu, ordre de référence, ids stables dérivés du parent', () => {
+    const spec = figureBarres([
+      groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')]),
+      groupe('g2', [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002', 'b2'])
+    expect(bars.bars.slice(0, 2).map((b) => b.territory?.id)).toEqual(['22001', '22002'])
+    expect(bars.bars.slice(0, 2).map((b) => b.segments[0]?.value)).toEqual([10, 20])
+    expect(bars.bars.slice(0, 2).map((b) => b.name)).toEqual(['Commune A', 'Commune B'])
+    expect(bars.bars.slice(0, 2).map((b) => b.generatedBy)).toEqual(['b1', 'b1'])
+    expect(bars.bars[2]!.generatedBy).toBeUndefined()
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g2'])
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    // Ids stables d'une composition à l'autre.
+    expect(composerBarres(spec).bars.map((b) => b.id)).toEqual(bars.bars.map((b) => b.id))
+  })
+
+  it('filtre effectif figure ∧ sous-barre propriétaire : sous-ensemble retenu, Inconnu exclu, zéro membre honnête', () => {
+    // Figure rurale (22001, 29001) ∧ barre littoral C (22002) : aucune commune de X.
+    const intersecte = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { filtre: littoralC })])],
+      { filtre: rural },
+    )
+    expect(composerBarres(intersecte).bars).toEqual([])
+    expect(composerBarres(intersecte).groupes).toEqual([])
+
+    // Figure rurale seule : 22001 est retenue, 22002 (classe 1) exclue.
+    const figureFiltre = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
+      { filtre: rural },
+    )
+    expect(composerBarres(figureFiltre).bars.map((b) => b.id)).toEqual(['b1::22001'])
+
+    // Filtre de la sous-barre seule : littoral C retient 22002.
+    const barreFiltre = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { filtre: littoralC })])],
+    )
+    expect(composerBarres(barreFiltre).bars.map((b) => b.id)).toEqual(['b1::22002'])
+
+    // Inconnu (Commune D sans classe de densité) jamais retenu.
+    const inconnu = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_Y, 'dans-groupe')])],
+      { filtre: rural },
+    )
+    expect(composerBarres(inconnu).bars.map((b) => b.id)).toEqual(['b1::29001'])
+  })
+
+  it('source Cahier : le changement de territoire du Cahier fait suivre les membres', () => {
+    const spec = figureBarres([groupe('g1', [barreGen('b1', GEN_CAHIER, 'dans-groupe')])])
+    const epciX = reference.find((t) => t.territoire === '200000001')!
+    const epciY = reference.find((t) => t.territoire === '200000002')!
+    expect(composerBarres(spec, epciX).bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(composerBarres(spec, epciY).bars.map((b) => b.id)).toEqual(['b1::29001', 'b1::29002'])
+  })
+
+  it('nouveaux créneaux : un créneau par membre à la place du créneau d’origine, ordre de référence', () => {
+    const spec = figureBarres([
+      groupe('g0', [{ id: 'b0', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] }]),
+      groupe('g1', [barreGen('b1', GEN_EPCI_X, 'nouveaux-groupes')]),
+      groupe('g2', [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+    expect(bars.groupes).toHaveLength(4)
+    expect(bars.groupes[0]!.id).toBe('g0')
+    expect(bars.groupes[1]!.id).toBe('g1::b1::22001')
+    expect(bars.groupes[2]!.id).toBe('g1::b1::22002')
+    expect(bars.groupes[3]!.id).toBe('g2')
+    expect(bars.groupes[1]!.barres.map((b) => b.id)).toEqual(['b1::22001'])
+    expect(bars.groupes[2]!.barres.map((b) => b.id)).toEqual(['b1::22002'])
+    expect(bars.groupes.slice(1, 3).map((g) => g.barres[0]?.territory?.id)).toEqual(['22001', '22002'])
+  })
+
+  it('générateur en pile : les segments empilés voisins restent intacts, le segment générateur se déploie en sous-barres', () => {
+    const spec = figureBarres([
+      groupe('g1', [{
+        id: 'b1',
+        segments: [
+          { cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } },
+          { cell: CELL, territory: GEN_EPCI_X, placement: 'dans-groupe' },
+        ],
+      }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes).toHaveLength(1)
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b1', 'b1::22001', 'b1::22002'])
+    const pile = bars.groupes[0]!.barres[0]!
+    expect(pile.segments).toHaveLength(1)
+    expect(pile.segments[0]!.value).toBe(40)
+    expect(pile.territory?.id).toBe('53')
+    expect(bars.groupes[0]!.barres.slice(1).every((b) => b.segments.length === 1)).toBe(true)
+  })
+
+  it('hérite de la demi-teinte de la sous-barre parente et des lois de noms/couleurs existantes', () => {
+    const spec = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { demiTeinte: true })])],
+      {},
+      { nameSource: 'cellule', colourSource: 'cellule' },
+    )
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(bars.bars.every((b) => b.demiTeinte === true)).toBe(true)
+    expect(bars.bars.every((b) => b.segments[0]!.fill.includes('color-mix(in srgb,'))).toBe(true)
+    // Même Cellule sur deux membres : les noms se distinguent par leur territoire.
+    expect(bars.bars.map((b) => b.name)).toEqual([
+      'Indicateur · Commune A',
+      'Indicateur · Commune B',
+    ])
   })
 })
 

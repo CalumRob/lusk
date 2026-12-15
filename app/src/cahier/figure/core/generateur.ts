@@ -16,12 +16,15 @@ import {
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureTerritoireDeveloppeLabel,
 } from '../../content'
 import type {
-  FigureTerritoryBinding, FigureTerritorySource,
+  FigureBar, FigureBarGroup, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+} from '../barres/types'
+import {
+  FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, sousBarres,
 } from '../barres/types'
 import type { FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import type { ContexteFiltre, FiltreExpression } from './filtre'
-import { membresAuNiveau, rangNiveau } from './filtre'
+import { combinerFiltresEt, membresAuNiveau, rangNiveau, resoudreFiltre } from './filtre'
 import type { FigureDiscoveryResource } from '../discovery'
 
 /** Le territoire que la référence porte : sa région, jamais un identifiant ou un nom écrit ici. */
@@ -127,4 +130,126 @@ export function compterMembresGenerateur(
   }
   const { candidats, passants } = membresAuNiveau(filtreEffectif, sourceResolu.territoire, niveau, ctx)
   return { eligibles: candidats, retenus: passants }
+}
+
+/* --------------------------------------------------- déploiement au modèle */
+
+export interface ContexteDeploiement {
+  reference: readonly Territoire[]
+  cahier: Territoire | null
+  filtreFigure: FiltreExpression | null | undefined
+  erreurFigure?: string | null
+  cohorts: CohortIndexMap
+  discovery: readonly FigureDiscoveryResource[]
+}
+
+export interface DeploiementBarres {
+  bars: FigureBarGroup[]
+  generatedBy: ReadonlyMap<string, string>
+}
+
+function membresDuGenerateur(
+  source: FigureTerritorySource,
+  niveau: FigureLevel,
+  filtreEffectif: FiltreExpression | null | undefined,
+  erreur: boolean,
+  ctx: ContexteDeploiement,
+): readonly Territoire[] {
+  if (erreur) return []
+  return compterMembresGenerateur(source, niveau, filtreEffectif, ctx.reference, {
+    cahier: ctx.cahier,
+    cohorts: ctx.cohorts,
+    discovery: ctx.discovery,
+    territoireFocal: ctx.cahier,
+  }).retenus
+}
+
+/**
+ * Déploie les segments générateurs d'une part Barres (#1487) en sous-barres
+ * ou créneaux membres, avant la composition ordinaire : les lois de noms,
+ * couleurs, légendes et filtres restent celles du modèle existant. Un document
+ * sans générateur traverse ce déploiement tel quel.
+ */
+export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): DeploiementBarres {
+  const plats = sousBarres(spec)
+  const aGenerateur = plats.some((sous) => sous.barre.segments.some((segment) => segment.territory.kind === 'generator'))
+  if (!aGenerateur) return { bars: spec.bars, generatedBy: new Map() }
+
+  const generatedBy = new Map<string, string>()
+  const pris = new Set<string>()
+  for (const sous of plats) {
+    pris.add(idBarre(sous.barre, sous.indexPlat))
+    pris.add(idGroupe(sous.groupe, sous.indexGroupe))
+  }
+  const indexPlatParBarre = new Map<FigureBar, number>(plats.map((sous) => [sous.barre, sous.indexPlat]))
+  const groupes = groupesDesBarres(spec)
+  const out: FigureBarGroup[] = []
+
+  for (const [indexGroupe, groupe] of groupes.entries()) {
+    const groupeId = idGroupe(groupe, indexGroupe)
+    const barresRestantes: FigureBar[] = []
+    const nouveauxGroupes: FigureBarGroup[] = []
+
+    for (const barre of groupe.barres) {
+      const parentId = idBarre(barre, indexPlatParBarre.get(barre) ?? 0)
+      const aUnGenerateur = barre.segments.some((segment) => segment.territory.kind === 'generator')
+      if (!aUnGenerateur) {
+        barresRestantes.push(barre)
+        continue
+      }
+      const filtreBarre = resoudreFiltre(barre.filtre)
+      const arbreEffectif = combinerFiltresEt(ctx.filtreFigure, filtreBarre.arbre)
+      const erreur = Boolean(ctx.erreurFigure || filtreBarre.erreur)
+
+      const segmentsOrdinaires = barre.segments.filter((segment) => segment.territory.kind !== 'generator')
+      if (segmentsOrdinaires.length) {
+        barresRestantes.push({ ...barre, segments: segmentsOrdinaires })
+      }
+
+      for (const segment of barre.segments) {
+        if (segment.territory.kind !== 'generator') continue
+        const binding = segment.territory
+        const placement = segment.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT
+        const membres = membresDuGenerateur(binding.source, binding.level, arbreEffectif, erreur, ctx)
+        for (const membre of membres) {
+          let id = `${parentId}::${membre.territoire}`
+          if (pris.has(id)) {
+            let suffixe = 2
+            while (pris.has(`${parentId}::${membre.territoire}-${suffixe}`)) suffixe += 1
+            id = `${parentId}::${membre.territoire}-${suffixe}`
+          }
+          pris.add(id)
+          generatedBy.set(id, parentId)
+          const membreSegment: FigureBarSegment = {
+            cell: segment.cell,
+            territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
+          }
+          const barreMembre: FigureBar = {
+            id,
+            segments: [membreSegment],
+            ...(barre.demiTeinte ? { demiTeinte: true } : {}),
+            ...(barre.filtre ? { filtre: barre.filtre } : {}),
+          }
+          if (placement === 'nouveaux-groupes') {
+            let idGroupeMembre = `${groupeId}::${parentId}::${membre.territoire}`
+            if (pris.has(idGroupeMembre)) {
+              let suffixe = 2
+              while (pris.has(`${groupeId}::${parentId}::${membre.territoire}-${suffixe}`)) suffixe += 1
+              idGroupeMembre = `${groupeId}::${parentId}::${membre.territoire}-${suffixe}`
+            }
+            pris.add(idGroupeMembre)
+            nouveauxGroupes.push({ id: idGroupeMembre, barres: [barreMembre] })
+          } else {
+            barresRestantes.push(barreMembre)
+          }
+        }
+      }
+    }
+
+    out.push(...nouveauxGroupes)
+    if (barresRestantes.length) {
+      out.push({ ...groupe, id: groupe.id ?? groupeId, barres: barresRestantes })
+    }
+  }
+  return { bars: out, generatedBy }
 }

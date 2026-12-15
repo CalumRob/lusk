@@ -28,7 +28,7 @@ import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import {
-  regionDeLaReference, resoudreTerritoire, type TerritoireResolu,
+  deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, type TerritoireResolu,
 } from '../core/generateur'
 import type {
   FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
@@ -132,7 +132,7 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
   for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {
     for (const barre of groupe.barres) {
       for (const segment of barre.segments) {
-      const niveau = segment.territory.kind === 'fixed' ? segment.territory.type : spec.rows.level
+      const niveau = niveauLecteurBinding(segment.territory, spec.rows.level)
       ajoute(sourcesOfCells([segment.cell], niveau, byKey))
       // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
       ajoute(sourcesOfReads([
@@ -171,15 +171,26 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: cahier }
   // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
   const filtreResolu = resoudreFiltre(spec.filtre)
+  const erreurFiltreGlobale = filtreResolu.erreur
+  // Générateurs (#1487) : déployés avant la composition ordinaire ; sans
+  // générateur, la part traverse le déploiement inchangée.
+  const { bars: barsDeployees, generatedBy: genereParBarre } = deployerBarres(barsSpec, {
+    reference,
+    cahier,
+    filtreFigure: filtreResolu.arbre,
+    erreurFigure: erreurFiltreGlobale?.message ?? null,
+    cohorts: index,
+    discovery,
+  })
+  const barsEffective: FigureBarsSpec = { ...barsSpec, bars: barsDeployees }
   // Filtres par sous-barre (#1453) : résolus une fois par barre, dans l'ordre
   // écrit. L'effectif d'un segment est figure ET sous-barre (combinerFiltresEt) ;
   // une erreur ne contamine que sa barre, celle de la figure reste globale.
-  const platsEcrits = sousBarres(barsSpec)
+  const platsEcrits = sousBarres(barsEffective)
   const filtresBarresResolus = platsEcrits.map((sous) => resoudreFiltre(sous.barre.filtre))
   // Revue 5 : une erreur de barre reste LOCALE à ses segments (raison du
   // segment) — jamais promue en erreur globale `filterInfo`/`emptyText`, qui
   // ne portent que l'erreur de la figure.
-  const erreurFiltreGlobale = filtreResolu.erreur
   const verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
     ?? platsEcrits
       .map((sous) => verbaliserFiltre(sous.barre.filtre, { discovery, reference }))
@@ -291,9 +302,12 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       ? (segments[0]?.cellLabel ?? '')
       : (territoireBarre?.nom ?? '')
     const id = idBarre(barre, sourceIndex)
+    const parentGenere = genereParBarre.get(id)
     barres.push({
       id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
-      groupeId: idGroupe(sous.groupe, sous.indexGroupe), demiTeinte: barre.demiTeinte ?? false,
+      groupeId: idGroupe(sous.groupe, sous.indexGroupe),
+      ...(parentGenere ? { generatedBy: parentGenere } : {}),
+      demiTeinte: barre.demiTeinte ?? false,
     })
   }
 
