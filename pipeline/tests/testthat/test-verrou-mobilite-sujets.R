@@ -32,7 +32,7 @@ test_that("voitures_menage : identité des comptes à tolérance relative, ancre
   agg$menages_deux_plus <- 40
 
   # région : comptes pondérés fractionnaires, écart de publication 2,9e-4
-  # absolus (> 1e-6 de l'ancienne tolérance absolue) = 1,8e-10 relatif
+  # absolus (mesuré sur les vrais agrégats) = 1,8e-10 relatif
   i_reg <- ligne_grille(g, "53", "region")
   total_reg <- 1630105.83
   sans_reg <- round(total_reg * 0.118268, 2)
@@ -59,11 +59,25 @@ test_that("voitures_menage : identité des comptes à tolérance relative, ancre
   agg$menages_une_voiture[i_sein] <- 100
   agg$menages_deux_plus[i_sein] <- total_sein - sans_sein - 100
 
+  # cas réel mesuré (commune 22129, 42,57 ménages) : écart RELATIF 2,35e-7
+  # (arrondi INSEE à 5 décimales accumulé) — passe la tolérance 1e-6
+  i_petite <- ligne_grille(g, "10000", "commune")
+  total_petite <- 42.57
+  agg$menages_total[i_petite] <- total_petite
+  agg$menages_sans_voiture[i_petite] <- 10
+  agg$menages_une_voiture[i_petite] <- 20
+  agg$menages_deux_plus[i_petite] <-
+    total_petite - 30 - 2.35e-7 * total_petite
+
   expect_invisible(verifier_voitures_menage_reel(agg))
 
-  # au-delà de 1e-9 relatif, l'identité casse bruyamment
+  # un écart relatif de 1e-5 (au-delà de la tolérance 1e-6) casse bruyamment
   casse <- agg
-  casse$menages_deux_plus[i_reg] <- casse$menages_deux_plus[i_reg] - 2e-3
+  i_autre <- ligne_grille(g, "10001", "commune")
+  casse$menages_total[i_autre] <- 100
+  casse$menages_sans_voiture[i_autre] <- 10
+  casse$menages_une_voiture[i_autre] <- 20
+  casse$menages_deux_plus[i_autre] <- 70 - 1e-5 * 100
   expect_error(verifier_voitures_menage_reel(casse),
                "ne somment pas au total des ménages")
 })

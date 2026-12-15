@@ -811,13 +811,16 @@ verifier_voitures_menage_reel <- function(donnees) {
                 "un compte de ménages négatif")
   verifier_vrai(all(is.na(total) | total >= 0), sujet,
                 "un total de ménages négatif")
-  # (4) l'identité des comptes M-D14 : les trois parties somment au total
-  # (comptes INSEE pondérés, fractionnaires : tolérance RELATIVE 1e-9 —
-  # l'arrondi de publication laisse jusqu'à ~3e-4 absolus sur la région, soit
-  # ~2e-10 relatif sur 1,63 M de ménages)
+  # (4) l'identité des comptes M-D14 : les trois parties somment au total.
+  # Tolérance RELATIVE 1e-6 : les comptes INSEE pondérés sont publiés à
+  # 5 décimales, chaque commune porte donc jusqu'à ~1e-5 d'arrondi entre ses
+  # trois comptes et son total, qui s'accumule dans les sommes. Mesuré le
+  # 2026-12-15 sur les vrais agregats_voitures_menage : max |Σ − total| =
+  # 2.9e-4, max écart RELATIF 2.35e-7 (commune 22129, 42.57 ménages) ;
+  # 356 lignes dépassent 1e-9, aucune ne dépasse 1e-6.
   verifier_vrai(
     all(abs(rowSums(valeurs[presents, , drop = FALSE]) - total[presents]) <=
-          1e-9 * pmax(total[presents], 1)),
+          1e-6 * pmax(total[presents], 1)),
     sujet, "les trois comptes voitures ne somment pas au total des ménages")
   parts <- valeurs / total
   verifier_vrai(all(is.na(parts) | (parts >= 0 & parts <= 1)), sujet,
