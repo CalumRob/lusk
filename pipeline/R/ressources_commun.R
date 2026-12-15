@@ -242,15 +242,19 @@ statut_valeur <- function(valeur) {
 }
 
 # --- Assemblage du long d'une part --------------------------------------------
-# cellules_part(jeu_reference, st, axe, cle) : le long d'une ressource
+# cellules_part(jeu_reference, st, axe, cle, jeu) : le long d'une ressource
 # composable sans axe ou à un axe à clé unique — une ligne par cible dans
 # l'ordre du jeu. Numérateur, dénominateur et statut arrivent déjà calculés
 # (statut_part partagé, avec ou sans son plancher optionnel) et alignés sur
-# les lignes réindexées du jeu. Né dans l'ancien ressources_economie.R
+# les lignes réindexées du jeu. `jeu` (défaut 1L) porte l'index de jeu de
+# sources par cellule, scalaire ou vecteur aligné sur les lignes du jeu
+# (les jeux par clé/territoire passent leur vecteur résolu, sans mutation
+# après coup). Né dans l'ancien ressources_economie.R
 # (cellules_part_economie), déplacé et renommé ici #1424 S7 P3 pour ses
-# trois consommateurs chômage/éco/structure — signature et corps inchangés,
-# pas une généralisation : une seule implémentation, sous son nom court.
-cellules_part <- function(jeu_reference, st, axe = NULL, cle = NULL) {
+# trois consommateurs chômage/éco/structure, puis généralisé `jeu`
+# (artificialisation, réseaux par mode) : une seule implémentation.
+cellules_part <- function(jeu_reference, st, axe = NULL, cle = NULL,
+                          jeu = 1L) {
   bloc <- data.frame(cible = jeu_reference$ordre_cibles,
                      type = jeu_reference$types_cibles,
                      stringsAsFactors = FALSE)
@@ -258,7 +262,25 @@ cellules_part <- function(jeu_reference, st, axe = NULL, cle = NULL) {
   bloc$numerateur <- st$numerateur
   bloc$denominateur <- st$denominateur
   bloc$statut <- st$statut
-  bloc$jeu <- 1L
+  bloc$jeu <- jeu
+  bloc
+}
+
+# --- Assemblage du long d'une valeur --------------------------------------------
+# bloc_valeur(jeu_reference, st, jeu, axes) : le long d'un bloc valeur —
+# cible/type du jeu, les axes du bloc (scalaires nommés), valeur/statut du
+# mapping partagé statut_valeur et jeu de sources par cellule, déjà alignés
+# sur les lignes réindexées du jeu. Né dans ressources_membres_programmes.R,
+# généralisé et déplacé ici #1363 PR2 : un seul assembleur de long valeur
+# pour tous les producteurs.
+bloc_valeur <- function(jeu_reference, st, jeu, axes = list()) {
+  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                     type = jeu_reference$types_cibles,
+                     stringsAsFactors = FALSE)
+  for (nom in names(axes)) bloc[[nom]] <- axes[[nom]]
+  bloc$valeur <- st$valeur
+  bloc$statut <- st$statut
+  bloc$jeu <- jeu
   bloc
 }
 
@@ -340,6 +362,23 @@ index_sources <- function(ids_attendus, sources) {
                       paste(ids_attendus[is.na(idx)], collapse = ", "))
   }
   sort(idx)
+}
+
+# jeux_sources_par_cle(ids_par_cle, n, vintages, ids) : les jeux de sources
+# par clé (mode, programme…) — la table `sources` est l'union des ids (ou
+# `ids` explicite pour garder un ordre de dictionnaire existant), les
+# ensembles par clé sont dédupliqués (jeux_distincts) et `jeu` porte les
+# index alignés sur le produit clé-major × cible de l'ordre du jeu. Une
+# seule implémentation pour tous les producteurs à jeux par clé (mobilité,
+# programmes — #1363 PR2).
+jeux_sources_par_cle <- function(ids_par_cle, n, vintages, ids = NULL) {
+  if (is.null(ids)) ids <- unique(unlist(ids_par_cle, use.names = FALSE))
+  sources <- sources_depuis_vintages(ids, vintages)
+  ensembles <- lapply(ids_par_cle, function(ids_cle) {
+    rep(list(index_sources(ids_cle, sources)), n)
+  })
+  jeux <- jeux_distincts(unlist(ensembles, recursive = FALSE))
+  list(sources = sources, jeux = jeux)
 }
 
 # --- Déclaration de dérivation (#1407, ADR-0054) --------------------------------

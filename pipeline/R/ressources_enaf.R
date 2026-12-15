@@ -12,8 +12,8 @@
 # dans le fichier de référence publié), vintages (la table des vintages du
 # bloc). Sortie : list(cellules, descripteur).
 # La ressource artificialisation vit dans ressources_artificialisation.R ;
-# elle partage l'assembleur de long `cellules_part_artificialisation`
-# (une seule implémentation, logée là-bas — précédent bloc_valeur_programmes).
+# les deux builders partagent l'assembleur de long partagé `cellules_part`
+# (ressources_commun.R — une seule implémentation).
 
 # La conversion m² -> ha de CETTE couche (finding M11) : `surfcom2025`
 # voyage en m² depuis le fichier Cerema (jamais convertie au reshape — un
@@ -120,7 +120,7 @@ ressource_part_surface_consoenaf <- function(agregats, jeu_reference, vintages) 
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
-    cellules = cellules_part_artificialisation(
+    cellules = cellules_part(
       jeu_reference,
       statut_part(lignes$naf21art25,
                   as.numeric(lignes$surfcom2025) / M2_PAR_HA_ENAF),
