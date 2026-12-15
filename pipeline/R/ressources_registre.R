@@ -313,54 +313,17 @@ registre_agregats <- function() {
       brut_builder = "construire_brut_subventions",
       vintages_builder = NULL,
       raccordement = FALSE),
-    # #1424 S7 P6 (D4) : `sources_brut` explicite — les fichiers du registre
-    # lus directement par le brut (`construire_donnees_mobilite`, chemin de
-    # production) ; `sncf_voyageurs` et `dila_bdl` restent PROJETÉS par
-    # les vintages (provenance publiée), jamais lus — le brut ne rebuild
-    # plus sur leurs octets. La scission par calcul reste #1363.
-    mobilite = list(
-      slug = "mobilite", nom = NULL, brut = "brut_mobilite",
-      agregateur = NULL,
-      vintages = "vintages_table_mobilite",
-      entrees = list(),
-      sources = as.character(c(
-        "logements", MANIFEST_OSM_RESEAUX$id,
-        IDS_OCSGE_ARTIFICIALISATION_COURANTS,
-        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
-        MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
-        MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
-        MANIFEST_DILA_BDL$id)),
-      sources_brut = as.character(c(
-        MANIFEST_OSM_RESEAUX$id,
-        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
-        MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
-        # #1363 PR1 : le seam v1 consomme désormais le brut offre_tc qui lit le
-        # spine enregistré — la fraîcheur du brut_mobilite le suit. Le spine
-        # reste hors des `sources` projetées (vintages_mobilite inchangés)
-        # et attesté par l'agrégat offre_tc.
-        MANIFEST_AEDAR_ADRESSES$id)),
-      # #1450 PR2 : les archives (logements/voitures, COG, GTFS korrigo, les
-      # quatre OCS-GE courants) sont lues via leurs cibles d'extraction —
-      # le brut Mobilité ne dézipe plus rien (ni en direct, ni via ses
-      # lecteurs voitures/COG/stops/réseaux).
-      extractions_brut = c(
-        list(logements = symbole_extraction("logements"),
-             cog_passage = symbole_extraction("cog_passage"),
-             korrigo = symbole_extraction("korrigo")),
-        stats::setNames(
-          lapply(IDS_OCSGE_ARTIFICIALISATION_COURANTS, symbole_extraction),
-          IDS_OCSGE_ARTIFICIALISATION_COURANTS)),
-      brut_builder = "construire_donnees_mobilite",
-      vintages_builder = "vintages_mobilite",
-      raccordement = TRUE),
+    # #1363 PR3 : l'ancienne entrée couche 1 seule `mobilite` (brut_mobilite,
+    # vintages_table_mobilite, chaîne raccordement_mobilite) est SUPPRIMÉE —
+    # ses 16 ressources v2 sont déclarées ci-dessous sur les HUIT agrégats
+    # de la scission PR1, et la chaîne épinglée du raccordement est portée par
+    # l'entrée `raccordement`. Le code du seam v1 reste hors graphe jusqu'à
+    # PR5 (aucune cible ne le construit).
     # #1363 PR1 : la scission par calcul de Mobilité — HUIT agrégats couche 1
     # (non-AEDAR) sur les bruts d'une famille de source chacun, le squelette
     # canonique partagé, et la population RP 2023 canonique de l'agrégat
     # population (Q-M9 : un seul dénominateur /1 000, la source RP estampillée
-    # `serie_historique`). Aucune forme encore (PR2) : `nom`/`agregateur` sont
-    # posés, `grappe_formes` crée la cible `agregats_<slug>`, sans `forme_<id>`.
+    # `serie_historique`).
     voitures_menage = list(
       slug = "voitures_menage", nom = "agregats_voitures_menage",
       brut = "brut_voitures_menage",
@@ -889,7 +852,36 @@ registre_ressources <- function() {
       "agregats_membres_programmes", "vintages_table_membres_programmes"),
     par_producteur(
       c("subventions_annuelles", "subventions_par_domaine"),
-      "agregats_subventions", "vintages_table_subventions")
+      "agregats_subventions", "vintages_table_subventions"),
+    # #1363 PR3 : les 16 ressources non-AEDAR de Mobilité, sur les huit
+    # agrégats de la scission PR1 (design §1, ordre des inventaires).
+    par_producteur(
+      c("voitures_menage"),
+      "agregats_voitures_menage", "vintages_table_voitures_menage"),
+    par_producteur(
+      c("reseaux", "reseaux_par_habitant"),
+      "agregats_reseaux", "vintages_table_reseaux"),
+    par_producteur(
+      c("surface_reseaux_routiers"),
+      "agregats_surface_routiere", "vintages_table_surface_routiere"),
+    par_producteur(
+      c("offre_tc"),
+      "agregats_offre_tc", "vintages_table_offre_tc"),
+    par_producteur(
+      c("offre_cyclable", "offre_cyclable_par_habitant"),
+      "agregats_offre_cyclable", "vintages_table_offre_cyclable"),
+    par_producteur(
+      c("places_stationnement_velo_1000",
+        "places_stationnement_voiture_1000",
+        "stationnement_velo_par_voiture"),
+      "agregats_stationnement", "vintages_table_stationnement"),
+    par_producteur(
+      c("bornes_recharge", "bornes_recharge_1000", "stations_service",
+        "stations_service_1000", "bornes_ev_par_station_service"),
+      "agregats_ravitaillement", "vintages_table_ravitaillement"),
+    par_producteur(
+      c("raccordement_courbe"),
+      "agregats_raccordement", "vintages_table_raccordement")
   )
   verifier_contrat_registre_ressources(registre, registre_agregats())
   registre

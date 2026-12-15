@@ -49,10 +49,23 @@ test_that("le graphe câble les producteurs depuis les registres — aucun pas p
     effectifs_salaries = c("brut_effectifs_salaries",
                            "vintages_table_effectifs_salaries"),
     chomage = c("brut_chomage", "vintages_table_chomage"),
-    mobilite = c("brut_mobilite", "vintages_table_mobilite"),
     artificialisation = c("brut_artificialisation",
                           "vintages_table_artificialisation"),
-    enaf = c("brut_enaf", "vintages_table_enaf"))
+    enaf = c("brut_enaf", "vintages_table_enaf"),
+    # #1363 PR3 : les huit agrégats de la scission mobilité (les bruts
+    # nommés par contenu : brut_reseaux_osm, brut_amenagements_cyclables,
+    # brut_bornes ; les autres brut_<slug>).
+    voitures_menage = c("brut_voitures_menage",
+                        "vintages_table_voitures_menage"),
+    reseaux = c("brut_reseaux_osm", "vintages_table_reseaux"),
+    surface_routiere = c("brut_surface_routiere",
+                         "vintages_table_surface_routiere"),
+    offre_tc = c("brut_offre_tc", "vintages_table_offre_tc"),
+    offre_cyclable = c("brut_amenagements_cyclables",
+                       "vintages_table_offre_cyclable"),
+    stationnement = c("brut_stationnement", "vintages_table_stationnement"),
+    ravitaillement = c("brut_bornes", "vintages_table_ravitaillement"),
+    raccordement = c("brut_raccordement", "vintages_table_raccordement"))
   for (theme in names(familles_couche1)) {
     expect_true(
       all(familles_couche1[[theme]] %in% noms),
@@ -123,6 +136,13 @@ test_that("le graphe câble les producteurs depuis les registres — aucun pas p
                      "verif_programmes") %in% noms))
   expect_false("publie_programmes" %in% noms)
   expect_false(any(c("sources_programmes", "fichiers_programmes") %in% noms))
+  # #1363 PR3 : garde de RETRAIT sur les noms HISTORIQUES de la mobilité v1
+  # (slug d'agrégat et cibles retirés) — jamais réintroduits sous ces noms.
+  expect_false(any(c("brut_mobilite", "agregats_mobilite",
+                     "vintages_table_mobilite", "raccordement_mobilite",
+                     "verif_mobilite_e2e", "verif_mobilite_passage_cog",
+                     "verif_mobilite_amenagements",
+                     "verif_mobilite_raccordement") %in% noms))
 
   # les entrées partagées de la référence territoriale : densité, littoral
   # ET les quatre appartenances (#1397 PR1)
@@ -247,7 +267,8 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
     }
   }
   # les bruts RP ne dépendent plus d'aucun zip archive en direct
-  for (brut in c("brut_population", "brut_logement_stock", "brut_mobilite",
+  for (brut in c("brut_population", "brut_logement_stock",
+                 "brut_voitures_menage",
                  "brut_effectifs_salaries", "brut_chomage",
                  "brut_artificialisation", "brut_population_bracket")) {
     for (id in names(membres_extraction())) {
@@ -261,26 +282,45 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   }
 })
 
-test_that("verif_mobilite_e2e : la commande du graphe ne transmet plus de cache au verrou (#1363)", {
+test_that("verrous mobilité par sujet : câblés sur leurs agrégats, plus de mobilite_e2e ni de sentinelle cache (#1363 PR3)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
   manifeste <- manifeste_graphe()
-  commande <- gsub("\\s+", "",
-                   manifeste$command[manifeste$name == "verif_mobilite_e2e"])
-  # les littéraux de chemins sont déparsés avec des antislashs échappés
-  commande <- gsub("\\\\+", "/", commande)
-  # Décision owner du 2026-12-13 (#1363) : la partie payload v1 du verrou est
-  # retirée — son argument cache (la sentinelle « cache » du registre, #1430)
-  # disparaît de la commande. Reste le cache POSITIONNEL de
-  # verifier_avec_attribution (les digests d'attribution), jamais un
-  # argument nommé cache= du vérifieur.
-  expect_false(grepl("cache=", commande, fixed = TRUE))
-  expect_false(grepl('"cache"', commande, fixed = TRUE))
-  # ses entrées analytiques restent câblées par symbole
-  expect_true(grepl("donnees=brut_mobilite", commande, fixed = TRUE))
-  expect_true(grepl("base_epci=fichier_epci_extrait", commande, fixed = TRUE))
-  expect_true(grepl("raccordement=raccordement_mobilite", commande, fixed = TRUE))
+  noms <- manifeste$name
+  commande <- function(nom) {
+    gsub("\\+", "/", gsub("\\s+", "",
+                            manifeste$command[manifeste$name == nom]))
+  }
+  # les dix verrous mobilité par sujet du registre sont câblés
+  expect_true(all(c("verif_passage_cog", "verif_amenagements_cyclables",
+                    "verif_raccordement", "verif_voitures_menage",
+                    "verif_reseaux", "verif_surface_routiere",
+                    "verif_offre_tc", "verif_offre_cyclable",
+                    "verif_stationnement", "verif_ravitaillement") %in% noms))
+  # les noms historiques sont absents du graphe
+  expect_false(any(c("verif_mobilite_e2e", "verif_mobilite_passage_cog",
+                     "verif_mobilite_amenagements",
+                     "verif_mobilite_raccordement") %in% noms))
+  # plus aucun argument cache= ni sentinelle "cache" (verifier_avec_attribution
+  # garde son cache POSITIONNEL de digests d'attribution)
+  for (verif in c("verif_passage_cog", "verif_amenagements_cyclables",
+                  "verif_raccordement", "verif_voitures_menage",
+                  "verif_reseaux", "verif_surface_routiere",
+                  "verif_offre_tc", "verif_offre_cyclable",
+                  "verif_stationnement", "verif_ravitaillement")) {
+    cmd <- commande(verif)
+    expect_false(grepl("cache=", cmd, fixed = TRUE), info = verif)
+    expect_false(grepl('"cache"', cmd, fixed = TRUE), info = verif)
+  }
+  # chaque verrou par sujet lit SON agrégat PR1 comme `donnees`
+  for (slug in c("voitures_menage", "reseaux", "surface_routiere",
+                 "offre_tc", "offre_cyclable", "stationnement",
+                 "ravitaillement", "raccordement")) {
+    expect_true(grepl(paste0("donnees=agregats_", slug),
+                      commande(paste0("verif_", slug)), fixed = TRUE),
+                info = slug)
+  }
 })
 
 test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
@@ -804,9 +844,9 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   # les 7 ids logement_stock/dpe/prix_dvf, les 4 ids des blocs (#1360 PR2,
   # scindés en #1424 S7 P3), les 3 ids ex-milieux (#1362 PR2, scindés en
   # #1424 S7 P5), les 4 ids
-  # programmes (#1364 PR2) et `reference_territoires`
-  # sont disjoints (25 ressources au total), et ce sont EXACTEMENT les
-  # cibles forme_ du graphe complet.
+  # programmes (#1364 PR2), les 16 mobilité non-AEDAR (#1363 PR3) et
+  # `reference_territoires` sont disjoints (41 ressources au total), et ce
+  # sont EXACTEMENT les cibles forme_ du graphe complet.
   # Les deux blocs ex-milieux (#1424 S7 P5) : les 3 ids, sous deux slugs.
   ids_ex_milieux <- c(ids_ressources_registre("artificialisation"),
                       ids_ressources_registre("enaf"))
@@ -831,12 +871,20 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
                  c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                    ids_blocs, ids_ex_milieux,
                    ids_ex_programmes))
+  ids_mobilite <- unlist(lapply(
+    c("voitures_menage", "reseaux", "surface_routiere", "offre_tc",
+      "offre_cyclable", "stationnement", "ravitaillement", "raccordement"),
+    ids_ressources_registre), use.names = FALSE)
+  expect_length(ids_mobilite, 16L)
+  expect_length(intersect(ids_mobilite, c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
+                                             ids_blocs, ids_ex_milieux,
+                                             ids_ex_programmes)), 0L)
   expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                   ids_blocs, ids_ex_milieux,
-                  ids_ex_programmes), 25L)
+                  ids_ex_programmes, ids_mobilite), 41L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                  ids_blocs, ids_ex_milieux,
-                                 ids_ex_programmes,
+                                 ids_ex_programmes, ids_mobilite,
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -1628,8 +1676,6 @@ test_that("les seams se dispatchent sur les signatures et les registres, jamais 
   expect_true(grepl('vintages_depuis_manifest(sources_pour("subventions_scdl")',
                     commande("vintages_table_subventions"),
                     fixed = TRUE))
-  expect_true(grepl("vintages_mobilite(cache =", commande("vintages_table_mobilite"),
-                    fixed = TRUE))
 })
 
 test_that("les étapes de données d'un producteur ne dépendent jamais de celles d'un autre (skip par producteur, S2)", {
@@ -1711,14 +1757,14 @@ test_that("les étapes de données d'un producteur ne dépendent jamais de celle
   expect_true("fichier_serie_historique" %in%
                 dependances("vintages_table_artificialisation"),
               info = "les vintages artificialisation projettent la série")
-  # #1424 S7 P6 D4 : le brut mobilité ne DÉCLARE PLUS sncf/dila (jamais
-  # lus par construire_donnees_mobilite) — ses vintages les projettent
-  # toujours (le download ordonne la table, la provenance publiée survit).
+  # #1363 PR3 : le brut du raccordement ne lit aucun fichier direct
+  # (`sources_brut` vide + trait) ; ses vintages projettent les deux feeds
+  # de provenance sncf/dila (toujours téléchargés et attestés).
   for (fichier in c("fichier_sncf_voyageurs", "fichier_dila_bdl")) {
-    expect_false(fichier %in% dependances("brut_mobilite"),
-                 info = paste("brut_mobilite ne lit pas", fichier))
-    expect_true(fichier %in% dependances("vintages_table_mobilite"),
-                info = paste("vintages_table_mobilite projette", fichier))
+    expect_false(fichier %in% dependances("brut_raccordement"),
+                 info = paste("brut_raccordement ne lit pas", fichier))
+    expect_true(fichier %in% dependances("vintages_table_raccordement"),
+                info = paste("vintages_table_raccordement projette", fichier))
   }
   # #1424 S7 P6 D5 : le brut des états LIT le référentiel communes_limites
   # (toujours, archives présentes) et la table COG — deux dépendances
@@ -2154,7 +2200,7 @@ test_that("registre_agregats : les huit entrées de la scission portent leurs fa
   expect_true(isTRUE(verifier_contrat_registre_agregats(a)))
 })
 
-test_that("graphe complet : cibles des bruts, vintages et agrégats présentes une fois, pas de forme mobilité", {
+test_that("graphe complet : cibles des bruts, vintages et agrégats présentes une fois, les 16 formes mobilité câblées", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
   manifeste <- manifeste_graphe()
@@ -2172,12 +2218,16 @@ test_that("graphe complet : cibles des bruts, vintages et agrégats présentes u
                   "brut_stations_service")) {
     expect_identical(sum(noms == cible), 1L, info = cible)
   }
-  # trait raccordement renommé par le slug de l'entrée (§2.5)
+  # trait raccordement porté par l'entrée `raccordement` (§2.5), l'ancien
+  # trait `raccordement_mobilite` et l'ancienne entrée sont morts
   expect_true("raccordement_raccordement" %in% noms)
-  expect_true("raccordement_mobilite" %in% noms) # ancien trait encore PR1
-  # aucune nouvelle forme tant que PR2 n'est pas là ; les 25 formes restent
-  expect_false(any(c("forme_offre_cyclable", "forme_reccordement_courbe",
-                     "forme_voitures_menage") %in% noms))
+  expect_false(any(c("raccordement_mobilite", "brut_mobilite",
+                     "agregats_mobilite", "vintages_table_mobilite") %in% noms))
+  # les 16 formes du registre mobilité sont câblées (PR3), plus aucune
+  # absence de forme
+  ids_mobilite <- unlist(lapply(slugs, ids_ressources_registre),
+                         use.names = FALSE)
+  expect_true(all(paste0("forme_", ids_mobilite) %in% noms))
   expect_identical(anyDuplicated(noms), 0L)
 })
 
@@ -2356,4 +2406,68 @@ test_that("cron : la clôture du run léger n'inclut aucun target de la scission
               "raccordement_raccordement", "fichier_aedar_adresses",
               "source_aedar_adresses")
   expect_false(any(exclus %in% cloture))
+})
+
+
+test_that("les 16 formes mobilité PR3 ont leurs amonts exacts (égalité d'ensemble, design §1/§2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  amont <- function(cible) {
+    vus <- cible
+    file <- cible
+    while (length(file)) {
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
+      vus <- c(vus, suivants)
+      file <- suivants
+    }
+    intersect(vus, stems)
+  }
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+  ids_partages <- c("epci", MANIFEST_CLASSES_DENSITE$id,
+                    MANIFEST_CLASSES_LITTORAL$id, MANIFEST_APPARTENANCES$id)
+  # les quatre agrégats qui reçoivent l'entrée tracée `population`
+  # (agregats_population) tirent aussi l'amont de cet agrégat partagé
+  # (série historique, ménages, âge détaillé, epci).
+  slugs_population <- c("reseaux", "offre_cyclable", "stationnement",
+                        "ravitaillement")
+  slugs <- c("voitures_menage", "reseaux", "surface_routiere", "offre_tc",
+             "offre_cyclable", "stationnement", "ravitaillement", "raccordement")
+  for (slug in slugs) {
+    e <- registre_agregats()[[slug]]
+    sb <- if (is.null(e$sources_brut)) e$sources else e$sources_brut
+    if (!is.null(e$extractions_brut)) {
+      sb <- union(sb, names(e$extractions_brut))
+    }
+    manifest <- unique(c(e$sources, sb))
+    ids_attendus <- unique(c(
+      manifest, ids_partages,
+      if (slug %in% slugs_population) {
+        registre_agregats()[["population"]]$sources
+      } else character(0)))
+    sources_attendues <- unique(c(
+      paste0("source_", suffixe_cible_source(ids_attendus)),
+      paste0("fichier_", suffixe_cible_source(ids_attendus)),
+      "fichier_epci_geo_api", "fichier_epci_extrait",
+      paste0("fichier_",
+             suffixe_cible_source(intersect(ids_attendus,
+                                            names(membres_extraction()))),
+             "_extrait")))
+    for (id in ids_ressources_registre(slug)) {
+      cible <- paste0("forme_", id)
+      # dépendances directes : exactement agrégat, référence, vintages
+      expect_true(
+        setequal(intersect(dependances(cible), stems),
+                 c(e$nom, "forme_reference_territoires", e$vintages)),
+        info = id)
+      amont_forme <- amont(cible)
+      expect_true(all(c(e$nom, e$brut, e$vintages,
+                        "forme_reference_territoires") %in% amont_forme),
+                  info = id)
+      sources_amont <- grep("^(source_|fichier_)", amont_forme, value = TRUE)
+      expect_setequal(sources_amont, sources_attendues)
+    }
+  }
 })

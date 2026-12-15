@@ -19,25 +19,36 @@
 # (chacun sur son brut + le bracket tracé, commandes nouvelles épinglées).
 
 slugs_attendus <- c(
-  "mobilite_passage_cog", "mobilite_amenagements", "mobilite_raccordement",
-  "mobilite_e2e", "consoenaf", "serie_historique",
+  "passage_cog", "amenagements_cyclables", "raccordement",
+  "voitures_menage", "reseaux", "surface_routiere", "offre_tc",
+  "offre_cyclable", "stationnement", "ravitaillement",
+  "consoenaf", "serie_historique",
   "enaf", "artificialisation", "chomage", "eco_activites", "effectifs_salaries",
   "structure_etablissements", "subventions", "membres_programmes"
 )
 
 sources_attendues <- list(
-  mobilite_passage_cog = c("cog_passage"),
-  mobilite_amenagements = c("amenagements_cyclables", "cog_passage"),
-  # les deux arguments sont des sentinelles (cible raccordement, parquet
-  # publié) : aucune source d'attribution, comme avant S5.
-  mobilite_raccordement = character(0),
-  mobilite_e2e = c(
-    "logements", "osm_reseaux", "ocsge_artificialisation_22_2025",
-    "ocsge_artificialisation_29_2024", "ocsge_artificialisation_35_2023",
-    "ocsge_artificialisation_56_2024", "amenagements_cyclables",
-    "communes_limites", "korrigo", "bornes-recharges", "stationnement-velo",
-    "bpe_b316", "cog_passage", "sncf_voyageurs", "dila_bdl"
-  ),
+  # #1363 PR3 : les verrous mobilité par sujet — sources resserrées à leur
+  # agrégat / leur brut (l'ancienne attribution à 15 ids de mobilite_e2e meurt
+  # avec lui). Le verrou raccordement reçoit les deux sources projetées de son
+  # agrégat (provenance), plus de sentinelle published.
+  passage_cog = c("cog_passage"),
+  amenagements_cyclables = c("amenagements_cyclables", "cog_passage"),
+  raccordement = c("sncf_voyageurs", "dila_bdl"),
+  voitures_menage = c("logements"),
+  reseaux = c("osm_reseaux", "amenagements_cyclables", "communes_limites",
+              "cog_passage", "serie_historique"),
+  surface_routiere = c("communes_limites",
+                       "ocsge_artificialisation_22_2025",
+                       "ocsge_artificialisation_29_2024",
+                       "ocsge_artificialisation_35_2023",
+                       "ocsge_artificialisation_56_2024"),
+  offre_tc = c("korrigo", "aedar_adresses"),
+  offre_cyclable = c("amenagements_cyclables", "cog_passage",
+                     "serie_historique"),
+  stationnement = c("stationnement-velo", "osm_reseaux", "communes_limites",
+                    "serie_historique"),
+  ravitaillement = c("bornes-recharges", "bpe_b316", "serie_historique"),
   consoenaf = c("consoenaf"),
   serie_historique = c("serie_historique"),
   # #1424 S7 P5 : sources resserrées au sujet de chaque verrou ex-milieux —
@@ -67,12 +78,12 @@ entree_par_slug <- function(registre, slug) {
   registre[[match(slug, vapply(registre, function(e) e$slug, character(1)))]]
 }
 
-test_that("le registre plat déclare les 14 verrous, slugs uniques, sans clé de thème", {
+test_that("le registre plat déclare les 20 verrous, slugs uniques, sans clé de thème", {
   registre <- registre_verrous()
   slugs <- vapply(registre, function(e) e$slug, character(1))
   expect_identical(slugs, slugs_attendus)
   expect_identical(anyDuplicated(slugs), 0L)
-  expect_length(registre, 14L)
+  expect_length(registre, 20L)
   # Garde de RETRAIT sur les slugs HISTORIQUES des verrous économie
   # (S7 P3) : épinglés tels quels, jamais renommés aux slugs courants.
   expect_false(any(c("economie_chomage", "economie_eco_activites",
@@ -81,6 +92,12 @@ test_that("le registre plat déclare les 14 verrous, slugs uniques, sans clé de
   # (#1424 S7 P4) : épinglé tel quel, jamais renommé au slug courant —
   # le verrou d'adhésions vit sous `membres_programmes`.
   expect_false("programmes" %in% slugs)
+  # Garde de RETRAIT sur les slugs HISTORIQUES des verrous mobilité
+  # (#1363 PR3) : épinglés tels quels, jamais réutilisés sous leurs noms
+  # historiques — les sujets vivent sous passage_cog, amenagements_cyclables,
+  # raccordement et les sept verrous par sujet.
+  expect_false(any(c("mobilite_passage_cog", "mobilite_amenagements",
+                     "mobilite_raccordement", "mobilite_e2e") %in% slugs))
   # Garde de RETRAIT sur les slugs HISTORIQUES des verrous milieux
   # (#1424 S7 P5) : épinglés tels quels, jamais renommés aux slugs courants.
   expect_false(any(c("milieux_consoenaf", "milieux_serie_historique",
@@ -129,7 +146,7 @@ test_that("les sources d'attribution sont explicites, du registre, sentinelles e
   # la sentinelle epci (fichier_epci_extrait) n'entre jamais en attribution
   # via un argument : seuls les bruts dont les sources la déclarent la
   # portent comme source réelle (enaf/artificialisation, épinglés ci-dessus).
-  expect_false("epci" %in% entree_par_slug(registre, "mobilite_e2e")$sources)
+  expect_false("epci" %in% entree_par_slug(registre, "raccordement")$sources)
   expect_false("epci" %in% entree_par_slug(registre, "chomage")$sources)
   expect_false("epci" %in% entree_par_slug(registre, "membres_programmes")$sources)
 })
@@ -157,10 +174,14 @@ test_that("le contrat du registre refuse un registre fautif bruyamment", {
   expect_error(verifier_contrat_registre_verrous(fautif),
                "Contrat du registre des verrous")
 
-  # l'argument "published" exige le nom du parquet publié explicite.
+  # l'argument "published" exige le nom du parquet publié explicite — plus
+  # aucun verrou n'utilise la sentinelle depuis la suppression de la moitié
+  # payload de mobilite_raccordement (#1363 PR3), la règle du contrat reste
+  # testée sur une entrée fabriquée.
   fautif <- registre
-  rang <- match("mobilite_raccordement",
+  rang <- match("amenagements_cyclables",
                 vapply(fautif, function(e) e$slug, character(1)))
+  fautif[[rang]]$args$payload <- "published"
   fautif[[rang]]$published <- NULL
   expect_error(verifier_contrat_registre_verrous(fautif),
                "Contrat du registre des verrous")
@@ -281,14 +302,22 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
                          "fichier_epci", "fichier_epci_extrait")),
     "verif_serie_historique"
   )
-  # mobilité sans la cible raccordement : passage et aménagements restent,
-  # raccordement et e2e (qui dépendent de raccordement_mobilite) tombent.
-  # #1450 PR2 : les deux verrous COG dépendent de la cible d'extraction.
+  # #1363 PR3 : un agrégat mobilité présent ne câble que SON verrou par
+  # sujet ; passage_cog et amenagements_cyclables restent sur leurs fichiers
+  # d'extraction (#1450 PR2) ; les verrous sans leur agrégat tombent.
   expect_identical(
     noms_verifs_cables(c("fichier_cog_passage_extrait",
-                         "fichier_amenagements_cyclables",
-                         "fichier_epci_extrait", "brut_mobilite")),
-    paste0("verif_", c("mobilite_passage_cog", "mobilite_amenagements"))
+                         "fichier_amenagements_cyclables")),
+    paste0("verif_", c("passage_cog", "amenagements_cyclables"))
+  )
+  expect_identical(
+    noms_verifs_cables(c("agregats_voitures_menage")),
+    "verif_voitures_menage"
+  )
+  expect_identical(
+    noms_verifs_cables(c("agregats_ravitaillement", "brut_bornes",
+                         "brut_stations_service")),
+    "verif_ravitaillement"
   )
   # cibles_existantes est REQUIS (revue #1436 N-5) : l'oublier est une erreur
   # bruyante, jamais zéro verrou câblé en silence.
@@ -298,36 +327,57 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
                                   sortie = "sortie-test"))
 })
 
-# Graphe réel : 14 verrous, commandes épinglées -----------------------------
+# Graphe réel : 20 verrous, commandes épinglées -----------------------------
 commandes_verrous_attendues <- function() {
   suffixe <- ',"<<CACHE>>","<<SORTIE>>")'
   list(
-    verif_mobilite_passage_cog = paste0(
+    verif_passage_cog = paste0(
       'verifier_avec_attribution(verifier_passage_cog_reel,',
       'list(chemin_cog_extrait=fichier_cog_passage_extrait),"cog_passage"',
       suffixe),
-    verif_mobilite_amenagements = paste0(
+    verif_amenagements_cyclables = paste0(
       'verifier_avec_attribution(verifier_amenagements_cyclables_reel,',
       'list(parquet=fichier_amenagements_cyclables,',
       'chemin_cog_extrait=fichier_cog_passage_extrait),',
       'c("amenagements_cyclables","cog_passage")', suffixe),
-    verif_mobilite_raccordement = paste0(
+    verif_raccordement = paste0(
       'verifier_avec_attribution(verifier_raccordement_reel,',
-      'list(artefact=raccordement_mobilite,',
-      'payload="<<SORTIE>>/indicateurs_mobilite.parquet"),character(0)',
-      suffixe),
-    # 2026-12-13 (#1363) : plus d'argument cache — la partie payload v1 du
-    # verrou est retirée, la sentinelle « cache » avec elle. Le <<CACHE>> du
-    # suffixe reste : c'est le répertoire des digests de l'attribution.
-    verif_mobilite_e2e = paste0(
-      'verifier_avec_attribution(verifier_mobilite_e2e_reel,',
-      'list(donnees=brut_mobilite,base_epci=fichier_epci_extrait,',
-      'raccordement=raccordement_mobilite),',
-      'c("logements","osm_reseaux","ocsge_artificialisation_22_2025",',
+      'list(donnees=agregats_raccordement),',
+      'c("sncf_voyageurs","dila_bdl")', suffixe),
+    verif_voitures_menage = paste0(
+      'verifier_avec_attribution(verifier_voitures_menage_reel,',
+      'list(donnees=agregats_voitures_menage),"logements"', suffixe),
+    verif_reseaux = paste0(
+      'verifier_avec_attribution(verifier_reseaux_reel,',
+      'list(donnees=agregats_reseaux),',
+      'c("osm_reseaux","amenagements_cyclables","communes_limites",',
+      '"cog_passage","serie_historique")', suffixe),
+    verif_surface_routiere = paste0(
+      'verifier_avec_attribution(verifier_surface_routiere_reel,',
+      'list(donnees=agregats_surface_routiere),',
+      'c("communes_limites","ocsge_artificialisation_22_2025",',
       '"ocsge_artificialisation_29_2024","ocsge_artificialisation_35_2023",',
-      '"ocsge_artificialisation_56_2024","amenagements_cyclables",',
-      '"communes_limites","korrigo","bornes-recharges","stationnement-velo",',
-      '"bpe_b316","cog_passage","sncf_voyageurs","dila_bdl")', suffixe),
+      '"ocsge_artificialisation_56_2024")', suffixe),
+    verif_offre_tc = paste0(
+      'verifier_avec_attribution(verifier_offre_tc_reel,',
+      'list(donnees=agregats_offre_tc,brut_offre_tc=brut_offre_tc),',
+      'c("korrigo","aedar_adresses")', suffixe),
+    verif_offre_cyclable = paste0(
+      'verifier_avec_attribution(verifier_offre_cyclable_reel,',
+      'list(donnees=agregats_offre_cyclable),',
+      'c("amenagements_cyclables","cog_passage","serie_historique")',
+      suffixe),
+    verif_stationnement = paste0(
+      'verifier_avec_attribution(verifier_stationnement_reel,',
+      'list(donnees=agregats_stationnement,',
+      'brut_stationnement=brut_stationnement),',
+      'c("stationnement-velo","osm_reseaux","communes_limites",',
+      '"serie_historique")', suffixe),
+    verif_ravitaillement = paste0(
+      'verifier_avec_attribution(verifier_ravitaillement_reel,',
+      'list(donnees=agregats_ravitaillement,brut_bornes=brut_bornes,',
+      'brut_stations_service=brut_stations_service),',
+      'c("bornes-recharges","bpe_b316","serie_historique")', suffixe),
     verif_consoenaf = paste0(
       'verifier_avec_attribution(verifier_consoenaf_reel,',
       'list(fichier=fichier_consoenaf),"consoenaf"', suffixe),
@@ -396,7 +446,7 @@ normaliser_commande_verif <- function(commande) {
   x
 }
 
-test_that("le graphe complet câble les 14 verrous aux commandes épinglées (inchangées avant S5, mobilite_e2e sans cache depuis #1363, blocs S7 P3, ex-programmes S7 P4, ex-milieux S7 P5)", {
+test_that("le graphe complet câble les 20 verrous aux commandes épinglées (mobilité par sujet #1363 PR3, blocs S7 P3, ex-programmes S7 P4, ex-milieux S7 P5)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 

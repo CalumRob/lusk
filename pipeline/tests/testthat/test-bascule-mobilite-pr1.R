@@ -32,7 +32,25 @@ test_that("construire_donnees_mobilite + analytiques v1 : identical() avant/apr�
   # Issue #1462 : les faits du registre (chemins résolus, pin AEDAR, manifeste
   # OCS-GE courant) sont passés comme le graphe les fige. Lus AVANT les mocks
   # (le contrat du registre inspecte les formals des builders réels).
-  faits <- faits_registre_brut(registre_agregats()$mobilite,
+  # #1363 PR3 : l'entrée `mobilite` du registre est supprimée ; le seam v1
+  # hors graphe garde sa liste de sources explicite (mêmes faits figés).
+  entree_mobilite_v1 <- list(
+    sources = as.character(c(
+      "logements", MANIFEST_OSM_RESEAUX$id,
+      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+      MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+      MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+      MANIFEST_DILA_BDL$id)),
+    sources_brut = as.character(c(
+      MANIFEST_OSM_RESEAUX$id,
+      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+      MANIFEST_BORNES$id,
+      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+      MANIFEST_AEDAR_ADRESSES$id)),
+    extractions_brut = NULL)
+  faits <- faits_registre_brut(entree_mobilite_v1,
                                cache = "cache-test")
 
   # mocks des bruts source-family : le seam v1 n'a plus qu'un seul chemin de

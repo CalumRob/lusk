@@ -35,8 +35,10 @@
 # Les verrous gardent slugs, vérifieurs, arguments, ordre des sources
 # d'attribution et commandes byte-identiques à l'ex-VERIFICATIONS_RUN
 # (avant S5) — épinglé par test-verrous-registre.R sur le graphe complet —
-# sauf `mobilite_e2e`, dont la commande perd son argument cache le
-# 2026-12-13 avec la partie payload v1 retirée du verrou (#1363), les
+# sauf les verrous mobilité remplacés/scindés par sujet en #1363 PR3
+# (`mobilite_e2e` supprimé, `mobilite_passage_cog` -> `passage_cog`,
+# `mobilite_amenagements` -> `amenagements_cyclables`, `mobilite_raccordement`
+# -> `raccordement` sur l'agrégat, sept verrous par sujet), les
 # verrous économie scindés par sujet en #1424 S7 P3 (Q4) : `economie_e2e`
 # est supprimé, ses assertions d'agrégats se distribuent sur les verrous
 # par bloc (voir verification_donnees_reelles.R), et le verrou programmes
@@ -233,8 +235,20 @@ registre_verrous <- function() {
          sources = sources, deps = deps, published = published)
   }
   registre <- list(
+    # #1363 PR3 (design §4, un verrou par sujet) : les quatre verrous
+    # mobilité historiques (`mobilite_passage_cog`, `mobilite_amenagements`,
+    # `mobilite_raccordement`, `mobilite_e2e`) sont remplacés — les deux
+    # premiers gardent leur sujet sous un slug de contenu (`passage_cog`,
+    # `amenagements_cyclables`), le troisième est SCINDÉ (`raccordement` sur
+    # `agregats_raccordement`, la moitié parquet publié supprimée avec son
+    # sujet), le quatrième est SUPPRIMÉ et ses assertions distribuées dans les
+    # sept verrous par sujet (voitures_menage, reseaux, surface_routiere,
+    # offre_tc, offre_cyclable, stationnement, ravitaillement) — table
+    # d'assertion complète dans le corps de PR3. Chaque verrou lit l'agrégat
+    # PR1 de son sujet (et les bruts nécessaires aux comptes bruts), sources
+    # resserrées au sujet.
     declare(
-      slug = "mobilite_passage_cog",
+      slug = "passage_cog",
       verifier = "verifier_passage_cog_reel",
       # #1450 PR2 : le vérifieur lit le classeur EXTRAIT (cible d'extraction
       # `fichier_cog_passage_extrait`), jamais le zip `fichier_cog_passage`.
@@ -243,7 +257,7 @@ registre_verrous <- function() {
       deps = c("fichier_cog_passage_extrait")
     ),
     declare(
-      slug = "mobilite_amenagements",
+      slug = "amenagements_cyclables",
       verifier = "verifier_amenagements_cyclables_reel",
       args = list(parquet = "amenagements_cyclables",
                   chemin_cog_extrait = "fichier_cog_passage_extrait"),
@@ -252,35 +266,69 @@ registre_verrous <- function() {
                "fichier_cog_passage_extrait")
     ),
     declare(
-      slug = "mobilite_raccordement",
+      slug = "raccordement",
       verifier = "verifier_raccordement_reel",
-      # artefact = la cible raccordement_mobilite (sa fraîcheur, jamais un
-      # re-routage) ; payload = le parquet Mobilité COMMIS, lu sans dépendre
-      # d'un écrivain depuis #1354.
-      args = list(artefact = "raccordement_mobilite", payload = "published"),
-      sources = character(0),
-      deps = c("raccordement_mobilite"),
-      published = "indicateurs_mobilite.parquet"
+      donnees = "agregats_raccordement",
+      sources = c("sncf_voyageurs", "dila_bdl"),
+      deps = c("agregats_raccordement")
     ),
     declare(
-      slug = "mobilite_e2e",
-      verifier = "verifier_mobilite_e2e_reel",
-      donnees = "brut_mobilite",
-      # Plus d'argument cache (2026-12-13, #1363) : il ne servait qu'à lire
-      # la référence du payload v1 retiré du verrou — la sentinelle « cache »
-      # (#1430) disparaît avec lui, plus aucun verrou ne l'utilise.
-      args = list(base_epci = "fichier_epci_extrait",
-                  raccordement = "raccordement_mobilite"),
-      sources = c(
-        "logements", "osm_reseaux", "ocsge_artificialisation_22_2025",
-        "ocsge_artificialisation_29_2024", "ocsge_artificialisation_35_2023",
-        "ocsge_artificialisation_56_2024", "amenagements_cyclables",
-        "communes_limites", "korrigo", "bornes-recharges",
-        "stationnement-velo", "bpe_b316", "cog_passage", "sncf_voyageurs",
-        "dila_bdl"
-      ),
-      deps = c("brut_mobilite", "fichier_epci_extrait",
-               "raccordement_mobilite")
+      slug = "voitures_menage",
+      verifier = "verifier_voitures_menage_reel",
+      donnees = "agregats_voitures_menage",
+      sources = c("logements"),
+      deps = c("agregats_voitures_menage")
+    ),
+    declare(
+      slug = "reseaux",
+      verifier = "verifier_reseaux_reel",
+      donnees = "agregats_reseaux",
+      sources = c("osm_reseaux", "amenagements_cyclables", "communes_limites",
+                  "cog_passage", "serie_historique"),
+      deps = c("agregats_reseaux")
+    ),
+    declare(
+      slug = "surface_routiere",
+      verifier = "verifier_surface_routiere_reel",
+      donnees = "agregats_surface_routiere",
+      sources = c("communes_limites",
+                  IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+      deps = c("agregats_surface_routiere")
+    ),
+    declare(
+      slug = "offre_tc",
+      verifier = "verifier_offre_tc_reel",
+      donnees = "agregats_offre_tc",
+      args = list(brut_offre_tc = "brut_offre_tc"),
+      sources = c("korrigo", "aedar_adresses"),
+      deps = c("agregats_offre_tc", "brut_offre_tc")
+    ),
+    declare(
+      slug = "offre_cyclable",
+      verifier = "verifier_offre_cyclable_reel",
+      donnees = "agregats_offre_cyclable",
+      sources = c("amenagements_cyclables", "cog_passage",
+                  "serie_historique"),
+      deps = c("agregats_offre_cyclable")
+    ),
+    declare(
+      slug = "stationnement",
+      verifier = "verifier_stationnement_reel",
+      donnees = "agregats_stationnement",
+      args = list(brut_stationnement = "brut_stationnement"),
+      sources = c("stationnement-velo", "osm_reseaux", "communes_limites",
+                  "serie_historique"),
+      deps = c("agregats_stationnement", "brut_stationnement")
+    ),
+    declare(
+      slug = "ravitaillement",
+      verifier = "verifier_ravitaillement_reel",
+      donnees = "agregats_ravitaillement",
+      args = list(brut_bornes = "brut_bornes",
+                  brut_stations_service = "brut_stations_service"),
+      sources = c("bornes-recharges", "bpe_b316", "serie_historique"),
+      deps = c("agregats_ravitaillement", "brut_bornes",
+               "brut_stations_service")
     ),
     # #1424 S7 P5 : les ex-verrous milieux_* sont renommés au contenu
     # (`milieux_consoenaf` -> `consoenaf`, `milieux_serie_historique` ->

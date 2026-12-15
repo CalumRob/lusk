@@ -154,17 +154,19 @@ test_that("cibles_cron refuse un verrou léger à sources vidées dont la dep a 
 })
 
 test_that("cibles_cron refuse un verrou sans sources mais à dep définie quand l'autre dep a dérivé (revue #1437 D-2)", {
-  # Verrou à attribution vide (mobilite_raccordement au registre) : une dep
-  # encore définie par le run léger signe un verrou du run dont l'autre dep
-  # a dérivé — refus bruyant, plus de chute silencieuse.
+  # Verrou aux sources vidées : une dep encore définie par le run léger signe
+  # un verrou du run dont l'autre dep a dérivé - refus bruyant, plus de chute
+  # silencieuse. Depuis #1363 PR3 plus aucun verrou réel n'a de sources vides :
+  # la sonde vide les sources du verrou raccordement.
   fautif <- registre_verrous()
-  rang <- match("mobilite_raccordement",
+  rang <- match("raccordement",
                 vapply(fautif, `[[`, character(1), "slug"))
-  fautif[[rang]]$deps <- c("raccordement_renomme", "fichier_epci_extrait")
+  fautif[[rang]]$sources <- character(0)
+  fautif[[rang]]$deps <- c("agregats_renomme", "fichier_epci_extrait")
   expect_error(cibles_cron(verrous = fautif),
-               "mobilite_raccordement", fixed = TRUE)
+               "raccordement", fixed = TRUE)
   expect_error(cibles_cron(verrous = fautif),
-               "raccordement_renomme", fixed = TRUE)
+               "agregats_renomme", fixed = TRUE)
 })
 
 test_that("tar_make(names = …) + callr_function = NULL ne construit que la clôture nommée (#1424 S6)", {

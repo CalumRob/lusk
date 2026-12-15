@@ -1,40 +1,51 @@
 # test-verrou-raccordement --------------------------------------------------------
-# Le VERROU « données réelles » du raccordement vérifie l'ARTEFACT NATIONAL
-# ÉPINGLÉ (entrée de contrat : enveloppe, matrice OD et population sous
-# extdata) contre les VALEURS DORÉES du modèle SORTANT arrêt-à-arrêt GTFS
-# (#728) : couverture aux quatre niveaux, ancres de communes couvrant l'étendue
-# des parts @90 + médiane et points de courbe. Ces verrous REMPLACENT les
-# ancres mairie-à-mairie retirées (le run #485), qui ne décrivent plus le
-# modèle publié.
+# Le VERROU « données réelles » du raccordement (issue #1363 PR3, design §4.2) :
+# la moitié artefact de l'ancien verrou vit désormais sur l'AGRÉGAT
+# `agregats_raccordement`, tranché depuis l'artefact national ÉPINGLÉ
+# (enveloppe, matrice OD et population sous extdata). La moitié payload publié
+# (Parquet Mobilité conservé) est supprimée avec son sujet.
 #
-# La dérivation depuis les INPUTS du modèle retiré (COG zip + référentiel EPCI)
-# ne s'applique PLUS : le modèle publié se construit depuis les épingles
-# versionnées de extdata, pas depuis preparer_raccordement() (artefact
-# mairie-à-mairie). Le verrou lit donc l'épingle par
-# lire_artefact_raccordement_national(), qui normalise le chemin à la frontière
-# (#1070) et RECOMPUTE les courbes depuis la matrice épinglée avant d'asserter
-# — il ne consomme pas un chiffre figé dans le payload. Les épingles sont
-# recopiées dans un répertoire temporaire pour exercer cette normalisation.
-# Saute sans le Parquet Mobilité conservé (CI froide) ; sur le desktop il
-# rejoue via la cible verif_mobilite_raccordement du graphe, pilotée par la
-# fraîcheur de l'épingle.
+# Le test n'a plus besoin du Parquet Mobilité : il construit l'agrégat par le
+# VRAI builder `construire_agregats_raccordement` sur la sortie du VRAI lecteur
+# canonique `construire_brut_raccordement` (les trois épingles du paquet) et un
+# squelette synthétique de 1 268 territoires dont les codes sont ceux des
+# courbes de l'artefact (1 202 communes, 61 EPCI, 4 départements, 1 région).
+# Le verrou rejoue alors la couverture, la grille, la monotonie et les ancres
+# dorées ANCRE_DOREE_* déplacées verbatim.
 
-test_that("verrou raccordement : l'artefact épinglé passe couverture, domaines, estampilles et ancres", {
-  racine <- pkgload::pkg_path()
-  payload <- file.path(racine, "public", "data",
-                       "indicateurs_mobilite.parquet")
-  skip_if_not(file.exists(payload), "le Parquet Mobilité conservé est absent")
+squelette_raccordement_epingle <- function(brut) {
+  calcul <- brut$calculation
+  communes <- sort(unique(as.character(calcul$commune_curves$code)))
+  agregees <- calcul$aggregate_curves
+  codes_de <- function(level) {
+    sort(unique(as.character(agregees$group_code[
+      as.character(agregees$level) == level])))
+  }
+  epcis <- codes_de("epci")
+  departements <- codes_de("department")
+  regions <- codes_de("region")
+  dplyr::bind_rows(
+    tibble::tibble(code = communes, type = "commune",
+                   epci = NA_character_,
+                   departement = substr(communes, 1L, 2L)),
+    tibble::tibble(code = epcis, type = "epci",
+                   epci = NA_character_, departement = NA_character_),
+    tibble::tibble(code = departements, type = "departement",
+                   epci = NA_character_, departement = departements),
+    tibble::tibble(code = regions, type = "region",
+                   epci = NA_character_, departement = NA_character_))
+}
 
-  sortie <- tempfile("verrou-raccordement-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+test_that("verrou raccordement : l'agrégat sur l'artefact épinglé passe couverture, domaines, grille et ancres", {
+  brut <- construire_brut_raccordement()
+  squelette <- squelette_raccordement_epingle(brut)
+  expect_identical(nrow(squelette), 1268L)
+  agregats <- construire_agregats_raccordement(brut, squelette)
+  expect_invisible(verifier_raccordement_reel(agregats))
 
-  # épingles du contrat recopiées telles quelles : le lecteur résout le
-  # répertoire vers l'enveloppe, puis recompute depuis la matrice épinglée.
-  file.copy(chemin_artefact_raccordement_national(),
-            file.path(sortie, RACCORDEMENT_NATIONAL_ENVELOPPE_FICHIER))
-  file.copy(chemin_matrice_raccordement_national(),
-            file.path(sortie, RACCORDEMENT_NATIONAL_MATRICE_FICHIER))
-
-  expect_invisible(verifier_raccordement_reel(sortie, payload))
+  # un compte de couverture cassé est refusé bruyamment (un zéro structurel
+  # requalifié en origine routée)
+  casse <- agregats
+  casse$zero_structurel[which(casse$zero_structurel %in% TRUE)[1L]] <- FALSE
+  expect_error(verifier_raccordement_reel(casse), "origines éligibles")
 })

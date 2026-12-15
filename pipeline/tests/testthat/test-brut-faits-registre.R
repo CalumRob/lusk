@@ -159,9 +159,10 @@ test_that("les commandes de brut ne changent que sur une ligne qu'elles déclare
                     "brut_offre_tc", "brut_amenagements_cyclables",
                     "brut_stationnement", "brut_bornes",
                     "brut_membres_programmes", "brut_artificialisation",
-                    "brut_mobilite", "brut_communes_limites",
+                    "brut_communes_limites",
                     "brut_parkings_osm", "brut_stations_service") %in%
                     names(reference)))
+  expect_false("brut_mobilite" %in% names(reference))
   # #1467 : le manifeste OCS-GE est un appel `tibble::tibble(...)` dans la
   # commande — le texte du manifeste est une commande fidèle, évaluable
   expect_true(grepl("tibble::tibble(", reference[["brut_surface_routiere"]],
@@ -204,7 +205,7 @@ test_that("les commandes de brut ne changent que sur une ligne qu'elles déclare
     apres_pin <- grappes_brut_commandes()
   })
   expect_identical(commandes_changees(reference, apres_pin),
-                   c("brut_mobilite", "brut_offre_tc"))
+                   "brut_offre_tc")
 
   # (2ter) une ligne OCS-GE change (fichier de ocsge_artificialisation_22_2025) :
   # seuls les bruts qui la déclarent changent — brut_artificialisation (les onze
@@ -217,8 +218,7 @@ test_that("les commandes de brut ne changent que sur une ligne qu'elles déclare
     apres_ocsge <- grappes_brut_commandes()
   })
   expect_identical(commandes_changees(reference, apres_ocsge),
-                   c("brut_artificialisation", "brut_mobilite",
-                     "brut_surface_routiere"))
+                   c("brut_artificialisation", "brut_surface_routiere"))
 })
 
 test_that("un pin SHA-256 mal formé refuse à la construction des faits (#1462/#1467)", {
