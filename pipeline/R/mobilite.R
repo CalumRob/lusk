@@ -15,18 +15,22 @@
 # cœur partagé (compute.R).
 
 # construire_donnees_mobilite --------------------------------------------------
-# L'acte « trouver la donnée » du thème (issue #1048) : le snapshot porté et la
-# couche bâtiments BDNB ont été retirés. Le spine d'adresses résidentielles AEDAR
-# est lu par construire_sources_offre_mobilite (AEDAR_ADDRESS_ORIGIN_FILE) ; il
-# fournit la population du calcul Offre TC et le poids du thème. L'étage
-# demande/réseaux garde ses sources (RP voitures, OSM t/c, Geovelo b, limites,
-# OCS-GE routier, BPE B316, IRVE, hub vélo, parkings OSM). Aucun artefact
-# d'artefact de snapshot porté n'est écrit. Le paramètre `sources` permet aux tests de
-# passer les fixtures directement — le même chemin de code qu'en production.
+# L'acte « trouver la donnée » du thème (issue #1048 ; basculé sur les bruts
+# source-family par #1363 PR1) : le seam v1 assemble désormais SON ancien
+# `brut_mobilite` depuis les bruts de la scission — un seul lecteur par
+# famille de source (voitures_menage, communes_limites, reseaux_osm,
+# parkings_osm, surface_routiere, amenagements_cyclables, offre_tc, bornes,
+# stationnement, stations_service), aucun RDS dernier-bon (Q-M10). La forme
+# de la liste retournée est INCHANGÉE (mêmes clés, même ordre) : les
+# analytiques v1 et le payload restent byte-identiques (preuve de fixture
+# avant/après bascule, test-bascule-mobilite-pr1.R). `couverture` reste la clé
+# historique, désormais NULL — le diagnostic Geovelo est retiré avec le repli.
+# Les chemins extraits parviennent toujours par les cibles
+# `fichier_<id>_extrait` du graphe (#1450 PR2 ; défauts = chemins extraits du
+# cache pour les appels hors graphe) — aucune archive n'est extraite ici.
 construire_donnees_mobilite <- function(
     cache = "data/raw",
                                         sortie = "data/processed/mobilite",
-                                        sources = NULL,
     fichier_logements_extrait = file.path(
       dossier_extrait_cache(cache), "DS_RP_LOGEMENT_PRINC_2023_data.csv"),
     fichier_cog_passage_extrait = file.path(
@@ -41,74 +45,43 @@ construire_donnees_mobilite <- function(
       gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
     fichier_ocsge_artificialisation_56_2024_extrait =
       gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache)) {
-  # Les chemins extraits parviennent par les cibles `fichier_<id>_extrait` du
-  # graphe (#1450 PR2, `extractions_brut` de l'entrée `mobilite` ; défauts =
-  # les chemins extraits du cache pour les appels hors graphe) — aucune
-  # archive n'est extraite ici ni dans sa chaîne de lecteurs.
-  fichier_source <- function(id) {
-    sources_pour(id)$fichier[[1L]]
-  }
-
-  voitures <- lire_voitures_communes(
-    # Issue #1424 S2 : le cube RP logements sous son id canonique du registre
-    # (`logements`, le fragment MANIFEST_RP_LOGEMENT du registre) — l'ex-
-    # `rp_logement_princ` était le même fichier sous un doublon d'id.
-    chemin_extrait(fichier_logements_extrait,
-                   "DS_RP_LOGEMENT_PRINC_2023_data.csv")
-  )
-  limites <- lire_communes_limites(
-    file.path(cache, fichier_source("communes_limites"))
-  )
-  ocsge_reseaux_routiers <- construire_donnees_ocsge_reseaux_routiers(
+  voitures <- construire_brut_voitures_menage(
+    cache = cache, fichier_logements_extrait = fichier_logements_extrait)
+  limites <- construire_brut_communes_limites(cache = cache)
+  ocsge_reseaux_routiers <- construire_brut_surface_routiere(
     cache = cache,
-    manifest = sources_pour(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
-    gpkgs_ocsge = c(
-      ocsge_artificialisation_22_2025 =
-        fichier_ocsge_artificialisation_22_2025_extrait,
-      ocsge_artificialisation_29_2024 =
-        fichier_ocsge_artificialisation_29_2024_extrait,
-      ocsge_artificialisation_35_2023 =
-        fichier_ocsge_artificialisation_35_2023_extrait,
-      ocsge_artificialisation_56_2024 =
-        fichier_ocsge_artificialisation_56_2024_extrait)
-  )
-  lignes <- lire_lignes_osm(
-    file.path(cache, fichier_source("osm_reseaux"))
-  )
-  # le mode `b` (ADR-0016) : la table Geovelo normalisée via l'orchestrateur —
-  # la table de passage COG vient du zip du cache, le dernier bon vit dans le
-  # dossier processed du thème
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-  amenagements <- construire_amenagements_cyclables(
-    file.path(cache, fichier_source("amenagements_cyclables")),
-    sortie = file.path(sortie, "amenagements_dernier_bon.rds"),
-    vintage = sources_pour("amenagements_cyclables")$date_reference[[1L]],
-    mappe = construire_mappe_cog_bretagne(
-      chemin_extrait(fichier_cog_passage_extrait,
-                     "table_passage_annuelle_2025.xlsx")
-    )
-  )
-  if (is.null(sources)) {
-    sources <- construire_sources_offre_mobilite(
-      cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait)
-    if (is.null(sources$parkings_osm))
-      sources$parkings_osm <- lire_parkings_osm(file.path(cache, fichier_source("osm_reseaux")))
-    if (is.null(sources$stations_service))
-      sources$stations_service <- normaliser_bpe_b316(
-        lire_bpe_b316(file.path(cache, fichier_source("bpe_b316"))))
-  }
+    fichier_ocsge_artificialisation_22_2025_extrait =
+      fichier_ocsge_artificialisation_22_2025_extrait,
+    fichier_ocsge_artificialisation_29_2024_extrait =
+      fichier_ocsge_artificialisation_29_2024_extrait,
+    fichier_ocsge_artificialisation_35_2023_extrait =
+      fichier_ocsge_artificialisation_35_2023_extrait,
+    fichier_ocsge_artificialisation_56_2024_extrait =
+      fichier_ocsge_artificialisation_56_2024_extrait)
+  lignes <- construire_brut_reseaux_osm(cache = cache)
+  amenagements <- construire_brut_amenagements_cyclables(
+    cache = cache, fichier_cog_passage_extrait = fichier_cog_passage_extrait)
+  offre <- construire_brut_offre_tc(
+    cache = cache, fichier_korrigo_extrait = fichier_korrigo_extrait)
+  parkings <- construire_brut_parkings_osm(cache = cache)
+  stations <- construire_brut_stations_service(cache = cache)
+  bornes <- construire_brut_bornes(cache = cache)
+  velo <- construire_brut_stationnement(cache = cache)
 
-  c(list(
+  list(
     voitures_communes = voitures,
     communes_limites = limites,
     lignes_osm = lignes,
     ocsge_reseaux_routiers = ocsge_reseaux_routiers,
-    parkings_osm = sources$parkings_osm,
-    stations_service = sources$stations_service,
-    amenagements_cyclables = amenagements$table,
-    # le diagnostic de couverture du snapshot Geovelo — la matière du run report
-    couverture = amenagements$couverture
-  ), sources[setdiff(names(sources), c("parkings_osm", "stations_service"))])
+    parkings_osm = parkings,
+    stations_service = stations,
+    amenagements_cyclables = amenagements,
+    couverture = NULL,
+    korrigo = offre$korrigo,
+    adresses_residentielles = offre$adresses_residentielles,
+    bornes_recharges = bornes,
+    stationnement_velo = velo
+  )
 }
 
 # VINTAGES_RACCORDEMENT -----------------------------------------------------------
@@ -1030,3 +1003,173 @@ DIRECTIONS_MOBILITE <- list(
 # vintages, brut, trait raccordement) sont déclarées par l'entrée `mobilite`
 # de registre_agregats() (ressources_registre.R) et câblées par
 # grappe_couche1.)
+
+# agreger_offre_territoires -----------------------------------------------------
+# Le sous-bloc aux QUATRE niveaux de territoire (commune / EPCI / département /
+# région), chaque indicateur agrégé par SA règle (CONTEXT.md « Taille » — un
+# agrégat est RECALCULÉ depuis les parties, jamais une moyenne de valeurs) :
+#   - offre_tc (une part) : la moyenne pondérée par les ADRESSES du spine
+#     — Σ (part × n_adresses) ÷ Σ n_adresses, le dénominateur même de la
+#     part (le poids EST le nombre d'adresses qui fonde la part, jamais un
+#     poids étranger). Les communes sans adresse n'ont pas de part — elles
+#     n'entrent dans aucun agrégat ;
+#   - bornes_recharge (un compte) : la SOMME des stations communales, avec le
+#     ZÉRO porté par toute commune du référentiel sans station (une commune
+#     sans borne a 0 borne — un fait, jamais un NA) ;
+#   - places_stationnement_velo_1000 (un taux) : Σ places ÷ Σ population
+#     × 1 000 — recomposé depuis les parties, jamais la moyenne des taux ;
+#   - les densités de ravitaillement (#953) : stations_service (un compte)
+#     SOMMÉ, stations_service_1000 et bornes_recharge_1000 (des taux)
+#     RECOMPOSÉS depuis les comptes et la population du hub — le zéro observé
+#     reste un fait, une observation BPE absente propage NA ;
+#   - offre_cyclable (issue #231, la figure « L'offre cyclable ») : une clé
+#     MULTI-MESURE (5 détails) — les longueurs protégé/partagé/total SOMMÉES,
+#     les km/1 000 hab RECOMPOSÉS depuis les parties (Σ km ÷ Σ population
+#     × 1 000, jamais la moyenne des taux communaux), le ZÉRO porté par toute
+#     commune sans aménagement (un fait, jamais un NA — la même règle que les
+#     bornes).
+# Sortie longue (code × key × detail × value), une ligne par (territoire ×
+# clé × détail), triée par code puis clé puis détail — déterministe. Depuis
+# l'issue #231, la sortie porte une colonne `detail` : NA pour les clés
+# scalaires du sous-bloc (offre_tc / bornes_recharge /
+# places_stationnement_velo_1000), le nom de la mesure pour offre_cyclable —
+# la forme longue du contrat, la même que les autres clés multi-mesures du
+# payload. Les communes sans EPCI (les îles) n'agrègent à AUCUN niveau EPCI
+# (la règle du fix « Sans objet » #131).
+agreger_offre_territoires <- function(offre_tc_communes, bornes_communes,
+                                       velo_communes, base_epci,
+                                       offre_cyclable_communes = NULL,
+                                       stationnement_voiture_communes = NULL,
+                                       fuel_communes = NULL) {
+  ref <- base_epci[c("CODGEO", "EPCI", "DEP")]
+
+  # offre_tc : la moyenne pondérée par les adresses du spine (le
+  # dénominateur de la part) — jamais la moyenne des parts communales
+  ctx_tc <- offre_tc_communes %>%
+    dplyr::left_join(ref, by = c("commune" = "CODGEO"))
+  offre_tc <- dplyr::bind_rows(
+    ctx_tc %>% dplyr::transmute(code = commune, value = part_proche),
+    ctx_tc %>% dplyr::filter(!is.na(EPCI)) %>%
+      dplyr::group_by(code = EPCI) %>%
+      dplyr::summarise(value = sum(part_proche * n_adresses) / sum(n_adresses),
+                       .groups = "drop"),
+    ctx_tc %>% dplyr::group_by(code = DEP) %>%
+      dplyr::summarise(value = sum(part_proche * n_adresses) / sum(n_adresses),
+                       .groups = "drop"),
+    ctx_tc %>% dplyr::summarise(
+      code = "53",
+      value = sum(part_proche * n_adresses) / sum(n_adresses),
+      .groups = "drop")
+  ) %>%
+    dplyr::mutate(key = "offre_tc", detail = NA_character_)
+
+  # le bloc ravitaillement (issue #953) : le compte de bornes IRVE et son taux,
+  # le compte B316 des stations-service et son taux. Il vit dans SA fonction
+  # partagée avec la matérialisation scalaire ciblée (#989) — les deux chemins
+  # exécutent le MÊME code, jamais deux arithmétiques qui pourraient diverger.
+  ravitaillement <- agreger_ravitaillement_territoires(
+    bornes_communes, velo_communes, fuel_communes, ref)
+  bornes <- ravitaillement$bornes
+  bornes_1000 <- ravitaillement$bornes_1000
+
+  # velo : Σ places ÷ Σ population × 1 000 — recomposé depuis les parties
+  # (jamais la moyenne des taux) ; les communes sans EPCI n'agrègent à aucun
+  # niveau EPCI
+  ctx_v <- velo_communes %>%
+    dplyr::left_join(ref, by = c("commune" = "CODGEO"))
+  velo <- dplyr::bind_rows(
+    ctx_v %>% dplyr::transmute(code = commune, value = places_1000),
+    ctx_v %>% dplyr::filter(!is.na(EPCI)) %>%
+      dplyr::group_by(code = EPCI) %>%
+      dplyr::summarise(value = sum(places) / sum(population) * 1000,
+                       .groups = "drop"),
+    ctx_v %>% dplyr::group_by(code = DEP) %>%
+      dplyr::summarise(value = sum(places) / sum(population) * 1000,
+                       .groups = "drop"),
+    ctx_v %>% dplyr::summarise(
+      code = "53",
+      value = sum(places) / sum(population) * 1000,
+      .groups = "drop")
+  ) %>%
+    dplyr::mutate(key = "places_stationnement_velo_1000",
+                  detail = NA_character_)
+
+  # offre_cyclable (issue #231) : les cinq mesures de la figure, chacune
+  # agrégée par SA règle — les longueurs (protégé/partagé/total) SOMMÉES, les
+  # km/1 000 hab RECOMPOSÉS depuis les parties (Σ km ÷ Σ population × 1 000).
+  # La commune sans aménagement porte 0 (la forme de calculer_offre_cyclable_
+  # communes : TOUTES les communes de l'univers y figurent) ; les communes
+  # sans EPCI n'agrègent à aucun niveau EPCI.
+  cyclable <- NULL
+  if (!is.null(offre_cyclable_communes)) {
+    # les km/1 000 hab sont RECOMPOSÉS depuis les LONGUEURS (la colonne sœur)
+    # — Σ km ÷ Σ population × 1 000, jamais une somme de taux
+    longueur_des_taux <- c(protege_km_1000 = "protege_longueur",
+                           partage_km_1000 = "partage_longueur")
+    mesures_longueur <- c("protege_longueur", "partage_longueur",
+                          "total_longueur")
+    mesures_taux <- c("protege_km_1000", "partage_km_1000")
+    ctx_c <- offre_cyclable_communes %>%
+      dplyr::left_join(ref, by = c("commune" = "CODGEO"))
+    agreger_longueur_c <- function(colonne) {
+      dplyr::bind_rows(
+        ctx_c %>% dplyr::transmute(code = commune, valeur = .data[[colonne]]),
+        ctx_c %>% dplyr::filter(!is.na(EPCI)) %>%
+          dplyr::group_by(code = EPCI) %>%
+          dplyr::summarise(valeur = sum(.data[[colonne]]), .groups = "drop"),
+        ctx_c %>% dplyr::group_by(code = DEP) %>%
+          dplyr::summarise(valeur = sum(.data[[colonne]]), .groups = "drop"),
+        ctx_c %>% dplyr::summarise(code = "53",
+                                   valeur = sum(.data[[colonne]]),
+                                   .groups = "drop")
+      ) %>%
+        dplyr::transmute(code, key = "offre_cyclable",
+                         detail = colonne, value = valeur)
+    }
+    agreger_taux_c <- function(colonne) {
+      colonne_longueur <- longueur_des_taux[[colonne]]
+      dplyr::bind_rows(
+        ctx_c %>% dplyr::transmute(code = commune, valeur = .data[[colonne]]),
+        ctx_c %>% dplyr::filter(!is.na(EPCI)) %>%
+          dplyr::group_by(code = EPCI) %>%
+          dplyr::summarise(
+            valeur = sum(.data[[colonne_longueur]]) / sum(population) * 1000,
+            .groups = "drop"),
+        ctx_c %>% dplyr::group_by(code = DEP) %>%
+          dplyr::summarise(
+            valeur = sum(.data[[colonne_longueur]]) / sum(population) * 1000,
+            .groups = "drop"),
+        ctx_c %>% dplyr::summarise(
+          code = "53",
+          valeur = sum(.data[[colonne_longueur]]) / sum(population) * 1000,
+          .groups = "drop")
+      ) %>%
+        dplyr::transmute(code, key = "offre_cyclable",
+                         detail = colonne, value = valeur)
+    }
+    cyclable <- dplyr::bind_rows(
+      lapply(c(mesures_longueur, mesures_taux), function(colonne) {
+        if (colonne %in% mesures_longueur) {
+          agreger_longueur_c(colonne)
+        } else {
+          agreger_taux_c(colonne)
+        }
+      })
+    )
+  }
+
+  voiture <- NULL
+  if (!is.null(stationnement_voiture_communes)) {
+    voiture <- agreger_stationnement_voiture_territoires(
+      stationnement_voiture_communes, velo_communes, base_epci)
+  }
+  ratios <- NULL
+  if (!is.null(fuel_communes)) {
+    # Le compte de stations-service B316 et son taux / 1 000 hab sont produits
+    # par le bloc ravitaillement partagé (#953/#989) — jamais recomposés ici.
+    ratios <- dplyr::bind_rows(ravitaillement$ratio, ravitaillement$stations)
+  }
+  dplyr::bind_rows(offre_tc, bornes, bornes_1000, velo, cyclable, voiture, ratios) %>%
+    dplyr::select(code, key, detail, value, dplyr::any_of("rider")) %>%
+    dplyr::arrange(code, key, detail)
+}

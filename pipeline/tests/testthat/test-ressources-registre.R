@@ -46,7 +46,10 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
                    c("logement_stock", "prix_dvf", "dpe", "population",
                      "eco_activites", "structure_etablissements",
                      "effectifs_salaries", "chomage", "artificialisation",
-                     "enaf", "membres_programmes", "subventions", "mobilite"))
+                     "enaf", "membres_programmes", "subventions", "mobilite",
+                     "voitures_menage", "reseaux", "surface_routiere",
+                     "offre_tc", "offre_cyclable", "stationnement",
+                     "ravitaillement", "raccordement"))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -238,7 +241,8 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
         MANIFEST_OSM_RESEAUX$id,
         MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
         MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id)),
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+        MANIFEST_AEDAR_ADRESSES$id)),
       logement_stock = character(0),
       population = character(0),
       effectifs_salaries = character(0),
@@ -292,7 +296,8 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
       expect_true(is.function(getFromNamespace(entree$vintages_builder, "lusk")),
                   info = slug)
     }
-    expect_identical(entree$raccordement, identical(slug, "mobilite"),
+    expect_identical(entree$raccordement,
+                     slug %in% c("mobilite", "raccordement"),
                      info = slug)
   }
   # les entrées supplémentaires tracées sont déclarées par symboles nommés :
@@ -574,4 +579,21 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   fautif$mobilite$agregateur <- "construire_agregats_enaf"
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
+})
+
+test_that("contrat des agrégats : l'exemption sources_brut vide exige le formal raccordement_raccordement", {
+  agregats <- registre_agregats()
+  # l'entrée réelle raccordement passe : son builder déclare le trait câblé
+  expect_true("raccordement_raccordement" %in%
+    names(formals(getFromNamespace("construire_brut_raccordement", "lusk"))))
+  expect_true(isTRUE(verifier_contrat_registre_agregats(agregats)))
+  # un drapeau raccordement = TRUE ne suffit pas : un builder SANS le formal
+  # câblé, sans sources_brut ni extractions_brut, ne lirait rien du tout
+  fautif <- agregats
+  fautif$raccordement$brut_builder <- "construire_brut_offre_tc"
+  expect_true(isTRUE(fautif$raccordement$raccordement))
+  expect_identical(fautif$raccordement$sources_brut, character(0))
+  expect_null(fautif$raccordement$extractions_brut)
+  expect_error(verifier_contrat_registre_agregats(fautif),
+               "sources_brut vide sans extractions_brut", fixed = TRUE)
 })

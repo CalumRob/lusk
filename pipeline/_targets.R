@@ -342,9 +342,24 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   for (symbole_extraction in symboles_extraction) {
     arguments_brut[[as.character(symbole_extraction)]] <- symbole_extraction
   }
+  # #1363 PR1 (§2.5) : le trait raccordement fournit le chemin de l'épingle au
+  # brut qui le déclare en argument (construire_brut_raccordement). L'ancien
+  # construire_donnees_mobilite (seam v1, slug mobilite) ne déclare pas cet
+  # argument : le dispatch se fait sur formals(), jamais sur le slug.
+  trait_brut <- NULL
+  if (isTRUE(entree$raccordement)) {
+    fn_brut <- getFromNamespace(entree$brut_builder, "lusk")
+    if ("raccordement_raccordement" %in% names(formals(fn_brut))) {
+      trait_brut <- as.name(paste0("raccordement_", nom))
+      arguments_brut[["raccordement_raccordement"]] <- trait_brut
+    }
+  }
   appel_brut <- as.call(c(list(construire), arguments_brut))
+  dependances_brut <- c(
+    fichiers_brut, symboles_extraction,
+    if (!is.null(trait_brut)) list(trait_brut) else list())
   commande_brut <- as.call(c(
-    list(as.name("{")), fichiers_brut, symboles_extraction,
+    list(as.name("{")), dependances_brut,
     list(appel_brut)
   ))
 
@@ -649,6 +664,41 @@ entrees_agregats_enaf_artificialisation <- function(cache = CACHE_RUN) {
   )
 }
 
+# #1363 PR1 : les relais PARTAGÉS de la scission mobilité (design §2.1) —
+# `brut_communes_limites`, `brut_parkings_osm` et `brut_stations_service` ne
+# sont le brut primaire d'aucun agrégat ; chaque relais suit le contenu de
+# SON fichier source (fichier_<id>) par le `fichier_<id>` du graphe et appelle
+# son builder par contenu. Déclarés une fois, dédupliqués à l'assemblage
+# (même discipline que le bracket ex-milieux).
+entrees_agregats_mobilite <- function(cache = CACHE_RUN) {
+  fichier_communes_limites <- symbole_fichier(MANIFEST_COMMUNES_LIMITES$id)
+  fichier_osm_reseaux <- symbole_fichier(MANIFEST_OSM_RESEAUX$id)
+  fichier_bpe_b316 <- symbole_fichier(MANIFEST_BPE_B316$id)
+  list(
+    tar_target_raw(
+      "brut_communes_limites",
+      bquote({
+        .(fichier_communes_limites)
+        construire_brut_communes_limites(cache = .(cache))
+      })
+    ),
+    tar_target_raw(
+      "brut_parkings_osm",
+      bquote({
+        .(fichier_osm_reseaux)
+        construire_brut_parkings_osm(cache = .(cache))
+      })
+    ),
+    tar_target_raw(
+      "brut_stations_service",
+      bquote({
+        .(fichier_bpe_b316)
+        construire_brut_stations_service(cache = .(cache))
+      })
+    )
+  )
+}
+
 # Issue #1424 S7 P4 : l'ancien relais `conventions_subventions_programmes`
 # (la seule entrée tracée propre au bundle programmes, #1364 PR2 Q-P6) est
 # devenu le brut nommé de l'agrégat des subventions (`brut_subventions`,
@@ -894,7 +944,11 @@ relais_par_agregat <- list(
   agregats_eco_activites = entrees_agregats_eco_activites,
   agregats_structure_etablissements = entrees_agregats_structure_etablissements,
   agregats_artificialisation = entrees_agregats_enaf_artificialisation,
-  agregats_enaf = entrees_agregats_enaf_artificialisation
+  agregats_enaf = entrees_agregats_enaf_artificialisation,
+  agregats_reseaux = entrees_agregats_mobilite,
+  agregats_surface_routiere = entrees_agregats_mobilite,
+  agregats_stationnement = entrees_agregats_mobilite,
+  agregats_ravitaillement = entrees_agregats_mobilite
 )
 agregats_a_formes <- Filter(
   function(entree) !is.null(entree$agregateur),

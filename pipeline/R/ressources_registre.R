@@ -76,6 +76,17 @@
 # (la chaîne épinglée de Mobilité jusqu'à #1363). Mobilité n'a ni agrégat ni
 # formes : `nom` et `agregateur` y sont NULL — le graphe ne câble que son
 # brut, ses vintages et la chaîne de raccordement.
+# bruts_mobilite_nommes_par_contenu ------------------------------------------------
+# Les bruts source-family de Mobilité (#1363 PR1) portent le nom de leur
+# famille de source, pas celui de leur slug d'agrégat : `brut_reseaux_osm`,
+# `brut_amenagements_cyclables`, `brut_bornes` sont les primaires de `reseaux`,
+# `offre_cyclable` et `ravitaillement` (design-1363 §2.1–2.2). Le contrat du
+# registre accepte ces noms déclarés et refuse tout autre nom hors
+# `brut_<slug>` (test-ressources-registre).
+bruts_mobilite_nommes_par_contenu <- function() {
+  c("brut_reseaux_osm", "brut_amenagements_cyclables", "brut_bornes")
+}
+
 registre_agregats <- function() {
   agregats <- list(
     # Issue #1424 S7 P2 : l'ancien bundle habitat est scindé en trois
@@ -324,7 +335,12 @@ registre_agregats <- function() {
         MANIFEST_OSM_RESEAUX$id,
         MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
         MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id)),
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+        # #1363 PR1 : le seam v1 consomme désormais le brut offre_tc qui lit le
+        # spine enregistré — la fraîcheur du brut_mobilite le suit. Le spine
+        # reste hors des `sources` projetées (vintages_mobilite inchangés)
+        # et attesté par l'agrégat offre_tc.
+        MANIFEST_AEDAR_ADRESSES$id)),
       # #1450 PR2 : les archives (logements/voitures, COG, GTFS korrigo, les
       # quatre OCS-GE courants) sont lues via leurs cibles d'extraction —
       # le brut Mobilité ne dézipe plus rien (ni en direct, ni via ses
@@ -338,6 +354,142 @@ registre_agregats <- function() {
           IDS_OCSGE_ARTIFICIALISATION_COURANTS)),
       brut_builder = "construire_donnees_mobilite",
       vintages_builder = "vintages_mobilite",
+      raccordement = TRUE),
+    # #1363 PR1 : la scission par calcul de Mobilité — HUIT agrégats couche 1
+    # (non-AEDAR) sur les bruts d'une famille de source chacun, le squelette
+    # canonique partagé, et la population RP 2023 canonique de l'agrégat
+    # population (Q-M9 : un seul dénominateur /1 000, la source RP estampillée
+    # `serie_historique`). Aucune forme encore (PR2) : `nom`/`agregateur` sont
+    # posés, `grappe_formes` crée la cible `agregats_<slug>`, sans `forme_<id>`.
+    voitures_menage = list(
+      slug = "voitures_menage", nom = "agregats_voitures_menage",
+      brut = "brut_voitures_menage",
+      agregateur = "construire_agregats_voitures_menage",
+      vintages = "vintages_table_voitures_menage",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_RP_LOGEMENT$id),
+      sources_brut = character(0),
+      extractions_brut = list(
+        logements = symbole_extraction("logements")),
+      brut_builder = "construire_brut_voitures_menage",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    reseaux = list(
+      slug = "reseaux", nom = "agregats_reseaux",
+      brut = "brut_reseaux_osm",
+      agregateur = "construire_agregats_reseaux",
+      vintages = "vintages_table_reseaux",
+      entrees = list(
+        amenagements = as.name("brut_amenagements_cyclables"),
+        limites = as.name("brut_communes_limites"),
+        population = as.name("agregats_population"),
+        squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_OSM_RESEAUX$id, MANIFEST_AMENAGEMENTS_CYCLABLES$id,
+        MANIFEST_COMMUNES_LIMITES$id, MANIFEST_COG_PASSAGE$id,
+        MANIFEST_SERIE_HISTORIQUE$id)),
+      sources_brut = as.character(MANIFEST_OSM_RESEAUX$id),
+      extractions_brut = NULL,
+      brut_builder = "construire_brut_reseaux_osm",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    surface_routiere = list(
+      slug = "surface_routiere", nom = "agregats_surface_routiere",
+      brut = "brut_surface_routiere",
+      agregateur = "construire_agregats_surface_routiere",
+      vintages = "vintages_table_surface_routiere",
+      entrees = list(
+        limites = as.name("brut_communes_limites"),
+        squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_COMMUNES_LIMITES$id,
+        IDS_OCSGE_ARTIFICIALISATION_COURANTS)),
+      sources_brut = character(0),
+      extractions_brut = stats::setNames(
+        lapply(IDS_OCSGE_ARTIFICIALISATION_COURANTS, symbole_extraction),
+        IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+      brut_builder = "construire_brut_surface_routiere",
+      vintages_builder = "vintages_surface_routiere",
+      raccordement = FALSE),
+    offre_tc = list(
+      slug = "offre_tc", nom = "agregats_offre_tc",
+      brut = "brut_offre_tc",
+      agregateur = "construire_agregats_offre_tc",
+      vintages = "vintages_table_offre_tc",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_KORRIGO$id, MANIFEST_AEDAR_ADRESSES$id)),
+      sources_brut = as.character(MANIFEST_AEDAR_ADRESSES$id),
+      extractions_brut = list(
+        korrigo = symbole_extraction("korrigo")),
+      brut_builder = "construire_brut_offre_tc",
+      vintages_builder = "vintages_offre_tc",
+      raccordement = FALSE),
+    offre_cyclable = list(
+      slug = "offre_cyclable", nom = "agregats_offre_cyclable",
+      brut = "brut_amenagements_cyclables",
+      agregateur = "construire_agregats_offre_cyclable",
+      vintages = "vintages_table_offre_cyclable",
+      entrees = list(
+        population = as.name("agregats_population"),
+        squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COG_PASSAGE$id,
+        MANIFEST_SERIE_HISTORIQUE$id)),
+      sources_brut = as.character(MANIFEST_AMENAGEMENTS_CYCLABLES$id),
+      extractions_brut = list(
+        cog_passage = symbole_extraction("cog_passage")),
+      brut_builder = "construire_brut_amenagements_cyclables",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    stationnement = list(
+      slug = "stationnement", nom = "agregats_stationnement",
+      brut = "brut_stationnement",
+      agregateur = "construire_agregats_stationnement",
+      vintages = "vintages_table_stationnement",
+      entrees = list(
+        parkings = as.name("brut_parkings_osm"),
+        osm = as.name("brut_reseaux_osm"),
+        limites = as.name("brut_communes_limites"),
+        population = as.name("agregats_population"),
+        squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_OSM_RESEAUX$id,
+        MANIFEST_COMMUNES_LIMITES$id, MANIFEST_SERIE_HISTORIQUE$id)),
+      sources_brut = as.character(MANIFEST_STATIONNEMENT_VELO$id),
+      extractions_brut = NULL,
+      brut_builder = "construire_brut_stationnement",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    ravitaillement = list(
+      slug = "ravitaillement", nom = "agregats_ravitaillement",
+      brut = "brut_bornes",
+      agregateur = "construire_agregats_ravitaillement",
+      vintages = "vintages_table_ravitaillement",
+      entrees = list(
+        stations_service = as.name("brut_stations_service"),
+        population = as.name("agregats_population"),
+        squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_BORNES$id, MANIFEST_BPE_B316$id,
+        MANIFEST_SERIE_HISTORIQUE$id)),
+      sources_brut = as.character(MANIFEST_BORNES$id),
+      extractions_brut = NULL,
+      brut_builder = "construire_brut_bornes",
+      vintages_builder = NULL,
+      raccordement = FALSE),
+    raccordement = list(
+      slug = "raccordement", nom = "agregats_raccordement",
+      brut = "brut_raccordement",
+      agregateur = "construire_agregats_raccordement",
+      vintages = "vintages_table_raccordement",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(c(
+        MANIFEST_SNCF_VOYAGEURS$id, MANIFEST_DILA_BDL$id)),
+      sources_brut = character(0),
+      extractions_brut = NULL,
+      brut_builder = "construire_brut_raccordement",
+      vintages_builder = "vintages_raccordement",
       raccordement = TRUE)
   )
   # Le contrat rejoue à chaque appel (même discipline que sources_registre) :
@@ -438,7 +590,8 @@ verifier_contrat_registre_agregats <- function(agregats,
     jumelles_brut <- Filter(
       function(a) identical(a$brut, entree$brut), agregats)
     if (length(jumelles_brut) == 1L) {
-      if (!identical(entree$brut, paste0("brut_", slug))) {
+      if (!identical(entree$brut, paste0("brut_", slug)) &&
+          !entree$brut %in% bruts_mobilite_nommes_par_contenu()) {
         manquer(paste0("agrégat ", slug, " : brut non partagé doit être ",
                        "nommé brut_", slug))
       }
@@ -495,17 +648,31 @@ verifier_contrat_registre_agregats <- function(agregats,
     # les tests de graphe. Depuis #1450 PR2, le vecteur peut être VIDE
     # (`character(0)` = le brut ne lit aucune source directement) :
     # licite seulement avec des `extractions_brut` non NULL (toutes ses
-    # lectures passent par les cibles d'extraction) — un brut qui ne lit
-    # rien du tout est refusé.
+    # lectures passent par les cibles d'extraction) ou quand le trait
+    # raccordement est câblé sur le builder (formal `raccordement_raccordement`,
+    # ci-dessous) — un brut qui ne lit rien du tout est refusé.
     if (!is.null(entree$sources_brut)) {
       if (!is.character(entree$sources_brut) ||
           anyNA(entree$sources_brut) || anyDuplicated(entree$sources_brut)) {
         manquer(paste0("agrégat ", slug, " : sources_brut doit être un ",
                        "vecteur d'ids non vide et sans doublon"))
       }
+      # L'exemption « sources_brut vide » n'est licite que si le trait
+      # raccordement fournit réellement l'entrée au brut : le builder du brut
+      # doit déclarer le formal `raccordement_raccordement` (le MÊME test que
+      # `_targets.R` + `grappe_couche1`, qui ne câble le trait que sur ce
+      # formal). Un drapeau `raccordement = TRUE` sur un builder sans le trait
+      # ne suffit pas — le brut ne lirait rien du tout.
       if (!length(entree$sources_brut) && is.null(entree$extractions_brut)) {
-        manquer(paste0("agrégat ", slug, " : sources_brut vide sans ",
-                       "extractions_brut — le brut ne lirait aucune source"))
+        fn_brut <- tryCatch(
+          getFromNamespace(entree$brut_builder, "lusk"),
+          error = function(e) NULL)
+        trait_cable <- is.function(fn_brut) &&
+          "raccordement_raccordement" %in% names(formals(fn_brut))
+        if (!trait_cable) {
+          manquer(paste0("agrégat ", slug, " : sources_brut vide sans ",
+                         "extractions_brut — le brut ne lirait aucune source"))
+        }
       }
       inconnues_brut <- setdiff(entree$sources_brut, ids_sources)
       if (length(inconnues_brut)) {
