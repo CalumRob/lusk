@@ -39,8 +39,9 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, DEFAULT_PRESERVE_ASPECT_RATIO, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
+  CAHIER_SCATTER_HEIGHTS, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import { useCahierRenderedBox } from './useCahierRenderedBox'
 
 const props = withDefaults(defineProps<{
   bars: FigureBarsModel
@@ -138,51 +139,27 @@ function idDe(index: number): string {
 const trace = ref<HTMLElement | null>(null)
 const svg = ref<SVGSVGElement | null>(null)
 const largeur = ref(640)
-/**
- * Boîte réellement rendue du SVG (pixels CSS) : `preserveAspectRatio` peut la
- * letterboxer par rapport au viewBox. Lue par le mapping pointeur et l'infobulle (#1482).
- */
-const boiteRendue = ref<{ width: number; height: number } | null>(null)
+/** Boîte rendue du SVG et `preserveAspectRatio` : source unique du pointage et de l'infobulle (#1482). */
+const boiteSvg = useCahierRenderedBox(svg)
 let observateur: ResizeObserver | null = null
-function mesurerBoite(): void {
-  const el = svg.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  if (!(rect.width > 0) || !(rect.height > 0)) return
-  if (boiteRendue.value?.width !== rect.width || boiteRendue.value?.height !== rect.height) {
-    boiteRendue.value = { width: rect.width, height: rect.height }
-  }
-}
-function mesurer(): void {
+function mesurerLargeur(): void {
   largeur.value = trace.value?.clientWidth || 640
-  mesurerBoite()
 }
 /** Le dessin n'existe pas toujours (rien à tracer) : on mesure dès qu'il paraît. */
 watch(trace, (el) => {
   observateur?.disconnect()
   observateur = null
   if (!el) return
-  mesurer()
+  mesurerLargeur()
   if (typeof ResizeObserver !== 'undefined') {
-    observateur = new ResizeObserver(() => mesurer())
+    observateur = new ResizeObserver(() => mesurerLargeur())
     observateur.observe(el)
-    if (svg.value) observateur.observe(svg.value)
   }
 }, { flush: 'post' })
 onMounted(() => {
-  if (trace.value) mesurer()
+  if (trace.value) mesurerLargeur()
 })
 onBeforeUnmount(() => observateur?.disconnect())
-/** Boîte rendue de l'infobulle : mesure réactive, sinon rect live (tests), sinon le viewBox. */
-function boiteAffichee(): { width: number; height: number } {
-  if (boiteRendue.value) return boiteRendue.value
-  const rect = svg.value?.getBoundingClientRect()
-  if (rect && rect.width > 0 && rect.height > 0) return { width: rect.width, height: rect.height }
-  return { width: largeur.value, height: hauteurTotale.value }
-}
-function preserveAspectRatioSvg(): string {
-  return svg.value?.getAttribute('preserveAspectRatio') || DEFAULT_PRESERVE_ASPECT_RATIO
-}
 
 const horizontale = computed(() => props.bars.orientation === 'lignes')
 const nombre = computed(() => barresDessinees.value.length)
@@ -456,11 +433,11 @@ const ancre = computed(() => {
   const fin = pos(barre.total ?? 0)
   const c = centreSousBarre(lieu.indexGroupe, lieu.indexSousBarre)
   const point = horizontale.value ? { x: fin, y: c } : { x: c, y: fin }
-  const boite = boiteAffichee()
+  const boite = boiteSvg.lireBoite()
   return scatterTooltipAnchor(point, geometrie.value, largeur.value, 0, {
-    width: boite.width,
-    height: boite.height,
-    preserveAspectRatio: preserveAspectRatioSvg(),
+    width: boite?.width,
+    height: boite?.height,
+    preserveAspectRatio: boiteSvg.preserveAspectRatio(),
   })
 })
 
@@ -486,13 +463,14 @@ const apercuGlisser = ref<ApercuGlisser | null>(null)
  * moitié droite = après), y compris vers la première ou la dernière place.
  */
 function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
-  const el = svg.value
-  if (!el || !nombreGroupes.value) return null
+  if (!nombreGroupes.value) return null
+  const boite = boiteSvg.lireBoite()
+  if (!boite) return null
   const point = pointerToViewBox(
     e,
-    el.getBoundingClientRect(),
+    boite,
     { width: largeur.value, height: hauteurTotale.value },
-    preserveAspectRatioSvg(),
+    boiteSvg.preserveAspectRatio(),
   )
   if (!point) return null
   // Lignes : l'axe des catégories est Y ; Colonnes : X. Le viewBox donne l'unité commune aux deux axes.
