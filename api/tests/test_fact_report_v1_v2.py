@@ -44,13 +44,64 @@ def test_source_normalisation_matches_v1_composite_vintage_to_v2():
     assert report.sources_text(v1) == "serie_historique@2023@2023-01-01"
 
 
+def test_scale_from_unit_closed_table_and_unknown_unit_raises():
+    # Closed table covers every unit string present in the v2 catalogue.
+    assert set(report.UNIT_SCALES) == {
+        "%", "adhésion", "bornes", "bornes / 1 000 hab", "bornes / station",
+        "ha", "hab.", "hab/km²", "km", "km / 1 000 hab", "km / 1 000 hab.",
+        "m²/hab", "pers./ménage", "places / 1 000 hab",
+        "places vélo / place voiture", "salariés", "stations",
+        "stations / 1 000 hab", "équipements", "équipements / adresse",
+        "‰/an", "€", "€/m²",
+    }
+    # Stored convention: % is a fraction of 1 on both v1 and v2 -> fact scale 1.
+    assert report.scale_from_unit("%") == 1.0
+    assert report.scale_from_unit("km / 1 000 hab") == 1000.0
+    assert report.scale_from_unit("km / 1 000 hab.") == 1000.0
+    assert report.scale_from_unit("places / 1 000 hab") == 1000.0
+    assert report.scale_from_unit("bornes / 1 000 hab") == 1000.0
+    assert report.scale_from_unit("stations / 1 000 hab") == 1000.0
+    assert report.scale_from_unit("‰/an") == 1000.0
+    assert report.scale_from_unit("hab/km²") == 1.0
+    assert report.scale_from_unit("€/m²") == 1.0
+    with pytest.raises(ValueError) as caught:
+        report.scale_from_unit("km / 1 000 habitants")
+    assert "unknown published unit" in str(caught.value)
+
+
+def test_flatten_v2_composable_applies_unit_scale():
+    targets = [{"territory_type": "commune", "territory_id": "22001"}]
+    payload = {
+        "resource_id": "places_stationnement_voiture_1000",
+        "descriptor": {
+            "resource_id": "places_stationnement_voiture_1000", "composable": True,
+            "unit": "places / 1 000 hab",
+            "axes": [],
+            "sources": [{"source_id": "osm_reseaux", "vintage_id": "2026-11",
+                         "observation_date": "2026-11-16"}],
+            "source_sets": [[1]],
+        },
+        "rows": [{
+            "coordinate": {}, "numerators": [119.21404584406699],
+            "denominators": [589.0], "statuses": ["measured"],
+            "source_set_indexes": [1],
+        }],
+    }
+    facts = report.flatten_v2_values("places_stationnement_voiture_1000", payload, targets)
+    value = facts[("places_stationnement_voiture_1000", "commune", "22001", ())].value
+    assert value == pytest.approx(119.21404584406699 / 589.0 * 1000.0, rel=1e-12)
+
+
 def test_float_tolerance_and_value_signature_buckets():
     assert report.values_equal(0.12292123938879457, 0.12292123730184656)
     assert not report.values_equal(1.0, 1.01)
     assert report.values_equal(None, None)
     assert not report.values_equal(None, 0.0)
-    assert report.value_signature(0.4608905341495569, 0.0004547823222976029) == "scale_x0.001"
-    assert report.value_signature(10.93465658414569, 0.010990350930075126) == "scale_x0.001"
+    # scale detectors were removed once scale_from_unit fixed composable rates;
+    # a residual relative difference is grouped by its relative bucket, not a scale.
+    assert report.value_signature(0.4608905341495569, 0.4604547823222976029) == "small_relative_le_5pct"
+    assert report.value_signature(10.93465658414569, 10.990350930075126) == "small_relative_le_5pct"
+    assert report.value_signature(1.0, 0.001) == "relative_other"
     assert report.value_signature(0.22821171037599447, 0.22821171037599500) == "tiny_relative"
     assert report.value_signature(1.0, 2.0) == "relative_other"
     assert report.value_signature(1.0, None) == "presence"
@@ -237,7 +288,7 @@ def test_join_lists_value_status_source_and_unmatched_groups():
                       {"mesure": "protege"}, 0.5, sources=(("a", "1", "d"),))
     v1[key] = fact
     key2, fact2 = _fact("offre_cyclable_par_habitant", "commune", "22001",
-                        {"mesure": "protege"}, 0.0005, sources=(("b", "2", "d"),))
+                        {"mesure": "protege"}, 0.495, sources=(("b", "2", "d"),))
     v2[key2] = fact2
     key3, fact3 = _fact("densite", "commune", "22001", {}, 10.0)
     v1[key3] = fact3
@@ -258,7 +309,7 @@ def test_join_lists_value_status_source_and_unmatched_groups():
     v2[key8] = fact8
 
     differences, groups = report.compare_facts(v1, v2, MAPPING)
-    assert "value:offre_cyclable_par_habitant:scale_x0.001" in groups
+    assert "value:offre_cyclable_par_habitant:small_relative_le_5pct" in groups
     assert "sources:offre_cyclable_par_habitant:source_ids_changed" in groups
     assert "v1_only:densite:measured" in groups
     assert "v2_only:densite:commune:not_available:none" in groups
@@ -278,7 +329,7 @@ def test_classifier_exact_glob_and_unclassified():
          "decision": "ADR-0053 d1", "reason": "explicit slots"},
     ]}
     assert report.classify_group(
-        "value:offre_cyclable_par_habitant:scale_x0.001", rules)["class"] == "v2 bug"
+        "value:offre_cyclable_par_habitant:small_relative_le_5pct", rules)["class"] == "v2 bug"
     assert report.classify_group(
         "v2_only_outside_v1_target:structure_age", rules)["class"] == "intended"
     unknown = report.classify_group("something:else", rules)
@@ -290,6 +341,19 @@ def test_rules_table_classes_are_closed():
     rules = report.load_rules()
     assert rules["issue"] == "#1365"
     assert all(rule["class"] in report.CLASSES for rule in rules["rules"])
+
+
+def test_every_v1_bug_and_newer_vintage_rule_cites_specific_evidence():
+    rules = report.load_rules()
+    flagged = [rule for rule in rules["rules"]
+               if rule["class"] in ("v1 bug", "newer vintage")]
+    assert flagged
+    for rule in flagged:
+        assert rule.get("decision"), rule["group"]
+        assert rule.get("evidence"), rule["group"]
+        # specific evidence names a file line, issue, API error or source date,
+        # not just a restatement of the class name
+        assert rule["evidence"] != rule.get("reason"), rule["group"]
 
 
 def test_aedar_summary_helper_has_forty_readings():

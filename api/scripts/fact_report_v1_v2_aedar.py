@@ -313,7 +313,7 @@ def run_aedar(*, v1_api: str, v2_api: str, mapping: Mapping[str, Any],
               progress=None, typequ_limit: Optional[int] = None,
               admin_limit: Optional[int] = None) -> dict:
     """Fetch, align and compare AEDAR facts; return diff rows/groups/meta."""
-    from api.scripts.fact_report_v1_v2 import Group  # shared group structure
+    from api.scripts.fact_report_v1_v2 import Group, scale_from_unit  # shared
 
     started = time.time()
     v1_api = v1_api.rstrip("/")
@@ -526,6 +526,7 @@ def run_aedar(*, v1_api: str, v2_api: str, mapping: Mapping[str, Any],
                         summary_mode: bool = False) -> None:
         descriptor = payload["descriptor"]
         composable = bool(descriptor.get("composable"))
+        unit_scale = scale_from_unit(descriptor.get("unit")) if composable else 1.0
         records = payload.get("rows") or []
         rows_compared[kind] += len(records)
         for row in records:
@@ -572,7 +573,7 @@ def run_aedar(*, v1_api: str, v2_api: str, mapping: Mapping[str, Any],
                     raise RuntimeError(f"misaligned v2 arrays in {resource_v2}")
                 v2_values_all = np.full(len(targets), np.nan)
                 valid = ~np.isnan(num) & ~np.isnan(den) & (den > 0)
-                v2_values_all[valid] = num[valid] / den[valid]
+                v2_values_all[valid] = num[valid] / den[valid] * unit_scale
             else:
                 vals = row.get("values") or []
                 if len(vals) != len(targets):

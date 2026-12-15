@@ -60,6 +60,59 @@ DEFAULT_V1_BASIS = (
 )
 ASSOCIATED_PATHS = ("source_set_indexes",)
 
+# Closed unit table (#1366 law decision 1, owner 2026-12-15).  Every unit
+# string present in the v2 catalogue has an entry; a new/typo unit raises
+# instead of silently producing a rate off by a factor.  The scale is applied
+# to composable values (v2 publishes Composantes, the app law reads the scale
+# from the unit text).  Stored convention for "%": both v1 and v2 store a
+# fraction of 1 under unit "%" (0.1229 for 12.29 %), so the fact scale is 1
+# (the display ×100 is presentation); the "… / 1 000 hab" variants and "‰/an"
+# carry ×1000; plain counts/lengths/ratios carry 1.
+UNIT_SCALES: dict[str, float] = {
+    "%": 1.0,
+    "adhésion": 1.0,
+    "bornes": 1.0,
+    "bornes / 1 000 hab": 1000.0,
+    "bornes / station": 1.0,
+    "ha": 1.0,
+    "hab.": 1.0,
+    "hab/km²": 1.0,
+    "km": 1.0,
+    "km / 1 000 hab": 1000.0,
+    "km / 1 000 hab.": 1000.0,
+    "m²/hab": 1.0,
+    "pers./ménage": 1.0,
+    "places / 1 000 hab": 1000.0,
+    "places vélo / place voiture": 1.0,
+    "salariés": 1.0,
+    "stations": 1.0,
+    "stations / 1 000 hab": 1000.0,
+    "équipements": 1.0,
+    "équipements / adresse": 1.0,
+    "‰/an": 1000.0,
+    "€": 1.0,
+    "€/m²": 1.0,
+}
+
+
+def scale_from_unit(unit: Optional[str]) -> float:
+    """One function reading the fact scale from the unit text (closed table)."""
+    if unit not in UNIT_SCALES:
+        raise ValueError(
+            f"unknown published unit {unit!r}; add it to UNIT_SCALES only after "
+            "an owner decision on its scale (#1366 law decision 1)")
+    return UNIT_SCALES[unit]
+
+
+RATE_RESOURCES = (
+    "offre_cyclable_par_habitant",
+    "reseaux_par_habitant",
+    "places_stationnement_voiture_1000",
+    "places_stationnement_velo_1000",
+    "bornes_recharge_1000",
+    "stations_service_1000",
+)
+
 
 # ---------------------------------------------------------------------------
 # Small value helpers
@@ -110,10 +163,6 @@ def value_signature(a: Any, b: Any) -> str:
     if nb == 0:
         return "to_zero"
     ratio = nb / na
-    if abs(ratio - 0.001) <= 0.20 * 0.001:
-        return "scale_x0.001"
-    if abs(ratio - 1000.0) <= 200.0:
-        return "scale_x1000"
     if abs(ratio - 1.0) <= 1e-4:
         return "tiny_relative"
     if abs(ratio - 1.0) <= 0.05:
@@ -267,16 +316,19 @@ def classify_group(group_key: str, rules: Mapping[str, Any]) -> dict:
     for rule in entries:
         if rule["group"] == group_key:
             return {"class": rule["class"], "decision": rule.get("decision"),
-                    "reason": rule["reason"], "rule": rule["group"]}
+                    "reason": rule["reason"], "evidence": rule.get("evidence"),
+                    "rule": rule["group"]}
     for rule in entries:
         pattern = rule["group"]
         if any(ch in pattern for ch in "*?[") and fnmatch.fnmatchcase(group_key, pattern):
             return {"class": rule["class"], "decision": rule.get("decision"),
-                    "reason": rule["reason"], "rule": pattern}
+                    "reason": rule["reason"], "evidence": rule.get("evidence"),
+                    "rule": pattern}
     return {
         "class": UNCLASSIFIED,
         "decision": None,
         "reason": "no rule in fact_report_1365_rules.json covers this group",
+        "evidence": None,
         "rule": None,
     }
 
@@ -442,6 +494,7 @@ def flatten_v2_values(resource_id: str, payload: Mapping[str, Any],
     """Flatten one v2 values body into flat facts for every target slot."""
     descriptor = payload["descriptor"]
     composable = bool(descriptor.get("composable"))
+    unit_scale = scale_from_unit(descriptor.get("unit")) if composable else 1.0
     facts: dict[tuple, Fact] = {}
     for row in payload.get("rows") or []:
         coordinates = canonical_coord(row.get("coordinate") or {})
@@ -460,7 +513,7 @@ def flatten_v2_values(resource_id: str, payload: Mapping[str, Any],
                 numerator = numerators[index] if numerators is not None and index < len(numerators) else None
                 denominator = denominators[index] if denominators is not None and index < len(denominators) else None
                 if numerator is not None and denominator not in (None, 0) and math.isfinite(float(denominator)):
-                    value = float(numerator) / float(denominator)
+                    value = float(numerator) / float(denominator) * unit_scale
                 else:
                     value = None
             else:
@@ -863,7 +916,9 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
                  "and `GET /api/v2/values/{resource}?set=tous_territoires`.")
     lines.append("- Flat fact shape: `(resource, target_type, target_id, coordinates)` -> "
                  "`(value, status, unit, source set)`. For v2 composable resources the value is "
-                 "`numerator / denominator`; for non-composable resources it is the published `value`.")
+                 "`numerator / denominator * scale_from_unit(unit)` (the #1366 law decision 1: the "
+                 "scale lives in the unit text, read by one function over the closed table below; "
+                 "an unknown unit raises); for non-composable resources it is the published `value`.")
     lines.append("- Mapping table: `api/scripts/fact_report_1365_mapping.json` (explicit v1 resource/axis/image -> "
                  "v2 resource/axis/key entries, plus v1-unmapped and v2-only lists with reasons).")
     lines.append("- Normalisation: " + "; ".join(
@@ -871,16 +926,27 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
     lines.append("- Value comparison tolerance: values equal when both null, or "
                  "`abs(a-b) <= max(1e-9, 1e-6 * max(|a|, |b|))`. Value-difference group keys use a "
                  "deterministic ratio bucket (`tiny_relative` <=1e-4, `small_relative_le_5pct` <=5%, "
-                 "`scale_x0.001` / `scale_x1000` within 20% of the exact scale).")
+                 "`relative_other` beyond 5%).")
     lines.append("")
     lines.append("### Units and scales")
     lines.append("")
+    lines.append("One closed table `UNIT_SCALES` covers every unit string present in the v2 "
+                 "catalogue (`scale_from_unit` in `api/scripts/fact_report_v1_v2.py`, #1366 law "
+                 "decision 1); any unknown unit raises. Stored convention for `%`: both v1 and v2 "
+                 "store a fraction of 1 (0.1229 for 12.29 %), so its fact scale is 1 (the ×100 is "
+                 "display formatting); the `… / 1 000 hab` variants and `‰/an` scale by ×1000; "
+                 "plain counts, lengths and ratios scale by 1. The scale is applied to v2 "
+                 "composable values only (v1 values already arrive at their published scale).")
+    lines.append("")
+    lines.append("| Unit string | scale_from_unit |")
+    lines.append("| --- | ---: |")
+    for unit in sorted(UNIT_SCALES):
+        lines.append(f"| {_md_escape(unit)} | {_fmt_num(UNIT_SCALES[unit])} |")
+    lines.append("")
     unit_pairs = metadata.get("unit_pairs") or []
     if unit_pairs:
-        lines.append("Declared unit strings observed on joined facts (v1 unit -> v2 unit, count); "
-                     "no value rescaling was applied: both APIs store a value declared in % as a "
-                     "fraction of 1, and all other mapped pairs declare the same unit. Every "
-                     "different unit pairing is visible here rather than silently converted.")
+        lines.append("Declared unit strings observed on joined facts (v1 unit -> v2 unit, count). "
+                     "Every different unit pairing is visible here rather than silently converted.")
         lines.append("")
         lines.append("| v1 unit | v2 unit | facts |")
         lines.append("| --- | --- | ---: |")
@@ -889,6 +955,21 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
     else:
         lines.append("No joined unit pair was observed.")
     lines.append("")
+    rate_residuals = metadata.get("rate_residuals") or []
+    if rate_residuals:
+        lines.append("### Per-1,000 rate resources after unit scaling (Q-M9 residual)")
+        lines.append("")
+        lines.append("The six rate resources have `scale_from_unit(unit) = 1000` applied to v2 "
+                     "composable ratios. Any remaining value differences are the Q-M9 change from "
+                     "v1's population denominator to the canonical RP 2023 population; the table "
+                     "reports the observed relative difference `|v2/v1 - 1|` per resource.")
+        lines.append("")
+        lines.append("| Resource | Residual value diffs | Median relative | Max relative |")
+        lines.append("| --- | ---: | ---: | ---: |")
+        for entry in rate_residuals:
+            lines.append(f"| `{entry['resource']}` | {entry['count']} | "
+                         f"{entry['median_relative']:.6g} | {entry['max_relative']:.6g} |")
+        lines.append("")
     lines.append("### Target universe")
     lines.append("")
     counts = metadata.get("target_counts", {})
@@ -979,6 +1060,34 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
         lines.append(
             f"| `{_md_escape(key)}` | {_md_escape(info['class'])} | {group.count} | "
             f"{_md_escape(info.get('decision') or '—')} | {_md_escape(reason)} |")
+    lines.append("")
+    evidence_groups = sorted(
+        key for key in groups
+        if classes[key]["class"] in ("v1 bug", "newer vintage"))
+    lines.append("## Evidence for v1 bug and newer vintage groups")
+    lines.append("")
+    if not evidence_groups:
+        lines.append("No group is classed v1 bug or newer vintage.")
+    else:
+        lines.append("One concrete example row per group, with the specific code line or source/issue "
+                     "evidence the owner can check without opening the CSV.")
+        lines.append("")
+        for key in evidence_groups:
+            group = groups[key]
+            info = classes[key]
+            example = group.examples[0] if group.examples else None
+            lines.append(f"### `{key}` — {info['class']} ({group.count} facts)")
+            lines.append("")
+            lines.append(f"- Decision / issue cited: {info.get('decision') or '—'}")
+            lines.append(f"- Specific evidence: {info.get('evidence') or info.get('reason')}")
+            if example:
+                lines.append(f"- Example target: `{example.get('target')}`, coordinates "
+                             f"`{example.get('coordinates')}`")
+                lines.append(f"  - v1: value={_fmt_num(example.get('v1_value'))}, "
+                             f"status={example.get('v1_status') or '∅'}, sources=`{example.get('v1_sources') or ''}`")
+                lines.append(f"  - v2: value={_fmt_num(example.get('v2_value'))}, "
+                             f"status={example.get('v2_status') or '∅'}, sources=`{example.get('v2_sources') or ''}`")
+            lines.append("")
     lines.append("")
     lines.append("## Unclassified — owner")
     lines.append("")
@@ -1262,6 +1371,37 @@ def run_report(*, v1_api: str, v2_api: str, out_dir: str | Path,
     if aedar_meta is not None:
         metadata["aedar"] = aedar_meta
     metadata["unit_pairs"] = unit_pairs
+    rate_values: dict[str, list[float]] = {}
+    for row in differences:
+        if row.get("diff_kind") != "value" or row.get("resource_v2") not in RATE_RESOURCES:
+            continue
+        try:
+            v1_value = float(row.get("v1_value"))
+            v2_value = float(row.get("v2_value"))
+        except (TypeError, ValueError):
+            continue
+        if v1_value == 0:
+            continue
+        relative = abs(v2_value / v1_value - 1.0)
+        if math.isfinite(relative):
+            rate_values.setdefault(row["resource_v2"], []).append(relative)
+    rate_residuals = []
+    for resource in RATE_RESOURCES:
+        values = sorted(rate_values.get(resource, []))
+        if not values:
+            rate_residuals.append({"resource": resource, "count": 0,
+                                   "median_relative": 0.0, "max_relative": 0.0})
+            continue
+        middle = len(values) // 2
+        median = (values[middle] if len(values) % 2 else
+                  (values[middle - 1] + values[middle]) / 2.0)
+        rate_residuals.append({
+            "resource": resource,
+            "count": len(values),
+            "median_relative": median,
+            "max_relative": max(values),
+        })
+    metadata["rate_residuals"] = rate_residuals
     if notes:
         metadata["notes"] = notes
     outputs = write_outputs(out_dir, differences=differences, groups=groups,
