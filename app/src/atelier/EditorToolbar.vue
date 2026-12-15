@@ -46,8 +46,6 @@ import {
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
-import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
-const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import {
   CLASSES_ECHELLE, MAX_ARRETS_SEQUENTIELLE, echelleAvecArrets, echelleAvecKind,
   echelleEffective, estDivergente,
@@ -719,9 +717,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                    de la boîte, où le défilement propre les cachait sous le pli. -->
               <PanneauAncre :ouvert="isFigure && ouvert === 'figureColor'" :ancre="declencheur" @fermer="ouvert = ''">
               <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
-                <div class="ed-swatches">
-                  <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
-                </div>
+                <PresetsCouleur :selection="figureMarkColor" @choisir="(hex) => pick(() => emit('setFigureMarkColor', hex))" />
                 <div class="ed-panel__actions">
                   <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
                   <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @change="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
@@ -927,9 +923,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
     <PanneauAncre :ouvert="ouvert === 'textColor'" :ancre="declencheur" @fermer="ouvert = ''">
     <div v-if="ouvert === 'textColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du texte">
       <span class="ed-panel__label">Couleur du texte</span>
-      <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: textColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du texte : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setTextColor', c.value))" />
-        </div>
+      <PresetsCouleur :selection="textColor" @choisir="(hex) => pick(() => emit('setTextColor', hex))" />
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setTextColor', null))">Aucune</button>
         <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof textColor === 'string' && textColor.startsWith('#') ? textColor : '#1b1b1b'" @change="emit('setTextColor', ($event.target as HTMLInputElement).value)" /></label>
@@ -940,9 +934,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
     <PanneauAncre :ouvert="ouvert === 'highlight'" :ancre="declencheur" @fermer="ouvert = ''">
     <div v-if="ouvert === 'highlight'" class="ed-panel ed-panel--colors" role="group" aria-label="Surlignage">
       <span class="ed-panel__label">Surlignage</span>
-      <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: highlightColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Surlignage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setHighlight', c.value))" />
-        </div>
+      <PresetsCouleur :selection="highlightColor" @choisir="(hex) => pick(() => emit('setHighlight', hex))" />
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setHighlight', null))">Aucun</button>
         <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof highlightColor === 'string' && highlightColor.startsWith('#') ? highlightColor : '#fff59d'" @change="emit('setHighlight', ($event.target as HTMLInputElement).value)" /></label>
@@ -997,9 +989,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
     <PanneauAncre :ouvert="inTable && ouvert === 'fill'" :ancre="declencheur" @fermer="ouvert = ''">
     <div v-if="inTable && ouvert === 'fill'" class="ed-panel" role="group" aria-label="Remplissage">
       <span class="ed-panel__label">Remplissage</span>
-      <div class="ed-swatches">
-        <button v-for="c in GROUPES_COULEURS_PREDEFINIES.flatMap(g => g.couleurs)" :key="c.value + c.label" type="button" class="ed-swatch" :style="{ background: c.value, outline: cellBackground === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Remplissage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setCell', 'background', c.value))" />
-      </div>
+      <PresetsCouleur :selection="cellBackground" @choisir="(hex) => pick(() => emit('setCell', 'background', hex))" />
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setCell', 'background', null))">Aucune</button>
       <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof cellBackground === 'string' && cellBackground.startsWith('#') ? cellBackground : '#ffffff'" @change="emit('setCell', 'background', ($event.target as HTMLInputElement).value)" /></label>
     </div>
@@ -1014,9 +1004,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <label><input type="checkbox" :checked="cellBorderState.borderBottom === true" :indeterminate="cellBorderState.borderBottom === 'mixed'" @change="onBorderSide('borderBottom', $event)" /> Bas</label>
         <label><input type="checkbox" :checked="cellBorderState.borderLeft === true" :indeterminate="cellBorderState.borderLeft === 'mixed'" @change="onBorderSide('borderLeft', $event)" /> Gauche</label>
       </div>
-      <div class="ed-swatches">
-        <button v-for="c in GROUPES_COULEURS_PREDEFINIES.flatMap(g => g.couleurs)" :key="c.value + c.label" type="button" class="ed-swatch" :style="{ background: c.value, outline: borderColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur de bordure : ${c.label}`" @mousedown.prevent @click="emit('setCell', 'borderColor', c.value)" />
-      </div>
+      <PresetsCouleur :selection="borderColor" @choisir="(hex) => emit('setCell', 'borderColor', hex)" />
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setCell', 'borderColor', null))">Aucune</button>
       <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof borderColor === 'string' && borderColor.startsWith('#') ? borderColor : '#1b1b1b'" @change="emit('setCell', 'borderColor', ($event.target as HTMLInputElement).value)" /></label>
       <label class="ed-pop__row">Largeur <input type="number" min="1" max="3" :value="borderWidth" @change="emit('setCell', 'borderWidth', Number(($event.target as HTMLInputElement).value))" /></label>
@@ -1100,7 +1088,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-pop__row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }
-.ed-swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .ed-swatch { width: 22px; height: 22px; border: 1px solid var(--editorial-page-border-color, #ddd); padding: 0; cursor: pointer; background: transparent; }
 .ed-custom-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-custom-color input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; }
