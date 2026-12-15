@@ -118,14 +118,17 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
   al <- aedar_aligner_agregats(agregats, jeu, resource_id)
   reels <- al$registre
   n <- al$n
+  horizons <- aedar_horizons()
+  modes <- aedar_modes()
+  modes_ensemble <- aedar_modes_ensemble()
   axes <- list(
     list(name = "typequ", keys = c(reels, AEDAR_TYPEQU_ENSEMBLE)),
-    list(name = "horizon", keys = AEDAR_HORIZONS),
-    list(name = "mode", keys = AEDAR_MODES))
+    list(name = "horizon", keys = horizons),
+    list(name = "mode", keys = modes))
   blocs <- list(
-    list(typequ = reels, horizon = AEDAR_HORIZONS, mode = AEDAR_MODES),
-    list(typequ = AEDAR_TYPEQU_ENSEMBLE, horizon = AEDAR_HORIZONS,
-         mode = AEDAR_MODES_ENSEMBLE))
+    list(typequ = reels, horizon = horizons, mode = modes),
+    list(typequ = AEDAR_TYPEQU_ENSEMBLE, horizon = horizons,
+         mode = modes_ensemble))
   sources_jeux <- aedar_sources_jeux(jeu, vintages)
   derivation <- derivation_source(
     niveaux_calcules_agregats(agregats$territoires, jeu))
@@ -133,8 +136,8 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
     resource_id, unit, TRUE, axes, jeu, sources_jeux$sources,
     sources_jeux$jeux$source_sets, derivation, valid_combinations = blocs)
   mesures <- character(0)
-  for (h in AEDAR_HORIZONS) {
-    for (mode in AEDAR_MODES) {
+  for (h in horizons) {
+    for (mode in modes) {
       mesures <- c(mesures, paste0("count_", h, "_", mode, "_", famille))
     }
   }
@@ -149,8 +152,8 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
   famille_ensemble <- if (identical(famille, "share")) "part" else "moyenne"
   faits <- al$faits
   idx <- al$idx
-  for (h in AEDAR_HORIZONS) {
-    for (mode in AEDAR_MODES) {
+  for (h in horizons) {
+    for (mode in modes) {
       col <- paste0("count_", h, "_", mode, "_", famille)
       val_tq <- faits[[col]][idx]
       dim(val_tq) <- c(n, length(reels))
@@ -168,7 +171,7 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
       denominateurs[rows, ] <- matrix(st$denominateur, nrow = length(reels),
                                       ncol = n)
       statuts[rows, ] <- matrix(st$statut, nrow = length(reels), ncol = n)
-      if (mode %in% AEDAR_MODES_ENSEMBLE) {
+      if (mode %in% modes_ensemble) {
         rows_e <- which(combos$typequ == AEDAR_TYPEQU_ENSEMBLE &
                           combos$horizon == h & combos$mode == mode)
         if (length(rows_e) != 1L) {
@@ -221,11 +224,14 @@ ressource_aedar_distribution <- function(agregats, jeu_reference, vintages) {
   al <- aedar_aligner_agregats(agregats, jeu, resource_id)
   reels <- al$registre
   n <- al$n
+  horizons <- aedar_horizons()
+  modes <- aedar_modes()
+  statistiques <- aedar_statistiques()
   axes <- list(
     list(name = "typequ", keys = reels),
-    list(name = "horizon", keys = AEDAR_HORIZONS),
-    list(name = "mode", keys = AEDAR_MODES),
-    list(name = "statistique", keys = AEDAR_STATISTIQUES))
+    list(name = "horizon", keys = horizons),
+    list(name = "mode", keys = modes),
+    list(name = "statistique", keys = statistiques))
   sources_jeux <- aedar_sources_jeux(jeu, vintages)
   derivation <- derivation_source(
     niveaux_calcules_agregats(agregats$territoires, jeu))
@@ -233,9 +239,9 @@ ressource_aedar_distribution <- function(agregats, jeu_reference, vintages) {
     resource_id, "équipements", FALSE, axes, jeu, sources_jeux$sources,
     sources_jeux$jeux$source_sets, derivation, valid_combinations = NULL)
   mesures <- character(0)
-  for (h in AEDAR_HORIZONS) {
-    for (mode in AEDAR_MODES) {
-      for (stat in AEDAR_STATISTIQUES) {
+  for (h in horizons) {
+    for (mode in modes) {
+      for (stat in statistiques) {
         mesures <- c(mesures, paste0("count_", h, "_", mode, "_", stat))
       }
     }
@@ -247,9 +253,9 @@ ressource_aedar_distribution <- function(agregats, jeu_reference, vintages) {
   statuts <- matrix("not_available", nrow = ncombo, ncol = n)
   faits <- al$faits
   idx <- al$idx
-  for (h in AEDAR_HORIZONS) {
-    for (mode in AEDAR_MODES) {
-      for (stat in AEDAR_STATISTIQUES) {
+  for (h in horizons) {
+    for (mode in modes) {
+      for (stat in statistiques) {
         col <- paste0("count_", h, "_", mode, "_", stat)
         val_tq <- faits[[col]][idx]
         dim(val_tq) <- c(n, length(reels))

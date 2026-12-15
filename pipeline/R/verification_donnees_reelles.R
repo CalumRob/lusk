@@ -1574,6 +1574,10 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
   }
   registre <- read_aedar_typequ_registry()
   typequ_axis <- as.character(registre$TYPEQU)
+  horizons <- aedar_horizons()
+  modes <- aedar_modes()
+  modes_ensemble <- aedar_modes_ensemble()
+  statistiques <- aedar_statistiques()
   jeu <- lire_reference_v2_jeu(reference)
 
   # --- 1. Invariants des faits bruts (les octets sont ceux des pins) --------
@@ -1602,12 +1606,13 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     }
     cle <- paste(ids, as.character(x$TYPEQU), sep = "\r")
     groupes <- split(as.character(x$TYPEQU), ids)
-    if (anyDuplicated(cle) > 0L || any(lengths(groupes) != 235L) ||
+    if (anyDuplicated(cle) > 0L || any(lengths(groupes) != AEDAR_TYPEQU_REGISTRY_COUNT) ||
         !all(vapply(groupes, function(g) setequal(g, typequ_axis),
                     logical(1)))) {
       stop(erreur_verrou_casse(paste0(
         "Verrou « données réelles » cassé — ", sujet,
-        " : axe TYPEQU 235 non dense au niveau ", level, ".")))
+        " : axe TYPEQU ", AEDAR_TYPEQU_REGISTRY_COUNT, " non dense au niveau ",
+        level, ".")))
     }
     labels <- registre$LIB_TYPEQU[match(x$TYPEQU, registre$TYPEQU)]
     if (anyNA(labels) ||
@@ -1699,7 +1704,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     cols <- which(jeu$types_cibles == level)
     codes <- jeu$ordre_cibles[cols]
     cle <- paste(ids, as.character(x$TYPEQU), sep = "\r")
-    pos <- match(paste(rep(codes, each = 235L),
+    pos <- match(paste(rep(codes, each = AEDAR_TYPEQU_REGISTRY_COUNT),
                        rep(typequ_axis, times = length(codes)), sep = "\r"),
                  cle)
     if (anyNA(pos)) {
@@ -1711,8 +1716,8 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     adr <- as.numeric(x$n_addresses[idx_prem])
     couv <- as.character(x$coverage_status[idx_prem])
     obs <- matrix(as.numeric(x$n_observed[pos]),
-                  nrow = length(codes), ncol = 235L, byrow = TRUE)
-    adr_mat <- matrix(adr, nrow = length(codes), ncol = 235L)
+                  nrow = length(codes), ncol = AEDAR_TYPEQU_REGISTRY_COUNT, byrow = TRUE)
+    adr_mat <- matrix(adr, nrow = length(codes), ncol = AEDAR_TYPEQU_REGISTRY_COUNT)
     obs_ok <- rowSums(!is.finite(obs) | obs < 0 | obs > adr_mat) == 0L
     grille[[level]] <- list(
       x = x, pos = pos, cols = cols, adr = adr,
@@ -1720,7 +1725,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
   }
   matrice_brute <- function(info, colonne) {
     v <- as.numeric(info$x[[colonne]][info$pos])
-    matrix(v, nrow = length(info$adr), ncol = 235L, byrow = TRUE)
+    matrix(v, nrow = length(info$adr), ncol = AEDAR_TYPEQU_REGISTRY_COUNT, byrow = TRUE)
   }
   # Une part/moyenne publiée = valeur source × n_addresses / n_addresses ;
   # l'ensemble publié = n_addresses × somme des 235 valeurs sous la loi.
@@ -1737,10 +1742,10 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
       if (!length(info$cols)) next
       den_vec <- info$adr
       n_l <- length(den_vec)
-      den_t <- matrix(den_vec, nrow = 235L, ncol = n_l, byrow = TRUE)
-      couv_t <- matrix(info$covered, nrow = 235L, ncol = n_l, byrow = TRUE)
-      for (h in AEDAR_HORIZONS) {
-        for (mode in AEDAR_MODES) {
+      den_t <- matrix(den_vec, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+      couv_t <- matrix(info$covered, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+      for (h in horizons) {
+        for (mode in modes) {
           colonne <- paste0("count_", h, "_", mode, "_", colonne_suffixe)
           brut_t <- t(matrice_brute(info, colonne))
           dispo <- couv_t & is.finite(brut_t)
@@ -1748,7 +1753,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
           att_num[!dispo] <- NA_real_
           att_den <- den_t
           att_den[!dispo] <- NA_real_
-          att_stat <- matrix("not_available", nrow = 235L, ncol = n_l)
+          att_stat <- matrix("not_available", nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l)
           att_stat[dispo] <- "measured"
           idx_hm <- groupes_hm[[paste(h, mode, sep = "\r")]]
           est_ensemble <- as.character(combos$typequ[idx_hm]) ==
@@ -1765,7 +1770,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
           verifier_aedar_statuts(
             f$statuts[rows, info$cols, drop = FALSE], att_stat, sujet,
             paste0(detail, " statuts"))
-          if (mode %in% AEDAR_MODES_ENSEMBLE) {
+          if (mode %in% modes_ensemble) {
             ok_val <- info$covered &
               colSums(!is.finite(brut_t) | brut_t < 0, na.rm = TRUE) == 0L
             if (identical(colonne_suffixe, "share")) {
@@ -1821,16 +1826,16 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     info <- grille[[level]]
     if (!length(info$cols)) next
     n_l <- length(info$adr)
-    couv_t <- matrix(info$covered, nrow = 235L, ncol = n_l, byrow = TRUE)
-    for (h in AEDAR_HORIZONS) {
-      for (mode in AEDAR_MODES) {
-        for (stat in AEDAR_STATISTIQUES) {
+    couv_t <- matrix(info$covered, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+    for (h in horizons) {
+      for (mode in modes) {
+        for (stat in statistiques) {
           colonne <- paste0("count_", h, "_", mode, "_", stat)
           brut_t <- t(matrice_brute(info, colonne))
           dispo <- couv_t & is.finite(brut_t)
           att_val <- brut_t
           att_val[!dispo] <- NA_real_
-          att_stat <- matrix("not_available", nrow = 235L, ncol = n_l)
+          att_stat <- matrix("not_available", nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l)
           att_stat[dispo] <- "measured"
           rows <- groupes_hms[[paste(h, mode, stat, sep = "\r")]]
           detail <- paste0("aedar_distribution ", level, " ", mode, " h", h,

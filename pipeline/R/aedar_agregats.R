@@ -26,17 +26,51 @@ vintages_aedar <- function(cache = "data/raw") {
 # chemin graphe, le SHA-256 du registre ; les pins sha1 producteur restent
 # au téléchargeur script-side (`read_aedar_aggregate_inputs()`) — et validé
 # par `validate_aedar_aggregates()` (schéma/axe TYPEQU 235 dense, dénominateurs).
-# Axes et libellés constants de l'AEDAR v2 (littéraux auto-portants : la règle
-# d'ordre de chargement interdit de dériver un objet d'un autre fichier au
-# chargement). Les 235 TYPEQU viennent de `read_aedar_typequ_registry()` à
-# l'appel.
-AEDAR_MODES <- c("walk", "transit", "transit_gain", "bike_lts2", "bike_lts4",
-                 "car")
-AEDAR_MODES_ENSEMBLE <- c("walk", "transit", "bike_lts2", "bike_lts4", "car")
-AEDAR_HORIZONS <- c("5", "10", "15", "20")
-AEDAR_STATISTIQUES <- c("min", "max", "decile1", "decile2", "decile3",
-                        "decile4", "decile5", "decile6", "decile7",
-                        "decile8", "decile9")
+# Axes dérivés À L'APPEL des constantes existantes — aucune nouvelle liste de
+# modes/horizons/statistiques recopiée : les 312 mesures du producteur
+# (`AEDAR_AGGREGATE_MEASURES`, aedar_aggregates.R) donnent le jeu complet des
+# modes et statistiques ; les 40 lectures d'ensemble
+# (`aedar_aggregate_reading_bindings()`, aedar_aggregates.R) donnent ses modes,
+# horizons et familles (transit_gain n'en fait pas partie). La règle d'ordre de
+# chargement interdit tout objet dérivé au chargement ; les 235 TYPEQU viennent
+# de `read_aedar_typequ_registry()` à l'appel.
+aedar_decomposition_mesures <- function(mesures = AEDAR_AGGREGATE_MEASURES) {
+  if (!all(grepl("^count_[0-9]+_.+_[^_]+$", mesures))) {
+    stop("Mesure AEDAR illisible", call. = FALSE)
+  }
+  reste <- sub("^count_[0-9]+_", "", mesures)
+  data.frame(
+    horizon = sub("^count_([0-9]+)_.*$", "\\1", mesures),
+    mode = sub("_[^_]*$", "", reste),
+    statistique = sub("^.*_", "", reste),
+    stringsAsFactors = FALSE)
+}
+
+# Les 40 lectures d'ensemble du producteur : 5 modes × 4 horizons × 2
+# familles, dérivées des liaisons uniques `aedar_aggregate_reading_bindings()`.
+aedar_lectures_ensemble <- function(bindings = aedar_aggregate_reading_bindings()) {
+  colonnes <- bindings$underlying
+  if (!all(grepl("^count_[0-9]+_.+_(share|mean)$", colonnes))) {
+    stop("Liaison AEDAR d'ensemble illisible", call. = FALSE)
+  }
+  reste <- sub("^count_[0-9]+_", "", colonnes)
+  familles <- unname(c(share = "part", mean = "moyenne")[
+    sub("^.*_", "", reste)])
+  data.frame(
+    horizon = sub("^count_([0-9]+)_.*$", "\\1", colonnes),
+    mode = sub("_[^_]*$", "", reste),
+    famille = familles,
+    colonne = colonnes,
+    stringsAsFactors = FALSE)
+}
+
+aedar_horizons <- function() unique(aedar_lectures_ensemble()$horizon)
+aedar_modes_ensemble <- function() unique(aedar_lectures_ensemble()$mode)
+aedar_modes <- function() unique(aedar_decomposition_mesures()$mode)
+aedar_statistiques <- function() {
+  d <- aedar_decomposition_mesures()
+  unique(d$statistique[!d$statistique %in% c("share", "mean")])
+}
 AEDAR_TYPEQU_ENSEMBLE <- "ensemble"
 
 # construire_brut_aedar_agregats --------------------------------------------------
@@ -176,7 +210,8 @@ construire_agregats_aedar <- function(brut_aedar_agregats, squelette) {
     if (nrow(x) != n_terr * AEDAR_TYPEQU_REGISTRY_COUNT ||
         !identical(as.character(x$TYPEQU),
                    rep(typequ_axis, times = n_terr))) {
-      manquer("niveau ", level, " : axe TYPEQU non dense (235 par territoire)")
+      manquer("niveau ", level, " : axe TYPEQU non dense (",
+              AEDAR_TYPEQU_REGISTRY_COUNT, " par territoire)")
     }
     mat_adr <- matrix(as.numeric(x$n_addresses),
                       nrow = n_terr, byrow = TRUE)
@@ -250,31 +285,26 @@ construire_agregats_aedar <- function(brut_aedar_agregats, squelette) {
       type = rep(level, n_terr), code = codes_sq,
       n_addresses = adr, coverage_status = couverture,
       stringsAsFactors = FALSE)
-    for (mode in AEDAR_MODES_ENSEMBLE) {
-      for (h in AEDAR_HORIZONS) {
-        col_part <- paste0("count_", h, "_", mode, "_share")
-        col_moy <- paste0("count_", h, "_", mode, "_mean")
-        part <- matrix(as.numeric(x[[col_part]]), nrow = n_terr, byrow = TRUE)
-        moy <- matrix(as.numeric(x[[col_moy]]), nrow = n_terr, byrow = TRUE)
-        ok_part <- commun & vapply(seq_len(n_terr), function(i)
-          all(is.finite(part[i, ])) && all(part[i, ] >= 0) &&
-            all(part[i, ] <= 1), logical(1))
-        num_part <- rep(NA_real_, n_terr)
-        if (any(ok_part)) {
-          num_part[ok_part] <- adr[ok_part] * rowSums(part[ok_part, ,
-                                                          drop = FALSE])
+    lectures <- aedar_lectures_ensemble()
+    for (b in seq_len(nrow(lectures))) {
+      h <- lectures$horizon[[b]]
+      mode <- lectures$mode[[b]]
+      famille <- lectures$famille[[b]]
+      valeurs <- matrix(as.numeric(x[[lectures$colonne[[b]]]]),
+                        nrow = n_terr, byrow = TRUE)
+      ok <- commun & vapply(seq_len(n_terr), function(i) {
+        if (!all(is.finite(valeurs[i, ])) || any(valeurs[i, ] < 0)) {
+          return(FALSE)
         }
-        ok_moy <- commun & vapply(seq_len(n_terr), function(i)
-          all(is.finite(moy[i, ])) && all(moy[i, ] >= 0), logical(1))
-        num_moy <- rep(NA_real_, n_terr)
-        if (any(ok_moy)) {
-          num_moy[ok_moy] <- adr[ok_moy] * rowSums(moy[ok_moy, , drop = FALSE])
-        }
-        terr[[paste0("ensemble_part_", h, "_", mode, "_numerateur")]] <- num_part
-        terr[[paste0("ensemble_part_", h, "_", mode, "_ok")]] <- ok_part
-        terr[[paste0("ensemble_moyenne_", h, "_", mode, "_numerateur")]] <- num_moy
-        terr[[paste0("ensemble_moyenne_", h, "_", mode, "_ok")]] <- ok_moy
+        if (identical(famille, "part")) all(valeurs[i, ] <= 1) else TRUE
+      }, logical(1))
+      num <- rep(NA_real_, n_terr)
+      if (any(ok)) {
+        num[ok] <- adr[ok] * rowSums(valeurs[ok, , drop = FALSE])
       }
+      terr[[paste0("ensemble_", famille, "_", h, "_", mode,
+                   "_numerateur")]] <- num
+      terr[[paste0("ensemble_", famille, "_", h, "_", mode, "_ok")]] <- ok
     }
     territoires[[level]] <- terr
   }
