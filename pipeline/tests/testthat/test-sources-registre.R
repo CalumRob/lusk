@@ -86,7 +86,7 @@ manifestes_telecharges <- function() {
     stationnement = sources_pour(registre_agregats()[["stationnement"]]$sources),
     ravitaillement = sources_pour(registre_agregats()[["ravitaillement"]]$sources),
     raccordement = sources_pour(registre_agregats()[["raccordement"]]$sources),
-    aedar = MANIFEST_AEDAR,
+    aedar = sources_pour(registre_agregats()[["aedar"]]$sources),
     membres_programmes = sources_pour(registre_agregats()[["membres_programmes"]]$sources),
     subventions = sources_pour(registre_agregats()[["subventions"]]$sources),
     MANIFEST_CLASSES_DENSITE = MANIFEST_CLASSES_DENSITE,

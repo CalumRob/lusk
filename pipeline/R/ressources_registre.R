@@ -84,7 +84,8 @@
 # registre accepte ces noms déclarés et refuse tout autre nom hors
 # `brut_<slug>` (test-ressources-registre).
 bruts_mobilite_nommes_par_contenu <- function() {
-  c("brut_reseaux_osm", "brut_amenagements_cyclables", "brut_bornes")
+  c("brut_reseaux_osm", "brut_amenagements_cyclables", "brut_bornes",
+    "brut_aedar_agregats")
 }
 
 registre_agregats <- function() {
@@ -453,7 +454,22 @@ registre_agregats <- function() {
       extractions_brut = NULL,
       brut_builder = "construire_brut_raccordement",
       vintages_builder = "vintages_raccordement",
-      raccordement = TRUE)
+      raccordement = TRUE),
+    # #1363 PR4 : l'agrégat AEDAR (admin seulement — les zonages sont des
+    # cohortes, décision owner round 2) sur les quatre agrégats territoriaux
+    # épinglés par SHA-256 (brut_aedar_agregats) et le squelette canonique.
+    aedar = list(
+      slug = "aedar", nom = "agregats_aedar",
+      brut = "brut_aedar_agregats",
+      agregateur = "construire_agregats_aedar",
+      vintages = "vintages_table_aedar",
+      entrees = list(squelette = as.name("squelette_canonique")),
+      sources = as.character(MANIFEST_AEDAR$id),
+      sources_brut = NULL,
+      extractions_brut = NULL,
+      brut_builder = "construire_brut_aedar_agregats",
+      vintages_builder = "vintages_aedar",
+      raccordement = FALSE)
   )
   # Le contrat rejoue à chaque appel (même discipline que sources_registre) :
   # un agrégat fautif arrête bruyamment, jamais un run.
@@ -881,7 +897,11 @@ registre_ressources <- function() {
       "agregats_ravitaillement", "vintages_table_ravitaillement"),
     par_producteur(
       c("raccordement_courbe"),
-      "agregats_raccordement", "vintages_table_raccordement")
+      "agregats_raccordement", "vintages_table_raccordement"),
+    # #1363 PR4 : les trois ressources AEDAR (Q-A1), admin seulement.
+    par_producteur(
+      c("aedar_part", "aedar_moyenne", "aedar_distribution"),
+      "agregats_aedar", "vintages_table_aedar")
   )
   verifier_contrat_registre_ressources(registre, registre_agregats())
   registre

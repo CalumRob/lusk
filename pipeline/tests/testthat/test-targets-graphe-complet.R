@@ -65,7 +65,8 @@ test_that("le graphe câble les producteurs depuis les registres — aucun pas p
                        "vintages_table_offre_cyclable"),
     stationnement = c("brut_stationnement", "vintages_table_stationnement"),
     ravitaillement = c("brut_bornes", "vintages_table_ravitaillement"),
-    raccordement = c("brut_raccordement", "vintages_table_raccordement"))
+    raccordement = c("brut_raccordement", "vintages_table_raccordement"),
+    aedar = c("brut_aedar_agregats", "vintages_table_aedar"))
   for (theme in names(familles_couche1)) {
     expect_true(
       all(familles_couche1[[theme]] %in% noms),
@@ -913,12 +914,20 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
   expect_length(intersect(ids_mobilite, c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                              ids_blocs, ids_ex_milieux,
                                              ids_ex_programmes)), 0L)
+  ids_aedar <- ids_ressources_registre("aedar")
+  expect_length(ids_aedar, 3L)
+  expect_length(intersect(ids_aedar, c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
+                                        ids_blocs, ids_ex_milieux, ids_ex_programmes,
+                                        ids_mobilite)), 0L)
   expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                   ids_blocs, ids_ex_milieux,
                   ids_ex_programmes, ids_mobilite), 41L)
+  expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
+                  ids_blocs, ids_ex_milieux,
+                  ids_ex_programmes, ids_mobilite, ids_aedar), 44L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                  ids_blocs, ids_ex_milieux,
-                                 ids_ex_programmes, ids_mobilite,
+                                 ids_ex_programmes, ids_mobilite, ids_aedar,
                                  "reference_territoires"))
   expect_identical(anyDuplicated(id_formes), 0L)
   expect_identical(anyDuplicated(noms), 0L)
@@ -2504,4 +2513,78 @@ test_that("les 16 formes mobilité PR3 ont leurs amonts exacts (égalité d'ense
       expect_setequal(sources_amont, sources_attendues)
     }
   }
+})
+
+test_that("graphe complet : chaîne AEDAR PR4 (brut épinglé, agrégat, vintages, 3 formes) et amonts exacts", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+  commande <- function(nom) gsub("\\s+", "", manifeste$command[manifeste$name == nom])
+  ids <- as.character(MANIFEST_AEDAR$id)
+  ids_formes <- paste0("forme_", ids_ressources_registre("aedar"))
+  for (cible in c("brut_aedar_agregats", "vintages_table_aedar",
+                  "agregats_aedar", ids_formes)) {
+    expect_identical(sum(noms == cible), 1L, info = cible)
+  }
+  expect_false("brut_aedar_adresses" %in% noms)
+  for (id in ids) {
+    expect_identical(sum(noms == paste0("source_", id)), 1L, info = id)
+    expect_identical(sum(noms == paste0("fichier_", id)), 1L, info = id)
+  }
+  # Amonts exacts : brut -> 4 fichiers + builder ; agrégat -> brut + squelette
+  # + builder ; vintages -> 4 fichiers + sources_pour + garde + builder.
+  expect_identical(sort(dependances("brut_aedar_agregats")),
+                   sort(c("construire_brut_aedar_agregats",
+                          paste0("fichier_", ids))))
+  expect_identical(sort(dependances("agregats_aedar")),
+                   sort(c("brut_aedar_agregats", "construire_agregats_aedar",
+                          "squelette_canonique")))
+  expect_identical(sort(dependances("vintages_table_aedar")),
+                   sort(c(paste0("fichier_", ids), "sources_pour",
+                          "verifier_vintages_attestees", "vintages_aedar")))
+  for (cible in ids_formes) {
+    expect_setequal(intersect(dependances(cible), stems),
+                    c("agregats_aedar", "forme_reference_territoires",
+                      "vintages_table_aedar"))
+  }
+  # Commandes : agrégateur par symbole sur le brut + squelette, pin SHA-256
+  # figé en littéral dans la commande du brut (faits du registre, #1462).
+  expect_true(grepl(
+    "construire_agregats_aedar(brut_aedar_agregats,squelette=squelette_canonique)",
+    commande("agregats_aedar"), fixed = TRUE))
+  cmd_brut <- commande("brut_aedar_agregats")
+  expect_true(grepl("construire_brut_aedar_agregats", cmd_brut, fixed = TRUE))
+  for (i in seq_along(ids)) {
+    expect_true(grepl(paste0("fichier_", ids[[i]], "="), cmd_brut,
+                      fixed = TRUE), info = ids[[i]])
+    expect_true(grepl(paste0("pin_", ids[[i]], "="), cmd_brut,
+                      fixed = TRUE), info = ids[[i]])
+    expect_true(grepl(as.character(MANIFEST_AEDAR$sha256[[i]]), cmd_brut,
+                      fixed = TRUE), info = ids[[i]])
+  }
+  for (id in c("aedar_part", "aedar_moyenne", "aedar_distribution")) {
+    expect_true(grepl(
+      paste0("ressource_", id, "(agregats_aedar,jeu,vintages_table_aedar)"),
+      commande(paste0("forme_", id)), fixed = TRUE), info = id)
+  }
+  # Le run léger ne tire aucun target AEDAR (sources manuelles hors cron light).
+  amont <- function(cibles) {
+    vus <- cibles; file <- cibles
+    while (length(file)) {
+      suivants <- setdiff(unique(aretes$from[aretes$to %in% file]), vus)
+      vus <- c(vus, suivants); file <- suivants
+    }
+    intersect(vus, stems)
+  }
+  cloture <- amont(cibles_cron())
+  expect_length(cloture, 148L)
+  exclus_aedar <- c("brut_aedar_agregats", "agregats_aedar",
+                    "vintages_table_aedar", ids_formes,
+                    paste0("source_", ids), paste0("fichier_", ids))
+  expect_false(any(exclus_aedar %in% cloture))
 })

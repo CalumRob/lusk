@@ -207,6 +207,18 @@ test_that("les commandes de brut ne changent que sur une ligne qu'elles déclare
   expect_identical(commandes_changees(reference, apres_pin),
                    "brut_offre_tc")
 
+  # #1363 PR4 : un pin d'agrégat AEDAR change (sha256 de aedar_aggregate_epci) :
+  # seul le brut qui le déclare change — brut_aedar_agregats.
+  modifiee_pin_aedar <- lignes_reelles
+  modifiee_pin_aedar$sha256[
+    modifiee_pin_aedar$id == "aedar_aggregate_epci"] <-
+    paste(rep("b", 64L), collapse = "")
+  avec_registre_sources(modifiee_pin_aedar, {
+    apres_pin_aedar <- grappes_brut_commandes()
+  })
+  expect_identical(commandes_changees(reference, apres_pin_aedar),
+                   "brut_aedar_agregats")
+
   # (2ter) une ligne OCS-GE change (fichier de ocsge_artificialisation_22_2025) :
   # seuls les bruts qui la déclarent changent — brut_artificialisation (les onze
   # lignes OCS-GE) et brut_surface_routiere / brut_mobilite (les quatre
