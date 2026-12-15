@@ -575,32 +575,47 @@ extraire_gpkg_ocsge <- function(archive, extrait) {
   stop("Format d'archive OCS-GE inconnu : .", ext, call. = FALSE)
 }
 
+# lignes_manifest_ocsge / fichier_manifest_ocsge -----------------------------------
+# L'UNIQUE lecture id -> ligne/fichier du manifeste OCS-GE — sur le manifeste
+# `manifest_ocsge` que le graphe fige en fait du registre (`faits_registre_brut`,
+# `sources_pour()` une fois), jamais sur un fragment `MANIFEST_*` relu ici :
+# `gpkg_ocsge_trouve` relisait `MANIFEST_OCSGE`/`MANIFEST_OCSGE_PATCH`, un
+# second résolveur id -> fichier à côté de `sources_pour()`, sans son contrat
+# et invisible à la marche fonctions-seules (revue #1467). Le manifeste passé
+# porte les lignes OCS-GE déclarées par le brut (`id`, `fichier`, `vintage`).
+lignes_manifest_ocsge <- function(manifest_ocsge, id) {
+  if (!is.data.frame(manifest_ocsge) ||
+      !all(c("id", "fichier") %in% names(manifest_ocsge))) {
+    stop("Manifeste OCS-GE corrompu — le manifeste doit porter id et fichier.",
+         call. = FALSE)
+  }
+  lignes <- manifest_ocsge[as.character(manifest_ocsge$id) == as.character(id),
+                           , drop = FALSE]
+  if (nrow(lignes) > 1L) {
+    stop("Manifeste OCS-GE corrompu — id dupliqué : ", id, ".", call. = FALSE)
+  }
+  lignes
+}
+
+fichier_manifest_ocsge <- function(manifest_ocsge, id) {
+  lignes <- lignes_manifest_ocsge(manifest_ocsge, id)
+  if (nrow(lignes) != 1L) {
+    stop("Archive OCS-GE inconnue du manifeste : ", id, " (absente).",
+         call. = FALSE)
+  }
+  as.character(lignes$fichier[[1L]])
+}
+
 # gpkg_ocsge_trouve ------------------------------------------------------------------
 # Le défaut des arguments « chemin extrait » des builders OCS-GE (appels hors
 # graphe : la cible d'extraction n'a pas tourné, le chemin rejoue la recherche
 # par stem dans le dossier d'extraction du cache — jamais une extraction).
 # Un GPKG introuvable refuse bruyamment en nommant la source ; au graphe, les
-# cibles `fichier_<id>_extrait` passent leurs chemins explicitement.
-# Issue #1462 : le nom d'archive se lit dans les FRAGMENTS canoniques OCS-GE
-# (`MANIFEST_OCSGE`, `MANIFEST_OCSGE_PATCH` — les mêmes que lit déjà
-# `construire_donnees_ocsge`), jamais dans le registre des sources assemblé :
-# ce défaut est atteint par les builders de brut, qui ne doivent plus
-# atteindre `sources_registre()` (édition du registre => reconstruction).
-fichier_archive_ocsge <- function(id) {
-  lignes <- dplyr::bind_rows(
-    MANIFEST_OCSGE[, c("id", "fichier")],
-    MANIFEST_OCSGE_PATCH[, c("id", "fichier")])
-  fichier <- as.character(lignes$fichier[lignes$id == id])
-  if (length(fichier) != 1L) {
-    stop("Archive OCS-GE inconnue du manifeste : ", id, " (",
-         if (length(fichier) == 0L) "absente" else "dupliquée", ").",
-         call. = FALSE)
-  }
-  fichier
-}
-
-gpkg_ocsge_trouve <- function(id, cache) {
-  archive <- file.path(cache, fichier_archive_ocsge(id))
+# cibles `fichier_<id>_extrait` passent leurs chemins explicitement. Le nom
+# d'archive vient du manifeste `manifest_ocsge` reçu en ARGUMENT (fait du
+# registre figé par le graphe) — aucun fragment `MANIFEST_*` n'est relu ici.
+gpkg_ocsge_trouve <- function(id, cache, manifest_ocsge) {
+  archive <- file.path(cache, fichier_manifest_ocsge(manifest_ocsge, id))
   extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
   chemin <- chemin_gpkg_extrait(extrait, archive)
   if (is.na(chemin)) {
@@ -666,13 +681,17 @@ construire_donnees_ocsge <- function(cache = "data/raw",
                                      communes,
                                      sortie = "data/processed/milieux/ocsge_communes.rds",
                                      gpkgs_ocsge = NULL,
-                                     gpkgs_patch = NULL) {
+                                     gpkgs_patch = NULL,
+                                     manifest_ocsge) {
   # Les GPKG extraits viennent des cibles d'extraction du graphe (#1450 PR2 :
   # vecteurs nommés par id de source — jamais d'extraction ici). Hors graphe
   # (défauts NULL), chaque GPKG se cherche par stem dans le dossier extrait
   # du cache (`gpkg_ocsge_trouve`) au moment où son archive est traitée —
   # jamais tous d'avance (un refus doit nommer la PREMIÈRE archive fautive,
-  # dans l'ordre du manifeste), sans jamais extraire.
+  # dans l'ordre du manifeste), sans jamais extraire. Le manifeste OCS-GE
+  # (`manifest_ocsge` : lignes id/fichier/vintage des sources OCS-GE déclarées
+  # par le brut) est un fait du registre figé par le graphe (issue #1462) —
+  # ce builder ne relit aucun fragment `MANIFEST_*` (revue #1467).
   verifier_gpkg_ocsge <- function(id, chemin) {
     if (is.null(chemin) || length(chemin) != 1L || is.na(chemin) ||
         !nzchar(chemin) || !file.exists(chemin)) {
@@ -690,15 +709,14 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   }
 
   par_archive <- lapply(IDS_OCSGE_ARTIFICIALISATION, function(id) {
-    ligne <- MANIFEST_OCSGE[MANIFEST_OCSGE$id == id, ]
-    archive <- file.path(cache, ligne$fichier)
+    archive <- file.path(cache, fichier_manifest_ocsge(manifest_ocsge, id))
     gpkg <- if (!is.null(gpkgs_ocsge)) {
       verifier_gpkg_ocsge(id, gpkgs_ocsge[[id]])
     } else {
       if (!file.exists(archive)) {
         stop("L'archive OCS-GE est absente du cache : ", archive, call. = FALSE)
       }
-      gpkg_ocsge_trouve(id, cache)
+      gpkg_ocsge_trouve(id, cache, manifest_ocsge)
     }
     parts <- decouper_id_ocsge(id)
     etat_brut <- lire_ocsge_artificialisation(gpkg)
@@ -727,10 +745,11 @@ construire_donnees_ocsge <- function(cache = "data/raw",
     # du stock départemental sans aucun refus). Le 35, sans patch par
     # conception, passe inchangé.
     patch_id <- paste0("ocsge_patch_correctif_", parts$departement)
-    patch_ligne <- MANIFEST_OCSGE_PATCH[MANIFEST_OCSGE_PATCH$id == patch_id, ]
+    patch_ligne <- lignes_manifest_ocsge(manifest_ocsge, patch_id)
     if (nrow(patch_ligne) == 1L &&
-        parts$millesime == as.integer(patch_ligne$vintage)) {
-      patch_fichier <- file.path(cache, patch_ligne$fichier)
+        parts$millesime == as.integer(patch_ligne$vintage[[1L]])) {
+      patch_fichier <- file.path(cache,
+                                 as.character(patch_ligne$fichier[[1L]]))
       if (!file.exists(patch_fichier)) {
         stop("Le patch correctif M2 ", patch_id, " est attendu pour le ",
              "département ", parts$departement, " (millésime ",
@@ -743,7 +762,7 @@ construire_donnees_ocsge <- function(cache = "data/raw",
       patch_gpkg <- if (!is.null(gpkgs_patch)) {
         verifier_gpkg_ocsge(patch_id, gpkgs_patch[[patch_id]])
       } else {
-        gpkg_ocsge_trouve(patch_id, cache)
+        gpkg_ocsge_trouve(patch_id, cache, manifest_ocsge)
       }
       correction <- appliquer_patch_correctif(
         etat_brut, lire_patch_correctif(patch_gpkg))
@@ -761,7 +780,8 @@ construire_donnees_ocsge <- function(cache = "data/raw",
   # millésimes portés par commune (millesime_ocsge_debut/fin). Le parse des
   # ids est le MÊME que la boucle (decouper_id_ocsge — jamais deux regex).
   bornes <- decouper_id_ocsge(
-    MANIFEST_OCSGE$id[MANIFEST_OCSGE$id %in% IDS_OCSGE_ARTIFICIALISATION]
+    as.character(manifest_ocsge$id)[
+      as.character(manifest_ocsge$id) %in% IDS_OCSGE_ARTIFICIALISATION]
   ) %>%
     dplyr::group_by(departement) %>%
     dplyr::mutate(borne = dplyr::if_else(
@@ -798,9 +818,14 @@ construire_donnees_ocsge <- function(cache = "data/raw",
 # présentes dans le cache. C'est le test qui décide si la table des communes
 # porte les états d'artificialisation : un cache sans les archives (le chemin
 # rétro-compatible) laisse la table de base inchangée — jamais un échec,
-# jamais des colonnes vides inventées.
-archives_ocsge_presentes <- function(cache) {
-  all(file.exists(file.path(cache, MANIFEST_OCSGE$fichier)))
+# jamais des colonnes vides inventées. Les noms de fichier viennent du
+# manifeste `manifest_ocsge` reçu en argument (fait du registre figé par le
+# graphe, revue #1467) — jamais d'un fragment `MANIFEST_*` relu ici.
+archives_ocsge_presentes <- function(cache, manifest_ocsge) {
+  fichiers <- vapply(IDS_OCSGE_ARTIFICIALISATION,
+                     function(id) fichier_manifest_ocsge(manifest_ocsge, id),
+                     character(1))
+  all(file.exists(file.path(cache, fichiers)))
 }
 
 # rattacher_ocsge_communes ------------------------------------------------------
@@ -832,7 +857,8 @@ construire_etats_ocsge_communes <- function(
     gpkgs_ocsge = NULL, gpkgs_patch = NULL,
     fichier_cog_passage_extrait = file.path(
       dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx"),
-    fichier_communes_limites) {
+    fichier_communes_limites,
+    manifest_ocsge) {
   chemin_limites <- fichier_communes_limites
   if (!file.exists(chemin_limites)) {
     stop("Le référentiel géométrique communes_limites.geojson est absent du ",
@@ -869,7 +895,8 @@ construire_etats_ocsge_communes <- function(
   ocsge <- construire_donnees_ocsge(
     cache = cache, communes = limites,
     sortie = file.path(dirname(sortie), "ocsge_communes.rds"),
-    gpkgs_ocsge = gpkgs_ocsge, gpkgs_patch = gpkgs_patch
+    gpkgs_ocsge = gpkgs_ocsge, gpkgs_patch = gpkgs_patch,
+    manifest_ocsge = manifest_ocsge
   )
   rattacher_ocsge_communes(communes, ocsge)
 }
@@ -898,28 +925,37 @@ construire_brut_etats_ocsge <- function(
     fichier_cog_passage_extrait = file.path(
       dossier_extrait_cache(cache), "table_passage_annuelle_2025.xlsx"),
     fichier_ocsge_artificialisation_22_2021_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_22_2021", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2021", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_22_2025_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_29_2021_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_29_2021", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2021", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_29_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_35_2020_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_35_2020", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2020", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_35_2023_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_56_2022_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_56_2022", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2022", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_56_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache,
+                        manifest_ocsge),
     fichier_ocsge_patch_correctif_22_extrait =
-      gpkg_ocsge_trouve("ocsge_patch_correctif_22", cache),
+      gpkg_ocsge_trouve("ocsge_patch_correctif_22", cache, manifest_ocsge),
     fichier_ocsge_patch_correctif_29_extrait =
-      gpkg_ocsge_trouve("ocsge_patch_correctif_29", cache),
+      gpkg_ocsge_trouve("ocsge_patch_correctif_29", cache, manifest_ocsge),
     fichier_ocsge_patch_correctif_56_extrait =
-      gpkg_ocsge_trouve("ocsge_patch_correctif_56", cache),
-    fichier_communes_limites) {
+      gpkg_ocsge_trouve("ocsge_patch_correctif_56", cache, manifest_ocsge),
+    fichier_communes_limites,
+    manifest_ocsge) {
   # la base des EPCI est partagée : elle parvient par l'argument
   # `fichier_epci_extrait`, la cible d'extraction unique du graphe
   # (#1450 PR1 ; défaut = le chemin extrait du cache) — jamais dézipée ici.
@@ -928,8 +964,10 @@ construire_brut_etats_ocsge <- function(
   # `artificialisation` ; défauts = recherche par stem / chemin extrait du
   # cache pour les appels hors graphe) — aucune archive n'est extraite ici.
   # Le référentiel géométrique `communes_limites` (sources_brut de l'entrée)
-  # arrive par son chemin résolu (issue #1462 : fait du registre figé par le
-  # graphe, plus de nom de fichier codé en dur dans le raccord).
+  # et le manifeste OCS-GE (`manifest_ocsge` : id/fichier/vintage des onze
+  # sources OCS-GE déclarées) arrivent en arguments (issue #1462 : faits du
+  # registre figés par le graphe ; revue #1467 : plus aucun fragment
+  # `MANIFEST_*` relu ici, plus de nom de fichier codé en dur dans le raccord).
   base_epci <- lire_epci(fichier_epci_extrait)
 
   communes <- base_epci %>%
@@ -945,7 +983,7 @@ construire_brut_etats_ocsge <- function(
   # archives d'état du manifeste sont présentes dans le cache, la table porte
   # les états par commune. Archives absentes -> la table d'identité inchangée
   # (le chemin rétro-compatible, jamais des colonnes vides inventées).
-  if (archives_ocsge_presentes(cache)) {
+  if (archives_ocsge_presentes(cache, manifest_ocsge)) {
     communes <- construire_etats_ocsge_communes(
       cache, communes, sortie,
       gpkgs_ocsge = c(
@@ -970,7 +1008,8 @@ construire_brut_etats_ocsge <- function(
         ocsge_patch_correctif_29 = fichier_ocsge_patch_correctif_29_extrait,
         ocsge_patch_correctif_56 = fichier_ocsge_patch_correctif_56_extrait),
       fichier_cog_passage_extrait = fichier_cog_passage_extrait,
-      fichier_communes_limites = fichier_communes_limites)
+      fichier_communes_limites = fichier_communes_limites,
+      manifest_ocsge = manifest_ocsge)
   }
 
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)

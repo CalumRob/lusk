@@ -322,11 +322,8 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # EPCI) et le reçoit en argument nommé de même nom ; la fraîcheur du
   # zip traverse la cible, jamais un dézipage local du brut.
   ids_sources <- entree$sources
-  ids_brut <- if (!is.null(entree$sources_brut)) {
-    entree$sources_brut
-  } else {
-    entree$sources
-  }
+  # une seule règle de `sources_brut` effectif (ressources_registre.R)
+  ids_brut <- sources_brut_effectives(entree)
   fichiers <- lapply(ids_sources, symbole_fichier)
   fichiers_brut <- lapply(ids_brut, symbole_fichier)
   symboles_extraction <- if (is.null(entree$extractions_brut)) {
@@ -344,32 +341,27 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # garantit que le builder déclare ces formals.
   # Issue #1462 : les FAITS DU REGISTRE dont le brut a besoin (chemins résolus
   # des sources directes `fichier_<id>`, pin `pin_<id>`, manifeste OCS-GE
-  # courant `manifest_ocsge_courant`) sont résolus ICI, à la construction, et
-  # insérés en LITTÉRAUX dans la commande — le builder ne lit jamais
-  # `sources_pour()` / le registre à l'exécution, donc `targets` n'invalide un
-  # brut que sur une ligne qu'IL déclare (ou sur son propre corps), jamais sur
-  # une ligne ajoutée ou modifiée ailleurs. Dispatch sur formals() : seuls les
-  # faits qu'un builder déclare lui sont passés ; un formel de fait sans valeur
-  # refuse à la construction (jamais une commande au chemin manquant).
+  # `manifest_ocsge`) sont résolus ICI, à la construction, et insérés en
+  # LITTÉRAUX dans la commande — le builder ne lit jamais `sources_pour()` /
+  # le registre / un fragment `MANIFEST_*` à l'exécution, donc `targets`
+  # n'invalide un brut que sur une ligne qu'IL déclare (ou sur son propre
+  # corps), jamais sur une ligne ajoutée ou modifiée ailleurs. Dispatch sur
+  # formals() via arguments_faits_brut() (partagé avec les relais partagés) :
+  # seuls les faits qu'un builder déclare lui sont passés ; un formel de fait
+  # sans valeur refuse à la construction (jamais une commande au chemin
+  # manquant).
   fn_brut <- getFromNamespace(entree$brut_builder, "lusk")
   formels_brut <- names(formals(fn_brut))
   arguments_brut <- list(cache = cache)
   for (symbole_extraction in symboles_extraction) {
     arguments_brut[[as.character(symbole_extraction)]] <- symbole_extraction
   }
-  faits_brut <- faits_registre_brut(entree, cache = cache)
-  formels_faits <- grep("^(fichier_|pin_)|^manifest_ocsge_courant$",
-                        formels_brut, value = TRUE)
-  sans_valeur <- setdiff(formels_faits, c(as.character(symboles_extraction),
-                                          names(faits_brut)))
-  if (length(sans_valeur)) {
-    stop("grappe_couche1 — le builder ", entree$brut_builder, " déclare le(s) ",
-         "formel(s) ", paste(sans_valeur, collapse = ", "), " sans fait de ",
-         "registre ni cible d'extraction correspondante (issue #1462).",
-         call. = FALSE)
-  }
-  for (nom_fait in intersect(formels_brut, names(faits_brut))) {
-    arguments_brut[[nom_fait]] <- faits_brut[[nom_fait]]
+  faits_transmis <- arguments_faits_brut(
+    entree$brut_builder, formels_brut,
+    faits_registre_brut(entree, cache = cache),
+    deja_fournis = as.character(symboles_extraction))
+  for (nom_fait in names(faits_transmis)) {
+    arguments_brut[[nom_fait]] <- faits_transmis[[nom_fait]]
   }
   # #1363 PR1 (§2.5) : le trait raccordement fournit le chemin de l'épingle au
   # brut qui le déclare en argument (construire_brut_raccordement). L'ancien
@@ -701,47 +693,28 @@ entrees_agregats_enaf_artificialisation <- function(cache = CACHE_RUN) {
 # de la source est figé ici, en littéral (faits_registre_brut), comme pour
 # les bruts de grappe_couche1 — le builder n'atteint plus sources_registre().
 entrees_agregats_mobilite <- function(cache = CACHE_RUN) {
-  fichier_communes_limites <- symbole_fichier(MANIFEST_COMMUNES_LIMITES$id)
-  fichier_osm_reseaux <- symbole_fichier(MANIFEST_OSM_RESEAUX$id)
-  fichier_bpe_b316 <- symbole_fichier(MANIFEST_BPE_B316$id)
-  entree_relais <- function(id) {
-    list(sources = id, sources_brut = id, extractions_brut = NULL)
+  # un relais : la même mécanique que grappe_couche1 — la cible `fichier_<id>`
+  # en dépendance (fraîcheur par contenu) et les faits du registre figés en
+  # littéraux par arguments_faits_brut(), qui refuse nommément un formel de
+  # fait sans valeur (jamais un argument NULL en silence, revue #1467).
+  relais <- function(cible, nom_builder, id) {
+    faits <- arguments_faits_brut(
+      nom_builder,
+      names(formals(getFromNamespace(nom_builder, "lusk"))),
+      faits_registre_brut(
+        list(sources = id, sources_brut = id, extractions_brut = NULL),
+        cache = cache))
+    appel <- as.call(c(list(as.name(nom_builder)), list(cache = cache), faits))
+    tar_target_raw(cible, as.call(c(
+      list(as.name("{")), list(symbole_fichier(id)), list(appel))))
   }
-  faits_communes_limites <- faits_registre_brut(
-    entree_relais(MANIFEST_COMMUNES_LIMITES$id), cache = cache)
-  faits_osm_reseaux <- faits_registre_brut(
-    entree_relais(MANIFEST_OSM_RESEAUX$id), cache = cache)
-  faits_bpe_b316 <- faits_registre_brut(
-    entree_relais(MANIFEST_BPE_B316$id), cache = cache)
   list(
-    tar_target_raw(
-      "brut_communes_limites",
-      bquote({
-        .(fichier_communes_limites)
-        construire_brut_communes_limites(
-          cache = .(cache),
-          fichier_communes_limites =
-            .(faits_communes_limites$fichier_communes_limites))
-      })
-    ),
-    tar_target_raw(
-      "brut_parkings_osm",
-      bquote({
-        .(fichier_osm_reseaux)
-        construire_brut_parkings_osm(
-          cache = .(cache),
-          fichier_osm_reseaux = .(faits_osm_reseaux$fichier_osm_reseaux))
-      })
-    ),
-    tar_target_raw(
-      "brut_stations_service",
-      bquote({
-        .(fichier_bpe_b316)
-        construire_brut_stations_service(
-          cache = .(cache),
-          fichier_bpe_b316 = .(faits_bpe_b316$fichier_bpe_b316))
-      })
-    )
+    relais("brut_communes_limites", "construire_brut_communes_limites",
+           MANIFEST_COMMUNES_LIMITES$id),
+    relais("brut_parkings_osm", "construire_brut_parkings_osm",
+           MANIFEST_OSM_RESEAUX$id),
+    relais("brut_stations_service", "construire_brut_stations_service",
+           MANIFEST_BPE_B316$id)
   )
 }
 

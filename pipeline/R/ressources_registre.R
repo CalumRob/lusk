@@ -498,6 +498,18 @@ registre_agregats <- function() {
   agregats
 }
 
+# sources_brut_effectives ---------------------------------------------------------
+# LA règle du `sources_brut` effectif d'une entrée du registre des agrégats :
+# `sources_brut` explicite, ou NULL = `sources` (le défaut des entrées sans
+# divergence — artificialisation, flores, chômage et mobilité déclarent
+# explicitement leurs lectures). UNE implémentation, appelée par le contrat du
+# registre (ci-dessous), le graphe (_targets.R, grappe_couche1 : cibles de
+# fichiers du brut) et les faits du registre (faits_registre_brut.R) — revue
+# #1467 (Duplicated Code).
+sources_brut_effectives <- function(entree) {
+  if (is.null(entree$sources_brut)) entree$sources else entree$sources_brut
+}
+
 # verifier_contrat_registre_agregats ---------------------------------------------
 # Le contrat du registre des agrégats (issue #1424 S6) : champs exacts, slugs
 # uniques, `nom`/`agregateur` présents ensemble ou absents ensemble (Mobilité,
@@ -536,13 +548,6 @@ verifier_contrat_registre_agregats <- function(agregats,
       manquer(paste0("agrégat ", slug, " : builder inexistant dans le ",
                      "namespace lusk : ", nom))
     }
-  }
-  # Les fichiers lus par le brut (revue #1444 KEY 3, #1424 S7 P6) :
-  # `sources_brut` explicite, ou NULL = `sources` (le défaut des entrées
-  # sans divergence — artificialisation, flores, chômage et mobilité
-  # déclarent explicitement leurs lectures).
-  sources_brut_effectives <- function(entree) {
-    if (is.null(entree$sources_brut)) entree$sources else entree$sources_brut
   }
   # La forme de CHAQUE entrée est vérifiée d'abord : les gardes des
   # jumelles ci-dessous lisent `brut`/`vintages` (et leurs builders) de

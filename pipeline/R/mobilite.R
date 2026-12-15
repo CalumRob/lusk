@@ -42,13 +42,17 @@ construire_donnees_mobilite <- function(
     fichier_korrigo_extrait = file.path(
       dossier_extrait_cache(cache), "stops.txt"),
     fichier_ocsge_artificialisation_22_2025_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_22_2025", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_29_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_29_2024", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_35_2023_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_35_2023", cache,
+                        manifest_ocsge),
     fichier_ocsge_artificialisation_56_2024_extrait =
-      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache),
+      gpkg_ocsge_trouve("ocsge_artificialisation_56_2024", cache,
+                        manifest_ocsge),
     fichier_osm_reseaux,
     fichier_amenagements_cyclables,
     fichier_communes_limites,
@@ -57,7 +61,7 @@ construire_donnees_mobilite <- function(
     fichier_bpe_b316,
     fichier_aedar_adresses,
     pin_aedar_adresses,
-    manifest_ocsge_courant) {
+    manifest_ocsge) {
   # Issue #1462 : les faits du registre lus par les bruts source-family (les
   # chemins résolus des sources directes, le pin du spine AEDAR, le manifeste
   # OCS-GE courant) sont figés par le graphe et reçus ici en arguments, puis
@@ -76,7 +80,7 @@ construire_donnees_mobilite <- function(
       fichier_ocsge_artificialisation_35_2023_extrait,
     fichier_ocsge_artificialisation_56_2024_extrait =
       fichier_ocsge_artificialisation_56_2024_extrait,
-    manifest_ocsge_courant = manifest_ocsge_courant)
+    manifest_ocsge = manifest_ocsge)
   lignes <- construire_brut_reseaux_osm(
     cache = cache, fichier_osm_reseaux = fichier_osm_reseaux)
   amenagements <- construire_brut_amenagements_cyclables(

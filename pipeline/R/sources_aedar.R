@@ -5,8 +5,10 @@
 # source DÉRIVÉE ÉPINGLÉE PAR OCTETS (précédent des épingles du raccordement) :
 # le fichier vit dans le cache brut sous son nom enregistré, et son empreinte
 # SHA-256 est portée par la colonne `sha256` de CETTE ligne (l'unique home du
-# pin) puis vérifiée à la lecture par `verifier_pin_aedar_adresses()`
-# (aedar_aggregates.R), qui refuse toute divergence ou absence de pin. La
+# pin), figée à la construction du graphe par `faits_registre_brut()`
+# (faits_registre_brut.R) puis vérifiée à la lecture par
+# `verifier_pin_aedar_octets()` (aedar_aggregates.R), qui refuse toute
+# divergence ou absence de pin. La
 # provenance du spine lui-même n'est pas documentée en amont : la ligne
 # reprend la ligne de publication AEDAR (observation non connue, publication
 # 2026-09-30, licence odbl — Q-A4), avec une note honnête sur l'origine
@@ -47,8 +49,9 @@ MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
 # publication ne précède jamais une référence renseignée — la référence est NA
 # car l'origine du spine est inconnue, Q-A4). Le pin SHA-256 est REQUIS et
 # doit être une empreinte hexadécimale complète (64 caractères) — pas de NA ni
-# de format libre : verifier_pin_aedar_adresses() le lit à l'appel et refuse
-# tout pin absent ou invalide.
+# de format libre : verifier_pin_aedar_octets() / verifier_format_sha256()
+# (le pin reçu en argument, figé par le graphe) refusent tout pin absent ou
+# invalide.
 verifier_contrat_mobilite_aedar_adresses <- function(fragment) {
   manquer <- function(champ, detail) {
     stop(sprintf("Contrat Mobilité aedar_adresses violé — %s : %s.",
