@@ -358,8 +358,9 @@ describe('atelier — ordre de chargement', () => {
   it('ne tire le code ni de la fiche ni d’une surface de valeurs dérivées', () => {
     const source = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
     expect(source).not.toMatch(/from\s+['"]@\/(indicateurs|carte)\b/)
-    // Seuls le dialogue partagé, sans fait, et l'en-tête partagé sont autorisés.
+    // Seul le dialogue partagé, sans fait, est autorisé (le contexte de
+    // comparaison a quitté l'Atelier avec #1465).
     const ficheImports = [...source.matchAll(/from\s+['"]@\/fiche\/([^'"]+)['"]/gu)].map((m) => m[1])
-    expect(ficheImports).toEqual(['prototype/CahierDialog.vue', 'comparisonContext'])
+    expect(ficheImports).toEqual(['prototype/CahierDialog.vue'])
   })
 })

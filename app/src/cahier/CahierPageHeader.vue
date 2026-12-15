@@ -24,6 +24,12 @@ withDefaults(defineProps<{
   territoryName?: string | null
   /** Le contrôle de comparaison partagé, exactement celui de la fiche. */
   comparison?: ControleComparaison | null
+  /**
+   * Faux masque le contrôle de comparaison même quand `comparison` est fourni :
+   * l'Atelier n'a plus de groupe de comparaison de Page (#1465) ; la production
+   * (défaut vrai) garde son en-tête inchangé.
+   */
+  showComparison?: boolean
   /** La fiche affiche le constructeur de groupe à côté du bouton. */
   showBuilderTrigger?: boolean
   builderOpen?: boolean
@@ -42,6 +48,7 @@ withDefaults(defineProps<{
   themeLabel: null,
   territoryName: null,
   comparison: null,
+  showComparison: true,
   showBuilderTrigger: false,
   builderOpen: false,
   showContext: true,
@@ -67,7 +74,7 @@ const emit = defineEmits<{
       <h2 class="cahier-baseline-anchor editorial-page-title" :id="titleId ?? undefined">{{ titre }}</h2>
     </slot>
     <span v-if="showContext" class="page-heading-context">
-      <span v-if="comparison" class="page-heading-comparaison-controls">
+      <span v-if="comparison && showComparison" class="page-heading-comparaison-controls">
         <BoutonComparaison
           class="page-heading-comparaison"
           :selection="comparison.selection"

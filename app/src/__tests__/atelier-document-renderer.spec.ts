@@ -112,8 +112,6 @@ describe('DocumentRenderer — cohorte entière, aucun groupe de comparaison (#1
       props: {
         document: document(), reference: ref4, cohorts, discovery: [], loading: false, erreur: null,
         territoire: ref4[0]!,
-        // Ancien contexte de page : l’EPCI x ne doit plus restreindre les lignes (#1465).
-        comparaisonMembres: [{ territory_type: 'epci', territory_id: 'x' }],
       } as any,
       global: { stubs: { CahierScatterCloud: ScatterStub } },
     })

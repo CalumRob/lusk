@@ -8,7 +8,6 @@ import { INTERLIGNES, styleDeCellule, type CahierDocument, type CahierNode, type
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
-import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
@@ -35,7 +34,6 @@ const props = defineProps<{
   loading?: boolean
   erreur?: string | null
   territoire?: Territoire | null
-  comparaisonMembres?: readonly MembreGroupeComparaison[] | null
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
@@ -63,7 +61,6 @@ const CahierDocNodes = defineComponent({
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
-    comparaisonMembres: { type: Array as PropType<readonly MembreGroupeComparaison[] | null>, default: null },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -140,19 +137,18 @@ const CahierDocNodes = defineComponent({
             legend: spec.display.legend !== false,
             sources: spec.display.sources !== false,
           }
-          const comparison = comparaisonFigure({
-            niveauFigure: figureReadLevel(spec),
-            territoire: props.territoire ?? null,
-            membres: props.comparaisonMembres ?? null,
-            reference: props.reference,
-          })
+          // Aucun groupe de comparaison ne restreint les lignes (#1465) : le
+          // territoire du Cahier n'est focal que pour la mise en évidence,
+          // quand la Figure lit à sa maille (#1274) et qu'il survit au filtre.
+          const focusTerritoryId = props.territoire && props.territoire.type === figureReadLevel(spec)
+            ? props.territoire.territoire
+            : null
           const model: FigureModel = composeFigure({
             spec,
             reference: props.reference,
             cohorts: props.cohorts,
             discovery: props.discovery,
-            focusTerritoryId: comparison.focusTerritoryId,
-            groupTerritoryIds: comparison.groupTerritoryIds,
+            focusTerritoryId,
             cahierTerritory: props.territoire ?? null,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
@@ -374,7 +370,6 @@ const CahierDocNodes = defineComponent({
       :loading="loading"
       :erreur="erreur ?? undefined"
       :territoire="territoire ?? null"
-      :comparaison-membres="comparaisonMembres"
     />
   </div>
 </template>

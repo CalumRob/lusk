@@ -4,7 +4,7 @@
  * Même loi que les Barres pour les valeurs : une Cellule se lit dans sa
  * cohorte, au niveau de ses lignes, et une valeur absente est comptée
  * « non tracée », jamais tracée comme zéro. Ce module possède les règles
- * propres au Nuage (filtre focal/groupe, couleur par attribut de référence,
+ * propres au Nuage (filtre de population, couleur par attribut de référence,
  * résolution des repères) ; le noyau commun est lu dans ../core/.
  */
 
@@ -131,9 +131,10 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
   const level = spec.rows.level
   const focusTerritoryId = input.focusTerritoryId ?? null
-  const rows = reference
-    .filter((territory) => territory.type === level)
-    .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
+  // Les lignes sont la cohorte entière au niveau de la Figure, restreinte par
+  // le seul Filtre de population de la Figure (#1465) ; le focal n'est qu'une
+  // mise en évidence quand il survit à ce filtre.
+  const rows = reference.filter((territory) => territory.type === level)
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const index = indexCohorts(admitted)
   const xCell = spec.encodings.x
