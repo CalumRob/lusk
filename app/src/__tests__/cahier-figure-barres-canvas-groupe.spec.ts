@@ -126,6 +126,28 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
   })
 
+  it('un clic sur un membre généré sélectionne la sous-barre parente et annonce le territoire développé (#1487)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [{
+          id: 'b1',
+          segments: [{
+            cell: cellule('a'),
+            territory: { kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune' },
+            placement: 'dans-groupe',
+          }],
+        }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const membre = { ...sousBarreModele('b1::22001', 50, 'g1'), generatedBy: 'b1' }
+    const wrapper = monter(spec, modele([groupeModele('g1', [membre])]))
+    await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
+    expect(wrapper.find('[data-panneau]').exists()).toBe(true)
+    expect(wrapper.find('[data-panneau] [data-territoire-declencheur]').text()).toBe('Développé — 53 · communes')
+  })
+
   it('le dessin de la toile est une zone objet non éditable (#1452 revue)', () => {
     const wrapper = monter(specSimple(), modeleSimple())
     expect(wrapper.find('[data-dessin]').attributes('contenteditable')).toBe('false')

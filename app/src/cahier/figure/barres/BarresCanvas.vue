@@ -79,9 +79,13 @@ watch(
 )
 /** Un clic bascule l'appartenance d'une barre à la sélection (multi-sélection par id stable). */
 function surSelectionBar(barId: string): void {
+  // Un membre généré (#1487) sélectionne sa sous-barre parente, seule unité
+  // éditable dans la spec ; le panneau montre alors le binding développé.
+  const parent = props.modele?.bars.find((barre) => barre.id === barId)?.generatedBy
+  const cible = parent ?? barId
   const ens = new Set(selection.value)
-  if (ens.has(barId)) ens.delete(barId)
-  else ens.add(barId)
+  if (ens.has(cible)) ens.delete(cible)
+  else ens.add(cible)
   selection.value = idsDesBarres().filter((id) => ens.has(id))
 }
 

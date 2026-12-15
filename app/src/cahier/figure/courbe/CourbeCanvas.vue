@@ -90,7 +90,11 @@ const valeurDerivee = computed(() => {
   return presentes.length ? `${format(presentes[presentes.length - 1]!.value!)}${serie.points[0]?.unit ? ` ${serie.points[0]!.unit}` : ''}` : null
 })
 
-function surSelection(id: string): void { selection.value = id }
+function surSelection(id: string): void {
+  // Un membre généré (#1487) sélectionne sa série parente, seule unité éditable.
+  const parent = props.modele?.series.find((serie) => serie.id === id)?.generatedBy
+  selection.value = parent ?? id
+}
 
 function surNom(id: string, libelle: string | null): void {
   emit('update:spec', definirLibelleSerie(props.spec, id, libelle))

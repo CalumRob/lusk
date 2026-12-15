@@ -156,6 +156,20 @@ describe('toile de Courbe (#1471)', () => {
     expect(next.series[1]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
   })
 
+  it('une série générée sélectionne sa série parente et annonce le territoire développé (#1487)', async () => {
+    const specGen: FigureCourbeSpec = {
+      ...specSimple(),
+      series: [{
+        id: 'gen', cell: cellule('acces'),
+        territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' },
+      }],
+    }
+    const serieGen = { ...serieModele('gen::22001', 'Commune A', [10, 20, 30, 40]), generatedBy: 'gen' }
+    const w = monter(specGen, modele([serieGen]))
+    await w.find('[data-serie-item="gen"]').trigger('click')
+    expect(w.find('[data-panneau] [data-territoire-declencheur]').text()).toBe('Développé — 200000001 · communes')
+  })
+
   it('une série absente reste listée « non disponible », et la cible nomme la série à remplacer', async () => {
     const absente = serieModele('s1', 'Accès aux équipements', [null, null, null, null])
     absente.missing = true

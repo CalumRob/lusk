@@ -528,6 +528,24 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(bars.groupes[0]!.barres.slice(1).every((b) => b.segments.length === 1)).toBe(true)
   })
 
+  it('générateur en pile placé en nouveaux créneaux : le segment empilé voisin reste dans son créneau résiduel', () => {
+    const spec = figureBarres([
+      groupe('g1', [{
+        id: 'b1',
+        segments: [
+          { cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } },
+          { cell: CELL, territory: GEN_EPCI_X, placement: 'nouveaux-groupes' },
+        ],
+      }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1::b1::22001', 'g1::b1::22002', 'g1'])
+    const residuel = bars.groupes[2]!.barres[0]!
+    expect(residuel.id).toBe('b1')
+    expect(residuel.segments).toHaveLength(1)
+    expect(residuel.segments[0]!.value).toBe(40)
+  })
+
   it('hérite de la demi-teinte de la sous-barre parente et des lois de noms/couleurs existantes', () => {
     const spec = figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { demiTeinte: true })])],
