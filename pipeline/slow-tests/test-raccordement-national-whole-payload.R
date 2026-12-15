@@ -1,21 +1,7 @@
 # Slow tier (#1172): the committed national raccordement artefact and full OD matrix
-# Subject files: pipeline/R/calcul_raccordement.R, pipeline/R/artefact_raccordement.R, pipeline/R/artefact_raccordement_national.R, pipeline/R/provenance_raccordement.R, pipeline/R/source_derivees.R, pipeline/R/mobilite.R, pipeline/inst/extdata/raccordement_national_matrix_20261021.rds, pipeline/inst/extdata/raccordement_national_outbound_v1.rds
+# Subject files: pipeline/R/calcul_raccordement.R, pipeline/R/artefact_raccordement_national.R, pipeline/R/provenance_raccordement.R, pipeline/R/source_derivees.R, pipeline/inst/extdata/raccordement_national_matrix_20261021.rds, pipeline/inst/extdata/raccordement_national_outbound_v1.rds
 # protect byte identity, uncapped coverage, the reviewed Combourg journey, and the published golden model.
 # Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-raccordement-national-whole-payload.R', package='lusk')"
-
-# v1 coverage of the retiring three-key rows; deleted with
-# lignes_indicateurs_raccordement_national in #1363 PR5. Déplacé ici depuis
-# verification_donnees_reelles.R (supprimé avec la moitié parquet publié du
-# verrou mobilite_raccordement en #1363 PR3) : le bloc lent teste encore le
-# code v1 qui vit jusqu'à PR5.
-COUVERTURE_DOREE_RACCORDEMENT <- list(
-  raccordement_tc = c(communes = 1202L, epcis = 61L,
-                      departements = 4L, region = 1L),
-  raccordement_courbe = c(communes = 87746L, epcis = 4453L,
-                          departements = 292L, region = 73L),
-  raccordement_reference = c(communes = 0L, epcis = 0L,
-                             departements = 0L, region = 73L)
-)
 
 test_that("pinned national artifact is byte-verified and contains the uncapped matrix contract", {
   artifact <- lire_artefact_raccordement_national()
@@ -32,14 +18,7 @@ test_that("pinned national artifact is byte-verified and contains the uncapped m
     "f36f09ebedb4d92898ecd2b6ca7b6c4dcdf207b497591e644e6434787732c876")
   expect_identical(artifact$metadata$source_provenance$matrix_rds$sha256,
     MATRICE_RACCORDEMENT_NATIONAL_SHA256)
-  rows <- lignes_indicateurs_raccordement_national(artifact$calculation,
-                                                    vintages_mobilite())
-  expect_equal(sum(rows$key == "raccordement_courbe"), 1268L * 73L)
-  expect_equal(sum(rows$key == "raccordement_reference"), 73L)
-  model_zero <- rows[rows$key == "raccordement_courbe" & rows$code == "22001", ]
-  expect_true(all(model_zero$value == 0))
-  expect_true(all(model_zero$rider == "no_modeled_endpoint_stops"))
-  expect_true(all(model_zero$observation_period == "2026-10-21"))
+
 })
 
 test_that("the pinned artifact calculates the independently reviewed Combourg journey and curve", {
@@ -90,19 +69,6 @@ test_that("national artifact verifier rejects altered bytes and incomplete OD ma
 test_that("les valeurs dorées du modèle publié tiennent à l'artefact épinglé (#1066)", {
   artefact <- lire_artefact_raccordement_national()
   calcul <- artefact$calculation
-
-  # couverture : les littéraux du verrou « données réelles » sont ceux du
-  # modèle arrêt-à-arrêt GTFS recomputé depuis l'épingle (73 points).
-  lignes <- lignes_indicateurs_raccordement_national(calcul, vintages_mobilite())
-  for (cle in names(COUVERTURE_DOREE_RACCORDEMENT)) {
-    sub <- lignes[lignes$key == cle, , drop = FALSE]
-    obtenu <- c(communes = sum(sub$type == "commune"),
-                epcis = sum(sub$type == "epci"),
-                departements = sum(sub$type == "departement"),
-                region = sum(sub$type == "region"))
-    expect_identical(unname(obtenu),
-                     unname(COUVERTURE_DOREE_RACCORDEMENT[[cle]]), info = cle)
-  }
 
   # ancres @90, médiane et points de courbe : de nouvelles valeurs dorées qui
   # remplacent les anciennes ancres mairie-à-mairie retirées.

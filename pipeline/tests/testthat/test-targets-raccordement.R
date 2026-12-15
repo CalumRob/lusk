@@ -262,32 +262,3 @@ test_that("LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcu
   expect_identical(unname(empreinte_avant), unname(empreinte_apres))
 })
 
-test_that("lire_raccordement : absent ou périmé s'arrête en nommant le recalcul", {
-  sortie <- tempfile("raccordement-lire-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-
-  # ABSENT : le calcul à lancer est nommé, jamais un payload amputé
-  expect_error(lire_raccordement(sortie), "preparer_raccordement")
-
-  # PÉRIMÉ : une empreinte d'entrée qui ne coïncide plus avec les fichiers
-  # épinglés actuels est refusée (republier des parts calculées depuis une
-  # autre matrice serait une fraude à la fraîcheur)
-  enveloppe <- list(
-    entrees = list(
-      sha_matrice = paste0(rep("0", 64L), collapse = ""),
-      sha_population = POPULATION_RACCORDEMENT_SHA256,
-      recette = RECETTE_MATRICE_TEMPS_MAIRIES
-    ),
-    calcul = list(communes = tibble::tibble(code = character()))
-  )
-  readr::write_rds(enveloppe, file.path(sortie, RACCORDEMENT_ARTEFACT))
-  expect_error(lire_raccordement(sortie), "matrice temps a changé")
-
-  # FRAIS : les empreintes actuelles passent (forme minimale pour le lecteur)
-  enveloppe$entrees$sha_matrice <- empreinte_fichier_raccordement(
-    system.file("extdata", MATRICE_TEMPS_MAIRIES_FICHIER, package = "lusk"))
-  readr::write_rds(enveloppe, file.path(sortie, RACCORDEMENT_ARTEFACT))
-  relu <- lire_raccordement(sortie)
-  expect_identical(relu$entrees$sha_matrice, enveloppe$entrees$sha_matrice)
-})
