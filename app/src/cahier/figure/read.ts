@@ -16,7 +16,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
 import { sousBarres } from './barres/types'
-import { lecturesFiltre, niveauxMembresFiltre } from './core/filtre'
+import { lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './core/filtre'
 import { cellulesDuNuage } from './nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from './types'
 
@@ -33,19 +33,27 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
   // Filtre de population (#1089) : les prédicats se lisent à leur niveau propre,
   // et les Cellules recalculées au niveau membre des prédicats plus fins. Un
   // seuil changé sur une Cellule déjà lue ne modifie pas ce plan.
-  const ajouteLecturesFiltre = (reads: CelluleRefRead[], seen: Set<string>, cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>) => {
-    for (const lecture of lecturesFiltre(spec.filtre)) {
-      const key = `${cellKey(lecture.cell)}|${lecture.level}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      reads.push({ cell: lecture.cell, level: lecture.level })
-    }
-    for (const { cell, niveauCible } of cellulesRecalcul) {
-      for (const niveau of niveauxMembresFiltre(spec.filtre, niveauCible)) {
-        const key = `${cellKey(cell)}|${niveau}`
+  // Un filtre et les Cellules qu'il peut recalculer : la figure seule au
+  // Nuage ; figure + chaque créneau aux Barres (#1453, même déduplication).
+  interface CoucheFiltre {
+    filtre: FiltreSpecData | undefined
+    cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>
+  }
+  const ajouteLecturesFiltre = (reads: CelluleRefRead[], seen: Set<string>, couches: CoucheFiltre[]) => {
+    for (const couche of couches) {
+      for (const lecture of lecturesFiltre(couche.filtre)) {
+        const key = `${cellKey(lecture.cell)}|${lecture.level}`
         if (seen.has(key)) continue
         seen.add(key)
-        reads.push({ cell, level: niveau })
+        reads.push({ cell: lecture.cell, level: lecture.level })
+      }
+      for (const { cell, niveauCible } of couche.cellulesRecalcul) {
+        for (const niveau of niveauxMembresFiltre(couche.filtre, niveauCible)) {
+          const key = `${cellKey(cell)}|${niveau}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          reads.push({ cell, level: niveau })
+        }
       }
     }
   }
@@ -54,8 +62,12 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     const seen = new Set<string>()
     const reads: CelluleRefRead[] = []
     const cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }> = []
+    // Recalculs du filtre de chaque sous-barre (#1453), dans l'ordre écrit.
+    const couchesBarres: CoucheFiltre[] = []
     for (const sous of sousBarres(spec.bars)) {
       const barre = sous.barre
+      const couche: CoucheFiltre = { filtre: barre.filtre, cellulesRecalcul: [] }
+      couchesBarres.push(couche)
       for (const segment of barre.segments) {
         const level = segment.territory.kind === 'fixed' ? segment.territory.type : niveauDefaut
         const key = `${cellKey(segment.cell)}|${level}`
@@ -64,6 +76,7 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
           reads.push({ cell: segment.cell, level })
         }
         cellulesRecalcul.push({ cell: segment.cell, niveauCible: level })
+        couche.cellulesRecalcul.push({ cell: segment.cell, niveauCible: level })
       }
     }
     // Le repère variable se recalcule comme un segment lié au Cahier (#1089 revue B1) :
@@ -74,7 +87,10 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     if (repereVariableBarres && 'cellule' in repereVariableBarres) {
       cellulesRecalcul.push({ cell: repereVariableBarres.cellule, niveauCible: niveauDefaut })
     }
-    ajouteLecturesFiltre(reads, seen, cellulesRecalcul)
+    ajouteLecturesFiltre(reads, seen, [
+      { filtre: spec.filtre, cellulesRecalcul },
+      ...couchesBarres,
+    ])
     // Le repère variable se lit comme un segment lié au Cahier (#1369 r16).
     const repereVariable = [spec.bars.reperes?.x, spec.bars.reperes?.y]
       .find((repere) => repere && 'cellule' in repere)
@@ -97,7 +113,7 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
   ajouteLecturesFiltre(
     reads,
     new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`)),
-    cellulesRecalculNuage,
+    [{ filtre: spec.filtre, cellulesRecalcul: cellulesRecalculNuage }],
   )
   // Repères variables (#1369 r16) : lus au niveau du territoire focal, jamais
   // sans territoire — pas de lecture, pas de ligne.

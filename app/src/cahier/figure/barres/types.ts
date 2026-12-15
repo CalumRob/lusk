@@ -9,6 +9,7 @@
  */
 
 import type { FigureCell, FigureLevel } from '../types'
+import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 
 /**
@@ -53,6 +54,12 @@ export interface FigureBar {
    * en automatique — un réglage manuel par sous-barre, absent = pleine couleur.
    */
   demiTeinte?: boolean
+  /**
+   * Le filtre de population de la sous-barre (#1453) : même forme fermée que le
+   * filtre de figure. Son effet se CUMULE avec lui (figure ET barre, même
+   * moteur Kleene) — jamais en remplacement. Absent ou libre = figure seule.
+   */
+  filtre?: FiltreSpecData
 }
 
 /**

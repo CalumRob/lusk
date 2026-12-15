@@ -14,15 +14,16 @@ import { ChartBar, ChartColumn } from 'lucide-vue-next'
 import {
   FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_DEMI_TEINTE_LABEL,
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
-  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
-  FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
+  FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL,
+  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureBarresSelectionMultipleLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import {
   appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
-  degagerBarre, retirerSegment,
+  definirTerritoireBarres, degagerBarre, retirerFiltreBarre, retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
 import type { FigureBarDropGesture, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
@@ -53,22 +54,43 @@ const MODELE_VIDE: FigureBarsModel = {
   toutesIndisponibles: true,
 }
 
-/** La sélection est un id de sous-barre : le tri dessiné ne la déplace jamais (#1452). */
-const selection = ref<string | null>(null)
+/**
+ * La sélection collective est un ensemble d'ids stables de sous-barres (#1452,
+ * #1453) : le tri dessiné ne la déplace jamais. Un clic bascule une barre ;
+ * le panneau d'édition simple vit quand exactement une barre est choisie, le
+ * panneau collectif (territoire commun) dès qu'il y en a plusieurs.
+ */
+const selection = ref<string[]>([])
+const idsDesBarres = (): string[] => sousBarres(props.spec).map((sous) => idBarre(sous.barre, sous.indexPlat))
 watch(
-  () => sousBarres(props.spec).map((sous) => idBarre(sous.barre, sous.indexPlat)),
-  (ids) => {
-    if (!ids.length) { selection.value = null; return }
-    if (selection.value === null || !ids.includes(selection.value)) selection.value = ids[ids.length - 1]!
+  () => idsDesBarres(),
+  (ids, anciens) => {
+    if (!ids.length) { selection.value = []; return }
+    if (anciens) {
+      const nouveaux = ids.filter((id) => !anciens.includes(id))
+      if (nouveaux.length) { selection.value = [nouveaux[nouveaux.length - 1]!]; return }
+      selection.value = selection.value.filter((id) => ids.includes(id))
+      return
+    }
+    selection.value = selection.value.filter((id) => ids.includes(id))
   },
   { immediate: true },
 )
+/** Un clic bascule l'appartenance d'une barre à la sélection (multi-sélection par id stable). */
+function surSelectionBar(barId: string): void {
+  const ens = new Set(selection.value)
+  if (ens.has(barId)) ens.delete(barId)
+  else ens.add(barId)
+  selection.value = idsDesBarres().filter((id) => ens.has(id))
+}
 
 const modeleAffiche = computed<FigureBarsModel>(() => props.modele ?? MODELE_VIDE)
 const plats = computed(() => sousBarres(props.spec))
-const indexChoisi = computed(() => (selection.value === null
+const selectionUnique = computed(() => (selection.value.length === 1 ? selection.value[0]! : null))
+const selectionMultiple = computed(() => selection.value.length > 1)
+const indexChoisi = computed(() => (selectionUnique.value === null
   ? -1
-  : plats.value.findIndex((sous) => idBarre(sous.barre, sous.indexPlat) === selection.value)))
+  : plats.value.findIndex((sous) => idBarre(sous.barre, sous.indexPlat) === selectionUnique.value)))
 const barreChoisie = computed(() => (indexChoisi.value < 0 ? null : plats.value[indexChoisi.value]?.barre ?? null))
 /** Le créneau de la sous-barre choisie, nommé par l'id de son groupe (#1452). */
 const groupeChoisi = computed(() => (indexChoisi.value < 0 ? null : plats.value[indexChoisi.value]?.groupe ?? null))
@@ -79,9 +101,9 @@ const idGroupeChoisi = computed(() => {
 const groupeModeleChoisi = computed(() => (idGroupeChoisi.value === null || !props.modele?.groupes
   ? null
   : props.modele.groupes.find((groupe) => groupe.id === idGroupeChoisi.value) ?? null))
-const modeleChoisi = computed(() => (selection.value === null
+const modeleChoisi = computed(() => (selectionUnique.value === null
   ? null
-  : props.modele?.bars.find((barre) => (barre.id ?? barre.key) === selection.value) ?? null))
+  : props.modele?.bars.find((barre) => (barre.id ?? barre.key) === selectionUnique.value) ?? null))
 
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombre.format(valeur) }
@@ -104,13 +126,13 @@ function surGlisser(geste: FigureBarDropGesture): void {
     : props.spec.bars.map((groupe, i) => idGroupe(groupe, i))
   const next = appliquerGlisserBarre(props.spec, { ...geste, ordreDessineGroupes })
   if (next !== props.spec) emit('update:spec', next)
-  selection.value = geste.barId
+  selection.value = [geste.barId]
 }
 
 function surRetrait(barId: string, segmentIndex: number): void {
   const derniere = (barreChoisie.value?.segments.length ?? 0) === 1
   emit('update:spec', retirerSegment(props.spec, barId, segmentIndex))
-  if (derniere) selection.value = null
+  if (derniere) selection.value = selection.value.filter((id) => id !== barId)
 }
 
 function surNomBarre(barId: string, libelle: string | null): void {
@@ -121,14 +143,20 @@ function surNomGroupe(groupeId: string, libelle: string | null): void {
   emit('update:spec', definirLibelleGroupe(props.spec, groupeId, libelle))
 }
 
+/** Retire le filtre de la sous-barre choisie seulement (#1453) : la figure garde le sien. */
+function surRetirerFiltreBarre(): void {
+  if (selectionUnique.value === null) return
+  emit('update:spec', retirerFiltreBarre(props.spec, selectionUnique.value))
+}
+
 function surDemiTeinte(): void {
-  if (selection.value === null) return
-  emit('update:spec', definirDemiTeinte(props.spec, selection.value, !(barreChoisie.value?.demiTeinte ?? false)))
+  if (selectionUnique.value === null) return
+  emit('update:spec', definirDemiTeinte(props.spec, selectionUnique.value, !(barreChoisie.value?.demiTeinte ?? false)))
 }
 
 function surDegager(): void {
-  if (selection.value === null) return
-  emit('update:spec', degagerBarre(props.spec, selection.value))
+  if (selectionUnique.value === null) return
+  emit('update:spec', degagerBarre(props.spec, selectionUnique.value))
 }
 
 function onTerritoire(barId: string | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
@@ -148,6 +176,29 @@ function libelleTerritoire(binding: FigureTerritoryBinding): string {
 
 const menuOuvert = ref<string | null>(null)
 const menuAncre = ref<HTMLElement | null>(null)
+const menuCollectifOuvert = ref(false)
+const menuCollectifAncre = ref<HTMLElement | null>(null)
+const segmentsChoisis = computed(() => {
+  const choisis = new Set(selection.value)
+  return sousBarres(props.spec)
+    .filter((sous) => choisis.has(idBarre(sous.barre, sous.indexPlat)))
+    .flatMap((sous) => sous.barre.segments)
+})
+const territoireCollectifCahier = computed(() =>
+  segmentsChoisis.value.length > 0 && segmentsChoisis.value.every((segment) => segment.territory.kind === 'cahier'))
+const territoireCollectifFixe = computed<string | null>(() => {
+  if (!segmentsChoisis.value.length) return null
+  const fixes = segmentsChoisis.value.map((segment) => (segment.territory.kind === 'fixed' ? segment.territory.id : null))
+  return fixes.every((id) => id !== null && id === fixes[0]) ? fixes[0]! : null
+})
+
+/** Geste collectif : le territoire choisi s'applique à tous les segments des barres sélectionnées, en une écriture. */
+function surTerritoireCollectif(binding: FigureTerritoryBinding): void {
+  menuCollectifOuvert.value = false
+  if (!selection.value.length) return
+  const next = definirTerritoireBarres(props.spec, selection.value, binding)
+  if (next !== props.spec) emit('update:spec', next)
+}
 
 const noteCible = computed(() => {
   const cible = props.cible
@@ -201,8 +252,8 @@ const noteCible = computed(() => {
         interactive
         toile
         :loading="loading"
-        :selected-bar="selection"
-        @select-bar="selection = $event"
+        :selected-bars="selection"
+        @select-bar="surSelectionBar"
         @drop-bar="surGlisser"
         @edit-bar-label="surNomBarre"
         @edit-group-label="surNomGroupe"
@@ -210,7 +261,42 @@ const noteCible = computed(() => {
       />
     </div>
 
-    <section v-if="barreChoisie && selection !== null" class="barres-canvas__panneau" data-panneau :aria-label="`Barre ${indexChoisi + 1}`">
+    <section
+      v-if="selectionMultiple"
+      class="barres-canvas__panneau barres-canvas__panneau--collectif"
+      data-panneau
+      data-panneau-collectif
+      :aria-label="figureBarresSelectionMultipleLabel(selection.length)"
+    >
+      <header class="barres-canvas__panneau-entete">
+        <span class="barres-canvas__panneau-titre">{{ figureBarresSelectionMultipleLabel(selection.length) }}</span>
+      </header>
+      <span class="barres-canvas__territoire">
+        <button
+          type="button"
+          class="barres-canvas__territoire-bouton"
+          data-territoire-collectif
+          aria-haspopup="menu"
+          :aria-expanded="menuCollectifOuvert"
+          :aria-label="FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL"
+          @click="menuCollectifAncre = $event.currentTarget as HTMLElement; menuCollectifOuvert = !menuCollectifOuvert"
+        >{{ FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL }}</button>
+        <MenuTerritoire
+          v-if="menuCollectifOuvert"
+          :territoires="reference"
+          teleporte
+          :ancre="menuCollectifAncre"
+          :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
+          :cahier-actif="territoireCollectifCahier"
+          :actif="territoireCollectifFixe"
+          @choisir-cahier="surTerritoireCollectif({ kind: 'cahier' })"
+          @choisir="(territoire: Territoire) => surTerritoireCollectif({ kind: 'fixed', type: territoire.type, id: territoire.territoire })"
+          @fermer="menuCollectifOuvert = false"
+        />
+      </span>
+    </section>
+
+    <section v-else-if="barreChoisie && selectionUnique !== null" class="barres-canvas__panneau" data-panneau :aria-label="`Barre ${indexChoisi + 1}`">
       <header class="barres-canvas__panneau-entete">
         <span class="barres-canvas__panneau-titre">{{ modeleChoisi?.name || `Barre ${indexChoisi + 1}` }}</span>
         <span class="barres-canvas__panneau-total" data-total>
@@ -218,7 +304,7 @@ const noteCible = computed(() => {
             ? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL)
             : format(modeleChoisi!.total!) }}
         </span>
-        <button type="button" class="barres-canvas__action" @click="emit('empiler', selection)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
+        <button type="button" class="barres-canvas__action" @click="emit('empiler', selectionUnique!)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
         <button
           v-if="idGroupeChoisi !== null"
           type="button"
@@ -240,6 +326,14 @@ const noteCible = computed(() => {
           :aria-pressed="barreChoisie?.demiTeinte ?? false"
           @click="surDemiTeinte"
         >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
+        <button
+          v-if="barreChoisie?.filtre"
+          type="button"
+          class="barres-canvas__action"
+          data-retirer-filtre-barre
+          :aria-label="`${FIGURE_BARRES_FILTRE_RETIRER_LABEL} — ${modeleChoisi?.name ?? ''}`"
+          @click="surRetirerFiltreBarre"
+        >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
       </header>
       <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
         <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
@@ -268,20 +362,20 @@ const noteCible = computed(() => {
               class="barres-canvas__territoire-bouton"
               data-territoire-declencheur
               aria-haspopup="menu"
-              :aria-expanded="menuOuvert === `${selection}:${segmentIndex}`"
+              :aria-expanded="menuOuvert === `${selectionUnique}:${segmentIndex}`"
               :aria-label="`Territoire : ${libelleTerritoire(segment.territory)}`"
-              @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = menuOuvert === `${selection}:${segmentIndex}` ? null : `${selection}:${segmentIndex}`"
+              @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = menuOuvert === `${selectionUnique}:${segmentIndex}` ? null : `${selectionUnique}:${segmentIndex}`"
             >{{ libelleTerritoire(segment.territory) }}</button>
             <MenuTerritoire
-              v-if="menuOuvert === `${selection}:${segmentIndex}`"
+              v-if="menuOuvert === `${selectionUnique}:${segmentIndex}`"
               :territoires="reference"
               teleporte
               :ancre="menuAncre"
               :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
               :cahier-actif="segment.territory.kind === 'cahier'"
               :actif="segment.territory.kind === 'fixed' ? segment.territory.id : null"
-              @choisir-cahier="onTerritoire(selection, segmentIndex, { kind: 'cahier' })"
-              @choisir="(territoire: Territoire) => onTerritoireChoisi(selection, segmentIndex, territoire)"
+              @choisir-cahier="onTerritoire(selectionUnique, segmentIndex, { kind: 'cahier' })"
+              @choisir="(territoire: Territoire) => onTerritoireChoisi(selectionUnique, segmentIndex, territoire)"
               @fermer="menuOuvert = null"
             />
           </span>
@@ -289,7 +383,7 @@ const noteCible = computed(() => {
             type="button"
             class="barres-canvas__action"
             :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${modeleChoisi?.segments[segmentIndex]?.cellLabel ?? ''}`"
-            @click="surRetrait(selection, segmentIndex)"
+            @click="surRetrait(selectionUnique!, segmentIndex)"
           >{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
         </li>
       </ul>

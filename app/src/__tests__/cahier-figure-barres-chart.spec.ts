@@ -162,6 +162,23 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
   })
 
+  it('un glisser armé consomme le clic terminal : le dépôt ne désélectionne pas la barre ; un clic simple sélectionne ensuite', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 339, clientY: 100 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 339, clientY: 100 })
+    expect(wrapper.emitted('dropBar')).toHaveLength(1)
+    const avant = wrapper.emitted('selectBar')?.length ?? 0
+    // Le clic synthétique qui suit le pointerup armé est consommé, sans émission.
+    await wrapper.find('[data-barre-id="b1"]').trigger('click')
+    expect(wrapper.emitted('selectBar')?.length ?? 0).toBe(avant)
+    // Le clic simple suivant sélectionne normalement.
+    await wrapper.find('[data-barre-id="b1"]').trigger('click')
+    expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
+  })
+
   it('sous un tri, le glisser nomme les barres par leur id, jamais par leur place dessinée', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ sort: 'descendant' }), interactive: true } })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

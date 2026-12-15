@@ -31,6 +31,7 @@ import {
 import { attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import { idBarre, sousBarres } from '../types'
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
@@ -275,6 +276,26 @@ export function resoudreFiltre(
   const texte = filtre.auto ? expressionAutomatique(filtre.conditions) : (filtre.expression ?? '')
   const resolu = parserExpressionFiltre(texte, filtre.conditions)
   return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
+}
+
+/**
+ * Le cumul des filtres de Barres (#1453) : l'effectif d'un segment est le
+ * filtre de figure ET le filtre de sa sous-barre, combinés sous UN groupe « et »
+ * synthétique — puis évalués par le même moteur Kleene/neutre qu'un arbre
+ * unique. Aucun second évaluateur, aucune sémantique de remplacement : un
+ * inconnu dans une couche rend le ET inconnu (exclu des retenus), un prédicat
+ * sans effet pour la cible y vaut « neutre » chez son parent comme toujours.
+ * Une couche absente, vide ou entièrement libre ne change rien à l'autre.
+ */
+export function combinerFiltresEt(
+  arbreFigure: FiltreExpression | null | undefined,
+  arbreBarre: FiltreExpression | null | undefined,
+): FiltreExpression | null {
+  const figure = arbreFigure && !filtreVide(arbreFigure) ? arbreFigure : null
+  const barre = arbreBarre && !filtreVide(arbreBarre) ? arbreBarre : null
+  if (!figure) return barre
+  if (!barre) return figure
+  return { kind: 'groupe', operateur: 'et', enfants: [figure, barre] }
 }
 
 /** Les prédicats des conditions stockées, dans l'ordre des lettres — jamais conditionnés par la validité de l'expression. */
@@ -804,6 +825,9 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
     for (const barre of modele.bars.bars) {
       for (const segment of barre.segments) {
         if (segment.membresRetenus === undefined) continue
+        // Compte 0/0 = placeholder d'une erreur locale de créneau (#1453 revue) :
+        // jamais « 0 retenue sur 0 » dans l'aperçu — sa raison reste au segment.
+        if ((segment.membresTotal ?? 0) === 0) continue
         parties.push(figureFiltreRetenusLabel(
           segment.membresRetenus, segment.membresTotal ?? 0, segment.memberLevel ?? 'commune',
         ))
@@ -924,13 +948,36 @@ export function verbaliserFiltre(
 export function resolutionSousTitreFiltre(
   spec: CahierFigureSpec,
   ctx: ContexteVerbalisationFiltre,
+  /** Noms rendus des sous-barres Barres par id de barre (#1453 revue) : leur libellé écrit prime toujours. */
+  libellesBarres?: ReadonlyMap<string, string>,
 ): { texte: string | null; visible: boolean } {
   const visible = spec.display.subtitle === true
   const ecrit = spec.texts.subtitle?.trim()
   if (ecrit) return { texte: ecrit, visible }
-  const verbalisation = verbaliserFiltre(spec.filtre, ctx)
-  if (verbalisation) return { texte: verbalisation, visible }
-  return { texte: null, visible }
+  const parties: string[] = []
+  const verbalisationFigure = verbaliserFiltre(spec.filtre, ctx)
+  if (verbalisationFigure) parties.push(verbalisationFigure)
+  // Filtres de sous-barres (#1453 revue) : « <libellé de la barre> : <verbalisation> »,
+  // dans l'ordre écrit des barres, joints à la figure par « · ».
+  if (spec.bars) {
+    sousBarres(spec.bars).forEach((sous) => {
+      const barre = sous.barre
+      const verbalisation = verbaliserFiltre(barre.filtre, ctx)
+      if (!verbalisation) return
+      const premiereCellule = barre.segments[0]?.cell
+      const libelleAuto = premiereCellule
+        ? celluleTexte(resourceForCell(ctx.discovery, premiereCellule.resource), premiereCellule)
+            || resourceForCell(ctx.discovery, premiereCellule.resource)?.label?.trim()
+        : ''
+      const barId = idBarre(barre, sous.indexPlat)
+      const libelle = libellesBarres?.get(barId)?.trim()
+        || spec.bars?.labels?.[barId]?.trim()
+        || libelleAuto?.trim()
+        || `Barre ${sous.indexPlat + 1}`
+      parties.push(`${libelle} : ${verbalisation}`)
+    })
+  }
+  return { texte: parties.length ? parties.join(' · ') : null, visible }
 }
 
 /** Un filtre est actif s'il se résout en un arbre non vide, sans erreur d'expression. */
@@ -940,18 +987,27 @@ export function filtreActif(filtre: FiltreSpecData | null | undefined): boolean 
   return !erreur && arbre !== null && !filtreVide(arbre)
 }
 
+/** Un filtre actif quelque part sur la spec : figure, ou l'une de ses sous-barres (#1453 revue). */
+export function specAvecFiltreActif(
+  spec: CahierFigureSpec | null | undefined,
+): boolean {
+  if (!spec) return false
+  if (filtreActif(spec.filtre)) return true
+  return spec.bars ? sousBarres(spec.bars).some((sous) => filtreActif(sous.barre.filtre)) : false
+}
+
 /**
  * Activation du sous-titre à l'ajout d'un filtre (#1089 revue, lien dur) —
  * transition pure appliquée au commit du dialogue : avant inactif → après
  * actif passe `display.subtitle` à `true` ; filtre déjà actif = le drapeau de
  * l'auteur est respecté tel quel (son OFF reste OFF) ; filtre retiré =
- * drapeau inchangé.
+ * drapeau inchangé. « Actif » vaut pour la figure ET les créneaux (#1453).
  */
 export function avecSousTitreActiveSiFiltreAjoute(
   avant: CahierFigureSpec | null | undefined,
   apres: CahierFigureSpec,
 ): CahierFigureSpec {
-  if (filtreActif(avant?.filtre) || !filtreActif(apres.filtre)) return apres
+  if (specAvecFiltreActif(avant) || !specAvecFiltreActif(apres)) return apres
   if (apres.display.subtitle === true) return apres
   return { ...apres, display: { ...apres.display, subtitle: true } }
 }
