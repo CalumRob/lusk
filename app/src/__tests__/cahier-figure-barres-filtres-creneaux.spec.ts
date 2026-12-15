@@ -554,11 +554,11 @@ describe('schéma et aller-retour des filtres de barre (#1453)', () => {
     expect(cheminCle).toContain('.filtre')
   })
 
-  it('le validateur refuse l’ancienne forme de filtre au niveau du groupe', () => {
+  it('le validateur refuse l’ancienne forme de filtre au niveau du groupe, en nommant son chemin', () => {
     const bars = barsSpec([groupe('g1', barre('b1', littoralC))])
     const ancienne = JSON.parse(JSON.stringify(bars)) as any
     ancienne.bars[0].filtre = littoralC
-    expect(documentInvalidPath(docAvecBars(ancienne))).toBeTruthy()
+    expect(documentInvalidPath(docAvecBars(ancienne))).toContain('figure.bars.bars[0].filtre')
   })
 })
 
@@ -937,6 +937,37 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(b2!.filtre).toEqual(b1!.filtre)
     expect(b1!.filtre).not.toBe(b2!.filtre)
     expect(b1!.filtre!.conditions.A).not.toBe(b2!.filtre!.conditions.A)
+  })
+
+  it('multi-édition puis ajout d’une troisième barre : le brouillon multi est scellé sur b1+b2, b3 reste intacte', async () => {
+    const spec = specUI({
+      filtre: rural,
+      groupes: [
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1', littoralC),
+          barrePopUI('b2', pop20000),
+          barrePopUI('b3'),
+        ]),
+      ],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await barreCanva(w, 'b1').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
+    const champ = w.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = 'NON A'
+    await champ.trigger('input')
+    // Ajouter b3 après l'édition multi : le brouillon multi est scellé sur
+    // b1 et b2 avant que la sélection ne change ; b3 n'est pas touchée.
+    await barreCanva(w, 'b3').trigger('click')
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    const [b1, b2, b3] = sauvegarde.bars!.bars[0]!.barres
+    expect(b1!.filtre?.expression).toBe('NON A')
+    expect(b2!.filtre?.expression).toBe('NON A')
+    expect(b1!.filtre).not.toBe(b2!.filtre)
+    expect(b3!.filtre).toBeUndefined()
+    expect(sauvegarde.filtre).toEqual(rural)
   })
 
   it('aperçu de figure : l’erreur d’une barre non choisie n’y paraît pas', async () => {

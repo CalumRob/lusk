@@ -171,8 +171,29 @@ function basculerContexteFiltre(cleAvant: string): void {
   rangerBrouillon(cleAvant)
   chargerBrouillon(cleApres)
 }
+/**
+ * Un geste multi-barres explicite (plusieurs barres choisies PUIS éditées)
+ * vaut copie du brouillon courant sur les barres choisies : si la sélection
+ * change avant « Valider », on scelle d'abord ce brouillon dans le brouillon
+ * par barre de CHAQUE barre actuellement choisie, pour ne rien perdre.
+ */
+function scellerMultiSelectionEditee(): void {
+  if (!multiSelectionEditee.value) return
+  const choisies = idsBarresChoisiesDansLordre()
+  if (!choisies.length) { multiSelectionEditee.value = false; return }
+  const brouillons = { ...brouillonsFiltreBarres.value }
+  const modifiees = { ...barresFiltreModifiees.value }
+  for (const id of choisies) {
+    brouillons[id] = copieFiltre(draftFiltre.value)
+    modifiees[id] = true
+  }
+  brouillonsFiltreBarres.value = brouillons
+  barresFiltreModifiees.value = modifiees
+  multiSelectionEditee.value = false
+}
 function surPorteeFigure(): void {
   const cleAvant = clePorteeCourante()
+  scellerMultiSelectionEditee()
   porteeFiltre.value = 'figure'
   barresFiltreChoisies.value = []
   multiSelectionEditee.value = false
@@ -181,6 +202,9 @@ function surPorteeFigure(): void {
 /** Un clic sur une barre de la toile de portée bascule sa sélection (multi-barres). */
 function basculerBarreFiltre(barId: string): void {
   const cleAvant = clePorteeCourante()
+  // La sélection change : une édition multi-barres en attente est d'abord
+  // scellée sur les barres actuellement choisies, jamais jetée.
+  scellerMultiSelectionEditee()
   const restants = new Set(barresFiltreChoisies.value)
   if (restants.has(barId)) restants.delete(barId)
   else restants.add(barId)

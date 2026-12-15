@@ -211,7 +211,9 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
     if (!isRecord(entree)) return 'bars.bars'
     if ('barres' in entree) {
       // Forme courante : un groupe (créneau) de sous-barres. Le filtre vit sur
-      // la sous-barre (#1453) : une clé `filtre` au niveau du groupe est refusée.
+      // la sous-barre (#1453) : une clé `filtre` au niveau du groupe est refusée,
+      // en nommant son chemin.
+      if ('filtre' in entree) return `bars.bars[${indexEntree}].filtre`
       if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres'])) return 'bars.bars'
       if (entree.id !== undefined && (typeof entree.id !== 'string' || entree.id.trim() === '' || entree.id.length > 120)) return 'bars.bars'
       if (entree.libelle !== undefined && (typeof entree.libelle !== 'string' || entree.libelle.trim() === '' || entree.libelle.length > 120)) return 'bars.bars'

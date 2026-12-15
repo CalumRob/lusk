@@ -138,6 +138,16 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
   })
 
+  it('après un glisser-déposer, le clic terminal ne désélectionne pas la barre déposée', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await glisser(wrapper, 'a', 339)
+    expect(wrapper.emitted('update:spec')).toHaveLength(1)
+    // Le clic synthétique après le dépôt ne bascule pas la barre déposée hors sélection.
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
+    expect(wrapper.find('[data-panneau]').exists()).toBe(true)
+    expect(wrapper.find('[data-panneau]').attributes('aria-label')).toBe('Barre 1')
+  })
+
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement

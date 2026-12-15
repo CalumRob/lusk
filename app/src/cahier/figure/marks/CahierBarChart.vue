@@ -483,11 +483,19 @@ function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
 const SEUIL_GLISSER_PX = 4
 const departGlisser = ref<{ x: number; y: number } | null>(null)
 const glisserArme = ref(false)
+/**
+ * Un glisser armé se termine souvent par un clic synthétique sur la barre
+ * source (capture du pointeur) : ce clic ne doit PAS re-sélectionner/basculer
+ * la barre que le dépôt vient de choisir. On consomme exactement le clic qui
+ * suit un `pointerup` armé ; un nouveau `pointerdown` remet le drapeau à zéro.
+ */
+let ignorerProchainClic = false
 
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
   // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
   if (!props.interactive || props.selectionSeule) return
+  ignorerProchainClic = false
   glissee.value = index
   survolee.value = index
   departGlisser.value = { x: e.clientX, y: e.clientY }
@@ -515,11 +523,13 @@ function onPointerUp(e?: PointerEvent): void {
   const de = glissee.value
   const arme = glisserArme.value
   const apercu = arme ? (apercuGlisser.value ?? (e ? gesteDepuisPointeur(e) : null)) : null
+  const etaitArme = glissee.value !== null && glisserArme.value
   glissee.value = null
   survolee.value = null
   apercuGlisser.value = null
   departGlisser.value = null
   glisserArme.value = false
+  if (etaitArme) ignorerProchainClic = true
   if (de === null || !arme || !apercu) return
   const groupeCible = apercu.indexGroupe >= 0 && apercu.indexGroupe < nombreGroupes.value
     ? groupesDessines.value[apercu.indexGroupe]!
@@ -534,6 +544,10 @@ function onPointerUp(e?: PointerEvent): void {
   })
 }
 function selectionner(index: number): void {
+  if (ignorerProchainClic) {
+    ignorerProchainClic = false
+    return
+  }
   if (props.interactive) emit('selectBar', idDe(index))
 }
 /** La barre est-elle choisie : liste multiple si fournie, sinon la barre unique. */
