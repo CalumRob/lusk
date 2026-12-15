@@ -1238,16 +1238,28 @@ download_aedar_aggregates <- function(raw_dir=file.path("data","raw")) {
   stats::setNames(unname(paths),AEDAR_AGGREGATE_LEVELS)
 }
 
-read_aedar_aggregate_inputs <- function(paths, verify_hashes = TRUE) {
+# Chemins des quatre agrégats AEDAR validés (présence + noms de niveaux).
+chemins_aedar_agregats <- function(paths) {
   paths <- unlist(paths,use.names=TRUE)
   if (is.null(names(paths)) || !setequal(names(paths),AEDAR_AGGREGATE_LEVELS) || any(!file.exists(paths)))
     stop("All four pinned AEDAR aggregate Parquets are required",call.=FALSE)
-  if (!is.logical(verify_hashes) || length(verify_hashes) != 1L || is.na(verify_hashes))
-    stop("verify_hashes must be TRUE or FALSE",call.=FALSE)
-  if (isTRUE(verify_hashes)) {
-    for (level in AEDAR_AGGREGATE_LEVELS) verify_aedar_resource_hash(paths[[level]],level)
-  }
-  lapply(paths,nanoparquet::read_parquet)
+  paths
+}
+
+# Le parsing PARTAGÉ du graphe et du script : les quatre Parquet lus dans
+# l'ordre des niveaux, SANS vérification d'empreinte.
+lire_aedar_agregats_parquets <- function(paths) {
+  lapply(chemins_aedar_agregats(paths),nanoparquet::read_parquet)
+}
+
+# Chemin script-side (téléchargeur `download_aedar_aggregates` jusqu'à PR5) :
+# vérifie les pins sha1 producteur de `AEDAR_SOURCE_RESOURCES`, puis parse par
+# le lecteur partagé. Le chemin graphe (`brut_aedar_agregats`) n'appelle QUE
+# `lire_aedar_agregats_parquets()` : son unique pin est le SHA-256 du registre.
+read_aedar_aggregate_inputs <- function(paths) {
+  paths <- chemins_aedar_agregats(paths)
+  for (level in AEDAR_AGGREGATE_LEVELS) verify_aedar_resource_hash(paths[[level]],level)
+  lire_aedar_agregats_parquets(paths)
 }
 
 validate_aedar_aggregates <- function(inputs, measure_columns=AEDAR_AGGREGATE_MEASURES) {

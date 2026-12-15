@@ -22,9 +22,10 @@ vintages_aedar <- function(cache = "data/raw") {
 # `sources_pour()` ni un fragment MANIFEST. Chaque fichier est vérifié par
 # `verifier_format_sha256()` + `verifier_empreinte_fichier()` (pin absent,
 # mal formé, fichier absent ou octets divergents refusent bruyamment), puis
-# lu et validé par `read_aedar_aggregate_inputs()` (pins sha1 producteur,
-# `verify_hashes = TRUE` par défaut ; seam de test explicite) et
-# `validate_aedar_aggregates()` (schéma/axe TYPEQU 235 dense, dénominateurs).
+# lu par `lire_aedar_agregats_parquets()` — UN SEUL pin par fichier sur le
+# chemin graphe, le SHA-256 du registre ; les pins sha1 producteur restent
+# au téléchargeur script-side (`read_aedar_aggregate_inputs()`) — et validé
+# par `validate_aedar_aggregates()` (schéma/axe TYPEQU 235 dense, dénominateurs).
 # Axes et libellés constants de l'AEDAR v2 (littéraux auto-portants : la règle
 # d'ordre de chargement interdit de dériver un objet d'un autre fichier au
 # chargement). Les 235 TYPEQU viennent de `read_aedar_typequ_registry()` à
@@ -48,8 +49,7 @@ construire_brut_aedar_agregats <- function(
     fichier_aedar_aggregate_departement,
     pin_aedar_aggregate_departement,
     fichier_aedar_aggregate_region,
-    pin_aedar_aggregate_region,
-    verify_hashes = TRUE) {
+    pin_aedar_aggregate_region) {
   paths <- c(
     commune = fichier_aedar_aggregate_commune,
     epci = fichier_aedar_aggregate_epci,
@@ -80,7 +80,7 @@ construire_brut_aedar_agregats <- function(
            call. = FALSE)
     }
   }
-  inputs <- read_aedar_aggregate_inputs(paths, verify_hashes = verify_hashes)
+  inputs <- lire_aedar_agregats_parquets(paths)
   validate_aedar_aggregates(inputs)
 }
 

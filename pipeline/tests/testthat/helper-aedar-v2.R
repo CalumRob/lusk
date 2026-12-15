@@ -127,8 +127,8 @@ aedar_v2_brut_valide <- function() {
 }
 
 # Écrit les quatre fichiers Parquet du brut dans un répertoire temporaire et
-# rend chemins + pins SHA-256 (les pins sha1 producteur ne sont pas ceux des
-# fixtures : les tests passent verify_hashes = FALSE, le seam du brut).
+# rend chemins + pins SHA-256 de fixture (le chemin graphe ne vérifie que ce
+# pin SHA-256 du registre ; les sha1 producteur sont au téléchargeur script).
 aedar_v2_fichiers_brut <- function() {
   repertoire <- tempfile("aedar-v2-brut-")
   dir.create(repertoire, recursive = TRUE)
@@ -145,9 +145,8 @@ aedar_v2_fichiers_brut <- function() {
 
 # Appel du brut avec les formels de faits attendus par le graphe
 # (fichier_<id>/pin_<id>), dans l'ordre des niveaux.
-aedar_v2_appel_brut <- function(fichiers, verify_hashes = FALSE) {
-  args <- list(cache = dirname(fichiers$paths[[1L]]),
-               verify_hashes = verify_hashes)
+aedar_v2_appel_brut <- function(fichiers) {
+  args <- list(cache = dirname(fichiers$paths[[1L]]))
   for (level in AEDAR_AGGREGATE_LEVELS) {
     args[[paste0("fichier_aedar_aggregate_", level)]] <- fichiers$paths[[level]]
     args[[paste0("pin_aedar_aggregate_", level)]] <- fichiers$pins[[level]]

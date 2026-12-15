@@ -1,14 +1,15 @@
 # Brut AEDAR v2 (#1363 PR4) ----------------------------------------------------
 # `brut_aedar_agregats` lit les quatre agrégats territoriaux AEDAR épinglés par
 # SHA-256 (chemins + pins reçus en arguments, jamais lus dans le registre),
-# vérifie les octets via verifier_format_sha256()/verifier_empreinte_fichier(),
-# garde les pins sha1 producteur par défaut (verify_hashes = TRUE), puis valide
-# le schéma et l'axe TYPEQU 235 dense par validate_aedar_aggregates().
+# vérifie les octets via verifier_format_sha256()/verifier_empreinte_fichier()
+# — UN SEUL pin par fichier sur le chemin graphe, le SHA-256 du registre ; le
+# lecteur script-side garde le sha1 producteur — puis valide le schéma et
+# l'axe TYPEQU 235 dense par validate_aedar_aggregates().
 
 test_that("construire_brut_aedar_agregats lit les quatre fichiers épinglés et valide le brut", {
   fichiers <- aedar_v2_fichiers_brut()
   on.exit(unlink(fichiers$repertoire, recursive = TRUE), add = TRUE)
-  brut <- aedar_v2_appel_brut(fichiers, verify_hashes = FALSE)
+  brut <- aedar_v2_appel_brut(fichiers)
   expect_identical(names(brut), AEDAR_AGGREGATE_LEVELS)
   attendu <- aedar_v2_brut_valide()
   expect_identical(names(brut), names(attendu))
@@ -62,22 +63,16 @@ test_that("construire_brut_aedar_agregats refuse pin invalide, fichier absent et
                "pin SHA-256 de la source aedar_aggregate_departement")
 })
 
-test_that("construire_brut_aedar_agregats garde les pins sha1 producteur par défaut", {
+test_that("chemin graphe : un seul pin SHA-256 ; le lecteur script garde le sha1", {
   fichiers <- aedar_v2_fichiers_brut()
   on.exit(unlink(fichiers$repertoire, recursive = TRUE), add = TRUE)
-  # Les fixtures ne sont pas les fichiers réels : sans le seam explicite, le
-  # lecteur producteur vérifie le sha1 épinglé et refuse.
-  expect_error(aedar_v2_appel_brut(fichiers, verify_hashes = TRUE),
+  # Les fixtures portent les pins SHA-256 de fixture : le brut graphe les lit
+  # sans re-vérifier les sha1 producteur (réservés au téléchargeur script).
+  brut <- aedar_v2_appel_brut(fichiers)
+  expect_identical(names(brut), AEDAR_AGGREGATE_LEVELS)
+  # Le lecteur script-side `read_aedar_aggregate_inputs()` garde le pin sha1.
+  expect_error(read_aedar_aggregate_inputs(fichiers$paths),
                "Pinned AEDAR checksum mismatch")
-  # Le seam refuse une valeur non logique.
-  mauvais <- fichiers
-  args <- list(cache = dirname(fichiers$paths[[1L]]), verify_hashes = "non")
-  for (level in AEDAR_AGGREGATE_LEVELS) {
-    args[[paste0("fichier_aedar_aggregate_", level)]] <- fichiers$paths[[level]]
-    args[[paste0("pin_aedar_aggregate_", level)]] <- fichiers$pins[[level]]
-  }
-  expect_error(do.call(construire_brut_aedar_agregats, args),
-               "verify_hashes")
 })
 
 test_that("construire_brut_aedar_agregats propage les refus du validateur AEDAR", {
