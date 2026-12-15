@@ -140,6 +140,9 @@ test_that("le graphe câble les producteurs depuis les registres — aucun pas p
   # (slug d'agrégat et cibles retirés) — jamais réintroduits sous ces noms.
   expect_false(any(c("brut_mobilite", "agregats_mobilite",
                      "vintages_table_mobilite", "raccordement_mobilite",
+                     "pin_raccordement_national_enveloppe_mobilite",
+                     "pin_raccordement_national_matrice_mobilite",
+                     "pin_population_mobilite",
                      "verif_mobilite_e2e", "verif_mobilite_passage_cog",
                      "verif_mobilite_amenagements",
                      "verif_mobilite_raccordement") %in% noms))
@@ -301,7 +304,10 @@ test_that("verrous mobilité par sujet : câblés sur leurs agrégats, plus de m
   # les noms historiques sont absents du graphe
   expect_false(any(c("verif_mobilite_e2e", "verif_mobilite_passage_cog",
                      "verif_mobilite_amenagements",
-                     "verif_mobilite_raccordement") %in% noms))
+                     "verif_mobilite_raccordement",
+                     "pin_raccordement_national_enveloppe_mobilite",
+                     "pin_raccordement_national_matrice_mobilite",
+                     "pin_population_mobilite") %in% noms))
   # plus aucun argument cache= ni sentinelle "cache" (verifier_avec_attribution
   # garde son cache POSITIONNEL de digests d'attribution)
   for (verif in c("verif_passage_cog", "verif_amenagements_cyclables",

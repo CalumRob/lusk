@@ -123,3 +123,24 @@ test_that("le verrou distingue un zéro observé d'une observation BPE absente (
   invente$stations_service[invente$type == "region"] <- 0
   expect_error(verifier_ravitaillement_mobilite(invente), "BPE incomplète")
 })
+
+test_that("le verrou porte les règles du ratio EV/fuel et du poison B316 au taux (#1363 PR3)", {
+  population <- population_ravitaillement_test()
+  bornes <- c("22001" = 4, "22002" = 2, "29001" = 1, "29002" = 3)
+
+  # poison B316 : le compte absent propage NA à son taux (stations_service_1000)
+  fuel_absent <- c("22001" = 0, "22002" = 2, "29001" = 1)
+  agregats <- agregat_ravitaillement_test(fuel_absent, bornes, population)
+  taux <- agregats$stations_service / agregats$population * 1000
+  expect_true(all(is.na(taux) == is.na(agregats$stations_service)))
+  expect_no_error(verifier_ravitaillement_mobilite(agregats))
+
+  # une preuve comptable non finie pour un ratio EV/fuel publié est refusée
+  casse <- agregat_ravitaillement_test(
+    c("22001" = 0, "22002" = 2, "29001" = 1, "29002" = 3),
+    bornes, population)
+  casse$nb_bornes[casse$code == "22002" & casse$type == "commune"] <- Inf
+  casse$nb_bornes[casse$type == "region"] <- Inf
+  expect_error(verifier_ravitaillement_mobilite(casse),
+               "preuve comptable manque pour un ratio EV/fuel publié")
+})

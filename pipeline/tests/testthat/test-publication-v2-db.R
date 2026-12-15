@@ -224,16 +224,18 @@ v2t_repertoire <- function() {
 
 # Égalité §7 : forme alignée du fichier contre forme alignée relue en base —
 # identical() sur la forme entière, descripteur canoniquement égal, hash égal.
-v2t_verifier <- function(con, res, ordre, types_cibles = NULL) {
+v2t_verifier <- function(con, res, ordre, types_cibles = NULL, info = NULL) {
   if (is.null(types_cibles)) types_cibles <- v2t_types_pour(ordre)
   attendu <- lire_forme_commune(res$chemin, ordre, types_cibles)
   lu <- lire_ressource_v2(con, res$resource_id)
-  expect_identical(lu$forme, attendu)
+  expect_identical(lu$forme, attendu, info = info)
   desc_fichier <- jsonlite::fromJSON(res$descripteur_chemin,
                                      simplifyVector = FALSE)
-  expect_true(descripteurs_forme_egaux(lu$descripteur, desc_fichier))
-  expect_identical(lu$content_hash, res$hash)
-  expect_identical(lu$reference_version, desc_fichier$reference_version)
+  expect_true(descripteurs_forme_egaux(lu$descripteur, desc_fichier),
+              info = info)
+  expect_identical(lu$content_hash, res$hash, info = info)
+  expect_identical(lu$reference_version, desc_fichier$reference_version,
+                   info = info)
   invisible(lu)
 }
 
@@ -1757,26 +1759,35 @@ test_that("mobilité non-AEDAR (#1363 PR3) : les 16 formes, aller-retour exact f
   )
   registre_t2 <- registre_ressources()
   vintages_mob <- vintages_mobilite_v2()
+  # Une boucle qui rapporte CHAQUE ressource en échec (id dans `info`, erreurs
+  # collectées) au lieu d'abandonner à la première — équivalent d'un test par
+  # ressource sans recréer seize schémas.
+  echecs <- character(0)
   for (id in ids_mob) {
-    rang <- match(id, vapply(registre_t2, `[[`, character(1), "id"))
-    agregat <- registre_t2[[rang]]$agregat
-    if (is.na(rang) || !agregat %in% names(agregats_par_agregat)) {
-      stop("tier-2 mobilité : routage inconnu pour la ressource ", id,
-           " (agrégat hors des huit agrégats mobilité).", call. = FALSE)
-    }
-    res <- builders[[id]](agregats_par_agregat[[agregat]], jeu,
-                          vintages_mob)
-    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
-                                 jeu$ordre_cibles, jeu$types_cibles,
-                                 repertoire = rep)
-    expect_identical(recu$resource_id, id)
-    publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
-    v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
+    erreur <- tryCatch({
+      rang <- match(id, vapply(registre_t2, `[[`, character(1), "id"))
+      agregat <- registre_t2[[rang]]$agregat
+      if (is.na(rang) || !agregat %in% names(agregats_par_agregat)) {
+        stop("tier-2 mobilité : routage inconnu pour la ressource ", id,
+             " (agrégat hors des huit agrégats mobilité).", call. = FALSE)
+      }
+      res <- builders[[id]](agregats_par_agregat[[agregat]], jeu,
+                            vintages_mob)
+      recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                   jeu$ordre_cibles, jeu$types_cibles,
+                                   repertoire = rep)
+      expect_identical(recu$resource_id, id, info = id)
+      publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+      lu <- v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles,
+                         info = id)
+      # les slots zonage restent `not_available` sans nombre (loi A)
+      v2t_non_rempli_zonages(lu, jeu$types_cibles)
+      NULL
+    }, error = function(e) paste0(id, " : ", conditionMessage(e)))
+    if (!is.null(erreur)) echecs <- c(echecs, erreur)
   }
-
-  # les slots zonage restent `not_available` sans nombre (loi A)
-  v2t_non_rempli_zonages(lire_ressource_v2(s$con, "voitures_menage"),
-                         jeu$types_cibles)
+  expect_identical(echecs, character(0),
+                   info = paste(echecs, collapse = " | "))
 
   publiees <- DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id FROM resource ORDER BY resource_id"))
