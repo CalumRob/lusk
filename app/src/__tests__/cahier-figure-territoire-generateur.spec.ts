@@ -16,7 +16,7 @@ import type {
   FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '@/cahier/figure/barres/types'
 import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
-import type { FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
@@ -218,6 +218,81 @@ const GEN_EPCI_Y: FigureTerritoryBinding = {
 }
 const GEN_CAHIER: FigureTerritoryBinding = {
   kind: 'generator', source: { kind: 'cahier' }, level: 'commune',
+}
+
+const COURBE_CELL = { resource: 'acces_equipements', coordinates: {} }
+const COURBE_HORIZONS = ['5', '10']
+const COURBE_DISCOVERY: FigureDiscoveryResource[] = [{
+  resource_id: 'acces_equipements',
+  label: 'Accès aux équipements',
+  unit: '%',
+  cellule: {
+    coordinates: [{
+      name: 'horizon',
+      values: [
+        { value: '5', label: '5 min', unit: 'minutes' },
+        { value: '10', label: '10 min', unit: 'minutes' },
+      ],
+    }],
+    default_point: { horizon: '10' },
+  },
+}]
+
+function cohorteCourbe(horizon: string, level: 'commune' | 'region', rows: Array<[string, number | null]>): AdmittedCohort {
+  const cell = { resource: 'acces_equipements', coordinates: { horizon } }
+  return {
+    key: `${cellKey(cell)}|${level}`, cell, level, availability: { status: 'available' },
+    values: rows.map(([territory, value]) => ({
+      territory, type: level, nom: territory, value,
+      status: value === null ? 'not_available' : 'measured',
+      sources: [{ sourceId: 's', name: 'Source' }],
+    })),
+  }
+}
+
+const COURBE_COHORTES: AdmittedCohort[] = COURBE_HORIZONS.flatMap((horizon, index) => [
+  cohorteCourbe(horizon, 'commune', [
+    ['22001', 0.1 + index * 0.1],
+    ['22002', 0.2 + index * 0.1],
+    ['29001', 0.3 + index * 0.1],
+    ['29002', null],
+  ]),
+  cohorteCourbe(horizon, 'region', [['53', 0.5 + index * 0.1]]),
+])
+
+function figureCourbe(
+  series: FigureCourbeSerie[],
+  override: Partial<CahierFigureSpec> = {},
+  courbeExtra: Partial<FigureCourbeSpec> = {},
+): CahierFigureSpec {
+  return {
+    prereglage: 'courbe',
+    mark: 'line',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    courbe: {
+      series,
+      axe: 'horizon',
+      nameSource: 'territoire',
+      colourSource: 'territoire',
+      ...courbeExtra,
+    },
+    ...override,
+  }
+}
+
+function composerCourbe(spec: CahierFigureSpec, cahier: Territoire | null = null) {
+  const modele = composeFigure({
+    spec,
+    reference,
+    cohorts: COURBE_COHORTES,
+    discovery: COURBE_DISCOVERY,
+    cahierTerritory: cahier,
+  })
+  expect(modele.courbe).toBeTruthy()
+  return modele.courbe!
 }
 
 /* --------------------------------------------------------------- schéma */
@@ -467,6 +542,56 @@ describe('expansion modèle Barres (#1487)', () => {
       'Indicateur · Commune A',
       'Indicateur · Commune B',
     ])
+  })
+})
+
+/* ------------------------------------------------------- expansion modèle Courbes */
+
+describe('expansion modèle Courbes (#1487)', () => {
+  it('séries membres contiguës à la place de la génératrice, generatedBy parent, ordre de référence', () => {
+    const serieAvant: FigureCourbeSerie = {
+      id: 'avant', cell: COURBE_CELL, territory: { kind: 'fixed', type: 'region', id: '53' },
+    }
+    const serieGen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }
+    const serieApres: FigureCourbeSerie = {
+      id: 'apres', cell: COURBE_CELL, territory: { kind: 'fixed', type: 'region', id: '53' },
+    }
+    const courbe = composerCourbe(figureCourbe([serieAvant, serieGen, serieApres]))
+    expect(courbe.series.map((s) => s.id)).toEqual(['avant', 'gen::22001', 'gen::22002', 'apres'])
+    expect(courbe.series.slice(1, 3).map((s) => s.territory?.id)).toEqual(['22001', '22002'])
+    expect(courbe.series.slice(1, 3).map((s) => s.generatedBy)).toEqual(['gen', 'gen'])
+    expect(courbe.series[0]!.generatedBy).toBeUndefined()
+    expect(courbe.series[3]!.generatedBy).toBeUndefined()
+    expect(courbe.series.slice(1, 3).map((s) => s.name)).toEqual(['Commune A', 'Commune B'])
+    expect(courbe.series[1]!.points.map((p) => p.value)).toEqual([10, 20])
+    expect(courbe.series[2]!.points[0]!.value).toBeCloseTo(20)
+    expect(courbe.series[2]!.points[1]!.value).toBeCloseTo(30)
+  })
+
+  it('source Cahier vivante, filtre figure seul, Inconnu exclu et zéro membre honnête', () => {
+    const genCahier: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_CAHIER }
+    const epciX = reference.find((t) => t.territoire === '200000001')!
+    const epciY = reference.find((t) => t.territoire === '200000002')!
+    expect(composerCourbe(figureCourbe([genCahier]), epciX).series.map((s) => s.id))
+      .toEqual(['gen::22001', 'gen::22002'])
+    expect(composerCourbe(figureCourbe([genCahier]), epciY).series.map((s) => s.id))
+      .toEqual(['gen::29001', 'gen::29002'])
+
+    const filtre = composerCourbe(figureCourbe([genCahier], { filtre: rural }), epciY)
+    expect(filtre.series.map((s) => s.id)).toEqual(['gen::29001'])
+
+    const zero = composerCourbe(figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }], { filtre: aucun }))
+    expect(zero.series).toEqual([])
+  })
+
+  it('hérite de la demi-teinte parente ; noms et couleurs gardent les lois existantes', () => {
+    const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X, demiTeinte: true }
+    const courbe = composerCourbe(figureCourbe([gen]))
+    expect(courbe.series.map((s) => s.id)).toEqual(['gen::22001', 'gen::22002'])
+    expect(courbe.series.every((s) => s.demiTeinte === true)).toBe(true)
+    expect(courbe.series.every((s) => s.color.includes('color-mix(in srgb,'))).toBe(true)
+    expect(courbe.series[0]!.color).not.toBe(courbe.series[1]!.color)
+    expect(courbe.legend.map((e) => e.label)).toEqual(courbe.series.map((s) => s.name))
   })
 })
 

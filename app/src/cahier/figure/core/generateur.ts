@@ -21,6 +21,8 @@ import type {
 import {
   FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, sousBarres,
 } from '../barres/types'
+import type { FigureCourbeSerie, FigureCourbeSpec } from '../courbe/types'
+import { idSerie } from '../courbe/types'
 import type { FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import type { ContexteFiltre, FiltreExpression } from './filtre'
@@ -252,4 +254,49 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
     }
   }
   return { bars: out, generatedBy }
+}
+
+export interface DeploiementCourbes {
+  series: FigureCourbeSerie[]
+  generatedBy: ReadonlyMap<string, string>
+}
+
+/**
+ * Déploie les séries génératrices d'une part Courbe (#1487) en séries membres
+ * contiguës à leur place, avant la composition ordinaire : les lois de noms,
+ * couleurs, légendes et filtres restent celles du modèle existant. Un document
+ * sans générateur traverse ce déploiement tel quel.
+ */
+export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploiement): DeploiementCourbes {
+  const aGenerateur = courbe.series.some((serie) => serie.territory.kind === 'generator')
+  if (!aGenerateur) return { series: courbe.series, generatedBy: new Map() }
+  const generatedBy = new Map<string, string>()
+  const pris = new Set<string>(courbe.series.map((serie, index) => idSerie(serie, index)))
+  const out: FigureCourbeSerie[] = []
+  courbe.series.forEach((serie, index) => {
+    if (serie.territory.kind !== 'generator') {
+      out.push(serie)
+      return
+    }
+    const parentId = idSerie(serie, index)
+    const binding = serie.territory
+    const membres = membresDuGenerateur(binding.source, binding.level, ctx.filtreFigure, Boolean(ctx.erreurFigure), ctx)
+    for (const membre of membres) {
+      let id = `${parentId}::${membre.territoire}`
+      if (pris.has(id)) {
+        let suffixe = 2
+        while (pris.has(`${parentId}::${membre.territoire}-${suffixe}`)) suffixe += 1
+        id = `${parentId}::${membre.territoire}-${suffixe}`
+      }
+      pris.add(id)
+      generatedBy.set(id, parentId)
+      out.push({
+        id,
+        cell: serie.cell,
+        territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
+        ...(serie.demiTeinte ? { demiTeinte: true } : {}),
+      })
+    }
+  })
+  return { series: out, generatedBy }
 }
