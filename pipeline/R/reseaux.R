@@ -13,7 +13,7 @@
 #     maison du mode b (highway=cycleway), remplacée par le comptage de géométrie
 #     unique de calculer_reseaux_velo_communes.
 # MODES_RESEAUX_MOBILITE reste le CONTRAT des trois modes (les 3 détails de
-# longueur du payload — agreger_reseaux_territoires l'itère) ;
+# longueur du payload — l'agrégat reseaux l'itère) ;
 # MODES_RESEAUX_OSM déclare les modes que le raw OSM alimente (t/c), le b venant
 # du jeu Geovelo.
 # `path` (sentiers partagés) est inclus dans le réseau piéton ; `track` (chemins
@@ -144,7 +144,7 @@ est_reseau_pieton <- function(lignes) {
 # ligne attribuée porte 0 (zéro réseau — un fait), jamais une ligne manquante.
 # Le seam fusionne ensuite la table b (Geovelo) via fusionner_reseaux_velo_
 # communes — la forme complète du contrat est reconstituée AVANT
-# agreger_reseaux_territoires.
+# construire_agregats_reseaux.
 calculer_reseaux_communes <- function(lignes, limites) {
   if (!inherits(lignes, "sf") || !inherits(limites, "sf")) {
     stop("Réseaux corrompu — les lignes OSM et les limites communales doivent ",
@@ -298,7 +298,7 @@ calculer_reseaux_velo_communes <- function(amenagements, limites) {
 # fusionner_reseaux_velo_communes ------------------------------------------------
 # Le seam du mode `b` (issue #230) : la table t/c (OSM) et la table b (Geovelo)
 # sont FUSIONNÉES par commune en LA table communale du contrat — les quatre
-# colonnes que agreger_reseaux_territoires consomme (la forme reste, la source
+# colonnes que construire_agregats_reseaux consomme (la forme reste, la source
 # du b change, ADR-0032). Une commune présente dans
 # une seule des deux tables porte 0 sur l'autre famille (zéro réseau — un fait,
 # jamais une ligne manquante). Retour : commune × les trois mesures, triée par

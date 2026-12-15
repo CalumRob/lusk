@@ -233,49 +233,6 @@ calculer_surface_reseaux_routiers_communes <- function(ocsge, limites) {
     dplyr::arrange(commune)
 }
 
-# agreger_surface_reseaux_routiers_territoires -------------------------------
-# Les parts aux quatre niveaux sont recalculées depuis les deux mesures
-# additives (surface routière / surface du territoire), jamais comme une
-# moyenne de parts communales. Les communes sans EPCI restent exclues du
-# niveau EPCI, comme pour les autres agrégations du thème.
-agreger_surface_reseaux_routiers_territoires <- function(communes, base_epci) {
-  requises <- c("commune", "aire_m2", "surface_routiere_m2")
-  manquantes <- setdiff(requises, names(communes))
-  if (length(manquantes) > 0) {
-    stop("Surface réseau routier corrompue — colonne(s) communale(s) ",
-         "manquante(s) : ", paste(manquantes, collapse = ", "), ".",
-         call. = FALSE)
-  }
-  if (!all(c("CODGEO", "EPCI", "DEP") %in% names(base_epci))) {
-    stop("Surface réseau routier corrompue — la base EPCI doit porter ",
-         "CODGEO, EPCI et DEP.", call. = FALSE)
-  }
-
-  ctx <- communes %>%
-    dplyr::left_join(base_epci[c("CODGEO", "EPCI", "DEP")],
-                     by = c("commune" = "CODGEO"))
-
-  agregat <- function(groupe) {
-    ctx %>%
-      dplyr::group_by(code = .data[[groupe]]) %>%
-      dplyr::summarise(
-        value = sum(surface_routiere_m2) / sum(aire_m2),
-        .groups = "drop"
-      )
-  }
-
-  dplyr::bind_rows(
-    ctx %>% dplyr::transmute(code = commune, value = surface_routiere_m2 / aire_m2),
-    agregat("EPCI") %>% dplyr::filter(!is.na(code)),
-    agregat("DEP"),
-    ctx %>% dplyr::summarise(
-      code = "53",
-      value = sum(surface_routiere_m2) / sum(aire_m2)
-    )
-  ) %>%
-    dplyr::arrange(code)
-}
-
 # construire_brut_surface_routiere ----------------------------------------------
 # Le brut v2 de la surface routière (issue #1363 PR1) : les quatre GPKG OCS-GE
 # courants EXTRAITS (cibles d'extraction, aucun dézippage ici) lus par le

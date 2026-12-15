@@ -44,10 +44,10 @@ verifier_non_derivee <- function(parquet, json, nom) {
 # payload_producteur_fixture ----------------------------------------------------
 # Fixture seam des tests : les thèmes sans Parquet de faits thématique sont
 # produits par leurs builders avec les fixtures d'entrée déjà présentes dans
-# testthat (Démographie, Habitat, Économie, Milieux et Programmes, formes v2
-# uniquement, refusent bruyamment ci-dessous depuis #1359/#1361/#1360/#1362/
-# #1364 PR3). Mobilité reste l'unique exception avec ses Parquets conservés
-# (#619) ; aucun ancien JSON numérique ni RDS de secours.
+# testthat. Depuis #1363 PR5, les six producteurs v1 (Démographie, Habitat,
+# Économie, Milieux, Programmes et Mobilité) refusent bruyamment : leurs faits
+# sont des formes communes v2, et le Parquet Mobilité conservé (#619) est
+# supprimé. Aucun ancien JSON numérique ni RDS de secours.
 payload_producteur_fixture <- function(
     theme,
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
@@ -82,9 +82,11 @@ payload_producteur_fixture <- function(
     # un trou silencieux.
     milieux = stop("Milieux payload retired (#1362 PR3): v2 formes only",
                    call. = FALSE),
-    mobilite = list(
-      indicateurs=nanoparquet::read_parquet(
-        file.path(public, "indicateurs_mobilite.parquet"))),
+    # #1363 PR5 : Mobilité n'a plus de payload v1 (le seam est retiré, le
+    # Parquet conservé supprimé). Les scans génériques excluent explicitement
+    # mobilite ; un appel direct reste un refus bruyant, jamais un trou muet.
+    mobilite = stop("Mobilite payload retired (#1363 PR5): v2 formes only",
+                    call. = FALSE),
     # #1364 PR3 : Programmes n'a plus de payload v1 (faits publiés comme
     # formes communes v2, seam `publier` retiré, Parquets retenus supprimés).
     # Les scans génériques qui bouclent sur les thèmes excluent donc

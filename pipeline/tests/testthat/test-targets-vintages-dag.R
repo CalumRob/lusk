@@ -181,13 +181,4 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
   expect_setequal(hab$id, MANIFEST_DPE$id)
   expect_true(all(grepl("^[0-9]{4}-[0-9]{2}$", hab$version)))
 
-  # Mobilité (non expédiée) : la table perd son doublon RP — la ligne
-  # voitures/ménage est `logements` datée 2026-06-30 (Q2), et les quatre
-  # états OCS-GE courants restent des entrées techniques exclues.
-  mob <- vintages_mobilite(cache_vide)
-  expect_true("logements" %in% mob$id)
-  expect_equal(mob$date_publication[mob$id == "logements"], "2026-06-30")
-  expect_false(any(IDS_SOURCES_RETIRES %in% mob$id))
-  expect_false(any(IDS_OCSGE_ARTIFICIALISATION_COURANTS %in% mob$id))
-  expect_true("ocsge_reseaux_routiers" %in% mob$id)
 })

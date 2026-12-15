@@ -1,14 +1,4 @@
 
-test_that("BPE B316 preserves absent communes and counts only B316", {
-  x <- normaliser_bpe_b316(data.frame(GEO = c("29001", "29001", "35001"),
-    FACILITIES = c("B316", "B316", "B316"), NB_EQUIP = c("2", "0", "0")))
-  expect_equal(x$commune, c("29001", "35001"))
-  expect_equal(x$fuel, c(2, 0))
-  expect_equal(calculer_ratios_mobilite(data.frame(code = "29001", bornes = 0),
-    x[x$commune == "29001", c("commune", "fuel")] |> dplyr::rename(code = commune),
-    data.frame(code = "29001", places_velo = 1), data.frame(code = "29001", places_voiture = 1))$bornes_ev_par_station_service, 0)
-})
-
 test_that("BPE B316 ignores non-B316 rows when a canonical table is mixed", {
   x <- normaliser_bpe_b316(data.frame(
     GEO = c("29001", "29001", "35001"),
@@ -91,25 +81,6 @@ test_that("BPE25 coverage turns non-B316 equipment into observed fuel zero", {
   expect_false("29003" %in% normaliser_bpe_b316(selected)$commune)
 })
 
-test_that("complete BPE coverage sums zero and positive members before parent ratio", {
-  ref <- tibble::tribble(~CODGEO, ~EPCI, ~DEP,
-                         "29001", "200000001", "29",
-                         "29002", "200000001", "29")
-  out <- agreger_offre_territoires(
-    offre_tc_communes = tibble::tibble(commune = ref$CODGEO,
-                                       n_adresses = 1, part_proche = 1),
-    bornes_communes = tibble::tibble(commune = ref$CODGEO, nb_bornes = c(2, 4)),
-    velo_communes = tibble::tibble(commune = ref$CODGEO, places = 1,
-                                   population = 100, places_1000 = 10),
-    base_epci = ref,
-    fuel_communes = calculer_fuel_communes(tibble::tibble(
-      commune = ref$CODGEO, fuel = c(0, 2)))
-  )
-  ratio <- out$value[out$key == "bornes_ev_par_station_service" &
-                     out$code == "200000001"]
-  expect_equal(ratio, 3)
-})
-
 test_that("BPE25 rejects malformed equipment observations", {
   expect_error(verifier_contenu_bpe_b316(tibble::tibble(
     GEO = "29001", FACILITIES = "B316", NB_EQUIP = "abc")), "non négatif")
@@ -122,55 +93,6 @@ test_that("BPE25 rejects malformed equipment observations", {
   expect_error(selectionner_bpe_b316_2025(tibble::tibble(
     DEPCOM = "200000001", GEO_OBJECT = "EPCI", TYPEQU = "B316")),
     "aucune observation")
-})
-
-test_that("mixed unavailable BPE values remain unavailable during aggregation", {
-  ref <- tibble::tribble(~CODGEO, ~EPCI, ~DEP,
-                         "29001", "200000001", "29",
-                         "29002", "200000001", "29")
-  out <- agreger_offre_territoires(
-    offre_tc_communes = tibble::tibble(commune = c("29001", "29002"), n_adresses = 1, part_proche = 1),
-    bornes_communes = tibble::tibble(commune = "29001", nb_bornes = 1),
-    velo_communes = tibble::tibble(commune = c("29001", "29002"), places = 1, population = 100, places_1000 = 10),
-    base_epci = ref,
-    fuel_communes = tibble::tibble(code = "29001", fuel = 2)
-  )
-  ratio <- out[out$key == "bornes_ev_par_station_service" & out$code == "200000001", ]
-  expect_true(is.na(ratio$value))
-})
-
-test_that("B316 fuel counts aggregate before division through every territory level", {
-  ref <- tibble::tribble(
-    ~CODGEO, ~EPCI, ~DEP,
-    "29001", "200000001", "29",
-    "29002", "200000001", "29",
-    "35001", "200000002", "35"
-  )
-  bornes <- tibble::tibble(
-    code = c("29001", "29002", "35001"), bornes = c(4, 6, 10))
-  fuel <- tibble::tibble(
-    code = c("29001", "29002", "35001"), fuel = c(1, 3, 5))
-
-  out <- agreger_offre_territoires(
-    offre_tc_communes = tibble::tibble(commune = ref$CODGEO,
-                                       n_adresses = 1, part_proche = 1),
-    bornes_communes = bornes %>% dplyr::rename(commune = code,
-                                                nb_bornes = bornes),
-    velo_communes = tibble::tibble(commune = ref$CODGEO,
-                                   places = 1, population = 100,
-                                   places_1000 = 10),
-    base_epci = ref,
-    fuel_communes = fuel
-  )
-  ratio <- out[out$key == "bornes_ev_par_station_service", ]
-  lire <- function(code) ratio$value[ratio$code == code]
-
-  # Counts are summed before division: the EPCI is 10 / (1 + 3), not
-  # the mean of its commune ratios (4 and 2).
-  expect_equal(lire("29001"), 4)
-  expect_equal(lire("200000001"), 2.5)
-  expect_equal(lire("29"), 2.5)
-  expect_equal(lire("53"), 20 / 9)
 })
 
 test_that("the durable parking comparison decision publishes only the count ratio", {
@@ -414,13 +336,3 @@ test_that("vectorized parking side counts match the scalar contract", {
   )
 })
 
-test_that("parking per 1000 inhabitants keeps population through aggregation", {
-  base <- tibble::tribble(~CODGEO, ~EPCI, ~DEP,
-                          "29001", "200000001", "29")
-  voiture <- tibble::tibble(commune = "29001", places_voiture = 25)
-  velo <- tibble::tibble(commune = "29001", places = 10, population = 1000)
-  out <- agreger_stationnement_voiture_territoires(voiture, velo, base)
-  ratio <- out[out$key == "places_stationnement_voiture_1000" & out$code == "29001", ]
-  expect_equal(ratio$value, 25)
-  expect_true(is.finite(ratio$value))
-})

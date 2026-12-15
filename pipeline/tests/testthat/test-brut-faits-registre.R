@@ -81,7 +81,6 @@ manifestes_preexistants <- list(
   # message d'erreur de lire_communes_limites : URL du WFS
   construire_brut_communes_limites = "MANIFEST_COMMUNES_LIMITES",
   construire_brut_etats_ocsge = "MANIFEST_COMMUNES_LIMITES",
-  construire_donnees_mobilite = "MANIFEST_COMMUNES_LIMITES",
   # métadonnées source_id/vintage des assembleurs (défauts des formals)
   construire_brut_flores = "MANIFEST_FLORES",
   construire_brut_rp_chomage = "MANIFEST_RP_CHOMAGE",

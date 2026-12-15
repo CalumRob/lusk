@@ -28,23 +28,10 @@ test_that("indicator_labels du fichier épinglé == la colonne libelle du regist
   # avec le dernier payload classique — descripteur v2 facts-only).
   # #1364 PR3 : même retrait pour Programmes (INDICATEURS_PROGRAMMES
   # supprimé avec le seam `publier` — descripteur v2 facts-only).
-  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux", "programmes"))) {
-    meta <- lire_metadata_app(theme)
-    # Mobilité est le seul thème encore dans cette boucle (les cinq autres
-    # sont exclus ci-dessus) : son registre est la fonction
-    # indicateurs_mobilite() depuis la revue #1439 (plus d'objet INDICATEURS_
-    # construit au chargement).
-    registre <- indicateurs_mobilite()
-    libelles_registre <- stats::setNames(registre$libelle, registre$key)
-
-    declarees <- unlist(meta$indicator_labels, use.names = TRUE)
-    # #1048 (slice 2) : le catalogue Mobilité est RÉTRÉCI aux 17 clés que le
-    # producteur publie encore — la parité est stricte pour les quatre thèmes
-    # encore en payload v1, sans exception ni sur-ensemble toléré.
-    expect_identical(
-      sort(declarees),
-      sort(libelles_registre),
-      info = paste("indicator_labels != indicateurs_mobilite (", theme, ")", sep = "")
-    )
-  }
+  # #1363 PR5 : Mobilité quitte le payload v1 (seam retiré, Parquet supprimé) ;
+  # aucun thème ne porte plus de registre pipeline. La liste est vérifiée
+  # explicitement : un thème futur doit être traité, jamais ignoré en silence.
+  themes_v1 <- setdiff(slugs_themes_app(),
+    c("habitat", "demographie", "economie", "milieux", "programmes", "mobilite"))
+  expect_length(themes_v1, 0L)
 })
