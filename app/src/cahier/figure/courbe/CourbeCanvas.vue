@@ -16,20 +16,25 @@ import {
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_COURBE_AJOUTER_LABEL,
   FIGURE_COURBE_CHANGER_CELLULE_LABEL, FIGURE_COURBE_CIBLE_NOUVELLE_TEXT,
   FIGURE_COURBE_DESCENDRE_LABEL, FIGURE_COURBE_HINT_TEXT, FIGURE_COURBE_LABEL,
-  FIGURE_COURBE_LIBELLE_SERIE_LABEL, FIGURE_COURBE_MONTER_LABEL, figureCourbeAxeLabel,
-  figureCourbeCibleRemplacementText, figureCourbeSerieLabel, figureUniteLabel,
+  FIGURE_COURBE_LIBELLE_SERIE_LABEL, FIGURE_COURBE_MONTER_LABEL, FIGURE_COURBE_POPULATION_LABEL,
+  FIGURE_COURBE_POPULATION_NIVEAU_LABEL, FIGURE_COURBE_POPULATION_NOTE, figureCourbeAxeLabel,
+  figureCourbeCibleRemplacementText, figureCourbePopulationLabel, figureCourbeSerieLabel, figureUniteLabel,
 } from '@/cahier/content'
+import { NOMS_TYPES } from '@/fiche/onglets'
 import type { Territoire } from '@/payload/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import {
   definirDemiTeinte, definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
 } from '@/cahier/figure/courbe/brouillon'
-import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import type {
+  FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec, FigureCourbeTerritoryBinding,
+} from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
-import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { FIGURE_LEVELS, type FigureCourbeSerie, type FigureLevel } from '@/cahier/figure/types'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   spec: FigureCourbeSpec
   modele: FigureCourbeModel | null
   reference: readonly Territoire[]
@@ -39,7 +44,9 @@ const props = defineProps<{
   loading: boolean
   /** La série que le prochain choix de Cellule remplira. */
   cible: { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
-}>()
+  /** La découverte producteur : les niveaux autorisés d'une Cellule pour une population (#1472). */
+  discovery?: readonly FigureDiscoveryResource[]
+}>(), { discovery: () => [] })
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureCourbeSpec]
@@ -75,9 +82,62 @@ const indexChoisi = computed(() => (selection.value === null
   ? -1
   : props.spec.series.findIndex((serie, index) => idSerie(serie, index) === selection.value)))
 const serieChoisie = computed(() => (indexChoisi.value < 0 ? null : props.spec.series[indexChoisi.value] ?? null))
-const modeleChoisi = computed(() => (selection.value === null || !props.modele
-  ? null
-  : props.modele.series.find((serie) => serie.id === selection.value) ?? null))
+const modeleChoisi = computed(() => {
+  if (selection.value === null || !props.modele) return null
+  return props.modele.series.find((serie) => serie.id === selection.value)
+    ?? props.modele.series.find((serie) => serie.generatedBy?.serieId === selection.value)
+    ?? null
+})
+/** La série choisie se déploie-t-elle en population de territoires (#1472) ? */
+const estPopulation = computed(() => serieChoisie.value?.territory.kind === 'population')
+/** Les lignes rendues d'une entrée de spec : une seule pour une explicite, une par membre pour une population. */
+function lignesEntree(serie: FigureCourbeSerie, index: number): FigureCourbeSerieModel[] {
+  const id = idSerie(serie, index)
+  return (props.modele?.series ?? []).filter((ligne) => (serie.territory.kind === 'population'
+    ? ligne.generatedBy?.serieId === id
+    : ligne.id === id))
+}
+function infoEntree(serie: FigureCourbeSerie, index: number): {
+  nom: string; color: string; missing: boolean
+} {
+  const lignes = lignesEntree(serie, index)
+  const premiere = lignes[0]
+  if (serie.territory.kind === 'population') {
+    return {
+      nom: premiere?.cellLabel ?? serie.cell.resource,
+      color: premiere?.color ?? 'currentColor',
+      missing: lignes.length > 0 && lignes.every((ligne) => ligne.missing),
+    }
+  }
+  return {
+    nom: premiere?.name ?? serie.cell.resource,
+    color: premiere?.color ?? 'currentColor',
+    missing: premiere?.missing ?? false,
+  }
+}
+/** Les niveaux offerts à une population : les `allowed_levels` déclarés de la Cellule, toutes sinon. */
+const niveauxPossibles = computed<FigureLevel[]>(() => {
+  const cell = serieChoisie.value?.cell
+  const ressource = cell ? props.discovery.find((r) => r.resource_id === cell.resource) : undefined
+  const autorises = (ressource?.allowed_levels ?? [])
+    .filter((niveau): niveau is FigureLevel => (FIGURE_LEVELS as readonly string[]).includes(niveau))
+  return autorises.length ? autorises : [...FIGURE_LEVELS]
+})
+/** Le compte live des membres : une ligne générée par membre retenu (#1472). */
+const membresPopulation = computed(() => {
+  if (selection.value === null || !props.modele) return null
+  return props.modele.series.filter((serie) => serie.generatedBy?.serieId === selection.value).length
+})
+const compteMembresTexte = computed(() => {
+  const liaison = serieChoisie.value?.territory
+  if (liaison?.kind !== 'population') return ''
+  if (membresPopulation.value === null) return '…'
+  return figureCourbePopulationLabel(membresPopulation.value, liaison.level)
+})
+const titrePanneau = computed(() => {
+  if (estPopulation.value) return modeleChoisi.value?.cellLabel ?? serieChoisie.value?.cell.resource ?? ''
+  return modeleChoisi.value?.name || figureCourbeSerieLabel(indexChoisi.value + 1)
+})
 
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombre.format(valeur) }
@@ -113,14 +173,32 @@ function surRetirer(): void {
 
 const menuOuvert = ref(false)
 const menuAncre = ref<HTMLElement | null>(null)
-function surTerritoire(binding: FigureTerritoryBinding): void {
+function surTerritoire(binding: FigureCourbeTerritoryBinding): void {
   menuOuvert.value = false
   if (selection.value === null) return
   emit('update:spec', definirTerritoireSerie(props.spec, selection.value, binding))
 }
 
-function libelleTerritoire(binding: FigureTerritoryBinding): string {
+/** Le choix « Population » : la série se déploie par membre du niveau, défaut le type du Cahier s'il est autorisé. */
+function surPopulation(): void {
+  if (selection.value === null) return
+  const actuel = serieChoisie.value?.territory
+  if (actuel?.kind === 'population') return
+  const niveaux = niveauxPossibles.value
+  const typeCahier = props.cahier?.type as FigureLevel | undefined
+  const niveau = typeCahier && niveaux.includes(typeCahier) ? typeCahier : (niveaux[0] ?? 'commune')
+  emit('update:spec', definirTerritoireSerie(props.spec, selection.value, { kind: 'population', level: niveau }))
+}
+
+function surNiveauPopulation(event: Event): void {
+  if (selection.value === null) return
+  const level = (event.target as HTMLSelectElement).value as FigureLevel
+  emit('update:spec', definirTerritoireSerie(props.spec, selection.value, { kind: 'population', level }))
+}
+
+function libelleTerritoire(binding: FigureCourbeTerritoryBinding): string {
   if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
+  if (binding.kind === 'population') return FIGURE_COURBE_POPULATION_LABEL
   return props.reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
 }
 
@@ -168,12 +246,12 @@ const noteCible = computed(() => {
         >
           <span
             class="courbe-canvas__pastille"
-            :style="{ background: modele?.series.find((s) => s.id === idSerie(serie, index))?.color ?? 'currentColor' }"
+            :style="{ background: infoEntree(serie, index).color }"
             aria-hidden="true"
           />
-          <span class="courbe-canvas__item-nom">{{ modele?.series.find((s) => s.id === idSerie(serie, index))?.name ?? serie.cell.resource }}</span>
+          <span class="courbe-canvas__item-nom">{{ infoEntree(serie, index).nom }}</span>
           <span
-            v-if="modele?.series.find((s) => s.id === idSerie(serie, index))?.missing"
+            v-if="infoEntree(serie, index).missing"
             class="courbe-canvas__item-absent"
           >{{ loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL }}</span>
         </button>
@@ -188,12 +266,15 @@ const noteCible = computed(() => {
     >
       <header class="courbe-canvas__panneau-entete">
         <ChartLine :size="14" aria-hidden="true" />
-        <span class="courbe-canvas__panneau-titre">{{ modeleChoisi?.name || figureCourbeSerieLabel(indexChoisi + 1) }}</span>
-        <span class="courbe-canvas__panneau-valeur" data-valeur>
+        <span class="courbe-canvas__panneau-titre">{{ titrePanneau }}</span>
+        <span v-if="!estPopulation" class="courbe-canvas__panneau-valeur" data-valeur>
           {{ valeurDerivee ?? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
         </span>
+        <span v-else class="courbe-canvas__panneau-valeur" data-membres-population>
+          {{ loading ? '…' : compteMembresTexte }}
+        </span>
       </header>
-      <label class="courbe-canvas__nom">
+      <label v-if="!estPopulation" class="courbe-canvas__nom">
         <span>{{ FIGURE_COURBE_LIBELLE_SERIE_LABEL }}</span>
         <input
           type="text"
@@ -205,34 +286,56 @@ const noteCible = computed(() => {
           @change="surNom(selection, ($event.target as HTMLInputElement).value)"
         />
       </label>
-      <span class="courbe-canvas__territoire">
+      <p v-else class="courbe-canvas__hint" data-note-population>{{ FIGURE_COURBE_POPULATION_NOTE }}</p>
+      <div class="courbe-canvas__liaisons">
+        <span class="courbe-canvas__territoire">
+          <button
+            type="button"
+            class="courbe-canvas__territoire-bouton"
+            data-territoire-declencheur
+            aria-haspopup="menu"
+            :aria-expanded="menuOuvert"
+            :aria-label="`Territoire : ${libelleTerritoire(serieChoisie.territory)}`"
+            @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = !menuOuvert"
+          >{{ libelleTerritoire(serieChoisie.territory) }}</button>
+          <MenuTerritoire
+            v-if="menuOuvert"
+            :territoires="reference"
+            teleporte
+            :ancre="menuAncre"
+            :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
+            :cahier-actif="serieChoisie.territory.kind === 'cahier'"
+            :actif="serieChoisie.territory.kind === 'fixed' ? serieChoisie.territory.id : null"
+            @choisir-cahier="surTerritoire({ kind: 'cahier' })"
+            @choisir="(territoire: Territoire) => surTerritoire({ kind: 'fixed', type: territoire.type, id: territoire.territoire })"
+            @fermer="menuOuvert = false"
+          />
+        </span>
         <button
           type="button"
-          class="courbe-canvas__territoire-bouton"
-          data-territoire-declencheur
-          aria-haspopup="menu"
-          :aria-expanded="menuOuvert"
-          :aria-label="`Territoire : ${libelleTerritoire(serieChoisie.territory)}`"
-          @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = !menuOuvert"
-        >{{ libelleTerritoire(serieChoisie.territory) }}</button>
-        <MenuTerritoire
-          v-if="menuOuvert"
-          :territoires="reference"
-          teleporte
-          :ancre="menuAncre"
-          :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
-          :cahier-actif="serieChoisie.territory.kind === 'cahier'"
-          :actif="serieChoisie.territory.kind === 'fixed' ? serieChoisie.territory.id : null"
-          @choisir-cahier="surTerritoire({ kind: 'cahier' })"
-          @choisir="(territoire: Territoire) => surTerritoire({ kind: 'fixed', type: territoire.type, id: territoire.territoire })"
-          @fermer="menuOuvert = false"
-        />
-      </span>
+          class="courbe-canvas__action"
+          data-rattachement-population
+          :aria-pressed="estPopulation"
+          @click="surPopulation"
+        >{{ FIGURE_COURBE_POPULATION_LABEL }}</button>
+        <label v-if="estPopulation && serieChoisie.territory.kind === 'population'" class="courbe-canvas__niveau">
+          <span>{{ FIGURE_COURBE_POPULATION_NIVEAU_LABEL }}</span>
+          <select
+            data-niveau-population
+            :value="serieChoisie.territory.level"
+            :aria-label="FIGURE_COURBE_POPULATION_NIVEAU_LABEL"
+            @change="surNiveauPopulation"
+          >
+            <option v-for="niveau in niveauxPossibles" :key="niveau" :value="niveau">{{ NOMS_TYPES[niveau] }}</option>
+          </select>
+        </label>
+      </div>
       <div class="courbe-canvas__actions">
         <button type="button" class="courbe-canvas__action" data-changer-cellule @click="emit('changerCellule', selection)">
           {{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
         </button>
         <button
+          v-if="!estPopulation"
           type="button"
           class="courbe-canvas__action"
           data-demi-teinte
@@ -296,6 +399,9 @@ const noteCible = computed(() => {
 .courbe-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .courbe-canvas__nom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
 .courbe-canvas__nom input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
+.courbe-canvas__liaisons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.courbe-canvas__niveau { display: inline-flex; align-items: center; gap: 4px; font: var(--type-figure-legend); color: var(--text-secondary); }
+.courbe-canvas__niveau select { min-height: 1.8rem; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); }
 .courbe-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .courbe-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .courbe-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }

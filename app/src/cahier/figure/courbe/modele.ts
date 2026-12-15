@@ -20,26 +20,29 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { valeurAffichage } from '@/payload/selectors'
 
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
-  FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_POPULATION_VIDE_TEXT, FIGURE_COURBE_VIDE_TEXT,
+  FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW,
+  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
 import {
-  analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
-  resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
+  analyserFiltrePourCible, lecturesFiltre, membresPopulationFiltre, niveauxMembresFiltre,
+  recalculerValeurSurPassants, resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { Territoire } from '@/payload/types'
 import { resoudreTerritoire, prefixeCommun, sansPrefixe } from '../barres/modele'
 import type { FigureBarTerritory } from '../barres/types'
 import {
   axeVerrouille, celluleDeSerie, coordonneeAxe, libelleAxe, uniteAxe, uniteSerie,
 } from './brouillon'
 import type {
-  FigureCourbeLegendEntry, FigureCourbePointModel, FigureCourbeSerieModel, FigureCourbeSpec,
+  FigureCourbeLegendEntry, FigureCourbePointModel, FigureCourbeSerie, FigureCourbeSerieModel,
+  FigureCourbeSpec,
 } from './types'
 import { idSerie } from './types'
 
@@ -74,7 +77,11 @@ export function lecturesDesCourbes(
   for (const serie of courbe.series) {
     const resource = resourceForCell(discovery, serie.cell.resource)
     const valeurs = coordonneeAxe(resource, axe)?.values ?? []
-    const level = serie.territory.kind === 'fixed' ? serie.territory.type : niveauCahier
+    // Un rattachement population (#1472) se lit à SON niveau, jamais au niveau
+    // du Cahier : le plan de lecture couvre les membres même sans série explicite.
+    const level = serie.territory.kind === 'population'
+      ? serie.territory.level
+      : serie.territory.kind === 'fixed' ? serie.territory.type : niveauCahier
     for (const valeur of valeurs) out.push({ cell: celluleDeSerie(serie, axe, valeur.value), level })
   }
   return out
@@ -165,10 +172,19 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const couleurTerritoire = new Map<string, number>()
   const series: FigureCourbeSerieModel[] = []
 
-  courbe.series.forEach((serie, sourceIndex) => {
-    const id = idSerie(serie, sourceIndex)
+  /** Compose une ligne de série : valeur publiée ou absence honnête, jamais un zéro inventé. */
+  const construireSerie = (params: {
+    baseSerie: FigureCourbeSerie
+    id: string
+    key: string
+    resolu: { territoire: Territoire; niveau: FigureLevel } | null
+    generatedBy?: { serieId: string; level: FigureLevel }
+    focal: boolean
+    sourceIndex: number
+  }): void => {
+    const { baseSerie: serie, id, key, resolu, generatedBy, focal, sourceIndex } = params
+    const generated = generatedBy !== undefined
     const resource = resourceForCell(discovery, serie.cell.resource)
-    const resolu = resoudreTerritoire(serie.territory, cahier, reference)
     const uniteCellule = uniteSerie(serie, discovery, axe)
     if (unite === null && uniteCellule) unite = uniteCellule
     const points: FigureCourbePointModel[] = []
@@ -220,16 +236,16 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         if (cohort && cohort.availability.status === 'available') {
           for (const ligne of cohort.values) {
             for (const source of ligne.sources) {
-              const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-              if (sourcesVues.has(key)) continue
-              sourcesVues.add(key)
+              const sourceKey = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
+              if (sourcesVues.has(sourceKey)) continue
+              sourcesVues.add(sourceKey)
               sources.push(source)
             }
           }
         }
       }
       points.push({
-        key: `${id}|${valeur.value}`,
+        key: `${key}|${valeur.value}`,
         axisValue: valeur.value,
         axisLabel: ressourceAxe
           ? celluleCoordinateLabel(ressourceAxe, axe ?? '', valeur.value)
@@ -248,7 +264,11 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         ? resolu.territoire.nom
         : reference.find((candidat) => candidat.territoire === resolu.territoire.territoire)?.nom ?? resolu.territoire.nom)
       : null
-    const name = courbe.nameSource === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel)
+    // Une ligne générée par population (#1472) est nommée par son membre ;
+    // la Cellule reste portée par `cellLabel` (en-tête d'infobulle).
+    const name = generated
+      ? (nomTerritoire ?? cellLabel)
+      : (courbe.nameSource === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel))
     const categoryKey = courbe.colourSource === 'cellule'
       ? cellKey(serie.cell)
       : (resolu?.territoire.territoire ?? cellKey(serie.cell))
@@ -259,44 +279,79 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       ?? palette[rangs.get(categoryKey)! % Math.max(1, palette.length)]
       ?? 'currentColor'
     // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix partagé.
-    if (serie.demiTeinte) color = `color-mix(in srgb, ${color} 45%, transparent)`
+    if (!generated && serie.demiTeinte) color = `color-mix(in srgb, ${color} 45%, transparent)`
+    // Lignes générées (#1472) : le membre focal du Cahier reste pleine couleur,
+    // les autres sont des pairs à ~45 % — visuel seulement, aucun drapeau
+    // demiTeinte stocké (la demi-teinte manuelle reste propre aux explicites).
+    if (generated && !focal) color = `color-mix(in srgb, ${color} 45%, transparent)`
     series.push({
       id,
-      key: id,
+      key,
       name,
       categoryKey,
       cellLabel,
       territory: territoireSerie,
       color,
-      ...(serie.demiTeinte ? { demiTeinte: true } : {}),
+      ...(!generated && serie.demiTeinte ? { demiTeinte: true } : {}),
+      ...(generatedBy ? { generatedBy } : {}),
       points,
       segments,
       isoles,
       missing: points.every((point) => point.value === null),
       sourceIndex,
     })
+  }
+
+  courbe.series.forEach((serie, sourceIndex) => {
+    const id = idSerie(serie, sourceIndex)
+    if (serie.territory.kind === 'population') {
+      // Un rattachement population (#1472) se déploie en une ligne par membre
+      // du niveau qui passe le filtre ; un membre exclu n'a pas de ligne.
+      if (erreurFiltre) return
+      const level = serie.territory.level
+      for (const membre of membresPopulationFiltre(filtreResolu.arbre, level, contexteFiltre)) {
+        const cle = `${id}|${membre.territoire}`
+        construireSerie({
+          baseSerie: serie,
+          id: cle,
+          key: cle,
+          resolu: { territoire: membre, niveau: level },
+          generatedBy: { serieId: id, level },
+          focal: Boolean(cahier && cahier.type === membre.type && cahier.territoire === membre.territoire),
+          sourceIndex,
+        })
+      }
+      return
+    }
+    const resolu = resoudreTerritoire(serie.territory, cahier, reference)
+    construireSerie({ baseSerie: serie, id, key: id, resolu, focal: false, sourceIndex })
   })
 
+  // Les règles de nom des séries EXPLICITES (part commune, doublons, noms
+  // écrits par id) restent inchangées ; une ligne générée garde le nom de son
+  // membre et ne se surcharge pas (#1472).
+  const explicites = series.filter((serie) => !serie.generatedBy)
   // Le nom d'une série est la part qui la distingue des autres ; la part
   // commune monte dans le titre, jamais répétée série après série.
   const prefixeSeries = courbe.nameSource === 'cellule'
-    ? prefixeCommun(series.map((serie) => serie.name))
+    ? prefixeCommun(explicites.map((serie) => serie.name))
     : ''
   if (prefixeSeries) {
-    for (const serie of series) serie.name = sansPrefixe(serie.name, prefixeSeries)
+    for (const serie of explicites) serie.name = sansPrefixe(serie.name, prefixeSeries)
   }
   // Deux séries au même nom (la même Cellule sur deux territoires) se
   // distinguent par leur territoire ; les autres n'y touchent pas.
   if (courbe.nameSource === 'cellule') {
     const occurrences = new Map<string, number>()
-    for (const serie of series) occurrences.set(serie.name, (occurrences.get(serie.name) ?? 0) + 1)
-    for (const serie of series) {
+    for (const serie of explicites) occurrences.set(serie.name, (occurrences.get(serie.name) ?? 0) + 1)
+    for (const serie of explicites) {
       if ((occurrences.get(serie.name) ?? 0) > 1 && serie.territory) serie.name = `${serie.name} · ${serie.territory.nom}`
     }
   }
   // Le nom écrit par l'auteur (par id) remplace l'auto ; « Auto » = defaultName.
   for (const serie of series) {
     serie.defaultName = serie.name
+    if (serie.generatedBy) continue
     const ecrit = courbe.labels?.[serie.id]?.trim()
     if (ecrit) {
       serie.name = ecrit
@@ -340,16 +395,21 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
   const legend: FigureCourbeLegendEntry[] = series.map((serie) => ({
-    key: serie.id,
+    key: serie.key,
     categoryKey: serie.categoryKey,
     ...(serie.demiTeinte ? { demiTeinte: true } : {}),
     label: serie.name,
     color: serie.color,
     missing: serie.missing,
   }))
-  const prefixeLegende = courbe.colourSource === 'cellule' ? prefixeCommun(legend.map((e) => e.label)) : ''
+  const clesExplicites = new Set(explicites.map((serie) => serie.key))
+  const prefixeLegende = courbe.colourSource === 'cellule'
+    ? prefixeCommun(legend.filter((entree) => clesExplicites.has(entree.key)).map((entree) => entree.label))
+    : ''
   if (prefixeLegende) {
-    for (const entree of legend) entree.label = sansPrefixe(entree.label, prefixeLegende)
+    for (const entree of legend) {
+      if (clesExplicites.has(entree.key)) entree.label = sansPrefixe(entree.label, prefixeLegende)
+    }
   }
 
   const axes: FigureModel['axes'] = {}
@@ -391,12 +451,18 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     territory: serie.territory ?? { id: '', type: spec.rows.level, nom: serie.name },
     reasons: [...new Set(serie.points.map((point) => point.reason).filter((raison): raison is string => Boolean(raison)))],
   }))
-  const titreFigure = prefixeSeries || series[0]?.name || FIGURE_TITRE_VIDE
+  // Sans série explicite, le titre auto d'une population est la Cellule commune
+  // des lignes générées, jamais le nom d'un membre arbitraire.
+  const premiereGeneree = series.find((serie) => serie.generatedBy)
+  const titreFigure = prefixeSeries
+    || (premiereGeneree && explicites.length === 0 ? premiereGeneree.cellLabel : series[0]?.name)
+    || FIGURE_TITRE_VIDE
   const vide = series.length === 0
+  const aPopulation = courbe.series.some((serie) => serie.territory.kind === 'population')
   const texteVide = erreurFiltre
     ? erreurFiltre
     : vide
-      ? FIGURE_COURBE_VIDE_TEXT
+      ? (aPopulation ? FIGURE_COURBE_POPULATION_VIDE_TEXT : FIGURE_COURBE_VIDE_TEXT)
       : toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null
 
   return {

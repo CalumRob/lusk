@@ -775,6 +775,47 @@ export function analyserFiltrePourCible(
 }
 
 /**
+ * Les membres d'une population au niveau demandé qui passent le filtre de la
+ * figure (#1472, séries de Courbe à rattachement population) : un membre a une
+ * ligne si son évaluation est définitivement Oui, ou Neutre quand le filtre
+ * n'a aucun effet de membership à ce niveau (un prédicat plus fin recalcule
+ * les points sur ses sous-membres sans exclure le membre). Même résolution de
+ * prédicat que `analyserFiltrePourCible` : même niveau sur le candidat,
+ * plus grossier sur son ancêtre unique (`contrepartieAuNiveau`, neutre quand
+ * il est introuvable), plus fin sans effet pour l'appartenance. Les prédicats
+ * relatifs se résolvent sur le territoire focal du contexte (Cahier).
+ */
+export function membresPopulationFiltre(
+  filtre: FiltreExpression | null | undefined,
+  niveau: FigureLevel,
+  ctx: ContexteFiltre,
+): Territoire[] {
+  const candidats = ctx.reference.filter((territoire) => territoire.type === niveau)
+  if (!filtre || filtreVide(filtre)) return candidats
+  const parId = indexDe(ctx.reference).parTypeId
+  const cacheRelatif = new Map<string, string | null>()
+  const applicable = (predicat: FiltrePredicat) => !predicat.libre && !predicatDansVide(predicat)
+  const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
+    if (!applicable(predicat)) return 'neutre'
+    const niveauPredicat = predicat.source.niveau
+    if (niveauPredicat === candidat.type) {
+      return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    }
+    if (rangNiveau(niveauPredicat) > rangNiveau(candidat.type as FigureLevel)) {
+      const ancetre = contrepartieAuNiveau(candidat, niveauPredicat, ctx.reference)
+      return ancetre
+        ? resoudrePredicatSurTerritoire(predicat, ancetre, ctx, parId, cacheRelatif)
+        : 'neutre'
+    }
+    return 'neutre'
+  }
+  return candidats.filter((candidat) => {
+    const evaluation = evaluerFiltreNeutre(filtre, resoudrePour(candidat))
+    return evaluation === 'oui' || evaluation === 'neutre'
+  })
+}
+
+/**
  * Recalcule la valeur d'une Cellule sur les membres passants — décision
  * propriétaire (#1089 revue §1) : UNIQUEMENT par la Moyenne poolée de la loi
  * partagée, depuis les composantes servies. Si un passant MESURÉ ne les porte

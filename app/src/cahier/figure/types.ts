@@ -152,6 +152,7 @@ export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/typ
 export type {
   FigureCourbeAxe, FigureCourbeAxeValeur, FigureCourbeLegendEntry, FigureCourbeModel,
   FigureCourbePointModel, FigureCourbeSerie, FigureCourbeSerieModel, FigureCourbeSpec,
+  FigureCourbeTerritoryBinding,
 } from './courbe/types'
 export { idSerie } from './courbe/types'
 import type { FigureBarsSpec } from './barres/types'

@@ -221,7 +221,7 @@ const seriesRendues = computed<SerieRendue[]>(() => props.courbe.series.map((ser
     x: abscisse(index),
     y: point.value === null ? null : pos(point.value),
     fille: serie.isoles.includes(index),
-    key: `${serie.id}|${point.axisValue}`,
+    key: `${serie.key}|${point.axisValue}`,
     axisValue: point.axisValue,
     value: point.value,
   }))
@@ -251,7 +251,9 @@ const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltip
   if (!modele) return null
   const parties = [point.serie.territory?.nom ?? null].filter(Boolean)
   return {
-    title: point.serie.name,
+    // Ligne générée par population (#1472) : le membre nomme la série, la
+    // Cellule commune monte dans l'en-tête de l'infobulle.
+    title: point.serie.generatedBy ? point.serie.cellLabel : point.serie.name,
     subtitle: [modele.axisLabel, ...parties].join(' · '),
     rows: [{
       label: modele.axisLabel,
@@ -269,11 +271,15 @@ const ancre = computed(() => {
 })
 
 /* ------------------------------------------------ interaction */
+/** L'id de la série parente : une ligne générée par population sélectionne son entrée de spec (#1472). */
+function idParentSerie(serie: FigureCourbeSerieModel): string {
+  return serie.generatedBy?.serieId ?? serie.id
+}
 function estSelectionnee(serie: FigureCourbeSerieModel): boolean {
-  return props.selectedSerie === serie.id
+  return props.selectedSerie === serie.id || props.selectedSerie === idParentSerie(serie)
 }
 function selectionner(serie: FigureCourbeSerieModel): void {
-  if (props.interactive) emit('selectSerie', serie.id)
+  if (props.interactive) emit('selectSerie', idParentSerie(serie))
 }
 function survol(index: number | null): void { actif.value = index }
 const indexDePoint = (serieId: string, index: number): number =>
@@ -353,7 +359,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
 
             <g
               v-for="entree in seriesRendues"
-              :key="entree.serie.id"
+              :key="entree.serie.key"
               class="cahier-courbe__serie"
               :class="{ 'cahier-courbe__serie--choisie': interactive && estSelectionnee(entree.serie) }"
               :data-serie-id="entree.serie.id"

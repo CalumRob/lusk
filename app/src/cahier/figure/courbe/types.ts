@@ -10,13 +10,22 @@
  * position. Les valeurs de l'axe et leurs libellés viennent de la découverte
  * producteur, dans son ordre déclaré — jamais recopiés ici.
  *
- * Une figure à lignes générées par population est un autre rattachement
- * (ticket de suite #1472) : rien ici ne le prépare.
+ * Un rattachement `population` (#1472) étend l'union : la série se déploie en
+ * une ligne par territoire du niveau qui passe le filtre de la figure.
  */
 
 import type { FigureBarNameSource, FigureBarTerritory, FigureTerritoryBinding } from '../barres/types'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 import type { FigureCell, FigureLevel } from '../types'
+
+/**
+ * Le rattachement territorial d'une série de Courbe : les deux formes des
+ * Barres (Cahier, fixé) et la population (#1472), qui déploie la série en une
+ * ligne par territoire du niveau. Additif : les formes existantes sont intactes.
+ */
+export type FigureCourbeTerritoryBinding =
+  | FigureTerritoryBinding
+  | { kind: 'population'; level: FigureLevel }
 
 /** Une série : une Cellule sans sa coordonnée d'axe, et le territoire où elle se lit. */
 export interface FigureCourbeSerie {
@@ -28,7 +37,7 @@ export interface FigureCourbeSerie {
   id?: string
   /** Toutes les coordonnées déclarées sauf celle de l'axe de la courbe. */
   cell: FigureCell
-  territory: FigureTerritoryBinding
+  territory: FigureCourbeTerritoryBinding
   /**
    * Demi-teinte (#1452) : la série se dessine à ~45 % de sa couleur, jamais en
    * automatique — un réglage manuel par série, absent = pleine couleur.
@@ -108,6 +117,12 @@ export interface FigureCourbeSerieModel {
   territory: FigureBarTerritory | null
   color: string
   demiTeinte?: boolean
+  /**
+   * Ligne générée par un rattachement population (#1472) : sa série parente
+   * dans la spec (sélection, panneau, nom écrit) et son niveau. Absent d'une
+   * série explicite.
+   */
+  generatedBy?: { serieId: string; level: FigureLevel }
   /** Un point par valeur d'axe, dans l'ordre déclaré — présents et absents. */
   points: FigureCourbePointModel[]
   /**
@@ -125,7 +140,7 @@ export interface FigureCourbeSerieModel {
 }
 
 export interface FigureCourbeLegendEntry {
-  /** La clé de l'entrée : l'id de la série. */
+  /** La clé de l'entrée : l'id de la série, ou série|territoire pour une ligne générée (#1472). */
   key: string
   /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
   categoryKey?: string

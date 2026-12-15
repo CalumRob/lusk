@@ -149,6 +149,16 @@ const isTerritoryBinding = (value: unknown): boolean => {
   return false
 }
 
+/** Le rattachement d'une série de Courbe (#1472) : les deux formes des Barres, plus la population au niveau déclaré. */
+const isCourbeTerritoryBinding = (value: unknown): boolean => {
+  if (!isRecord(value)) return false
+  if (value.kind === 'population') {
+    return hasOnlyKeys(value, ['kind', 'level']) &&
+      typeof value.level === 'string' && FIGURE_LEVELS.includes(value.level as FigureLevel)
+  }
+  return isTerritoryBinding(value)
+}
+
 /** Le repère partagé (#1369) : même forme fermée pour les Barres et le Nuage. */
 const validateRepereObject = (value: unknown, path: string): string | null => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['value', 'cellule', 'label', 'axis'])) return path
@@ -276,7 +286,7 @@ const figureCourbeInvalidPath = (value: unknown): string | null => {
       ids.push(serie.id)
     }
     if (!isFigureCell(serie.cell)) return `${path}.cell`
-    if (!isTerritoryBinding(serie.territory)) return `${path}.territory`
+    if (!isCourbeTerritoryBinding(serie.territory)) return `${path}.territory`
     if (serie.demiTeinte !== undefined && typeof serie.demiTeinte !== 'boolean') return `${path}.demiTeinte`
   }
   if (new Set(ids).size !== ids.length) return 'courbe.series'

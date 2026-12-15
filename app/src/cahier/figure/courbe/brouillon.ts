@@ -16,10 +16,9 @@ import { celluleCoordinateName, celluleUnit, resourceForCell } from '@/atelier/c
 import type { DiscoveryResource } from '@/atelier/types'
 
 import { FIGURE_DETAIL_FALLBACK_LABEL, figureAxeDifferentLabel } from '../../content'
-import type { FigureTerritoryBinding } from '../barres/types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigureCell } from '../types'
-import type { FigureCourbeSerie, FigureCourbeSpec } from './types'
+import type { FigureCourbeSerie, FigureCourbeSpec, FigureCourbeTerritoryBinding } from './types'
 import { idSerie } from './types'
 
 /** Un changement de la part Courbe depuis la boîte à outils ; un emplacement `null` retire SON repère. */
@@ -33,7 +32,10 @@ export function courbeVide(): FigureCourbeSpec {
 }
 
 /** La série par défaut d'une Cellule : le territoire du Cahier. */
-export function serieDe(cell: FigureCell, territory: FigureTerritoryBinding = { kind: 'cahier' }): FigureCourbeSerie {
+export function serieDe(
+  cell: FigureCell,
+  territory: FigureCourbeTerritoryBinding = { kind: 'cahier' },
+): FigureCourbeSerie {
   return { cell, territory }
 }
 
@@ -249,7 +251,7 @@ export function definirCelluleSerie(spec: FigureCourbeSpec, serieId: string, cel
 export function definirTerritoireSerie(
   spec: FigureCourbeSpec,
   serieId: string,
-  territory: FigureTerritoryBinding,
+  territory: FigureCourbeTerritoryBinding,
 ): FigureCourbeSpec {
   const base = assurerIdsCourbe(spec)
   if (!base.series.some((serie, i) => idSerie(serie, i) === serieId)) return spec

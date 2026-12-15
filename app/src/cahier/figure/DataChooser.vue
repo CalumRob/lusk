@@ -59,8 +59,8 @@ import {
 import { idBarre, sousBarres } from './barres/types'
 import { regionDeLaReference } from './barres/modele'
 import {
-  ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe, raisonAxeDifferent,
-  serieDe, uniteCourbeVerrouillee,
+  ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, definirTerritoireSerie,
+  libelleAxe, raisonAxeDifferent, serieDe, uniteCourbeVerrouillee,
 } from './courbe/brouillon'
 import type { FigureCourbeSpec } from './courbe/types'
 
@@ -399,6 +399,9 @@ const territoiresSegments = computed<Territoire[]>(() => {
         const { type, id } = territoireSerie
         const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
         resolus.push(trouve ?? { territoire: id, type, nom: id, departement: null, epci: null })
+      } else if (territoireSerie.kind === 'population') {
+        // Population (#1472) : les candidats sont les membres du niveau déclaré.
+        resolus.push(...props.reference.filter((t) => t.type === territoireSerie.level))
       } else {
         const resolu = props.territoire ?? regionDeLaReference(props.reference)
         if (resolu) resolus.push(resolu)
@@ -735,7 +738,22 @@ function commettreSerie(): boolean {
   const axe = axeCourantCourbe()
   if (!cells.length || !axe) return false
   if (cibleCourbe.value.kind === 'cellule') {
-    draftCourbe.value = definirCelluleSerie(draftCourbe.value, cibleCourbe.value.serieId, cells[0]!)
+    const serieId = cibleCourbe.value.serieId
+    const cell = cells[0]!
+    draftCourbe.value = definirCelluleSerie(draftCourbe.value, serieId, cell)
+    // Une population dont le nouveau niveau n'est plus autorisé par la Cellule
+    // retombe sur le premier niveau permis (#1472), jamais un niveau orphelin.
+    const serie = draftCourbe.value.series.find((s, i) => (s.id?.trim() ? s.id : `serie-${i}`) === serieId)
+    if (serie?.territory.kind === 'population') {
+      const ressource = props.discovery.find((r) => r.resource_id === cell.resource)
+      const autorises = (ressource?.allowed_levels ?? [])
+        .filter((niveau): niveau is FigureLevel => (FIGURE_LEVELS as readonly string[]).includes(niveau))
+      if (autorises.length && !autorises.includes(serie.territory.level)) {
+        draftCourbe.value = definirTerritoireSerie(draftCourbe.value, serieId, {
+          kind: 'population', level: autorises[0]!,
+        })
+      }
+    }
   } else {
     let next = draftCourbe.value
     for (const cell of cells) next = ajouterSerie(next, serieDe(cell), axe)
@@ -1560,6 +1578,7 @@ function onLevelChange(next: FigureLevel): void {
           :axe-libelle="axeLibelle"
           :loading="valeursChargement"
           :cible="cibleCourbe"
+          :discovery="props.discovery"
           @update:spec="draftCourbe = $event"
           @ajouter="cibleCourbe = { kind: 'nouvelle' }"
           @changer-cellule="(serieId: string) => (cibleCourbe = { kind: 'cellule', serieId })"

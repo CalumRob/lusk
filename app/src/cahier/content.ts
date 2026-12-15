@@ -326,6 +326,18 @@ export const FIGURE_COURBE_HINT_TEXT = 'Sélectionnez une série du dessin pour 
 export const FIGURE_COURBE_SANS_AXE_TEXT = 'L’axe se choisit avec la première série.'
 export const FIGURE_SECTION_COURBE_LABEL = 'Courbe'
 export const FIGURE_COURBE_AXE_LABEL = 'Axe de la courbe'
+/** Rattachement d'une série de Courbe : population de territoires (#1472). */
+export const FIGURE_COURBE_POPULATION_LABEL = 'Population'
+export const FIGURE_COURBE_POPULATION_NIVEAU_LABEL = 'Niveau de population'
+/** Note du panneau d'une série générée : nom et teinte par membre, non surchargeables (#1472). */
+export const FIGURE_COURBE_POPULATION_NOTE = 'Lignes générées par territoire : nom et teinte automatiques.'
+/** Une population sans aucun membre (filtre ou référence) : honnête, jamais « aucune série » (#1472). */
+export const FIGURE_COURBE_POPULATION_VIDE_TEXT = 'Aucun territoire ne correspond à la population.'
+/** Le compte de membres d'une population (« 23 EPCI ») (#1472). */
+export function figureCourbePopulationLabel(membres: number, niveau: FigureLevel): string {
+  const nom = membres > 1 ? figureFiltreNomPluriel(niveau) : FIGURE_FILTRE_NIVEAU_SINGULIER[niveau]
+  return `${membres} ${nom}`
+}
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
   return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`
