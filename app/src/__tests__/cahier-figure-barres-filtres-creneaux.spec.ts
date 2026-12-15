@@ -248,6 +248,22 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(model.groupes![0]!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 4, membresTotal: 5 })
   })
 
+  it('neutre dans le créneau (revanche) : prédicat de créneau au niveau propre du segment, la figure décide', () => {
+    const popRegion: FiltreSpecData = {
+      conditions: {
+        A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 0 } },
+      },
+      expression: 'A', auto: true,
+    }
+    const model = composer(specBarres(rural, [
+      groupe('g-neutre', { filtre: popRegion }),
+    ]))
+    // ET(rural, neutre-region) = rural : {A, C, D, E}, poolée rurale.
+    const segment = model.groupes![0]!.barres[0]!.segments[0]!
+    expect(segment).toMatchObject({ membresRetenus: 4, membresTotal: 5 })
+    expect(segment.value).toBeCloseTo((1 + 30 + 20 + 5) / (10 + 50 + 50 + 10) * 100)
+  })
+
   it('expression invalide d’un créneau : ses segments en erreur, les autres créneaux intacts', () => {
     const invalide: FiltreSpecData = {
       conditions: { A: pop10k.conditions.A! }, expression: 'A ET Z', auto: false,

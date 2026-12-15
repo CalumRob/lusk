@@ -335,6 +335,36 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     expect(documentInvalidPath(doc.value)).toBeNull()
   })
 
+  it('un filtre de créneau (#1453) est copié profondément, sans partage avec l’original', async () => {
+    const specAvecFiltreCreneau = {
+      ...SPEC_BARRES,
+      bars: {
+        ...SPEC_BARRES.bars,
+        bars: SPEC_BARRES.bars.bars.map((groupe, i) => (i === 0 ? { ...groupe, filtre } : groupe)),
+      },
+    }
+    const { figures, selectionner, dupliquer, doc } = await monter([figure(specAvecFiltreCreneau, 'fig-b')])
+    selectionner(0)
+    dupliquer()
+    await settle()
+
+    expect(figures()).toHaveLength(2)
+    const [originale, copie] = figures()
+    const filtreOriginal = originale!.node.attrs.spec.bars.bars[0].filtre
+    const filtreCopie = copie!.node.attrs.spec.bars.bars[0].filtre
+    expect(filtreCopie).toEqual(filtre)
+    expect(filtreCopie).not.toBe(filtreOriginal)
+    expect(filtreCopie.conditions).not.toBe(filtreOriginal.conditions)
+    expect(filtreCopie.conditions.A).not.toBe(filtreOriginal.conditions.A)
+    expect(copie!.node.attrs.spec.bars.bars[1].filtre).toBeUndefined()
+    expect(documentInvalidPath(doc.value)).toBeNull()
+
+    // Muter le filtre de créneau de la copie ne fuit jamais dans l'original.
+    filtreCopie.conditions.A.condition.valeur = 1
+    expect(filtreOriginal.conditions.A.condition.valeur).toBe(20_000)
+    expect(filtre.conditions.A!.condition).toMatchObject({ valeur: 20_000 })
+  })
+
   it('changer les options de Barres de la copie ne touche pas l’original', async () => {
     const { vm, figures, selectionner, dupliquer } = await monter([figure(SPEC_BARRES, 'fig-b')])
     const avant = JSON.parse(JSON.stringify(figures()[0]!.node.toJSON()))
