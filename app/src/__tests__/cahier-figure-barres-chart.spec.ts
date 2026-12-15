@@ -501,4 +501,90 @@ describe('CahierBarChart', () => {
       barId: 'b1', groupeCibleId: 'g2', barreCibleId: 'b3', zone: 'avant', cote: null,
     }])
   })
+
+/**
+ * Précision du pointeur (#1482) : la boîte rendue du SVG peut différer de
+ * l'aspect du viewBox. `preserveAspectRatio` (xMidYMid meet par défaut)
+ * centre alors le dessin et l'échelle uniforme ne vaut plus largeur/box.
+ * Un repère visuel (position viewBox → pixels CSS) doit retomber sur le même
+ * geste et la même ancre d'infobulle.
+ */
+describe('CahierBarChart — pointeur → viewBox sous letterboxing (#1482)', () => {
+  function mockRect(svg: HTMLElement, box: { left?: number; top?: number; width: number; height: number }): void {
+    const left = box.left ?? 0
+    const top = box.top ?? 0
+    svg.getBoundingClientRect = () => ({
+      left, top, width: box.width, height: box.height,
+      right: left + box.width, bottom: top + box.height, x: left, y: top, toJSON: () => ({}),
+    }) as DOMRect
+  }
+
+  function lireAncreX(wrapper: ReturnType<typeof mount>): number {
+    const style = wrapper.find('.cahier-figure-tooltip').attributes('style') ?? ''
+    const match = /--cahier-figure-tooltip-anchor-x:\s*([^;]+)/.exec(style)
+    expect(match).not.toBeNull()
+    return parseFloat(match![1]!)
+  }
+
+  it('en Colonnes, un glisser vers un repère visuel atteint le même créneau sous letterboxing', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    // Boîte 640 × 200 pour un viewBox 640 × 340 : meet → échelle 10/17, marge gauche 131,76 px.
+    mockRect(svg, { width: 640, height: 200 })
+    const echelle = 200 / 340
+    const margeX = (640 - 640 * echelle) / 2
+    // Repère visuel du point viewBox (428, 100) : dans le bord « après » du créneau g2 (≥ 430,67 en viewBox).
+    const clientX = margeX + 428 * echelle
+    const clientY = 100 * echelle
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX, clientY: clientY + 10 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX, clientY })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b1', groupeCibleId: 'g2', barreCibleId: 'b3', zone: 'apres', cote: null,
+    }])
+  })
+
+  it('en Lignes, l’axe des catégories suit l’échelle et l’origine verticales de la boîte, pas la largeur', async () => {
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modeleGroupe({ orientation: 'lignes' }), interactive: true, toile: true },
+    })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    mockRect(svg, { left: 20, top: 30, width: 640, height: 200 })
+    const echelle = 200 / 340
+    // Point viewBox y = 115 (début du créneau g2, zone « avant »), rendu dans la boîte.
+    const clientX = 300
+    const clientY = 30 + 115 * echelle
+    await wrapper.find('[data-barre-id="b1"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX, clientY: clientY - 10 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX, clientY })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('dropBar')!.at(-1)).toEqual([{
+      barId: 'b1', groupeCibleId: 'g2', barreCibleId: 'b3', zone: 'avant', cote: null,
+    }])
+  })
+
+  it('l’infobulle s’ancre sur la barre rendue sous letterboxing, et lit preserveAspectRatio du SVG', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe() } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    mockRect(svg, { width: 640, height: 200 })
+    const segment = wrapper.find('[data-barre="0"] [data-segment]')
+    const point = {
+      x: Number(segment.attributes('x')) + Number(segment.attributes('width')) / 2,
+      y: Number(segment.attributes('y')),
+    }
+    const echelle = 200 / 340
+    const margeMeet = (640 - 640 * echelle) / 2
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const ancreMeet = ((margeMeet + point.x * echelle) / 640) * 100
+    expect(lireAncreX(wrapper)).toBeCloseTo(ancreMeet, 2)
+    expect(ancreMeet).not.toBeCloseTo((point.x / 640) * 100, 2)
+
+    await wrapper.find('[data-barre="0"]').trigger('pointerleave', { pointerType: 'mouse' })
+    svg.setAttribute('preserveAspectRatio', 'xMaxYMid meet')
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const margeDroite = 640 - 640 * echelle
+    const ancreDroite = ((margeDroite + point.x * echelle) / 640) * 100
+    expect(lireAncreX(wrapper)).toBeCloseTo(ancreDroite, 2)
+    expect(ancreDroite).not.toBeCloseTo(ancreMeet, 2)
+  })
+})
 })

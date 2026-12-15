@@ -39,9 +39,11 @@ function pointer(type: string, clientX: number, clientY: number): Event {
 }
 
 /** happy-dom's WheelEvent drops `ctrlKey` from its init dictionary; attach it to the instance. */
-function wheel(deltaY: number, ctrlKey = false): WheelEvent {
+function wheel(deltaY: number, ctrlKey = false, clientX = 0, clientY = 0): WheelEvent {
   const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
   Object.defineProperty(event, 'ctrlKey', { value: ctrlKey })
+  Object.defineProperty(event, 'clientX', { value: clientX })
+  Object.defineProperty(event, 'clientY', { value: clientY })
   return event
 }
 
@@ -66,6 +68,8 @@ interface MountOptions {
   loadingText?: string
   errorText?: string
   yTitle?: string
+  /** Boîte rendue du SVG (CSS px) ; par défaut 440 × 300, identique au viewBox. */
+  box?: { left: number; top: number; width: number; height: number }
 }
 
 function mountCloud(options: MountOptions = {}) {
@@ -102,9 +106,11 @@ function mountCloud(options: MountOptions = {}) {
     },
   })
   const svg = wrapper.get('.cahier-scatter-svg')
-  // Scale 1: client pixels equal SVG user units (viewBox 440 × 300 at the default width).
+  // Par défaut, échelle 1 : les pixels client valent les unités SVG (viewBox 440 × 300 à la largeur par défaut).
+  const box = options.box ?? { left: 0, top: 0, width: 440, height: 300 }
   vi.spyOn(svg.element, 'getBoundingClientRect').mockReturnValue({
-    left: 0, top: 0, width: 440, height: 300, right: 440, bottom: 300, x: 0, y: 0, toJSON: () => ({}),
+    left: box.left, top: box.top, width: box.width, height: box.height,
+    right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top, toJSON: () => ({}),
   } as DOMRect)
   return { wrapper, svg }
 }
@@ -534,6 +540,74 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     expect(state.text()).toBe('Valeurs indisponibles.')
     expect(state.attributes('role')).toBe('alert')
     expect(wrapper.text()).not.toContain('Aucun point.')
+    wrapper.unmount()
+  })
+})
+
+/**
+ * Précision du pointeur (#1482) : la boîte rendue du SVG peut différer de
+ * l'aspect du viewBox. Ici une boîte 880 × 300 pour un viewBox 440 × 300 :
+ * `xMidYMid meet` garde l'échelle 1 et ajoute 220 px de marge à gauche. Un
+ * repère visuel (position viewBox → pixels CSS) doit sélectionner le même
+ * point, panoter à 1:1 et garder le point sous le curseur en zoomant.
+ */
+describe('CahierScatterCloud — pointeur → viewBox sous letterboxing (#1482)', () => {
+  const BOITE = { left: 100, top: 50, width: 880, height: 300 }
+  /** ViewBox 440 × 300 dans la boîte : échelle 1, marge horizontale 220 px, origines 100/50. */
+  const versClient = (point: { x: number; y: number }) => ({ x: 100 + 220 + point.x, y: 50 + point.y })
+
+  it('survole, tolère 24 px CSS et sélectionne le point sous le pointeur malgré la marge', async () => {
+    const { wrapper, svg } = mountCloud({ box: BOITE })
+    const b = circleAt(wrapper, 1)
+    const client = versClient(b)
+    const cercle = (index: number) => wrapper.findAll('.cahier-scatter-points circle')[index]!
+
+    svg.element.dispatchEvent(pointer('pointermove', client.x, client.y))
+    await wrapper.vm.$nextTick()
+    expect(cercle(1).classes()).toContain('is-selected')
+
+    // Tolérance de 24 px CSS : encore le point à 20 px, plus rien à 30 px.
+    svg.element.dispatchEvent(pointer('pointermove', client.x + 20, client.y))
+    await wrapper.vm.$nextTick()
+    expect(cercle(1).classes()).toContain('is-selected')
+    svg.element.dispatchEvent(pointer('pointermove', client.x + 30, client.y))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.cahier-scatter-points circle').some((c) => c.classes().includes('is-selected'))).toBe(false)
+
+    svg.element.dispatchEvent(pointer('pointerdown', client.x, client.y))
+    svg.element.dispatchEvent(pointer('pointerup', client.x, client.y))
+    expect(wrapper.emitted('open')).toEqual([['b']])
+    wrapper.unmount()
+  })
+
+  it('ctrl+roulette garde le point sous le curseur malgré la marge de letterboxing', async () => {
+    const { wrapper, svg } = mountCloud({ box: BOITE })
+    const b = circleAt(wrapper, 1)
+    const client = versClient(b)
+    svg.element.dispatchEvent(wheel(-200, true, client.x, client.y))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.cahier-scatter-svg').classes()).toContain('is-zoomed')
+    const apres = circleAt(wrapper, 1)
+    expect(apres.x).toBeCloseTo(b.x, 5)
+    expect(apres.y).toBeCloseTo(b.y, 5)
+    wrapper.unmount()
+  })
+
+  it('glisser-panoter déplace le contenu à 1:1 avec le pointeur en pixels CSS', async () => {
+    const { wrapper, svg } = mountCloud({ box: BOITE })
+    const b = circleAt(wrapper, 1)
+    const client = versClient(b)
+    svg.element.dispatchEvent(wheel(-200, true, client.x, client.y))
+    await wrapper.vm.$nextTick()
+    const avant = circleAt(wrapper, 1)
+    const depart = { x: 470, y: 150 }
+    svg.element.dispatchEvent(pointer('pointerdown', depart.x, depart.y))
+    svg.element.dispatchEvent(pointer('pointermove', depart.x + 40, depart.y - 20))
+    svg.element.dispatchEvent(pointer('pointerup', depart.x + 40, depart.y - 20))
+    await wrapper.vm.$nextTick()
+    const apres = circleAt(wrapper, 1)
+    expect(apres.x - avant.x).toBeCloseTo(40, 2)
+    expect(apres.y - avant.y).toBeCloseTo(-20, 2)
     wrapper.unmount()
   })
 })

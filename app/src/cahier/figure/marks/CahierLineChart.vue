@@ -33,7 +33,7 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, scatterTooltipAnchor, type ScatterTitleBox,
+  CAHIER_SCATTER_HEIGHTS, DEFAULT_PRESERVE_ASPECT_RATIO, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
 
 const props = withDefaults(defineProps<{
@@ -75,22 +75,49 @@ const emit = defineEmits<{
 
 /* ------------------------------------------------ largeur mesurée */
 const trace = ref<HTMLElement | null>(null)
+const svg = ref<SVGSVGElement | null>(null)
 const largeur = ref(640)
+/** Boîte rendue réelle du SVG (letterboxing de preserveAspectRatio, #1482). */
+const boiteRendue = ref<{ width: number; height: number } | null>(null)
 let observateur: ResizeObserver | null = null
+function mesurerBoite(): void {
+  const el = svg.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  if (!(rect.width > 0) || !(rect.height > 0)) return
+  if (boiteRendue.value?.width !== rect.width || boiteRendue.value?.height !== rect.height) {
+    boiteRendue.value = { width: rect.width, height: rect.height }
+  }
+}
+function mesurer(): void {
+  largeur.value = trace.value?.clientWidth || 640
+  mesurerBoite()
+}
 watch(trace, (el) => {
   observateur?.disconnect()
   observateur = null
   if (!el) return
-  largeur.value = el.clientWidth || 640
+  mesurer()
   if (typeof ResizeObserver !== 'undefined') {
-    observateur = new ResizeObserver(() => { largeur.value = trace.value?.clientWidth || 640 })
+    observateur = new ResizeObserver(() => mesurer())
     observateur.observe(el)
+    if (svg.value) observateur.observe(svg.value)
   }
 }, { flush: 'post' })
 onMounted(() => {
-  if (trace.value) largeur.value = trace.value.clientWidth || 640
+  if (trace.value) mesurer()
 })
 onBeforeUnmount(() => observateur?.disconnect())
+/** Boîte de l'infobulle : mesure réactive, sinon rect live (tests), sinon le viewBox. */
+function boiteAffichee(): { width: number; height: number } {
+  if (boiteRendue.value) return boiteRendue.value
+  const rect = svg.value?.getBoundingClientRect()
+  if (rect && rect.width > 0 && rect.height > 0) return { width: rect.width, height: rect.height }
+  return { width: largeur.value, height: hauteurTotale.value }
+}
+function preserveAspectRatioSvg(): string {
+  return svg.value?.getAttribute('preserveAspectRatio') || DEFAULT_PRESERVE_ASPECT_RATIO
+}
 
 const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
 
@@ -265,7 +292,12 @@ const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltip
 const ancre = computed(() => {
   const point = actif.value === null ? null : pointsRendus.value[actif.value]
   if (!point || point.y === null) return { x: '50%', y: '8px', above: false }
-  return scatterTooltipAnchor({ x: point.x, y: point.y }, geometrie.value, largeur.value, 0)
+  const boite = boiteAffichee()
+  return scatterTooltipAnchor({ x: point.x, y: point.y }, geometrie.value, largeur.value, 0, {
+    width: boite.width,
+    height: boite.height,
+    preserveAspectRatio: preserveAspectRatioSvg(),
+  })
 })
 
 /* ------------------------------------------------ interaction */
@@ -323,6 +355,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
       <template #plot>
         <div ref="trace" class="cahier-courbe__trace" :style="{ aspectRatio: `${geometrie.width} / ${geometrie.height}` }">
           <svg
+            ref="svg"
             class="cahier-courbe__svg"
             :viewBox="`0 0 ${geometrie.width} ${geometrie.height}`"
             :role="interactive ? 'group' : 'img'"

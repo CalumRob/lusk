@@ -392,3 +392,35 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
     expect((doc.value as any).content[0].attrs.spec.display.points).toBe(true)
   })
 })
+
+/**
+ * Précision du pointeur (#1482) : l'infobulle d'un point s'ancre à la position
+ * réellement rendue du point. Sous letterboxing (boîte 640 × 200 pour un
+ * viewBox 640 × 340, meet), le contenu est centré avec une marge horizontale
+ * et une échelle uniforme réduite — pas un pourcentage brut du viewBox.
+ */
+describe('CahierLineChart — ancre d’infobulle sous letterboxing (#1482)', () => {
+  it('ancre l’infobulle au point rendu, marge et échelle de preserveAspectRatio comprises', async () => {
+    const w = monter(modele([serieModele('s1', 'Accès aux équipements', [10, 20, 30, 40])]))
+    const svg = w.find('.cahier-courbe__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({
+      left: 0, top: 0, width: 640, height: 200, right: 640, bottom: 200, x: 0, y: 0, toJSON: () => ({}),
+    }) as DOMRect
+    const zone = w.find('[data-zone-point="s1|15"]')
+    const point = { x: Number(zone.attributes('cx')), y: Number(zone.attributes('cy')) }
+    const echelle = 200 / 340
+    const margeX = (640 - 640 * echelle) / 2
+    const attenduX = ((margeX + point.x * echelle) / 640) * 100
+    expect(attenduX).not.toBeCloseTo((point.x / 640) * 100, 2)
+
+    await zone.trigger('pointerenter', { pointerType: 'mouse' })
+    const style = w.find('.cahier-figure-tooltip').attributes('style') ?? ''
+    const match = /--cahier-figure-tooltip-anchor-x:\s*([^;]+)/.exec(style)
+    expect(match).not.toBeNull()
+    expect(parseFloat(match![1]!)).toBeCloseTo(attenduX, 2)
+    // Le vertical n'est pas décalé ici : la boîte est plus basse, l'origine Y reste à 0.
+    const matchY = /--cahier-figure-tooltip-anchor-y:\s*calc\(([-0-9.]+)%/.exec(style)
+    expect(matchY).not.toBeNull()
+    expect(parseFloat(matchY![1]!)).toBeCloseTo((point.y / 340) * 100, 2)
+  })
+})
