@@ -298,10 +298,11 @@ function choisirReference(attributKey: string): void {
   if (!attribut) return
   const niveaux = attribut.niveaux.filter((n) => categoriesReference(attribut, props.reference, n).length > 0)
   const niveau = niveaux.includes(props.niveauLignes) ? props.niveauLignes : niveaux[0] ?? attribut.niveaux[0]!
-  const categories = categoriesReference(attribut, props.reference, niveau)
+  // Aucune catégorie pré-cochée (propriétaire) : une condition fraîche démarre
+  // sur l'ensemble vide — inerte/neutre tant que l'auteur ne coche rien.
   commettreEntree({
     source: { kind: 'reference', attribut: attributKey, niveau },
-    condition: { kind: 'dans', valeurs: categories[0] ? [categories[0].key] : [] },
+    condition: { kind: 'dans', valeurs: [] },
   })
 }
 function commettreCellule(): void {

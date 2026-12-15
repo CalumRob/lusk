@@ -907,10 +907,11 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     })
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    // Barre 1 : condition littoral (A = Littorale).
+    // Barre 1 : condition littoral (A = Littorale) — aucune catégorie pré-cochée (#1463) : on coche C.
     await barreCanva(w, 'b1').trigger('click')
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await w.find('[data-filtre-categorie="C"]').trigger('click')
     expect(w.find('[data-filtre-expression]').exists()).toBe(true)
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
     // Barre 2 seule : Figure entière vide la sélection puis b2 ; son brouillon
@@ -920,6 +921,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(w.text()).not.toContain('littorale')
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await w.find('[data-filtre-categorie="C"]').trigger('click')
     const champ2 = w.find('[data-filtre-expression]')
     ;(champ2.element as HTMLInputElement).value = 'NON A'
     await champ2.trigger('input')

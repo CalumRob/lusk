@@ -916,6 +916,36 @@ describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
     expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 2 communes sur 3')
   })
 
+  it('condition de référence fraîche : aucune catégorie pré-cochée, inerte tant qu’on ne coche rien (#1463 retour propriétaire)', async () => {
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: { conditions: {}, expression: '', auto: true },
+        niveauLignes: 'commune', mode: 'nuage',
+        discovery, reference, cohorts: [], territoire: communeA,
+      },
+    })
+    montages.push(w)
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="epci"]').trigger('click')
+    const frais = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(frais.conditions.A.condition).toEqual({ kind: 'dans', valeurs: [] })
+    // Rien de coché — ni fixe, ni relatif — et la condition dit son inertie, sans compte.
+    await w.setProps({ modelValue: frais })
+    const cases = w.findAll('[data-filtre-categorie]')
+    expect(cases.length).toBeGreaterThan(1)
+    for (const c of cases) expect((c.element as HTMLInputElement).checked).toBe(false)
+    expect(w.find('[data-filtre-effet]').text()).toBe('Sans effet tant qu’aucune catégorie n’est choisie.')
+    expect(w.find('[data-filtre-retenus]').exists()).toBe(false)
+    // Cocher le relatif puis un fixe : l’union se construit par les coches, jamais avant.
+    await w.find('[data-filtre-categorie="@territoire"]').setValue(true)
+    const relatifSeul = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(relatifSeul.conditions.A.condition.valeurs).toEqual(['@territoire'])
+    await w.setProps({ modelValue: relatifSeul })
+    await w.find('[data-filtre-categorie="200000001"]').setValue(true)
+    const union = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(union.conditions.A.condition.valeurs).toEqual(['@territoire', '200000001'])
+  })
+
   it('dialogue complet : DataChooser transmet le territoire du Cahier à l’éditeur', async () => {
     const spec = specNuage({
       conditions: { A: conditionEpci([]) }, expression: 'A', auto: true,
