@@ -19,7 +19,6 @@ import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
-import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
@@ -36,16 +35,6 @@ import DataChooser from '@/cahier/figure/DataChooser.vue'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
-import {
-  contextesDepuisReference,
-  comparaisonTerritorialeEligible,
-  libelleSelectionComparaison,
-  presetsDisponibles,
-  resoudreSelectionComparaison,
-  serialiserSelection,
-  type ControleComparaison,
-  type SelectionComparaison,
-} from '@/fiche/comparisonContext'
 import {
   CAHIER_TERRITOIRE_A_CHOISIR_TEXT,
   CAHIER_TERRITOIRE_AUCUN_TEXT,
@@ -224,73 +213,11 @@ function effacerTerritoire() {
   cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } }
 }
 
-const comparaisonSelection = computed<SelectionComparaison>(() => cahier.value.comparaison ?? { etat: 'defaut' })
-const contextesComparaison = computed(() =>
-  (territoire.value && reference.value) ? contextesDepuisReference(territoire.value, reference.value) : {},
-)
-const entreeResolutionSelection = computed(() => {
-  if (!territoire.value || !reference.value) return null
-  return { territoire: territoire.value, contextes: contextesComparaison.value, territoires: reference.value }
-})
-const resolutionSelection = computed(() =>
-  entreeResolutionSelection.value
-    ? resoudreSelectionComparaison({ ...entreeResolutionSelection.value, demande: serialiserSelection(comparaisonSelection.value) })
-    : null,
-)
-const resolutionDefaut = computed(() =>
-  entreeResolutionSelection.value
-    ? resoudreSelectionComparaison({ ...entreeResolutionSelection.value, demande: undefined })
-    : null,
-)
-const presetsSelection = computed(() =>
-  (territoire.value && reference.value)
-    ? presetsDisponibles({ territoire: territoire.value, contextes: contextesComparaison.value, territoires: reference.value })
-    : [],
-)
-const libelleActifSelection = computed(() =>
-  resolutionSelection.value ? (libelleSelectionComparaison(resolutionSelection.value) ?? 'aucune portée active') : 'aucune portée active',
-)
-const comparaisonSelectionMembres = computed(() => {
-  const r = resolutionSelection.value
-  if (!r) return undefined
-  if (r.selection.etat === 'vide') return null
-  return r.membres ?? null
-})
-const comparaisonMembres = computed(() => {
-  if (!territoire.value || !comparaisonTerritorialeEligible(territoire.value)) return null
-  return resolutionSelection.value?.membres ?? null
-})
-// Chaque Figure décide d'appliquer le groupe : seulement si elle lit à la
-// maille du territoire (#1274). La sélection descend donc telle quelle.
-provide('cahierComparaisonMembres', comparaisonMembres)
-const controleSelectionVisible = computed(() =>
-  Boolean(comparaisonTerritorialeEligible(territoire.value) && reference.value),
-)
-function choisirComparaison(selection: SelectionComparaison) {
-  cahier.value = { ...cahier.value, comparaison: selection }
-}
+// Aucun groupe de comparaison de Page dans l'Atelier (#1465) : chaque Figure
+// lit la cohorte entière à son niveau, restreinte par son propre Filtre de
+// population. Le champ `comparaison` de l'enveloppe du Cahier reste lu et
+// réinitialisé (compatibilité des Cahiers stockés), mais ne nourrit plus rien.
 const indexPageCourante = computed(() => Math.max(0, pages.value.findIndex((page) => page.id === pageCourante.value.id) + 1))
-const demandeConstructeurAtelier = ref(0)
-const focusRetourComparaison = ref<HTMLElement | null>(null)
-const constructeurComparaisonOuvert = ref(false)
-function ouvrirConstructeurComparaison(source: HTMLButtonElement | MouseEvent | null): void {
-  if (!source) return
-  const target = source instanceof MouseEvent ? source.currentTarget : source
-  if (target instanceof HTMLElement) focusRetourComparaison.value = target
-  demandeConstructeurAtelier.value += 1
-}
-const controleComparaisonAtelier = computed<ControleComparaison | null>(() => {
-  if (!controleSelectionVisible.value || !territoire.value || !resolutionDefaut.value) return null
-  return {
-    focal: territoire.value,
-    territoires: reference.value ?? [],
-    selection: comparaisonSelection.value,
-    libelleActif: libelleActifSelection.value,
-    presetDefaut: resolutionDefaut.value.preset,
-    presets: presetsSelection.value,
-    choisir: choisirComparaison,
-  }
-})
 
 const territoireNiveau = computed(() => territoire.value?.type ?? null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
@@ -381,7 +308,7 @@ async function assurerDonneesFigures(): Promise<void> {
 }
 
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
-watch([signatureFigures, territoireNiveau, () => territoire.value?.territoire, comparaisonSelectionMembres], () => { void assurerDonneesFigures() })
+watch([signatureFigures, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
 
 const metadataThemes = ref<Record<string, ThemeMetadata | undefined>>({})
 const metadonneesThemesErreur = ref<Theme[]>([])
@@ -755,10 +682,9 @@ onBeforeRouteLeave(async () => { await flush() })
                   :index="indexPageCourante"
                   :total-pages="pages.length"
                   :title-id="`page-titre-${pageCourante.id}`"
-                  :comparison="controleComparaisonAtelier"
+                  :show-comparison="false"
                   :territory-name="territoire?.nom ?? null"
                   indexed
-                  @construire="ouvrirConstructeurComparaison"
                 >
                   <template #titre>
                     <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
@@ -778,19 +704,6 @@ onBeforeRouteLeave(async () => { await flush() })
                     <span v-else class="page-heading-territory">{{ territoire?.nom ?? CAHIER_TERRITOIRE_AUCUN_TEXT }}</span>
                   </template>
                 </CahierPageHeader>
-                <ConstructeurComparaison
-                  v-if="controleComparaisonAtelier && territoire"
-                  :selection="comparaisonSelection"
-                  :focal="territoire"
-                  :territoires="reference ?? []"
-                  :presets="presetsSelection"
-                  :preset-defaut="resolutionDefaut?.preset ?? null"
-                  :demande-ouverture="demandeConstructeurAtelier"
-                  :masquer-declencheur="true"
-                  :focus-retour="focusRetourComparaison"
-                  @ouverte="constructeurComparaisonOuvert = $event"
-                  @choisir="choisirComparaison"
-                />
                 <div class="atelier-page__actions">
                   <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
                 </div>
@@ -815,10 +728,6 @@ onBeforeRouteLeave(async () => { await flush() })
                     :loading="lecturesEnChargement"
                     :erreur="erreurLectures"
                     :territoire="territoire"
-                    :comparaison-membres="comparaisonMembres"
-
-
-
                   />
                 </div>
 

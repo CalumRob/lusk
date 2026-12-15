@@ -4,7 +4,6 @@ import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import { setFigureAttrs } from './figureAttrs'
@@ -152,15 +151,15 @@ const display = computed(() => {
 })
 
 const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
-const cahierComparaisonMembres = inject<Ref<readonly MembreGroupeComparaison[] | null>>('cahierComparaisonMembres', ref<readonly MembreGroupeComparaison[] | null>(null))
-// Le filtre de comparaison est décidé par la Figure : il ne s'applique que si
-// elle lit à la maille du territoire du Cahier (#1274).
-const comparaison = computed(() => comparaisonFigure({
-  niveauFigure: spec.value ? figureReadLevel(spec.value) : 'commune',
-  territoire: cahierTerritoire?.value ?? null,
-  membres: cahierComparaisonMembres?.value ?? null,
-  reference: (ctx?.reference.value ?? []) as readonly Territoire[],
-}))
+// Aucun groupe de comparaison de Page ne restreint plus les lignes (#1465) :
+// le territoire du Cahier reste focal pour la seule mise en évidence, et
+// seulement quand la Figure lit à sa maille (#1274). Filtré hors population,
+// il est absent comme les autres lignes.
+const focusTerritoryId = computed<string | null>(() => {
+  const territoire = cahierTerritoire?.value ?? null
+  if (!territoire || !spec.value) return null
+  return territoire.type === figureReadLevel(spec.value) ? territoire.territoire : null
+})
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastColoursKey = ''
@@ -182,8 +181,7 @@ function buildModel(): void {
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
-    groupTerritoryIds: comparaison.value.groupTerritoryIds,
-    focusTerritoryId: comparaison.value.focusTerritoryId,
+    focusTerritoryId: focusTerritoryId.value,
     cahierTerritory: cahierTerritoire?.value ?? null })
 }
 const myCohortSig = computed(() => {
@@ -196,7 +194,7 @@ watch(
     const s = spec.value
     if (!s || !ctx) return null
     return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.reperes, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
-      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null, cahierComparaisonMembres?.value ?? null] as const
+      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null] as const
   },
   () => {
     const s = spec.value
@@ -208,11 +206,8 @@ watch(
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
-    const territoireSig = JSON.stringify([
-      comparaison.value.focusTerritoryId,
-      comparaison.value.groupTerritoryIds ? [...comparaison.value.groupTerritoryIds].sort() : null,
-    ])
-    // Le territoire ou le groupe change les données affichées : recomposer, pas recolorer.
+    const territoireSig = JSON.stringify([focusTerritoryId.value])
+    // Le territoire du Cahier change la mise en évidence affichée : recomposer, pas recolorer.
     const sameData = refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
       sig === lastCohortSig && territoireSig === lastTerritoireSig
     if (key === lastComposeKey && sameData) {

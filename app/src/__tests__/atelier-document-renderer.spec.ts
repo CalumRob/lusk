@@ -94,3 +94,32 @@ describe('DocumentRenderer — échelles de couleur numériques (#1336)', () => 
     expect(points.map((point) => point.fill).sort()).toEqual(['#030303', '#dedede'])
   })
 })
+
+describe('DocumentRenderer — cohorte entière, aucun groupe de comparaison (#1465)', () => {
+  it('un ancien contexte de comparaison ne restreint plus les lignes ; le focal reste surligné', async () => {
+    const ref4: Territoire[] = [
+      { territoire: 'a', type: 'commune', nom: 'A', departement: '22', epci: 'x' },
+      { territoire: 'b', type: 'commune', nom: 'B', departement: '22', epci: 'x' },
+      { territoire: 'c', type: 'commune', nom: 'C', departement: '29', epci: 'y' },
+      { territoire: 'd', type: 'commune', nom: 'D', departement: '29', epci: 'y' },
+    ] as Territoire[]
+    const cohorts = [
+      cohort(xCell, { a: 1, b: 2, c: 3, d: 4 }),
+      cohort(yCell, { a: 1, b: 2, c: 3, d: 4 }),
+      cohort(colourCell, { a: 1, b: 2, c: 3, d: 4 }),
+    ]
+    const wrapper = mount(DocumentRenderer, {
+      props: {
+        document: document(), reference: ref4, cohorts, discovery: [], loading: false, erreur: null,
+        territoire: ref4[0]!,
+      } as any,
+      global: { stubs: { CahierScatterCloud: ScatterStub } },
+    })
+    await wrapper.vm.$nextTick()
+    const scatter = wrapper.findComponent(ScatterStub)
+    expect(scatter.exists()).toBe(true)
+    const points = scatter.props('points') as Array<{ key: string; isFocal?: boolean }>
+    expect(points.map((point) => point.key).sort()).toEqual(['a', 'b', 'c', 'd'])
+    expect(points.filter((point) => point.isFocal).map((point) => point.key)).toEqual(['a'])
+  })
+})

@@ -576,10 +576,10 @@ const specNuage: CahierFigureSpec = {
   display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
   texts: {},
 }
-const composerNuage = (spec: CahierFigureSpec, extra: { group?: Set<string> | null; focal?: string | null } = {}) =>
+const composerNuage = (spec: CahierFigureSpec, extra: { focal?: string | null } = {}) =>
   composeFigure({
     spec, reference, cohorts: cohortsNuage, discovery: discoveryNuage,
-    groupTerritoryIds: extra.group ?? null, focusTerritoryId: extra.focal ?? null,
+    focusTerritoryId: extra.focal ?? null,
   })
 const ruralSeulement = enSpec({
   kind: 'predicat',
@@ -638,7 +638,7 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(model.nonTracees.rows.map((r) => r.territory.id)).toEqual(['29001'])
   })
 
-  it('compte retenu = points dessinés sous groupe + focal (focal non tracé non compté)', () => {
+  it('compte retenu = points dessinés avec un focal non tracé (focal non compté, non surligné)', () => {
     const sansY = cohortsNuage.map((c) => c.cell.resource === 'ind_y' && c.level === 'commune'
       ? cohorte(indY, 'commune', [['22001', 1], ['22002', 2], ['29001', null]], (id) => ({
         numerateur: id === '22001' ? 1 : id === '22002' ? 2 : 3, denominateur: 1,
@@ -646,9 +646,10 @@ describe('filtre Nuage — inclusion des lignes', () => {
       : c)
     const model = composeFigure({
       spec: { ...specNuage, filtre: ruralSeulement }, reference, cohorts: sansY, discovery: discoveryNuage,
-      groupTerritoryIds: new Set(['22001', '29001']), focusTerritoryId: '29001',
+      focusTerritoryId: '29001',
     })
     expect(model.points.map((p) => p.key)).toEqual(['22001'])
+    expect(model.points.some((p) => p.isFocal)).toBe(false)
     expect(model.filterInfo?.retenues).toBe(model.points.length)
   })
 
@@ -733,18 +734,17 @@ describe('filtre Nuage — inclusion des lignes', () => {
   })
 })
 
-describe('filtre Nuage — composition avec le groupe de comparaison', () => {
-  it('(groupe ∪ focal) ∩ filtre : le focal passant reste en évidence', () => {
-    const groupeIds = new Set(['22001', '22002'])
-    const model = composerNuage({ ...specNuage, filtre: ruralSeulement }, { group: groupeIds, focal: '22001' })
-    expect(model.points.map((p) => p.key).sort()).toEqual(['22001'])
+describe('filtre Nuage — cohorte entière et point focal (#1465)', () => {
+  it('cohorte ∩ filtre : le focal passant reste en évidence, les autres passants sont dessinés', () => {
+    const model = composerNuage({ ...specNuage, filtre: ruralSeulement }, { focal: '22001' })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '29001'])
     expect(model.points.find((p) => p.isFocal)?.key).toBe('22001')
+    expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
   })
 
-  it('focal échouant le filtre : absent, aucun point focal', () => {
-    const groupeIds = new Set(['22001', '22002'])
-    const model = composerNuage({ ...specNuage, filtre: pop20000 }, { group: groupeIds, focal: '22001' })
-    expect(model.points.map((p) => p.key)).toEqual(['22002'])
+  it('focal échouant le filtre : absent, aucun point focal, jamais non tracé', () => {
+    const model = composerNuage({ ...specNuage, filtre: pop20000 }, { focal: '22001' })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22002', '29001'])
     expect(model.points.some((p) => p.isFocal)).toBe(false)
     expect(model.nonTracees.rows.map((r) => r.territory.id)).not.toContain('22001')
   })

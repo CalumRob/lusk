@@ -123,8 +123,6 @@ export interface ComposeFigureInput {
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
   focusTerritoryId?: string | null
-  /** Identités du groupe de comparaison actif ; null garde la cohorte entière. */
-  groupTerritoryIds?: ReadonlySet<string> | null
   /** Le territoire du Cahier : défaut des segments liés au Cahier (#1369). */
   cahierTerritory?: Territoire | null
 }
