@@ -300,9 +300,17 @@ deriver_vintage <- function(chemin, jour, vintage_basis = "telechargement",
     )
   }
   if (identical(base, "declaree")) {
+    # ADR-0048 : une source qui déclare NA n'a pas de date de référence
+    # unique — on ne lui en invente pas une avec l'horloge d'acquisition.
+    # Le repli sur le jour n'existe que si la déclaration est ABSENTE (NULL ou
+    # zéro-longueur), jamais quand elle porte explicitement NA.
     return(list(
       vintage = vintage_declare %||% format(jour, "%Y-%m"),
-      date_reference = reference_declaree %||% as.character(jour),
+      date_reference = if (length(reference_declaree) == 0L) {
+        as.character(jour)
+      } else {
+        as.character(reference_declaree[[1L]])
+      },
       vintage_basis = "declaree"
     ))
   }

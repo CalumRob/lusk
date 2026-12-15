@@ -250,6 +250,51 @@ test_that("une source declaree garde son vintage de contrat", {
   expect_identical(r$vintage_basis, "declaree")
 })
 
+test_that("une source declaree garde une date déclarée NA, sans date inventée (ADR-0048)", {
+  # Déclaré NA explicite : la date reste NA, jamais le jour d'acquisition.
+  d_na <- deriver_vintage(
+    tempfile("declaree-na-"), as.Date("2026-11-18"),
+    vintage_basis = "declaree", vintage_declare = "2026-v1",
+    reference_declaree = NA_character_
+  )
+  expect_identical(d_na$vintage, "2026-v1")
+  expect_true(is.na(d_na$date_reference))
+  expect_identical(d_na$vintage_basis, "declaree")
+  # Date déclarée : conservée telle quelle.
+  d_date <- deriver_vintage(
+    tempfile("declaree-date-"), as.Date("2026-11-18"),
+    vintage_basis = "declaree", vintage_declare = "2026-v1",
+    reference_declaree = "2026-09-30"
+  )
+  expect_identical(d_date$date_reference, "2026-09-30")
+  # Déclaration absente (NULL ou zéro-longueur) : repli sur l'horloge.
+  expect_identical(
+    deriver_vintage(
+      tempfile("declaree-abs-"), as.Date("2026-11-18"),
+      vintage_basis = "declaree", reference_declaree = NULL
+    )$date_reference,
+    "2026-11-18"
+  )
+  expect_identical(
+    deriver_vintage(
+      tempfile("declaree-zero-"), as.Date("2026-11-18"),
+      vintage_basis = "declaree", reference_declaree = character(0)
+    )$date_reference,
+    "2026-11-18"
+  )
+  # Chemin réel du résolveur : le digest porte NA, pas le jour d'acquisition.
+  r <- resoudre_source(
+    id = "source_declaree_sans_date", url = "https://example.invalid/na",
+    fichier = "na.bin", cache = tempfile("cache-declaree-na-"),
+    lock = lock_fixture(), horloge = as.Date("2026-11-18"),
+    vintage_basis = "declaree", vintage_declare = "2026-v1",
+    reference_declaree = NA_character_,
+    tirer = function(url, cible) writeBin(octets_fixture("octets"), cible)
+  )
+  expect_true(is.na(r$date_reference))
+  expect_true(is.na(r$digest$date_reference))
+})
+
 test_that("le digest est écrit une seule fois dans le sidecar du cache", {
   cache <- tempfile("cache-digest-")
   contenu <- octets_fixture("contenu haché une fois\n")
