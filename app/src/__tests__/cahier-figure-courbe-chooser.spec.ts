@@ -1,0 +1,232 @@
+/**
+ * Le choix des données d'une Courbe (#1471) : la première série choisit l'axe,
+ * les suivantes sont verrouillées sur le même axe ET la même unité (grisées
+ * avec leur raison nommée), et « Valider » écrit la part Courbe du document.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+
+import DataChooser from '@/cahier/figure/DataChooser.vue'
+import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
+import { observationCohort } from './helpers/atelierFixtures'
+
+const territoireReference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001' },
+  { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
+]
+const territoire = territoireReference[0]!
+
+const HORIZONS = [
+  { value: '5', label: '5 min', unit: 'minutes' },
+  { value: '10', label: '10 min', unit: 'minutes' },
+  { value: '15', label: '15 min', unit: 'minutes' },
+  { value: '20', label: '20 min', unit: 'minutes' },
+]
+
+const discovery = [
+  {
+    resource_id: 'acces', theme_id: 'mobilite', label: 'Accès aux équipements', unit: '%',
+    allowed_levels: ['commune', 'region'],
+    cellule: {
+      coordinates: [{ name: 'horizon', label: 'Durée', values: HORIZONS }],
+      default_point: { horizon: '15' },
+    },
+  },
+  {
+    resource_id: 'acces_velo', theme_id: 'mobilite', label: 'Accès à vélo', unit: '%',
+    allowed_levels: ['commune', 'region'],
+    cellule: {
+      coordinates: [{ name: 'horizon', label: 'Durée', values: HORIZONS }],
+      default_point: { horizon: '15' },
+    },
+  },
+  {
+    resource_id: 'acces_mode', theme_id: 'mobilite', label: 'Accès par mode', unit: '%',
+    allowed_levels: ['commune', 'region'],
+    cellule: {
+      coordinates: [
+        { name: 'mode', label: 'Mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }] },
+        { name: 'horizon', label: 'Durée', values: HORIZONS },
+      ],
+      default_point: { mode: 'voiture', horizon: '15' },
+    },
+  },
+  {
+    // Déclare bien l'axe, mais une AUTRE unité : le verrou d'unité la refuse.
+    resource_id: 'age_moyen', theme_id: 'demographie', label: 'Âge moyen', unit: 'ans',
+    allowed_levels: ['commune', 'region'],
+    cellule: {
+      coordinates: [{ name: 'horizon', label: 'Durée', values: HORIZONS }],
+      default_point: { horizon: '15' },
+    },
+  },
+  {
+    // Ne déclare pas l'axe : le verrou d'AXE la refuse, avec la raison nommée.
+    resource_id: 'densite', theme_id: 'demographie', label: 'Densité de population', unit: '%',
+    allowed_levels: ['commune', 'region'],
+    cellule: {
+      coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2022', label: '2022', unit: '%' }] }],
+      default_point: { annee: '2022' },
+    },
+  },
+] as any
+
+function fakeFetch(): ReturnType<typeof vi.fn> {
+  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
+    const results = body.items.map((item) => ({
+      id: item.id,
+      resource: item.resource,
+      status: 'available',
+      data: observationCohort(item.resource, item.target.type as 'commune', item.target.type === 'region'
+        ? [['53', 0.6]]
+        : [['22001', 0.4], ['22002', 0.2]]),
+    }))
+    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+  })
+}
+
+function monter(props: Record<string, unknown> = {}) {
+  return mount(DataChooser, {
+    props: {
+      open: true,
+      discovery,
+      loading: false,
+      error: null,
+      level: 'commune',
+      spec: null,
+      targetEncoding: null,
+      prereglages: [FIGURE_PREREGLAGES.find((p) => p.id === 'courbe')!],
+      reference: territoireReference,
+      territoire,
+      ...props,
+    },
+  })
+}
+
+function itemParTexte(w: ReturnType<typeof monter>, texte: string) {
+  return w.findAll('.choix-donnees__item').find((b) => b.text().includes(texte))
+}
+
+/** Le bouton principal du panneau de détail (série neuve / remplacement). */
+function actionDetail(w: ReturnType<typeof monter>, texte: string) {
+  return w.findAll('.choix-donnees__detail-actions button').find((b) => b.text() === texte)
+}
+
+beforeEach(() => {
+  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('fetch', fakeFetch())
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('DataChooser — toile de Courbe (#1471)', () => {
+  it('le type Courbe ouvre la toile vide et « Valider » attend une série', () => {
+    const w = monter()
+    expect(w.find('[data-courbe-canvas]').exists()).toBe(true)
+    expect(w.find('[data-courbe-canvas] [data-ajouter-serie-bouton]').exists()).toBe(true)
+    expect(w.find('[data-courbe-canvas]').text()).toContain('Aucune série')
+    expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('la première série choisit l’axe ; la coordonnée libre devient l’axe de la Figure', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
+    await flushPromises()
+    // Tant qu'aucun axe n'est désigné, chaque coordonnée offre de le devenir.
+    expect(w.find('[data-choisir-axe="horizon"]').exists()).toBe(true)
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    expect(w.find('[data-axe-serie]').text()).toContain('Axe de la courbe')
+    expect(w.find('[data-axe-serie]').text()).toContain('Durée')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(1)
+    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('grise une autre unité ET une ressource sans l’axe, chacune avec sa raison nommée', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+
+    const autreUnite = itemParTexte(w, 'Âge moyen')!
+    expect(autreUnite.attributes('disabled')).toBeDefined()
+    expect(autreUnite.text()).toContain('Unité différente')
+
+    const sansAxe = itemParTexte(w, 'Densité de population')!
+    expect(sansAxe.attributes('disabled')).toBeDefined()
+    expect(sansAxe.text()).toContain('Axe différent')
+    expect(sansAxe.text()).toContain('Durée')
+
+    // Même axe, même unité : utilisable.
+    expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('une seconde série du même axe entre en un clic, et la Figure garde son axe', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+    await itemParTexte(w, 'Accès à vélo')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(2)
+    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+  })
+
+  it('une ressource à plusieurs coordonnées fixe les autres et laisse l’axe à la Figure', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès par mode')!.trigger('click')
+    await flushPromises()
+    // Le mode est présélectionné ; seule la durée reste à désigner comme axe.
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(1)
+  })
+
+  it('« Valider » écrit la part Courbe : l’axe, des Cellules SANS la coordonnée d’axe', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès par mode')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const spec = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(spec.mark).toBe('line')
+    expect(spec.courbe?.axe).toBe('horizon')
+    expect(spec.courbe?.series).toHaveLength(1)
+    expect(spec.courbe?.series[0]!.cell).toEqual({ resource: 'acces_mode', coordinates: { mode: 'voiture' } })
+    expect(spec.courbe?.series[0]!.territory).toEqual({ kind: 'cahier' })
+    expect(spec.bars).toBeUndefined()
+  })
+
+  it('« Changer l’indicateur » reste borné au même axe et à la même unité', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-changer-cellule]').trigger('click')
+    expect(w.find('.choix-donnees__item--grise')).toBeTruthy()
+    // Une Cellule sans autre coordonnée remplace d'un clic ; elle n'a pas le
+    // droit de changer l'axe ni l'unité de la Figure.
+    await itemParTexte(w, 'Accès à vélo')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(1)
+    expect(w.find('[data-liste-series]').text()).toContain('Accès à vélo')
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const spec = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(spec.courbe?.series).toHaveLength(1)
+    expect(spec.courbe?.series[0]!.cell).toEqual({ resource: 'acces_velo', coordinates: {} })
+    expect(spec.courbe?.axe).toBe('horizon')
+  })
+})

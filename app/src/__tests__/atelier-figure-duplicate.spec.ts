@@ -87,6 +87,27 @@ const SPEC_BARRES = {
   filtre,
 }
 
+const SPEC_COURBE = {
+  prereglage: 'courbe', mark: 'line',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: {},
+  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  texts: { title: 'Courbe écrite' },
+  colours: { categories: { cle_acces: '#aabbcc' } },
+  courbe: {
+    axe: 'horizon',
+    series: [
+      { id: 'serie-alpha', cell: cell('acces'), territory: { kind: 'cahier' }, demiTeinte: true },
+      { id: 'serie-beta', cell: cell('acces'), territory: { kind: 'fixed', type: 'region', id: '53' } },
+    ],
+    nameSource: 'cellule', colourSource: 'cellule',
+    labels: { 'serie-alpha': 'Nom écrit alpha' },
+    inclineLabels: true,
+    reperes: { y: { value: 42, axis: 'y', label: 'Repère courbe' } },
+  },
+  filtre,
+}
+
 const textesRiches = () => [
   {
     type: 'figureTitle', attrs: { auto: false, textAlign: 'center' },
@@ -417,6 +438,51 @@ describe('copie JSON d’une figure (#1448)', () => {
   it('une figure sans id reçoit, comme à l’insertion, un id neuf', () => {
     const copie: any = dupliquerFigureJson({ type: 'figure', attrs: { spec: {} }, content: [] })
     expect(copie.attrs.id).toBeTruthy()
+  })
+})
+
+describe('Dupliquer une figure Courbe (#1448, #1471)', () => {
+  it('copie profondément séries, axe, noms écrits et repère ; le document reste conforme', async () => {
+    const { vm, ed, figures, selectionner, dupliquer, doc } = await monter([figure(SPEC_COURBE, 'fig-c')])
+    selectionner(0)
+    dupliquer()
+    await settle()
+
+    expect(figures()).toHaveLength(2)
+    const [originale, copie] = figures()
+    const specCopie = copie!.node.attrs.spec
+    expect(specCopie).toEqual(originale!.node.attrs.spec)
+    expect(specCopie.courbe).not.toBe(originale!.node.attrs.spec.courbe)
+    expect(specCopie.courbe.series).not.toBe(originale!.node.attrs.spec.courbe.series)
+    expect(specCopie.courbe.series[0]).not.toBe(originale!.node.attrs.spec.courbe.series[0])
+    expect(specCopie.courbe.labels).toEqual({ 'serie-alpha': 'Nom écrit alpha' })
+    expect(specCopie.courbe.axe).toBe('horizon')
+    expect(specCopie.courbe.inclineLabels).toBe(true)
+    expect(specCopie.courbe.reperes.y).toEqual({ value: 42, axis: 'y', label: 'Repère courbe' })
+    expect(specCopie.courbe.series[0]!.demiTeinte).toBe(true)
+    expect(specCopie.filtre).toEqual(filtre)
+    expect(specCopie.filtre).not.toBe(originale!.node.attrs.spec.filtre)
+
+    expect(ed.state.selection).toBeInstanceOf(NodeSelection)
+    expect((ed.state.selection as NodeSelection).node.attrs.id).toBe(copie!.node.attrs.id)
+    expect(vm.toolbarState.isFigure).toBe(true)
+    expect(vm.toolbarState.figureAttrs.id).toBe(copie!.node.attrs.id)
+    expect(documentInvalidPath(doc.value)).toBeNull()
+  })
+
+  it('éditer la copie d’une Courbe ne touche jamais l’original', async () => {
+    const { vm, figures, selectionner, dupliquer } = await monter([figure(SPEC_COURBE, 'fig-c')])
+    selectionner(0)
+    dupliquer()
+    await settle()
+    vm.toolbarActions.setFigureCourbe({ nameSource: 'territoire' })
+    await settle()
+    vm.toolbarActions.setFigureDisplay('legend', false)
+    await settle()
+    expect(figures()[1]!.node.attrs.spec.courbe.nameSource).toBe('territoire')
+    expect(figures()[1]!.node.attrs.spec.display.legend).toBe(false)
+    expect(figures()[0]!.node.attrs.spec.courbe.nameSource).toBe('cellule')
+    expect(figures()[0]!.node.attrs.spec.display.legend).toBe(true)
   })
 })
 
