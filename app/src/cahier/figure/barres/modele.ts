@@ -164,10 +164,10 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
       // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
       ajoute(sourcesOfReads([
         ...lecturesFiltre(spec.filtre),
-        // Filtre du créneau (#1453) : prédicat et recalcul à leurs niveaux, par ce segment.
-        ...lecturesFiltre(groupe.filtre),
+        // Filtre de la sous-barre (#1453) : prédicat et recalcul à leurs niveaux, par ce segment.
+        ...lecturesFiltre(barre.filtre),
         ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...niveauxMembresFiltre(groupe.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
+        ...niveauxMembresFiltre(barre.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
       ], byKey))
       }
     }
@@ -197,24 +197,23 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery }
   // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
   const filtreResolu = resoudreFiltre(spec.filtre)
-  // Filtres par créneau (#1453) : résolus une fois par groupe, dans l'ordre
-  // écrit. L'effectif d'un segment est figure ET créneau (combinerFiltresEt) ;
-  // une erreur ne contamine que son créneau, celle de la figure reste globale.
-  const groupesEcritsBruts = groupesDesBarres(barsSpec)
-  const filtresCreneauxResolus = groupesEcritsBruts.map((groupe) => resoudreFiltre(groupe.filtre))
-  // Revue 5 : une erreur de créneau reste LOCALE à ses segments (raison du
+  // Filtres par sous-barre (#1453) : résolus une fois par barre, dans l'ordre
+  // écrit. L'effectif d'un segment est figure ET sous-barre (combinerFiltresEt) ;
+  // une erreur ne contamine que sa barre, celle de la figure reste globale.
+  const platsEcrits = sousBarres(barsSpec)
+  const filtresBarresResolus = platsEcrits.map((sous) => resoudreFiltre(sous.barre.filtre))
+  // Revue 5 : une erreur de barre reste LOCALE à ses segments (raison du
   // segment) — jamais promue en erreur globale `filterInfo`/`emptyText`, qui
   // ne portent que l'erreur de la figure.
   const erreurFiltreGlobale = filtreResolu.erreur
   const verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
-    ?? groupesEcritsBruts
-      .map((groupe) => verbaliserFiltre(groupe.filtre, { discovery, reference }))
+    ?? platsEcrits
+      .map((sous) => verbaliserFiltre(sous.barre.filtre, { discovery, reference }))
       .find((texte): texte is string => Boolean(texte))
     ?? null
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
-  const platsEcrits = sousBarres(barsSpec)
   for (const sous of platsEcrits) {
     const barre = sous.barre
     const sourceIndex = sous.indexPlat
@@ -236,11 +235,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        // Cumul #1453 : figure ET créneau de ce segment, un seul arbre évalué
+        // Cumul #1453 : figure ET sous-barre de ce segment, un seul arbre évalué
         // par le moteur existant ; libre/vide d'un côté = l'autre seul.
-        const filtreCreneauResolu = filtresCreneauxResolus[sous.indexGroupe]!
-        const erreurEffective = filtreResolu.erreur ?? filtreCreneauResolu.erreur
-        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreCreneauResolu.arbre)
+        const filtreBarreResolu = filtresBarresResolus[sous.indexPlat]!
+        const erreurEffective = filtreResolu.erreur ?? filtreBarreResolu.erreur
+        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreBarreResolu.arbre)
         const analyseFiltre = analyserFiltrePourCible(arbreEffectif, resolu.territoire, 'barres', contexteFiltre)
         if (erreurEffective) {
           passingMembers = 0
@@ -496,12 +495,12 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     reasons: barre.segments.map((segment) => segment.reason).filter((raison): raison is string => Boolean(raison)),
   }))
 
-  // Noms rendus des créneaux pour le sous-titre auto (#1453 revue) : le libellé
-  // écrit du groupe prime dans la résolution, sinon ce nom (première sous-barre).
+  // Noms rendus des sous-barres pour le sous-titre auto (#1453 revue) : le
+  // libellé écrit de la barre prime dans la résolution, sinon ce nom rendu.
   const sousTitre = resolutionSousTitreFiltre(
     spec,
     { discovery, reference },
-    new Map(groupesModele.map((groupe) => [groupe.id, groupe.name])),
+    new Map(triees.map((barre) => [barre.id, barre.name])),
   )
   return {
     mark: spec.mark,
@@ -512,7 +511,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     subtitle: sousTitre.texte,
     subtitleVisible: sousTitre.visible,
     filterInfo: {
-      // Verbalisation de figure, sinon celle du premier créneau filtré (#1453) :
+      // Verbalisation de figure, sinon celle de la première barre filtrée (#1453) :
       // elle ne sert qu'à ouvrir l'aperçu, les comptes restent par segment.
       verbalisation: verbalisationFiltreBarres,
       retenues: membresRetenusTotal,

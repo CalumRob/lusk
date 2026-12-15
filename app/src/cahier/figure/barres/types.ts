@@ -54,6 +54,12 @@ export interface FigureBar {
    * en automatique — un réglage manuel par sous-barre, absent = pleine couleur.
    */
   demiTeinte?: boolean
+  /**
+   * Le filtre de population de la sous-barre (#1453) : même forme fermée que le
+   * filtre de figure. Son effet se CUMULE avec lui (figure ET barre, même
+   * moteur Kleene) — jamais en remplacement. Absent ou libre = figure seule.
+   */
+  filtre?: FiltreSpecData
 }
 
 /**
@@ -70,12 +76,6 @@ export interface FigureBarGroup {
    * Absent = le nom automatique de la première sous-barre.
    */
   libelle?: string
-  /**
-   * Le filtre de population du créneau (#1453) : même forme fermée que le
-   * filtre de figure. Son effet se CUMULE avec lui (figure ET créneau, même
-   * moteur Kleene) — jamais en remplacement. Absent ou libre = figure seule.
-   */
-  filtre?: FiltreSpecData
   barres: FigureBar[]
 }
 

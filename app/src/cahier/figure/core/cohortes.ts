@@ -78,10 +78,10 @@ export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureS
   // récursivement dans l'arbre — changer un seuil ne coûte aucune requête.
   const seen = new Set(base.map((cell) => cellKey(cell)))
   const out = [...base]
-  // Filtre de figure, puis filtres de créneaux des Barres (#1453) : mêmes Cellules liées.
+  // Filtre de figure, puis filtres de sous-barres des Barres (#1453) : mêmes Cellules liées.
   const filtresSpec = [
     spec.filtre,
-    ...(spec.bars ? groupesDesBarres(spec.bars).map((groupe) => groupe.filtre) : []),
+    ...(spec.bars ? groupesDesBarres(spec.bars).flatMap((groupe) => groupe.barres.map((barre) => barre.filtre)) : []),
   ]
   for (const filtre of filtresSpec) {
     for (const cell of cellulesFiltre(filtre)) {

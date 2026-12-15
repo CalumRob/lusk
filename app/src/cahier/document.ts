@@ -175,16 +175,21 @@ const validateReperesObject = (value: unknown, path: string): string | null => {
   return null
 }
 
-/** Une sous-barre stockée (#1452) : segments ordonnés, demi-teinte booléenne ou absente. */
-const figureBarInvalidPath = (value: unknown): string | null => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'segments', 'demiTeinte'])) return 'bars.bars'
-  if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return 'bars.bars'
-  if (value.demiTeinte !== undefined && typeof value.demiTeinte !== 'boolean') return 'bars.bars'
-  if (!Array.isArray(value.segments) || value.segments.length === 0) return 'bars.bars'
+/** Une sous-barre stockée (#1452, filtre #1453) : segments ordonnés, demi-teinte booléenne, filtre fermé ou absents. */
+const figureBarInvalidPath = (value: unknown, path: string): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'segments', 'demiTeinte', 'filtre'])) return path
+  if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return path
+  if (value.demiTeinte !== undefined && typeof value.demiTeinte !== 'boolean') return path
+  // Filtre de la sous-barre (#1453) : même forme fermée que le filtre de figure, nommé dans le chemin.
+  if (value.filtre !== undefined) {
+    const filtreErr = validateFiltreSpec(value.filtre, `${path}.filtre`)
+    if (filtreErr) return filtreErr
+  }
+  if (!Array.isArray(value.segments) || value.segments.length === 0) return path
   for (const segment of value.segments) {
-    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return 'bars.bars'
-    if (!isFigureCell(segment.cell)) return 'bars.bars'
-    if (!isTerritoryBinding(segment.territory)) return 'bars.bars'
+    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return path
+    if (!isFigureCell(segment.cell)) return path
+    if (!isTerritoryBinding(segment.territory)) return path
   }
   return null
 }
@@ -205,26 +210,23 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
     const entree = value.bars[indexEntree]
     if (!isRecord(entree)) return 'bars.bars'
     if ('barres' in entree) {
-      // Forme courante : un groupe (créneau) de sous-barres.
-      if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres', 'filtre'])) return 'bars.bars'
+      // Forme courante : un groupe (créneau) de sous-barres. Le filtre vit sur
+      // la sous-barre (#1453) : une clé `filtre` au niveau du groupe est refusée.
+      if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres'])) return 'bars.bars'
       if (entree.id !== undefined && (typeof entree.id !== 'string' || entree.id.trim() === '' || entree.id.length > 120)) return 'bars.bars'
       if (entree.libelle !== undefined && (typeof entree.libelle !== 'string' || entree.libelle.trim() === '' || entree.libelle.length > 120)) return 'bars.bars'
-      // Filtre du créneau (#1453) : même forme fermée que le filtre de figure, nommé dans le chemin.
-      if (entree.filtre !== undefined) {
-        const filtreErr = validateFiltreSpec(entree.filtre, `bars.bars[${indexEntree}].filtre`)
-        if (filtreErr) return filtreErr
-      }
       if (!Array.isArray(entree.barres) || entree.barres.length === 0) return 'bars.bars'
       if (typeof entree.id === 'string') idsGroupes.push(entree.id)
-      for (const barre of entree.barres) {
-        const err = figureBarInvalidPath(barre)
+      for (let indexBarre = 0; indexBarre < entree.barres.length; indexBarre++) {
+        const barre = entree.barres[indexBarre]
+        const err = figureBarInvalidPath(barre, `bars.bars[${indexEntree}].barres[${indexBarre}]`)
         if (err) return err
         const id = (barre as { id?: unknown }).id
         if (typeof id === 'string') idsBarres.push(id)
       }
     } else {
       // Ancienne forme plate : la barre elle-même est le créneau.
-      const err = figureBarInvalidPath(entree)
+      const err = figureBarInvalidPath(entree, `bars.bars[${indexEntree}]`)
       if (err) return err
       const id = (entree as { id?: unknown }).id
       if (typeof id === 'string') idsBarres.push(id)

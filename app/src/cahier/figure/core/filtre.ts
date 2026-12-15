@@ -31,7 +31,7 @@ import {
 import { attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
-import { groupesDesBarres, idGroupe } from '../types'
+import { idBarre, sousBarres } from '../types'
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
@@ -280,7 +280,7 @@ export function resoudreFiltre(
 
 /**
  * Le cumul des filtres de Barres (#1453) : l'effectif d'un segment est le
- * filtre de figure ET le filtre de son créneau, combinés sous UN groupe « et »
+ * filtre de figure ET le filtre de sa sous-barre, combinés sous UN groupe « et »
  * synthétique — puis évalués par le même moteur Kleene/neutre qu'un arbre
  * unique. Aucun second évaluateur, aucune sémantique de remplacement : un
  * inconnu dans une couche rend le ET inconnu (exclu des retenus), un prédicat
@@ -289,13 +289,13 @@ export function resoudreFiltre(
  */
 export function combinerFiltresEt(
   arbreFigure: FiltreExpression | null | undefined,
-  arbreCreneau: FiltreExpression | null | undefined,
+  arbreBarre: FiltreExpression | null | undefined,
 ): FiltreExpression | null {
   const figure = arbreFigure && !filtreVide(arbreFigure) ? arbreFigure : null
-  const creneau = arbreCreneau && !filtreVide(arbreCreneau) ? arbreCreneau : null
-  if (!figure) return creneau
-  if (!creneau) return figure
-  return { kind: 'groupe', operateur: 'et', enfants: [figure, creneau] }
+  const barre = arbreBarre && !filtreVide(arbreBarre) ? arbreBarre : null
+  if (!figure) return barre
+  if (!barre) return figure
+  return { kind: 'groupe', operateur: 'et', enfants: [figure, barre] }
 }
 
 /** Les prédicats des conditions stockées, dans l'ordre des lettres — jamais conditionnés par la validité de l'expression. */
@@ -948,8 +948,8 @@ export function verbaliserFiltre(
 export function resolutionSousTitreFiltre(
   spec: CahierFigureSpec,
   ctx: ContexteVerbalisationFiltre,
-  /** Noms rendus des créneaux Barres par id de groupe (#1453 revue) : leur libellé écrit prime toujours. */
-  libellesCreneaux?: ReadonlyMap<string, string>,
+  /** Noms rendus des sous-barres Barres par id de barre (#1453 revue) : leur libellé écrit prime toujours. */
+  libellesBarres?: ReadonlyMap<string, string>,
 ): { texte: string | null; visible: boolean } {
   const visible = spec.display.subtitle === true
   const ecrit = spec.texts.subtitle?.trim()
@@ -957,21 +957,23 @@ export function resolutionSousTitreFiltre(
   const parties: string[] = []
   const verbalisationFigure = verbaliserFiltre(spec.filtre, ctx)
   if (verbalisationFigure) parties.push(verbalisationFigure)
-  // Filtres de créneaux (#1453 revue) : « <libellé du créneau> : <verbalisation> »,
-  // dans l'ordre écrit des créneaux, joints à la figure par « · ».
+  // Filtres de sous-barres (#1453 revue) : « <libellé de la barre> : <verbalisation> »,
+  // dans l'ordre écrit des barres, joints à la figure par « · ».
   if (spec.bars) {
-    groupesDesBarres(spec.bars).forEach((groupe, indexGroupe) => {
-      const verbalisation = verbaliserFiltre(groupe.filtre, ctx)
+    sousBarres(spec.bars).forEach((sous) => {
+      const barre = sous.barre
+      const verbalisation = verbaliserFiltre(barre.filtre, ctx)
       if (!verbalisation) return
-      const premiereCellule = groupe.barres[0]?.segments[0]?.cell
+      const premiereCellule = barre.segments[0]?.cell
       const libelleAuto = premiereCellule
         ? celluleTexte(resourceForCell(ctx.discovery, premiereCellule.resource), premiereCellule)
             || resourceForCell(ctx.discovery, premiereCellule.resource)?.label?.trim()
         : ''
-      const libelle = groupe.libelle?.trim()
-        || libellesCreneaux?.get(idGroupe(groupe, indexGroupe))?.trim()
+      const barId = idBarre(barre, sous.indexPlat)
+      const libelle = libellesBarres?.get(barId)?.trim()
+        || spec.bars?.labels?.[barId]?.trim()
         || libelleAuto?.trim()
-        || `Groupe ${indexGroupe + 1}`
+        || `Barre ${sous.indexPlat + 1}`
       parties.push(`${libelle} : ${verbalisation}`)
     })
   }
@@ -985,13 +987,13 @@ export function filtreActif(filtre: FiltreSpecData | null | undefined): boolean 
   return !erreur && arbre !== null && !filtreVide(arbre)
 }
 
-/** Un filtre actif quelque part sur la spec : figure, ou l'un de ses créneaux Barres (#1453 revue). */
+/** Un filtre actif quelque part sur la spec : figure, ou l'une de ses sous-barres (#1453 revue). */
 export function specAvecFiltreActif(
   spec: CahierFigureSpec | null | undefined,
 ): boolean {
   if (!spec) return false
   if (filtreActif(spec.filtre)) return true
-  return spec.bars ? groupesDesBarres(spec.bars).some((groupe) => filtreActif(groupe.filtre)) : false
+  return spec.bars ? sousBarres(spec.bars).some((sous) => filtreActif(sous.barre.filtre)) : false
 }
 
 /**

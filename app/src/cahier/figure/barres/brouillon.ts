@@ -236,51 +236,68 @@ export function definirLibelleGroupe(spec: FigureBarsSpec, groupeId: string, lib
   }
 }
 
-/** Une copie profonde du filtre stocké : créneaux et figure ne partagent jamais un objet. */
+/** Une copie profonde du filtre stocké : barres et figure ne partagent jamais un objet. */
 function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
   return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
 }
 
 /**
- * Écrit un brouillon de filtre sur CHAQUE créneau nommé (#1453) : une copie
- * profonde par créneau — éditer ensuite l'un ne touche ni les autres ni le
- * filtre de figure. Un brouillon sans condition retire le filtre des créneaux
- * choisis (même règle que la figure : sans condition, pas de filtre stocké).
+ * Écrit un brouillon de filtre sur CHAQUE sous-barre nommée (#1453) : une copie
+ * profonde par barre — éditer ensuite l'une ne touche ni les autres ni le
+ * filtre de figure. Un brouillon sans condition retire le filtre des barres
+ * choisies (même règle que la figure : sans condition, pas de filtre stocké).
  */
-export function appliquerFiltreGroupes(
+export function appliquerFiltreBarres(
   spec: FigureBarsSpec,
-  groupeIds: readonly string[],
+  barIds: readonly string[],
   filtre: FiltreSpecData,
 ): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
-  const choisis = new Set(groupeIds)
+  const choisis = new Set(barIds)
   if (!choisis.size) return spec
   const avecCondition = Object.keys(filtre.conditions ?? {}).length > 0
   return {
     ...base,
-    bars: base.bars.map((groupe, i) => {
-      if (!choisis.has(idGroupe(groupe, i))) return groupe
-      const suivant: FigureBarGroup = { ...groupe }
-      if (avecCondition) suivant.filtre = copieFiltre(filtre)
-      else delete suivant.filtre
-      return suivant
+    bars: base.bars.map((groupe, indexGroupe) => {
+      const barres = groupe.barres.map((barre, indexBarre) => {
+        if (!choisis.has(idBarre(barre, indexPlatBarre(base, indexGroupe, indexBarre)))) return barre
+        const suivant: FigureBar = { ...barre }
+        if (avecCondition) suivant.filtre = copieFiltre(filtre)
+        else delete suivant.filtre
+        return suivant
+      })
+      return barres.every((barre, i) => barre === groupe.barres[i]) ? groupe : { ...groupe, barres }
     }),
   }
 }
 
-/** Retire le filtre du seul créneau nommé (#1453) : figure et autres créneaux intacts. */
-export function retirerFiltreGroupe(spec: FigureBarsSpec, groupeId: string): FigureBarsSpec {
+/** La place écrite globale d'une sous-barre (en parcourant les groupes dans l'ordre). */
+function indexPlatBarre(spec: FigureBarsSpec, indexGroupe: number, indexBarre: number): number {
+  let plat = 0
+  for (let i = 0; i < indexGroupe; i++) plat += spec.bars[i]!.barres.length
+  return plat + indexBarre
+}
+
+/** Retire le filtre de la seule sous-barre nommée (#1453) : figure et autres barres intactes. */
+export function retirerFiltreBarre(spec: FigureBarsSpec, barId: string): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
-  const index = base.bars.findIndex((groupe, i) => idGroupe(groupe, i) === groupeId)
-  if (index < 0) return spec
+  const lieu = localiser(base, barId)
+  if (!lieu) return spec
+  const groupe = base.bars[lieu.indexGroupe]!
+  if (!groupe.barres[lieu.indexBarre]!.filtre) return spec
   return {
     ...base,
-    bars: base.bars.map((groupe, i) => {
-      if (i !== index || !groupe.filtre) return groupe
-      const suivant: FigureBarGroup = { ...groupe }
-      delete suivant.filtre
-      return suivant
-    }),
+    bars: base.bars.map((g, i) => (i === lieu.indexGroupe
+      ? {
+        ...g,
+        barres: g.barres.map((barre, j) => {
+          if (j !== lieu.indexBarre) return barre
+          const suivant: FigureBar = { ...barre }
+          delete suivant.filtre
+          return suivant
+        }),
+      }
+      : g)),
   }
 }
 
@@ -469,6 +486,47 @@ export function definirTerritoire(
       }
       : groupe)),
   }
+}
+
+function memeTerritoire(a: FigureTerritoryBinding, b: FigureTerritoryBinding): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'cahier') return true
+  return b.kind === 'fixed' && a.type === b.type && a.id === b.id
+}
+
+/**
+ * Fixe le territoire de TOUS les segments de TOUTES les sous-barres nommées
+ * (#1453, geste collectif de la toile) en une seule écriture : les barres hors
+ * sélection ne bougent pas ; une spec inchangée est rendue telle quelle.
+ */
+export function definirTerritoireBarres(
+  spec: FigureBarsSpec,
+  barIds: readonly string[],
+  territory: FigureTerritoryBinding,
+): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const choisis = new Set(barIds)
+  if (!choisis.size) return spec
+  let change = false
+  const bars = base.bars.map((groupe, indexGroupe) => {
+    let groupeChange = false
+    const barres = groupe.barres.map((barre, indexBarre) => {
+      const id = idBarre(barre, indexPlatBarre(base, indexGroupe, indexBarre))
+      if (!choisis.has(id)) return barre
+      let barreChange = false
+      const segments = barre.segments.map((segment) => {
+        if (memeTerritoire(segment.territory, territory)) return segment
+        barreChange = true
+        return { ...segment, territory: { ...territory } as FigureTerritoryBinding }
+      })
+      if (!barreChange) return barre
+      change = true
+      groupeChange = true
+      return { ...barre, segments }
+    })
+    return groupeChange ? { ...groupe, barres } : groupe
+  })
+  return change ? { ...base, bars } : spec
 }
 
 /** L'unité verrouillée : celle du premier segment de la première sous-barre du premier groupe. */

@@ -1,14 +1,14 @@
 /**
- * Filtres par barre (#1453) : un filtre de population par créneau (slot) des
+ * Filtres par barre (#1453) : un filtre de population par sous-barre des
  * Barres, cumulé avec le filtre de figure — jamais en remplacement.
  *
- * L'effectif d'un segment = filtre de figure ET filtre de son créneau, évalué
- * par le même moteur Kleene/neutre (#1089) : un filtre de créneau libre ou
+ * L'effectif d'un segment = filtre de figure ET filtre de sa sous-barre,
+ * évalué par le même moteur Kleene/neutre (#1089) : un filtre de barre libre ou
  * absent laisse le filtre de figure seul ; un inconnu dans une couche rend le
  * sommet inconnu (exclu des retenus), jamais inclus.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 
 import { cellKey } from '@/atelier/state'
@@ -26,11 +26,12 @@ import {
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import {
-  appliquerFiltreGroupes, retirerFiltreGroupe,
+  appliquerFiltreBarres, definirTerritoireBarres, retirerFiltreBarre,
 } from '@/cahier/figure/barres/brouillon'
 import { normaliserPartBarres } from '@/cahier/figure/barres/types'
+import type { FigureBarModel, FigureBarGroupModel, FigureBarsModel } from '@/cahier/figure/barres/types'
 import type {
-  CahierFigureSpec, FigureBarGroup, FigureBarsSpec,
+  CahierFigureSpec, FigureBar, FigureBarGroup, FigureBarsSpec,
 } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 import { observationCohort } from './helpers/atelierFixtures'
@@ -141,12 +142,20 @@ const libre: FiltreSpecData = {
   expression: '', auto: true,
 }
 
-function groupe(id: string, extra: Partial<FigureBarGroup> = {}, territoire: FigureBarGroup['barres'][number]['segments'][number]['territory'] = { kind: 'fixed', type: 'region', id: '53' }): FigureBarGroup {
+function barre(
+  id: string,
+  filtre?: FiltreSpecData,
+  territory: FigureBar['segments'][number]['territory'] = { kind: 'fixed', type: 'region', id: '53' },
+): FigureBar {
   return {
     id,
-    barres: [{ id: `barre-${id}`, segments: [{ cell: voiture, territory: territoire }] }],
-    ...extra,
+    segments: [{ cell: voiture, territory }],
+    ...(filtre ? { filtre } : {}),
   }
+}
+
+function groupe(id: string, barres: FigureBar | FigureBar[], extra: Partial<FigureBarGroup> = {}): FigureBarGroup {
+  return { id, barres: Array.isArray(barres) ? barres : [barres], ...extra }
 }
 
 function barsSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
@@ -174,12 +183,12 @@ function composer(spec: CahierFigureSpec) {
 
 /* ------------------------------------------------------- cumul (composition) */
 
-describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
-  it('figure rurale × créneau littoral / NON littoral / aucun : intersections à la main, jamais le remplacement', () => {
+describe('filtres par barre — cumul figure ∧ barre (#1453)', () => {
+  it('figure rurale × barres littoral / NON littoral / aucune : intersections à la main, jamais le remplacement', () => {
     const model = composer(specBarres(rural, [
-      groupe('g-littoral', { filtre: littoralC }),
-      groupe('g-non-littoral', { filtre: nonLittoral }),
-      groupe('g-sans-filtre'),
+      groupe('g-littoral', barre('b-littoral', littoralC)),
+      groupe('g-non-littoral', barre('b-non-littoral', nonLittoral)),
+      groupe('g-sans-filtre', barre('b-sans-filtre')),
     ]))
     const [littoral, nonLittoralBarre, sansFiltre] = model.groupes!
     // Littoral seul donnerait {B, D, E} ; rural ∧ littoral = {D, E} : poolée (20+5)/(50+10).
@@ -188,15 +197,32 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     // Rural ∧ NON littoral (NOT C) = {A, C} : poolée (1+30)/(10+50).
     expect(nonLittoralBarre!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 2, membresTotal: 5 })
     expect(nonLittoralBarre!.barres[0]!.segments[0]!.value).toBeCloseTo((1 + 30) / (10 + 50) * 100)
-    // Sans filtre de créneau : la figure seule, rural = {A, C, D, E}.
+    // Sans filtre de barre : la figure seule, rural = {A, C, D, E}.
     expect(sansFiltre!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 4, membresTotal: 5 })
     expect(sansFiltre!.barres[0]!.segments[0]!.value).toBeCloseTo((1 + 30 + 20 + 5) / (10 + 50 + 50 + 10) * 100)
   })
 
-  it('filtre de créneau libre (inerte) ou vide = filtre de figure seul', () => {
+  it('deux sous-barres d’UN même groupe portent des filtres indépendants (littoral / NON littoral / aucune)', () => {
     const model = composer(specBarres(rural, [
-      groupe('g-libre', { filtre: libre }),
-      groupe('g-vide', { filtre: { conditions: {}, expression: '', auto: true } }),
+      groupe('g-mix', [
+        barre('b-littoral', littoralC),
+        barre('b-non-littoral', nonLittoral),
+        barre('b-sans-filtre'),
+      ]),
+    ]))
+    const [bLittoral, bNonLittoral, bSans] = model.groupes![0]!.barres
+    expect(bLittoral!.segments[0]).toMatchObject({ membresRetenus: 2, membresTotal: 5 })
+    expect(bLittoral!.segments[0]!.value).toBeCloseTo((20 + 5) / (50 + 10) * 100)
+    expect(bNonLittoral!.segments[0]).toMatchObject({ membresRetenus: 2, membresTotal: 5 })
+    expect(bNonLittoral!.segments[0]!.value).toBeCloseTo((1 + 30) / (10 + 50) * 100)
+    expect(bSans!.segments[0]).toMatchObject({ membresRetenus: 4, membresTotal: 5 })
+    expect(bSans!.segments[0]!.value).toBeCloseTo((1 + 30 + 20 + 5) / (10 + 50 + 50 + 10) * 100)
+  })
+
+  it('filtre de barre libre (inerte) ou vide = filtre de figure seul', () => {
+    const model = composer(specBarres(rural, [
+      groupe('g-libre', barre('b-libre', libre)),
+      groupe('g-vide', barre('b-vide', { conditions: {}, expression: '', auto: true })),
     ]))
     for (const groupeModel of model.groupes!) {
       expect(groupeModel.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 4, membresTotal: 5 })
@@ -206,14 +232,14 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
 
   it('inconnu dans une couche ⇒ inconnu au sommet, exclu des retenus (aussi sous NON dans l’autre couche)', () => {
     const model = composer(specBarres(pop10k, [
-      groupe('g-littoral', { filtre: littoralC }),
+      groupe('g-littoral', barre('b-littoral', littoralC)),
     ]))
     // pop ≥ 10 000 ∧ littoral : {B, D}. E : pop inconnue ∧ littoral oui = inconnu, exclu.
     expect(model.groupes![0]!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 2, membresTotal: 5 })
     expect(model.groupes![0]!.barres[0]!.segments[0]!.value).toBeCloseTo((10 + 20) / (50 + 50) * 100)
 
     const modelNon = composer(specBarres(littoralC, [
-      groupe('g-non-pop', { filtre: nonPop10k }),
+      groupe('g-non-pop', barre('b-non-pop', nonPop10k)),
     ]))
     // littoral ∧ NON(pop ≥ 10 000) : B/D échouent au NON, E : oui ∧ NOT(inconnu)=inconnu.
     // Personne ne passe définitivement : 0 retenu, segment absent.
@@ -224,7 +250,7 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
 
   it('niveau propre aux deux couches : valeur publiée intacte, aucun compte de membres', () => {
     const model = composer(specBarres(pop10k, [
-      groupe('g-commune', { filtre: littoralC }, { kind: 'cahier' }),
+      groupe('g-commune', barre('b-commune', littoralC, { kind: 'cahier' })),
     ]))
     // Le segment se lit sur la commune A (5 000 hab., non littorale) : aux Barres,
     // un prédicat à son niveau propre ne change jamais la valeur publiée (#1089).
@@ -234,7 +260,7 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(segment.passingMembers).toBeUndefined()
   })
 
-  it('prédicat de figure neutre pour la cible (niveau propre région) : le créneau seul décide, par le neutre existant', () => {
+  it('prédicat de figure neutre pour la cible (niveau propre région) : la barre seule décide, par le neutre existant', () => {
     const popRegion: FiltreSpecData = {
       conditions: {
         A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 0 } },
@@ -242,13 +268,13 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
       expression: 'A', auto: true,
     }
     const model = composer(specBarres(popRegion, [
-      groupe('g-rural', { filtre: rural }),
+      groupe('g-rural', barre('b-rural', rural)),
     ]))
     // ET(neutre, rural) = rural : {A, C, D, E}.
     expect(model.groupes![0]!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 4, membresTotal: 5 })
   })
 
-  it('neutre dans le créneau (revanche) : prédicat de créneau au niveau propre du segment, la figure décide', () => {
+  it('neutre dans la barre (revanche) : prédicat de barre au niveau propre du segment, la figure décide', () => {
     const popRegion: FiltreSpecData = {
       conditions: {
         A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'region' }, condition: { kind: 'au-moins', valeur: 0 } },
@@ -256,7 +282,7 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
       expression: 'A', auto: true,
     }
     const model = composer(specBarres(rural, [
-      groupe('g-neutre', { filtre: popRegion }),
+      groupe('g-neutre', barre('b-neutre', popRegion)),
     ]))
     // ET(rural, neutre-region) = rural : {A, C, D, E}, poolée rurale.
     const segment = model.groupes![0]!.barres[0]!.segments[0]!
@@ -264,37 +290,44 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(segment.value).toBeCloseTo((1 + 30 + 20 + 5) / (10 + 50 + 50 + 10) * 100)
   })
 
-  it('expression invalide d’un créneau : ses segments en erreur, les autres créneaux intacts', () => {
+  it('expression invalide d’une barre : ses segments en erreur, les autres barres (même groupe) intactes', () => {
     const invalide: FiltreSpecData = {
       conditions: { A: pop10k.conditions.A! }, expression: 'A ET Z', auto: false,
     }
     const spec = specBarres(undefined, [
-      groupe('g-invalide', { filtre: invalide }),
-      groupe('g-sain'),
+      groupe('g-mix', [
+        barre('b-invalide', invalide),
+        barre('b-sain'),
+      ]),
     ])
     const model = composeFigure({
       spec, reference, cohorts, discovery,
       cahierTerritory: reference.find((t) => t.territoire === '22001')!,
     })
-    const [erreur, sain] = model.bars!.groupes!
-    expect(erreur!.barres[0]!.segments[0]!.value).toBeNull()
-    expect(erreur!.barres[0]!.segments[0]!.reason).toContain('Z')
-    expect(erreur!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 0, membresTotal: 0 })
-    // L'autre créneau garde sa valeur publiée (région 99 %), jamais contaminée.
-    expect(sain!.barres[0]!.segments[0]!.value).toBe(99)
-    // Revue 5 : l'erreur de créneau reste locale au segment — jamais globale.
+    const [invalideBarre, sain] = model.bars!.groupes![0]!.barres
+    expect(invalideBarre!.segments[0]!.value).toBeNull()
+    expect(invalideBarre!.segments[0]!.reason).toContain('Z')
+    expect(invalideBarre!.segments[0]).toMatchObject({ membresRetenus: 0, membresTotal: 0 })
+    // L'autre barre du même créneau garde sa valeur publiée (région 99 %), jamais contaminée.
+    expect(sain!.segments[0]!.value).toBe(99)
+    // Revue 5 : l'erreur de barre reste locale au segment — jamais globale.
     expect(model.filterInfo?.erreur ?? null).toBeNull()
     expect(model.emptyText ?? null).toBeNull()
     expect(model.bars!.emptyText ?? null).toBeNull()
   })
 
-  it('sous-titre auto : filtres de créneaux seuls, verbalisés par créneau et joints', () => {
-    const spec = {
-      ...specBarres(undefined, [
-        groupe('g1', { libelle: 'Créneau littoral', filtre: littoralC }),
-        groupe('g2', { libelle: 'Créneau rural', filtre: rural }),
-        groupe('g3', { libelle: 'Créneau libre' }),
+  it('sous-titre auto : filtres de barres seuls, verbalisés par barre et joints', () => {
+    const bars = barsSpec([
+      groupe('g1', [
+        barre('b1', littoralC),
+        barre('b2', rural),
       ]),
+      groupe('g2', barre('b3')),
+    ])
+    bars.labels = { b1: 'Barre littoral', b2: 'Barre rurale' }
+    const spec = {
+      ...specBarres(undefined, bars.bars),
+      bars,
       display: { ...displayedByDefault(), subtitle: true },
     }
     const model = composeFigure({
@@ -302,19 +335,22 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
       cahierTerritory: reference.find((t) => t.territoire === '22001')!,
     })
     expect(model.subtitle).toBe(
-      'Créneau littoral : Littorale · Créneau rural : Classe de densité : Rural dispersé',
+      'Barre littoral : Littorale · Barre rurale : Classe de densité : Rural dispersé',
     )
     expect(model.subtitleVisible).toBe(true)
   })
 
-  it('sous-titre auto : figure puis créneaux ; un sous-titre écrit gagne toujours', () => {
+  it('sous-titre auto : figure puis barres ; un sous-titre écrit gagne toujours', () => {
+    const bars = barsSpec([groupe('g1', barre('b1', littoralC))])
+    bars.labels = { b1: 'Barre littoral' }
     const base = {
-      ...specBarres(rural, [groupe('g1', { libelle: 'Créneau littoral', filtre: littoralC })]),
+      ...specBarres(rural, bars.bars),
+      bars,
       display: { ...displayedByDefault(), subtitle: true },
     }
     const cahier = reference.find((t) => t.territoire === '22001')!
     const combine = composeFigure({ spec: base, reference, cohorts, discovery, cahierTerritory: cahier })
-    expect(combine.subtitle).toBe('Classe de densité : Rural dispersé · Créneau littoral : Littorale')
+    expect(combine.subtitle).toBe('Classe de densité : Rural dispersé · Barre littoral : Littorale')
     const ecrit = composeFigure({
       spec: { ...base, texts: { subtitle: 'Sous-titre écrit' } },
       reference, cohorts, discovery, cahierTerritory: cahier,
@@ -322,25 +358,25 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(ecrit.subtitle).toBe('Sous-titre écrit')
   })
 
-  it('activation du sous-titre : un filtre de créneau seul l’active, un libre non', () => {
-    const sans = specBarres(undefined, [groupe('g1')])
-    const avecCreneau = specBarres(undefined, [groupe('g1', { filtre: littoralC })])
-    expect(avecSousTitreActiveSiFiltreAjoute(sans, avecCreneau).display.subtitle).toBe(true)
-    expect(avecSousTitreActiveSiFiltreAjoute(null, avecCreneau).display.subtitle).toBe(true)
-    const libreSeul = specBarres(undefined, [groupe('g1', { filtre: libre })])
+  it('activation du sous-titre : un filtre de barre seul l’active, un libre non', () => {
+    const sans = specBarres(undefined, [groupe('g1', barre('b1'))])
+    const avecBarre = specBarres(undefined, [groupe('g1', barre('b1', littoralC))])
+    expect(avecSousTitreActiveSiFiltreAjoute(sans, avecBarre).display.subtitle).toBe(true)
+    expect(avecSousTitreActiveSiFiltreAjoute(null, avecBarre).display.subtitle).toBe(true)
+    const libreSeul = specBarres(undefined, [groupe('g1', barre('b1', libre))])
     expect(avecSousTitreActiveSiFiltreAjoute(sans, libreSeul).display.subtitle).toBe(false)
-    // Déjà actif avant (par un créneau) : le drapeau OFF de l'auteur est respecté.
-    expect(avecSousTitreActiveSiFiltreAjoute(avecCreneau, avecCreneau).display.subtitle).toBe(false)
+    // Déjà actif avant (par une barre) : le drapeau OFF de l'auteur est respecté.
+    expect(avecSousTitreActiveSiFiltreAjoute(avecBarre, avecBarre).display.subtitle).toBe(false)
   })
 
-  it('aperçu de figure : une erreur de créneau ignorée, les comptes de figure seuls', () => {
+  it('aperçu de figure : une erreur de barre ignorée, les comptes de figure seuls', () => {
     const invalide: FiltreSpecData = {
       conditions: { A: pop10k.conditions.A! }, expression: 'A ET Z', auto: false,
     }
     const model = composeFigure({
       spec: specBarres(rural, [
-        groupe('g-invalide', { filtre: invalide }),
-        groupe('g-sain'),
+        groupe('g-invalide', barre('b-invalide', invalide)),
+        groupe('g-sain', barre('b-sain')),
       ]),
       reference, cohorts, discovery,
       cahierTerritory: reference.find((t) => t.territoire === '22001')!,
@@ -351,8 +387,8 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(apercu).not.toContain('0 commune retenue sur 0')
   })
 
-  it('plan de lecture : prédicat de créneau et recalcul au niveau membre lus aux côtés de la figure', () => {
-    const spec = specBarres(rural, [groupe('g-pop', { filtre: pop10k })])
+  it('plan de lecture : prédicat de barre et recalcul au niveau membre lus aux côtés de la figure', () => {
+    const spec = specBarres(rural, [groupe('g-pop', barre('b-pop', pop10k))])
     const reads = figureReads(spec, 'region').map((r) => `${r.cell.resource}|${r.level}`)
     expect(reads).toContain('population|commune')
     expect(reads).toContain('acces_voiture|commune')
@@ -363,36 +399,81 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
 
 /* ------------------------------------------------------------ brouillon pur */
 
-describe('brouillon — filtre de créneau copié profondément (#1453)', () => {
-  it('appliquer : copie profonde par créneau choisi, les autres intacts, la spec d’entrée inchangée', () => {
-    const base = barsSpec([groupe('g1'), groupe('g2', { filtre: rural }), groupe('g3')])
-    const next = appliquerFiltreGroupes(base, ['g1', 'g3'], littoralC)
-    expect(next.bars[0]!.filtre).toEqual(littoralC)
-    expect(next.bars[2]!.filtre).toEqual(littoralC)
-    expect(next.bars[1]!.filtre).toEqual(rural)
-    expect(base.bars[0]!.filtre).toBeUndefined()
-    // Indépendance : modifier un créneau ne touche ni l'autre ni le brouillon source.
-    const valeurs1 = (next.bars[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs
+describe('brouillon — filtre de barre copié profondément (#1453)', () => {
+  it('appliquer : copie profonde par barre choisie, les autres intacts, la spec d’entrée inchangée', () => {
+    const base = barsSpec([
+      groupe('g1', [barre('g1'), barre('g1b')]),
+      groupe('g2', barre('g2', rural)),
+      groupe('g3', barre('g3')),
+    ])
+    const next = appliquerFiltreBarres(base, ['g1', 'g3'], littoralC)
+    expect(next.bars[0]!.barres[0]!.filtre).toEqual(littoralC)
+    expect(next.bars[0]!.barres[1]!.filtre).toBeUndefined()
+    expect(next.bars[2]!.barres[0]!.filtre).toEqual(littoralC)
+    expect(next.bars[1]!.barres[0]!.filtre).toEqual(rural)
+    expect(base.bars[0]!.barres[0]!.filtre).toBeUndefined()
+    // Indépendance : modifier une barre ne touche ni l'autre ni le brouillon source.
+    const valeurs1 = (next.bars[0]!.barres[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs
     valeurs1.push('NC')
-    expect((next.bars[2]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
+    expect((next.bars[2]!.barres[0]!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
     expect((littoralC.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
-    expect(next.bars[0]!.filtre).not.toBe(next.bars[2]!.filtre)
-    expect(next.bars[0]!.filtre!.conditions.A).not.toBe(next.bars[2]!.filtre!.conditions.A)
+    expect(next.bars[0]!.barres[0]!.filtre).not.toBe(next.bars[2]!.barres[0]!.filtre)
+    expect(next.bars[0]!.barres[0]!.filtre!.conditions.A).not.toBe(next.bars[2]!.barres[0]!.filtre!.conditions.A)
   })
 
-  it('appliquer un brouillon vide retire le filtre des créneaux choisis, seulement eux', () => {
-    const base = barsSpec([groupe('g1', { filtre: littoralC }), groupe('g2', { filtre: rural })])
-    const next = appliquerFiltreGroupes(base, ['g1'], { conditions: {}, expression: '', auto: true })
-    expect(next.bars[0]!.filtre).toBeUndefined()
-    expect(next.bars[1]!.filtre).toEqual(rural)
+  it('appliquer un brouillon vide retire le filtre des barres choisies, seulement elles', () => {
+    const base = barsSpec([
+      groupe('g1', [barre('b1', littoralC), barre('b2', rural)]),
+      groupe('g2', barre('b3', rural)),
+    ])
+    const next = appliquerFiltreBarres(base, ['b1'], { conditions: {}, expression: '', auto: true })
+    expect(next.bars[0]!.barres[0]!.filtre).toBeUndefined()
+    expect(next.bars[0]!.barres[1]!.filtre).toEqual(rural)
+    expect(next.bars[1]!.barres[0]!.filtre).toEqual(rural)
   })
 
-  it('retirer le filtre d’un créneau ne touche que ce créneau', () => {
-    const base = barsSpec([groupe('g1', { filtre: littoralC }), groupe('g2', { filtre: rural })])
-    const next = retirerFiltreGroupe(base, 'g1')
-    expect(next.bars[0]!.filtre).toBeUndefined()
-    expect(next.bars[1]!.filtre).toEqual(rural)
-    expect(base.bars[0]!.filtre).toEqual(littoralC)
+  it('retirer le filtre d’une barre ne touche que cette barre (même dans un groupe)', () => {
+    const base = barsSpec([
+      groupe('g1', [barre('b1', littoralC), barre('b2', rural)]),
+      groupe('g2', barre('b3', rural)),
+    ])
+    const next = retirerFiltreBarre(base, 'b1')
+    expect(next.bars[0]!.barres[0]!.filtre).toBeUndefined()
+    expect(next.bars[0]!.barres[1]!.filtre).toEqual(rural)
+    expect(next.bars[1]!.barres[0]!.filtre).toEqual(rural)
+    expect(base.bars[0]!.barres[0]!.filtre).toEqual(littoralC)
+  })
+
+  it('territoire collectif : tous les segments des barres nommées changent, les autres non, en une écriture', () => {
+    const base: FigureBarsSpec = {
+      bars: [
+        groupe('g1', [
+          { id: 'b1', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
+          { id: 'b2', segments: [
+            { cell: popCellule, territory: { kind: 'cahier' } },
+            { cell: voiture, territory: { kind: 'fixed', type: 'commune', id: '22001' } },
+          ] },
+        ]),
+        groupe('g2', [
+          { id: 'b3', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
+          { id: 'b4', segments: [{ cell: popCellule, territory: { kind: 'fixed', type: 'commune', id: '29001' } }] },
+        ]),
+      ],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false,
+      nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const cible = { kind: 'fixed' as const, type: 'region' as const, id: '53' }
+    const next = definirTerritoireBarres(base, ['b1', 'b2', 'b3'], cible)
+    expect(next.bars[0]!.barres[0]!.segments[0]!.territory).toEqual(cible)
+    expect(next.bars[0]!.barres[1]!.segments).toHaveLength(2)
+    expect(next.bars[0]!.barres[1]!.segments.every((s) => s.territory.kind === 'fixed' && s.territory.id === '53')).toBe(true)
+    expect(next.bars[1]!.barres[0]!.segments[0]!.territory).toEqual(cible)
+    // La barre non sélectionnée reste intacte ; la spec d'entrée aussi.
+    expect(next.bars[1]!.barres[1]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'commune', id: '29001' })
+    expect(base.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
+    expect(base.bars[1]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
+    // Déjà dans le territoire demandé : aucune écriture inutile.
+    expect(definirTerritoireBarres(base, ['b1'], { kind: 'cahier' })).toBe(base)
   })
 })
 
@@ -424,21 +505,24 @@ function docAvecBars(bars: unknown, filtre?: FiltreSpecData) {
   }
 }
 
-describe('schéma et aller-retour des filtres de créneau (#1453)', () => {
-  it('un document groupé avec filtres de créneau valide et se recharge à l’identique', () => {
-    const bars = barsSpec([groupe('g1', { filtre: littoralC }), groupe('g2')])
+describe('schéma et aller-retour des filtres de barre (#1453)', () => {
+  it('un document groupé avec filtres de barre valide et se recharge à l’identique', () => {
+    const bars = barsSpec([
+      groupe('g1', [barre('b1', littoralC), barre('b2', rural)]),
+      groupe('g2', barre('b3')),
+    ])
     expect(documentInvalidPath(docAvecBars(bars, rural))).toBeNull()
     const recharge = JSON.parse(JSON.stringify(bars)) as FigureBarsSpec
     expect(recharge).toEqual(bars)
     expect(normaliserPartBarres(recharge)).toEqual(bars)
     const avant = composer(specBarres(rural, bars.bars))
     const apres = composer(specBarres(rural, recharge.bars))
-    expect(apres.groupes!.map((g) => g.barres[0]!.segments[0]!.membresRetenus))
-      .toEqual(avant.groupes!.map((g) => g.barres[0]!.segments[0]!.membresRetenus))
+    expect(apres.groupes!.map((g) => g.barres.map((b) => b.segments[0]!.membresRetenus)))
+      .toEqual(avant.groupes!.map((g) => g.barres.map((b) => b.segments[0]!.membresRetenus)))
   })
 
-  it('un document groupé sans filtre de créneau est inchangé par la normalisation', () => {
-    const bars = barsSpec([groupe('g1'), groupe('g2')])
+  it('un document groupé sans filtre de barre est inchangé par la normalisation', () => {
+    const bars = barsSpec([groupe('g1', barre('b1')), groupe('g2', barre('b2'))])
     expect(normaliserPartBarres(bars)).toEqual(bars)
     expect(documentInvalidPath(docAvecBars(bars))).toBeNull()
     const plat = {
@@ -446,13 +530,13 @@ describe('schéma et aller-retour des filtres de créneau (#1453)', () => {
       bars: bars.bars.flatMap((g) => g.barres),
     } as unknown as Parameters<typeof normaliserPartBarres>[0]
     const migre = normaliserPartBarres(plat)
-    expect(migre.bars.every((g) => g.filtre === undefined)).toBe(true)
+    expect(migre.bars.every((g) => !('filtre' in g))).toBe(true)
   })
 
-  it('le validateur refuse un filtre de créneau altéré, en le nommant', () => {
-    const bars = barsSpec([groupe('g1', { filtre: littoralC }), groupe('g2')])
+  it('le validateur refuse un filtre de barre altéré, en nommant la barre et le champ', () => {
+    const bars = barsSpec([groupe('g1', barre('b1', littoralC)), groupe('g2', barre('b2'))])
     const altereAttribut = JSON.parse(JSON.stringify(bars)) as FigureBarsSpec
-    altereAttribut.bars[0]!.filtre = {
+    altereAttribut.bars[0]!.barres[0]!.filtre = {
       conditions: {
         A: { source: { kind: 'reference', attribut: 'attribut-inconnu', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } },
       },
@@ -460,14 +544,21 @@ describe('schéma et aller-retour des filtres de créneau (#1453)', () => {
     }
     const chemin = documentInvalidPath(docAvecBars(altereAttribut))
     expect(chemin).toBeTruthy()
-    expect(chemin).toContain('.filtre.')
+    expect(chemin).toContain('figure.bars.bars[0].barres[0].filtre')
     expect(chemin).toContain('attribut')
 
     const altereCle = JSON.parse(JSON.stringify(bars)) as any
-    altereCle.bars[0].filtre.clefEnTrop = true
+    altereCle.bars[0].barres[0].filtre.clefEnTrop = true
     const cheminCle = documentInvalidPath(docAvecBars(altereCle))
     expect(cheminCle).toBeTruthy()
     expect(cheminCle).toContain('.filtre')
+  })
+
+  it('le validateur refuse l’ancienne forme de filtre au niveau du groupe', () => {
+    const bars = barsSpec([groupe('g1', barre('b1', littoralC))])
+    const ancienne = JSON.parse(JSON.stringify(bars)) as any
+    ancienne.bars[0].filtre = littoralC
+    expect(documentInvalidPath(docAvecBars(ancienne))).toBeTruthy()
   })
 })
 
@@ -543,12 +634,17 @@ function specUI(over: { filtre?: FiltreSpecData; groupes: FigureBarGroup[] }): C
   }
 }
 
-function groupePop(id: string, libelle: string, filtre?: FiltreSpecData): FigureBarGroup {
+/** Une barre simple sur le territoire du Cahier (région 53), à la population. */
+function barrePopUI(id: string, filtre?: FiltreSpecData): FigureBar {
   return {
-    id, libelle,
-    barres: [{ id: `barre-${id}`, segments: [{ cell: popCellule, territory: { kind: 'fixed', type: 'region', id: '53' } }] }],
+    id,
+    segments: [{ cell: popCellule, territory: { kind: 'fixed', type: 'region', id: '53' } }],
     ...(filtre ? { filtre } : {}),
   }
+}
+
+function groupePop(id: string, libelle: string, barres: FigureBar | FigureBar[]): FigureBarGroup {
+  return { id, libelle, barres: Array.isArray(barres) ? barres : [barres] }
 }
 
 function monterChoix(spec: CahierFigureSpec, territoire: Territoire | null = referenceUI[5]!) {
@@ -563,50 +659,78 @@ function monterChoix(spec: CahierFigureSpec, territoire: Territoire | null = ref
   return wrapper
 }
 
-describe('dialogue — portée du filtre (#1453)', () => {
-  const specDeuxCreneaux = () => specUI({
+async function attendreApercu(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 350))
+  await attendreAcquisitions()
+}
+
+const barreCanva = (w: any, id: string) => w.find(`[data-canvas-portee] [data-barre-id="${id}"]`)
+
+describe('dialogue — portée du filtre par barres dans la toile (#1453)', () => {
+  const specDeuxBarres = () => specUI({
     filtre: rural,
     groupes: [
-      groupePop('g1', 'Créneau littoral', littoralC),
-      groupePop('g2', 'Créneau populeux', pop20000),
+      groupePop('g1', 'Créneau mixte', [
+        barrePopUI('b1', littoralC),
+        barrePopUI('b2', pop20000),
+      ]),
     ],
   })
 
-  it('le sélecteur « Figure entière » / créneaux par libellé existe ; défaut = figure entière', async () => {
-    const w = monterChoix(specDeuxCreneaux())
+  it('le sélecteur « Figure entière » et la toile des barres existent ; défaut = figure entière', async () => {
+    const w = monterChoix(specDeuxBarres())
     await attendreAcquisitions()
-    expect(w.find('[data-portee-figure]').exists()).toBe(true)
-    expect(w.find('[data-portee-figure]').text()).toContain('Figure entière')
-    expect((w.find('[data-portee-figure] input').element as HTMLInputElement).checked).toBe(true)
-    const cases = w.findAll('[data-portee-groupe]')
-    expect(cases.map((c) => c.attributes('data-portee-groupe'))).toEqual(['g1', 'g2'])
-    expect(w.text()).toContain('Créneau littoral')
-    expect(w.text()).toContain('Créneau populeux')
+    const toggle = w.find('[data-portee-figure]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.text()).toContain('Figure entière')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-canvas-portee]').exists()).toBe(true)
+    expect(barreCanva(w, 'b1').exists()).toBe(true)
+    expect(barreCanva(w, 'b2').exists()).toBe(true)
+    expect(barreCanva(w, 'b1').attributes('aria-pressed')).toBe('false')
     // Contexte d'édition par défaut : le filtre de figure (rural).
     expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
     expect(w.text()).toContain('Rural dispersé')
   })
 
-  it('cocher un créneau bascule l’édition sur son filtre ; le ré-ouvrir multi-créneaux repart du premier dans l’ordre des créneaux', async () => {
-    const w = monterChoix(specDeuxCreneaux())
+  it('cliquer une barre la sélectionne (surbrillance forte) ; re-cliquer la désélectionne et revient à la figure', async () => {
+    const w = monterChoix(specDeuxBarres())
     await attendreAcquisitions()
-    // D'abord le second créneau seul : son filtre (population) est édité.
-    await w.find('[data-portee-groupe="g2"]').setValue(true)
-    expect(w.text()).toContain('population ≥')
-    // Puis le premier (ordre d'écriture) : le premier sélectionné par l'ordre des
-    // créneaux devient g1, l'édition repart de son filtre (littoral).
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    await barreCanva(w, 'b1').trigger('click')
+    expect(barreCanva(w, 'b1').attributes('aria-pressed')).toBe('true')
+    expect(barreCanva(w, 'b1').classes()).toContain('cahier-barres__barre--choisie')
+    expect(barreCanva(w, 'b2').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-portee-figure]').attributes('aria-pressed')).toBe('false')
+    // Le brouillon édité démarre du filtre stocké de la barre (littoral).
     expect(w.text()).toContain('littorale')
-    expect(w.text()).not.toContain('population ≥')
-    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    // Re-cliquer la même barre la retire : retour à la portée figure.
+    await barreCanva(w, 'b1').trigger('click')
+    expect(barreCanva(w, 'b1').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-portee-figure]').attributes('aria-pressed')).toBe('true')
+    expect(w.text()).toContain('Rural dispersé')
   })
 
-  it('Valider en portée créneaux : copie profonde sur CHAQUE créneau coché, filtre de figure intact', async () => {
-    const spec = specDeuxCreneaux()
+  it('multi-sélection : deux barres choisies restent surlignées ; Figure entière vide la sélection', async () => {
+    const w = monterChoix(specDeuxBarres())
+    await attendreAcquisitions()
+    await barreCanva(w, 'b1').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
+    expect(barreCanva(w, 'b1').attributes('aria-pressed')).toBe('true')
+    expect(barreCanva(w, 'b2').attributes('aria-pressed')).toBe('true')
+    // Le brouillon partagé reste celui initialisé à la première barre (b1, littoral).
+    expect(w.text()).toContain('littorale')
+    await w.find('[data-portee-figure]').trigger('click')
+    expect(barreCanva(w, 'b1').attributes('aria-pressed')).toBe('false')
+    expect(barreCanva(w, 'b2').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-portee-figure]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('Valider en portée barres : copie profonde sur CHAQUE barre choisie (même groupe), filtre de figure intact', async () => {
+    const spec = specDeuxBarres()
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
-    await w.find('[data-portee-groupe="g2"]').setValue(true)
+    await barreCanva(w, 'b1').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
     const champ = w.find('[data-filtre-expression]')
     ;(champ.element as HTMLInputElement).value = 'NON A'
     await champ.trigger('input')
@@ -615,20 +739,20 @@ describe('dialogue — portée du filtre (#1453)', () => {
     expect(sauvegarde).toBeTruthy()
     // Figure entière inchangée.
     expect(sauvegarde.filtre).toEqual(rural)
-    const [g1, g2] = sauvegarde.bars!.bars
-    expect(g1!.filtre?.expression).toBe('NON A')
-    expect(g2!.filtre).toEqual(g1!.filtre)
-    // Copies indépendantes : toucher g1 ne touche ni g2 ni le brouillon d'origine.
-    expect(g1!.filtre).not.toBe(g2!.filtre)
-    expect(g1!.filtre!.conditions.A).not.toBe(g2!.filtre!.conditions.A)
-    ;(g1!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs.push('NC')
-    expect((g2!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
+    const [b1, b2] = sauvegarde.bars!.bars[0]!.barres
+    expect(b1!.filtre?.expression).toBe('NON A')
+    expect(b2!.filtre).toEqual(b1!.filtre)
+    // Copies indépendantes : toucher b1 ne touche ni b2 ni le brouillon d'origine.
+    expect(b1!.filtre).not.toBe(b2!.filtre)
+    expect(b1!.filtre!.conditions.A).not.toBe(b2!.filtre!.conditions.A)
+    ;(b1!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs.push('NC')
+    expect((b2!.filtre!.conditions.A!.condition as { valeurs: string[] }).valeurs).toEqual(['C'])
     // La spec d'entrée n'a pas été mutée par le dialogue.
-    expect(spec.bars!.bars[0]!.filtre!.expression).toBe('A')
+    expect(spec.bars!.bars[0]!.barres[0]!.filtre!.expression).toBe('A')
   })
 
-  it('Valider en portée figure : seule la figure change, les filtres de créneaux restent', async () => {
-    const w = monterChoix(specDeuxCreneaux())
+  it('Valider en portée figure : seule la figure change, les filtres de barres restent', async () => {
+    const w = monterChoix(specDeuxBarres())
     await attendreAcquisitions()
     const champ = w.find('[data-filtre-expression]')
     ;(champ.element as HTMLInputElement).value = 'NON A'
@@ -636,154 +760,234 @@ describe('dialogue — portée du filtre (#1453)', () => {
     await boutonParTexte(w, 'Valider').trigger('click')
     const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
     expect(sauvegarde.filtre?.expression).toBe('NON A')
-    expect(sauvegarde.bars!.bars[0]!.filtre).toEqual(littoralC)
-    expect(sauvegarde.bars!.bars[1]!.filtre).toEqual(pop20000)
+    expect(sauvegarde.bars!.bars[0]!.barres[0]!.filtre).toEqual(littoralC)
+    expect(sauvegarde.bars!.bars[0]!.barres[1]!.filtre).toEqual(pop20000)
   })
 
-  it('Annuler en portée créneaux : rien n’est commité, la spec d’entrée est intacte', async () => {
-    const spec = specDeuxCreneaux()
+  it('Annuler en portée barres : rien n’est commité, la spec d’entrée est intacte', async () => {
+    const spec = specDeuxBarres()
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    await barreCanva(w, 'b1').trigger('click')
     const champ = w.find('[data-filtre-expression]')
     ;(champ.element as HTMLInputElement).value = 'NON A'
     await champ.trigger('input')
     await boutonParTexte(w, 'Annuler').trigger('click')
     expect(w.emitted('cancel')).toBeTruthy()
     expect(w.emitted('save')).toBeUndefined()
-    expect(spec.bars!.bars[0]!.filtre).toEqual(littoralC)
+    expect(spec.bars!.bars[0]!.barres[0]!.filtre).toEqual(littoralC)
     expect(spec.filtre).toEqual(rural)
   })
 
-  it('aperçu en portée créneau : les retenus des seuls créneaux choisis', async () => {
+  it('aperçu en portée barres : les retenus des seules barres choisies', async () => {
     const spec = specUI({
       groupes: [
-        groupePop('g1', 'Créneau littoral', littoralC),
-        groupePop('g2', 'Créneau rural', rural),
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1', littoralC),
+          barrePopUI('b2', rural),
+        ]),
       ],
     })
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
-    await new Promise((r) => setTimeout(r, 350))
-    await attendreAcquisitions()
+    // Choisir b2 seule : son brouillon part de son filtre stocké (rural = 2 sur 3).
+    await barreCanva(w, 'b2').trigger('click')
+    await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
     expect(apercu.exists()).toBe(true)
-    // Littoral seul : 1 commune (B) sur 3. Le créneau rural non choisi (2 sur 3) n'y paraît pas.
+    expect(apercu.text()).toContain('2 communes retenues sur 3')
+    expect(apercu.text()).not.toContain('1 commune retenue')
+  })
+
+  it('aperçu en portée barres : b1 seule (littoral) ne montre pas les retenus de b2', async () => {
+    const spec = specUI({
+      groupes: [
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1', littoralC),
+          barrePopUI('b2', rural),
+        ]),
+      ],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await barreCanva(w, 'b1').trigger('click')
+    await attendreApercu()
+    const apercu = w.find('[data-filtre-apercu]')
+    expect(apercu.exists()).toBe(true)
     expect(apercu.text()).toContain('1 commune retenue sur 3')
     expect(apercu.text()).not.toContain('2 communes retenues')
   })
 
-  it('les éditions survivent aux changements de portée : figure puis créneau puis figure', async () => {
-    const w = monterChoix(specDeuxCreneaux())
+  it('les éditions survivent aux changements de portée : figure puis barre puis figure', async () => {
+    const w = monterChoix(specDeuxBarres())
     await attendreAcquisitions()
     const champFigure = w.find('[data-filtre-expression]')
     ;(champFigure.element as HTMLInputElement).value = 'NON A'
     await champFigure.trigger('input')
-    // Aller au créneau 1 (son brouillon démarre de son filtre stocké)…
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    // Aller à la barre 1 (son brouillon démarre de son filtre stocké)…
+    await barreCanva(w, 'b1').trigger('click')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
     expect(w.text()).toContain('littorale')
-    // …éditer le créneau, revenir à la figure : l'édition de figure est toujours là.
-    const champCreneau = w.find('[data-filtre-expression]')
-    ;(champCreneau.element as HTMLInputElement).value = 'NON A'
-    await champCreneau.trigger('input')
-    await w.find('[data-portee-figure] input').setValue(true)
+    // …éditer la barre, revenir à la figure : l'édition de figure est toujours là.
+    const champBarre = w.find('[data-filtre-expression]')
+    ;(champBarre.element as HTMLInputElement).value = 'A OU NON A'
+    await champBarre.trigger('input')
+    await w.find('[data-portee-figure]').trigger('click')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
     expect(w.text()).toContain('Rural dispersé')
-    // Revenir au créneau 1 : son édition NON A est conservée, pas le stocké.
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
-    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
+    // Revenir à la barre 1 : son édition est conservée, pas le stocké.
+    await barreCanva(w, 'b1').trigger('click')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A OU NON A')
   })
 
-  it('changer de premier créneau conserve le brouillon de l’ancien premier', async () => {
-    const w = monterChoix(specDeuxCreneaux())
+  it('chaque barre garde son brouillon : changer de barre recharge celui de la barre', async () => {
+    const w = monterChoix(specDeuxBarres())
     await attendreAcquisitions()
-    await w.find('[data-portee-groupe="g2"]').setValue(true)
+    await barreCanva(w, 'b2').trigger('click')
     expect(w.text()).toContain('population ≥')
     const champ = w.find('[data-filtre-expression]')
     ;(champ.element as HTMLInputElement).value = 'NON A'
     await champ.trigger('input')
-    // Cocher g1 (premier dans l'ordre des créneaux) : contexte g1, brouillon stocké.
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    // Choisir aussi b1 : le contexte d'édition suit le PREMIER id écrit (b1)
+    // et charge SON brouillon stocké (littoral), pas celui de b2.
+    await barreCanva(w, 'b1').trigger('click')
     expect(w.text()).toContain('littorale')
+    expect(w.text()).not.toContain('population ≥')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
-    // Décocher g1 : retour au contexte g2 — l'édition NON A y est toujours.
-    await w.find('[data-portee-groupe="g1"]').setValue(false)
+    // Décocher b1 : b2 seule, son édition NON A est conservée dans son brouillon.
+    await barreCanva(w, 'b1').trigger('click')
     expect(w.text()).toContain('population ≥')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
   })
 
-  it('aperçu de figure : l’erreur d’un créneau non choisi n’y paraît pas', async () => {
+  it('une même session : bar1=littoral, bar2=NON littoral, bar3 intacte — trois filtres distincts', async () => {
+    const spec = specUI({
+      groupes: [
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1'),
+          barrePopUI('b2'),
+          barrePopUI('b3'),
+        ]),
+      ],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    // Barre 1 : condition littoral (A = Littorale).
+    await barreCanva(w, 'b1').trigger('click')
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    expect(w.find('[data-filtre-expression]').exists()).toBe(true)
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    // Barre 2 seule : Figure entière vide la sélection puis b2 ; son brouillon
+    // démarre vide (pas celui de b1), on pose NON A.
+    await w.find('[data-portee-figure]').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
+    expect(w.text()).not.toContain('littorale')
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    const champ2 = w.find('[data-filtre-expression]')
+    ;(champ2.element as HTMLInputElement).value = 'NON A'
+    await champ2.trigger('input')
+    // Revenir à bar1 : son édition (A) est restaurée ; re-vérifier bar2 ensuite.
+    await w.find('[data-portee-figure]').trigger('click')
+    await barreCanva(w, 'b1').trigger('click')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    await w.find('[data-portee-figure]').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
+    // Valider depuis la portée de b2 : les deux brouillons modifiés sont commités.
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    const [b1, b2, b3] = sauvegarde.bars!.bars[0]!.barres
+    expect(b1!.filtre?.expression).toBe('A')
+    expect(b2!.filtre?.expression).toBe('NON A')
+    expect(b3!.filtre).toBeUndefined()
+    expect(b1!.filtre).not.toBe(b2!.filtre)
+    expect(b1!.filtre!.conditions.A).not.toBe(b2!.filtre!.conditions.A)
+    // La spec d'entrée reste intacte (aucune barre n'avait de filtre).
+    expect(spec.bars!.bars[0]!.barres.every((b) => b.filtre === undefined)).toBe(true)
+  })
+
+  it('multi-sélection SANS édition ne copie pas le brouillon courant sur les autres barres', async () => {
+    const w = monterChoix(specDeuxBarres())
+    await attendreAcquisitions()
+    await barreCanva(w, 'b1').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
+    // Les deux barres sont sélectionnées, mais rien n'est édité en multi.
+    expect(barreCanva(w, 'b2').attributes('aria-pressed')).toBe('true')
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    const [b1, b2] = sauvegarde.bars!.bars[0]!.barres
+    expect(b1!.filtre).toEqual(littoralC)
+    expect(b2!.filtre).toEqual(pop20000)
+  })
+
+  it('multi-sélection PUIS édition : le brouillon courant est copié sur chaque barre sélectionnée', async () => {
+    const w = monterChoix(specDeuxBarres())
+    await attendreAcquisitions()
+    await barreCanva(w, 'b1').trigger('click')
+    await barreCanva(w, 'b2').trigger('click')
+    const champ = w.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = 'NON A'
+    await champ.trigger('input')
+    await boutonParTexte(w, 'Valider').trigger('click')
+    const sauvegarde = w.emitted('save')?.at(-1)?.[0] as CahierFigureSpec
+    const [b1, b2] = sauvegarde.bars!.bars[0]!.barres
+    expect(b1!.filtre?.expression).toBe('NON A')
+    expect(b2!.filtre).toEqual(b1!.filtre)
+    expect(b1!.filtre).not.toBe(b2!.filtre)
+    expect(b1!.filtre!.conditions.A).not.toBe(b2!.filtre!.conditions.A)
+  })
+
+  it('aperçu de figure : l’erreur d’une barre non choisie n’y paraît pas', async () => {
     const invalide: FiltreSpecData = {
       conditions: { A: pop20000.conditions.A! }, expression: 'A ET Z', auto: false,
     }
     const spec = specUI({
       groupes: [
-        groupePop('g1', 'Créneau littoral', littoralC),
-        groupePop('g2', 'Créneau cassé', invalide),
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1', littoralC),
+          barrePopUI('b2', invalide),
+        ]),
       ],
     })
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    await new Promise((r) => setTimeout(r, 350))
-    await attendreAcquisitions()
+    await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
     expect(apercu.exists()).toBe(true)
     expect(apercu.text()).toContain('1 commune retenue sur 3')
     expect(apercu.text()).not.toContain('Z')
   })
 
-  it('aperçu en portée créneaux : l’erreur du créneau édité s’y montre seule', async () => {
+  it('portée barres : l’erreur stockée de la barre choisie s’y montre seule ; éditer la corrige', async () => {
     const invalide: FiltreSpecData = {
       conditions: { A: pop20000.conditions.A! }, expression: 'A ET Z', auto: false,
     }
     const spec = specUI({
       groupes: [
-        groupePop('g1', 'Créneau littoral', littoralC),
-        groupePop('g2', 'Créneau cassé', invalide),
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1', littoralC),
+          barrePopUI('b2', invalide),
+        ]),
       ],
     })
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    // Portée g2 seul : son brouillon stocké est invalide — l'erreur paraît dans
-    // l'éditeur (ligne d'erreur de la portée) et Valider est bloqué.
-    await w.find('[data-portee-groupe="g2"]').setValue(true)
+    // Portée b2 seule : son brouillon stocké est invalide — l'erreur paraît dans
+    // l'éditeur et Valider est bloqué.
+    await barreCanva(w, 'b2').trigger('click')
     expect(w.find('[data-filtre-erreur]').text()).toContain('Z')
     expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
-    // Cocher aussi g1 : le contexte devient g1 (premier, valide). L'erreur
-    // stockée de g2 ne paraît plus : Valider écrirait le brouillon valide de
-    // g1 sur les deux créneaux — l'aperçu de portée montre ce résultat-là.
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
-    await new Promise((r) => setTimeout(r, 350))
-    await attendreAcquisitions()
+    // Passer à b1 seule (décocher b2 puis Figure entière/b1) charge le brouillon
+    // valide de b1 : l'erreur stockée de b2 (non éditée) ne s'affiche plus.
+    await w.find('[data-portee-figure]').trigger('click')
+    await barreCanva(w, 'b1').trigger('click')
     expect(w.find('[data-filtre-erreur]').exists()).toBe(false)
+    await attendreApercu()
     const apercu = w.find('[data-filtre-apercu]')
     expect(apercu.exists()).toBe(true)
-    expect(apercu.text()).toContain('1 commune retenue sur 3')
     expect(apercu.text()).not.toContain('Z')
-  })
-
-  it('libellés de créneaux identiques : suffixés dans la liste et les noms accessibles', async () => {
-    const spec = specUI({
-      groupes: [
-        groupePop('g1', 'Densité de population · Bretagne', littoralC),
-        groupePop('g2', 'Densité de population · Bretagne'),
-        groupePop('g3', 'Densité de population · Bretagne'),
-      ],
-    })
-    const w = monterChoix(spec)
-    await attendreAcquisitions()
-    const cases = w.findAll('[data-portee-groupe]')
-    expect(cases).toHaveLength(3)
-    const libelles = cases.map((c) => (c.element.closest('label')?.textContent ?? '').trim())
-    expect(libelles).toEqual([
-      'Densité de population · Bretagne',
-      'Densité de population · Bretagne (2)',
-      'Densité de population · Bretagne (3)',
-    ])
-    expect(new Set(libelles).size).toBe(3)
-    expect(cases.map((c) => c.attributes('aria-label'))).toEqual(libelles)
   })
 
   it('Nuage : aucun sélecteur de portée (filtre de figure seul, comme avant)', async () => {
@@ -802,7 +1006,7 @@ describe('dialogue — portée du filtre (#1453)', () => {
     montages.push(wrapper)
     await attendreAcquisitions()
     expect(wrapper.find('[data-portee-figure]').exists()).toBe(false)
-    expect(wrapper.find('[data-portee-groupe]').exists()).toBe(false)
+    expect(wrapper.find('[data-canvas-portee]').exists()).toBe(false)
   })
 })
 
@@ -811,14 +1015,18 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
   // lit la région de la référence (resoudreTerritoire) — le prédicat commune
   // y a un effet membres, jamais « sans effet ». Lignes aux communes : le
   // niveau de lignes ne doit jamais servir de repli pour les Barres.
-  function specCahierLie(over: { filtre?: FiltreSpecData; filtreCreneau?: FiltreSpecData }): CahierFigureSpec {
-    const groupe: FigureBarGroup = {
+  function specCahierLie(over: { filtre?: FiltreSpecData; filtreBarre?: FiltreSpecData }): CahierFigureSpec {
+    const barreCahier: FigureBar = {
+      id: 'b1',
+      segments: [{ cell: popCellule, territory: { kind: 'cahier' } }],
+      ...(over.filtreBarre ? { filtre: over.filtreBarre } : {}),
+    }
+    const groupeCahier: FigureBarGroup = {
       id: 'g1', libelle: 'Créneau du Cahier',
-      barres: [{ id: 'b1', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }],
-      ...(over.filtreCreneau ? { filtre: over.filtreCreneau } : {}),
+      barres: [barreCahier],
     }
     return {
-      ...specUI({ filtre: over.filtre, groupes: [groupe] }),
+      ...specUI({ filtre: over.filtre, groupes: [groupeCahier] }),
       rows: { kind: 'level', level: 'commune' },
     }
   }
@@ -832,10 +1040,10 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
     expect(effet.text()).not.toContain('Sans effet')
   })
 
-  it('portée créneau, territoire null : même phrase juste sur le filtre du créneau', async () => {
-    const w = monterChoix(specCahierLie({ filtreCreneau: pop20000 }), null)
+  it('portée barre, territoire null : même phrase juste sur le filtre de la barre', async () => {
+    const w = monterChoix(specCahierLie({ filtreBarre: pop20000 }), null)
     await attendreAcquisitions()
-    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    await barreCanva(w, 'b1').trigger('click')
     const effet = w.find('[data-filtre-effet]')
     expect(effet.exists()).toBe(true)
     expect(effet.text()).toContain('dans chaque barre')
@@ -858,11 +1066,34 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
   })
 })
 
-describe('toile — « Retirer le filtre » d’un créneau (#1453)', () => {
+/** Un modèle de rendu minimal fidèle aux ids stables de la toile (pour cliquer les barres en test). */
+function modelePour(spec: FigureBarsSpec): FigureBarsModel {
+  let sourceIndex = 0
+  const groupes: FigureBarGroupModel[] = spec.bars.map((groupe, indexGroupe) => {
+    const barres: FigureBarModel[] = groupe.barres.map((barre) => {
+      const id = barre.id ?? `barre-${sourceIndex}`
+      const model: FigureBarModel = {
+        id, key: id, name: id, territory: null, segments: [], total: 0, missing: false,
+        sourceIndex: sourceIndex++,
+      }
+      return model
+    })
+    const premier = barres[0]!
+    return { id: groupe.id ?? `groupe-${indexGroupe}`, name: premier.name, barres, sourceIndex: indexGroupe, missing: false }
+  })
+  return {
+    orientation: spec.orientation, sort: spec.sort, percentScale: spec.percentScale, inclineLabels: false,
+    barWidth: 'moyenne', repere: null, nameSource: spec.nameSource, colourSource: spec.colourSource,
+    sharedName: '', unit: 'hab.', minimum: 0, maximum: 100, ticks: [0, 50, 100],
+    bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,
+  }
+}
+
+describe('toile — « Retirer le filtre » d’une barre (#1453)', () => {
   function monterCanvas(spec: FigureBarsSpec) {
     const wrapper = mount(BarresCanvas, {
       props: {
-        spec, modele: null, reference: referenceUI, cahier: null,
+        spec, modele: modelePour(spec), reference: referenceUI, cahier: null,
         unite: 'hab.', loading: false, cible: { kind: 'nouvelle' } as const,
       },
     })
@@ -870,34 +1101,131 @@ describe('toile — « Retirer le filtre » d’un créneau (#1453)', () => {
     return wrapper
   }
 
-  it('le panneau retire le filtre du créneau choisi seulement', async () => {
+  it('le panneau retire le filtre de la barre choisie seulement (même dans un groupe)', async () => {
     const spec: FigureBarsSpec = {
       bars: [
-        { id: 'g1', filtre: littoralC, barres: [{ id: 'a', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }] },
-        { id: 'g2', filtre: rural, barres: [{ id: 'b', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }] },
+        {
+          id: 'g1',
+          barres: [
+            { id: 'a', filtre: littoralC, segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
+            { id: 'b', filtre: rural, segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
+          ],
+        },
+        { id: 'g2', barres: [{ id: 'c', filtre: rural, segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }] },
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule', colourSource: 'cellule',
     }
     const w = monterCanvas(spec)
-    // La sélection par défaut est la dernière sous-barre (g2).
-    const bouton = w.find('[data-retirer-filtre-groupe]')
+    // Un clic sélectionne la sous-barre c (sélection simple).
+    await w.find('[data-barre-id="c"]').trigger('click')
+    const bouton = w.find('[data-retirer-filtre-barre]')
     expect(bouton.exists()).toBe(true)
     expect(bouton.text()).toBe('Retirer le filtre')
     await bouton.trigger('click')
     const next = w.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(next.bars[1]!.filtre).toBeUndefined()
-    expect(next.bars[0]!.filtre).toEqual(littoralC)
+    expect(next.bars[1]!.barres[0]!.filtre).toBeUndefined()
+    expect(next.bars[0]!.barres[0]!.filtre).toEqual(littoralC)
+    expect(next.bars[0]!.barres[1]!.filtre).toEqual(rural)
   })
 
-  it('sans filtre sur le créneau choisi : aucun bouton', () => {
+  it('sans filtre sur la barre choisie : aucun bouton', async () => {
     const spec: FigureBarsSpec = {
       bars: [{ id: 'g1', barres: [{ id: 'a', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
       nameSource: 'cellule', colourSource: 'cellule',
     }
     const w = monterCanvas(spec)
-    expect(w.find('[data-retirer-filtre-groupe]').exists()).toBe(false)
+    await w.find('[data-barre-id="a"]').trigger('click')
+    expect(w.find('[data-retirer-filtre-barre]').exists()).toBe(false)
+  })
+})
+
+describe('toile — sélection multiple et territoire collectif (#1453)', () => {
+  function specQuatreBarres(): FigureBarsSpec {
+    return {
+      bars: [
+        {
+          id: 'g1',
+          barres: [
+            { id: 'b1', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
+            { id: 'b2', segments: [
+              { cell: popCellule, territory: { kind: 'cahier' } },
+              { cell: voiture, territory: { kind: 'fixed', type: 'commune', id: '22001' } },
+            ] },
+          ],
+        },
+        {
+          id: 'g2',
+          barres: [
+            { id: 'b3', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] },
+            { id: 'b4', segments: [{ cell: popCellule, territory: { kind: 'fixed', type: 'commune', id: '29001' } }] },
+          ],
+        },
+      ],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false,
+      nameSource: 'cellule', colourSource: 'cellule',
+    }
+  }
+
+  function monterCollectif(spec: FigureBarsSpec) {
+    const wrapper = mount(BarresCanvas, {
+      props: {
+        spec, modele: modelePour(spec), reference: referenceUI, cahier: referenceUI[5]!,
+        unite: 'hab.', loading: false, cible: { kind: 'nouvelle' } as const,
+      },
+    })
+    montages.push(wrapper)
+    return wrapper
+  }
+
+  it('sélectionner trois barres puis choisir un territoire fixe met à jour tous leurs segments, pas la quatrième', async () => {
+    const spec = specQuatreBarres()
+    const w = monterCollectif(spec)
+    await w.find('[data-barre-id="b1"]').trigger('click')
+    await w.find('[data-barre-id="b2"]').trigger('click')
+    await w.find('[data-barre-id="b3"]').trigger('click')
+    expect(w.find('[data-barre-id="b1"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-barre-id="b2"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-barre-id="b3"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-barre-id="b4"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-panneau-collectif]').exists()).toBe(true)
+    expect(w.find('[data-territoire-collectif]').exists()).toBe(true)
+    // Ouvrir le menu territoire (téléporté) et choisir la région Bretagne.
+    await w.find('[data-territoire-collectif]').trigger('click')
+    const menu = new DOMWrapper(document.body)
+    await menu.find('.bouton-comparaison__champ').setValue('Bretagne')
+    await new Promise((r) => setTimeout(r, 250))
+    const option = [...document.querySelectorAll('.bouton-comparaison__option:not([data-option-cahier])')]
+      .find((o) => o.textContent?.includes('Bretagne'))!
+    await new DOMWrapper(option).trigger('click')
+    await flushPromises()
+    const emissions = w.emitted('update:spec')!
+    expect(emissions).toHaveLength(1)
+    const next = emissions[0]![0] as FigureBarsSpec
+    const cible = { kind: 'fixed', type: 'region', id: '53' }
+    expect(next.bars[0]!.barres[0]!.segments[0]!.territory).toEqual(cible)
+    expect(next.bars[0]!.barres[1]!.segments).toHaveLength(2)
+    expect(next.bars[0]!.barres[1]!.segments.every((s) => s.territory.kind === 'fixed' && s.territory.id === '53')).toBe(true)
+    expect(next.bars[1]!.barres[0]!.segments[0]!.territory).toEqual(cible)
+    expect(next.bars[1]!.barres[1]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'commune', id: '29001' })
+  })
+
+  it('basculer une barre hors de la sélection : le contrôle collectif disparaît quand il ne reste qu’une barre', async () => {
+    const w = monterCollectif(specQuatreBarres())
+    await w.find('[data-barre-id="b1"]').trigger('click')
+    await w.find('[data-barre-id="b2"]').trigger('click')
+    expect(w.find('[data-panneau-collectif]').exists()).toBe(true)
+    // Re-cliquer b2 la retire : b1 seule -> panneau simple, contrôle collectif absent.
+    await w.find('[data-barre-id="b2"]').trigger('click')
+    expect(w.find('[data-panneau-collectif]').exists()).toBe(false)
+    expect(w.find('[data-territoire-collectif]').exists()).toBe(false)
+    expect(w.find('[data-panneau]').exists()).toBe(true)
+    // Sélection par id stable : elle survit à un tri qui déplace le dessin.
+    const trie = monterCollectif({ ...specQuatreBarres(), sort: 'descendant' })
+    await trie.find('[data-barre-id="b1"]').trigger('click')
+    await trie.find('[data-barre-id="b2"]').trigger('click')
+    expect(trie.find('[data-panneau-collectif]').exists()).toBe(true)
   })
 })
 
@@ -906,12 +1234,14 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
     for (let i = 0; i < 4; i++) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) }
   }
 
-  it('removeFigureFilter sur des Barres : figure retirée, filtres de créneaux intacts', async () => {
+  it('removeFigureFilter sur des Barres : figure retirée, filtres de barres intacts', async () => {
     const spec = specUI({
       filtre: rural,
       groupes: [
-        groupePop('g1', 'Créneau littoral', littoralC),
-        groupePop('g2', 'Créneau rural', rural),
+        groupePop('g1', 'Créneau mixte', [
+          barrePopUI('b1', littoralC),
+          barrePopUI('b2', rural),
+        ]),
       ],
     })
     const doc = {
@@ -962,7 +1292,7 @@ describe('rangée Données — Retirer ne retire que le filtre de figure (#1453)
     ;(wrapper.findComponent(DocumentEditor).vm as any).toolbarActions.removeFigureFilter()
     await attendreTicks()
     expect(specFigure().filtre).toBeUndefined()
-    expect(specFigure().bars!.bars[0]!.filtre).toEqual(littoralC)
-    expect(specFigure().bars!.bars[1]!.filtre).toEqual(rural)
+    expect(specFigure().bars!.bars[0]!.barres[0]!.filtre).toEqual(littoralC)
+    expect(specFigure().bars!.bars[0]!.barres[1]!.filtre).toEqual(rural)
   })
 })

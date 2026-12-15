@@ -190,7 +190,8 @@ describe('toile de Barres groupées (#1452)', () => {
 
   it('le panneau règle la demi-teinte d’une sous-barre et persiste le réglage', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
-    // La sélection par défaut est la dernière sous-barre (b).
+    // Un clic sélectionne la sous-barre b (sélection simple).
+    await wrapper.find('[data-barre-id="b"]').trigger('click')
     const bascule = wrapper.find('[data-demi-teinte]')
     expect(bascule.attributes('aria-pressed')).toBe('false')
     await bascule.trigger('click')
@@ -213,6 +214,7 @@ describe('toile de Barres groupées (#1452)', () => {
     const wrapper = monter(spec, modele([
       groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
     ]))
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
     const champ = wrapper.find('[data-libelle-groupe]')
     expect(champ.exists()).toBe(true)
     ;(champ.element as HTMLInputElement).value = '  Mon créneau  '
@@ -223,6 +225,7 @@ describe('toile de Barres groupées (#1452)', () => {
     const auLarge = monter({ ...next, bars: next.bars }, modele([
       { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]), name: 'Mon créneau', customLabel: true },
     ]))
+    await auLarge.find('[data-barre-id="a"]').trigger('click')
     const champ2 = auLarge.find('[data-libelle-groupe]')
     ;(champ2.element as HTMLInputElement).value = '   '
     await champ2.trigger('change')
@@ -241,6 +244,7 @@ describe('toile de Barres groupées (#1452)', () => {
     const wrapper = monter(spec, modele([
       { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1')]), name: 'Ancien libellé', customLabel: true },
     ]))
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
     const champ = wrapper.find('[data-libelle-groupe]')
     expect(champ.exists()).toBe(true)
     ;(champ.element as HTMLInputElement).value = '   '
@@ -263,12 +267,13 @@ describe('toile de Barres groupées (#1452)', () => {
     const wrapper = monter(spec, modele([
       groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
     ]))
+    await wrapper.find('[data-barre-id="b"]').trigger('click')
     await wrapper.find('[data-ajouter-dans-groupe]').trigger('click')
     expect(wrapper.emitted('ajouterDansGroupe')!.at(-1)).toEqual(['g1'])
 
     await wrapper.find('[data-degager-groupe]').trigger('click')
     const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    // La sélection par défaut est b : elle se dégage derrière son groupe.
+    // La barre b sélectionnée se dégage derrière son groupe.
     expect(idsParGroupe(next)).toEqual([['a'], ['b']])
   })
 })

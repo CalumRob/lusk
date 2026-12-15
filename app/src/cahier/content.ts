@@ -234,7 +234,13 @@ export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
-/** Retirer le filtre de population du créneau choisi seulement (#1453). */
+/** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */
+export function figureBarresSelectionMultipleLabel(nombre: number): string {
+  return `${nombre} barres sélectionnées`
+}
+export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL = 'Choisir un territoire pour les barres sélectionnées'
+export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL = 'Choisir un territoire'
+/** Retirer le filtre de population de la barre choisie seulement (#1453). */
 export const FIGURE_BARRES_FILTRE_RETIRER_LABEL = 'Retirer le filtre'
 export const FIGURE_BARRES_EMPILER_LABEL = 'Empiler'
 export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
@@ -295,9 +301,10 @@ export function figureUniteDifferenteSansUniteLabel(): string {
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
-/** La portée éditée dans l'onglet Filtre des Barres : figure entière ou créneaux (#1453). */
+/** La portée éditée dans l'onglet Filtre des Barres : figure entière ou barres choisies (#1453). */
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
+export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez une barre pour filtrer cette barre ; « Figure entière » revient à la figure.'
 export const FIGURE_FILTRE_AUCUN_TEXT = 'Aucun filtre'
 export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
 export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'

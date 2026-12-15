@@ -57,8 +57,18 @@ const props = withDefaults(defineProps<{
   interactive?: boolean
   /** La figure de la page en Modifier : les noms de barres s'y éditent en place, comme les autres textes. */
   editableLabels?: boolean
+  /**
+   * Toile de sélection seule (#1453) : seuls les clics de barre parlent —
+   * aucun glisser, aucune édition de nom, aucun « + » sur l'axe.
+   */
+  selectionSeule?: boolean
   /** La barre choisie, nommée par son id stable — jamais par sa place dessinée. */
   selectedBar?: string | null
+  /**
+   * Sélection multiple (#1453) : les barres choisies, par leur id stable —
+   * prime sur `selectedBar` quand la liste est fournie (portée du filtre).
+   */
+  selectedBars?: readonly string[] | null
   /**
    * La toile de l'Atelier (#1452 revue) : aucune infobulle — le panneau de la
    * toile montre déjà les valeurs, l'infobulle ne ferait qu'y gêner la vue.
@@ -73,7 +83,9 @@ const props = withDefaults(defineProps<{
   yTitle: '',
   interactive: false,
   editableLabels: false,
+  selectionSeule: false,
   selectedBar: null,
+  selectedBars: null,
   toile: false,
 })
 
@@ -145,7 +157,7 @@ onBeforeUnmount(() => observateur?.disconnect())
 const horizontale = computed(() => props.bars.orientation === 'lignes')
 const nombre = computed(() => barresDessinees.value.length)
 const nombreGroupes = computed(() => groupesDessines.value.length)
-const emplacements = computed(() => Math.max(1, nombreGroupes.value + (props.interactive ? 1 : 0)))
+const emplacements = computed(() => Math.max(1, nombreGroupes.value + (props.interactive && !props.selectionSeule ? 1 : 0)))
 const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
 
 /* ------------------------------------------------ géométrie : celle du nuage */
@@ -475,7 +487,7 @@ const glisserArme = ref(false)
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
   // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
-  if (!props.interactive) return
+  if (!props.interactive || props.selectionSeule) return
   glissee.value = index
   survolee.value = index
   departGlisser.value = { x: e.clientX, y: e.clientY }
@@ -524,6 +536,12 @@ function onPointerUp(e?: PointerEvent): void {
 function selectionner(index: number): void {
   if (props.interactive) emit('selectBar', idDe(index))
 }
+/** La barre est-elle choisie : liste multiple si fournie, sinon la barre unique. */
+function estSelectionnee(barre: { id?: string; key?: string }): boolean {
+  const id = barre.id ?? barre.key ?? ''
+  if (props.selectedBars !== null && props.selectedBars !== undefined) return props.selectedBars.includes(id)
+  return props.selectedBar === id
+}
 function survol(index: number | null): void {
   if (glissee.value === null) actif.value = index
 }
@@ -536,7 +554,7 @@ function toucher(index: number): void {
   actif.value = actif.value === index ? null : index
 }
 /* ------------------------------------------------ édition du nom d'une barre */
-const peutEditerNom = computed(() => props.interactive || props.editableLabels)
+const peutEditerNom = computed(() => !props.selectionSeule && (props.interactive || props.editableLabels))
 /**
  * L'édition d'un libellé (#1452) : une sous-barre (créneau singleton, comme
  * avant) ou le créneau entier (plusieurs sous-barres) — par id stable.
@@ -751,7 +769,7 @@ const description = computed(() => {
                 v-for="(barre, indexSousBarre) in groupe.barres"
                 :key="barre.key"
                 class="cahier-barres__barre"
-                :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === (barre.id ?? barre.key), 'cahier-barres__barre--glissee': interactive && glisserArme && glissee === indexPlat(indexGroupe, indexSousBarre), 'cahier-barres__barre--active': actif === indexPlat(indexGroupe, indexSousBarre) }"
+                :class="{ 'cahier-barres__barre--choisie': interactive && estSelectionnee(barre), 'cahier-barres__barre--glissee': interactive && glisserArme && glissee === indexPlat(indexGroupe, indexSousBarre), 'cahier-barres__barre--active': actif === indexPlat(indexGroupe, indexSousBarre) }"
                 :data-barre="indexPlat(indexGroupe, indexSousBarre)"
                 :data-barre-id="barre.id ?? barre.key"
                 :data-sous-barre="indexSousBarre"
@@ -762,7 +780,7 @@ const description = computed(() => {
                 :tabindex="interactive ? 0 : undefined"
                 :role="interactive ? 'button' : undefined"
                 :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
-                :aria-pressed="interactive ? selectedBar === (barre.id ?? barre.key) : undefined"
+                :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
                 @click="selectionner(indexPlat(indexGroupe, indexSousBarre)); toucher(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
@@ -781,7 +799,7 @@ const description = computed(() => {
                   :height="horizontale ? creneau / groupe.barres.length : zone.hauteur"
                 />
                 <rect
-                  v-if="interactive && selectedBar === (barre.id ?? barre.key)"
+                  v-if="interactive && estSelectionnee(barre)"
                   class="cahier-barres__choix"
                   :x="horizontale ? marges.left : centreSousBarre(indexGroupe, indexSousBarre) - epaisseurGroupe(indexGroupe) / 2 - 4"
                   :y="horizontale ? centreSousBarre(indexGroupe, indexSousBarre) - epaisseurGroupe(indexGroupe) / 2 - 4 : marges.top"
@@ -882,7 +900,7 @@ const description = computed(() => {
 
             <!-- « + » au bout de l'axe : après la dernière barre, ou sous la dernière ligne. -->
             <g
-              v-if="interactive"
+              v-if="interactive && !selectionSeule"
               class="cahier-barres__ajout"
               role="button"
               tabindex="0"
@@ -963,6 +981,7 @@ const description = computed(() => {
 .cahier-barres__zone { fill: transparent; }
 .cahier-barres__segment { shape-rendering: crispEdges; fill-opacity: 0.86; }
 .cahier-barres__barre--active .cahier-barres__segment { fill-opacity: 1; }
+.cahier-barres__barre--choisie .cahier-barres__segment { fill-opacity: 1; }
 .cahier-barres__nom { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-barres__nom--editable { cursor: text; }
 .cahier-barres__nom--editable:hover { text-decoration: underline; }

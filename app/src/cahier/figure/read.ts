@@ -62,15 +62,12 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     const seen = new Set<string>()
     const reads: CelluleRefRead[] = []
     const cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }> = []
-    // Recalculs du filtre de chaque créneau (#1453), par index de groupe écrit.
-    const couchesCreneaux = new Map<number, CoucheFiltre>()
+    // Recalculs du filtre de chaque sous-barre (#1453), dans l'ordre écrit.
+    const couchesBarres: CoucheFiltre[] = []
     for (const sous of sousBarres(spec.bars)) {
       const barre = sous.barre
-      let couche = couchesCreneaux.get(sous.indexGroupe)
-      if (!couche) {
-        couche = { filtre: sous.groupe.filtre, cellulesRecalcul: [] }
-        couchesCreneaux.set(sous.indexGroupe, couche)
-      }
+      const couche: CoucheFiltre = { filtre: barre.filtre, cellulesRecalcul: [] }
+      couchesBarres.push(couche)
       for (const segment of barre.segments) {
         const level = segment.territory.kind === 'fixed' ? segment.territory.type : niveauDefaut
         const key = `${cellKey(segment.cell)}|${level}`
@@ -92,7 +89,7 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     }
     ajouteLecturesFiltre(reads, seen, [
       { filtre: spec.filtre, cellulesRecalcul },
-      ...[...couchesCreneaux.entries()].sort(([a], [b]) => a - b).map(([, couche]) => couche),
+      ...couchesBarres,
     ])
     // Le repère variable se lit comme un segment lié au Cahier (#1369 r16).
     const repereVariable = [spec.bars.reperes?.x, spec.bars.reperes?.y]

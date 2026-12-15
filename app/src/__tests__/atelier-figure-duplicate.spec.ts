@@ -335,31 +335,33 @@ describe('Dupliquer une figure de Barres (#1448)', () => {
     expect(documentInvalidPath(doc.value)).toBeNull()
   })
 
-  it('un filtre de créneau (#1453) est copié profondément, sans partage avec l’original', async () => {
-    const specAvecFiltreCreneau = {
+  it('un filtre de barre (#1453) est copié profondément, sans partage avec l’original', async () => {
+    const specAvecFiltreBarre = {
       ...SPEC_BARRES,
       bars: {
         ...SPEC_BARRES.bars,
-        bars: SPEC_BARRES.bars.bars.map((groupe, i) => (i === 0 ? { ...groupe, filtre } : groupe)),
+        bars: SPEC_BARRES.bars.bars.map((groupe, i) => (i === 0
+          ? { ...groupe, barres: groupe.barres.map((barre) => ({ ...barre, filtre })) }
+          : groupe)),
       },
     }
-    const { figures, selectionner, dupliquer, doc } = await monter([figure(specAvecFiltreCreneau, 'fig-b')])
+    const { figures, selectionner, dupliquer, doc } = await monter([figure(specAvecFiltreBarre, 'fig-b')])
     selectionner(0)
     dupliquer()
     await settle()
 
     expect(figures()).toHaveLength(2)
     const [originale, copie] = figures()
-    const filtreOriginal = originale!.node.attrs.spec.bars.bars[0].filtre
-    const filtreCopie = copie!.node.attrs.spec.bars.bars[0].filtre
+    const filtreOriginal = originale!.node.attrs.spec.bars.bars[0].barres[0].filtre
+    const filtreCopie = copie!.node.attrs.spec.bars.bars[0].barres[0].filtre
     expect(filtreCopie).toEqual(filtre)
     expect(filtreCopie).not.toBe(filtreOriginal)
     expect(filtreCopie.conditions).not.toBe(filtreOriginal.conditions)
     expect(filtreCopie.conditions.A).not.toBe(filtreOriginal.conditions.A)
-    expect(copie!.node.attrs.spec.bars.bars[1].filtre).toBeUndefined()
+    expect(copie!.node.attrs.spec.bars.bars[1].barres[0].filtre).toBeUndefined()
     expect(documentInvalidPath(doc.value)).toBeNull()
 
-    // Muter le filtre de créneau de la copie ne fuit jamais dans l'original.
+    // Muter le filtre de barre de la copie ne fuit jamais dans l'original.
     filtreCopie.conditions.A.condition.valeur = 1
     expect(filtreOriginal.conditions.A.condition.valeur).toBe(20_000)
     expect(filtre.conditions.A!.condition).toMatchObject({ valeur: 20_000 })
