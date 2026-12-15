@@ -5,7 +5,7 @@ import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
-  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartBar, ChartColumn, ChartLine, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -15,6 +15,7 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/courbe/brouillon'
 import { sousBarres } from '@/cahier/figure/barres/types'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -44,6 +45,8 @@ import {
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
+  FIGURE_SECTION_COURBE_LABEL, FIGURE_POINTS_LABEL,
+  FIGURE_COURBE_NOM_SOURCE_LABEL, FIGURE_COURBE_COULEUR_SOURCE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -85,6 +88,8 @@ const props = defineProps<{
   figureDiscovery?: readonly FigureDiscoveryResource[]
   /** L'étendue de l'axe des valeurs d'une Figure de Barres : la ligne de repère naît dedans. */
   figureBarsAxis?: { minimum: number; maximum: number } | null
+  /** L'étendue de l'axe des valeurs d'une Figure Courbe (#1471). */
+  figureCourbeAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe Y d'un Nuage : son repère naît en son milieu (#1369). */
   figureYAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe X d'un Nuage : son repère peut basculer dessus (#1369 r15). */
@@ -116,6 +121,7 @@ const emit = defineEmits<{
   duplicateFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
   setFigureBars: [change: ChangementBarres]
+  setFigureCourbe: [change: ChangementCourbe]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
   choisirVariableRepere: [axe: 'x' | 'y']
 }>()
@@ -183,36 +189,48 @@ const resumeFiltre = computed(() => {
 
 const barsSpec = computed(() => figureSpec.value?.bars ?? null)
 const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
+const courbeSpec = computed(() => figureSpec.value?.courbe ?? null)
+const estFigureCourbe = computed(() => figureSpec.value?.mark === 'line' && courbeSpec.value !== null)
+/** La toile (`Barres` ou `Courbes`) : mêmes règles de panneau Données et de repère. */
+const estFigureToile = computed(() => estFigureBarres.value || estFigureCourbe.value)
 /** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
 const uniteBarres = computed(() => {
   const premier = barsSpec.value ? sousBarres(barsSpec.value)[0]?.barre.segments[0] : undefined
   if (!premier) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premier.cell.resource)
-  return celluleUnit(ressource as any, premier.cell)
+  return celluleUnit(ressource, premier.cell)
 })
-const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
-/** L'axe de mesure des Barres (#1369 r15) : colonnes → y, lignes → x. */
-const axeMesureBarres = computed(() => (barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
-/** Les axes qui portent un bloc repère : les deux pour un Nuage, l'axe de mesure pour les Barres. */
-const axesRepereDisponibles = computed(() => (estFigureBarres.value ? [axeMesureBarres.value] as const : ['x', 'y'] as const))
+/** L'unité verrouillée de la Courbe : celle de sa première série — le helper unique (#1471). */
+const uniteCourbe = computed(() => uniteCourbeVerrouillee(courbeSpec.value, props.figureDiscovery ?? []))
+const echellePourcentDisponible = computed(() => estFigureBarres.value && uniteBarres.value?.trim() === '%')
+/** L'axe de mesure des Barres (#1369 r15) : colonnes → y, lignes → x. La Courbe : y toujours (#1471). */
+const axeMesureBarres = computed(() => (estFigureCourbe.value
+  ? 'y'
+  : barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
+/** Les axes qui portent un bloc repère : les deux pour un Nuage, l'axe de mesure pour les Barres et la Courbe. */
+const axesRepereDisponibles = computed(() => (estFigureToile.value ? [axeMesureBarres.value] as const : ['x', 'y'] as const))
 function reperePourAxe(axe: 'x' | 'y'): FigureRepere | null {
+  if (estFigureCourbe.value) return axe === 'y' ? courbeSpec.value?.reperes?.y ?? null : null
   return estFigureBarres.value
     ? (axe === axeMesureBarres.value ? barsSpec.value?.reperes?.[axe] ?? null : null)
     : figureSpec.value?.reperes?.[axe] ?? null
 }
 function repereUnitePourAxe(axe: 'x' | 'y'): string | null {
+  if (estFigureCourbe.value) return axe === 'y' ? uniteCourbe.value : null
   if (estFigureBarres.value) return uniteBarres.value
   const celluleAxe = figureSpec.value?.encodings[axe]
   if (!celluleAxe) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleAxe.resource)
-  return celluleUnit(ressource as any, celluleAxe)
+  return celluleUnit(ressource, celluleAxe)
 }
 function repereEtenduePourAxe(axe: 'x' | 'y') {
+  if (estFigureCourbe.value) return axe === 'y' ? props.figureCourbeAxis ?? null : null
   if (estFigureBarres.value) return props.figureBarsAxis ?? null
   return axe === 'x' ? props.figureXAxis ?? null : props.figureYAxis ?? null
 }
 function onRepereChange(axe: 'x' | 'y', valeur: FigureRepere | null): void {
-  if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
+  if (estFigureCourbe.value) emit('setFigureCourbe', { reperes: { [axe]: valeur } })
+  else if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
   else emit('setFigureRepere', axe, valeur)
 }
 /** Le libellé de la Cellule variable d'un axe, ou null en mode fixe (#1369 r16). */
@@ -220,7 +238,7 @@ function repereCelluleLabel(axe: 'x' | 'y'): string | null {
   const repere = reperePourAxe(axe)
   if (!repere || !('cellule' in repere)) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === repere.cellule.resource)
-  return celluleTexte(ressource as any, repere.cellule)
+  return celluleTexte(ressource, repere.cellule)
 }
 /** « Choisir une variable… » remonte : le dialogue vit dans la vue (#1369 r16). */
 function onChoisirVariableRepere(axe: 'x' | 'y'): void {
@@ -233,6 +251,7 @@ function basculerRepere(axe: 'x' | 'y'): void {
 }
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
+function changerCourbe(change: ChangementCourbe): void { emit('setFigureCourbe', change) }
 
 const figureDisplay = computed(() => {
   const spec = figureSpec.value
@@ -243,6 +262,7 @@ const figureDisplay = computed(() => {
     axisTitles: d.axisTitles !== false,
     legend: d.legend !== false,
     sources: d.sources !== false,
+    points: d.points === true,
   }
 })
 
@@ -259,7 +279,7 @@ const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const echelleKind = computed(() => echelle.value.kind ?? 'sequentielle')
 /** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. Une Figure de Barres est toujours catégorielle (#1369). */
-const categoriel = computed(() => props.figureColourType === 'categoriel' || estFigureBarres.value)
+const categoriel = computed(() => props.figureColourType === 'categoriel' || estFigureBarres.value || estFigureCourbe.value)
 const teintesPerso = computed(() => teintesDeLaChaine(echelle.value))
 /** L'arrêt dont la grille d'atomes est dépliée sous sa rangée (#1391). */
 const arretOuvert = ref<number | null>(null)
@@ -556,6 +576,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
               <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
               <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text ed-btn--bloc" data-barres-modifier @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
+              <button v-else-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text ed-btn--bloc" data-courbe-modifier @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
               <template v-else>
               <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="ed-figure-row-wrap">
                 <button
@@ -658,6 +679,31 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </div>
           </div>
 
+          <div v-if="estFigureCourbe" class="ed-figure-section-wrap" data-section-courbe>
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('courbe')" @mousedown.prevent @click="basculerSection('courbe')">
+              <ChartLine :size="14" />
+              <span class="ed-section-name">{{ FIGURE_SECTION_COURBE_LABEL }}</span>
+              <component :is="sectionOuverte('courbe') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('courbe')" class="ed-figure-section ed-figure-section--colonne" role="group" :aria-label="FIGURE_SECTION_COURBE_LABEL">
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_COURBE_NOM_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_COURBE_NOM_SOURCE_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="cellule" :aria-pressed="courbeSpec?.nameSource === 'cellule'" @mousedown.prevent @click="changerCourbe({ nameSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="courbeSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
+                </div>
+              </div>
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_COURBE_COULEUR_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_COURBE_COULEUR_SOURCE_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="cellule" :aria-pressed="courbeSpec?.colourSource === 'cellule'" @mousedown.prevent @click="changerCourbe({ colourSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="courbeSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
+                </div>
+              </div>
+              <button type="button" class="ed-btn ed-btn--text" data-etiquettes-inclinees :aria-pressed="courbeSpec?.inclineLabels ?? false" @mousedown.prevent @click="changerCourbe({ inclineLabels: !courbeSpec?.inclineLabels })">{{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}</button>
+            </div>
+          </div>
+
           <div class="ed-figure-section-wrap">
             <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('afficher')" @mousedown.prevent @click="basculerSection('afficher')">
               <Eye :size="14" />
@@ -670,6 +716,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
               <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">{{ FIGURE_LEGENDE_LABEL }}</button>
               <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">{{ SOURCES_LABEL }}</button>
+              <button v-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text" data-afficher="points" :aria-pressed="figureDisplay.points" @mousedown.prevent @click="emit('setFigureDisplay', 'points', !figureDisplay.points)">{{ FIGURE_POINTS_LABEL }}</button>
             </div>
           </div>
 
@@ -709,7 +756,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('couleurs') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
-              <div v-if="!figureColourCell && !estFigureBarres" class="ed-group" aria-label="Couleur">
+              <div v-if="!figureColourCell && !estFigureToile" class="ed-group" aria-label="Couleur">
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" :aria-label="FIGURE_COULEUR_REPERE_LABEL" data-popover @mousedown.prevent @click="toggle('figureColor')">{{ FIGURE_COULEUR_REPERE_LABEL }} <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong)' }"></span></button>
               </div>
 
@@ -725,7 +772,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
               </div>
               </PanneauAncre>
 
-              <div v-if="figureColourCell || estFigureBarres" class="ed-scale" aria-label="Échelle de couleur">
+              <div v-if="figureColourCell || estFigureToile" class="ed-scale" aria-label="Échelle de couleur">
                 <div class="ed-field">
                   <span class="ed-panel__label">{{ FIGURE_TEINTES_LABEL }}</span>
                   <button type="button" class="ed-scale__barre" data-popover :aria-expanded="ouvert === 'figureScale'" :aria-label="FIGURE_TEINTES_LABEL" @mousedown.prevent @click="toggle('figureScale')">

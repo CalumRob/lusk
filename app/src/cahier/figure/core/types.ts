@@ -11,6 +11,7 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 
 import type { FigureBarsModel } from '../barres/types'
+import type { FigureCourbeModel } from '../courbe/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureRepereAxis } from '../repere/types'
 import type {
@@ -60,7 +61,7 @@ export interface FigureNonTracee {
 export interface FigureLegendEntry {
   key: string
   label: string
-  marker: 'dot' | 'square'
+  marker: 'dot' | 'square' | 'line'
   color?: string
 }
 
@@ -108,6 +109,8 @@ export interface FigureModel {
   emptyText: string | null
   /** La part Barres quand la Figure en est une (#1369) ; absente pour un Nuage. */
   bars?: FigureBarsModel
+  /** La part Courbe quand la Figure en est une (#1471) ; absente pour les autres. */
+  courbe?: FigureCourbeModel
   /** Les repères résolus du Nuage, un par axe (#1369 r15) ; `label` absent = ligne seule. */
   reperes?: { x?: { value: number; label?: string; axis: FigureRepereAxis }; y?: { value: number; label?: string; axis: FigureRepereAxis } }
   /**

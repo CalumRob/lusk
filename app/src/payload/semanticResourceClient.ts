@@ -847,7 +847,7 @@ async function acquireSemanticOutcomes(items: readonly SemanticReadItem[],
       try {
         const freshItems = [...owned.keys()].map((index) => items[index]!)
         const batches = groupSemanticItems(freshItems)
-        await Promise.all(batches.map(async (batch) => {
+        const processBatch = async (batch: readonly SemanticReadItem[]): Promise<void> => {
           const indexes = batch.map((item) => indexOfItem.get(item)!)
           const batchKey = batch.map(semanticItemKey).join('\u0001')
           for (const index of indexes) {
@@ -880,6 +880,19 @@ async function acquireSemanticOutcomes(items: readonly SemanticReadItem[],
               entry.resolve(outcome)
             })
           } catch (error) {
+            // #1483 — HTTP 413 means this response is over the API's size or
+            // work limit. Split the batch and dispatch each half through the
+            // scheduler as its own read. The parent already released its slot
+            // on rejection, so children queue without deadlocking. A 413 on a
+            // single item stays a whole-request failure.
+            if (error instanceof PayloadError && error.status === 413 && batch.length > 1) {
+              const middle = Math.ceil(batch.length / 2)
+              await Promise.all([
+                processBatch(batch.slice(0, middle)),
+                processBatch(batch.slice(middle)),
+              ])
+              return
+            }
             for (const index of indexes) {
               const key = keys[index]!
               const entry = owned.get(index)
@@ -892,7 +905,8 @@ async function acquireSemanticOutcomes(items: readonly SemanticReadItem[],
               entry.reject(error)
             }
           }
-        }))
+        }
+        await Promise.all(batches.map((batch) => processBatch(batch)))
       } catch (error) {
         for (const [index, entry] of owned) {
           const key = keys[index]!

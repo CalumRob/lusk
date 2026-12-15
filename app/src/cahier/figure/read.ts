@@ -17,6 +17,8 @@ import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
 import { sousBarres } from './barres/types'
 import { lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './core/filtre'
+import { lecturesDesCourbes } from './courbe/modele'
+import type { FigureDiscoveryResource } from './discovery'
 import { cellulesDuNuage } from './nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from './types'
 
@@ -29,7 +31,11 @@ export function figureReadLevel(spec: CahierFigureSpec): FigureLevel {
 }
 
 /** Les lectures exactes d'une Figure, sans doublon interne. */
-export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel | null): CelluleRefRead[] {
+export function figureReads(
+  spec: CahierFigureSpec,
+  niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
+): CelluleRefRead[] {
   // Filtre de population (#1089) : les prédicats se lisent à leur niveau propre,
   // et les Cellules recalculées au niveau membre des prédicats plus fins. Un
   // seuil changé sur une Cellule déjà lue ne modifie pas ce plan.
@@ -100,6 +106,34 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
     }
     return reads
   }
+  if (spec.courbe) {
+    // La Courbe lit chaque série × chaque valeur déclarée de son axe, au niveau
+    // de son territoire ; sans découverte, l'axe et ses valeurs sont inconnus
+    // et rien n'est inventé. Le repère variable se lit comme une série liée au
+    // Cahier et se recalcule sur les niveaux membres du filtre.
+    const niveauDefaut = niveauCahier ?? 'region'
+    const seen = new Set<string>()
+    const reads: CelluleRefRead[] = []
+    const cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }> = []
+    for (const lecture of lecturesDesCourbes(spec, discovery ?? [], niveauDefaut)) {
+      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        reads.push(lecture)
+      }
+      cellulesRecalcul.push({ cell: lecture.cell, niveauCible: lecture.level })
+    }
+    const repereVariable = spec.courbe.reperes?.y
+    if (repereVariable && 'cellule' in repereVariable) {
+      cellulesRecalcul.push({ cell: repereVariable.cellule, niveauCible: niveauDefaut })
+    }
+    ajouteLecturesFiltre(reads, seen, [{ filtre: spec.filtre, cellulesRecalcul }])
+    if (repereVariable && 'cellule' in repereVariable) {
+      const key = `${cellKey(repereVariable.cellule)}|${niveauDefaut}`
+      if (!seen.has(key)) reads.push({ cell: repereVariable.cellule, level: niveauDefaut })
+    }
+    return reads
+  }
   const reads: CelluleRefRead[] = cellulesDuNuage(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
   const cellulesRecalculNuage = cellulesDuNuage(spec).map((cell) => ({ cell, niveauCible: figureReadLevel(spec) }))
   // Le repère variable du Nuage se recalcule sur le focal comme les lignes (#1089 revue B1/B2).
@@ -131,8 +165,12 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
 }
 
 /** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */
-export function planFigureReads(specs: readonly CahierFigureSpec[], niveauCahier?: FigureLevel | null): CelluleDemand[] {
-  return planCelluleRefs(specs.flatMap((spec) => figureReads(spec, niveauCahier)))
+export function planFigureReads(
+  specs: readonly CahierFigureSpec[],
+  niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
+): CelluleDemand[] {
+  return planCelluleRefs(specs.flatMap((spec) => figureReads(spec, niveauCahier, discovery)))
 }
 
 /** Acquiert les cohortes de toutes les Figures en une demande dédupliquée. */
@@ -140,6 +178,7 @@ export async function acquireFigureCohorts(
   specs: readonly CahierFigureSpec[],
   options: AcquisitionOptions = {},
   niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
 ): Promise<AdmittedCohort[]> {
-  return acquireCelluleRefs(specs.flatMap((spec) => figureReads(spec, niveauCahier)), options)
+  return acquireCelluleRefs(specs.flatMap((spec) => figureReads(spec, niveauCahier, discovery)), options)
 }

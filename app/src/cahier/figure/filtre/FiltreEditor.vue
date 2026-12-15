@@ -27,7 +27,7 @@ import {
   FIGURE_FILTRE_EFFET_LIBRE_TEXT, FIGURE_FILTRE_LECTURE_EN_COURS_TEXT, FIGURE_FILTRE_MINIMUM_LABEL,
   FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE, FIGURE_FILTRE_RETIRER_CONDITION_LABEL,
   figureFiltreEffetInclusionAutreNiveauLabel, figureFiltreEffetInclusionMemeNiveauLabel,
-  figureFiltreEffetMembresBarresLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
+  figureFiltreEffetMembresBarresLabel, figureFiltreEffetMembresCourbesLabel, figureFiltreEffetRecalculLabel, figureFiltreRetientLabel,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL,
   FIGURE_FILTRE_VARIABLES_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
 } from '@/cahier/content'
@@ -58,9 +58,13 @@ const props = withDefaults(defineProps<{
    * lui ; null quand les segments n'ont pas tous le même niveau (phrase neutre).
    */
   niveauSegment?: FigureLevel | null
-  /** Barres : territoires résolus des segments — les candidats sont leur union au niveau mesuré (S1). */
+  /** Barres et Courbes : territoires résolus des segments — les candidats sont leur union au niveau mesuré (S1). */
   territoiresSegments?: readonly Territoire[]
-  mode: 'nuage' | 'barres'
+  /**
+   * `nuage` : inclusion des lignes ; `barres` et `courbe` : appartenance
+   * seulement, avec recalcul des points/segments sur les membres passants.
+   */
+  mode: 'nuage' | 'barres' | 'courbe'
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
@@ -152,13 +156,14 @@ const phraseEffet = computed(() => {
   // Barres (#1453 revue) : l'effet se juge contre le niveau des territoires
   // RÉSOLUS des segments, jamais contre le niveau de lignes. Niveau commun
   // inconnu (mixte ou irrésolu) = phrase neutre, jamais « sans effet ».
-  if (props.mode === 'barres' && !props.niveauSegment) {
+  if (props.mode !== 'nuage' && !props.niveauSegment) {
     return FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT
   }
   const mesure = sel.entree.source.niveau
-  const niveauEffet = props.mode === 'barres' ? props.niveauSegment! : props.niveauLignes
+  const niveauEffet = props.mode !== 'nuage' ? props.niveauSegment! : props.niveauLignes
   const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
+    if (props.mode === 'courbe') return figureFiltreEffetMembresCourbesLabel(mesure)
     return props.mode === 'barres'
       ? figureFiltreEffetMembresBarresLabel(mesure)
       : figureFiltreEffetRecalculLabel(props.niveauLignes, mesure)

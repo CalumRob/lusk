@@ -161,6 +161,14 @@
   border-radius: 1px;
 }
 
+/* Série de Courbe (#1471) : un trait de la couleur de la série. */
+.cahier-figure-legend-mark--line {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
 .cahier-figure-legend-mark--dash {
   height: 0;
   border-top: 2px dashed currentColor;

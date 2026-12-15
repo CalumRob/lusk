@@ -40,7 +40,7 @@ export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
 export const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
 export const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE] as const
-export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight'] as const
+export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
 export type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
@@ -257,6 +257,53 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
   return null
 }
 
+/**
+ * La part Courbe (#1471) : séries ordonnées, axe stocké par son NOM déclaré,
+ * noms et couleurs par source, repère de l'axe de mesure seulement. Le
+ * validateur refuse par nom ce que l'application ne sait pas rendre.
+ */
+const figureCourbeInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) ||
+      !hasOnlyKeys(value, ['series', 'axe', 'nameSource', 'colourSource', 'labels', 'inclineLabels', 'reperes'])) return 'courbe'
+  if (!Array.isArray(value.series)) return 'courbe.series'
+  const ids: string[] = []
+  for (let index = 0; index < value.series.length; index++) {
+    const serie = value.series[index]
+    const path = `courbe.series[${index}]`
+    if (!isRecord(serie) || !hasOnlyKeys(serie, ['id', 'cell', 'territory', 'demiTeinte'])) return path
+    if (serie.id !== undefined) {
+      if (typeof serie.id !== 'string' || serie.id.trim() === '' || serie.id.length > 120) return `${path}.id`
+      ids.push(serie.id)
+    }
+    if (!isFigureCell(serie.cell)) return `${path}.cell`
+    if (!isTerritoryBinding(serie.territory)) return `${path}.territory`
+    if (serie.demiTeinte !== undefined && typeof serie.demiTeinte !== 'boolean') return `${path}.demiTeinte`
+  }
+  if (new Set(ids).size !== ids.length) return 'courbe.series'
+  // L'axe est un NOM de coordonnée déclarée, jamais une position.
+  if (value.axe !== undefined) {
+    if (typeof value.axe !== 'string' || value.axe.trim() === '' || value.axe.length > 120) return 'courbe.axe'
+  }
+  if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'courbe.nameSource'
+  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'courbe.colourSource'
+  if (value.labels !== undefined) {
+    if (!isRecord(value.labels)) return 'courbe.labels'
+    for (const [cle, libelle] of Object.entries(value.labels)) {
+      if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) return 'courbe.labels'
+    }
+  }
+  if (value.inclineLabels !== undefined && typeof value.inclineLabels !== 'boolean') return 'courbe.inclineLabels'
+  if (value.reperes !== undefined) {
+    // La Courbe n'a qu'un axe de mesure (y) : l'emplacement x est refusé par nom.
+    if (!isRecord(value.reperes) || !hasOnlyKeys(value.reperes, ['y'])) return 'courbe.reperes'
+    if (value.reperes.y !== undefined) {
+      const err = validateRepereObject(value.reperes.y, 'courbe.reperes.y')
+      if (err) return err
+    }
+  }
+  return null
+}
+
 const isColourScaleCenter = (value: unknown): boolean => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'value'])) return false
   if (value.kind === 'milieu' || value.kind === 'zero') return value.value === undefined
@@ -413,7 +460,7 @@ const validateFiltreSpec = (value: unknown, path: string): string | null => {
 
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'reperes', 'filtre'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'courbe', 'reperes', 'filtre'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -439,18 +486,26 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     const barErr = figureBarsInvalidPath(value.bars)
     if (barErr) return `figure.${barErr}`
   }
+  // Une Courbe est un troisième type, jamais mêlé aux encodages ni aux barres.
+  if (value.courbe !== undefined) {
+    if (value.mark !== 'line' || Object.keys(encodings).length > 0) return 'figure.courbe'
+    if (value.bars !== undefined) return 'figure.courbe'
+    const courbeErr = figureCourbeInvalidPath(value.courbe)
+    if (courbeErr) return `figure.${courbeErr}`
+  }
   // Les repères par axe vivent au niveau de la Figure pour le Nuage ; les Barres
-  // portent les leurs dans leur part — jamais les deux à la fois (#1369 r15).
+  // et la Courbe portent les leurs dans leur part — jamais les deux à la fois (#1369 r15, #1471).
   if (value.reperes !== undefined) {
-    if (value.bars !== undefined) return 'figure.reperes'
+    if (value.bars !== undefined || value.courbe !== undefined) return 'figure.reperes'
     const repErr = validateReperesObject(value.reperes, 'figure.reperes')
     if (repErr) return repErr
   }
   const display = value.display
   if (!isRecord(display) ||
-      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources']) ||
+      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources', 'points']) ||
       !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean') ||
-      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean')) {
+      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean') ||
+      (display.points !== undefined && typeof display.points !== 'boolean')) {
     return 'figure.display'
   }
   const texts = value.texts

@@ -98,6 +98,36 @@ describe('shared semantic outcome client', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it('splits an HTTP 413 batch into halves until the API accepts each read (#1483)', async () => {
+    const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { items: WireItem[] }
+      if (body.items.length > 3) {
+        return new Response(JSON.stringify({ detail: 'Resource batch response exceeds the 8 MB limit' }), { status: 413 })
+      }
+      return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2',
+        results: body.items.map((entry) => availableWire(entry)) }))
+    })
+    const requests = ['a', 'b', 'c', 'd', 'e'].map((resource) => item(resource))
+    const outcomes = await readSemanticOutcomes(requests, { fetcher })
+
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['available', 'available', 'available', 'available', 'available'])
+    expect(outcomes.map((outcome) => outcome.resource)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    const sizes = fetcher.mock.calls.map((call) => bodyOf(call).items.length)
+    expect(sizes[0]).toBe(5)
+    expect(sizes.slice(1).every((size) => size <= 3)).toBe(true)
+    expect(sizes.slice(1).reduce((total, size) => total + size, 0)).toBe(5)
+  })
+
+  it('keeps a 413 on a single-item batch as a whole-request failure (#1483)', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      detail: 'batch work limit exceeded',
+    }), { status: 413 }))
+    const failure = await readSemanticOutcomes([item('densite')], { fetcher }).catch((cause: unknown) => cause)
+    expect(failure).toBeInstanceOf(PayloadError)
+    expect((failure as PayloadError).status).toBe(413)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps a named member 404/422 typed and hard', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({
       detail: 'selected comparison member commune/35238 is unknown',

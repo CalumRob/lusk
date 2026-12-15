@@ -34,10 +34,10 @@ export function paletteCategorielleFigure(): readonly string[] {
  */
 export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
   if (!spec) return []
-  const estBarres = Boolean(spec.bars)
+  const estBarres = Boolean(spec.bars) || Boolean(spec.courbe)
   if (!spec.encodings.colour && !estBarres) return []
   if (estBarres) {
-    // Barres (#1369) : les catégories sont les clés de couleur de la source
+    // Barres (#1369) et Courbes (#1471) : les catégories sont les clés de couleur de la source
     // COURANTE (« Couleur des barres »), dans l'ordre de sa légende. Une
     // couleur enregistrée pour une clé s'applique ; celles des clés d'une
     // autre source restent dans la spec mais ne sont pas listées — jamais
@@ -48,7 +48,7 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     // l'échantillon retenu est celui de la pleine couleur quand elle existe.
     const choisies = new Map<string, FigureBarLegendEntry>()
     const ordreCles: string[] = []
-    for (const entree of modele?.bars?.legend ?? []) {
+    for (const entree of modele?.bars?.legend ?? modele?.courbe?.legend ?? []) {
       const cle = entree.categoryKey ?? entree.key
       const courante = choisies.get(cle)
       if (!courante) {
@@ -82,9 +82,9 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
  * Des catégories stockées ne comptent que pour la variable courante : toute
  * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
-  if (!spec || (!spec.encodings.colour && !spec.bars)) return null
-  // Une Figure de Barres n'a que des catégories de couleur (#1369).
-  if (spec.bars) return 'categoriel'
+  if (!spec || (!spec.encodings.colour && !spec.bars && !spec.courbe)) return null
+  // Une Figure de Barres ou de Courbe n'a que des catégories de couleur (#1369, #1471).
+  if (spec.bars || spec.courbe) return 'categoriel'
   // Une source référence est catégorielle par construction (#1369 r17).
   const sourceCouleur = spec.encodings.colour
   if (sourceCouleur && 'kind' in sourceCouleur) return 'categoriel'

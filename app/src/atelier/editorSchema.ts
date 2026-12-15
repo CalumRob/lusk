@@ -133,6 +133,17 @@ export const HighlightMark = Mark.create({
   },
 })
 
+/**
+ * Le titre d'une légende à entrées (Barres, Courbe) : un bloc au-dessus des
+ * entrées, dans le même nœud de légende. Marque partagée par le document et
+ * les rendus (Modifier, Aperçu), jamais un drapeau par type de figure.
+ */
+export const LegendTitleMark = Mark.create({
+  name: 'figureLegendTitle',
+  parseHTML() { return [{ tag: 'span[data-figure-legend-title]' }] },
+  renderHTML() { return ['span', { class: 'cahier-figure-legend-title', 'data-figure-legend-title': '' }, 0] },
+})
+
 export const TextStyleCommands = Extension.create({
   name: 'cahierTextStyleCommands',
   addCommands() {
@@ -493,6 +504,7 @@ export function extensionsCahier(): Extensions {
     Underline,
     TextStyleMark,
     HighlightMark,
+    LegendTitleMark,
     TextStyleCommands,
     TextAlignExt,
     FigureTextAutoExt,

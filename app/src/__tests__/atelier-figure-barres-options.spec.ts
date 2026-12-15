@@ -208,6 +208,9 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     const remplissage = () => wrapper.find('.cahier-scatter-points circle').attributes('fill')
     const avant = remplissage()
     expect(avant).toBeTruthy()
+    // Nuage inchangé : pas de titre de légende à entrées (le titre d'échelle vit
+    // dans son propre nœud de légende, au-dessus de l'échelle).
+    expect(wrapper.find('[data-figure-text="figureLegend"] .cahier-figure-legend-title').exists()).toBe(false)
     vm.toolbarActions.setFigureCategoryColor('C', '#123123')
     await settle()
     expect(remplissage()).toBe('#123123')
@@ -349,6 +352,17 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(legende.exists()).toBe(true)
     const entreesDom = legende.findAll('.cahier-figure-legend-entry')
     expect(entreesDom).toHaveLength(1)
+    // Le titre de la légende est un bloc partagé AVANT les entrées (comme le
+    // titre de l'échelle du Nuage), pas à côté.
+    const titreDom = legende.find('.cahier-figure-legend-title')
+    expect(titreDom.exists()).toBe(true)
+    expect(titreDom.text()).toBe('Variable')
+    expect(legende.element.innerHTML.indexOf('cahier-figure-legend-title'))
+      .toBeLessThan(legende.element.innerHTML.indexOf('cahier-figure-legend-entry'))
+    const feuille = readFileSync(join(process.cwd(), 'src/atelier/cahierDoc.css'), 'utf8')
+    expect(feuille).toContain('.cahier-figure-legend-title')
+    expect(feuille).toMatch(/\.cahier-figure-legend-title[^{]*\{[^}]*display:\s*block/)
+    expect(feuille).toMatch(/\.cahier-figure-legend-title[^{]*\{[^}]*flex:\s*0 0 100%/)
     expect(entreesDom[0]!.attributes('data-legend-key')).toBe(cellKey({ resource: 'ra', coordinates: {} }))
     const glyphe = entreesDom[0]!.find('.cahier-figure-legend-mark--square')
     expect(glyphe.exists()).toBe(true)
