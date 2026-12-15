@@ -61,29 +61,13 @@
 # Les helpers génériques des builders (jeu de référence, réindexation dense,
 # colonnes requises, projection des vintages, statut de valeur sans seuil,
 # assembleur de descripteur, niveaux remplis, dérivations source/repool, jeux
-# distincts, index des sources) vivent dans ressources_commun.R : une seule
+# distincts, index des sources, jeux de sources par clé, assembleur du long
+# d'un bloc valeur `bloc_valeur`) vivent dans ressources_commun.R : une seule
 # implémentation, partagée avec les autres producteurs — aucun wrapper ici.
 # Les sigles, leurs colonnes mem_* et leurs sources vivent dans
 # membres_programmes.R (la couche 1 qui les pivote) : une seule liste.
-# `bloc_valeur_programmes` (l'assemblage du long d'un bloc valeur) vit
-# ci-dessous et sert aussi les deux builders de ressources_subventions.R :
-# une seule implémentation pour les quatre ressources ex-programmes.
 #
 # --- Étage commun des builders ------------------------------------------------
-
-# Le long d'un bloc valeur : cible/type du jeu, les axes du bloc (scalaires
-# nommés), valeur/statut du mapping partagé et jeu de sources par cellule —
-# déjà alignés sur les lignes réindexées du jeu.
-bloc_valeur_programmes <- function(jeu_reference, st, jeu, axes = list()) {
-  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
-                     type = jeu_reference$types_cibles,
-                     stringsAsFactors = FALSE)
-  for (nom in names(axes)) bloc[[nom]] <- axes[[nom]]
-  bloc$valeur <- st$valeur
-  bloc$statut <- st$statut
-  bloc$jeu <- jeu
-  bloc
-}
 
 # Les niveaux remplis et les cartes de dérivation sont les helpers
 # PARTAGÉS niveaux_remplis / derivation_source / derivation_repool
@@ -106,15 +90,14 @@ ressource_couverture_programmes <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   n <- length(ordre)
   lignes <- lignes_par_cibles(agregats, jeu_reference)
-  sources <- sources_depuis_vintages(unname(SOURCES_SIGLES_PROGRAMMES),
-                                     vintages)
-  ensembles <- lapply(SIGLES_PROGRAMMES, function(sigle) {
-    rep(list(index_sources(SOURCES_SIGLES_PROGRAMMES[[sigle]], sources)), n)
-  })
-  jeux <- jeux_distincts(unlist(ensembles, recursive = FALSE))
+  ids_par_cle <- lapply(SIGLES_PROGRAMMES,
+                        function(sigle) SOURCES_SIGLES_PROGRAMMES[[sigle]])
+  sources_jeux <- jeux_sources_par_cle(ids_par_cle, n, vintages)
+  sources <- sources_jeux$sources
+  jeux <- sources_jeux$jeux
   blocs <- Map(
     function(i, sigle, colonne) {
-      bloc_valeur_programmes(
+      bloc_valeur(
         jeu_reference, statut_valeur(lignes[[colonne]]),
         jeux$jeu[((i - 1L) * n) + seq_len(n)],
         axes = list(programme = sigle))
@@ -151,17 +134,18 @@ ressource_convention_valant_ort <- function(agregats, jeu_reference, vintages) {
   ordre <- jeu_reference$ordre_cibles
   n <- length(ordre)
   lignes <- lignes_par_cibles(agregats, jeu_reference)
-  sources <- sources_depuis_vintages(
-    c(unname(SOURCES_SIGLES_PROGRAMMES[cles]), "ort"), vintages)
-  ensembles <- lapply(cles, function(cle) {
-    rep(list(index_sources(
-      c(SOURCES_SIGLES_PROGRAMMES[[cle]], "ort"), sources)), n)
+  ids_par_cle <- lapply(cles, function(cle) {
+    c(SOURCES_SIGLES_PROGRAMMES[[cle]], "ort")
   })
-  jeux <- jeux_distincts(unlist(ensembles, recursive = FALSE))
+  sources_jeux <- jeux_sources_par_cle(
+    ids_par_cle, n, vintages,
+    ids = c(unname(SOURCES_SIGLES_PROGRAMMES[cles]), "ort"))
+  sources <- sources_jeux$sources
+  jeux <- sources_jeux$jeux
   blocs <- Map(
     function(i, cle, colonne) {
       valeur <- as.numeric(lignes[[colonne]]) * as.numeric(lignes$ort_signee)
-      bloc_valeur_programmes(
+      bloc_valeur(
         jeu_reference, statut_valeur(valeur),
         jeux$jeu[((i - 1L) * n) + seq_len(n)],
         axes = list(programme = cle))

@@ -24,19 +24,6 @@
 
 GRAIN_RESEAUX_SEGMENTS <- "reseaux_segments"
 
-# Les jeux de sources par clé (mode) : la table `sources` est l'union des
-# ids, `source_sets` les ensembles dédupliqués (jeux_distincts) et `jeu` les
-# index alignés sur le produit clé-major × cible de l'ordre du jeu.
-jeux_sources_par_cle <- function(ids_par_cle, n, vintages) {
-  ids <- unique(unlist(ids_par_cle, use.names = FALSE))
-  sources <- sources_depuis_vintages(ids, vintages)
-  ensembles <- lapply(ids_par_cle, function(ids_cle) {
-    rep(list(index_sources(ids_cle, sources)), n)
-  })
-  jeux <- jeux_distincts(unlist(ensembles, recursive = FALSE))
-  list(sources = sources, jeux = jeux)
-}
-
 # Les jeux des modes de réseaux (t/c OSM + limites ; b Géovélo + COG +
 # limites) et, pour le taux, la série historique RP 2023 (dénominateur Q-M9).
 sources_modes_reseaux <- function(par_habitant) {
@@ -60,7 +47,7 @@ ressource_reseaux <- function(agregats, jeu_reference, vintages) {
   ids_par_cle <- sources_modes_reseaux(par_habitant = FALSE)
   sources_jeux <- jeux_sources_par_cle(ids_par_cle[cles], n, vintages)
   blocs <- Map(function(i, cle, colonne) {
-    bloc_valeur_programmes(
+    bloc_valeur(
       jeu_reference, statut_valeur(lignes[[colonne]]),
       sources_jeux$jeux$jeu[((i - 1L) * n) + seq_len(n)],
       axes = list(mode = cle))
@@ -89,12 +76,11 @@ ressource_reseaux_par_habitant <- function(agregats, jeu_reference, vintages) {
   ids_par_cle <- sources_modes_reseaux(par_habitant = TRUE)
   sources_jeux <- jeux_sources_par_cle(ids_par_cle[cles], n, vintages)
   blocs <- Map(function(i, cle, colonne) {
-    bloc <- cellules_part(
+    cellules_part(
       jeu_reference,
       statut_part(lignes[[colonne]], lignes$population),
-      axe = "mode", cle = cle)
-    bloc$jeu <- sources_jeux$jeux$jeu[((i - 1L) * n) + seq_len(n)]
-    bloc
+      axe = "mode", cle = cle,
+      jeu = sources_jeux$jeux$jeu[((i - 1L) * n) + seq_len(n)])
   }, seq_along(cles), cles, colonnes)
   list(
     cellules = do.call(rbind, blocs),

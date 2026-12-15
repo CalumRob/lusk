@@ -36,12 +36,14 @@ ressource_voitures_menage <- function(agregats, jeu_reference, vintages) {
       statut_part(lignes[[colonne]], lignes$menages_total),
       axe = "voitures", cle = cle)
   }, cles, colonnes)
+  ids <- "logements"
+  sources <- sources_depuis_vintages(ids, vintages)
   list(
     cellules = do.call(rbind, blocs),
     descripteur = descripteur_ressource(
       "voitures_menage", "%", TRUE,
       list(list(name = "voitures", keys = cles)), jeu_reference,
-      sources_depuis_vintages("logements", vintages), list(1L),
+      sources, list(index_sources(ids, sources)),
       derivation_somme_communes(
         niveaux_calcules_agregats(agregats, jeu_reference)))
   )

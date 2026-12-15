@@ -26,13 +26,15 @@ ressource_bornes_recharge <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, "nb_bornes", "bornes_recharge")
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
+  ids <- "bornes-recharges"
+  sources <- sources_depuis_vintages(ids, vintages)
   list(
-    cellules = bloc_valeur_programmes(
+    cellules = bloc_valeur(
       jeu_reference, statut_valeur(lignes$nb_bornes),
       rep(1L, length(ordre))),
     descripteur = descripteur_ressource(
       "bornes_recharge", "bornes", FALSE, list(), jeu_reference,
-      sources_depuis_vintages("bornes-recharges", vintages), list(1L),
+      sources, list(index_sources(ids, sources)),
       derivation_repool(
         niveaux_calcules_agregats(agregats, jeu_reference),
         GRAIN_IRVE_STATIONS))
@@ -65,13 +67,15 @@ ressource_stations_service <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, "stations_service", "stations_service")
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, jeu_reference)
+  ids <- "bpe_b316"
+  sources <- sources_depuis_vintages(ids, vintages)
   list(
-    cellules = bloc_valeur_programmes(
+    cellules = bloc_valeur(
       jeu_reference, statut_valeur(lignes$stations_service),
       rep(1L, length(ordre))),
     descripteur = descripteur_ressource(
       "stations_service", "stations", FALSE, list(), jeu_reference,
-      sources_depuis_vintages("bpe_b316", vintages), list(1L),
+      sources, list(index_sources(ids, sources)),
       derivation_somme_communes(
         niveaux_calcules_agregats(agregats, jeu_reference)))
   )

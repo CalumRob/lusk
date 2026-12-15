@@ -28,7 +28,7 @@ ressource_raccordement_courbe <- function(agregats, jeu_reference, vintages) {
   sources <- sources_depuis_vintages(ids, vintages)
   jeu_unique <- rep(1L, length(ordre))
   blocs <- Map(function(cle, colonne) {
-    bloc_valeur_programmes(
+    bloc_valeur(
       jeu_reference, statut_valeur(lignes[[colonne]]), jeu_unique,
       axes = list(duree = cle))
   }, grille, colonnes)

@@ -61,9 +61,8 @@
 #
 # Les helpers génériques des builders vivent dans ressources_commun.R : une
 # seule implémentation, partagée avec les autres producteurs — aucun wrapper
-# ici. `bloc_valeur_programmes` (l'assemblage du long d'un bloc valeur) vit
-# dans ressources_membres_programmes.R, consommé ici à l'appel : une seule
-# implémentation pour les quatre ressources ex-programmes.
+# ici. `bloc_valeur` (l'assemblage du long d'un bloc valeur) y vit aussi,
+# consommé ici à l'appel : une seule implémentation pour tous les producteurs.
 #
 # Le grain de lignes des deux ressources de subventions : la source publie
 # des LIGNES de conventions (commune × domaine × année), pas des totaux par
@@ -130,7 +129,7 @@ ressource_subventions_annuelles <- function(agregats, jeu_reference, vintages) {
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   st <- statut_valeur(lignes$montant_annuel)
   list(
-    cellules = bloc_valeur_programmes(
+    cellules = bloc_valeur(
       jeu_reference, st, rep(1L, length(ordre)),
       axes = list(annee = annee)),
     descripteur = descripteur_ressource(
@@ -158,7 +157,7 @@ ressource_subventions_par_domaine <- function(agregats, jeu_reference,
   lignes <- lignes_par_cibles(agregats, jeu_reference)
   blocs <- Map(
     function(domaine) {
-      bloc_valeur_programmes(
+      bloc_valeur(
         jeu_reference, statut_valeur(lignes[[domaine]]),
         rep(1L, length(ordre)),
         axes = list(domaine = domaine, annee = annee))

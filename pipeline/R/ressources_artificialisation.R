@@ -46,16 +46,14 @@
 # helpers de dérivation ne déclarent que les niveaux que le producteur
 # CALCULE (loi A #1399).
 #
-# Les ressources ENAF vivent dans ressources_enaf.R ; l'assembleur de long
-# `cellules_part_artificialisation` vit ICI (une seule implémentation —
-# la ressource part_surface_consoenaf l'appelle aussi, précédent
-# bloc_valeur_programmes de ressources_membres_programmes.R).
+# Les ressources ENAF vivent dans ressources_enaf.R.
 # Les helpers génériques des builders (jeu de référence, réindexation
 # dense, colonnes requises, projection des vintages, statuts sans seuil,
 # assembleur de descripteur, helpers de dérivation, départements
-# contributeurs, jeux distincts, index des sources) vivent dans
-# ressources_commun.R : une seule implémentation, partagée avec les autres
-# producteurs — aucun wrapper ici.
+# contributeurs, jeux distincts, index des sources, assembleurs de long
+# `cellules_part` et `bloc_valeur`) vivent dans ressources_commun.R : une
+# seule implémentation, partagée avec les autres producteurs — aucun wrapper
+# ici.
 
 # --- Statuts ------------------------------------------------------------------
 # L'artificialisation n'a AUCUN seuil de suppression : la part passe par le
@@ -116,24 +114,8 @@ jeux_etat_ocsge <- function(deps, rang, sources) {
 }
 
 # --- Assemblage du long -----------------------------------------------------------
-
-# Le long d'une ressource composable à un axe (ou sans axe), jeu de
-# sources déjà résolu par cellule : une ligne par (clé, cible) dans
-# l'ordre déclaré des clés puis l'ordre du jeu. Numérateur, dénominateur
-# et jeu arrivent alignés sur les lignes réindexées du jeu.
-cellules_part_artificialisation <- function(jeu_reference, st, jeu, axe = NULL,
-                                  cle = NULL) {
-  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
-                     type = jeu_reference$types_cibles,
-                     stringsAsFactors = FALSE)
-  if (!is.null(axe)) bloc[[axe]] <- cle
-  bloc$numerateur <- st$numerateur
-  bloc$denominateur <- st$denominateur
-  bloc$statut <- st$statut
-  bloc$jeu <- jeu
-  bloc
-}
-
+# Le long d'une part composable par `cellules_part(..., jeu = ...)` vit dans
+# ressources_commun.R (une seule implémentation partagée).
 # Le descripteur s'assemble par l'assembleur partagé
 # descripteur_ressource (ressources_commun.R).
 # Dérivation auditée (ADR-0054, décision #1362) : `artif_par_habitant`
@@ -172,12 +154,12 @@ ressource_artif_par_habitant <- function(agregats, jeu_reference, vintages) {
   jeux <- jeux_distincts(c(ensembles_m2, ensembles_m3))
   n <- length(ordre)
   blocs <- list(
-    cellules_part_artificialisation(
+    cellules_part(
       jeu_reference, statut_part(lignes$artif_m2, lignes$pop_debut),
-      jeux$jeu[seq_len(n)], axe = "etat", cle = "M2"),
-    cellules_part_artificialisation(
+      axe = "etat", cle = "M2", jeu = jeux$jeu[seq_len(n)]),
+    cellules_part(
       jeu_reference, statut_part(lignes$artif_m3, lignes$pop_fin),
-      jeux$jeu[n + seq_len(n)], axe = "etat", cle = "M3")
+      axe = "etat", cle = "M3", jeu = jeux$jeu[n + seq_len(n)])
   )
   list(
     cellules = do.call(rbind, blocs),
