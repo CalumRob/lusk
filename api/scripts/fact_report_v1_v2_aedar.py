@@ -138,11 +138,14 @@ class _Comparator:
         return Group(key=key)
 
     def bump(self, key: str, count: int, *, examples: Optional[list] = None,
-             ratios: Optional[Sequence[float]] = None, targets: Optional[set] = None) -> None:
+             ratios: Optional[Sequence[float]] = None, targets: Optional[set] = None,
+             vintage_pair: Optional[tuple] = None) -> None:
         if count <= 0:
             return
         group = self.group(key)
         group.count += count
+        if vintage_pair is not None:
+            group.record_vintage_pair(vintage_pair[0], vintage_pair[1], count=count)
         if examples:
             for example in examples:
                 if len(group.examples) < 3:
@@ -225,7 +228,8 @@ class _Comparator:
                 })
             for sig, count in counts.items():
                 group_key = f"value:{prefix}:{sig}"
-                self.bump(group_key, count, examples=examples, ratios=ratios)
+                self.bump(group_key, count, examples=examples, ratios=ratios,
+                          vintage_pair=(v1_sources_text, v2_sources_text))
             # per-fact difference rows (expected to be rare; bounded recording)
             if len(idxs) <= 200000:
                 for pos in idxs.tolist():
@@ -257,7 +261,8 @@ class _Comparator:
                     "v2_sources": v2_sources_text,
                 })
             for (s1, s2), count in pairs.items():
-                self.bump(f"status:{prefix}:{s1}->{s2}", count, examples=examples)
+                self.bump(f"status:{prefix}:{s1}->{s2}", count, examples=examples,
+                          vintage_pair=(v1_sources_text, v2_sources_text))
             if len(idxs) <= 200000:
                 for pos in idxs.tolist():
                     s1 = str(v1_statuses[pos])
@@ -282,7 +287,8 @@ class _Comparator:
             "v1_sources": v1_sources_text,
             "v2_sources": sources_example_v2,
         }
-        self.bump(sources_group_key, n, examples=[example])
+        self.bump(sources_group_key, n, examples=[example],
+                  vintage_pair=(v1_sources_text, sources_example_v2))
 
 
 def _parse_typequ_keys(v2_catalog_by_id: Mapping[str, Mapping[str, Any]]) -> list[str]:

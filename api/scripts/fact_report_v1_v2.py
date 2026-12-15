@@ -15,12 +15,11 @@ class for each difference group through a committed, reviewable rules table
 
 The script is read-only: it only issues GET/POST read requests to the two APIs
 and writes its report files to ``--out-dir`` (outside the repository).  It
-never connects to PostgreSQL itself, never reads passfiles, and never writes to
-either database.  Raw API responses are the only evidence used for values,
-statuses and provenance; catalogues and the v2 target set are read through the
-same APIs.
+never connects to PostgreSQL itself and never writes to either database.  Raw
+API responses are the only evidence used for values, statuses and provenance;
+catalogues and the v2 target set are read through the same APIs.
 
-Usage (both APIs running locally, passwords only via the default libpq passfile)::
+Usage (both APIs running locally)::
 
     python -m api.scripts.fact_report_v1_v2 \
         --v1-api http://127.0.0.1:18081 \
@@ -320,20 +319,42 @@ def _sources_same_vintage(v1_sources_text: Optional[str], v2_sources_text: Optio
     return bool(v1) and v1 == v2
 
 
+def _equal_vintage_pair_in_counts(vintage_pairs: Optional[Mapping[Any, int]]) -> Optional[tuple]:
+    """Return the first counted vintage pair with equal v1/v2 vintage ids."""
+    for pair, count in (vintage_pairs or {}).items():
+        if count <= 0:
+            continue
+        try:
+            v1_ids, v2_ids = pair
+        except (TypeError, ValueError):
+            continue
+        if set(v1_ids) and set(v1_ids) == set(v2_ids):
+            return tuple(v1_ids), tuple(v2_ids)
+    return None
+
+
 def classify_group(group_key: str, rules: Mapping[str, Any], *,
-                   examples: Optional[Sequence[Mapping[str, Any]]] = None) -> dict:
+                   examples: Optional[Sequence[Mapping[str, Any]]] = None,
+                   vintage_pairs: Optional[Mapping[Any, int]] = None) -> dict:
     """Exact group match first, then ordered glob patterns; else unclassified.
 
-    Guard: a "newer vintage" rule is refused when the compared facts carry the
-    same source vintage id (a different observation/reference date alone is
-    provenance presentation, never a newer vintage).
+    Guard: a "newer vintage" rule is refused when any fact of the group carries
+    the same source vintage id on both sides (a different observation or
+    reference date alone is provenance presentation, never a newer vintage).
+    ``vintage_pairs`` holds the group's counted vintage-id pairs, covering
+    aggregated count+example-only groups as well as recorded rows.
     """
     def result(rule: Mapping[str, Any], rule_name: str) -> dict:
         info = {"class": rule["class"], "decision": rule.get("decision"),
                 "reason": rule["reason"], "evidence": rule.get("evidence"),
                 "rule": rule_name}
-        if info["class"] == "newer vintage" and examples:
-            for example in examples:
+        if info["class"] == "newer vintage":
+            equal_pair = _equal_vintage_pair_in_counts(vintage_pairs)
+            if equal_pair is not None:
+                raise ValueError(
+                    f"rule {rule_name!r} classifies {group_key!r} as newer vintage "
+                    f"but the source vintage ids are equal (counted pair {equal_pair!r})")
+            for example in examples or []:
                 if _sources_same_vintage(example.get("v1_sources"),
                                          example.get("v2_sources")):
                     raise ValueError(
@@ -557,7 +578,7 @@ def flatten_v2_values(resource_id: str, payload: Mapping[str, Any],
 
 
 # ---------------------------------------------------------------------------
-# HTTP pulls (read-only, no database access, no passfile handling)
+# HTTP pulls (read-only, no database access)
 
 
 def _get_json(url: str, *, timeout: float = 300.0, retries: int = 2) -> Any:
@@ -696,6 +717,18 @@ class Group:
     examples: list = field(default_factory=list)
     ratios: list = field(default_factory=list)
     targets: set = field(default_factory=set)
+    vintage_pairs: dict = field(default_factory=dict)
+
+    def record_vintage_pair(self, v1_sources_text: Optional[str],
+                            v2_sources_text: Optional[str], count: int = 1) -> None:
+        if count <= 0:
+            return
+        v1_ids = tuple(sorted(_source_vintage_ids(v1_sources_text)))
+        v2_ids = tuple(sorted(_source_vintage_ids(v2_sources_text)))
+        if not v1_ids and not v2_ids:
+            return
+        pair = (v1_ids, v2_ids)
+        self.vintage_pairs[pair] = self.vintage_pairs.get(pair, 0) + count
 
     def example(self, row: Mapping[str, Any]) -> None:
         if len(self.examples) < 3:
@@ -821,6 +854,7 @@ def split_couverture_programmes_to_zero(differences: list[dict], groups: dict[st
         group = groups.setdefault(group_key, Group(key=group_key))
         group.count += 1
         group.example(row)
+        group.record_vintage_pair(row.get("v1_sources"), row.get("v2_sources"))
         ratio = _row_ratio(row)
         if ratio is not None and len(group.ratios) < 500:
             group.ratios.append(ratio)
@@ -847,6 +881,7 @@ def compare_facts(v1_facts: dict, v2_facts: dict, mapping: Mapping[str, Any],
         group = groups.setdefault(group_key, Group(key=group_key))
         group.count += 1
         group.example(row)
+        group.record_vintage_pair(row.get("v1_sources"), row.get("v2_sources"))
         if ratio is not None and isinstance(ratio, (int, float)) and math.isfinite(ratio):
             if len(group.ratios) < 500:
                 group.ratios.append(float(ratio))
@@ -946,7 +981,8 @@ def write_outputs(out_dir: str | Path, *, differences: list[dict], groups: dict[
                   rules: Mapping[str, Any], mapping: Mapping[str, Any], metadata: dict) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    classes = {key: classify_group(key, rules, examples=groups[key].examples)
+    classes = {key: classify_group(key, rules, examples=groups[key].examples,
+                                   vintage_pairs=groups[key].vintage_pairs)
                for key in groups}
     for row in differences:
         info = classes[row["group_key"]]
@@ -1182,6 +1218,28 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
                  "source difference, each listed in its own group). `decision` cites the committed "
                  "decision or producer evidence for the proposed class. Full per-fact rows are in "
                  "`differences.csv`; the same group table is in `groups.csv`.")
+    row_counts: dict[str, int] = {}
+    for row in differences:
+        key = row.get("group_key")
+        row_counts[key] = row_counts.get(key, 0) + 1
+    total_counted = sum(group.count for group in groups.values())
+    aggregated = sorted(
+        (key, group.count, row_counts.get(key, 0))
+        for key, group in groups.items()
+        if row_counts.get(key, 0) < group.count)
+    if aggregated:
+        names = ", ".join(
+            f"`{key}` ({count} counted, {rows} CSV rows)"
+            for key, count, rows in aggregated)
+        lines.append(
+            f"Reconciliation: `differences.csv` has {len(differences)} data rows against "
+            f"{total_counted} counted difference facts; "
+            f"{total_counted - len(differences)} facts are held in {len(aggregated)} "
+            f"count+example-only groups without per-fact CSV rows: {names}.")
+    else:
+        lines.append(
+            f"Reconciliation: `differences.csv` has {len(differences)} data rows against "
+            f"{total_counted} counted difference facts (one row per fact).")
     lines.append("")
     lines.append("| Group | Class proposed | Facts | Decision cited | Reason / evidence |")
     lines.append("| --- | --- | ---: | --- | --- |")
@@ -1500,6 +1558,8 @@ def run_report(*, v1_api: str, v2_api: str, out_dir: str | Path,
                     group.examples[:max(0, 3 - len(existing.examples))])
                 existing.ratios.extend(group.ratios)
                 existing.targets.update(group.targets)
+                for pair, count in group.vintage_pairs.items():
+                    existing.vintage_pairs[pair] = existing.vintage_pairs.get(pair, 0) + count
             else:
                 groups[key] = group
     for key in ("v1_rows", "v1_unique_facts"):

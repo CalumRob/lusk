@@ -376,6 +376,32 @@ def test_newer_vintage_rule_refuses_equal_source_vintage_ids():
                                  examples=newer_vintages)["class"] == "newer vintage"
 
 
+def test_newer_vintage_guard_checks_counted_vintage_pairs_of_aggregated_group(tmp_path):
+    rules = {"rules": [{
+        "group": "v2_only_outside_v1_target:x", "class": "newer vintage",
+        "decision": "d", "reason": "r",
+    }]}
+    group = report.Group(key="v2_only_outside_v1_target:x", count=5000)
+    # The stored example looks like a genuine newer vintage...
+    group.example({
+        "target_type": "aav", "target_id": "1",
+        "coordinates": "multiple coordinates", "diff_kind": "v2_only",
+        "v1_value": "", "v2_value": "", "v1_status": "", "v2_status": "not_available",
+        "v1_sources": "ort@2025@2025-01-01", "v2_sources": "ort@2026-10@2026-10-20",
+    })
+    # ...but the counted vintage pairs (all facts of the aggregated group) show equal vintages.
+    group.record_vintage_pair("ort@2026-10@2026-03-10", "ort@2026-10@2026-10-20", count=4999)
+    group.record_vintage_pair("ort@2025@2025-01-01", "ort@2025@2025-12-31", count=1)
+    assert sum(group.vintage_pairs.values()) == group.count
+    with pytest.raises(ValueError, match="vintage ids are equal"):
+        report.classify_group(group.key, rules, examples=group.examples,
+                              vintage_pairs=group.vintage_pairs)
+    # Aggregated record_row=False groups have no CSV rows; write_outputs still refuses.
+    with pytest.raises(ValueError, match="vintage ids are equal"):
+        report.write_outputs(tmp_path, differences=[], groups={group.key: group},
+                             rules=rules, mapping=MAPPING, metadata={})
+
+
 def test_split_couverture_programmes_to_zero_uses_v2_programme_facts():
     v2 = {}
 
@@ -462,6 +488,7 @@ def test_outputs_written_to_outside_dir(tmp_path):
                                    metadata=metadata)
     report_text = Path(outputs["report"]).read_text(encoding="utf-8")
     assert "Unclassified" in report_text
+    assert "Reconciliation:" in report_text
     assert Path(outputs["differences"]).exists()
     assert Path(outputs["groups"]).exists()
     assert Path(outputs["metadata"]).exists()
