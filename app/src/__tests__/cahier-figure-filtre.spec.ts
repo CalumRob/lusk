@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import { cahierFigures, parseCahier } from '../cahier/cahier'
+import { figureSpecInvalidPath } from '../cahier/document'
 import { figureFiltreRetenusLabel } from '../cahier/content'
 import { cellulesLiees, composeFigure, figureSources } from '../cahier/figure/grammar'
 import { figureReads } from '../cahier/figure/read'
@@ -439,6 +440,109 @@ describe('filtre — verbalisation du sous-titre auto', () => {
   })
 })
 
+describe('filtre — prédicats relatifs au territoire (#1463)', () => {
+  const communeA = reference.find((t) => t.territoire === '22001')!
+  const communeC = reference.find((t) => t.territoire === '29001')!
+  const bretagne = reference.find((t) => t.territoire === '53')!
+  const ctxFocal = { reference, cohorts: indexCohorts([]), discovery, territoireFocal: communeA }
+  const ctxSansFocal = { reference, cohorts: indexCohorts([]), discovery }
+  const relatif = (attribut: string, valeurs: string[]): FiltreExpression => ({
+    kind: 'predicat',
+    source: { kind: 'reference', attribut, niveau: 'commune' },
+    condition: { kind: 'dans', valeurs },
+  })
+
+  it('relatif seul : même EPCI que le territoire focal (22001) — inclusion et membres', () => {
+    const expr = relatif('epci', ['@territoire'])
+    expect(analyserFiltrePourCible(expr, communeA, 'nuage', ctxFocal).passants.map((t) => t.territoire)).toEqual(['22001'])
+    const hors = analyserFiltrePourCible(expr, communeC, 'nuage', ctxFocal)
+    expect(hors.passants).toEqual([])
+    expect(hors.exclus).toBe(true)
+    // Cible région aux Barres : les membres retenus sont les communes de l'EPCI du focal.
+    const membres = analyserFiltrePourCible(expr, bretagne, 'barres', ctxFocal)
+    expect(membres.effet).toBe('membres')
+    expect(membres.passants.map((t) => t.territoire)).toEqual(['22001', '22002'])
+  })
+
+  it('relatif ∪ fixe : une catégorie fixe hors EPCI du focal passe aussi', () => {
+    const expr = relatif('epci', ['@territoire', '200000002'])
+    const membres = analyserFiltrePourCible(expr, bretagne, 'barres', ctxFocal)
+    expect(membres.passants.map((t) => t.territoire)).toEqual(['22001', '22002', '29001'])
+  })
+
+  it('focal absent à l’évaluation : relatif seul = Inconnu (exclu au sommet), fixe qui matche sauve', () => {
+    const seul = analyserFiltrePourCible(relatif('epci', ['@territoire']), communeA, 'nuage', ctxSansFocal)
+    expect(seul.passants).toEqual([])
+    expect(seul.exclus).toBe(true)
+    // Densité 7 fixe + relatif sans focal : 22001 (densité 7) passe par le fixe.
+    const sauve = relatif('classe-densite', ['@territoire', '7'])
+    expect(analyserFiltrePourCible(sauve, communeA, 'nuage', ctxSansFocal).passants.map((t) => t.territoire)).toEqual(['22001'])
+    const communeB = reference.find((t) => t.territoire === '22002')!
+    expect(analyserFiltrePourCible(sauve, communeB, 'nuage', ctxSansFocal).passants).toEqual([])
+  })
+
+  it('focal sans catégorie résolue (commune sans EPCI) : relatif = Inconnu', () => {
+    const sansEpci = { ...communeC, epci: null } as Territoire
+    const ctx = { ...ctxSansFocal, territoireFocal: sansEpci }
+    const analyse = analyserFiltrePourCible(relatif('epci', ['@territoire']), communeA, 'nuage', ctx)
+    expect(analyse.passants).toEqual([])
+    expect(analyse.exclus).toBe(true)
+  })
+
+  it('compte de condition seule : les relatifs comptent comme les catégories', () => {
+    const communes = reference.filter((t) => t.type === 'commune')
+    expect(compterRetenusCondition(
+      { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['@territoire'] } },
+      communes, ctxFocal)).toEqual({ retenus: 2, total: 3 })
+    expect(compterRetenusCondition(
+      { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['@territoire'] } },
+      communes, ctxSansFocal)).toEqual({ retenus: 0, total: 3 })
+  })
+
+  it('verbalisation : le libellé relatif en toutes lettres, jamais le sentinelle ni un code', () => {
+    const ctx = { reference, discovery }
+    const epci = enSpec(relatif('epci', ['@territoire']) as FiltrePredicat)
+    expect(verbaliserFiltre(epci, ctx)).toBe('Même EPCI que le territoire')
+    expect(verbaliserFiltre(enSpec(relatif('classe-densite', ['@territoire']) as FiltrePredicat), ctx))
+      .toBe('Même classe de densité que le territoire')
+    expect(verbaliserFiltre(enSpec(relatif('departement', ['@territoire']) as FiltrePredicat), ctx))
+      .toBe('Même département que le territoire')
+    expect(verbaliserFiltre(enSpec(relatif('littoral', ['@territoire']) as FiltrePredicat), ctx))
+      .toBe('Littoral comme le territoire')
+    // Relatif + fixe : les deux libellés, le sentinelle jamais affiché.
+    const mixte = verbaliserFiltre(enSpec(relatif('classe-densite', ['@territoire', '7']) as FiltrePredicat), ctx) ?? ''
+    expect(mixte).toContain('même classe de densité que le territoire')
+    expect(mixte).toContain('Rural dispersé')
+    expect(mixte).not.toContain('@territoire')
+  })
+
+  it('validateur : sentinelle accepté en référence « dans » seulement, sentinelles inconnus refusés par nom', () => {
+    const specAvec = (filtre: unknown) => ({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: population },
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      texts: {}, filtre,
+    })
+    const filtreDe = (source: unknown, valeurs: string[]) => ({
+      conditions: { A: { source, condition: { kind: 'dans', valeurs } } },
+      expression: 'A', auto: true,
+    })
+    const refEpci = { kind: 'reference', attribut: 'epci', niveau: 'commune' }
+    const cellCommune = { kind: 'cellule', cellule: population, niveau: 'commune' }
+    // Sentinelle seul ou mêlé au fixe : stocké valide (aller-retour du stockage).
+    expect(figureSpecInvalidPath(specAvec(filtreDe(refEpci, ['@territoire'])))).toBeNull()
+    expect(figureSpecInvalidPath(specAvec(filtreDe(refEpci, ['@territoire', '200000001'])))).toBeNull()
+    // Sentinelle dans une condition Cellule : refusé, nommé avec son chemin.
+    const refuseCellule = figureSpecInvalidPath(specAvec(filtreDe(cellCommune, ['@territoire']))) ?? ''
+    expect(refuseCellule).toContain('figure.filtre.conditions.A.condition.valeurs')
+    expect(refuseCellule).toContain('@territoire')
+    // Sentinelle inconnu, même en référence : refusé par nom.
+    const refuseInconnu = figureSpecInvalidPath(specAvec(filtreDe(refEpci, ['@departement-outre']))) ?? ''
+    expect(refuseInconnu).toContain('figure.filtre.conditions.A.condition.valeurs')
+    expect(refuseInconnu).toContain('@departement-outre')
+  })
+})
+
 /* -------------------------------------------------------------- Nuage */
 
 const indX = { resource: 'ind_x', coordinates: {} }
@@ -490,6 +594,29 @@ describe('filtre Nuage — inclusion des lignes', () => {
     expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '29001'])
     expect(model.nonTracees.count).toBe(0)
     expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
+  })
+
+  it('relatif « même EPCI » : seuls les points de l’EPCI du territoire du Cahier sont dessinés (#1463)', () => {
+    const memeEpci = enSpec({
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'epci', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: ['@territoire'] },
+    })
+    const focale = reference.find((t) => t.territoire === '22001')!
+    const model = composeFigure({
+      spec: { ...specNuage, filtre: memeEpci }, reference, cohorts: cohortsNuage,
+      discovery: discoveryNuage, cahierTerritory: focale,
+    })
+    expect(model.points.map((p) => p.key).sort()).toEqual(['22001', '22002'])
+    expect(model.filterInfo).toMatchObject({ retenues: 2, total: 3 })
+    expect(model.subtitle).toContain('Même EPCI que le territoire')
+    expect(texteAppercuFiltre(model)).toContain('2 communes retenues sur 3')
+    // Sans territoire de Cahier (lecteur ouvert) : le relatif est Inconnu partout — rien n’est dessiné.
+    const ouvert = composeFigure({
+      spec: { ...specNuage, filtre: memeEpci }, reference, cohorts: cohortsNuage,
+      discovery: discoveryNuage, cahierTerritory: null,
+    })
+    expect(ouvert.points).toEqual([])
   })
 
   it('communes > 20 000 via une Cellule non tracée (ni X, ni Y, ni Couleur)', () => {

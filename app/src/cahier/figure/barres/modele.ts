@@ -194,7 +194,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // barres et des segments ne bouge jamais ; un segment agrégeant depuis le
   // niveau d'un prédicat se recalcule sur ses passants, un prédicat à son
   // niveau propre laisse la valeur publiée intacte.
-  const contexteFiltre = { reference, cohorts: index, discovery }
+  // Territoire focal du Cahier (#1463) : les prédicats relatifs (figure et par barre) se résolvent sur lui.
+  const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: cahier }
   // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
   const filtreResolu = resoudreFiltre(spec.filtre)
   // Filtres par sous-barre (#1453) : résolus une fois par barre, dans l'ordre

@@ -28,7 +28,7 @@ import {
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
 } from '../../content'
-import { attributReference, categoriesReference } from '../referencesCouleur'
+import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { idBarre, sousBarres } from '../types'
@@ -472,6 +472,12 @@ export interface ContexteFiltre {
   reference: readonly Territoire[]
   cohorts: CohortIndexMap
   discovery: readonly FigureDiscoveryResource[]
+  /**
+   * Le territoire focal du Cahier (#1463) : la catégorie relative d'un
+   * prédicat se résout sur LUI (même résolveur du registre que les candidats).
+   * Absent ou sans catégorie résolue ⇒ la part relative est Inconnu.
+   */
+  territoireFocal?: Territoire | null
 }
 
 /**
@@ -633,6 +639,8 @@ function resoudrePredicatSurTerritoire(
   territoire: Territoire,
   ctx: ContexteFiltre,
   parId: ReadonlyMap<string, Territoire>,
+  /** Catégories focales relatives déjà résolues, par attribut (#1463) : résolues UNE fois par analyse/compte. */
+  cacheRelatif?: Map<string, string | null>,
 ): ValeurTriFiltre {
   const { source, condition } = predicat
   if (source.kind === 'reference') {
@@ -640,7 +648,22 @@ function resoudrePredicatSurTerritoire(
     if (!attribut) return 'inconnu'
     const categorie = attribut.resolve(territoire, parId)
     if (!categorie) return 'inconnu'
-    return conditionTriFiltre(condition, categorie.key)
+    if (condition.kind !== 'dans' || !condition.valeurs.includes(VALEUR_RELATIVE_TERRITOIRE)) {
+      return conditionTriFiltre(condition, categorie.key)
+    }
+    // Prédicat relatif (#1463) : un fixe qui matche passe toujours ; sinon la
+    // part relative compare à la catégorie du territoire focal — focal absent
+    // ou sans catégorie résolue ⇒ Inconnu, jamais Non.
+    if (condition.valeurs.some((v) => v !== VALEUR_RELATIVE_TERRITOIRE && v === categorie.key)) return 'oui'
+    const focal = ctx.territoireFocal
+    if (!focal) return 'inconnu'
+    let cleFocale = cacheRelatif?.get(attribut.key)
+    if (cleFocale === undefined) {
+      cleFocale = attribut.resolve(focal, parId)?.key ?? null
+      cacheRelatif?.set(attribut.key, cleFocale)
+    }
+    if (cleFocale === null) return 'inconnu'
+    return cleFocale === categorie.key ? 'oui' : 'non'
   }
   const lecture = resolveCohortValue(source.cellule, source.niveau, territoire.territoire, ctx.cohorts)
   if (lecture.value === null) return 'inconnu'
@@ -663,9 +686,10 @@ export function compterRetenusCondition(
   const predicat: FiltrePredicat = { kind: 'predicat', source: entree.source, condition: entree.condition }
   if (entree.libre || predicatDansVide(predicat)) return null
   const parId = indexDe(ctx.reference).parTypeId
+  const cacheRelatif = new Map<string, string | null>()
   let retenus = 0
   for (const candidat of candidats) {
-    if (resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId) === 'oui') retenus += 1
+    if (resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif) === 'oui') retenus += 1
   }
   return { retenus, total: candidats.length }
 }
@@ -720,14 +744,16 @@ export function analyserFiltrePourCible(
   const candidats = aMembres ? descendantsAuNiveau(cible, niveauCandidats, ctx.reference) : [cible]
   // Index territorial mémoïsé par référence (#1089 revue S4) : jamais reconstruit par cible.
   const parId = indexDe(ctx.reference).parTypeId
+  // Catégories focales des prédicats relatifs (#1463) : résolues une fois par attribut pour toute l'analyse.
+  const cacheRelatif = new Map<string, string | null>()
   const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
     if (!applicable(predicat) || predicat.libre) return 'neutre'
     const niveau = predicat.source.niveau
-    if (niveau === candidat.type) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId)
+    if (niveau === candidat.type) return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
     if (rangNiveau(niveau) > rangNiveau(candidat.type as FigureLevel)) {
       // Unité sous le niveau mesuré : jugée sur son ancêtre unique, neutre sinon.
       const contrepartie = contrepartieAuNiveau(candidat, niveau, ctx.reference)
-      return contrepartie ? resoudrePredicatSurTerritoire(predicat, contrepartie, ctx, parId) : 'neutre'
+      return contrepartie ? resoudrePredicatSurTerritoire(predicat, contrepartie, ctx, parId, cacheRelatif) : 'neutre'
     }
     return 'inconnu'
   }
@@ -870,7 +896,16 @@ function libellePredicatFiltre(predicat: FiltrePredicat, ctx: ContexteVerbalisat
       for (const categorie of categoriesReference(attribut, ctx.reference, source.niveau)) parCle.set(categorie.key, categorie.label)
     }
     const labels = condition.valeurs.map((cle) =>
-      parCle.get(cle) ?? ctx.reference.find((t) => t.territoire === cle)?.nom ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL)
+      cle === VALEUR_RELATIVE_TERRITOIRE
+        // Prédicat relatif (#1463) : son libellé en toutes lettres, jamais le sentinelle ;
+        // fragment minuscule quand il est joint aux autres catégories.
+        ? minuscule(attribut?.libelleRelatif ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL)
+        : parCle.get(cle) ?? ctx.reference.find((t) => t.territoire === cle)?.nom ?? FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL)
+    // Relatif seul : le libellé relatif EST le fragment (« Même EPCI que le territoire »),
+    // sans répéter le nom de l'attribut devant.
+    if (condition.valeurs.length === 1 && condition.valeurs[0] === VALEUR_RELATIVE_TERRITOIRE) {
+      return minuscule(attribut?.libelleRelatif ?? labels[0]!)
+    }
     // Fragments en minuscule ; le sous-titre capitalise son seul début de phrase.
     if (attribut?.categoriesSeules) return minuscule(labels.join(' ou '))
     return minuscule(`${nom} : ${labels.join(' ou ')}`)

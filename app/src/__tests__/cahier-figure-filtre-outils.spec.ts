@@ -866,3 +866,69 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     expect(w.find('[data-filtre-effet]').text()).toContain('ne garde que les communes')
   })
 })
+
+describe('prédicat relatif au territoire dans l’éditeur (#1463)', () => {
+  const communeA = reference.find((t) => t.territoire === '22001')!
+  const conditionEpci = (valeurs: string[]) => ({
+    source: { kind: 'reference' as const, attribut: 'epci', niveau: 'commune' as const },
+    condition: { kind: 'dans' as const, valeurs },
+  })
+  function monterRelatif(territoire: Territoire | null, valeurs: string[]) {
+    const wrapper = mount(FiltreEditor, {
+      props: {
+        modelValue: { conditions: { A: conditionEpci(valeurs) }, expression: 'A', auto: true },
+        niveauLignes: 'commune', mode: 'nuage',
+        discovery, reference, cohorts: [], territoire,
+      },
+    })
+    montages.push(wrapper)
+    return wrapper
+  }
+
+  it('commune focale avec EPCI : l’entrée « Même EPCI que le territoire » existe et se coche comme une catégorie', async () => {
+    const w = monterRelatif(communeA, [])
+    const caseRelatif = w.find('[data-filtre-categorie="@territoire"]')
+    expect(caseRelatif.exists()).toBe(true)
+    expect(caseRelatif.element.closest('label')!.textContent).toContain('Même EPCI que le territoire')
+    await caseRelatif.setValue(true)
+    const emis = w.emitted('update:modelValue')?.at(-1)?.[0] as any
+    expect(emis.conditions.A.condition.valeurs).toEqual(['@territoire'])
+  })
+
+  it('commune focale sans EPCI : pas d’entrée EPCI relative', () => {
+    const sansEpci = { ...reference.find((t) => t.territoire === '29001')!, epci: null } as Territoire
+    const w = monterRelatif(sansEpci, [])
+    expect(w.find('[data-filtre-categorie="@territoire"]').exists()).toBe(false)
+    // Les catégories fixes restent offertes.
+    expect(w.find('[data-filtre-categorie="200000001"]').exists()).toBe(true)
+  })
+
+  it('territoire ouvert (focal null) : aucune entrée relative', () => {
+    const w = monterRelatif(null, [])
+    expect(w.find('[data-filtre-categorie="@territoire"]').exists()).toBe(false)
+  })
+
+  it('entrée relative déjà stockée : cochée, et le compte de condition inclut les relatifs', () => {
+    // 22001 et 22002 partagent l’EPCI du focal : 2 retenues sur 3 communes.
+    const w = monterRelatif(communeA, ['@territoire'])
+    const caseRelatif = w.find('[data-filtre-categorie="@territoire"]')
+    expect((caseRelatif.element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('[data-filtre-retenus]').text()).toBe('Retient 2 communes sur 3')
+  })
+
+  it('dialogue complet : DataChooser transmet le territoire du Cahier à l’éditeur', async () => {
+    const spec = specNuage({
+      conditions: { A: conditionEpci([]) }, expression: 'A', auto: true,
+    })
+    const w = mount(DataChooser, {
+      props: {
+        open: true, discovery, loading: false, error: null,
+        level: 'commune', spec, targetEncoding: 'filtre',
+        prereglages: FIGURE_PREREGLAGES, reference, territoire: communeA,
+      },
+    })
+    montages.push(w)
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-categorie="@territoire"]').exists()).toBe(true)
+  })
+})

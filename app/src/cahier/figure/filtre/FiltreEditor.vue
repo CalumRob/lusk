@@ -43,7 +43,7 @@ import {
   type FiltreCondition, type FiltreConditionEntree, type FiltreSpecData,
 } from '../core/filtre'
 import {
-  ATTRIBUTS_REFERENCE, attributReference, categoriesReference, indexReference,
+  ATTRIBUTS_REFERENCE, VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference, indexReference,
 } from '../referencesCouleur'
 import { matchesText } from '../search'
 import { FIGURE_LEVELS, type FigureLevel } from '../types'
@@ -68,7 +68,12 @@ const props = withDefaults(defineProps<{
   chargement?: boolean
   /** Le compte du modèle composé du brouillon (jamais un second calcul). */
   apercu?: string | null
-}>(), { chargement: false, apercu: null })
+  /**
+   * Le territoire focal du Cahier (#1463) : l'entrée relative « Même X que le
+   * territoire » n'existe que s'il résout l'attribut de la condition choisie.
+   */
+  territoire?: Territoire | null
+}>(), { chargement: false, apercu: null, territoire: null })
 
 const emit = defineEmits<{ 'update:modelValue': [filtre: FiltreSpecData] }>()
 
@@ -474,6 +479,7 @@ const texteRetenuSelection = computed<string | null>(() => {
   const candidats = props.reference.filter((t) => ids.has(t.territoire))
   const compte = compterRetenusCondition(sel.entree, candidats, {
     reference: props.reference, cohorts: indexCohortes.value, discovery: props.discovery,
+    territoireFocal: props.territoire,
   })
   return compte ? figureFiltreRetientLabel(compte.retenus, compte.total, source.niveau) : null
 })
@@ -619,7 +625,11 @@ function surNiveau(ev: Event): void {
     const cles = attribut
       ? new Set(categoriesReference(attribut, props.reference, niveau).map((c) => c.key))
       : new Set<string>()
-    entree.condition = { kind: 'dans', valeurs: entree.condition.valeurs.filter((v) => cles.has(v)) }
+    // Le sentinelle relatif (#1463) n'est pas une catégorie du niveau : il survit au changement.
+    entree.condition = {
+      kind: 'dans',
+      valeurs: entree.condition.valeurs.filter((v) => v === VALEUR_RELATIVE_TERRITOIRE || cles.has(v)),
+    }
   }
   avecEntree(sel.lettre, entree)
 }
@@ -639,6 +649,23 @@ const categoriesSelection = computed(() => {
   }
   return categoriesReference(attribut, props.reference, niveau)
     .map((categorie) => ({ ...categorie, compte: comptes.get(categorie.key) ?? 0 }))
+})
+
+/**
+ * L'entrée relative de la condition choisie (#1463) : présente seulement quand
+ * le territoire focal résout l'attribut via le registre (même résolveur que
+ * l'évaluation) — commune sans EPCI ou lecteur ouvert : absente, sans repli.
+ * Son compte est celui de la catégorie du focal, comme les autres lignes.
+ */
+const relatifSelection = computed(() => {
+  const sel = selectionnee.value
+  if (!sel || sel.entree.source.kind !== 'reference' || !props.territoire) return null
+  const attribut = attributReference(sel.entree.source.attribut)
+  if (!attribut) return null
+  const focale = attribut.resolve(props.territoire, indexReference(props.reference))
+  if (!focale) return null
+  const compte = categoriesSelection.value.find((c) => c.key === focale.key)?.compte ?? 0
+  return { cle: VALEUR_RELATIVE_TERRITOIRE, label: attribut.libelleRelatif, compte }
 })
 function basculerCategorie(cle: string, ev: Event): void {
   const sel = selectionnee.value
@@ -720,6 +747,16 @@ function libelleRessource(ressource: FigureDiscoveryResource): string {
           </select>
         </label>
         <div v-if="selectionnee.entree.source.kind === 'reference'" class="filtre-editeur__categories" role="group">
+          <label v-if="relatifSelection" class="filtre-editeur__categorie">
+            <input
+              type="checkbox"
+              :data-filtre-categorie="relatifSelection.cle"
+              :checked="selectionnee.entree.condition.kind === 'dans' && selectionnee.entree.condition.valeurs.includes(relatifSelection.cle)"
+              @change="basculerCategorie(relatifSelection.cle, $event)"
+            />
+            <span>{{ relatifSelection.label }}</span>
+            <span class="filtre-editeur__compte">{{ relatifSelection.compte }}</span>
+          </label>
           <label v-for="categorie in categoriesSelection" :key="categorie.key" class="filtre-editeur__categorie">
             <input
               type="checkbox"

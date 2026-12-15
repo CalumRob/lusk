@@ -151,7 +151,8 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const nonTracees: FigureNonTracee[] = []
   // Filtre de population (#1089) : le Nuage applique inclusion + membres. Une
   // ligne exclue est hors population — cachée, jamais comptée non tracée.
-  const contexteFiltre = { reference, cohorts: index, discovery }
+  // Territoire focal du Cahier (#1463) : les prédicats relatifs se résolvent sur lui.
+  const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: input.cahierTerritory ?? null }
   // Expression invalide (#1089 revue) : erreur honnête, jamais de données non filtrées.
   const filtreResolu = resoudreFiltre(spec.filtre)
   const colourValuesByKey = new Map<string, number>()
