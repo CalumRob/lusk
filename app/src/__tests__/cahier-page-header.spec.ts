@@ -33,7 +33,7 @@ describe('CahierPageHeader — contrôle de comparaison par surface (#1465)', ()
       },
     })
     expect(wrapper.findAllComponents(BoutonComparaison)).toHaveLength(1)
-    expect(wrapper.get('.page-heading-comparaison-controls').exists()).toBe(true)
+    expect(wrapper.find('.page-heading-comparaison-controls').exists()).toBe(true)
     expect(wrapper.find('.page-heading-builder-trigger').exists()).toBe(true)
     expect(wrapper.get('.page-heading-territory').text()).toContain('Commune A')
     wrapper.unmount()
