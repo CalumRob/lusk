@@ -112,7 +112,7 @@ aedar_v2_brut_inputs <- function() {
       base$n_addresses <- rep(as.numeric(n_adr), nrow(base))
       base$n_observed <- rep(as.numeric(n_obs), nrow(base))
       base$coverage_status <- rep(
-        if (couvert) "covered" else "uncovered_no_address_origins",
+        if (couvert) "covered" else "uncovered_no_bdnb_residential_origins",
         nrow(base))
       cbind(base, mesures)
     })

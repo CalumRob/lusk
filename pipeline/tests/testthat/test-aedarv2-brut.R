@@ -31,7 +31,8 @@ test_that("construire_brut_aedar_agregats lit les quatre fichiers épinglés et 
   # 29083 sans adresse : toutes les mesures sont NA, couverture déclarée.
   ile <- brut$commune[brut$commune$territory_id == "29083", , drop = FALSE]
   expect_equal(nrow(ile), 235L)
-  expect_true(all(ile$coverage_status == "uncovered_no_address_origins"))
+  expect_true(all(ile$coverage_status ==
+                    "uncovered_no_bdnb_residential_origins"))
   expect_true(all(is.na(ile$count_5_walk_share)))
   expect_false(any(is.na(brut$region$count_5_walk_share)))
 })

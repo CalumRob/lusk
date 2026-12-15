@@ -158,6 +158,17 @@ test_that("verifier_aedar_reel : tamper les faits bruts est refusé (couverture,
   brut$epci$territory_id[brut$epci$territory_id == "200000001"] <- "299999999"
   expect_error(aedar_verrou_appel(fixture, brut = brut),
                "territoires du niveau epci")
+  # Code de couverture hors du vocabulaire fermé : refus nommant le code.
+  brut <- fixture$brut
+  brut$commune$coverage_status[brut$commune$territory_id == "22001"] <-
+    "peut_etre"
+  expect_error(aedar_verrou_appel(fixture, brut = brut),
+               "coverage_status invalide.*peut_etre")
+  # Non couvert avec n_addresses > 0 : couverture incohérente.
+  brut <- fixture$brut
+  brut$commune$n_addresses[brut$commune$territory_id == "29083"] <- 5
+  expect_error(aedar_verrou_appel(fixture, brut = brut),
+               "couverture incohérente")
   # Niveau manquant / brut non conforme.
   brut <- fixture$brut
   brut$region <- NULL

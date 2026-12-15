@@ -194,12 +194,15 @@ construire_agregats_aedar <- function(brut_aedar_agregats, squelette) {
               "d'un même territoire")
     }
     couverture <- mat_cov[, 1L]
-    if (!all(couverture %in% c("covered", "uncovered_no_address_origins"))) {
+    couvert <- couverture == "covered"
+    if (!all(couverture %in% AEDAR_COVERAGE_STATUSES)) {
       manquer("niveau ", level, " : coverage_status invalide : ",
               paste(unique(couverture[!couverture %in%
-                  c("covered", "uncovered_no_address_origins")]), collapse = ", "))
+                  AEDAR_COVERAGE_STATUSES]), collapse = ", "),
+              " (codes admis : ",
+              paste(AEDAR_COVERAGE_STATUSES, collapse = ", "), ")")
     }
-    if (any((adr > 0) != (couverture == "covered")) ||
+    if (any((adr > 0) != couvert) || any((adr == 0) != !couvert) ||
         any(!is.finite(adr)) || any(adr < 0)) {
       manquer("niveau ", level, " : couverture incohérente avec n_addresses")
     }
@@ -209,7 +212,7 @@ construire_agregats_aedar <- function(brut_aedar_agregats, squelette) {
         any(mat_obs > mat_adr)) {
       manquer("niveau ", level, " : n_observed hors [0, n_addresses]")
     }
-    couvert_lignes <- rep(couverture == "covered",
+    couvert_lignes <- rep(couvert,
                           each = AEDAR_TYPEQU_REGISTRY_COUNT)
     for (mesure in AEDAR_AGGREGATE_MEASURES) {
       v <- as.numeric(x[[mesure]])
@@ -242,7 +245,7 @@ construire_agregats_aedar <- function(brut_aedar_agregats, squelette) {
     observe_ok <- vapply(seq_len(n_terr), function(i)
       all(is.finite(mat_obs[i, ]) & mat_obs[i, ] >= 0 &
             mat_obs[i, ] <= mat_adr[i, ]), logical(1))
-    commun <- couverture == "covered" & is.finite(adr) & adr > 0 & observe_ok
+    commun <- couvert & is.finite(adr) & adr > 0 & observe_ok
     terr <- data.frame(
       type = rep(level, n_terr), code = codes_sq,
       n_addresses = adr, coverage_status = couverture,

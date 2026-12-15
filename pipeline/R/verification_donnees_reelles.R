@@ -1625,10 +1625,17 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
         "Verrou « données réelles » cassé — ", sujet,
         " : n_addresses incohérent entre TYPEQU au niveau ", level, ".")))
     }
-    if (!all(x$coverage_status %in%
-               c("covered", "uncovered_no_address_origins")) ||
-        !all((as.numeric(x$n_addresses) > 0) ==
-               (as.character(x$coverage_status) == "covered"))) {
+    couverture_x <- as.character(x$coverage_status)
+    if (!all(couverture_x %in% AEDAR_COVERAGE_STATUSES)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : coverage_status invalide : ",
+        paste(unique(couverture_x[!couverture_x %in%
+                    AEDAR_COVERAGE_STATUSES]), collapse = ", "),
+        " au niveau ", level, ".")))
+    }
+    if (!all((as.numeric(x$n_addresses) > 0) == (couverture_x == "covered")) ||
+        !all((as.numeric(x$n_addresses) == 0) == (couverture_x != "covered"))) {
       stop(erreur_verrou_casse(paste0(
         "Verrou « données réelles » cassé — ", sujet,
         " : couverture incohérente avec n_addresses au niveau ", level, ".")))
@@ -1640,7 +1647,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
         "Verrou « données réelles » cassé — ", sujet,
         " : dénominateurs invalides au niveau ", level, ".")))
     }
-    couvert <- x$coverage_status == "covered"
+    couvert <- couverture_x == "covered"
     for (mesure in AEDAR_AGGREGATE_MEASURES) {
       v <- as.numeric(x[[mesure]])
       if ((any(couvert) && any(!is.finite(v[couvert]))) ||

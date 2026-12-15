@@ -44,7 +44,7 @@ test_that("construire_agregats_aedar : faits denses, mesures copiées par niveau
   expect_equal(unname(adr[["22"]]), 111)
   expect_equal(unname(adr[["29083"]]), 0)
   expect_true(all(terr$coverage_status[terr$code == "29083"] ==
-                    "uncovered_no_address_origins"))
+                    "uncovered_no_bdnb_residential_origins"))
   expect_true(all(terr$coverage_status[terr$code != "29083"] == "covered"))
 
   # Un territoire couvert : toutes les mesures finies ; l'île sans adresse :
@@ -123,11 +123,24 @@ test_that("construire_agregats_aedar refuse n_addresses incohérent, couverture 
   casse$commune$coverage_status[casse$commune$territory_id == "29083"] <- "covered"
   expect_error(construire_agregats_aedar(casse, sq),
                "couverture incohérente")
-  # Couverture invalide.
+  # Couverture invalide : le refus nomme le code inconnu.
   casse <- brut
   casse$region$coverage_status <- "peut_etre"
   expect_error(construire_agregats_aedar(casse, sq),
-               "coverage_status invalide")
+               "coverage_status invalide.*peut_etre")
+  # Le code non couvert historique des agrégats poolés v1 reste admis,
+  # avec la même équivalence non couvert <=> n_addresses == 0.
+  casse <- brut
+  casse$commune$coverage_status[casse$commune$territory_id == "29083"] <-
+    "uncovered_no_address_origins"
+  agg <- construire_agregats_aedar(casse, sq)
+  expect_true(all(agg$territoires$coverage_status[
+    agg$territoires$code == "29083"] == "uncovered_no_address_origins"))
+  # Non couvert avec n_addresses > 0 : refusé.
+  casse <- brut
+  casse$commune$n_addresses[casse$commune$territory_id == "29083"] <- 5
+  expect_error(construire_agregats_aedar(casse, sq),
+               "couverture incohérente")
   # n_observed > n_addresses.
   casse <- brut
   casse$region$n_observed <- 334
