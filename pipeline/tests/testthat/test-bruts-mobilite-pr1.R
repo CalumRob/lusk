@@ -3,7 +3,7 @@
 # extraction par le registre des sources et produit EXACTEMENT le composant
 # correspondant de l'ancien brut_mobilite (preuve d'égalité avant bascule).
 
-test_that("aedar_adresses : ligne du registre, base declaree, contrat, vintages", {
+test_that("aedar_adresses : ligne du registre, pin unique, contrat, vintages", {
   frag <- sources_pour("aedar_adresses")
   expect_equal(nrow(frag), 1L)
   expect_true(verifier_contrat_mobilite_aedar_adresses(frag))
@@ -12,6 +12,10 @@ test_that("aedar_adresses : ligne du registre, base declaree, contrat, vintages"
   expect_identical(frag$licence, "odbl")
   expect_true(is.na(frag$date_reference))
   expect_identical(frag$date_publication, "2026-09-30")
+  # unique home du pin : la colonne sha256 de la ligne de source
+  expect_identical(
+    frag$sha256,
+    "9f41d38f5ab3e33ef6da40a33d752ed82e0f31e2f19903c2882094025486f71a")
   expect_identical(base_vintage("aedar_adresses"), "declaree")
   # refus nommé sur un fragment altéré
   faux <- frag; faux$fichier <- "autre.parquet"
@@ -20,19 +24,44 @@ test_that("aedar_adresses : ligne du registre, base declaree, contrat, vintages"
   expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "vintage")
   faux <- frag; faux$licence <- "lov2"
   expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "licence")
+  # le pin est REQUIS : NA, vide, mal formé ou colonne absente refusent
+  faux <- frag; faux$sha256 <- NA_character_
+  expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "sha256")
+  faux <- frag; faux$sha256 <- ""
+  expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "sha256")
+  faux <- frag; faux$sha256 <- "abc"
+  expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "sha256")
+  faux <- frag; faux$sha256 <- NULL
+  expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "sha256")
 })
 
-test_that("le pin SHA-256 du spine refuse une divergence dès qu'il est fixé", {
+test_that("le pin SHA-256 du spine est lu dans le registre et refuse divergence ou absence", {
   chemin <- tempfile(fileext = ".parquet")
   on.exit(unlink(chemin), add = TRUE)
   writeBin(charToRaw("spine-aedar-fixture"), chemin)
   sha <- empreinte_fichier(chemin)
-  expect_false(verifier_pin_aedar_adresses(chemin))  # pin non encore fixé (PR4)
-  local_mocked_bindings(AEDAR_ADRESSES_SHA256 = sha, .package = "lusk")
-  expect_true(verifier_pin_aedar_adresses(chemin))
-  local_mocked_bindings(AEDAR_ADRESSES_SHA256 = paste(rep("0", 64), collapse = ""),
-                        .package = "lusk")
-  expect_error(verifier_pin_aedar_adresses(chemin), "SHA-256 divergente")
+  ok <- tibble::tibble(id = "aedar_adresses", sha256 = sha)
+  expect_true(verifier_pin_aedar_adresses(chemin, ok))
+  # octets divergents : refus bruyant
+  faux <- tibble::tibble(id = "aedar_adresses",
+                         sha256 = paste(rep("0", 64L), collapse = ""))
+  expect_error(verifier_pin_aedar_adresses(chemin, faux), "SHA-256 divergente")
+  # pin absent / NA / mal formé : aucun chemin no-op silencieux
+  expect_error(verifier_pin_aedar_adresses(
+    chemin, tibble::tibble(id = "aedar_adresses", sha256 = NA_character_)),
+    "pin SHA-256 absent")
+  expect_error(verifier_pin_aedar_adresses(
+    chemin, tibble::tibble(id = "aedar_adresses", sha256 = "")),
+    "pin SHA-256 absent")
+  expect_error(verifier_pin_aedar_adresses(
+    chemin, tibble::tibble(id = "aedar_adresses", sha256 = "abc")),
+    "pin SHA-256 invalide")
+  expect_error(verifier_pin_aedar_adresses(
+    chemin, tibble::tibble(id = "autre", sha256 = sha)),
+    "absente ou dupliquée")
+  # fichier absent : refus bruyant
+  expect_error(verifier_pin_aedar_adresses(
+    file.path(tempfile(), "absent.parquet"), ok), "absent")
 })
 
 test_that("vintages des nouveaux agrégats : offre_tc, surface_routiere, raccordement", {

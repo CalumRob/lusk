@@ -4,14 +4,15 @@
 # par le brut `brut_offre_tc` (et, en PR4, par les bruts AEDAR). C'est une
 # source DÉRIVÉE ÉPINGLÉE PAR OCTETS (précédent des épingles du raccordement) :
 # le fichier vit dans le cache brut sous son nom enregistré, et son empreinte
-# SHA-256 est vérifiée à la lecture dès que la constante est fixée
-# (`AEDAR_ADRESSES_SHA256`, aedar_aggregates.R). La provenance du spine
-# lui-même n'est pas documentée en amont : la ligne reprend la ligne de
-# publication AEDAR (observation non connue, publication 2026-09-30, licence
-# odbl — Q-A4), avec une note honnête sur l'origine inconnue. Le pin SHA-256
-# exact est calculé sur le fichier réel du PC au temps de la preuve PR4 (il
-# n'est pas inventé ici). Mode « manuel » : le spine est un pin, jamais un
-# téléchargement de cron.
+# SHA-256 est portée par la colonne `sha256` de CETTE ligne (l'unique home du
+# pin) puis vérifiée à la lecture par `verifier_pin_aedar_adresses()`
+# (aedar_aggregates.R), qui refuse toute divergence ou absence de pin. La
+# provenance du spine lui-même n'est pas documentée en amont : la ligne
+# reprend la ligne de publication AEDAR (observation non connue, publication
+# 2026-09-30, licence odbl — Q-A4), avec une note honnête sur l'origine
+# inconnue. Le pin a été calculé sur le fichier réel du PC
+# (aedar-address-origins-2026v1.parquet, 34 122 684 octets). Mode « manuel » :
+# le spine est un pin, jamais un téléchargement de cron.
 MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
   ~date_publication, ~licence, ~note, ~mode, ~type, ~sha256,
@@ -31,19 +32,23 @@ MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
     "Source dérivée épinglée par octets (Q-A4, décision owner 2026-12-14) : ",
     "l'origine exacte du fichier n'est PAS documentée en amont — la ligne ",
     "reprend la publication AEDAR (observation non connue, publication ",
-    "2026-09-30, licence odbl). Le pin SHA-256 est calculé sur le fichier réel ",
-    "du PC à la preuve PR4 (aucune valeur inventée) ; une fois fixé, toute ",
-    "divergence d'octets arrête la lecture. Mode manuel : jamais un cron."
+    "2026-09-30, licence odbl). Pin SHA-256 porté par la colonne sha256 de ",
+    "cette ligne (fichier réel du PC : 34 122 684 octets) et vérifié à chaque ",
+    "lecture : toute divergence d'octets arrête la lecture. Mode manuel : ",
+    "jamais un cron."
   ),
-  "manuel", "fichier", NA_character_
+  "manuel", "fichier",
+  "9f41d38f5ab3e33ef6da40a33d752ed82e0f31e2f19903c2882094025486f71a"
 )
 
 # verifier_contrat_mobilite_aedar_adresses ----------------------------------------
 # Le contrat du fragment `aedar_adresses` : une ligne, le fichier enregistré du
 # spine, vintage 2026-v1, licence odbl, mode manuel, dates cohérentes (la
 # publication ne précède jamais une référence renseignée — la référence est NA
-# car l'origine du spine est inconnue, Q-A4). Le pin SHA-256, quand il est
-# fixé, est une empreinte hexadécimale complète.
+# car l'origine du spine est inconnue, Q-A4). Le pin SHA-256 est REQUIS et
+# doit être une empreinte hexadécimale complète (64 caractères) — pas de NA ni
+# de format libre : verifier_pin_aedar_adresses() le lit à l'appel et refuse
+# tout pin absent ou invalide.
 verifier_contrat_mobilite_aedar_adresses <- function(fragment) {
   manquer <- function(champ, detail) {
     stop(sprintf("Contrat Mobilité aedar_adresses violé — %s : %s.",
@@ -71,10 +76,11 @@ verifier_contrat_mobilite_aedar_adresses <- function(fragment) {
       fragment$date_publication != "2026-09-30") {
     manquer("dates", "observation inconnue (NA) et publication 2026-09-30")
   }
-  if ("sha256" %in% names(fragment) &&
-      !is.na(fragment$sha256) &&
+  if (!"sha256" %in% names(fragment) || length(fragment$sha256) != 1L ||
+      is.na(fragment$sha256) || !nzchar(fragment$sha256) ||
       !grepl("^[0-9a-f]{64}$", fragment$sha256)) {
-    manquer("sha256", "une empreinte SHA-256 hexadécimale de 64 caractères")
+    manquer("sha256", paste0("une empreinte SHA-256 requise, hexadécimale ",
+                             "de 64 caractères"))
   }
   invisible(TRUE)
 }
