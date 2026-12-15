@@ -36,11 +36,10 @@
 #     sont pas dérivables du propre pipeline de Lusk), ODbL (producteur OSM).
 #
 # La discipline des fragments (issue #13) : chaque fragment porte SON
-# verifier_contrat_* (ce que la machinerie et les tests exigent de SES lignes),
-# et verifier_contrat_manifest_mobilite vérifie la table projetée du registre — les
-# ids uniques, les fragments au contrat, les dates bien formées (la publication
-# jamais antérieure à la référence). Un manifeste corrompu échoue là où il est
-# construit, jamais plus tard dans la machinerie.
+# verifier_contrat_* (ce que la machinerie et les tests exigent de SES lignes) ;
+# la table projetée du registre est liée par le registre des sources. Un
+# manifeste corrompu échoue là où il est construit, jamais plus tard dans la
+# machinerie.
 #
 # Ce qui n'y figure PLUS (la correction de la première passe, issue #140) :
 #   - mobibreizh-stops : le fichier ne porte AUCUN arrêt du réseau STAR de
@@ -113,7 +112,7 @@ MANIFEST_OSM_RESEAUX <- tibble::tribble(
 # canoniques ; le calcul lit les couples `code_us`/`aire` de la couche
 # officielle et ignore volontairement l'attribut `artif`. Les lignes sont des
 # entrées techniques du manifeste (téléchargement) ; la clé publie le vintage
-# composite `ocsge_reseaux_routiers` (vintages_mobilite).
+# composite `ocsge_reseaux_routiers` (vintages_surface_routiere).
 
 # MANIFEST_AMENAGEMENTS_CYCLABLES --------------------------------------
 # Le fragment AMENAGEMENTS CYCLABLES (issue #222, ticket #228) : la source du
@@ -562,8 +561,7 @@ MANIFEST_DILA_BDL <- tibble::tribble(
 # (Issue #1424 S7 P0 : la concaténation MANIFEST_MOBILITE est supprimée — les
 # fragments ci-dessus (plus MANIFEST_RP_LOGEMENT et le sous-ensemble courant
 # de MANIFEST_OCSGE, sièges uniques hors ce fichier) sont liés par le registre
-# des sources dans l'ordre historique ; verifier_contrat_manifest_mobilite
-# valide la table projetée du registre sur les ids Mobilité.)
+# des sources dans l'ordre historique.)
 
 # verifier_contrat_mobilite_demande_reseaux --------------------------------------
 # La VALIDATION du contrat des trois sources de l'étage demande/réseaux
@@ -988,78 +986,3 @@ verifier_contrat_mobilite_ocsge_reseaux <- function(manifest) {
   invisible(TRUE)
 }
 
-# verifier_contrat_manifest_mobilite --------------------------------------------
-# Le contrat de la table Mobilité projetée du registre (issues #139 + #140 +
-# #222 + #485 ; depuis #1424 S7 P0 il n'y a plus de manifeste concaténé — les
-# tests passent sources_pour(ids Mobilité)) : QUINZE lignes, quinze ids uniques
-# et exacts (logements + osm_reseaux + les quatre états OCS-GE courants +
-# amenagements_cyclables + communes_limites + korrigo + bornes-recharges +
-# stationnement-velo + bpe_b316 + cog_passage + sncf_voyageurs + dila_bdl),
-# chaque fragment passe SON contrat, les dates sont bien formées (la
-# publication jamais antérieure à la référence) et chaque id de la table des
-# indicateurs du thème est couvert par une source. Une table corrompue — une
-# source manquante, un id dupliqué, une licence hors contrat, un fragment
-# incohérent — échoue bruyamment en nommant le champ fautif.
-verifier_contrat_manifest_mobilite <- function(manifest) {
-  manquer <- function(champ, detail) {
-    stop(sprintf("Contrat Mobilité manifeste violé — %s : %s.", champ, detail),
-         call. = FALSE)
-  }
-  if (!inherits(manifest, "tbl_df")) {
-    manquer("forme", "le manifeste doit être un tibble")
-  }
-  if (nrow(manifest) != 15L) {
-    manquer("forme", paste0("la table projetée du registre porte QUINZE sources (les ",
-                            "quatre de l'étage demande/réseaux ",
-                             "(#139) + les quatre états OCS-GE routiers (#552) + ",
-                              "les quatre du sous-bloc (#140) + la ",
-                            "BPE B316 et la table de passage COG partagée + ",
-                            "les deux sources du raccordement (#485 : le rail ",
-                            "SNCF national et la DILA BDL)), pas ",
-                            nrow(manifest)))
-  }
-  if (anyDuplicated(manifest$id)) manquer("id", "id dupliqué")
-  attendus <- c("logements", "osm_reseaux",
-                IDS_OCSGE_ARTIFICIALISATION_COURANTS, "amenagements_cyclables", "communes_limites",
-                "korrigo",
-                 "bornes-recharges",
-                "stationnement-velo", "bpe_b316", "cog_passage",
-                "sncf_voyageurs", "dila_bdl")
-  if (!setequal(manifest$id, attendus)) {
-    manquer("id", paste0("ids attendus : ", paste(attendus, collapse = " / ")))
-  }
-
-  # chaque fragment passe SON contrat
-  verifier_contrat_mobilite_demande_reseaux(manifest)
-  verifier_contrat_mobilite_ocsge_reseaux(manifest)
-  verifier_contrat_mobilite_korrigo(
-    manifest[manifest$id == "korrigo", ])
-  verifier_contrat_mobilite_bornes(
-    manifest[manifest$id == "bornes-recharges", ])
-  verifier_contrat_mobilite_stationnement_velo(
-    manifest[manifest$id == "stationnement-velo", ])
-  verifier_contrat_mobilite_bpe_b316(manifest[manifest$id == "bpe_b316", ])
-  verifier_contrat_mobilite_cog_passage(
-    manifest[manifest$id == "cog_passage", ])
-  verifier_contrat_mobilite_sncf_voyageurs(
-    manifest[manifest$id == "sncf_voyageurs", ])
-  verifier_contrat_mobilite_dila_bdl(
-    manifest[manifest$id == "dila_bdl", ])
-
-  # les dates de tout le manifeste — ISO, publication jamais antérieure à la
-  # référence (l'horloge lente du snapshot et les vintages du sous-bloc). La
-  # publication NA (communes_limites — le WFS n'expose pas de date) est un cas
-  # légitime : seules les publications RENSEIGNÉES doivent précéder ou égaler
-  # la référence.
-  if (any(!grepl("^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$",
-                 manifest$date_reference)) ||
-      any(!is.na(manifest$date_publication) &
-          !grepl("^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$",
-                 manifest$date_publication)) ||
-      any(!is.na(manifest$date_publication) &
-          as.Date(manifest$date_publication) < as.Date(manifest$date_reference))) {
-    manquer("dates", "dates ISO bien formées, publication jamais antérieure à la référence")
-  }
-
-  invisible(TRUE)
-}

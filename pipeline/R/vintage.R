@@ -106,8 +106,8 @@ vintages_depuis_manifest <- function(manifest,
     # vintage déclaré (par exemple un builder de thème appelé hors d'un run).
     #
     # #1118 — un fait publié porte TOUJOURS au moins une horloge de fraîcheur
-    # (compute.R::verifier_horloges_vintage, miroir de validate.ts). Quand la
-    # source ne déclare PAS de date de publication, deux profils coexistent :
+    # (miroir de validate.ts). Quand la source ne déclare PAS de date de
+    # publication, deux profils coexistent :
     #   - une horloge de RÉFÉRENCE attestée existe (`date_reference` non NA —
     #     bases `contenu_date`/`contenu_timestamp` comme ORT, dont la fraîcheur
     #     est portée par la date de contenu par ligne) : la publication reste

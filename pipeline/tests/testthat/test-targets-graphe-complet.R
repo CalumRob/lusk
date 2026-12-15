@@ -2588,3 +2588,75 @@ test_that("graphe complet : chaîne AEDAR PR4 (brut épinglé, agrégat, vintage
                     paste0("source_", ids), paste0("fichier_", ids))
   expect_false(any(exclus_aedar %in% cloture))
 })
+
+test_that("les noms historiques retirés restent absents du paquet et du dépôt (#1363 PR5)", {
+  retires <- c(
+    "publier_mobilite", "construire_payload_mobilite",
+    "construire_indicateurs_mobilite", "assembler_indicateurs_mobilite",
+    "aligner_indicateur_mobilite", "construire_rangs_detail",
+    "construire_apercu_mobilite", "indicateurs_mobilite",
+    "construire_territoires_mobilite", "construire_analytiques_mobilite",
+    "construire_donnees_mobilite", "vintages_mobilite",
+    "agreger_offre_territoires", "agreger_voitures_territoires",
+    "agreger_reseaux_territoires", "agreger_reseaux_par_habitant_territoires",
+    "agreger_surface_reseaux_routiers_territoires",
+    "agreger_ravitaillement_territoires",
+    "agreger_stationnement_voiture_territoires",
+    "calculer_ratios_mobilite", "calculer_fuel_communes",
+    "verifier_contrat_manifest_mobilite",
+    "NOM_MANIFESTE_COMPARAISON_AEDAR", "manifeste_aedar_evidence",
+    "compute_ranks", "assemble_apercu", "validate_payload",
+    "rang_ordinal_par_groupe", "taille_groupe", "groupes_comparaison",
+    "direction_de", "verifier_horloges_vintage",
+    "lignes_indicateurs_raccordement_national",
+    "preparer_raccordement", "lire_raccordement", "calculer_raccordement",
+    "resoudre_codes_cog", "part_cumulee", "grille_raccordement",
+    "SEUIL_RACCORDEMENT_MIN", "MINUTES_COURBE_RACCORDEMENT",
+    "PAS_COURBE_RACCORDEMENT", "MOTIF_NON_ROUTE_RACCORDEMENT",
+    "RACCORDEMENT_ARTEFACT",
+    "artefact_mairies_bretagne", "lire_mairies_bretagne",
+    "artefact_matrice_temps", "lire_matrice_temps_mairies",
+    "MAIRIES_BRETAGNE_FICHIER", "MAIRIES_BRETAGNE_SHA256",
+    "MATRICE_TEMPS_MAIRIES_FICHIER", "MATRICE_TEMPS_MAIRIES_SHA256",
+    "RECETTE_MATRICE_TEMPS_MAIRIES", "NOTE_ARTEFACT_MAIRIES_BRETAGNE",
+    "NOTE_ARTEFACT_MATRICE_TEMPS", "verifier_contrat_mairies_bretagne",
+    "verifier_contrat_matrice_temps",
+    "AEDAR_FIXED_COMPARISON_SCOPES", "AEDAR_DENSITY_CLASS_SUMMARY_COLUMNS",
+    "AEDAR_LITTORAL_SUMMARY_COLUMNS", "AEDAR_COMPARISON_GROUP_COLUMNS",
+    "AEDAR_COMPARISON_TERRITORY_COLUMNS",
+    "project_aedar_density_class_summary", "project_aedar_littoral_summary",
+    "project_aedar_density_comparisons", "project_aedar_fixed_comparisons",
+    "project_aedar_comparison_publication_fixture",
+    "project_aedar_comparison_publication",
+    "read_aedar_density_aggregate", "read_aedar_littoral_aggregate",
+    "read_aedar_publication_presets", "read_aedar_comparison_inputs",
+    "read_aedar_comparison_canonical", "read_aedar_comparison_fixture",
+    "validate_aedar_density_aggregate", "validate_aedar_density_membership",
+    "validate_aedar_littoral_aggregate", "validate_aedar_littoral_membership",
+    "validate_aedar_density_class_summary", "validate_aedar_littoral_summary",
+    "validate_aedar_comparison_projection", "validate_aedar_comparison_membership",
+    "validate_aedar_comparison_part", "validate_aedar_comparison_input_identity",
+    "validate_aedar_comparison_manifest", "validate_aedar_comparison_manifest_file",
+    "write_aedar_comparison_canonical", "write_aedar_comparison_fixture",
+    "install_aedar_comparison_manifest",
+    "aedar_address_identity", "aedar_observed_address_type_keys",
+    "combine_aedar_address_mode_facts", "aedar_comparison_content_version",
+    "aedar_littoral_classification_content_version",
+    "aedar_comparison_membership_rows", "aedar_comparison_part_content_hash",
+    "aedar_density_class_summary_content_hash",
+    "aedar_littoral_summary_content_hash", "aedar_comparison_manifest_version"
+  )
+  for (nom in retires) {
+    expect_false(exists(nom, envir = asNamespace("lusk"), inherits = FALSE),
+                 info = nom)
+  }
+  racine <- pkgload::pkg_path()
+  for (fichier in c("R/mobilite.R", "R/ravitaillement.R",
+                    "R/artefact_raccordement.R",
+                    "inst/extdata/mairies_bretagne.csv",
+                    "inst/extdata/matrice_temps_mairies.csv.gz")) {
+    expect_false(file.exists(file.path(racine, fichier)), info = fichier)
+  }
+  expect_false(file.exists(file.path(racine, "..", "public", "data",
+                                     "indicateurs_mobilite.parquet")))
+})

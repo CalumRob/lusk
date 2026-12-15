@@ -133,23 +133,3 @@ test_that("TRIPWIRE — les contrats des nouvelles sources refusent les corrupti
 })
 
 
-test_that("la table projetée du registre porte les QUINZE sources conservées du thème", {
-  # #1363 PR3 : l'entrée `mobilite` est supprimée du registre ; la table
-  # projetée des quinze sources historiques du thème v1 (hors graphe jusqu'à PR5).
-  m <- sources_pour(c("logements", "osm_reseaux",
-                      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
-                      "amenagements_cyclables", "communes_limites", "korrigo",
-                      "bornes-recharges", "stationnement-velo", "bpe_b316",
-                      "cog_passage", "sncf_voyageurs", "dila_bdl"))
-  expect_s3_class(m, "tbl_df")
-  expect_equal(nrow(m), 15L)
-  expect_equal(nrow(m), length(unique(m$id)))
-  expect_setequal(m$id, c("logements", "osm_reseaux", IDS_OCSGE_ARTIFICIALISATION_COURANTS,
-                          "amenagements_cyclables", "communes_limites", "korrigo",
-                          "bornes-recharges", "stationnement-velo", "bpe_b316",
-                          "cog_passage", "sncf_voyageurs", "dila_bdl"))
-  expect_false(any(c("mobilite_snapshot", "batiments_residentiels") %in% m$id))
-  expect_true(verifier_contrat_manifest_mobilite(m))
-  defectueux <- m[m$id != "korrigo", ]
-  expect_error(verifier_contrat_manifest_mobilite(defectueux), "QUINZE")
-})

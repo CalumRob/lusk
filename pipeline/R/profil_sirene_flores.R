@@ -19,7 +19,7 @@
 #     global) — relancer le profilage sur les mêmes fixtures produit des
 #     preuves OCTET-POUR-OCTET identiques (test-profile-economie.R) ;
 #   - ÉCHEC BRUYANT : le profilage est AUSSI la validation de bon sens des
-#     tables normalisées (le même rôle que validate_payload, compute.R:265).
+#     tables normalisées (garde-fou de bon sens du profilage).
 #     Une commune inconnue du référentiel, un code mal formé ou un statut de
 #     suppression non classé arrête le profilage en NOMmant la source/table
 #     fautive — jamais de chiffres faux publiés silencieusement.

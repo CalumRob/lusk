@@ -37,8 +37,7 @@ test_that("derived-source declarations are producer-owned and ordered", {
   expect_identical(declarations$raccordement_gtfs_national$inputs,
     c("raccordement_national_envelope", "raccordement_national_matrix",
       "population_raccordement"))
-  expect_true(all(c("aedar_aggregate_commune", "aedar_typequ_registry",
-    "aedar_comparison_input_content_version") %in%
+  expect_true(all(c("aedar_aggregate_commune", "aedar_typequ_registry") %in%
     declarations$aedar_bretagne$inputs))
 })
 
@@ -105,34 +104,15 @@ test_that("raccordement requires observed pin evidence or an explicit matching a
   expect_error(verifier_empreintes_derivees(records), "dérive")
 })
 
-test_that("AEDAR derived lineage records producer pins and validates the manifest input identity", {
+test_that("AEDAR derived lineage records every producer pin", {
   id <- "aedar_bretagne"
   declaration <- declaration_source_derivee_aedar()
-  hashes <- stats::setNames(rep(sha_fixture("a"),
-    length(c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins",
-      "density_reference", "density_artifact",
-      "density_aggregate_content_version", "density_reference_identity",
-      "density_reference_sha256", "density_reference_vintage"))),
-    c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins",
-      "density_reference", "density_artifact",
-      "density_aggregate_content_version", "density_reference_identity",
-      "density_reference_sha256", "density_reference_vintage"))
-  hashes[["density_reference_identity"]] <- MANIFEST_CLASSES_DENSITE$id[[1L]]
-  hashes[["density_reference_sha256"]] <- MANIFEST_CLASSES_DENSITE$sha256[[1L]]
-  hashes[["density_reference_vintage"]] <- MANIFEST_CLASSES_DENSITE$vintage[[1L]]
-  identity <- as.character(jsonlite::toJSON(as.list(hashes), auto_unbox = TRUE))
-  version <- paste(as.character(openssl::sha256(charToRaw(identity))), collapse = "")
-  manifest <- list(input_identity = identity, input_content_version = version,
-    reference_content_version = "reference-v1", littoral_summaries = list(row_count = 0L))
-  records <- resoudre_source_derivee(id, evidence = list(aedar_manifest = manifest))
-  expect_true(all(declaration$inputs %in% names(records)))
+  records <- resoudre_source_derivee(id)
+  expect_setequal(names(records), declaration$inputs)
+  expect_true(all(vapply(records, function(x) identical(x$kind, "producer_pin"),
+    logical(1))))
   expect_silent(verifier_empreintes_derivees(records))
-  expect_identical(records[["aedar_comparison_input_content_version"]]$sha256, version)
-
-  records <- resoudre_source_derivee(id, evidence = list())
-  expect_error(verifier_empreintes_derivees(records), "empreinte absente")
 })
-
 
 test_that("la détection du run OCS-GE dérivé suit la signature Mobilité (#1424 S2)", {
   # Les ids courants sont canoniques et partagés avec Milieux : un run

@@ -1,9 +1,9 @@
 # voitures_menage ----------------------------------------------------------------
 # Le bloc voitures/ménage de la mobilité (issue #139 ; scindé par contenu en
 # #1363 PR1) : le lecteur/pivot PUR des comptes RP LOG T12 (extraire_voitures,
-# lire_voitures_communes), la demande communale v1 (calculer_voitures_communes,
-# agreger_voitures_territoires — le chaînon v1 reste vivant jusqu'à #1363 PR6)
-# et, ci-dessous, le brut et l'agrégat v2 de la ressource voitures_menage.
+# lire_voitures_communes), la demande communale (calculer_voitures_communes)
+# et, ci-dessous, le brut v2 de la ressource voitures_menage. L'agrégation v1
+# a été retirée avec le seam (#1363 PR5).
 
 # extraire_voitures -------------------------------------------------------------
 # Le pivot PUR de la demande : depuis la table longue du cube
@@ -97,8 +97,7 @@ lire_voitures_communes <- function(chemin_extrait) {
 # source et manquait au payload, qui ne publiait que sans_voiture / deux_plus).
 # Les parts sont le miroir de la demande : le pendant quantitatif de l'offre
 # d'accès du flagship. Le scalaire classé de la fiche est la part SANS voiture
-# (high-is-good — ADR-0015, la désirabilité par clé déclarée dans
-# DIRECTIONS_MOBILITE, mobilite.R).
+# (high-is-good — ADR-0015 ; la direction est app-owned depuis ADR-0053).
 CLES_VOITURES_MOBILITE <- c(sans_voiture = "part_sans_voiture",
                             une_voiture = "part_une_voiture",
                             deux_plus = "part_deux_plus")
@@ -109,8 +108,8 @@ CLES_VOITURES_MOBILITE <- c(sans_voiture = "part_sans_voiture",
 # fractions dans [0, 1] — jamais un taux pour 100 (le contrat des parts). Les
 # trois parts somment à 1 par construction (C0 + C1 + C_GE2 = _T — la
 # dimension CARS partitionne les ménages). Le nombre de ménages (le total) est
-# porté comme POIDS : l'agrégation des niveaux est l'affaire
-# d'agreger_voitures_territoires. La garde de forme s'arrête sur un input
+# porté comme POIDS : l'agrégation des niveaux est l'affaire de
+# construire_agregats_voitures_menage. La garde de forme s'arrête sur un input
 # corrompu (une colonne manquante nomme le champ fautif) — jamais un succès
 # partiel silencieux. Déterministe : trié par commune.
 calculer_voitures_communes <- function(voitures) {
@@ -135,58 +134,10 @@ calculer_voitures_communes <- function(voitures) {
     dplyr::arrange(commune)
 }
 
-# agreger_voitures_territoires -------------------------------------------------
-# Les parts voitures/ménage aux QUATRE niveaux de territoire (commune / EPCI /
-# département / région) en appliquant LA RÈGLE D'AGRÉGATION décidée
-# (ADR-0012, CONTEXT.md « Taille ») : un agrégat est RECALCULÉ depuis les
-# parties — Σ (part × ménages) ÷ Σ ménages, la moyenne pondérée par les
-# ménages, JAMAIS la moyenne des parts communales. Les communes SANS EPCI (les
-# îles — fix « Sans objet » #131) n'agrègent à AUCUN niveau EPCI. Une commune
-# absente de la demande n'a pas de ligne ici. Sortie longue (code × key ×
-# detail × value), triée par code puis détail — déterministe.
-agreger_voitures_territoires <- function(voitures_communes, base_epci) {
-  ctx <- voitures_communes %>%
-    dplyr::left_join(base_epci[c("CODGEO", "EPCI", "DEP")],
-                     by = c("commune" = "CODGEO"))
-
-  agreger_part <- function(part) {
-    dplyr::bind_rows(
-      # commune : la part communale telle quelle
-      ctx %>%
-        dplyr::transmute(code = commune, value = .data[[part]]),
-      # EPCI : la moyenne pondérée des communes membres — jamais les sans-EPCI
-      ctx %>%
-        dplyr::filter(!is.na(EPCI)) %>%
-        dplyr::group_by(code = EPCI) %>%
-        dplyr::summarise(value = sum(.data[[part]] * menages) / sum(menages),
-                         .groups = "drop"),
-      # département : la moyenne pondérée des communes du département
-      ctx %>%
-        dplyr::group_by(code = DEP) %>%
-        dplyr::summarise(value = sum(.data[[part]] * menages) / sum(menages),
-                         .groups = "drop"),
-      # région : la moyenne pondérée de toutes les communes
-      ctx %>%
-        dplyr::summarise(code = "53",
-                         value = sum(.data[[part]] * menages) / sum(menages),
-                         .groups = "drop")
-    ) %>%
-      dplyr::select(code, value)
-  }
-
-  dplyr::bind_rows(lapply(names(CLES_VOITURES_MOBILITE), function(detail) {
-    agreger_part(CLES_VOITURES_MOBILITE[[detail]]) %>%
-      dplyr::mutate(key = "voitures_menage", detail = detail)
-  })) %>%
-    dplyr::select(code, key, detail, value) %>%
-    dplyr::arrange(code, detail)
-}
-
 # construire_brut_voitures_menage ------------------------------------------------
 # Le brut v2 de la demande (issue #1363 PR1) : le cube RP logements ÉTRAIT lu
 # par la cible d'extraction `fichier_logements_extrait` (aucun dézippage ici) et
-# pivoté par extraire_voitures — identique à l'ancien composant voitures de
-# construire_donnees_mobilite.
+# pivoté par extraire_voitures — le composant voitures du brut mobilité v2.
 construire_brut_voitures_menage <- function(
     cache = "data/raw",
     fichier_logements_extrait = file.path(

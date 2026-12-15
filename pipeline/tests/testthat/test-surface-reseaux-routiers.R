@@ -52,34 +52,6 @@ test_that("calculer_surface_reseaux_routiers_communes compte US4.1.1 même non a
   expect_equal(resultat$aire_m2, c(10000, 10000, 10000))
 })
 
-test_that("agreger_surface_reseaux_routiers_territoires recalcule les parts depuis les surfaces", {
-  communes <- tibble::tribble(
-    ~commune, ~aire_m2, ~surface_routiere_m2,
-    "22001", 10000, 1200,
-    "22002", 10000, 800,
-    "22003", 10000, 0
-  ) %>%
-    dplyr::mutate(part_surface_routiere = surface_routiere_m2 / aire_m2)
-  base_epci <- tibble::tribble(
-    ~CODGEO, ~EPCI, ~DEP,
-    "22001", "200000001", "22",
-    "22002", "200000001", "22",
-    "22003", "200000002", "22"
-  )
-
-  resultat <- agreger_surface_reseaux_routiers_territoires(
-    communes, base_epci
-  )
-
-  codes <- c(
-    "22001", "22002", "22003", "200000001", "200000002", "22", "53"
-  )
-  expect_equal(
-    resultat$value[match(codes, resultat$code)],
-    c(0.12, 0.08, 0, 0.10, 0, 2 / 30, 2 / 30)
-  )
-})
-
 test_that("normaliser_ocsge_reseaux_routiers conserve aire et code_us sans lire artif", {
   brut <- sf::st_sf(
     code_us = c("US4.1.1", "US5"),
@@ -175,12 +147,3 @@ test_that("le manifeste Mobilité déclare les quatre états OCS-GE routiers", {
   expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_", sources_pour(c(MANIFEST_COMMUNES_LIMITES$id, IDS_OCSGE_ARTIFICIALISATION_COURANTS))$id)))
 })
 
-test_that("surface_reseaux_routiers est une clé séparée et descriptive", {
-  indicateur <- indicateurs_mobilite()[
-    indicateurs_mobilite()$key == "surface_reseaux_routiers", ]
-
-  expect_equal(nrow(indicateur), 1L)
-  expect_equal(indicateur$source_reference, "ocsge_reseaux_routiers")
-  expect_equal(indicateur$multiplicite, 1L)
-  expect_equal(DIRECTIONS_MOBILITE$surface_reseaux_routiers, "low")
-})

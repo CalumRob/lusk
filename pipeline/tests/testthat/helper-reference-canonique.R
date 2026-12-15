@@ -127,21 +127,3 @@ squelette_canonique_depuis_base_test <- function(base_epci, poids = NULL,
     noms_epci_geo_api = noms_epci_geo_api)
 }
 
-construire_payload_mobilite_test <- function(analytiques, base_epci, vintages,
-                                             noms_epci_geo_api = NULL,
-                                             classes_densite = NULL,
-                                             classes_littoral = NULL) {
-  territoires <- construire_territoires_mobilite(
-    base_epci, analytiques,
-    noms_epci_geo_api = noms_epci_geo_api,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral
-  )
-  construire_payload_mobilite(
-    analytiques, base_epci, vintages,
-    noms_epci_geo_api = noms_epci_geo_api,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral,
-    reference = reference_territoires_test(territoires)
-  )
-}
