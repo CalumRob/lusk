@@ -38,7 +38,7 @@ function editeurCellule(attrs: Record<string, unknown> = {}) {
 
 const hotes: HTMLElement[] = []
 const montages: Array<{ unmount: () => void }> = []
-function monter(extra: Record<string, unknown> = {}, editor: unknown = editeurCellule()) {
+function monter(extra: Record<string, unknown> = {}, editor: any = editeurCellule()) {
   const hote = document.createElement('div')
   document.body.appendChild(hote)
   hotes.push(hote)
