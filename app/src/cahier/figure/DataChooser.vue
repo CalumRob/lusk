@@ -1230,6 +1230,7 @@ function onLevelChange(next: FigureLevel): void {
         :cohorts="draftCohorts"
         :chargement="valeursChargement"
         :apercu="apercuFiltreBrouillon"
+        :territoire="props.territoire"
       />
       </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">

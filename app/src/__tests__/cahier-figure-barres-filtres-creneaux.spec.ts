@@ -135,6 +135,12 @@ const nonPop10k: FiltreSpecData = {
   },
   expression: 'NON A', auto: false,
 }
+const memeEpci: FiltreSpecData = {
+  conditions: {
+    A: { source: { kind: 'reference', attribut: 'epci', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['@territoire'] } },
+  },
+  expression: 'A', auto: true,
+}
 const libre: FiltreSpecData = {
   conditions: {
     A: { source: { kind: 'cellule', cellule: popCellule, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 0 }, libre: true },
@@ -184,6 +190,35 @@ function composer(spec: CahierFigureSpec) {
 /* ------------------------------------------------------- cumul (composition) */
 
 describe('filtres par barre — cumul figure ∧ barre (#1453)', () => {
+  it('relatif « même EPCI » en portée barre puis en portée figure (#1463) : mêmes retenus, valeur recalculée', () => {
+    // Le territoire du Cahier des fixtures est 22001 (EPCI X : 22001, 22002).
+    // Portée barre : le filtre relatif vit sur la sous-barre seule.
+    const parBarre = composer(specBarres(undefined, [
+      groupe('g1', barre('b1', memeEpci)),
+    ]))
+    const segBarre = parBarre.bars[0]!.segments[0]!
+    expect(segBarre.membresRetenus).toBe(2)
+    expect(segBarre.membresTotal).toBe(5)
+    // Valeur recalculée sur les passantes (poolée 11/60), jamais la publiée région 0,99.
+    expect(segBarre.value).not.toBeNull()
+    expect(segBarre.value).not.toBe(0.99)
+    // Portée figure : le même filtre sur la figure entière retient les mêmes communes.
+    const parFigure = composer(specBarres(memeEpci, [
+      groupe('g1', barre('b1')),
+    ]))
+    const segFigure = parFigure.bars[0]!.segments[0]!
+    expect(segFigure.membresRetenus).toBe(2)
+    expect(segFigure.membresTotal).toBe(5)
+    expect(segFigure.value).toBe(segBarre.value)
+    // Sans territoire de Cahier : relatif inconnu — aucun retenu.
+    const ouvert = composeFigure({
+      spec: specBarres(memeEpci, [groupe('g1', barre('b1'))]),
+      reference, cohorts, discovery, cahierTerritory: null,
+    })
+    const segOuvert = ouvert.bars!.bars[0]!.segments[0]!
+    expect(segOuvert.membresRetenus).toBe(0)
+  })
+
   it('figure rurale × barres littoral / NON littoral / aucune : intersections à la main, jamais le remplacement', () => {
     const model = composer(specBarres(rural, [
       groupe('g-littoral', barre('b-littoral', littoralC)),
@@ -872,10 +907,11 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     })
     const w = monterChoix(spec)
     await attendreAcquisitions()
-    // Barre 1 : condition littoral (A = Littorale).
+    // Barre 1 : condition littoral (A = Littorale) — aucune catégorie pré-cochée (#1463) : on coche C.
     await barreCanva(w, 'b1').trigger('click')
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await w.find('[data-filtre-categorie="C"]').trigger('click')
     expect(w.find('[data-filtre-expression]').exists()).toBe(true)
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
     // Barre 2 seule : Figure entière vide la sélection puis b2 ; son brouillon
@@ -885,6 +921,7 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(w.text()).not.toContain('littorale')
     await w.find('[data-filtre-ajouter-condition]').trigger('click')
     await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await w.find('[data-filtre-categorie="C"]').trigger('click')
     const champ2 = w.find('[data-filtre-expression]')
     ;(champ2.element as HTMLInputElement).value = 'NON A'
     await champ2.trigger('input')

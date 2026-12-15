@@ -11,9 +11,20 @@
 import {
   FIGURE_REFERENCE_CLASSE_DENSITE_LABEL, FIGURE_REFERENCE_DEPARTEMENT_LABEL, FIGURE_REFERENCE_EPCI_LABEL,
   FIGURE_REFERENCE_LITTORAL_LABEL, FIGURE_REFERENCE_LITTORALE_LABEL, FIGURE_REFERENCE_NON_LITTORALE_LABEL,
+  FIGURE_REFERENCE_RELATIF_CLASSE_DENSITE_LABEL, FIGURE_REFERENCE_RELATIF_DEPARTEMENT_LABEL,
+  FIGURE_REFERENCE_RELATIF_EPCI_LABEL, FIGURE_REFERENCE_RELATIF_LITTORAL_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import type { FigureLevel } from './types'
+
+/**
+ * Le sentinelle relatif stocké dans les `valeurs` d'une condition « dans » de
+ * référence (#1463) : « la catégorie du territoire du Cahier ». `@territoire`
+ * ne peut collisionner avec aucune clé de catégorie réelle (codes INSEE,
+ * classes de densité, `C`/`NC`) — et le validateur refuse tout autre `@…`,
+ * ainsi que ce sentinelle hors condition de référence.
+ */
+export const VALEUR_RELATIVE_TERRITOIRE = '@territoire'
 
 export interface CategorieReference {
   /** Clé de catégorie : celle des couleurs personnalisées, jamais affichée brute. */
@@ -31,6 +42,8 @@ export interface AttributReference {
   trierCles?: (cles: readonly string[]) => string[]
   /** Verbalisation du filtre : les catégories seules, sans répéter ce nom (« Littorale », jamais « Littoral : Littorale »). */
   categoriesSeules?: boolean
+  /** Le libellé de l'entrée relative du filtre (#1463) : « Même EPCI que le territoire » — par attribut, jamais un squelette générique. */
+  libelleRelatif: string
 }
 
 const parTypeEtId = (type: string, id: string) => `${type}:${id}`
@@ -44,6 +57,7 @@ export const ATTRIBUTS_REFERENCE: readonly AttributReference[] = [
   {
     key: 'classe-densite',
     label: FIGURE_REFERENCE_CLASSE_DENSITE_LABEL,
+    libelleRelatif: FIGURE_REFERENCE_RELATIF_CLASSE_DENSITE_LABEL,
     niveaux: ['commune'],
     resolve(territoire) {
       const code = territoire.classe_densite_code
@@ -57,6 +71,7 @@ export const ATTRIBUTS_REFERENCE: readonly AttributReference[] = [
   {
     key: 'littoral',
     label: FIGURE_REFERENCE_LITTORAL_LABEL,
+    libelleRelatif: FIGURE_REFERENCE_RELATIF_LITTORAL_LABEL,
     categoriesSeules: true,
     niveaux: ['commune'],
     resolve(territoire) {
@@ -69,6 +84,7 @@ export const ATTRIBUTS_REFERENCE: readonly AttributReference[] = [
   {
     key: 'epci',
     label: FIGURE_REFERENCE_EPCI_LABEL,
+    libelleRelatif: FIGURE_REFERENCE_RELATIF_EPCI_LABEL,
     niveaux: ['commune'],
     resolve(territoire, parId) {
       if (!territoire.epci) return null
@@ -80,6 +96,7 @@ export const ATTRIBUTS_REFERENCE: readonly AttributReference[] = [
   {
     key: 'departement',
     label: FIGURE_REFERENCE_DEPARTEMENT_LABEL,
+    libelleRelatif: FIGURE_REFERENCE_RELATIF_DEPARTEMENT_LABEL,
     niveaux: ['commune', 'epci'],
     resolve(territoire, parId) {
       if (!territoire.departement) return null

@@ -54,6 +54,13 @@ describe('registre des références couleur (#1369)', () => {
     expect(attributReference('inconnu')).toBeUndefined()
   })
 
+  it('libellé relatif par attribut (#1463) : « Même X que le territoire », littoral à part', () => {
+    expect(attributReference('epci')!.libelleRelatif).toBe('Même EPCI que le territoire')
+    expect(attributReference('classe-densite')!.libelleRelatif).toBe('Même classe de densité que le territoire')
+    expect(attributReference('departement')!.libelleRelatif).toBe('Même département que le territoire')
+    expect(attributReference('littoral')!.libelleRelatif).toBe('Littoral comme le territoire')
+  })
+
   it('classe de densité : catégories présentes triées par code producteur', () => {
     expect(categoriesReference(attributReference('classe-densite')!, reference, 'commune').map((c) => c.key))
       .toEqual(['1', '5', '7'])

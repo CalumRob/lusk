@@ -18,7 +18,7 @@ import {
   IDS_PRESETS_ECHELLES, IDS_PRESETS_HISTORIQUES, MAX_ARRETS_SEQUENTIELLE,
   PRESET_CHAINE, PRESET_PERSONNALISE, presetEchelle, typeEchelleDepuisPreset,
 } from './figure/echellesCouleur'
-import { attributReference } from './figure/referencesCouleur'
+import { VALEUR_RELATIVE_TERRITOIRE, attributReference } from './figure/referencesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
 
@@ -393,6 +393,18 @@ const validateFiltreSpec = (value: unknown, path: string): string | null => {
     if (sourceErr) return sourceErr
     const conditionErr = validateFiltreCondition(entree.condition, `${p}.condition`)
     if (conditionErr) return conditionErr
+    // Sentinelles relatifs (#1463) : « @territoire » seulement, et seulement en
+    // condition « dans » de référence ; tout autre « @… » — ou le sentinelle
+    // hors référence — est refusé par nom, avec son chemin.
+    if (isRecord(entree.condition) && entree.condition.kind === 'dans' && Array.isArray(entree.condition.valeurs)) {
+      const estReference = isRecord(entree.source) && entree.source.kind === 'reference'
+      for (const valeur of entree.condition.valeurs) {
+        if (typeof valeur !== 'string' || !valeur.startsWith('@')) continue
+        if (valeur !== VALEUR_RELATIVE_TERRITOIRE || !estReference) {
+          return `${p}.condition.valeurs « ${valeur} »`
+        }
+      }
+    }
   }
   if (typeof value.expression !== 'string' || value.expression.length > 500) return `${path}.expression`
   if (typeof value.auto !== 'boolean') return `${path}.auto`
