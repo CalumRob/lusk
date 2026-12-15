@@ -92,6 +92,9 @@ const CahierDocNodes = defineComponent({
           const color = m.attrs?.color ? String(m.attrs.color) : null
           node = h('mark', { style: color ? { backgroundColor: color, color: 'inherit' } : undefined, 'data-color': color ?? undefined }, [node])
         }
+        else if (m.type === 'figureLegendTitle') {
+          node = h('span', { class: 'cahier-figure-legend-title', 'data-figure-legend-title': '' }, [node])
+        }
       }
       return node
     }
@@ -240,7 +243,12 @@ const CahierDocNodes = defineComponent({
                 ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
                 : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
               const titre = sourceCouleurToile ? (docEntries.length ? titreDoc.trim() : titreDefaut) : titreDoc.trim()
-              const rendusAvecTitre = rendus.length && titre ? [titre, h('br'), ...rendus] : rendus
+              // Le titre de légende est un bloc AU-DESSUS des entrées, partagé
+              // par Barres et Courbe (même règle partagée que le rendu Modifier).
+              const titreRendu = rendus.length && titre
+                ? h('span', { class: 'cahier-figure-legend-title', 'data-figure-legend-title': '' }, titre)
+                : null
+              const rendusAvecTitre = titreRendu ? [titreRendu, h('br'), ...rendus] : rendus
               return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, rendusAvecTitre.length ? rendusAvecTitre : [h('br')])
             }
             const inner = inline(c.content as CahierNode[])

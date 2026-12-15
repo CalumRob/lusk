@@ -22,6 +22,9 @@ import RepereFigure from '@/cahier/figure/repere/RepereFigure.vue'
 import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
 import {
+  CAHIER_FIGURE_STROKE, cahierFigureStrokeVars,
+} from '@/fiche/prototype/cahierFigureNativeGeometry'
+import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
   figureCourbeDescriptionLabel,
 } from '@/cahier/content'
@@ -95,6 +98,8 @@ const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[pr
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin
 const HAUT = 16
 const LARGEUR_CARACTERE = 7.4
+/** Les jetons de trait partagés (#1024) : largeur, extrémités, grille, axe (#1471). */
+const figureStrokeStyle = cahierFigureStrokeVars(CAHIER_FIGURE_STROKE)
 
 const titreTourne = computed(() => wrapRotatedAxisTitle(
   props.yTitle, Math.max(1, hauteurTotale.value - HAUT - MARGE.bottom - 12), measureAxisTitle,
@@ -121,8 +126,9 @@ const marges = computed<CahierFigureGeometry['margin']>(() => {
   if (tourner.value) {
     const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
     for (let passe = 0; passe < 2; passe++) {
-      const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / nombreValeurs.value
-      gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
+      // Le premier point touche le bord gauche de la zone : toute la projection
+      // de l'étiquette inclinée doit tenir dans la marge, pas la moitié.
+      gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value) + 8))
     }
   }
   return { top: HAUT, right: MARGE.right, bottom: basNoms.value, left: gauche }
@@ -161,25 +167,30 @@ function pos(valeur: number): number {
   return marges.value.top + (1 - t) * zone.value.hauteur
 }
 
-/** Le centre du créneau d'une valeur d'axe (axes catégoriels déclarés). */
-function centre(index: number): number {
-  return marges.value.left + creneau.value * (index + 0.5)
+/**
+ * L'abscisse d'une valeur d'axe : le premier point AU BORD gauche de la zone,
+ * le dernier AU BORD droit — aucune marge ajoutée aux extrémités (#1471).
+ * Une seule valeur reste centrée.
+ */
+function abscisse(index: number): number {
+  if (nombreValeurs.value <= 1) return marges.value.left + zone.value.largeur / 2
+  return marges.value.left + (zone.value.largeur * index) / (nombreValeurs.value - 1)
 }
 
 const graduationsValeur = computed<CahierFigureAxisTick[]>(() => props.courbe.ticks.map((tick) => ({
   key: `v-${tick}`, position: pos(tick), label: format(tick),
 })))
 const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => props.courbe.axisValues.map((valeur, i) => ({
-  key: `c-${valeur}`, position: centre(i), label: null,
+  key: `c-${valeur}`, position: abscisse(i), label: null,
 })))
 const xTicks = computed(() => graduationsCategorie.value)
 const yTicks = computed(() => graduationsValeur.value)
 const etiquettesX = computed(() => props.courbe.axisLabels.map((label, i) => ({
-  key: `c-${props.courbe.axisValues[i] ?? i}`, position: centre(i), label,
+  key: `c-${props.courbe.axisValues[i] ?? i}`, position: abscisse(i), label,
 })))
 const etiquettesY = computed(() => graduationsValeur.value)
 
-const xNom = (index: number): number => centre(index)
+const xNom = (index: number): number => abscisse(index)
 function yNom(): number {
   return marges.value.top + zone.value.hauteur + 18
 }
@@ -207,7 +218,7 @@ const seriesRendues = computed<SerieRendue[]>(() => props.courbe.series.map((ser
   const points: PointRendu[] = serie.points.map((point, index) => ({
     serie,
     index,
-    x: centre(index),
+    x: abscisse(index),
     y: point.value === null ? null : pos(point.value),
     fille: serie.isoles.includes(index),
     key: `${serie.id}|${point.axisValue}`,
@@ -279,9 +290,10 @@ function onKeydown(e: KeyboardEvent): void {
 }
 watch(() => props.courbe, () => { actif.value = null })
 
-/** Le « + » de la toile : au bout de l'axe, comme les Barres. */
+/** Le « + » de la toile : au bout de l'axe, dans la marge droite (jamais dans la zone tracée). */
 function positionAjout(): { x: number; y: number } {
-  return { x: marges.value.left + creneau.value * nombreValeurs.value - creneau.value / 2, y: marges.value.top + zone.value.hauteur }
+  const x = Math.min(largeur.value - 10, marges.value.left + zone.value.largeur + Math.min(16, Math.max(10, marges.value.right - 10)))
+  return { x, y: marges.value.top + zone.value.hauteur }
 }
 
 /* ------------------------------------------------ états */
@@ -303,6 +315,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
   <div
     v-if="!absentAuModele"
     class="cahier-courbe"
+    :style="figureStrokeStyle"
     :data-chargement="loading ? '' : undefined"
     :data-interactive="interactive ? '' : undefined"
   >
@@ -322,8 +335,16 @@ const description = computed(() => figureCourbeDescriptionLabel(
             <g class="cahier-courbe__grille" aria-hidden="true">
               <template v-for="tick in courbe.ticks" :key="`t-${tick}`">
                 <line
+                  data-grille-y
                   :x1="marges.left" :x2="marges.left + zone.largeur"
                   :y1="pos(tick)" :y2="pos(tick)"
+                />
+              </template>
+              <template v-for="(valeur, indexValeur) in courbe.axisValues" :key="`g-${valeur}`">
+                <line
+                  data-grille-x
+                  :x1="abscisse(indexValeur)" :x2="abscisse(indexValeur)"
+                  :y1="marges.top" :y2="marges.top + zone.hauteur"
                 />
               </template>
             </g>
@@ -358,8 +379,10 @@ const description = computed(() => figureCourbeDescriptionLabel(
                 fill="none"
               />
               <template v-for="point in entree.points" :key="point.key">
+                <!-- Marqueurs de points : option `display.points`, sauf un point
+                     isolé qui reste un point visible même quand ils sont masqués. -->
                 <circle
-                  v-if="point.y !== null"
+                  v-if="point.y !== null && (courbe.points || point.fille)"
                   class="cahier-courbe__point"
                   :class="{ 'cahier-courbe__point--isole': point.fille }"
                   data-point
@@ -368,8 +391,8 @@ const description = computed(() => figureCourbeDescriptionLabel(
                   :data-valeur="point.value ?? 'absent'"
                   :cx="point.x"
                   :cy="point.y"
-                  r="3.4"
-                  :fill="entree.serie.color"
+                  r="3.6"
+                  :stroke="entree.serie.color"
                 />
                 <circle
                   v-if="point.y !== null && point.fille"
@@ -466,15 +489,20 @@ const description = computed(() => figureCourbeDescriptionLabel(
 .cahier-courbe__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cahier-courbe__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
 .cahier-courbe__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
-.cahier-courbe__trait { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.cahier-courbe__point { stroke: var(--paper, #fff); stroke-width: 1.2; }
+.cahier-courbe__trait {
+  fill: none;
+  stroke-width: var(--cahier-figure-stroke-series-width, 2.5px);
+  stroke-linecap: var(--cahier-figure-stroke-series-cap, round);
+  stroke-linejoin: var(--cahier-figure-stroke-series-join, round);
+}
+.cahier-courbe__point { fill: var(--cahier-figure-surface, var(--paper, #fff)); stroke-width: 2; }
 .cahier-courbe__isole { stroke-width: 1.4; stroke-dasharray: 2.4 2.4; }
 .cahier-courbe__zone { cursor: default; }
 .cahier-courbe__serie[role="button"] { cursor: pointer; outline: none; }
 .cahier-courbe[data-interactive] .cahier-courbe__svg { cursor: pointer; }
-.cahier-courbe__serie--choisie .cahier-courbe__trait { stroke-width: 3.2; }
-.cahier-courbe__serie--choisie .cahier-courbe__point { stroke: var(--red, var(--accent-primary)); stroke-width: 2; }
-.cahier-courbe__valeur { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
+.cahier-courbe__serie--choisie .cahier-courbe__trait { stroke-width: calc(var(--cahier-figure-stroke-series-width, 2.5px) + 0.7px); }
+.cahier-courbe__serie--choisie .cahier-courbe__point { stroke-width: 3; }
+.cahier-courbe__valeur { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-courbe__ajout { cursor: pointer; }
 .cahier-courbe__ajout circle { fill: transparent; stroke: var(--red, var(--accent-primary)); stroke-dasharray: 3 2; }
 .cahier-courbe__ajout text { fill: var(--red, var(--accent-primary)); font: 600 0.75rem/1 var(--font-figure-label, var(--font-body)); }

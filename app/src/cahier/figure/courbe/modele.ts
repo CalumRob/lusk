@@ -436,6 +436,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       repere,
       nameSource: courbe.nameSource,
       colourSource: courbe.colourSource,
+      points: spec.display.points === true,
       sharedName: prefixeSeries,
       unit: unite,
       minimum: domaine.minimum,

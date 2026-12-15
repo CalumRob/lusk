@@ -6,6 +6,7 @@
  */
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
+import { NodeSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 
 import DocumentEditor from '@/atelier/DocumentEditor.vue'
@@ -90,8 +91,8 @@ function modele(series: FigureCourbeSerieModel[], extra: Partial<FigureCourbeMod
   return {
     axe: 'horizon', axeLabel: 'Durée', axeUnit: 'minutes',
     axisValues: HORIZONS.map((h) => h.value), axisLabels: HORIZONS.map((h) => h.label),
-    inclineLabels: false, repere: null, nameSource: 'cellule', colourSource: 'cellule', sharedName: 'Accès',
-    unit: '%', minimum: 0, maximum: 100, ticks: [0, 25, 50, 75, 100],
+    inclineLabels: false, repere: null, nameSource: 'cellule', colourSource: 'cellule', points: false,
+    sharedName: 'Accès', unit: '%', minimum: 0, maximum: 100, ticks: [0, 25, 50, 75, 100],
     series, legend: [], emptyText: null, toutesIndisponibles: false, ...extra,
   }
 }
@@ -105,7 +106,9 @@ describe('CahierLineChart — traits, points et absences (#1471)', () => {
     const serie = w.find('[data-serie-id="s1"]')
     expect(serie.attributes('data-traits-count')).toBe('1')
     expect(serie.findAll('[data-trait]')).toHaveLength(1)
-    expect(serie.findAll('[data-point]')).toHaveLength(3)
+    // Points masqués par défaut : seul le point isolé reste visible (il
+    // disparaîtrait sans marqueur, faute de segment).
+    expect(serie.findAll('[data-point]')).toHaveLength(1)
     expect(serie.findAll('[data-point-isole]')).toHaveLength(1)
     expect(serie.find('[data-point][data-isole]').attributes('data-point-key')).toBe('s1|5')
     // Le trait ne contient que les points 15 et 20 min (index 2 et 3).
@@ -114,6 +117,27 @@ describe('CahierLineChart — traits, points et absences (#1471)', () => {
     // Les étiquettes de l'axe sont les libellés DÉCLARÉS.
     expect(w.findAll('.cahier-courbe__valeur').map((label) => label.text()))
       .toEqual(['5 min', '10 min', '15 min', '20 min'])
+  })
+
+  it('le réglage display.points affiche tous les marqueurs, et un point isolé reste seul marqué quand il est éteint', () => {
+    const eteint = monter(modele([serieModele('s1', 'Accès', [10, 20, 30, 40])]))
+    expect(eteint.findAll('[data-point]')).toHaveLength(0)
+    expect(eteint.find('[data-serie-id="s1"]').findAll('[data-trait]')).toHaveLength(1)
+
+    const allume = monter(modele([serieModele('s1', 'Accès', [10, 20, 30, 40])], { points: true }))
+    expect(allume.findAll('[data-point]')).toHaveLength(4)
+    expect(allume.findAll('[data-point-isole]')).toHaveLength(0)
+  })
+
+  it('la zone tracée va du premier au dernier point, sans marge intérieure ajoutée', () => {
+    const w = monter(modele([serieModele('s1', 'Accès', [10, 20, 30, 40])], { points: true }))
+    // 640 par défaut ; marges partagées 64 à gauche, 26 à droite.
+    const points = w.find('[data-trait]').attributes('points')!.split(' ')
+    expect(points[0]!.split(',')[0]).toBe('64')
+    expect(points.at(-1)!.split(',')[0]).toBe('614')
+    expect(w.findAll('[data-grille-x]')).toHaveLength(4)
+    expect(w.find('[data-grille-x]').attributes('x1')).toBe('64')
+    expect(w.findAll('[data-grille-x]').at(-1)!.attributes('x1')).toBe('614')
   })
 
   it('une série sans point ne dessine aucun trait et la Figure dit l’absence honnête', () => {
@@ -243,8 +267,16 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
     })
     expect(w.find('.cahier-courbe').exists()).toBe(true)
     expect(w.find('[data-serie-id="serie-a"]').exists()).toBe(true)
-    expect(w.findAll('[data-point]')).toHaveLength(3)
+    // Points masqués par défaut : le seul point isolé (5 min) reste marqué.
+    expect(w.findAll('[data-point]')).toHaveLength(1)
+    expect(w.find('[data-point]').attributes('data-point-key')).toBe('serie-a|5')
     expect(w.findAll('[data-legend-key]').map((e) => e.attributes('data-legend-key'))).toEqual(['serie-a'])
+    const legende = w.find('[data-figure-text="figureLegend"]')
+    const titreLegende = legende.find('.cahier-figure-legend-title')
+    expect(titreLegende.exists()).toBe(true)
+    expect(titreLegende.text()).toBe('Variable')
+    expect(legende.element.innerHTML.indexOf('cahier-figure-legend-title'))
+      .toBeLessThan(legende.element.innerHTML.indexOf('cahier-figure-legend-entry'))
     expect(w.find('.cahier-figure-legend-mark--line').exists()).toBe(true)
     expect(w.find('[data-couleur-scale]').exists()).toBe(false)
     // Le modèle composé lit la même chose que le rendu.
@@ -287,7 +319,14 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
 
     expect(w.find('.cahier-courbe').exists()).toBe(true)
     expect(w.find('[data-serie-id="serie-a"]').exists()).toBe(true)
-    expect(w.findAll('[data-point]')).toHaveLength(3)
+    expect(w.findAll('[data-point]')).toHaveLength(1)
+
+    const legende = w.find('[data-figure-text="figureLegend"]')
+    const titreLegende = legende.find('.cahier-figure-legend-title')
+    expect(titreLegende.exists()).toBe(true)
+    expect(titreLegende.text()).toBe('Variable')
+    expect(legende.element.innerHTML.indexOf('cahier-figure-legend-title'))
+      .toBeLessThan(legende.element.innerHTML.indexOf('cahier-figure-legend-entry'))
 
     const ed = (w.findComponent(DocumentEditor).vm as any).editor
     const cles: string[] = []
@@ -302,5 +341,54 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       return false
     })
     expect(cles).toEqual(['serie-a'])
+  })
+
+  it('le réglage « Points » de Modifier persiste dans la spec et affiche les marqueurs', async () => {
+    const ctx = {
+      reference: ref(atelierReferenceFixture),
+      cohorts: ref(cohorts),
+      discovery: ref(discovery),
+      loading: ref(false),
+      erreur: ref<string | null>(null),
+      editable: ref(true),
+    }
+    const doc = ref(JSON.parse(JSON.stringify(document)))
+    const Harness = defineComponent({
+      components: { DocumentEditor },
+      setup() { return { doc } },
+      template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+    })
+    const w = mount(Harness, {
+      global: {
+        provide: {
+          cahierFigureContext: ctx,
+          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
+        },
+      },
+    })
+    for (let i = 0; i < 3; i++) await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Par défaut cachés : seul le point isolé est marqué.
+    expect(w.findAll('[data-point]')).toHaveLength(1)
+
+    const ed = (w.findComponent(DocumentEditor).vm as any).editor
+    let posFigure = 0
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'figure') { posFigure = pos; return false }
+      return true
+    })
+    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, posFigure)))
+    await nextTick()
+    ;(w.findComponent(DocumentEditor).vm as any).toolbarActions.setFigureDisplay('points', true)
+    for (let i = 0; i < 3; i++) await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(w.findAll('[data-point]')).toHaveLength(3)
+    let specFigure: any = null
+    ed.state.doc.descendants((node: any) => {
+      if (node.type.name === 'figure') { specFigure = node.attrs.spec; return false }
+      return true
+    })
+    expect(specFigure.display.points).toBe(true)
+    expect((doc.value as any).content[0].attrs.spec.display.points).toBe(true)
   })
 })

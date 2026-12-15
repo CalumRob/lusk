@@ -308,6 +308,14 @@ export const FIGURE_COURBE_LABEL = 'Courbe'
 export const FIGURE_COURBE_DESCRIPTION = 'Suivre des indicateurs sur une coordonnée : une ligne par série.'
 export const FIGURE_COURBE_VIDE_TEXT = 'Aucune série : ajoutez un indicateur.'
 export const FIGURE_COURBE_AJOUTER_LABEL = 'Ajouter une série'
+/** L'action d'ajouter N séries d'un coup quand plusieurs valeurs sont choisies (#1471). */
+export function figureCourbeAjouterSeriesLabel(nombre: number): string {
+  return nombre > 1 ? `Ajouter ${nombre} séries` : FIGURE_COURBE_AJOUTER_LABEL
+}
+/** Aide du détail quand une coordonnée offre plusieurs valeurs à cocher (#1471). */
+export const FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT = 'Plusieurs valeurs peuvent être choisies : chacune devient une série.'
+/** Le réglage d'affichage des marqueurs de points d'une Courbe (#1471). */
+export const FIGURE_POINTS_LABEL = 'Points'
 export const FIGURE_COURBE_RETIRER_LABEL = 'Retirer'
 export const FIGURE_COURBE_CHANGER_CELLULE_LABEL = 'Changer l’indicateur'
 export const FIGURE_COURBE_REMPLACER_LABEL = 'Remplacer l’indicateur'

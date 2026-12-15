@@ -62,6 +62,8 @@ export interface FigureDisplay {
   axisTitles: boolean
   legend: boolean
   sources: boolean
+  /** Marqueurs de points d'une Courbe (#1471) : absent = masqués (défaut). */
+  points?: boolean
 }
 
 /** Les textes de l'auteur ; absents, l'élément est généré depuis ses variables. */
@@ -191,5 +193,5 @@ export interface CahierFigureSpec {
 
 /** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */
 export function displayedByDefault(): FigureDisplay {
-  return { title: true, subtitle: false, axisTitles: true, legend: true, sources: true }
+  return { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }
 }

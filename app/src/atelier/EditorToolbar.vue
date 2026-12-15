@@ -45,7 +45,7 @@ import {
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
-  FIGURE_SECTION_COURBE_LABEL,
+  FIGURE_SECTION_COURBE_LABEL, FIGURE_POINTS_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -261,6 +261,7 @@ const figureDisplay = computed(() => {
     axisTitles: d.axisTitles !== false,
     legend: d.legend !== false,
     sources: d.sources !== false,
+    points: d.points === true,
   }
 })
 
@@ -714,6 +715,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
               <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">{{ FIGURE_LEGENDE_LABEL }}</button>
               <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">{{ SOURCES_LABEL }}</button>
+              <button v-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text" data-afficher="points" :aria-pressed="figureDisplay.points" @mousedown.prevent @click="emit('setFigureDisplay', 'points', !figureDisplay.points)">{{ FIGURE_POINTS_LABEL }}</button>
             </div>
           </div>
 

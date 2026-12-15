@@ -49,7 +49,7 @@ const emit = defineEmits<{
 
 const MODELE_VIDE: FigureCourbeModel = {
   axe: null, axeLabel: null, axeUnit: null, axisValues: [], axisLabels: [], inclineLabels: false,
-  repere: null, nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: null,
+  repere: null, nameSource: 'cellule', colourSource: 'cellule', points: false, sharedName: '', unit: null,
   minimum: 0, maximum: 1, ticks: [0, 1], series: [], legend: [], emptyText: null, toutesIndisponibles: true,
 }
 

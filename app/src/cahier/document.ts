@@ -40,7 +40,7 @@ export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
 export const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
 export const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE] as const
-export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight'] as const
+export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
 export type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
@@ -502,9 +502,10 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   }
   const display = value.display
   if (!isRecord(display) ||
-      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources']) ||
+      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources', 'points']) ||
       !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean') ||
-      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean')) {
+      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean') ||
+      (display.points !== undefined && typeof display.points !== 'boolean')) {
     return 'figure.display'
   }
   const texts = value.texts

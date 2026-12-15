@@ -234,6 +234,90 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(spec.bars).toBeUndefined()
   })
 
+  it('coche plusieurs valeurs (modes) et « Valider » crée une série par Cellule en un coup, parmi les verrous', async () => {
+    const modes = {
+      resource_id: 'acces_modes_detaille', theme_id: 'mobilite', label: 'Accès par mode détaillé', unit: '%',
+      allowed_levels: ['commune', 'region'],
+      cellule: {
+        coordinates: [
+          {
+            name: 'mode', label: 'Mode',
+            values: [
+              { value: 'car', label: 'Voiture', unit: '%' },
+              { value: 'bike', label: 'Vélo', unit: '%' },
+              { value: 'walk', label: 'Marche', unit: '%' },
+            ],
+          },
+          { name: 'kind', label: 'Mesure', values: [{ value: 'volume', label: 'Volume', unit: '%' }] },
+          { name: 'horizon', label: 'Durée', values: HORIZONS },
+        ],
+        default_point: { kind: 'volume', horizon: '15' },
+      },
+    }
+    const w = monter({ discovery: [...discovery, modes] })
+    await itemParTexte(w, 'Accès par mode détaillé')!.trigger('click')
+    await flushPromises()
+    const boutonMode = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
+    // Les valeurs d'une même coordonnée se cochent ensemble (ordre déclaré).
+    await boutonMode('Marche').trigger('click')
+    await boutonMode('Voiture').trigger('click')
+    await boutonMode('Vélo').trigger('click')
+    expect(boutonMode('Voiture').attributes('aria-pressed')).toBe('true')
+    expect(boutonMode('Vélo').attributes('aria-pressed')).toBe('true')
+    expect(boutonMode('Marche').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await flushPromises()
+
+    // Une seule valeur reste le flux simple d'aujourd'hui.
+    expect(w.findAll('.choix-donnees__detail-actions button').some((b) => b.text() === 'Ajouter 3 séries')).toBe(true)
+    // « Valider » commet les trois Cellules d'un coup, sans passer par le bouton d'ajout.
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const spec = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(spec.courbe?.axe).toBe('horizon')
+    expect(spec.courbe?.series).toHaveLength(3)
+    expect(spec.courbe?.series.map((serie) => serie.cell)).toEqual([
+      { resource: 'acces_modes_detaille', coordinates: { mode: 'car', kind: 'volume' } },
+      { resource: 'acces_modes_detaille', coordinates: { mode: 'bike', kind: 'volume' } },
+      { resource: 'acces_modes_detaille', coordinates: { mode: 'walk', kind: 'volume' } },
+    ])
+    for (const serie of spec.courbe?.series ?? []) expect(serie.territory).toEqual({ kind: 'cahier' })
+  })
+
+  it('multi-sélection : le bouton d’ajout crée N séries et les verrous restent appliqués', async () => {
+    const modes = {
+      resource_id: 'acces_deux_modes', theme_id: 'mobilite', label: 'Accès deux modes', unit: '%',
+      allowed_levels: ['commune', 'region'],
+      cellule: {
+        coordinates: [
+          {
+            name: 'mode', label: 'Mode',
+            values: [
+              { value: 'car', label: 'Voiture', unit: '%' },
+              { value: 'bike', label: 'Vélo', unit: '%' },
+            ],
+          },
+          { name: 'horizon', label: 'Durée', values: HORIZONS },
+        ],
+        default_point: null,
+      },
+    }
+    const w = monter({ discovery: [...discovery, modes] })
+    await itemParTexte(w, 'Accès deux modes')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    const boutonValeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
+    await boutonValeur('Voiture').trigger('click')
+    await boutonValeur('Vélo').trigger('click')
+    await actionDetail(w, 'Ajouter 2 séries')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(2)
+    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    // Les mêmes verrous qu'avant : autre unité et autre axe restent grisés.
+    expect(itemParTexte(w, 'Âge moyen')!.attributes('disabled')).toBeDefined()
+    expect(itemParTexte(w, 'Densité de population')!.attributes('disabled')).toBeDefined()
+    expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
+  })
+
   it('« Changer l’indicateur » reste borné au même axe et à la même unité', async () => {
     const w = monter()
     await itemParTexte(w, 'Accès aux équipements')!.trigger('click')

@@ -26,8 +26,9 @@ import {
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
-  FIGURE_COURBE_AJOUTER_LABEL, FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
-  figureCourbeAxeLabel,
+  FIGURE_COURBE_AJOUTER_LABEL, FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
+  FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
+  figureCourbeAjouterSeriesLabel, figureCourbeAxeLabel,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_PORTEE_AIDE_TEXT,
   FIGURE_FILTRE_PORTEE_FIGURE_LABEL, FIGURE_FILTRE_PORTEE_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_SECTION_COURBE_LABEL,
@@ -250,6 +251,12 @@ function programmerApercu(): void {
 /* détail : ressource choisie + valeurs de coordonnées en cours */
 const selectedResourceId = ref<string | null>(null)
 const draftCoords = ref<Record<string, string>>({})
+/**
+ * Courbe (#1471) : les valeurs cochées par coordonnée non-axe pour une
+ * NOUVELLE série. Plusieurs valeurs (ex. plusieurs modes) produisent une
+ * série chacune ; une seule valeur garde le flux simple d'aujourd'hui.
+ */
+const draftMultiCourbe = ref<Record<string, string[]>>({})
 const searchQuery = ref('')
 const detailFilters = ref<Record<string, string>>({})
 const mobileStep = ref<'list' | 'details'>('list')
@@ -672,37 +679,67 @@ function coordonneesSerieCompletes(): boolean {
   if (!res || !axe) return false
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return false
-  return coords.every((c) => c.name === axe || !!draftCoords.value[c.name])
+  return coords.every((c) => c.name === axe || valeursChoisies(c.name).length > 0)
 }
 
-/** La Cellule de la série en cours : toutes les coordonnées déclarées SAUF celle de l'axe. */
-function celluleSerieEnCours(): FigureCell | null {
-  const res = selectedResource.value
-  const axe = axeCourantCourbe()
-  if (!res || !axe) return null
-  const coordinates: Record<string, string> = {}
-  for (const coord of res.cellule?.coordinates ?? []) {
-    if (coord.name === axe) continue
-    const valeur = draftCoords.value[coord.name]
-    if (!valeur) return null
-    coordinates[coord.name] = valeur
+/** Courbe : une nouvelle série peut cocher plusieurs valeurs d'une même coordonnée. */
+function estMultiCourbe(): boolean {
+  return estCourbe.value && cibleCourbe.value.kind === 'nouvelle'
+}
+
+/** Les valeurs choisies pour une coordonnée : simples hors Courbe, cochées pour la Courbe. */
+function valeursChoisies(coordName: string): string[] {
+  if (!estCourbe.value) {
+    const valeur = draftCoords.value[coordName]
+    return valeur ? [valeur] : []
   }
-  return { resource: res.resource_id, coordinates }
+  return draftMultiCourbe.value[coordName] ?? []
+}
+
+/** Un bouton-valeur est-il pressé : appartenance en Courbe multi, égalité ailleurs. */
+function estValeurChoisie(coordName: string, value: string): boolean {
+  if (estCourbe.value && estMultiCourbe()) return valeursChoisies(coordName).includes(value)
+  return draftCoords.value[coordName] === value
 }
 
 /**
- * Entre la série choisie dans la toile (#1471) : nouvelle série à la fin, ou
- * remplacement de la Cellule d'une série existante. L'axe est écrit dans la
- * Figure à la première série.
+ * Les Cellules des séries en cours : toutes les coordonnées déclarées SAUF
+ * celle de l'axe, dans l'ordre déclaré. En Courbe multi, chaque combinaison
+ * des valeurs cochées devient une Cellule — une seule valeur = une seule
+ * Cellule, exactement le flux simple d'aujourd'hui.
+ */
+function cellulesSeriesEnCours(): FigureCell[] {
+  const res = selectedResource.value
+  const axe = axeCourantCourbe()
+  if (!res || !axe) return []
+  const coords = res.cellule?.coordinates ?? []
+  if (!coords.some((c) => c.name === axe)) return []
+  let combinaisons: Array<Record<string, string>> = [{}]
+  for (const coord of coords) {
+    if (coord.name === axe) continue
+    const choisies = new Set(valeursChoisies(coord.name))
+    const valeurs = coord.values.map((v) => v.value).filter((v) => choisies.has(v))
+    if (!valeurs.length) return []
+    combinaisons = combinaisons.flatMap((combo) => valeurs.map((v) => ({ ...combo, [coord.name]: v })))
+  }
+  return combinaisons.map((coordinates) => ({ resource: res.resource_id, coordinates }))
+}
+
+/**
+ * Entre les séries choisies dans la toile (#1471) : une série par Cellule
+ * cochée à la fin, ou remplacement de la Cellule d'une série existante.
+ * L'axe est écrit dans la Figure à la première série.
  */
 function commettreSerie(): boolean {
-  const cell = celluleSerieEnCours()
+  const cells = cellulesSeriesEnCours()
   const axe = axeCourantCourbe()
-  if (!cell || !axe) return false
+  if (!cells.length || !axe) return false
   if (cibleCourbe.value.kind === 'cellule') {
-    draftCourbe.value = definirCelluleSerie(draftCourbe.value, cibleCourbe.value.serieId, cell)
+    draftCourbe.value = definirCelluleSerie(draftCourbe.value, cibleCourbe.value.serieId, cells[0]!)
   } else {
-    draftCourbe.value = ajouterSerie(draftCourbe.value, serieDe(cell), axe)
+    let next = draftCourbe.value
+    for (const cell of cells) next = ajouterSerie(next, serieDe(cell), axe)
+    draftCourbe.value = next
   }
   draftAxeCourbe.value = null
   cibleCourbe.value = { kind: 'nouvelle' }
@@ -718,6 +755,11 @@ function choisirAxeCourbe(nom: string): void {
     delete next[nom]
     draftCoords.value = next
   }
+  if (draftMultiCourbe.value[nom] !== undefined) {
+    const nextMulti = { ...draftMultiCourbe.value }
+    delete nextMulti[nom]
+    draftMultiCourbe.value = nextMulti
+  }
 }
 
 /** Les coordonnées qui restent à choisir pour la série : tout sauf l'axe. */
@@ -725,9 +767,19 @@ function coordonneesSerie(coordNames: readonly string[]): string[] {
   return coordNames.filter((name) => name !== axeSaisie.value)
 }
 
+/** Une coordonnée non-axe offre-t-elle plusieurs valeurs à cocher (#1471) ? */
+const aDesValeursMultiplesCourbe = computed(() => {
+  if (!estCourbe.value || cibleCourbe.value.kind !== 'nouvelle') return false
+  const res = selectedResource.value
+  const axe = axeSaisie.value
+  if (!res || !axe) return false
+  return (res.cellule?.coordinates ?? []).some((coord) => coord.name !== axe && coord.values.length > 1)
+})
+
 function resetDetail(): void {
   selectedResourceId.value = null
   draftCoords.value = {}
+  draftMultiCourbe.value = {}
   searchQuery.value = ''
   detailFilters.value = {}
   mobileStep.value = 'list'
@@ -1020,6 +1072,14 @@ function chooseResource(hit: ResourceHit): void {
     // Courbe : les coordonnées AUTRES que l'axe sont les détails à choisir ;
     // l'axe verrouillé n'est jamais une valeur par série.
     const aChoisir = coordonneesSerie(r.cellule?.coordinates.map((c) => c.name) ?? [])
+    // Un défaut déclaré démarre coché une fois ; l'auteur peut en cocher d'autres.
+    const multi: Record<string, string[]> = {}
+    for (const coord of r.cellule?.coordinates ?? []) {
+      if ((axeCourbe.value ?? draftAxeCourbe.value) === coord.name) continue
+      const choisi = coords[coord.name]
+      multi[coord.name] = choisi ? [choisi] : []
+    }
+    draftMultiCourbe.value = multi
     if (!aChoisir.length) commettreSerie()
     else if (isPhone() && aChoisir.length) mobileStep.value = 'details'
     return
@@ -1055,7 +1115,9 @@ const primaryActionLabel = computed(() => {
   }
   if (estCourbe.value) {
     if (!selectedResource.value || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
-    return cibleCourbe.value.kind === 'nouvelle' ? FIGURE_COURBE_AJOUTER_LABEL : FIGURE_COURBE_REMPLACER_LABEL
+    return cibleCourbe.value.kind === 'nouvelle'
+      ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
+      : FIGURE_COURBE_REMPLACER_LABEL
   }
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
@@ -1077,6 +1139,27 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
+  if (estCourbe.value) {
+    if (cibleCourbe.value.kind === 'cellule') {
+      // Remplacement d'une série : un seul choix, comme aujourd'hui.
+      draftCoords.value = { ...draftCoords.value, [name]: value }
+      draftMultiCourbe.value = { ...draftMultiCourbe.value, [name]: [value] }
+      return
+    }
+    // Nouvelle série : cocher/décocher, dans l'ordre DÉCLARÉ des valeurs.
+    const res = selectedResource.value
+    const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values.map((v) => v.value) ?? []
+    const choisies = new Set(valeursChoisies(name))
+    if (choisies.has(value)) choisies.delete(value)
+    else choisies.add(value)
+    const ordonnees = declarees.filter((v) => choisies.has(v))
+    const nextCoords = { ...draftCoords.value }
+    if (ordonnees.length) nextCoords[name] = ordonnees[0]!
+    else delete nextCoords[name]
+    draftCoords.value = nextCoords
+    draftMultiCourbe.value = { ...draftMultiCourbe.value, [name]: ordonnees }
+    return
+  }
   draftCoords.value = { ...draftCoords.value, [name]: value }
 }
 
@@ -1151,6 +1234,7 @@ const canValidate = computed(() => {
       ? draftBars.value.bars.length > 0
       : estCourbe.value
         ? draftCourbe.value.series.length > 0
+          || (Boolean(selectedResource.value) && coordonneesSerieCompletes())
         : missingRequired.value.length === 0
   // Une expression de filtre invalide ne se valide jamais : elle resterait sans effet honnête (#1089 revue).
   // Borne de longueur (S3) : au-delà, Valider reste bloqué même si le texte parse.
@@ -1165,7 +1249,8 @@ const validationReason = computed(() => {
     return erreurFiltreBrouillon.value?.message ?? null
   }
   if (estCourbe.value) {
-    if (!draftCourbe.value.series.length) return FIGURE_COURBE_VIDE_TEXT
+    if (!draftCourbe.value.series.length
+      && !(selectedResource.value && coordonneesSerieCompletes())) return FIGURE_COURBE_VIDE_TEXT
     return erreurFiltreBrouillon.value?.message ?? null
   }
   const m = missingRequired.value[0]
@@ -1551,6 +1636,7 @@ function onLevelChange(next: FigureLevel): void {
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
               <p v-if="estCourbe && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
+              <p v-if="aDesValeursMultiplesCourbe" class="choix-donnees__axe-aide" data-aide-multi>{{ FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT }}</p>
               <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
                 <label v-if="!(estCourbe && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
@@ -1572,7 +1658,7 @@ function onLevelChange(next: FigureLevel): void {
                       <button
                         type="button"
                         class="choix-donnees__valeur"
-                        :aria-pressed="draftCoords[coord.name] === v.value"
+                        :aria-pressed="estValeurChoisie(coord.name, v.value)"
                         @click="setCoord(coord.name, v.value)"
                       >{{ celluleCoordinateLabel(selectedResource, coord.name, v.value) }}</button>
                     </li>

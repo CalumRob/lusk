@@ -84,6 +84,17 @@ describe('schéma Figure Courbe (#1471)', () => {
     })))).toBeNull()
   })
 
+  it('accepte display.points booléen et refuse une valeur non booléenne', () => {
+    expect(documentInvalidPath(doc(spec({ display: { ...displayedByDefault(), points: true } })))).toBeNull()
+    expect(documentInvalidPath(doc(spec({ display: { ...displayedByDefault(), points: false } })))).toBeNull()
+    // Les Figures plus anciennes sans `points` restent valides (défaut faux).
+    const sansPoints = { ...displayedByDefault() }
+    delete (sansPoints as { points?: boolean }).points
+    expect(documentInvalidPath(doc(spec({ display: sansPoints })))).toBeNull()
+    expect(documentInvalidPath(doc(spec({ display: { ...displayedByDefault(), points: 'oui' } }))))
+      .toContain('figure.display')
+  })
+
   it('refuse une clé inconnue, un axe vide ou mal typé, une série vide ou sans Cellule', () => {
     expect(avecCourbe({ ...base, extra: 1 })).toContain('figure.courbe')
     expect(avecCourbe({ ...base, axe: '   ' })).toContain('figure.courbe.axe')

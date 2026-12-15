@@ -418,8 +418,12 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
           : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
         const titre = sourceCouleurToile ? (legendeAuto ? titreDefaut : titreActuel.trim()) : ''
+        const marqueTitre = state.schema.marks.figureLegendTitle
         const fragmentTitre = nouvelles.length && titre
-          ? [state.schema.text(titre), state.schema.nodes.hardBreak.create()]
+          ? [
+              state.schema.text(titre, marqueTitre ? [marqueTitre.create()] : []),
+              state.schema.nodes.hardBreak.create(),
+            ]
           : []
         const fragment = Fragment.fromArray([...fragmentTitre, ...nouvelles])
         if (!child.content.eq(fragment)) replacements.push({ from, to, text: '', frag: fragment })

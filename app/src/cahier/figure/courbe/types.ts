@@ -149,6 +149,8 @@ export interface FigureCourbeModel {
   repere: { value: number; label?: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
+  /** Marqueurs de points affichés (#1471) : `display.points`, défaut faux. */
+  points: boolean
   /** La part commune des noms, portée par le titre de la Figure. */
   sharedName: string
   unit: string | null
