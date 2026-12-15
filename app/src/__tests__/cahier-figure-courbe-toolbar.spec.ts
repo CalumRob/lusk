@@ -89,8 +89,11 @@ describe('EditorToolbar — Figure Courbe (#1471)', () => {
 
   it('nom et couleur des séries basculent par un seul changement de la part Courbe', async () => {
     const w = monter(specCourbe())
-    await ouvrirSection(w, 'Courbe')
+    await ouvrirSection(w, 'Courbes')
     expect(w.find('[data-section-courbe]').exists()).toBe(true)
+    expect(w.find('[data-section-courbe] .ed-btn--section').text()).toContain('Courbes')
+    expect(w.find('[data-section-courbe]').text()).toContain('Nom des séries')
+    expect(w.find('[data-section-courbe]').text()).toContain('Couleur des séries')
     await w.find('[data-section-courbe] [data-nom-source="territoire"]').trigger('click')
     expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ nameSource: 'territoire' })
     await w.find('[data-section-courbe] [data-couleur-source="territoire"]').trigger('click')

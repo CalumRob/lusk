@@ -60,7 +60,7 @@ import { idBarre, sousBarres } from './barres/types'
 import { regionDeLaReference } from './barres/modele'
 import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe, raisonAxeDifferent,
-  serieDe, uniteCourbeVerrouillee,
+  raisonCourbeIneligible, serieDe, uniteCourbeVerrouillee,
 } from './courbe/brouillon'
 import type { FigureCourbeSpec } from './courbe/types'
 
@@ -629,6 +629,11 @@ watch(
 function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
   const unite = uniteIndicateur(hit.resource, hit.resource.resource_id, hit.resource.cellule?.default_point)
   if (estCourbe.value) {
+    // Une ressource sans coordonnée, ou dont une coordonnée ne déclare aucune
+    // valeur, ne peut pas entrer dans une figure Courbes : elle est grisée
+    // avant les verrous, dans les flux simple comme multi-sélection.
+    const raisonIneligible = raisonCourbeIneligible(hit.resource)
+    if (raisonIneligible) return raisonIneligible
     // L'axe candidat de la première série compte comme un verrou pour la liste
     // : une ressource qui ne le déclare pas est déjà grisée, avec sa raison.
     // Le verrou d'UNITÉ, lui, ne s'active qu'une fois une série commitée
@@ -676,7 +681,7 @@ function axeCourantCourbe(): string | null {
 function coordonneesSerieCompletes(): boolean {
   const res = selectedResource.value
   const axe = axeCourantCourbe()
-  if (!res || !axe) return false
+  if (!res || !axe || raisonCourbeIneligible(res)) return false
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return false
   return coords.every((c) => c.name === axe || valeursChoisies(c.name).length > 0)
@@ -711,7 +716,7 @@ function estValeurChoisie(coordName: string, value: string): boolean {
 function cellulesSeriesEnCours(): FigureCell[] {
   const res = selectedResource.value
   const axe = axeCourantCourbe()
-  if (!res || !axe) return []
+  if (!res || !axe || raisonCourbeIneligible(res)) return []
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return []
   let combinaisons: Array<Record<string, string>> = [{}]
@@ -1042,6 +1047,7 @@ const filteredGroups = computed(() => {
 
 function chooseResource(hit: ResourceHit): void {
   const r = hit.resource
+  if (estCourbe.value && raisonCourbeIneligible(r)) return
   selectedResourceId.value = r.resource_id
   // Courbe : l'axe candidat d'une ressource précédente ne suit pas si celle-ci
   // ne le déclare pas — l'auteur désigne celui de la nouvelle ressource.

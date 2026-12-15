@@ -89,7 +89,7 @@ function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel 
 describe('toile de Courbe (#1471)', () => {
   it('montre l’axe de la figure, l’unité, le dessin et la liste des séries', () => {
     const w = monter()
-    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
     expect(w.find('[data-unite]').text()).toBe('Unité : %')
     expect(w.find('[data-dessin]').attributes('contenteditable')).toBe('false')
     expect(w.findAll('[data-serie-item]').map((item) => item.attributes('data-serie-item'))).toEqual(['s1', 's2'])

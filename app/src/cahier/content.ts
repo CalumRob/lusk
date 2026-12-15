@@ -304,7 +304,7 @@ export function figureUniteDifferenteSansUniteLabel(): string {
 
 /* --------------------------------------------------- Courbe (#1471) */
 
-export const FIGURE_COURBE_LABEL = 'Courbe'
+export const FIGURE_COURBE_LABEL = 'Courbes'
 export const FIGURE_COURBE_DESCRIPTION = 'Suivre des indicateurs sur une coordonnée : une ligne par série.'
 export const FIGURE_COURBE_VIDE_TEXT = 'Aucune série : ajoutez un indicateur.'
 export const FIGURE_COURBE_AJOUTER_LABEL = 'Ajouter une série'
@@ -324,8 +324,10 @@ export const FIGURE_COURBE_DESCENDRE_LABEL = 'Descendre la série'
 export const FIGURE_COURBE_LIBELLE_SERIE_LABEL = 'Nom de la série'
 export const FIGURE_COURBE_HINT_TEXT = 'Sélectionnez une série du dessin pour régler son indicateur.'
 export const FIGURE_COURBE_SANS_AXE_TEXT = 'L’axe se choisit avec la première série.'
-export const FIGURE_SECTION_COURBE_LABEL = 'Courbe'
-export const FIGURE_COURBE_AXE_LABEL = 'Axe de la courbe'
+export const FIGURE_SECTION_COURBE_LABEL = 'Courbes'
+export const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
+export const FIGURE_COURBE_NOM_SOURCE_LABEL = 'Nom des séries'
+export const FIGURE_COURBE_COULEUR_SOURCE_LABEL = 'Couleur des séries'
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
   return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`
@@ -336,12 +338,22 @@ export const FIGURE_COURBE_CHOISIR_AXE_LABEL = 'Suivre cette coordonnée'
 export function figureCourbeSerieLabel(position: number): string {
   return `Série ${position}`
 }
-/** Une Cellule grisée par le verrou d'axe (#1471) : la courbe suit une autre coordonnée. */
+/** Une Cellule grisée par le verrou d'axe (#1471) : la figure suit une autre coordonnée. */
 export function figureAxeDifferentLabel(axe: string): string {
-  return `Axe différent : cette courbe suit « ${axe} ».`
+  return `Axe différent : cette figure suit « ${axe} ».`
+}
+/** Une ressource sans aucune coordonnée déclarée n'entre pas dans une figure Courbes (#1471). */
+export function figureCourbeSansCoordonneeLabel(): string {
+  return 'Sans coordonnée : cet indicateur n’a aucune coordonnée à suivre.'
+}
+/** Une coordonnée déclarée sans aucune valeur rend la ressource inéligible (#1471). */
+export function figureCourbeCoordonneeSansValeursLabel(coordonnee?: string | null): string {
+  return coordonnee
+    ? `Coordonnée incomplète : « ${coordonnee} » ne déclare aucune valeur.`
+    : 'Coordonnée incomplète : cet indicateur n’a pas de coordonnée exploitable.'
 }
 /** Aide du détail quand l'axe de la Courbe n'est pas encore choisi (#1471). */
-export const FIGURE_COURBE_AXE_AIDE_TEXT = 'Choisissez la coordonnée qui varie le long de la courbe : elle devient l’axe de la figure.'
+export const FIGURE_COURBE_AXE_AIDE_TEXT = 'Choisissez la coordonnée qui varie le long des courbes : elle devient l’axe de la figure.'
 /** La cible d'un prochain choix de Cellule quand il créera une nouvelle série (#1471). */
 export const FIGURE_COURBE_CIBLE_NOUVELLE_TEXT = 'Le prochain indicateur choisi s’ajoutera comme nouvelle série.'
 /** La cible d'un prochain choix de Cellule quand il remplacera la série nommée (#1471). */

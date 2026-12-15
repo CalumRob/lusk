@@ -46,6 +46,7 @@ import {
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
   FIGURE_SECTION_COURBE_LABEL, FIGURE_POINTS_LABEL,
+  FIGURE_COURBE_NOM_SOURCE_LABEL, FIGURE_COURBE_COULEUR_SOURCE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -190,7 +191,7 @@ const barsSpec = computed(() => figureSpec.value?.bars ?? null)
 const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
 const courbeSpec = computed(() => figureSpec.value?.courbe ?? null)
 const estFigureCourbe = computed(() => figureSpec.value?.mark === 'line' && courbeSpec.value !== null)
-/** La toile (`Barres` ou `Courbe`) : mêmes règles de panneau Données et de repère. */
+/** La toile (`Barres` ou `Courbes`) : mêmes règles de panneau Données et de repère. */
 const estFigureToile = computed(() => estFigureBarres.value || estFigureCourbe.value)
 /** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
 const uniteBarres = computed(() => {
@@ -686,15 +687,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('courbe')" class="ed-figure-section ed-figure-section--colonne" role="group" :aria-label="FIGURE_SECTION_COURBE_LABEL">
               <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_NOM_SOURCE_LABEL">
+                <span class="ed-panel__label">{{ FIGURE_COURBE_NOM_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_COURBE_NOM_SOURCE_LABEL">
                   <button type="button" class="ed-btn ed-btn--text" data-nom-source="cellule" :aria-pressed="courbeSpec?.nameSource === 'cellule'" @mousedown.prevent @click="changerCourbe({ nameSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
                   <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="courbeSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
                 </div>
               </div>
               <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_COULEUR_SOURCE_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_COULEUR_SOURCE_LABEL">
+                <span class="ed-panel__label">{{ FIGURE_COURBE_COULEUR_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_COURBE_COULEUR_SOURCE_LABEL">
                   <button type="button" class="ed-btn ed-btn--text" data-couleur-source="cellule" :aria-pressed="courbeSpec?.colourSource === 'cellule'" @mousedown.prevent @click="changerCourbe({ colourSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
                   <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="courbeSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
                 </div>

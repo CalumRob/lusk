@@ -15,7 +15,10 @@
 import { celluleCoordinateName, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import type { DiscoveryResource } from '@/atelier/types'
 
-import { FIGURE_DETAIL_FALLBACK_LABEL, figureAxeDifferentLabel } from '../../content'
+import {
+  FIGURE_DETAIL_FALLBACK_LABEL, figureAxeDifferentLabel,
+  figureCourbeCoordonneeSansValeursLabel, figureCourbeSansCoordonneeLabel,
+} from '../../content'
 import type { FigureTerritoryBinding } from '../barres/types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigureCell } from '../types'
@@ -135,6 +138,28 @@ export function uniteCourbeVerrouillee(
   const premiere = spec?.series[0]
   if (!premiere) return null
   return uniteSerie(premiere, discovery, axeVerrouille(spec, discovery))
+}
+
+/**
+ * La raison d'une ressource inéligible à une figure de type Courbes, avant les
+ * verrous : il faut au moins une coordonnée déclarée, et chacune doit offrir
+ * au moins une valeur. Un axe sans valeur ne trace aucun point ; un indicateur
+ * sans coordonnée n'a rien à suivre. `null` = la ressource peut servir.
+ */
+export function raisonCourbeIneligible(
+  resource: DiscoveryResource | undefined,
+): string | null {
+  if (!resource) return null
+  const coordonnees = resource.cellule?.coordinates ?? []
+  if (!coordonnees.length) return figureCourbeSansCoordonneeLabel()
+  const vide = coordonnees.find((coordonnee) => !(coordonnee.values?.length))
+  if (vide) {
+    const libelle = celluleCoordinateName(resource, vide.name)
+    return figureCourbeCoordonneeSansValeursLabel(
+      libelle && libelle !== FIGURE_DETAIL_FALLBACK_LABEL ? libelle : vide.name,
+    )
+  }
+  return null
 }
 
 /**

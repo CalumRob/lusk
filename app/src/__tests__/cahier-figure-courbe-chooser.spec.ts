@@ -122,8 +122,9 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('DataChooser — toile de Courbe (#1471)', () => {
-  it('le type Courbe ouvre la toile vide et « Valider » attend une série', () => {
+  it('le type Courbes ouvre la toile vide et « Valider » attend une série', () => {
     const w = monter()
+    expect(w.find('.choix-donnees__type-btn').text()).toBe('Courbes')
     expect(w.find('[data-courbe-canvas]').exists()).toBe(true)
     expect(w.find('[data-courbe-canvas] [data-ajouter-serie-bouton]').exists()).toBe(true)
     expect(w.find('[data-courbe-canvas]').text()).toContain('Aucune série')
@@ -137,12 +138,12 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     // Tant qu'aucun axe n'est désigné, chaque coordonnée offre de le devenir.
     expect(w.find('[data-choisir-axe="horizon"]').exists()).toBe(true)
     await w.find('[data-choisir-axe="horizon"]').trigger('click')
-    expect(w.find('[data-axe-serie]').text()).toContain('Axe de la courbe')
+    expect(w.find('[data-axe-serie]').text()).toContain('Axe des courbes')
     expect(w.find('[data-axe-serie]').text()).toContain('Durée')
     await actionDetail(w, 'Ajouter une série')!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(1)
-    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
     expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeUndefined()
   })
 
@@ -183,7 +184,7 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await autreUnite.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(1)
-    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
 
     // La première série est commitée (unité « ans ») : le verrou d'unité grise
     // maintenant les ressources d'une autre unité.
@@ -203,7 +204,7 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await itemParTexte(w, 'Accès à vélo')!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(2)
-    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
   })
 
   it('une ressource à plusieurs coordonnées fixe les autres et laisse l’axe à la Figure', async () => {
@@ -311,11 +312,95 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await actionDetail(w, 'Ajouter 2 séries')!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(2)
-    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+    expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
     // Les mêmes verrous qu'avant : autre unité et autre axe restent grisés.
     expect(itemParTexte(w, 'Âge moyen')!.attributes('disabled')).toBeDefined()
     expect(itemParTexte(w, 'Densité de population')!.attributes('disabled')).toBeDefined()
     expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('grise les indicateurs inéligibles avec leur raison nommée, en multi-sélection comme au remplacement', async () => {
+    const ressourcesIneligibles = {
+      resource_id: 'acces_modes_detaille', theme_id: 'mobilite', label: 'Accès par mode détaillé', unit: '%',
+      allowed_levels: ['commune', 'region'],
+      cellule: {
+        coordinates: [
+          {
+            name: 'mode', label: 'Mode',
+            values: [
+              { value: 'car', label: 'Voiture', unit: '%' },
+              { value: 'bike', label: 'Vélo', unit: '%' },
+            ],
+          },
+          { name: 'horizon', label: 'Durée', values: HORIZONS },
+        ],
+        default_point: null,
+      },
+    }
+    const sansCoordonnee = {
+      resource_id: 'sans_coordonnee', theme_id: 'demographie', label: 'Sans coordonnée', unit: '%',
+      allowed_levels: ['commune', 'region'],
+      cellule: { coordinates: [], default_point: null },
+    }
+    const accesVide = {
+      resource_id: 'acces_vide', theme_id: 'mobilite', label: 'Accès sans valeur', unit: '%',
+      allowed_levels: ['commune', 'region'],
+      cellule: { coordinates: [{ name: 'horizon', label: 'Durée', values: [] }], default_point: null },
+    }
+    const accesModeIncomplet = {
+      resource_id: 'acces_mode_incomplet', theme_id: 'mobilite', label: 'Accès mode incomplet', unit: '%',
+      allowed_levels: ['commune', 'region'],
+      cellule: {
+        coordinates: [
+          { name: 'mode', label: 'Mode', values: [] },
+          { name: 'horizon', label: 'Durée', values: HORIZONS },
+        ],
+        default_point: null,
+      },
+    }
+    const w = monter({ discovery: [...discovery, ressourcesIneligibles, sansCoordonnee, accesVide, accesModeIncomplet] })
+
+    // Avant toute série : coordonnée vide et ressource sans coordonnée sont grisées,
+    // chacune avec sa raison nommée ; la ressource éligible reste utilisable.
+    const sansCoord = itemParTexte(w, 'Sans coordonnée')!
+    expect(sansCoord.attributes('disabled')).toBeDefined()
+    expect(sansCoord.text()).toContain('Sans coordonnée')
+    const axeVide = itemParTexte(w, 'Accès sans valeur')!
+    expect(axeVide.attributes('disabled')).toBeDefined()
+    expect(axeVide.text()).toContain('Coordonnée incomplète')
+    expect(axeVide.text()).toContain('Durée')
+    const modeIncomplet = itemParTexte(w, 'Accès mode incomplet')!
+    expect(modeIncomplet.attributes('disabled')).toBeDefined()
+    expect(modeIncomplet.text()).toContain('Coordonnée incomplète')
+    expect(modeIncomplet.text()).toContain('Mode')
+    await axeVide.trigger('click')
+    await flushPromises()
+    expect(w.find('.choix-donnees__details').exists()).toBe(false)
+
+    // Flux multi-sélection : deux modes cochés, l'axe libre désigné.
+    await itemParTexte(w, 'Accès par mode détaillé')!.trigger('click')
+    await flushPromises()
+    const boutonValeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
+    await boutonValeur('Voiture').trigger('click')
+    await boutonValeur('Vélo').trigger('click')
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter 2 séries')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(2)
+    for (const texte of ['Sans coordonnée', 'Accès sans valeur', 'Accès mode incomplet']) {
+      expect(itemParTexte(w, texte)!.attributes('disabled')).toBeDefined()
+    }
+    expect(itemParTexte(w, 'Accès aux équipements')!.attributes('disabled')).toBeUndefined()
+    expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
+
+    // Flux de remplacement (un seul choix de Cellule) : mêmes raisons nommées.
+    await w.find('[data-serie-item]').trigger('click')
+    await w.find('[data-changer-cellule]').trigger('click')
+    const axeVideRemplacement = itemParTexte(w, 'Accès sans valeur')!
+    expect(axeVideRemplacement.attributes('disabled')).toBeDefined()
+    expect(axeVideRemplacement.text()).toContain('Coordonnée incomplète')
+    expect(itemParTexte(w, 'Sans coordonnée')!.text()).toContain('Sans coordonnée')
+    expect(itemParTexte(w, 'Accès mode incomplet')!.text()).toContain('Coordonnée incomplète')
   })
 
   it('« Changer l’indicateur » reste borné au même axe et à la même unité', async () => {
