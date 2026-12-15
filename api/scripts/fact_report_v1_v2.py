@@ -335,7 +335,13 @@ def flatten_v1_item(entry: Mapping[str, Any], payload: Mapping[str, Any],
             observation = payload["scalar_facet"].get("observation")
             if isinstance(observation, Mapping):
                 coordinates = dict(scalar_facet.get("coordinates") or {})
-                facts[key(entry["v2_resource"], coordinates)] = _row_fact(observation)
+                fact = _row_fact(observation)
+                if not fact.unit:
+                    facet_descriptor = payload["scalar_facet"].get("descriptor") or {}
+                    unit = facet_descriptor.get("unit") if isinstance(facet_descriptor, Mapping) else None
+                    if unit:
+                        fact = Fact(fact.value, fact.status, unit, fact.sources)
+                facts[key(entry["v2_resource"], coordinates)] = fact
                 if stats is not None:
                     stats["v1_rows"] = stats.get("v1_rows", 0) + 1
         return facts
@@ -619,15 +625,20 @@ class Group:
 
 
 def _source_diff_signature(v1_sources: tuple, v2_sources: tuple) -> str:
+    """Coarse, reviewable source-difference signature (group key part)."""
     ids1 = {s[0] for s in v1_sources}
     ids2 = {s[0] for s in v2_sources}
     if not ids1 and ids2:
-        return "v1_none"
+        return "v1_no_source_v2_has_source"
+    if not ids2 and ids1:
+        return "v2_no_source_v1_has_source"
     if ids1 == ids2:
-        return "same_ids_provenance_diff"
-    added = sorted(ids2 - ids1)
-    removed = sorted(ids1 - ids2)
-    return "v2_adds[{}]_v1_adds[{}]".format(",".join(added) or "-", ",".join(removed) or "-")
+        return "same_ids_different_provenance"
+    if ids1 < ids2:
+        return "v2_adds_only"
+    if ids2 < ids1:
+        return "v1_adds_only"
+    return "source_ids_changed"
 
 
 def compare_facts(v1_facts: dict, v2_facts: dict, mapping: Mapping[str, Any],
@@ -860,7 +871,23 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
     lines.append("- Value comparison tolerance: values equal when both null, or "
                  "`abs(a-b) <= max(1e-9, 1e-6 * max(|a|, |b|))`. Value-difference group keys use a "
                  "deterministic ratio bucket (`tiny_relative` <=1e-4, `small_relative_le_5pct` <=5%, "
-                 "`scale_x0.001` / `scale_x1000` within 5% of the exact scale).")
+                 "`scale_x0.001` / `scale_x1000` within 20% of the exact scale).")
+    lines.append("")
+    lines.append("### Units and scales")
+    lines.append("")
+    unit_pairs = metadata.get("unit_pairs") or []
+    if unit_pairs:
+        lines.append("Declared unit strings observed on joined facts (v1 unit -> v2 unit, count); "
+                     "no value rescaling was applied: both APIs store a value declared in % as a "
+                     "fraction of 1, and all other mapped pairs declare the same unit. Every "
+                     "different unit pairing is visible here rather than silently converted.")
+        lines.append("")
+        lines.append("| v1 unit | v2 unit | facts |")
+        lines.append("| --- | --- | ---: |")
+        for pair in unit_pairs:
+            lines.append(f"| {_md_escape(pair['v1_unit'])} | {_md_escape(pair['v2_unit'])} | {pair['count']} |")
+    else:
+        lines.append("No joined unit pair was observed.")
     lines.append("")
     lines.append("### Target universe")
     lines.append("")
@@ -872,7 +899,14 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
                  f"{metadata.get('v1_target_universe', 0)} targets. v2 facts on uu / bv / aav are "
                  "listed as v2-only facts on targets outside the v1 target types.")
     if metadata.get("v1_target_errors"):
-        lines.append("- v1 target read errors: " + json.dumps(metadata["v1_target_errors"][:10], ensure_ascii=False))
+        concise = []
+        for error in metadata["v1_target_errors"][:10]:
+            target = error.get("target") or {}
+            t_type = target.get("type") or target.get("territory_type")
+            t_id = target.get("id") or target.get("territory_id")
+            concise.append(f"{error.get('resource')} on {t_type}:{t_id}: {error.get('error')}")
+        lines.append("- v1 target read errors (" + str(len(metadata["v1_target_errors"])) + "): "
+                     + "; ".join(concise))
     lines.append("")
     lines.append("### Mapping coverage")
     lines.append("")
@@ -1070,7 +1104,7 @@ def build_metadata(*, v1_api: str, v2_api: str, mapping: Mapping[str, Any],
             "element_count": entry.get("element_count"),
             "published_at": entry.get("published_at"),
         })
-    return {
+    merged = {
         "issue": "#1365",
         "run_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "duration_s": time.time() - started,
@@ -1093,6 +1127,10 @@ def build_metadata(*, v1_api: str, v2_api: str, mapping: Mapping[str, Any],
         **{k: v for k, v in v2_stats.items() if k not in {"v1_rows", "v1_ignored_rows"}},
         "v1_ignored_reasons": v1_stats.get("v1_ignored_reasons", {}),
     }
+    for key in ("v1_duplicate_facts", "v1_conflicting_duplicates", "v1_ignored_rows",
+                "v1_unique_facts", "v1_rows", "v2_elements"):
+        merged.setdefault(key, 0)
+    return merged
 
 
 def run_report(*, v1_api: str, v2_api: str, out_dir: str | Path,
@@ -1188,6 +1226,15 @@ def run_report(*, v1_api: str, v2_api: str, out_dir: str | Path,
     else:
         notes.append("AEDAR resources were skipped (--skip-aedar); no AEDAR comparison is reported.")
 
+    unit_pairs = []
+    pair_counts: dict[tuple, int] = {}
+    for key in set(v1_facts) & set(v2_facts):
+        v1_fact, v2_fact = v1_facts[key], v2_facts[key]
+        pair = (v1_fact.unit or "", v2_fact.unit or "")
+        pair_counts[pair] = pair_counts.get(pair, 0) + 1
+    for (u1, u2), count in sorted(pair_counts.items(), key=lambda item: -item[1])[:40]:
+        unit_pairs.append({"v1_unit": u1, "v2_unit": u2, "count": count})
+
     differences, groups = compare_facts(v1_facts, v2_facts, mapping)
     if aedar_groups:
         differences.extend(aedar_differences)
@@ -1214,6 +1261,7 @@ def run_report(*, v1_api: str, v2_api: str, out_dir: str | Path,
         v1_basis=v1_basis, started=started)
     if aedar_meta is not None:
         metadata["aedar"] = aedar_meta
+    metadata["unit_pairs"] = unit_pairs
     if notes:
         metadata["notes"] = notes
     outputs = write_outputs(out_dir, differences=differences, groups=groups,
@@ -1245,7 +1293,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "groups": outputs["groups"],
         "differences_rows": outputs["differences_rows"],
         "groups_rows": outputs["groups_rows"],
-        "class_counts": {c: sum(g.count for k, g in []) for c in []},
     }, ensure_ascii=False, indent=2))
     return 0
 

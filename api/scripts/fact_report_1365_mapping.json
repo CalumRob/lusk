@@ -3,9 +3,9 @@
   "issue": "#1365",
   "description": "Explicit v1 API -> v2 API mapping table for the fact report. Every v1 catalogue resource is either mapped below or listed in v1_unmapped; every v2 resource not reached by a mapping is listed in v2_only_resources.",
   "normalisation": {
-    "value_scale": "No rescaling applied: on both sides a value declared in unit \"%\" is stored as a fraction of 1 (verified on mapped facts); unit strings are compared and reported.",
+    "value_scale": "No rescaling applied: on both sides a value declared in unit \"%\" is stored as a fraction of 1 (verified on mapped facts: identical values); declared unit strings are reported in the report Units and scales table.",
     "sources": "v1 source (source_id, vintage_id before the first \"/\", reference_date) is compared with v2 (source_id, vintage_id, observation_date); source identity changes are reported as differences, not hidden.",
-    "status": "v1 and v2 status words compared verbatim after lowercase; no synonym table is applied.",
+    "status": "v1 and v2 status words are compared verbatim; no synonym table is applied (a status difference is reported, not normalised away).",
     "floats": "values equal when both null or abs(a-b) <= max(1e-9, 1e-6*max(|a|,|b|)) (v2 composable numerators/denominators are stored with limited decimals)."
   },
   "v1_unmapped": {

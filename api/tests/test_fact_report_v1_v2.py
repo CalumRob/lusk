@@ -208,16 +208,21 @@ def test_flatten_v1_prix_m2_scalar_facet_maps_to_pool_coordinate():
              "sources": [{"source_id": "dvf_2025_dep22", "vintage_id": "2025/2025-12-31",
                           "reference_date": "2025-12-31"}]},
         ],
-        "scalar_facet": {"observation": {
-            "territory_id": "22001", "territory_type": "commune",
-            "value": 1084.19, "status": "measured",
-            "sources": [{"source_id": "dvf_2025_dep22", "vintage_id": "2025/2025-12-31",
-                         "reference_date": "2025-12-31"}],
-        }},
+        "scalar_facet": {
+            "descriptor": {"unit": "€/m²"},
+            "observation": {
+                "territory_id": "22001", "territory_type": "commune",
+                "value": 1084.19, "status": "measured",
+                "sources": [{"source_id": "dvf_2025_dep22", "vintage_id": "2025/2025-12-31",
+                             "reference_date": "2025-12-31"}],
+            },
+        },
     }
     facts = report.flatten_v1_item(_entry("prix_m2"), payload, "commune", "22001")
     assert facts[("prix_m2", "commune", "22001", (("annee", "2022"),))].value == 1145.83
-    assert facts[("prix_m2", "commune", "22001", (("annee", "pool"),))].value == 1084.19
+    pool_fact = facts[("prix_m2", "commune", "22001", (("annee", "pool"),))]
+    assert pool_fact.value == 1084.19
+    assert pool_fact.unit == "€/m²"
 
 
 def _fact(resource, ttype, tid, coord, value, status="measured", sources=()):
@@ -254,7 +259,7 @@ def test_join_lists_value_status_source_and_unmatched_groups():
 
     differences, groups = report.compare_facts(v1, v2, MAPPING)
     assert "value:offre_cyclable_par_habitant:scale_x0.001" in groups
-    assert "sources:offre_cyclable_par_habitant:v2_adds[b]_v1_adds[a]" in groups
+    assert "sources:offre_cyclable_par_habitant:source_ids_changed" in groups
     assert "v1_only:densite:measured" in groups
     assert "v2_only:densite:commune:not_available:none" in groups
     assert "v2_only_outside_v1_target:structure_age" in groups

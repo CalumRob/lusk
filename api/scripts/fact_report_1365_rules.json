@@ -77,7 +77,7 @@
       "reason": "v1 subventions_par_domaine allowed_levels is commune only; v2 publishes every axis combination on the full target set and marks epci/departement/region (and zonages) not_available."
     },
     {
-      "group": "v2_only:couverture_programmes:commune:measured:zero",
+      "group": "v2_only:couverture_programmes:*:measured:zero",
       "class": "intended",
       "decision": "#1364 anchoring matrix (pipeline/R/ressources_membres_programmes.R)",
       "reason": "v2 writes the explicit 0/1 membership on the anchor levels (commune ACV/PVD/ORT; epci CRTE/Territoires d'industrie); v1 sparse anchored_membership had absence_rule no and emitted only true rows (not members are now explicit measured 0)."
@@ -221,13 +221,13 @@
       "reason": "v2 declares the RP source under the v2 source id logements instead of v1 rp_logement_princ; values are identical."
     },
     {
-      "group": "sources:reseaux:v2_adds[communes_limites,osm_reseaux]_v1_adds[amenagements_cyclables]",
+      "group": "sources:reseaux:source_ids_changed",
       "class": "v1 bug",
       "decision": "Q-M8 (#1363 PR2, pipeline/R/ressources_reseaux.R)",
       "reason": "v1 labels t and c network lengths (2536 facts) with amenagements_cyclables; v2 declares the faithful per-mode sets {osm_reseaux, communes_limites} for t/c and {amenagements_cyclables, cog_passage, communes_limites} for b; values are identical."
     },
     {
-      "group": "sources:reseaux:v2_adds[cog_passage,communes_limites]_v1_adds[-]",
+      "group": "sources:reseaux:v2_adds_only",
       "class": "intended",
       "decision": "Q-M8 (#1363 PR2, pipeline/R/ressources_reseaux.R)",
       "reason": "for mode b v2 declares the faithful source set with its area guard cog_passage and communes_limites in addition to amenagements_cyclables; values are identical."
@@ -287,7 +287,7 @@
       "reason": "v2 declares per-department OCS-GE state archives, the M2 corrective patch archive where applied (22/29/56), and serie_historique as the population denominator source; parity by per-cell source set."
     },
     {
-      "group": "sources:couverture_programmes:same_ids_provenance_diff",
+      "group": "sources:couverture_programmes:same_ids_different_provenance",
       "class": "newer vintage",
       "decision": "source ort observation_date 2026-10-20 (v2) vs earlier 2026 dates (v1), same vintage_id 2026-10",
       "reason": "same source id and vintage_id (ort 2026-10) but v2 observation_date is 2026-10-20 while v1 carries earlier 2026 observation dates; the source snapshot was refreshed (also explains ORT value changes)."
