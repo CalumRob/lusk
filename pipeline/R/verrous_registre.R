@@ -457,6 +457,24 @@ registre_verrous <- function() {
       args = list(base_epci = "fichier_epci_extrait"),
       sources = c("acv", "pvd", "crte", "territoires_industrie", "ort"),
       deps = c("brut_membres_programmes", "fichier_epci_extrait")
+    ),
+    # #1363 PR4 : le verrou `aedar` (Q-A6) sur le brut épinglé par SHA-256
+    # `brut_aedar_agregats` et les trois formes publiées relues via la
+    # référence des cibles — quantités stockées indépendamment comparées aux
+    # faits bruts. Sources = les quatre agrégats territoriaux AEDAR.
+    declare(
+      slug = "aedar",
+      verifier = "verifier_aedar_reel",
+      donnees = "brut_aedar_agregats",
+      args = list(
+        reference = "forme_reference_territoires",
+        forme_aedar_part = "forme_aedar_part",
+        forme_aedar_moyenne = "forme_aedar_moyenne",
+        forme_aedar_distribution = "forme_aedar_distribution"),
+      sources = as.character(MANIFEST_AEDAR$id),
+      deps = c("brut_aedar_agregats", "forme_reference_territoires",
+               "forme_aedar_part", "forme_aedar_moyenne",
+               "forme_aedar_distribution")
     )
   )
   verifier_contrat_registre_verrous(registre)
