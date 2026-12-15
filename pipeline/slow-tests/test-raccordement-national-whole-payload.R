@@ -3,6 +3,20 @@
 # protect byte identity, uncapped coverage, the reviewed Combourg journey, and the published golden model.
 # Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-raccordement-national-whole-payload.R', package='lusk')"
 
+# v1 coverage of the retiring three-key rows; deleted with
+# lignes_indicateurs_raccordement_national in #1363 PR5. Déplacé ici depuis
+# verification_donnees_reelles.R (supprimé avec la moitié parquet publié du
+# verrou mobilite_raccordement en #1363 PR3) : le bloc lent teste encore le
+# code v1 qui vit jusqu'à PR5.
+COUVERTURE_DOREE_RACCORDEMENT <- list(
+  raccordement_tc = c(communes = 1202L, epcis = 61L,
+                      departements = 4L, region = 1L),
+  raccordement_courbe = c(communes = 87746L, epcis = 4453L,
+                          departements = 292L, region = 73L),
+  raccordement_reference = c(communes = 0L, epcis = 0L,
+                             departements = 0L, region = 73L)
+)
+
 test_that("pinned national artifact is byte-verified and contains the uncapped matrix contract", {
   artifact <- lire_artefact_raccordement_national()
   expect_identical(artifact$metadata$schema,

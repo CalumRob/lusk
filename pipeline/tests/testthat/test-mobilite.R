@@ -11,8 +11,41 @@
 # les pièces du graphe Mobilité vivent dans le registre des agrégats ;
 # `publier_mobilite` reste une fonction non enregistrée jusqu'à #1363.)
 
+
+# #1363 PR3 : l'entrée de registre `mobilite` est supprimée (seize ressources
+# v2 sur les huit agrégats) ; le seam v1 hors graphe jusqu'à PR5 garde sa
+# liste de sources explicite — les quinze ids historiques, dans l'ordre.
+entree_mobilite_v1_test <- function() {
+  list(
+    sources = as.character(c(
+      "logements", MANIFEST_OSM_RESEAUX$id,
+      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+      MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+      MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+      MANIFEST_DILA_BDL$id)),
+    sources_brut = as.character(c(
+      MANIFEST_OSM_RESEAUX$id,
+      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+      MANIFEST_BORNES$id,
+      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+      MANIFEST_AEDAR_ADRESSES$id)),
+    extractions_brut = c(
+      list(logements = MANIFEST_RP_LOGEMENT$id,
+           cog_passage = MANIFEST_COG_PASSAGE$id,
+           korrigo = MANIFEST_KORRIGO$id),
+      stats::setNames(
+        as.list(IDS_OCSGE_ARTIFICIALISATION_COURANTS),
+        IDS_OCSGE_ARTIFICIALISATION_COURANTS)))
+}
+
+sources_mobilite_v1_test <- function() {
+  sources_pour(entree_mobilite_v1_test()$sources)
+}
+
 test_that("Sources Mobilité du registre : les quinze sources retenues, les 11 colonnes standard", {
-  m <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  m <- sources_mobilite_v1_test()
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 15L)
   expect_equal(nrow(m), length(unique(m$id)))
@@ -110,39 +143,39 @@ test_that("vintages_mobilite : quinze sources publiques incluent la production n
 
 test_that("verifier_contrat_mobilite_demande_reseaux : les trois sources de l'étage demande/réseaux, épinglées", {
   # le manifeste réel passe la validation des fragments demande/réseaux
-  expect_true(verifier_contrat_mobilite_demande_reseaux(sources_pour(registre_agregats()[["mobilite"]]$sources)))
+  expect_true(verifier_contrat_mobilite_demande_reseaux(sources_mobilite_v1_test()))
 
   # voitures/ménage : LE fichier RP exploitation principale épinglé (le code de
   # table LOG T12 — jamais un autre fichier MELODI du dossier complet, qui ne
   # porte pas les voitures), licence Ouverte, mode cron (fichier melodi normal)
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$fichier[defectueux$id == "logements"] <-
     "DS_RP_MENAGES_COMP_2023_CSV_FR.zip"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "DS_RP_LOGEMENT_PRINC")
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$licence[defectueux$id == "logements"] <- "odbl"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "lov2")
 
   # réseaux : LE pbf Geofabrik épinglé, ODbL (ADR-0001), mode manuel (l'extrait
   # 312 Mo — jamais un cron), et la référence est le timestamp d'extraction
   # (le vintage n'est JAMAIS « aujourd'hui » : référence ≤ publication)
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$fichier[defectueux$id == "osm_reseaux"] <- "france-latest.osm.pbf"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "bretagne-latest")
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$licence[defectueux$id == "osm_reseaux"] <- "lov2"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "odbl")
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$mode[defectueux$id == "osm_reseaux"] <- "cron"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "manuel")
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$date_reference[defectueux$id == "osm_reseaux"] <- "2026-08-06"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux), "extraction")
 
   # limites communales : le WFS Admin Express épinglé, Licence Ouverte
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$fichier[defectueux$id == "communes_limites"] <- "autre.geojson"
   expect_error(verifier_contrat_mobilite_demande_reseaux(defectueux),
                "communes_limites")
@@ -168,7 +201,7 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
   # manifeste OCS-GE courant) : le seam v1 les reçoit et les transmet.
   # Lus AVANT les mocks : le contrat du registre inspecte les formals des
   # builders réels, que les mocks remplacent par des `function(...)`.
-  faits <- faits_registre_brut(registre_agregats()$mobilite,
+  faits <- faits_registre_brut(entree_mobilite_v1_test(),
                                cache = "cache-test")
   appels <- new.env()
   local_mocked_bindings(
@@ -299,7 +332,7 @@ test_that("construire_donnees_mobilite : une source manquante du cache s'arrête
     },
     .package = "lusk"
   )
-  faits <- faits_registre_brut(registre_agregats()$mobilite,
+  faits <- faits_registre_brut(entree_mobilite_v1_test(),
                                cache = "cache-test")
   expect_error(
     do.call(construire_donnees_mobilite,
@@ -1164,17 +1197,17 @@ test_that("MANIFEST_STATIONNEMENT_VELO : le hub Ecolab pris tel quel, ODbL", {
 
 test_that("verifier_contrat_manifest_mobilite : la table projetée du registre passe son contrat", {
   # la table réelle du registre passe sa propre validation de contrat
-  expect_true(verifier_contrat_manifest_mobilite(sources_pour(registre_agregats()[["mobilite"]]$sources)))
+  expect_true(verifier_contrat_manifest_mobilite(sources_mobilite_v1_test()))
 
     # un manifeste amputé d'une source échoue bruyamment (les QUINZE sources du
   # thème — les quatre de l'étage demande/réseaux (#139) + les
   # quatre du sous-bloc (#140) + la table de passage COG partagée (#222/#227)
   # + les deux sources du raccordement (#485))
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id != "korrigo", ]
+  defectueux <- sources_mobilite_v1_test()[sources_mobilite_v1_test()$id != "korrigo", ]
      expect_error(verifier_contrat_manifest_mobilite(defectueux), "QUINZE")
 
   # un id dupliqué échoue
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  defectueux <- sources_mobilite_v1_test()
   defectueux$id[defectueux$id == "bornes-recharges"] <- "korrigo"
   expect_error(verifier_contrat_manifest_mobilite(defectueux), "dupliqu")
 })

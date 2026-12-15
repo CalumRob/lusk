@@ -201,7 +201,18 @@ vintages_mobilite <- function(cache = "data/raw") {
   # composite `ocsge_reseaux_routiers` ci-dessous. Issue #1424 S2 : sous leurs
   # ids canoniques `ocsge_artificialisation_*` (les ex-`ocsge_reseaux_*`).
   ids_techniques <- IDS_OCSGE_ARTIFICIALISATION_COURANTS
-  manifest <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  # #1363 PR3 : l'entrée de registre `mobilite` est supprimée (les 16
+  # ressources v2 vivent sur les huit agrégats) ; le seam v1 hors graphe
+  # jusqu'à PR5 garde sa projection explicite des mêmes sources, dans le même
+  # ordre historique.
+  ids <- c(
+    "logements", MANIFEST_OSM_RESEAUX$id,
+    MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
+    MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
+    MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
+    MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
+    MANIFEST_DILA_BDL$id)
+  manifest <- sources_pour(ids)
   dplyr::bind_rows(
     vintages_depuis_manifest(
       manifest[!manifest$id %in% ids_techniques, , drop = FALSE],

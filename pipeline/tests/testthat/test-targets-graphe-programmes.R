@@ -244,7 +244,7 @@ test_that("la variable de sélection par thème est retirée : le graphe ignore 
                     "vintages_table_subventions",
                     paste0("forme_", c(ids_ressources_registre("membres_programmes"),
                                        ids_ressources_registre("subventions"))),
-                    "brut_population", "brut_logement_stock", "brut_prix_dvf", "brut_dpe", "brut_mobilite") %in% noms))
+                    "brut_population", "brut_logement_stock", "brut_prix_dvf", "brut_dpe", "brut_voitures_menage") %in% noms))
 })
 
 test_that("clôture amont exacte d'une forme de chaque bloc : ses sources, son agrégat, la référence — jamais celles de l'autre bloc", {

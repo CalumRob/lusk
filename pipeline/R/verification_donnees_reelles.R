@@ -149,43 +149,69 @@ verifier_passage_cog_reel <- function(chemin_cog_extrait) {
   invisible(TRUE)
 }
 
+# verifier_agregat_mobilite_reel -------------------------------------------------
+# La forme territoriale commune aux verrous par sujet de la mobilité (issue
+# #1363 PR3, design §4.1) : les agrégats couche 1 v2 portent exactement les
+# 1 268 territoires admin du squelette canonique (1 202 communes, 61 EPCI,
+# 4 départements, 1 région — les zonages sont remplis not_available par la
+# réindexation dense des builders, jamais une ligne d'agrégat). `sujet`
+# préfixe les messages du verrou.
+# ligne_de ---------------------------------------------------------------------
+# Recherche unique d'une ligne territoire dans un agrégat mobilité (code +
+# type) : un helper partagé par les verrous par sujet (#1363 PR3), jamais une
+# closure de lecture recopiée par lock. Avec `colonne`, rend la valeur scalaire
+# de cette colonne pour la ligne trouvée.
+ligne_de <- function(donnees, code, type, sujet, colonne = NULL) {
+  lignes <- donnees[donnees$code == code & donnees$type == type, , drop = FALSE]
+  verifier_egale(nrow(lignes), 1L,
+                 paste0(sujet, " — la ligne ", code, " (", type, ")"))
+  if (is.null(colonne)) return(lignes)
+  lignes[[colonne]][[1L]]
+}
+
+verifier_agregat_mobilite_reel <- function(agregats, colonnes, sujet,
+                                           population = FALSE) {
+  verifier_vrai(is.data.frame(agregats), sujet,
+                "les agrégats mobilité ne sont pas une table")
+  verifier_egale(nrow(agregats), 1268L,
+                 paste0(sujet, " — les territoires des agregats"))
+  verifier_egale(anyDuplicated(agregats$code), 0L,
+                 paste0(sujet, " — aucun doublon de code"))
+  verifier_egale(sum(agregats$type == "commune"), 1202L,
+                 paste0(sujet, " — les communes"))
+  verifier_egale(sum(agregats$type == "epci"), 61L,
+                 paste0(sujet, " — les EPCI"))
+  verifier_egale(sum(agregats$type == "departement"), 4L,
+                 paste0(sujet, " — les départements"))
+  verifier_egale(sum(agregats$type == "region"), 1L,
+                 paste0(sujet, " — la région"))
+  manquantes <- setdiff(colonnes, names(agregats))
+  verifier_vrai(length(manquantes) == 0L, sujet,
+                paste0("colonne(s) absente(s) des agregats : ",
+                       paste(manquantes, collapse = ", ")))
+  if (isTRUE(population)) {
+    verifier_vrai(all(is.finite(agregats$population) & agregats$population > 0),
+                  sujet, "une population canonique absente ou non positive")
+  }
+  invisible(TRUE)
+}
+
 # verifier_raccordement_reel ----------------------------------------------------
-# Verrou du RACCORDEMENT : l'enveloppe VERSIONNÉE publiée (le chemin de
-# l'épingle rendu par la cible raccordement_mobilite, passé en argument) est
-# relue et vérifiée SANS JAMAIS re-router — le corpus GTFS national épinglé
-# est la seule matière. Depuis #728 le raccordement publié est le modèle
-# sortant « arrêt à arrêt » (source raccordement_gtfs_national), pas l'ancien
-# artefact mairie-à-mairie : le verrou consacre le MÊME lecteur canonique que
-# la publication (lire_artefact_raccordement_national, mobilite.R) —
-# jamais l'ancien lire_raccordement, dont le répertoire analytique n'est plus
-# produit par le graphe depuis #728 (#1070). Ce que le verrou asserte sur les
-# sorties PUBLIÉES :
-#   - la COUVERTURE : 1 202 communes évaluées, 664 origines éligibles routées,
-#     538 zéros structurels complets, une courbe de 73 points par commune ;
-#   - LES DOMAINES de valeur : parts dans [0, 1], courbes monotones sur la
-#     grille déclarée, zéros structurels portant leur motif source ;
-#   - LES ESTAMPILLES : les octets de l'épingle sont vérifiés par le lecteur
-#     canonique (une enveloppe altérée échoue AVANT toute assertion) ; le
-#     Parquet Mobilité publié porte les trois clés avec la source versionnée
-#     et ses dates ;
-#   - LES ANCRES du modèle sortant GTFS (qui REMPLACENT les ancres
-#     mairie-à-mairie retirées) : plusieurs communes couvrant l'étendue des
-#     parts @90, la médiane et des points de courbe — un calcul qui déraille
-#     est refusé ICI.
+# Verrou du RACCORDEMENT (issue #1363 PR3, design §4.2) : la moitié artefact
+# de l'ancien verrou `mobilite_raccordement` vit désormais sur l'AGRÉGAT
+# `agregats_raccordement` (les 73 points de courbe par territoire, tranchés
+# par le builder depuis le lecteur canonique de l'épingle nationale). La
+# moitié parquet publié (couverture des trois clés v1, estampilles du payload)
+# est SUPPRIMÉE avec son sujet (#1363 PR5) : ses comptes de couverture sont
+# ré-assertés comme comptes de lignes de l'agrégat (1 268 territoires × 73).
+# Les valeurs dorées du modèle sortant GTFS (ANCRE_DOREE_*) sont déplacées
+# VERBATIM, tolérances conservées : un calcul qui déraille est refusé ICI.
 #
 # VALEURS DORÉES DU MODÈLE PUBLIÉ (arrêt-à-arrêt GTFS, grille de 73 points).
 # Dérivées de l'artefact épinglé puis figées ici comme littéraux : couverture
-# aux quatre niveaux pour les trois clés, et ancres indépendantes. Elles sont
-# re-vérifiées hors données réelles par test-raccordement-national.R, donc
-# un changement de l'artefact épinglé ne peut pas les faire glisser en silence.
-COUVERTURE_DOREE_RACCORDEMENT <- list(
-  raccordement_tc = c(communes = 1202L, epcis = 61L,
-                      departements = 4L, region = 1L),
-  raccordement_courbe = c(communes = 87746L, epcis = 4453L,
-                          departements = 292L, region = 73L),
-  raccordement_reference = c(communes = 0L, epcis = 0L,
-                             departements = 0L, region = 73L)
-)
+# et ancres indépendantes. Elles sont re-vérifiées hors données réelles par
+# test-raccordement-national.R et test-verrou-raccordement.R, donc un
+# changement de l'artefact épinglé ne peut pas les faire glisser en silence.
 # Une seule valeur par fait, à une seule tolérance documentée : t90 vit dans
 # ANCRE_DOREE_90 (tolérance 1e-6, suffisante pour 56014 piné à 7 décimales), et
 # ANCRE_DOREE_COURBE ne retient que les points HORS t90 (tolérance 1e-9).
@@ -207,61 +233,56 @@ ANCRE_DOREE_COURBE <- list(
   "22001" = c(`30` = 0, `60` = 0, `180` = 0, `360` = 0)
 )
 
-verifier_raccordement_reel <- function(artefact, payload) {
-  # le lecteur normalise lui-même répertoire/fichier à la frontière (#1070)
-  enveloppe <- lire_artefact_raccordement_national(
-    chemin_enveloppe = artefact)
-  calcul <- enveloppe$calculation
+verifier_raccordement_reel <- function(donnees) {
+  grille <- grille_raccordement_national()
+  colonnes <- paste0("share_", grille)
+  verifier_agregat_mobilite_reel(donnees, colonnes, "raccordement")
 
-  # la COUVERTURE du calcul canonique : toute commune évaluée, les origines
-  # éligibles routées et les zéros structurels complets (jamais un NA ni un
-  # choix silencieux — c'est le contrat du lecteur épinglé).
+  # la GRILLE : 73 points, la grille déclarée de la recette.
+  verifier_egale(as.integer(sub("^t", "", grille)),
+                 RECETTE_RACCORDEMENT_NATIONAL$grille_publication_min,
+                 "raccordement — la grille publiée")
+  verifier_egale(length(grille), 73L, "raccordement — les 73 points de courbe")
+
+  # la COUVERTURE de l'agrégat : 1 268 territoires × 73 = 92 564 cellules
+  # de courbe, toutes finies et bornées (les zéros structurels sont des
+  # courbes mesurées 0).
+  valeurs <- as.matrix(donnees[, colonnes, drop = FALSE])
+  verifier_egale(length(valeurs), 1268L * 73L,
+                 "raccordement — les cellules de courbe de l'agrégat")
+  verifier_vrai(all(is.finite(valeurs)),
+                "raccordement", "une cellule de courbe absente de l'agrégat")
+  verifier_vrai(all(valeurs >= 0 & valeurs <= 1),
+                "raccordement", "une part de courbe hors [0, 1]")
+  monotones <- apply(valeurs, 1L, function(x) all(diff(x) >= -1e-12))
+  verifier_vrai(all(monotones),
+                "raccordement", "une courbe de territoire non monotone")
+
+  # la COUVERTURE communale : 1 202 communes évaluées, 664 origines
+  # éligibles routées, 538 zéros structurels complets.
+  communes <- donnees[donnees$type == "commune", , drop = FALSE]
   n_assessees <- RECETTE_RACCORDEMENT_NATIONAL$assessed_commune_count
   n_eligibles <- RECETTE_RACCORDEMENT_NATIONAL$eligible_origin_count
-  verifier_egale(nrow(calcul$commune_scalars), n_assessees,
-                  "raccordement — les 1202 communes évaluées")
-  verifier_egale(sum(calcul$commune_scalars$origin_search_completed), n_eligibles,
-                  "raccordement — les 664 origines éligibles routées")
-  verifier_egale(sum(!calcul$commune_scalars$origin_search_completed),
+  verifier_egale(nrow(communes), n_assessees,
+                 "raccordement — les 1202 communes évaluées")
+  verifier_vrai(all(!is.na(communes$zero_structurel)),
+                "raccordement", "un zéro structurel communal manquant")
+  verifier_egale(sum(!communes$zero_structurel), n_eligibles,
+                 "raccordement — les 664 origines éligibles routées")
+  verifier_egale(sum(communes$zero_structurel),
                  n_assessees - n_eligibles,
                  "raccordement — les zéros structurels complets")
-  verifier_vrai(all(calcul$commune_scalars$curve_status %in%
-                      c("routed_complete", "structural_model_zero_complete")),
-                 "raccordement", "un statut de courbe inattendu")
-  zeros <- calcul$commune_scalars[
-    !calcul$commune_scalars$origin_search_completed, , drop = FALSE]
-  verifier_vrai(all(zeros$structural_zero_reason %in% c(
-                      "no_modeled_endpoint_stops",
-                      "endpoint_stops_but_no_permitted_first_boarding")),
-                 "raccordement", "un zéro structurel sans motif source")
+  verifier_vrai(all(is.na(donnees$zero_structurel[donnees$type != "commune"])),
+                "raccordement", "un zéro structurel hors commune")
+  verifier_vrai(all(communes$share_t0090[communes$zero_structurel] == 0),
+                "raccordement", "un zéro structurel avec une part @90 non nulle")
 
-  # la GRILLE PUBLIÉE : 73 points, la grille déclarée de la recette, et des
-  # parts bornées et monotones pour chaque commune évaluée.
-  grille <- RECETTE_RACCORDEMENT_NATIONAL$grille_publication_min
-  verifier_egale(as.integer(sub("^t", "", grille_raccordement_national())), grille,
-                  "raccordement — la grille publiée")
-  verifier_egale(nrow(calcul$commune_curves), n_assessees * length(grille),
-                  "raccordement — une courbe de 73 points par commune")
-  verifier_vrai(all(is.finite(calcul$commune_curves$share) &
-                      calcul$commune_curves$share >= 0 &
-                      calcul$commune_curves$share <= 1),
-                 "raccordement", "une part de courbe hors [0, 1]")
-  par_commune <- split(calcul$commune_curves$share, calcul$commune_curves$code)
-  verifier_vrai(all(vapply(par_commune, function(x) all(diff(x) >= -1e-12),
-                           logical(1))),
-                 "raccordement", "une courbe communale non monotone")
-
-  # NOUVEAUX VERROUS DU MODÈLE SORTANT GTFS (#728) — ils REMPLACENT les ancres
-  # mairie-à-mairie retirées (Rennes/Lamballe/médiane du run #485), qui ne
-  # décrivent plus le modèle publié. Plusieurs communes couvrant l'étendue des
-  # parts @90 (zéro structurel, bas, médiane des routées, haut, maximum) PLUS la
-  # médiane sur toutes les communes évaluées, pinées comme littéraux. Les points
-  # MULTIPLES de courbe détectent une cassure ailleurs qu'à t90 — un seul point
-  # ne suffirait pas à prouver que la courbe est intacte.
   part_de <- function(code, minute) {
-    calcul$commune_curves$share[
-      calcul$commune_curves$code == code &
-        calcul$commune_curves$minute == minute]
+    lignes <- donnees[donnees$code == code & donnees$type == "commune",
+                      , drop = FALSE]
+    verifier_egale(nrow(lignes), 1L,
+                   paste0("raccordement — la commune ", code))
+    lignes[[paste0("share_t", sprintf("%04d", as.integer(minute)))]][[1L]]
   }
   for (code in names(ANCRE_DOREE_90)) {
     verifier_egale(part_de(code, 90L), ANCRE_DOREE_90[[code]],
@@ -269,9 +290,9 @@ verifier_raccordement_reel <- function(artefact, payload) {
                    tolerance = 1e-6)
   }
   # la médiane porte sur TOUTES les communes évaluées, zéros structurels inclus
-  verifier_egale(median(calcul$commune_scalars$share_90), ANCRE_DOREE_MEDIANE_90,
-                  "raccordement — ancre GTFS : médiane @90",
-                  tolerance = 1e-9)
+  verifier_egale(median(communes$share_t0090), ANCRE_DOREE_MEDIANE_90,
+                 "raccordement — ancre GTFS : médiane @90",
+                 tolerance = 1e-9)
   for (code in names(ANCRE_DOREE_COURBE)) {
     for (minute in names(ANCRE_DOREE_COURBE[[code]])) {
       verifier_egale(part_de(code, as.integer(minute)),
@@ -280,73 +301,6 @@ verifier_raccordement_reel <- function(artefact, payload) {
                             " t", minute, ")"),
                      tolerance = 1e-9)
     }
-  }
-
-  # Le calcul ci-dessus n'est pas encore la preuve de publication : le verrou
-  # lit aussi le Parquet Mobilité conservé (#619), passé par une cible format
-  # = "file". Les projections numériques JSON ont été retirées.
-  verifier_vrai(file.exists(payload),
-                 "raccordement — payload publié",
-                 paste("le Parquet Mobilité est absent :", payload))
-  publie <- nanoparquet::read_parquet(payload)
-  verifier_vrai(is.data.frame(publie) && all(c("theme", "key", "type", "detail",
-                                               "vintage_source", "vintage_version",
-                                               "vintage_date_reference",
-                                               "vintage_date_publication") %in% names(publie)),
-                  "raccordement — payload publié",
-                  "le Parquet ne porte pas les colonnes de faits et d'estampille")
-  cles <- c("raccordement_tc", "raccordement_courbe", "raccordement_reference")
-  raccordement <- publie[publie$theme == "mobilite" & publie$key %in% cles,
-                         , drop = FALSE]
-  verifier_egale(sort(unique(raccordement$key)), sort(cles),
-                  "raccordement — les trois clés publiées")
-
-  # VALEURS DORÉES DU MODÈLE PUBLIÉ (arrêt-à-arrêt GTFS, grille de 73 points) :
-  # dérivées de l'artefact épinglé puis figées ici à quatre niveaux pour les
-  # trois clés (commune / epci / departement / region). Une couverture qui
-  # bouge — territoires manqués ou lignes dupliquées — échoue bruyamment.
-  couverture <- function(cle) {
-    lignes <- raccordement[raccordement$key == cle, , drop = FALSE]
-    c(communes = sum(lignes$type == "commune"),
-      epcis = sum(lignes$type == "epci"),
-      departements = sum(lignes$type == "departement"),
-      region = sum(lignes$type == "region"))
-  }
-  for (cle in names(COUVERTURE_DOREE_RACCORDEMENT)) {
-    verifier_egale(unname(couverture(cle)),
-                   unname(COUVERTURE_DOREE_RACCORDEMENT[[cle]]),
-                   paste0("raccordement — couverture dorée (", cle, ")"))
-  }
-
-  # les estampilles viennent du vintage DÉCLARÉ du raccordement national —
-  # jamais de la matrice temps mairie historique (le payload 2026 dit
-  # raccordement_gtfs_national, comme le calcul ci-dessus).
-  vintages <- vintages_mobilite()
-  # L'ID canonique est ÉPINGLÉ ici, pas lu depuis ce que le publisher a écrit :
-  # le contrat doit porter les identifiants attendus du modèle publié, sinon la
-  # jointure d'estampilles pourrait passer avec n'importe quelle source.
-  ids_canoniques <- "raccordement_gtfs_national"
-  ids_du_contrat <- unique(as.character(indicateurs_mobilite()$source_reference[
-    indicateurs_mobilite()$key %in% cles]))
-  verifier_egale(sort(ids_du_contrat), sort(ids_canoniques),
-                  "raccordement — les ids de vintage canoniques du contrat")
-  verifier_vrai(all(ids_canoniques %in% as.character(vintages$id)),
-                 "raccordement", "l'id de vintage canonique est absent du thème")
-  vintage <- vintages[as.character(vintages$id) == ids_canoniques,
-                      , drop = FALSE]
-  verifier_egale(nrow(vintage), 1L,
-                  "raccordement — le vintage national est déclaré")
-  for (cle in cles) {
-    lignes <- raccordement[raccordement$key == cle, , drop = FALSE]
-    verifier_vrai(
-      all(!is.na(lignes$vintage_source) &
-          lignes$vintage_source == vintage$source[[1L]] &
-          lignes$vintage_version == vintage$version[[1L]] &
-          lignes$vintage_date_reference == vintage$date_reference[[1L]] &
-          lignes$vintage_date_publication == vintage$date_publication[[1L]]),
-      paste0("raccordement — estampilles du payload publié (", cle, ")"),
-      "source, version et dates du vintage national absentes ou divergentes"
-    )
   }
 
   invisible(TRUE)
@@ -834,363 +788,549 @@ verifier_structure_etablissements_reel <- function(donnees, base_epci) {
   invisible(TRUE)
 }
 
+# verifier_voitures_menage_reel ------------------------------------------------
+# Verrou `voitures_menage` (issue #1363 PR3, design §4.1 #2-#4) : les comptes
+# voitures/ménage par territoire de l'agrégat PR1 (`agregats_voitures_menage`)
+# — 1 268 territoires, 3 parts réelles (sans_voiture / une_voiture /
+# deux_plus), l'identité des comptes M-D14 (sum des trois = total, parts dans
+# [0, 1] et sommant à 1), et les ancres régionales / Rennes / île de Sein.
+verifier_voitures_menage_reel <- function(donnees) {
+  sujet <- "voitures_menage"
+  colonnes <- c("menages_sans_voiture", "menages_une_voiture",
+                "menages_deux_plus")
+  verifier_agregat_mobilite_reel(donnees, c("menages_total", colonnes), sujet)
+
+  valeurs <- as.matrix(donnees[, colonnes, drop = FALSE])
+  total <- donnees$menages_total
+  presents <- stats::complete.cases(donnees[, c("menages_total", colonnes),
+                                            drop = FALSE])
+  # les 3 parts × 1 268 territoires = 3 804 lignes (2)
+  verifier_egale(sum(presents) * length(colonnes), 3804L,
+                 "voitures_menage — les voitures par territoire (3 parts)")
+  verifier_vrai(all(is.na(valeurs) | valeurs >= 0), sujet,
+                "un compte de ménages négatif")
+  verifier_vrai(all(is.na(total) | total >= 0), sujet,
+                "un total de ménages négatif")
+  # (4) l'identité des comptes M-D14 : les trois parties somment au total.
+  # Tolérance RELATIVE 1e-6 : les comptes INSEE pondérés sont publiés à
+  # 5 décimales, chaque commune porte donc jusqu'à ~1e-5 d'arrondi entre ses
+  # trois comptes et son total, qui s'accumule dans les sommes. Mesuré le
+  # 2026-12-15 sur les vrais agregats_voitures_menage : max |Σ − total| =
+  # 2.9e-4, max écart RELATIF 2.35e-7 (commune 22129, 42.57 ménages) ;
+  # 356 lignes dépassent 1e-9, aucune ne dépasse 1e-6.
+  verifier_vrai(
+    all(abs(rowSums(valeurs[presents, , drop = FALSE]) - total[presents]) <=
+          1e-6 * pmax(total[presents], 1)),
+    sujet, "les trois comptes voitures ne somment pas au total des ménages")
+  parts <- valeurs / total
+  verifier_vrai(all(is.na(parts) | (parts >= 0 & parts <= 1)), sujet,
+                "une part voitures/ménage hors [0, 1]")
+  verifier_vrai(
+    all(abs(rowSums(parts[presents, , drop = FALSE]) - 1) < 1e-6),
+    sujet, "les trois parts voitures ne somment pas à 1")
+
+  region <- ligne_de(donnees, "53", "region", sujet)
+  verifier_egale(round(region$menages_sans_voiture[[1L]] /
+                         region$menages_total[[1L]], 6), 0.118268,
+                 "voitures_menage — la région sans voiture")
+  verifier_egale(round(region$menages_une_voiture[[1L]] /
+                         region$menages_total[[1L]], 6), 0.479502,
+                 "voitures_menage — la région à 1 voiture")
+  verifier_egale(round(region$menages_deux_plus[[1L]] /
+                         region$menages_total[[1L]], 6), 0.402230,
+                 "voitures_menage — la région à 2+ voitures")
+  rennes <- ligne_de(donnees, "35238", "commune", sujet)
+  verifier_egale(round(rennes$menages_sans_voiture[[1L]] /
+                         rennes$menages_total[[1L]], 6), 0.319333,
+                 "voitures_menage — Rennes sans voiture")
+  sein <- ligne_de(donnees, "29083", "commune", sujet)
+  verifier_egale(round(sein$menages_sans_voiture[[1L]] /
+                         sein$menages_total[[1L]], 6), 0.603082,
+                 "voitures_menage — l'île de Sein sans voiture")
+
+  invisible(TRUE)
+}
+
+# verifier_reseaux_reel ---------------------------------------------------------
+# Verrou `reseaux` (issue #1363 PR3, design §4.1 #5-#6, #17) : les longueurs
+# t/b/c de l'agrégat PR1 (`agregats_reseaux`) — 1 268 territoires × 3 modes,
+# longueurs ≥ 0, population canonique RP 2023 > 0 (Q-M9), taux / 1 000
+# recomposés, ancres régionales (3 décimales, époque OSM pour t/c ; b fort
+# car Géovélo épinglé) et l'île de Sein sans réseau cyclable.
+verifier_reseaux_reel <- function(donnees) {
+  sujet <- "reseaux"
+  colonnes <- c("longueur_t", "longueur_b", "longueur_c")
+  verifier_agregat_mobilite_reel(donnees, c(colonnes, "population"), sujet,
+                                 population = TRUE)
+  communes <- donnees[donnees$type == "commune", , drop = FALSE]
+  verifier_egale(nrow(communes), 1202L, "reseaux — les réseaux par commune")
+
+  longueurs <- as.matrix(donnees[, colonnes, drop = FALSE])
+  # (5) 3 modes × 1 268 territoires = 3 804 longueurs (miroir de voitures)
+  verifier_egale(nrow(donnees) * length(colonnes), 3804L,
+                 "reseaux — les longueurs par territoire (3 modes)")
+  verifier_vrai(all(!is.na(longueurs) & longueurs >= 0), sujet,
+                "une longueur de réseau absente ou négative")
+  # (17) les taux / 1 000 recomposent depuis les longueurs et la population
+  taux <- longueurs / donnees$population * 1000
+  verifier_vrai(all(is.na(taux) | (is.finite(taux) & taux >= 0)), sujet,
+                "un taux de réseau / 1 000 hab. hors du domaine")
+
+  region <- ligne_de(donnees, "53", "region", sujet)
+  # (6) modes t/c relatifs à l'époque OSM (issue #380), b fort (Géovélo épinglé)
+  verifier_egale(round(region$longueur_c[[1L]], 3), 93739.119,
+                 "reseaux — les routes de la région")
+  verifier_egale(round(region$longueur_t[[1L]], 3), 46851.523,
+                 "reseaux — les trottoirs de la région")
+  verifier_egale(round(region$longueur_b[[1L]], 3), 4913.233,
+                 "reseaux — le réseau cyclable de la région (mode b)")
+  sein <- ligne_de(donnees, "29083", "commune", sujet)
+  verifier_egale(sein$longueur_b[[1L]], 0,
+                 "reseaux — l'île de Sein sans réseau cyclable")
+
+  invisible(TRUE)
+}
+
+# verifier_surface_routiere_reel -------------------------------------------------
+# Verrou `surface_routiere` (issue #1363 PR3, design §4.1 #17) : aucune
+# assertion de valeur n'existait en v1 ; la lock apporte les invariants et les
+# comptes sur `agregats_surface_routiere` — 1 268 territoires, aire > 0,
+# surface ≥ 0, part recomposée dans [0, 1] (les ancres seront établies par le
+# receipt §8.3, jamais inventées ici).
+verifier_surface_routiere_reel <- function(donnees) {
+  sujet <- "surface_routiere"
+  verifier_agregat_mobilite_reel(
+    donnees, c("surface_routiere_m2", "aire_m2"), sujet)
+  verifier_vrai(all(is.finite(donnees$aire_m2) & donnees$aire_m2 > 0), sujet,
+                "une aire communale absente ou non positive")
+  verifier_vrai(all(is.finite(donnees$surface_routiere_m2) &
+                      donnees$surface_routiere_m2 >= 0), sujet,
+                "une surface routière absente ou négative")
+  part <- donnees$surface_routiere_m2 / donnees$aire_m2
+  verifier_vrai(all(is.finite(part) & part >= 0 & part <= 1), sujet,
+                "une part de surface routière hors [0, 1]")
+  invisible(TRUE)
+}
+
+# verifier_offre_tc_reel ---------------------------------------------------------
+# Verrou `offre_tc` (issue #1363 PR3, design §4.1 #7 et #10) : le compte des
+# arrêts GTFS korrigo sur le brut (époque-relative, 29 982), puis l'agrégat
+# PR1 (`agregats_offre_tc`) — 1 200 communes avec adresses du spine (les deux
+# îles 29083/29084 restent couvertes sans adresse, not_available), n_adresses
+# > 0, part dans [0, 1], 1 266 territoires mesurés aux quatre niveaux.
+verifier_offre_tc_reel <- function(donnees, brut_offre_tc) {
+  sujet <- "offre_tc"
+  verifier_egale(nrow(brut_offre_tc$korrigo), 29982L,
+                 "offre_tc — les arrêts GTFS korrigo")
+  verifier_agregat_mobilite_reel(donnees, c("n_adresses", "n_proches"), sujet)
+  communes <- donnees[donnees$type == "commune", , drop = FALSE]
+  verifier_egale(sum(!is.na(communes$n_adresses)), 1200L,
+                 "offre_tc — les 1 200 communes de l'offre TC par adresse")
+  verifier_vrai(all(is.na(donnees$n_adresses) | donnees$n_adresses > 0),
+                sujet, "un dénominateur d'adresses résidentielles non positif")
+  verifier_vrai(all(is.na(communes$n_proches) == is.na(communes$n_adresses)),
+                sujet, "une part d'offre TC manquante par commune")
+  verifier_egale(sum(!is.na(donnees$n_adresses)), 1266L,
+                 "offre_tc — l'offre TC aux quatre niveaux")
+  parts <- donnees$n_proches / donnees$n_adresses
+  verifier_vrai(all(is.na(parts) |
+                      (is.finite(parts) & parts >= 0 & parts <= 1)), sujet,
+                "une part d'offre TC hors [0, 1]")
+  iles <- donnees[donnees$type == "commune" &
+                    donnees$code %in% c("29083", "29084"), , drop = FALSE]
+  verifier_egale(nrow(iles), 2L,
+                 "offre_tc — les deux îles sans adresse dans le spine")
+  verifier_vrai(all(is.na(iles$n_adresses)), sujet,
+                "une île sans adresse dans le spine porte un dénominateur")
+
+  invisible(TRUE)
+}
+
+# verifier_offre_cyclable_reel ---------------------------------------------------
+# Verrou `offre_cyclable` (issue #1363 PR3, design §4.1 #7, #15, #16 et #17) :
+# les longueurs protégé / partagé / total de l'agrégat PR1
+# (`agregats_offre_cyclable`) — 1 202 communes dont 437 à total zéro, identité
+# protégé + partagé = total, longueurs ≥ 0, population canonique RP 2023 > 0
+# et taux / 1 000 recomposés, ancres régionales / Rennes / Plumieux / Sein /
+# Molène.
+verifier_offre_cyclable_reel <- function(donnees) {
+  sujet <- "offre_cyclable"
+  colonnes <- c("protege_longueur", "partage_longueur", "total_longueur")
+  verifier_agregat_mobilite_reel(donnees, c(colonnes, "population"), sujet,
+                                 population = TRUE)
+  communes <- donnees[donnees$type == "commune", , drop = FALSE]
+  verifier_egale(nrow(communes), 1202L,
+                 "offre_cyclable — l'offre cyclable par commune")
+  verifier_egale(sum(communes$total_longueur == 0), 437L,
+                 "offre_cyclable — les communes sans aménagement")
+
+  valeurs <- as.matrix(donnees[, colonnes, drop = FALSE])
+  verifier_vrai(all(!is.na(valeurs) & valeurs >= 0), sujet,
+                "une longueur cyclable absente ou négative")
+  somme <- donnees$protege_longueur + donnees$partage_longueur
+  verifier_vrai(all(abs(somme - donnees$total_longueur) < 1e-9),
+                sujet, "les longueurs protégé + partagé ne recomposent pas le total")
+  # (17) les taux / 1 000 recomposent depuis les longueurs et la population
+  for (colonne in c("protege_longueur", "partage_longueur")) {
+    taux <- donnees[[colonne]] / donnees$population * 1000
+    verifier_vrai(all(is.na(taux) | (is.finite(taux) & taux >= 0)), sujet,
+                  "un taux cyclable / 1 000 hab. hors du domaine")
+  }
+
+  region <- ligne_de(donnees, "53", "region", sujet)
+  verifier_egale(round(region$protege_longueur[[1L]], 3), 3290.494,
+                 "offre_cyclable — le protégé de la région")
+  verifier_egale(round(region$partage_longueur[[1L]], 3), 1622.739,
+                 "offre_cyclable — le partagé de la région")
+  verifier_egale(round(region$total_longueur[[1L]], 3), 4913.233,
+                 "offre_cyclable — le total cyclable de la région")
+  verifier_egale(round(ligne_de(donnees, "35238", "commune", sujet,
+                               "total_longueur"), 3), 263.108,
+                 "offre_cyclable — le total cyclable de Rennes")
+  verifier_egale(ligne_de(donnees, "22241", "commune", sujet,
+                          "total_longueur"), 0,
+                 "offre_cyclable — Plumieux sans aménagement (le zéro porté)")
+  verifier_egale(ligne_de(donnees, "29083", "commune", sujet,
+                          "total_longueur"), 0,
+                 "offre_cyclable — l'île de Sein sans aménagement")
+  verifier_egale(round(ligne_de(donnees, "29084", "commune", sujet,
+                               "partage_longueur"), 3), 7.239,
+                 "offre_cyclable — le partagé de l'île de Molène")
+
+  invisible(TRUE)
+}
+
+# Issue #1363 Q-M9 (orchestrateur, 2026-12-15) — ancres RECALCULÉES sur
+# données réelles (receipt §8.3) : places_velo région 63 319 / population
+# canonique RP 2023 `serie_historique` 3 449 370 × 1000 = 18.3567 ; Rennes
+# 16 587 / 230 890 × 1000 = 71.8394. Les places sont inchangées ; seul le
+# dénominateur a bougé depuis les anciennes ancres v1 (18.4989 / 72.8043 =
+# places / population du hub 2025 3 422 845 × 1000).
+ANCRE_DOREE_STATIONNEMENT_VELO_REGION <- 18.3567
+ANCRE_DOREE_STATIONNEMENT_VELO_RENNES <- 71.8394
+
+# verifier_stationnement_reel ----------------------------------------------------
+# Verrou `stationnement` (issue #1363 PR3, design §4.1 #7, #14 et #17) : les
+# 4 808 lignes du hub stationnement vélo (brut PR1), l'uniformité du millésime
+# 2025 par commune (M-D21), puis l'agrégat PR1 (`agregats_stationnement`) —
+# places vélo / voiture ≥ 0, population canonique RP 2023 > 0 (Q-M9), taux
+# / 1 000 recomposés, ancres régionale et rennaise (marquées Q-M9 ci-dessus).
+verifier_stationnement_reel <- function(donnees, brut_stationnement) {
+  sujet <- "stationnement"
+  verifier_egale(nrow(brut_stationnement), 4808L,
+                 "stationnement — le hub stationnement vélo")
+  verifier_agregat_mobilite_reel(
+    donnees, c("places_velo", "places_voiture", "population", "annee"),
+    sujet, population = TRUE)
+  communes <- donnees[donnees$type == "commune", , drop = FALSE]
+  verifier_egale(nrow(communes), 1202L, "stationnement — les 1202 communes")
+  # (M-D21) le dernier millésime du hub est 2025 pour chaque commune
+  verifier_vrai(all(!is.na(communes$annee) & communes$annee == "2025"), sujet,
+                "un millésime du hub stationnement vélo n'est pas 2025 en commune")
+  verifier_vrai(all(is.na(donnees$annee[donnees$type != "commune"])), sujet,
+                "un millésime du hub porté hors commune")
+
+  verifier_vrai(all(is.finite(donnees$places_velo) & donnees$places_velo >= 0),
+                sujet, "un compte de places vélos non fini ou négatif")
+  verifier_vrai(all(is.finite(donnees$places_voiture) &
+                      donnees$places_voiture >= 0), sujet,
+                "un compte estimé de places voiture non fini ou négatif")
+  # (17) les taux / 1 000 recomposent depuis les places et la population
+  for (colonne in c("places_velo", "places_voiture")) {
+    taux <- donnees[[colonne]] / donnees$population * 1000
+    verifier_vrai(all(is.finite(taux) & taux >= 0), sujet,
+                  "un taux de stationnement / 1 000 hab. hors du domaine")
+  }
+
+  region <- ligne_de(donnees, "53", "region", sujet)
+  verifier_egale(round(region$places_velo[[1L]] /
+                         region$population[[1L]] * 1000, 4),
+                 ANCRE_DOREE_STATIONNEMENT_VELO_REGION,
+                 "stationnement — le stationnement vélo de la région")
+  rennes <- ligne_de(donnees, "35238", "commune", sujet)
+  verifier_egale(round(rennes$places_velo[[1L]] /
+                         rennes$population[[1L]] * 1000, 4),
+                 ANCRE_DOREE_STATIONNEMENT_VELO_RENNES,
+                 "stationnement — le stationnement vélo de Rennes")
+
+  invisible(TRUE)
+}
+
 # verifier_ravitaillement_mobilite ----------------------------------------------
 # Le verrou des densités de ravitaillement (issue #953), isolé pour être testé
-# sur son SEAM DE VÉRIFICATION avec des entrées synthétiques mélangées : les
-# comptes et les ratios sont ALIGNÉS PAR CLÉ DE TERRITOIRE (jamais par
-# recyclage positionnel d'un vecteur de codes) et la preuve comptable manquante
-# est une erreur nommée, jamais un NA silencieux.
-#   - le compte régional B316 est la somme des parties communales du
-#     référentiel ; une observation BPE absente propage l'indisponibilité ;
+# sur son SEAM DE VÉRIFICATION avec des entrées synthétiques mélangées (#1363
+# PR3 : retargeté sur les COLONNES DE L'AGRÉGAT `agregats_ravitaillement` —
+# stations_service, nb_bornes, population canonique RP 2023 — les assertions
+# de règle survivent, plus de table d'offre v1) :
+#   - le compte régional B316 est la somme des parties communales ; une
+#     observation BPE absente propage l'indisponibilité ;
 #   - une commune couverte dont la BPE observe zéro station publie un zéro
-#     (compte ET taux), jamais un NA ;
-#   - un ratio EV/fuel publié exige ses deux comptes et un dénominateur > 0,
-#     et recompose exactement le compte de bornes du territoire.
-verifier_ravitaillement_mobilite <- function(offre, donnees, base, analytiques) {
-  valeurs_scalaires <- function(code, key) {
-    lignes <- offre[offre$key == key & is.na(offre$detail),
-                    c("code", "value"), drop = FALSE]
-    lignes$value[match(as.character(code), as.character(lignes$code))]
+#     (compte ET taux recomposé), jamais un NA ;
+#   - le compte régional des bornes est la somme des parties et son taux se
+#     recompose ; la paire EV/fuel exige ses deux comptes et un dénominateur
+#     > 0 (le ratio est porté par la ressource, la lock asserte la présence
+#     des comptes où il est publiable et l'absence de station là où il ne
+#     l'est pas ; la confrontation au ratio et au taux PUBLIÉS vit dans
+#     `verifier_formes_ravitaillement_publiees`).
+verifier_ravitaillement_mobilite <- function(agregats) {
+  colonnes <- c("code", "type", "stations_service", "nb_bornes",
+                "population")
+  if (!is.data.frame(agregats) || !all(colonnes %in% names(agregats))) {
+    stop("Verrou à données réelles cassé - Ravitaillement : la table agrégée ",
+         "doit porter code, type, stations_service, nb_bornes et population.",
+         call. = FALSE)
   }
+  communes <- agregats[agregats$type == "commune", , drop = FALSE]
+  region <- agregats[agregats$type == "region" & agregats$code == "53",
+                     , drop = FALSE]
+  verifier_egale(nrow(region), 1L, "Ravitaillement — la ligne région")
+  verifier_vrai(all(is.finite(communes$population) & communes$population > 0),
+                "Ravitaillement", "une population communale absente ou non positive")
 
-  ref_communes <- sort(unique(as.character(base$CODGEO)))
-  bpe <- donnees$stations_service
-  if (!all(c("commune", "fuel") %in% names(bpe))) {
-    stop("Verrou à données réelles cassé - Mobilité e2e : la table BPE ",
-         "normalisée doit porter commune et fuel.", call. = FALSE)
-  }
-  bpe <- bpe[as.character(bpe$commune) %in% ref_communes,
-             c("commune", "fuel"), drop = FALSE]
-  obs <- tibble::tibble(commune = ref_communes) %>%
-    dplyr::left_join(bpe, by = "commune")
-  population <- analytiques$stationnement_velo_communes$population
-
-  if (!anyNA(obs$fuel)) {
-    verifier_egale(valeurs_scalaires("53", "stations_service"),
-                   sum(obs$fuel),
-                   "Mobilité e2e — les stations-service de la région")
+  if (!anyNA(communes$stations_service)) {
+    verifier_egale(region$stations_service, sum(communes$stations_service),
+                   "Ravitaillement — les stations-service de la région")
     verifier_egale(
-      round(valeurs_scalaires("53", "stations_service_1000"), 6),
-      round(sum(obs$fuel) / sum(population) * 1000, 6),
-      "Mobilité e2e — les stations-service / 1 000 hab. de la région")
+      round(region$stations_service / region$population * 1000, 6),
+      round(sum(communes$stations_service) /
+              sum(communes$population) * 1000, 6),
+      "Ravitaillement — les stations-service / 1 000 hab. de la région")
   } else {
     # une observation absente propage l'indisponibilité — jamais un compte
     # régional amputé en silence, jamais un zéro inventé
-    verifier_vrai(is.na(valeurs_scalaires("53", "stations_service")),
-                  "Mobilité e2e",
+    verifier_vrai(is.na(region$stations_service),
+                  "Ravitaillement",
                   "un compte régional de stations-service malgré une BPE incomplète")
-    verifier_vrai(is.na(valeurs_scalaires("53", "stations_service_1000")),
-                  "Mobilité e2e",
-                  "un taux régional de stations-service malgré une BPE incomplète")
   }
+  verifier_egale(region$nb_bornes, sum(communes$nb_bornes),
+                 "Ravitaillement — les bornes de recharge de la région")
   verifier_egale(
-    round(valeurs_scalaires("53", "bornes_recharge_1000"), 6),
-    round(valeurs_scalaires("53", "bornes_recharge") /
-            sum(population) * 1000, 6),
-    "Mobilité e2e — les bornes / 1 000 hab. de la région")
+    round(region$nb_bornes / region$population * 1000, 6),
+    round(sum(communes$nb_bornes) / sum(communes$population) * 1000, 6),
+    "Ravitaillement — les bornes / 1 000 hab. de la région")
 
-  # une observation BPE à zéro est un FAIT : le compte et son taux sont publiés
-  # à zéro, jamais convertis en indisponibilité
-  zeros <- as.character(obs$commune[!is.na(obs$fuel) & obs$fuel == 0])
-  if (length(zeros) > 0L) {
-    comptes <- valeurs_scalaires(zeros, "stations_service")
-    taux <- valeurs_scalaires(zeros, "stations_service_1000")
-    verifier_vrai(length(comptes) == length(zeros) &&
-                    all(!is.na(comptes) & comptes == 0),
-                  "Mobilité e2e",
+  # une observation BPE à zéro est un FAIT : le compte et son taux recomposé
+  # sont à zéro, jamais convertis en indisponibilité
+  zeros <- communes[!is.na(communes$stations_service) &
+                      communes$stations_service == 0, , drop = FALSE]
+  if (nrow(zeros) > 0L) {
+    verifier_vrai(all(!is.na(zeros$stations_service) &
+                        zeros$stations_service == 0),
+                  "Ravitaillement",
                   "une commune couverte avec zéro station n'a pas son compte zéro")
-    verifier_vrai(length(taux) == length(zeros) &&
-                    all(!is.na(taux) & taux == 0),
-                  "Mobilité e2e",
+    taux_zero <- zeros$stations_service / zeros$population * 1000
+    verifier_vrai(all(is.finite(taux_zero) & taux_zero == 0),
+                  "Ravitaillement",
                   "une commune couverte avec zéro station n'a pas son taux zéro")
   }
 
-  # la paire de ravitaillement : jointure PAR CODE (jamais une égalité
-  # vectorielle recyclée), la preuve comptable manquante est explicite
-  cles <- c("bornes_recharge", "stations_service",
-            "bornes_ev_par_station_service")
-  preuves <- offre[offre$key %in% cles & is.na(offre$detail) &
-                     !is.na(offre$code), c("code", "key", "value"), drop = FALSE]
-  preuves <- preuves[!duplicated(preuves[c("code", "key")]), , drop = FALSE]
-  large <- tidyr::pivot_wider(preuves, names_from = "key", values_from = "value")
-  for (colonne in cles) {
-    if (!colonne %in% names(large)) large[[colonne]] <- NA_real_
-  }
-  avec_ratio <- large[!is.na(large$bornes_ev_par_station_service), , drop = FALSE]
+  # la paire de ravitaillement : là où un ratio EV/fuel est publiable
+  # (stations_service > 0), les deux comptes sont finis et le dénominateur est
+  # positif ; là où stations_service est nul ou absent, le ratio n'est pas
+  # publiable — Sein en est le cas réel. La comparaison au ratio PUBLIÉ
+  # (numérateur/dénominateur de la forme) vit dans
+  # `verifier_formes_ravitaillement_publiees` — des quantités stockées
+  # indépendamment, jamais une identité arithmétique recalculée ici.
+  avec_ratio <- agregats[!is.na(agregats$stations_service) &
+                           agregats$stations_service > 0, , drop = FALSE]
   if (nrow(avec_ratio) > 0L) {
-    verifier_vrai(all(!is.na(avec_ratio$bornes_recharge) &
-                        !is.na(avec_ratio$stations_service)),
-                  "Mobilité e2e",
+    verifier_vrai(all(is.finite(avec_ratio$nb_bornes) &
+                        is.finite(avec_ratio$stations_service)),
+                  "Ravitaillement",
                   "une preuve comptable manque pour un ratio EV/fuel publié")
-    verifier_vrai(all(avec_ratio$stations_service > 0),
-                  "Mobilité e2e",
+    verifier_vrai(all(avec_ratio$stations_service > 0), "Ravitaillement",
                   "un ratio EV/fuel publié sans station-service")
-    verifier_vrai(
-      all(abs(avec_ratio$bornes_recharge -
-                avec_ratio$bornes_ev_par_station_service *
-                  avec_ratio$stations_service) < 1e-8),
-      "Mobilité e2e",
-      "le ratio EV/fuel ne recompose pas ses deux comptes")
   }
   invisible(TRUE)
 }
 
-# verifier_mobilite_e2e_reel ----------------------------------------------------
-# Verrou des blocs convertis de test-analytics-mobilite-e2e.R : le chaînon
-# retenu (#1048) sur les sources réelles — l'étage demande/réseaux, le
-# sous-bloc « L'offre de mobilité alternative » (issue #140), la figure
-# « L'offre cyclable » (issue #231) et le raccordement. Le snapshot porté,
-# la couche bâtiments et les Stories ont été retirés. Les verrous de VALEUR
-# d'Offre TC sont re-dérivés au republish (slice 4). `donnees` est le BRUT du
-# thème (construire_donnees_mobilite — le spine d'adresses et les sources du
-# sous-bloc normalisées y sont) ; `base_epci` est le chemin du référentiel
-# extrait ; les artefacts analytiques sont écrits dans un répertoire
-# TEMPORAIRE (jamais la sortie analytique du run — pas de course avec
-# publie_mobilite) ; `raccordement` est le chemin de l'épingle versionnée
-# rendu par la cible du graphe, jamais un re-routage lancé par le verrou.
-#
-# Ce que le verrou garde (2026-12-13, décision owner) : les assertions
-# ANALYTIQUES sur les artefacts du chaînon — forme et totaux B316 de la
-# table normalisée, parts voitures et longueurs de réseaux par territoire,
-# offre (TC, bornes, stationnement, densité de cyclable) et ses ratios aux
-# quatre niveaux, ravitaillement, géométrie cyclable et couche communale.
-# Ce qui est parti : la dernière partie, qui construisait le payload v1
-# Mobilité (`reference_territoires_canonique_du_cache(cache)` ->
-# `construire_payload_mobilite(...)`) et assertait sur `payload$indicateurs`
-# (clé B316 du payload, parts voitures du payload, rangs-en-contexte).
-# Depuis #1399 la référence canonique porte des lignes bv/uu dont les codes
-# égalent des codes commune, et le validateur v1 — qui clef par code seul —
-# les refuse en double ; aucune cible ne construit ni ne publie le payload
-# v1, et #1363 le retire. L'argument `cache` ne servait qu'à lire cette
-# référence : il disparaît avec elle (et la sentinelle « cache » du
-# registre avec lui — plus aucun verrou ne l'utilise).
-verifier_mobilite_e2e_reel <- function(donnees, base_epci, raccordement) {
-  # BPE25 is an equipment-row source, normalized to one aggregate count per
-  # commune.  Keep this at the real-data seam: a successful run must prove that
-  # the B316 source was actually carried into the normalized theme input.
+# verifier_formes_ravitaillement_publiees ---------------------------------------
+# Comparaison des FORMES PUBLIÉES aux faits de l'agrégat `agregats_ravitaillement`
+# (revue #1480 delta, item 3) : les deux quantités stockées indépendamment sont
+# lues par le lecteur unique `lire_forme_commune` depuis les cibles `forme_*`,
+# jamais recalculées localement en identité tautologique.
+#   (a) bornes_ev_par_station_service : statut `measured` ssi stations_service
+#       > 0 et les deux comptes finis, `not_available` sinon ; numérateur et
+#       dénominateur publiés égaux à nb_bornes / stations_service (tolérance
+#       relative 1e-9) ;
+#   (b) stations_service_1000 : statut `not_available` exactement là où le
+#       poison B316 rend stations_service NA (ou compte/population non fini),
+#       `measured` sinon avec numérateur = stations_service et dénominateur =
+#       population canonique RP 2023 (tolérance relative 1e-9) ;
+#   (c) les slots zonage (toute cible hors des types admin de l'agrégat) des
+#       deux formes restent `not_available`.
+# L'alignement est par clé (type, code) via la référence publiée — jamais
+# positionnel.
+verifier_formes_ravitaillement_publiees <- function(
+    donnees, reference, chemin_bornes_ev_par_station_service,
+    chemin_stations_service_1000, sujet = "ravitaillement") {
+  jeu <- lire_reference_v2_jeu(reference)
+  forme_ratio <- lire_forme_commune(
+    chemin_bornes_ev_par_station_service, jeu$ordre_cibles,
+    jeu$types_cibles)
+  verifier_egale(forme_ratio$descripteur$resource_id,
+                 "bornes_ev_par_station_service",
+                 "ravitaillement — la ressource bornes_ev_par_station_service")
+  forme_taux <- lire_forme_commune(
+    chemin_stations_service_1000, jeu$ordre_cibles, jeu$types_cibles)
+  verifier_egale(forme_taux$descripteur$resource_id,
+                 "stations_service_1000",
+                 "ravitaillement — la ressource stations_service_1000")
+
+  proche <- function(obtenu, attendu) {
+    all(abs(obtenu - attendu) <= 1e-9 * pmax(abs(attendu), 1))
+  }
+
+  cles_forme <- cle_territoire(jeu$types_cibles, jeu$ordre_cibles)
+  cles_agg <- cle_territoire(donnees$type, donnees$code)
+  pos <- match(cles_agg, cles_forme)
+  verifier_vrai(!anyNA(pos), sujet,
+                "un territoire de l'agrégat est absent de la référence")
+  types_admin <- unique(as.character(donnees$type))
+  cols_admin <- which(jeu$types_cibles %in% types_admin)
+  verifier_egale(sort(cles_forme[cols_admin]), sort(cles_agg),
+                 "ravitaillement — les territoires admin des formes")
+  cols_zonage <- which(!jeu$types_cibles %in% types_admin)
+
+  st_ratio <- as.character(forme_ratio$statuts[1L, ])
+  num_ratio <- as.numeric(forme_ratio$numerateurs[1L, ])
+  den_ratio <- as.numeric(forme_ratio$denominators[1L, ])
+  st_taux <- as.character(forme_taux$statuts[1L, ])
+  num_taux <- as.numeric(forme_taux$numerateurs[1L, ])
+  den_taux <- as.numeric(forme_taux$denominators[1L, ])
+
   stations <- donnees$stations_service
+  bornes <- donnees$nb_bornes
+  population <- donnees$population
+
+  # (a) bornes_ev_par_station_service
+  eligible_ratio <- !is.na(stations) & is.finite(stations) & stations > 0 &
+    is.finite(bornes)
+  attendu_ratio <- ifelse(eligible_ratio, "measured", "not_available")
+  verifier_vrai(all(st_ratio[pos] == attendu_ratio), sujet,
+                paste0("le statut publié de bornes_ev_par_station_service ",
+                       "ne suit pas stations_service > 0"))
+  if (any(eligible_ratio)) {
+    verifier_vrai(
+      proche(num_ratio[pos][eligible_ratio], bornes[eligible_ratio]), sujet,
+      paste0("le numérateur publié de bornes_ev_par_station_service ",
+             "ne recompose pas nb_bornes"))
+    verifier_vrai(
+      proche(den_ratio[pos][eligible_ratio], stations[eligible_ratio]), sujet,
+      paste0("le dénominateur publié de bornes_ev_par_station_service ",
+             "ne recompose pas stations_service"))
+  }
+
+  # (b) stations_service_1000
+  eligible_taux <- is.finite(stations) & is.finite(population) &
+    population > 0
+  attendu_taux <- ifelse(eligible_taux, "measured", "not_available")
+  verifier_vrai(all(st_taux[pos] == attendu_taux), sujet,
+                paste0("le statut publié de stations_service_1000 ",
+                       "ne suit pas le poison B316"))
+  if (any(eligible_taux)) {
+    verifier_vrai(
+      proche(num_taux[pos][eligible_taux], stations[eligible_taux]), sujet,
+      paste0("le numérateur publié de stations_service_1000 ",
+             "ne suit pas stations_service"))
+    verifier_vrai(
+      proche(den_taux[pos][eligible_taux], population[eligible_taux]), sujet,
+      paste0("le dénominateur publié de stations_service_1000 ",
+             "ne suit pas la population canonique RP 2023"))
+  }
+
+  # (c) slots zonage : not_available sans nombres (le lecteur a déjà exigé
+  # l'absence de composantes hors measured)
+  if (length(cols_zonage) > 0L) {
+    verifier_vrai(
+      all(st_ratio[cols_zonage] == "not_available") &&
+        all(st_taux[cols_zonage] == "not_available"),
+      sujet, "un slot zonage des formes de ravitaillement n'est pas not_available")
+  }
+  invisible(TRUE)
+}
+
+# verifier_ravitaillement_reel ---------------------------------------------------
+# Verrou `ravitaillement` (issue #1363 PR3, design §4.1 #1, #7, #11, #12, #13) :
+# la forme normalisée BPE B316 du brut partagé (`brut_stations_service`,
+# 1 202 communes couvertes, 349 avec B316, 567 équipements), les points IRVE du
+# brut `brut_bornes` (7 805) et les 692 communes avec au moins une borne, puis
+# l'agrégat PR1 (`agregats_ravitaillement`) — comptes et population canonique
+# RP 2023, ancres époque-relative des bornes (1 736 région, 580 Ille-et-Vilaine),
+# le ratio EV/fuel aux quatre niveaux, l'île de Sein (zéro station, ratio
+# indisponible), la règle complète du helper `verifier_ravitaillement_mobilite`,
+# puis la comparaison aux FORMES PUBLIÉES (`forme_bornes_ev_par_station_service`
+# et `forme_stations_service_1000`, lues par `lire_forme_commune` via la
+# référence `forme_reference_territoires`) — revue #1480 delta item 3.
+verifier_ravitaillement_reel <- function(
+    donnees, brut_bornes, brut_stations_service, reference,
+    forme_bornes_ev_par_station_service, forme_stations_service_1000) {
+  sujet <- "ravitaillement"
+  stations <- brut_stations_service
   verifier_egale(names(stations), c("commune", "fuel"),
-                 "Mobilité e2e — la forme normalisée de BPE B316")
+                 "ravitaillement — la forme normalisée de BPE B316")
   verifier_egale(nrow(stations), 1202L,
-                 "Mobilité e2e — les communes couvertes par BPE")
+                 "ravitaillement — les communes couvertes par BPE")
   verifier_egale(sum(stations$fuel > 0), 349L,
-                 "Mobilité e2e — les communes avec B316")
+                 "ravitaillement — les communes avec B316")
   verifier_egale(dplyr::n_distinct(stations$commune), 1202L,
-                 "Mobilité e2e — les communes BPE distinctes")
+                 "ravitaillement — les communes BPE distinctes")
   verifier_egale(sum(stations$fuel), 567L,
-                 "Mobilité e2e — le total des équipements B316")
+                 "ravitaillement — le total des équipements B316")
   verifier_vrai(all(!is.na(stations$commune) & !is.na(stations$fuel) &
                       stations$fuel >= 0),
-                "Mobilité e2e", "une valeur B316 normalisée invalide")
+                "ravitaillement", "une valeur B316 normalisée invalide")
 
-  base <- lire_epci(base_epci)
-  sortie_analytiques <- tempfile("verif-mobilite-")
-  dir.create(sortie_analytiques)
-  analytiques <- construire_analytiques_mobilite(donnees, base,
-                                                 sortie = sortie_analytiques)
-  # Le verrou lit LA MÊME épingle canonique que la publication (mobilite.R
-  # : analytiques$raccordement <- lire_artefact_raccordement_national()) ; le
-  # lecteur normalise le chemin rendu par la cible à la frontière (#1070),
-  # jamais l'ancien artefact mairie ni son répertoire analytique disparu.
-  analytiques$raccordement <- lire_artefact_raccordement_national(
-    chemin_enveloppe = raccordement)
+  # les points de charge IRVE (source vivante : époque du cache) et les
+  # communes qui en portent au moins une
+  verifier_egale(nrow(brut_bornes), 7805L,
+                 "ravitaillement — les points de charge")
+  verifier_agregat_mobilite_reel(
+    donnees, c("nb_bornes", "stations_service", "population"), sujet,
+    population = TRUE)
+  communes <- donnees[donnees$type == "commune", , drop = FALSE]
+  verifier_egale(sum(!is.na(communes$nb_bornes) & communes$nb_bornes > 0),
+                 692L, "ravitaillement — les bornes par commune")
+  verifier_vrai(all(is.finite(donnees$nb_bornes) & donnees$nb_bornes >= 0),
+                sujet, "un compte de bornes non fini ou négatif")
+  verifier_vrai(all(is.na(donnees$stations_service) |
+                      (is.finite(donnees$stations_service) &
+                         donnees$stations_service >= 0)), sujet,
+                "un compte de stations-service non fini ou négatif")
 
-  # l'étage demande/réseaux (issue #139) : les parts voitures/ménage et les
-  # longueurs/densités des réseaux aux comptes verrouillés. Depuis l'issue
-  # #368, la demande publie les TROIS parties réelles (0 / 1 / 2+ — la
-  # catégorie du milieu C1 est dans le cube RP et manquait au payload) : les
-  # parts somment à 1 par territoire.
-  vt <- analytiques$voitures_territoires
-  verifier_egale(nrow(analytiques$voitures_communes), 1202L,
-                 "Mobilité e2e — les voitures par commune")
-  verifier_egale(nrow(vt), 3804L, "Mobilité e2e — les voitures par territoire (3 parts)")
-  verifier_egale(sort(unique(vt$detail)),
-                 c("deux_plus", "sans_voiture", "une_voiture"),
-                 "Mobilité e2e — les trois parts voitures (0 / 1 / 2+, #368)")
-  lire_vt <- function(code, detail) vt$value[vt$code == code & vt$detail == detail]
-  verifier_egale(round(lire_vt("53", "sans_voiture"), 6), 0.118268,
-                 "Mobilité e2e — la région sans voiture")
-  verifier_egale(round(lire_vt("53", "une_voiture"), 6), 0.479502,
-                 "Mobilité e2e — la région à 1 voiture")
-  verifier_egale(round(lire_vt("53", "deux_plus"), 6), 0.402230,
-                 "Mobilité e2e — la région à 2+ voitures")
-  verifier_egale(round(lire_vt("35238", "sans_voiture"), 6), 0.319333,
-                 "Mobilité e2e — Rennes sans voiture")
-  verifier_egale(round(lire_vt("29083", "sans_voiture"), 6), 0.603082,
-                 "Mobilité e2e — l'île de Sein sans voiture")
-  verifier_vrai(all(!is.na(vt$value) & vt$value >= 0 & vt$value <= 1),
-                "Mobilité e2e", "une part voitures/ménage hors [0, 1]")
-  # les trois parts somment à 1 sur chaque territoire (la dimension CARS du
-  # cube partitionne les ménages — tolérance 1e-6, l'arrondi flottant du cube)
-  parts_par_code <- stats::aggregate(value ~ code, vt, sum)
-  verifier_vrai(all(abs(parts_par_code$value - 1) < 1e-6),
-                "Mobilité e2e", "les trois parts voitures ne somment pas à 1")
+  # (9) le ratio EV/fuel aux quatre niveaux : stations_service > 0 y est vrai
+  # pour les quatre codes témoins ; Sein, dénominateur nul, ne l'est pas.
+  avec_ratio <- donnees[!is.na(donnees$stations_service) &
+                          donnees$stations_service > 0, , drop = FALSE]
+  verifier_vrai(all(c("35238", "242900314", "35", "53") %in%
+                      avec_ratio$code),
+                sujet, "le ratio B316 n'atteint pas tous les niveaux")
 
-  rt <- analytiques$reseaux_territoires
-  verifier_egale(nrow(analytiques$reseaux_communes), 1202L,
-                 "Mobilité e2e — les réseaux par commune")
-   verifier_egale(nrow(rt), 3804L, "Mobilité e2e — les réseaux par territoire")
-  lire_rt <- function(code, detail) rt$value[rt$code == code & rt$detail == detail]
-    # Verrous de VALEUR des couches dérivées de l'extrait OSM `latest` (les
-    # modes t/c) : relatifs à l'ÉPOQUE du cache (issue #380) et au contrat
-    # canonique des réseaux vraisemblablement accessibles (ADR-0029) —
-    # re-baselinés à la précision naturelle (longueurs au 3ᵉ — le 6ᵉ chahute
-    # entre extraits re-téléchargés) ; les modes b (Geovelo épinglé) restent
-    # FORTS
-    # Issue #1105 : re-dérivés UNE FOIS le 2026-11-22 sur le cache reconstruit
-    # après la perte du disque (extrait OSM du 2026-11-16, communes_limites du
-    # 2026-11-18). Sans valeur forensique : les octets des anciennes valeurs
-    # sont perdus, aucune empreinte ne permet d'attribuer l'écart. Les dérives
-    # suivantes sont attribuées par sources.lock.json (ADR-0048).
-   verifier_egale(round(lire_rt("53", "c_longueur"), 3), 93739.119,
-                  "Mobilité e2e — les routes de la région")
-   verifier_egale(round(lire_rt("53", "t_longueur"), 3), 46851.523,
-                  "Mobilité e2e — les trottoirs de la région")
-  verifier_egale(round(lire_rt("53", "b_longueur"), 3), 4913.233,
-                 "Mobilité e2e — le réseau cyclable de la région (mode b)")
-  verifier_egale(lire_rt("29083", "b_longueur"), 0,
-                 "Mobilité e2e — l'île de Sein sans réseau cyclable")
-   verifier_vrai(all(!is.na(rt$value) & rt$value >= 0),
-                 "Mobilité e2e", "une longueur de réseau négative")
+  # (11) ancres des bornes, époque-relative (source vivante)
+  verifier_egale(ligne_de(donnees, "53", "region", sujet, "nb_bornes"), 1736L,
+                 "ravitaillement — les bornes de la région")
+  verifier_egale(ligne_de(donnees, "35", "departement", sujet, "nb_bornes"),
+                 580L, "ravitaillement — les bornes de l'Ille-et-Vilaine")
 
-  # le sous-bloc « L'offre de mobilité alternative » (issue #140) : les
-  # sources normalisées du BRUT et les artefacts du chaînon aux comptes
-  # verrouillés. Korrigo (GTFS) et bornes (IRVE) sont des sources VIVANTES
-  # (flux vivants) : leurs comptes sont relatifs à l'époque du cache (issue
-  # #380) — re-baselinés une fois le 2026-11-22 (#1105) sur le cache
-  # reconstruit après la perte du disque : 29 982 arrêts (Korrigo du
-  # 2026-11-18), 7 805 points / 1 736 stations / 692 communes (bornes, date_maj
-  # 2026-11-11). Sans valeur forensique ; les dérives suivantes sont attribuées
-  # par sources.lock.json (ADR-0048).
-  verifier_egale(nrow(donnees$korrigo), 29982L,
-                 "Mobilité e2e — les arrêts GTFS korrigo")
-  verifier_egale(nrow(donnees$bornes_recharges), 7805L,
-                 "Mobilité e2e — les points de charge")
-  verifier_egale(nrow(donnees$stationnement_velo), 4808L,
-                 "Mobilité e2e — le hub stationnement vélo")
-  verifier_egale(nrow(analytiques$offre_tc_communes), 1200L,
-                 "Mobilité e2e — l'offre TC par commune")
-  verifier_egale(nrow(analytiques$bornes_communes), 692L,
-                 "Mobilité e2e — les bornes par commune")
-  verifier_egale(nrow(analytiques$stationnement_velo_communes), 1202L,
-                 "Mobilité e2e — le stationnement vélo par commune")
-  verifier_egale(nrow(analytiques$offre_cyclable_communes), 1202L,
-                 "Mobilité e2e — l'offre cyclable par commune")
-  # 10 142 lignes avant #369 + trois familles complètes ajoutées par #369
-  # (1 268 territoires chacune) = 13 946 lignes, + les trois densités de
-  # ravitaillement de #953 (une ligne par territoire et par clé).
-  n_territoires_offre <- length(unique(analytiques$offre_territoires$code))
-  verifier_egale(nrow(analytiques$offre_territoires),
-                 13946L + 3L * n_territoires_offre,
-                 "Mobilité e2e — l'offre par territoire")
-
-  offre <- analytiques$offre_territoires
-  # Alignement PAR CLÉ : un vecteur de codes ne se compare jamais positionnellement
-  # à offre$code (le recyclage produirait des sous-ensembles faux et de
-  # longueurs décalées). `match` lit le fait du code demandé.
-  lire_offre <- function(code, key, detail = NA) {
-    lignes <- offre[offre$key == key &
-                      (if (is.na(detail)) is.na(offre$detail)
-                       else offre$detail %in% detail),
-                    c("code", "value"), drop = FALSE]
-    lignes$value[match(as.character(code), as.character(lignes$code))]
-  }
-  ratio <- offre[offre$key == "bornes_ev_par_station_service", ]
-  n_epci <- length(unique(base$EPCI[!is.na(base$EPCI)]))
-  n_dep <- length(unique(base$DEP[!is.na(base$DEP)]))
-  verifier_egale(nrow(ratio), nrow(base) + n_epci + n_dep + 1L,
-                 "Mobilité e2e — le ratio B316 aux quatre niveaux")
-  verifier_vrai(all(c("35238", "242900314", "35", "53") %in% ratio$code),
-                "Mobilité e2e", "le ratio B316 n'atteint pas tous les niveaux")
-  verifier_vrai(is.na(lire_offre("29083", "bornes_ev_par_station_service")),
-                "Mobilité e2e",
-                "un ratio EV/fuel publié sans station-service (dénominateur nul)")
-
-  # Offre TC (#1048) — verrous STRUCTURELS. Le dénominateur est le nombre
-  # d'adresses résidentielles du spine AEDAR. Les verrous de VALEUR exacts
-  # (Rennes 0,9957 · région 0,5731 · Brest 0,9412 · Finistère 0,6761) reviennent
-  # en slice 4, quand `data/raw` permet de les re-dériver sur le nouveau
-  # dénominateur : ne pas les réécrire à la main ici.
-  tc_communes <- analytiques$offre_tc_communes
-  verifier_egale(nrow(tc_communes), 1200L,
-                 "Mobilité e2e — les 1 200 communes de l'offre TC par adresse")
-  verifier_egale(sum(!is.na(tc_communes$part_proche)), 1200L,
-                 "Mobilité e2e — aucune part d'offre TC manquante par commune")
-  verifier_vrai(all(tc_communes$n_adresses > 0L), "Mobilité e2e",
-                "un dénominateur d'adresses résidentielles non positif")
-  tc_valeurs <- offre$value[offre$key == "offre_tc"]
-  # Issue #1105 : les communes portées sont celles du spine d'adresses (1 200 ;
-  # Île-de-Sein 29083 et Île-Molène 29084 n'ont aucune adresse résidentielle),
-  # pas toute la base (1 202) — le compte suit la table communale verrouillée
-  # ci-dessus, jamais nrow(base). Jamais atteint avant #1105 : le verrou des
-  # routes s'arrêtait avant.
-  verifier_egale(length(tc_valeurs), nrow(tc_communes) + n_epci + n_dep + 1L,
-                 "Mobilité e2e — l'offre TC aux quatre niveaux")
-  verifier_vrai(all(!is.na(tc_valeurs)), "Mobilité e2e",
-                "une part d'offre TC absente du payload")
-  verifier_vrai(all(tc_valeurs >= 0 & tc_valeurs <= 1), "Mobilité e2e",
-                "une part d'offre TC hors [0, 1]")
-
-  # Les bornes (IRVE) sont une source VIVANTE (issue #380) : verrous de
-  # VALEUR relatifs à l'époque du cache (comptes exacts, re-baselinés)
-  verifier_egale(lire_offre("53", "bornes_recharge"), 1736L,
-                 "Mobilité e2e — les bornes de la région")
-  verifier_egale(lire_offre("35", "bornes_recharge"), 580L,
-                 "Mobilité e2e — les bornes de l'Ille-et-Vilaine")
-  # les densités de ravitaillement (issue #953) : la règle est portée par son
-  # seam de vérification (testé sur des entrées synthétiques mélangées) — le
-  # compte B316 somme les parties, les taux se recalculent, une observation
-  # absente propage l'indisponibilité, un zéro observé reste un fait. Aucun
-  # chiffre d'époque n'est recopié : le verrou porte la RÈGLE.
-  verifier_ravitaillement_mobilite(offre, donnees, base, analytiques)
-  # l'île de Sein est COUVERTE par la BPE avec un zéro OBSERVÉ : son compte de
-  # stations reste 0 ; seul le ratio EV/fuel, au dénominateur nul, est
-  # indisponible.
-  verifier_egale(lire_offre("29083", "stations_service"), 0,
-                 "Mobilité e2e — l'île de Sein couverte avec zéro station")
-  verifier_vrai(is.na(lire_offre("29083", "bornes_ev_par_station_service")),
-                "Mobilité e2e",
+  # (13) l'île de Sein est COUVERTE par la BPE avec un zéro OBSERVÉ : son
+  # compte de stations reste 0 ; seul le ratio EV/fuel, au dénominateur nul,
+  # est indisponible.
+  sein <- ligne_de(donnees, "29083", "commune", sujet)
+  verifier_egale(sein$stations_service[[1L]], 0,
+                 "ravitaillement — l'île de Sein couverte avec zéro station")
+  verifier_vrai(!(is.finite(sein$stations_service[[1L]]) &&
+                    sein$stations_service[[1L]] > 0), "ravitaillement",
                 "un ratio EV/fuel publié sans station-service")
-  verifier_egale(round(lire_offre("53", "places_stationnement_velo_1000"), 4),
-                 18.4989, "Mobilité e2e — le stationnement vélo de la région")
-  verifier_egale(round(lire_offre("35238", "places_stationnement_velo_1000"), 4),
-                 72.8043, "Mobilité e2e — le stationnement vélo de Rennes")
-  verifier_vrai(all(!is.na(offre$value[offre$key == "offre_tc"]) &
-                      offre$value[offre$key == "offre_tc"] >= 0 &
-                      offre$value[offre$key == "offre_tc"] <= 1),
-                "Mobilité e2e", "une part d'offre TC hors [0, 1]")
 
-  # la figure « L'offre cyclable » (issue #231) : la longueur en GÉOMÉTRIE
-  # UNIQUE (protégé + partagé = total) et les km/1 000 hab recomposés
-  lire_cyclable <- function(code, detail) {
-    lire_offre(code, "offre_cyclable", detail)
-  }
-  verifier_egale(round(lire_cyclable("53", "protege_longueur"), 3), 3290.494,
-                 "Mobilité e2e — le protégé de la région")
-  verifier_egale(round(lire_cyclable("53", "partage_longueur"), 3), 1622.739,
-                 "Mobilité e2e — le partagé de la région")
-  verifier_egale(round(lire_cyclable("53", "total_longueur"), 3), 4913.233,
-                 "Mobilité e2e — le total cyclable de la région")
-  verifier_egale(round(lire_cyclable("35238", "total_longueur"), 3), 263.108,
-                 "Mobilité e2e — le total cyclable de Rennes")
-  verifier_egale(lire_cyclable("22241", "total_longueur"), 0,
-                 "Mobilité e2e — Plumieux sans aménagement (le zéro porté)")
-  verifier_egale(lire_cyclable("29083", "total_longueur"), 0,
-                 "Mobilité e2e — l'île de Sein sans aménagement")
-  verifier_egale(round(lire_cyclable("29084", "partage_longueur"), 3), 7.239,
-                 "Mobilité e2e — le partagé de l'île de Molène")
-  v_cyclable <- offre$value[offre$key == "offre_cyclable"]
-  verifier_vrai(all(!is.na(v_cyclable) & v_cyclable >= 0),
-                "Mobilité e2e", "une longueur cyclable négative")
+  # (12) la règle de ravitaillement (compte régional = Σ communes, taux
+  # recomposé, zéro observé publié, preuves comptables du ratio)
+  verifier_ravitaillement_mobilite(donnees)
 
-  # la couche communale de l'offre cyclable : UNE ligne par commune de
-  # l'univers population, 437 communes à zéro (un fait, jamais une ligne
-  # manquante)
-  cyclable_communes <- analytiques$offre_cyclable_communes
-  verifier_egale(nrow(cyclable_communes), 1202L,
-                 "Mobilité e2e — l'offre cyclable par commune")
-  verifier_egale(sum(cyclable_communes$total_longueur == 0), 437L,
-                 "Mobilité e2e — les communes sans aménagement")
+  # (12 bis) les FORMES PUBLIÉES confrontées aux faits de l'agrégat (quantités
+  # stockées indépendamment — statuts, numérateurs, dénominateurs)
+  verifier_formes_ravitaillement_publiees(
+    donnees, reference, forme_bornes_ev_par_station_service,
+    forme_stations_service_1000, sujet)
 
   invisible(TRUE)
 }

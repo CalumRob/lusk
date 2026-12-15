@@ -3,8 +3,8 @@
 # portent les faits de câblage que les ex-vecteurs `RESSOURCES_<THÈME>`
 # répétaient par producteur : id, builder par symbole (`ressource_<id>`),
 # agrégat tranché, table des vintages. Deux portes, aucune donnée réelle :
-# le contrat du registre (exact-cover des 25 ressources expédiées — 21
-# classiques + les 4 programmes de #1364 PR2, builders existants) et la
+# le contrat du registre (exact-cover des 41 ressources expédiées — 25
+# classiques + les 16 mobilité non-AEDAR de #1363 PR3, builders existants) et la
 # structure du VRAI graphe (une cible `forme_<id>` par entrée, aucun
 # doublon, sélection ciblée chirurgicale).
 
@@ -23,14 +23,26 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
     artificialisation = "artif_par_habitant",
     enaf = c("conso_enaf_annuel", "part_surface_consoenaf"),
     membres_programmes = c("couverture_programmes", "convention_valant_ort"),
-    subventions = c("subventions_annuelles", "subventions_par_domaine")
+    subventions = c("subventions_annuelles", "subventions_par_domaine"),
+    voitures_menage = "voitures_menage",
+    reseaux = c("reseaux", "reseaux_par_habitant"),
+    surface_routiere = "surface_reseaux_routiers",
+    offre_tc = "offre_tc",
+    offre_cyclable = c("offre_cyclable", "offre_cyclable_par_habitant"),
+    stationnement = c("places_stationnement_velo_1000",
+                      "places_stationnement_voiture_1000",
+                      "stationnement_velo_par_voiture"),
+    ravitaillement = c("bornes_recharge", "bornes_recharge_1000",
+                       "stations_service", "stations_service_1000",
+                       "bornes_ev_par_station_service"),
+    raccordement = "raccordement_courbe"
   )
   for (slug in names(attendu)) {
     expect_identical(ids_ressources_registre(slug), attendu[[slug]],
                      info = slug)
   }
   toutes <- unlist(attendu, use.names = FALSE)
-  expect_length(toutes, 25L)
+  expect_length(toutes, 41L)
   expect_identical(ids_ressources_registre(), toutes)
   expect_identical(anyDuplicated(toutes), 0L)
   # un slug non scalaire ou inconnu est refusé nommément, jamais une
@@ -46,10 +58,13 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
                    c("logement_stock", "prix_dvf", "dpe", "population",
                      "eco_activites", "structure_etablissements",
                      "effectifs_salaries", "chomage", "artificialisation",
-                     "enaf", "membres_programmes", "subventions", "mobilite",
+                     "enaf", "membres_programmes", "subventions",
                      "voitures_menage", "reseaux", "surface_routiere",
                      "offre_tc", "offre_cyclable", "stationnement",
                      "ravitaillement", "raccordement"))
+  # Garde de RETRAIT (#1363 PR3) : l'ancienne entrée couche 1 seule `mobilite`
+  # est supprimée — jamais réintroduite sous son slug historique.
+  expect_false("mobilite" %in% names(agregats))
   for (entree in registre) {
     expect_identical(names(entree),
                      c("id", "builder", "agregat", "vintages"), info = entree$id)
@@ -172,22 +187,11 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                       agregateur = "construire_agregats_subventions",
                       brut_builder = "construire_brut_subventions",
                       vintages_builder = NULL,
-                      sources = as.character(MANIFEST_SUBVENTIONS$id)),
-    # Mobilité (issue #1363) : une entrée couche 1 seule — ni agrégat ni
-    # formes, le brut et les vintages vivent du registre comme les autres.
-    mobilite = list(nom = NULL, brut = "brut_mobilite",
-                    agregateur = NULL,
-                    brut_builder = "construire_donnees_mobilite",
-                    vintages_builder = "vintages_mobilite",
-                    sources = as.character(c(
-                      "logements", MANIFEST_OSM_RESEAUX$id,
-                      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
-                      MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
-                      MANIFEST_KORRIGO$id, MANIFEST_BORNES$id,
-                      MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
-                      MANIFEST_COG_PASSAGE$id, MANIFEST_SNCF_VOYAGEURS$id,
-                      MANIFEST_DILA_BDL$id)))
+                      sources = as.character(MANIFEST_SUBVENTIONS$id))
   )
+  # #1363 PR3 : l'ancienne entrée couche 1 seule `mobilite` est supprimée du
+  # registre ; les huit agrégats de la scission PR1 sont couverts par les
+  # tests de graphe dédiés.
   for (slug in names(attendus)) {
     entree <- agregats[[slug]]
     expect_identical(names(entree),
@@ -237,12 +241,6 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
     attendus_brut <- switch(slug,
       artificialisation = as.character(MANIFEST_COMMUNES_LIMITES$id),
       enaf = as.character(MANIFEST_CONSOENAF$id),
-      mobilite = as.character(c(
-        MANIFEST_OSM_RESEAUX$id,
-        MANIFEST_AMENAGEMENTS_CYCLABLES$id, MANIFEST_COMMUNES_LIMITES$id,
-        MANIFEST_BORNES$id,
-        MANIFEST_STATIONNEMENT_VELO$id, MANIFEST_BPE_B316$id,
-        MANIFEST_AEDAR_ADRESSES$id)),
       logement_stock = character(0),
       population = character(0),
       effectifs_salaries = character(0),
@@ -276,13 +274,6 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
         stats::setNames(lapply(MANIFEST_OCSGE_PATCH$id, symbole_extraction),
                         MANIFEST_OCSGE_PATCH$id)),
       enaf = list(epci = symbole_extraction("epci")),
-      mobilite = c(
-        list(logements = symbole_extraction("logements"),
-             cog_passage = symbole_extraction("cog_passage"),
-             korrigo = symbole_extraction("korrigo")),
-        stats::setNames(
-          lapply(IDS_OCSGE_ARTIFICIALISATION_COURANTS, symbole_extraction),
-          IDS_OCSGE_ARTIFICIALISATION_COURANTS)),
       NULL)
     expect_identical(entree$extractions_brut, attendus_extractions,
                      info = slug)
@@ -297,7 +288,7 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                   info = slug)
     }
     expect_identical(entree$raccordement,
-                     slug %in% c("mobilite", "raccordement"),
+                     slug %in% "raccordement",
                      info = slug)
   }
   # les entrées supplémentaires tracées sont déclarées par symboles nommés :
@@ -574,9 +565,10 @@ test_that("le contrat des agrégats refuse un registre fautif bruyamment (S6)", 
   expect_error(verifier_contrat_registre_agregats(fautif),
                "entrée malformée", fixed = TRUE)
 
-  # agrégateur sans cible (ou l'inverse) : refusé.
+  # cible sans agrégateur (ou l'inverse) : refusé (nom et agrégateur vont
+  # ensemble — l'ancienne entrée `mobilite` couche 1 seule n'existe plus).
   fautif <- agregats
-  fautif$mobilite$agregateur <- "construire_agregats_enaf"
+  fautif$enaf$nom <- NULL
   expect_error(verifier_contrat_registre_agregats(fautif),
                "Contrat du registre des agrégats")
 })

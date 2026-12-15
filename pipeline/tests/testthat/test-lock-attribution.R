@@ -295,13 +295,21 @@ test_that("les ids d'entrée explicites du registre des verrous excluent les sen
   expect_false(any(vapply(registre, function(e) e$slug, character(1)) %in%
                      c("milieux_consoenaf", "milieux_serie_historique",
                        "milieux_agregats")))
-  expect_identical(par_slug("mobilite_raccordement")$sources, character(0))
+  # #1363 PR3 : les sources des verrous mobilité se resserrent au sujet
+  expect_identical(par_slug("raccordement")$sources,
+                   c("sncf_voyageurs", "dila_bdl"))
+  expect_identical(par_slug("voitures_menage")$sources, "logements")
+  expect_identical(par_slug("passage_cog")$sources, "cog_passage")
   # #1424 S7 P3 : les sources se resserrent au sujet de chaque verrou de bloc.
   expect_identical(par_slug("chomage")$sources, "rp_chomage")
   expect_identical(par_slug("effectifs_salaries")$sources,
                    c("flores_a38", "flores_a88"))
   expect_identical(par_slug("eco_activites")$sources, "sirene_snapshot")
   expect_false("epci" %in% par_slug("chomage")$sources)
-  expect_false("epci" %in% par_slug("mobilite_e2e")$sources)
-  expect_false("cache" %in% par_slug("mobilite_e2e")$sources)
+  expect_false("epci" %in% par_slug("raccordement")$sources)
+  expect_false("cache" %in% par_slug("raccordement")$sources)
+  # les slugs historiques mobilité restent absents du registre
+  expect_false(any(vapply(registre, function(e) e$slug, character(1)) %in%
+                     c("mobilite_e2e", "mobilite_raccordement",
+                       "mobilite_passage_cog", "mobilite_amenagements")))
 })

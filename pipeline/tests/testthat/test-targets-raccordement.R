@@ -50,28 +50,30 @@ cue_de <- function(cibles, nom) {
 
 test_that("structure : le trait câble les épingles et la cible de calcul", {
   env <- pieces_graphe_raccordement()
-  grappe <- env$grappe_couche1(registre_agregats()$mobilite, mode = "full",
+  grappe <- env$grappe_couche1(registre_agregats()$raccordement, mode = "full",
                                cache = tempfile("cache-struct-"))
   noms <- vapply(grappe, function(t) t$name, character(1))
 
   # les épingles du package + la cible de calcul (format = "file")
-  expect_true("pin_raccordement_national_enveloppe_mobilite" %in% noms)
-  expect_true("pin_raccordement_national_matrice_mobilite" %in% noms)
-  expect_true("pin_population_mobilite" %in% noms)
-  expect_false(any(grepl("pin_cog_passage_mobilite", noms, fixed = TRUE)))
+  expect_true("pin_raccordement_national_enveloppe_raccordement" %in% noms)
+  expect_true("pin_raccordement_national_matrice_raccordement" %in% noms)
+  expect_true("pin_population_raccordement" %in% noms)
+  expect_false(any(grepl("pin_cog_passage_raccordement", noms, fixed = TRUE)))
   expect_true(any(grepl("lire_artefact_raccordement_national",
-                        deparse(grappe[[which(noms == "raccordement_mobilite")]]$command$expr),
+                        deparse(grappe[[which(noms == "raccordement_raccordement")]]$command$expr),
                         fixed = TRUE)))
-  expect_true("raccordement_mobilite" %in% noms)
-  # Issue #1424 S2 : le brut (et la chaîne raccordement) suivent les
-  # `fichier_<id>` de Mobilité — dont `logements`, jamais l'ancien doublon.
+  expect_true("raccordement_raccordement" %in% noms)
+  # #1363 PR3 : l'ancienne entrée `mobilite` et son trait
+  # `raccordement_mobilite` ont disparu du graphe.
+  expect_false("raccordement_mobilite" %in% noms)
   commandes_grappe <- vapply(grappe, function(x) {
     paste(deparse(x$command$expr), collapse = " ")
   }, character(1))
-  expect_true(any(grepl("fichier_logements", commandes_grappe, fixed = TRUE)))
-  expect_true(any(grepl("fichier_ocsge_artificialisation_22_2025",
-                        commandes_grappe, fixed = TRUE)))
-  expect_false(any(grepl("rp_logement_princ", commandes_grappe, fixed = TRUE)))
+  expect_true(any(grepl("construire_brut_raccordement", commandes_grappe,
+                        fixed = TRUE)))
+  expect_true(any(grepl("raccordement_raccordement", commandes_grappe,
+                        fixed = TRUE)))
+  expect_false(any(grepl("brut_mobilite", commandes_grappe, fixed = TRUE)))
 
   sortie <- tempfile("sortie-struct-")
   # #1424 S5 : le registre plat n'a plus de clé de thème — on câble toutes les
@@ -83,18 +85,19 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
                                cache = tempfile("cache-struct-"),
                                sortie = sortie)
   noms_verifs <- vapply(verifs, function(t) t$name, character(1))
-  verif <- verifs[[which(noms_verifs == "verif_mobilite_raccordement")]]
-  # La cible de publication est retirée (#1354) : le verrou lit le Parquet
-  # commis et figé, par un chemin littéral — jamais une cible fichier_payload.
-  expect_true(any(grepl("indicateurs_mobilite.parquet",
+  # #1363 PR3 : le verrou raccordement vit sur l'agrégat, la moitié payload
+  # publié est supprimée avec son sujet — plus aucune sentinelle `published`.
+  verif <- verifs[[which(noms_verifs == "verif_raccordement")]]
+  expect_true(any(grepl("agregats_raccordement",
                         deparse(verif$command$expr), fixed = TRUE)))
   expect_false(any(grepl("^fichier_payload_", noms_verifs)))
+  expect_false("verif_mobilite_raccordement" %in% noms_verifs)
 
   published_owners <- vapply(
     Filter(function(entry) "published" %in% unlist(entry$args),
            registre_verrous()),
     function(entry) entry$slug, character(1))
-  expect_identical(published_owners, "mobilite_raccordement")
+  expect_identical(published_owners, character(0))
   expect_false(any(vapply(registre_verrous(),
                           function(e) "theme" %in% names(e), logical(1))))
 })
@@ -109,13 +112,13 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
 test_that("structure : le mode cron pose cue = never, le mode full non", {
   env <- pieces_graphe_raccordement()
   # le cron : la chaîne du raccordement n'est JAMAIS évaluée
-  grappe_cron <- env$grappe_couche1(registre_agregats()$mobilite, mode = "cron",
+  grappe_cron <- env$grappe_couche1(registre_agregats()$raccordement, mode = "cron",
                                     cache = tempfile("cache-struct-"))
-  expect_identical(cue_de(grappe_cron, "raccordement_mobilite"), "never")
+  expect_identical(cue_de(grappe_cron, "raccordement_raccordement"), "never")
   # le full (manuel / desktop) : la cue normale — le skip suit ses entrées
-  grappe_full <- env$grappe_couche1(registre_agregats()$mobilite, mode = "full",
+  grappe_full <- env$grappe_couche1(registre_agregats()$raccordement, mode = "full",
                                     cache = tempfile("cache-struct-"))
-  expect_false(identical(cue_de(grappe_full, "raccordement_mobilite"),
+  expect_false(identical(cue_de(grappe_full, "raccordement_raccordement"),
                          "never"))
   # le dispatch est PAR TRAIT du registre : un agrégat sans le trait
   # raccordement ne porte AUCUNE cible du bloc
@@ -127,7 +130,7 @@ test_that("structure : le mode cron pose cue = never, le mode full non", {
   expect_false("raccordement_population" %in% noms_pop)
 })
 
-test_that("structure : raccordement_mobilite ne dépend que de ses trois épingles (revue P-1)", {
+test_that("structure : raccordement_raccordement ne dépend que de ses trois épingles (revue P-1)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -139,12 +142,12 @@ test_that("structure : raccordement_mobilite ne dépend que de ses trois épingl
   reseau <- reseau_graphe()
   aretes <- reseau$edges
   cibles_stem <- reseau$vertices$name[reseau$vertices$type == "stem"]
-  deps <- intersect(unique(aretes$from[aretes$to == "raccordement_mobilite"]),
+  deps <- intersect(unique(aretes$from[aretes$to == "raccordement_raccordement"]),
                     cibles_stem)
   expect_setequal(deps, c(
-    "pin_raccordement_national_enveloppe_mobilite",
-    "pin_raccordement_national_matrice_mobilite",
-    "pin_population_mobilite"))
+    "pin_raccordement_national_enveloppe_raccordement",
+    "pin_raccordement_national_matrice_raccordement",
+    "pin_population_raccordement"))
 })
 
 # mini_graphe_raccordement --------------------------------------------------------

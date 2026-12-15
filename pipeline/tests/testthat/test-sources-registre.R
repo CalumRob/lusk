@@ -78,7 +78,6 @@ manifestes_telecharges <- function() {
     chomage = sources_pour(registre_agregats()[["chomage"]]$sources),
     artificialisation = sources_pour(registre_agregats()[["artificialisation"]]$sources),
     enaf = sources_pour(registre_agregats()[["enaf"]]$sources),
-    mobilite = sources_pour(registre_agregats()[["mobilite"]]$sources),
     voitures_menage = sources_pour(registre_agregats()[["voitures_menage"]]$sources),
     reseaux = sources_pour(registre_agregats()[["reseaux"]]$sources),
     surface_routiere = sources_pour(registre_agregats()[["surface_routiere"]]$sources),
@@ -175,7 +174,7 @@ test_that("sources_registre() : les ids canoniques Q1 sont là, les doublons ret
   expect_equal(ligne_serie$date_publication, "2026-06-30")
 })
 
-test_that("sources_registre() : les sous-ensembles des agrégats (102 lignes) recouvrent le registre (68)", {
+test_that("sources_registre() : les sous-ensembles des agrégats (87 lignes) recouvrent le registre (68)", {
   # Issue #1424 S7 P0 : les manifestes-vues de thème sont supprimés — le fait
   # prouvé ici est celui qui survit : les ids déclarés par les agrégats (lus
   # dans le registre) recouvrent exactement les 67 ids, chaque ligne partagée
@@ -185,7 +184,7 @@ test_that("sources_registre() : les sous-ensembles des agrégats (102 lignes) re
   # 75 avant #1424 S7 P3, le snapshot SIRENE comptant pour ses deux blocs
   # éco et structure), 67 ids et 67 fichiers uniques, aucun id retiré.
   U <- dplyr::bind_rows(manifestes_telecharges())
-  expect_equal(nrow(U), 102L)
+  expect_equal(nrow(U), 87L)
   expect_equal(length(unique(U$id)), 68L)
   expect_equal(length(unique(U$fichier)), 68L)
   expect_false(any(IDS_SOURCES_RETIRES %in% U$id))

@@ -72,9 +72,14 @@ test_that("les commandes des vintages portent le garde de fail-closed nourri du 
                   "vintages_table_prix_dvf", "vintages_table_dpe",
                   "vintages_table_sirene",
                   "vintages_table_effectifs_salaries",
-                  "vintages_table_chomage", "vintages_table_mobilite",
+                  "vintages_table_chomage",
                   "vintages_table_artificialisation",
-                  "vintages_table_enaf")) {
+                  "vintages_table_enaf",
+                  "vintages_table_voitures_menage",
+                  "vintages_table_reseaux",
+                  "vintages_table_offre_cyclable",
+                  "vintages_table_stationnement",
+                  "vintages_table_ravitaillement")) {
     theme <- sub("^vintages_table_", "", cible)
     cmd <- commande(cible)
     expect_true(grepl("verifier_vintages_attestees", cmd, fixed = TRUE), info = theme)
@@ -139,7 +144,8 @@ test_that("les commandes vintages des producteurs sans builder portent les ids d
   for (slug in c("population", "logement_stock", "prix_dvf", "eco_activites",
                  "structure_etablissements", "effectifs_salaries", "chomage",
                  "artificialisation", "enaf", "membres_programmes",
-                 "subventions")) {
+                 "subventions", "voitures_menage", "reseaux",
+                 "offre_cyclable", "stationnement", "ravitaillement")) {
     entree <- registre_agregats()[[slug]]
     expect_null(entree$vintages_builder, info = slug)
     # La cible se lit sur l'entrée (sirene est partagée éco+structure).

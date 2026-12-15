@@ -26,7 +26,7 @@
 # Sources Mobilité (registre) : le fragment cog_passage ----------------------------------
 
 test_that("Sources Mobilité (registre) : le fragment cog_passage — la table de passage INSEE partagée", {
-  cog <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "cog_passage", ]
+  cog <- sources_pour("cog_passage")[sources_pour("cog_passage")$id == "cog_passage", ]
 
   expect_equal(nrow(cog), 1L)
   expect_equal(cog$fichier, "table_passage_annuelle_2025.zip")
@@ -42,11 +42,11 @@ test_that("Sources Mobilité (registre) : le fragment cog_passage — la table d
 
 test_that("verifier_contrat_mobilite_cog_passage : le fragment épinglé, un mauvais fichier échoue", {
   expect_true(verifier_contrat_mobilite_cog_passage(
-    sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "cog_passage", ]))
+    sources_pour("cog_passage")[sources_pour("cog_passage")$id == "cog_passage", ]))
 
   # un autre fichier (l'ancien millésime, ou la table 2003-2025 qui ne porte
   # pas la correspondance complète) est hors contrat
-  defectueux <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id == "cog_passage", ]
+  defectueux <- sources_pour("cog_passage")[sources_pour("cog_passage")$id == "cog_passage", ]
   defectueux$fichier <- "table_passage_geo2003_geo2025.zip"
   expect_error(verifier_contrat_mobilite_cog_passage(defectueux), "fichier")
   expect_error(verifier_contrat_mobilite_cog_passage(defectueux), "annuelle")

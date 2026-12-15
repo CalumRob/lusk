@@ -224,16 +224,18 @@ v2t_repertoire <- function() {
 
 # Égalité §7 : forme alignée du fichier contre forme alignée relue en base —
 # identical() sur la forme entière, descripteur canoniquement égal, hash égal.
-v2t_verifier <- function(con, res, ordre, types_cibles = NULL) {
+v2t_verifier <- function(con, res, ordre, types_cibles = NULL, info = NULL) {
   if (is.null(types_cibles)) types_cibles <- v2t_types_pour(ordre)
   attendu <- lire_forme_commune(res$chemin, ordre, types_cibles)
   lu <- lire_ressource_v2(con, res$resource_id)
-  expect_identical(lu$forme, attendu)
+  expect_identical(lu$forme, attendu, info = info)
   desc_fichier <- jsonlite::fromJSON(res$descripteur_chemin,
                                      simplifyVector = FALSE)
-  expect_true(descripteurs_forme_egaux(lu$descripteur, desc_fichier))
-  expect_identical(lu$content_hash, res$hash)
-  expect_identical(lu$reference_version, desc_fichier$reference_version)
+  expect_true(descripteurs_forme_egaux(lu$descripteur, desc_fichier),
+              info = info)
+  expect_identical(lu$content_hash, res$hash, info = info)
+  expect_identical(lu$reference_version, desc_fichier$reference_version,
+                   info = info)
   invisible(lu)
 }
 
@@ -1687,6 +1689,109 @@ test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exa
     "SELECT resource_id FROM resource ORDER BY resource_id"))
   expect_identical(as.character(publiees$resource_id),
                    sort(ids_blocs))
+})
+
+test_that("mobilité non-AEDAR (#1363 PR3) : les 16 formes, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que les cibles des huit agrégats mobilité / forme_<id>
+  # du graphe (PR1 + PR2) : chaque agrégateur couche 1 sur les fixtures brutes
+  # partagées de helper-mobilite-pr1.R et le squelette canonique du fixture,
+  # la table des vintages du fixture (helper-mobilite-v2.R), le jeu lu dans le
+  # fichier de référence mini (via lire_reference_v2_jeu), le builder de
+  # chaque ressource PAR SYMBOLE sur SON agrégat, puis l'écrivain unique.
+  # La référence mini couvre exactement les 10 territoires admin du fixture
+  # (5 communes dont l'île 29083, 2 EPCI, 2 départements, région) plus les
+  # trois lignes zonage dérivées des codes posés (dense-fill not_available).
+  sq <- pr1_squelette()
+  pop <- pr1_population()
+  agregats_par_agregat <- list(
+    agregats_voitures_menage = construire_agregats_voitures_menage(
+      pr1_voitures(), sq),
+    agregats_reseaux = construire_agregats_reseaux(
+      pr1_lignes(), pr1_amenagements(), pr1_limites(), pop, sq),
+    agregats_surface_routiere = construire_agregats_surface_routiere(
+      pr1_ocsge(), pr1_limites(), sq),
+    agregats_offre_tc = construire_agregats_offre_tc(
+      list(korrigo = pr1_stops(), adresses_residentielles = pr1_adresses()), sq),
+    agregats_offre_cyclable = construire_agregats_offre_cyclable(
+      pr1_amenagements(), pop, sq),
+    agregats_stationnement = construire_agregats_stationnement(
+      pr1_stationnement_velo(), pr1_parkings(), pr1_lignes(), pr1_limites(),
+      pop, sq),
+    agregats_ravitaillement = construire_agregats_ravitaillement(
+      pr1_bornes(), pr1_stations_service(), pop, sq),
+    agregats_raccordement = construire_agregats_raccordement(
+      pr1_raccordement(), sq))
+  f_ref <- reference_v2_minimale_test(sq, repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+
+  slugs_mob <- c("voitures_menage", "reseaux", "surface_routiere",
+                 "offre_tc", "offre_cyclable", "stationnement",
+                 "ravitaillement", "raccordement")
+  ids_mob <- unlist(lapply(slugs_mob, ids_ressources_registre),
+                    use.names = FALSE)
+  expect_length(ids_mob, 16L)
+  builders <- list(
+    voitures_menage = ressource_voitures_menage,
+    reseaux = ressource_reseaux,
+    reseaux_par_habitant = ressource_reseaux_par_habitant,
+    surface_reseaux_routiers = ressource_surface_reseaux_routiers,
+    offre_tc = ressource_offre_tc,
+    offre_cyclable = ressource_offre_cyclable,
+    offre_cyclable_par_habitant = ressource_offre_cyclable_par_habitant,
+    places_stationnement_velo_1000 =
+      ressource_places_stationnement_velo_1000,
+    places_stationnement_voiture_1000 =
+      ressource_places_stationnement_voiture_1000,
+    stationnement_velo_par_voiture =
+      ressource_stationnement_velo_par_voiture,
+    bornes_recharge = ressource_bornes_recharge,
+    bornes_recharge_1000 = ressource_bornes_recharge_1000,
+    stations_service = ressource_stations_service,
+    stations_service_1000 = ressource_stations_service_1000,
+    bornes_ev_par_station_service =
+      ressource_bornes_ev_par_station_service,
+    raccordement_courbe = ressource_raccordement_courbe
+  )
+  registre_t2 <- registre_ressources()
+  vintages_mob <- vintages_mobilite_v2()
+  # Une boucle qui rapporte CHAQUE ressource en échec (id dans `info`, erreurs
+  # collectées) au lieu d'abandonner à la première — équivalent d'un test par
+  # ressource sans recréer seize schémas.
+  echecs <- character(0)
+  for (id in ids_mob) {
+    erreur <- tryCatch({
+      rang <- match(id, vapply(registre_t2, `[[`, character(1), "id"))
+      agregat <- registre_t2[[rang]]$agregat
+      if (is.na(rang) || !agregat %in% names(agregats_par_agregat)) {
+        stop("tier-2 mobilité : routage inconnu pour la ressource ", id,
+             " (agrégat hors des huit agrégats mobilité).", call. = FALSE)
+      }
+      res <- builders[[id]](agregats_par_agregat[[agregat]], jeu,
+                            vintages_mob)
+      recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                   jeu$ordre_cibles, jeu$types_cibles,
+                                   repertoire = rep)
+      expect_identical(recu$resource_id, id, info = id)
+      publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+      lu <- v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles,
+                         info = id)
+      # les slots zonage restent `not_available` sans nombre (loi A)
+      v2t_non_rempli_zonages(lu, jeu$types_cibles)
+      NULL
+    }, error = function(e) paste0(id, " : ", conditionMessage(e)))
+    if (!is.null(erreur)) echecs <- c(echecs, erreur)
+  }
+  expect_identical(echecs, character(0),
+                   info = paste(echecs, collapse = " | "))
+
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id), sort(ids_mob))
 })
 
 test_that("aucun schéma v2t_* ne survit au fichier", {
