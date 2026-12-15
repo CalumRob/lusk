@@ -20,9 +20,9 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { valeurAffichage } from '@/payload/selectors'
 
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_POPULATION_VIDE_TEXT, FIGURE_COURBE_VIDE_TEXT,
-  FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW,
-  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_POPULATION_LABEL, FIGURE_COURBE_POPULATION_SANS_NIVEAU_TEXT,
+  FIGURE_COURBE_POPULATION_VIDE_TEXT, FIGURE_COURBE_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
+  FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
@@ -79,8 +79,10 @@ export function lecturesDesCourbes(
     const valeurs = coordonneeAxe(resource, axe)?.values ?? []
     // Un rattachement population (#1472) se lit à SON niveau, jamais au niveau
     // du Cahier : le plan de lecture couvre les membres même sans série explicite.
+    // Sans niveau choisi, aucune lecture de membre n'est planifiée.
+    if (serie.territory.kind === 'population' && !serie.territory.level) continue
     const level = serie.territory.kind === 'population'
-      ? serie.territory.level
+      ? serie.territory.level!
       : serie.territory.kind === 'fixed' ? serie.territory.type : niveauCahier
     for (const valeur of valeurs) out.push({ cell: celluleDeSerie(serie, axe, valeur.value), level })
   }
@@ -294,6 +296,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       color,
       ...(!generated && serie.demiTeinte ? { demiTeinte: true } : {}),
       ...(generatedBy ? { generatedBy } : {}),
+      ...(generated && focal ? { isFocal: true } : {}),
       points,
       segments,
       isoles,
@@ -307,8 +310,10 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     if (serie.territory.kind === 'population') {
       // Un rattachement population (#1472) se déploie en une ligne par membre
       // du niveau qui passe le filtre ; un membre exclu n'a pas de ligne.
+      // Sans niveau délibérément choisi : aucune expansion, aucune lecture.
       if (erreurFiltre) return
       const level = serie.territory.level
+      if (!level) return
       for (const membre of membresPopulationFiltre(filtreResolu.arbre, level, contexteFiltre)) {
         const cle = `${id}|${membre.territoire}`
         construireSerie({
@@ -394,14 +399,50 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const domaine = domaineIncluantZero(valeursTracees)
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
-  const legend: FigureCourbeLegendEntry[] = series.map((serie) => ({
-    key: serie.key,
-    categoryKey: serie.categoryKey,
-    ...(serie.demiTeinte ? { demiTeinte: true } : {}),
-    label: serie.name,
-    color: serie.color,
-    missing: serie.missing,
-  }))
+  // Légende (#1472) : une entrée par série explicite, et AU PLUS DEUX entrées
+  // par population — le focal (nom du territoire, pleine couleur) et les pairs
+  // agrégés (« Population », teinte à 45 %) — jamais une entrée par membre.
+  const legend: FigureCourbeLegendEntry[] = []
+  courbe.series.forEach((serieSpec, sourceIndex) => {
+    const serieId = idSerie(serieSpec, sourceIndex)
+    if (serieSpec.territory.kind === 'population') {
+      if (!serieSpec.territory.level) return
+      const lignes = series.filter((ligne) => ligne.generatedBy?.serieId === serieId)
+      const focale = lignes.find((ligne) => ligne.isFocal)
+      const pairs = lignes.filter((ligne) => !ligne.isFocal)
+      if (focale) {
+        legend.push({
+          key: focale.key,
+          categoryKey: focale.categoryKey,
+          ...(focale.demiTeinte ? { demiTeinte: true } : {}),
+          label: focale.name,
+          color: focale.color,
+          missing: focale.missing,
+        })
+      }
+      if (pairs.length) {
+        const premier = pairs[0]!
+        legend.push({
+          key: `${serieId}|population`,
+          categoryKey: premier.categoryKey,
+          label: FIGURE_COURBE_POPULATION_LABEL,
+          color: premier.color,
+          missing: pairs.every((pair) => pair.missing),
+        })
+      }
+      return
+    }
+    const ligne = series.find((candidat) => !candidat.generatedBy && candidat.id === serieId)
+    if (!ligne) return
+    legend.push({
+      key: ligne.key,
+      categoryKey: ligne.categoryKey,
+      ...(ligne.demiTeinte ? { demiTeinte: true } : {}),
+      label: ligne.name,
+      color: ligne.color,
+      missing: ligne.missing,
+    })
+  })
   const clesExplicites = new Set(explicites.map((serie) => serie.key))
   const prefixeLegende = courbe.colourSource === 'cellule'
     ? prefixeCommun(legend.filter((entree) => clesExplicites.has(entree.key)).map((entree) => entree.label))
@@ -459,11 +500,27 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     || FIGURE_TITRE_VIDE
   const vide = series.length === 0
   const aPopulation = courbe.series.some((serie) => serie.territory.kind === 'population')
+  const populationSansNiveau = courbe.series.some((serie) =>
+    serie.territory.kind === 'population' && !serie.territory.level)
   const texteVide = erreurFiltre
     ? erreurFiltre
     : vide
-      ? (aPopulation ? FIGURE_COURBE_POPULATION_VIDE_TEXT : FIGURE_COURBE_VIDE_TEXT)
+      ? (populationSansNiveau
+        ? FIGURE_COURBE_POPULATION_SANS_NIVEAU_TEXT
+        : aPopulation ? FIGURE_COURBE_POPULATION_VIDE_TEXT : FIGURE_COURBE_VIDE_TEXT)
       : toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null
+  // Aperçu du filtre (#1472) : le compte agrégé d'une population — membres
+  // retenus (lignes générées) sur les candidats du niveau de rattachement.
+  const populationCounts = courbe.series.flatMap((serieSpec, sourceIndex) => {
+    if (serieSpec.territory.kind !== 'population' || !serieSpec.territory.level) return []
+    const level = serieSpec.territory.level
+    const serieId = idSerie(serieSpec, sourceIndex)
+    return [{
+      level,
+      total: reference.filter((territoire) => territoire.type === level).length,
+      retenus: series.filter((ligne) => ligne.generatedBy?.serieId === serieId).length,
+    }]
+  })
 
   return {
     mark: spec.mark,
@@ -510,6 +567,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       ticks,
       series,
       legend,
+      ...(populationCounts.length ? { populationCounts } : {}),
       emptyText: texteVide,
       toutesIndisponibles,
     },

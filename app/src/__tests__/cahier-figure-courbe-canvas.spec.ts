@@ -201,6 +201,43 @@ describe('toile de Courbe (#1471)', () => {
     expect(modifiee.series[0]!.id).toBe('s-pop')
   })
 
+  it('sans territoire du Cahier, Population n’invente aucun niveau : select vide + placeholder (#1472)', async () => {
+    const discovery = [
+      { resource_id: 'acces', label: 'Accès aux équipements', unit: '%', allowed_levels: ['commune', 'epci'] },
+    ] as any
+    // Première bascule : aucune niveau n'est écrit dans la liaison.
+    const w = monter(specSimple(), modeleSimple(), { discovery, cahier: null })
+    await w.find('[data-serie-item="s1"]').trigger('click')
+    await w.find('[data-rattachement-population]').trigger('click')
+    const next = w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec
+    expect(next.series[0]!.territory).toEqual({ kind: 'population' })
+    expect(next.series[0]!.territory).not.toHaveProperty('level')
+
+    // Le panneau d'une population sans niveau : select sur le placeholder,
+    // aucun compte de membres, et l'absence honnête dans le dessin.
+    const specSansNiveau: FigureCourbeSpec = {
+      axe: 'horizon',
+      series: [{ id: 's-pop', cell: cellule('acces'), territory: { kind: 'population' } }],
+      nameSource: 'cellule',
+      colourSource: 'cellule',
+    }
+    const modeleSansNiveau = modele([])
+    modeleSansNiveau.emptyText = 'Choisir un niveau de population'
+    modeleSansNiveau.toutesIndisponibles = true
+    const w2 = monter(specSansNiveau, modeleSansNiveau, { discovery, cahier: null })
+    await w2.find('[data-serie-item="s-pop"]').trigger('click')
+    const select = w2.find('[data-niveau-population]')
+    expect((select.element as HTMLSelectElement).value).toBe('')
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['Choisir un niveau', 'Commune', 'EPCI'])
+    expect(w2.find('[data-membres-population]').exists()).toBe(false)
+    expect(w2.find('.cahier-courbe__vide').text()).toBe('Choisir un niveau de population')
+
+    // Choisir un niveau l'écrit dans la liaison.
+    await select.setValue('epci')
+    const choisi = w2.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec
+    expect(choisi.series[0]!.territory).toEqual({ kind: 'population', level: 'epci' })
+  })
+
   it('une série explicite peut choisir Population ; le Cahier/Fixé reste accessible (#1472)', async () => {
     const discovery = [
       { resource_id: 'acces', label: 'Accès aux équipements', unit: '%', allowed_levels: ['commune', 'region'] },

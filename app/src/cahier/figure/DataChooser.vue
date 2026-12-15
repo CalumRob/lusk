@@ -400,8 +400,11 @@ const territoiresSegments = computed<Territoire[]>(() => {
         const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
         resolus.push(trouve ?? { territoire: id, type, nom: id, departement: null, epci: null })
       } else if (territoireSerie.kind === 'population') {
-        // Population (#1472) : les candidats sont les membres du niveau déclaré.
-        resolus.push(...props.reference.filter((t) => t.type === territoireSerie.level))
+        // Population (#1472) : les candidats sont les membres du niveau déclaré ;
+        // sans niveau choisi, aucun candidat (aucune lecture de membre).
+        if (territoireSerie.level) {
+          resolus.push(...props.reference.filter((t) => t.type === territoireSerie.level))
+        }
       } else {
         const resolu = props.territoire ?? regionDeLaReference(props.reference)
         if (resolu) resolus.push(resolu)
@@ -744,7 +747,7 @@ function commettreSerie(): boolean {
     // Une population dont le nouveau niveau n'est plus autorisé par la Cellule
     // retombe sur le premier niveau permis (#1472), jamais un niveau orphelin.
     const serie = draftCourbe.value.series.find((s, i) => (s.id?.trim() ? s.id : `serie-${i}`) === serieId)
-    if (serie?.territory.kind === 'population') {
+    if (serie?.territory.kind === 'population' && serie.territory.level) {
       const ressource = props.discovery.find((r) => r.resource_id === cell.resource)
       const autorises = (ressource?.allowed_levels ?? [])
         .filter((niveau): niveau is FigureLevel => (FIGURE_LEVELS as readonly string[]).includes(niveau))

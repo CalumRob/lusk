@@ -890,15 +890,21 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
     const parties: string[] = []
     let absent = false
     for (const serie of modele.courbe.series) {
+      // Une population (#1472) se résume en UN compte agrégé plus bas ; ses
+      // lignes générées ne joignent jamais leurs comptes membre par membre.
       for (const point of serie.points) {
+        if (point.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
+          || point.reason === FIGURE_REASON_PUBLICATION) absent = true
+        if (serie.generatedBy) continue
         if (point.membresRetenus === undefined) continue
         if ((point.membresTotal ?? 0) === 0) continue
         parties.push(figureFiltreRetenusLabel(
           point.membresRetenus, point.membresTotal ?? 0, point.memberLevel ?? 'commune',
         ))
-        if (point.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
-          || point.reason === FIGURE_REASON_PUBLICATION) absent = true
       }
+    }
+    for (const compte of modele.courbe.populationCounts ?? []) {
+      parties.push(figureFiltreRetenusLabel(compte.retenus, compte.total, compte.level))
     }
     if (!parties.length) return FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT
     const texte = [...new Set(parties)].join(' · ')

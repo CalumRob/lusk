@@ -67,6 +67,7 @@ describe('schéma Figure Courbe (#1471)', () => {
           { cell: { resource: 'acces_velo', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' } },
           { id: 'serie-c', cell: CELL, territory: { kind: 'cahier' }, demiTeinte: true },
           { id: 'serie-pop', cell: CELL, territory: { kind: 'population', level: 'epci' } },
+          { id: 'serie-pop-sans-niveau', cell: CELL, territory: { kind: 'population' } },
         ],
         nameSource: 'territoire',
         colourSource: 'cellule',
@@ -108,8 +109,10 @@ describe('schéma Figure Courbe (#1471)', () => {
       .toContain('figure.courbe.series[0].territory')
     expect(avecCourbe({ ...base, series: [{ ...SERIE, territory: { kind: 'fixed', type: 'pays', id: 'x' } }] }))
       .toContain('figure.courbe.series[0].territory')
-    // Population (#1472) : niveau requis dans la liste fermée, aucune clé en trop.
-    expect(avecCourbe({ ...base, series: [{ ...SERIE, territory: { kind: 'population' } }] }))
+    // Population (#1472) : le niveau est optionnel (choix délibéré), dans la
+    // liste fermée quand il est présent, aucune clé en trop.
+    expect(avecCourbe({ ...base, series: [{ ...SERIE, territory: { kind: 'population' } }] })).toBeNull()
+    expect(avecCourbe({ ...base, series: [{ ...SERIE, territory: { kind: 'population', level: '' } }] }))
       .toContain('figure.courbe.series[0].territory')
     expect(avecCourbe({ ...base, series: [{ ...SERIE, territory: { kind: 'population', level: 'pays' } }] }))
       .toContain('figure.courbe.series[0].territory')
@@ -165,6 +168,7 @@ describe('schéma Figure Courbe (#1471)', () => {
           SERIE,
           { id: 'serie-b', cell: { resource: 'acces_velo', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' }, demiTeinte: true },
           { id: 'serie-pop', cell: CELL, territory: { kind: 'population', level: 'departement' } },
+          { id: 'serie-pop2', cell: CELL, territory: { kind: 'population' } },
         ],
         labels: { 'serie-b': 'Ma série' },
       },
@@ -176,5 +180,6 @@ describe('schéma Figure Courbe (#1471)', () => {
     expect(figure!.courbe).toEqual(sauve.courbe)
     expect(figure!.courbe!.labels).toEqual({ 'serie-b': 'Ma série' })
     expect(figure!.courbe!.series[2]!.territory).toEqual({ kind: 'population', level: 'departement' })
+    expect(figure!.courbe!.series[3]!.territory).toEqual({ kind: 'population' })
   })
 })

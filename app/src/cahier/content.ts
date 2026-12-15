@@ -329,6 +329,10 @@ export const FIGURE_COURBE_AXE_LABEL = 'Axe de la courbe'
 /** Rattachement d'une série de Courbe : population de territoires (#1472). */
 export const FIGURE_COURBE_POPULATION_LABEL = 'Population'
 export const FIGURE_COURBE_POPULATION_NIVEAU_LABEL = 'Niveau de population'
+/** Le choix délibéré du niveau quand aucun territoire du Cahier n'est posé (#1472). */
+export const FIGURE_COURBE_POPULATION_NIVEAU_PLACEHOLDER = 'Choisir un niveau'
+/** Une population sans niveau choisi : absence honnête, aucune lecture de membre (#1472). */
+export const FIGURE_COURBE_POPULATION_SANS_NIVEAU_TEXT = 'Choisir un niveau de population'
 /** Note du panneau d'une série générée : nom et teinte par membre, non surchargeables (#1472). */
 export const FIGURE_COURBE_POPULATION_NOTE = 'Lignes générées par territoire : nom et teinte automatiques.'
 /** Une population sans aucun membre (filtre ou référence) : honnête, jamais « aucune série » (#1472). */

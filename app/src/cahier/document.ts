@@ -154,7 +154,8 @@ const isCourbeTerritoryBinding = (value: unknown): boolean => {
   if (!isRecord(value)) return false
   if (value.kind === 'population') {
     return hasOnlyKeys(value, ['kind', 'level']) &&
-      typeof value.level === 'string' && FIGURE_LEVELS.includes(value.level as FigureLevel)
+      (value.level === undefined ||
+        (typeof value.level === 'string' && FIGURE_LEVELS.includes(value.level as FigureLevel)))
   }
   return isTerritoryBinding(value)
 }

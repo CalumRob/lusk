@@ -25,7 +25,7 @@ import type { FigureCell, FigureLevel } from '../types'
  */
 export type FigureCourbeTerritoryBinding =
   | FigureTerritoryBinding
-  | { kind: 'population'; level: FigureLevel }
+  | { kind: 'population'; level?: FigureLevel }
 
 /** Une série : une Cellule sans sa coordonnée d'axe, et le territoire où elle se lit. */
 export interface FigureCourbeSerie {
@@ -123,6 +123,8 @@ export interface FigureCourbeSerieModel {
    * série explicite.
    */
   generatedBy?: { serieId: string; level: FigureLevel }
+  /** Vrai pour la ligne générée qui porte le territoire focal du Cahier (#1472). */
+  isFocal?: boolean
   /** Un point par valeur d'axe, dans l'ordre déclaré — présents et absents. */
   points: FigureCourbePointModel[]
   /**
@@ -140,7 +142,11 @@ export interface FigureCourbeSerieModel {
 }
 
 export interface FigureCourbeLegendEntry {
-  /** La clé de l'entrée : l'id de la série, ou série|territoire pour une ligne générée (#1472). */
+  /**
+   * La clé de l'entrée : l'id de la série explicite, `seriesId|focalId` pour
+   * l'entrée focale d'une population, ou `seriesId|population` pour ses pairs
+   * agrégés (#1472).
+   */
   key: string
   /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
   categoryKey?: string
@@ -175,6 +181,8 @@ export interface FigureCourbeModel {
   /** Les séries dans l'ordre ÉCRIT (la Courbe ne trie pas). */
   series: FigureCourbeSerieModel[]
   legend: FigureCourbeLegendEntry[]
+  /** Comptes agrégés par série population pour l'aperçu du filtre (#1472). */
+  populationCounts?: Array<{ level: FigureLevel; retenus: number; total: number }>
   emptyText: string | null
   toutesIndisponibles: boolean
 }

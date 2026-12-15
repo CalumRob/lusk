@@ -17,8 +17,9 @@ import {
   FIGURE_COURBE_CHANGER_CELLULE_LABEL, FIGURE_COURBE_CIBLE_NOUVELLE_TEXT,
   FIGURE_COURBE_DESCENDRE_LABEL, FIGURE_COURBE_HINT_TEXT, FIGURE_COURBE_LABEL,
   FIGURE_COURBE_LIBELLE_SERIE_LABEL, FIGURE_COURBE_MONTER_LABEL, FIGURE_COURBE_POPULATION_LABEL,
-  FIGURE_COURBE_POPULATION_NIVEAU_LABEL, FIGURE_COURBE_POPULATION_NOTE, figureCourbeAxeLabel,
-  figureCourbeCibleRemplacementText, figureCourbePopulationLabel, figureCourbeSerieLabel, figureUniteLabel,
+  FIGURE_COURBE_POPULATION_NIVEAU_LABEL, FIGURE_COURBE_POPULATION_NIVEAU_PLACEHOLDER,
+  FIGURE_COURBE_POPULATION_NOTE, figureCourbeAxeLabel, figureCourbeCibleRemplacementText,
+  figureCourbePopulationLabel, figureCourbeSerieLabel, figureUniteLabel,
 } from '@/cahier/content'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import type { Territoire } from '@/payload/types'
@@ -90,6 +91,11 @@ const modeleChoisi = computed(() => {
 })
 /** La série choisie se déploie-t-elle en population de territoires (#1472) ? */
 const estPopulation = computed(() => serieChoisie.value?.territory.kind === 'population')
+/** Population sans niveau délibérément choisi : le select reste vide sur son placeholder. */
+const populationSansNiveau = computed(() => {
+  const liaison = serieChoisie.value?.territory
+  return liaison?.kind === 'population' && !liaison.level
+})
 /** Les lignes rendues d'une entrée de spec : une seule pour une explicite, une par membre pour une population. */
 function lignesEntree(serie: FigureCourbeSerie, index: number): FigureCourbeSerieModel[] {
   const id = idSerie(serie, index)
@@ -130,7 +136,7 @@ const membresPopulation = computed(() => {
 })
 const compteMembresTexte = computed(() => {
   const liaison = serieChoisie.value?.territory
-  if (liaison?.kind !== 'population') return ''
+  if (liaison?.kind !== 'population' || !liaison.level) return ''
   if (membresPopulation.value === null) return '…'
   return figureCourbePopulationLabel(membresPopulation.value, liaison.level)
 })
@@ -179,21 +185,36 @@ function surTerritoire(binding: FigureCourbeTerritoryBinding): void {
   emit('update:spec', definirTerritoireSerie(props.spec, selection.value, binding))
 }
 
-/** Le choix « Population » : la série se déploie par membre du niveau, défaut le type du Cahier s'il est autorisé. */
+/**
+ * Le choix « Population » : avec un territoire du Cahier, le niveau démarre au
+ * type de ce territoire s'il est autorisé ; SANS territoire, aucun défaut
+ * (jamais Bretagne/région par surprise) — le niveau reste à choisir.
+ */
 function surPopulation(): void {
   if (selection.value === null) return
   const actuel = serieChoisie.value?.territory
   if (actuel?.kind === 'population') return
   const niveaux = niveauxPossibles.value
   const typeCahier = props.cahier?.type as FigureLevel | undefined
-  const niveau = typeCahier && niveaux.includes(typeCahier) ? typeCahier : (niveaux[0] ?? 'commune')
-  emit('update:spec', definirTerritoireSerie(props.spec, selection.value, { kind: 'population', level: niveau }))
+  const niveau = props.cahier
+    ? (typeCahier && niveaux.includes(typeCahier) ? typeCahier : niveaux[0])
+    : undefined
+  emit('update:spec', definirTerritoireSerie(
+    props.spec,
+    selection.value,
+    niveau ? { kind: 'population', level: niveau } : { kind: 'population' },
+  ))
 }
 
 function surNiveauPopulation(event: Event): void {
   if (selection.value === null) return
-  const level = (event.target as HTMLSelectElement).value as FigureLevel
-  emit('update:spec', definirTerritoireSerie(props.spec, selection.value, { kind: 'population', level }))
+  const brut = (event.target as HTMLSelectElement).value
+  const level = (FIGURE_LEVELS as readonly string[]).includes(brut) ? brut as FigureLevel : undefined
+  emit('update:spec', definirTerritoireSerie(
+    props.spec,
+    selection.value,
+    level ? { kind: 'population', level } : { kind: 'population' },
+  ))
 }
 
 function libelleTerritoire(binding: FigureCourbeTerritoryBinding): string {
@@ -270,7 +291,7 @@ const noteCible = computed(() => {
         <span v-if="!estPopulation" class="courbe-canvas__panneau-valeur" data-valeur>
           {{ valeurDerivee ?? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
         </span>
-        <span v-else class="courbe-canvas__panneau-valeur" data-membres-population>
+        <span v-else-if="!populationSansNiveau" class="courbe-canvas__panneau-valeur" data-membres-population>
           {{ loading ? '…' : compteMembresTexte }}
         </span>
       </header>
@@ -322,10 +343,13 @@ const noteCible = computed(() => {
           <span>{{ FIGURE_COURBE_POPULATION_NIVEAU_LABEL }}</span>
           <select
             data-niveau-population
-            :value="serieChoisie.territory.level"
+            :value="serieChoisie.territory.level ?? ''"
             :aria-label="FIGURE_COURBE_POPULATION_NIVEAU_LABEL"
             @change="surNiveauPopulation"
           >
+            <option v-if="!serieChoisie.territory.level" value="" disabled>
+              {{ FIGURE_COURBE_POPULATION_NIVEAU_PLACEHOLDER }}
+            </option>
             <option v-for="niveau in niveauxPossibles" :key="niveau" :value="niveau">{{ NOMS_TYPES[niveau] }}</option>
           </select>
         </label>

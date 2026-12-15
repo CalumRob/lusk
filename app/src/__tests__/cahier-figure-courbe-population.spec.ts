@@ -19,6 +19,8 @@ import DocumentEditor from '@/atelier/DocumentEditor.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import type { Territoire } from '@/payload/types'
 import { VALEUR_RELATIVE_TERRITOIRE } from '../cahier/figure/referencesCouleur'
+import { texteAppercuFiltre } from '../cahier/figure/core/filtre'
+import { FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_REASON_FILTRE_NON_CALCULABLE } from '../cahier/content'
 import { figureReads } from '../cahier/figure/read'
 import { composeFigure } from '../cahier/figure/grammar'
 import { lecturesDesCourbes, sourcesDesCourbes } from '../cahier/figure/courbe/modele'
@@ -184,18 +186,27 @@ describe('Figure Courbe — expansion d’un rattachement population (#1472)', (
     expect(pair!.demiTeinte).toBeUndefined()
     expect(spec.courbe!.series[0]!.demiTeinte).toBeUndefined()
 
-    // La légende a une entrée par ligne générée, clé série+territoire.
-    expect(courbe.legend.map((entree) => entree.key)).toEqual(['pop|22', 'pop|29'])
-    expect(courbe.legend.map((entree) => entree.label)).toEqual(['Département 22', 'Département 29'])
+    // La légende agrège les pairs : au plus deux entrées — le focal nommé par
+    // son territoire (pleine couleur) et « Population » à la teinte des pairs.
+    expect(courbe.legend.map((entree) => entree.key)).toEqual(['pop|22', 'pop|population'])
+    expect(courbe.legend.map((entree) => entree.label)).toEqual(['Département 22', 'Population'])
+    expect(courbe.legend[0]!.color).toBe(focal!.color)
+    expect(courbe.legend[1]!.color).toBe(pair!.color)
+    expect(courbe.legend[1]!.color).toContain('color-mix')
     expect(modele.title).toBe('Accès aux équipements')
     // Les points portent une clé unique par ligne.
     expect(pair!.points[0]!.key).toBe('pop|29|5')
   })
 
-  it('sans membre focal, tous les membres sont des pairs à 45 % ; une population vide le dit honnêtement', () => {
+  it('sans membre focal, tous les membres sont des pairs à 45 % — une seule entrée « Population »', () => {
     const sansFocal = compose(specCourbe(), { cahierTerritory: null }).courbe!
     expect(sansFocal.series).toHaveLength(2)
     expect(sansFocal.series.every((serie) => serie.color.includes('color-mix') && serie.demiTeinte === undefined)).toBe(true)
+    expect(sansFocal.legend).toHaveLength(1)
+    expect(sansFocal.legend[0]!.key).toBe('pop|population')
+    expect(sansFocal.legend[0]!.label).toBe('Population')
+    expect(sansFocal.legend[0]!.color).toBe(sansFocal.series[0]!.color)
+    expect(sansFocal.legend[0]!.color).toContain('color-mix')
 
     const vide = compose(specCourbe({ rows: { kind: 'level', level: 'commune' } }, {
       series: [seriePopulation('region')],
@@ -217,7 +228,36 @@ describe('Figure Courbe — expansion d’un rattachement population (#1472)', (
       ],
     })
     expect(aucun.courbe!.series).toEqual([])
+    expect(aucun.courbe!.legend).toEqual([])
     expect(aucun.emptyText).toBe('Aucun territoire ne correspond à la population.')
+  })
+})
+
+describe('Figure Courbe — population sans niveau délibéré (#1472)', () => {
+  it('sans niveau : absence honnête, aucune lecture de membre planifiée', () => {
+    const sansNiveau: FigureCourbeSerie = {
+      id: 'pop', cell: CELLULE_ACCES, territory: { kind: 'population' },
+    }
+    const spec = specCourbe({ rows: { kind: 'level', level: 'commune' } }, { series: [sansNiveau] })
+    expect(lecturesDesCourbes(spec, discovery, 'commune')).toEqual([])
+    expect(figureReads(spec, 'commune', discovery)).toEqual([])
+
+    // Même avec un filtre, aucun membre de la série n'est lu : seules les
+    // Cellules des conditions du filtre restent planifiées.
+    const avecFiltre = specCourbe({
+      rows: { kind: 'level', level: 'commune' },
+      filtre: filtreCellule('departement', 1000),
+    }, { series: [sansNiveau] })
+    expect(lecturesDesCourbes(avecFiltre, discovery, 'commune')).toEqual([])
+    const reads = figureReads(avecFiltre, 'commune', discovery)
+    expect(reads.some((lecture) => lecture.cell.resource === 'acces_equipements')).toBe(false)
+
+    const modele = compose(spec, { cahierTerritory: null })
+    expect(modele.courbe!.series).toEqual([])
+    expect(modele.courbe!.legend).toEqual([])
+    expect(modele.courbe!.populationCounts).toBeUndefined()
+    expect(modele.emptyText).toBe('Choisir un niveau de population')
+    expect(modele.courbe!.emptyText).toBe('Choisir un niveau de population')
   })
 })
 
@@ -359,7 +399,7 @@ describe('Figure Courbe — lectures, légende et rendu d’une population (#147
     expect(sources.every((source) => source.name === 'Source de test')).toBe(true)
   })
 
-  it('la légende du document porte une entrée par ligne générée (Aperçu et Modifier)', async () => {
+  it('la légende du document agrège une population en focal + Population (Aperçu et Modifier)', async () => {
     const spec = specCourbe()
     const cohorts = cohortesAxe('departement', {
       '22': [0.1, 0.2, 0.3, 0.4], '29': [0.05, null, 0.15, 0.25],
@@ -392,8 +432,9 @@ describe('Figure Courbe — lectures, légende et rendu d’une population (#147
     expect(renderer.findAll('[data-serie-id]').map((e) => e.attributes('data-serie-id')))
       .toEqual(['pop|22', 'pop|29'])
     expect(renderer.findAll('[data-legend-key]').map((e) => e.attributes('data-legend-key')))
-      .toEqual(['pop|22', 'pop|29'])
+      .toEqual(['pop|22', 'pop|population'])
     expect(renderer.find('[data-legend-key="pop|22"]').text()).toContain('Département 22')
+    expect(renderer.find('[data-legend-key="pop|population"]').text()).toContain('Population')
 
     const ctx = {
       reference: ref(atelierReferenceFixture),
@@ -434,9 +475,108 @@ describe('Figure Courbe — lectures, légende et rendu d’une population (#147
       })
       return false
     })
-    expect(cles).toEqual(['pop|22', 'pop|29'])
-    // Les entrées du document portent les noms de membres (titre avant la première).
+    expect(cles).toEqual(['pop|22', 'pop|population'])
+    // Les entrées du document portent le focal nommé par son territoire et
+    // l'entrée agrégée « Population » (titre avant la première).
     expect(textes.join(' ')).toContain('Département 22')
-    expect(textes.join(' ')).toContain('Département 29')
+    expect(textes.join(' ')).toContain('Population')
+    expect(textes.join(' ')).not.toContain('Département 29')
+  })
+})
+
+describe('Figure Courbe — population : aperçu du filtre et légende agrégés (#1472)', () => {
+  const reference61: Territoire[] = Array.from({ length: 61 }, (_, index) => ({
+    territoire: `E${String(index + 1).padStart(2, '0')}`,
+    type: 'epci',
+    nom: `EPCI ${index + 1}`,
+    departement: null,
+    epci: null,
+  })) as Territoire[]
+
+  it('l’aperçu du filtre collapse une population de 61 membres en UNE ligne agrégée', () => {
+    const spec = specCourbe({
+      rows: { kind: 'level', level: 'commune' },
+      filtre: filtreCellule('epci', 1000),
+    }, { series: [seriePopulation('epci')] })
+    const modele = composeFigure({
+      spec,
+      reference: reference61,
+      cohorts: [cohorte({ resource: 'population', coordinates: {} }, 'epci',
+        reference61.map((territoire, index) => [territoire.territoire, index < 12 ? 2000 : 500]))],
+      discovery,
+      cahierTerritory: reference61[0]!,
+    })
+    expect(modele.courbe!.series).toHaveLength(12)
+    expect(modele.courbe!.populationCounts).toEqual([{ level: 'epci', retenus: 12, total: 61 }])
+    const apercu = texteAppercuFiltre(modele)
+    expect(apercu).toBe('12 EPCI retenus sur 61')
+    expect(apercu!.split(' · ')).toHaveLength(1)
+    expect(apercu).not.toContain('0 ')
+
+    // La phrase de calculabilité reste sur sa propre ligne, jamais jointe.
+    const avecAbsent = {
+      ...modele,
+      courbe: {
+        ...modele.courbe!,
+        series: modele.courbe!.series.map((serie, index) => (index === 0
+          ? {
+            ...serie,
+            points: serie.points.map((point, rang) => (rang === 0
+              ? { ...point, reason: FIGURE_REASON_FILTRE_NON_CALCULABLE }
+              : point)),
+          }
+          : serie)),
+      },
+    }
+    expect(texteAppercuFiltre(avecAbsent)).toBe(`12 EPCI retenus sur 61.\n${FIGURE_FILTRE_ABSENT_SENTENCE}`)
+  })
+
+  it('légende : 61 membres ⇒ 2 entrées (focal plein + Population à 45 %)', () => {
+    const spec = specCourbe({ rows: { kind: 'level', level: 'commune' } }, {
+      series: [seriePopulation('epci')],
+    })
+    const modele = composeFigure({
+      spec,
+      reference: reference61,
+      cohorts: [],
+      discovery,
+      cahierTerritory: reference61[0]!,
+    })
+    const courbe = modele.courbe!
+    expect(courbe.series).toHaveLength(61)
+    expect(courbe.legend).toHaveLength(2)
+    expect(courbe.legend.map((entree) => entree.key)).toEqual(['pop|E01', 'pop|population'])
+    expect(courbe.legend.map((entree) => entree.label)).toEqual(['EPCI 1', 'Population'])
+    expect(courbe.legend[0]!.color).not.toContain('color-mix')
+    expect(courbe.legend[1]!.color).toContain('color-mix')
+    expect(courbe.legend[1]!.color).toContain('45%')
+
+    // Focal absent de la population : une seule entrée agrégée « Population ».
+    const sansFocal = composeFigure({
+      spec,
+      reference: reference61,
+      cohorts: [],
+      discovery,
+      cahierTerritory: { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
+    }).courbe!
+    expect(sansFocal.series).toHaveLength(61)
+    expect(sansFocal.legend).toHaveLength(1)
+    expect(sansFocal.legend[0]!.key).toBe('pop|population')
+    expect(sansFocal.legend[0]!.label).toBe('Population')
+    expect(sansFocal.legend[0]!.color).toContain('color-mix')
+  })
+
+  it('les légendes des séries explicites restent inchangées à côté d’une population', () => {
+    const explicite: FigureCourbeSerie = {
+      id: 'expl', cell: CELLULE_ACCES, territory: { kind: 'cahier' },
+    }
+    const modele = compose(specCourbe({ rows: { kind: 'level', level: 'commune' } }, {
+      series: [explicite, seriePopulation('departement')],
+    }))
+    const courbe = modele.courbe!
+    expect(courbe.legend.map((entree) => entree.key)).toEqual(['expl', 'pop|22', 'pop|population'])
+    expect(courbe.legend[0]!.label).toBe('Accès aux équipements')
+    expect(courbe.legend[0]!.color).not.toContain('color-mix')
+    expect(courbe.legend.map((entree) => entree.label).slice(1)).toEqual(['Département 22', 'Population'])
   })
 })
