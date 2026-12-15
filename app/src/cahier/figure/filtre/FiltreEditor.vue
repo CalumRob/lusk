@@ -144,11 +144,14 @@ const phraseEffet = computed(() => {
   if (sel.entree.condition.kind === 'dans' && sel.entree.condition.valeurs.length === 0) {
     return FIGURE_FILTRE_EFFET_DANS_VIDE_TEXT
   }
-  if (props.mode === 'barres' && props.territoiresSegments?.length && !props.niveauSegment) {
+  // Barres (#1453 revue) : l'effet se juge contre le niveau des territoires
+  // RÉSOLUS des segments, jamais contre le niveau de lignes. Niveau commun
+  // inconnu (mixte ou irrésolu) = phrase neutre, jamais « sans effet ».
+  if (props.mode === 'barres' && !props.niveauSegment) {
     return FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT
   }
   const mesure = sel.entree.source.niveau
-  const niveauEffet = props.mode === 'barres' && props.niveauSegment ? props.niveauSegment : props.niveauLignes
+  const niveauEffet = props.mode === 'barres' ? props.niveauSegment! : props.niveauLignes
   const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
     return props.mode === 'barres'

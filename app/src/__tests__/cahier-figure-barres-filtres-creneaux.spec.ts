@@ -22,6 +22,7 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
+import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import {
   appliquerFiltreGroupes, retirerFiltreGroupe,
 } from '@/cahier/figure/barres/brouillon'
@@ -466,12 +467,12 @@ function groupePop(id: string, libelle: string, filtre?: FiltreSpecData): Figure
   }
 }
 
-function monterChoix(spec: CahierFigureSpec) {
+function monterChoix(spec: CahierFigureSpec, territoire: Territoire | null = referenceUI[5]!) {
   const wrapper = mount(DataChooser, {
     props: {
       open: true, discovery, loading: false, error: null,
       level: 'commune', spec, targetEncoding: 'filtre',
-      prereglages: FIGURE_PREREGLAGES, reference: referenceUI, territoire: referenceUI[5]!,
+      prereglages: FIGURE_PREREGLAGES, reference: referenceUI, territoire,
     },
   })
   montages.push(wrapper)
@@ -606,6 +607,58 @@ describe('dialogue — portée du filtre (#1453)', () => {
     await attendreAcquisitions()
     expect(wrapper.find('[data-portee-figure]').exists()).toBe(false)
     expect(wrapper.find('[data-portee-groupe]').exists()).toBe(false)
+  })
+})
+
+describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)', () => {
+  // Segment lié au Cahier, aucun territoire de page choisi : la composition
+  // lit la région de la référence (resoudreTerritoire) — le prédicat commune
+  // y a un effet membres, jamais « sans effet ». Lignes aux communes : le
+  // niveau de lignes ne doit jamais servir de repli pour les Barres.
+  function specCahierLie(over: { filtre?: FiltreSpecData; filtreCreneau?: FiltreSpecData }): CahierFigureSpec {
+    const groupe: FigureBarGroup = {
+      id: 'g1', libelle: 'Créneau du Cahier',
+      barres: [{ id: 'b1', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }],
+      ...(over.filtreCreneau ? { filtre: over.filtreCreneau } : {}),
+    }
+    return {
+      ...specUI({ filtre: over.filtre, groupes: [groupe] }),
+      rows: { kind: 'level', level: 'commune' },
+    }
+  }
+
+  it('portée figure, territoire null : l’effet dit le recalcul membres, pas « sans effet »', async () => {
+    const w = monterChoix(specCahierLie({ filtre: pop20000 }), null)
+    await attendreAcquisitions()
+    const effet = w.find('[data-filtre-effet]')
+    expect(effet.exists()).toBe(true)
+    expect(effet.text()).toContain('dans chaque barre')
+    expect(effet.text()).not.toContain('Sans effet')
+  })
+
+  it('portée créneau, territoire null : même phrase juste sur le filtre du créneau', async () => {
+    const w = monterChoix(specCahierLie({ filtreCreneau: pop20000 }), null)
+    await attendreAcquisitions()
+    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    const effet = w.find('[data-filtre-effet]')
+    expect(effet.exists()).toBe(true)
+    expect(effet.text()).toContain('dans chaque barre')
+    expect(effet.text()).not.toContain('Sans effet')
+  })
+
+  it('territoires de segments irrésolus : phrase neutre, jamais le niveau de lignes', () => {
+    const w = mount(FiltreEditor, {
+      props: {
+        modelValue: pop20000, niveauLignes: 'commune', mode: 'barres',
+        niveauSegment: null, territoiresSegments: [],
+        discovery, reference: referenceUI, cohorts: [],
+      },
+    })
+    montages.push(w)
+    const effet = w.find('[data-filtre-effet]')
+    expect(effet.exists()).toBe(true)
+    expect(effet.text()).toContain('Dans les barres où elle s’applique')
+    expect(effet.text()).not.toContain('Sans effet')
   })
 })
 

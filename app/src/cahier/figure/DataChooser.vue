@@ -50,6 +50,7 @@ import {
   raisonUniteDifferente, segmentDe, uniteIndicateur, uniteVerrouillee,
 } from './barres/brouillon'
 import { idGroupe, sousBarres } from './barres/types'
+import { regionDeLaReference } from './barres/modele'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -259,8 +260,15 @@ const territoiresSegments = computed<Territoire[]>(() => {
       if (territoireSegment.kind === 'fixed') {
         const { type, id } = territoireSegment
         const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
-        if (trouve) resolus.push(trouve)
-      } else if (props.territoire) resolus.push(props.territoire)
+        // Même résolution que la composition (#1453 revue) : un fixe absent de
+        // la référence garde son niveau déclaré, jamais rien.
+        resolus.push(trouve ?? { territoire: id, type, nom: id, departement: null, epci: null })
+      } else {
+        // Lié au Cahier sans territoire de page : la région de la référence,
+        // exactement le repli de `resoudreTerritoire` — jamais le niveau de lignes.
+        const resolu = props.territoire ?? regionDeLaReference(props.reference)
+        if (resolu) resolus.push(resolu)
+      }
     }
   }
   return resolus
