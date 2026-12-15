@@ -164,6 +164,12 @@ test_that("verifier_aedar_reel : tamper les faits bruts est refusé (couverture,
     "peut_etre"
   expect_error(aedar_verrou_appel(fixture, brut = brut),
                "coverage_status invalide.*peut_etre")
+  # Code historique des agrégats poolés v1 : refusé aussi, nommé.
+  brut <- fixture$brut
+  brut$commune$coverage_status[brut$commune$territory_id == "29083"] <-
+    "uncovered_no_address_origins"
+  expect_error(aedar_verrou_appel(fixture, brut = brut),
+               "coverage_status invalide.*uncovered_no_address_origins")
   # Non couvert avec n_addresses > 0 : couverture incohérente.
   brut <- fixture$brut
   brut$commune$n_addresses[brut$commune$territory_id == "29083"] <- 5

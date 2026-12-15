@@ -49,14 +49,13 @@ AEDAR_AGGREGATE_LEVEL_COLUMNS <- list(
   departement=c("code_departement","code_region","TYPEQU","nom_departement","LIB_TYPEQU","n_addresses","n_observed","coverage_status"),
   region=c("code_region","TYPEQU","nom_region","LIB_TYPEQU","n_addresses","n_observed","coverage_status"))
 # Vocabulaire CLOS des codes de couverture des quatre agrégats territoriaux
-# AEDAR (#1363 PR4 revue round 2, mesuré sur les fichiers épinglés) : `covered`
-# ou l'un des codes non couverts déjà acceptés par les validateurs v1 pour ces
-# faits du producteur (`uncovered_no_bdnb_residential_origins` est le code réel
-# des fichiers épinglés, `uncovered_no_address_origins` celui des agrégats
-# poolés v1). UNE constante, partagée par l'agrégat et le verrou `aedar`.
+# AEDAR (#1363 PR4 revue delta, mesuré sur les fichiers épinglés) : `covered`
+# ou `uncovered_no_bdnb_residential_origins` uniquement. Les codes des
+# artefacts poolés v1 (présets en retraite) n'appartiennent pas au vocabulaire
+# de ces fichiers et sont refusés nommément. UNE constante, partagée par
+# l'agrégat et le verrou `aedar`.
 AEDAR_COVERAGE_STATUSES <- c("covered",
-  "uncovered_no_bdnb_residential_origins",
-  "uncovered_no_address_origins")
+  "uncovered_no_bdnb_residential_origins")
 # Registered local address-origin spine: the complete residential-address
 # universe (address_id, code_insee, lon, lat) that the public sparse address
 # resources never carry. It is a separate pinned input, resolved by name in the

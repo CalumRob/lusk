@@ -128,14 +128,13 @@ test_that("construire_agregats_aedar refuse n_addresses incohérent, couverture 
   casse$region$coverage_status <- "peut_etre"
   expect_error(construire_agregats_aedar(casse, sq),
                "coverage_status invalide.*peut_etre")
-  # Le code non couvert historique des agrégats poolés v1 reste admis,
-  # avec la même équivalence non couvert <=> n_addresses == 0.
+  # Le code historique des agrégats poolés v1 (présets en retraite) n'est pas
+  # dans le vocabulaire fermé de ces fichiers : refus nommant le code.
   casse <- brut
   casse$commune$coverage_status[casse$commune$territory_id == "29083"] <-
     "uncovered_no_address_origins"
-  agg <- construire_agregats_aedar(casse, sq)
-  expect_true(all(agg$territoires$coverage_status[
-    agg$territoires$code == "29083"] == "uncovered_no_address_origins"))
+  expect_error(construire_agregats_aedar(casse, sq),
+               "coverage_status invalide.*uncovered_no_address_origins")
   # Non couvert avec n_addresses > 0 : refusé.
   casse <- brut
   casse$commune$n_addresses[casse$commune$territory_id == "29083"] <- 5
