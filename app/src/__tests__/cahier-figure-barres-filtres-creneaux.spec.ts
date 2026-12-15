@@ -590,6 +590,28 @@ describe('dialogue — portée du filtre (#1453)', () => {
     expect(apercu.text()).not.toContain('2 communes retenues')
   })
 
+  it('libellés de créneaux identiques : suffixés dans la liste et les noms accessibles', async () => {
+    const spec = specUI({
+      groupes: [
+        groupePop('g1', 'Densité de population · Bretagne', littoralC),
+        groupePop('g2', 'Densité de population · Bretagne'),
+        groupePop('g3', 'Densité de population · Bretagne'),
+      ],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    const cases = w.findAll('[data-portee-groupe]')
+    expect(cases).toHaveLength(3)
+    const libelles = cases.map((c) => (c.element.closest('label')?.textContent ?? '').trim())
+    expect(libelles).toEqual([
+      'Densité de population · Bretagne',
+      'Densité de population · Bretagne (2)',
+      'Densité de population · Bretagne (3)',
+    ])
+    expect(new Set(libelles).size).toBe(3)
+    expect(cases.map((c) => c.attributes('aria-label'))).toEqual(libelles)
+  })
+
   it('Nuage : aucun sélecteur de portée (filtre de figure seul, comme avant)', async () => {
     const spec: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },

@@ -235,12 +235,23 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
   })
 })
 
-/** Les libellés des créneaux pour le sélecteur de portée (#1453) : libellé écrit, sinon nom rendu du créneau. */
-const libellesCreneauxFiltre = computed(() => draftBars.value.bars.map((groupe, i) => {
-  const id = idGroupe(groupe, i)
-  const modeleGroupe = modeleBrouillon.value?.bars?.groupes?.find((g) => g.id === id)
-  return { id, libelle: groupe.libelle?.trim() || modeleGroupe?.name || `Groupe ${i + 1}` }
-}))
+/**
+ * Les libellés des créneaux pour le sélecteur de portée (#1453) : libellé écrit,
+ * sinon nom rendu du créneau. Deux créneaux au même nom (« Densité ·
+ * Bretagne » ×2) se distinguent par un suffixe d'occurrence (#1453 revue) —
+ * liste visible et noms accessibles, jamais deux cases indiscernables.
+ */
+const libellesCreneauxFiltre = computed(() => {
+  const occurrences = new Map<string, number>()
+  return draftBars.value.bars.map((groupe, i) => {
+    const id = idGroupe(groupe, i)
+    const modeleGroupe = modeleBrouillon.value?.bars?.groupes?.find((g) => g.id === id)
+    const base = groupe.libelle?.trim() || modeleGroupe?.name || `Groupe ${i + 1}`
+    const occurrence = (occurrences.get(base) ?? 0) + 1
+    occurrences.set(base, occurrence)
+    return { id, libelle: occurrence > 1 ? `${base} (${occurrence})` : base }
+  })
+})
 
 /**
  * Les territoires résolus des segments de Barres (#1089 revue S1) : les candidats
@@ -1076,6 +1087,7 @@ function onLevelChange(next: FigureLevel): void {
           <input
             type="checkbox"
             :data-portee-groupe="creneau.id"
+            :aria-label="creneau.libelle"
             :checked="groupesFiltreChoisis.includes(creneau.id)"
             @change="surGroupeCoche(creneau.id, ($event.target as HTMLInputElement).checked)"
           />
