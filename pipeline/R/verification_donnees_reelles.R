@@ -1503,3 +1503,343 @@ verifier_membres_programmes_reel <- function(donnees, base_epci) {
 
   invisible(TRUE)
 }
+
+# verifier_aedar_reel -----------------------------------------------------------
+# Verrou `aedar` (#1363 PR4, design §4.2, Q-A6) : l'invariant AEDAR admin sur
+# les données réelles, SANS reconstruire l'agrégat (les faits bruts validés
+# arrivent en `donnees` = brut_aedar_agregats — les pins SHA-256 et sha1 ont
+# été vérifiés à sa lecture) :
+#   - axe TYPEQU 235 du registre 2025 dense (235 lignes par territoire,
+#     libellés conformes) et couverture EXACTE des territoires admin de la
+#     référence publiée (lue dans `reference`, jamais une liste recopiée) ;
+#   - `n_addresses` constant par territoire, `coverage_status` cohérent
+#     (`covered` ssi > 0), `n_observed` fini dans [0, n_addresses] ;
+#   - territoire couvert => toutes les 312 mesures finies ; non couvert =>
+#     toutes NA ;
+#   - les trois FORMES publiées (`aedar_part`, `aedar_moyenne`,
+#     `aedar_distribution`) relues par `lire_forme_commune` sont comparées
+#     cellule par cellule aux faits bruts, indépendamment recomposés ici :
+#     parts = part × n_addresses / n_addresses, moyennes = moyenne ×
+#     n_addresses / n_addresses, distribution = valeur source, ensembles =
+#     n_addresses × somme des 235 parts/moyennes sous la loi de disponibilité
+#     (235 complets, couverts, n_addresses > 0 commun, n_observed valide,
+#     valeurs finies >= 0 et <= 1 pour un partage) ; les statuts et les
+#     quantités stockées séparément sont confrontés (tolérance relative 1e-9) ;
+#   - les slots zonage (types hors admin) restent `not_available` sans nombres.
+verifier_aedar_nombres <- function(publie, attendu, sujet, detail,
+                                   tol = 1e-9) {
+  if (!is.matrix(publie) || !identical(dim(publie), dim(attendu))) {
+    stop(erreur_verrou_casse(paste0(
+      "Verrou « données réelles » cassé — ", sujet, " : ", detail,
+      " (dimensions divergentes).")))
+  }
+  na_pub <- is.na(publie)
+  na_att <- is.na(attendu)
+  if (!identical(na_pub, na_att)) {
+    stop(erreur_verrou_casse(paste0(
+      "Verrou « données réelles » cassé — ", sujet, " : ", detail,
+      " (motif NA divergent).")))
+  }
+  ok <- !na_att
+  if (any(ok)) {
+    p <- as.numeric(publie[ok])
+    a <- as.numeric(attendu[ok])
+    if (any(!is.finite(p)) || any(abs(p - a) > tol * pmax(abs(a), 1))) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet, " : ", detail,
+        " (valeur divergente).")))
+    }
+  }
+  invisible(TRUE)
+}
+
+verifier_aedar_statuts <- function(publie, attendu, sujet, detail) {
+  if (!is.matrix(publie) || !identical(dim(publie), dim(attendu)) ||
+      !identical(as.character(publie), as.character(attendu))) {
+    stop(erreur_verrou_casse(paste0(
+      "Verrou « données réelles » cassé — ", sujet, " : ", detail,
+      " (statut divergent).")))
+  }
+  invisible(TRUE)
+}
+
+verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
+                                forme_aedar_moyenne, forme_aedar_distribution) {
+  sujet <- "aedar"
+  if (!is.list(donnees) || is.data.frame(donnees) ||
+      !setequal(names(donnees), AEDAR_AGGREGATE_LEVELS)) {
+    stop(erreur_verrou_casse(paste0(
+      "Verrou « données réelles » cassé — ", sujet,
+      " : brut_aedar_agregats ne porte pas les quatre niveaux AEDAR.")))
+  }
+  registre <- read_aedar_typequ_registry()
+  typequ_axis <- as.character(registre$TYPEQU)
+  horizons <- aedar_horizons()
+  modes <- aedar_modes()
+  modes_ensemble <- aedar_modes_ensemble()
+  statistiques <- aedar_statistiques()
+  jeu <- lire_reference_v2_jeu(reference)
+
+  # --- 1. Invariants des faits bruts (les octets sont ceux des pins) --------
+  for (level in AEDAR_AGGREGATE_LEVELS) {
+    x <- donnees[[level]]
+    requis <- c("territory_id", "territory_type", "TYPEQU", "LIB_TYPEQU",
+                "n_addresses", "n_observed", "coverage_status",
+                AEDAR_AGGREGATE_MEASURES)
+    if (!is.data.frame(x) || !all(requis %in% names(x))) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : niveau ", level, " incomplet.")))
+    }
+    ids <- as.character(x$territory_id)
+    if (any(as.character(x$territory_type) != level)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : territory_type incohérent au niveau ", level, ".")))
+    }
+    attendus <- jeu$ordre_cibles[jeu$types_cibles == level]
+    if (!setequal(unique(ids), attendus)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : territoires du niveau ", level,
+        " différents de la référence publiée.")))
+    }
+    cle <- paste(ids, as.character(x$TYPEQU), sep = "\r")
+    groupes <- split(as.character(x$TYPEQU), ids)
+    if (anyDuplicated(cle) > 0L || any(lengths(groupes) != AEDAR_TYPEQU_REGISTRY_COUNT) ||
+        !all(vapply(groupes, function(g) setequal(g, typequ_axis),
+                    logical(1)))) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : axe TYPEQU ", AEDAR_TYPEQU_REGISTRY_COUNT, " non dense au niveau ",
+        level, ".")))
+    }
+    labels <- registre$LIB_TYPEQU[match(x$TYPEQU, registre$TYPEQU)]
+    if (anyNA(labels) ||
+        !all(compare_aedar_typequ_labels_for_validation(
+          x$LIB_TYPEQU, labels, x$TYPEQU))) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : libellés TYPEQU différents du registre 2025 au niveau ", level,
+        ".")))
+    }
+    adr_unicite <- tapply(as.numeric(x$n_addresses), ids,
+                          function(v) length(unique(v)))
+    if (any(adr_unicite != 1L)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : n_addresses incohérent entre TYPEQU au niveau ", level, ".")))
+    }
+    couverture_x <- as.character(x$coverage_status)
+    if (!all(couverture_x %in% AEDAR_COVERAGE_STATUSES)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : coverage_status invalide : ",
+        paste(unique(couverture_x[!couverture_x %in%
+                    AEDAR_COVERAGE_STATUSES]), collapse = ", "),
+        " au niveau ", level, ".")))
+    }
+    if (!all((as.numeric(x$n_addresses) > 0) == (couverture_x == "covered")) ||
+        !all((as.numeric(x$n_addresses) == 0) == (couverture_x != "covered"))) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : couverture incohérente avec n_addresses au niveau ", level, ".")))
+    }
+    if (any(!is.finite(x$n_addresses)) || any(!is.finite(x$n_observed)) ||
+        any(x$n_addresses < 0) || any(x$n_observed < 0) ||
+        any(x$n_observed > x$n_addresses)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : dénominateurs invalides au niveau ", level, ".")))
+    }
+    couvert <- couverture_x == "covered"
+    for (mesure in AEDAR_AGGREGATE_MEASURES) {
+      v <- as.numeric(x[[mesure]])
+      if ((any(couvert) && any(!is.finite(v[couvert]))) ||
+          (any(!couvert) && any(!is.na(v[!couvert])))) {
+        stop(erreur_verrou_casse(paste0(
+          "Verrou « données réelles » cassé — ", sujet,
+          " : mesure ", mesure, " incohérente avec la couverture au niveau ",
+          level, ".")))
+      }
+    }
+  }
+
+  # --- 2. Les trois formes publiées relues par le lecteur unique ----------
+  formes <- list(
+    aedar_part = lire_forme_commune(forme_aedar_part, jeu$ordre_cibles,
+                                    jeu$types_cibles),
+    aedar_moyenne = lire_forme_commune(forme_aedar_moyenne,
+                                       jeu$ordre_cibles, jeu$types_cibles),
+    aedar_distribution = lire_forme_commune(forme_aedar_distribution,
+                                            jeu$ordre_cibles,
+                                            jeu$types_cibles))
+  for (id in names(formes)) {
+    verifier_egale(formes[[id]]$descripteur$resource_id, id,
+                   paste0(sujet, " - la forme publiée ", id))
+  }
+  # Slots zonage : not_available sans nombres (loi A, aucun remplissage PR4).
+  cols_zonage <- which(!jeu$types_cibles %in% AEDAR_AGGREGATE_LEVELS)
+  if (length(cols_zonage)) {
+    for (id in names(formes)) {
+      f <- formes[[id]]
+      verifier_vrai(all(as.character(f$statuts[, cols_zonage, drop = FALSE]) ==
+                          "not_available"), sujet,
+                    paste0("slot zonage rempli dans ", id))
+      for (champ in c("valeurs", "numerateurs", "denominators")) {
+        m <- f[[champ]]
+        if (!is.null(m)) {
+          verifier_vrai(all(is.na(m[, cols_zonage, drop = FALSE])), sujet,
+                        paste0("nombre présent dans un slot zonage de ", id))
+        }
+      }
+    }
+  }
+
+  # Index bruts par niveau : grille référence (cibles du niveau) × TYPEQU.
+  grille <- list()
+  for (level in AEDAR_AGGREGATE_LEVELS) {
+    x <- donnees[[level]]
+    ids <- as.character(x$territory_id)
+    cols <- which(jeu$types_cibles == level)
+    codes <- jeu$ordre_cibles[cols]
+    cle <- paste(ids, as.character(x$TYPEQU), sep = "\r")
+    pos <- match(paste(rep(codes, each = AEDAR_TYPEQU_REGISTRY_COUNT),
+                       rep(typequ_axis, times = length(codes)), sep = "\r"),
+                 cle)
+    if (anyNA(pos)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet,
+        " : grille référence incomplète au niveau ", level, ".")))
+    }
+    idx_prem <- match(codes, ids)
+    adr <- as.numeric(x$n_addresses[idx_prem])
+    couv <- as.character(x$coverage_status[idx_prem])
+    obs <- matrix(as.numeric(x$n_observed[pos]),
+                  nrow = length(codes), ncol = AEDAR_TYPEQU_REGISTRY_COUNT, byrow = TRUE)
+    adr_mat <- matrix(adr, nrow = length(codes), ncol = AEDAR_TYPEQU_REGISTRY_COUNT)
+    obs_ok <- rowSums(!is.finite(obs) | obs < 0 | obs > adr_mat) == 0L
+    grille[[level]] <- list(
+      x = x, pos = pos, cols = cols, adr = adr,
+      covered = couv == "covered" & is.finite(adr) & adr > 0 & obs_ok)
+  }
+  matrice_brute <- function(info, colonne) {
+    v <- as.numeric(info$x[[colonne]][info$pos])
+    matrix(v, nrow = length(info$adr), ncol = AEDAR_TYPEQU_REGISTRY_COUNT, byrow = TRUE)
+  }
+  # Une part/moyenne publiée = valeur source × n_addresses / n_addresses ;
+  # l'ensemble publié = n_addresses × somme des 235 valeurs sous la loi.
+  verifier_composable <- function(id, colonne_suffixe) {
+    f <- formes[[id]]
+    combos <- f$combos
+    groupes_hm <- split(
+      seq_len(nrow(combos)),
+      paste(combos$horizon, combos$mode, sep = "\r"))
+    for (level in AEDAR_AGGREGATE_LEVELS) {
+      info <- grille[[level]]
+      if (!length(info$cols)) next
+      den_vec <- info$adr
+      n_l <- length(den_vec)
+      den_t <- matrix(den_vec, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+      couv_t <- matrix(info$covered, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+      for (h in horizons) {
+        for (mode in modes) {
+          colonne <- paste0("count_", h, "_", mode, "_", colonne_suffixe)
+          brut_t <- t(matrice_brute(info, colonne))
+          dispo <- couv_t & is.finite(brut_t)
+          att_num <- brut_t * den_t
+          att_num[!dispo] <- NA_real_
+          att_den <- den_t
+          att_den[!dispo] <- NA_real_
+          att_stat <- matrix("not_available", nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l)
+          att_stat[dispo] <- "measured"
+          idx_hm <- groupes_hm[[paste(h, mode, sep = "\r")]]
+          est_ensemble <- as.character(combos$typequ[idx_hm]) ==
+            AEDAR_TYPEQU_ENSEMBLE
+          rows <- idx_hm[!est_ensemble]
+          rows_e <- idx_hm[est_ensemble]
+          detail <- paste0(id, " ", level, " ", mode, " h", h)
+          verifier_aedar_nombres(
+            f$numerateurs[rows, info$cols, drop = FALSE], att_num, sujet,
+            paste0(detail, " numérateurs"))
+          verifier_aedar_nombres(
+            f$denominators[rows, info$cols, drop = FALSE], att_den,
+            sujet, paste0(detail, " dénominateurs"))
+          verifier_aedar_statuts(
+            f$statuts[rows, info$cols, drop = FALSE], att_stat, sujet,
+            paste0(detail, " statuts"))
+          if (mode %in% modes_ensemble) {
+            ok_val <- info$covered &
+              colSums(!is.finite(brut_t) | brut_t < 0, na.rm = TRUE) == 0L
+            if (identical(colonne_suffixe, "share")) {
+              ok_val <- ok_val &
+                colSums(brut_t > 1, na.rm = TRUE) == 0L
+            }
+            somme <- rep(NA_real_, n_l)
+            if (any(ok_val)) {
+              somme[ok_val] <- colSums(brut_t[, ok_val, drop = FALSE])
+            }
+            ens_num <- rep(NA_real_, n_l)
+            ens_num[ok_val] <- den_vec[ok_val] * somme[ok_val]
+            ens_den <- rep(NA_real_, n_l)
+            ens_den[ok_val] <- den_vec[ok_val]
+            ens_stat <- matrix(
+              ifelse(ok_val, "measured", "not_available"),
+              nrow = 1L, ncol = n_l)
+            detail_e <- paste0(detail, " ensemble")
+            verifier_aedar_nombres(
+              f$numerateurs[rows_e, info$cols, drop = FALSE],
+              matrix(ens_num, nrow = 1L), sujet,
+              paste0(detail_e, " numérateurs"))
+            verifier_aedar_nombres(
+              f$denominators[rows_e, info$cols, drop = FALSE],
+              matrix(ens_den, nrow = 1L), sujet,
+              paste0(detail_e, " dénominateurs"))
+            verifier_aedar_statuts(
+              f$statuts[rows_e, info$cols, drop = FALSE], ens_stat, sujet,
+              paste0(detail_e, " statuts"))
+          }
+        }
+      }
+    }
+    invisible(TRUE)
+  }
+  verifier_composable("aedar_part", "share")
+  verifier_composable("aedar_moyenne", "mean")
+
+  # Distribution : valeur source copiée, statut = fini (non couvert => NA).
+  f <- formes$aedar_distribution
+  combos <- f$combos
+  groupes_hms <- split(
+    seq_len(nrow(combos)),
+    paste(combos$horizon, combos$mode, combos$statistique, sep = "\r"))
+  for (level in AEDAR_AGGREGATE_LEVELS) {
+    info <- grille[[level]]
+    if (!length(info$cols)) next
+    n_l <- length(info$adr)
+    couv_t <- matrix(info$covered, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+    for (h in horizons) {
+      for (mode in modes) {
+        for (stat in statistiques) {
+          colonne <- paste0("count_", h, "_", mode, "_", stat)
+          brut_t <- t(matrice_brute(info, colonne))
+          dispo <- couv_t & is.finite(brut_t)
+          att_val <- brut_t
+          att_val[!dispo] <- NA_real_
+          att_stat <- matrix("not_available", nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l)
+          att_stat[dispo] <- "measured"
+          rows <- groupes_hms[[paste(h, mode, stat, sep = "\r")]]
+          detail <- paste0("aedar_distribution ", level, " ", mode, " h", h,
+                           " ", stat)
+          verifier_aedar_nombres(
+            f$valeurs[rows, info$cols, drop = FALSE], att_val, sujet,
+            paste0(detail, " valeurs"))
+          verifier_aedar_statuts(
+            f$statuts[rows, info$cols, drop = FALSE], att_stat, sujet,
+            paste0(detail, " statuts"))
+        }
+      }
+    }
+  }
+  invisible(TRUE)
+}

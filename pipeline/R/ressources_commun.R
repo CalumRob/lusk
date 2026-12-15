@@ -505,13 +505,13 @@ derivation_repool <- function(niveaux, grain) {
 # (DPE/DVF habitat) via le paramètre.
 descripteur_ressource <- function(resource_id, unit, composable, axes,
                                   jeu_reference, sources, source_sets,
-                                  derivation) {
+                                  derivation, valid_combinations = NULL) {
   list(
     resource_id = resource_id,
     unit = unit,
     composable = composable,
     axes = axes,
-    valid_combinations = NULL,
+    valid_combinations = valid_combinations,
     target_set = "tous_territoires",
     reference_version = jeu_reference$reference_version,
     sources = sources,

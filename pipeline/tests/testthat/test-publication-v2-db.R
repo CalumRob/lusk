@@ -1794,6 +1794,59 @@ test_that("mobilité non-AEDAR (#1363 PR3) : les 16 formes, aller-retour exact f
   expect_identical(as.character(publiees$resource_id), sort(ids_mob))
 })
 
+test_that("AEDAR (#1363 PR4) : les 3 formes, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que les cibles du graphe : agrégat couche 1 AEDAR sur le
+  # squelette canonique du fixture (brut validé 235 TYPEQU × 10 territoires,
+  # 312 mesures), référence mini publiée puis lue, table des vintages du
+  # sujet, builder de chaque ressource PAR SYMBOLE, écrivain unique.
+  sq <- pr1_squelette()
+  brut_aedar <- aedar_v2_brut_valide()
+  agregats_aedar <- construire_agregats_aedar(brut_aedar, sq)
+  f_ref <- reference_v2_minimale_test(sq, repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+  ids_aedar <- unlist(lapply("aedar", ids_ressources_registre),
+                      use.names = FALSE)
+  expect_length(ids_aedar, 3L)
+  builders_aedar <- list(
+    aedar_part = ressource_aedar_part,
+    aedar_moyenne = ressource_aedar_moyenne,
+    aedar_distribution = ressource_aedar_distribution)
+  registre_t2 <- registre_ressources()
+  vintages_a <- vintages_aedar_v2()
+  echecs <- character(0)
+  for (id in ids_aedar) {
+    erreur <- tryCatch({
+      rang <- match(id, vapply(registre_t2, `[[`, character(1), "id"))
+      agregat <- registre_t2[[rang]]$agregat
+      if (is.na(rang) || !identical(agregat, "agregats_aedar")) {
+        stop("tier-2 AEDAR : routage inconnu pour la ressource ", id,
+             call. = FALSE)
+      }
+      res <- builders_aedar[[id]](agregats_aedar, jeu, vintages_a)
+      recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                   jeu$ordre_cibles, jeu$types_cibles,
+                                   repertoire = rep)
+      expect_identical(recu$resource_id, id, info = id)
+      publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+      lu <- v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles,
+                         info = id)
+      v2t_non_rempli_zonages(lu, jeu$types_cibles)
+      NULL
+    }, error = function(e) paste0(id, " : ", conditionMessage(e)))
+    if (!is.null(erreur)) echecs <- c(echecs, erreur)
+  }
+  expect_identical(echecs, character(0),
+                   info = paste(echecs, collapse = " | "))
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id), sort(ids_aedar))
+})
+
 test_that("aucun schéma v2t_* ne survit au fichier", {
   v2_garde_locale()
   admin <- v2_connexion_test("public")

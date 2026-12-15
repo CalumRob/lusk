@@ -24,7 +24,7 @@ slugs_attendus <- c(
   "offre_cyclable", "stationnement", "ravitaillement",
   "consoenaf", "serie_historique",
   "enaf", "artificialisation", "chomage", "eco_activites", "effectifs_salaries",
-  "structure_etablissements", "subventions", "membres_programmes"
+  "structure_etablissements", "subventions", "membres_programmes", "aedar"
 )
 
 sources_attendues <- list(
@@ -71,19 +71,21 @@ sources_attendues <- list(
   structure_etablissements = c("sirene_snapshot"),
   # #1424 S7 P4 : sources resserrées au sujet de chaque verrou ex-programmes.
   subventions = c("subventions_scdl"),
-  membres_programmes = c("acv", "pvd", "crte", "territoires_industrie", "ort")
+  membres_programmes = c("acv", "pvd", "crte", "territoires_industrie", "ort"),
+  # #1363 PR4 : le verrou aedar attribue ses quatre agrégats territoriaux.
+  aedar = as.character(MANIFEST_AEDAR$id)
 )
 
 entree_par_slug <- function(registre, slug) {
   registre[[match(slug, vapply(registre, function(e) e$slug, character(1)))]]
 }
 
-test_that("le registre plat déclare les 20 verrous, slugs uniques, sans clé de thème", {
+test_that("le registre plat déclare les 21 verrous, slugs uniques, sans clé de thème", {
   registre <- registre_verrous()
   slugs <- vapply(registre, function(e) e$slug, character(1))
   expect_identical(slugs, slugs_attendus)
   expect_identical(anyDuplicated(slugs), 0L)
-  expect_length(registre, 20L)
+  expect_length(registre, 21L)
   # Garde de RETRAIT sur les slugs HISTORIQUES des verrous économie
   # (S7 P3) : épinglés tels quels, jamais renommés aux slugs courants.
   expect_false(any(c("economie_chomage", "economie_eco_activites",
@@ -329,6 +331,19 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
                          "forme_stations_service_1000")),
     "verif_ravitaillement"
   )
+  # #1363 PR4 : le verrou aedar exige son brut épinglé, la référence et les
+  # trois formes publiées qu'il relit — sans l'une d'elles, pas de câblage.
+  expect_identical(
+    noms_verifs_cables(c("brut_aedar_agregats", "forme_reference_territoires",
+                         "forme_aedar_part", "forme_aedar_moyenne")),
+    character(0)
+  )
+  expect_identical(
+    noms_verifs_cables(c("brut_aedar_agregats", "forme_reference_territoires",
+                         "forme_aedar_part", "forme_aedar_moyenne",
+                         "forme_aedar_distribution")),
+    "verif_aedar"
+  )
   # cibles_existantes est REQUIS (revue #1436 N-5) : l'oublier est une erreur
   # bruyante, jamais zéro verrou câblé en silence.
   env <- charger_pieces_verrous()
@@ -445,6 +460,17 @@ commandes_verrous_attendues <- function() {
       'verifier_avec_attribution(verifier_membres_programmes_reel,',
       'list(donnees=brut_membres_programmes,base_epci=fichier_epci_extrait),',
       'c("acv","pvd","crte","territoires_industrie","ort")',
+      suffixe),
+    # #1363 PR4 : le verrou aedar sur le brut épinglé + les trois formes.
+    verif_aedar = paste0(
+      'verifier_avec_attribution(verifier_aedar_reel,',
+      'list(donnees=brut_aedar_agregats,',
+      'reference=forme_reference_territoires,',
+      'forme_aedar_part=forme_aedar_part,',
+      'forme_aedar_moyenne=forme_aedar_moyenne,',
+      'forme_aedar_distribution=forme_aedar_distribution),',
+      'c("aedar_aggregate_commune","aedar_aggregate_epci",',
+      '"aedar_aggregate_departement","aedar_aggregate_region")',
       suffixe)
   )
 }
@@ -460,7 +486,7 @@ normaliser_commande_verif <- function(commande) {
   x
 }
 
-test_that("le graphe complet câble les 20 verrous aux commandes épinglées (mobilité par sujet #1363 PR3, blocs S7 P3, ex-programmes S7 P4, ex-milieux S7 P5)", {
+test_that("le graphe complet câble les 21 verrous aux commandes épinglées (mobilité par sujet #1363 PR3, aedar #1363 PR4, blocs S7 P3, ex-programmes S7 P4, ex-milieux S7 P5)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
 
@@ -506,7 +532,8 @@ test_that("les verrous du run léger sont ceux dont tout l'amont est défini (S6
   # pas définis par les agrégats légers) — seul verif_serie_historique y
   # entre, par sa seule dépendance d'extraction (#1450 PR2).
   expect_false(any(c("verif_consoenaf", "verif_enaf",
-                     "verif_artificialisation") %in% verrous_legers))
+                     "verif_artificialisation", "verif_aedar") %in%
+                     verrous_legers))
 })
 
 test_that("verif_serie_historique ne dépend que de fichier_serie_historique_extrait (revue #1436 N-4, S6 ; #1450 PR2)", {

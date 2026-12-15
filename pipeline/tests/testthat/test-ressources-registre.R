@@ -35,14 +35,15 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
     ravitaillement = c("bornes_recharge", "bornes_recharge_1000",
                        "stations_service", "stations_service_1000",
                        "bornes_ev_par_station_service"),
-    raccordement = "raccordement_courbe"
+    raccordement = "raccordement_courbe",
+    aedar = c("aedar_part", "aedar_moyenne", "aedar_distribution")
   )
   for (slug in names(attendu)) {
     expect_identical(ids_ressources_registre(slug), attendu[[slug]],
                      info = slug)
   }
   toutes <- unlist(attendu, use.names = FALSE)
-  expect_length(toutes, 41L)
+  expect_length(toutes, 44L)
   expect_identical(ids_ressources_registre(), toutes)
   expect_identical(anyDuplicated(toutes), 0L)
   # un slug non scalaire ou inconnu est refusé nommément, jamais une
@@ -61,7 +62,7 @@ test_that("chaque entrée porte id, builder par symbole, agrégat et vintages �
                      "enaf", "membres_programmes", "subventions",
                      "voitures_menage", "reseaux", "surface_routiere",
                      "offre_tc", "offre_cyclable", "stationnement",
-                     "ravitaillement", "raccordement"))
+                     "ravitaillement", "raccordement", "aedar"))
   # Garde de RETRAIT (#1363 PR3) : l'ancienne entrée couche 1 seule `mobilite`
   # est supprimée — jamais réintroduite sous son slug historique.
   expect_false("mobilite" %in% names(agregats))
@@ -187,7 +188,13 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
                       agregateur = "construire_agregats_subventions",
                       brut_builder = "construire_brut_subventions",
                       vintages_builder = NULL,
-                      sources = as.character(MANIFEST_SUBVENTIONS$id))
+                      sources = as.character(MANIFEST_SUBVENTIONS$id)),
+    aedar = list(nom = "agregats_aedar",
+                 brut = "brut_aedar_agregats",
+                 agregateur = "construire_agregats_aedar",
+                 brut_builder = "construire_brut_aedar_agregats",
+                 vintages_builder = "vintages_aedar",
+                 sources = as.character(MANIFEST_AEDAR$id))
   )
   # #1363 PR3 : l'ancienne entrée couche 1 seule `mobilite` est supprimée du
   # registre ; les huit agrégats de la scission PR1 sont couverts par les
@@ -298,7 +305,8 @@ test_that("chaque agrégat déclaré porte slug, cible, brut, agrégateur par sy
   # `base_epci` — plus de relais par producteur), les relais propres aux
   # blocs SIRENE (Q-E6). Depuis #1424 S7 P4, les conventions SCDL sont le
   # brut même de l'agrégat des subventions, plus une entrée.
-  for (slug in c("logement_stock", "prix_dvf", "dpe", "population")) {
+  for (slug in c("logement_stock", "prix_dvf", "dpe", "population",
+                 "aedar")) {
     expect_identical(names(agregats[[slug]]$entrees), "squelette",
                      info = slug)
     expect_identical(as.character(agregats[[slug]]$entrees$squelette),

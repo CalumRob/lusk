@@ -48,6 +48,14 @@ AEDAR_AGGREGATE_LEVEL_COLUMNS <- list(
   epci=c("epci_code","code_region","TYPEQU","nom_epci","LIB_TYPEQU","n_addresses","n_observed","coverage_status"),
   departement=c("code_departement","code_region","TYPEQU","nom_departement","LIB_TYPEQU","n_addresses","n_observed","coverage_status"),
   region=c("code_region","TYPEQU","nom_region","LIB_TYPEQU","n_addresses","n_observed","coverage_status"))
+# Vocabulaire CLOS des codes de couverture des quatre agrégats territoriaux
+# AEDAR (#1363 PR4 revue delta, mesuré sur les fichiers épinglés) : `covered`
+# ou `uncovered_no_bdnb_residential_origins` uniquement. Les codes des
+# artefacts poolés v1 (présets en retraite) n'appartiennent pas au vocabulaire
+# de ces fichiers et sont refusés nommément. UNE constante, partagée par
+# l'agrégat et le verrou `aedar`.
+AEDAR_COVERAGE_STATUSES <- c("covered",
+  "uncovered_no_bdnb_residential_origins")
 # Registered local address-origin spine: the complete residential-address
 # universe (address_id, code_insee, lon, lat) that the public sparse address
 # resources never carry. It is a separate pinned input, resolved by name in the
@@ -1229,12 +1237,28 @@ download_aedar_aggregates <- function(raw_dir=file.path("data","raw")) {
   stats::setNames(unname(paths),AEDAR_AGGREGATE_LEVELS)
 }
 
-read_aedar_aggregate_inputs <- function(paths) {
+# Chemins des quatre agrégats AEDAR validés (présence + noms de niveaux).
+chemins_aedar_agregats <- function(paths) {
   paths <- unlist(paths,use.names=TRUE)
   if (is.null(names(paths)) || !setequal(names(paths),AEDAR_AGGREGATE_LEVELS) || any(!file.exists(paths)))
     stop("All four pinned AEDAR aggregate Parquets are required",call.=FALSE)
+  paths
+}
+
+# Le parsing PARTAGÉ du graphe et du script : les quatre Parquet lus dans
+# l'ordre des niveaux, SANS vérification d'empreinte.
+lire_aedar_agregats_parquets <- function(paths) {
+  lapply(chemins_aedar_agregats(paths),nanoparquet::read_parquet)
+}
+
+# Chemin script-side (téléchargeur `download_aedar_aggregates` jusqu'à PR5) :
+# vérifie les pins sha1 producteur de `AEDAR_SOURCE_RESOURCES`, puis parse par
+# le lecteur partagé. Le chemin graphe (`brut_aedar_agregats`) n'appelle QUE
+# `lire_aedar_agregats_parquets()` : son unique pin est le SHA-256 du registre.
+read_aedar_aggregate_inputs <- function(paths) {
+  paths <- chemins_aedar_agregats(paths)
   for (level in AEDAR_AGGREGATE_LEVELS) verify_aedar_resource_hash(paths[[level]],level)
-  lapply(paths,nanoparquet::read_parquet)
+  lire_aedar_agregats_parquets(paths)
 }
 
 validate_aedar_aggregates <- function(inputs, measure_columns=AEDAR_AGGREGATE_MEASURES) {

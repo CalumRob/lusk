@@ -658,5 +658,55 @@
     "vintage_basis": "declaree",
     "vintage": "2026-08-05",
     "date_reference": "2026-08-05"
+  },
+  {
+    "source_id": "aedar_adresses",
+    "url": null,
+    "sha256": "9f41d38f5ab3e33ef6da40a33d752ed82e0f31e2f19903c2882094025486f71a",
+    "bytes": 34122684,
+    "acquired_at": "2026-11-18",
+    "vintage_basis": "declaree",
+    "vintage": "2026-v1",
+    "date_reference": null
+  },
+  {
+    "source_id": "aedar_aggregate_commune",
+    "url": "https://static.data.gouv.fr/resources/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne/20260930-152133/aggregates-commune-53-2026v1.parquet",
+    "sha256": "66333a73f126861bd5ba58c25b133b39ae6db35c8d901c5c5de7574d4368ef57",
+    "bytes": 33863399,
+    "acquired_at": "2026-11-18",
+    "vintage_basis": "declaree",
+    "vintage": "2026-v1",
+    "date_reference": null
+  },
+  {
+    "source_id": "aedar_aggregate_epci",
+    "url": "https://static.data.gouv.fr/resources/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne/20260930-152216/aggregates-epci-53-2026v1.parquet",
+    "sha256": "c06b9ff3087bfb07f92abad52453a976ccbc7315adeec23cc7599b5c372ecb33",
+    "bytes": 4461684,
+    "acquired_at": "2026-11-18",
+    "vintage_basis": "declaree",
+    "vintage": "2026-v1",
+    "date_reference": null
+  },
+  {
+    "source_id": "aedar_aggregate_departement",
+    "url": "https://static.data.gouv.fr/resources/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne/20260930-152158/aggregates-departement-53-2026v1.parquet",
+    "sha256": "cafbbcf7295d5909230b4ddc12c3bf16ded8a952d42f116475bb0c13183ce557",
+    "bytes": 583378,
+    "acquired_at": "2026-11-18",
+    "vintage_basis": "declaree",
+    "vintage": "2026-v1",
+    "date_reference": null
+  },
+  {
+    "source_id": "aedar_aggregate_region",
+    "url": "https://static.data.gouv.fr/resources/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne/20260930-152247/aggregates-region-53-2026v1.parquet",
+    "sha256": "86a8c67d01ca0a6eba4969f1a1f515e9deb200f4f7cfbef2e9026f18de3dc090",
+    "bytes": 271815,
+    "acquired_at": "2026-11-18",
+    "vintage_basis": "declaree",
+    "vintage": "2026-v1",
+    "date_reference": null
   }
 ]
