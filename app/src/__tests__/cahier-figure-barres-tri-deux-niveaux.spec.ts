@@ -303,6 +303,27 @@ describe('glisser dans la toile : bascule le seul niveau concerné (#1490)', () 
     expect(next.sortSousBarres).toBe('ascendant')
   })
 
+  it('glisser depuis l’ordre dessiné des sous-barres : le geste part du dessin et bascule le tri interne en manuel', () => {
+    // Écriture : g1 [b=40, a=20]. Tri interne ascendant : dessin [a=20, b=40].
+    // On glisse a (dessinée première) après b : dessin [b, a].
+    const spec = barsSpec([groupe('g1', barre('b', age), barre('a', velo))], {
+      sort: 'manuel', sortSousBarres: 'ascendant',
+    })
+    const next = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: 'g1', barreCibleId: 'b', zone: 'centre', cote: 'apres',
+      ordreDessineGroupes: ['g1'], ordreDessineBarres: ['a', 'b'],
+    })
+    expect(next.sortSousBarres).toBe('manuel')
+    expect(next.sort).toBe('manuel')
+    expect(next.bars[0]!.barres.map((b) => b.id)).toEqual(['b', 'a'])
+    // Un dépôt sans effet sur l'ordre dessiné rend la spec telle quelle (tri conservé).
+    const noop = appliquerGlisserBarre(spec, {
+      barId: 'a', groupeCibleId: 'g1', barreCibleId: 'a', zone: 'centre', cote: null,
+      ordreDessineGroupes: ['g1'], ordreDessineBarres: ['a', 'b'],
+    })
+    expect(noop).toBe(spec)
+  })
+
   it('si le niveau concerné est déjà en manuel, l’autre tri reste intact', () => {
     const spec = barsSpec([
       groupe('g1', barre('a', velo), barre('b', age)),

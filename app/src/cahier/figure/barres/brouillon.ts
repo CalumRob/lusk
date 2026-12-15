@@ -358,6 +358,13 @@ export function deplacerBarre(spec: FigureBarsSpec, from: number, to: number): F
 export interface GlisserBarreSpec extends FigureBarDropGesture {
   /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et bascule son niveau en manuel (#1490). */
   ordreDessineGroupes: readonly string[]
+  /**
+   * Les id des sous-barres dans l'ordre DESSINÉ (#1490) : sous un tri des
+   * sous-barres, le geste repart aussi du dessin À L'INTÉRIEUR des créneaux —
+   * sans quoi « dessin [a, b] écrit [b, a], glisser a après b » serait un
+   * non-événement au lieu du passage en manuel.
+   */
+  ordreDessineBarres?: readonly string[]
 }
 
 /**
@@ -393,6 +400,23 @@ export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarre
     if (!vus.has(id)) ordonnees.push(groupe)
   }
   const groupes = ordonnees.map((groupe) => ({ ...groupe, barres: [...groupe.barres] }))
+  // Sous tri interne (#1490), l'écriture part de l'ordre DESSINÉ des sous-barres
+  // (celui que la toile montre) ; toute sous-barre inconnue de cet ordre garde sa
+  // place écrite relative à la fin.
+  if (glisse.ordreDessineBarres?.length) {
+    const rang = new Map(glisse.ordreDessineBarres.map((id, i) => [id, i]))
+    for (const groupe of groupes) {
+      groupe.barres = groupe.barres
+        .map((barre, i) => ({ barre, i, rang: rang.get(barre.id ?? '') }))
+        .sort((a, b) => {
+          if (a.rang !== undefined && b.rang !== undefined) return a.rang - b.rang
+          if (a.rang !== undefined) return -1
+          if (b.rang !== undefined) return 1
+          return a.i - b.i
+        })
+        .map(({ barre }) => barre)
+    }
+  }
   const instantane = JSON.stringify(groupes)
   const indexGroupeDe = (groupeId: string | null): number =>
     groupeId === null ? -1 : groupes.findIndex((groupe) => groupe.id === groupeId)

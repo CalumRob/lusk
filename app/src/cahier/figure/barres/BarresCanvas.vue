@@ -145,7 +145,12 @@ function surGlisser(geste: FigureBarDropGesture): void {
   const ordreDessineGroupes = modeleAffiche.value.groupes?.length
     ? modeleAffiche.value.groupes.map((groupe) => groupe.id)
     : props.spec.bars.map((groupe, i) => idGroupe(groupe, i))
-  const next = appliquerGlisserBarre(props.spec, { ...geste, ordreDessineGroupes })
+  // Sous tri des sous-barres (#1490), le geste part aussi de l'ordre dessiné à
+  // l'intérieur des créneaux.
+  const ordreDessineBarres = modeleAffiche.value.groupes?.length
+    ? modeleAffiche.value.groupes.flatMap((groupe) => groupe.barres.map((barre) => barre.id ?? barre.key))
+    : plats.value.map((sous) => idBarre(sous.barre, sous.indexPlat))
+  const next = appliquerGlisserBarre(props.spec, { ...geste, ordreDessineGroupes, ordreDessineBarres })
   if (next !== props.spec) emit('update:spec', next)
   selection.value = [geste.barId]
 }
