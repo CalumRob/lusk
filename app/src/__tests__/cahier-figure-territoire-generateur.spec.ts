@@ -9,7 +9,8 @@ import type { AdmittedCohort } from '@/atelier/types'
 import { documentInvalidPath } from '@/cahier/document'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { composeFigure } from '@/cahier/figure/grammar'
-import { compterMembresGenerateur, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { compterMembresGenerateur, libelleTerritoireBinding, resoudreTerritoire, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { figureReads, planFigureReads } from '@/cahier/figure/read'
 import { combinerFiltresEt, resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
 import type {
@@ -592,6 +593,44 @@ describe('expansion modèle Courbes (#1487)', () => {
     expect(courbe.series.every((s) => s.color.includes('color-mix(in srgb,'))).toBe(true)
     expect(courbe.series[0]!.color).not.toBe(courbe.series[1]!.color)
     expect(courbe.legend.map((e) => e.label)).toEqual(courbe.series.map((s) => s.name))
+  })
+})
+
+/* ------------------------------------------- plan de lecture et libellés */
+
+describe('plan de lecture Atelier et libellés exhaustifs (#1487)', () => {
+  it('Barres : le plan de lecture inclut les Cellules des membres générés au niveau membre', () => {
+    const spec = figureBarres([groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])])
+    expect(figureReads(spec, 'region')).toEqual([{ cell: CELL, level: 'commune' }])
+    // Le Cahier peut être à un autre niveau : les membres se lisent au niveau explicite du générateur.
+    const cahierSpec = figureBarres([groupe('g1', [barreGen('b1', GEN_CAHIER, 'dans-groupe')])])
+    expect(figureReads(cahierSpec, 'departement')).toEqual([{ cell: CELL, level: 'commune' }])
+    const demand = planFigureReads([spec], 'region')
+    expect(demand.map((d) => `${d.cell.resource}|${d.level}`)).toEqual(['indicateur|commune'])
+    expect(demand[0]!.item.target).toEqual({ kind: 'territory_cohort', type: 'commune' })
+  })
+
+  it('Courbes : le plan de lecture inclut chaque valeur d’axe des séries membres au niveau membre', () => {
+    const spec = figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }])
+    const reads = figureReads(spec, 'region', COURBE_DISCOVERY)
+    expect(reads).toEqual([
+      { cell: { resource: 'acces_equipements', coordinates: { horizon: '5' } }, level: 'commune' },
+      { cell: { resource: 'acces_equipements', coordinates: { horizon: '10' } }, level: 'commune' },
+    ])
+    const demand = planFigureReads([spec], 'region', COURBE_DISCOVERY)
+    expect(demand.map((d) => `${d.cell.resource}|${d.item.target && String((d.item.target as { type: string }).type)}`))
+      .toEqual(['acces_equipements|commune', 'acces_equipements|commune'])
+    const cahierSpec = figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_CAHIER }])
+    expect(figureReads(cahierSpec, 'departement', COURBE_DISCOVERY).every((r) => r.level === 'commune')).toBe(true)
+  })
+
+  it('resoudreTerritoire et libellé d’affichage : le générateur se résout par sa source et s’annonce développé', () => {
+    expect(resoudreTerritoire(GEN_EPCI_X, null, reference)?.territoire.territoire).toBe('200000001')
+    expect(libelleTerritoireBinding(GEN_EPCI_X, reference)).toBe('Développé — EPCI X · communes')
+    expect(libelleTerritoireBinding({ kind: 'generator', source: { kind: 'cahier' }, level: 'commune' }, reference))
+      .toBe('Développé — Territoire du Cahier · communes')
+    expect(libelleTerritoireBinding({ kind: 'fixed', type: 'region', id: '53' }, reference)).toBe('Bretagne')
+    expect(libelleTerritoireBinding({ kind: 'cahier' }, reference)).toBe('Territoire du Cahier')
   })
 })
 

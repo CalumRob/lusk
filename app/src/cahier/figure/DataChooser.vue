@@ -12,6 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -394,7 +395,7 @@ const territoiresSegments = computed<Territoire[]>(() => {
   // exactement la résolution de la composition — jamais le niveau de lignes.
   if (estCourbe.value) {
     for (const serie of draftCourbe.value.series) {
-      const territoireSerie = serie.territory
+      const territoireSerie = sourceDeBinding(serie.territory)
       if (territoireSerie.kind === 'fixed') {
         const { type, id } = territoireSerie
         const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
@@ -412,7 +413,7 @@ const territoiresSegments = computed<Territoire[]>(() => {
   for (const sous of sousBarres(draftBars.value)) {
     if (idsChoisis && !idsChoisis.has(idBarre(sous.barre, sous.indexPlat))) continue
     for (const segment of sous.barre.segments) {
-      const territoireSegment = segment.territory
+      const territoireSegment = sourceDeBinding(segment.territory)
       if (territoireSegment.kind === 'fixed') {
         const { type, id } = territoireSegment
         const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
