@@ -332,6 +332,38 @@ export function figureCourbeSerieLabel(position: number): string {
 export function figureAxeDifferentLabel(axe: string): string {
   return `Axe différent : cette courbe suit « ${axe} ».`
 }
+/** Aide du détail quand l'axe de la Courbe n'est pas encore choisi (#1471). */
+export const FIGURE_COURBE_AXE_AIDE_TEXT = 'Choisissez la coordonnée qui varie le long de la courbe : elle devient l’axe de la figure.'
+/** La cible d'un prochain choix de Cellule quand il créera une nouvelle série (#1471). */
+export const FIGURE_COURBE_CIBLE_NOUVELLE_TEXT = 'Le prochain indicateur choisi s’ajoutera comme nouvelle série.'
+/** La cible d'un prochain choix de Cellule quand il remplacera la série nommée (#1471). */
+export function figureCourbeCibleRemplacementText(nom?: string | null): string {
+  return nom
+    ? `Le prochain indicateur choisi remplacera « ${nom} ».`
+    : 'Le prochain indicateur choisi remplacera la série choisie.'
+}
+/** Le préfixe du libellé d'unité, partagé par les toiles (#1369, #1471). */
+export const FIGURE_UNITE_LABEL = 'Unité'
+/** Le libellé d'unité d'une toile : « Unité : % » ou « Unité : Sans unité ». */
+export function figureUniteLabel(unite: string | null | undefined): string {
+  return `${FIGURE_UNITE_LABEL} : ${unite ?? FIGURE_BARRES_SANS_UNITE_LABEL}`
+}
+/** Le compte de séries d'une Courbe, dit pour les technologies d'assistance (#1471). */
+export function figureCourbeSeriesCountLabel(nombre: number): string {
+  return `${nombre} série${nombre > 1 ? 's' : ''}`
+}
+/** La description accessible du tracé d'une Courbe, sans valeur métier (#1471). */
+export function figureCourbeDescriptionLabel(
+  titre: string,
+  nombreSeries: number,
+  unite: string | null,
+  toutesIndisponibles: boolean,
+): string {
+  const parties = [titre || FIGURE_TITRE_VIDE, figureCourbeSeriesCountLabel(nombreSeries)]
+  if (unite) parties.push(`${FIGURE_UNITE_LABEL} ${unite}`)
+  if (toutesIndisponibles) parties.push(FIGURE_BARRES_NON_DISPONIBLE_LABEL)
+  return parties.join(' · ')
+}
 
 /* ------------------------------------------ Filtre de population (#1089) */
 

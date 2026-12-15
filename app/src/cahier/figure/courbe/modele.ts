@@ -194,7 +194,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         membresRetenus = 0
         membresTotal = 0
       } else {
-        const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'barres', contexteFiltre)
+        const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'courbe', contexteFiltre)
         if (analyseFiltre.effet === 'membres') {
           membresCandidatsTotal += analyseFiltre.candidats.length
           membresRetenusTotal += analyseFiltre.passants.length
@@ -322,7 +322,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     if (filtreResolu.erreur) return null
     const ressource = resourceForCell(discovery, repereMesure.cellule.resource)
     const uniteRepere = celluleUnit(ressource, repereMesure.cellule)
-    const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, focal.territoire, 'barres', contexteFiltre)
+    const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, focal.territoire, 'courbe', contexteFiltre)
     if (analyseFiltre.effet === 'membres') {
       if (analyseFiltre.passants.length === 0) return null
       const recalcule = recalculerValeurSurPassants(repereMesure.cellule, analyseFiltre, contexteFiltre)

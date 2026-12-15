@@ -15,7 +15,7 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
-import { type ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
+import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/courbe/brouillon'
 import { sousBarres } from '@/cahier/figure/barres/types'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -197,22 +197,10 @@ const uniteBarres = computed(() => {
   const premier = barsSpec.value ? sousBarres(barsSpec.value)[0]?.barre.segments[0] : undefined
   if (!premier) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premier.cell.resource)
-  return celluleUnit(ressource as any, premier.cell)
+  return celluleUnit(ressource, premier.cell)
 })
-/** L'unité verrouillée de la Courbe : celle de sa première série (#1471). */
-const uniteCourbe = computed(() => {
-  const premiere = courbeSpec.value?.series[0]
-  if (!premiere) return null
-  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premiere.cell.resource)
-  const axe = courbeSpec.value?.axe
-  const valeurAxe = axe
-    ? ressource?.cellule?.coordinates.find((c) => c.name === axe)?.values[0]?.value
-    : undefined
-  const cell = axe && valeurAxe !== undefined
-    ? { ...premiere.cell, coordinates: { ...premiere.cell.coordinates, [axe]: valeurAxe } }
-    : premiere.cell
-  return celluleUnit(ressource as any, cell)
-})
+/** L'unité verrouillée de la Courbe : celle de sa première série — le helper unique (#1471). */
+const uniteCourbe = computed(() => uniteCourbeVerrouillee(courbeSpec.value, props.figureDiscovery ?? []))
 const echellePourcentDisponible = computed(() => estFigureBarres.value && uniteBarres.value?.trim() === '%')
 /** L'axe de mesure des Barres (#1369 r15) : colonnes → y, lignes → x. La Courbe : y toujours (#1471). */
 const axeMesureBarres = computed(() => (estFigureCourbe.value
@@ -232,7 +220,7 @@ function repereUnitePourAxe(axe: 'x' | 'y'): string | null {
   const celluleAxe = figureSpec.value?.encodings[axe]
   if (!celluleAxe) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleAxe.resource)
-  return celluleUnit(ressource as any, celluleAxe)
+  return celluleUnit(ressource, celluleAxe)
 }
 function repereEtenduePourAxe(axe: 'x' | 'y') {
   if (estFigureCourbe.value) return axe === 'y' ? props.figureCourbeAxis ?? null : null
@@ -249,7 +237,7 @@ function repereCelluleLabel(axe: 'x' | 'y'): string | null {
   const repere = reperePourAxe(axe)
   if (!repere || !('cellule' in repere)) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === repere.cellule.resource)
-  return celluleTexte(ressource as any, repere.cellule)
+  return celluleTexte(ressource, repere.cellule)
 }
 /** « Choisir une variable… » remonte : le dialogue vit dans la vue (#1369 r16). */
 function onChoisirVariableRepere(axe: 'x' | 'y'): void {

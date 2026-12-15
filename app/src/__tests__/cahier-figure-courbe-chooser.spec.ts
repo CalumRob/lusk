@@ -167,6 +167,32 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
   })
 
+  it('désigner un axe candidat ne grise pas une autre unité avant la première série ; le verrou s’active après', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    // Avant la première série, une ressource du même axe mais d'une autre
+    // unité reste sélectionnable : l'auteur peut changer son premier choix.
+    const autreUnite = itemParTexte(w, 'Âge moyen')!
+    expect(autreUnite.attributes('disabled')).toBeUndefined()
+    // Seule une ressource sans l'axe est déjà grisée par le verrou d'axe.
+    expect(itemParTexte(w, 'Densité de population')!.attributes('disabled')).toBeDefined()
+
+    // Son unique coordonnée est l'axe déjà désigné : elle entre d'un clic, unité « ans ».
+    await autreUnite.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(1)
+    expect(w.find('[data-axe]').text()).toBe('Axe de la courbe : Durée')
+
+    // La première série est commitée (unité « ans ») : le verrou d'unité grise
+    // maintenant les ressources d'une autre unité.
+    const pourcent = itemParTexte(w, 'Accès aux équipements')!
+    expect(pourcent.attributes('disabled')).toBeDefined()
+    expect(pourcent.text()).toContain('Unité différente')
+    expect(pourcent.text()).toContain('ans')
+  })
+
   it('une seconde série du même axe entre en un clic, et la Figure garde son axe', async () => {
     const w = monter()
     await itemParTexte(w, 'Accès aux équipements')!.trigger('click')

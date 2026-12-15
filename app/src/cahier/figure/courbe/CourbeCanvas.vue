@@ -13,9 +13,11 @@ import { ChartLine } from 'lucide-vue-next'
 
 import {
   FIGURE_BARRES_DEMI_TEINTE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
-  FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_COURBE_AJOUTER_LABEL,
-  FIGURE_COURBE_CHANGER_CELLULE_LABEL, FIGURE_COURBE_DESCENDRE_LABEL, FIGURE_COURBE_HINT_TEXT,
+  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_COURBE_AJOUTER_LABEL,
+  FIGURE_COURBE_CHANGER_CELLULE_LABEL, FIGURE_COURBE_CIBLE_NOUVELLE_TEXT,
+  FIGURE_COURBE_DESCENDRE_LABEL, FIGURE_COURBE_HINT_TEXT, FIGURE_COURBE_LABEL,
   FIGURE_COURBE_LIBELLE_SERIE_LABEL, FIGURE_COURBE_MONTER_LABEL, figureCourbeAxeLabel,
+  figureCourbeCibleRemplacementText, figureCourbeSerieLabel, figureUniteLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
@@ -124,11 +126,9 @@ function libelleTerritoire(binding: FigureTerritoryBinding): string {
 
 const noteCible = computed(() => {
   const cible = props.cible
-  if (cible.kind !== 'cellule') return 'Le prochain indicateur choisi s’ajoutera comme nouvelle série.'
+  if (cible.kind !== 'cellule') return FIGURE_COURBE_CIBLE_NOUVELLE_TEXT
   const nom = props.modele?.series.find((serie) => serie.id === cible.serieId)?.name
-  return nom
-    ? `Le prochain indicateur choisi remplacera « ${nom} ».`
-    : 'Le prochain indicateur choisi remplacera la série choisie.'
+  return figureCourbeCibleRemplacementText(nom)
 })
 </script>
 
@@ -136,9 +136,9 @@ const noteCible = computed(() => {
   <div class="courbe-canvas" data-courbe-canvas>
     <div class="courbe-canvas__entete">
       <span class="courbe-canvas__axe" data-axe>
-        {{ axeLibelle ? figureCourbeAxeLabel(axeLibelle) : 'Courbe' }}
+        {{ axeLibelle ? figureCourbeAxeLabel(axeLibelle) : FIGURE_COURBE_LABEL }}
       </span>
-      <p class="courbe-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_BARRES_SANS_UNITE_LABEL }}</p>
+      <p class="courbe-canvas__unite" data-unite>{{ figureUniteLabel(unite) }}</p>
     </div>
 
     <!-- Même frontière que la page : le dessin est un objet, jamais un lieu de caret. -->
@@ -184,11 +184,11 @@ const noteCible = computed(() => {
       v-if="serieChoisie && selection !== null"
       class="courbe-canvas__panneau"
       data-panneau
-      :aria-label="`Série ${indexChoisi + 1}`"
+      :aria-label="figureCourbeSerieLabel(indexChoisi + 1)"
     >
       <header class="courbe-canvas__panneau-entete">
         <ChartLine :size="14" aria-hidden="true" />
-        <span class="courbe-canvas__panneau-titre">{{ modeleChoisi?.name || `Série ${indexChoisi + 1}` }}</span>
+        <span class="courbe-canvas__panneau-titre">{{ modeleChoisi?.name || figureCourbeSerieLabel(indexChoisi + 1) }}</span>
         <span class="courbe-canvas__panneau-valeur" data-valeur>
           {{ valeurDerivee ?? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
         </span>

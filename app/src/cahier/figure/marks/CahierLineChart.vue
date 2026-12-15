@@ -22,7 +22,8 @@ import RepereFigure from '@/cahier/figure/repere/RepereFigure.vue'
 import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
 import {
-  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
+  figureCourbeDescriptionLabel,
 } from '@/cahier/content'
 import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
 import type { HauteurFigure } from '@/cahier/document'
@@ -290,12 +291,12 @@ const dessinerSvg = computed(() =>
 const montrerMessage = computed(() => !dessinerSvg.value && props.mode === 'lecteur')
 const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
 
-const description = computed(() => {
-  const parties = [props.title || 'Figure', `${seriesPresentes.value} série${seriesPresentes.value > 1 ? 's' : ''}`]
-  if (props.courbe.unit) parties.push(`unité ${props.courbe.unit}`)
-  if (props.courbe.toutesIndisponibles) parties.push(FIGURE_BARRES_NON_DISPONIBLE_LABEL)
-  return parties.join(' · ')
-})
+const description = computed(() => figureCourbeDescriptionLabel(
+  props.title,
+  seriesPresentes.value,
+  props.courbe.unit,
+  props.courbe.toutesIndisponibles,
+))
 </script>
 
 <template>
@@ -453,7 +454,7 @@ const description = computed(() => {
     </CahierFigureFrame>
 
     <p v-if="montrerMessage" class="cahier-courbe__vide" role="status">
-      {{ loading ? 'Chargement des valeurs…' : (courbe.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+      {{ loading ? FIGURE_VALEURS_CHARGEMENT_TEXT : (courbe.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
     </p>
   </div>
 </template>

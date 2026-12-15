@@ -26,7 +26,7 @@ import {
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
-  FIGURE_COURBE_AJOUTER_LABEL, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
+  FIGURE_COURBE_AJOUTER_LABEL, FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
   figureCourbeAxeLabel,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_PORTEE_AIDE_TEXT,
   FIGURE_FILTRE_PORTEE_FIGURE_LABEL, FIGURE_FILTRE_PORTEE_LABEL, FIGURE_SECTION_BARRES_LABEL,
@@ -292,7 +292,7 @@ const axeLibelle = computed(() => {
   const axe = axeSaisie.value
   if (!axe) return null
   const res = premierResourceSerie.value
-  return res ? libelleAxe(res as any, axe) : axe
+  return res ? libelleAxe(res, axe) : axe
 })
 
 /** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée barres (#1453). */
@@ -620,15 +620,19 @@ watch(
  * mécanisme `raisonUniteDifferente` que les Barres.
  */
 function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
-  const unite = uniteIndicateur(hit.resource as any, hit.resource.resource_id, hit.resource.cellule?.default_point)
+  const unite = uniteIndicateur(hit.resource, hit.resource.resource_id, hit.resource.cellule?.default_point)
   if (estCourbe.value) {
     // L'axe candidat de la première série compte comme un verrou pour la liste
     // : une ressource qui ne le déclare pas est déjà grisée, avec sa raison.
+    // Le verrou d'UNITÉ, lui, ne s'active qu'une fois une série commitée
+    // (`uniteCourbe` n'est encore null qu'avant la première série) : désigner un
+    // axe candidat ne doit jamais griser une autre unité — l'auteur peut
+    // encore changer son premier choix.
     const axe = axeCourbe.value ?? draftAxeCourbe.value
-    const vide = draftCourbe.value.series.length === 0 && !draftAxeCourbe.value
-    const raisonAxe = raisonAxeDifferent(axe, axeLibelle.value, hit.resource as any, vide)
+    const figureVide = draftCourbe.value.series.length === 0 && !draftAxeCourbe.value
+    const raisonAxe = raisonAxeDifferent(axe, axeLibelle.value, hit.resource, figureVide)
     if (raisonAxe) return raisonAxe
-    return raisonUniteDifferente(uniteCourbe.value, unite, vide)
+    return raisonUniteDifferente(uniteCourbe.value, unite, draftCourbe.value.series.length === 0)
   }
   return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(draftBars.value).length === 0)
 }
@@ -1546,7 +1550,7 @@ function onLevelChange(next: FigureLevel): void {
 
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
-              <p v-if="estCourbe && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_CHOISIR_AXE_LABEL }} : choisissez la coordonnée qui varie le long de la courbe.</p>
+              <p v-if="estCourbe && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
               <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
                 <label v-if="!(estCourbe && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
