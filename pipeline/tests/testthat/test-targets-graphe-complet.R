@@ -193,7 +193,7 @@ test_that("S2 : une cible source_<id> et fichier_<id> par source du registre (ru
   # une cible de fichier par id (les ids à trait d'union y sont sanitizes —
   # `fichier_bornes_recharges`, jamais un symbole `-` illisible).
   ids_registre <- sources_registre()$id
-  expect_length(ids_registre, 68L)
+  expect_length(ids_registre, 72L)
   expect_setequal(paste0("source_", suffixe_cible_source(ids_registre)),
                   grep("^source_", noms, value = TRUE))
   # hors les fichiers épinglés non-registre (geo-api EPCI, épingles blocs

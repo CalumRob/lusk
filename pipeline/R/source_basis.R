@@ -74,6 +74,12 @@ VINTAGE_BASIS_PAR_ID <- c(
   # #1363 PR1 (Q-A4) : spine d'adresses AEDAR, source dérivée épinglée par
   # octets (millésime déclaré 2026-v1).
   aedar_adresses = "declaree",
+  # #1363 PR4 : les quatre agrégats territoriaux AEDAR (sources dérivées
+  # épinglées par octets, millésime déclaré 2026-v1).
+  aedar_aggregate_commune = "declaree",
+  aedar_aggregate_epci = "declaree",
+  aedar_aggregate_departement = "declaree",
+  aedar_aggregate_region = "declaree",
   cog_passage = "declaree",
   sncf_voyageurs = "telechargement",
   dila_bdl = "telechargement",
