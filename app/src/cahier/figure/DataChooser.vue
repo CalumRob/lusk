@@ -345,17 +345,23 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
   // Portée créneaux (#1453) : l'aperçu ne parle que des segments des créneaux
   // choisis — même plomberie de segments, modèle restreint à ces barres-là.
   if (estBarres.value && porteeFiltre.value === 'creneaux' && modele?.bars && groupesFiltreChoisis.value.length) {
+    // Erreur de figure d'abord (globale, lue sur le modèle composé)…
+    if (modele.filterInfo?.erreur) return modele.filterInfo.erreur
     const choisis = new Set(idsGroupesChoisisDansLordre())
+    // …puis l'erreur d'UN créneau choisi, lue sur la spec d'aperçu (#1453 revue :
+    // locale au segment dans le modèle, elle ne paraît que dans CETTE portée).
+    const groupesApercu = brouillonApercu.value?.bars?.bars ?? []
+    for (let i = 0; i < groupesApercu.length; i++) {
+      const groupe = groupesApercu[i]!
+      if (!choisis.has(idGroupe(groupe, i))) continue
+      const erreurCreneau = resoudreFiltre(groupe.filtre).erreur
+      if (erreurCreneau) return erreurCreneau.message
+    }
     const barresChoises = modele.bars.bars.filter((barre) => barre.groupeId && choisis.has(barre.groupeId))
-    const erreurModele = modele.filterInfo?.erreur ?? null
-    const erreurSelectionnee = erreurModele && barresChoises.some((barre) =>
-      barre.segments.some((segment) => segment.reason === erreurModele))
-      ? erreurModele
-      : null
     return texteAppercuFiltre({
       ...modele,
       bars: { ...modele.bars, bars: barresChoises, groupes: modele.bars.groupes.filter((g) => choisis.has(g.id)) },
-      filterInfo: modele.filterInfo ? { ...modele.filterInfo, erreur: erreurSelectionnee } : modele.filterInfo,
+      filterInfo: modele.filterInfo ? { ...modele.filterInfo, erreur: null } : modele.filterInfo,
     })
   }
   return texteAppercuFiltre(modele)

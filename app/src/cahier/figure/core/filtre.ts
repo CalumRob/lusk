@@ -825,6 +825,9 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
     for (const barre of modele.bars.bars) {
       for (const segment of barre.segments) {
         if (segment.membresRetenus === undefined) continue
+        // Compte 0/0 = placeholder d'une erreur locale de créneau (#1453 revue) :
+        // jamais « 0 retenue sur 0 » dans l'aperçu — sa raison reste au segment.
+        if ((segment.membresTotal ?? 0) === 0) continue
         parties.push(figureFiltreRetenusLabel(
           segment.membresRetenus, segment.membresTotal ?? 0, segment.memberLevel ?? 'commune',
         ))

@@ -20,7 +20,9 @@ import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import { figureReads } from '@/cahier/figure/read'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
-import { avecSousTitreActiveSiFiltreAjoute, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import {
+  avecSousTitreActiveSiFiltreAjoute, texteAppercuFiltre, type FiltreSpecData,
+} from '@/cahier/figure/core/filtre'
 import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
 import {
@@ -264,7 +266,10 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(erreur!.barres[0]!.segments[0]).toMatchObject({ membresRetenus: 0, membresTotal: 0 })
     // L'autre créneau garde sa valeur publiée (région 99 %), jamais contaminée.
     expect(sain!.barres[0]!.segments[0]!.value).toBe(99)
-    expect(model.filterInfo?.erreur).toContain('Z')
+    // Revue 5 : l'erreur de créneau reste locale au segment — jamais globale.
+    expect(model.filterInfo?.erreur ?? null).toBeNull()
+    expect(model.emptyText ?? null).toBeNull()
+    expect(model.bars!.emptyText ?? null).toBeNull()
   })
 
   it('sous-titre auto : filtres de créneaux seuls, verbalisés par créneau et joints', () => {
@@ -310,6 +315,24 @@ describe('filtres par barre — cumul figure ∧ créneau (#1453)', () => {
     expect(avecSousTitreActiveSiFiltreAjoute(sans, libreSeul).display.subtitle).toBe(false)
     // Déjà actif avant (par un créneau) : le drapeau OFF de l'auteur est respecté.
     expect(avecSousTitreActiveSiFiltreAjoute(avecCreneau, avecCreneau).display.subtitle).toBe(false)
+  })
+
+  it('aperçu de figure : une erreur de créneau ignorée, les comptes de figure seuls', () => {
+    const invalide: FiltreSpecData = {
+      conditions: { A: pop10k.conditions.A! }, expression: 'A ET Z', auto: false,
+    }
+    const model = composeFigure({
+      spec: specBarres(rural, [
+        groupe('g-invalide', { filtre: invalide }),
+        groupe('g-sain'),
+      ]),
+      reference, cohorts, discovery,
+      cahierTerritory: reference.find((t) => t.territoire === '22001')!,
+    })
+    const apercu = texteAppercuFiltre(model)!
+    expect(apercu).toContain('4 communes retenues sur 5')
+    expect(apercu).not.toContain('Z')
+    expect(apercu).not.toContain('0 commune retenue sur 0')
   })
 
   it('plan de lecture : prédicat de créneau et recalcul au niveau membre lus aux côtés de la figure', () => {
@@ -673,6 +696,56 @@ describe('dialogue — portée du filtre (#1453)', () => {
     await w.find('[data-portee-groupe="g1"]').setValue(false)
     expect(w.text()).toContain('population ≥')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
+  })
+
+  it('aperçu de figure : l’erreur d’un créneau non choisi n’y paraît pas', async () => {
+    const invalide: FiltreSpecData = {
+      conditions: { A: pop20000.conditions.A! }, expression: 'A ET Z', auto: false,
+    }
+    const spec = specUI({
+      groupes: [
+        groupePop('g1', 'Créneau littoral', littoralC),
+        groupePop('g2', 'Créneau cassé', invalide),
+      ],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await new Promise((r) => setTimeout(r, 350))
+    await attendreAcquisitions()
+    const apercu = w.find('[data-filtre-apercu]')
+    expect(apercu.exists()).toBe(true)
+    expect(apercu.text()).toContain('1 commune retenue sur 3')
+    expect(apercu.text()).not.toContain('Z')
+  })
+
+  it('aperçu en portée créneaux : l’erreur du créneau édité s’y montre seule', async () => {
+    const invalide: FiltreSpecData = {
+      conditions: { A: pop20000.conditions.A! }, expression: 'A ET Z', auto: false,
+    }
+    const spec = specUI({
+      groupes: [
+        groupePop('g1', 'Créneau littoral', littoralC),
+        groupePop('g2', 'Créneau cassé', invalide),
+      ],
+    })
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    // Portée g2 seul : son brouillon stocké est invalide — l'erreur paraît dans
+    // l'éditeur (ligne d'erreur de la portée) et Valider est bloqué.
+    await w.find('[data-portee-groupe="g2"]').setValue(true)
+    expect(w.find('[data-filtre-erreur]').text()).toContain('Z')
+    expect(boutonParTexte(w, 'Valider').attributes('disabled')).toBeDefined()
+    // Cocher aussi g1 : le contexte devient g1 (premier, valide). L'erreur
+    // stockée de g2 ne paraît plus : Valider écrirait le brouillon valide de
+    // g1 sur les deux créneaux — l'aperçu de portée montre ce résultat-là.
+    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    await new Promise((r) => setTimeout(r, 350))
+    await attendreAcquisitions()
+    expect(w.find('[data-filtre-erreur]').exists()).toBe(false)
+    const apercu = w.find('[data-filtre-apercu]')
+    expect(apercu.exists()).toBe(true)
+    expect(apercu.text()).toContain('1 commune retenue sur 3')
+    expect(apercu.text()).not.toContain('Z')
   })
 
   it('libellés de créneaux identiques : suffixés dans la liste et les noms accessibles', async () => {

@@ -202,9 +202,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // une erreur ne contamine que son créneau, celle de la figure reste globale.
   const groupesEcritsBruts = groupesDesBarres(barsSpec)
   const filtresCreneauxResolus = groupesEcritsBruts.map((groupe) => resoudreFiltre(groupe.filtre))
+  // Revue 5 : une erreur de créneau reste LOCALE à ses segments (raison du
+  // segment) — jamais promue en erreur globale `filterInfo`/`emptyText`, qui
+  // ne portent que l'erreur de la figure.
   const erreurFiltreGlobale = filtreResolu.erreur
-    ?? filtresCreneauxResolus.find((resolu) => resolu.erreur)?.erreur
-    ?? null
   const verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
     ?? groupesEcritsBruts
       .map((groupe) => verbaliserFiltre(groupe.filtre, { discovery, reference }))
