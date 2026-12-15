@@ -590,6 +590,46 @@ describe('dialogue — portée du filtre (#1453)', () => {
     expect(apercu.text()).not.toContain('2 communes retenues')
   })
 
+  it('les éditions survivent aux changements de portée : figure puis créneau puis figure', async () => {
+    const w = monterChoix(specDeuxCreneaux())
+    await attendreAcquisitions()
+    const champFigure = w.find('[data-filtre-expression]')
+    ;(champFigure.element as HTMLInputElement).value = 'NON A'
+    await champFigure.trigger('input')
+    // Aller au créneau 1 (son brouillon démarre de son filtre stocké)…
+    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect(w.text()).toContain('littorale')
+    // …éditer le créneau, revenir à la figure : l'édition de figure est toujours là.
+    const champCreneau = w.find('[data-filtre-expression]')
+    ;(champCreneau.element as HTMLInputElement).value = 'NON A'
+    await champCreneau.trigger('input')
+    await w.find('[data-portee-figure] input').setValue(true)
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
+    expect(w.text()).toContain('Rural dispersé')
+    // Revenir au créneau 1 : son édition NON A est conservée, pas le stocké.
+    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
+  })
+
+  it('changer de premier créneau conserve le brouillon de l’ancien premier', async () => {
+    const w = monterChoix(specDeuxCreneaux())
+    await attendreAcquisitions()
+    await w.find('[data-portee-groupe="g2"]').setValue(true)
+    expect(w.text()).toContain('population ≥')
+    const champ = w.find('[data-filtre-expression]')
+    ;(champ.element as HTMLInputElement).value = 'NON A'
+    await champ.trigger('input')
+    // Cocher g1 (premier dans l'ordre des créneaux) : contexte g1, brouillon stocké.
+    await w.find('[data-portee-groupe="g1"]').setValue(true)
+    expect(w.text()).toContain('littorale')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    // Décocher g1 : retour au contexte g2 — l'édition NON A y est toujours.
+    await w.find('[data-portee-groupe="g1"]').setValue(false)
+    expect(w.text()).toContain('population ≥')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('NON A')
+  })
+
   it('libellés de créneaux identiques : suffixés dans la liste et les noms accessibles', async () => {
     const spec = specUI({
       groupes: [

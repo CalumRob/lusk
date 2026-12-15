@@ -104,6 +104,13 @@ const draftFiltre = ref<FiltreSpecData>(filtreVideBrouillon())
 const draftFiltreFigure = ref<FiltreSpecData>(filtreVideBrouillon())
 const porteeFiltre = ref<'figure' | 'creneaux'>('figure')
 const groupesFiltreChoisis = ref<string[]>([])
+/**
+ * Brouillons par portée de la session du dialogue (#1453 revue) : celui de la
+ * figure (`draftFiltreFigure`) et un par créneau, initialisé depuis le filtre
+ * stocké du créneau à sa première ouverture. Changer de portée n'efface plus
+ * silencieusement une édition en cours — seul « Annuler » jette tout.
+ */
+const brouillonsFiltreCreneaux = ref<Record<string, FiltreSpecData>>({})
 function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
   return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
 }
@@ -114,34 +121,66 @@ function idsGroupesChoisisDansLordre(): string[] {
     .map((groupe, i) => idGroupe(groupe, i))
     .filter((id) => choisis.has(id))
 }
+/** La clé du contexte d'édition courant : la figure, ou le premier créneau choisi (ordre des créneaux). */
+function clePorteeCourante(): string {
+  if (porteeFiltre.value === 'figure') return 'figure'
+  const premier = idsGroupesChoisisDansLordre()[0]
+  return premier ? `creneau:${premier}` : 'figure'
+}
+function rangerBrouillon(cle: string): void {
+  if (cle === 'figure') {
+    draftFiltreFigure.value = copieFiltre(draftFiltre.value)
+  } else if (cle.startsWith('creneau:')) {
+    brouillonsFiltreCreneaux.value = {
+      ...brouillonsFiltreCreneaux.value,
+      [cle.slice('creneau:'.length)]: copieFiltre(draftFiltre.value),
+    }
+  }
+}
+function chargerBrouillon(cle: string): void {
+  if (cle === 'figure') {
+    draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+    return
+  }
+  const id = cle.slice('creneau:'.length)
+  const existant = brouillonsFiltreCreneaux.value[id]
+  if (existant) {
+    draftFiltre.value = copieFiltre(existant)
+    return
+  }
+  // Première ouverture du créneau : son brouillon démarre de son filtre stocké.
+  const index = draftBars.value.bars.findIndex((groupe, i) => idGroupe(groupe, i) === id)
+  const stocke = index >= 0 ? draftBars.value.bars[index]!.filtre : undefined
+  const initial = stocke ? copieFiltre(stocke) : filtreVideBrouillon()
+  brouillonsFiltreCreneaux.value = { ...brouillonsFiltreCreneaux.value, [id]: copieFiltre(initial) }
+  draftFiltre.value = copieFiltre(initial)
+}
+/** Range le brouillon du contexte quitté et charge celui du nouveau, s'ils diffèrent. */
+function basculerContexteFiltre(cleAvant: string): void {
+  const cleApres = clePorteeCourante()
+  if (cleApres === cleAvant) return
+  rangerBrouillon(cleAvant)
+  chargerBrouillon(cleApres)
+}
 function surPorteeFigure(): void {
+  const cleAvant = clePorteeCourante()
   porteeFiltre.value = 'figure'
   groupesFiltreChoisis.value = []
-  draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+  basculerContexteFiltre(cleAvant)
 }
 function surGroupeCoche(groupeId: string, coche: boolean): void {
-  const premierAvant = idsGroupesChoisisDansLordre()[0] ?? null
-  // En quittant la portée figure, son brouillon en cours est mis de côté tel quel.
-  if (porteeFiltre.value === 'figure' && coche) draftFiltreFigure.value = copieFiltre(draftFiltre.value)
+  const cleAvant = clePorteeCourante()
   const restants = new Set(groupesFiltreChoisis.value)
   if (coche) restants.add(groupeId)
   else restants.delete(groupeId)
   groupesFiltreChoisis.value = draftBars.value.bars
     .map((groupe, i) => idGroupe(groupe, i))
     .filter((id) => restants.has(id))
-  if (!groupesFiltreChoisis.value.length) {
-    surPorteeFigure()
-    return
-  }
-  porteeFiltre.value = 'creneaux'
-  // Le contexte d'édition repart du filtre du PREMIER créneau choisi (ordre des
-  // créneaux) quand ce premier change ; l'ajout d'un créneau après ne reset rien.
-  const premierApres = groupesFiltreChoisis.value[0]!
-  if (premierApres !== premierAvant) {
-    const index = draftBars.value.bars.findIndex((groupe, i) => idGroupe(groupe, i) === premierApres)
-    const filtreCreneau = index >= 0 ? draftBars.value.bars[index]!.filtre : undefined
-    draftFiltre.value = filtreCreneau ? copieFiltre(filtreCreneau) : filtreVideBrouillon()
-  }
+  porteeFiltre.value = groupesFiltreChoisis.value.length ? 'creneaux' : 'figure'
+  // Le contexte d'édition suit le PREMIER créneau choisi (ordre des créneaux) :
+  // il change de brouillon quand ce premier change, l'ajout d'un créneau après
+  // ne reset rien — et chaque contexte garde son édition en session.
+  basculerContexteFiltre(cleAvant)
 }
 const onglet = ref<'donnees' | 'filtre'>('donnees')
 /** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms) : composer à chaque frappe coûterait cher. */
@@ -474,6 +513,7 @@ function initFromProps(): void {
     draftBars.value = barresVides()
     draftFiltre.value = filtreVideBrouillon()
     draftFiltreFigure.value = filtreVideBrouillon()
+    brouillonsFiltreCreneaux.value = {}
     porteeFiltre.value = 'figure'
     groupesFiltreChoisis.value = []
     onglet.value = 'donnees'
@@ -487,6 +527,7 @@ function initFromProps(): void {
     ? copieFiltre(props.spec.filtre)
     : filtreVideBrouillon()
   draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+  brouillonsFiltreCreneaux.value = {}
   // Portée par défaut : la figure entière, même si des créneaux portent un filtre (#1453).
   porteeFiltre.value = 'figure'
   groupesFiltreChoisis.value = []
@@ -961,12 +1002,9 @@ function onPrereglageChange(id: string): void {
     return
   }
   if (avant.mark === 'bar' && niveauNuageConserve) draftLevel.value = niveauNuageConserve
-  // Quitter les Barres en portée créneaux : le brouillon édité redevient celui de la figure (#1453).
-  if (avant.mark === 'bar' && porteeFiltre.value === 'creneaux') {
-    porteeFiltre.value = 'figure'
-    groupesFiltreChoisis.value = []
-    draftFiltre.value = copieFiltre(draftFiltreFigure.value)
-  }
+  // Quitter les Barres en portée créneaux : le brouillon du créneau est rangé
+  // en session (#1453 revue), celui édité redevient celui de la figure.
+  if (avant.mark === 'bar' && porteeFiltre.value === 'creneaux') surPorteeFigure()
   // keep encodings that still apply
   const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
   for (const enc of next.encodings) {
