@@ -14,7 +14,7 @@
 # téléchargement de cron.
 MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
   ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference,
-  ~date_publication, ~licence, ~note, ~mode, ~type,
+  ~date_publication, ~licence, ~note, ~mode, ~type, ~sha256,
   "aedar_adresses",
   paste0(
     "INSEE / AEDAR — spine des adresses résidentielles bretonnes ",
@@ -35,7 +35,7 @@ MANIFEST_AEDAR_ADRESSES <- tibble::tribble(
     "du PC à la preuve PR4 (aucune valeur inventée) ; une fois fixé, toute ",
     "divergence d'octets arrête la lecture. Mode manuel : jamais un cron."
   ),
-  "manuel", "fichier"
+  "manuel", "fichier", NA_character_
 )
 
 # verifier_contrat_mobilite_aedar_adresses ----------------------------------------
