@@ -318,6 +318,27 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
   })
 
+  it('choisir Population puis un niveau écrit le rattachement population au Valider (#1472)', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await actionDetail(w, 'Ajouter une série')!.trigger('click')
+    await flushPromises()
+    await w.find('[data-rattachement-population]').trigger('click')
+    await flushPromises()
+
+    // Le niveau par défaut est le type du Cahier quand la Cellule l'autorise (commune → ici Cahier commune).
+    expect((w.find('[data-niveau-population]').element as HTMLSelectElement).value).toBe('commune')
+    await w.find('[data-niveau-population]').setValue('region')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const spec = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(spec.courbe?.series).toHaveLength(1)
+    expect(spec.courbe?.series[0]!.territory).toEqual({ kind: 'population', level: 'region' })
+    expect(spec.courbe?.axe).toBe('horizon')
+  })
+
   it('« Changer l’indicateur » reste borné au même axe et à la même unité', async () => {
     const w = monter()
     await itemParTexte(w, 'Accès aux équipements')!.trigger('click')

@@ -71,7 +71,11 @@ function modeleSimple(): FigureCourbeModel {
   return modele([a!, b!])
 }
 
-function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel = modeleSimple()) {
+function monter(
+  spec: FigureCourbeSpec = specSimple(),
+  model: FigureCourbeModel = modeleSimple(),
+  extra: Record<string, unknown> = {},
+) {
   return mount(CourbeCanvas, {
     props: {
       spec,
@@ -82,6 +86,7 @@ function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel 
       axeLibelle: 'Durée',
       loading: false,
       cible: { kind: 'nouvelle' } as const,
+      ...extra,
     },
   })
 }
@@ -153,6 +158,59 @@ describe('toile de Courbe (#1471)', () => {
     await new DOMWrapper(option).trigger('click')
     const next = w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec
     expect(next.series[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(next.series[1]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+  })
+
+  it('le choix Population déploie la série, montre le compte de membres et limite les niveaux à la Cellule (#1472)', async () => {
+    const discovery = [
+      { resource_id: 'acces', label: 'Accès aux équipements', unit: '%', allowed_levels: ['commune', 'epci'] },
+    ] as any
+    const specPop: FigureCourbeSpec = {
+      axe: 'horizon',
+      series: [{ id: 's-pop', cell: cellule('acces'), territory: { kind: 'population', level: 'epci' } }],
+      nameSource: 'cellule',
+      colourSource: 'cellule',
+    }
+    const lignePop = (territoire: string, nom: string, color: string): FigureCourbeSerieModel => ({
+      ...serieModele(`s-pop|${territoire}`, nom, [10, 20, 30, 40], color),
+      key: `s-pop|${territoire}`,
+      cellLabel: 'Accès aux équipements',
+      territory: { id: territoire, type: 'epci', nom },
+      generatedBy: { serieId: 's-pop', level: 'epci' },
+    })
+    const w = monter(specPop, modele([
+      lignePop('200000001', 'EPCI X', '#111111'),
+      lignePop('200000002', 'EPCI Y', '#111111'),
+    ]), { discovery })
+
+    await w.find('[data-serie-item="s-pop"]').trigger('click')
+    const panneau = w.find('[data-panneau]')
+    expect(panneau.exists()).toBe(true)
+    expect(panneau.text()).toContain('Accès aux équipements')
+    expect(panneau.find('[data-membres-population]').text()).toBe('2 EPCI')
+    expect(panneau.find('[data-libelle-serie]').exists()).toBe(false)
+    expect(panneau.find('[data-demi-teinte]').exists()).toBe(false)
+    expect(panneau.find('[data-note-population]').text()).toContain('nom et teinte automatiques')
+    expect(panneau.find('[data-territoire-declencheur]').text()).toBe('Population')
+
+    const select = panneau.find('[data-niveau-population]')
+    expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual(['commune', 'epci'])
+    await select.setValue('commune')
+    const modifiee = w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec
+    expect(modifiee.series[0]!.territory).toEqual({ kind: 'population', level: 'commune' })
+    expect(modifiee.series[0]!.id).toBe('s-pop')
+  })
+
+  it('une série explicite peut choisir Population ; le Cahier/Fixé reste accessible (#1472)', async () => {
+    const discovery = [
+      { resource_id: 'acces', label: 'Accès aux équipements', unit: '%', allowed_levels: ['commune', 'region'] },
+    ] as any
+    const w = monter(specSimple(), modeleSimple(), { discovery })
+    await w.find('[data-serie-item="s1"]').trigger('click')
+    await w.find('[data-rattachement-population]').trigger('click')
+    const next = w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec
+    // Le type du Cahier (commune) est autorisé : c'est le niveau par défaut.
+    expect(next.series[0]!.territory).toEqual({ kind: 'population', level: 'commune' })
     expect(next.series[1]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
   })
 

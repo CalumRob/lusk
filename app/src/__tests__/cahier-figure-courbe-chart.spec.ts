@@ -189,6 +189,24 @@ describe('CahierLineChart — traits, points et absences (#1471)', () => {
     expect(w.emitted('selectSerie')).toEqual([['s1']])
   })
 
+  it('une ligne générée par population sélectionne sa série parente et porte la Cellule en en-tête d’infobulle (#1472)', async () => {
+    const generee = serieModele('pop|22', 'Département 22', [10, 20, 30, 40], {
+      key: 'pop|22',
+      cellLabel: 'Accès aux équipements',
+      territory: { id: '22', type: 'departement', nom: 'Département 22' },
+      generatedBy: { serieId: 'pop', level: 'departement' },
+    })
+    const w = monter(modele([generee]), { interactive: true, toile: true })
+    await w.find('[data-serie-id="pop|22"]').trigger('click')
+    expect(w.emitted('selectSerie')).toEqual([['pop']])
+
+    const avecInfobulle = monter(modele([generee]))
+    await avecInfobulle.find('[data-zone-point="pop|22|15"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const tooltip = avecInfobulle.find('.cahier-figure-tooltip')
+    expect(tooltip.text()).toContain('Accès aux équipements')
+    expect(tooltip.text()).toContain('Département 22')
+  })
+
   it('la légende d’une série absente porte son suffixe honnête et un trait de couleur', () => {
     const legend = [
       { key: 's1', label: 'Accès aux équipements', color: '#111111', missing: false },
