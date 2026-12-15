@@ -158,3 +158,52 @@ aedar_v2_appel_brut <- function(fichiers, verify_hashes = FALSE) {
 vintages_aedar_v2 <- function() {
   vintages_aedar(cache = tempfile("cache-vide-"))
 }
+
+# Index de la ligne de combinaison (axes donnés) dans le descripteur aligné.
+aedar_combo_row <- function(desc, axes = list()) {
+  cb <- combinaisons_forme(desc)
+  sel <- rep(TRUE, nrow(cb))
+  for (nm in names(axes)) sel <- sel & cb[[nm]] == axes[[nm]]
+  stopifnot(sum(sel) == 1L)
+  which(sel)
+}
+
+aedar_col_cible <- function(jeu, cible, type) {
+  cle <- cle_territoire(type, cible)
+  pos <- match(cle, cle_territoire(jeu$types_cibles, jeu$ordre_cibles))
+  stopifnot(!is.na(pos))
+  pos
+}
+
+# La cellule d'une cible (et d'axes éventuels) dans un résultat aligné AEDAR.
+cellule_aedar_v2 <- function(res, jeu, cible, type, axes = list()) {
+  row <- aedar_combo_row(res$descripteur, axes)
+  col <- aedar_col_cible(jeu, cible, type)
+  cell <- list(
+    statut = unname(res$cellules$statuts[row, col]),
+    jeu = unname(res$cellules$source_set_indexes[row, col]))
+  if (isTRUE(res$descripteur$composable)) {
+    cell$numerateur <- unname(res$cellules$numerateurs[row, col])
+    cell$denominateur <- unname(res$cellules$denominators[row, col])
+  } else {
+    cell$valeur <- unname(res$cellules$valeurs[row, col])
+  }
+  cell
+}
+
+sources_cellule_aedar_v2 <- function(res, jeu, cible, type, axes = list()) {
+  cell <- cellule_aedar_v2(res, jeu, cible, type, axes)
+  idx <- res$descripteur$source_sets[[cell$jeu]]
+  sort(as.character(res$descripteur$sources$source_id[idx]))
+}
+
+ronde_aedar_v2 <- function(res, jeu) {
+  recu <- ecrire_forme_commune(
+    res$cellules, res$descripteur, jeu$ordre_cibles,
+    repertoire = tempfile("formes-aedar-"),
+    types_cibles = jeu$types_cibles)
+  testthat::expect_identical(
+    lire_forme_commune(recu$chemin, jeu$ordre_cibles, jeu$types_cibles),
+    recu$forme)
+  recu
+}

@@ -1,0 +1,276 @@
+# ressources_aedar ----------------------------------------------------------------
+# Les trois définitions de ressources v2 de l'AEDAR (#1363 PR4, Q-A1 =
+# trois ressources, décision owner round 2) : la couche 2 tranche l'agrégat
+# `agregats_aedar` (admin seulement) en Cellules de Forme commune — ni
+# recalcul, ni seconde copie d'un fait, ni comparaison. Contrat d'entrée
+# uniforme : agregats, jeu_reference, vintages ; sortie list(cellules,
+# descripteur) où `cellules` est un tableau ALIGNÉ (matrices par combinaison ×
+# cible) — le chemin gros volume de l'écrivain unique, sans table longue par
+# cellule (la distribution AEDAR fait 62 040 combinaisons × 1 655 cibles).
+#
+#   - `aedar_part` : composable %, axes typequ (235 TYPEQU du registre 2025 +
+#     `ensemble`) × horizon (5/10/15/20) × mode (6 codes source). Composantes
+#     d'une part = (part × n_addresses) / n_addresses — la composition pondérée
+#     par les adresses de la loi unique de l'app. Blocs valides : 235 TYPEQU ×
+#     4 horizons × 6 modes ∪ ensemble × 4 horizons × 5 modes SANS transit_gain
+#     (les 40 lectures d'ensemble du producteur : 5 modes × 4 horizons × 2
+#     familles).
+#   - `aedar_moyenne` : composable `équipements / adresse`, mêmes axes et mêmes
+#     blocs ; Composantes (moyenne × n_addresses) / n_addresses.
+#   - `aedar_distribution` : valeur `équipements`, axes typequ (235 TYPEQU
+#     réels seulement — pas d'ensemble), horizon, mode (6) × statistique (11 :
+#     min, max, decile1..decile9). valid_combinations NULL (produit complet).
+#
+# Statuts : partagés statut_part / statut_valeur. Une part / moyenne perdurable
+# suit n_addresses > 0 (un territoire couvert avec 0 adresse ou un zonage
+# reste not_available sans nombres) ; une distribution est mesurée ssi la
+# valeur source est finie (non couvert => NA => not_available). Les cellules
+# d'ensemble viennent des numérateurs + drapeaux d'ok calculés en couche 1
+# (jamais redérivés ici) ; un drapeau faux publie not_available sans nombres.
+# Provenance fidèle par cible : chaque territoire admin porte SON fichier
+# d'agrégat ({aedar_aggregate_<niveau>}) ; un slot zonage (cohérent, non
+# rempli en PR4 — cohortes) porte le jeu complet des quatre fichiers. Dérivation
+# auditable : `source` aux quatre niveaux admin calculés (la source publie le
+# chiffre par territoire) ; les zonages ne portent aucun fait et ne sont pas
+# déclarés (loi A).
+
+aedar_ids_sources_agregats <- function() {
+  paste0("aedar_aggregate_", AEDAR_AGGREGATE_LEVELS)
+}
+
+# Aligne les faits AEDAR (type, code, typequ) sur le jeu de cibles et retourne
+# l'index dense (cible × TYPEQU) dans les faits. Refuse bruyamment : cible hors
+# jeu, doublon cible × TYPEQU, TYPEQU hors registre 2025.
+aedar_aligner_agregats <- function(agregats, jeu_reference, resource_id) {
+  if (!is.list(agregats) || is.data.frame(agregats) ||
+      !is.data.frame(agregats$facts) || !is.data.frame(agregats$territoires)) {
+    fail_ressource_v2("« ", resource_id, " » : l'agrégat AEDAR doit porter ",
+                      "facts et territoires (tables).")
+  }
+  faits <- agregats$facts
+  colonnes_requises(faits, c("type", "code", "typequ", "n_addresses",
+                             "n_observed", "coverage_status"), resource_id)
+  territoires <- lignes_par_cibles(agregats$territoires, jeu_reference)
+  cles_jeu <- cle_territoire(jeu_reference$types_cibles,
+                             jeu_reference$ordre_cibles)
+  codes <- as.character(faits$code)
+  types <- as.character(faits$type)
+  tq <- as.character(faits$typequ)
+  if (anyNA(codes) || anyNA(types) || anyNA(tq)) {
+    fail_ressource_v2("« ", resource_id, " » : identité (type, code, typequ) ",
+                      "NA dans les faits AEDAR.")
+  }
+  cles_faits <- cle_territoire(types, codes)
+  hors <- setdiff(unique(cles_faits), cles_jeu)
+  if (length(hors)) {
+    fail_ressource_v2("« ", resource_id, " » : cible(s) hors du jeu dans les ",
+                      "faits AEDAR : ",
+                      paste(gsub("\r", ":", utils::head(hors, 10L)),
+                            collapse = ", "))
+  }
+  cle <- paste(cles_faits, tq, sep = "\r")
+  if (anyDuplicated(cle) > 0L) {
+    fautif <- cle[duplicated(cle)][1L]
+    fail_ressource_v2("« ", resource_id, " » : doublon territoire × TYPEQU ",
+                      "dans les faits AEDAR : ",
+                      gsub("\r", ":", fautif, fixed = TRUE))
+  }
+  registre <- as.character(read_aedar_typequ_registry()$TYPEQU)
+  hors_tq <- setdiff(unique(tq), registre)
+  if (length(hors_tq)) {
+    fail_ressource_v2("« ", resource_id, " » : TYPEQU hors du registre 2025 : ",
+                      paste(utils::head(hors_tq, 5L), collapse = ", "))
+  }
+  n <- length(cles_jeu)
+  grille_cles <- paste(rep(cles_jeu, each = length(registre)),
+                       rep(registre, times = n), sep = "\r")
+  idx <- matrix(match(grille_cles, cle), nrow = n, ncol = length(registre),
+                byrow = TRUE)
+  list(faits = faits, territoires = territoires, idx = idx,
+       registre = registre, n = n)
+}
+
+# Les sources et jeux de sources fidèles d'une cible AEDAR : le fichier de
+# l'agrégat du niveau pour un territoire admin, le jeu complet des quatre
+# fichiers pour un slot zonage (aucun fait en PR4). La table `sources` suit
+# l'ordre des niveaux ; les jeux sont dédupliqués par jeux_distincts().
+aedar_sources_jeux <- function(jeu_reference, vintages) {
+  ids <- aedar_ids_sources_agregats()
+  sources <- sources_depuis_vintages(ids, vintages)
+  ensembles <- lapply(seq_along(jeu_reference$ordre_cibles), function(i) {
+    type <- jeu_reference$types_cibles[[i]]
+    if (type %in% AEDAR_AGGREGATE_LEVELS) {
+      index_sources(paste0("aedar_aggregate_", type), sources)
+    } else {
+      index_sources(ids, sources)
+    }
+  })
+  jeux <- jeux_distincts(ensembles)
+  list(sources = sources, jeux = jeux)
+}
+
+# Les deux ressources composables (part / moyenne) partagent la même
+# construction ; seule la famille de mesure change (`share` / `mean`) et
+# l'unité.
+aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
+                                       jeu_reference, vintages) {
+  jeu <- valider_jeu_reference(jeu_reference)
+  al <- aedar_aligner_agregats(agregats, jeu, resource_id)
+  reels <- al$registre
+  n <- al$n
+  axes <- list(
+    list(name = "typequ", keys = c(reels, AEDAR_TYPEQU_ENSEMBLE)),
+    list(name = "horizon", keys = AEDAR_HORIZONS),
+    list(name = "mode", keys = AEDAR_MODES))
+  blocs <- list(
+    list(typequ = reels, horizon = AEDAR_HORIZONS, mode = AEDAR_MODES),
+    list(typequ = AEDAR_TYPEQU_ENSEMBLE, horizon = AEDAR_HORIZONS,
+         mode = AEDAR_MODES_ENSEMBLE))
+  sources_jeux <- aedar_sources_jeux(jeu, vintages)
+  derivation <- derivation_source(
+    niveaux_calcules_agregats(agregats$territoires, jeu))
+  desc <- descripteur_ressource(
+    resource_id, unit, TRUE, axes, jeu, sources_jeux$sources,
+    sources_jeux$jeux$source_sets, derivation, valid_combinations = blocs)
+  mesures <- character(0)
+  for (h in AEDAR_HORIZONS) {
+    for (mode in AEDAR_MODES) {
+      mesures <- c(mesures, paste0("count_", h, "_", mode, "_", famille))
+    }
+  }
+  colonnes_requises(al$faits, mesures, resource_id)
+  combos <- combinaisons_forme(desc)
+  ncombo <- nrow(combos)
+  numerateurs <- matrix(NA_real_, nrow = ncombo, ncol = n)
+  denominateurs <- matrix(NA_real_, nrow = ncombo, ncol = n)
+  statuts <- matrix("not_available", nrow = ncombo, ncol = n)
+  den <- as.numeric(al$territoires$n_addresses)
+  den_bloc <- matrix(den, nrow = length(reels), ncol = n, byrow = TRUE)
+  famille_ensemble <- if (identical(famille, "share")) "part" else "moyenne"
+  faits <- al$faits
+  idx <- al$idx
+  for (h in AEDAR_HORIZONS) {
+    for (mode in AEDAR_MODES) {
+      col <- paste0("count_", h, "_", mode, "_", famille)
+      val_tq <- faits[[col]][idx]
+      dim(val_tq) <- c(n, length(reels))
+      tv <- t(val_tq)
+      st <- statut_part(as.vector(tv * den_bloc), as.vector(den_bloc))
+      rows <- which(combos$typequ != AEDAR_TYPEQU_ENSEMBLE &
+                      combos$horizon == h & combos$mode == mode)
+      if (length(rows) != length(reels) ||
+          !identical(as.character(combos$typequ[rows]), reels)) {
+        fail_ressource_v2("« ", resource_id, " » : ordre des combinaisons ",
+                          "inattendu pour le mode ", mode, ", horizon ", h)
+      }
+      numerateurs[rows, ] <- matrix(st$numerateur, nrow = length(reels),
+                                    ncol = n)
+      denominateurs[rows, ] <- matrix(st$denominateur, nrow = length(reels),
+                                      ncol = n)
+      statuts[rows, ] <- matrix(st$statut, nrow = length(reels), ncol = n)
+      if (mode %in% AEDAR_MODES_ENSEMBLE) {
+        rows_e <- which(combos$typequ == AEDAR_TYPEQU_ENSEMBLE &
+                          combos$horizon == h & combos$mode == mode)
+        if (length(rows_e) != 1L) {
+          fail_ressource_v2("« ", resource_id, " » : ligne d'ensemble ",
+                            "introuvable (mode ", mode, ", horizon ", h, ")")
+        }
+        num_ens <- as.numeric(al$territoires[[
+          paste0("ensemble_", famille_ensemble, "_", h, "_", mode,
+                 "_numerateur")]])
+        ok_ens <- as.logical(al$territoires[[
+          paste0("ensemble_", famille_ensemble, "_", h, "_", mode, "_ok")]])
+        if (any(ok_ens %in% TRUE &
+                  (!is.finite(num_ens) | !is.finite(den) | den <= 0))) {
+          fail_ressource_v2("« ", resource_id, " » : lecture d'ensemble ",
+                            "déclarée disponible sans preuve numérique ",
+                            "(mode ", mode, ", horizon ", h, ").")
+        }
+        num_ens[is.na(ok_ens) | !ok_ens] <- NA_real_
+        st_ens <- statut_part(num_ens, den)
+        numerateurs[rows_e, ] <- st_ens$numerateur
+        denominateurs[rows_e, ] <- st_ens$denominateur
+        statuts[rows_e, ] <- st_ens$statut
+      }
+    }
+  }
+  src_idx <- matrix(as.integer(sources_jeux$jeux$jeu), nrow = ncombo,
+                    ncol = n, byrow = TRUE)
+  cellules <- combos
+  cellules$numerateurs <- numerateurs
+  cellules$denominators <- denominateurs
+  cellules$statuts <- statuts
+  cellules$source_set_indexes <- src_idx
+  list(cellules = cellules, descripteur = desc)
+}
+
+ressource_aedar_part <- function(agregats, jeu_reference, vintages) {
+  aedar_ressource_composable(
+    "aedar_part", "%", "share", agregats, jeu_reference, vintages)
+}
+
+ressource_aedar_moyenne <- function(agregats, jeu_reference, vintages) {
+  aedar_ressource_composable(
+    "aedar_moyenne", "équipements / adresse", "mean", agregats,
+    jeu_reference, vintages)
+}
+
+ressource_aedar_distribution <- function(agregats, jeu_reference, vintages) {
+  resource_id <- "aedar_distribution"
+  jeu <- valider_jeu_reference(jeu_reference)
+  al <- aedar_aligner_agregats(agregats, jeu, resource_id)
+  reels <- al$registre
+  n <- al$n
+  axes <- list(
+    list(name = "typequ", keys = reels),
+    list(name = "horizon", keys = AEDAR_HORIZONS),
+    list(name = "mode", keys = AEDAR_MODES),
+    list(name = "statistique", keys = AEDAR_STATISTIQUES))
+  sources_jeux <- aedar_sources_jeux(jeu, vintages)
+  derivation <- derivation_source(
+    niveaux_calcules_agregats(agregats$territoires, jeu))
+  desc <- descripteur_ressource(
+    resource_id, "équipements", FALSE, axes, jeu, sources_jeux$sources,
+    sources_jeux$jeux$source_sets, derivation, valid_combinations = NULL)
+  mesures <- character(0)
+  for (h in AEDAR_HORIZONS) {
+    for (mode in AEDAR_MODES) {
+      for (stat in AEDAR_STATISTIQUES) {
+        mesures <- c(mesures, paste0("count_", h, "_", mode, "_", stat))
+      }
+    }
+  }
+  colonnes_requises(al$faits, mesures, resource_id)
+  combos <- combinaisons_forme(desc)
+  ncombo <- nrow(combos)
+  valeurs <- matrix(NA_real_, nrow = ncombo, ncol = n)
+  statuts <- matrix("not_available", nrow = ncombo, ncol = n)
+  faits <- al$faits
+  idx <- al$idx
+  for (h in AEDAR_HORIZONS) {
+    for (mode in AEDAR_MODES) {
+      for (stat in AEDAR_STATISTIQUES) {
+        col <- paste0("count_", h, "_", mode, "_", stat)
+        val_tq <- faits[[col]][idx]
+        dim(val_tq) <- c(n, length(reels))
+        st <- statut_valeur(as.vector(t(val_tq)))
+        rows <- which(combos$horizon == h & combos$mode == mode &
+                        combos$statistique == stat)
+        if (length(rows) != length(reels) ||
+            !identical(as.character(combos$typequ[rows]), reels)) {
+          fail_ressource_v2("« ", resource_id, " » : ordre des combinaisons ",
+                            "inattendu (", mode, ", ", h, ", ", stat, ")")
+        }
+        valeurs[rows, ] <- matrix(st$valeur, nrow = length(reels), ncol = n)
+        statuts[rows, ] <- matrix(st$statut, nrow = length(reels), ncol = n)
+      }
+    }
+  }
+  src_idx <- matrix(as.integer(sources_jeux$jeux$jeu), nrow = ncombo,
+                    ncol = n, byrow = TRUE)
+  cellules <- combos
+  cellules$valeurs <- valeurs
+  cellules$statuts <- statuts
+  cellules$source_set_indexes <- src_idx
+  list(cellules = cellules, descripteur = desc)
+}
