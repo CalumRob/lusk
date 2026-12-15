@@ -4,10 +4,10 @@
 # resolver reads each fingerprint where it already lives and records each leaf.
 
 # Producer-side lineage helpers moved out of the deleted v1 publication
-# modules (#1354): the AEDAR manifest lookup, the provenance source reader and
-# the typed release-freeze error remain the single implementation.
+# modules (#1354): the provenance source reader and the typed release-freeze
+# error remain the single implementation. The AEDAR comparison manifest lookup
+# is retired with the presets (Q-A3, #1363 PR5).
 
-NOM_MANIFESTE_COMPARAISON_AEDAR <- "aedar_comparison_manifest.json"
 
 # Où la sortie porte ses fichiers canoniques AEDAR : le PREMIER répertoire
 # candidat qui les a tous, sinon NULL.
@@ -134,47 +134,14 @@ resoudre_source_derivee_raccordement <- function(declaration, digests,
   records
 }
 
-manifeste_aedar_evidence <- function(sortie, evidence) {
-  if (!is.null(evidence$aedar_manifest)) return(evidence$aedar_manifest)
-  if (is.null(sortie)) return(NULL)
-  directory <- localiser_aedar_sortie(sortie)
-  if (is.null(directory)) return(NULL)
-  path <- file.path(directory, NOM_MANIFESTE_COMPARAISON_AEDAR)
-  if (!file.exists(path)) return(NULL)
-  validate_aedar_comparison_manifest_file(path, directory, verify_parts = FALSE)
-}
-
 resoudre_source_derivee_aedar <- function(declaration, sortie = NULL,
                                           evidence = list()) {
   records <- lapply(declaration$inputs, function(input) {
     expected <- declaration$expected[[input]]
-    if (identical(input, "aedar_comparison_input_content_version")) return(NULL)
     ligne_source_derivee(declaration$source_id, input, "producer_pin",
       algorithm = expected$algorithm, expected = expected$digest,
       observed = expected$digest, evidence_kind = "producer_constant")
   })
-  records <- Filter(Negate(is.null), records)
-  manifest <- manifeste_aedar_evidence(sortie, evidence)
-  valid <- FALSE
-  observed <- NA_character_
-  detail <- "AEDAR comparison manifest is missing"
-  if (!is.null(manifest)) {
-    observed <- as.character(manifest$input_content_version)[[1L]]
-    valid <- isTRUE(tryCatch({
-      validate_aedar_comparison_input_identity(manifest$input_identity,
-        manifest$input_content_version,
-        reference_content_version = manifest$reference_content_version,
-        require_littoral = is.list(manifest$littoral_summaries) &&
-          isTRUE(manifest$littoral_summaries$row_count > 0L))
-      TRUE
-    }, error = function(e) { detail <<- conditionMessage(e); FALSE }))
-    if (valid) detail <- ""
-  }
-  records[["aedar_comparison_input_content_version"]] <-
-    ligne_source_derivee(declaration$source_id,
-      "aedar_comparison_input_content_version", "manifest_input",
-      expected = observed, observed = observed, absent = !valid, valid = valid,
-      detail = detail)
   stats::setNames(records, declaration$inputs)
 }
 
