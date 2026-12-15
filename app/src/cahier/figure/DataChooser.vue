@@ -26,7 +26,8 @@ import {
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
-  FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_SECTION_BARRES_LABEL, FIGURE_SECTION_FILTRE_LABEL,
+  FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_PORTEE_FIGURE_LABEL,
+  FIGURE_FILTRE_PORTEE_LABEL, FIGURE_SECTION_BARRES_LABEL, FIGURE_SECTION_FILTRE_LABEL,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
@@ -45,10 +46,10 @@ import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
 import {
-  ajouterBarre, ajouterBarreDansGroupe, assurerIdsBarres, barresVides, empilerSegment, raisonUniteDifferente, segmentDe,
-  uniteIndicateur, uniteVerrouillee,
+  ajouterBarre, ajouterBarreDansGroupe, appliquerFiltreGroupes, assurerIdsBarres, barresVides, empilerSegment,
+  raisonUniteDifferente, segmentDe, uniteIndicateur, uniteVerrouillee,
 } from './barres/brouillon'
-import { sousBarres } from './barres/types'
+import { idGroupe, sousBarres } from './barres/types'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -93,6 +94,54 @@ const activeEncoding = ref<FigureEncoding | null>(null)
 /** Le brouillon du filtre de population (#1089 revue) : rien n'entre dans le document avant Valider. */
 function filtreVideBrouillon(): FiltreSpecData { return { conditions: {}, expression: '', auto: true } }
 const draftFiltre = ref<FiltreSpecData>(filtreVideBrouillon())
+/**
+ * Portée du filtre aux Barres (#1453) : « Figure entière » (défaut) ou un ou
+ * plusieurs créneaux. `draftFiltre` est le brouillon édité dans la portée
+ * courante ; `draftFiltreFigure` garde le brouillon de la figure pendant une
+ * édition par créneau — rien n'entre dans la spec avant « Valider ».
+ */
+const draftFiltreFigure = ref<FiltreSpecData>(filtreVideBrouillon())
+const porteeFiltre = ref<'figure' | 'creneaux'>('figure')
+const groupesFiltreChoisis = ref<string[]>([])
+function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
+  return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
+}
+/** Les créneaux choisis dans l'ORDRE DES CRÉNEAUX (jamais l'ordre des clics, #1453). */
+function idsGroupesChoisisDansLordre(): string[] {
+  const choisis = new Set(groupesFiltreChoisis.value)
+  return draftBars.value.bars
+    .map((groupe, i) => idGroupe(groupe, i))
+    .filter((id) => choisis.has(id))
+}
+function surPorteeFigure(): void {
+  porteeFiltre.value = 'figure'
+  groupesFiltreChoisis.value = []
+  draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+}
+function surGroupeCoche(groupeId: string, coche: boolean): void {
+  const premierAvant = idsGroupesChoisisDansLordre()[0] ?? null
+  // En quittant la portée figure, son brouillon en cours est mis de côté tel quel.
+  if (porteeFiltre.value === 'figure' && coche) draftFiltreFigure.value = copieFiltre(draftFiltre.value)
+  const restants = new Set(groupesFiltreChoisis.value)
+  if (coche) restants.add(groupeId)
+  else restants.delete(groupeId)
+  groupesFiltreChoisis.value = draftBars.value.bars
+    .map((groupe, i) => idGroupe(groupe, i))
+    .filter((id) => restants.has(id))
+  if (!groupesFiltreChoisis.value.length) {
+    surPorteeFigure()
+    return
+  }
+  porteeFiltre.value = 'creneaux'
+  // Le contexte d'édition repart du filtre du PREMIER créneau choisi (ordre des
+  // créneaux) quand ce premier change ; l'ajout d'un créneau après ne reset rien.
+  const premierApres = groupesFiltreChoisis.value[0]!
+  if (premierApres !== premierAvant) {
+    const index = draftBars.value.bars.findIndex((groupe, i) => idGroupe(groupe, i) === premierApres)
+    const filtreCreneau = index >= 0 ? draftBars.value.bars[index]!.filtre : undefined
+    draftFiltre.value = filtreCreneau ? copieFiltre(filtreCreneau) : filtreVideBrouillon()
+  }
+}
 const onglet = ref<'donnees' | 'filtre'>('donnees')
 /** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms) : composer à chaque frappe coûterait cher. */
 const brouillonApercu = ref<CahierFigureSpec | null>(null)
@@ -129,7 +178,18 @@ const valeursChargement = ref(false)
 /** L'unité de la première barre : toute autre unité est grisée, avec la raison. */
 const uniteBarres = computed(() => uniteVerrouillee(draftBars.value, props.discovery))
 
+/** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée créneaux (#1453). */
+function filtreFigureBrouillon(): FiltreSpecData {
+  return estBarres.value && porteeFiltre.value === 'creneaux' ? draftFiltreFigure.value : draftFiltre.value
+}
+
 function specBrouillon(): CahierFigureSpec {
+  const filtreFigure = filtreFigureBrouillon()
+  // En portée créneaux, le brouillon édité est COPIÉ sur chaque créneau choisi
+  // (aperçu comme validation) ; hors portée, la toile part telle quelle.
+  const idsChoisis = estBarres.value && porteeFiltre.value === 'creneaux'
+    ? idsGroupesChoisisDansLordre()
+    : []
   return {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
@@ -139,10 +199,12 @@ function specBrouillon(): CahierFigureSpec {
     texts: props.spec?.texts ?? {},
     ...(props.spec?.alignments ? { alignments: props.spec.alignments } : {}),
     ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
-    ...(Object.keys(draftFiltre.value.conditions).length
-      ? { filtre: JSON.parse(JSON.stringify(draftFiltre.value)) as FiltreSpecData }
+    ...(Object.keys(filtreFigure.conditions).length
+      ? { filtre: copieFiltre(filtreFigure) }
       : {}),
-    bars: draftBars.value,
+    bars: idsChoisis.length
+      ? appliquerFiltreGroupes(draftBars.value, idsChoisis, draftFiltre.value)
+      : draftBars.value,
   }
 }
 
@@ -172,14 +234,26 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
   })
 })
 
+/** Les libellés des créneaux pour le sélecteur de portée (#1453) : libellé écrit, sinon nom rendu du créneau. */
+const libellesCreneauxFiltre = computed(() => draftBars.value.bars.map((groupe, i) => {
+  const id = idGroupe(groupe, i)
+  const modeleGroupe = modeleBrouillon.value?.bars?.groupes?.find((g) => g.id === id)
+  return { id, libelle: groupe.libelle?.trim() || modeleGroupe?.name || `Groupe ${i + 1}` }
+}))
+
 /**
  * Les territoires résolus des segments de Barres (#1089 revue S1) : les candidats
  * du filtre aux Barres sont l'union de leurs membres/contreparties au niveau
- * mesuré — jamais le niveau de lignes global.
+ * mesuré — jamais le niveau de lignes global. En portée créneaux (#1453), seuls
+ * les segments des créneaux choisis sont candidats.
  */
 const territoiresSegments = computed<Territoire[]>(() => {
   const resolus: Territoire[] = []
+  const idsChoisis = porteeFiltre.value === 'creneaux' && groupesFiltreChoisis.value.length
+    ? new Set(idsGroupesChoisisDansLordre())
+    : null
   for (const sous of sousBarres(draftBars.value)) {
+    if (idsChoisis && !idsChoisis.has(idGroupe(sous.groupe, sous.indexGroupe))) continue
     for (const segment of sous.barre.segments) {
       const territoireSegment = segment.territory
       if (territoireSegment.kind === 'fixed') {
@@ -208,7 +282,26 @@ const modeleApercuFiltre = computed<FigureModel | null>(() => {
     cahierTerritory: props.territoire,
   })
 })
-const apercuFiltreBrouillon = computed<string | null>(() => texteAppercuFiltre(modeleApercuFiltre.value))
+const apercuFiltreBrouillon = computed<string | null>(() => {
+  const modele = modeleApercuFiltre.value
+  // Portée créneaux (#1453) : l'aperçu ne parle que des segments des créneaux
+  // choisis — même plomberie de segments, modèle restreint à ces barres-là.
+  if (estBarres.value && porteeFiltre.value === 'creneaux' && modele?.bars && groupesFiltreChoisis.value.length) {
+    const choisis = new Set(idsGroupesChoisisDansLordre())
+    const barresChoises = modele.bars.bars.filter((barre) => barre.groupeId && choisis.has(barre.groupeId))
+    const erreurModele = modele.filterInfo?.erreur ?? null
+    const erreurSelectionnee = erreurModele && barresChoises.some((barre) =>
+      barre.segments.some((segment) => segment.reason === erreurModele))
+      ? erreurModele
+      : null
+    return texteAppercuFiltre({
+      ...modele,
+      bars: { ...modele.bars, bars: barresChoises, groupes: modele.bars.groupes.filter((g) => choisis.has(g.id)) },
+      filterInfo: modele.filterInfo ? { ...modele.filterInfo, erreur: erreurSelectionnee } : modele.filterInfo,
+    })
+  }
+  return texteAppercuFiltre(modele)
+})
 const erreurFiltreBrouillon = computed(() =>
   Object.keys(draftFiltre.value.conditions).length ? resoudreFiltre(draftFiltre.value).erreur : null)
 const resumeFiltreBrouillon = computed(() => {
@@ -251,7 +344,10 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     label: FIGURE_SECTION_FILTRE_LABEL,
     choix: resumeFiltreBrouillon.value,
     actif: onglet.value === 'filtre',
-    rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre),
+    // Rempli dès qu'un filtre de figure OU de créneau (#1453) est en cours.
+    rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre)
+      || draftBars.value.bars.some((groupe) =>
+        groupe.filtre && Object.values(groupe.filtre.conditions).some((c) => !c.libre)),
   },
 ])
 function surOngletNuage(id: string): void {
@@ -306,6 +402,8 @@ watch(
     JSON.stringify(draftBars.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
       Object.entries(draftEncodings.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
     )), draftLevel.value, props.open,
+    // La portée et ses créneaux changent l'aperçu comme le brouillon lui-même (#1453).
+    porteeFiltre.value, groupesFiltreChoisis.value.join(','), JSON.stringify(draftFiltreFigure.value),
   ] as const,
   () => { if (props.open && props.mode === 'figure') programmerApercu() },
 )
@@ -356,6 +454,9 @@ function initFromProps(): void {
     draftEncodings.value = { colour: props.initiale ?? null }
     draftBars.value = barresVides()
     draftFiltre.value = filtreVideBrouillon()
+    draftFiltreFigure.value = filtreVideBrouillon()
+    porteeFiltre.value = 'figure'
+    groupesFiltreChoisis.value = []
     onglet.value = 'donnees'
     cibleBarre.value = { kind: 'nouvelle' }
     activeEncoding.value = 'colour'
@@ -363,9 +464,13 @@ function initFromProps(): void {
     loadEncodingIntoDetail('colour')
     return
   }
-  draftFiltre.value = props.spec?.filtre
-    ? JSON.parse(JSON.stringify(props.spec.filtre)) as FiltreSpecData
+  draftFiltreFigure.value = props.spec?.filtre
+    ? copieFiltre(props.spec.filtre)
     : filtreVideBrouillon()
+  draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+  // Portée par défaut : la figure entière, même si des créneaux portent un filtre (#1453).
+  porteeFiltre.value = 'figure'
+  groupesFiltreChoisis.value = []
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   cibleBarre.value = { kind: 'nouvelle' }
   if (s) {
@@ -795,9 +900,9 @@ function validate(): void {
     texts: props.spec?.texts ?? {},
     alignments: props.spec?.alignments,
     colours: sansCouleurRetiree(props.spec?.colours, Boolean(encodings.colour)),
-    // Le brouillon du filtre (onglet Filtre ou hérité) entre tel quel au Valider.
-    ...(Object.keys(draftFiltre.value.conditions).length
-      ? { filtre: JSON.parse(JSON.stringify(draftFiltre.value)) as FiltreSpecData }
+    // Le brouillon du filtre de figure (onglet Filtre ou hérité) entre tel quel au Valider.
+    ...(Object.keys(filtreFigureBrouillon().conditions).length
+      ? { filtre: copieFiltre(filtreFigureBrouillon()) }
       : {}),
   }
   emit('save', spec)
@@ -823,6 +928,12 @@ function onPrereglageChange(id: string): void {
   if (next.mark === 'bar') {
     // Ni les encodages ni le niveau du Nuage ne sont perdus : Valider ne commit que le type actif.
     if (avant.mark !== 'bar') niveauNuageConserve = draftLevel.value
+    // Retour aux Barres : la portée repart à la figure entière (#1453), son brouillon conservé.
+    if (avant.mark !== 'bar') {
+      porteeFiltre.value = 'figure'
+      groupesFiltreChoisis.value = []
+      draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+    }
     // Bascule vers Barres sur une figure neuve ou non-Barres : communes ; édition Barres : niveau conservé.
     if (props.spec?.mark !== 'bar') draftLevel.value = 'commune'
     activeEncoding.value = null
@@ -831,6 +942,12 @@ function onPrereglageChange(id: string): void {
     return
   }
   if (avant.mark === 'bar' && niveauNuageConserve) draftLevel.value = niveauNuageConserve
+  // Quitter les Barres en portée créneaux : le brouillon édité redevient celui de la figure (#1453).
+  if (avant.mark === 'bar' && porteeFiltre.value === 'creneaux') {
+    porteeFiltre.value = 'figure'
+    groupesFiltreChoisis.value = []
+    draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+  }
   // keep encodings that still apply
   const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
   for (const enc of next.encodings) {
@@ -932,8 +1049,32 @@ function onLevelChange(next: FigureLevel): void {
     </div>
 
     <div v-else class="choix-donnees__corps">
+      <template v-if="onglet === 'filtre' && mode === 'figure'">
+      <fieldset v-if="estBarres" class="choix-donnees__portee" :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
+        <legend class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</legend>
+        <label class="choix-donnees__portee-item" data-portee-figure>
+          <input
+            type="radio" name="portee-filtre"
+            :checked="porteeFiltre === 'figure'"
+            @change="surPorteeFigure"
+          />
+          <span>{{ FIGURE_FILTRE_PORTEE_FIGURE_LABEL }}</span>
+        </label>
+        <label
+          v-for="creneau in libellesCreneauxFiltre"
+          :key="creneau.id"
+          class="choix-donnees__portee-item"
+        >
+          <input
+            type="checkbox"
+            :data-portee-groupe="creneau.id"
+            :checked="groupesFiltreChoisis.includes(creneau.id)"
+            @change="surGroupeCoche(creneau.id, ($event.target as HTMLInputElement).checked)"
+          />
+          <span>{{ creneau.libelle }}</span>
+        </label>
+      </fieldset>
       <FiltreEditor
-        v-if="onglet === 'filtre' && mode === 'figure'"
         class="choix-donnees__filtre"
         v-model="draftFiltre"
         :niveau-lignes="draftLevel"
@@ -946,6 +1087,7 @@ function onLevelChange(next: FigureLevel): void {
         :chargement="valeursChargement"
         :apercu="apercuFiltreBrouillon"
       />
+      </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">
         <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
         <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" @click="startInsert">{{ FIGURE_CHOISIR_LABEL }}</button>
@@ -1094,6 +1236,8 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__filtre { grid-column: 1 / -1; min-width: 0; }
+.choix-donnees__portee { grid-column: 1 / -1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: 8px 10px; margin: 0; }
+.choix-donnees__portee-item { display: inline-flex; align-items: center; gap: 6px; font: 400 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
 .choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
 .choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; align-items: start; }

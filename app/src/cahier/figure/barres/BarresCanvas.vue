@@ -14,7 +14,7 @@ import { ChartBar, ChartColumn } from 'lucide-vue-next'
 import {
   FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_DEMI_TEINTE_LABEL,
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
-  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
@@ -22,7 +22,7 @@ import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import {
   appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
-  degagerBarre, retirerSegment,
+  degagerBarre, retirerFiltreGroupe, retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
 import type { FigureBarDropGesture, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
@@ -119,6 +119,12 @@ function surNomBarre(barId: string, libelle: string | null): void {
 
 function surNomGroupe(groupeId: string, libelle: string | null): void {
   emit('update:spec', definirLibelleGroupe(props.spec, groupeId, libelle))
+}
+
+/** Retire le filtre du créneau choisi seulement (#1453) : la figure garde le sien. */
+function surRetirerFiltreGroupe(): void {
+  if (idGroupeChoisi.value === null) return
+  emit('update:spec', retirerFiltreGroupe(props.spec, idGroupeChoisi.value))
 }
 
 function surDemiTeinte(): void {
@@ -240,6 +246,14 @@ const noteCible = computed(() => {
           :aria-pressed="barreChoisie?.demiTeinte ?? false"
           @click="surDemiTeinte"
         >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
+        <button
+          v-if="groupeChoisi?.filtre && idGroupeChoisi !== null"
+          type="button"
+          class="barres-canvas__action"
+          data-retirer-filtre-groupe
+          :aria-label="`${FIGURE_BARRES_FILTRE_RETIRER_LABEL} — ${groupeModeleChoisi?.name ?? ''}`"
+          @click="surRetirerFiltreGroupe"
+        >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
       </header>
       <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
         <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
