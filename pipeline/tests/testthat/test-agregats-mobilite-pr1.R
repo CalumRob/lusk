@@ -1,9 +1,9 @@
 # test-agregats-mobilite-pr1 ------------------------------------------------------
-# Les huit agr?gats couche 1 non-AEDAR de la mobilit? (#1363) : les comptes
-# somm?s, les couvertures et les refus bruyants de chaque agr?gateur sur le
-# squelette canonique. Fixtures : 5 communes dont une ?le sans EPCI, une
-# commune absente de certaines sources (29002), un z?ro observ? (29001
-# offre_tc, 22002 bornes). Depuis #1363 PR5, les preuves d'?galit? contre
+# Les huit agrégats couche 1 non-AEDAR de la mobilité (#1363) : les comptes
+# sommés, les couvertures et les refus bruyants de chaque agrégateur sur le
+# squelette canonique. Fixtures : 5 communes dont une île sans EPCI, une
+# commune absente de certaines sources (29002), un zéro observé (29001
+# offre_tc, 22002 bornes). Depuis #1363 PR5, les preuves d'égalité contre
 # les sorties v1 (construire_analytiques_mobilite, agreger_*) ont disparu
 # avec leur sujet ; les assertions de builders restent.
 
@@ -191,7 +191,7 @@ test_that("raccordement : courbes au format large, zero_structurel, densité éc
   expect_equal(ag$share_t0000[ag$code == "53"], 0.1)
 })
 
-test_that("Q-M9 : la population canonique RP 2023 porte le d?nominateur des agr?gats", {
+test_that("Q-M9 : la population canonique RP 2023 porte le dénominateur des agrégats", {
   sq <- pr1_squelette()
   base_epci <- pr1_base_epci()
   pop <- pr1_population()

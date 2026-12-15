@@ -2589,7 +2589,7 @@ test_that("graphe complet : chaîne AEDAR PR4 (brut épinglé, agrégat, vintage
   expect_false(any(exclus_aedar %in% cloture))
 })
 
-test_that("les noms historiques retir?s restent absents du paquet et du d?p?t (#1363 PR5)", {
+test_that("les noms historiques retirés restent absents du paquet et du dépôt (#1363 PR5)", {
   retires <- c(
     "publier_mobilite", "construire_payload_mobilite",
     "construire_indicateurs_mobilite", "assembler_indicateurs_mobilite",

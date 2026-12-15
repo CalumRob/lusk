@@ -1,7 +1,7 @@
 # test-calcul-raccordement --------------------------------------------------------
-# La population ?pingl?e du raccordement national (#486/#728) : transcription RP
-# 2023 des 1 202 communes bretonnes, W = 3 449 370, empreinte sha256 recalcul?e
-# sur le disque. Le calcul historique mairie-?-mairie est retir? avec sa cha?ne
+# La population épinglée du raccordement national (#486/#728) : transcription RP
+# 2023 des 1 202 communes bretonnes, W = 3 449 370, empreinte sha256 recalculée
+# sur le disque. Le calcul historique mairie-à-mairie est retiré avec sa chaîne
 # (Q-M11, #1363 PR5) ; le calcul et l'artefact nationaux vivent dans
 # test-raccordement-national.R.
 
