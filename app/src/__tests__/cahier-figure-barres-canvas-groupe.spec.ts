@@ -150,6 +150,31 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
   })
 
+  it('sous tri interne, le glisser part de l’ordre dessiné à l’intérieur du créneau (#1490)', async () => {
+    // Écriture : g1 [c, b, a]. Dessin ascendant par total : [b=20, a=50, c=70].
+    // Glisser b (dessinée première) après a (dessinée seconde) donne [a, b, c].
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] },
+          { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+          { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'descendant', sortSousBarres: 'ascendant',
+      percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      groupeModele('g1', [sousBarreModele('b', 20, 'g1'), sousBarreModele('a', 50, 'g1'), sousBarreModele('c', 70, 'g1')]),
+    ]))
+    await glisser(wrapper, 'b', 215)
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.sort).toBe('descendant')
+    expect(next.sortSousBarres).toBe('manuel')
+    expect(idsParGroupe(next)).toEqual([['a', 'b', 'c']])
+  })
+
   it('le dessin de la toile est une zone objet non éditable (#1452 revue)', () => {
     const wrapper = monter(specSimple(), modeleSimple())
     expect(wrapper.find('[data-dessin]').attributes('contenteditable')).toBe('false')
