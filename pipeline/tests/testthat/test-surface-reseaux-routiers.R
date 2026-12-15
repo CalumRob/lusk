@@ -158,13 +158,13 @@ test_that("le manifeste Mobilité déclare les quatre états OCS-GE routiers", {
   # Issue #1424 S2 : les états courants portent les ids canoniques du registre
   # (les ex-`ocsge_reseaux_*` étaient les mêmes archives sous un doublon d'id).
   ids <- IDS_OCSGE_ARTIFICIALISATION_COURANTS
-  lignes <- sources_pour(registre_agregats()[["mobilite"]]$sources)[sources_pour(registre_agregats()[["mobilite"]]$sources)$id %in% ids, ]
+  lignes <- sources_pour(c(MANIFEST_COMMUNES_LIMITES$id, IDS_OCSGE_ARTIFICIALISATION_COURANTS))[sources_pour(c(MANIFEST_COMMUNES_LIMITES$id, IDS_OCSGE_ARTIFICIALISATION_COURANTS))$id %in% ids, ]
 
   expect_setequal(ids, c("ocsge_artificialisation_22_2025",
                          "ocsge_artificialisation_29_2024",
                          "ocsge_artificialisation_35_2023",
                          "ocsge_artificialisation_56_2024"))
-  expect_true(all(ids %in% sources_pour(registre_agregats()[["mobilite"]]$sources)$id))
+  expect_true(all(ids %in% sources_pour(c(MANIFEST_COMMUNES_LIMITES$id, IDS_OCSGE_ARTIFICIALISATION_COURANTS))$id))
   expect_equal(lignes$id, ids)
   expect_true(all(lignes$licence == "lov2"))
   expect_true(all(lignes$type == "fichier"))
@@ -172,7 +172,7 @@ test_that("le manifeste Mobilité déclare les quatre états OCS-GE routiers", {
   expect_identical(lignes$fichier,
                    MANIFEST_OCSGE$fichier[
                      MANIFEST_OCSGE$id %in% ids])
-  expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_", sources_pour(registre_agregats()[["mobilite"]]$sources)$id)))
+  expect_false(any(grepl("^ocsge_reseaux_[0-9]{2}_", sources_pour(c(MANIFEST_COMMUNES_LIMITES$id, IDS_OCSGE_ARTIFICIALISATION_COURANTS))$id)))
 })
 
 test_that("surface_reseaux_routiers est une clé séparée et descriptive", {

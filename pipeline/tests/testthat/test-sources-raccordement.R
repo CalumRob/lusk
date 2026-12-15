@@ -134,7 +134,13 @@ test_that("TRIPWIRE — les contrats des nouvelles sources refusent les corrupti
 
 
 test_that("la table projetée du registre porte les QUINZE sources conservées du thème", {
-  m <- sources_pour(registre_agregats()[["mobilite"]]$sources)
+  # #1363 PR3 : l'entrée `mobilite` est supprimée du registre ; la table
+  # projetée des quinze sources historiques du thème v1 (hors graphe jusqu'à PR5).
+  m <- sources_pour(c("logements", "osm_reseaux",
+                      IDS_OCSGE_ARTIFICIALISATION_COURANTS,
+                      "amenagements_cyclables", "communes_limites", "korrigo",
+                      "bornes-recharges", "stationnement-velo", "bpe_b316",
+                      "cog_passage", "sncf_voyageurs", "dila_bdl"))
   expect_s3_class(m, "tbl_df")
   expect_equal(nrow(m), 15L)
   expect_equal(nrow(m), length(unique(m$id)))
