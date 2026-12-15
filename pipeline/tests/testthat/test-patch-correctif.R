@@ -196,7 +196,8 @@ test_that("construire_brut_etats_ocsge : un patch M2 attendu mais absent du cach
   expect_error(
     construire_brut_etats_ocsge(
       cache = cache, sortie = tempfile(fileext = ".rds"),
-      fichier_communes_limites = file.path(cache, "communes_limites.geojson")),
+      fichier_communes_limites = file.path(cache, "communes_limites.geojson"),
+      manifest_ocsge = manifest_ocsge_attendu()),
     "ocsge_patch_correctif_29"
   )
 })

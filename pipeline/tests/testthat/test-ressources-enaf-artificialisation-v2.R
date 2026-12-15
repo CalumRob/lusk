@@ -41,7 +41,8 @@ enaf_artif_v2_fixture <- local({
     brut_etats <- construire_brut_etats_ocsge(
       cache = cache_territoire, sortie = tempfile(fileext = ".rds"),
       fichier_communes_limites =
-        file.path(cache_territoire, "communes_limites.geojson"))
+        file.path(cache_territoire, "communes_limites.geojson"),
+      manifest_ocsge = manifest_ocsge_attendu())
     bracket <- construire_brut_population_bracket(
       cache = cache_territoire, sortie = tempfile(fileext = ".rds"))
     squelette <- squelette_canonique_depuis_communes_test(
@@ -760,7 +761,8 @@ test_that("M2 : un patch attendu absent du cache arrête la construction du brut
   expect_error(
     construire_brut_etats_ocsge(
       cache = cache, sortie = tempfile(fileext = ".rds"),
-      fichier_communes_limites = file.path(cache, "communes_limites.geojson")),
+      fichier_communes_limites = file.path(cache, "communes_limites.geojson"),
+      manifest_ocsge = manifest_ocsge_attendu()),
     "ocsge_patch_correctif_56"
   )
 })

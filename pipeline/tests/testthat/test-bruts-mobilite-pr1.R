@@ -35,33 +35,25 @@ test_that("aedar_adresses : ligne du registre, pin unique, contrat, vintages", {
   expect_error(verifier_contrat_mobilite_aedar_adresses(faux), "sha256")
 })
 
-test_that("le pin SHA-256 du spine est lu dans le registre et refuse divergence ou absence", {
+test_that("la garde d'octets du spine AEDAR (pin reçu en argument) refuse divergence, absence ou pin invalide", {
   chemin <- tempfile(fileext = ".parquet")
   on.exit(unlink(chemin), add = TRUE)
   writeBin(charToRaw("spine-aedar-fixture"), chemin)
   sha <- empreinte_fichier(chemin)
-  ok <- tibble::tibble(id = "aedar_adresses", sha256 = sha)
-  expect_true(verifier_pin_aedar_adresses(chemin, ok))
+  expect_true(verifier_pin_aedar_octets(chemin, sha))
   # octets divergents : refus bruyant
-  faux <- tibble::tibble(id = "aedar_adresses",
-                         sha256 = paste(rep("0", 64L), collapse = ""))
-  expect_error(verifier_pin_aedar_adresses(chemin, faux), "SHA-256 divergente")
-  # pin absent / NA / mal formé : aucun chemin no-op silencieux
-  expect_error(verifier_pin_aedar_adresses(
-    chemin, tibble::tibble(id = "aedar_adresses", sha256 = NA_character_)),
-    "pin SHA-256 absent")
-  expect_error(verifier_pin_aedar_adresses(
-    chemin, tibble::tibble(id = "aedar_adresses", sha256 = "")),
-    "pin SHA-256 absent")
-  expect_error(verifier_pin_aedar_adresses(
-    chemin, tibble::tibble(id = "aedar_adresses", sha256 = "abc")),
-    "pin SHA-256 invalide")
-  expect_error(verifier_pin_aedar_adresses(
-    chemin, tibble::tibble(id = "autre", sha256 = sha)),
-    "absente ou dupliquée")
+  zero <- paste(rep("0", 64L), collapse = "")
+  expect_error(verifier_pin_aedar_octets(chemin, zero), "SHA-256 divergente")
+  # pin absent / vide / mal formé : aucun chemin no-op silencieux
+  expect_error(verifier_pin_aedar_octets(chemin, NA_character_),
+               "pin SHA-256 absent")
+  expect_error(verifier_pin_aedar_octets(chemin, ""),
+               "pin SHA-256 absent")
+  expect_error(verifier_pin_aedar_octets(chemin, "abc"),
+               "pin SHA-256 invalide")
   # fichier absent : refus bruyant
-  expect_error(verifier_pin_aedar_adresses(
-    file.path(tempfile(), "absent.parquet"), ok), "absent")
+  expect_error(verifier_pin_aedar_octets(
+    file.path(tempfile(), "absent.parquet"), sha), "absent")
 })
 
 test_that("vintages des nouveaux agrégats : offre_tc, surface_routiere, raccordement", {
@@ -164,7 +156,7 @@ test_that("construire_brut_surface_routiere ≡ ancien composant OCS-GE (mêmes 
     fichier_ocsge_artificialisation_29_2024_extrait = "g29.gpkg",
     fichier_ocsge_artificialisation_35_2023_extrait = "g35.gpkg",
     fichier_ocsge_artificialisation_56_2024_extrait = "g56.gpkg",
-    manifest_ocsge_courant = manifeste)
+    manifest_ocsge = manifeste)
   res <- do.call(construire_brut_surface_routiere,
                  c(list(cache = "cache-test"), args))
   expect_identical(res, fixture)

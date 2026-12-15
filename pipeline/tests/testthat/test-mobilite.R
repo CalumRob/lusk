@@ -266,8 +266,8 @@ test_that("construire_donnees_mobilite : assemble le spine d'adresses et toutes 
   expect_identical(appels$ocsge$fichier_ocsge_artificialisation_29_2024_extrait, "ocsge-29.gpkg")
   expect_identical(appels$ocsge$fichier_ocsge_artificialisation_35_2023_extrait, "ocsge-35.gpkg")
   expect_identical(appels$ocsge$fichier_ocsge_artificialisation_56_2024_extrait, "ocsge-56.gpkg")
-  expect_identical(appels$ocsge$manifest_ocsge_courant,
-                   faits$manifest_ocsge_courant)
+  expect_identical(appels$ocsge$manifest_ocsge,
+                   eval(faits$manifest_ocsge))
   expect_equal(appels$korrigo,
                file.path(dossier_extrait_cache("cache-test"), "stops.txt"))
   expect_identical(donnees$amenagements_cyclables, table_amenagements)

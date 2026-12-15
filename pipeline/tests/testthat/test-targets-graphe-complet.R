@@ -1482,7 +1482,8 @@ test_that("les commandes forme ex-milieux du graphe s'exécutent — builder par
         brut_artificialisation = construire_brut_etats_ocsge(
           cache = cache, sortie = tempfile(fileext = ".rds"),
           fichier_communes_limites =
-            file.path(cache, "communes_limites.geojson")),
+            file.path(cache, "communes_limites.geojson"),
+          manifest_ocsge = manifest_ocsge_attendu()),
         bracket = construire_brut_population_bracket(
           cache = cache, sortie = tempfile(fileext = ".rds")))
     })
