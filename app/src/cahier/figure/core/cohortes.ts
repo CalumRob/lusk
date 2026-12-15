@@ -15,6 +15,7 @@ import {
 } from '../../content'
 import { cellulesDesBarres } from '../barres/modele'
 import { groupesDesBarres } from '../barres/types'
+import { cellulesDesCourbes } from '../courbe/modele'
 import { cellulesDuNuage } from '../nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { cellulesFiltre } from './filtre'
@@ -73,7 +74,9 @@ export function resolveCohortValue(
  * même pour une spec portant `bars` sans `mark: 'bar'`.
  */
 export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
-  const base = spec.bars ? cellulesDesBarres(spec.bars) : cellulesDuNuage(spec)
+  const base = spec.bars
+    ? cellulesDesBarres(spec.bars)
+    : spec.courbe ? cellulesDesCourbes(spec.courbe) : cellulesDuNuage(spec)
   // Les Cellules de prédicat du filtre (#1089) font partie du plan de lecture,
   // récursivement dans l'arbre — changer un seuil ne coûte aucune requête.
   const seen = new Set(base.map((cell) => cellKey(cell)))

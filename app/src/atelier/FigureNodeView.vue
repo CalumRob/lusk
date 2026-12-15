@@ -15,6 +15,7 @@ import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -169,7 +170,7 @@ let lastCohortSig = ''
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
   const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
-  return figureReads(s, cahierTerritoire?.value?.type ?? null).map((read) => {
+  return figureReads(s, cahierTerritoire?.value?.type ?? null, ctx?.discovery.value ?? []).map((read) => {
     const cohort = byKey.get(cohortKey(read.cell, read.level))
     return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
   }).join('')
@@ -193,7 +194,7 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.reperes, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.courbe, s.reperes, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
       cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null] as const
   },
   () => {
@@ -202,7 +203,7 @@ watch(
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
     if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastColoursKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.reperes ?? null, s.filtre ?? null])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.courbe ?? null, s.reperes ?? null, s.filtre ?? null])
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
@@ -241,8 +242,11 @@ const markStyle = computed<Record<string, string>>(() => {
   modele.value?.bars?.legend.forEach((entree, i) => {
     style[`--figure-legend-entry-${i}`] = entree.color
   })
+  modele.value?.courbe?.legend.forEach((entree, i) => {
+    style[`--figure-legend-entry-${i}`] = entree.color
+  })
   // Nuage en couleur référence (#1369 r17) : mêmes variables, entrées du modèle.
-  if (!modele.value?.bars && spec.value?.encodings.colour && 'kind' in spec.value.encodings.colour) {
+  if (!modele.value?.bars && !modele.value?.courbe && spec.value?.encodings.colour && 'kind' in spec.value.encodings.colour) {
     modele.value?.legend.entries
       .filter((entree) => entree.key !== 'series')
       .forEach((entree, i) => {
@@ -388,6 +392,18 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           @geometry="onGeometry"
           @edit-bar-label="onEditBarLabel"
           @edit-group-label="onEditGroupLabel"
+        />
+        <CahierLineChart
+          v-else-if="modele && modele.courbe"
+          class="cahier-figure__courbe"
+          contenteditable="false"
+          :courbe="modele.courbe"
+          :title="modele.title"
+          :height="height"
+          mode="modele"
+          :loading="Boolean(ctx?.loading.value)"
+          :y-title="axisYText"
+          @geometry="onGeometry"
         />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>

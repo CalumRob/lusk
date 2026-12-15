@@ -24,7 +24,7 @@ import { valeurAffichage } from '@/payload/selectors'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
-  FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT,
+  FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT, FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
 } from '../../content'
@@ -457,12 +457,12 @@ export type EffetFiltre = 'inclusion' | 'membres' | 'aucun'
 export function effetPredicatFiltre(
   predicat: FiltrePredicat,
   niveauCible: FigureLevel,
-  mode: 'nuage' | 'barres',
+  mode: 'nuage' | 'barres' | 'courbe',
 ): EffetFiltre {
   const rang = rangNiveau(predicat.source.niveau)
   const cible = rangNiveau(niveauCible)
   if (rang < cible) return 'membres'
-  if (rang === cible) return mode === 'barres' ? 'aucun' : 'inclusion'
+  if (rang === cible) return mode === 'nuage' ? 'inclusion' : 'aucun'
   return mode === 'nuage' ? 'inclusion' : 'aucun'
 }
 
@@ -726,7 +726,7 @@ export interface AnalyseFiltreCible {
 export function analyserFiltrePourCible(
   filtre: FiltreExpression | null | undefined,
   cible: Territoire,
-  mode: 'nuage' | 'barres',
+  mode: 'nuage' | 'barres' | 'courbe',
   ctx: ContexteFiltre,
 ): AnalyseFiltreCible {
   const aucun: AnalyseFiltreCible = { effet: 'aucun', exprElaguee: null, niveauCandidats: null, candidats: [], passants: [], exclus: false }
@@ -845,6 +845,24 @@ export function recalculerValeurSurPassants(
 export function texteAppercuFiltre(modele: FigureModel | null): string | null {
   if (modele?.filterInfo?.erreur) return modele.filterInfo.erreur
   if (!modele?.filterInfo?.verbalisation) return null
+  if (modele.courbe) {
+    const parties: string[] = []
+    let absent = false
+    for (const serie of modele.courbe.series) {
+      for (const point of serie.points) {
+        if (point.membresRetenus === undefined) continue
+        if ((point.membresTotal ?? 0) === 0) continue
+        parties.push(figureFiltreRetenusLabel(
+          point.membresRetenus, point.membresTotal ?? 0, point.memberLevel ?? 'commune',
+        ))
+        if (point.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
+          || point.reason === FIGURE_REASON_PUBLICATION) absent = true
+      }
+    }
+    if (!parties.length) return FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT
+    const texte = [...new Set(parties)].join(' · ')
+    return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
+  }
   if (modele.bars) {
     const parties: string[] = []
     let absent = false

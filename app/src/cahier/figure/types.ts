@@ -144,7 +144,16 @@ export type {
 } from './barres/types'
 export { groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './barres/types'
 export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'
+/* ------------------------------------------------------ Courbe (#1471) */
+
+// La part Courbe vit dans son module ; la spec de Figure ne fait que la nommer.
+export type {
+  FigureCourbeAxe, FigureCourbeAxeValeur, FigureCourbeLegendEntry, FigureCourbeModel,
+  FigureCourbePointModel, FigureCourbeSerie, FigureCourbeSerieModel, FigureCourbeSpec,
+} from './courbe/types'
+export { idSerie } from './courbe/types'
 import type { FigureBarsSpec } from './barres/types'
+import type { FigureCourbeSpec } from './courbe/types'
 import type { FiltreSpecData } from './core/filtre'
 import type { FigureReperes } from './repere/types'
 
@@ -168,6 +177,8 @@ export interface CahierFigureSpec {
   colours?: FigureColours
   /** La part Barres : présente seulement quand `mark` vaut « bar » (#1369). */
   bars?: FigureBarsSpec
+  /** La part Courbe : présente seulement quand `mark` vaut « line » (#1471). */
+  courbe?: FigureCourbeSpec
   /** Les repères par axe du Nuage (#1369 r15) ; les Barres portent les leurs dans `bars`. */
   reperes?: FigureReperes
   /**

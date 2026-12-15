@@ -20,6 +20,7 @@ import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import { avecSousTitreActiveSiFiltreAjoute } from '@/cahier/figure/core/filtre'
 import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { changerCourbe, type ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
@@ -345,7 +346,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
       const from = pos + 1 + offset + 1
       const to = from + child.content.size
-      if (name === 'figureLegend' && ((spec.bars && model.bars) || (!spec.bars && spec.encodings.colour && 'kind' in spec.encodings.colour))) {
+      if (name === 'figureLegend' && ((spec.bars && model.bars) || (spec.courbe && model.courbe) || (!spec.bars && !spec.courbe && spec.encodings.colour && 'kind' in spec.encodings.colour))) {
         // Entrées de légende (#1369) : réconciliation par clé, comme les textes
         // auto — une entrée éditée (`auto: false`, formatage compris) garde son
         // contenu tant que sa clé est là ; les autres suivent les données.
@@ -368,7 +369,13 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
             categoryKey: entree.categoryKey,
             label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
           }))
-          : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, categoryKey: undefined, label: entree.label }))
+          : spec.courbe && model.courbe
+            ? model.courbe.legend.map((entree) => ({
+              key: entree.key,
+              categoryKey: entree.categoryKey,
+              label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+            }))
+            : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, categoryKey: undefined, label: entree.label }))
         const consommees = new Set<string>()
         const nouvelles = entreesModele.map((entree) => {
           // Chaque nœud existant ne sert qu'UNE fois (#1452 revue) : clé exacte
@@ -406,10 +413,11 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           else if (!vuEntree && petit.type.name === 'text') titreActuel += petit.text ?? ''
         })
         const legendeAuto = (child.attrs as { auto?: boolean }).auto !== false
-        const titreDefaut = spec.bars?.colourSource === 'territoire'
+        const sourceCouleurToile = spec.bars?.colourSource ?? spec.courbe?.colourSource
+        const titreDefaut = sourceCouleurToile === 'territoire'
           ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
           : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
-        const titre = spec.bars ? (legendeAuto ? titreDefaut : titreActuel.trim()) : ''
+        const titre = sourceCouleurToile ? (legendeAuto ? titreDefaut : titreActuel.trim()) : ''
         const fragmentTitre = nouvelles.length && titre
           ? [state.schema.text(titre), state.schema.nodes.hardBreak.create()]
           : []
@@ -567,6 +575,12 @@ const figureBarsAxis = computed<{ minimum: number; maximum: number } | null>(() 
   return barres ? { minimum: barres.minimum, maximum: barres.maximum } : null
 })
 
+/** L'étendue de l'axe des valeurs de la Figure Courbe sélectionnée (#1471). */
+const figureCourbeAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const courbe = selectedFigureModel()?.courbe
+  return courbe ? { minimum: courbe.minimum, maximum: courbe.maximum } : null
+})
+
 /** L'étendue de l'axe Y du Nuage sélectionné : son repère naît en son milieu (#1369). */
 const figureYAxis = computed<{ minimum: number; maximum: number } | null>(() => {
   const axeY = selectedFigureModel()?.axes?.y
@@ -638,6 +652,7 @@ const toolbarState = computed(() => ({
   figureColourType: figureColourType.value,
   figureColourDomain: figureColourDomain.value,
   figureBarsAxis: figureBarsAxis.value,
+  figureCourbeAxis: figureCourbeAxis.value,
   figureYAxis: figureYAxis.value,
   figureXAxis: figureXAxis.value,
   figureReference: figureCtx?.reference.value ?? null,
@@ -770,6 +785,19 @@ const toolbarActions = {
     // entrées du document se resynchronisent comme les textes auto (#1369).
     syncFigureDefaults(ed)
   },
+  /** Les options de la part Courbe (#1471) : la part, jamais les Cellules. */
+  setFigureCourbe: (change: ChangementCourbe) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    if (!spec.courbe) return
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, courbe: changerCourbe(spec.courbe, change) } })
+    // Les options de la Courbe changent les clés/libellés de légende : les
+    // entrées du document se resynchronisent comme les textes auto (#1471).
+    syncFigureDefaults(ed)
+  },
   /** Le repère d'un axe (#1369 r19) : Nuage → emplacement de la spec ; Barres → emplacement de la part Barres, jamais les encodages. */
   setFigureRepere: (axe: 'x' | 'y', repere: FigureRepere | null) => {
     const ed = editor.value
@@ -779,6 +807,11 @@ const toolbarActions = {
     const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
     if (spec.bars) {
       setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, { reperes: { [axe]: repere } }) } })
+      syncFigureDefaults(ed)
+      return
+    }
+    if (spec.courbe) {
+      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, courbe: changerCourbe(spec.courbe, { reperes: { [axe]: repere } }) } })
       syncFigureDefaults(ed)
       return
     }
@@ -869,6 +902,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-colour-type="figureColourType"
         :figure-colour-domain="figureColourDomain"
         :figure-bars-axis="figureBarsAxis"
+        :figure-courbe-axis="figureCourbeAxis"
         :figure-y-axis="figureYAxis"
         :figure-x-axis="figureXAxis"
         :figure-discovery="figureCtx?.discovery.value ?? []"
@@ -912,6 +946,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @duplicate-figure="() => toolbarActions.duplicateFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
+        @set-figure-courbe="(change: ChangementCourbe) => toolbarActions.setFigureCourbe(change)"
         @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
         @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
       />

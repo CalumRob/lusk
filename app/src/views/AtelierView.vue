@@ -30,6 +30,7 @@ import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figu
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import type { ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
@@ -263,7 +264,7 @@ async function lireFigures(): Promise<void> {
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value)
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value, discovery.value as any)
   if (missing.length === 0) {
     cohorts.value = kept
     lectureFiguresSignature = signature
@@ -413,14 +414,18 @@ function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
 }
 const initialeVariableRepere = computed<FigureCell | null>(() => {
   const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
-  const slot = spec?.reperes?.[variableRepereAxe.value]
+  const slot = spec?.courbe
+    ? spec.courbe.reperes?.[variableRepereAxe.value]
+    : spec?.bars ? spec.bars.reperes?.[variableRepereAxe.value] : spec?.reperes?.[variableRepereAxe.value]
   return slot && 'cellule' in slot ? slot.cellule : null
 })
 function appliquerVariableRepere(cellule: FigureCell) {
   const axe = variableRepereAxe.value
   variableRepereOuvert.value = false
   const courant = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
-  const slot = courant?.bars ? courant.bars.reperes?.[axe] : courant?.reperes?.[axe]
+  const slot = courant?.courbe
+    ? courant.courbe.reperes?.[axe]
+    : courant?.bars ? courant.bars.reperes?.[axe] : courant?.reperes?.[axe]
   editorRef.value?.toolbarActions.setFigureRepere(axe, {
     cellule,
     ...(slot?.label ? { label: slot.label } : {}),
@@ -625,7 +630,8 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-categories="editorRef!.toolbarState.figureCategories"
                 :figure-colour-type="editorRef!.toolbarState.figureColourType"
                 :figure-colour-domain="editorRef!.toolbarState.figureColourDomain"
-:figure-bars-axis="editorRef!.toolbarState.figureBarsAxis"
+                :figure-bars-axis="editorRef!.toolbarState.figureBarsAxis"
+                :figure-courbe-axis="editorRef!.toolbarState.figureCourbeAxis"
                 :figure-y-axis="editorRef!.toolbarState.figureYAxis"
                 :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="discovery ?? []"
@@ -669,6 +675,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @duplicate-figure="() => editorRef!.toolbarActions.duplicateFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
                 @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
+                @set-figure-courbe="(change: ChangementCourbe) => editorRef!.toolbarActions.setFigureCourbe(change)"
                 @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
                 @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
               />

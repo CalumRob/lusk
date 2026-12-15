@@ -66,7 +66,7 @@ export function textesParDefautDeFigure(
     // légende est rendue entrée par entrée (glyphe + libellé éditable), comme
     // celle du Nuage. Le nœud reste dans le document, sans contenu par défaut.
     figureLegend: ecrit.legend ? ''
-      : modele?.bars ? ''
+      : modele?.bars || modele?.courbe ? ''
         : modele?.colourLegend ? modele.colourLegend.title
           : (modele?.legend?.entries?.[0]?.label ?? ''),
     figureSource: source,

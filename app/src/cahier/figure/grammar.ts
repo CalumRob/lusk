@@ -19,6 +19,7 @@ import { composeFigureBarres, sourcesDesBarres } from './barres/modele'
 import { cellulesLiees, sourcesOfReads } from './core/cohortes'
 import { lecturesFiltre, niveauxMembresFiltre } from './core/filtre'
 import type { ComposeFigureInput, FigureModel } from './core/types'
+import { composeFigureCourbe, sourcesDesCourbes } from './courbe/modele'
 import type { FigureDiscoveryResource } from './discovery'
 import { composeFigureNuage } from './nuage/modele'
 import type { CahierFigureSpec } from './types'
@@ -44,8 +45,10 @@ export type { LigneInfobulleNuage } from './nuage/infobulle'
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
   // Un seul point de dispatch par type de Figure : la composition Barres vit
-  // dans son module (#1369), celle du Nuage dans le sien (#1375).
+  // dans son module (#1369), celle du Nuage dans le sien (#1375), celle de la
+  // Courbe dans `courbe/` (#1471).
   if (input.spec.mark === 'bar' && input.spec.bars) return composeFigureBarres(input)
+  if (input.spec.mark === 'line' && input.spec.courbe) return composeFigureCourbe(input)
   return composeFigureNuage(input)
 }
 
@@ -53,8 +56,10 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
 export function figureSources(
   spec: CahierFigureSpec,
   cohorts: readonly AdmittedCohort[],
+  discovery: readonly FigureDiscoveryResource[] = [],
 ): CohortSource[] {
   if (spec.bars) return sourcesDesBarres(spec, cohorts)
+  if (spec.courbe) return sourcesDesCourbes(spec, cohorts, discovery)
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
   // Filtre de population (#1089) : prédicats et recalculs se lisent à leurs niveaux.
   const reads = [
@@ -113,7 +118,7 @@ export function cahierSources(
     const declared = declaredFigureSources(spec, discovery, metadata)
     const declaredIds = new Set(declared.map((source) => source.sourceId))
     for (const source of declared) add(source)
-    for (const source of figureSources(spec, cohorts)) {
+    for (const source of figureSources(spec, cohorts, discovery)) {
       if (!declaredIds.has(source.sourceId)) add(source)
     }
   }

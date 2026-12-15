@@ -302,6 +302,37 @@ export function figureUniteDifferenteSansUniteLabel(): string {
   return "Unité différente : cette figure n'a pas d'unité."
 }
 
+/* --------------------------------------------------- Courbe (#1471) */
+
+export const FIGURE_COURBE_LABEL = 'Courbe'
+export const FIGURE_COURBE_DESCRIPTION = 'Suivre des indicateurs sur une coordonnée : une ligne par série.'
+export const FIGURE_COURBE_VIDE_TEXT = 'Aucune série : ajoutez un indicateur.'
+export const FIGURE_COURBE_AJOUTER_LABEL = 'Ajouter une série'
+export const FIGURE_COURBE_RETIRER_LABEL = 'Retirer'
+export const FIGURE_COURBE_CHANGER_CELLULE_LABEL = 'Changer l’indicateur'
+export const FIGURE_COURBE_REMPLACER_LABEL = 'Remplacer l’indicateur'
+export const FIGURE_COURBE_MONTER_LABEL = 'Monter la série'
+export const FIGURE_COURBE_DESCENDRE_LABEL = 'Descendre la série'
+export const FIGURE_COURBE_LIBELLE_SERIE_LABEL = 'Nom de la série'
+export const FIGURE_COURBE_HINT_TEXT = 'Sélectionnez une série du dessin pour régler son indicateur.'
+export const FIGURE_COURBE_SANS_AXE_TEXT = 'L’axe se choisit avec la première série.'
+export const FIGURE_SECTION_COURBE_LABEL = 'Courbe'
+export const FIGURE_COURBE_AXE_LABEL = 'Axe de la courbe'
+/** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
+export function figureCourbeAxeLabel(libelle: string): string {
+  return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`
+}
+/** La commande qui déclare la coordonnée libre de la première série comme axe de la Figure. */
+export const FIGURE_COURBE_CHOISIR_AXE_LABEL = 'Suivre cette coordonnée'
+/** Une série nommée pour les technologies d'assistance (« Série 2 »). */
+export function figureCourbeSerieLabel(position: number): string {
+  return `Série ${position}`
+}
+/** Une Cellule grisée par le verrou d'axe (#1471) : la courbe suit une autre coordonnée. */
+export function figureAxeDifferentLabel(axe: string): string {
+  return `Axe différent : cette courbe suit « ${axe} ».`
+}
+
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
@@ -331,6 +362,12 @@ export const FIGURE_FILTRE_AUCUNE_VALEUR_TEXT = 'Aucune valeur lue pour cette va
 export const FIGURE_FILTRE_LECTURE_EN_COURS_TEXT = 'Lecture en cours…'
 /** Filtre sans effet membres sur aucune barre (#1089 revue S6) : ligne pleine de l'aperçu, jamais un blanc. */
 export const FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des barres.'
+/** Filtre sans effet membres sur aucun point de Courbe (#1471). */
+export const FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des courbes.'
+/** Effet membres aux Courbes (#1471) : chaque point ne compte que les membres validants. */
+export function figureFiltreEffetMembresCourbesLabel(niveauMesure: FigureLevel): string {
+  return `Elle ne compte, dans chaque point, que les ${figureFiltreNomPluriel(niveauMesure)} qui la valident.`
+}
 /** Phrase d'effet aux Barres quand les segments n'ont pas tous le même niveau (#1089 revue S1) : neutre, jugée barre par barre. */
 export const FIGURE_FILTRE_EFFET_BARRES_VARIE_TEXT = 'Dans les barres où elle s’applique, elle ne compte que les territoires qui la valident.'
 /** Phrase d'effet d'une condition « dans » sans catégorie choisie (#1089 revue S6) : inerte comme une libre. */

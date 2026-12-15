@@ -4,8 +4,9 @@
  * grammaire ne change que les encodages, jamais un type de figure codé en dur.
  */
 
-import { FIGURE_BARRES_DESCRIPTION, FIGURE_BARRES_LABEL } from '../content'
+import { FIGURE_BARRES_DESCRIPTION, FIGURE_BARRES_LABEL, FIGURE_COURBE_DESCRIPTION, FIGURE_COURBE_LABEL } from '../content'
 import { barresVides } from './barres/brouillon'
+import { courbeVide } from './courbe/brouillon'
 import { displayedByDefault, type FigureEncoding, type FigureLevel, type FigureMark, type CahierFigureSpec } from './types'
 
 export interface FigurePrereglage {
@@ -19,6 +20,7 @@ export interface FigurePrereglage {
 
 export const PREREGLAGE_NUAGE = 'nuage'
 export const PREREGLAGE_BARRES = 'barres'
+export const PREREGLAGE_COURBE = 'courbe'
 
 export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   {
@@ -33,6 +35,13 @@ export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
     label: FIGURE_BARRES_LABEL,
     description: FIGURE_BARRES_DESCRIPTION,
     mark: 'bar',
+    encodings: [],
+  },
+  {
+    id: PREREGLAGE_COURBE,
+    label: FIGURE_COURBE_LABEL,
+    description: FIGURE_COURBE_DESCRIPTION,
+    mark: 'line',
     encodings: [],
   },
 ]
@@ -53,5 +62,6 @@ export function figurePourPrereglage(id: string, level: FigureLevel): CahierFigu
     display: displayedByDefault(),
     texts: {},
     ...(prereglage.mark === 'bar' ? { bars: barresVides() } : {}),
+    ...(prereglage.mark === 'line' ? { courbe: courbeVide() } : {}),
   }
 }

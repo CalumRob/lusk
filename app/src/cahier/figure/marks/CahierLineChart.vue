@@ -1,0 +1,480 @@
+<script setup lang="ts">
+/**
+ * Le dessin d'une Figure Courbe (#1471), partagé par Modifier et Aperçu.
+ *
+ * Même cadre que le nuage et les barres : `CahierFigureFrame` pour la boîte,
+ * `CahierFigureAxes` et `CahierFigureAxisLabels` pour les axes,
+ * `CahierFigureTooltip` pour les valeurs, `RepereFigure` pour le repère.
+ *
+ * Une polyligne par trait CONTINU de série : un trou coupe le trait, jamais un
+ * segment par-dessus une absence. Les points disponibles portent un marqueur ;
+ * un point que ses voisins ne rejoignent pas est marqué comme isolé (anneau).
+ * Une série sans aucun point reste dans la légende, « non disponible ».
+ * Aucune règle de composition ici : le modèle est déjà composé.
+ */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
+import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
+import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
+import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
+import RepereFigure from '@/cahier/figure/repere/RepereFigure.vue'
+import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
+import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
+import {
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_AJOUTER_LABEL,
+} from '@/cahier/content'
+import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
+import type { HauteurFigure } from '@/cahier/document'
+import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
+import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
+import {
+  CAHIER_SCATTER_HEIGHTS, scatterTooltipAnchor, type ScatterTitleBox,
+} from './cahierScatterGeometry'
+
+const props = withDefaults(defineProps<{
+  courbe: FigureCourbeModel
+  title?: string
+  height?: HauteurFigure
+  /** Hauteur explicite en unités du viewBox (la toile de l'Atelier : un aperçu). */
+  heightPx?: number
+  /** « modele » : l'atelier (Modifier) ; « lecteur » : le Cahier du lecteur (Aperçu). */
+  mode?: 'modele' | 'lecteur'
+  loading?: boolean
+  /** Le titre de l'axe tourné (le texte de Figure) : il réserve son rail à gauche. */
+  yTitle?: string
+  /** La toile de l'Atelier : séries cliquables et « + » sur l'axe. */
+  interactive?: boolean
+  /** La toile de sélection seule : seuls les clics de série parlent. */
+  selectionSeule?: boolean
+  /** La série choisie, nommée par son id stable. */
+  selectedSerie?: string | null
+  /** La toile : aucune infobulle (le panneau de la toile montre déjà la valeur). */
+  toile?: boolean
+}>(), {
+  title: '',
+  height: 'normal',
+  mode: 'lecteur',
+  loading: false,
+  yTitle: '',
+  interactive: false,
+  selectionSeule: false,
+  selectedSerie: null,
+  toile: false,
+})
+
+const emit = defineEmits<{
+  selectSerie: [serieId: string]
+  addSerie: []
+  geometry: [box: ScatterTitleBox]
+}>()
+
+/* ------------------------------------------------ largeur mesurée */
+const trace = ref<HTMLElement | null>(null)
+const largeur = ref(640)
+let observateur: ResizeObserver | null = null
+watch(trace, (el) => {
+  observateur?.disconnect()
+  observateur = null
+  if (!el) return
+  largeur.value = el.clientWidth || 640
+  if (typeof ResizeObserver !== 'undefined') {
+    observateur = new ResizeObserver(() => { largeur.value = trace.value?.clientWidth || 640 })
+    observateur.observe(el)
+  }
+}, { flush: 'post' })
+onMounted(() => {
+  if (trace.value) largeur.value = trace.value.clientWidth || 640
+})
+onBeforeUnmount(() => observateur?.disconnect())
+
+const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
+
+/* ------------------------------------------------ géométrie : celle du nuage */
+const MARGE = CAHIER_FIGURE_GEOMETRY.margin
+const HAUT = 16
+const LARGEUR_CARACTERE = 7.4
+
+const titreTourne = computed(() => wrapRotatedAxisTitle(
+  props.yTitle, Math.max(1, hauteurTotale.value - HAUT - MARGE.bottom - 12), measureAxisTitle,
+))
+
+const gaucheBase = computed(() => Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)))
+const nombreValeurs = computed(() => Math.max(1, props.courbe.axisValues.length))
+const creneau = computed<number>(() => Math.max(1, largeur.value - gaucheBase.value - MARGE.right) / nombreValeurs.value)
+const tourner = computed<boolean>(() => props.courbe.inclineLabels || creneau.value < 52)
+
+const plusLongLibelle = computed(() => props.courbe.axisLabels.reduce((maximum, label) => Math.max(maximum, label.length), 0))
+const debordementIncline = computed<number>(() => (tourner.value ? plusLongLibelle.value * LARGEUR_CARACTERE * Math.SQRT1_2 : 0))
+
+const basNoms = computed<number>(() => {
+  if (tourner.value) {
+    const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
+    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
+  }
+  return MARGE.bottom
+})
+
+const marges = computed<CahierFigureGeometry['margin']>(() => {
+  let gauche = gaucheBase.value
+  if (tourner.value) {
+    const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
+    for (let passe = 0; passe < 2; passe++) {
+      const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / nombreValeurs.value
+      gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
+    }
+  }
+  return { top: HAUT, right: MARGE.right, bottom: basNoms.value, left: gauche }
+})
+
+const geometrie = computed<CahierFigureGeometry>(() => ({
+  width: largeur.value,
+  height: hauteurTotale.value,
+  margin: marges.value,
+}))
+const zone = computed(() => ({
+  largeur: Math.max(40, largeur.value - marges.value.left - marges.value.right),
+  hauteur: Math.max(40, hauteurTotale.value - marges.value.top - marges.value.bottom),
+}))
+
+const boite = computed<ScatterTitleBox>(() => ({
+  plotHeight: zone.value.hauteur,
+  bottomMargin: marges.value.bottom,
+  centreFromTop: marges.value.top + zone.value.hauteur / 2,
+}))
+watch(boite, (b) => emit('geometry', b), { flush: 'post' })
+onMounted(() => emit('geometry', boite.value))
+
+/* ------------------------------------------------ échelle des valeurs */
+const minimum = computed(() => props.courbe.minimum)
+const maximum = computed(() => Math.max(props.courbe.maximum, minimum.value + 1e-9))
+
+const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+function format(valeur: number): string { return nombreFr.format(valeur) }
+function valeurAvecUnite(valeur: number): string {
+  return props.courbe.unit ? `${format(valeur)} ${props.courbe.unit}` : format(valeur)
+}
+
+function pos(valeur: number): number {
+  const t = Math.max(0, Math.min(1, (valeur - minimum.value) / (maximum.value - minimum.value)))
+  return marges.value.top + (1 - t) * zone.value.hauteur
+}
+
+/** Le centre du créneau d'une valeur d'axe (axes catégoriels déclarés). */
+function centre(index: number): number {
+  return marges.value.left + creneau.value * (index + 0.5)
+}
+
+const graduationsValeur = computed<CahierFigureAxisTick[]>(() => props.courbe.ticks.map((tick) => ({
+  key: `v-${tick}`, position: pos(tick), label: format(tick),
+})))
+const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => props.courbe.axisValues.map((valeur, i) => ({
+  key: `c-${valeur}`, position: centre(i), label: null,
+})))
+const xTicks = computed(() => graduationsCategorie.value)
+const yTicks = computed(() => graduationsValeur.value)
+const etiquettesX = computed(() => props.courbe.axisLabels.map((label, i) => ({
+  key: `c-${props.courbe.axisValues[i] ?? i}`, position: centre(i), label,
+})))
+const etiquettesY = computed(() => graduationsValeur.value)
+
+const xNom = (index: number): number => centre(index)
+function yNom(): number {
+  return marges.value.top + zone.value.hauteur + 18
+}
+
+/* ------------------------------------------------ traits, points et zones */
+interface PointRendu {
+  serie: FigureCourbeSerieModel
+  index: number
+  x: number
+  y: number | null
+  fille: boolean
+  /** La clé du point dans la Figure : série + valeur d'axe. */
+  key: string
+  axisValue: string
+  value: number | null
+}
+
+interface SerieRendue {
+  serie: FigureCourbeSerieModel
+  polylignes: string[]
+  points: PointRendu[]
+}
+
+const seriesRendues = computed<SerieRendue[]>(() => props.courbe.series.map((serie) => {
+  const points: PointRendu[] = serie.points.map((point, index) => ({
+    serie,
+    index,
+    x: centre(index),
+    y: point.value === null ? null : pos(point.value),
+    fille: serie.isoles.includes(index),
+    key: `${serie.id}|${point.axisValue}`,
+    axisValue: point.axisValue,
+    value: point.value,
+  }))
+  const polylignes = serie.segments
+    .map((segment) => segment
+      .map((index) => {
+        const point = points[index]
+        if (!point || point.y === null) return null
+        return `${point.x},${point.y}`
+      })
+      .filter((part): part is string => part !== null)
+      .join(' '))
+    .filter((points) => points.length > 0)
+  return { serie, polylignes, points }
+}))
+
+const pointsRendus = computed<PointRendu[]>(() => seriesRendues.value.flatMap((entree) => entree.points))
+
+/* ------------------------------------------------ infobulle (le mécanisme partagé) */
+const actif = ref<number | null>(null)
+const tooltipId = `cahier-courbe-tooltip-${Math.random().toString(36).slice(2, 9)}`
+
+const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltipRow[] } | null>(() => {
+  const point = actif.value === null ? null : pointsRendus.value[actif.value]
+  if (!point) return null
+  const modele = point.serie.points[point.index]
+  if (!modele) return null
+  const parties = [point.serie.territory?.nom ?? null].filter(Boolean)
+  return {
+    title: point.serie.name,
+    subtitle: [modele.axisLabel, ...parties].join(' · '),
+    rows: [{
+      label: modele.axisLabel,
+      value: modele.value === null ? FIGURE_BARRES_NON_DISPONIBLE_LABEL : valeurAvecUnite(modele.value),
+      tone: 'neutral',
+      markerColor: point.serie.color,
+    }],
+  }
+})
+
+const ancre = computed(() => {
+  const point = actif.value === null ? null : pointsRendus.value[actif.value]
+  if (!point || point.y === null) return { x: '50%', y: '8px', above: false }
+  return scatterTooltipAnchor({ x: point.x, y: point.y }, geometrie.value, largeur.value, 0)
+})
+
+/* ------------------------------------------------ interaction */
+function estSelectionnee(serie: FigureCourbeSerieModel): boolean {
+  return props.selectedSerie === serie.id
+}
+function selectionner(serie: FigureCourbeSerieModel): void {
+  if (props.interactive) emit('selectSerie', serie.id)
+}
+function survol(index: number | null): void { actif.value = index }
+const indexDePoint = (serieId: string, index: number): number =>
+  pointsRendus.value.findIndex((candidat) => candidat.serie.id === serieId && candidat.index === index)
+
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape') { actif.value = null; return }
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  const total = pointsRendus.value.length
+  if (!total) return
+  e.preventDefault()
+  const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
+  actif.value = ((actif.value ?? (delta > 0 ? -1 : 0)) + delta + total) % total
+}
+watch(() => props.courbe, () => { actif.value = null })
+
+/** Le « + » de la toile : au bout de l'axe, comme les Barres. */
+function positionAjout(): { x: number; y: number } {
+  return { x: marges.value.left + creneau.value * nombreValeurs.value - creneau.value / 2, y: marges.value.top + zone.value.hauteur }
+}
+
+/* ------------------------------------------------ états */
+const seriesPresentes = computed(() => props.courbe.series.length)
+const dessinerSvg = computed(() =>
+  seriesPresentes.value > 0 && !props.courbe.toutesIndisponibles)
+const montrerMessage = computed(() => !dessinerSvg.value && props.mode === 'lecteur')
+const absentAuModele = computed(() => seriesPresentes.value === 0 && props.mode === 'modele' && !props.interactive && !props.loading)
+
+const description = computed(() => {
+  const parties = [props.title || 'Figure', `${seriesPresentes.value} série${seriesPresentes.value > 1 ? 's' : ''}`]
+  if (props.courbe.unit) parties.push(`unité ${props.courbe.unit}`)
+  if (props.courbe.toutesIndisponibles) parties.push(FIGURE_BARRES_NON_DISPONIBLE_LABEL)
+  return parties.join(' · ')
+})
+</script>
+
+<template>
+  <div
+    v-if="!absentAuModele"
+    class="cahier-courbe"
+    :data-chargement="loading ? '' : undefined"
+    :data-interactive="interactive ? '' : undefined"
+  >
+    <CahierFigureFrame v-if="dessinerSvg" size="wide" :geometry="geometrie" class="cahier-courbe__cadre">
+      <template #plot>
+        <div ref="trace" class="cahier-courbe__trace" :style="{ aspectRatio: `${geometrie.width} / ${geometrie.height}` }">
+          <svg
+            class="cahier-courbe__svg"
+            :viewBox="`0 0 ${geometrie.width} ${geometrie.height}`"
+            :role="interactive ? 'group' : 'img'"
+            :tabindex="interactive ? undefined : 0"
+            :aria-label="description"
+            :aria-describedby="actif !== null && !interactive ? tooltipId : undefined"
+            @keydown="onKeydown"
+            @blur="survol(null)"
+          >
+            <g class="cahier-courbe__grille" aria-hidden="true">
+              <template v-for="tick in courbe.ticks" :key="`t-${tick}`">
+                <line
+                  :x1="marges.left" :x2="marges.left + zone.largeur"
+                  :y1="pos(tick)" :y2="pos(tick)"
+                />
+              </template>
+            </g>
+
+            <CahierFigureAxes :geometry="geometrie" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
+
+            <g
+              v-for="entree in seriesRendues"
+              :key="entree.serie.id"
+              class="cahier-courbe__serie"
+              :class="{ 'cahier-courbe__serie--choisie': interactive && estSelectionnee(entree.serie) }"
+              :data-serie-id="entree.serie.id"
+              :data-nom="entree.serie.name"
+              :data-indisponible="entree.serie.missing ? '' : undefined"
+              :data-demi-teinte="entree.serie.demiTeinte ? '' : undefined"
+              :data-traits-count="entree.polylignes.length"
+              :tabindex="interactive ? 0 : undefined"
+              :role="interactive ? 'button' : undefined"
+              :aria-label="interactive ? `${entree.serie.name}${entree.serie.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
+              :aria-pressed="interactive ? estSelectionnee(entree.serie) : undefined"
+              @click="selectionner(entree.serie)"
+              @keydown.enter.prevent="selectionner(entree.serie)"
+              @keydown.space.prevent="selectionner(entree.serie)"
+            >
+              <polyline
+                v-for="(points, indexTrait) in entree.polylignes"
+                :key="indexTrait"
+                class="cahier-courbe__trait"
+                data-trait
+                :points="points"
+                :stroke="entree.serie.color"
+                fill="none"
+              />
+              <template v-for="point in entree.points" :key="point.key">
+                <circle
+                  v-if="point.y !== null"
+                  class="cahier-courbe__point"
+                  :class="{ 'cahier-courbe__point--isole': point.fille }"
+                  data-point
+                  :data-point-key="point.key"
+                  :data-isole="point.fille ? '' : undefined"
+                  :data-valeur="point.value ?? 'absent'"
+                  :cx="point.x"
+                  :cy="point.y"
+                  r="3.4"
+                  :fill="entree.serie.color"
+                />
+                <circle
+                  v-if="point.y !== null && point.fille"
+                  class="cahier-courbe__isole"
+                  data-point-isole
+                  :cx="point.x"
+                  :cy="point.y"
+                  r="7.4"
+                  fill="none"
+                  :stroke="entree.serie.color"
+                />
+                <!-- Zone de survol (point absent compris : l'infobulle dit l'absence honnêtement). -->
+                <circle
+                  class="cahier-courbe__zone"
+                  :data-zone-point="point.key"
+                  :data-etat="point.value === null ? 'indisponible' : 'disponible'"
+                  :cx="point.x"
+                  :cy="point.y ?? pos(minimum)"
+                  r="12"
+                  fill="transparent"
+                  @pointerenter="$event.pointerType === 'mouse' && survol(indexDePoint(point.serie.id, point.index))"
+                  @pointerleave="$event.pointerType === 'mouse' && survol(null)"
+                  @focus="survol(indexDePoint(point.serie.id, point.index))"
+                  @blur="survol(null)"
+                />
+              </template>
+            </g>
+
+            <!-- Les étiquettes de l'axe des valeurs : les libellés DÉCLARÉS des valeurs d'axe. -->
+            <g aria-hidden="true">
+              <text
+                v-for="(tick, indexTick) in etiquettesX"
+                :key="`l-${tick.key}`"
+                class="cahier-courbe__valeur cahier-figure-tick-label"
+                :x="xNom(indexTick)"
+                :y="yNom()"
+                :text-anchor="tourner ? 'end' : 'middle'"
+                :transform="tourner ? `rotate(-45 ${xNom(indexTick)} ${yNom()})` : undefined"
+              >{{ tick.label }}</text>
+            </g>
+
+            <!-- Repère partagé (#1369) : axe de mesure seulement. -->
+            <RepereFigure
+              v-if="courbe.repere"
+              :axis="courbe.repere.axis"
+              :at="pos(courbe.repere.value)"
+              :label="courbe.repere.label"
+              :plot="{ left: marges.left, top: marges.top, right: marges.left + zone.largeur, bottom: marges.top + zone.hauteur }"
+            />
+
+            <!-- « + » au bout de l'axe : une série de plus. -->
+            <g
+              v-if="interactive && !selectionSeule"
+              class="cahier-courbe__ajout"
+              role="button"
+              tabindex="0"
+              :aria-label="FIGURE_COURBE_AJOUTER_LABEL"
+              data-ajouter-serie
+              @click="emit('addSerie')"
+              @keydown.enter.prevent="emit('addSerie')"
+              @keydown.space.prevent="emit('addSerie')"
+            >
+              <circle :cx="positionAjout().x" :cy="positionAjout().y" r="9" />
+              <text :x="positionAjout().x" :y="positionAjout().y + 4" text-anchor="middle" aria-hidden="true">+</text>
+            </g>
+          </svg>
+          <CahierFigureAxisLabels :geometry="geometrie" :x-ticks="[]" :y-ticks="etiquettesY" />
+          <CahierFigureTooltip
+            v-if="contenu && !toile"
+            :id="tooltipId"
+            class="cahier-figure-tooltip--chart cahier-courbe__infobulle"
+            :class="{ 'is-above': ancre.above }"
+            :style="{ pointerEvents: 'none' }"
+            :title="contenu.title"
+            :subtitle="contenu.subtitle"
+            :anchor="{ x: ancre.x, y: ancre.y, above: ancre.above }"
+            aria-live="polite"
+            :rows="contenu.rows"
+          />
+        </div>
+      </template>
+    </CahierFigureFrame>
+
+    <p v-if="montrerMessage" class="cahier-courbe__vide" role="status">
+      {{ loading ? 'Chargement des valeurs…' : (courbe.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
+    </p>
+  </div>
+</template>
+
+<style scoped>
+.cahier-courbe { min-width: 0; width: 100%; }
+.cahier-courbe__trace { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
+.cahier-courbe__svg { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
+.cahier-courbe__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.cahier-courbe__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
+.cahier-courbe__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
+.cahier-courbe__trait { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.cahier-courbe__point { stroke: var(--paper, #fff); stroke-width: 1.2; }
+.cahier-courbe__isole { stroke-width: 1.4; stroke-dasharray: 2.4 2.4; }
+.cahier-courbe__zone { cursor: default; }
+.cahier-courbe__serie[role="button"] { cursor: pointer; outline: none; }
+.cahier-courbe[data-interactive] .cahier-courbe__svg { cursor: pointer; }
+.cahier-courbe__serie--choisie .cahier-courbe__trait { stroke-width: 3.2; }
+.cahier-courbe__serie--choisie .cahier-courbe__point { stroke: var(--red, var(--accent-primary)); stroke-width: 2; }
+.cahier-courbe__valeur { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
+.cahier-courbe__ajout { cursor: pointer; }
+.cahier-courbe__ajout circle { fill: transparent; stroke: var(--red, var(--accent-primary)); stroke-dasharray: 3 2; }
+.cahier-courbe__ajout text { fill: var(--red, var(--accent-primary)); font: 600 0.75rem/1 var(--font-figure-label, var(--font-body)); }
+</style>
