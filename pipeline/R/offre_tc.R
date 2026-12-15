@@ -4,8 +4,9 @@
 # résidentielles AEDAR, le calcul communal des adresses à moins de 500 m d'un
 # arrêt, le brut `brut_offre_tc` (liste stops + spine) et l'agrégat v2.
 # Les lecteurs bornes et hub vélo vivent dans bornes_recharge.R et
-# stationnement_velo.R ; construire_sources_offre_mobilite reste transitoire
-# jusqu'au basculement du chaînon v1.
+# stationnement_velo.R ; le seul assembleur de sources est le brut
+# `brut_offre_tc` (construire_brut_offre_tc), consommé par le seam v1 et
+# l'agrégat v2.
 
 # lire_stops_gtfs ---------------------------------------------------------------
 # Le lecteur de la base GTFS Korrigo : le stops.txt EXTRAIT de la cible
@@ -193,37 +194,6 @@ calculer_part_proches_arret_communes <- function(stops, adresses,
     dplyr::arrange(commune)
 }
 
-
-# construire_sources_offre_mobilite ----------------------------------------------
-# L'acte « trouver la donnée » des sources du sous-bloc : chaque source est
-# lue dans le cache (le nom de fichier du manifeste par id — jamais un chemin
-# codé en dur) puis normalisée. Retourne la liste nommée (la forme que
-# construire_donnees_mobilite assemble) : les arrêts GTFS
-# (korrigo), le spine d'adresses (adresses_residentielles), les bornes IRVE
-# (bornes_recharges) et le hub vélo (stationnement_velo).
-construire_sources_offre_mobilite <- function(
-    cache = "data/raw",
-    fichier_korrigo_extrait = file.path(
-      dossier_extrait_cache(cache), "stops.txt")) {
-  fichier <- function(id) {
-    sources_pour(id)$fichier[[1L]]
-  }
-  adresses <- normaliser_adresses_residentielles(
-    lire_adresses_residentielles(file.path(cache, AEDAR_ADDRESS_ORIGIN_FILE))
-  )
-  list(
-    korrigo = normaliser_stops_gtfs(
-      lire_stops_gtfs(fichier_korrigo_extrait)
-    ),
-    adresses_residentielles = adresses,
-    bornes_recharges = normaliser_bornes_recharges(
-      lire_bornes_recharges(file.path(cache, fichier("bornes-recharges")))
-    ),
-    stationnement_velo = normaliser_stationnement_velo(
-      lire_stationnement_velo(file.path(cache, fichier("stationnement-velo")))
-    )
-  )
-}
 
 # construire_brut_offre_tc ------------------------------------------------------
 # Le brut v2 de l'offre TC (issue #1363 PR1) : les arrêts GTFS lus dans

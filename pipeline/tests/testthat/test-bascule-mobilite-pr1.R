@@ -1,9 +1,14 @@
 # test-bascule-mobilite-pr1 -------------------------------------------------------
-# Preuve d'égalité AVANT la bascule de `construire_donnees_mobilite` sur les
-# bruts source-family (#1363 PR1) : le même fixture mocked produit la liste
-# `brut_mobilite` et les analytiques v1 identiques, avant et après.
+# Preuve de CÂBLAGE de la bascule de `construire_donnees_mobilite` sur les
+# bruts source-family (#1363 PR1) : les bruts mockés sont assemblés dans la
+# liste `brut_mobilite` attendue (mêmes clés, même ordre) et les analytiques
+# v1 rendent `identical()` sur les deux chemins nourris par les mêmes fixtures.
+# L'égalité brut par brut avec les anciens lecteurs est prouvée séparément par
+# test-bruts-mobilite-pr1.R (qui mocke les lecteurs bas niveau).
 
 test_that("construire_donnees_mobilite + analytiques v1 : identical() avant/après bascule", {
+  # item 7 : aucune injection `sources=` résiduelle — un seul chemin (les bruts)
+  expect_false("sources" %in% names(formals(construire_donnees_mobilite)))
   base_epci <- pr1_base_epci()
   amenagements <- pr1_amenagements()
   ocsge <- pr1_ocsge()
@@ -24,27 +29,9 @@ test_that("construire_donnees_mobilite + analytiques v1 : identical() avant/apr�
     stationnement_velo = pr1_stationnement_velo()
   )
 
-  # mocks de l'ANCIEN chemin (lecteurs bas niveau + orchestrateur)
-  sources_offre <- list(
-    korrigo = pr1_stops(),
-    adresses_residentielles = pr1_adresses(),
-    bornes_recharges = pr1_bornes(),
-    stationnement_velo = pr1_stationnement_velo(),
-    parkings_osm = pr1_parkings(),
-    stations_service = pr1_stations_service()
-  )
-  # mocks du NOUVEAU chemin (les bruts source-family)
+  # mocks des bruts source-family : le seam v1 n'a plus qu'un seul chemin de
+  # lecture, celui des bruts (aucune injection `sources=` ni lecture réelle)
   local_mocked_bindings(
-    lire_voitures_communes = function(...) pr1_voitures(),
-    lire_communes_limites = function(...) pr1_limites(),
-    lire_lignes_osm = function(...) pr1_lignes(),
-    construire_donnees_ocsge_reseaux_routiers = function(...) ocsge,
-    construire_mappe_cog_bretagne = function(...) tibble::tibble(
-      code_2022 = "22001", code_2025 = "22001"),
-    construire_amenagements_cyclables = function(chemin_parquet, ...) {
-      list(vintage = "2026-08-07", table = amenagements, couverture = NULL)
-    },
-    construire_sources_offre_mobilite = function(...) sources_offre,
     construire_brut_voitures_menage = function(...) pr1_voitures(),
     construire_brut_communes_limites = function(...) pr1_limites(),
     construire_brut_reseaux_osm = function(...) pr1_lignes(),

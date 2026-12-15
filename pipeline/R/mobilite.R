@@ -31,7 +31,6 @@
 construire_donnees_mobilite <- function(
     cache = "data/raw",
                                         sortie = "data/processed/mobilite",
-                                        sources = NULL,
     fichier_logements_extrait = file.path(
       dossier_extrait_cache(cache), "DS_RP_LOGEMENT_PRINC_2023_data.csv"),
     fichier_cog_passage_extrait = file.path(
@@ -68,21 +67,6 @@ construire_donnees_mobilite <- function(
   stations <- construire_brut_stations_service(cache = cache)
   bornes <- construire_brut_bornes(cache = cache)
   velo <- construire_brut_stationnement(cache = cache)
-
-  # compatibilité d'injection de l'ancien seam : un composant fourni par
-  # l'appelant remplace celui du brut correspondant (jamais une seconde
-  # lecture).
-  if (!is.null(sources)) {
-    if (!is.null(sources$korrigo)) offre$korrigo <- sources$korrigo
-    if (!is.null(sources$adresses_residentielles))
-      offre$adresses_residentielles <- sources$adresses_residentielles
-    if (!is.null(sources$bornes_recharges)) bornes <- sources$bornes_recharges
-    if (!is.null(sources$stationnement_velo))
-      velo <- sources$stationnement_velo
-    if (!is.null(sources$parkings_osm)) parkings <- sources$parkings_osm
-    if (!is.null(sources$stations_service))
-      stations <- sources$stations_service
-  }
 
   list(
     voitures_communes = voitures,
