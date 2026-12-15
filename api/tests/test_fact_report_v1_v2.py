@@ -356,6 +356,82 @@ def test_every_v1_bug_and_newer_vintage_rule_cites_specific_evidence():
         assert rule["evidence"] != rule.get("reason"), rule["group"]
 
 
+def test_newer_vintage_rule_refuses_equal_source_vintage_ids():
+    rules = {"rules": [{
+        "group": "sources:x:*", "class": "newer vintage",
+        "decision": "d", "reason": "r",
+    }]}
+    equal_vintages = [{
+        "v1_sources": "ort@2026-10@2026-03-10",
+        "v2_sources": "ort@2026-10@2026-10-20",
+    }]
+    with pytest.raises(ValueError, match="vintage ids are equal"):
+        report.classify_group("sources:x:same_ids_different_provenance", rules,
+                              examples=equal_vintages)
+    newer_vintages = [{
+        "v1_sources": "ort@2025@2025-01-01",
+        "v2_sources": "ort@2026-10@2026-10-20",
+    }]
+    assert report.classify_group("sources:x:same_ids_different_provenance", rules,
+                                 examples=newer_vintages)["class"] == "newer vintage"
+
+
+def test_split_couverture_programmes_to_zero_uses_v2_programme_facts():
+    v2 = {}
+
+    def add(resource, target_type, target_id, coordinates, value):
+        key = (resource, target_type, target_id, report.canonical_coord(coordinates))
+        v2[key] = report.Fact(value=value, status="measured", unit="adhésion", sources=())
+
+    # labelled via couverture_programmes PVD
+    add("couverture_programmes", "commune", "22020", {"programme": "PVD"}, 1.0)
+    add("couverture_programmes", "commune", "22020", {"programme": "ORT"}, 0.0)
+    add("couverture_programmes", "epci", "200068989", {"programme": "ORT"}, 1.0)
+    # labelled via convention_valant_ort
+    add("convention_valant_ort", "commune", "22021", {"programme": "ACV"}, 1.0)
+    add("couverture_programmes", "commune", "22021", {"programme": "ORT"}, 0.0)
+    # ORT only at the EPCI anchor
+    add("couverture_programmes", "commune", "22003", {"programme": "ORT"}, 0.0)
+    # neither condition
+    add("couverture_programmes", "commune", "22999", {"programme": "ORT"}, 0.0)
+    targets = [
+        {"territory_type": "commune", "territory_id": "22020", "epci_id": "200068989"},
+        {"territory_type": "commune", "territory_id": "22021", "epci_id": "200068988"},
+        {"territory_type": "commune", "territory_id": "22003", "epci_id": "200068989"},
+        {"territory_type": "commune", "territory_id": "22999", "epci_id": "200068987"},
+    ]
+    differences = []
+    for target_id in ("22020", "22021", "22003", "22999"):
+        differences.append({
+            "group_key": report.COUVERTURE_TO_ZERO_GROUP,
+            "diff_kind": "value", "resource_v1": "couverture_programmes",
+            "resource_v2": "couverture_programmes", "target_type": "commune",
+            "target_id": target_id, "coordinates": '{"programme": "ORT"}',
+            "v1_value": 1.0, "v2_value": 0.0, "v1_status": "measured",
+            "v2_status": "measured",
+            "v1_sources": "ort@2026-10@2026-03-10",
+            "v2_sources": "ort@2026-10@2026-10-20",
+        })
+    original = report.Group(key=report.COUVERTURE_TO_ZERO_GROUP)
+    original.count = len(differences)
+    groups = {report.COUVERTURE_TO_ZERO_GROUP: original}
+    report.split_couverture_programmes_to_zero(differences, groups, v2, targets)
+
+    q_p1 = report.COUVERTURE_TO_ZERO_GROUP + ":" + report.PROGRAMME_Q_P1_B
+    q_p2 = report.COUVERTURE_TO_ZERO_GROUP + ":" + report.PROGRAMME_Q_P2
+    assert set(groups) == {q_p1, q_p2, report.COUVERTURE_TO_ZERO_GROUP}
+    assert groups[q_p1].count == 2
+    assert groups[q_p2].count == 1
+    assert groups[report.COUVERTURE_TO_ZERO_GROUP].count == 1
+    assert {row["target_id"]: row["group_key"] for row in differences} == {
+        "22020": q_p1, "22021": q_p1, "22003": q_p2, "22999": report.COUVERTURE_TO_ZERO_GROUP,
+    }
+    rules = report.load_rules()
+    assert report.classify_group(q_p1, rules)["class"] == "intended"
+    assert report.classify_group(q_p2, rules)["class"] == "intended"
+    assert report.classify_group(report.COUVERTURE_TO_ZERO_GROUP, rules)["class"] == report.UNCLASSIFIED
+
+
 def test_aedar_summary_helper_has_forty_readings():
     pytest.importorskip("numpy")
     from api.scripts import fact_report_v1_v2_aedar as aedar

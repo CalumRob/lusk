@@ -310,20 +310,47 @@ def load_rules(path: str | Path = DEFAULT_RULES) -> dict:
     return rules
 
 
-def classify_group(group_key: str, rules: Mapping[str, Any]) -> dict:
-    """Exact group match first, then ordered glob patterns; else unclassified."""
+def _source_vintage_ids(sources_text: Optional[str]) -> set[str]:
+    return {s[1] for s in parse_sources_text(sources_text or "") if len(s) > 1 and s[1]}
+
+
+def _sources_same_vintage(v1_sources_text: Optional[str], v2_sources_text: Optional[str]) -> bool:
+    v1 = _source_vintage_ids(v1_sources_text)
+    v2 = _source_vintage_ids(v2_sources_text)
+    return bool(v1) and v1 == v2
+
+
+def classify_group(group_key: str, rules: Mapping[str, Any], *,
+                   examples: Optional[Sequence[Mapping[str, Any]]] = None) -> dict:
+    """Exact group match first, then ordered glob patterns; else unclassified.
+
+    Guard: a 
+ewer vintage rule is refused when the compared facts carry the
+    same source vintage id (a different observation/reference date alone is
+    provenance presentation, never a newer vintage).
+    """
+    def result(rule: Mapping[str, Any], rule_name: str) -> dict:
+        info = {"class": rule["class"], "decision": rule.get("decision"),
+                "reason": rule["reason"], "evidence": rule.get("evidence"),
+                "rule": rule_name}
+        if info["class"] == "newer vintage" and examples:
+            for example in examples:
+                if _sources_same_vintage(example.get("v1_sources"),
+                                         example.get("v2_sources")):
+                    raise ValueError(
+                        f"rule {rule_name!r} classifies {group_key!r} as newer vintage "
+                        f"but the source vintage ids are equal "
+                        f"({example.get('v1_sources')!r} vs {example.get('v2_sources')!r})")
+        return info
+
     entries = rules.get("rules") or []
     for rule in entries:
         if rule["group"] == group_key:
-            return {"class": rule["class"], "decision": rule.get("decision"),
-                    "reason": rule["reason"], "evidence": rule.get("evidence"),
-                    "rule": rule["group"]}
+            return result(rule, rule["group"])
     for rule in entries:
         pattern = rule["group"]
         if any(ch in pattern for ch in "*?[") and fnmatch.fnmatchcase(group_key, pattern):
-            return {"class": rule["class"], "decision": rule.get("decision"),
-                    "reason": rule["reason"], "evidence": rule.get("evidence"),
-                    "rule": pattern}
+            return result(rule, pattern)
     return {
         "class": UNCLASSIFIED,
         "decision": None,
@@ -654,6 +681,15 @@ def fetch_v1_resource_facts(api: str, v1_resource: Mapping[str, Any],
 # Comparison
 
 
+def _example_value(value: Any) -> Any:
+    if isinstance(value, str) and value != "":
+        try:
+            return float(value)
+        except ValueError:
+            return value
+    return value
+
+
 @dataclass
 class Group:
     key: str
@@ -668,8 +704,8 @@ class Group:
                 "target": f"{row.get('target_type')}:{row.get('target_id')}",
                 "coordinates": row.get("coordinates"),
                 "diff_kind": row.get("diff_kind"),
-                "v1_value": row.get("v1_value"),
-                "v2_value": row.get("v2_value"),
+                "v1_value": _example_value(row.get("v1_value")),
+                "v2_value": _example_value(row.get("v2_value")),
                 "v1_status": row.get("v1_status"),
                 "v2_status": row.get("v2_status"),
                 "v1_sources": row.get("v1_sources"),
@@ -692,6 +728,105 @@ def _source_diff_signature(v1_sources: tuple, v2_sources: tuple) -> str:
     if ids2 < ids1:
         return "v1_adds_only"
     return "source_ids_changed"
+
+
+COUVERTURE_TO_ZERO_GROUP = "value:couverture_programmes:to_zero"
+PROGRAMME_Q_P1_B = "q_p1_b_labelled_signed_ort"
+PROGRAMME_Q_P2 = "q_p2_epci_ort_anchor"
+
+
+def _is_one(value: Any) -> bool:
+    return value is True or value == 1
+
+
+def programmes_context(v2_facts: Mapping[tuple, Fact],
+                       targets: Optional[Sequence[Mapping[str, Any]]] = None) -> dict:
+    """Index the v2 programme anchors used to split the ORT to_zero rows."""
+    epci_by_commune: dict[str, str] = {}
+    for target in targets or []:
+        if str(target.get("territory_type")) == "commune" and target.get("epci_id") is not None:
+            epci_by_commune[str(target["territory_id"])] = str(target["epci_id"])
+    labelled_communes: set[str] = set()
+    epci_ort: set[str] = set()
+    for (resource, target_type, target_id, coordinates), fact in v2_facts.items():
+        if not _is_one(fact.value):
+            continue
+        coordinate = dict(coordinates)
+        if resource == "couverture_programmes" and target_type == "commune":
+            if coordinate.get("programme") in ("ACV", "PVD"):
+                labelled_communes.add(str(target_id))
+        elif resource == "convention_valant_ort" and target_type == "commune":
+            labelled_communes.add(str(target_id))
+        elif (resource == "couverture_programmes" and target_type == "epci"
+              and coordinate.get("programme") == "ORT"):
+            epci_ort.add(str(target_id))
+    return {"epci_by_commune": epci_by_commune,
+            "labelled_communes": labelled_communes,
+            "epci_ort": epci_ort}
+
+
+def couverture_ort_bucket(target_type: str, target_id: str, context: Mapping[str, Any]) -> Optional[str]:
+    if target_type != "commune":
+        return None
+    target_id = str(target_id)
+    if target_id in context["labelled_communes"]:
+        return PROGRAMME_Q_P1_B
+    epci = context["epci_by_commune"].get(target_id)
+    if epci is not None and epci in context["epci_ort"]:
+        return PROGRAMME_Q_P2
+    return None
+
+
+def _row_ratio(row: Mapping[str, Any]) -> Optional[float]:
+    try:
+        v1_value = float(row.get("v1_value"))
+        v2_value = float(row.get("v2_value"))
+    except (TypeError, ValueError):
+        return None
+    if v1_value == 0:
+        return None
+    ratio = v2_value / v1_value
+    return ratio if math.isfinite(ratio) else None
+
+
+def split_couverture_programmes_to_zero(differences: list[dict], groups: dict[str, Group],
+                                        v2_facts: Mapping[tuple, Fact],
+                                        targets: Optional[Sequence[Mapping[str, Any]]] = None) -> dict[str, Group]:
+    """Split the ORT `to_zero` group by the v2 programme facts (#1364 Q-P1=B / Q-P2).
+
+    Rows matching neither condition keep the base group key, which has no rule
+    and therefore lands in `unclassified — owner`.
+    """
+    if COUVERTURE_TO_ZERO_GROUP not in groups:
+        return groups
+    rows = [row for row in differences if row.get("group_key") == COUVERTURE_TO_ZERO_GROUP]
+    if not rows:
+        return groups
+    if len(rows) != groups[COUVERTURE_TO_ZERO_GROUP].count:
+        raise ValueError("to_zero group count does not match recorded difference rows")
+    del groups[COUVERTURE_TO_ZERO_GROUP]
+    context = programmes_context(v2_facts, targets)
+    for row in rows:
+        try:
+            coordinates = json.loads(row.get("coordinates") or "{}")
+        except (TypeError, ValueError):
+            coordinates = {}
+        bucket = None
+        if (row.get("resource_v2") == "couverture_programmes"
+                and coordinates.get("programme") == "ORT"):
+            bucket = couverture_ort_bucket(str(row.get("target_type")),
+                                           str(row.get("target_id")), context)
+        group_key = (f"{COUVERTURE_TO_ZERO_GROUP}:{bucket}" if bucket
+                     else COUVERTURE_TO_ZERO_GROUP)
+        row["group_key"] = group_key
+        group = groups.setdefault(group_key, Group(key=group_key))
+        group.count += 1
+        group.example(row)
+        ratio = _row_ratio(row)
+        if ratio is not None and len(group.ratios) < 500:
+            group.ratios.append(ratio)
+        group.targets.add((row.get("target_type"), str(row.get("target_id"))))
+    return groups
 
 
 def compare_facts(v1_facts: dict, v2_facts: dict, mapping: Mapping[str, Any],
@@ -812,7 +947,16 @@ def write_outputs(out_dir: str | Path, *, differences: list[dict], groups: dict[
                   rules: Mapping[str, Any], mapping: Mapping[str, Any], metadata: dict) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    classes = {key: classify_group(key, rules) for key in groups}
+    classes = {key: classify_group(key, rules, examples=groups[key].examples)
+               for key in groups}
+    for row in differences:
+        info = classes[row["group_key"]]
+        if info["class"] == "newer vintage" and _sources_same_vintage(
+                row.get("v1_sources"), row.get("v2_sources")):
+            raise ValueError(
+                f"group {row['group_key']!r} is classified newer vintage but its "
+                f"source vintage ids are equal ({row.get('v1_sources')!r} vs "
+                f"{row.get('v2_sources')!r})")
 
     differences_path = out / "differences.csv"
     fields = ["group_key", "class", "decision", "reason", "diff_kind",
@@ -1063,11 +1207,12 @@ def render_report(*, differences: list[dict], groups: dict[str, Group],
     lines.append("")
     evidence_groups = sorted(
         key for key in groups
-        if classes[key]["class"] in ("v1 bug", "newer vintage"))
-    lines.append("## Evidence for v1 bug and newer vintage groups")
+        if classes[key].get("evidence")
+        or classes[key]["class"] in ("v1 bug", "newer vintage"))
+    lines.append("## Evidence and examples for groups with cited evidence")
     lines.append("")
     if not evidence_groups:
-        lines.append("No group is classed v1 bug or newer vintage.")
+        lines.append("No group carries cited evidence.")
     else:
         lines.append("One concrete example row per group, with the specific code line or source/issue "
                      "evidence the owner can check without opening the CSV.")
@@ -1345,6 +1490,7 @@ def run_report(*, v1_api: str, v2_api: str, out_dir: str | Path,
         unit_pairs.append({"v1_unit": u1, "v2_unit": u2, "count": count})
 
     differences, groups = compare_facts(v1_facts, v2_facts, mapping)
+    split_couverture_programmes_to_zero(differences, groups, v2_facts, targets)
     if aedar_groups:
         differences.extend(aedar_differences)
         for key, group in aedar_groups.items():

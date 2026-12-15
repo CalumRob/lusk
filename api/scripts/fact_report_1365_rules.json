@@ -108,11 +108,18 @@
       "reason": "v1 anchored_membership emitted covering_parent true rows for commune children of CRTE/Territoires d'industrie EPCI contracts; v2 keeps those programmes on their EPCI anchor only (commune slot not_available, no value)."
     },
     {
-      "group": "value:couverture_programmes:to_zero",
-      "class": "newer vintage",
-      "decision": "source ort observation_date 2026-10-20 (v2) vs 2026-02/03/06/10 (v1), same vintage_id 2026-10",
-      "reason": "v1 ORT=1 and v2 ORT=0 for 118 communes; v2 source observation_date is 2026-10-20 while v1 source observation_date is earlier 2026; the ORT membership source snapshot was refreshed.",
-      "evidence": "source ort same vintage_id 2026-10 but v2 observation_date 2026-10-20 vs v1 earlier 2026 dates (2026-02-23, 2026-03-10, 2026-06-30, 2026-10-12) in the API source rows; e.g. target commune:22003 v1 sources ort@2026-10@2026-03-10 vs v2 ort@2026-10@2026-10-20; producer contract pipeline/R/ressources_membres_programmes.R:37-55."
+      "group": "value:couverture_programmes:to_zero:q_p1_b_labelled_signed_ort",
+      "class": "intended",
+      "decision": "#1364 Q-P1=B (couverture_programmes[ORT] keeps v1's meaning: a signed ORT convention at a commune that is not labelled)",
+      "reason": "v1 ORT=1 and v2 couverture_programmes[ORT]=0 at a commune carrying a PVD/ACV label in v2 couverture_programmes or convention_valant_ort=1: the signed ORT convention lives in convention_valant_ort (rider), not in the ORT coverage badge.",
+      "evidence": "v2 programme facts read through /api/v2/values/couverture_programmes and /api/v2/values/convention_valant_ort (e.g. commune 22020 carries a PVD/ACV label or convention_valant_ort=1); #1364 Q-P1=B; producer contract pipeline/R/ressources_membres_programmes.R:36-55,120-158; tests pipeline/tests/testthat/test-ressources-programmes-v2.R:461-465,517."
+    },
+    {
+      "group": "value:couverture_programmes:to_zero:q_p2_epci_ort_anchor",
+      "class": "intended",
+      "decision": "#1364 Q-P2 (anchor matrix: commune <- ACV/PVD/ORT, EPCI <- CRTE/TI/ORT; the app reads anchors)",
+      "reason": "v1 ORT=1 and v2 couverture_programmes[ORT]=0 at a commune with no PVD/ACV label or convention; its EPCI has v2 couverture_programmes[ORT]=1: v1 spread the EPCI's ORT to member communes, v2 keeps it at the EPCI anchor only.",
+      "evidence": "v2 programme facts read through /api/v2/values/couverture_programmes and /api/v2/targets/tous_territoires (e.g. commune 22003 has ORT=0 and its epci_id 200068989 has EPCI ORT=1); #1364 Q-P2; producer contract pipeline/R/agregats_membres_programmes.R:12-17,66-69 and pipeline/R/ressources_membres_programmes.R:36-55."
     },
     {
       "group": "value:distribution_dpe:*",
@@ -297,10 +304,10 @@
     },
     {
       "group": "sources:couverture_programmes:same_ids_different_provenance",
-      "class": "newer vintage",
-      "decision": "source ort observation_date 2026-10-20 (v2) vs earlier 2026 dates (v1), same vintage_id 2026-10",
-      "reason": "same source id and vintage_id (ort 2026-10) but v2 observation_date is 2026-10-20 while v1 carries earlier 2026 observation dates; the source snapshot was refreshed (also explains ORT value changes).",
-      "evidence": "source ort same vintage_id 2026-10 but v2 observation_date 2026-10-20 vs v1 earlier 2026 dates (2026-02-23, 2026-03-10, 2026-06-30, 2026-10-12) in the API source rows; producer contract pipeline/R/ressources_membres_programmes.R:37-55."
+      "class": "intended",
+      "decision": "#1364 Q-P9 (ORT freshness is accepted at source-vintage level only)",
+      "reason": "same source_id ort and same vintage_id 2026-10 on both sides; v1 shows per-convention actualisation dates (reference_date) while v2 shows the source-vintage observation date (2026-10-20): provenance presentation at equal vintage, not a newer vintage.",
+      "evidence": "same source_id ort and vintage_id 2026-10 both sides; v2 descriptor source observation_date 2026-10-20 vs v1 per-convention reference_date earlier 2026 (e.g. target commune:22003 v1 sources ort@2026-10@2026-03-10 vs v2 ort@2026-10@2026-10-20); #1364 Q-P9; producer contract pipeline/R/ressources_membres_programmes.R:36-55; test pipeline/tests/testthat/test-ressources-programmes-v2.R:661-689."
     },
     {
       "group": "sources:aedar_*",
