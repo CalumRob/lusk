@@ -9,7 +9,9 @@
  * `sort`, sous-barres = `manuel` — rendu identique.
  */
 import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
 
+import BarresCanvas from '@/cahier/figure/barres/BarresCanvas.vue'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -312,6 +314,61 @@ describe('glisser dans la toile : bascule le seul niveau concerné (#1490)', () 
     })
     expect(next.sort).toBe('ascendant')
     expect(next.sortSousBarres).toBe('manuel')
+  })
+})
+
+describe('contrôles de tri dans l’onglet Barres (#1490)', () => {
+  function monterCanvas(spec: FigureBarsSpec) {
+    return mount(BarresCanvas, {
+      props: {
+        spec, modele: null, reference: atelierReferenceFixture, cahier,
+        unite: '%', loading: false, cible: { kind: 'nouvelle' } as const,
+      },
+    })
+  }
+
+  it('porte deux contrôles segmentés, nommés, reflétant les deux tris de la spec', () => {
+    const spec = barsSpec([groupe('g1', barre('a', velo), barre('b', age))], { sort: 'descendant' })
+    delete spec.sortSousBarres
+    const w = monterCanvas(spec)
+    const creneaux = w.find('[aria-label="Tri des créneaux"]')
+    const sousBarres = w.find('[aria-label="Tri des sous-barres"]')
+    expect(creneaux.exists()).toBe(true)
+    expect(sousBarres.exists()).toBe(true)
+    expect(creneaux.findAll('button')).toHaveLength(3)
+    expect(sousBarres.findAll('button')).toHaveLength(3)
+    expect(w.text()).toContain('Tri des créneaux')
+    expect(w.text()).toContain('Tri des sous-barres')
+    expect(w.find('[data-tri-creneaux="descendant"]').text()).toBe('Décroissant')
+    expect(w.find('[data-tri-creneaux="descendant"]').attributes('aria-label')).toBe('Tri des créneaux : Décroissant')
+    expect(w.find('[data-tri-creneaux="descendant"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-tri-creneaux="manuel"]').attributes('aria-pressed')).toBe('false')
+    // Un ancien document (sans sortSousBarres) affiche le tri des sous-barres en manuel.
+    expect(w.find('[data-tri-sous-barres="manuel"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-tri-sous-barres="descendant"]').attributes('aria-pressed')).toBe('false')
+    w.unmount()
+  })
+
+  it('chaque contrôle n’émet que son propre tri', async () => {
+    const spec = barsSpec([groupe('g1', barre('a', velo), barre('b', age))], {
+      sort: 'descendant', sortSousBarres: 'ascendant',
+    })
+    const w = monterCanvas(spec)
+    await w.find('[data-tri-creneaux="ascendant"]').trigger('click')
+    expect(w.emitted('update:spec')![0]).toEqual([{ ...spec, sort: 'ascendant' }])
+    await w.find('[data-tri-sous-barres="descendant"]').trigger('click')
+    expect(w.emitted('update:spec')![1]).toEqual([{ ...spec, sortSousBarres: 'descendant' }])
+    w.unmount()
+  })
+
+  it('cliquer le tri déjà actif n’émet rien', async () => {
+    const spec = barsSpec([groupe('g1', barre('a', velo))], { sort: 'manuel' })
+    delete spec.sortSousBarres
+    const w = monterCanvas(spec)
+    await w.find('[data-tri-creneaux="manuel"]').trigger('click')
+    await w.find('[data-tri-sous-barres="manuel"]').trigger('click')
+    expect(w.emitted('update:spec')).toBeUndefined()
+    w.unmount()
   })
 })
 

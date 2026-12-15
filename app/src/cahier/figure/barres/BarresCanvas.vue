@@ -16,7 +16,9 @@ import {
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
   FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL,
-  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureBarresSelectionMultipleLabel,
+  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_CRENEAUX_LABEL,
+  FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL, FIGURE_BARRES_TRI_SOUS_BARRES_LABEL,
+  figureBarresSelectionMultipleLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
@@ -25,8 +27,8 @@ import {
   appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
   definirTerritoireBarres, degagerBarre, retirerFiltreBarre, retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
-import { idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
-import type { FigureBarDropGesture, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import { idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
+import type { FigureBarDropGesture, FigureBarSort, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -46,6 +48,13 @@ const emit = defineEmits<{
   empiler: [barId: string]
   ajouterDansGroupe: [groupeId: string]
 }>()
+
+/** Les trois options de chaque tri segmenté (#1490), dans l'ordre du plus grand au plus manuel. */
+const optionsTri: ReadonlyArray<{ valeur: FigureBarSort; label: string }> = [
+  { valeur: 'descendant', label: FIGURE_BARRES_TRI_DESCENDANT_LABEL },
+  { valeur: 'ascendant', label: FIGURE_BARRES_TRI_ASCENDANT_LABEL },
+  { valeur: 'manuel', label: FIGURE_BARRES_TRI_MANUEL_LABEL },
+]
 
 const MODELE_VIDE: FigureBarsModel = {
   orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne', repere: null,
@@ -117,6 +126,18 @@ function valeurDe(segmentIndex: number): string {
 function choisirOrientation(orientation: FigureBarsSpec['orientation']): void {
   if (orientation === props.spec.orientation) return
   emit('update:spec', { ...props.spec, orientation })
+}
+
+/** Le tri des CRÉNEAUX entre eux (#1490) : l'autre niveau garde son tri. */
+function choisirTriCreneaaux(sort: FigureBarSort): void {
+  if (sort === props.spec.sort) return
+  emit('update:spec', { ...props.spec, sort })
+}
+
+/** Le tri des SOUS-BARRES dans chaque créneau (#1490) : l'autre niveau garde son tri. */
+function choisirTriSousBarres(sort: FigureBarSort): void {
+  if (sort === sortSousBarresDe(props.spec)) return
+  emit('update:spec', { ...props.spec, sortSousBarres: sort })
 }
 
 /** Le dépôt d'un glisser (#1452) : une seule écriture de spec, au dépôt, depuis l'ordre dessiné. */
@@ -238,6 +259,40 @@ const noteCible = computed(() => {
           :title="FIGURE_BARRES_COLONNES_LABEL"
           @click="choisirOrientation('colonnes')"
         ><ChartColumn :size="16" aria-hidden="true" /></button>
+      </div>
+      <div class="barres-canvas__tris">
+        <div class="barres-canvas__tri" role="group" :aria-label="FIGURE_BARRES_TRI_CRENEAUX_LABEL">
+          <span class="barres-canvas__tri-label">{{ FIGURE_BARRES_TRI_CRENEAUX_LABEL }}</span>
+          <div class="barres-canvas__segments-tri">
+            <button
+              v-for="option in optionsTri"
+              :key="`creneaux-${option.valeur}`"
+              type="button"
+              class="barres-canvas__bouton"
+              :data-tri-creneaux="option.valeur"
+              :aria-pressed="spec.sort === option.valeur"
+              :aria-label="`${FIGURE_BARRES_TRI_CRENEAUX_LABEL} : ${option.label}`"
+              :title="option.label"
+              @click="choisirTriCreneaaux(option.valeur)"
+            >{{ option.label }}</button>
+          </div>
+        </div>
+        <div class="barres-canvas__tri" role="group" :aria-label="FIGURE_BARRES_TRI_SOUS_BARRES_LABEL">
+          <span class="barres-canvas__tri-label">{{ FIGURE_BARRES_TRI_SOUS_BARRES_LABEL }}</span>
+          <div class="barres-canvas__segments-tri">
+            <button
+              v-for="option in optionsTri"
+              :key="`sous-barres-${option.valeur}`"
+              type="button"
+              class="barres-canvas__bouton"
+              :data-tri-sous-barres="option.valeur"
+              :aria-pressed="sortSousBarresDe(spec) === option.valeur"
+              :aria-label="`${FIGURE_BARRES_TRI_SOUS_BARRES_LABEL} : ${option.label}`"
+              :title="option.label"
+              @click="choisirTriSousBarres(option.valeur)"
+            >{{ option.label }}</button>
+          </div>
+        </div>
       </div>
       <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_BARRES_SANS_UNITE_LABEL }}</p>
     </div>
@@ -396,8 +451,13 @@ const noteCible = computed(() => {
 
 <style scoped>
 .barres-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
-.barres-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.barres-canvas__entete { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .barres-canvas__orientation { display: inline-flex; gap: 4px; }
+.barres-canvas__tris { display: grid; gap: 4px; min-width: 0; flex: 1 1 16rem; }
+.barres-canvas__tri { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.barres-canvas__tri-label { font: var(--type-figure-legend); color: var(--text-secondary); }
+.barres-canvas__segments-tri { display: inline-flex; min-width: 0; }
+.barres-canvas__segments-tri .barres-canvas__bouton + .barres-canvas__bouton { border-left: 0; }
 .barres-canvas__bouton { min-height: 1.9rem; padding: 0.15rem 0.6rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .barres-canvas__bouton[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .barres-canvas__unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
@@ -421,5 +481,9 @@ const noteCible = computed(() => {
 @media (max-width: 760px) {
   .barres-canvas__territoire { flex: 1 1 9rem; }
   .barres-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }
+  .barres-canvas__tris { flex: 1 1 100%; }
+  .barres-canvas__segments-tri { flex-wrap: wrap; width: 100%; }
+  .barres-canvas__segments-tri .barres-canvas__bouton { flex: 1 1 auto; padding: 0.15rem 0.4rem; }
+  .barres-canvas__segments-tri .barres-canvas__bouton + .barres-canvas__bouton { border-left: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); }
 }
 </style>
