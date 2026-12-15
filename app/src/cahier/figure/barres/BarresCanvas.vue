@@ -27,6 +27,7 @@ import {
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
 import type { FigureBarDropGesture, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -170,8 +171,7 @@ function onTerritoireChoisi(barId: string | null, segmentIndex: number, territoi
 
 /** Le nom du territoire d'un segment, pour le déclencheur du menu. */
 function libelleTerritoire(binding: FigureTerritoryBinding): string {
-  if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
-  return props.reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
+  return libelleTerritoireBinding(binding, props.reference)
 }
 
 const menuOuvert = ref<string | null>(null)

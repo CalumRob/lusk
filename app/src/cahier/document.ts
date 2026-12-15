@@ -10,7 +10,7 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import {
-  FIGURE_ALIGNMENTS, FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
+  FIGURE_ALIGNMENTS, FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_PLACEMENTS, FIGURE_BAR_SORTS,
   FIGURE_COLOUR_SCALE_CLASSES, FIGURE_COLOUR_SCALE_KINDS,
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
@@ -138,13 +138,30 @@ const isColourReference = (value: unknown): boolean => {
 
 const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
 
-const isTerritoryBinding = (value: unknown): boolean => {
+const isTerritorySource = (value: unknown): boolean => {
   if (!isRecord(value)) return false
   if (value.kind === 'cahier') return hasOnlyKeys(value, ['kind'])
   if (value.kind === 'fixed') {
     return hasOnlyKeys(value, ['kind', 'type', 'id']) &&
       typeof value.type === 'string' && FIGURE_LEVELS.includes(value.type as FigureLevel) &&
       typeof value.id === 'string' && value.id.length > 0
+  }
+  return false
+}
+
+const isTerritoryBinding = (value: unknown): boolean => {
+  if (!isRecord(value)) return false
+  if (value.kind === 'cahier' || value.kind === 'fixed') return isTerritorySource(value)
+  if (value.kind === 'generator') {
+    if (!hasOnlyKeys(value, ['kind', 'source', 'level'])) return false
+    if (!isTerritorySource(value.source)) return false
+    if (typeof value.level !== 'string' || !FIGURE_LEVELS.includes(value.level as FigureLevel)) return false
+    // Le niveau membre est strictement sous la source quand elle est fixe.
+    if ((value.source as { kind: string }).kind === 'fixed') {
+      const typeSource = (value.source as { type: FigureLevel }).type
+      if (FIGURE_LEVELS.indexOf(value.level as FigureLevel) >= FIGURE_LEVELS.indexOf(typeSource)) return false
+    }
+    return true
   }
   return false
 }
@@ -187,9 +204,14 @@ const figureBarInvalidPath = (value: unknown, path: string): string | null => {
   }
   if (!Array.isArray(value.segments) || value.segments.length === 0) return path
   for (const segment of value.segments) {
-    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return path
+    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory', 'placement'])) return path
     if (!isFigureCell(segment.cell)) return path
     if (!isTerritoryBinding(segment.territory)) return path
+    if (segment.placement !== undefined) {
+      // Le placement n'a de sens que sur un segment générateur (#1487).
+      if (!(FIGURE_BAR_PLACEMENTS as readonly string[]).includes(segment.placement as string)) return path
+      if (!isRecord(segment.territory) || segment.territory.kind !== 'generator') return path
+    }
   }
   return null
 }

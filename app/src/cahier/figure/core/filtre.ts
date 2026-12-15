@@ -775,6 +775,50 @@ export function analyserFiltrePourCible(
 }
 
 /**
+ * Les membres d'un générateur (#1487) : les descendants du territoire source
+ * au niveau explicite demandé, dont l'évaluation du filtre effectif est
+ * définitivement Oui ou Neutre — un Inconnu ou un Non n'est jamais retenu.
+ * Même résolution de prédicat que `analyserFiltrePourCible` : même niveau sur
+ * le candidat, plus grossier sur son ancêtre unique (`contrepartieAuNiveau`,
+ * neutre quand il est introuvable). Un prédicat plus fin que le membre n'a
+ * aucun effet d'appartenance (sa valeur sera recalculée sur ses sous-membres
+ * par la loi existante). Les prédicats relatifs se résolvent sur le territoire
+ * focal du contexte (Cahier).
+ */
+export function membresAuNiveau(
+  filtre: FiltreExpression | null | undefined,
+  cible: Territoire,
+  niveau: FigureLevel,
+  ctx: ContexteFiltre,
+): { candidats: Territoire[]; passants: Territoire[] } {
+  const candidats = descendantsAuNiveau(cible, niveau, ctx.reference)
+  if (!filtre || filtreVide(filtre)) return { candidats, passants: candidats }
+  const parId = indexDe(ctx.reference).parTypeId
+  const cacheRelatif = new Map<string, string | null>()
+  const applicable = (predicat: FiltrePredicat) => !predicat.libre && !predicatDansVide(predicat)
+  const resoudrePour = (candidat: Territoire) => (predicat: FiltrePredicat): ValeurFiltreCible => {
+    if (!applicable(predicat)) return 'neutre'
+    const niveauPredicat = predicat.source.niveau
+    if (niveauPredicat === candidat.type) {
+      return resoudrePredicatSurTerritoire(predicat, candidat, ctx, parId, cacheRelatif)
+    }
+    if (rangNiveau(niveauPredicat) > rangNiveau(candidat.type as FigureLevel)) {
+      const ancetre = contrepartieAuNiveau(candidat, niveauPredicat, ctx.reference)
+      return ancetre
+        ? resoudrePredicatSurTerritoire(predicat, ancetre, ctx, parId, cacheRelatif)
+        : 'neutre'
+    }
+    // Plus fin que le membre : aucun effet d'appartenance, jamais une exclusion.
+    return 'neutre'
+  }
+  const passants = candidats.filter((candidat) => {
+    const evaluation = evaluerFiltreNeutre(filtre, resoudrePour(candidat))
+    return evaluation === 'oui' || evaluation === 'neutre'
+  })
+  return { candidats, passants }
+}
+
+/**
  * Recalcule la valeur d'une Cellule sur les membres passants — décision
  * propriétaire (#1089 revue §1) : UNIQUEMENT par la Moyenne poolée de la loi
  * partagée, depuis les composantes servies. Si un passant MESURÉ ne les porte

@@ -28,6 +28,7 @@ import {
 import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 
 const props = defineProps<{
   spec: FigureCourbeSpec
@@ -120,8 +121,7 @@ function surTerritoire(binding: FigureTerritoryBinding): void {
 }
 
 function libelleTerritoire(binding: FigureTerritoryBinding): string {
-  if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
-  return props.reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
+  return libelleTerritoireBinding(binding, props.reference)
 }
 
 const noteCible = computed(() => {

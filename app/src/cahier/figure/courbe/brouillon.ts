@@ -19,9 +19,10 @@ import {
   FIGURE_DETAIL_FALLBACK_LABEL, figureAxeDifferentLabel,
   figureCourbeCoordonneeSansValeursLabel, figureCourbeSansCoordonneeLabel,
 } from '../../content'
-import type { FigureTerritoryBinding } from '../barres/types'
+import type { FigureTerritoryBinding, FigureTerritorySource } from '../barres/types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { FigureCell } from '../types'
+import { copierSource, sourceDeBinding } from '../core/generateur'
+import type { FigureCell, FigureLevel } from '../types'
 import type { FigureCourbeSerie, FigureCourbeSpec } from './types'
 import { idSerie } from './types'
 
@@ -281,6 +282,50 @@ export function definirTerritoireSerie(
   return {
     ...base,
     series: base.series.map((serie, i) => (idSerie(serie, i) === serieId ? { ...serie, territory } : serie)),
+  }
+}
+
+export interface OptionsDevelopperSerie {
+  level: FigureLevel
+  source?: FigureTerritorySource
+}
+
+/**
+ * Développe une série en génératrice (#1487) : source + niveau membre explicite.
+ * La série garde sa Cellule, son id, sa demi-teinte ; la Courbe n'a pas de placement.
+ */
+export function developperSerie(
+  spec: FigureCourbeSpec,
+  serieId: string,
+  options: OptionsDevelopperSerie,
+): FigureCourbeSpec {
+  const base = assurerIdsCourbe(spec)
+  const index = base.series.findIndex((serie, i) => idSerie(serie, i) === serieId)
+  if (index < 0) return spec
+  const serie = base.series[index]!
+  const source = options.source ?? sourceDeBinding(serie.territory)
+  const territory: FigureTerritoryBinding = {
+    kind: 'generator',
+    source: copierSource(source),
+    level: options.level,
+  }
+  return {
+    ...base,
+    series: base.series.map((s, i) => (i === index ? { ...s, territory } : s)),
+  }
+}
+
+/** Replie une série génératrice sur son binding source unique (#1487) ; sans générateur, spec inchangée. */
+export function replierSerie(spec: FigureCourbeSpec, serieId: string): FigureCourbeSpec {
+  const base = assurerIdsCourbe(spec)
+  const index = base.series.findIndex((serie, i) => idSerie(serie, i) === serieId)
+  if (index < 0) return spec
+  const serie = base.series[index]!
+  if (serie.territory.kind !== 'generator') return spec
+  const source = copierSource(serie.territory.source)
+  return {
+    ...base,
+    series: base.series.map((s, i) => (i === index ? { ...s, territory: copierSource(source) } : s)),
   }
 }
 

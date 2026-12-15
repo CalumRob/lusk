@@ -12,7 +12,6 @@ import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLab
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { valeurAffichage } from '@/payload/selectors'
-import type { Territoire } from '@/payload/types'
 
 import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
@@ -28,43 +27,17 @@ import {
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
+import {
+  regionDeLaReference, resoudreTerritoire, type TerritoireResolu,
+} from '../core/generateur'
 import type {
   FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
   FigureBarsSpec, FigureTerritoryBinding,
 } from './types'
 import { groupesDesBarres, idBarre, idGroupe, sousBarres } from './types'
 
-/**
- * Le territoire que la référence porte : sa région, jamais un identifiant ou
- * un nom écrit ici. La fiche fait de même pour son contexte « bretagne »
- * (comparisonContext.ts) : la référence est celle du produit.
- */
-export function regionDeLaReference(reference: readonly Territoire[]): Territoire | null {
-  return reference.find((candidate) => candidate.type === 'region') ?? null
-}
-
-export interface TerritoireResolu {
-  territoire: Territoire
-  niveau: FigureLevel
-}
-
-/** Résout le rattachement d'un segment : le Cahier (ou sa région) ou un fixe. */
-export function resoudreTerritoire(
-  binding: FigureTerritoryBinding,
-  cahier: Territoire | null,
-  reference: readonly Territoire[],
-): TerritoireResolu | null {
-  if (binding.kind === 'fixed') {
-    const trouve = reference.find((candidate) => candidate.type === binding.type && candidate.territoire === binding.id)
-    return {
-      territoire: trouve ?? { territoire: binding.id, type: binding.type, nom: binding.id, departement: null, epci: null },
-      niveau: binding.type,
-    }
-  }
-  const defaut = cahier ?? regionDeLaReference(reference)
-  if (!defaut) return null
-  return { territoire: defaut, niveau: defaut.type }
-}
+export { regionDeLaReference, resoudreTerritoire }
+export type { TerritoireResolu }
 
 /**
  * L'ordre montré des CRÉNEAUX (#1452) : le tri se fait sur le total de la

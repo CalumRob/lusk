@@ -15,12 +15,14 @@ import type { DiscoveryResource } from '@/atelier/types'
 
 import { figureSansUniteLabel, figureUniteDifferenteLabel, figureUniteDifferenteSansUniteLabel } from '../../content'
 import type {
-  FigureBar, FigureBarDropGesture, FigureBarGroup, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding,
+  FigureBar, FigureBarDropGesture, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
+  FigureTerritoryBinding, FigureTerritorySource,
 } from './types'
-import { groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './types'
+import { FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FiltreSpecData } from '../core/filtre'
-import type { FigureCell } from '../types'
+import { copierSource, sourceDeBinding } from '../core/generateur'
+import type { FigureCell, FigureLevel } from '../types'
 
 /** Un changement de la part Barres depuis la boîte à outils ; un emplacement `null` retire SON repère. */
 export type ChangementBarres = Partial<Omit<FigureBarsSpec, 'reperes'>> & {
@@ -465,6 +467,13 @@ export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarre
   return { ...base, bars: groupes, sort: 'manuel' }
 }
 
+/** Un segment réassigné perd son placement de générateur s'il change de nature. */
+function segmentAvecTerritoire(segment: FigureBarSegment, territory: FigureTerritoryBinding): FigureBarSegment {
+  const suivant: FigureBarSegment = { ...segment, territory }
+  if (territory.kind !== 'generator') delete suivant.placement
+  return suivant
+}
+
 /** Fixe le territoire d'un segment de la sous-barre nommée par son id (Cahier ou territoire choisi). */
 export function definirTerritoire(
   spec: FigureBarsSpec,
@@ -481,17 +490,100 @@ export function definirTerritoire(
       ? {
         ...groupe,
         barres: groupe.barres.map((barre, j) => (j === lieu.indexBarre
-          ? { ...barre, segments: barre.segments.map((segment, k) => (k === segmentIndex ? { ...segment, territory } : segment)) }
+          ? {
+            ...barre,
+            segments: barre.segments.map((segment, k) => (k === segmentIndex ? segmentAvecTerritoire(segment, territory) : segment)),
+          }
           : barre)),
       }
       : groupe)),
   }
 }
 
-function memeTerritoire(a: FigureTerritoryBinding, b: FigureTerritoryBinding): boolean {
+function memeSource(a: FigureTerritorySource, b: FigureTerritorySource): boolean {
   if (a.kind !== b.kind) return false
   if (a.kind === 'cahier') return true
   return b.kind === 'fixed' && a.type === b.type && a.id === b.id
+}
+
+function memeTerritoire(a: FigureTerritoryBinding, b: FigureTerritoryBinding): boolean {
+  if (a.kind === 'generator' || b.kind === 'generator') {
+    return a.kind === 'generator' && b.kind === 'generator' && a.level === b.level && memeSource(a.source, b.source)
+  }
+  return memeSource(a, b)
+}
+
+function copieBinding(territory: FigureTerritoryBinding): FigureTerritoryBinding {
+  return territory.kind === 'generator'
+    ? { kind: 'generator', source: copierSource(territory.source), level: territory.level }
+    : copierSource(territory)
+}
+
+export interface OptionsDevelopperSegment {
+  level: FigureLevel
+  placement?: FigureBarPlacement
+  source?: FigureTerritorySource
+}
+
+/**
+ * Développe un segment en générateur (#1487) : la source (celle du segment,
+ * ou celle fournie) et le niveau membre explicite sont écrits ensemble, le
+ * placement Barres vit sur le segment (défaut : dans le créneau).
+ */
+export function developperSegment(
+  spec: FigureBarsSpec,
+  barId: string,
+  segmentIndex: number,
+  options: OptionsDevelopperSegment,
+): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const lieu = localiser(base, barId)
+  if (!lieu) return spec
+  const segment = base.bars[lieu.indexGroupe]!.barres[lieu.indexBarre]!.segments[segmentIndex]
+  if (!segment) return spec
+  const source = options.source ?? sourceDeBinding(segment.territory)
+  const placement = options.placement ?? segment.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT
+  const territory: FigureTerritoryBinding = {
+    kind: 'generator',
+    source: copierSource(source),
+    level: options.level,
+  }
+  return {
+    ...base,
+    bars: base.bars.map((groupe, i) => (i === lieu.indexGroupe
+      ? {
+        ...groupe,
+        barres: groupe.barres.map((barre, j) => (j === lieu.indexBarre
+          ? {
+            ...barre,
+            segments: barre.segments.map((s, k) => (k === segmentIndex ? { ...s, territory, placement } : s)),
+          }
+          : barre)),
+      }
+      : groupe)),
+  }
+}
+
+/** Replie un segment générateur sur son binding source unique (#1487) ; sans générateur, spec inchangée. */
+export function replierSegment(spec: FigureBarsSpec, barId: string, segmentIndex: number): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const lieu = localiser(base, barId)
+  if (!lieu) return spec
+  const segment = base.bars[lieu.indexGroupe]!.barres[lieu.indexBarre]!.segments[segmentIndex]
+  if (!segment || segment.territory.kind !== 'generator') return spec
+  const suivant: FigureBarSegment = { ...segment, territory: copierSource(segment.territory.source) }
+  delete suivant.placement
+  return {
+    ...base,
+    bars: base.bars.map((groupe, i) => (i === lieu.indexGroupe
+      ? {
+        ...groupe,
+        barres: groupe.barres.map((barre, j) => (j === lieu.indexBarre
+          ? { ...barre, segments: barre.segments.map((s, k) => (k === segmentIndex ? suivant : s)) }
+          : barre)),
+      }
+      : groupe)),
+  }
 }
 
 /**
@@ -517,7 +609,7 @@ export function definirTerritoireBarres(
       const segments = barre.segments.map((segment) => {
         if (memeTerritoire(segment.territory, territory)) return segment
         barreChange = true
-        return { ...segment, territory: { ...territory } as FigureTerritoryBinding }
+        return segmentAvecTerritoire(segment, copieBinding(territory))
       })
       if (!barreChange) return barre
       change = true
