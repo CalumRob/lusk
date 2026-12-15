@@ -277,6 +277,26 @@ export function resoudreFiltre(
   return resolu.ok ? { arbre: resolu.arbre, erreur: null } : { arbre: null, erreur: resolu.erreur }
 }
 
+/**
+ * Le cumul des filtres de Barres (#1453) : l'effectif d'un segment est le
+ * filtre de figure ET le filtre de son créneau, combinés sous UN groupe « et »
+ * synthétique — puis évalués par le même moteur Kleene/neutre qu'un arbre
+ * unique. Aucun second évaluateur, aucune sémantique de remplacement : un
+ * inconnu dans une couche rend le ET inconnu (exclu des retenus), un prédicat
+ * sans effet pour la cible y vaut « neutre » chez son parent comme toujours.
+ * Une couche absente, vide ou entièrement libre ne change rien à l'autre.
+ */
+export function combinerFiltresEt(
+  arbreFigure: FiltreExpression | null | undefined,
+  arbreCreneau: FiltreExpression | null | undefined,
+): FiltreExpression | null {
+  const figure = arbreFigure && !filtreVide(arbreFigure) ? arbreFigure : null
+  const creneau = arbreCreneau && !filtreVide(arbreCreneau) ? arbreCreneau : null
+  if (!figure) return creneau
+  if (!creneau) return figure
+  return { kind: 'groupe', operateur: 'et', enfants: [figure, creneau] }
+}
+
 /** Les prédicats des conditions stockées, dans l'ordre des lettres — jamais conditionnés par la validité de l'expression. */
 export function predicatsSpecFiltre(filtre: FiltreSpecData | null | undefined): FiltrePredicat[] {
   if (!filtre) return []

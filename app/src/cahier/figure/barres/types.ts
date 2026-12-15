@@ -9,6 +9,7 @@
  */
 
 import type { FigureCell, FigureLevel } from '../types'
+import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 
 /**
@@ -69,6 +70,12 @@ export interface FigureBarGroup {
    * Absent = le nom automatique de la première sous-barre.
    */
   libelle?: string
+  /**
+   * Le filtre de population du créneau (#1453) : même forme fermée que le
+   * filtre de figure. Son effet se CUMULE avec lui (figure ET créneau, même
+   * moteur Kleene) — jamais en remplacement. Absent ou libre = figure seule.
+   */
+  filtre?: FiltreSpecData
   barres: FigureBar[]
 }
 

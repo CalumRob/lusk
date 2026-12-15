@@ -22,7 +22,7 @@ import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
 import {
-  analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
+  analyserFiltrePourCible, combinerFiltresEt, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
@@ -164,7 +164,10 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
       // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
       ajoute(sourcesOfReads([
         ...lecturesFiltre(spec.filtre),
+        // Filtre du créneau (#1453) : prédicat et recalcul à leurs niveaux, par ce segment.
+        ...lecturesFiltre(groupe.filtre),
         ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
+        ...niveauxMembresFiltre(groupe.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
       ], byKey))
       }
     }
@@ -194,6 +197,19 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery }
   // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
   const filtreResolu = resoudreFiltre(spec.filtre)
+  // Filtres par créneau (#1453) : résolus une fois par groupe, dans l'ordre
+  // écrit. L'effectif d'un segment est figure ET créneau (combinerFiltresEt) ;
+  // une erreur ne contamine que son créneau, celle de la figure reste globale.
+  const groupesEcritsBruts = groupesDesBarres(barsSpec)
+  const filtresCreneauxResolus = groupesEcritsBruts.map((groupe) => resoudreFiltre(groupe.filtre))
+  const erreurFiltreGlobale = filtreResolu.erreur
+    ?? filtresCreneauxResolus.find((resolu) => resolu.erreur)?.erreur
+    ?? null
+  const verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
+    ?? groupesEcritsBruts
+      .map((groupe) => verbaliserFiltre(groupe.filtre, { discovery, reference }))
+      .find((texte): texte is string => Boolean(texte))
+    ?? null
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
@@ -219,13 +235,18 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'barres', contexteFiltre)
-        if (filtreResolu.erreur) {
+        // Cumul #1453 : figure ET créneau de ce segment, un seul arbre évalué
+        // par le moteur existant ; libre/vide d'un côté = l'autre seul.
+        const filtreCreneauResolu = filtresCreneauxResolus[sous.indexGroupe]!
+        const erreurEffective = filtreResolu.erreur ?? filtreCreneauResolu.erreur
+        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreCreneauResolu.arbre)
+        const analyseFiltre = analyserFiltrePourCible(arbreEffectif, resolu.territoire, 'barres', contexteFiltre)
+        if (erreurEffective) {
           passingMembers = 0
           memberTotal = 0
           membresRetenus = 0
           membresTotal = 0
-          reason = filtreResolu.erreur.message
+          reason = erreurEffective.message
         } else if (analyseFiltre.effet === 'membres') {
           membresCandidatsTotal += analyseFiltre.candidats.length
           membresRetenusTotal += analyseFiltre.passants.length
@@ -484,10 +505,12 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     subtitle: sousTitre.texte,
     subtitleVisible: sousTitre.visible,
     filterInfo: {
-      verbalisation: verbaliserFiltre(spec.filtre, { discovery, reference }),
+      // Verbalisation de figure, sinon celle du premier créneau filtré (#1453) :
+      // elle ne sert qu'à ouvrir l'aperçu, les comptes restent par segment.
+      verbalisation: verbalisationFiltreBarres,
       retenues: membresRetenusTotal,
       total: membresCandidatsTotal,
-      erreur: filtreResolu.erreur?.message ?? null,
+      erreur: erreurFiltreGlobale?.message ?? null,
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,
@@ -501,7 +524,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'dot' as const }],
     },
     sources: { visible: spec.display.sources, entries: sources },
-    emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
+    emptyText: erreurFiltreGlobale ? erreurFiltreGlobale.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
     bars: {
       orientation: barsSpec.orientation,
       sort: barsSpec.sort,
@@ -519,7 +542,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       bars: triees,
       groupes: groupesModele,
       legend,
-      emptyText: filtreResolu.erreur ? filtreResolu.erreur.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
+      emptyText: erreurFiltreGlobale ? erreurFiltreGlobale.message : (toutesIndisponibles ? FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT : null),
       toutesIndisponibles,
     },
   }

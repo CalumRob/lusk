@@ -19,6 +19,7 @@ import type {
 } from './types'
 import { groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
+import type { FiltreSpecData } from '../core/filtre'
 import type { FigureCell } from '../types'
 
 /** Un changement de la part Barres depuis la boîte à outils ; un emplacement `null` retire SON repère. */
@@ -230,6 +231,54 @@ export function definirLibelleGroupe(spec: FigureBarsSpec, groupeId: string, lib
       const suivant: FigureBarGroup = { ...groupe }
       if (texte) suivant.libelle = texte
       else delete suivant.libelle
+      return suivant
+    }),
+  }
+}
+
+/** Une copie profonde du filtre stocké : créneaux et figure ne partagent jamais un objet. */
+function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
+  return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
+}
+
+/**
+ * Écrit un brouillon de filtre sur CHAQUE créneau nommé (#1453) : une copie
+ * profonde par créneau — éditer ensuite l'un ne touche ni les autres ni le
+ * filtre de figure. Un brouillon sans condition retire le filtre des créneaux
+ * choisis (même règle que la figure : sans condition, pas de filtre stocké).
+ */
+export function appliquerFiltreGroupes(
+  spec: FigureBarsSpec,
+  groupeIds: readonly string[],
+  filtre: FiltreSpecData,
+): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const choisis = new Set(groupeIds)
+  if (!choisis.size) return spec
+  const avecCondition = Object.keys(filtre.conditions ?? {}).length > 0
+  return {
+    ...base,
+    bars: base.bars.map((groupe, i) => {
+      if (!choisis.has(idGroupe(groupe, i))) return groupe
+      const suivant: FigureBarGroup = { ...groupe }
+      if (avecCondition) suivant.filtre = copieFiltre(filtre)
+      else delete suivant.filtre
+      return suivant
+    }),
+  }
+}
+
+/** Retire le filtre du seul créneau nommé (#1453) : figure et autres créneaux intacts. */
+export function retirerFiltreGroupe(spec: FigureBarsSpec, groupeId: string): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const index = base.bars.findIndex((groupe, i) => idGroupe(groupe, i) === groupeId)
+  if (index < 0) return spec
+  return {
+    ...base,
+    bars: base.bars.map((groupe, i) => {
+      if (i !== index || !groupe.filtre) return groupe
+      const suivant: FigureBarGroup = { ...groupe }
+      delete suivant.filtre
       return suivant
     }),
   }

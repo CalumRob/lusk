@@ -201,13 +201,19 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!Array.isArray(value.bars)) return 'bars.bars'
   const idsBarres: string[] = []
   const idsGroupes: string[] = []
-  for (const entree of value.bars) {
+  for (let indexEntree = 0; indexEntree < value.bars.length; indexEntree++) {
+    const entree = value.bars[indexEntree]
     if (!isRecord(entree)) return 'bars.bars'
     if ('barres' in entree) {
       // Forme courante : un groupe (créneau) de sous-barres.
-      if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres'])) return 'bars.bars'
+      if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres', 'filtre'])) return 'bars.bars'
       if (entree.id !== undefined && (typeof entree.id !== 'string' || entree.id.trim() === '' || entree.id.length > 120)) return 'bars.bars'
       if (entree.libelle !== undefined && (typeof entree.libelle !== 'string' || entree.libelle.trim() === '' || entree.libelle.length > 120)) return 'bars.bars'
+      // Filtre du créneau (#1453) : même forme fermée que le filtre de figure, nommé dans le chemin.
+      if (entree.filtre !== undefined) {
+        const filtreErr = validateFiltreSpec(entree.filtre, `bars.bars[${indexEntree}].filtre`)
+        if (filtreErr) return filtreErr
+      }
       if (!Array.isArray(entree.barres) || entree.barres.length === 0) return 'bars.bars'
       if (typeof entree.id === 'string') idsGroupes.push(entree.id)
       for (const barre of entree.barres) {
