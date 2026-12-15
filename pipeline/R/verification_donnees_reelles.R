@@ -1070,7 +1070,8 @@ verifier_stationnement_reel <- function(donnees, brut_stationnement) {
 #     recompose ; la paire EV/fuel exige ses deux comptes et un dénominateur
 #     > 0 (le ratio est porté par la ressource, la lock asserte la présence
 #     des comptes où il est publiable et l'absence de station là où il ne
-#     l'est pas).
+#     l'est pas ; la confrontation au ratio et au taux PUBLIÉS vit dans
+#     `verifier_formes_ravitaillement_publiees`).
 verifier_ravitaillement_mobilite <- function(agregats) {
   colonnes <- c("code", "type", "stations_service", "nb_bornes",
                 "population")
@@ -1123,22 +1124,13 @@ verifier_ravitaillement_mobilite <- function(agregats) {
                   "une commune couverte avec zéro station n'a pas son taux zéro")
   }
 
-  # stations_service_1000 : le taux est indisponible (NA) exactement là où le
-  # compte B316 est absent — le poison B316 se propage au taux, jamais un zéro
-  # ou un Inf inventé (équivalent agrégat de l'ancienne assertion de colonne).
-  taux_stations <- agregats$stations_service / agregats$population * 1000
-  verifier_vrai(
-    all(is.na(taux_stations) == is.na(agregats$stations_service)) &&
-      all(is.na(taux_stations) |
-            (is.finite(taux_stations) & taux_stations >= 0)),
-    "Ravitaillement",
-    "un taux de stations-service ne propage pas l'observation BPE absente")
-
   # la paire de ravitaillement : là où un ratio EV/fuel est publiable
-  # (stations_service > 0), les deux comptes sont finis, le dénominateur est
-  # positif et le ratio (= nb_bornes / stations_service) recompose exactement
-  # le compte de bornes à 1e-8 près ; là où stations_service est nul ou absent,
-  # le ratio n'est pas publiable — Sein en est le cas réel.
+  # (stations_service > 0), les deux comptes sont finis et le dénominateur est
+  # positif ; là où stations_service est nul ou absent, le ratio n'est pas
+  # publiable — Sein en est le cas réel. La comparaison au ratio PUBLIÉ
+  # (numérateur/dénominateur de la forme) vit dans
+  # `verifier_formes_ravitaillement_publiees` — des quantités stockées
+  # indépendamment, jamais une identité arithmétique recalculée ici.
   avec_ratio <- agregats[!is.na(agregats$stations_service) &
                            agregats$stations_service > 0, , drop = FALSE]
   if (nrow(avec_ratio) > 0L) {
@@ -1148,13 +1140,112 @@ verifier_ravitaillement_mobilite <- function(agregats) {
                   "une preuve comptable manque pour un ratio EV/fuel publié")
     verifier_vrai(all(avec_ratio$stations_service > 0), "Ravitaillement",
                   "un ratio EV/fuel publié sans station-service")
-    ratio <- avec_ratio$nb_bornes / avec_ratio$stations_service
+  }
+  invisible(TRUE)
+}
+
+# verifier_formes_ravitaillement_publiees ---------------------------------------
+# Comparaison des FORMES PUBLIÉES aux faits de l'agrégat `agregats_ravitaillement`
+# (revue #1480 delta, item 3) : les deux quantités stockées indépendamment sont
+# lues par le lecteur unique `lire_forme_commune` depuis les cibles `forme_*`,
+# jamais recalculées localement en identité tautologique.
+#   (a) bornes_ev_par_station_service : statut `measured` ssi stations_service
+#       > 0 et les deux comptes finis, `not_available` sinon ; numérateur et
+#       dénominateur publiés égaux à nb_bornes / stations_service (tolérance
+#       relative 1e-9) ;
+#   (b) stations_service_1000 : statut `not_available` exactement là où le
+#       poison B316 rend stations_service NA (ou compte/population non fini),
+#       `measured` sinon avec numérateur = stations_service et dénominateur =
+#       population canonique RP 2023 (tolérance relative 1e-9) ;
+#   (c) les slots zonage (toute cible hors des types admin de l'agrégat) des
+#       deux formes restent `not_available`.
+# L'alignement est par clé (type, code) via la référence publiée — jamais
+# positionnel.
+verifier_formes_ravitaillement_publiees <- function(
+    donnees, reference, chemin_bornes_ev_par_station_service,
+    chemin_stations_service_1000, sujet = "ravitaillement") {
+  jeu <- lire_reference_v2_jeu(reference)
+  forme_ratio <- lire_forme_commune(
+    chemin_bornes_ev_par_station_service, jeu$ordre_cibles,
+    jeu$types_cibles)
+  verifier_egale(forme_ratio$descripteur$resource_id,
+                 "bornes_ev_par_station_service",
+                 "ravitaillement — la ressource bornes_ev_par_station_service")
+  forme_taux <- lire_forme_commune(
+    chemin_stations_service_1000, jeu$ordre_cibles, jeu$types_cibles)
+  verifier_egale(forme_taux$descripteur$resource_id,
+                 "stations_service_1000",
+                 "ravitaillement — la ressource stations_service_1000")
+
+  proche <- function(obtenu, attendu) {
+    all(abs(obtenu - attendu) <= 1e-9 * pmax(abs(attendu), 1))
+  }
+
+  cles_forme <- cle_territoire(jeu$types_cibles, jeu$ordre_cibles)
+  cles_agg <- cle_territoire(donnees$type, donnees$code)
+  pos <- match(cles_agg, cles_forme)
+  verifier_vrai(!anyNA(pos), sujet,
+                "un territoire de l'agrégat est absent de la référence")
+  types_admin <- unique(as.character(donnees$type))
+  cols_admin <- which(jeu$types_cibles %in% types_admin)
+  verifier_egale(sort(cles_forme[cols_admin]), sort(cles_agg),
+                 "ravitaillement — les territoires admin des formes")
+  cols_zonage <- which(!jeu$types_cibles %in% types_admin)
+
+  st_ratio <- as.character(forme_ratio$statuts[1L, ])
+  num_ratio <- as.numeric(forme_ratio$numerateurs[1L, ])
+  den_ratio <- as.numeric(forme_ratio$denominators[1L, ])
+  st_taux <- as.character(forme_taux$statuts[1L, ])
+  num_taux <- as.numeric(forme_taux$numerateurs[1L, ])
+  den_taux <- as.numeric(forme_taux$denominators[1L, ])
+
+  stations <- donnees$stations_service
+  bornes <- donnees$nb_bornes
+  population <- donnees$population
+
+  # (a) bornes_ev_par_station_service
+  eligible_ratio <- !is.na(stations) & is.finite(stations) & stations > 0 &
+    is.finite(bornes)
+  attendu_ratio <- ifelse(eligible_ratio, "measured", "not_available")
+  verifier_vrai(all(st_ratio[pos] == attendu_ratio), sujet,
+                paste0("le statut publié de bornes_ev_par_station_service ",
+                       "ne suit pas stations_service > 0"))
+  if (any(eligible_ratio)) {
     verifier_vrai(
-      all(is.finite(ratio)) &&
-        all(abs(avec_ratio$nb_bornes -
-                  ratio * avec_ratio$stations_service) < 1e-8),
-      "Ravitaillement",
-      "le ratio EV/fuel ne recompose pas ses deux comptes")
+      proche(num_ratio[pos][eligible_ratio], bornes[eligible_ratio]), sujet,
+      paste0("le numérateur publié de bornes_ev_par_station_service ",
+             "ne recompose pas nb_bornes"))
+    verifier_vrai(
+      proche(den_ratio[pos][eligible_ratio], stations[eligible_ratio]), sujet,
+      paste0("le dénominateur publié de bornes_ev_par_station_service ",
+             "ne recompose pas stations_service"))
+  }
+
+  # (b) stations_service_1000
+  eligible_taux <- is.finite(stations) & is.finite(population) &
+    population > 0
+  attendu_taux <- ifelse(eligible_taux, "measured", "not_available")
+  verifier_vrai(all(st_taux[pos] == attendu_taux), sujet,
+                paste0("le statut publié de stations_service_1000 ",
+                       "ne suit pas le poison B316"))
+  if (any(eligible_taux)) {
+    verifier_vrai(
+      proche(num_taux[pos][eligible_taux], stations[eligible_taux]), sujet,
+      paste0("le numérateur publié de stations_service_1000 ",
+             "ne suit pas stations_service"))
+    verifier_vrai(
+      proche(den_taux[pos][eligible_taux], population[eligible_taux]), sujet,
+      paste0("le dénominateur publié de stations_service_1000 ",
+             "ne suit pas la population canonique RP 2023"))
+  }
+
+  # (c) slots zonage : not_available sans nombres (le lecteur a déjà exigé
+  # l'absence de composantes hors measured)
+  if (length(cols_zonage) > 0L) {
+    verifier_vrai(
+      all(st_ratio[cols_zonage] == "not_available") &&
+        all(st_taux[cols_zonage] == "not_available"),
+      sujet, "un slot zonage des formes de ravitaillement n'est pas not_available")
   }
   invisible(TRUE)
 }
@@ -1167,9 +1258,13 @@ verifier_ravitaillement_mobilite <- function(agregats) {
 # l'agrégat PR1 (`agregats_ravitaillement`) — comptes et population canonique
 # RP 2023, ancres époque-relative des bornes (1 736 région, 580 Ille-et-Vilaine),
 # le ratio EV/fuel aux quatre niveaux, l'île de Sein (zéro station, ratio
-# indisponible) et la règle complète du helper `verifier_ravitaillement_mobilite`.
-verifier_ravitaillement_reel <- function(donnees, brut_bornes,
-                                         brut_stations_service) {
+# indisponible), la règle complète du helper `verifier_ravitaillement_mobilite`,
+# puis la comparaison aux FORMES PUBLIÉES (`forme_bornes_ev_par_station_service`
+# et `forme_stations_service_1000`, lues par `lire_forme_commune` via la
+# référence `forme_reference_territoires`) — revue #1480 delta item 3.
+verifier_ravitaillement_reel <- function(
+    donnees, brut_bornes, brut_stations_service, reference,
+    forme_bornes_ev_par_station_service, forme_stations_service_1000) {
   sujet <- "ravitaillement"
   stations <- brut_stations_service
   verifier_egale(names(stations), c("commune", "fuel"),
@@ -1230,6 +1325,12 @@ verifier_ravitaillement_reel <- function(donnees, brut_bornes,
   # (12) la règle de ravitaillement (compte régional = Σ communes, taux
   # recomposé, zéro observé publié, preuves comptables du ratio)
   verifier_ravitaillement_mobilite(donnees)
+
+  # (12 bis) les FORMES PUBLIÉES confrontées aux faits de l'agrégat (quantités
+  # stockées indépendamment — statuts, numérateurs, dénominateurs)
+  verifier_formes_ravitaillement_publiees(
+    donnees, reference, forme_bornes_ev_par_station_service,
+    forme_stations_service_1000, sujet)
 
   invisible(TRUE)
 }

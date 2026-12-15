@@ -324,11 +324,23 @@ registre_verrous <- function() {
       slug = "ravitaillement",
       verifier = "verifier_ravitaillement_reel",
       donnees = "agregats_ravitaillement",
+      # Revue #1480 delta item 3 : le verrou lit aussi les FORMES publiées
+      # `bornes_ev_par_station_service` et `stations_service_1000` (cibles
+      # `forme_*` de la grappe de formes) et la référence des cibles pour les
+      # lire par `lire_forme_commune` — quantités stockées indépendamment,
+      # comparées aux faits de l'agrégat.
       args = list(brut_bornes = "brut_bornes",
-                  brut_stations_service = "brut_stations_service"),
+                  brut_stations_service = "brut_stations_service",
+                  reference = "forme_reference_territoires",
+                  forme_bornes_ev_par_station_service =
+                    "forme_bornes_ev_par_station_service",
+                  forme_stations_service_1000 =
+                    "forme_stations_service_1000"),
       sources = c("bornes-recharges", "bpe_b316", "serie_historique"),
       deps = c("agregats_ravitaillement", "brut_bornes",
-               "brut_stations_service")
+               "brut_stations_service", "forme_reference_territoires",
+               "forme_bornes_ev_par_station_service",
+               "forme_stations_service_1000")
     ),
     # #1424 S7 P5 : les ex-verrous milieux_* sont renommés au contenu
     # (`milieux_consoenaf` -> `consoenaf`, `milieux_serie_historique` ->

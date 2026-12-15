@@ -124,15 +124,11 @@ test_that("le verrou distingue un zéro observé d'une observation BPE absente (
   expect_error(verifier_ravitaillement_mobilite(invente), "BPE incomplète")
 })
 
-test_that("le verrou porte les règles du ratio EV/fuel et du poison B316 au taux (#1363 PR3)", {
+test_that("le verrou porte les preuves comptables du ratio EV/fuel (#1363 PR3)", {
   population <- population_ravitaillement_test()
   bornes <- c("22001" = 4, "22002" = 2, "29001" = 1, "29002" = 3)
-
-  # poison B316 : le compte absent propage NA à son taux (stations_service_1000)
   fuel_absent <- c("22001" = 0, "22002" = 2, "29001" = 1)
   agregats <- agregat_ravitaillement_test(fuel_absent, bornes, population)
-  taux <- agregats$stations_service / agregats$population * 1000
-  expect_true(all(is.na(taux) == is.na(agregats$stations_service)))
   expect_no_error(verifier_ravitaillement_mobilite(agregats))
 
   # une preuve comptable non finie pour un ratio EV/fuel publié est refusée
@@ -143,4 +139,130 @@ test_that("le verrou porte les règles du ratio EV/fuel et du poison B316 au tau
   casse$nb_bornes[casse$type == "region"] <- Inf
   expect_error(verifier_ravitaillement_mobilite(casse),
                "preuve comptable manque pour un ratio EV/fuel publié")
+})
+
+# Fixture complète du verrou à données réelles (1 268 territoires, 1 202
+# communes, 1 202 lignes B316, 7 805 lignes IRVE) produite par le VRAI builder
+# d'agrégat, la VRAIE référence publiée et les VRAIS builders de ressources :
+# permet de tester le verrou `ravitaillement` sur ses formes publiées, sans
+# base de données ni cache réel.
+fixture_ravitaillement_formes_test <- function() {
+  autres <- sprintf("%05d", 10000:11199)
+  communes <- c("35238", "29083", autres) # Rennes, île de Sein
+  n <- length(communes)
+  dep <- rep(c("22", "29", "35", "56"), length.out = n)
+  dep[1] <- "35"
+  dep[2] <- "29"
+  epci <- rep(sprintf("2000000%02d", 1:60), length.out = n)
+  epci[1] <- "242900314"
+  epci[2] <- NA_character_
+  base_epci <- tibble::tibble(
+    CODGEO = communes,
+    LIBGEO = paste0("Commune ", communes),
+    EPCI = epci,
+    LIBEPCI = ifelse(is.na(epci), NA_character_, paste0("EPCI ", epci)),
+    DEP = dep,
+    REG = "53")
+  squelette <- squelette_canonique_depuis_base_test(
+    base_epci, poids = rep(100, n))
+
+  # Population canonique RP 2023 : 100 par commune, sommée par le vrai join.
+  pop_table <- agreger_sur_squelette_mobilite(
+    tibble::tibble(code = communes, population = rep(100, n)),
+    squelette, "population")
+
+  # B316 brut : 1 202 communes couvertes, 349 avec B316, 567 équipements ;
+  # Rennes (35238) couverte positive, l'île de Sein (29083) zéro observé.
+  positives_b316 <- which(communes != "29083")[seq_len(349L)]
+  fuel <- numeric(n)
+  fuel[positives_b316] <- 1
+  fuel[positives_b316[seq_len(218L)]] <- 2
+  stations <- tibble::tibble(commune = communes, fuel = fuel)
+
+  # Bornes IRVE : 692 communes positives, 1 736 bornes en région, 580 dans
+  # le département 35 ; 7 805 lignes brutes (paires dupliquées comprises).
+  idx35 <- which(dep == "35")
+  positifs <- c(idx35, utils::head(
+    setdiff(seq_len(n), c(idx35, 2L)), 692L - length(idx35)))
+  bornes_i <- integer(n)
+  bornes_i[idx35] <- 1L
+  bornes_i[idx35[1L]] <- bornes_i[idx35[1L]] + 580L - length(idx35)
+  autres_positifs <- setdiff(positifs, idx35)
+  bornes_i[autres_positifs] <- 1L
+  bornes_i[autres_positifs[1L]] <- bornes_i[autres_positifs[1L]] +
+    1736L - 580L - length(autres_positifs)
+  paires <- do.call(rbind, lapply(positifs, function(i) {
+    data.frame(code_insee_commune = communes[i],
+               id_station_itinerance = paste0("S", seq_len(bornes_i[i])),
+               stringsAsFactors = FALSE)
+  }))
+  brut_bornes <- rbind(
+    paires, paires[rep(1L, 7805L - nrow(paires)), , drop = FALSE])
+  rownames(brut_bornes) <- NULL
+
+  agregats <- construire_agregats_ravitaillement(
+    brut_bornes, stations, pop_table, squelette)
+
+  rep <- tempfile("ravitaillement-formes-")
+  f_ref <- reference_v2_minimale_test(squelette, repertoire = rep)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+  vintages <- vintages_mobilite_v2()
+  res_ratio <- ressource_bornes_ev_par_station_service(
+    agregats, jeu, vintages)
+  res_taux <- ressource_stations_service_1000(agregats, jeu, vintages)
+  recu_ratio <- ecrire_forme_commune(
+    res_ratio$cellules, res_ratio$descripteur, jeu$ordre_cibles,
+    types_cibles = jeu$types_cibles, repertoire = rep)
+  recu_taux <- ecrire_forme_commune(
+    res_taux$cellules, res_taux$descripteur, jeu$ordre_cibles,
+    types_cibles = jeu$types_cibles, repertoire = rep)
+  list(agregats = agregats, brut_bornes = brut_bornes,
+       stations = stations, reference = f_ref$chemin,
+       jeu = jeu, res_ratio = res_ratio, res_taux = res_taux,
+       recu_ratio = recu_ratio, recu_taux = recu_taux)
+}
+
+test_that("le verrou ravitaillement confronte les formes publiées à l'agrégat — une forme altérée échoue (#1480 delta)", {
+  f <- fixture_ravitaillement_formes_test()
+  appeler <- function(ratio = f$recu_ratio$chemin,
+                      taux = f$recu_taux$chemin) {
+    verifier_ravitaillement_reel(
+      f$agregats, f$brut_bornes, f$stations, f$reference, ratio, taux)
+  }
+  expect_no_error(appeler())
+
+  # numérateur publié du ratio EV/fuel faux : le verrou refuse
+  cellules <- f$res_ratio$cellules
+  i <- which(cellules$cible == "35238" & cellules$type == "commune")
+  expect_length(i, 1L)
+  cellules$numerateur[i] <- cellules$numerateur[i] + 1
+  ratio_faux <- ecrire_forme_commune(
+    cellules, f$res_ratio$descripteur, f$jeu$ordre_cibles,
+    types_cibles = f$jeu$types_cibles,
+    repertoire = tempfile("ravitaillement-ratio-faux-"))
+  expect_error(appeler(ratio = ratio_faux$chemin),
+               "numérateur publié de bornes_ev_par_station_service")
+
+  # statut publié du taux faux (mesuré -> not_available sans nombres)
+  cellules <- f$res_taux$cellules
+  j <- which(cellules$cible == "35238" & cellules$type == "commune")
+  expect_length(j, 1L)
+  cellules$statut[j] <- "not_available"
+  cellules$numerateur[j] <- NA_real_
+  cellules$denominateur[j] <- NA_real_
+  taux_faux <- ecrire_forme_commune(
+    cellules, f$res_taux$descripteur, f$jeu$ordre_cibles,
+    types_cibles = f$jeu$types_cibles,
+    repertoire = tempfile("ravitaillement-taux-faux-"))
+  expect_error(appeler(taux = taux_faux$chemin),
+               "statut publié de stations_service_1000")
+
+  # poison B316 : stations_service NA exige not_available au taux publié
+  agr_poison <- f$agregats
+  agr_poison$stations_service[
+    agr_poison$type == "commune" & agr_poison$code == "29083"] <- NA_real_
+  expect_error(
+    verifier_formes_ravitaillement_publiees(
+      agr_poison, f$reference, f$recu_ratio$chemin, f$recu_taux$chemin),
+    "statut publié de stations_service_1000 ne suit pas le poison B316")
 })

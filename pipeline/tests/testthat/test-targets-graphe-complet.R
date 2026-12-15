@@ -329,6 +329,34 @@ test_that("verrous mobilité par sujet : câblés sur leurs agrégats, plus de m
   }
 })
 
+test_that("verif_ravitaillement : amonts exacts (égalité d'ensemble) avec les formes publiées (#1480 delta)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  stems <- reseau$vertices$name[reseau$vertices$type == "stem"]
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+  # revue #1480 delta item 3 : le verrou relit les deux formes publiées et la
+  # référence des cibles, en plus de son agrégat et de ses deux bruts.
+  attendus <- c("agregats_ravitaillement", "brut_bornes",
+                "brut_stations_service", "forme_reference_territoires",
+                "forme_bornes_ev_par_station_service",
+                "forme_stations_service_1000")
+  expect_setequal(intersect(dependances("verif_ravitaillement"), stems),
+                  attendus)
+  manifeste <- manifeste_graphe()
+  cmd <- gsub("\\s+", "", manifeste$command[
+    manifeste$name == "verif_ravitaillement"])
+  expect_true(grepl(
+    paste0("list(donnees=agregats_ravitaillement,brut_bornes=brut_bornes,",
+           "brut_stations_service=brut_stations_service,",
+           "reference=forme_reference_territoires,",
+           "forme_bornes_ev_par_station_service=",
+           "forme_bornes_ev_par_station_service,",
+           "forme_stations_service_1000=forme_stations_service_1000)"),
+    cmd, fixed = TRUE))
+})
+
 test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)

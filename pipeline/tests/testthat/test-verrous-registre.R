@@ -314,9 +314,19 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
     noms_verifs_cables(c("agregats_voitures_menage")),
     "verif_voitures_menage"
   )
+  # #1480 delta item 3 : ravitaillement dépend aussi de la référence et des
+  # deux formes publiées qu'il relit — sans elles, le verrou n'est pas câblé.
   expect_identical(
     noms_verifs_cables(c("agregats_ravitaillement", "brut_bornes",
                          "brut_stations_service")),
+    character(0)
+  )
+  expect_identical(
+    noms_verifs_cables(c("agregats_ravitaillement", "brut_bornes",
+                         "brut_stations_service",
+                         "forme_reference_territoires",
+                         "forme_bornes_ev_par_station_service",
+                         "forme_stations_service_1000")),
     "verif_ravitaillement"
   )
   # cibles_existantes est REQUIS (revue #1436 N-5) : l'oublier est une erreur
@@ -376,7 +386,11 @@ commandes_verrous_attendues <- function() {
     verif_ravitaillement = paste0(
       'verifier_avec_attribution(verifier_ravitaillement_reel,',
       'list(donnees=agregats_ravitaillement,brut_bornes=brut_bornes,',
-      'brut_stations_service=brut_stations_service),',
+      'brut_stations_service=brut_stations_service,',
+      'reference=forme_reference_territoires,',
+      'forme_bornes_ev_par_station_service=',
+      'forme_bornes_ev_par_station_service,',
+      'forme_stations_service_1000=forme_stations_service_1000),',
       'c("bornes-recharges","bpe_b316","serie_historique")', suffixe),
     verif_consoenaf = paste0(
       'verifier_avec_attribution(verifier_consoenaf_reel,',
