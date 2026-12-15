@@ -1229,11 +1229,15 @@ download_aedar_aggregates <- function(raw_dir=file.path("data","raw")) {
   stats::setNames(unname(paths),AEDAR_AGGREGATE_LEVELS)
 }
 
-read_aedar_aggregate_inputs <- function(paths) {
+read_aedar_aggregate_inputs <- function(paths, verify_hashes = TRUE) {
   paths <- unlist(paths,use.names=TRUE)
   if (is.null(names(paths)) || !setequal(names(paths),AEDAR_AGGREGATE_LEVELS) || any(!file.exists(paths)))
     stop("All four pinned AEDAR aggregate Parquets are required",call.=FALSE)
-  for (level in AEDAR_AGGREGATE_LEVELS) verify_aedar_resource_hash(paths[[level]],level)
+  if (!is.logical(verify_hashes) || length(verify_hashes) != 1L || is.na(verify_hashes))
+    stop("verify_hashes must be TRUE or FALSE",call.=FALSE)
+  if (isTRUE(verify_hashes)) {
+    for (level in AEDAR_AGGREGATE_LEVELS) verify_aedar_resource_hash(paths[[level]],level)
+  }
   lapply(paths,nanoparquet::read_parquet)
 }
 
