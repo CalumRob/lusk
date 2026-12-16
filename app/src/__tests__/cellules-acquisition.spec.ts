@@ -283,7 +283,65 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
       expect.objectContaining({ territory: '22001', value: 3200, status: 'measured' }),
     ])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      avecVersion('/api/v2/values/prix_m2?cibles=commune%3A22001'),
+      avecVersion('/api/v2/values/prix_m2?cibles=commune%3A22001&annee=2023'),
+    ])
+  })
+
+  it('filtre une lecture cibles sur les seuls axes communs à tout le lot, jamais un nom d’axe', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const cibles = ['commune:22001']
+    const cohorts = await acquireCelluleRefs([
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'b', periode: '2020' } },
+        level: 'commune', scope: { kind: 'cibles', cibles },
+      },
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'b', periode: '2021' } },
+        level: 'commune', scope: { kind: 'cibles', cibles },
+      },
+    ])
+    expect(cohorts.map((cohort) => cohort.values[0]!.value)).toEqual([5, 5])
+    // `zone` est identique dans tout le lot, `periode` varie : un seul filtre.
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      avecVersion('/api/v2/values/petite_mesure?cibles=commune%3A22001&zone=b'),
+    ])
+  })
+
+  it('ne filtre aucun axe cibles quand toutes les demandes du lot diffèrent partout', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const cibles = ['commune:22001']
+    await acquireCelluleRefs([
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'a', periode: '2020' } },
+        level: 'commune', scope: { kind: 'cibles', cibles },
+      },
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'b', periode: '2021' } },
+        level: 'commune', scope: { kind: 'cibles', cibles },
+      },
+    ])
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      avecVersion('/api/v2/values/petite_mesure?cibles=commune%3A22001'),
+    ])
+  })
+
+  it('laisse la lecture niveau entier inchangée (aucun filtre préalable)', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    await acquireCelluleRefs([
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'b', periode: '2020' } },
+        level: 'commune',
+      },
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'b', periode: '2021' } },
+        level: 'commune',
+      },
+    ])
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      avecVersion('/api/v2/values/petite_mesure'),
     ])
   })
 
