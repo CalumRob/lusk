@@ -190,6 +190,13 @@
       "evidence": "issue #1410 fix: pipeline/R/etendre_points.R:2-4,15-23; test pipeline/tests/testthat/test-etendre-points.R:89; v1 suppressed pool at 22016/29155, v2 measured after island-inclusive repool."
     },
     {
+      "group": "status:prix_m2:suppressed->not_available",
+      "class": "v1 bug",
+      "decision": "owner sign-off 2026-12-16 (#1365)",
+      "reason": "v2's stored DVF raw table has 0 mutations for 29083 Île-de-Sein and 29084 Île-Molène in 2021–2025 (all yearly n = 0), so v2 not_available (no sales) is right; v1 marked it suppressed (1–9 sales) and its source label points to the wrong département (dvf_2025_dep22).",
+      "evidence": "owner sign-off 2026-12-16 (#1365): stored DVF raw table has 0 mutations for communes 29083 and 29084 in 2021–2025 (all yearly n = 0); v2 status not_available is correct, v1 status suppressed (1–9 sales) with source label dvf_2025_dep22 pointing to the wrong département (examples: 29083 and 29084, annee=pool)."
+    },
+    {
       "group": "sources:raccordement_courbe:*",
       "class": "intended",
       "decision": "Q-M7 / M-D7b (pipeline/R/ressources_raccordement.R)",
