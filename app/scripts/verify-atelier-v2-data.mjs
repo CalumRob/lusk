@@ -270,6 +270,15 @@ try {
           }
         }
       }
+      for (const requete of requetesRessource) {
+        if (requete.version !== entreeCatalogue.content_hash) {
+          echecsRessource({
+            kind: 'version_mismatch', request: requete.chemin,
+            expectedVersion: entreeCatalogue.content_hash,
+            actualVersion: requete.version ?? null,
+          })
+        }
+      }
     }
 
     resultatRessource.status = resultatRessource.failures.length ? 'FAIL' : 'PASS'

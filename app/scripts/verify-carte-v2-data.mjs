@@ -282,6 +282,15 @@ try {
           echecsRessource({ kind: 'request_count', expected: 1, actual: requetes.length, requests: resultatRessource.requests })
         }
         for (const requete of requetes) {
+          if (requete.version !== entreeCatalogue.content_hash) {
+            echecsRessource({
+              kind: 'version_mismatch', request: requete.chemin,
+              expectedVersion: entreeCatalogue.content_hash,
+              actualVersion: requete.version ?? null,
+            })
+          }
+        }
+        for (const requete of requetes) {
           if (aTypequ) {
             const cles = requete.params.map(([cle]) => cle)
             const valeur = requete.params.find(([cle]) => cle === 'typequ')?.[1]
