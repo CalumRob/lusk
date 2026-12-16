@@ -5,10 +5,12 @@
 
 import type { CelluleStatus } from '@/payload/celluleStatus'
 import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
-import type { AtelierLevel, CellRef } from './state'
+import type { CombinaisonValeur } from '@/comparaison/loi'
+import type { TypeTerritoire } from '@/donnees'
+import type { CellRef } from './state'
 
-/** Un niveau de lecture de cohorte : les trois niveaux de l'Atelier plus la région. */
-export type CelluleLevel = AtelierLevel | 'region'
+/** Un niveau de lecture de cohorte : les sept types de la Référence territoriale vivante v2. */
+export type CelluleLevel = TypeTerritoire
 
 /** Structural subset of a discovery resource the Atelier consumes. */
 export interface DiscoveryResource {
@@ -66,18 +68,21 @@ export interface AdmittedCohort {
   level: CelluleLevel
   availability: CohortAvailability
   values: CohortValue[]
+  /**
+   * Échelle de l'unité lue par la loi (`echelleUnite`) : la Moyenne poolée
+   * des composantes l'applique une seule fois (défaut 1, fixtures directes).
+   */
+  echelle?: number
+  /**
+   * Combinaison déclarée par le producteur pour une ressource valeur
+   * (`combinaisonLigne`) : les agrégats filtrés la lisent par la loi.
+   */
+  combinaison?: CombinaisonValeur
 }
 
-/** The exact semantic read the acquisition asks the shared client for. */
+/** One Cellule read planned for the v2 acquisition: identity + cohort level. */
 export interface CelluleDemand {
   key: string
   cell: CellRef
   level: CelluleLevel
-  item: {
-    resource: string
-    target: { kind: 'territory_cohort'; type: CelluleLevel }
-    /** Omitted when the Cellule declares no coordinate (the API refuses `{}`). */
-    coordinates?: Record<string, string[]>
-    intent: { kind: 'facts' }
-  }
 }

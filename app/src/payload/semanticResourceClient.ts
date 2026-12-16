@@ -41,6 +41,8 @@ export interface CelluleCoordinateValue {
 
 export interface CelluleCoordinate {
   name: string
+  /** Libellé lecteur de l'axe (table des libellés v2). */
+  label?: string
   values: readonly CelluleCoordinateValue[]
 }
 

@@ -1,13 +1,12 @@
 /**
- * Le sous-ensemble de la découverte producteur dont une Figure a besoin.
- *
- * `GET /api/resources` déclare, pour chaque ressource Cellule-éligible, ses
- * coordonnées, les valeurs autorisées, leurs intitulés et unités, les
- * combinaisons valides et le point par défaut. Rien ici n'est recopié : c'est
- * la forme publique de cette déclaration (api/ENDPOINTS.md).
+ * Le sous-ensemble de la découverte dont une Figure a besoin, construit par
+ * l'Atelier depuis le catalogue v2 (`decouverteDepuisCatalogue`) : ressource,
+ * libellé de la table v2, unité, coordonnées déclarées par le descripteur et
+ * sources déclarées.
  */
 
 import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
+import type { CohortSource } from '@/atelier/types'
 
 import type { FigureLevel } from './types'
 
@@ -21,6 +20,8 @@ export interface FigureDiscoveryResource {
   unit: string
   allowed_levels?: readonly string[]
   sources?: readonly string[]
+  /** Sources déclarées par le descripteur v2, citées avant toute lecture (#1305). */
+  sourcesDeclarees?: readonly CohortSource[]
   shapes?: readonly string[]
   cellule?: CelluleDeclaration | null
 }

@@ -30,7 +30,10 @@ export interface Resolution {
 export interface CohortIndex {
   availability: AdmittedCohort['availability']
   rows: ReadonlyMap<string, AdmittedCohort['values'][number]>
+  echelle?: number
+  combinaison?: AdmittedCohort['combinaison']
 }
+
 export type CohortIndexMap = ReadonlyMap<string, CohortIndex>
 
 export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap {
@@ -39,6 +42,8 @@ export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap
     index.set(cohort.key, {
       availability: cohort.availability,
       rows: new Map(cohort.values.map((value) => [value.territory, value])),
+      ...(cohort.echelle === undefined ? {} : { echelle: cohort.echelle }),
+      ...(cohort.combinaison === undefined ? {} : { combinaison: cohort.combinaison }),
     })
   }
   return index

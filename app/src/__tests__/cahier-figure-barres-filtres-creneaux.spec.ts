@@ -35,7 +35,7 @@ import type {
   CahierFigureSpec, FigureBar, FigureBarGroup, FigureBarsSpec,
 } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
-import { observationCohort } from './helpers/atelierFixtures'
+import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
 /* ------------------------------------------------------------------ fixtures */
 
@@ -99,9 +99,12 @@ const composantes: Record<string, [number, number]> = {
   '22001': [1, 10], '22002': [10, 50], '29001': [30, 50], '35001': [20, 50], '56001': [5, 10],
 }
 const cohorts: AdmittedCohort[] = [
-  cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6], ['35001', 0.3], ['56001', 0.5]],
-    (id) => ({ numerateur: composantes[id]![0], denominateur: composantes[id]![1] })),
-  cohorte(voiture, 'region', [['53', 0.99]]),
+  {
+    ...cohorte(voiture, 'commune', [['22001', 10], ['22002', 20], ['29001', 60], ['35001', 30], ['56001', 50]],
+      (id) => ({ numerateur: composantes[id]![0], denominateur: composantes[id]![1] })),
+    echelle: 100,
+  },
+  cohorte(voiture, 'region', [['53', 99]]),
   cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000], ['35001', 20_000], ['56001', null]]),
   cohorte(popCellule, 'region', [['53', 100_000]]),
 ]
@@ -760,24 +763,25 @@ describe('schéma, migration et aller-retour des filtres de segment (#1488)', ()
 const montages: Array<{ unmount: () => void }> = []
 const hotes: HTMLElement[] = []
 
-function fakeFetch(): ReturnType<typeof vi.fn> {
+function fakeFetch(): FakeFetchV2 {
   const valeursUI: Record<string, Array<[string, number]>> = {
     population: [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]],
     ind_x: [['22001', 10], ['22002', 20], ['29001', 30]],
     ind_y: [['22001', 1], ['22002', 2], ['29001', 3]],
     acces_voiture: [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]],
   }
-  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? '{"items":[]}')) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
-    const results = (body.items ?? []).map((item) => {
-      const niveau = item.target.type === 'region' ? 'region' : (item.target.type as 'commune')
-      const rows: Array<[string, number]> = niveau === 'region' ? [['53', 99]] : (valeursUI[item.resource] ?? [['22001', 1]])
-      return {
-        id: item.id, resource: item.resource, status: 'available',
-        data: observationCohort(item.resource, niveau as 'commune', rows),
-      }
-    })
-    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+  return apiV2DepuisDecouverte({
+    reference: referenceUI,
+    decouverte: discovery,
+    valeurs: Object.fromEntries(discovery.map((ressource) => [
+      ressource.resource_id,
+      {
+        parNiveau: {
+          commune: valeursUI[ressource.resource_id] ?? [['22001', 1]],
+          region: [['53', 99]],
+        },
+      },
+    ])),
   })
 }
 

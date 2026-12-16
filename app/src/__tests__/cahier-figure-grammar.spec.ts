@@ -86,9 +86,9 @@ const cohorts: AdmittedCohort[] = [
     ['29001', null, 'suppressed'],
   ], bpe),
   cohort(yCell, [
-    ['22001', 0.051, 'measured'],
-    ['22002', 0.062, 'measured'],
-    ['29001', 0.044, 'measured'],
+    ['22001', 5.1, 'measured'],
+    ['22002', 6.2, 'measured'],
+    ['29001', 4.4, 'measured'],
     ['29002', null, 'not_available'],
   ], insee),
 ]
@@ -143,7 +143,7 @@ describe('grammaire de Figure — points et non tracés', () => {
       discovery,
       cohorts: [
         cohort(xCell, [['22001', -5, 'measured'], ['22002', 3, 'measured']], bpe),
-        cohort(yCell, [['22001', -0.02, 'measured'], ['22002', 0.02, 'measured']], insee),
+        cohort(yCell, [['22001', -2, 'measured'], ['22002', 2, 'measured']], insee),
       ],
     })
 
@@ -232,7 +232,7 @@ describe('grammaire de Figure — titre et axes', () => {
       discovery: dpeDiscovery,
       cohorts: [
         cohort(densiteCell, [['22001', 100, 'measured'], ['22002', 200, 'measured']], bpe),
-        cohort(dpeCell, [['22001', 0.12, 'measured'], ['22002', 0.3, 'measured']], insee),
+        cohort(dpeCell, [['22001', 12, 'measured'], ['22002', 30, 'measured']], insee),
       ],
     })
 

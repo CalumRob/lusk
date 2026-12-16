@@ -46,32 +46,32 @@ const COHORTES: AdmittedCohort[] = [
   {
     key: `${cellKey(CELL)}|commune`, cell: CELL, level: 'commune', availability: { status: 'available' },
     values: [
-      { territory: '22001', type: 'commune', nom: 'Commune A', value: 0.1, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
-      { territory: '22002', type: 'commune', nom: 'Commune B', value: 0.2, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
-      { territory: '29001', type: 'commune', nom: 'Commune C', value: 0.3, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22001', type: 'commune', nom: 'Commune A', value: 10, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22002', type: 'commune', nom: 'Commune B', value: 20, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29001', type: 'commune', nom: 'Commune C', value: 30, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
       { territory: '29002', type: 'commune', nom: 'Commune D', value: null, status: 'not_available', sources: [] },
     ],
   },
   {
     key: `${cellKey(CELL2)}|commune`, cell: CELL2, level: 'commune', availability: { status: 'available' },
     values: [
-      { territory: '22001', type: 'commune', nom: 'Commune A', value: 0.5, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
-      { territory: '22002', type: 'commune', nom: 'Commune B', value: 0.6, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
-      { territory: '29001', type: 'commune', nom: 'Commune C', value: 0.7, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22001', type: 'commune', nom: 'Commune A', value: 50, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22002', type: 'commune', nom: 'Commune B', value: 60, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29001', type: 'commune', nom: 'Commune C', value: 70, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
       { territory: '29002', type: 'commune', nom: 'Commune D', value: null, status: 'not_available', sources: [] },
     ],
   },
   {
     key: `${cellKey(CELL)}|epci`, cell: CELL, level: 'epci', availability: { status: 'available' },
     values: [
-      { territory: '200000001', type: 'epci', nom: 'EPCI X', value: 0.15, status: 'measured', sources: [] },
-      { territory: '200000002', type: 'epci', nom: 'EPCI Y', value: 0.25, status: 'measured', sources: [] },
+      { territory: '200000001', type: 'epci', nom: 'EPCI X', value: 15, status: 'measured', sources: [] },
+      { territory: '200000002', type: 'epci', nom: 'EPCI Y', value: 25, status: 'measured', sources: [] },
     ],
   },
   {
     key: `${cellKey(CELL)}|region`, cell: CELL, level: 'region', availability: { status: 'available' },
     values: [
-      { territory: '53', type: 'region', nom: 'Bretagne', value: 0.4, status: 'measured', sources: [] },
+      { territory: '53', type: 'region', nom: 'Bretagne', value: 40, status: 'measured', sources: [] },
     ],
   },
 ]
@@ -269,12 +269,12 @@ function cohorteCourbe(horizon: string, level: 'commune' | 'region', rows: Array
 
 const COURBE_COHORTES: AdmittedCohort[] = COURBE_HORIZONS.flatMap((horizon, index) => [
   cohorteCourbe(horizon, 'commune', [
-    ['22001', 0.1 + index * 0.1],
-    ['22002', 0.2 + index * 0.1],
-    ['29001', 0.3 + index * 0.1],
+    ['22001', 10 + index * 10],
+    ['22002', 20 + index * 10],
+    ['29001', 30 + index * 10],
     ['29002', null],
   ]),
-  cohorteCourbe(horizon, 'region', [['53', 0.5 + index * 0.1]]),
+  cohorteCourbe(horizon, 'region', [['53', 50 + index * 10]]),
 ])
 
 function figureCourbe(
@@ -927,7 +927,7 @@ describe('plan de lecture Atelier et libellés exhaustifs (#1487)', () => {
     expect(figureReads(cahierSpec, 'departement')).toEqual([{ cell: CELL, level: 'commune' }])
     const demand = planFigureReads([spec], 'region')
     expect(demand.map((d) => `${d.cell.resource}|${d.level}`)).toEqual(['indicateur|commune'])
-    expect(demand[0]!.item.target).toEqual({ kind: 'territory_cohort', type: 'commune' })
+    expect(demand[0]!.level).toBe('commune')
   })
 
   it('Courbes : le plan de lecture inclut chaque valeur d’axe des séries membres au niveau membre', () => {
@@ -938,7 +938,7 @@ describe('plan de lecture Atelier et libellés exhaustifs (#1487)', () => {
       { cell: { resource: 'acces_equipements', coordinates: { horizon: '10' } }, level: 'commune' },
     ])
     const demand = planFigureReads([spec], 'region', COURBE_DISCOVERY)
-    expect(demand.map((d) => `${d.cell.resource}|${d.item.target && String((d.item.target as { type: string }).type)}`))
+    expect(demand.map((d) => `${d.cell.resource}|${d.level}`))
       .toEqual(['acces_equipements|commune', 'acces_equipements|commune'])
     const cahierSpec = figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_CAHIER }])
     expect(figureReads(cahierSpec, 'departement', COURBE_DISCOVERY).every((r) => r.level === 'commune')).toBe(true)

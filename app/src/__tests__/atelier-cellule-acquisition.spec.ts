@@ -1,36 +1,81 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { acquireCellules, planCelluleDemand } from '@/atelier/acquisition'
-import { cellKey, emptyAtelierState, type AtelierState, type CellRef, type FigureSpec } from '@/atelier/state'
+import { cellKey, emptyAtelierState, type AtelierState, type FigureSpec } from '@/atelier/state'
+import type { MembreReference } from '@/donnees'
+import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import {
-  aedarCohort, aedarCell, atelierDiscoveryFixture, densiteCell, observationCohort, prixCell,
-} from './helpers/atelierFixtures'
+  creerApiV2Fixture, membresDepuisReference, type RessourceV2Fixture,
+} from './helpers/v2ApiFixture'
 
-type BatchBody = { contract: string; items: Array<{ id: string; resource: string; target: Record<string, unknown>; coordinates?: Record<string, string[]> }> }
-
-function fakeFetcher(dataFor: (resource: string, level: string) => Record<string, unknown> | null) {
-  const appels: BatchBody[] = []
-  const fetcher = async (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const body = JSON.parse(String(init?.body)) as BatchBody
-    appels.push(body)
-    const results = body.items.map((item) => {
-      const data = dataFor(item.resource, String(item.target.type))
-      if (!data) return { id: item.id, resource: item.resource, status: 'publication_unavailable', reason: 'publication_absent', family: 'scalar' }
-      return { id: item.id, resource: item.resource, status: 'available', data }
-    })
-    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
-  }
-  return { fetcher, appels }
+const densiteCell = { resource: 'densite', coordinates: {} }
+const aedarCell = {
+  resource: 'aedar_part',
+  coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2' },
 }
 
-const dataFor: (resource: string, level: string) => Record<string, unknown> | null = (resource, level) => {
-  const l = level as 'commune' | 'epci'
-  if (resource === 'aedar_territorial_aggregate') return aedarCohort(resource, l, [['22001', 61], ['22002', 42]])
-  if (resource === 'prix_m2') return null // publication retirée
-  return observationCohort(resource, l, [['22001', 200], ['22002', 50], ['29001', 150], ['29002', null]])
-}
+const aedarSources = [{
+  source_id: 'aedar_bretagne',
+  vintage_id: '2026-v1',
+  observation_date: null,
+  publication_date: '2026-09-30',
+  license: 'ODbL',
+  attribution: null,
+}]
 
-function figureState(bindings: FigureSpec['variables'], level: 'commune' | 'epci' = 'commune'): AtelierState {
+const ressources: RessourceV2Fixture[] = [
+  {
+    id: 'densite',
+    unit: 'hab/km²',
+    composable: true,
+    parNiveau: {
+      commune: [['22001', 200], ['22002', 50], ['29001', 150], ['29002', null]],
+      epci: [['200000001', 100], ['200000002', 80]],
+      departement: [['22', 120], ['29', 90]],
+      region: [['53', 110]],
+    },
+  },
+  {
+    id: 'aedar_part',
+    unit: '%',
+    composable: true,
+    axes: {
+      typequ: ['D265', 'A129'],
+      horizon: ['5', '10', '15'],
+      mode: ['bike_lts2', 'walk'],
+    },
+    sources: aedarSources,
+    valeurs: (membre, coordonnees) => {
+      if (membre.type !== 'commune') return null
+      if (coordonnees['typequ'] === 'D265') return membre.id === '22001' ? 0.61 : 0.42
+      return membre.id === '22001' ? 0.35 : 0.2
+    },
+  },
+  {
+    id: 'raccordement_courbe',
+    unit: '%',
+    composable: false,
+    combinaison: 'moyenne_des_valeurs',
+    axes: { duree: ['t0090'] },
+    parNiveau: {
+      commune: [['22001', 0.25], ['22002', 0.5], ['29001', 0.75], ['29002', null]],
+    },
+  },
+  {
+    id: 'part_passoires',
+    unit: '%',
+    composable: true,
+    valeurs: (membre) => {
+      if (membre.type !== 'commune') return null
+      if (membre.id === '22001') return { numerateur: 30, denominateur: 100, statut: 'measured' }
+      if (membre.id === '22002') return { numerateur: 10, denominateur: 50, statut: 'measured' }
+      if (membre.id === '29001') return { numerateur: 20, denominateur: 100, statut: 'measured' }
+      return null
+    },
+  },
+]
+
+function figureState(bindings: FigureSpec['variables'], level: FigureSpec['level'] = 'commune'): AtelierState {
   return {
     v: 1, title: 'Atelier', blocks: [{
       kind: 'figure', id: 'f', figure: {
@@ -41,25 +86,33 @@ function figureState(bindings: FigureSpec['variables'], level: 'commune' | 'epci
   }
 }
 
-describe('atelier — acquisition des Cellules par le client sémantique partagé', () => {
+function installer(membres?: readonly MembreReference[]) {
+  return creerApiV2Fixture({
+    reference: atelierReferenceFixture,
+    ...(membres ? { membres } : {}),
+    ressources,
+  })
+}
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => {
   it('une page vide ne demande aucune lecture', async () => {
     expect(planCelluleDemand(emptyAtelierState())).toEqual([])
-    const { fetcher, appels } = fakeFetcher(dataFor)
-    expect(await acquireCellules(emptyAtelierState(), { fetcher })).toEqual([])
-    expect(appels).toHaveLength(0)
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await acquireCellules(emptyAtelierState(), {})).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('demande une cohorte de niveau entier, sans filtre département/EPCI, coordonnées en tableaux', () => {
+  it('planifie une cohorte de niveau entier, une clé par Cellule et niveau', () => {
     const demande = planCelluleDemand(figureState({ x: { cell: aedarCell } }, 'epci'))
     expect(demande).toHaveLength(1)
-    expect(demande[0]!.item).toEqual({
-      resource: 'aedar_territorial_aggregate',
-      target: { kind: 'territory_cohort', type: 'epci' },
-      coordinates: { typequ: ['D265'], horizon: ['15'], mode: ['bike_lts2'], statistic: ['share'] },
-      intent: { kind: 'facts' },
+    expect(demande[0]).toEqual({
+      key: `${cellKey(aedarCell)}|epci`,
+      cell: aedarCell,
+      level: 'epci',
     })
-    expect(demande[0]!.item.target).not.toHaveProperty('department_id')
-    expect(demande[0]!.item.target).not.toHaveProperty('epci_id')
   })
 
   it('demande chaque Cellule une fois par niveau, y compris les opérandes de Formule et les seuils', () => {
@@ -71,15 +124,15 @@ describe('atelier — acquisition des Cellules par le client sémantique partag�
             population: { excluded: 'grey', values: [{ variable: { cell: densiteCell }, min: 100 }] },
             variables: {
               x: { cell: densiteCell },
-              y: { cell: densiteCell }, // même Cellule, même niveau → une seule demande
-              taille: { formula: { expression: 'A / B', operands: { A: densiteCell, B: prixCell } } },
+              y: { cell: densiteCell },
+              taille: { formula: { expression: 'A / B', operands: { A: densiteCell, B: aedarCell } } },
             },
           },
         },
         {
           kind: 'figure', id: 'f2', figure: {
             type: 'nuage', level: 'epci', population: { excluded: 'hide' },
-            variables: { x: { cell: densiteCell } }, // même Cellule, autre niveau → autre cohorte
+            variables: { x: { cell: densiteCell } },
           },
         },
       ],
@@ -89,75 +142,137 @@ describe('atelier — acquisition des Cellules par le client sémantique partag�
     expect(new Set(cles).size).toBe(cles.length)
     expect(cles).toHaveLength(3)
     expect(cles).toContain(`${cellKey(densiteCell)}|commune`)
-    expect(cles).toContain(`${cellKey(prixCell)}|commune`)
+    expect(cles).toContain(`${cellKey(aedarCell)}|commune`)
     expect(cles).toContain(`${cellKey(densiteCell)}|epci`)
   })
 
   it('acquiert chaque Cellule une fois et la réutilise entre figures et variables', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
     const page = figureState({ x: { cell: densiteCell }, y: { cell: densiteCell }, taille: { cell: aedarCell } })
-    const { fetcher, appels } = fakeFetcher(dataFor)
-    const cohorts = await acquireCellules(page, { fetcher, discovery: atelierDiscoveryFixture })
-    expect(appels).toHaveLength(1)
-    expect(appels[0]!.items).toHaveLength(2) // densite + aedar, une seule fois chacune
+    const cohorts = await acquireCellules(page, {})
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url.includes('/values/densite'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/values/aedar_part'))).toEqual([
+      '/api/v2/values/aedar_part?typequ=D265',
+    ])
     expect(cohorts).toHaveLength(2)
     expect(cohorts.find((c) => c.cell.resource === 'densite')!.values).toEqual([
       expect.objectContaining({ territory: '22001', value: 200 }),
       expect.objectContaining({ territory: '22002', value: 50 }),
       expect.objectContaining({ territory: '29001', value: 150 }),
-      expect.objectContaining({ territory: '29002', value: null }), // absent ≠ zéro
+      expect.objectContaining({ territory: '29002', value: null }),
     ])
+    expect(cohorts.find((c) => c.cell.resource === 'aedar_part')!.values)
+      .toContainEqual(expect.objectContaining({ territory: '22001', value: 61 }))
   })
 
-  it('réutilise le cache d’identité du client entre deux acquisitions de la même Cellule', async () => {
-    const { fetcher, appels } = fakeFetcher(dataFor)
+  it('réutilise le cache de la couche entre deux acquisitions de la même Cellule', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
     const page = figureState({ x: { cell: densiteCell } })
-    const options = { fetcher, discovery: atelierDiscoveryFixture }
-    await acquireCellules(page, options)
-    await acquireCellules(page, options)
-    expect(appels).toHaveLength(1)
+    await acquireCellules(page, {})
+    await acquireCellules(page, {})
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url === '/api/v2/values/densite')).toHaveLength(1)
+    expect(urls.filter((url) => url === '/api/v2/targets/tous_territoires')).toHaveLength(1)
+    expect(urls.filter((url) => url === '/api/v2/catalogue')).toHaveLength(1)
   })
 
-  it('normalise les valeurs AEDAR et leur provenance en sources de dataset', async () => {
-    const { fetcher } = fakeFetcher(dataFor)
-    const cohorts = await acquireCellules(figureState({ x: { cell: aedarCell } }), { fetcher, discovery: atelierDiscoveryFixture })
-    const cohort = cohorts[0]!
-    expect(cohort.availability).toEqual({ status: 'available' })
-    expect(cohort.values[0]).toMatchObject({
-      territory: '22001', value: 61,
+  it('lit une ressource valeur à l’échelle de son unité et porte sa Combinaison', async () => {
+    vi.stubGlobal('fetch', installer())
+    const cell = { resource: 'raccordement_courbe', coordinates: { duree: 't0090' } }
+    const [cohort] = await acquireCellules(figureState({ x: { cell } }), {})
+    expect(cohort!.availability).toEqual({ status: 'available' })
+    expect(cohort!.combinaison).toBe('moyenne_des_valeurs')
+    expect(cohort!.echelle).toBeUndefined()
+    expect(cohort!.values[0]).toMatchObject({ territory: '22001', value: 25 })
+  })
+
+  it('filtre chaque type AEDAR demandé et normalise sa provenance', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const cell = { resource: 'aedar_part', coordinates: { typequ: 'A129', horizon: '10', mode: 'walk' } }
+    const cohorts = await acquireCellules(figureState({ x: { cell: aedarCell }, y: { cell } }), {})
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url.includes('/values/aedar_part'))).toEqual([
+      '/api/v2/values/aedar_part?typequ=D265',
+      '/api/v2/values/aedar_part?typequ=A129',
+    ])
+    expect(cohorts).toHaveLength(2)
+    expect(cohorts[0]!.values[0]).toMatchObject({
+      territory: '22001',
+      value: 61,
       sources: [{
         sourceId: 'aedar_bretagne',
-        name: 'Accès aux équipements depuis les adresses résidentielles — Bretagne',
-        vintageId: '2026-v1', version: '2026-v1',
+        name: 'aedar_bretagne',
+        vintageId: '2026-v1',
+        version: '2026-v1',
+        publicationDate: '2026-09-30',
+        licence: 'ODbL',
       }],
     })
   })
 
-  it('garde une publication retirée comme état typé, sans valeur inventée', async () => {
-    const { fetcher } = fakeFetcher(dataFor)
-    const cohorts = await acquireCellules(figureState({ x: { cell: prixCell } }), { fetcher, discovery: atelierDiscoveryFixture })
-    expect(cohorts).toHaveLength(1)
-    expect(cohorts[0]!.availability).toEqual({ status: 'publication_unavailable', reason: 'publication_absent', family: 'scalar' })
-    expect(cohorts[0]!.values).toEqual([])
+  it('refuse une Cellule AEDAR sans typequ déclaré, sans requête', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const cell = { resource: 'aedar_part', coordinates: { horizon: '15', mode: 'bike_lts2' } }
+    const [cohort] = await acquireCellules(figureState({ x: { cell } }), {})
+    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'typequ_absent' })
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).some((url) => url.includes('/values/aedar_part'))).toBe(false)
   })
 
-  it('passe par le lot du client : 13 Cellules produisent deux requêtes d’au plus 12 lectures', async () => {
-    const cellules: CellRef[] = Array.from({ length: 13 }, (_, i) => ({ resource: `ressource_${i}`, coordinates: {} }))
-    const page: AtelierState = {
-      v: 1, title: 'Atelier', blocks: [{
-        kind: 'figure', id: 'f', figure: {
-          type: 'nuage', level: 'commune', population: { excluded: 'hide' },
-          variables: {
-            x: { cell: cellules[0]! },
-            y: { cell: cellules[1]! },
-            taille: { formula: { expression: 'A+B', operands: Object.fromEntries(cellules.slice(2).map((cell, i) => [`${i}`, cell])) } },
-          },
-        },
-      }],
+  it('garde une publication absente du catalogue comme état typé, sans valeur inventée', async () => {
+    vi.stubGlobal('fetch', installer())
+    const [cohort] = await acquireCellules(
+      figureState({ x: { cell: { resource: 'prix_m2', coordinates: { annee: '2022' } } } }),
+      {},
+    )
+    expect(cohort!.availability).toEqual({
+      status: 'publication_unavailable', reason: 'publication_absent', family: 'v2',
+    })
+    expect(cohort!.values).toEqual([])
+  })
+
+  it('compose une Cohorte AAV par la loi depuis les communes publiées', async () => {
+    const communes = membresDepuisReference(atelierReferenceFixture)
+    const membres: MembreReference[] = [
+      ...communes.map((membre) => membre.type === 'commune' && membre.id === '22001'
+        ? { ...membre, aavId: '042', aavCategorieCode: '20' }
+        : membre.type === 'commune' && membre.id === '22002'
+          ? {
+              ...membre, aavId: '042', aavCategorieCode: '20',
+              departementId: '29', epciId: '200000002',
+            }
+          : membre.type === 'commune' && membre.id === '29001'
+            ? { ...membre, aavId: '056', aavCategorieCode: '30' }
+            : membre),
+      {
+        type: 'aav', id: '042', nom: 'Aire 042', departementId: '22', epciId: null,
+        classeDensiteCode: null, littoralCode: null, aavId: null, aavCategorieCode: null,
+        uuId: null, uuCategorieCode: null, bvId: null, bvCategorieCode: null, zeId: null,
+      },
+      {
+        type: 'aav', id: '056', nom: 'Aire 056', departementId: '29', epciId: null,
+        classeDensiteCode: null, littoralCode: null, aavId: null, aavCategorieCode: null,
+        uuId: null, uuCategorieCode: null, bvId: null, bvCategorieCode: null, zeId: null,
+      },
+    ]
+    vi.stubGlobal('fetch', installer(membres))
+    const cell = { resource: 'part_passoires', coordinates: {} }
+    const state = figureState({ x: { cell } })
+    state.blocks[0] = {
+      kind: 'figure', id: 'f', figure: {
+        ...(state.blocks[0] as any).figure,
+        level: 'aav',
+      },
     }
-    const { fetcher, appels } = fakeFetcher((resource) => observationCohort(resource, 'commune', [['22001', 1]]))
-    await acquireCellules(page, { fetcher })
-    expect(appels).toHaveLength(2)
-    expect(appels.every((appel) => appel.items.length <= 12)).toBe(true)
-    expect(appels.reduce((total, appel) => total + appel.items.length, 0)).toBe(13)
+    const [cohort] = await acquireCellules(state, {})
+    const aav042 = cohort!.values.find((row) => row.territory === '042')
+    // (30 + 10) / (100 + 50) × 100 = 26,666… % (Moyenne poolée de la loi).
+    expect(aav042?.value).toBeCloseTo((30 + 10) / (100 + 50) * 100)
+    const aav056 = cohort!.values.find((row) => row.territory === '056')
+    expect(aav056?.value).toBeCloseTo((20 / 100) * 100)
   })
 })

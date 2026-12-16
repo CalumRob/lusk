@@ -144,7 +144,7 @@ function compose(
   return composeFigure({
     spec: specValue,
     reference: atelierReferenceFixture,
-    cohorts: options.cohorts ?? cohortesSerie('acces_equipements', 'commune', [0.1, null, 0.3, 0.4], ['22001']),
+    cohorts: options.cohorts ?? cohortesSerie('acces_equipements', 'commune', [10, null, 30, 40], ['22001']),
     discovery,
     cahierTerritory: options.cahierTerritory === undefined ? communeA : options.cahierTerritory,
   })
@@ -191,7 +191,7 @@ describe('Figure Courbe — l’axe et les points', () => {
       series: [serie(CELLULE_ACCES), serie({ resource: 'acces_velo', coordinates: {} })],
     }), {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, null], ['22001']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, null], ['22001']),
       ],
     })
     const courbe = modele.courbe!
@@ -219,8 +219,8 @@ describe('Figure Courbe — l’axe et les points', () => {
     const fixed = serie(CELLULE_ACCES, { kind: 'fixed', type: 'region', id: '53' })
     const modele = compose(specCourbe({}, { series: [serie(CELLULE_ACCES), fixed] }), {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_equipements', 'region', [0.6, 0.7, 0.8, 0.9], ['53']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [60, 70, 80, 90], ['53']),
       ],
     })
     const [parCahier, parFixe] = modele.courbe!.series
@@ -240,8 +240,8 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
       ],
     }), {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_equipements', 'region', [0.5, 0.6, 0.7, 0.8], ['53']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [50, 60, 70, 80], ['53']),
       ],
     })
     const noms = modele.courbe!.series.map((s) => s.name)
@@ -272,8 +272,8 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
     } as CahierFigureSpec
     const modele = compose(avecId, {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_equipements', 'region', [0.5, 0.6, 0.7, 0.8], ['53']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [50, 60, 70, 80], ['53']),
       ],
     })
     const [a, b] = modele.courbe!.series
@@ -306,8 +306,8 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
     } as CahierFigureSpec
     const modele = compose(avecId, {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_equipements', 'region', [0.5, 0.6, 0.7, 0.8], ['53']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [50, 60, 70, 80], ['53']),
       ],
     })
     const [a, b] = modele.courbe!.series
@@ -334,8 +334,8 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
       ],
     }), {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_equipements', 'region', [0.5, 0.6, 0.7, 0.8], ['53']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [50, 60, 70, 80], ['53']),
       ],
     }).courbe!
     // Même Cellule : une seule clé de couleur, donc une seule teinte.
@@ -349,8 +349,8 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
       ],
     }), {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_equipements', 'region', [0.5, 0.6, 0.7, 0.8], ['53']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [50, 60, 70, 80], ['53']),
       ],
     }).courbe!
     expect(parTerritoire.series[0]!.color).not.toBe(parTerritoire.series[1]!.color)
@@ -381,7 +381,7 @@ describe('Figure Courbe — repère et filtre de population', () => {
     const repereCell = { resource: 'population', coordinates: {} }
     const avecCohorte = compose(specCourbe({}, { reperes: { y: { cellule: repereCell, axis: 'y' } } }), {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
         cohorte(repereCell, 'commune', [['22001', 33]]),
       ],
     })
@@ -408,17 +408,20 @@ describe('Figure Courbe — repère et filtre de population', () => {
     const equality = () => ({ numerateur: 0, denominateur: 0 })
     const cohorts: AdmittedCohort[] = [
       ...HORIZONS.map((horizon) => cohorte(
-        celluleAxe('acces_equipements', horizon), 'region', [['53', 0.12]],
+        celluleAxe('acces_equipements', horizon), 'region', [['53', 12]],
         () => equality(),
       )),
       // Membres mesurés : deux communes, une seule passe le filtre.
-      ...HORIZONS.map((horizon) => cohorte(
-        celluleAxe('acces_equipements', horizon), 'commune',
-        [['22001', 0.15], ['22002', 0.05]],
-        (territoire) => (territoire === '22001'
-          ? { numerateur: 15, denominateur: 100 }
-          : { numerateur: 5, denominateur: 100 }),
-      )),
+      ...HORIZONS.map((horizon) => ({
+        ...cohorte(
+          celluleAxe('acces_equipements', horizon), 'commune',
+          [['22001', 15], ['22002', 5]],
+          (territoire) => (territoire === '22001'
+            ? { numerateur: 15, denominateur: 100 }
+            : { numerateur: 5, denominateur: 100 }),
+        ),
+        echelle: 100,
+      })),
       cohorte({ resource: 'population', coordinates: {} }, 'commune', [['22001', 2000], ['22002', 500]]),
     ]
     const modele = compose(spec, { cohorts, cahierTerritory: region })
@@ -435,9 +438,9 @@ describe('Figure Courbe — repère et filtre de population', () => {
     // Sans composantes servies au niveau membre : absence honnête, jamais l’agrégat publié.
     const sansComposantes = compose(spec, {
       cohorts: [
-        ...HORIZONS.map((horizon) => cohorte(celluleAxe('acces_equipements', horizon), 'region', [['53', 0.12]])),
+        ...HORIZONS.map((horizon) => cohorte(celluleAxe('acces_equipements', horizon), 'region', [['53', 12]])),
         ...HORIZONS.map((horizon) => cohorte(
-          celluleAxe('acces_equipements', horizon), 'commune', [['22001', 0.15], ['22002', 0.05]],
+          celluleAxe('acces_equipements', horizon), 'commune', [['22001', 15], ['22002', 5]],
         )),
         cohorte({ resource: 'population', coordinates: {} }, 'commune', [['22001', 2000], ['22002', 500]]),
       ],
@@ -462,8 +465,8 @@ describe('Figure Courbe — repère et filtre de population', () => {
     }, { series: [serie(CELLULE_ACCES), serie({ resource: 'acces_velo', coordinates: {} })] })
     const modele = compose(spec, {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
-        ...cohortesSerie('acces_velo', 'commune', [0.05, 0.06, 0.07, 0.08], ['22001']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
+        ...cohortesSerie('acces_velo', 'commune', [5, 6, 7, 8], ['22001']),
         cohorte({ resource: 'population', coordinates: {} }, 'region', [['53', 0]]),
       ],
     })
@@ -488,12 +491,12 @@ describe('Figure Courbe — repère et filtre de population', () => {
     })
     const membres = HORIZONS.map((horizon) => cohorte(
       celluleAxe('acces_equipements', horizon), 'commune',
-      [['22001', 0.15], ['22002', 0.05]],
+      [['22001', 15], ['22002', 5]],
       () => ({ numerateur: 10, denominateur: 100 }),
     ))
     const modele = compose(spec, {
       cohorts: [
-        ...HORIZONS.map((horizon) => cohorte(celluleAxe('acces_equipements', horizon), 'region', [['53', 0.12]])),
+        ...HORIZONS.map((horizon) => cohorte(celluleAxe('acces_equipements', horizon), 'region', [['53', 12]])),
         ...membres,
       ],
       cahierTerritory: region,
@@ -522,7 +525,7 @@ describe('Figure Courbe — repère et filtre de population', () => {
     })
     const modele = compose(spec, {
       cohorts: [
-        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
+        ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
         cohorte({ resource: 'population', coordinates: {} }, 'commune', [['22001', 2000]]),
       ],
     })
@@ -581,7 +584,7 @@ describe('Figure Courbe — lectures, sources et textes par défaut', () => {
       },
     })
     const cohorts = [
-      ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
+      ...cohortesSerie('acces_equipements', 'commune', [10, 20, 30, 40], ['22001']),
       cohorte({ resource: 'population', coordinates: {} }, 'commune', [['22001', 2000]]),
     ]
     const sources = sourcesDesCourbes(spec, cohorts, discovery)

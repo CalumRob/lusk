@@ -70,10 +70,10 @@ function cohorte(
 }
 
 const cohorts: AdmittedCohort[] = [
-  cohorte(voiture, 'commune', [['22001', 0.5], ['22002', 0.25], ['29001', null]]),
-  cohorte(velo, 'commune', [['22001', 0.2], ['22002', 0.1], ['29001', null]]),
+  cohorte(voiture, 'commune', [['22001', 50], ['22002', 25], ['29001', null]]),
+  cohorte(velo, 'commune', [['22001', 20], ['22002', 10], ['29001', null]]),
   cohorte(age, 'commune', [['22001', 40], ['22002', 30]]),
-  cohorte(voiture, 'region', [['53', 0.6]]),
+  cohorte(voiture, 'region', [['53', 60]]),
 ]
 
 const cahier: Territoire = atelierReferenceFixture.find((t) => t.territoire === '22001')!

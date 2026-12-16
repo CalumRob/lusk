@@ -680,7 +680,7 @@ async function acquerirValeurs(): Promise<void> {
   const sequence = ++sequenceValeurs
   valeursChargement.value = true
   try {
-    const nouveaux = await acquireCelluleRefs(missing, { discovery: props.discovery, signal: controleur.signal })
+    const nouveaux = await acquireCelluleRefs(missing, { signal: controleur.signal })
     if (sequence !== sequenceValeurs) return
     draftCohorts.value = [...draftCohorts.value, ...nouveaux]
   } catch {

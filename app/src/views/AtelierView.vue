@@ -3,7 +3,7 @@
  * L'Atelier (ADR-0046, ADR-0051/0052) - éditeur de Cahiers.
  * Une Page est un document Tiptap ; Aperçu le rend sans Tiptap.
  */
-import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { Trash2 } from 'lucide-vue-next'
 
@@ -21,12 +21,13 @@ import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
-import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
-import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
+import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/atelier/content/atelierContent'
 
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
-import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
+import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
@@ -34,8 +35,7 @@ import type { ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
-import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
-import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
+import type { Territoire } from '@/payload/types'
 import {
   CAHIER_TERRITOIRE_A_CHOISIR_TEXT,
   CAHIER_TERRITOIRE_AUCUN_TEXT,
@@ -53,7 +53,7 @@ import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
 import { deplacerElementParDelta, deplacerSurElement } from '@/cahier/deplacement'
 import {
   AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
-  FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT, FIGURE_RETENTER_LABEL, APERCU_LABEL, MODIFIER_LABEL,
+  FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT, APERCU_LABEL, MODIFIER_LABEL,
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
@@ -189,8 +189,10 @@ function surDocumentChange(doc: any) {
 
 /* ----------------------------------------------------------- figure data */
 
-const chargerReferenceInjete = inject(TERRITORY_REFERENCE_CHARGER_KEY, chargerReferenceTerritoires)
-const chargerThemeMetadata = inject(THEME_METADATA_CHARGER_KEY, chargerMetadonneesTheme)
+const chargerReferenceInjete = async (): Promise<Territoire[]> =>
+  territoiresDepuisReference(await chargerReferenceV2())
+const sessionDonnees = etatSession()
+const miseAJourRequise = computed(() => sessionDonnees.value.miseAJourRequise)
 const reference = ref<Territoire[] | null>(null)
 const referenceErreur = ref<string | null>(null)
 
@@ -248,7 +250,7 @@ async function chargerCatalogue(): Promise<void> {
   if (catalogueChargement.value) return
   catalogueChargement.value = true
   catalogueErreur.value = null
-  try { const d = await chargerCatalogueRessources() as unknown as FigureDiscoveryResource[]; if (detruit) return; discovery.value = d }
+  try { const d = decouverteDepuisCatalogue(await chargerCatalogueV2()); if (detruit) return; discovery.value = d }
   catch { if (detruit) return; catalogueErreur.value = FIGURE_RECHERCHE_INDISPONIBLE_TEXT }
   finally { if (!detruit) catalogueChargement.value = false }
   if (!detruit && discovery.value) void assurerDonneesFigures()
@@ -278,7 +280,7 @@ async function lireFigures(): Promise<void> {
   lecturesEnChargement.value = true
   erreurLectures.value = null
   try {
-    const nouveaux = await acquireCelluleRefs(missing, { discovery: discovery.value as any, signal: controleur.signal })
+    const nouveaux = await acquireCelluleRefs(missing, { signal: controleur.signal })
     if (detruit || sequence !== sequenceFigures) return
     const merged = [...cohorts.value]
     for (const c of nouveaux) {
@@ -311,54 +313,7 @@ async function assurerDonneesFigures(): Promise<void> {
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
 watch([signatureFigures, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
 
-const metadataThemes = ref<Record<string, ThemeMetadata | undefined>>({})
-const metadonneesThemesErreur = ref<Theme[]>([])
-const metadonneesThemesChargement = ref(false)
-const retryMetadonneesThemes = ref(0)
-const metadonneesThemesEnCours = new Set<Theme>()
-
-function themesDesFigures(resources: readonly FigureDiscoveryResource[]): Theme[] {
-  const resourcesById = new Map(resources.map((resource) => [resource.resource_id, resource]))
-  const themes = new Set<Theme>()
-  for (const spec of figuresDuCahier.value) {
-    for (const cell of cellulesLiees(spec as any) ?? []) {
-      const theme = (resourcesById.get((cell as any).resource) as any)?.theme_id
-      if (typeof theme === 'string' && theme.length > 0) themes.add(theme as Theme)
-    }
-  }
-  return [...themes]
-}
-
-async function chargerMetadonneesDesThemes(themes: readonly Theme[]): Promise<void> {
-  const manquants = themes.filter((theme) => !metadataThemes.value[theme] && !metadonneesThemesEnCours.has(theme))
-  if (!manquants.length) return
-  metadonneesThemesChargement.value = true
-  await Promise.all(manquants.map(async (theme) => {
-    metadonneesThemesEnCours.add(theme)
-    try {
-      const metadata = await chargerThemeMetadata(theme)
-      if (detruit) return
-      metadataThemes.value = { ...metadataThemes.value, [theme]: metadata }
-      metadonneesThemesErreur.value = metadonneesThemesErreur.value.filter((item) => item !== theme)
-    } catch {
-      if (detruit) return
-      if (!metadonneesThemesErreur.value.includes(theme)) metadonneesThemesErreur.value = [...metadonneesThemesErreur.value, theme]
-    } finally {
-      metadonneesThemesEnCours.delete(theme)
-    }
-  }))
-  if (!detruit) metadonneesThemesChargement.value = false
-}
-
-watch([discovery, signatureFigures, retryMetadonneesThemes], () => {
-  if (!discovery.value) return
-  void chargerMetadonneesDesThemes(themesDesFigures(discovery.value as any))
-}, { immediate: true })
-
-const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, metadataThemes.value as any))
-const sourcesMetadonneesEnEchec = computed(() => metadonneesThemesErreur.value.length > 0)
-const erreurSourcesMetadonnees = computed(() => sourcesMetadonneesEnEchec.value && !erreurLectures.value && !referenceErreur.value && !catalogueErreur.value)
-function retrySourcesMetadonnees(): void { metadonneesThemesErreur.value = []; retryMetadonneesThemes.value += 1 }
+const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, {}))
 
 /* -------------------------------------------------------- figure builder */
 
@@ -559,6 +514,7 @@ onBeforeRouteLeave(async () => { await flush() })
     </EnTeteEditorial>
     <div class="atelier-corps">
       <div class="atelier-wrap">
+        <p v-if="miseAJourRequise" class="atelier-notice atelier-mise-a-jour" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
         <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
@@ -749,7 +705,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 </header>
                 <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurLectures ? 'alert' : undefined">
                   {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
-                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">{{ FIGURE_RETENTER_LABEL }}</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">{{ sourceTexte(source) }}</li>

@@ -19,7 +19,7 @@ import type { Territoire } from '@/payload/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { cellKey } from '@/atelier/state'
-import { observationCohort } from './helpers/atelierFixtures'
+import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
@@ -117,19 +117,20 @@ const VALEURS: Record<string, Array<[string, number]>> = {
   ind_x: [['22001', 10], ['22002', 20], ['29001', 30]],
   ind_y: [['22001', 1], ['22002', 2], ['29001', 3]],
 }
-function fakeFetch(): ReturnType<typeof vi.fn> {
-  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? '{"items":[]}')) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
-    const results = (body.items ?? []).map((item) => {
-      const lignes: Array<[string, number]> = item.target.type === 'commune' ? (VALEURS[item.resource] ?? [['22001', 1]]) : [['53', 1]]
-      const niveau = item.target.type === 'region' ? 'region' : (item.target.type as 'commune')
-      const rows: Array<[string, number]> = item.target.type === 'commune' ? lignes : [['53', 99]]
-      return {
-        id: item.id, resource: item.resource, status: 'available',
-        data: observationCohort(item.resource, niveau as 'commune', rows),
-      }
-    })
-    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+function fakeFetch(): FakeFetchV2 {
+  return apiV2DepuisDecouverte({
+    reference,
+    decouverte: discovery,
+    valeurs: Object.fromEntries(Object.entries(VALEURS).map(([id, rows]) => [
+      id,
+      {
+        parNiveau: {
+          commune: rows,
+          region: [['53', 99]],
+          epci: [['200000001', 35_000], ['200000002', 25_000]],
+        },
+      },
+    ])),
   })
 }
 async function attendreAcquisitions(): Promise<void> {
@@ -774,9 +775,9 @@ describe('éditeur de condition — histogramme et « mesurée sur »', () => {
     const cohorteEco: any[] = [{
       key: `${cellKey(celluleEco)}|commune`, cell: celluleEco, level: 'commune', availability: { status: 'available' },
       values: [
-        { territory: '22001', type: 'commune', nom: 'A', value: 0.125, status: 'measured', sources: [] },
-        { territory: '22002', type: 'commune', nom: 'B', value: 0.34, status: 'measured', sources: [] },
-        { territory: '29001', type: 'commune', nom: 'C', value: 0.22, status: 'measured', sources: [] },
+        { territory: '22001', type: 'commune', nom: 'A', value: 12.5, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'B', value: 34, status: 'measured', sources: [] },
+        { territory: '29001', type: 'commune', nom: 'C', value: 22, status: 'measured', sources: [] },
       ],
     }]
     const w = mount(FiltreEditor, {
