@@ -363,18 +363,29 @@ export function combinaisonLigne(
 /**
  * The exact/approximate Combinaison of a value resource over a group. Missing
  * members never enter as zero; the counts report eligible vs missing members.
+ * `combinaison` is computed on the stored values, then `echelle` is applied
+ * once to the result (displayed value = stored value × unit scale).
  */
 export function combinerValeurs(
   valeurs: ValeursAlignees,
   groupe: Groupe,
   combinaison: CombinaisonValeur,
+  echelle = 1,
 ): StatistiqueGroupe {
   verifierAlignement([valeurs.valeurs, valeurs.statuts])
   verifierGroupe(groupe, valeurs.valeurs.length)
   if (!estCombinaisonValeur(combinaison)) {
     throw new ErreurLoi('combinaison_invalide', `Combinaison inconnue : « ${String(combinaison)} ».`)
   }
-  if (combinaison === 'moyenne_des_valeurs') return moyenneDesValeurs(valeurs, groupe)
+  if (combinaison === 'moyenne_des_valeurs') {
+    const moyenne = moyenneDesValeurs(valeurs, groupe)
+    if (moyenne.valeur === null) return moyenne
+    const valeur = moyenne.valeur * echelle
+    if (!Number.isFinite(valeur)) {
+      return { ...moyenne, valeur: null, raison: 'valeur-non-finie' }
+    }
+    return { ...moyenne, valeur }
+  }
 
   const retenues: number[] = []
   for (const index of groupe) {
@@ -399,7 +410,11 @@ export function combinerValeurs(
       resultat = combinaison === 'minimum' ? Math.min(resultat, valeur) : Math.max(resultat, valeur)
     }
   }
-  return { valeur: resultat, eligibles, manquants, raison: null }
+  const valeur = resultat * echelle
+  if (!Number.isFinite(valeur)) {
+    return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
+  }
+  return { valeur, eligibles, manquants, raison: null }
 }
 
 /** One result of the law on the v2 layer: statistic + the kind of its number (Q5). */
@@ -416,8 +431,8 @@ function ligneDe(ressource: RessourceLue, ligneIndex: number): LigneRessource {
   return ligne
 }
 
-function echelleDeLaLigne(ressource: RessourceLue, ligne: LigneRessource): number {
-  return ligne.type === 'composantes' ? echelleUnite(ressource.descripteur.unit) : 1
+function echelleDeLaLigne(ressource: RessourceLue): number {
+  return echelleUnite(ressource.descripteur.unit)
 }
 
 function resultatPropreDepuisLigne(ligne: LigneRessource, position: number, echelle: number): ResultatLoi {
@@ -429,9 +444,13 @@ function resultatPropreDepuisLigne(ligne: LigneRessource, position: number, eche
     return { valeur: null, genre: 'propre', eligibles: 0, manquants: 1, raison: 'aucune-valeur' }
   }
   if (ligne.type === 'valeur') {
-    const valeur = ligne.valeurs[position] ?? null
-    if (!aValeur(statut, valeur)) {
+    const brute = ligne.valeurs[position] ?? null
+    if (!aValeur(statut, brute)) {
       return { valeur: null, genre: 'propre', eligibles: 0, manquants: 1, raison: 'aucune-valeur' }
+    }
+    const valeur = brute * echelle
+    if (!Number.isFinite(valeur)) {
+      return { valeur: null, genre: 'propre', eligibles: 1, manquants: 0, raison: 'valeur-non-finie' }
     }
     return { valeur, genre: 'propre', eligibles: 1, manquants: 0, raison: null }
   }
@@ -449,8 +468,8 @@ function resultatPropreDepuisLigne(ligne: LigneRessource, position: number, eche
 
 /**
  * A territory's own published value (genre `propre`): a composable slot is its
- * scaled ratio, a value slot its published number. Used by official levels and
- * by screens reading a territory's own cell.
+ * scaled ratio, a value slot its scaled stored value. Used by official levels
+ * and by screens reading a territory's own cell.
  */
 export function lireValeurPropre(
   ressource: RessourceLue,
@@ -458,21 +477,30 @@ export function lireValeurPropre(
   position: number,
 ): ResultatLoi {
   const ligne = ligneDe(ressource, ligneIndex)
-  return resultatPropreDepuisLigne(ligne, position, echelleDeLaLigne(ressource, ligne))
+  return resultatPropreDepuisLigne(ligne, position, echelleDeLaLigne(ressource))
 }
 
 /**
  * The aligned per-target values of one v2 resource row, with the resource's
- * unit scale applied to a composable row. Feeds `rangs` and later screens.
+ * unit scale applied (composable ratio × scale, value slot × scale). Feeds
+ * `rangs` and later screens.
  */
 export function valeursLigne(ressource: RessourceLue, ligneIndex: number): ValeursAlignees {
   const ligne = ligneDe(ressource, ligneIndex)
+  const echelle = echelleUnite(ressource.descripteur.unit)
   if (ligne.type === 'valeur') {
-    return { valeurs: ligne.valeurs, statuts: ligne.statuts }
+    return {
+      valeurs: ligne.valeurs.map((brute, index) => {
+        if (!aValeur(ligne.statuts[index], brute)) return null
+        const valeur = brute * echelle
+        return Number.isFinite(valeur) ? valeur : null
+      }),
+      statuts: ligne.statuts,
+    }
   }
   return valeursDesComposantes(
     { numerateurs: ligne.numerateurs, denominateurs: ligne.denominateurs, statuts: ligne.statuts },
-    echelleUnite(ressource.descripteur.unit),
+    echelle,
   )
 }
 
@@ -575,7 +603,7 @@ export function statistiqueGroupeRessource(
     }
     verifierGroupe(groupe, options.reference.membres.length)
   }
-  const echelle = echelleDeLaLigne(ressource, ligne)
+  const echelle = echelleDeLaLigne(ressource)
   const combinaison = ligne.type === 'valeur'
     ? combinaisonLigne(ressource.descripteur, ligne.coordonnees)
     : null
@@ -603,6 +631,7 @@ export function statistiqueGroupeRessource(
     { valeurs: ligne.valeurs, statuts: ligne.statuts },
     groupe,
     combinaison!,
+    echelle,
   )
   return { ...statistique, genre: genreDeCombinaison(combinaison!) }
 }
@@ -744,8 +773,10 @@ function nombreDeLaLecture(lecture: LectureCellule, echelle: number): number | n
     const valeur = (composante.numerateur / composante.denominateur) * echelle
     return Number.isFinite(valeur) ? valeur : null
   }
-  const valeur = lecture.valeur
-  return typeof valeur === 'number' && Number.isFinite(valeur) ? valeur : null
+  const brute = lecture.valeur
+  if (typeof brute !== 'number' || !Number.isFinite(brute)) return null
+  const valeur = brute * echelle
+  return Number.isFinite(valeur) ? valeur : null
 }
 
 function resoudrePredicatSurMembre(
@@ -766,7 +797,7 @@ function resoudrePredicatSurMembre(
   const position = contexte.reference.positionParCle.get(cleTerritoire(membre.type, membre.id))
   if (position === undefined) return 'inconnu'
   const lecture = ressource.lecture(ligneIndex, position)
-  const echelle = lecture.composable ? echelleUnite(ressource.descripteur.unit) : 1
+  const echelle = echelleUnite(ressource.descripteur.unit)
   const observe = nombreDeLaLecture(lecture, echelle)
   if (observe === null) return 'inconnu'
   return conditionTriFiltre(predicat.condition, observe)

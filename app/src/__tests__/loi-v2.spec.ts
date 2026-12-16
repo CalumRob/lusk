@@ -337,6 +337,12 @@ describe('Combinaisons d’une ressource valeur', () => {
       .toEqual({ valeur: null, eligibles: 2, manquants: 0, raison: 'valeur-non-finie' })
   })
 
+  it('applique l’échelle une fois après la Combinaison des valeurs stockées', () => {
+    // Parts stockées 0–1 d’une unité % : somme 0,05 × 100 = 5 ; moyenne 0,03 × 100 = 3.
+    expect(combinerValeurs(valeurs([0.02, 0.03]), [0, 1], 'somme', 100).valeur).toBeCloseTo(5)
+    expect(combinerValeurs(valeurs([0.02, 0.04]), [0, 1], 'moyenne_des_valeurs', 100).valeur).toBeCloseTo(3)
+  })
+
   it('refuse une combinaison inconnue à l’exécution', () => {
     expect(() => combinerValeurs(valeurs([1]), [0], 'total' as CombinaisonValeur)).toThrow(ErreurLoi)
   })
@@ -395,6 +401,14 @@ describe('Loi sur la couche v2 — ressource propre et statistique de groupe', (
       .toEqual({ valeur: 42, genre: 'propre', eligibles: 1, manquants: 0, raison: null })
     expect(lireValeurPropre(res, 0, 1))
       .toEqual({ valeur: null, genre: 'propre', eligibles: 0, manquants: 1, raison: 'aucune-valeur' })
+  })
+
+  it('une ressource valeur en % est stockée en part 0–1 : 0,036 se lit 3,6', () => {
+    const res = fabriquerRessource(
+      descripteur({ id: 'raccordement_courbe', unit: '%', composable: false, combinaison: 'moyenne_des_valeurs' }),
+      [ligneValeurs([0.036], [M])],
+    )
+    expect(lireValeurPropre(res, 0, 0).valeur).toBeCloseTo(3.6)
   })
 
   it('lit la valeur propre d’un territoire composable : ratio × échelle de l’unité', () => {
@@ -483,6 +497,41 @@ describe('Loi sur la couche v2 — ressource propre et statistique de groupe', (
     })
   })
 
+  it('une ressource valeur en % combine les parts stockées puis applique l’échelle une fois', () => {
+    const somme = fabriquerRessource(
+      descripteur({ id: 'part_somme', unit: '%', composable: false, combinaison: 'somme' }),
+      [ligneValeurs([0.02, 0.03, null], [M, M, NA])],
+    )
+    // (0,02 + 0,03) × 100 = 5.
+    const rSomme = statistiqueGroupeRessource(somme, 0, [0, 1, 2])
+    expect(rSomme.valeur).toBeCloseTo(5)
+    expect(rSomme).toMatchObject({ genre: 'groupe_exact', eligibles: 2, manquants: 1, raison: null })
+
+    const minimum = fabriquerRessource(
+      descripteur({ id: 'part_min', unit: '%', composable: false, combinaison: 'minimum' }),
+      [ligneValeurs([0.036, null, 0.014], [M, S, M])],
+    )
+    // min(0,036 ; 0,014) × 100 = 1,4 (le membre manquant n’est pas zéro).
+    const rMin = statistiqueGroupeRessource(minimum, 0, [0, 1, 2])
+    expect(rMin.valeur).toBeCloseTo(1.4)
+    expect(rMin).toMatchObject({ genre: 'groupe_exact', eligibles: 2, manquants: 1, raison: null })
+
+    const maximum = fabriquerRessource(
+      descripteur({ id: 'part_max', unit: '%', composable: false, combinaison: 'maximum' }),
+      [ligneValeurs([0.036, null, 0.014], [M, S, M])],
+    )
+    expect(statistiqueGroupeRessource(maximum, 0, [0, 1, 2]).valeur).toBeCloseTo(3.6)
+
+    const moyenne = fabriquerRessource(
+      descripteur({ id: 'part_moyenne', unit: '%', composable: false, combinaison: 'moyenne_des_valeurs' }),
+      [ligneValeurs([0.02, null, 0.04], [M, NA, M])],
+    )
+    // (0,02 + 0,04) / 2 × 100 = 3.
+    const rMoyenne = statistiqueGroupeRessource(moyenne, 0, [0, 1, 2])
+    expect(rMoyenne.valeur).toBeCloseTo(3)
+    expect(rMoyenne).toMatchObject({ genre: 'groupe_approche', eligibles: 2, manquants: 1, raison: null })
+  })
+
   it('carte de combinaison par clé : chaque ligne prend sa Combinaison et son genre', () => {
     const d = descripteur({
       id: 'aedar_distribution', unit: 'équipements', composable: false,
@@ -522,7 +571,7 @@ describe('Loi sur la couche v2 — ressource propre et statistique de groupe', (
     expect(erreurDe(() => statistiqueGroupeRessource(res, 0, [0, 1])).code).toBe('unite_inconnue')
   })
 
-  it('valeursLigne applique l’échelle aux composables et garde les valeurs brutes', () => {
+  it('valeursLigne applique l’échelle aux composables et aux valeurs', () => {
     const composable = fabriquerRessource(
       descripteur({ id: 'part', unit: '%', composable: true }),
       [ligneComposantes([10, 40], [100, 100], [M, M])],
@@ -533,6 +582,14 @@ describe('Loi sur la couche v2 — ressource propre et statistique de groupe', (
       [ligneValeurs([1500, 2200], [M, M])],
     )
     expect(valeursLigne(valeur, 0)).toEqual({ valeurs: [1500, 2200], statuts: [M, M] })
+    const partValeur = fabriquerRessource(
+      descripteur({ id: 'raccordement_courbe', unit: '%', composable: false, combinaison: 'moyenne_des_valeurs' }),
+      [ligneValeurs([0.036, null], [M, S])],
+    )
+    const lues = valeursLigne(partValeur, 0)
+    expect(lues.statuts).toEqual([M, S])
+    expect(lues.valeurs[0]).toBeCloseTo(3.6)
+    expect(lues.valeurs[1]).toBeNull()
   })
 })
 
@@ -852,6 +909,27 @@ describe('Cohortes — Filtre de population (Kleene partagé) et critères combi
     }
     // Le prédicat mesuré au département se résout sur l’ancêtre unique de chaque commune.
     expect(resoudreCohorte({ niveau: 'commune', filtre: filtreDepartement }, ctxCohortes)).toEqual([0, 1, 2])
+  })
+
+  it('un prédicat sur une valeur % compare la valeur affichée (stockée × 100)', () => {
+    const resRaccordement = fabriquerRessource(
+      descripteur({ id: 'raccordement_courbe', unit: '%', composable: false, combinaison: 'moyenne_des_valeurs' }),
+      [ligneValeurs(
+        [0.036, 0.02, null, 0.05, 0.01, ...Array<number | null>(N - 5).fill(null)],
+        [M, M, NA, M, M, ...Array<CelluleStatus>(N - 5).fill(NA)],
+      )],
+    )
+    const ctx: ContexteCohorte = {
+      reference: referenceCohortes,
+      ressources: new Map([['raccordement_courbe', resRaccordement]]),
+    }
+    const filtre: FiltrePopulation = {
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: { resource: 'raccordement_courbe', coordinates: {} }, niveau: 'commune' },
+      condition: { kind: 'au-moins', valeur: 3 },
+    }
+    // 29001: 3,6 (Oui) ; 29002: 2 (Non) ; 29003: Inconnu ; 56001: 5 (Oui) ; 56002: 1 (Non).
+    expect(resoudreCohorte({ niveau: 'commune', filtre }, ctx)).toEqual([0, 3])
   })
 
   it('critères de référence ET Filtre de population sont combinés par ET', () => {
