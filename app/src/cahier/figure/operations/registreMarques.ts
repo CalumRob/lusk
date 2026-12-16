@@ -11,9 +11,14 @@ export const REGISTRE_MARQUES: Partial<Record<FigureMark, DescripteurMarque>> = 
   line: descripteurCourbe,
 }
 
+/** Le descripteur d'une marque, ou undefined si la marque n'en a pas. */
+export function descripteurMarqueOptionnel(mark: FigureMark): DescripteurMarque | undefined {
+  return REGISTRE_MARQUES[mark]
+}
+
 /** Le descripteur d'une marque ; erreur explicite si la marque n'en a pas. */
 export function descripteurMarque(mark: FigureMark): DescripteurMarque {
-  const descripteur = REGISTRE_MARQUES[mark]
+  const descripteur = descripteurMarqueOptionnel(mark)
   if (!descripteur) throw new Error(`Aucun descripteur pour la marque « ${mark} ».`)
   return descripteur
 }

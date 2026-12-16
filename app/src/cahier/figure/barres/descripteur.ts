@@ -1,3 +1,4 @@
+import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
 import { changerBarres } from './brouillon'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 
@@ -13,4 +14,27 @@ export const descripteurBarres: DescripteurMarque = {
   },
   natureCouleur: 'toujours-categorielle',
   legendeDepuisModelePropre: true,
+  legendeDocument(spec, model) {
+    if (!spec.bars || !model.bars) return null
+    return {
+      sourceCouleur: spec.bars.colourSource,
+      entrees: model.bars.legend.map((entree) => ({
+        key: entree.key,
+        categoryKey: entree.categoryKey,
+        label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+      })),
+    }
+  },
+  categoriesModele(spec, model) {
+    if (!spec.bars) return null
+    const entries = model?.bars?.legend ?? []
+    return entries.map((entree) => ({
+      key: entree.key,
+      categoryKey: entree.categoryKey,
+      label: entree.label,
+      color: entree.color,
+      alpha: entree.alpha,
+      missing: entree.missing,
+    }))
+  },
 }

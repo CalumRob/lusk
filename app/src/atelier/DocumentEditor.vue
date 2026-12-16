@@ -24,13 +24,14 @@ import {
   definirRepere, retirerEncodage, retirerFiltre,
   type ChangementBarres, type ChangementCourbe,
 } from '@/cahier/figure/operations'
+import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -349,12 +350,11 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
       const from = pos + 1 + offset + 1
       const to = from + child.content.size
-      if (name === 'figureLegend' && ((spec.bars && model.bars) || (spec.courbe && model.courbe) || (!spec.bars && !spec.courbe && spec.encodings.colour && 'kind' in spec.encodings.colour))) {
+      const legendeMarque = descripteurMarqueOptionnel(spec.mark)?.legendeDocument(spec, model)
+      if (name === 'figureLegend' && legendeMarque) {
         // Entrées de légende (#1369) : réconciliation par clé, comme les textes
         // auto — une entrée éditée (`auto: false`, formatage compris) garde son
         // contenu tant que sa clé est là ; les autres suivent les données.
-        // Barres : entrées du modèle de barres ; Nuage en couleur référence
-        // (#1369 r17) : les entrées catégorielles du modèle de grammaire.
         const typeEntree = state.schema.nodes.figureLegendEntry
         if (!typeEntree) return
         const existantes = new Map<string, { node: PMNode; auto: boolean }>()
@@ -363,22 +363,10 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
             existantes.set(String(petit.attrs.key ?? ''), { node: petit, auto: petit.attrs.auto !== false })
           }
         })
-        // Barres (#1452) : une entrée par sous-barre, nommée par son id ; les
-        // nœuds hérités (clé = clé de couleur) restent retrouvables par la
-        // catégorie — une entrée éditée survit à la migration des clés.
-        const entreesModele = spec.bars && model.bars
-          ? model.bars.legend.map((entree) => ({
-            key: entree.key,
-            categoryKey: entree.categoryKey,
-            label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
-          }))
-          : spec.courbe && model.courbe
-            ? model.courbe.legend.map((entree) => ({
-              key: entree.key,
-              categoryKey: entree.categoryKey,
-              label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
-            }))
-            : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, categoryKey: undefined, label: entree.label }))
+        // Une entrée par clé de modèle ; les nœuds hérités (clé = clé de couleur)
+        // restent retrouvables par la catégorie — une entrée éditée survit à la
+        // migration des clés (#1452).
+        const entreesModele = legendeMarque.entrees
         const consommees = new Set<string>()
         const nouvelles = entreesModele.map((entree) => {
           // Chaque nœud existant ne sert qu'UNE fois (#1452 revue) : clé exacte
@@ -416,7 +404,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           else if (!vuEntree && petit.type.name === 'text') titreActuel += petit.text ?? ''
         })
         const legendeAuto = (child.attrs as { auto?: boolean }).auto !== false
-        const sourceCouleurToile = spec.bars?.colourSource ?? spec.courbe?.colourSource
+        const sourceCouleurToile = legendeMarque.sourceCouleur
         const titreDefaut = sourceCouleurToile === 'territoire'
           ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
           : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
@@ -609,7 +597,7 @@ function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
   if (!ed) return
   // Même commit que l'édition (#1089 revue) : une figure neuve filtrée démarre sous-titre actif.
-  const specFinale = commettreFigure(null, spec)
+  const specFinale = specCommise(null, spec)
   ;(ed.storage as any).figureTextAuto.suppress = true
   try {
     ed.chain().focus().insertContent({
@@ -667,13 +655,22 @@ const toolbarState = computed(() => ({
 }))
 
 /**
+ * Unique point d'application de la Cohérence de figure dans l'éditeur.
+ * Insertion = commit depuis null (les couleurs héritées d'une spec copiée sont
+ * purgées, faute de cellule « avant » à comparer) ; édition = commit avant→après.
+ */
+function specCommise(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
+  return commettreFigure(avant, apres)
+}
+
+/**
  * L'unique écrivain de figure de l'éditeur (ADR-0058) : applique la
  * Cohérence de figure puis synchronise les textes/entrées par défaut.
  * Un seul commit = un seul pas d'annulation.
  */
 function ecrireFigure(ed: Editor, pos: number, attrs: Record<string, unknown>, apres: CahierFigureSpec): void {
   const avant = (attrs.spec as CahierFigureSpec | undefined) ?? null
-  setFigureAttrs(ed, pos, { ...attrs, spec: commettreFigure(avant, apres) })
+  setFigureAttrs(ed, pos, { ...attrs, spec: specCommise(avant, apres) })
   syncFigureDefaults(ed)
 }
 
