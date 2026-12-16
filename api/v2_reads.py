@@ -101,6 +101,27 @@ class CoordinateNotFoundError(V2ReadError):
     code = "coordinate_not_found"
 
 
+class TargetNotFoundError(V2ReadError):
+    """A ``cibles`` key is not a member of the resource's target set (#1521)."""
+
+    status = 404
+    code = "target_not_found"
+
+
+class DuplicateTargetError(V2ReadError):
+    """A ``cibles`` key is named more than once (#1521)."""
+
+    status = 422
+    code = "duplicate_target"
+
+
+class InvalidTargetsError(V2ReadError):
+    """An empty ``cibles`` list cannot select anything (#1521)."""
+
+    status = 422
+    code = "invalid_targets"
+
+
 class StaleReferenceError(V2ReadError):
     status = 409
     code = "stale_reference"
@@ -291,19 +312,53 @@ def validate_filter_pairs(pairs: Iterable[tuple]) -> tuple:
     return tuple(validated)
 
 
+def validate_targets(cibles: Iterable[str]) -> tuple:
+    """Canonicalise a ``cibles`` request: one or more distinct target keys.
+
+    Repeatable query parameter (``?cibles=a&cibles=b``); the request order is
+    kept because the response arrays align to it (it is part of the
+    representation and of the ETag). An empty list, a repeated key and a
+    non-string key are typed refusals; membership of the resource's target set
+    is checked against the database by :meth:`V2Reader.resolve_values`.
+    """
+    targets = []
+    seen = set()
+    for target in cibles:
+        if not isinstance(target, str):
+            raise InvalidTargetsError(
+                "cibles must be territory keys (type:code)", target=target)
+        if target in seen:
+            raise DuplicateTargetError(f"duplicate target: {target!r}",
+                                       target=target)
+        seen.add(target)
+        targets.append(target)
+    if not targets:
+        raise InvalidTargetsError("cibles must name at least one target")
+    return tuple(targets)
+
+
 def etag_values(content_hash: str, target_set: str,
-                selected_filters: Iterable[tuple]) -> str:
+                selected_filters: Iterable[tuple],
+                targets: Optional[Iterable[str]] = None) -> str:
     """Strong ETag for a values body, computable *before* fetching any cell.
 
     ``selected_filters`` is an iterable of ``(axis, key)`` pairs already in
     descriptor-axis order (see :meth:`V2Reader.resolve_values`); the same content
     hash with the same canonical request yields the same representation because
     ``publish`` replaces rows and hash atomically. Duplicate axes are rejected
-    with the typed axis error (:func:`validate_filter_pairs`).
+    with the typed axis error (:func:`validate_filter_pairs`). When ``targets``
+    is given (the ``cibles`` filter, #1521), the ordered target list is part of
+    the preimage: reordering or changing the targets changes the ETag. Target
+    keys always carry ``:`` and axis keys never do, so the two parts stay
+    unambiguous.
     """
     parts = [content_hash, target_set]
     for axis, key in validate_filter_pairs(selected_filters):
         parts.append(f"{axis}={key}")
+    if targets is not None:
+        # Whole-resource reads keep their pre-#1521 preimage (and ETag) byte
+        # for byte; a filtered representation adds its ordered target list.
+        parts.append("targets=" + ",".join(validate_targets(targets)))
     return _quoted_sha256("|".join(parts))
 
 
@@ -432,6 +487,8 @@ class PreparedValues:
     selected_filters: tuple          # ((axis, key), …) in descriptor-axis order
     containment: tuple               # axis-prefixed keys, same order
     etag: str
+    targets: Optional[tuple] = None          # requested keys, request order; None = whole
+    target_positions: Optional[tuple] = None  # 0-based slots in the set's own order
     set_size: Optional[int] = None
     matched_rows: Optional[int] = None
     estimated_bytes: Optional[int] = None
@@ -439,6 +496,13 @@ class PreparedValues:
     @property
     def axes(self) -> list:
         return list(self.axis_names)
+
+    @property
+    def selected_target_count(self) -> int:
+        """Number of aligned slots this representation carries."""
+        if self.target_positions is not None:
+            return len(self.target_positions)
+        return self.set_size
 
 
 # --- SQL ------------------------------------------------------------------------
@@ -479,6 +543,18 @@ WHERE r.resource_id = %s
 """
 
 _SQL_SET_SIZE = "SELECT count(*) FROM target_set_member WHERE target_set_id = %s"
+
+# Every member key of a target set in the set's own array order (`set_position`):
+# the slot index of a `cibles` key is its position here (arrays in `cell` are
+# aligned to this order; #1521).
+_SQL_SET_TARGET_KEYS = """
+SELECT t.territory_type || ':' || t.territory_id
+FROM target_set_member m
+JOIN territory t ON t.reference_position = m.reference_position
+WHERE m.target_set_id = %s
+ORDER BY m.set_position
+"""
+# ^ DISTINCT SQL prefix: the fake connection matches this exact select list.
 
 _SQL_MATCHED_ROWS = """
 SELECT count(*) FROM cell
@@ -594,17 +670,20 @@ class V2Reader:
     # -- values: resolve → pre-flight → fetch ---------------------------------
 
     def resolve_values(self, resource_id: str, *, target_set: Optional[str] = None,
-                       filters: Optional[Mapping[str, str]] = None) -> PreparedValues:
+                       filters: Optional[Mapping[str, str]] = None,
+                       cibles: Optional[Iterable[str]] = None) -> PreparedValues:
         """Validate a values request without touching any ``cell`` array.
 
         Order (design §5): resource (404) → descriptor cross-checks (503) →
-        set resolution (404) → axis/key validation (422/404) → live reference
-        present (503) → stale refusal (409). The returned object carries the
-        request's ETag.
+        set resolution (404) → ``cibles`` validation (422 duplicate / 404
+        unknown target, #1521) → axis/key validation (422/404) → live
+        reference present (503) → stale refusal (409). The returned object
+        carries the request's ETag (target list included).
         """
         with self._transaction() as connection:
             return self._resolve_values(connection, resource_id,
-                                        target_set=target_set, filters=filters)
+                                        target_set=target_set, filters=filters,
+                                        cibles=cibles)
 
     def _resource_identity(self, connection, resource_id):
         """The resource row + cross-checked descriptor, or the typed refusal.
@@ -635,13 +714,41 @@ class V2Reader:
                 self._resource_identity(connection, resource_id)
             return [axis["name"] for axis in descriptor["axes"]]
 
-    def _resolve_values(self, connection, resource_id, *, target_set, filters):
+    def _resolve_targets(self, connection, resource_id, set_id_db, set_slug,
+                         cibles):
+        """Resolve requested ``cibles`` keys to their slots in the set's order.
+
+        Duplicates and an empty list are refused before touching the database
+        (:func:`validate_targets`); a key absent from the resource's target set
+        answers the typed 404 (:class:`TargetNotFoundError`). Returns
+        ``(targets, positions)`` in request order, or ``(None, None)`` for a
+        whole-resource read.
+        """
+        if cibles is None:
+            return None, None
+        targets = validate_targets(cibles)
+        keys = [row[0] for row in
+                connection.execute(_SQL_SET_TARGET_KEYS, (set_id_db,)).fetchall()]
+        slot_by_key = {key: position for position, key in enumerate(keys)}
+        positions = []
+        for target in targets:
+            position = slot_by_key.get(target)
+            if position is None:
+                raise TargetNotFoundError(
+                    f"target {target!r} is not a member of target set "
+                    f"{set_slug!r}",
+                    target=target, target_set=set_slug)
+            positions.append(position)
+        return targets, tuple(positions)
+
+    def _resolve_values(self, connection, resource_id, *, target_set, filters,
+                        cibles=None):
         (set_id_db, set_slug, descriptor, content_hash,
          reference_version) = self._resource_identity(connection, resource_id)
 
-        # Precedence (design §5): resource → descriptor → set → axes/keys →
-        # stale → ETag. A malformed request is refused as malformed even when
-        # the resource also happens to be stale.
+        # Precedence (design §5): resource → descriptor → set → targets →
+        # axes/keys → stale → ETag. A malformed request is refused as malformed
+        # even when the resource also happens to be stale.
         if target_set is None:
             resolved_set_id, resolved_slug = set_id_db, set_slug
         else:
@@ -654,6 +761,9 @@ class V2Reader:
                     f"{target_set!r}",
                     target_set=set_slug)
             resolved_set_id, resolved_slug = set_row
+
+        targets, target_positions = self._resolve_targets(
+            connection, resource_id, resolved_set_id, resolved_slug, cibles)
 
         filters = dict(filters or {})
         axes = descriptor["axes"]
@@ -692,7 +802,9 @@ class V2Reader:
             target_set_id=resolved_set_id, target_set=resolved_slug,
             descriptor=descriptor, axis_names=axis_names,
             selected_filters=selected, containment=containment_keys(selected),
-            etag=etag_values(content_hash, resolved_slug, selected))
+            etag=etag_values(content_hash, resolved_slug, selected,
+                             targets=targets),
+            targets=targets, target_positions=target_positions)
 
     @staticmethod
     def _cross_check_descriptor(descriptor, resource_id, reference_version, set_slug):
@@ -788,7 +900,9 @@ class V2Reader:
              list(prepared.containment))).fetchone()[0]
         set_size = connection.execute(
             _SQL_SET_SIZE, (prepared.target_set_id,)).fetchone()[0]
-        elements = matched * set_size
+        selected_count = (len(prepared.target_positions)
+                          if prepared.target_positions is not None else set_size)
+        elements = matched * selected_count
         estimated = estimate_response_bytes(matched, elements)
         if estimated > LIMIT_BYTES:
             raise ResponseTooLargeError(
@@ -835,7 +949,7 @@ class V2Reader:
             raise V2IntegrityError(
                 f"non-finite number in the serialized body of "
                 f"{prepared.resource_id!r}") from exc
-        elements = prepared.matched_rows * prepared.set_size
+        elements = prepared.matched_rows * prepared.selected_target_count
         check_serialized_size(body, rows=prepared.matched_rows,
                               elements=elements, axes=prepared.axis_names)
         return body
@@ -880,32 +994,40 @@ class V2Reader:
         indexes = self._source_indexes(connection, prepared.descriptor, used_set_ids)
 
         composable = prepared.descriptor["composable"]
+        positions = prepared.target_positions
         shapes = []
         for coordinate_raw, values, numerators, denominators, codes, db_set_ids in cell_rows:
             coordinate = parse_coordinate(coordinate_raw,
                                           prepared.descriptor["axes"])
             shape = {"coordinate": coordinate}
             if composable:
-                shape["numerators"] = self._numerics(numerators, codes,
-                                                     prepared.resource_id)
-                shape["denominators"] = self._numerics(denominators, codes,
-                                                       prepared.resource_id)
+                shape["numerators"] = self._select_targets(
+                    self._numerics(numerators, codes, prepared.resource_id),
+                    positions, prepared.resource_id, "numerators")
+                shape["denominators"] = self._select_targets(
+                    self._numerics(denominators, codes, prepared.resource_id),
+                    positions, prepared.resource_id, "denominators")
             else:
-                shape["values"] = self._numerics(values, codes,
-                                                 prepared.resource_id)
+                shape["values"] = self._select_targets(
+                    self._numerics(values, codes, prepared.resource_id),
+                    positions, prepared.resource_id, "values")
             try:
-                shape["statuses"] = [words[code] for code in codes]
+                statuses = [words[code] for code in codes]
             except KeyError as exc:
                 raise V2IntegrityError(
                     f"unknown Statut de Cellule code {exc.args[0]!r} in resource "
                     f"{prepared.resource_id!r}") from exc
+            shape["statuses"] = self._select_targets(
+                statuses, positions, prepared.resource_id, "statuses")
             try:
-                shape["source_set_indexes"] = [indexes[set_id]
-                                               for set_id in db_set_ids]
+                source_indexes = [indexes[set_id] for set_id in db_set_ids]
             except KeyError as exc:
                 raise V2IntegrityError(
                     f"source set {exc.args[0]!r} of resource "
                     f"{prepared.resource_id!r} is absent from the dictionary") from exc
+            shape["source_set_indexes"] = self._select_targets(
+                source_indexes, positions, prepared.resource_id,
+                "source_set_indexes")
             shapes.append((coordinate, shape))
 
         order = {axis["name"]: {key: position for position, key in
@@ -914,14 +1036,30 @@ class V2Reader:
         shapes.sort(key=lambda item: tuple(
             order[axis][item[0][axis]] for axis in prepared.axis_names))
 
-        return {
+        body = {
             "resource_id": prepared.resource_id,
             "content_hash": prepared.content_hash,
             "reference_version": prepared.reference_version,
             "target_set": prepared.target_set,
-            "descriptor": prepared.descriptor,
-            "rows": [shape for _coordinate, shape in shapes],
         }
+        if prepared.targets is not None:
+            # Echoed only on a filtered read; a whole-resource body stays
+            # byte-identical to the pre-#1521 contract (same ETag preimage).
+            body["targets"] = list(prepared.targets)
+        body["descriptor"] = prepared.descriptor
+        body["rows"] = [shape for _coordinate, shape in shapes]
+        return body
+
+    @staticmethod
+    def _select_targets(array, positions, resource_id, field):
+        """Slice one aligned array to the requested target slots (#1521)."""
+        if positions is None:
+            return list(array)
+        if any(position >= len(array) for position in positions):
+            raise V2IntegrityError(
+                f"{field} array of resource {resource_id!r} is shorter than "
+                "its target set")
+        return [array[position] for position in positions]
 
     @staticmethod
     def _numerics(array, codes, resource_id):
@@ -946,10 +1084,17 @@ class V2Reader:
         return source_set_index_by_db_id(descriptor, version_rows, member_rows)
 
     def values(self, resource_id: str, *, target_set: Optional[str] = None,
-               filters: Optional[Mapping[str, str]] = None) -> dict:
-        """The whole read in one snapshot: resolve → pre-flight → fetch."""
+               filters: Optional[Mapping[str, str]] = None,
+               cibles: Optional[Iterable[str]] = None) -> dict:
+        """The read in one snapshot: resolve → pre-flight → fetch.
+
+        ``cibles`` narrows every aligned array to the named targets of the
+        resource's target set, in request order (#1521); omitted, the read is
+        the whole target set.
+        """
         with self._transaction() as connection:
             prepared = self._resolve_values(connection, resource_id,
-                                            target_set=target_set, filters=filters)
+                                            target_set=target_set,
+                                            filters=filters, cibles=cibles)
             prepared = self._preflight_values(connection, prepared)
             return self._fetch_values(connection, prepared)
