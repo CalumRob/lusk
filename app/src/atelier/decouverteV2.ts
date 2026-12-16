@@ -16,6 +16,14 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
 import type { Territoire, TerritoireType } from '@/payload/types'
 import type { CohortSource } from '@/atelier/types'
+import { avertirLibelleManquant } from './avertir'
+
+function libelleHumain(libelle: string | undefined, contexte: string): string {
+  const texte = libelle?.trim()
+  if (texte) return texte
+  avertirLibelleManquant(contexte)
+  return ''
+}
 
 /** Une source déclarée du descripteur devient la provenance lecteur d'une Cellule. */
 export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource {
@@ -50,10 +58,16 @@ function sourcesDeclareesDe(descripteur: Descripteur): CohortSource[] {
 export function celluleDepuisDescripteur(descripteur: Descripteur): CelluleDeclaration {
   const coordinates = descripteur.axes.map((axe) => ({
     name: axe.name,
-    label: libelleAxeV2(descripteur.resource_id, axe.name) ?? axe.name,
+    label: libelleHumain(
+      libelleAxeV2(descripteur.resource_id, axe.name),
+      `axe ${descripteur.resource_id}.${axe.name}`,
+    ),
     values: axe.keys.map((cle) => ({
       value: cle,
-      label: libelleCleV2(descripteur.resource_id, axe.name, cle) ?? cle,
+      label: libelleHumain(
+        libelleCleV2(descripteur.resource_id, axe.name, cle),
+        `clé ${descripteur.resource_id}.${axe.name}.${cle}`,
+      ),
       unit: null,
     })),
   }))
@@ -66,7 +80,10 @@ export function decouverteDepuisCatalogue(catalogue: Catalogue): FigureDiscovery
     const descripteur = entree.descripteur
     return {
       resource_id: descripteur.resource_id,
-      label: libelleRessourceV2(descripteur.resource_id) ?? descripteur.resource_id,
+      label: libelleHumain(
+        libelleRessourceV2(descripteur.resource_id),
+        `ressource ${descripteur.resource_id}`,
+      ),
       unit: descripteur.unit,
       sourcesDeclarees: sourcesDeclareesDe(descripteur),
       cellule: celluleDepuisDescripteur(descripteur),
