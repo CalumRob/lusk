@@ -280,5 +280,7 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
     expect(aav042?.value).toBeCloseTo((30 + 10) / (100 + 50) * 100)
     const aav056 = cohort!.values.find((row) => row.territory === '056')
     expect(aav056?.value).toBeCloseTo((20 / 100) * 100)
+    expect(sourcesTexte(aav042!.sources)).toBe('INSEE - Recensement (2023)')
+    expect(sourcesTexte(aav056!.sources)).toBe('INSEE - Recensement (2023)')
   })
 })

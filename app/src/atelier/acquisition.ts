@@ -6,7 +6,8 @@
  * `ressource(id, filtre?)`) and its value comes from the one law
  * (`comparaison/loi.ts`): a territory's own published value (`lireValeurPropre`,
  * unit scale applied once), or for the AAV/UU/BV zoning levels a Cohorte
- * composed from their member communes by `statistiqueCohorteRessource`.
+ * selected and composed from their member communes by the one law
+ * (`resoudreCohorte`, `statistiqueGroupeRessource`).
  *
  * The AEDAR resources are fetched one facility type (`?typequ=`) at a time;
  * only the types actually bound by cells are requested, and the layer's shared
@@ -29,7 +30,8 @@ import {
   combinaisonLigne,
   echelleUnite,
   lireValeurPropre,
-  statistiqueCohorteRessource,
+  resoudreCohorte,
+  statistiqueGroupeRessource,
   type CombinaisonValeur,
 } from '@/comparaison/loi'
 import type { CelluleStatus } from '@/payload/celluleStatus'
@@ -131,16 +133,6 @@ function attributDeZonage(level: CelluleLevel): 'aav' | 'uu' | 'bv' | null {
   return level === 'aav' || level === 'uu' || level === 'bv' ? level : null
 }
 
-function positionsZonage(referenceV2: Reference, level: 'aav' | 'uu' | 'bv', id: string): number[] {
-  const positions: number[] = []
-  referenceV2.membres.forEach((membre, position) => {
-    if (membre.type !== 'commune') return
-    const portee = level === 'aav' ? membre.aavId : level === 'uu' ? membre.uuId : membre.bvId
-    if (portee === id) positions.push(position)
-  })
-  return positions
-}
-
 function construireCohort(
   demand: CelluleDemand,
   ressourceLue: RessourceLue,
@@ -159,18 +151,16 @@ function construireCohort(
   referenceV2.membres.forEach((membre, position) => {
     if (membre.type !== demand.level) return
     if (zonage !== null) {
-      // AAV/UU/BV are Cohortes composed by the one law from published communes.
-      const resultat = statistiqueCohorteRessource(
-        ressourceLue,
-        ligneIndex,
+      // AAV/UU/BV are Cohortes selected and composed by the one law from published communes.
+      const groupe = resoudreCohorte(
         {
           niveau: 'commune',
           criteres: [{ kind: 'appartenance', attribut: zonage, valeurs: [membre.id] }],
         },
         { reference: referenceV2 },
       )
-      const contributing = positionsZonage(referenceV2, zonage, membre.id)
-        .filter((communePosition) => ligne.statuts[communePosition] === 'measured')
+      const resultat = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference: referenceV2 })
+      const contributing = groupe.filter((communePosition) => ligne.statuts[communePosition] === 'measured')
       const statut: CelluleStatus = resultat.valeur === null ? 'not_available' : 'measured'
       values.push({
         territory: membre.id,
