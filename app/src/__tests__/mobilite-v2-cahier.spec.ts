@@ -343,6 +343,35 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
       .toContain('À 1 h 30 (90 min), 20 % de la population bretonne')
   })
 
+  it('dérive les axes et durées des descripteurs du catalogue, jamais de clés recopiées', async () => {
+    const resources = definitionRessources().map((resource) => {
+      if (resource.id === 'voitures_menage') {
+        return {
+          ...resource,
+          axes: { voitures: ['sans_voiture', 'deux_plus'] },
+          valeurs: (membre: { id: string }, coords: Readonly<Record<string, string>>) =>
+            composablePourcent(membre, coords.voitures === 'sans_voiture' ? 'voitures_sans' : 'voitures_deux'),
+        }
+      }
+      if (resource.id === 'raccordement_courbe') {
+        return {
+          ...resource,
+          axes: { duree: ['t0000', 't0120'] },
+          valeurs: (membre: { id: string }) => composablePourcent(membre, 'curve0'),
+        }
+      }
+      return resource
+    })
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: TERRITOIRES, ressources: resources }))
+    const { facts } = await acquerirMobiliteV2({ type: 'commune', id: '22001' })
+    const voitures = facts.mobility.indicators.filter((indicator) => indicator.key === 'voitures_menage')
+    expect(voitures.map((indicator) => indicator.detail)).toEqual(['sans_voiture', 'deux_plus'])
+    expect(facts.mobility.trajectoryContract).toMatchObject({
+      axisValues: ['t0000', 't0120'],
+      axisNumericValues: [0, 120],
+    })
+  })
+
   it('publie la comparaison dès un membre éligible (règle de la loi) et garde la portée', async () => {
     const resources = definitionRessources().map((resource) => resource.id !== 'offre_tc' ? resource : {
       ...resource,
