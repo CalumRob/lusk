@@ -16,6 +16,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
 import { sousBarres } from './barres/types'
+import { niveauLecteurBinding } from './core/generateur'
 import { lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './core/filtre'
 import { lecturesDesCourbes } from './courbe/modele'
 import type { FigureDiscoveryResource } from './discovery'
@@ -75,7 +76,7 @@ export function figureReads(
       const couche: CoucheFiltre = { filtre: barre.filtre, cellulesRecalcul: [] }
       couchesBarres.push(couche)
       for (const segment of barre.segments) {
-        const level = segment.territory.kind === 'fixed' ? segment.territory.type : niveauDefaut
+        const level = niveauLecteurBinding(segment.territory, niveauDefaut)
         const key = `${cellKey(segment.cell)}|${level}`
         if (!seen.has(key)) {
           seen.add(key)

@@ -34,6 +34,7 @@ import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { resoudreTerritoire, prefixeCommun, sansPrefixe } from '../barres/modele'
+import { deployerCourbes, niveauLecteurBinding } from '../core/generateur'
 import type { FigureBarTerritory } from '../barres/types'
 import {
   axeVerrouille, celluleDeSerie, coordonneeAxe, libelleAxe, uniteAxe, uniteSerie,
@@ -74,7 +75,7 @@ export function lecturesDesCourbes(
   for (const serie of courbe.series) {
     const resource = resourceForCell(discovery, serie.cell.resource)
     const valeurs = coordonneeAxe(resource, axe)?.values ?? []
-    const level = serie.territory.kind === 'fixed' ? serie.territory.type : niveauCahier
+    const level = niveauLecteurBinding(serie.territory, niveauCahier)
     for (const valeur of valeurs) out.push({ cell: celluleDeSerie(serie, axe, valeur.value), level })
   }
   return out
@@ -149,12 +150,22 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: cahier }
   const filtreResolu = resoudreFiltre(spec.filtre)
   const erreurFiltre = filtreResolu.erreur?.message ?? null
+  // Générateurs (#1487) : séries déployées avant la composition ordinaire ;
+  // sans générateur, la part traverse le déploiement inchangée.
+  const { series: seriesEffectives, generatedBy: genereParSerie } = deployerCourbes(courbe, {
+    reference,
+    cahier,
+    filtreFigure: filtreResolu.arbre,
+    erreurFigure: erreurFiltre,
+    cohorts: index,
+    discovery,
+  })
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
   // L'axe verrouillé de la Figure, et ses valeurs déclarées dans l'ordre du
   // catalogue — jamais un ordre calculé, jamais une valeur inventée.
-  const premiereSerie = courbe.series[0]
+  const premiereSerie = seriesEffectives[0] ?? courbe.series[0]
   const axe = axeVerrouille(courbe, discovery)
   const ressourceAxe = premiereSerie ? resourceForCell(discovery, premiereSerie.cell.resource) : undefined
   const axeLibelle = libelleAxe(ressourceAxe, axe)
@@ -165,8 +176,9 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const couleurTerritoire = new Map<string, number>()
   const series: FigureCourbeSerieModel[] = []
 
-  courbe.series.forEach((serie, sourceIndex) => {
+  seriesEffectives.forEach((serie, sourceIndex) => {
     const id = idSerie(serie, sourceIndex)
+    const parentGenere = genereParSerie.get(id)
     const resource = resourceForCell(discovery, serie.cell.resource)
     const resolu = resoudreTerritoire(serie.territory, cahier, reference)
     const uniteCellule = uniteSerie(serie, discovery, axe)
@@ -274,6 +286,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       isoles,
       missing: points.every((point) => point.value === null),
       sourceIndex,
+      ...(parentGenere ? { generatedBy: parentGenere } : {}),
     })
   })
 

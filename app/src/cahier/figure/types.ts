@@ -138,11 +138,11 @@ export interface FigureAlignments {
 
 // La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
 export {
-  FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
+  FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_PLACEMENTS, FIGURE_BAR_SORTS,
 } from './barres/types'
 export type {
-  FigureBar, FigureBarGroup, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
-  FigureBarSort, FigureBarsSpec, FigureTerritoryBinding,
+  FigureBar, FigureBarGroup, FigureBarNameSource, FigureBarOrientation, FigureBarPlacement,
+  FigureBarSegment, FigureBarSort, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from './barres/types'
 export { groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './barres/types'
 export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'

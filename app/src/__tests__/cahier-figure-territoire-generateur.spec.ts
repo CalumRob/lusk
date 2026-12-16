@@ -1,0 +1,771 @@
+﻿/**
+ * Territoire(s) 1/4 (#1487) : le rattachement générateur partagé Barres/Courbes,
+ * le comptage pur des membres retenus, et les ops brouillon développer/replier.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import { documentInvalidPath } from '@/cahier/document'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { composeFigure } from '@/cahier/figure/grammar'
+import { compterMembresGenerateur, libelleTerritoireBinding, resoudreTerritoire, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { figureReads, planFigureReads } from '@/cahier/figure/read'
+import { combinerFiltresEt, resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
+import type {
+  FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+} from '@/cahier/figure/barres/types'
+import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
+import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import { displayedByDefault } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
+
+const reference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' } as Territoire,
+  { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' } as Territoire,
+  { territoire: '29001', type: 'commune', nom: 'Commune C', epci: '200000002', departement: '29', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' } as Territoire,
+  { territoire: '29002', type: 'commune', nom: 'Commune D', epci: '200000002', departement: '29', classe_densite_code: null, littoral_code: null } as Territoire,
+  { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' },
+  { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' },
+  { territoire: '22', type: 'departement', nom: 'Département 22', epci: null, departement: null },
+  { territoire: '29', type: 'departement', nom: 'Département 29', epci: null, departement: null },
+  { territoire: '53', type: 'region', nom: 'Bretagne', epci: null, departement: null },
+]
+
+const CELL = { resource: 'indicateur', coordinates: {} }
+
+const DISCOVERY: FigureDiscoveryResource[] = [
+  { resource_id: 'indicateur', label: 'Indicateur', unit: '%', cellule: { coordinates: [], default_point: {} } },
+]
+
+const COHORTES: AdmittedCohort[] = [
+  {
+    key: `${cellKey(CELL)}|commune`, cell: CELL, level: 'commune', availability: { status: 'available' },
+    values: [
+      { territory: '22001', type: 'commune', nom: 'Commune A', value: 0.1, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22002', type: 'commune', nom: 'Commune B', value: 0.2, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29001', type: 'commune', nom: 'Commune C', value: 0.3, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29002', type: 'commune', nom: 'Commune D', value: null, status: 'not_available', sources: [] },
+    ],
+  },
+  {
+    key: `${cellKey(CELL)}|epci`, cell: CELL, level: 'epci', availability: { status: 'available' },
+    values: [
+      { territory: '200000001', type: 'epci', nom: 'EPCI X', value: 0.15, status: 'measured', sources: [] },
+      { territory: '200000002', type: 'epci', nom: 'EPCI Y', value: 0.25, status: 'measured', sources: [] },
+    ],
+  },
+  {
+    key: `${cellKey(CELL)}|region`, cell: CELL, level: 'region', availability: { status: 'available' },
+    values: [
+      { territory: '53', type: 'region', nom: 'Bretagne', value: 0.4, status: 'measured', sources: [] },
+    ],
+  },
+]
+
+const littoralC: FiltreSpecData = {
+  conditions: {
+    A: { source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } },
+  },
+  expression: 'A',
+  auto: true,
+}
+
+const rural: FiltreSpecData = {
+  conditions: {
+    A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
+  },
+  expression: 'A',
+  auto: true,
+}
+const aucun: FiltreSpecData = {
+  conditions: {
+    A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['99'] } },
+  },
+  expression: 'A',
+  auto: true,
+}
+
+function arbre(filtre: FiltreSpecData | null | undefined) {
+  return resoudreFiltre(filtre).arbre
+}
+
+function specBarres(territory: FigureTerritoryBinding, extra: Record<string, unknown> = {}): FigureBarsSpec {
+  return {
+    bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory }] }] }],
+    orientation: 'colonnes',
+    sort: 'manuel',
+    percentScale: false,
+    nameSource: 'cellule',
+    colourSource: 'cellule',
+    ...extra,
+  }
+}
+
+function specCourbe(territory: FigureTerritoryBinding): FigureCourbeSpec {
+  return {
+    series: [{ id: 'serie-a', cell: CELL, territory }],
+    axe: 'horizon',
+    nameSource: 'cellule',
+    colourSource: 'cellule',
+  }
+}
+
+function docFigure(spec: unknown): unknown {
+  return {
+    type: 'doc',
+    content: [{
+      type: 'figure',
+      attrs: { spec, id: 'f1' },
+      content: [
+        { type: 'figureTitle', attrs: { auto: true } },
+        { type: 'figureSubtitle', attrs: { auto: true } },
+        { type: 'figureAxisX', attrs: { auto: true } },
+        { type: 'figureAxisY', attrs: { auto: true } },
+        { type: 'figureLegend', attrs: { auto: true } },
+        { type: 'figureSource', attrs: { auto: true } },
+      ],
+    }],
+  }
+}
+
+function docBarres(bars: unknown): unknown {
+  return docFigure({
+    prereglage: 'barres',
+    mark: 'bar',
+    rows: { kind: 'level', level: 'region' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    bars: {
+      bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: bars }] }] }],
+      orientation: 'colonnes',
+      sort: 'manuel',
+      percentScale: false,
+      nameSource: 'cellule',
+      colourSource: 'cellule',
+    },
+  })
+}
+
+function docCourbe(territory: unknown): unknown {
+  return docFigure({
+    prereglage: 'courbe',
+    mark: 'line',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    courbe: {
+      series: [{ id: 'serie-a', cell: CELL, territory }],
+      axe: 'horizon',
+      nameSource: 'cellule',
+      colourSource: 'cellule',
+    },
+  })
+}
+
+function figureBarres(
+  groupes: FigureBarGroup[],
+  override: Partial<CahierFigureSpec> = {},
+  barsExtra: Partial<FigureBarsSpec> = {},
+): CahierFigureSpec {
+  return {
+    prereglage: 'barres',
+    mark: 'bar',
+    rows: { kind: 'level', level: 'region' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    bars: {
+      bars: groupes,
+      orientation: 'colonnes',
+      sort: 'manuel',
+      percentScale: false,
+      nameSource: 'territoire',
+      colourSource: 'territoire',
+      ...barsExtra,
+    },
+    ...override,
+  }
+}
+
+function composerBarres(spec: CahierFigureSpec, cahier: Territoire | null = null) {
+  const modele = composeFigure({ spec, reference, cohorts: COHORTES, discovery: DISCOVERY, cahierTerritory: cahier })
+  expect(modele.bars).toBeTruthy()
+  return modele.bars!
+}
+
+function groupe(id: string, barres: FigureBarGroup['barres']): FigureBarGroup {
+  return { id, barres }
+}
+
+function barreGen(
+  id: string,
+  binding: FigureTerritoryBinding,
+  placement: 'dans-groupe' | 'nouveaux-groupes',
+  extra: Record<string, unknown> = {},
+) {
+  return { id, segments: [{ cell: CELL, territory: binding, placement }], ...extra }
+}
+
+const GEN_EPCI_X: FigureTerritoryBinding = {
+  kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune',
+}
+const GEN_EPCI_Y: FigureTerritoryBinding = {
+  kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000002' }, level: 'commune',
+}
+const GEN_CAHIER: FigureTerritoryBinding = {
+  kind: 'generator', source: { kind: 'cahier' }, level: 'commune',
+}
+
+const COURBE_CELL = { resource: 'acces_equipements', coordinates: {} }
+const COURBE_HORIZONS = ['5', '10']
+const COURBE_DISCOVERY: FigureDiscoveryResource[] = [{
+  resource_id: 'acces_equipements',
+  label: 'Accès aux équipements',
+  unit: '%',
+  cellule: {
+    coordinates: [{
+      name: 'horizon',
+      values: [
+        { value: '5', label: '5 min', unit: 'minutes' },
+        { value: '10', label: '10 min', unit: 'minutes' },
+      ],
+    }],
+    default_point: { horizon: '10' },
+  },
+}]
+
+function cohorteCourbe(horizon: string, level: 'commune' | 'region', rows: Array<[string, number | null]>): AdmittedCohort {
+  const cell = { resource: 'acces_equipements', coordinates: { horizon } }
+  return {
+    key: `${cellKey(cell)}|${level}`, cell, level, availability: { status: 'available' },
+    values: rows.map(([territory, value]) => ({
+      territory, type: level, nom: territory, value,
+      status: value === null ? 'not_available' : 'measured',
+      sources: [{ sourceId: 's', name: 'Source' }],
+    })),
+  }
+}
+
+const COURBE_COHORTES: AdmittedCohort[] = COURBE_HORIZONS.flatMap((horizon, index) => [
+  cohorteCourbe(horizon, 'commune', [
+    ['22001', 0.1 + index * 0.1],
+    ['22002', 0.2 + index * 0.1],
+    ['29001', 0.3 + index * 0.1],
+    ['29002', null],
+  ]),
+  cohorteCourbe(horizon, 'region', [['53', 0.5 + index * 0.1]]),
+])
+
+function figureCourbe(
+  series: FigureCourbeSerie[],
+  override: Partial<CahierFigureSpec> = {},
+  courbeExtra: Partial<FigureCourbeSpec> = {},
+): CahierFigureSpec {
+  return {
+    prereglage: 'courbe',
+    mark: 'line',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    courbe: {
+      series,
+      axe: 'horizon',
+      nameSource: 'territoire',
+      colourSource: 'territoire',
+      ...courbeExtra,
+    },
+    ...override,
+  }
+}
+
+function composerCourbe(spec: CahierFigureSpec, cahier: Territoire | null = null) {
+  const modele = composeFigure({
+    spec,
+    reference,
+    cohorts: COURBE_COHORTES,
+    discovery: COURBE_DISCOVERY,
+    cahierTerritory: cahier,
+  })
+  expect(modele.courbe).toBeTruthy()
+  return modele.courbe!
+}
+
+/* --------------------------------------------------------------- schéma */
+
+describe('schéma — rattachement générateur partagé (#1487)', () => {
+  it('accepte un générateur Barres (source fixe ou Cahier, niveau explicite, placement sur le segment)', () => {
+    const fixe = { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' }
+    const cahier = { kind: 'generator', source: { kind: 'cahier' }, level: 'commune' }
+    expect(documentInvalidPath(docBarres(fixe))).toBeNull()
+    expect(documentInvalidPath(docBarres({ ...cahier }))).toBeNull()
+    expect(documentInvalidPath(docFigure({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' }, encodings: {},
+      display: displayedByDefault(), texts: {},
+      bars: {
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: fixe, placement: 'dans-groupe' }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }))).toBeNull()
+    expect(documentInvalidPath(docFigure({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' }, encodings: {},
+      display: displayedByDefault(), texts: {},
+      bars: {
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: fixe, placement: 'nouveaux-groupes' }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }))).toBeNull()
+  })
+
+  it('refuse un générateur mal formé par chemin, et le placement hors générateur', () => {
+    expect(documentInvalidPath(docBarres({ kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' } })))
+      .toContain('figure.bars.bars[0].barres[0]')
+    expect(documentInvalidPath(docBarres({ kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'pays' })))
+      .toContain('figure.bars.bars[0].barres[0]')
+    expect(documentInvalidPath(docBarres({ kind: 'generator', source: { kind: 'cahier' }, level: 'commune', extra: 1 })))
+      .toContain('figure.bars.bars[0].barres[0]')
+    // Niveau strictement sous la source fixe : une source commune n'a rien sous elle.
+    expect(documentInvalidPath(docBarres({ kind: 'generator', source: { kind: 'fixed', type: 'commune', id: '22001' }, level: 'epci' })))
+      .toContain('figure.bars.bars[0].barres[0]')
+    expect(documentInvalidPath(docBarres({ kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'region' })))
+      .toContain('figure.bars.bars[0].barres[0]')
+    // Un générateur ne peut pas être sa propre source.
+    expect(documentInvalidPath(docBarres({ kind: 'generator', source: { kind: 'generator', source: { kind: 'cahier' }, level: 'commune' }, level: 'commune' })))
+      .toContain('figure.bars.bars[0].barres[0]')
+    expect(documentInvalidPath(docFigure({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' }, encodings: {},
+      display: displayedByDefault(), texts: {},
+      bars: {
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' }, placement: 'dans-groupe' }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }))).toContain('figure.bars.bars[0].barres[0]')
+    expect(documentInvalidPath(docFigure({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' }, encodings: {},
+      display: displayedByDefault(), texts: {},
+      bars: {
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'cahier' }, placement: 'autre' }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }))).toContain('figure.bars.bars[0].barres[0]')
+  })
+
+  it('accepte le générateur sur une série Courbe et refuse la moindre clé en plus', () => {
+    const gen = { kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune' }
+    expect(documentInvalidPath(docCourbe(gen))).toBeNull()
+    expect(documentInvalidPath(docCourbe({ ...gen, extra: 1 }))).toContain('figure.courbe.series[0].territory')
+    expect(documentInvalidPath(docCourbe({ ...gen, level: undefined }))).toContain('figure.courbe.series[0].territory')
+  })
+})
+
+/* ------------------------------------------------------- comptage des membres */
+
+describe('comptage des membres générateurs (#1487)', () => {
+  it('source fixe EPCI → communes, sous-ensemble filtré, Inconnu exclu', () => {
+    const source: FigureTerritorySource = { kind: 'fixed', type: 'epci', id: '200000001' }
+    const sans = compterMembresGenerateur(source, 'commune', null, reference)
+    expect(sans.eligibles.map((t) => t.territoire)).toEqual(['22001', '22002'])
+    expect(sans.retenus.map((t) => t.territoire)).toEqual(['22001', '22002'])
+    const filtre = compterMembresGenerateur(source, 'commune', arbre(rural), reference)
+    expect(filtre.eligibles.map((t) => t.territoire)).toEqual(['22001', '22002'])
+    expect(filtre.retenus.map((t) => t.territoire)).toEqual(['22001'])
+
+    // EPCI Y : Commune D a une classe de densité absente → Inconnu, jamais retenu.
+    const inconnu = compterMembresGenerateur(
+      { kind: 'fixed', type: 'epci', id: '200000002' },
+      'commune',
+      arbre(rural),
+      reference,
+    )
+    expect(inconnu.eligibles.map((t) => t.territoire)).toEqual(['29001', '29002'])
+    expect(inconnu.retenus.map((t) => t.territoire)).toEqual(['29001'])
+  })
+
+  it('source Cahier : le changement de territoire du Cahier fait suivre l’ensemble', () => {
+    const epciX = reference.find((t) => t.territoire === '200000001')!
+    const epciY = reference.find((t) => t.territoire === '200000002')!
+    const avant = compterMembresGenerateur({ kind: 'cahier' }, 'commune', null, reference, { cahier: epciX })
+    expect(avant.retenus.map((t) => t.territoire)).toEqual(['22001', '22002'])
+    const apres = compterMembresGenerateur({ kind: 'cahier' }, 'commune', null, reference, { cahier: epciY })
+    expect(apres.retenus.map((t) => t.territoire)).toEqual(['29001', '29002'])
+  })
+
+  it('zéro membre : filtre qui n’en retient aucun, niveau non inférieur à la source', () => {
+    const zero = compterMembresGenerateur(
+      { kind: 'fixed', type: 'epci', id: '200000001' },
+      'commune',
+      arbre(aucun),
+      reference,
+    )
+    expect(zero.eligibles).toHaveLength(2)
+    expect(zero.retenus).toEqual([])
+    const memeNiveau = compterMembresGenerateur(
+      { kind: 'fixed', type: 'epci', id: '200000001' },
+      'epci',
+      null,
+      reference,
+    )
+    expect(memeNiveau.eligibles).toEqual([])
+    expect(memeNiveau.retenus).toEqual([])
+  })
+
+  it('filtre effectif cumulé : un arbre figure ∧ barre se compose par le moteur existant', () => {
+    const effectif = combinerFiltresEt(arbre(rural), arbre({
+      conditions: {
+        A: { source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['NC'] } },
+      },
+      expression: 'A', auto: true,
+    }))
+    const compte = compterMembresGenerateur(
+      { kind: 'fixed', type: 'epci', id: '200000001' },
+      'commune',
+      effectif,
+      reference,
+    )
+    expect(compte.retenus.map((t) => t.territoire)).toEqual(['22001'])
+  })
+})
+
+/* ------------------------------------------------------- expansion modèle Barres */
+
+describe('expansion modèle Barres (#1487)', () => {
+  it('dans le créneau : une sous-barre membre par territoire retenu, ordre de référence, ids stables dérivés du parent', () => {
+    const spec = figureBarres([
+      groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')]),
+      groupe('g2', [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002', 'b2'])
+    expect(bars.bars.slice(0, 2).map((b) => b.territory?.id)).toEqual(['22001', '22002'])
+    expect(bars.bars.slice(0, 2).map((b) => b.segments[0]?.value)).toEqual([10, 20])
+    expect(bars.bars.slice(0, 2).map((b) => b.name)).toEqual(['Commune A', 'Commune B'])
+    expect(bars.bars.slice(0, 2).map((b) => b.generatedBy)).toEqual(['b1', 'b1'])
+    expect(bars.bars[2]!.generatedBy).toBeUndefined()
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g2'])
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    // Ids stables d'une composition à l'autre.
+    expect(composerBarres(spec).bars.map((b) => b.id)).toEqual(bars.bars.map((b) => b.id))
+  })
+
+  it('filtre effectif figure ∧ sous-barre propriétaire : sous-ensemble retenu, Inconnu exclu, zéro membre honnête', () => {
+    // Figure rurale (22001, 29001) ∧ barre littoral C (22002) : aucune commune de X.
+    const intersecte = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { filtre: littoralC })])],
+      { filtre: rural },
+    )
+    expect(composerBarres(intersecte).bars).toEqual([])
+    expect(composerBarres(intersecte).groupes).toEqual([])
+
+    // Figure rurale seule : 22001 est retenue, 22002 (classe 1) exclue.
+    const figureFiltre = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
+      { filtre: rural },
+    )
+    expect(composerBarres(figureFiltre).bars.map((b) => b.id)).toEqual(['b1::22001'])
+
+    // Filtre de la sous-barre seule : littoral C retient 22002.
+    const barreFiltre = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { filtre: littoralC })])],
+    )
+    expect(composerBarres(barreFiltre).bars.map((b) => b.id)).toEqual(['b1::22002'])
+
+    // Inconnu (Commune D sans classe de densité) jamais retenu.
+    const inconnu = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_Y, 'dans-groupe')])],
+      { filtre: rural },
+    )
+    expect(composerBarres(inconnu).bars.map((b) => b.id)).toEqual(['b1::29001'])
+  })
+
+  it('source Cahier : le changement de territoire du Cahier fait suivre les membres', () => {
+    const spec = figureBarres([groupe('g1', [barreGen('b1', GEN_CAHIER, 'dans-groupe')])])
+    const epciX = reference.find((t) => t.territoire === '200000001')!
+    const epciY = reference.find((t) => t.territoire === '200000002')!
+    expect(composerBarres(spec, epciX).bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(composerBarres(spec, epciY).bars.map((b) => b.id)).toEqual(['b1::29001', 'b1::29002'])
+  })
+
+  it('nouveaux créneaux : un créneau par membre à la place du créneau d’origine, ordre de référence', () => {
+    const spec = figureBarres([
+      groupe('g0', [{ id: 'b0', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] }]),
+      groupe('g1', [barreGen('b1', GEN_EPCI_X, 'nouveaux-groupes')]),
+      groupe('g2', [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+    expect(bars.groupes).toHaveLength(4)
+    expect(bars.groupes[0]!.id).toBe('g0')
+    expect(bars.groupes[1]!.id).toBe('g1::b1::22001')
+    expect(bars.groupes[2]!.id).toBe('g1::b1::22002')
+    expect(bars.groupes[3]!.id).toBe('g2')
+    expect(bars.groupes[1]!.barres.map((b) => b.id)).toEqual(['b1::22001'])
+    expect(bars.groupes[2]!.barres.map((b) => b.id)).toEqual(['b1::22002'])
+    expect(bars.groupes.slice(1, 3).map((g) => g.barres[0]?.territory?.id)).toEqual(['22001', '22002'])
+  })
+
+  it('générateur en pile : les segments empilés voisins restent intacts, le segment générateur se déploie en sous-barres', () => {
+    const spec = figureBarres([
+      groupe('g1', [{
+        id: 'b1',
+        segments: [
+          { cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } },
+          { cell: CELL, territory: GEN_EPCI_X, placement: 'dans-groupe' },
+        ],
+      }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes).toHaveLength(1)
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b1', 'b1::22001', 'b1::22002'])
+    const pile = bars.groupes[0]!.barres[0]!
+    expect(pile.segments).toHaveLength(1)
+    expect(pile.segments[0]!.value).toBe(40)
+    expect(pile.territory?.id).toBe('53')
+    expect(bars.groupes[0]!.barres.slice(1).every((b) => b.segments.length === 1)).toBe(true)
+  })
+
+  it('générateur en pile placé en nouveaux créneaux : le segment empilé voisin reste dans son créneau résiduel', () => {
+    const spec = figureBarres([
+      groupe('g1', [{
+        id: 'b1',
+        segments: [
+          { cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } },
+          { cell: CELL, territory: GEN_EPCI_X, placement: 'nouveaux-groupes' },
+        ],
+      }]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g1::b1::22001', 'g1::b1::22002'])
+    const residuel = bars.groupes[0]!.barres[0]!
+    expect(residuel.id).toBe('b1')
+    expect(residuel.segments).toHaveLength(1)
+    expect(residuel.segments[0]!.value).toBe(40)
+  })
+
+  it('générateur au milieu d’un groupe multi-barres, dans le créneau : les membres remplacent le parent à son index', () => {
+    const fixe = (id: string): FigureBar => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
+    const spec = figureBarres([
+      groupe('g1', [fixe('b0'), barreGen('b1', GEN_EPCI_X, 'dans-groupe'), fixe('b2')]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes).toHaveLength(1)
+    expect(bars.groupes[0]!.id).toBe('g1')
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+    expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+  })
+
+  it('générateur au milieu d’un groupe multi-barres, en nouveaux créneaux : barres avant, membres, barres après', () => {
+    const fixe = (id: string): FigureBar => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
+    const spec = figureBarres([
+      groupe('g1', [fixe('b0'), barreGen('b1', GEN_EPCI_X, 'nouveaux-groupes'), fixe('b2')]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g1::b1::22001', 'g1::b1::22002', 'g1::suite'])
+    expect(bars.groupes.map((g) => g.barres.map((b) => b.id))).toEqual([
+      ['b0'], ['b1::22001'], ['b1::22002'], ['b2'],
+    ])
+    expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+  })
+
+  it('hérite de la demi-teinte de la sous-barre parente et des lois de noms/couleurs existantes', () => {
+    const spec = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { demiTeinte: true })])],
+      {},
+      { nameSource: 'cellule', colourSource: 'cellule' },
+    )
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(bars.bars.every((b) => b.demiTeinte === true)).toBe(true)
+    expect(bars.bars.every((b) => b.segments[0]!.fill.includes('color-mix(in srgb,'))).toBe(true)
+    // Même Cellule sur deux membres : les noms se distinguent par leur territoire.
+    expect(bars.bars.map((b) => b.name)).toEqual([
+      'Indicateur · Commune A',
+      'Indicateur · Commune B',
+    ])
+  })
+})
+
+/* ------------------------------------------------------- expansion modèle Courbes */
+
+describe('expansion modèle Courbes (#1487)', () => {
+  it('séries membres contiguës à la place de la génératrice, generatedBy parent, ordre de référence', () => {
+    const serieAvant: FigureCourbeSerie = {
+      id: 'avant', cell: COURBE_CELL, territory: { kind: 'fixed', type: 'region', id: '53' },
+    }
+    const serieGen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }
+    const serieApres: FigureCourbeSerie = {
+      id: 'apres', cell: COURBE_CELL, territory: { kind: 'fixed', type: 'region', id: '53' },
+    }
+    const courbe = composerCourbe(figureCourbe([serieAvant, serieGen, serieApres]))
+    expect(courbe.series.map((s) => s.id)).toEqual(['avant', 'gen::22001', 'gen::22002', 'apres'])
+    expect(courbe.series.slice(1, 3).map((s) => s.territory?.id)).toEqual(['22001', '22002'])
+    expect(courbe.series.slice(1, 3).map((s) => s.generatedBy)).toEqual(['gen', 'gen'])
+    expect(courbe.series[0]!.generatedBy).toBeUndefined()
+    expect(courbe.series[3]!.generatedBy).toBeUndefined()
+    expect(courbe.series.slice(1, 3).map((s) => s.name)).toEqual(['Commune A', 'Commune B'])
+    expect(courbe.series[1]!.points.map((p) => p.value)).toEqual([10, 20])
+    expect(courbe.series[2]!.points[0]!.value).toBeCloseTo(20)
+    expect(courbe.series[2]!.points[1]!.value).toBeCloseTo(30)
+  })
+
+  it('source Cahier vivante, filtre figure seul, Inconnu exclu et zéro membre honnête', () => {
+    const genCahier: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_CAHIER }
+    const epciX = reference.find((t) => t.territoire === '200000001')!
+    const epciY = reference.find((t) => t.territoire === '200000002')!
+    expect(composerCourbe(figureCourbe([genCahier]), epciX).series.map((s) => s.id))
+      .toEqual(['gen::22001', 'gen::22002'])
+    expect(composerCourbe(figureCourbe([genCahier]), epciY).series.map((s) => s.id))
+      .toEqual(['gen::29001', 'gen::29002'])
+
+    const filtre = composerCourbe(figureCourbe([genCahier], { filtre: rural }), epciY)
+    expect(filtre.series.map((s) => s.id)).toEqual(['gen::29001'])
+
+    const zero = composerCourbe(figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }], { filtre: aucun }))
+    expect(zero.series).toEqual([])
+  })
+
+  it('hérite de la demi-teinte parente ; noms et couleurs gardent les lois existantes', () => {
+    const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X, demiTeinte: true }
+    const courbe = composerCourbe(figureCourbe([gen]))
+    expect(courbe.series.map((s) => s.id)).toEqual(['gen::22001', 'gen::22002'])
+    expect(courbe.series.every((s) => s.demiTeinte === true)).toBe(true)
+    expect(courbe.series.every((s) => s.color.includes('color-mix(in srgb,'))).toBe(true)
+    expect(courbe.series[0]!.color).not.toBe(courbe.series[1]!.color)
+    expect(courbe.legend.map((e) => e.label)).toEqual(courbe.series.map((s) => s.name))
+  })
+})
+
+/* ------------------------------------------- plan de lecture et libellés */
+
+describe('plan de lecture Atelier et libellés exhaustifs (#1487)', () => {
+  it('Barres : le plan de lecture inclut les Cellules des membres générés au niveau membre', () => {
+    const spec = figureBarres([groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])])
+    expect(figureReads(spec, 'region')).toEqual([{ cell: CELL, level: 'commune' }])
+    // Le Cahier peut être à un autre niveau : les membres se lisent au niveau explicite du générateur.
+    const cahierSpec = figureBarres([groupe('g1', [barreGen('b1', GEN_CAHIER, 'dans-groupe')])])
+    expect(figureReads(cahierSpec, 'departement')).toEqual([{ cell: CELL, level: 'commune' }])
+    const demand = planFigureReads([spec], 'region')
+    expect(demand.map((d) => `${d.cell.resource}|${d.level}`)).toEqual(['indicateur|commune'])
+    expect(demand[0]!.item.target).toEqual({ kind: 'territory_cohort', type: 'commune' })
+  })
+
+  it('Courbes : le plan de lecture inclut chaque valeur d’axe des séries membres au niveau membre', () => {
+    const spec = figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }])
+    const reads = figureReads(spec, 'region', COURBE_DISCOVERY)
+    expect(reads).toEqual([
+      { cell: { resource: 'acces_equipements', coordinates: { horizon: '5' } }, level: 'commune' },
+      { cell: { resource: 'acces_equipements', coordinates: { horizon: '10' } }, level: 'commune' },
+    ])
+    const demand = planFigureReads([spec], 'region', COURBE_DISCOVERY)
+    expect(demand.map((d) => `${d.cell.resource}|${d.item.target && String((d.item.target as { type: string }).type)}`))
+      .toEqual(['acces_equipements|commune', 'acces_equipements|commune'])
+    const cahierSpec = figureCourbe([{ id: 'gen', cell: COURBE_CELL, territory: GEN_CAHIER }])
+    expect(figureReads(cahierSpec, 'departement', COURBE_DISCOVERY).every((r) => r.level === 'commune')).toBe(true)
+  })
+
+  it('resoudreTerritoire et libellé d’affichage : le générateur se résout par sa source et s’annonce développé', () => {
+    expect(resoudreTerritoire(GEN_EPCI_X, null, reference)?.territoire.territoire).toBe('200000001')
+    expect(libelleTerritoireBinding(GEN_EPCI_X, reference)).toBe('Développé — EPCI X · communes')
+    expect(libelleTerritoireBinding({ kind: 'generator', source: { kind: 'cahier' }, level: 'commune' }, reference))
+      .toBe('Développé — Territoire du Cahier · communes')
+    expect(libelleTerritoireBinding({ kind: 'fixed', type: 'region', id: '53' }, reference)).toBe('Bretagne')
+    expect(libelleTerritoireBinding({ kind: 'cahier' }, reference)).toBe('Territoire du Cahier')
+  })
+})
+
+/* --------------------------------------------------------------- brouillon */
+
+describe('brouillon — développer / replier (#1487)', () => {
+  it('Barres : développer écrit source + niveau explicite et placement sur le segment ; replier revient à la source', () => {
+    const depart: FigureBarsSpec = {
+      ...specBarres({ kind: 'fixed', type: 'epci', id: '200000001' }),
+      bars: [{
+        id: 'g1',
+        barres: [{
+          id: 'b1',
+          demiTeinte: true,
+          filtre: rural,
+          segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' } }],
+        }],
+      }],
+    }
+    const developpe = developperSegment(depart, 'b1', 0, { level: 'commune', placement: 'nouveaux-groupes' })
+    const segment = developpe.bars[0]!.barres[0]!.segments[0]!
+    expect(segment.territory).toEqual({
+      kind: 'generator',
+      source: { kind: 'fixed', type: 'epci', id: '200000001' },
+      level: 'commune',
+    })
+    expect(segment.placement).toBe('nouveaux-groupes')
+    expect(segment.cell).toEqual(CELL)
+    expect(developpe.bars[0]!.barres[0]!.demiTeinte).toBe(true)
+    expect(developpe.bars[0]!.barres[0]!.filtre).toEqual(rural)
+
+    const replie = replierSegment(developpe, 'b1', 0)
+    const retour = replie.bars[0]!.barres[0]!.segments[0]!
+    expect(retour.territory).toEqual({ kind: 'fixed', type: 'epci', id: '200000001' })
+    expect(retour.placement).toBeUndefined()
+    expect(replierSegment(replie, 'b1', 0)).toBe(replie)
+  })
+
+  it('Barres : développer depuis le Cahier garde la source Cahier ; niveau et placement toujours écrits', () => {
+    const depart = specBarres({ kind: 'cahier' })
+    const developpe = developperSegment(depart, 'b1', 0, { level: 'departement', placement: 'dans-groupe' })
+    expect(developpe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({
+      kind: 'generator',
+      source: { kind: 'cahier' },
+      level: 'departement',
+    })
+    expect(developpe.bars[0]!.barres[0]!.segments[0]!.placement).toBe('dans-groupe')
+    // Redévelopper met à jour niveau et placement sans perdre la source.
+    const re = developperSegment(developpe, 'b1', 0, { level: 'commune', placement: 'nouveaux-groupes' })
+    expect(re.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({
+      kind: 'generator',
+      source: { kind: 'cahier' },
+      level: 'commune',
+    })
+    expect(re.bars[0]!.barres[0]!.segments[0]!.placement).toBe('nouveaux-groupes')
+  })
+
+  it('Barres : réassigner un territoire sur un segment générateur remplace le binding et retire le placement', () => {
+    const depart = specBarres({ kind: 'cahier' })
+    const developpe = developperSegment(depart, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
+    const fixe = definirTerritoire(developpe, 'b1', 0, { kind: 'fixed', type: 'region', id: '53' })
+    expect(fixe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(fixe.bars[0]!.barres[0]!.segments[0]!.placement).toBeUndefined()
+
+    const collectif = definirTerritoireBarres(developpe, ['b1'], { kind: 'fixed', type: 'region', id: '53' })
+    expect(collectif.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(collectif.bars[0]!.barres[0]!.segments[0]!.placement).toBeUndefined()
+    // Même binding qu'un générateur : aucune écriture inutile.
+    expect(definirTerritoireBarres(developpe, ['b1'], developpe.bars[0]!.barres[0]!.segments[0]!.territory)).toBe(developpe)
+  })
+
+  it('Courbe : développer écrit source + niveau, replier revient au binding source unique', () => {
+    const depart = {
+      ...specCourbe({ kind: 'fixed', type: 'region', id: '53' }),
+      series: [{ id: 'serie-a', cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } as FigureTerritoryBinding, demiTeinte: true }],
+    }
+    const developpe = developperSerie(depart, 'serie-a', { level: 'commune' })
+    expect(developpe.series[0]!.territory).toEqual({
+      kind: 'generator',
+      source: { kind: 'fixed', type: 'region', id: '53' },
+      level: 'commune',
+    })
+    expect(developpe.series[0]!.demiTeinte).toBe(true)
+    expect(developpe.series[0]!.cell).toEqual(CELL)
+    const replie = replierSerie(developpe, 'serie-a')
+    expect(replie.series[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(replierSerie(replie, 'serie-a')).toBe(replie)
+  })
+
+  it('sourceDeBinding rend la source du générateur, ou le binding lui-même', () => {
+    expect(sourceDeBinding({ kind: 'cahier' })).toEqual({ kind: 'cahier' })
+    expect(sourceDeBinding({ kind: 'fixed', type: 'epci', id: '200000001' })).toEqual({ kind: 'fixed', type: 'epci', id: '200000001' })
+    expect(sourceDeBinding({ kind: 'generator', source: { kind: 'cahier' }, level: 'commune' })).toEqual({ kind: 'cahier' })
+  })
+})
