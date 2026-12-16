@@ -172,7 +172,7 @@ sources_attributions <- function(ids = NULL) {
     "https://www.data.gouv.fr/datasets/liste-des-communes-couvertes-par-des-operations-de-revitalisation-de-territoire",
     "subventions_scdl", "Région Bretagne",
     "https://data.bretagne.bzh/explore/dataset/subventions-attribuees/",
-    "epci_geo_api", "Etalab, API Découpage administratif",
+    "epci_geo_api", "Etalab, API Géo",
     "https://geo.api.gouv.fr/decoupage-administratif",
     "population_communes_2023", "INSEE, RP",
     "https://www.insee.fr/fr/metadonnees/source/serie/s1321"
