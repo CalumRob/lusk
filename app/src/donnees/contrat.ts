@@ -9,7 +9,7 @@
  * source-set indexes). Labels, themes and presentation stay app content.
  */
 
-import { isCelluleStatus, type CelluleStatus } from '../payload/celluleStatus'
+import { isCelluleStatus, porteValeur, type CelluleStatus } from '../payload/celluleStatus'
 import { ErreurContrat } from './erreurs'
 
 /** The seven territory types of the living reference (ADR-0053, #1399). */
@@ -559,7 +559,7 @@ export function decoderRessourceLue(
       const numerateurs = decoderNombres(ligne['numerators'], statuts.length, chemin, `rows[${index}].numerators`)
       const denominateurs = decoderNombres(ligne['denominators'], statuts.length, chemin, `rows[${index}].denominators`)
       for (let position = 0; position < statuts.length; position += 1) {
-        if (statuts[position] === 'measured') {
+        if (porteValeur(statuts[position])) {
           exiger(
             numerateurs[position] !== null &&
               denominateurs[position] !== null &&
@@ -588,7 +588,7 @@ export function decoderRessourceLue(
 
     const valeurs = decoderNombres(ligne['values'], statuts.length, chemin, `rows[${index}].values`)
     for (let position = 0; position < statuts.length; position += 1) {
-      if (statuts[position] === 'measured') {
+      if (porteValeur(statuts[position])) {
         exiger(
           valeurs[position] !== null,
           chemin,
