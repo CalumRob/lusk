@@ -849,7 +849,10 @@ onBeforeRouteLeave(async () => { await flush() })
   .atelier-toolbox-slot--desktop { display: none; }
 }
 .atelier-page-body { min-width: 0; }
-.atelier-dialog-figure { max-width: min(760px, calc(100vw - 2rem)); width: min(760px, calc(100vw - 2rem)); }
+/* La modale du choix de données porte la toile, le panneau Territoire(s) et
+   l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
+   (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */
+.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }
 /* Le dialogue de Figure borne sa hauteur : l'en-tête garde sa taille, la rangée
    du choix des données est `minmax(0, 1fr)` et peut donc rétrécir sous son
    contenu. Le pied reste hors du flux qui grandit (rangée auto du choix), et le

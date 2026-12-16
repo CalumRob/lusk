@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
@@ -383,5 +386,19 @@ describe('DataChooser (#1327)', () => {
       expect(w2.emitted('choisirVariable')).toBeUndefined()
       expect(w2.emitted('save')).toBeUndefined()
     })
+  })
+})
+
+
+describe('Modale du choix de données élargie sur bureau, inchangée sur téléphone (#1489 ronde 2)', () => {
+  it('le dialogue et la toile font min(1120px, …) sur bureau ; le palier 760px garde le pleine largeur téléphone', () => {
+    const atelier = readFileSync(resolve(process.cwd(), 'src/views/AtelierView.vue'), 'utf8').replace(/\r\n/g, '\n')
+    const chooser = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8').replace(/\r\n/g, '\n')
+    expect(atelier).toContain('.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }')
+    expect(chooser).toContain('width: min(1120px, 100%)')
+    // Téléphone inchangé : les règles du palier existant restent entières des deux côtés.
+    expect(atelier).toContain('@media (max-width: 760px) {\n  .atelier-dialog-figure { max-width: 100vw; width: 100vw;')
+    expect(chooser).toContain('@media (max-width: 760px) {')
+    expect(chooser).toContain('.choix-donnees { width: 100%; min-height: 100%; }')
   })
 })
