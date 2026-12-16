@@ -1794,8 +1794,9 @@ try {
       `The v2 territory page must not call the v1 AEDAR read-batch at ${width}px; got ${readCalls.aedarBatches}.`)
     // #1505 — toutes les lectures passent par la couche v2 (fixture hermétique
     // /api/v2/* par défaut, API v2 locale seulement derrière
-    // LUSK_OVERFLOW_LOCAL_API=1) : synthèses entières, part par cibles, TYPEQU
-    // du Bac à sable filtré sur l'axe. Une seule requête par (ressource, requête).
+    // LUSK_OVERFLOW_LOCAL_API=1) : synthèses entières, part par cibles à
+    // l'horizon choisi, détail TYPEQU du Bac à sable. Une seule requête par
+    // (ressource, requête) ; chaque URL de valeurs porte `version=`.
     assert(landingV2Requests.length > 0, `Expected v2 layer reads at ${width}px`)
     for (const url of landingV2Requests) {
       assert(url.startsWith('/api/v2/'), `Unexpected non-v2 read at ${width}px: ${url}`)
@@ -1804,19 +1805,25 @@ try {
     assert(v2Values.length >= 19, `Expected the full v2 value set at ${width}px; got ${v2Values.length}`)
     assert.equal(new Set(v2Values).size, v2Values.length,
       `Duplicate v2 value read at ${width}px: ${JSON.stringify(v2Values)}`)
-    for (const expected of [
-      '/api/v2/values/aedar_diversite',
-      '/api/v2/values/aedar_volume',
-      '/api/v2/values/aedar_part?cibles=commune%3A35238',
-      '/api/v2/values/aedar_moyenne?typequ=B207',
-      '/api/v2/values/aedar_distribution?typequ=B207',
-      '/api/v2/values/offre_tc',
-      '/api/v2/values/raccordement_courbe',
-    ]) {
-      assert(v2Values.includes(expected), `Missing v2 read at ${width}px: ${expected}`)
+    const hasV2 = (id, predicate = () => true) => v2Values.some((url) => {
+      const parsed = new URL(url, 'http://lusk.test')
+      return parsed.pathname === `/api/v2/values/${id}` && predicate(parsed.searchParams, parsed)
+    })
+    for (const id of ['aedar_diversite', 'aedar_volume', 'offre_tc', 'raccordement_courbe']) {
+      assert(hasV2(id), `Missing v2 read at ${width}px: ${id}`)
+    }
+    assert(hasV2('aedar_part', (params) =>
+      params.getAll('cibles').includes('commune:35238') && params.get('horizon') === '15'),
+    `Missing aedar_part cibles+horizon read at ${width}px: ${JSON.stringify(v2Values.filter((url) => url.includes('aedar_part')))}`)
+    for (const id of ['aedar_moyenne', 'aedar_distribution']) {
+      assert(hasV2(id, (params) => params.get('typequ') === 'B207' ||
+        [...params.keys()].every((cle) => cle === 'version')),
+      `Missing v2 read at ${width}px: ${id}`)
     }
     assert(!v2Values.some((url) => url.startsWith('/api/v2/values/aedar_part?') && !url.includes('cibles=')),
       `aedar_part must be read by cibles at ${width}px: ${JSON.stringify(v2Values.filter((url) => url.includes('aedar_part')))}`)
+    assert(v2Values.every((url) => new URL(url, 'http://lusk.test').searchParams.get('version') === 'ab'.repeat(32)),
+      `Every v2 value read must carry the catalogue version at ${width}px: ${JSON.stringify(v2Values)}`)
 
     if (width === 390 || width === 1440) {
       // #986 — a chapter is read only when it is requested: visit the page-3
@@ -1989,6 +1996,11 @@ try {
     // overflow/AEDAR metrics describe the page-1 landing, so return to it.
     await page.goto(`${baseUrl}territoire/commune/35238?theme=mobilite`, { waitUntil: 'networkidle' })
     await page.locator('#section-aedar-car-overview').waitFor({ state: 'visible', timeout: 10000 })
+    // Les cartes et légendes AEDAR sont des actifs publiés (images WebP et
+    // sidecars JSON) : attendre leur résolution avant de mesurer l'état au repos.
+    await page.waitForFunction(() => document.querySelectorAll('.map-loading').length === 0 &&
+      !document.body.innerText.includes('Chargement des métadonnées de légende AEDAR'), null, { timeout: 30000 })
+      .catch(() => {})
 
     const metrics = await page.evaluate(async () => {
       const html = document.documentElement
