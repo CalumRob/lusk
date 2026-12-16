@@ -127,6 +127,13 @@ class StaleReferenceError(V2ReadError):
     code = "stale_reference"
 
 
+class VersionPerimeeError(V2ReadError):
+    """The requested ``version`` fingerprint is no longer the published one (#1543)."""
+
+    status = 409
+    code = "version_perimee"
+
+
 class ResponseTooLargeError(V2ReadError):
     status = 413
     code = "response_too_large"
@@ -685,20 +692,33 @@ class V2Reader:
 
     # -- targets --------------------------------------------------------------
 
-    def targets(self, set_id: str) -> dict:
-        with self._transaction() as connection:
-            return self._targets(connection, set_id)
+    def targets(self, set_id: str, *, version: Optional[str] = None) -> dict:
+        """Target set members; an optional ``version`` pins the reference (#1543).
 
-    def _targets(self, connection, set_id: str) -> dict:
+        A mismatching fingerprint answers the typed 409 ``version_perimee``
+        before any member row is read; matching lets the HTTP route serve the
+        body ``immutable``.
+        """
+        with self._transaction() as connection:
+            return self._targets(connection, set_id, version=version)
+
+    def _targets(self, connection, set_id: str,
+                 version: Optional[str] = None) -> dict:
         row = connection.execute(_SQL_TARGET_SET, (set_id,)).fetchone()
         if row is None:
             raise TargetSetNotFoundError(f"unknown target set: {set_id!r}")
         version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
         if version_row is None:
             raise DatabaseUnavailableError("no live territory reference is published")
+        live_version = version_row[0]
+        if version is not None and version != live_version:
+            raise VersionPerimeeError(
+                f"target set {set_id!r} is published on reference "
+                f"{live_version!r}, not the requested version {version!r}",
+                requested_version=version, current_version=live_version)
         members = [dict(zip(_MEMBER_FIELDS, member_row)) for member_row in
                    connection.execute(_SQL_MEMBERS, (row[0],)).fetchall()]
-        return {"set_id": row[1], "reference_version": version_row[0],
+        return {"set_id": row[1], "reference_version": live_version,
                 "members": members}
 
     # -- values: resolve → pre-flight → fetch ---------------------------------
@@ -706,7 +726,8 @@ class V2Reader:
     def resolve_values(self, resource_id: str, *, target_set: Optional[str] = None,
                        filters: Optional[Mapping[str, str]] = None,
                        cibles: Optional[Iterable[str]] = None,
-                       filter_pairs: Optional[Iterable[tuple]] = None) -> PreparedValues:
+                       filter_pairs: Optional[Iterable[tuple]] = None,
+                       version: Optional[str] = None) -> PreparedValues:
         """Validate a values request without touching any ``cell`` array.
 
         Order (design §5): resource (404) → descriptor cross-checks (503) →
@@ -719,7 +740,8 @@ class V2Reader:
             return self._resolve_values(connection, resource_id,
                                         target_set=target_set, filters=filters,
                                         cibles=cibles,
-                                        filter_pairs=filter_pairs)
+                                        filter_pairs=filter_pairs,
+                                        version=version)
 
     def _resource_identity(self, connection, resource_id):
         """The resource row + cross-checked descriptor, or the typed refusal.
@@ -778,7 +800,7 @@ class V2Reader:
         return targets, tuple(positions)
 
     def _resolve_values(self, connection, resource_id, *, target_set, filters,
-                        cibles=None, filter_pairs=None):
+                        cibles=None, filter_pairs=None, version=None):
         (set_id_db, set_slug, descriptor, content_hash,
          reference_version) = self._resource_identity(connection, resource_id)
 
@@ -844,6 +866,11 @@ class V2Reader:
                 f"{reference_version!r}, the live reference is {live_version!r}",
                 resource_reference_version=reference_version,
                 reference_version=live_version)
+        if version is not None and version != content_hash:
+            raise VersionPerimeeError(
+                f"resource {resource_id!r} is published at version "
+                f"{content_hash!r}, not the requested version {version!r}",
+                requested_version=version, current_version=content_hash)
 
         return PreparedValues(
             resource_id=resource_id, content_hash=content_hash,

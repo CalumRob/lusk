@@ -458,7 +458,7 @@ Searches the retained published territory reference with bounded query inputs.
   unavailable focal. Requesting no rank field keeps the previous per-cell
   response exactly.
 
-## API v2 read routes (#1357, #1521)
+## API v2 read routes (#1357, #1521, #1543)
 
 API v2 is a separate app (`uvicorn api.v2_main:app`) wired to the `lusk_v2`
 database (ADR-0053); the generated inventory above covers the v1 app only.
@@ -468,6 +468,23 @@ Three cacheable `GET` routes, each with
 - `GET /api/v2/catalogue`: live reference version and published resources.
 - `GET /api/v2/targets/{set}`: a target set's members in set order.
 - `GET /api/v2/values/{resource}`: decoded rows of one resource.
+
+**Fingerprinted URLs (#1543, amending #1366 Q2, owner 2026-12-16):** `values`
+accepts `?version=<content_hash>` (the resource's fingerprint from the
+catalogue) and `targets` accepts `?version=<reference_version>` (from the
+catalogue / reference). When the fingerprint matches the published one the
+response (and its 304) carries `Cache-Control: public, max-age=31536000,
+immutable` with the same body and strong ETag as the unfingerprinted request —
+the URL itself never enters the ETag preimage. A mismatch answers `409` with
+`code: "version_perimee"` (`requested_version`, `current_version`) and never
+fetches cell arrays or serves a 304; without `version` the behaviour is
+unchanged. `version` combines with the axis filters and `cibles`, may be
+repeated only once (`422 duplicate_parameter`), and is a reserved query name,
+never a coordinate filter. `catalogue` stays short-lived (`max-age=300`): it is
+the entry point that tells what is current. `api/deploy/nginx-api.conf` sets no
+cache directives (`expires`, `proxy_cache`, `proxy_hide_header`,
+`proxy_ignore_headers`), so nginx passes the API's `Cache-Control` and `ETag`
+through untouched.
 
 `values` accepts optional coordinate filters (one query parameter per declared
 axis, e.g. `?typequ=A104`) and, since #1521 (amending #1366 decision Q1), an

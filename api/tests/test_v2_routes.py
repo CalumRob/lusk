@@ -779,3 +779,206 @@ def test_values_cibles_head_has_the_same_headers():
     assert head_response.headers["cache-control"] == CACHE
     assert head_response.headers["content-length"] == \
         get_response.headers["content-length"]
+
+# --- Fingerprinted URLs (#1543, amending #1366 Q2) ----------------------------------
+
+IMMUTABLE = "public, max-age=31536000, immutable"
+HASH_DENSITE = "aa" * 32
+HASH_AEDAR = "dd" * 32
+
+
+def assert_immutable_and_etag(response, etag):
+    assert response.headers["cache-control"] == IMMUTABLE
+    assert response.headers["etag"] == etag
+
+
+def test_values_matching_version_serves_immutable_with_unchanged_etag():
+    client, _pool, _conn, _world = make_client()
+    plain = client.get("/api/v2/values/densite")
+    assert plain.status_code == 200
+    assert plain.headers["cache-control"] == CACHE
+    plain_etag = plain.headers["etag"]
+
+    matched = client.get("/api/v2/values/densite",
+                         params={"version": HASH_DENSITE})
+    assert matched.status_code == 200
+    assert_immutable_and_etag(matched, plain_etag)
+    assert matched.headers["etag"] == v2_reads.etag_values(
+        HASH_DENSITE, "tous_territoires", [])
+    assert matched.content == plain.content
+
+    not_modified = client.get(
+        "/api/v2/values/densite", params={"version": HASH_DENSITE},
+        headers={"if-none-match": plain_etag})
+    assert not_modified.status_code == 304
+    assert_immutable_and_etag(not_modified, plain_etag)
+    assert not_modified.content == b""
+    assert "content-type" not in not_modified.headers
+    assert "content-length" not in not_modified.headers
+
+
+def test_values_mismatched_version_is_409_version_perimee_never_304():
+    client, _pool, conn, _world = make_client()
+    etag = v2_reads.etag_values(HASH_DENSITE, "tous_territoires", [])
+    for headers in ({}, {"if-none-match": etag}, {"if-none-match": "*"}):
+        response = client.get(
+            "/api/v2/values/densite",
+            params={"version": "ff" * 32}, headers=headers)
+        assert response.status_code == 409, headers
+        found = detail(response)
+        assert found["code"] == "version_perimee"
+        assert found["requested_version"] == "ff" * 32
+        assert found["current_version"] == HASH_DENSITE
+        assert set(found) == {"code", "message", "requested_version",
+                              "current_version"}
+        assert isinstance(found["message"], str) and found["message"]
+        assert "cache-control" not in response.headers
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_absent_version_keeps_short_cache_and_empty_version_is_409():
+    client, _pool, conn, _world = make_client()
+    absent = client.get("/api/v2/values/densite")
+    assert absent.status_code == 200
+    assert absent.headers["cache-control"] == CACHE
+
+    fetches = len(conn.cell_fetch_calls)
+    empty = client.get("/api/v2/values/densite", params={"version": ""})
+    assert empty.status_code == 409
+    assert detail(empty)["code"] == "version_perimee"
+    assert len(conn.cell_fetch_calls) == fetches
+
+
+def test_values_version_combines_with_axis_filters_and_cibles():
+    client, _pool, conn, _world = make_client()
+    matched = client.get(
+        "/api/v2/values/aedar_mini",
+        params=[("version", HASH_AEDAR), ("typequ", "A104"),
+                ("cibles", "epci:242900077")])
+    assert matched.status_code == 200
+    body = matched.json()
+    assert body["targets"] == ["epci:242900077"]
+    assert [row["coordinate"] for row in body["rows"]] == [
+        {"typequ": "A104", "measure": "m1"},
+        {"typequ": "A104", "measure": "m2"}]
+    assert [row["values"] for row in body["rows"]] == [[10.0], [20.0]]
+    expected_etag = v2_reads.etag_values(
+        HASH_AEDAR, "tous_territoires", [("typequ", "A104")],
+        targets=["epci:242900077"])
+    assert_immutable_and_etag(matched, expected_etag)
+
+    fetches = len(conn.cell_fetch_calls)
+    mismatched = client.get(
+        "/api/v2/values/aedar_mini",
+        params=[("version", "ff" * 32), ("typequ", "A104"),
+                ("cibles", "epci:242900077")])
+    assert mismatched.status_code == 409
+    found = detail(mismatched)
+    assert found["code"] == "version_perimee"
+    assert found["requested_version"] == "ff" * 32
+    assert found["current_version"] == HASH_AEDAR
+    assert len(conn.cell_fetch_calls) == fetches
+
+
+def test_values_version_is_not_an_axis_and_rejects_duplicates():
+    client, _pool, conn, _world = make_client()
+    on_axis_less = client.get(
+        "/api/v2/values/densite", params={"version": HASH_DENSITE})
+    assert on_axis_less.status_code == 200
+
+    fetches = len(conn.cell_fetch_calls)
+    duplicated = client.get(
+        "/api/v2/values/densite",
+        params=[("version", HASH_DENSITE), ("version", HASH_DENSITE)])
+    assert duplicated.status_code == 422
+    found = detail(duplicated)
+    assert found["code"] == "duplicate_parameter"
+    assert found["parameter"] == "version"
+    assert set(found) == {"code", "message", "parameter"}
+    assert len(conn.cell_fetch_calls) == fetches
+
+
+def test_values_version_on_unknown_resource_is_404_first():
+    client, _pool, conn, _world = make_client()
+    response = client.get("/api/v2/values/inconnue",
+                          params={"version": HASH_DENSITE})
+    assert response.status_code == 404
+    assert detail(response)["code"] == "resource_not_found"
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_version_head_has_immutable_headers():
+    client, _pool, _conn, _world = make_client()
+    path = f"/api/v2/values/densite?version={HASH_DENSITE}"
+    get_response = client.get(path)
+    head_response = client.head(path)
+    assert head_response.status_code == 200
+    assert head_response.content == b""
+    assert head_response.headers["etag"] == get_response.headers["etag"]
+    assert head_response.headers["cache-control"] == IMMUTABLE
+    assert head_response.headers["content-length"] == \
+        get_response.headers["content-length"]
+
+
+def test_targets_matching_reference_version_serves_immutable_with_same_etag():
+    client, _pool, _conn, _world = make_client()
+    plain = client.get("/api/v2/targets/tous_territoires")
+    assert plain.status_code == 200
+    plain_etag = plain.headers["etag"]
+
+    matched = client.get("/api/v2/targets/tous_territoires",
+                         params={"version": REF})
+    assert matched.status_code == 200
+    assert_immutable_and_etag(matched, plain_etag)
+    assert matched.content == plain.content
+
+    not_modified = client.get(
+        "/api/v2/targets/tous_territoires", params={"version": REF},
+        headers={"if-none-match": plain_etag})
+    assert not_modified.status_code == 304
+    assert_immutable_and_etag(not_modified, plain_etag)
+    assert not_modified.content == b""
+
+
+def test_targets_mismatched_version_is_409_version_perimee():
+    client, _pool, _conn, _world = make_client()
+    response = client.get("/api/v2/targets/tous_territoires",
+                          params={"version": "ref-old"})
+    assert response.status_code == 409
+    found = detail(response)
+    assert found["code"] == "version_perimee"
+    assert found["requested_version"] == "ref-old"
+    assert found["current_version"] == REF
+    assert set(found) == {"code", "message", "requested_version",
+                          "current_version"}
+    assert "cache-control" not in response.headers
+
+    absent = client.get("/api/v2/targets/tous_territoires")
+    assert absent.status_code == 200
+    assert absent.headers["cache-control"] == CACHE
+
+
+def test_targets_version_unknown_set_is_404_first_and_duplicate_is_422():
+    client, _pool, _conn, _world = make_client()
+    unknown = client.get("/api/v2/targets/nowhere",
+                         params={"version": "ref-old"})
+    assert unknown.status_code == 404
+    assert detail(unknown)["code"] == "target_set_not_found"
+
+    duplicated = client.get(
+        "/api/v2/targets/tous_territoires",
+        params=[("version", REF), ("version", REF)])
+    assert duplicated.status_code == 422
+    assert detail(duplicated)["code"] == "duplicate_parameter"
+    assert detail(duplicated)["parameter"] == "version"
+
+
+def test_targets_version_head_has_immutable_headers():
+    client, _pool, _conn, _world = make_client()
+    path = f"/api/v2/targets/tous_territoires?version={REF}"
+    get_response = client.get(path)
+    head_response = client.head(path)
+    assert head_response.status_code == 200
+    assert head_response.content == b""
+    assert head_response.headers["etag"] == get_response.headers["etag"]
+    assert head_response.headers["cache-control"] == IMMUTABLE

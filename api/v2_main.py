@@ -10,6 +10,12 @@ Contracts (design-1357 as amended by the owner decisions on #1357):
   must-revalidate`` plus a strong ETag on all three routes — *not* the design
   note's ``no-cache``. Up to five minutes of staleness after a publish is the
   accepted trade-off; revalidation then answers 304 from the preimage ETag.
+  **#1543 (amending #1366 Q2):** ``values`` accepts ``version=<content_hash>``
+  and ``targets`` accepts ``version=<reference_version>``; a matching
+  fingerprint answers ``public, max-age=31536000, immutable`` with the same
+  ETag and body, a mismatch is the typed 409 ``version_perimee`` (before any
+  cell fetch and before ``If-None-Match``), and an absent ``version`` keeps the
+  short policy above. ``catalogue`` stays short-lived.
 - **Values order (§5):** raw multi-value query params → repeated ``set``
   param check (422 ``duplicate_parameter``, handler-level, never
   first/last-wins) → ``validate_filter_pairs`` (a repeated axis is a typed
@@ -56,10 +62,13 @@ from api.v2_reads import (
     V2Reader,
 )
 
-__all__ = ["CACHE_CONTROL", "app", "create_app_v2"]
+__all__ = ["CACHE_CONTROL", "CACHE_CONTROL_IMMUTABLE", "app", "create_app_v2"]
 
 #: Owner decision Q5 on #1357 (over the design note's ``no-cache``).
 CACHE_CONTROL = "public, max-age=300, must-revalidate"
+#: Owner decision #1543 (amending #1366 Q2): a URL carrying the published
+#: fingerprint may be kept for a year; a stale one is refused as 409.
+CACHE_CONTROL_IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 class DuplicateParameterError(V2ReadError):
@@ -78,17 +87,31 @@ def _unavailable() -> DatabaseUnavailableError:
     return DatabaseUnavailableError("the v2 database is unavailable")
 
 
-def _cache_headers(etag: str) -> dict:
-    return {"ETag": etag, "Cache-Control": CACHE_CONTROL}
+def _cache_headers(etag: str, immutable: bool = False) -> dict:
+    return {"ETag": etag,
+            "Cache-Control": CACHE_CONTROL_IMMUTABLE if immutable else CACHE_CONTROL}
 
 
-def _not_modified(etag: str) -> Response:
-    return Response(status_code=304, headers=_cache_headers(etag))
+def _not_modified(etag: str, immutable: bool = False) -> Response:
+    return Response(status_code=304, headers=_cache_headers(etag, immutable))
 
 
-def _ok(body: bytes, etag: str) -> Response:
+def _ok(body: bytes, etag: str, immutable: bool = False) -> Response:
     return Response(content=body, media_type="application/json",
-                    headers=_cache_headers(etag))
+                    headers=_cache_headers(etag, immutable))
+
+
+def _version_param(raw_pairs) -> "str | None":
+    """The single optional ``version`` query parameter (#1543).
+
+    A repeated ``version`` is the handler-level typed 422 ``duplicate_parameter``,
+    like ``set`` — never first/last-wins.
+    """
+    values = [value for name, value in raw_pairs if name == "version"]
+    if len(values) > 1:
+        raise DuplicateParameterError(
+            "duplicate query parameter: 'version'", parameter="version")
+    return values[0] if values else None
 
 
 def create_app_v2(pool_factory=None) -> FastAPI:
@@ -160,14 +183,17 @@ def create_app_v2(pool_factory=None) -> FastAPI:
     @app.api_route("/api/v2/targets/{set_id}", methods=["GET", "HEAD"])
     def targets(set_id: str, request: Request):
         try:
-            payload = make_reader().targets(set_id)
+            version = _version_param(request.query_params.multi_items())
+            payload = make_reader().targets(set_id, version=version)
             etag = v2_reads.etag_targets(payload["set_id"],
                                          payload["reference_version"],
                                          payload["members"])
+            immutable = version is not None
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), etag):
-                return _not_modified(etag)
-            return _ok(serialize(payload, f"target set {set_id!r}"), etag)
+                return _not_modified(etag, immutable)
+            return _ok(serialize(payload, f"target set {set_id!r}"), etag,
+                       immutable)
         except Exception as exc:
             if isinstance(exc, V2ReadError):
                 raise
@@ -186,18 +212,21 @@ def create_app_v2(pool_factory=None) -> FastAPI:
             # (`?cibles=commune:35238&cibles=commune:29001`), never
             # comma-separated; request order is preserved into the body.
             cibles = [value for name, value in raw_pairs if name == "cibles"]
+            # Optional `version` (#1543): the resource's published content hash.
+            version = _version_param(raw_pairs)
             axis_pairs = [(name, value) for name, value in raw_pairs
-                          if name not in ("set", "cibles")]
+                          if name not in ("set", "cibles", "version")]
 
             reader = make_reader()
             prepared = reader.resolve_values(
                 resource_id, target_set=target_set, cibles=cibles or None,
-                filter_pairs=axis_pairs)
+                filter_pairs=axis_pairs, version=version)
+            immutable = version is not None
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), prepared.etag):
-                return _not_modified(prepared.etag)
+                return _not_modified(prepared.etag, immutable)
             body = reader.values_body(prepared)
-            return _ok(body, prepared.etag)
+            return _ok(body, prepared.etag, immutable)
         except Exception as exc:
             if isinstance(exc, V2ReadError):
                 raise
