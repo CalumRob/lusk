@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import TerritoireView from '@/views/TerritoireView.vue'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import type { ThemeContent } from '@/fiche/content/themeContent'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
+import { TERRITOIRE_TEXTES } from '@/fiche/content/territoireContent'
 import { CAHIER_NATIVE_RENDER } from '@/fiche/prototype/cahierNativeRenderContext'
 import { routes } from '@/router'
 import { projeterRequeteExport } from '@/fiche/prototype/cahierExportCapture'
@@ -94,6 +96,22 @@ function installerFetch(): FakeFetchV2 {
   return fetchMock
 }
 
+function installerFetchAvecPanne(predicat: (url: string) => boolean): FakeFetchV2 {
+  const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (predicat(url)) {
+      return new Response(JSON.stringify({
+        detail: { code: 'reference_perimee', message: 'Référence mise à jour.' },
+      }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url.startsWith('/api/')) return fixture(input as string)
+    return new Response('', { status: 404 })
+  }) as unknown as FakeFetchV2
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
 async function monter(chemin: string) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(chemin)
@@ -101,7 +119,9 @@ async function monter(chemin: string) {
   const wrapper = mount(TerritoireView, { global: { plugins: [router] } })
   for (let tour = 0; tour < 40; tour += 1) {
     await flushPromises()
-    if (wrapper.find('.cahier-page').exists() || wrapper.text().includes('Territoire introuvable')) break
+    if (wrapper.find('.cahier-page').exists()
+      || wrapper.find('.etat-erreur').exists()
+      || wrapper.text().includes('Territoire introuvable')) break
   }
   return { router, wrapper }
 }
@@ -192,6 +212,34 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     expect(wrapper.text()).toContain('Territoire introuvable.')
     // Seuls la référence et le catalogue sont lus ; aucune valeur de ressource.
     expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/v2/values/'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('affiche l’état de rechargement sur 409 d’une lecture de faits', async () => {
+    installerFetchAvecPanne((url) => url.startsWith('/api/v2/values/reseaux_par_habitant'))
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.get('.fiche-notice').text()).toBe(MISE_A_JOUR_REQUISE_TEXT)
+    expect(wrapper.get('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
+    expect(wrapper.get('.etat-erreur').text()).not.toContain('HTTP 409')
+    expect(wrapper.find('.etat-erreur button').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('affiche l’état de rechargement sur 409 d’une lecture AEDAR', async () => {
+    installerFetchAvecPanne((url) => url.startsWith('/api/v2/values/aedar_diversite'))
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.get('.fiche-notice').text()).toBe(MISE_A_JOUR_REQUISE_TEXT)
+    expect(wrapper.get('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
+    expect(wrapper.find('.etat-erreur button').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('affiche l’état de rechargement sur 409 d’une lecture optionnelle (aedar_part)', async () => {
+    installerFetchAvecPanne((url) => url.startsWith('/api/v2/values/aedar_part'))
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.get('.fiche-notice').text()).toBe(MISE_A_JOUR_REQUISE_TEXT)
+    expect(wrapper.get('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
+    expect(wrapper.find('.etat-erreur button').exists()).toBe(false)
     wrapper.unmount()
   })
 

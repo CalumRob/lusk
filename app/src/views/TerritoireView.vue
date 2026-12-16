@@ -33,10 +33,14 @@ import { fetchAedarDiversityLossMapLegend } from '@/fiche/content/aedarDiversity
 import type { AedarDiversityLossMapMetadata } from '@/fiche/content/aedarDiversityLossMaps'
 import {
   catalogue as chargerCatalogueV2,
+  ErreurReferencePerimee,
+  etatSession,
   reference as chargerReferenceV2,
   type Catalogue,
   type Reference,
 } from '@/donnees'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
+import { TERRITOIRE_TEXTES } from '@/fiche/content/territoireContent'
 import {
   CONTROLE_COMPARAISON_KEY,
   PARAM_COMPARAISON,
@@ -58,6 +62,9 @@ import type { Payload } from '@/payload/types'
 
 const route = useRoute()
 const router = useRouter()
+
+const session = etatSession()
+const miseAJourRequise = computed(() => session.value.miseAJourRequise)
 
 const typeRoute = computed(() => String(route.params.type ?? ''))
 const idRoute = computed(() => String(route.params.id ?? ''))
@@ -83,7 +90,7 @@ async function chargerReference(): Promise<void> {
     if (sequence !== sequenceFiche) return
     referenceV2.value = null
     catalogueV2.value = null
-    erreurFiche.value = error instanceof Error ? error.message : String(error)
+    erreurFiche.value = TERRITOIRE_TEXTES.erreurChargement
     chargementFiche.value = false
   }
 }
@@ -206,7 +213,10 @@ watch([
           comparaison: resultat.resolution.comparaison,
           territory: resultat.facts.territory,
         })
-      } catch {
+      } catch (error) {
+        // Une session invalidée (409 / référence divergente) n'est jamais une
+        // simple absence AEDAR : elle remonte à l'état d'erreur de la page.
+        if (error instanceof ErreurReferencePerimee) throw error
         aedar = null
       }
       if (cancelled || sequence !== sequenceFaits) return
@@ -220,7 +230,7 @@ watch([
     faits.value = null
     faitsResolution.value = null
     donneesAedar.value = null
-    erreurFaits.value = error instanceof Error ? error.message : String(error)
+    erreurFaits.value = TERRITOIRE_TEXTES.erreurDonnees
     statutFaits.value = 'error'
   }
 }, { immediate: true })
@@ -330,7 +340,7 @@ function retryAcquisitionTheme(): void {
         v-if="chargementFiche"
         class="fiche-chargement"
         role="status"
-        aria-label="Chargement de la fiche"
+        :aria-label="TERRITOIRE_TEXTES.chargement"
       >
         <div class="squelette squelette--fil" />
         <div class="squelette squelette--titre" />
@@ -339,16 +349,27 @@ function retryAcquisitionTheme(): void {
 
       <div v-else-if="erreurFiche" class="etat-erreur">
         <AppIcon :icone="AlertCircle" :taille="28" class="etat-icone" />
-        <p class="etat-texte">Impossible de charger les données de la fiche.</p>
-        <button type="button" class="bouton-reessayer" @click="rechargerFiche">Réessayer</button>
+        <p class="etat-texte">{{ erreurFiche }}</p>
+        <button
+          v-if="!miseAJourRequise"
+          type="button"
+          class="bouton-reessayer"
+          @click="rechargerFiche"
+        >
+          {{ TERRITOIRE_TEXTES.reessayer }}
+        </button>
       </div>
 
       <div v-else class="etat-vide">
         <AppIcon :icone="SearchX" :taille="28" class="etat-icone" />
-        <p class="etat-texte">Territoire introuvable.</p>
-        <RouterLink class="etat-action" to="/communes">Explorer les fiches</RouterLink>
+        <p class="etat-texte">{{ TERRITOIRE_TEXTES.introuvable }}</p>
+        <RouterLink class="etat-action" to="/communes">
+          {{ TERRITOIRE_TEXTES.explorerCommunes }}
+        </RouterLink>
       </div>
     </EnTeteEditorial>
+
+    <p v-if="miseAJourRequise" class="fiche-notice" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
 
     <template v-if="typeValide && !erreurFiche">
       <div
@@ -356,15 +377,21 @@ function retryAcquisitionTheme(): void {
         class="etat-erreur"
         role="alert"
       >
-        <p>Les indicateurs de ce thème ne sont pas disponibles.</p>
-        <button type="button" @click="retryAcquisitionTheme">Réessayer</button>
+        <p>{{ erreurFaits }}</p>
+        <button
+          v-if="!miseAJourRequise"
+          type="button"
+          @click="retryAcquisitionTheme"
+        >
+          {{ TERRITOIRE_TEXTES.reessayer }}
+        </button>
       </div>
       <div class="fiche-corps">
         <div
           v-if="chargementFiche || (statutFaits === 'loading' && !contenuMobilite)"
           class="fiche-chargement-contenu"
           role="status"
-          aria-label="Chargement du contenu de la fiche"
+          :aria-label="TERRITOIRE_TEXTES.chargementContenu"
         >
           <div class="squelette squelette--ligne" />
           <div class="squelette squelette--ligne" />
@@ -396,6 +423,17 @@ function retryAcquisitionTheme(): void {
 .fiche {
   flex: 1;
   background: transparent;
+}
+
+.fiche-notice {
+  width: fit-content;
+  margin: var(--space-3) auto 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font: var(--text-caption);
 }
 
 .fiche-corps {

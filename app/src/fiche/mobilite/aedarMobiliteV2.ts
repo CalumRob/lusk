@@ -22,6 +22,7 @@
  */
 import {
   cleTerritoire,
+  ErreurReferencePerimee,
   reference as lireReference,
   ressource,
   ressourcePourCibles,
@@ -599,7 +600,8 @@ function ressourceDeclaree(catalogue: Catalogue, id: string): boolean {
 async function chargerOptionnelle<T>(promesse: Promise<T>): Promise<T | null> {
   try {
     return await promesse
-  } catch {
+  } catch (error) {
+    if (error instanceof ErreurReferencePerimee) throw error
     return null
   }
 }
@@ -674,7 +676,8 @@ export async function acquerirAedarV2(
   if (ressourceDeclaree(catalogue, RESSOURCE_MOYENNE) && ressourceDeclaree(catalogue, RESSOURCE_DISTRIBUTION)) {
     try {
       await chargerDetailExplorateurV2(explorerMeta, AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU)
-    } catch {
+    } catch (error) {
+      if (error instanceof ErreurReferencePerimee) throw error
       // Le composant porte l'état d'erreur honnête de son TYPEQU sélectionné.
     }
   }

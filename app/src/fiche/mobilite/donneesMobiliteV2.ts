@@ -24,6 +24,7 @@
  */
 import {
   cleTerritoire,
+  ErreurReferencePerimee,
   TYPES_TERRITOIRE,
   type Catalogue,
   type Descripteur,
@@ -588,6 +589,7 @@ async function chargerRessources(
     try {
       ressources.set(id, await ressource(id))
     } catch (error) {
+      if (error instanceof ErreurReferencePerimee) throw error
       failures.push({
         key: CLE_INTERNE_RESSOURCE[id] ?? id,
         label: libelleRessourceV2(id) ?? null,
