@@ -1,3 +1,10 @@
+import type {
+  Descripteur,
+  GenreNombre,
+  LigneRessource,
+  Reference,
+  RessourceLue,
+} from '@/donnees'
 import { porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
 
 /**
@@ -267,9 +274,339 @@ function verifierGroupe(groupe: Groupe, taille: number): void {
 }
 
 /**
+ * The closed list of non-composable Combinaisons (CONTEXT.md « Combinaison »,
+ * Forme commune § La Combinaison): how a value resource combines over a
+ * Cohorte. `somme`, `minimum` and `maximum` are exact; `moyenne_des_valeurs`
+ * is the declared approximation.
+ */
+export const COMBINAISONS_VALEUR = ['somme', 'minimum', 'maximum', 'moyenne_des_valeurs'] as const
+export type CombinaisonValeur = (typeof COMBINAISONS_VALEUR)[number]
+
+export function estCombinaisonValeur(valeur: unknown): valeur is CombinaisonValeur {
+  return typeof valeur === 'string' && (COMBINAISONS_VALEUR as readonly string[]).includes(valeur)
+}
+
+/** The kind (Q5) a Combinaison yields: exact except the declared mean fallback. */
+export function genreDeCombinaison(combinaison: CombinaisonValeur): GenreNombre {
+  return combinaison === 'moyenne_des_valeurs' ? 'groupe_approche' : 'groupe_exact'
+}
+
+/**
+ * Read the Combinaison declared by a value resource for one row. The field is
+ * a single term or a map covering exactly one declared axis' keys (resolved by
+ * the row's coordinate). Missing or invalid is refused loudly — no default.
+ */
+export function combinaisonLigne(
+  descripteur: Descripteur,
+  coordonnees: Readonly<Record<string, string>> = {},
+): CombinaisonValeur {
+  const declare = descripteur['combinaison']
+  if (declare === undefined || declare === null) {
+    throw new ErreurLoi(
+      'combinaison_absente',
+      `La ressource ${descripteur.resource_id} ne déclare aucune combinaison.`,
+    )
+  }
+  if (typeof declare === 'string') {
+    if (!estCombinaisonValeur(declare)) {
+      throw new ErreurLoi(
+        'combinaison_invalide',
+        `Combinaison inconnue pour ${descripteur.resource_id} : « ${declare} ».`,
+      )
+    }
+    return declare
+  }
+  if (typeof declare !== 'object' || Array.isArray(declare)) {
+    throw new ErreurLoi(
+      'combinaison_invalide',
+      `Combinaison invalide pour ${descripteur.resource_id} : terme ou carte attendue.`,
+    )
+  }
+  const carte = declare as Record<string, unknown>
+  const clesCarte = Object.keys(carte)
+  if (clesCarte.length === 0) {
+    throw new ErreurLoi('combinaison_invalide', `Carte de combinaison vide pour ${descripteur.resource_id}.`)
+  }
+  for (const terme of Object.values(carte)) {
+    if (!estCombinaisonValeur(terme)) {
+      throw new ErreurLoi(
+        'combinaison_invalide',
+        `Combinaison inconnue pour ${descripteur.resource_id} : « ${String(terme)} ».`,
+      )
+    }
+  }
+  const axesCorrespondants = descripteur.axes.filter((axe) =>
+    axe.keys.length === clesCarte.length &&
+    axe.keys.every((cle) => Object.prototype.hasOwnProperty.call(carte, cle)))
+  if (axesCorrespondants.length !== 1) {
+    throw new ErreurLoi(
+      'combinaison_invalide',
+      `La carte de combinaison de ${descripteur.resource_id} ne couvre pas exactement les clés d’un axe.`,
+    )
+  }
+  const axe = axesCorrespondants[0]!
+  const cle = coordonnees[axe.name]
+  if (typeof cle !== 'string' || !Object.prototype.hasOwnProperty.call(carte, cle)) {
+    throw new ErreurLoi(
+      'combinaison_invalide',
+      `La ligne de ${descripteur.resource_id} ne porte pas la clé ${axe.name} de sa carte de combinaison.`,
+    )
+  }
+  return carte[cle] as CombinaisonValeur
+}
+
+/**
+ * The exact/approximate Combinaison of a value resource over a group. Missing
+ * members never enter as zero; the counts report eligible vs missing members.
+ */
+export function combinerValeurs(
+  valeurs: ValeursAlignees,
+  groupe: Groupe,
+  combinaison: CombinaisonValeur,
+): StatistiqueGroupe {
+  verifierAlignement([valeurs.valeurs, valeurs.statuts])
+  verifierGroupe(groupe, valeurs.valeurs.length)
+  if (!estCombinaisonValeur(combinaison)) {
+    throw new ErreurLoi('combinaison_invalide', `Combinaison inconnue : « ${String(combinaison)} ».`)
+  }
+  if (combinaison === 'moyenne_des_valeurs') return moyenneDesValeurs(valeurs, groupe)
+
+  const retenues: number[] = []
+  for (const index of groupe) {
+    const valeur = valeurs.valeurs[index]
+    if (!aValeur(valeurs.statuts[index], valeur)) continue
+    retenues.push(valeur)
+  }
+  const eligibles = retenues.length
+  const manquants = groupe.length - eligibles
+  if (eligibles === 0) return { valeur: null, eligibles, manquants, raison: 'aucune-valeur' }
+
+  let resultat: number
+  if (combinaison === 'somme') {
+    resultat = 0
+    for (const valeur of retenues) resultat += valeur
+    if (!Number.isFinite(resultat)) {
+      return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
+    }
+  } else {
+    resultat = retenues[0]!
+    for (const valeur of retenues) {
+      resultat = combinaison === 'minimum' ? Math.min(resultat, valeur) : Math.max(resultat, valeur)
+    }
+  }
+  return { valeur: resultat, eligibles, manquants, raison: null }
+}
+
+/** One result of the law on the v2 layer: statistic + the kind of its number (Q5). */
+export interface ResultatLoi extends StatistiqueGroupe {
+  /** `propre` for a territory's own published value; exact/approximate group otherwise. */
+  readonly genre: GenreNombre
+}
+
+function ligneDe(ressource: RessourceLue, ligneIndex: number): LigneRessource {
+  const ligne = ressource.lignes[ligneIndex]
+  if (ligne === undefined) {
+    throw new RangeError(`Ligne ${ligneIndex} absente de la ressource ${ressource.id}.`)
+  }
+  return ligne
+}
+
+function echelleDeLaLigne(ressource: RessourceLue, ligne: LigneRessource): number {
+  return ligne.type === 'composantes' ? echelleUnite(ressource.descripteur.unit) : 1
+}
+
+function resultatPropreDepuisLigne(ligne: LigneRessource, position: number, echelle: number): ResultatLoi {
+  if (!Number.isInteger(position) || position < 0 || position >= ligne.statuts.length) {
+    throw new RangeError(`Position ${position} hors bornes de la ligne (${ligne.statuts.length} cibles).`)
+  }
+  const statut = ligne.statuts[position]!
+  if (!porteValeur(statut)) {
+    return { valeur: null, genre: 'propre', eligibles: 0, manquants: 1, raison: 'aucune-valeur' }
+  }
+  if (ligne.type === 'valeur') {
+    const valeur = ligne.valeurs[position] ?? null
+    if (!aValeur(statut, valeur)) {
+      return { valeur: null, genre: 'propre', eligibles: 0, manquants: 1, raison: 'aucune-valeur' }
+    }
+    return { valeur, genre: 'propre', eligibles: 1, manquants: 0, raison: null }
+  }
+  const composante = composanteAValeur(ligne.numerateurs[position] ?? null, ligne.denominateurs[position] ?? null)
+  if (composante === null) {
+    return { valeur: null, genre: 'propre', eligibles: 0, manquants: 1, raison: 'aucune-valeur' }
+  }
+  const ratio = composante.numerateur / composante.denominateur
+  const valeur = ratio * echelle
+  if (!Number.isFinite(valeur)) {
+    return { valeur: null, genre: 'propre', eligibles: 1, manquants: 0, raison: 'valeur-non-finie' }
+  }
+  return { valeur, genre: 'propre', eligibles: 1, manquants: 0, raison: null }
+}
+
+/**
+ * A territory's own published value (genre `propre`): a composable slot is its
+ * scaled ratio, a value slot its published number. Used by official levels and
+ * by screens reading a territory's own cell.
+ */
+export function lireValeurPropre(
+  ressource: RessourceLue,
+  ligneIndex: number,
+  position: number,
+): ResultatLoi {
+  const ligne = ligneDe(ressource, ligneIndex)
+  return resultatPropreDepuisLigne(ligne, position, echelleDeLaLigne(ressource, ligne))
+}
+
+/**
+ * The aligned per-target values of one v2 resource row, with the resource's
+ * unit scale applied to a composable row. Feeds `rangs` and later screens.
+ */
+export function valeursLigne(ressource: RessourceLue, ligneIndex: number): ValeursAlignees {
+  const ligne = ligneDe(ressource, ligneIndex)
+  if (ligne.type === 'valeur') {
+    return { valeurs: ligne.valeurs, statuts: ligne.statuts }
+  }
+  return valeursDesComposantes(
+    { numerateurs: ligne.numerateurs, denominateurs: ligne.denominateurs, statuts: ligne.statuts },
+    echelleUnite(ressource.descripteur.unit),
+  )
+}
+
+/** Competition ranks of a v2 resource row over a group; direction is not applied. */
+export function rangsLigne(ressource: RessourceLue, ligneIndex: number, groupe: Groupe): ClassementGroupe {
+  return rangs(valeursLigne(ressource, ligneIndex), groupe)
+}
+
+interface IndexOfficiels {
+  /** Canonical commune-index key -> reference position of the official territory. */
+  readonly parCommunes: ReadonlyMap<string, number>
+}
+
+const indexOfficielsParReference = new WeakMap<Reference, IndexOfficiels>()
+
+const cleIndicesGroupe = (groupe: Groupe): string =>
+  [...groupe].sort((a, b) => a - b).join(',')
+
+function indexOfficiels(reference: Reference): IndexOfficiels {
+  const existant = indexOfficielsParReference.get(reference)
+  if (existant) return existant
+  const communes = reference.membres
+    .map((membre, position) => ({ membre, position }))
+    .filter(({ membre }) => membre.type === 'commune')
+  const nombreRegions = reference.membres.filter((membre) => membre.type === 'region').length
+  const parCommunes = new Map<string, number>()
+  const ajouter = (positions: number[], positionOfficielle: number): void => {
+    if (positions.length === 0) return
+    const cle = cleIndicesGroupe(positions)
+    if (!parCommunes.has(cle)) parCommunes.set(cle, positionOfficielle)
+  }
+  reference.membres.forEach((membre, position) => {
+    if (membre.type === 'epci') {
+      ajouter(
+        communes.filter(({ membre: commune }) => commune.epciId === membre.id).map(({ position: p }) => p),
+        position,
+      )
+    } else if (membre.type === 'departement') {
+      ajouter(
+        communes.filter(({ membre: commune }) => commune.departementId === membre.id).map(({ position: p }) => p),
+        position,
+      )
+    } else if (membre.type === 'region' && nombreRegions === 1) {
+      ajouter(communes.map(({ position: p }) => p), position)
+    }
+  })
+  const index: IndexOfficiels = { parCommunes }
+  indexOfficielsParReference.set(reference, index)
+  return index
+}
+
+/**
+ * The official-level shortcut (owner 2026-12-10): a group equal to an EPCI,
+ * a département or a région — or that official territory itself — reads its
+ * own published value, never a pooled one. Returns the official reference
+ * position, or null for an ordinary cohort.
+ */
+export function positionOfficielleDuGroupe(reference: Reference, groupe: Groupe): number | null {
+  if (groupe.length === 0) return null
+  if (groupe.length === 1) {
+    const membre = reference.membres[groupe[0]!]
+    if (membre !== undefined && (membre.type === 'epci' || membre.type === 'departement' || membre.type === 'region')) {
+      return groupe[0]!
+    }
+  }
+  if (!groupe.every((index) => reference.membres[index]?.type === 'commune')) return null
+  return indexOfficiels(reference).parCommunes.get(cleIndicesGroupe(groupe)) ?? null
+}
+
+export interface OptionsStatistiqueGroupe {
+  /** The session reference: enables the official-level shortcut for matching groups. */
+  readonly reference?: Reference
+  /** Explicit reference position of the official territory whose own value is read. */
+  readonly officiel?: number
+}
+
+/**
+ * The group statistic of a v2 resource row:
+ * - official level (or a group equal to an EPCI / département / région) reads
+ *   its published cell, genre `propre`;
+ * - composable -> Moyenne poolée × unit scale, genre `groupe_exact`;
+ * - value -> its producer-declared Combinaison (exact, or the mean fallback
+ *   `groupe_approche`); a value resource without Combinaison is refused loudly.
+ * Missing members are counted, never treated as zero.
+ */
+export function statistiqueGroupeRessource(
+  ressource: RessourceLue,
+  ligneIndex: number,
+  groupe: Groupe,
+  options: OptionsStatistiqueGroupe = {},
+): ResultatLoi {
+  const ligne = ligneDe(ressource, ligneIndex)
+  const taille = ligne.statuts.length
+  verifierGroupe(groupe, taille)
+  if (options.reference !== undefined) {
+    if (options.reference.membres.length !== taille) {
+      throw new RangeError(
+        `La ligne ${ligneIndex} de ${ressource.id} porte ${taille} cibles, la référence ${options.reference.membres.length}.`,
+      )
+    }
+    verifierGroupe(groupe, options.reference.membres.length)
+  }
+  const echelle = echelleDeLaLigne(ressource, ligne)
+  const combinaison = ligne.type === 'valeur'
+    ? combinaisonLigne(ressource.descripteur, ligne.coordonnees)
+    : null
+
+  let positionOfficielle: number | null = null
+  if (options.officiel !== undefined) {
+    if (!Number.isInteger(options.officiel) || options.officiel < 0 || options.officiel >= taille) {
+      throw new RangeError(`Position officielle ${options.officiel} hors bornes de la ligne (${taille} cibles).`)
+    }
+    positionOfficielle = options.officiel
+  } else if (options.reference !== undefined) {
+    positionOfficielle = positionOfficielleDuGroupe(options.reference, groupe)
+  }
+  if (positionOfficielle !== null) return resultatPropreDepuisLigne(ligne, positionOfficielle, echelle)
+
+  if (ligne.type === 'composantes') {
+    const statistique = moyennePoolee(
+      { numerateurs: ligne.numerateurs, denominateurs: ligne.denominateurs, statuts: ligne.statuts },
+      groupe,
+      echelle,
+    )
+    return { ...statistique, genre: 'groupe_exact' }
+  }
+  const statistique = combinerValeurs(
+    { valeurs: ligne.valeurs, statuts: ligne.statuts },
+    groupe,
+    combinaison!,
+  )
+  return { ...statistique, genre: genreDeCombinaison(combinaison!) }
+}
+
+/**
  * Moyenne poolée (ADR-0053 decision 2): Σ numérateurs / Σ dénominateurs over the
  * group's eligible members. The group is one territory, so it is transitive.
- * The division happens once, on the sums, never per member.
+ * The division happens once, on the sums, never per member. `echelle` applies
+ * the unit multiplier to that one ratio (default 1 keeps existing callers).
  */
 export function moyennePoolee(
   composantes: ComposantesAlignees,
