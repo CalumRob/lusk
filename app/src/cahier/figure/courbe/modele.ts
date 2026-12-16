@@ -35,7 +35,7 @@ import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { resoudreTerritoire } from '../barres/modele'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
-import { deployerCourbes, niveauLecteurBinding } from '../core/generateur'
+import { deployerCourbes, niveauLecteurBinding, totaliserComptesGenerateurs } from '../core/generateur'
 import type { FigureBarTerritory } from '../barres/types'
 import {
   axeVerrouille, celluleDeSerie, coordonneeAxe, libelleAxe, uniteAxe, uniteSerie,
@@ -153,7 +153,10 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const erreurFiltre = filtreResolu.erreur?.message ?? null
   // Générateurs (#1487) : séries déployées avant la composition ordinaire ;
   // sans générateur, la part traverse le déploiement inchangée.
-  const { series: seriesEffectives, generatedBy: genereParSerie } = deployerCourbes(courbe, {
+  const {
+    series: seriesEffectives, generatedBy: genereParSerie, comptesMembres: comptesMembresGeneres,
+    comptesGenerateurs,
+  } = deployerCourbes(courbe, {
     reference,
     cahier,
     filtreFigure: filtreResolu.arbre,
@@ -161,6 +164,8 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     cohorts: index,
     discovery,
   })
+  const compteFiltreGenere = totaliserComptesGenerateurs(comptesGenerateurs)
+  let segmentsGeneresAnalyses = false
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
@@ -180,6 +185,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   seriesEffectives.forEach((serie, sourceIndex) => {
     const id = idSerie(serie, sourceIndex)
     const parentGenere = genereParSerie.get(id)
+    const compteGenere = comptesMembresGeneres.get(id)
     const resource = resourceForCell(discovery, serie.cell.resource)
     const resolu = resoudreTerritoire(serie.territory, cahier, reference)
     const uniteCellule = uniteSerie(serie, discovery, axe)
@@ -195,9 +201,9 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       let reason: string | null = null
       let passingMembers: number | undefined
       let memberTotal: number | undefined
-      let memberLevel: FigureLevel | undefined
-      let membresRetenus: number | undefined
-      let membresTotal: number | undefined
+      let memberLevel: FigureLevel | undefined = compteGenere?.level
+      let membresRetenus: number | undefined = compteGenere?.retenus
+      let membresTotal: number | undefined = compteGenere?.total
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else if (erreurFiltre) {
@@ -209,6 +215,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       } else {
         const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'courbe', contexteFiltre)
         if (analyseFiltre.effet === 'membres') {
+          if (compteGenere) segmentsGeneresAnalyses = true
           membresCandidatsTotal += analyseFiltre.candidats.length
           membresRetenusTotal += analyseFiltre.passants.length
           memberTotal = analyseFiltre.candidats.length
@@ -250,7 +257,8 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         value,
         reason,
         unit: uniteCellule,
-        ...(passingMembers !== undefined ? { passingMembers, memberTotal, memberLevel } : {}),
+        ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
+        ...(memberLevel !== undefined ? { memberLevel } : {}),
         ...(membresRetenus !== undefined ? { membresRetenus, membresTotal } : {}),
       })
     }
@@ -290,6 +298,10 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       ...(parentGenere ? { generatedBy: parentGenere } : {}),
     })
   })
+  if (!segmentsGeneresAnalyses) {
+    membresRetenusTotal += compteFiltreGenere.retenus
+    membresCandidatsTotal += compteFiltreGenere.total
+  }
 
   // Le nom d'une série est la part qui la distingue des autres ; la part
   // commune monte dans le titre, jamais répétée série après série.
@@ -435,6 +447,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       retenues: membresRetenusTotal,
       total: membresCandidatsTotal,
       erreur: erreurFiltre,
+      ...(compteFiltreGenere.memberLevel !== undefined ? { memberLevel: compteFiltreGenere.memberLevel } : {}),
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,

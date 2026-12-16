@@ -164,9 +164,36 @@ export interface ContexteDeploiement {
   discovery: readonly FigureDiscoveryResource[]
 }
 
+/** Le compte d'appartenance d'un générateur déployé (#1488) : retenus/éligibles au niveau membre. */
+export interface CompteMembresGeneres {
+  retenus: number
+  total: number
+  level: FigureLevel
+}
+
+/** Totalise les comptes des générateurs déployés, et le niveau membre s'il est unique (#1488). */
+export function totaliserComptesGenerateurs(
+  comptes: readonly CompteMembresGeneres[],
+): { retenus: number; total: number; memberLevel: FigureLevel | null | undefined } {
+  let retenus = 0
+  let total = 0
+  let memberLevel: FigureLevel | null | undefined
+  for (const compte of comptes) {
+    retenus += compte.retenus
+    total += compte.total
+    if (memberLevel === undefined) memberLevel = compte.level
+    else if (memberLevel !== compte.level) memberLevel = null
+  }
+  return { retenus, total, memberLevel }
+}
+
 export interface DeploiementBarres {
   bars: FigureBarGroup[]
   generatedBy: ReadonlyMap<string, string>
+  /** Compte porté par chaque barre membre générée (ses segments en héritent). */
+  comptesMembres: ReadonlyMap<string, CompteMembresGeneres>
+  /** Comptes de tous les générateurs déployés, y compris quand aucun membre n'est retenu. */
+  comptesGenerateurs: readonly CompteMembresGeneres[]
 }
 
 /** Un id libre dans l'ensemble pris : `base`, sinon `base-2`, `base-3`… (un seul propriétaire de la boucle). */
@@ -187,14 +214,18 @@ function membresDuGenerateur(
   filtreEffectif: FiltreExpression | null | undefined,
   erreur: boolean,
   ctx: ContexteDeploiement,
-): readonly Territoire[] {
-  if (erreur) return []
-  return compterMembresGenerateur(source, niveau, filtreEffectif, ctx.reference, {
+): { membres: readonly Territoire[]; compte: CompteMembresGeneres } {
+  if (erreur) return { membres: [], compte: { retenus: 0, total: 0, level: niveau } }
+  const compte = compterMembresGenerateur(source, niveau, filtreEffectif, ctx.reference, {
     cahier: ctx.cahier,
     cohorts: ctx.cohorts,
     discovery: ctx.discovery,
     territoireFocal: ctx.cahier,
-  }).retenus
+  })
+  return {
+    membres: compte.retenus,
+    compte: { retenus: compte.retenus.length, total: compte.eligibles.length, level: niveau },
+  }
 }
 
 interface ConfigurationGeneratricePile {
@@ -238,9 +269,13 @@ function configurationGeneratricePile(barre: FigureBar): ConfigurationGeneratric
 export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): DeploiementBarres {
   const plats = sousBarres(spec)
   const aGenerateur = plats.some((sous) => sous.barre.segments.some((segment) => segment.territory.kind === 'generator'))
-  if (!aGenerateur) return { bars: spec.bars, generatedBy: new Map() }
+  if (!aGenerateur) {
+    return { bars: spec.bars, generatedBy: new Map(), comptesMembres: new Map(), comptesGenerateurs: [] }
+  }
 
   const generatedBy = new Map<string, string>()
+  const comptesMembres = new Map<string, CompteMembresGeneres>()
+  const comptesGenerateurs: CompteMembresGeneres[] = []
   const pris = new Set<string>()
   for (const sous of plats) {
     pris.add(idBarre(sous.barre, sous.indexPlat))
@@ -275,11 +310,13 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
         const filtreBarre = resoudreFiltre(barre.filtre)
         const arbreEffectif = combinerFiltresEt(ctx.filtreFigure, filtreBarre.arbre)
         const erreur = Boolean(ctx.erreurFigure || filtreBarre.erreur)
-        const membres = membresDuGenerateur(pile.source, pile.level, arbreEffectif, erreur, ctx)
+        const { membres, compte } = membresDuGenerateur(pile.source, pile.level, arbreEffectif, erreur, ctx)
+        comptesGenerateurs.push(compte)
         if (pile.placement === 'nouveaux-groupes') emettreResiduel()
         for (const membre of membres) {
           const id = idLibre(`${parentId}::${membre.territoire}`, pris)
           generatedBy.set(id, parentId)
+          comptesMembres.set(id, compte)
           const segmentsMembre: FigureBarSegment[] = barre.segments.map((segment) => ({
             cell: segment.cell,
             territory: { kind: 'fixed', type: pile.level, id: membre.territoire },
@@ -312,7 +349,8 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
         if (segment.territory.kind !== 'generator') continue
         const binding = segment.territory
         const placement = segment.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT
-        const membres = membresDuGenerateur(binding.source, binding.level, arbreEffectif, erreur, ctx)
+        const { membres, compte } = membresDuGenerateur(binding.source, binding.level, arbreEffectif, erreur, ctx)
+        comptesGenerateurs.push(compte)
         if (placement === 'nouveaux-groupes') {
           // Les créneaux membres prennent la place du parent : les barres
           // résiduelles précédentes sont émises avant eux, les suivantes après.
@@ -321,6 +359,7 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
         for (const membre of membres) {
           const id = idLibre(`${parentId}::${membre.territoire}`, pris)
           generatedBy.set(id, parentId)
+          comptesMembres.set(id, compte)
           const membreSegment: FigureBarSegment = {
             cell: segment.cell,
             territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
@@ -343,12 +382,16 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
 
     emettreResiduel()
   }
-  return { bars: out, generatedBy }
+  return { bars: out, generatedBy, comptesMembres, comptesGenerateurs }
 }
 
 export interface DeploiementCourbes {
   series: FigureCourbeSerie[]
   generatedBy: ReadonlyMap<string, string>
+  /** Compte porté par chaque série membre générée (ses points en héritent). */
+  comptesMembres: ReadonlyMap<string, CompteMembresGeneres>
+  /** Comptes de tous les générateurs déployés, y compris quand aucun membre n'est retenu. */
+  comptesGenerateurs: readonly CompteMembresGeneres[]
 }
 
 /**
@@ -359,8 +402,12 @@ export interface DeploiementCourbes {
  */
 export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploiement): DeploiementCourbes {
   const aGenerateur = courbe.series.some((serie) => serie.territory.kind === 'generator')
-  if (!aGenerateur) return { series: courbe.series, generatedBy: new Map() }
+  if (!aGenerateur) {
+    return { series: courbe.series, generatedBy: new Map(), comptesMembres: new Map(), comptesGenerateurs: [] }
+  }
   const generatedBy = new Map<string, string>()
+  const comptesMembres = new Map<string, CompteMembresGeneres>()
+  const comptesGenerateurs: CompteMembresGeneres[] = []
   const pris = new Set<string>(courbe.series.map((serie, index) => idSerie(serie, index)))
   const out: FigureCourbeSerie[] = []
   courbe.series.forEach((serie, index) => {
@@ -370,10 +417,14 @@ export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploieme
     }
     const parentId = idSerie(serie, index)
     const binding = serie.territory
-    const membres = membresDuGenerateur(binding.source, binding.level, ctx.filtreFigure, Boolean(ctx.erreurFigure), ctx)
+    const { membres, compte } = membresDuGenerateur(
+      binding.source, binding.level, ctx.filtreFigure, Boolean(ctx.erreurFigure), ctx,
+    )
+    comptesGenerateurs.push(compte)
     for (const membre of membres) {
       const id = idLibre(`${parentId}::${membre.territoire}`, pris)
       generatedBy.set(id, parentId)
+      comptesMembres.set(id, compte)
       out.push({
         id,
         cell: serie.cell,
@@ -382,5 +433,5 @@ export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploieme
       })
     }
   })
-  return { series: out, generatedBy }
+  return { series: out, generatedBy, comptesMembres, comptesGenerateurs }
 }

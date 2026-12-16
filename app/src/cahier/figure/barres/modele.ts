@@ -28,7 +28,8 @@ import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import {
-  deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, type TerritoireResolu,
+  deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs,
+  type TerritoireResolu,
 } from '../core/generateur'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import type {
@@ -188,7 +189,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const erreurFiltreGlobale = filtreResolu.erreur
   // Générateurs (#1487) : déployés avant la composition ordinaire ; sans
   // générateur, la part traverse le déploiement inchangée.
-  const { bars: barsDeployees, generatedBy: genereParBarre } = deployerBarres(barsSpec, {
+  const {
+    bars: barsDeployees, generatedBy: genereParBarre, comptesMembres: comptesMembresGeneres,
+    comptesGenerateurs,
+  } = deployerBarres(barsSpec, {
     reference,
     cahier,
     filtreFigure: filtreResolu.arbre,
@@ -196,6 +200,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     cohorts: index,
     discovery,
   })
+  const compteFiltreGenere = totaliserComptesGenerateurs(comptesGenerateurs)
+  let segmentsGeneresAnalyses = false
   const barsEffective: FigureBarsSpec = { ...barsSpec, bars: barsDeployees }
   // Filtres par sous-barre (#1453) : résolus une fois par barre, dans l'ordre
   // écrit. L'effectif d'un segment est figure ET sous-barre (combinerFiltresEt) ;
@@ -216,6 +222,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   for (const sous of platsEcrits) {
     const barre = sous.barre
     const sourceIndex = sous.indexPlat
+    const id = idBarre(barre, sourceIndex)
+    const compteGenere = comptesMembresGeneres.get(id)
     const segments: FigureBarSegmentModel[] = []
     let territoireBarre: FigureBarTerritory | null = null
     for (const segment of barre.segments) {
@@ -227,9 +235,9 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       let reason: string | null = null
       let passingMembers: number | undefined
       let memberTotal: number | undefined
-      let memberLevel: FigureLevel | undefined
-      let membresRetenus: number | undefined
-      let membresTotal: number | undefined
+      let memberLevel: FigureLevel | undefined = compteGenere?.level
+      let membresRetenus: number | undefined = compteGenere?.retenus
+      let membresTotal: number | undefined = compteGenere?.total
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
@@ -247,6 +255,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
           membresTotal = 0
           reason = erreurEffective.message
         } else if (analyseFiltre.effet === 'membres') {
+          if (compteGenere) segmentsGeneresAnalyses = true
           membresCandidatsTotal += analyseFiltre.candidats.length
           membresRetenusTotal += analyseFiltre.passants.length
           memberTotal = analyseFiltre.candidats.length
@@ -302,10 +311,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         ?? 'currentColor'
       // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix des barres comparées d'AEDAR.
       if (barre.demiTeinte) fill = `color-mix(in srgb, ${fill} 45%, transparent)`
-      libelleLegendeParOccurrence.set(`${idBarre(barre, sourceIndex)}#${segments.length}`, label)
+      libelleLegendeParOccurrence.set(`${id}#${segments.length}`, label)
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
-        ...(passingMembers !== undefined ? { passingMembers, memberTotal, memberLevel } : {}),
+        ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
+        ...(memberLevel !== undefined ? { memberLevel } : {}),
         ...(membresRetenus !== undefined ? { membresRetenus, membresTotal } : {}),
       })
     }
@@ -315,7 +325,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     const name = barsSpec.nameSource === 'cellule'
       ? (segments[0]?.cellLabel ?? '')
       : (territoireBarre?.nom ?? '')
-    const id = idBarre(barre, sourceIndex)
     const parentGenere = genereParBarre.get(id)
     barres.push({
       id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
@@ -323,6 +332,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       ...(parentGenere ? { generatedBy: parentGenere } : {}),
       demiTeinte: barre.demiTeinte ?? false,
     })
+  }
+  if (!segmentsGeneresAnalyses) {
+    membresRetenusTotal += compteFiltreGenere.retenus
+    membresCandidatsTotal += compteFiltreGenere.total
   }
 
   // Les créneaux écrits (#1452), dans l'ordre d'écriture des groupes.
@@ -539,6 +552,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       retenues: membresRetenusTotal,
       total: membresCandidatsTotal,
       erreur: erreurFiltreGlobale?.message ?? null,
+      ...(compteFiltreGenere.memberLevel !== undefined ? { memberLevel: compteFiltreGenere.memberLevel } : {}),
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,

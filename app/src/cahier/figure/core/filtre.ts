@@ -886,14 +886,36 @@ export function recalculerValeurSurPassants(
  * recalée est absente faute de composantes servies, l'absence en phrase
  * séparée sur sa propre ligne. Aucun tiret de jonction.
  */
+function raisonExclusionFiltre(raison: string | null): raison is string {
+  return raison === FIGURE_REASON_FILTRE_AUCUN_MEMBRE || raison === FIGURE_REASON_FILTRE_NON_CALCULABLE
+}
+
+/**
+ * Repli honnête quand aucun segment/point ne porte de compte membres (#1488) :
+ * un générateur déployé dont tous les membres sont exclus n'a plus de membre
+ * à porter les champs, mais son compte global est un effet réel ; une raison
+ * d'exclusion de filtre est aussi un effet réel. Jamais « sans effet » alors
+ * qu'un membre a été filtré ou qu'un segment a été exclu.
+ */
+function resumeEffetSansParties(modele: FigureModel, raisons: ReadonlySet<string>): string | null {
+  const info = modele.filterInfo!
+  if (info.total > 0) {
+    return figureFiltreRetenusLabel(info.retenues, info.total, info.memberLevel ?? modele.level)
+  }
+  if (raisons.size) return [...raisons].join(' ; ')
+  return null
+}
+
 export function texteAppercuFiltre(modele: FigureModel | null): string | null {
   if (modele?.filterInfo?.erreur) return modele.filterInfo.erreur
   if (!modele?.filterInfo?.verbalisation) return null
   if (modele.courbe) {
     const parties: string[] = []
+    const raisonsExclusion = new Set<string>()
     let absent = false
     for (const serie of modele.courbe.series) {
       for (const point of serie.points) {
+        if (raisonExclusionFiltre(point.reason)) raisonsExclusion.add(point.reason)
         if (point.membresRetenus === undefined) continue
         if ((point.membresTotal ?? 0) === 0) continue
         parties.push(figureFiltreRetenusLabel(
@@ -903,15 +925,19 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
           || point.reason === FIGURE_REASON_PUBLICATION) absent = true
       }
     }
-    if (!parties.length) return FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT
+    if (!parties.length) {
+      return resumeEffetSansParties(modele, raisonsExclusion) ?? FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT
+    }
     const texte = [...new Set(parties)].join(' · ')
     return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
   }
   if (modele.bars) {
     const parties: string[] = []
+    const raisonsExclusion = new Set<string>()
     let absent = false
     for (const barre of modele.bars.bars) {
       for (const segment of barre.segments) {
+        if (raisonExclusionFiltre(segment.reason)) raisonsExclusion.add(segment.reason)
         if (segment.membresRetenus === undefined) continue
         // Compte 0/0 = placeholder d'une erreur locale de créneau (#1453 revue) :
         // jamais « 0 retenue sur 0 » dans l'aperçu — sa raison reste au segment.
@@ -925,7 +951,9 @@ export function texteAppercuFiltre(modele: FigureModel | null): string | null {
     }
     // Aucun segment en effet membres (#1089 revue S6) : le filtre ne change
     // aucune valeur de barre — dit en toutes lettres, jamais un blanc.
-    if (!parties.length) return FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT
+    if (!parties.length) {
+      return resumeEffetSansParties(modele, raisonsExclusion) ?? FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT
+    }
     const texte = [...new Set(parties)].join(' · ')
     return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
   }
