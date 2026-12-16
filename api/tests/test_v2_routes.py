@@ -9,8 +9,11 @@ No database is contacted; the exact producer → publish → API round trip on a
 local PostgreSQL is PR3.
 
 Owner decision Q5 (#1357): ``Cache-Control: public, max-age=300,
-must-revalidate`` with strong ETags on all three routes (not the design
-note's ``no-cache``). The literal is asserted, not the constant.
+must-revalidate`` with strong ETags on values/targets without a fingerprint.
+#1543: ``catalogue`` answers ``public, no-cache`` (strong ETag kept; unchanged
+catalogue → 304) and fingerprinted values/targets answer
+``public, max-age=31536000, immutable``. The literals are asserted, not the
+constants.
 """
 
 import copy
@@ -24,9 +27,10 @@ from fastapi.testclient import TestClient
 
 from api import v2_reads
 from api.tests.test_v2_reads import REF, FakePool, build_world, descriptor
-from api.v2_main import CACHE_CONTROL, create_app_v2
+from api.v2_main import CACHE_CONTROL, CACHE_CONTROL_CATALOGUE, create_app_v2
 
 CACHE = "public, max-age=300, must-revalidate"
+CACHE_CATALOGUE = "public, no-cache"
 
 
 def make_client(world=None):
@@ -36,13 +40,13 @@ def make_client(world=None):
     return TestClient(app), pool, pool.connection_obj, world
 
 
-def assert_cache_and_etag(response, etag):
-    assert response.headers["cache-control"] == CACHE
+def assert_cache_and_etag(response, etag, cache=CACHE):
+    assert response.headers["cache-control"] == cache
     assert response.headers["etag"] == etag
 
 
-def assert_not_modified(response, etag):
-    assert_cache_and_etag(response, etag)
+def assert_not_modified(response, etag, cache=CACHE):
+    assert_cache_and_etag(response, etag, cache)
     assert response.content == b""
     assert "content-type" not in response.headers
     assert "content-length" not in response.headers
@@ -90,6 +94,7 @@ def test_import_without_env_connects_to_nothing():
 
 def test_cache_control_constant_is_the_owner_q5_choice():
     assert CACHE_CONTROL == CACHE
+    assert CACHE_CONTROL_CATALOGUE == CACHE_CATALOGUE
 
 
 # --- Catalogue ---------------------------------------------------------------------
@@ -101,7 +106,7 @@ def test_catalogue_body_pinned_field_by_field_with_cache_headers():
     assert response.status_code == 200
     expected_etag = v2_reads.etag_catalogue(
         REF, response.json()["resources"])
-    assert_cache_and_etag(response, expected_etag)
+    assert_cache_and_etag(response, expected_etag, CACHE_CATALOGUE)
     assert response.json() == {
         "reference_version": REF,
         "resources": [
@@ -149,7 +154,7 @@ def test_catalogue_if_none_match_variants_answer_304_empty():
         response = client.get("/api/v2/catalogue",
                               headers={"if-none-match": header})
         assert response.status_code == 304, header
-        assert_not_modified(response, etag)
+        assert_not_modified(response, etag, CACHE_CATALOGUE)
 
 
 def test_catalogue_nonmatching_and_malformed_if_none_match_serve_200():
@@ -158,7 +163,7 @@ def test_catalogue_nonmatching_and_malformed_if_none_match_serve_200():
         response = client.get("/api/v2/catalogue",
                               headers={"if-none-match": header})
         assert response.status_code == 200, header
-        assert response.headers["cache-control"] == CACHE
+        assert response.headers["cache-control"] == CACHE_CATALOGUE
         assert response.headers["etag"].startswith('"')
 
 
@@ -557,14 +562,15 @@ def test_unexpected_pool_failure_is_503_database_unavailable_without_leak():
 
 def test_head_works_via_the_get_routes_with_identical_headers():
     client, _pool, _conn, _world = make_client()
-    for path in ("/api/v2/catalogue", "/api/v2/targets/vide",
-                 "/api/v2/values/densite"):
+    for path, cache in (("/api/v2/catalogue", CACHE_CATALOGUE),
+                        ("/api/v2/targets/vide", CACHE),
+                        ("/api/v2/values/densite", CACHE)):
         get_response = client.get(path)
         head_response = client.head(path)
         assert head_response.status_code == 200, path
         assert head_response.content == b""
         assert head_response.headers["etag"] == get_response.headers["etag"]
-        assert head_response.headers["cache-control"] == CACHE
+        assert head_response.headers["cache-control"] == cache
         assert head_response.headers["content-length"] == \
             get_response.headers["content-length"], path
         assert head_response.headers["content-type"] == \

@@ -65,9 +65,11 @@ Publication is rebuilt beside the current one (v1), whose data is frozen.
      `version=<reference_version>`. Matching fingerprint → same body and strong ETag,
      `Cache-Control: public, max-age=31536000, immutable`; mismatch → `409` typed
      `version_perimee` (the session-pinning reload state) before any cell fetch; absent →
-     unchanged. It combines with axis filters and `cibles`; `catalogue` stays short-lived as
-     the entry point that says what is current. The app data layer sends the pinned
-     catalogue/reference fingerprint on every values/targets read. nginx
+     unchanged. It combines with axis filters and `cibles`. `catalogue` is the entry point
+     that says what is current: it is served `Cache-Control: public, no-cache` (strong ETag
+     kept; unchanged catalogue → 304), so a fresh session always revalidates and learns a
+     republish; the app data layer fetches it with `cache: 'no-cache'`. The layer sends the
+     pinned catalogue/reference fingerprint on every values/targets read. nginx
      (`api/deploy/nginx-api.conf`) has no cache directive and passes `Cache-Control` and
      `ETag` through untouched.
 7. **Proof without an authority.**

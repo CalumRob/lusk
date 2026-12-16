@@ -814,6 +814,7 @@ describe('couche de données v2 — erreurs typées', () => {
     await expect(ressource('aedar_distribution', {})).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { cibles: 'commune:29001' })).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { set: 'tous_territoires' })).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', { version: 'empreinte' })).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { horizon: 15 } as never)).rejects.toBeInstanceOf(ErreurFiltre)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -1246,5 +1247,63 @@ describe('couche de données v2 — URLs empreintées et immuables (#1543)', () 
     expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
     await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
     await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+  })
+
+  it('relit le catalogue en no-cache et sort de la boucle périmée après republication', async () => {
+    let republication = false
+    const routes = {
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite', { contentHash: republication ? HASH_B : HASH_A }),
+      ])),
+      valeurs: (url: string) => {
+        if (!republication) {
+          return reponseJson(corpsValeurs('densite', [ligneDensite], { contentHash: HASH_A }))
+        }
+        if (url.includes(`version=${HASH_A}`)) {
+          return reponseJson({
+            detail: {
+              code: 'version_perimee',
+              message: 'resource republished',
+              requested_version: HASH_A,
+              current_version: HASH_B,
+            },
+          }, 409)
+        }
+        if (url.includes(`version=${HASH_B}`)) {
+          return reponseJson(corpsValeurs('densite', [ligneDensite], { contentHash: HASH_B }))
+        }
+        throw new Error(`version attendue dans ${url}`)
+      },
+    }
+    const ancienneSession = installerFetch(routes)
+    expect((await catalogue()).parId.get('densite')?.contentHash).toBe(HASH_A)
+    expect(ancienneSession.mock.calls[0]![1]).toMatchObject({ cache: 'no-cache' })
+
+    republication = true
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'http_409',
+      codeApi: 'version_perimee',
+      chemin: `${CHEMIN_VALEURS}/densite?version=${HASH_A}`,
+    })
+    expect(etatSession().value.miseAJourRequise).toBe(true)
+    const appelReference = ancienneSession.mock.calls
+      .find(([url]) => String(url).startsWith(CHEMIN_REFERENCE))
+    expect(appelReference?.[1]).not.toHaveProperty('cache')
+
+    // A fresh page uses a fresh session identity and revalidates the catalogue.
+    const nouvelleSession = installerFetch(routes)
+    expect((await catalogue()).parId.get('densite')?.contentHash).toBe(HASH_B)
+    const lue = await ressource('densite')
+    expect(lue.contentHash).toBe(HASH_B)
+    expect(etatSession().value).toEqual({ referenceVersion: REF, miseAJourRequise: false })
+    expect(nouvelleSession.mock.calls[0]![1]).toMatchObject({ cache: 'no-cache' })
+    expect(urls(nouvelleSession)).toEqual([
+      CHEMIN_CATALOGUE,
+      CHEMIN_REF_VERSION(REF),
+      `${CHEMIN_VALEURS}/densite?version=${HASH_B}`,
+    ])
   })
 })

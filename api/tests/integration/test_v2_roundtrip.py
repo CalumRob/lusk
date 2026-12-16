@@ -380,6 +380,7 @@ def _assert_rows_match(api_rows, expected_rows, descriptor):
 def test_catalogue_descriptor_and_hash_match_manifest(roundtrip):
     response = roundtrip.client.get("/api/v2/catalogue")
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, no-cache"
     body = response.json()
     assert body["reference_version"] == roundtrip.manifest["reference_version"]
     listed = {entry["descriptor"]["resource_id"]: entry
@@ -398,6 +399,11 @@ def test_catalogue_descriptor_and_hash_match_manifest(roundtrip):
         assert entry["row_count"] == expected["row_count"], resource_id
         assert entry["element_count"] == expected["element_count"], \
             resource_id
+    unchanged = roundtrip.client.get(
+        "/api/v2/catalogue", headers={"if-none-match": response.headers["etag"]})
+    assert unchanged.status_code == 304
+    assert unchanged.content == b""
+    assert unchanged.headers["cache-control"] == "public, no-cache"
 
 
 def test_targets_order_matches_manifest(roundtrip):

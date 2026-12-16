@@ -7,15 +7,16 @@ adds only HTTP: routing, ``If-None-Match`` handling and the §6 error envelope.
 Contracts (design-1357 as amended by the owner decisions on #1357):
 
 - **Cache (Q5, owner's choice):** ``Cache-Control: public, max-age=300,
-  must-revalidate`` plus a strong ETag on all three routes — *not* the design
-  note's ``no-cache``. Up to five minutes of staleness after a publish is the
-  accepted trade-off; revalidation then answers 304 from the preimage ETag.
-  **#1543 (amending #1366 Q2):** ``values`` accepts ``version=<content_hash>``
-  and ``targets`` accepts ``version=<reference_version>``; a matching
-  fingerprint answers ``public, max-age=31536000, immutable`` with the same
-  ETag and body, a mismatch is the typed 409 ``version_perimee`` (before any
-  cell fetch and before ``If-None-Match``), and an absent ``version`` keeps the
-  short policy above. ``catalogue`` stays short-lived.
+  must-revalidate`` plus a strong ETag on ``values``/``targets`` without a
+  fingerprint. **#1543 (amending #1366 Q2):** ``values`` accepts
+  ``version=<content_hash>`` and ``targets`` accepts
+  ``version=<reference_version>``; a matching fingerprint answers
+  ``public, max-age=31536000, immutable`` with the same ETag and body, a
+  mismatch is the typed 409 ``version_perimee`` (before any cell fetch and
+  before ``If-None-Match``), and an absent ``version`` keeps the short policy.
+  ``catalogue`` is the entry point that says what is current: it answers
+  ``public, no-cache`` (strong ETag kept; unchanged catalogue → 304), so a
+  fresh session always revalidates and sees a republish.
 - **Values order (§5):** raw multi-value query params → repeated ``set``
   param check (422 ``duplicate_parameter``, handler-level, never
   first/last-wins) → ``validate_filter_pairs`` (a repeated axis is a typed
@@ -62,10 +63,13 @@ from api.v2_reads import (
     V2Reader,
 )
 
-__all__ = ["CACHE_CONTROL", "CACHE_CONTROL_IMMUTABLE", "app", "create_app_v2"]
+__all__ = ["CACHE_CONTROL", "CACHE_CONTROL_CATALOGUE",
+           "CACHE_CONTROL_IMMUTABLE", "app", "create_app_v2"]
 
-#: Owner decision Q5 on #1357 (over the design note's ``no-cache``).
+#: Owner decision Q5 on #1357: short-lived unfingerprinted values/targets.
 CACHE_CONTROL = "public, max-age=300, must-revalidate"
+#: #1543: the catalogue entry point is always revalidated (strong ETag kept).
+CACHE_CONTROL_CATALOGUE = "public, no-cache"
 #: Owner decision #1543 (amending #1366 Q2): a URL carrying the published
 #: fingerprint may be kept for a year; a stale one is refused as 409.
 CACHE_CONTROL_IMMUTABLE = "public, max-age=31536000, immutable"
@@ -87,18 +91,22 @@ def _unavailable() -> DatabaseUnavailableError:
     return DatabaseUnavailableError("the v2 database is unavailable")
 
 
-def _cache_headers(etag: str, immutable: bool = False) -> dict:
-    return {"ETag": etag,
-            "Cache-Control": CACHE_CONTROL_IMMUTABLE if immutable else CACHE_CONTROL}
+def _cache_headers(etag: str, cache_control: str) -> dict:
+    return {"ETag": etag, "Cache-Control": cache_control}
 
 
-def _not_modified(etag: str, immutable: bool = False) -> Response:
-    return Response(status_code=304, headers=_cache_headers(etag, immutable))
+def _not_modified(etag: str, cache_control: str) -> Response:
+    return Response(status_code=304, headers=_cache_headers(etag, cache_control))
 
 
-def _ok(body: bytes, etag: str, immutable: bool = False) -> Response:
+def _ok(body: bytes, etag: str, cache_control: str) -> Response:
     return Response(content=body, media_type="application/json",
-                    headers=_cache_headers(etag, immutable))
+                    headers=_cache_headers(etag, cache_control))
+
+
+def _cache_control_for(version: "str | None") -> str:
+    """The one policy decision for a values/targets response (#1543)."""
+    return CACHE_CONTROL_IMMUTABLE if version is not None else CACHE_CONTROL
 
 
 def _version_param(raw_pairs) -> "str | None":
@@ -172,8 +180,9 @@ def create_app_v2(pool_factory=None) -> FastAPI:
                                            payload["resources"])
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), etag):
-                return _not_modified(etag)
-            return _ok(serialize(payload, "the catalogue"), etag)
+                return _not_modified(etag, CACHE_CONTROL_CATALOGUE)
+            return _ok(serialize(payload, "the catalogue"), etag,
+                       CACHE_CONTROL_CATALOGUE)
         except Exception as exc:
             # Typed reader errors are mapped by the registered handler.
             if isinstance(exc, V2ReadError):
@@ -188,12 +197,12 @@ def create_app_v2(pool_factory=None) -> FastAPI:
             etag = v2_reads.etag_targets(payload["set_id"],
                                          payload["reference_version"],
                                          payload["members"])
-            immutable = version is not None
+            cache_control = _cache_control_for(version)
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), etag):
-                return _not_modified(etag, immutable)
+                return _not_modified(etag, cache_control)
             return _ok(serialize(payload, f"target set {set_id!r}"), etag,
-                       immutable)
+                       cache_control)
         except Exception as exc:
             if isinstance(exc, V2ReadError):
                 raise
@@ -221,12 +230,12 @@ def create_app_v2(pool_factory=None) -> FastAPI:
             prepared = reader.resolve_values(
                 resource_id, target_set=target_set, cibles=cibles or None,
                 filter_pairs=axis_pairs, version=version)
-            immutable = version is not None
+            cache_control = _cache_control_for(version)
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), prepared.etag):
-                return _not_modified(prepared.etag, immutable)
+                return _not_modified(prepared.etag, cache_control)
             body = reader.values_body(prepared)
-            return _ok(body, prepared.etag, immutable)
+            return _ok(body, prepared.etag, cache_control)
         except Exception as exc:
             if isinstance(exc, V2ReadError):
                 raise

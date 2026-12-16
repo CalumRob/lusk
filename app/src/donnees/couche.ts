@@ -10,12 +10,15 @@
  *   shared promise, so concurrent asks make one request. Whole-resource
  *   reads stay the default for everything that compares; a figure about one
  *   territory (or a few) reads only those targets (#1521, amending #1366 Q1).
+ *   The catalogue is fetched with `cache: 'no-cache'` (the API serves it
+ *   `public, no-cache` with a strong ETag), so every fresh session
+ *   revalidates: unchanged catalogue → 304, republished catalogue → 200 with
+ *   the new fingerprints, never a stale-catalogue loop.
  * - every values/targets URL carries the pinned fingerprint (#1543, amending
  *   #1366 Q2): `version=<content_hash>` from the catalogue on values reads and
  *   `version=<reference_version>` on the reference read, so the API serves
- *   them `immutable` and only the short-lived catalogue is revalidated on a
- *   later visit. A fingerprint the API no longer publishes is the typed 409
- *   `version_perimee`. Nothing is persistent: the browser HTTP cache keeps
+ *   them `immutable`. A fingerprint the API no longer publishes is the typed
+ *   409 `version_perimee`. Nothing is persistent: the browser HTTP cache keeps
  *   those URLs; the layer stores nothing outside memory.
  * - the session is pinned to the reference version from the catalogue read at
  *   start. A response on another `reference_version`, or an API 409 (stale
@@ -175,16 +178,21 @@ function erreurPourReponse(chemin: string, statut: number, detail: DetailApi): E
  * One bounded GET under the shared transport deadline: headers and JSON body
  * are inside the deadline, the stalled socket is aborted on timeout, and a
  * timeout is a failed request (never an empty result). The URL is plain so
- * the browser HTTP cache keeps its ETag / max-age=300, must-revalidate policy.
+ * the browser HTTP cache keeps the API's ETag / Cache-Control policy; the
+ * catalogue adds `cache: 'no-cache'` so a fresh session always revalidates it.
  */
-async function lireJson(session: SessionDonnees, chemin: string): Promise<unknown> {
+async function lireJson(
+  session: SessionDonnees,
+  chemin: string,
+  cache?: RequestCache,
+): Promise<unknown> {
   verifierSession(session, chemin)
   const fetchImpl = session.fetchImpl
   const brut = await withTransportDeadline(
     async (signal) => {
       let reponse: Response
       try {
-        reponse = await fetchImpl(chemin, { signal })
+        reponse = await fetchImpl(chemin, cache === undefined ? { signal } : { signal, cache })
       } catch (cause) {
         throw new ErreurReseau(
           chemin,
@@ -267,7 +275,7 @@ function catalogueDeSession(session: SessionDonnees): Promise<Catalogue> {
 
 async function chargerCatalogue(session: SessionDonnees): Promise<Catalogue> {
   verifierSession(session, CHEMIN_CATALOGUE)
-  const brut = await lireJson(session, CHEMIN_CATALOGUE)
+  const brut = await lireJson(session, CHEMIN_CATALOGUE, 'no-cache')
   verifierVersion(session, lireVersionBrute(brut, CHEMIN_CATALOGUE), CHEMIN_CATALOGUE)
   const catalogue = decoderCatalogue(brut, CHEMIN_CATALOGUE)
   verifierSession(session, CHEMIN_CATALOGUE)

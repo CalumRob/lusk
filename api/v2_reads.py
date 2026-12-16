@@ -134,6 +134,16 @@ class VersionPerimeeError(V2ReadError):
     code = "version_perimee"
 
 
+def _require_version(version: Optional[str], current_version: str,
+                     subject: str) -> None:
+    """The one fingerprint check (#1543) shared by targets and values."""
+    if version is not None and version != current_version:
+        raise VersionPerimeeError(
+            f"{subject} is published at version {current_version!r}, "
+            f"not the requested version {version!r}",
+            requested_version=version, current_version=current_version)
+
+
 class ResponseTooLargeError(V2ReadError):
     status = 413
     code = "response_too_large"
@@ -711,11 +721,7 @@ class V2Reader:
         if version_row is None:
             raise DatabaseUnavailableError("no live territory reference is published")
         live_version = version_row[0]
-        if version is not None and version != live_version:
-            raise VersionPerimeeError(
-                f"target set {set_id!r} is published on reference "
-                f"{live_version!r}, not the requested version {version!r}",
-                requested_version=version, current_version=live_version)
+        _require_version(version, live_version, f"target set {set_id!r}")
         members = [dict(zip(_MEMBER_FIELDS, member_row)) for member_row in
                    connection.execute(_SQL_MEMBERS, (row[0],)).fetchall()]
         return {"set_id": row[1], "reference_version": live_version,
@@ -866,11 +872,7 @@ class V2Reader:
                 f"{reference_version!r}, the live reference is {live_version!r}",
                 resource_reference_version=reference_version,
                 reference_version=live_version)
-        if version is not None and version != content_hash:
-            raise VersionPerimeeError(
-                f"resource {resource_id!r} is published at version "
-                f"{content_hash!r}, not the requested version {version!r}",
-                requested_version=version, current_version=content_hash)
+        _require_version(version, content_hash, f"resource {resource_id!r}")
 
         return PreparedValues(
             resource_id=resource_id, content_hash=content_hash,
