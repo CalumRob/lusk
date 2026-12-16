@@ -631,7 +631,7 @@ export function decoderRessourceLue(
       }
       if (ligne.type === 'valeur') {
         return {
-          genre: 'propre',
+          genre: ligne.genre,
           statut,
           indexJeuSources,
           composable: false,
@@ -639,7 +639,7 @@ export function decoderRessourceLue(
         }
       }
       return {
-        genre: 'propre',
+        genre: ligne.genre,
         statut,
         indexJeuSources,
         composable: true,
