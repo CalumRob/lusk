@@ -236,6 +236,8 @@ export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 export const FIGURE_TERRITOIRE_ALPHA_LABEL = 'Alpha'
 /** Lecture d'une sélection aux alphas distincts : jamais une valeur pleine inventée. */
 export const FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL = 'Plusieurs valeurs'
+/** Unité affichée contre la saisie numérique d'alpha. */
+export const FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL = '%'
 export function figureTerritoireAlphaValeurLabel(valeur: number | null): string {
   return valeur === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : `${valeur} %`
 }

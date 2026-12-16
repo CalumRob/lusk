@@ -18,6 +18,7 @@ import {
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
   FIGURE_TERRITOIRE_ALPHA_LABEL,
   FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT,
   FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT,
@@ -43,7 +44,6 @@ import {
   PLURIELS_NIVEAUX,
   figureFiltreRetenusLabel,
   figureBarresSousBarreLabel,
-  figureTerritoireAlphaValeurLabel,
   figureTerritoireAvertissementTotalLabel,
   figureTerritoireFiltreSegmentLabel,
   figureTerritoireFiltreSegmentScopeLabel,
@@ -668,7 +668,6 @@ function confirmerDialogue(): void {
         <li v-for="cible in ciblesChoisies" :key="cible.key" :data-binding-cible="cible.key">
           <span class="onglet-territoire__binding-nom">{{ cible.label }}</span>
           <span class="onglet-territoire__binding-valeur" data-binding>{{ libelleCible(cible) }}</span>
-          <span class="onglet-territoire__binding-alpha" :data-alpha-cible="cible.key">{{ figureTerritoireAlphaValeurLabel(alphaEffectif(cible.alpha)) }}</span>
         </li>
       </ul>
       <label class="onglet-territoire__alpha">
@@ -686,21 +685,23 @@ function confirmerDialogue(): void {
           :aria-valuetext="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
           @input="surAlpha"
         />
-        <input
-          v-model="alphaSaisieTexte"
-          type="number"
-          class="onglet-territoire__alpha-saisie"
-          min="0"
-          max="100"
-          step="1"
-          data-alpha-saisie
-          :placeholder="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
-          :aria-label="FIGURE_TERRITOIRE_ALPHA_LABEL"
-          :data-alpha-saisie-mixte="alphaSelection === null ? '' : undefined"
-          @change="validerAlphaSaisie"
-          @keydown.enter="surAlphaSaisieEntree"
-        />
-        <output class="onglet-territoire__alpha-valeur" data-alpha-valeur>{{ figureTerritoireAlphaValeurLabel(alphaSelection) }}</output>
+        <span class="onglet-territoire__alpha-saisie-wrap">
+          <input
+            v-model="alphaSaisieTexte"
+            type="number"
+            class="onglet-territoire__alpha-saisie"
+            min="0"
+            max="100"
+            step="1"
+            data-alpha-saisie
+            :placeholder="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
+            :aria-label="FIGURE_TERRITOIRE_ALPHA_LABEL"
+            :data-alpha-saisie-mixte="alphaSelection === null ? '' : undefined"
+            @change="validerAlphaSaisie"
+            @keydown.enter="surAlphaSaisieEntree"
+          />
+          <span class="onglet-territoire__alpha-unite" aria-hidden="true">{{ FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL }}</span>
+        </span>
       </label>
       <div class="onglet-territoire__actions">
         <span class="onglet-territoire__territoire">
@@ -893,13 +894,15 @@ function confirmerDialogue(): void {
 .onglet-territoire__bindings li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 2px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
 .onglet-territoire__binding-nom { font: 400 0.82rem/1.3 var(--font-body); }
 .onglet-territoire__binding-valeur { color: var(--text-secondary); font: var(--type-figure-legend); }
-.onglet-territoire__binding-alpha { color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .onglet-territoire__alpha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .onglet-territoire__alpha-plage { flex: 1 1 10rem; min-width: 0; max-width: 100%; accent-color: var(--red, var(--accent-primary)); }
 .onglet-territoire__alpha-plage--indetermine::-webkit-slider-thumb { opacity: 0; }
 .onglet-territoire__alpha-plage--indetermine::-moz-range-thumb { opacity: 0; }
-.onglet-territoire__alpha-saisie { width: 5.25rem; min-height: 2rem; padding: 0.25rem 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; }
-.onglet-territoire__alpha-valeur { min-width: 3.5rem; text-align: right; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.onglet-territoire__alpha-saisie-wrap { display: inline-flex; align-items: center; gap: 2px; min-height: 2rem; padding: 0.25rem 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; }
+.onglet-territoire__alpha-saisie { width: 3.5rem; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; }
+.onglet-territoire__alpha-saisie:focus { outline: none; }
+.onglet-territoire__alpha-saisie-wrap:focus-within { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 1px; }
+.onglet-territoire__alpha-unite { color: var(--text-secondary); font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; user-select: none; }
 .onglet-territoire__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .onglet-territoire__filtre { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 22%, transparent); }
 .onglet-territoire__filtre-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

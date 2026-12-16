@@ -1275,11 +1275,10 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(plage().attributes('min')).toBe('0')
     expect(plage().attributes('max')).toBe('100')
     expect((plage().element as HTMLInputElement).value).toBe('45')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('45 %')
-    expect(w.find('[data-alpha-cible="b1::0"]').text()).toBe('45 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('45')
 
     await plage().setValue('70')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('70 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('70')
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(70)
@@ -1298,9 +1297,9 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-territoire-cible="b1::0"]').trigger('click')
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('100 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('100')
     await w.find('[data-alpha-plage]').setValue('60')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('60 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(60)
@@ -1311,7 +1310,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await attendreAcquisitions()
     await w2.find('[data-onglet="territoire"]').trigger('click')
     await w2.find('[data-territoire-cible="b1::0"]').trigger('click')
-    expect(w2.find('[data-alpha-valeur]').text()).toBe('60 %')
+    expect((w2.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     await w2.find('[data-alpha-plage]').setValue('100')
     await boutonTexte(w2, 'Valider').trigger('click')
     const plein = w2.emitted('save')!.at(-1)![0] as CahierFigureSpec
@@ -1342,10 +1341,11 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-territoire-cible="b1::0"]').trigger('click')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('45 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('45')
     expect(w.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
-    expect(w.find('[data-alpha-valeur]').text()).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('')
+    expect(w.find('[data-alpha-saisie]').attributes('placeholder')).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
     const plage = w.find('[data-alpha-plage]')
     expect(plage.attributes('data-alpha-indetermine')).toBeDefined()
     expect(plage.classes()).toContain('onglet-territoire__alpha-plage--indetermine')
@@ -1353,7 +1353,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(plage.attributes('value')).toBeUndefined()
 
     await plage.setValue('60')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('60 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     expect(w.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
@@ -1386,7 +1386,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await w70.find('[data-onglet="territoire"]').trigger('click')
     await w70.find('[data-territoire-cible="b1::0"]').trigger('click')
     await w70.find('[data-territoire-cible="b2::0"]').trigger('click')
-    expect(w70.find('[data-alpha-valeur]').text()).toBe('70 %')
+    expect((w70.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('70')
     expect(w70.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
     expect((w70.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('70')
 
@@ -1395,7 +1395,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await wAbsent.find('[data-onglet="territoire"]').trigger('click')
     await wAbsent.find('[data-territoire-cible="b1::0"]').trigger('click')
     await wAbsent.find('[data-territoire-cible="b2::0"]').trigger('click')
-    expect(wAbsent.find('[data-alpha-valeur]').text()).toBe('100 %')
+    expect((wAbsent.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('100')
     expect(wAbsent.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
     expect((wAbsent.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('100')
   })
@@ -1449,7 +1449,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     // Le curseur met la saisie à jour.
     await w.find('[data-alpha-plage]').setValue('60')
     expect((saisie().element as HTMLInputElement).value).toBe('60')
-    expect(w.find('[data-alpha-valeur]').text()).toBe('60 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('60')
     // Taper ne commet rien tant que la valeur n'est pas validée : on simule la
     // frappe (`input` seul — `setValue` de VTU émet aussi `change`).
     const taper = async (valeur: string) => {
@@ -1458,18 +1458,17 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
       await champ.trigger('input')
     }
     await taper('37')
-    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('60 %')
-    expect(w.find('[data-alpha-cible="s2"]').text()).toBe('60 %')
+    expect((w.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('60')
     await saisie().trigger('change')
     await flushPromises()
-    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('37 %')
-    expect(w.find('[data-alpha-cible="s2"]').text()).toBe('37 %')
     expect((saisie().element as HTMLInputElement).value).toBe('37')
+    expect((w.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('37')
     // Entrée commet aussi, en une seule écriture collective.
     await taper('55')
     await saisie().trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('55 %')
+    expect((saisie().element as HTMLInputElement).value).toBe('55')
+    expect((w.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('55')
     // Bornes : au-delà de 100 = 100 (série pleine couleur, alpha absent), sous 0 = 0.
     await taper('150')
     await saisie().trigger('change')
@@ -1478,13 +1477,11 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await taper('-5')
     await saisie().trigger('change')
     await flushPromises()
-    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('0 %')
     expect((saisie().element as HTMLInputElement).value).toBe('0')
     // Vide = aucune écriture, la saisie revient à la valeur stockée.
     await taper('')
     await saisie().trigger('change')
     await flushPromises()
-    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('0 %')
     expect((saisie().element as HTMLInputElement).value).toBe('0')
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
@@ -1510,8 +1507,8 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await saisie.trigger('input')
     await saisie.trigger('change')
     await flushPromises()
-    expect(w.find('[data-alpha-cible="b1::0"]').text()).toBe('37 %')
-    expect(w.find('[data-alpha-cible="b2::0"]').text()).toBe('37 %')
+    expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('37')
+    expect((w.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('37')
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(37)
