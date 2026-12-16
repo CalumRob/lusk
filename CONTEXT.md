@@ -320,12 +320,20 @@ The group statistic of an Indicateur composable: Σ numérateurs / Σ dénominat
 _Avoid_: médiane (retired by ADR-0053), moyenne pondérée (ambiguous: by what?), moyenne à poids égal (for a composable Indicateur), « pooled »
 
 **Moyenne des valeurs** (ADR-0053):
-The group statistic of a non-composable Indicateur: the plain mean of the members' published values, each member counting once. Not transitive, still published as a reading.
+The plain mean of the members' published values, each member counting once: the declared fallback **Combinaison** of a non-composable figure that cannot be retrieved exactly from its members (a median, a decile, a curve point). Not transitive, still published as a reading.
 _Avoid_: moyenne des médianes (as if it were a group median), médiane
+
+**Combinaison** (owner, 2026-12-16, #1366):
+How a non-composable figure combines over a **Cohorte**, declared by its producer as a fact of the figure: *somme* (counts, lengths, amounts, memberships — exact), *minimum* or *maximum* (exact: the least of the members' minima, the greatest of their maxima), or *moyenne des valeurs* (the declared approximation). Declared per resource, or per statistic where one resource mixes them; whatever is exactly retrievable from the members is retrieved. A composable Indicateur needs none: it always reads its group through the **Moyenne poolée**.
+_Avoid_: agrégation (too vague), dérivation (ADR-0054: how a producer obtained a published level, not how a group combines), règle de calcul
+
+**Cohorte** (owner, 2026-12-14; widened 2026-12-16):
+A group of territories of one level whose figure the app composes by the one law — **Moyenne poolée** for a composable Indicateur, its **Combinaison** otherwise — instead of reading a published value: selected through the reference (an **Appartenance territoriale** or a **Catégorie territoriale**: an AAV, a UU, a BV, a density class, a littoral class), through a **Filtre de population**, or both. A producer never publishes it. An official territory (EPCI, département, région) is never a Cohorte: its own published value is read.
+_Avoid_: agrégat publié, preset publié (the retired producer-side groups), groupe fixe
 
 **Ensemble de cibles** (ADR-0053):
 The ordered set of targets a resource publishes for: a territory level (communes, EPCI, départements, région) or a named set declared by the resource (e.g. the reference curves). A comparison group is any subset of one Ensemble de cibles, chosen by the app through membership (EPCI, département, density class, littoral…).
-_Avoid_: niveau (only for territory levels), cohorte (the pre-ADR-0053 server-side group)
+_Avoid_: niveau (only for territory levels), cohorte (a **Cohorte** is a group composed by the app, not a published set)
 
 **Référence territoriale vivante** (ADR-0053):
 The single live version of the territory reference: the order and memberships of every Ensemble de cibles. Every published resource is aligned to it; a new reference means republishing every resource on it.
