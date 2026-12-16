@@ -79,3 +79,17 @@ test_that("sources_depuis_vintages remplit attribution et url depuis la table", 
   expect_identical(res$url, attendu$url)
   expect_true(all(grepl("^https://", res$url)))
 })
+
+test_that("la table des 78 sources est figée (digest canonique)", {
+  table <- sources_attributions()
+  expect_identical(nrow(table), 78L)
+  table <- table[order(table$source_id), , drop = FALSE]
+  lignes <- paste(table$source_id, table$attribution, table$url, sep = "|")
+  empreinte <- as.character(openssl::sha256(charToRaw(enc2utf8(
+    paste(lignes, collapse = "\n")
+  ))))
+  expect_identical(
+    empreinte,
+    "b827208635880e043ab69d1c4269aa261b3ca09c5703efc82616e3daf62a6204"
+  )
+})
