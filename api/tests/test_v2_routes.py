@@ -687,6 +687,22 @@ def test_values_cibles_unknown_target_is_404_typed_and_never_fetches_cells():
     assert conn.cell_fetch_calls == []
 
 
+def test_values_cibles_unknown_target_resolves_before_duplicate_axis():
+    # Review #1532: cibles validation precedes axis validation, so an unknown
+    # target answers 404 (not the duplicate-axis 422).
+    client, _pool, conn, _world = make_client()
+    response = client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", "commune:99999"), ("typequ", "A"), ("typequ", "B")])
+    assert response.status_code == 404
+    found = detail(response)
+    assert found["code"] == "target_not_found"
+    assert found["target"] == "commune:99999"
+    assert found["target_set"] == "tous_territoires"
+    assert set(found) == {"code", "message", "target", "target_set"}
+    assert conn.cell_fetch_calls == []
+
+
 def test_values_cibles_duplicate_target_is_422_and_unknown_resource_is_404_first():
     client, _pool, conn, _world = make_client()
     response = client.get(

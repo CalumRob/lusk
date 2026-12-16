@@ -29,7 +29,7 @@ Contracts (design-1357 as amended by the owner decisions on #1357):
   repeatable ``cibles`` query parameter naming target keys
   (``type:code``) of the resource's target set. Request order is the
   response order; arrays are sliced to those targets and the body echoes
-  the ordered list in ``targets`` (``null`` on a whole-resource read).
+  the ordered list in ``targets`` (the key is omitted on a whole-resource read).
 - **Errors (§6):** every typed ``V2ReadError`` answers its status with
   ``{"detail": {"code", "message", …extra}}`` exactly. Unexpected failures
   answer 503 ``database_unavailable`` with a fixed message — connection
@@ -50,12 +50,10 @@ from fastapi.responses import JSONResponse, Response
 
 from api import v2_reads
 from api.v2_reads import (
-    AxisNotDeclaredError,
     DatabaseUnavailableError,
     V2IntegrityError,
     V2ReadError,
     V2Reader,
-    validate_filter_pairs,
 )
 
 __all__ = ["CACHE_CONTROL", "app", "create_app_v2"]
@@ -190,24 +188,11 @@ def create_app_v2(pool_factory=None) -> FastAPI:
             cibles = [value for name, value in raw_pairs if name == "cibles"]
             axis_pairs = [(name, value) for name, value in raw_pairs
                           if name not in ("set", "cibles")]
-            try:
-                selected = validate_filter_pairs(axis_pairs)
-            except AxisNotDeclaredError as duplicate:
-                # §5 order: resource resolution BEFORE axis validation.
-                # ``axis_names`` answers the typed 404/503 for an unknown
-                # or incoherent resource (those propagate, taking
-                # precedence); only a resolved resource's duplicate axis
-                # answers the 422, carrying its exact declared axes. No
-                # stale/set gate on this path (see V2Reader.axis_names).
-                declared = make_reader().axis_names(resource_id)
-                raise AxisNotDeclaredError(
-                    duplicate.message, axis=duplicate.axis,
-                    declared_axes=declared) from duplicate
 
             reader = make_reader()
             prepared = reader.resolve_values(
-                resource_id, target_set=target_set, filters=dict(selected),
-                cibles=cibles or None)
+                resource_id, target_set=target_set, cibles=cibles or None,
+                filter_pairs=axis_pairs)
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), prepared.etag):
                 return _not_modified(prepared.etag)

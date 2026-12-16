@@ -705,7 +705,8 @@ class V2Reader:
 
     def resolve_values(self, resource_id: str, *, target_set: Optional[str] = None,
                        filters: Optional[Mapping[str, str]] = None,
-                       cibles: Optional[Iterable[str]] = None) -> PreparedValues:
+                       cibles: Optional[Iterable[str]] = None,
+                       filter_pairs: Optional[Iterable[tuple]] = None) -> PreparedValues:
         """Validate a values request without touching any ``cell`` array.
 
         Order (design §5): resource (404) → descriptor cross-checks (503) →
@@ -717,7 +718,8 @@ class V2Reader:
         with self._transaction() as connection:
             return self._resolve_values(connection, resource_id,
                                         target_set=target_set, filters=filters,
-                                        cibles=cibles)
+                                        cibles=cibles,
+                                        filter_pairs=filter_pairs)
 
     def _resource_identity(self, connection, resource_id):
         """The resource row + cross-checked descriptor, or the typed refusal.
@@ -776,7 +778,7 @@ class V2Reader:
         return targets, tuple(positions)
 
     def _resolve_values(self, connection, resource_id, *, target_set, filters,
-                        cibles=None):
+                        cibles=None, filter_pairs=None):
         (set_id_db, set_slug, descriptor, content_hash,
          reference_version) = self._resource_identity(connection, resource_id)
 
@@ -799,9 +801,22 @@ class V2Reader:
         targets, target_positions = self._resolve_targets(
             connection, resource_id, resolved_set_id, resolved_slug, cibles)
 
-        filters = dict(filters or {})
         axes = descriptor["axes"]
         axis_names = tuple(axis["name"] for axis in axes)
+
+        if filter_pairs is not None:
+            # Duplicate-axis refusal happens after cibles validation (review
+            # #1532): `?cibles=<unknown>&typequ=A&typequ=B` must answer 404
+            # target_not_found, not 422 duplicate axis.
+            try:
+                filter_pairs = validate_filter_pairs(filter_pairs)
+            except AxisNotDeclaredError as duplicate:
+                raise AxisNotDeclaredError(
+                    duplicate.message, axis=duplicate.axis,
+                    declared_axes=list(axis_names)) from duplicate
+            filters = dict(filter_pairs)
+        else:
+            filters = dict(filters or {})
         for axis in filters:
             if axis not in axis_names:
                 raise AxisNotDeclaredError(
