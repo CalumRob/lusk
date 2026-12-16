@@ -218,11 +218,14 @@ export function aedarAccessSection(
 function aedarEvidenceSource(data: AedarReady | AedarTerritorySummary): AedarEvidenceSource | null {
   const source = data.provenance.sources[0]
   if (!source) return null
+  // Same shared source line as every other cahier figure: the descriptor's
+  // attribution as written, the vintage edition, licence and url. No second
+  // credit format and no internal code name.
   return {
-    label: source.attribution.toUpperCase().includes('AEDAR') ? 'AEDAR' : source.attribution || 'Source',
+    label: source.attribution || 'Source',
     version: source.vintage_id,
     url: source.source_url,
-    credit: source.attribution.match(/©\s*[^;—]+/u)?.[0]?.trim() ?? null,
+    credit: source.licence ?? null,
     // #1021 — the native source-record identity, licence and clocks are carried
     // additively; display copy above stays untouched.
     sourceId: source.source_id,

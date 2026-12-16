@@ -185,7 +185,14 @@ describe('aedarAccessSection', () => {
     expect(section.provenance).toEqual(['aedar_bretagne'])
     expect(section.evidence.diversityGap).toMatchObject({ value: 0, horizonMinutes: 15, territoryLead: 'à Test Commune' })
     expect(section.evidence.diversityGap.prose?.map((segment) => segment.value).join('')).toContain('à pied qu’en voiture dans la commune de Test Commune en 15 min')
-    expect(section.evidence.source).toMatchObject({ label: 'AEDAR', version: '2026-v1', url: 'https://example.com' })
+    // Same shared source line as every other cahier figure: attribution as written,
+    // edition, licence; no internal code name, no second credit format.
+    expect(section.evidence.source).toMatchObject({
+      label: 'AEDAR',
+      version: '2026-v1',
+      url: 'https://example.com',
+      credit: 'Licence Ouverte',
+    })
     expect(section.evidence.sectionProse.flat().map((segment) => segment.value).join(' ')).toContain('pour élucider l')
     expect(section.evidence.sectionProse.flat().map((segment) => segment.value).join(' ')).toContain('sélectionnable via la légende')
     expect(section.evidence.sectionProse.flat().map((segment) => segment.value).join(' ')).not.toContain('transit_gain')
@@ -285,15 +292,27 @@ describe('aedarAccessSection', () => {
     if (section.evidence?.kind !== 'aedar-access') throw new Error('aedar-access evidence expected')
     expect(section.evidence.source?.label).toBe('Source')
     expect(section.evidence.source?.label).not.toBe('aedar_bretagne')
-    expect(section.evidence.source?.credit).toBeNull()
+    // Credit is the licence (same shared source line as other cahier figures), not a regex extract.
+    expect(section.evidence.source?.credit).toBe('Licence Ouverte')
   })
 
-  it('keeps source attribution compact and metadata-derived', () => {
+  it('page-1 AEDAR stamp uses the shared source line (attribution as written, edition, licence) — once, never "AEDAR", no duplicated credit', () => {
     const data = aedarSummary('22001')
-    data.provenance.sources[0]!.attribution = '© OpenStreetMap contributors; données AEDAR - licence ODbL'
+    data.provenance.sources[0]!.attribution = "Lusk, d'après la BPE (INSEE), © les contributeurs d'OpenStreetMap"
+    data.provenance.sources[0]!.vintage_id = '2026-v1'
+    data.provenance.sources[0]!.licence = 'odbl'
     const section = aedarAccessSection(data, territory)
     if (section.evidence?.kind !== 'aedar-access') throw new Error('aedar-access evidence expected')
-    expect(section.evidence.source).toMatchObject({ label: 'AEDAR', version: '2026-v1', credit: '© OpenStreetMap contributors' })
+    const source = section.evidence.source!
+    // Exact reader-facing text: label + space + version + " · " + credit.
+    const rendered = `${source.label} ${source.version} · ${source.credit}`
+    expect(rendered).toBe("Lusk, d'après la BPE (INSEE), © les contributeurs d'OpenStreetMap 2026-v1 · odbl")
+    expect(rendered.match(/OpenStreetMap/gu)?.length).toBe(1)
+    expect(rendered).not.toContain('AEDAR')
+    // The full source set (4 per-level sources with the same identity) dedupes to one.
+    const fourLevels = [data.provenance.sources[0]!, data.provenance.sources[0]!, data.provenance.sources[0]!, data.provenance.sources[0]!]
+    const deduped = new Set(fourLevels.map((s) => `${s.attribution}|${s.vintage_id}|${s.licence}`))
+    expect(deduped.size).toBe(1)
   })
 })
 
