@@ -1,134 +1,97 @@
 <script setup lang="ts">
 /**
- * MapLegend — the map's legend (ui-elements.md §Map shell, layouts.md §3):
- * the ACTIVE LAYER's choropleth buckets (ADR-0019 — the legend follows the
- * layer the view passed down: its own libelle, unit, scale and breaks —
- * colour swatch + numeric range, colour is never the sole carrier, DESIGN.md
- * §8) plus the no-data row, or — in Aperçu (no layer) — the active mask
- * level's simple note. Collapsible.
+ * La légende de /carte sur les valeurs v2 (#1506) : les classes de l'échelle
+ * calculée sur le niveau actif (nombres déjà à l'échelle de la loi, unité
+ * affichée), puis une ligne par Statut de Cellule sans valeur présent dans le
+ * niveau — masquée, non disponible — avec sa raison lecteur, jamais un zéro.
+ * La couleur n'est jamais le seul porteur : chaque classe porte ses bornes.
  */
 import { ChevronDown } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
-import type { CoucheCarte } from '@/carte/coucheModel'
-import type { NiveauMasque } from '@/geo/types'
-import { NOMS_NIVEAUX } from '@/geo/types'
+import { formaterValeurCarte, texteStatutCarte } from '@/carte/affichageCarte'
+import { COULEUR_CONTOUR, COULEUR_NEUTRE } from '@/carte/couleurs'
+import { CARTE_TEXTES } from '@/carte/content/carteContent'
+import type { CelluleStatus } from '@/payload/celluleStatus'
 
-const props = defineProps<{
-  niveau: NiveauMasque
-  /** The active layer — null in Aperçu (the legend notes the masks only).
-   *  A programmes layer (membre / subvention, #282) renders its own legend. */
-  couche: CoucheCarte | null
-  couleurs: string[]
-  seuils: number[]
-  /** Une rampe divergente (ADR-0019) : les bornes positives portent leur signe
-   *  explicite (« +12 », jamais « 12 ») — la couleur n'est jamais le seul porteur. */
-  estDivergente: boolean
+const props = withDefaults(defineProps<{
+  titre: string
+  sousTitre?: string
   unite: string
-  estPourcentage: boolean
-  /** The map's neutral fill — the no-data swatch renders it verbatim (issue #68). */
-  couleurVide: string
-  /** The map's outline — keeps the lightened swatch legible (issue #68). */
-  couleurContour: string
-  /** The membership highlight — the categorical in/out swatch (#282). */
-  couleurMembre: string
-}>()
+  seuils: number[]
+  couleurs: string[]
+  estDivergente: boolean
+  statuts: readonly CelluleStatus[]
+}>(), { sousTitre: '' })
 
 const repliee = ref(false)
 
-/** French number — comma decimal, thin-space thousands (the legend's bounds).
- *  On a diverging ramp, positive bounds carry their explicit « + » (ADR-0019). */
 function formaterSeuil(x: number): string {
-  const brute = props.estPourcentage ? x * 100 : x
-  const fixe = brute.toFixed(brute % 1 === 0 ? 0 : 1)
-  const [entiers, decPart = ''] = fixe.split('.')
-  const decs = decPart.replace(/0+$/, '')
-  const groupes = entiers.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-  const nombre = decs ? `${groupes},${decs}` : groupes
-  return props.estDivergente && brute > 0 ? `+${nombre}` : nombre
+  const nombre = formaterValeurCarte(x)
+  return props.estDivergente && x > 0 ? `+${nombre}` : nombre
 }
 
 const bornes = computed<{ couleur: string; debut: string | null; fin: string | null }[]>(() => {
   if (props.seuils.length === 0) return []
-  const premier = props.seuils[0]
-  const dernier = props.seuils[props.seuils.length - 1]
+  const premier = props.seuils[0]!
+  const dernier = props.seuils[props.seuils.length - 1]!
   return [
-    { couleur: props.couleurs[0], debut: null, fin: formaterSeuil(premier) },
+    { couleur: props.couleurs[0] ?? '', debut: null, fin: formaterSeuil(premier) },
     ...props.seuils.slice(1).map((seuil, i) => ({
-      couleur: props.couleurs[i + 1],
-      debut: formaterSeuil(props.seuils[i]),
+      couleur: props.couleurs[i + 1] ?? '',
+      debut: formaterSeuil(props.seuils[i]!),
       fin: formaterSeuil(seuil),
     })),
     {
-      couleur: props.couleurs[props.seuils.length],
+      couleur: props.couleurs[props.seuils.length] ?? '',
       debut: formaterSeuil(dernier),
       fin: null,
     },
   ]
 })
+
+const titreAffiche = computed(() => props.titre.trim() || CARTE_TEXTES.legendeTitreParDefaut)
 </script>
 
 <template>
-  <section class="carte-legendes" :aria-label="couche ? `Légende — ${couche.libelle}` : 'Légende de la carte'">
+  <section class="carte-legendes" :aria-label="`Légende — ${titreAffiche}`">
     <button type="button" class="carte-legendes-entete" :aria-expanded="!repliee" @click="repliee = !repliee">
-      <h2 class="carte-legendes-titre">{{ couche ? couche.libelle : NOMS_NIVEAUX[niveau] }}</h2>
+      <span class="carte-legendes-titres">
+        <h2 class="carte-legendes-titre">{{ titreAffiche }}</h2>
+        <span v-if="sousTitre" class="carte-legendes-soustitre">{{ sousTitre }}</span>
+      </span>
       <AppIcon :icone="ChevronDown" :taille="16" class="carte-legendes-chevron" :class="{ 'est-replie': repliee }" />
     </button>
 
     <div v-show="!repliee" class="carte-legendes-corps">
-      <!-- #282 — une couche d'adhésion : la légende catégorielle in/out
-           (membre / hors programme), jamais des buckets numériques. -->
-      <template v-if="couche && couche.source === 'membre'">
-        <ul class="carte-legendes-gammes">
-          <li class="carte-legendes-gamme">
-            <span class="carte-legendes-swatch" :style="{ backgroundColor: couleurMembre }" aria-hidden="true" />
-            <span class="carte-legendes-gamme-texte">Membre du programme</span>
-          </li>
-          <li class="carte-legendes-gamme">
-            <span
-              class="carte-legendes-swatch carte-legendes-swatch--vide"
-              :style="{ backgroundColor: couleurVide, borderColor: couleurContour }"
-              aria-hidden="true"
-            />
-            <span class="carte-legendes-gamme-texte">Hors programme</span>
-          </li>
-        </ul>
-      </template>
+      <ul v-if="bornes.length > 0" class="carte-legendes-gammes">
+        <li v-for="(borne, index) in bornes" :key="index" class="carte-legendes-gamme">
+          <span class="carte-legendes-swatch" :style="{ backgroundColor: borne.couleur }" aria-hidden="true" />
+          <span class="carte-legendes-gamme-texte">
+            {{
+              borne.fin === null
+                ? `${borne.debut} et +`
+                : borne.debut === null
+                  ? `≤ ${borne.fin}`
+                  : `${borne.debut} – ${borne.fin}`
+            }}
+            <span v-if="unite.trim()" class="carte-legendes-unite">{{ unite }}</span>
+          </span>
+        </li>
+      </ul>
+      <p v-else class="carte-legendes-vide-texte">{{ CARTE_TEXTES.legendeSansValeur }}</p>
 
-      <template v-else-if="couche && bornes.length > 0">
-        <ul class="carte-legendes-gammes">
-          <li
-            v-for="(borne, index) in bornes"
-            :key="index"
-            class="carte-legendes-gamme"
-          >
-            <span class="carte-legendes-swatch" :style="{ backgroundColor: borne.couleur }" aria-hidden="true" />
-            <span class="carte-legendes-gamme-texte">
-              {{
-                borne.fin === null
-                  ? `${borne.debut} et +`
-                  : borne.debut === null
-                    ? `≤ ${borne.fin}`
-                    : `${borne.debut} – ${borne.fin}`
-              }}
-              <span class="carte-legendes-unite">{{ unite }}</span>
-            </span>
-          </li>
-        </ul>
-        <p class="carte-legendes-vide">
+      <ul v-if="statuts.length > 0" class="carte-legendes-statuts">
+        <li v-for="statut in statuts" :key="statut" class="carte-legendes-statut">
           <span
             class="carte-legendes-swatch carte-legendes-swatch--vide"
-            :style="{ backgroundColor: couleurVide, borderColor: couleurContour }"
+            :style="{ backgroundColor: COULEUR_NEUTRE, borderColor: COULEUR_CONTOUR }"
             aria-hidden="true"
           />
-          <span>Non disponible</span>
-        </p>
-      </template>
-
-      <p v-else class="carte-legendes-masques">
-        {{ NOMS_NIVEAUX[niveau] }} — les territoires, sans couche d'indicateurs.
-      </p>
+          <span>{{ texteStatutCarte(statut) }}</span>
+        </li>
+      </ul>
     </div>
   </section>
 </template>
@@ -156,6 +119,14 @@ const bornes = computed<{ couleur: string; debut: string | null; fin: string | n
   cursor: pointer;
 }
 
+.carte-legendes-titres {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: start;
+}
+
 .carte-legendes-titre {
   margin: 0;
   font: var(--text-caption);
@@ -164,9 +135,15 @@ const bornes = computed<{ couleur: string; debut: string | null; fin: string | n
   text-transform: uppercase;
 }
 
+.carte-legendes-soustitre {
+  font: var(--text-caption);
+  color: var(--text-secondary);
+}
+
 .carte-legendes-chevron {
   color: var(--text-tertiary);
   transition: transform 200ms ease-in-out;
+  flex-shrink: 0;
 }
 
 .carte-legendes-chevron.est-replie {
@@ -177,7 +154,8 @@ const bornes = computed<{ couleur: string; debut: string | null; fin: string | n
   padding: 0 var(--space-4) var(--space-4);
 }
 
-.carte-legendes-gammes {
+.carte-legendes-gammes,
+.carte-legendes-statuts {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -186,7 +164,8 @@ const bornes = computed<{ couleur: string; debut: string | null; fin: string | n
   list-style: none;
 }
 
-.carte-legendes-gamme {
+.carte-legendes-gamme,
+.carte-legendes-statut {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -202,29 +181,24 @@ const bornes = computed<{ couleur: string; debut: string | null; fin: string | n
   flex-shrink: 0;
 }
 
-/* The NA swatch mirrors the map's rendering: the neutral fill + the contour
-   outline come in as props (couleurs.ts — one shared source, issue #68); the
-   inline style sets the colors, this border keeps the 1px solid hairline. */
 .carte-legendes-swatch--vide {
   border: 1px solid var(--border-subtle);
 }
 
-.carte-legendes-vide {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: var(--space-3) 0 0;
+.carte-legendes-statuts {
+  margin-top: var(--space-3);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  font: var(--text-caption);
+}
+
+.carte-legendes-statut {
   font-family: var(--font-figure-comparison);
   color: var(--text-tertiary);
 }
 
-.carte-legendes-masques {
+.carte-legendes-vide-texte {
   margin: 0;
   font: var(--text-body-sm);
-  font-family: var(--font-figure-comparison);
   color: var(--text-secondary);
 }
 </style>

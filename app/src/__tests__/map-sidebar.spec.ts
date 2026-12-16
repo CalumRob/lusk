@@ -6,236 +6,244 @@ import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
 import MapSidebar from '../components/carte/MapSidebar.vue'
-import { COULEUR_CONTOUR, COULEUR_NEUTRE } from '../carte/couleurs'
-import type { Couche, EntreeCouches } from '../carte/coucheModel'
+import { CARTE_TEXTES } from '../carte/content/carteContent'
+import type { CelluleCarte, EchelleCarte, NiveauCarteLu, RangCarte, RessourceCarte } from '../carte/donneesCarte'
+import type { Descripteur, EntreeCatalogue } from '../donnees'
 import { territoiresFixture } from '../payload/fixtures'
 import { routes } from '../router'
 
 /**
- * MapSidebar (layouts.md §3): the 360px panel with the search (GlobalSearchBar
- * — territoires prop), the mask-level controls (synced with the map — a level
- * without geometry is absent, honest) and — ADR-0019 — the LAYER SELECTOR:
- * the active theme's full layer set (story scalar first, the multi-detail
- * keys and story-pool siblings as expandable groups); clicking a layer emits
- * `couche-change` to the view. Aperçu (no theme) keeps the honest
- * masks-only note.
+ * Le panneau de /carte sur la couche v2 (#1506) : les libellés lecteur
+ * viennent de la table unique (jamais un identifiant), une coordonnée par axe
+ * déclaré, le niveau parmi ceux que la ressource remplit, le territoire focal
+ * avec son rang de la loi, la légende et la ligne de sources.
  */
 
-const coucheTauxSoldeNaturel: Couche = {
-  source: 'histoire',
-  clef: 'taux_solde_naturel',
-  detail: null,
-  libelle: 'taux_solde_naturel',
-  parDefaut: true,
-  sousGroupe: 'trajectoire-demographique',
-  storyKey: 'trajectoire-demographique',
+const descripteur: Descripteur = {
+  resource_id: 'aedar_part',
+  unit: '%',
+  composable: true,
+  axes: [
+    { name: 'typequ', keys: ['D108', 'A129'] },
+    { name: 'horizon', keys: ['5', '10'] },
+  ],
+  valid_combinations: null,
+  target_set: 'tous_territoires',
+  sources: [{
+    source_id: 'aedar_aggregate_commune', vintage_id: '2026-v1', observation_date: null,
+    publication_date: '2026-09-30', license: 'odbl', attribution: null,
+  }],
+  source_sets: [[1]],
+  reference_version: 'ref-v2',
 }
 
-const coucheTauxSoldeMigratoire: Couche = {
-  source: 'histoire',
-  clef: 'taux_solde_migratoire',
-  detail: null,
-  libelle: 'taux_solde_migratoire',
-  parDefaut: false,
-  sousGroupe: 'trajectoire-demographique',
-  storyKey: 'trajectoire-demographique',
+const entree: EntreeCatalogue = {
+  id: 'aedar_part', descripteur, contentHash: 'h', referenceVersion: 'ref-v2',
+  targetSet: 'tous_territoires', rowCount: 4, elementCount: 9, publishedAt: '2026-09-30',
 }
 
-const coucheDensite: Couche = {
-  source: 'indicateur',
-  clef: 'densite',
-  detail: null,
-  libelle: 'Densité de population',
-  parDefaut: false,
-  sousGroupe: 'trajectoire-demographique',
-  storyKey: null,
+const ressourceAedar: RessourceCarte = {
+  id: 'aedar_part',
+  libelle: 'Part des équipements accessibles',
+  unite: '%',
+  composable: true,
+  axes: [
+    { nom: 'typequ', libelle: 'Équipement', cles: [
+      { cle: 'D108', libelle: 'CENTRE DE SANTÉ' },
+      { cle: 'A129', libelle: 'MAIRIE' },
+    ] },
+    { nom: 'horizon', libelle: 'Horizon', cles: [
+      { cle: '5', libelle: '5 min' },
+      { cle: '10', libelle: '10 min' },
+    ] },
+  ],
+  validCombinations: null,
+  sources: [],
+  sourcesLigne: '2026-v1',
+  descripteur,
+  entree,
 }
 
-const coucheMoin15: Couche = {
-  source: 'indicateur',
-  clef: 'structure_age',
-  detail: '<15',
-  libelle: 'Moins de 15 ans',
-  parDefaut: false,
-  sousGroupe: 'trajectoire-demographique',
-  storyKey: null,
+const ressourcePassoires: RessourceCarte = {
+  ...ressourceAedar,
+  id: 'part_passoires',
+  libelle: 'Part de passoires thermiques',
+  axes: [],
+  sourcesLigne: '',
 }
 
-/** The Démographie layer set, as couchesDuTheme emits it: the story scalar,
- *  the story-pool group (under the subgroup label), the scalar figures, the
- *  multi-detail group. */
-const entreesDemographie: EntreeCouches[] = [
-  { type: 'couche', couche: coucheTauxSoldeNaturel },
-  { type: 'groupe', groupe: { libelle: 'État et dynamique de la population', couches: [coucheTauxSoldeMigratoire] } },
-  { type: 'couche', couche: coucheDensite },
-  { type: 'groupe', groupe: { libelle: 'Structure par âge', couches: [coucheMoin15] } },
-]
+const echelle: EchelleCarte = {
+  type: 'lineaire',
+  seuils: [20, 40],
+  couleurs: ['#a', '#b', '#c'],
+  estDivergente: false,
+}
+
+const celluleMesuree: CelluleCarte = {
+  territoire: '22001', nom: 'Commune A1', position: 0, statut: 'measured', valeur: 30,
+}
+const celluleSupprimee: CelluleCarte = {
+  territoire: '29001', nom: 'Commune B', position: 2, statut: 'suppressed', valeur: null,
+}
+
+const niveauLu = {
+  niveau: 'communes', type: 'commune', cellules: new Map(), classement: { rangs: [], eligibles: 2, manquants: 0 },
+  rangs: new Map(), remplies: true,
+} as unknown as NiveauCarteLu
 
 function montage(overrides: Record<string, unknown> = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   return mount(MapSidebar, {
     props: {
       territoires: territoiresFixture,
+      ressources: [ressourcePassoires, ressourceAedar],
+      ressource: ressourceAedar,
+      coordonnees: { typequ: 'D108', horizon: '10' },
+      optionsParAxe: {
+        typequ: ressourceAedar.axes[0]!.cles,
+        horizon: ressourceAedar.axes[1]!.cles,
+      },
       niveau: 'communes',
-      niveauxDisponibles: ['communes', 'epcis', 'departements'],
-      entrees: [],
-      coucheActive: null,
-      couleurs: [],
-      seuils: [],
-      estDivergente: false,
-      unite: '',
-      estPourcentage: false,
-      // the map's neutral rendering, threaded through to the legend (issue #68)
-      couleurVide: COULEUR_NEUTRE,
-      couleurContour: COULEUR_CONTOUR,
-      // the membership highlight, threaded through to the legend (#282)
-      couleurMembre: '#2f4745',
+      niveauxOfferts: ['communes', 'epcis'],
+      niveauxNonPublies: ['departements'],
+      niveauLu,
+      echelle,
+      statuts: ['suppressed', 'not_available'],
+      focal: null,
+      sourcesLigne: '2026-v1',
       ...overrides,
     },
     global: { plugins: [router] },
   })
 }
 
-describe("MapSidebar — le panneau d'options de la carte", () => {
-  it('embeds the search over the territoires reference table', () => {
+describe('MapSidebar — le panneau de la carte v2', () => {
+  it('embarque la recherche de territoire sans navigation', () => {
     const wrapper = montage()
-
     expect(wrapper.findComponent({ name: 'GlobalSearchBar' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'GlobalSearchBar' }).props('sansNavigation')).toBe(true)
     expect(wrapper.find('input[role="combobox"]').exists()).toBe(true)
-    expect(wrapper.findAll('[role="tab"]')).toHaveLength(0)
   })
 
-  it('renders one radio per available mask level, the active one checked', () => {
-    const wrapper = montage({ niveau: 'epcis' })
-
-    const boutons = wrapper.findAll('[role="radio"]')
-    expect(boutons.map((b) => b.text())).toEqual(['Communes', 'EPCI', 'Départements'])
-    expect(boutons[1].attributes('aria-checked')).toBe('true')
-    expect(boutons[0].attributes('aria-checked')).toBe('false')
-  })
-
-  it('emits the chosen level and does not render absent levels', async () => {
-    const wrapper = montage({ niveauxDisponibles: ['communes', 'departements'] })
-
-    const boutons = wrapper.findAll('[role="radio"]')
-    expect(boutons.map((b) => b.text())).toEqual(['Communes', 'Départements'])
-
-    await boutons[1].trigger('click')
-    expect(wrapper.emitted('niveau-change')).toEqual([['departements']])
-  })
-
-  it("explains honestly when a level's geometry is not published", () => {
-    const wrapper = montage({ niveauxDisponibles: ['communes'] })
-
-    expect(wrapper.find('.carte-sidebar-note').text()).toContain('sans géométrie sont indisponibles')
-  })
-
-  it('hides the panel on close and offers a reopen button', async () => {
+  it('propose toutes les ressources du catalogue par leur libellé, jamais par identifiant', () => {
     const wrapper = montage()
+    const options = wrapper.findAll('#carte-ressource option')
+    expect(options.map((option) => option.text())).toEqual([
+      'Part de passoires thermiques',
+      'Part des équipements accessibles',
+    ])
+    expect(options.map((option) => option.attributes('value'))).toEqual(['part_passoires', 'aedar_part'])
+  })
 
+  it('émet la ressource choisie', async () => {
+    const wrapper = montage()
+    await wrapper.find('#carte-ressource').setValue('part_passoires')
+    expect(wrapper.emitted('select-ressource')).toEqual([['part_passoires']])
+  })
+
+  it('rend une liste par axe déclaré avec les libellés de la table seule', () => {
+    const wrapper = montage()
+    expect(wrapper.find('label[for="carte-axe-typequ"] .carte-sidebar-champ-libelle').text()).toBe('Équipement')
+    expect(wrapper.find('label[for="carte-axe-horizon"] .carte-sidebar-champ-libelle').text()).toBe('Horizon')
+    const optionsTypequ = wrapper.findAll('#carte-axe-typequ option')
+    expect(optionsTypequ.map((option) => option.text())).toEqual(['CENTRE DE SANTÉ', 'MAIRIE'])
+    expect(wrapper.find('#carte-axe-typequ').text()).not.toContain('D108')
+    const optionsHorizon = wrapper.findAll('#carte-axe-horizon option')
+    expect(optionsHorizon.map((option) => option.text())).toEqual(['5 min', '10 min'])
+  })
+
+  it('n’affiche pas de section coordonnées pour une ressource sans axe', () => {
+    const wrapper = montage({
+      ressource: ressourcePassoires,
+      coordonnees: {},
+      optionsParAxe: {},
+    })
+    expect(wrapper.find('#carte-coordonnees-titre').exists()).toBe(false)
+  })
+
+  it('émet la clé choisie sur un axe', async () => {
+    const wrapper = montage()
+    await wrapper.find('#carte-axe-horizon').setValue('5')
+    expect(wrapper.emitted('select-coordonnee')).toEqual([[{ axe: 'horizon', cle: '5' }]])
+  })
+
+  it('n’offre que les niveaux remplis par la ressource et portés par la carte', async () => {
+    const wrapper = montage()
+    const boutons = wrapper.findAll('[role="radio"]')
+    expect(boutons.map((bouton) => bouton.text())).toEqual(['Communes', 'EPCI'])
+    expect(boutons[0]!.attributes('aria-checked')).toBe('true')
+    expect(boutons[1]!.attributes('aria-checked')).toBe('false')
+    await boutons[1]!.trigger('click')
+    expect(wrapper.emitted('select-niveau')).toEqual([['epcis']])
+  })
+
+  it('dit honnêtement les niveaux non publiés et les niveaux de zonage non disponibles', () => {
+    const wrapper = montage()
+    expect(wrapper.text()).toContain(CARTE_TEXTES.niveauNonPublie('Départements'))
+    expect(wrapper.text()).toContain(CARTE_TEXTES.zonageNonDisponible)
+  })
+
+  it('montre le territoire focal avec sa valeur et son rang de la loi', () => {
+    const wrapper = montage({
+      focal: { nom: 'Commune A1', cellule: celluleMesuree, rang: { position: 1, taille: 4, exAequo: 1 } },
+    })
+    expect(wrapper.find('.carte-sidebar-focal-nom').text()).toBe('Commune A1')
+    expect(wrapper.find('.carte-sidebar-focal-valeur').text()).toBe('30 %')
+    expect(wrapper.find('.carte-sidebar-focal-rang').text()).toBe('Rang : 1er/4')
+  })
+
+  it('montre le statut d’un territoire focal sans valeur, jamais un zéro ni un rang inventé', () => {
+    const wrapper = montage({
+      focal: { nom: 'Commune B', cellule: celluleSupprimee, rang: null },
+    })
+    expect(wrapper.find('.carte-sidebar-focal-valeur').text()).toBe(
+      'Valeur masquée selon les règles de diffusion.',
+    )
+    expect(wrapper.find('.carte-sidebar-focal-rang').exists()).toBe(false)
+  })
+
+  it('garde une puce partagée ex æquo dans la forme unique du rang', () => {
+    const rangTie: RangCarte = { position: 2, taille: 5, exAequo: 2 }
+    const wrapper = montage({
+      focal: { nom: 'Commune A1', cellule: celluleMesuree, rang: rangTie },
+    })
+    expect(wrapper.find('.carte-sidebar-focal-rang').text()).toBe('Rang : =2e/5')
+  })
+
+  it('invite à choisir un territoire quand aucun n’est focal', () => {
+    const wrapper = montage({ focal: null })
+    expect(wrapper.find('.carte-sidebar-section').exists()).toBe(true)
+    expect(wrapper.text()).toContain(CARTE_TEXTES.focalVide)
+  })
+
+  it('transmet l’échelle et les statuts présents à la légende', () => {
+    const wrapper = montage()
+    const legende = wrapper.findComponent({ name: 'MapLegend' })
+    expect(legende.props('titre')).toBe('Part des équipements accessibles')
+    expect(legende.props('sousTitre')).toBe('CENTRE DE SANTÉ · 10 min')
+    expect(legende.props('seuils')).toEqual([20, 40])
+    expect(legende.props('statuts')).toEqual(['suppressed', 'not_available'])
+  })
+
+  it('affiche la ligne de sources formatée et l’omet quand elle est vide', () => {
+    expect(montage().find('.carte-sidebar-source').text()).toBe('Source : 2026-v1')
+    expect(montage({ sourcesLigne: '' }).find('.carte-sidebar-source').exists()).toBe(false)
+  })
+
+  it('se ferme et propose un bouton pour rouvrir', async () => {
+    const wrapper = montage()
     await wrapper.find('.carte-sidebar-fermer').trigger('click')
     expect(wrapper.find('.carte-sidebar').attributes('aria-hidden')).toBe('true')
     expect(wrapper.find('.carte-sidebar-rouvrir').exists()).toBe(true)
-
     await wrapper.find('.carte-sidebar-rouvrir').trigger('click')
     expect(wrapper.find('.carte-sidebar').attributes('aria-hidden')).toBe('false')
   })
 
-  it('forwards the map neutral rendering to the legend — one shared source (issue #68)', () => {
+  it('remonte le territoire recherché', async () => {
     const wrapper = montage()
-
-    const legende = wrapper.findComponent({ name: 'MapLegend' })
-    expect(legende.props('couleurVide')).toBe(COULEUR_NEUTRE)
-    expect(legende.props('couleurContour')).toBe(COULEUR_CONTOUR)
-  })
-
-  it('forwards the active couche to the legend — the legend follows the layer (ADR-0019)', () => {
-    const wrapper = montage({ coucheActive: coucheDensite })
-
-    const legende = wrapper.findComponent({ name: 'MapLegend' })
-    expect(legende.props('couche')).toEqual(coucheDensite)
-  })
-})
-
-describe('MapSidebar — la recherche de la carte (#283)', () => {
-  it('passe la recherche en mode sans navigation — les résultats ne naviguent pas vers la fiche', () => {
-    const wrapper = montage()
-
-    expect(wrapper.findComponent({ name: 'GlobalSearchBar' }).props('sansNavigation')).toBe(true)
-  })
-
-  it('remonte le territoire sélectionné — recherche-territoire, la carte zoome dessus', async () => {
-    const wrapper = montage()
-    const epciX = territoiresFixture.find((t) => t.territoire === '200000001')
-
+    const epciX = territoiresFixture.find((territoire) => territoire.territoire === '200000001')
     wrapper.findComponent({ name: 'GlobalSearchBar' }).vm.$emit('select', epciX)
     await nextTick()
-
     expect(wrapper.emitted('recherche-territoire')).toEqual([[epciX]])
-  })
-})
-
-describe('MapSidebar — le sélecteur de couches (ADR-0019)', () => {
-  it('lists the theme’s layers — story scalar first, the groups expandable by default', () => {
-    const wrapper = montage({ entrees: entreesDemographie, coucheActive: coucheTauxSoldeNaturel })
-
-    const couches = wrapper.findAll('.carte-sidebar-couche').map((b) => b.text().trim())
-    expect(couches).toEqual([
-      'taux_solde_naturel',
-      'taux_solde_migratoire',
-      'Densité de population',
-      'Moins de 15 ans',
-    ])
-    const groupes = wrapper.findAll('.carte-sidebar-groupe-titre').map((b) => b.text().trim())
-    expect(groupes).toEqual(['État et dynamique de la population', 'Structure par âge'])
-    for (const groupe of wrapper.findAll('.carte-sidebar-groupe-titre')) {
-      expect(groupe.attributes('aria-expanded')).toBe('true')
-    }
-  })
-
-  it('marks the active layer — the theme’s default (story) layer on a fresh theme', () => {
-    const wrapper = montage({ entrees: entreesDemographie, coucheActive: coucheTauxSoldeNaturel })
-
-    const actifs = wrapper.findAll('.carte-sidebar-couche.est-actif').map((b) => b.text().trim())
-    expect(actifs).toEqual(['taux_solde_naturel'])
-    expect(wrapper.find('.carte-sidebar-couche').attributes('aria-pressed')).toBe('true')
-  })
-
-  it('emits couche-change with the clicked layer — a grouped detail or a scalar', async () => {
-    const wrapper = montage({ entrees: entreesDemographie, coucheActive: coucheTauxSoldeNaturel })
-
-    const densite = wrapper
-      .findAll('.carte-sidebar-couche')
-      .find((b) => b.text().includes('Densité'))
-    await densite?.trigger('click')
-    expect(wrapper.emitted('couche-change')).toEqual([[coucheDensite]])
-
-    const tranche = wrapper
-      .findAll('.carte-sidebar-couche')
-      .find((b) => b.text().includes('Moins de 15 ans'))
-    await tranche?.trigger('click')
-    expect(wrapper.emitted('couche-change')?.at(1)).toEqual([coucheMoin15])
-  })
-
-  it('collapses a group on its header click and re-expands it', async () => {
-    const wrapper = montage({ entrees: entreesDemographie })
-
-    const titre = wrapper.findAll('.carte-sidebar-groupe-titre')[0]
-    await titre.trigger('click')
-    expect(titre.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.find('.carte-sidebar-groupe-couches').attributes('style')).toContain(
-      'display: none',
-    )
-
-    await titre.trigger('click')
-    expect(titre.attributes('aria-expanded')).toBe('true')
-  })
-
-  it('keeps the honest masks-only note in Aperçu (no theme → no layers)', () => {
-    const wrapper = montage()
-
-    expect(wrapper.find('.carte-sidebar-couches-vide').text()).toContain(
-      "Aucune couche d'indicateurs — les masques seuls.",
-    )
   })
 })
