@@ -33,8 +33,9 @@ import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, scatterTooltipAnchor, type ScatterTitleBox,
+  CAHIER_SCATTER_HEIGHTS, nearestScatterPoint, pointerToViewBox, scatterTooltipAnchor, viewBoxTransform, type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import { useCahierRenderedBox } from './useCahierRenderedBox'
 
 const props = withDefaults(defineProps<{
   courbe: FigureCourbeModel
@@ -75,20 +76,26 @@ const emit = defineEmits<{
 
 /* ------------------------------------------------ largeur mesurée */
 const trace = ref<HTMLElement | null>(null)
+const svg = ref<SVGSVGElement | null>(null)
 const largeur = ref(640)
+/** Boîte rendue du SVG et `preserveAspectRatio` : source unique du pointage et de l'infobulle (#1482). */
+const boiteSvg = useCahierRenderedBox(svg)
 let observateur: ResizeObserver | null = null
+function mesurerLargeur(): void {
+  largeur.value = trace.value?.clientWidth || 640
+}
 watch(trace, (el) => {
   observateur?.disconnect()
   observateur = null
   if (!el) return
-  largeur.value = el.clientWidth || 640
+  mesurerLargeur()
   if (typeof ResizeObserver !== 'undefined') {
-    observateur = new ResizeObserver(() => { largeur.value = trace.value?.clientWidth || 640 })
+    observateur = new ResizeObserver(() => mesurerLargeur())
     observateur.observe(el)
   }
 }, { flush: 'post' })
 onMounted(() => {
-  if (trace.value) largeur.value = trace.value.clientWidth || 640
+  if (trace.value) mesurerLargeur()
 })
 onBeforeUnmount(() => observateur?.disconnect())
 
@@ -265,7 +272,12 @@ const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltip
 const ancre = computed(() => {
   const point = actif.value === null ? null : pointsRendus.value[actif.value]
   if (!point || point.y === null) return { x: '50%', y: '8px', above: false }
-  return scatterTooltipAnchor({ x: point.x, y: point.y }, geometrie.value, largeur.value, 0)
+  const boite = boiteSvg.lireBoite()
+  return scatterTooltipAnchor({ x: point.x, y: point.y }, geometrie.value, largeur.value, 0, {
+    width: boite?.width,
+    height: boite?.height,
+    preserveAspectRatio: boiteSvg.preserveAspectRatio(),
+  })
 })
 
 /* ------------------------------------------------ interaction */
@@ -274,6 +286,40 @@ function estSelectionnee(serie: FigureCourbeSerieModel): boolean {
 }
 function selectionner(serie: FigureCourbeSerieModel): void {
   if (props.interactive) emit('selectSerie', serie.id)
+}
+/**
+ * Un clic sur le dessin (#1482) : le point le plus proche du pointeur dans les
+ * unités viewBox (tolérance 12 px CSS, comme la zone de survol) nomme sa série ;
+ * un clic sur un trait loin d'un point garde la série du `<g>` cliqué.
+ */
+function surClicSurface(e: MouseEvent): void {
+  if (!props.interactive) return
+  const origine = e.target as Element | null
+  if (origine?.closest?.('[data-ajouter-serie]')) return
+  const cible = origine?.closest?.('[data-serie-id]')
+  const idCible = cible?.getAttribute('data-serie-id') ?? null
+  const serieCible = idCible === null
+    ? null
+    : seriesRendues.value.find((entree) => entree.serie.id === idCible)?.serie ?? null
+  let seriePointeur: FigureCourbeSerieModel | null = null
+  if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+    const boite = boiteSvg.lireBoite()
+    if (boite) {
+      const par = boiteSvg.preserveAspectRatio()
+      const viewBox = { width: largeur.value, height: hauteurTotale.value }
+      const point = pointerToViewBox(e, boite, viewBox, par)
+      if (point) {
+        const transform = viewBoxTransform(boite, viewBox, par)
+        const tolerance = 12 / Math.max(transform.scaleX, transform.scaleY)
+        const candidats = pointsRendus.value
+          .filter((candidat): candidat is PointRendu & { y: number } => candidat.y !== null)
+          .map((candidat) => ({ x: candidat.x, y: candidat.y, serie: candidat.serie }))
+        seriePointeur = nearestScatterPoint(candidats, point.x, point.y, tolerance)?.serie ?? null
+      }
+    }
+  }
+  const serie = seriePointeur ?? serieCible
+  if (serie) selectionner(serie)
 }
 function survol(index: number | null): void { actif.value = index }
 const indexDePoint = (serieId: string, index: number): number =>
@@ -323,6 +369,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
       <template #plot>
         <div ref="trace" class="cahier-courbe__trace" :style="{ aspectRatio: `${geometrie.width} / ${geometrie.height}` }">
           <svg
+            ref="svg"
             class="cahier-courbe__svg"
             :viewBox="`0 0 ${geometrie.width} ${geometrie.height}`"
             :role="interactive ? 'group' : 'img'"
@@ -331,6 +378,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
             :aria-describedby="actif !== null && !interactive ? tooltipId : undefined"
             @keydown="onKeydown"
             @blur="survol(null)"
+            @click="surClicSurface"
           >
             <g class="cahier-courbe__grille" aria-hidden="true">
               <template v-for="tick in courbe.ticks" :key="`t-${tick}`">
@@ -365,7 +413,6 @@ const description = computed(() => figureCourbeDescriptionLabel(
               :role="interactive ? 'button' : undefined"
               :aria-label="interactive ? `${entree.serie.name}${entree.serie.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
               :aria-pressed="interactive ? estSelectionnee(entree.serie) : undefined"
-              @click="selectionner(entree.serie)"
               @keydown.enter.prevent="selectionner(entree.serie)"
               @keydown.space.prevent="selectionner(entree.serie)"
             >

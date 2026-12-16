@@ -34,13 +34,17 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
 import { sansPrefixe } from '@/cahier/figure/barres/modele'
+import {
+  dispositionSousBarres, indexSousBarreDepuisPosition, type DispositionSousBarres,
+} from '@/cahier/figure/barres/geometrieSousBarres'
 import type { FigureBarDropGesture, FigureBarsModel, FigureBarGroupModel } from '@/cahier/figure/barres/types'
 import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
 import {
-  CAHIER_SCATTER_HEIGHTS, scatterTooltipAnchor, type ScatterTitleBox,
+  CAHIER_SCATTER_HEIGHTS, pointerToViewBox, scatterTooltipAnchor, type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import { useCahierRenderedBox } from './useCahierRenderedBox'
 
 const props = withDefaults(defineProps<{
   bars: FigureBarsModel
@@ -136,21 +140,27 @@ function idDe(index: number): string {
 
 /* ------------------------------------------------ largeur mesurée */
 const trace = ref<HTMLElement | null>(null)
+const svg = ref<SVGSVGElement | null>(null)
 const largeur = ref(640)
+/** Boîte rendue du SVG et `preserveAspectRatio` : source unique du pointage et de l'infobulle (#1482). */
+const boiteSvg = useCahierRenderedBox(svg)
 let observateur: ResizeObserver | null = null
+function mesurerLargeur(): void {
+  largeur.value = trace.value?.clientWidth || 640
+}
 /** Le dessin n'existe pas toujours (rien à tracer) : on mesure dès qu'il paraît. */
 watch(trace, (el) => {
   observateur?.disconnect()
   observateur = null
   if (!el) return
-  largeur.value = el.clientWidth || 640
+  mesurerLargeur()
   if (typeof ResizeObserver !== 'undefined') {
-    observateur = new ResizeObserver(() => { largeur.value = trace.value?.clientWidth || 640 })
+    observateur = new ResizeObserver(() => mesurerLargeur())
     observateur.observe(el)
   }
 }, { flush: 'post' })
 onMounted(() => {
-  if (trace.value) largeur.value = trace.value.clientWidth || 640
+  if (trace.value) mesurerLargeur()
 })
 onBeforeUnmount(() => observateur?.disconnect())
 
@@ -264,25 +274,23 @@ const zone = computed(() => ({
 }))
 /** La largeur d'un CRÉNEAU (l'emplacement d'un groupe) sur l'axe des catégories. */
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
-/** L'écart entre sous-barres d'un même créneau (#1452). */
-const ECART_SOUS_BARRES = 4
-
 /**
- * L'épaisseur d'une SOUS-BARRE (#1452) : l'épaisseur historique du créneau
- * (#1369, « moyenne » inchangée en singleton) partagée entre ses sous-barres,
- * resserrée pour que le groupe tienne dans son créneau avec ses écarts.
+ * La disposition des sous-barres de chaque créneau (#1452, #1482) : rectangles
+ * dessinés, zones de survol étendues et découpage pointeur dérivés de la même
+ * géométrie (`geometrieSousBarres`).
  */
+const dispositions = computed<readonly DispositionSousBarres[]>(() => groupesDessines.value.map((groupe, indexGroupe) =>
+  dispositionSousBarres(
+    centre(indexGroupe),
+    creneau.value,
+    Math.max(1, groupe.barres.length),
+    props.bars.barWidth,
+    horizontale.value,
+  )))
+
+/** L'épaisseur d'une sous-barre du créneau. */
 function epaisseurGroupe(indexGroupe: number): number {
-  const plafond = horizontale.value ? 26 : 44
-  const moyenne = Math.min(plafond, Math.max(8, creneau.value * 0.55))
-  let totale: number
-  if (props.bars.barWidth === 'fine') totale = Math.max(6, moyenne * 0.55)
-  else if (props.bars.barWidth === 'large') totale = Math.min(Math.max(8, creneau.value * 0.82), plafond * 1.6)
-  else totale = moyenne
-  const n = Math.max(1, groupesDessines.value[indexGroupe]?.barres.length ?? 1)
-  const part = totale / n
-  const ajustee = (creneau.value * 0.9 - (n - 1) * ECART_SOUS_BARRES) / n
-  return Math.max(4, Math.min(part, ajustee))
+  return dispositions.value[indexGroupe]?.epaisseur ?? 4
 }
 
 /** La boîte du titre tourné : celle de la géométrie réelle (le texte la suit par CSS). */
@@ -327,9 +335,18 @@ function centre(i: number): number {
  * comme avant les groupes.
  */
 function centreSousBarre(indexGroupe: number, indexSousBarre: number): number {
-  const n = Math.max(1, groupesDessines.value[indexGroupe]?.barres.length ?? 1)
-  const pas = epaisseurGroupe(indexGroupe) + ECART_SOUS_BARRES
-  return centre(indexGroupe) + (indexSousBarre - (n - 1) / 2) * pas
+  return dispositions.value[indexGroupe]?.sousBarres[indexSousBarre]?.centre ?? centre(indexGroupe)
+}
+
+/** La zone de survol d'une sous-barre : son rectangle étendu aux bords du créneau (#1482). */
+function zoneSousBarre(indexGroupe: number, indexSousBarre: number): { x: number; y: number; width: number; height: number } {
+  const sous = dispositions.value[indexGroupe]?.sousBarres[indexSousBarre]
+  const debut = sous?.debutZone ?? departCategorie() + creneau.value * indexGroupe
+  const fin = sous?.finZone ?? debut + creneau.value
+  const largeur = Math.max(0, fin - debut)
+  return horizontale.value
+    ? { x: marges.value.left, y: debut, width: zone.value.largeur, height: largeur }
+    : { x: debut, y: marges.value.top, width: largeur, height: zone.value.hauteur }
 }
 
 /** Les graduations de valeur (étiquetées) et de catégorie (traits seuls) : celles du cadre partagé. */
@@ -426,11 +443,15 @@ const ancre = computed(() => {
   const fin = pos(barre.total ?? 0)
   const c = centreSousBarre(lieu.indexGroupe, lieu.indexSousBarre)
   const point = horizontale.value ? { x: fin, y: c } : { x: c, y: fin }
-  return scatterTooltipAnchor(point, geometrie.value, largeur.value, 0)
+  const boite = boiteSvg.lireBoite()
+  return scatterTooltipAnchor(point, geometrie.value, largeur.value, 0, {
+    width: boite?.width,
+    height: boite?.height,
+    preserveAspectRatio: boiteSvg.preserveAspectRatio(),
+  })
 })
 
 /* ------------------------------------------------ interaction */
-const svg = ref<SVGSVGElement | null>(null)
 const glissee = ref<number | null>(null)
 const survolee = ref<number | null>(null)
 
@@ -452,21 +473,30 @@ const apercuGlisser = ref<ApercuGlisser | null>(null)
  * moitié droite = après), y compris vers la première ou la dernière place.
  */
 function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
-  const el = svg.value
-  if (!el || !nombreGroupes.value) return null
-  const rect = el.getBoundingClientRect()
-  if (!rect.width || !rect.height) return null
-  const echelle = rect.width / largeur.value
-  const position = horizontale.value ? (e.clientY - rect.top) / echelle : (e.clientX - rect.left) / echelle
+  if (!nombreGroupes.value) return null
+  const boite = boiteSvg.lireBoite()
+  if (!boite) return null
+  const point = pointerToViewBox(
+    e,
+    boite,
+    { width: largeur.value, height: hauteurTotale.value },
+    boiteSvg.preserveAspectRatio(),
+  )
+  if (!point) return null
+  // Lignes : l'axe des catégories est Y ; Colonnes : X. Le viewBox donne l'unité commune aux deux axes.
+  const position = horizontale.value ? point.y : point.x
   const relatif = (position - departCategorie()) / creneau.value
   if (relatif < 0) return { zone: 'hors-avant', indexGroupe: -1, indexSousBarre: 0, cote: null }
   const indexGroupe = Math.floor(relatif)
   if (indexGroupe >= nombreGroupes.value) return { zone: 'hors-apres', indexGroupe: nombreGroupes.value, indexSousBarre: 0, cote: null }
   const fraction = relatif - indexGroupe
   const n = Math.max(1, groupesDessines.value[indexGroupe]!.barres.length)
-  const flottant = fraction * n
-  const indexSousBarre = Math.min(n - 1, Math.floor(flottant))
-  const cote = flottant - indexSousBarre < 0.5 ? 'avant' as const : 'apres' as const
+  const disposition = dispositions.value[indexGroupe]
+  // La sous-barre visée vient des rectangles dessinés (mêmes zones que le clic) ;
+  // le côté se lit par rapport au centre du rectangle de cette sous-barre.
+  const indexSousBarre = disposition ? indexSousBarreDepuisPosition(position, disposition) : 0
+  const centreCible = disposition?.sousBarres[indexSousBarre]?.centre ?? centre(indexGroupe)
+  const cote = position < centreCible ? 'avant' as const : 'apres' as const
   const lieuGlissee = glissee.value === null ? null : localisateur(glissee.value)
   if (lieuGlissee && lieuGlissee.indexGroupe === indexGroupe && n > 1) {
     return { zone: 'centre', indexGroupe, indexSousBarre, cote }
@@ -474,6 +504,53 @@ function gesteDepuisPointeur(e: PointerEvent): ApercuGlisser | null {
   if (fraction < 0.2) return { zone: 'avant', indexGroupe, indexSousBarre, cote: null }
   if (fraction > 0.8) return { zone: 'apres', indexGroupe, indexSousBarre, cote: null }
   return { zone: 'centre', indexGroupe, indexSousBarre, cote }
+}
+
+/**
+ * L'index plat de la sous-barre sous une position de l'axe des catégories
+ * (unités viewBox) : les zones de survol = rectangles dessinés étendus aux
+ * bords du créneau, frontières aux milieux des écarts (#1482).
+ */
+function indexBarreDepuisPosition(position: number): number | null {
+  const relatif = (position - departCategorie()) / creneau.value
+  if (!(relatif >= 0) || relatif >= nombreGroupes.value) return null
+  const indexGroupe = Math.floor(relatif)
+  const disposition = dispositions.value[indexGroupe]
+  if (!disposition) return null
+  return indexPlat(indexGroupe, indexSousBarreDepuisPosition(position, disposition))
+}
+/** L'index plat désigné par un pointeur, via la boîte rendue partagée du SVG, ou null. */
+function indexBarreDepuisEvenement(e: MouseEvent): number | null {
+  if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return null
+  const boite = boiteSvg.lireBoite()
+  if (!boite) return null
+  const point = pointerToViewBox(
+    e,
+    boite,
+    { width: largeur.value, height: hauteurTotale.value },
+    boiteSvg.preserveAspectRatio(),
+  )
+  if (!point) return null
+  const perpendiculaire = horizontale.value ? point.x : point.y
+  const dansPlot = horizontale.value
+    ? perpendiculaire >= marges.value.left && perpendiculaire <= marges.value.left + zone.value.largeur
+    : perpendiculaire >= marges.value.top && perpendiculaire <= marges.value.top + zone.value.hauteur
+  if (!dansPlot) return null
+  return indexBarreDepuisPosition(horizontale.value ? point.y : point.x)
+}
+/**
+ * Un clic sur le dessin (#1482) : l'index vient du pointeur converti en unités
+ * viewBox (même boîte rendue que le glisser et l'infobulle), avec repli sur le
+ * `<g>` cliqué quand aucun pointeur géométrique n'est disponible (tests DOM
+ * sans rect, clic synthétique clavier).
+ */
+function surClicBarre(e: MouseEvent): void {
+  const cible = (e.target as Element | null)?.closest?.('.cahier-barres__barre')
+  const indexCible = cible ? Number(cible.getAttribute('data-barre')) : Number.NaN
+  const index = indexBarreDepuisEvenement(e) ?? (Number.isInteger(indexCible) ? indexCible : null)
+  if (index === null || index < 0 || index >= nombre.value) return
+  selectionner(index)
+  toucher(index)
 }
 /**
  * Le seuil de glisser (#1452 revue) : tant que le pointeur n'a pas parcouru
@@ -735,6 +812,7 @@ const description = computed(() => {
             @pointercancel="onPointerUp"
             @keydown="onKeydown"
             @blur="survol(null)"
+            @click="surClicBarre"
           >
             <!-- Échelle 0–100 % : le fond pâle porte l'étendue complète. -->
             <rect
@@ -795,7 +873,6 @@ const description = computed(() => {
                 :role="interactive ? 'button' : undefined"
                 :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
                 :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
-                @click="selectionner(indexPlat(indexGroupe, indexSousBarre)); toucher(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @pointerdown="pointeurPose($event); onPointerDown(indexPlat(indexGroupe, indexSousBarre), $event)"
@@ -804,13 +881,13 @@ const description = computed(() => {
                 @focus="survol(indexPlat(indexGroupe, indexSousBarre))"
                 @blur="survol(null)"
               >
-                <!-- Toute la tranche de la sous-barre se survole, pas seulement son trait. -->
+                <!-- Toute la zone de la sous-barre se survole : son rectangle étendu aux bords du créneau (#1482). -->
                 <rect
                   class="cahier-barres__zone"
-                  :x="horizontale ? marges.left : departCategorie() + creneau * (indexGroupe + indexSousBarre / groupe.barres.length)"
-                  :y="horizontale ? departCategorie() + creneau * (indexGroupe + indexSousBarre / groupe.barres.length) : marges.top"
-                  :width="horizontale ? zone.largeur : creneau / groupe.barres.length"
-                  :height="horizontale ? creneau / groupe.barres.length : zone.hauteur"
+                  :x="zoneSousBarre(indexGroupe, indexSousBarre).x"
+                  :y="zoneSousBarre(indexGroupe, indexSousBarre).y"
+                  :width="zoneSousBarre(indexGroupe, indexSousBarre).width"
+                  :height="zoneSousBarre(indexGroupe, indexSousBarre).height"
                 />
                 <rect
                   v-if="interactive && estSelectionnee(barre)"
