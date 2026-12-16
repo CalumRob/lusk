@@ -1,10 +1,26 @@
 import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
-import { changerBarres } from './brouillon'
+import { barresVides, changerBarres } from './brouillon'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
+import { displayedByDefault } from '../types'
 
 /** Descripteur de la marque bar (Barres). */
 export const descripteurBarres: DescripteurMarque = {
   mark: 'bar',
+  panneau: 'barres',
+  brouillonVide(prereglageId, level) {
+    return {
+      prereglage: prereglageId,
+      mark: 'bar',
+      rows: { kind: 'level', level },
+      encodings: {},
+      display: displayedByDefault(),
+      texts: {},
+      bars: barresVides(),
+    }
+  },
+  estComplet(spec) {
+    return (spec.bars?.bars.length ?? 0) > 0
+  },
   repereDe(spec, axe) {
     return spec.bars?.reperes?.[axe]
   },

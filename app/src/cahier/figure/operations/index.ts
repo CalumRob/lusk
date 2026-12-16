@@ -9,10 +9,11 @@
  */
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import { avecSousTitreActiveSiFiltreAjoute } from '../core/filtre'
-import { changerBarres, type ChangementBarres } from '../barres/brouillon'
+import { appliquerFiltreSegments, changerBarres, type ChangementBarres } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '../types'
+import type { CahierFigureSpec, FigureColourSource, FigureColours, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
+import { FIGURE_ENCODINGS } from '../types'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
@@ -95,6 +96,68 @@ export function retirerFiltre(spec: CahierFigureSpec): CahierFigureSpec {
   const suivant: CahierFigureSpec = { ...spec }
   delete suivant.filtre
   return suivant
+}
+
+/**
+ * Pose ou retire un encodage (Cellule ou attribut de reference).
+ */
+export function definirEncodage(
+  spec: CahierFigureSpec,
+  encoding: FigureEncoding,
+  source: FigureColourSource | null,
+): CahierFigureSpec {
+  if (!source) return specSansEncodage(spec, encoding)
+  const encodings = { ...spec.encodings } as Record<string, FigureColourSource | undefined>
+  encodings[encoding] = source
+  return { ...spec, encodings: encodings as CahierFigureSpec['encodings'] }
+}
+
+/**
+ * Change le niveau de la figure et ne garde que les encodages valides au niveau cible.
+ */
+export function definirNiveau(
+  spec: CahierFigureSpec,
+  level: FigureLevel,
+  estValide: (source: FigureColourSource) => boolean = () => true,
+): CahierFigureSpec {
+  const encodings: Record<string, FigureColourSource | undefined> = {}
+  for (const encoding of FIGURE_ENCODINGS) {
+    const source = spec.encodings[encoding] as FigureColourSource | undefined
+    if (source && estValide(source)) encodings[encoding] = source
+  }
+  return {
+    ...spec,
+    rows: { kind: 'level', level },
+    encodings: encodings as CahierFigureSpec['encodings'],
+  }
+}
+
+/** Pose ou retire le filtre de figure. */
+export function definirFiltre(spec: CahierFigureSpec, filtre: import('../core/filtre').FiltreSpecData | null): CahierFigureSpec {
+  if (!filtre || !filtre.conditions || Object.keys(filtre.conditions).length === 0) {
+    const next = { ...spec }
+    delete next.filtre
+    return next
+  }
+  return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as import('../core/filtre').FiltreSpecData }
+}
+
+/** Applique des filtres par segment (cles stables `barId::rang`) sur la part barres. */
+export function appliquerFiltresSegments(
+  spec: CahierFigureSpec,
+  filtres: Record<string, import('../core/filtre').FiltreSpecData | null>,
+): CahierFigureSpec {
+  if (!spec.bars) return spec
+  let bars = spec.bars
+  for (const [cle, filtre] of Object.entries(filtres)) {
+    bars = appliquerFiltreSegments(bars, [cle], filtre ?? { conditions: {}, expression: '', auto: true })
+  }
+  return { ...spec, bars }
+}
+
+/** Change le prereglage dans la meme marque (l'identite de marque ne change pas). */
+export function changerPrereglage(spec: CahierFigureSpec, prereglageId: string): CahierFigureSpec {
+  return { ...spec, prereglage: prereglageId }
 }
 
 /** Pose ou retire le repère d'un axe (null = retrait). Marque inconnue : no-op. */

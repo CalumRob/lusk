@@ -40,8 +40,8 @@ import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
-import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
-import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
+import { FIGURE_PREREGLAGES, figurePourPrereglage, type FigurePrereglage } from './prereglages'
+import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel, FigureMark } from './types'
 import { attributReference, attributsDisponibles } from './referencesCouleur'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 import { composeFigure, type FigureModel } from './grammar'
@@ -66,6 +66,8 @@ import {
   raisonCourbeIneligible, serieDe, uniteCourbeVerrouillee,
 } from './courbe/brouillon'
 import type { FigureCourbeSpec } from './courbe/types'
+import { changerPrereglage, definirEncodage, definirFiltre as definirFiltreFigure, definirNiveau } from './operations'
+import { descripteurMarque, descripteurMarqueOptionnel } from './operations/registreMarques'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -103,22 +105,69 @@ const emit = defineEmits<{
 
 /* ---------------------------------------------- état du brouillon */
 
-const draftPrereglageId = ref<string>(FIGURE_PREREGLAGES[0]!.id)
-const draftLevel = ref<FigureLevel>('commune')
-const draftEncodings = ref<Partial<Record<FigureEncoding, FigureColourSource | null>>>({})
+function brouillonVidePourMark(mark: FigureMark, level: FigureLevel): CahierFigureSpec {
+  const prereglageId = FIGURE_PREREGLAGES.find((p) => p.mark === mark)?.id ?? FIGURE_PREREGLAGES[0]!.id
+  const desc = descripteurMarqueOptionnel(mark)
+  return desc ? desc.brouillonVide(prereglageId, level) : (figurePourPrereglage(prereglageId, level) as CahierFigureSpec)
+}
+function brouillonsInitiaux(level: FigureLevel): Record<FigureMark, CahierFigureSpec> {
+  const base = {} as Record<FigureMark, CahierFigureSpec>
+  for (const p of FIGURE_PREREGLAGES) {
+    if (!base[p.mark]) base[p.mark] = brouillonVidePourMark(p.mark, p.mark === 'point' ? level : 'commune')
+  }
+  if (!base.point) base.point = brouillonVidePourMark('point', level)
+  return base
+}
+/** Brouillons de figure par marque (seul etat figure-descriptif). */
+const brouillons = ref<Record<FigureMark, CahierFigureSpec>>(brouillonsInitiaux('commune'))
+const markActif = ref<FigureMark>(FIGURE_PREREGLAGES[0]!.mark)
+const brouillonActif = computed<CahierFigureSpec>(() => brouillons.value[markActif.value])
+const descripteurActif = computed(() => descripteurMarqueOptionnel(markActif.value) ?? descripteurMarque('point'))
+function majBrouillonActif(next: CahierFigureSpec): void {
+  brouillons.value = { ...brouillons.value, [markActif.value]: next }
+}
+/** Slots d'encodage UI (null = explicitement vide) ; la source de verite est le brouillon. */
+const draftEncodingsSlots = ref<Partial<Record<FigureEncoding, FigureColourSource | null>>>({})
+const draftPrereglageId = computed({
+  get: () => brouillonActif.value.prereglage,
+  set: (id: string) => { majBrouillonActif(changerPrereglage(brouillonActif.value, id)) },
+})
+const draftLevel = computed({
+  get: () => brouillonActif.value.rows.level,
+  set: (level: FigureLevel) => {
+    const valide = (source: FigureColourSource) => celluleValidePourNiveau(source, level)
+    majBrouillonActif(definirNiveau(brouillonActif.value, level, valide))
+    const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
+    for (const enc of FIGURE_ENCODINGS) {
+      const cell = draftEncodingsSlots.value[enc]
+      if (cell && celluleValidePourNiveau(cell, level)) kept[enc] = cell
+      else if (cell) kept[enc] = null
+    }
+    draftEncodingsSlots.value = kept
+  },
+})
+const draftEncodings = computed({
+  get: () => draftEncodingsSlots.value,
+  set: (v: Partial<Record<FigureEncoding, FigureColourSource | null>>) => { draftEncodingsSlots.value = v },
+})
+const draftBars = computed({
+  get: (): FigureBarsSpec => brouillonActif.value.bars ?? barresVides(),
+  set: (bars: FigureBarsSpec) => { majBrouillonActif({ ...brouillonActif.value, bars }) },
+})
+const draftCourbe = computed({
+  get: (): FigureCourbeSpec => brouillonActif.value.courbe ?? courbeVide(),
+  set: (courbe: FigureCourbeSpec) => { majBrouillonActif({ ...brouillonActif.value, courbe }) },
+})
 const activeEncoding = ref<FigureEncoding | null>(null)
 /** Le brouillon du filtre de population (#1089 revue) : rien n'entre dans le document avant Valider. */
 function filtreVideBrouillon(): FiltreSpecData { return { conditions: {}, expression: '', auto: true } }
 const draftFiltre = ref<FiltreSpecData>(filtreVideBrouillon())
 /**
- * Portée du filtre aux Barres (#1488) : « Figure entière » (défaut) ou un ou
- * plusieurs SEGMENTS choisis sur la toile. `draftFiltre` est le brouillon
- * édité dans la portée courante ; `draftFiltreFigure` et
- * `brouillonsFiltreSegments` (un brouillon PAR segment, par sa clé stable
- * `barId::rang`) gardent les éditions de la session du dialogue — rien
- * n'entre dans la spec avant « Valider ».
+ * Portee du filtre aux Barres (#1488) : figure entiere (defaut) ou segments.
+ * `draftFiltre` est le brouillon edite dans la portee courante ; le filtre de
+ * figure est porte par le brouillon actif, et `brouillonsFiltreSegments` garde
+ * les editions de la session du dialogue.
  */
-const draftFiltreFigure = ref<FiltreSpecData>(filtreVideBrouillon())
 const brouillonsFiltreSegments = ref<Record<string, FiltreSpecData>>({})
 /** Les segments dont le brouillon a été ÉDITÉ dans cette session (seuls ils seront écrits au Valider). */
 const segmentsFiltreModifies = ref<Record<string, true>>({})
@@ -156,7 +205,7 @@ function clePorteeCourante(): string {
 function rangerBrouillon(cle: string): void {
   const copie = copieFiltre(draftFiltre.value)
   if (cle === 'figure') {
-    draftFiltreFigure.value = copie
+    majBrouillonActif(definirFiltreFigure(brouillonActif.value, copie))
     return
   }
   if (cle.startsWith('segment:')) {
@@ -166,7 +215,7 @@ function rangerBrouillon(cle: string): void {
 }
 function chargerBrouillon(cle: string): void {
   if (cle === 'figure') {
-    draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+    draftFiltre.value = brouillonActif.value.filtre ? copieFiltre(brouillonActif.value.filtre) : filtreVideBrouillon()
     return
   }
   const id = cle.slice('segment:'.length)
@@ -300,15 +349,14 @@ const prereglage = computed<FigurePrereglage>(() =>
 
 const requiredEncodings = computed<readonly FigureEncoding[]>(() => prereglage.value.encodings)
 function isRequired(enc: FigureEncoding): boolean { return requiredEncodings.value.includes(enc) }
+function isRequiredBy(p: FigurePrereglage, enc: FigureEncoding): boolean { return (p.encodings as readonly string[]).includes(enc) }
 
 /* ---------------------------------------------- barres : toile et valeurs */
 
-const estBarres = computed(() => prereglage.value.mark === 'bar')
-const estCourbe = computed(() => prereglage.value.mark === 'line')
-const draftBars = ref<FigureBarsSpec>(barresVides())
+const estBarres = computed(() => descripteurActif.value.panneau === 'barres')
+const estCourbe = computed(() => descripteurActif.value.panneau === 'courbe')
 /** Ce que le prochain choix de Cellule remplira : un nouveau groupe, une pile, ou une sous-barre dans un groupe (#1452). */
 const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }>({ kind: 'nouvelle' })
-const draftCourbe = ref<FigureCourbeSpec>(courbeVide())
 /** L'axe que l'auteur désigne pour la PREMIÈRE série (avant verrouillage) : le nom de sa coordonnée. */
 const draftAxeCourbe = ref<string | null>(null)
 /** Ce que le prochain choix de Cellule remplira : une nouvelle série, ou la Cellule d'une série existante. */
@@ -337,7 +385,9 @@ const axeLibelle = computed(() => {
 
 /** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée segments (#1488). */
 function filtreFigureBrouillon(): FiltreSpecData {
-  return estBarres.value && porteeFiltre.value === 'segments' ? draftFiltreFigure.value : draftFiltre.value
+  return estBarres.value && porteeFiltre.value === 'segments'
+    ? (brouillonActif.value.filtre ? copieFiltre(brouillonActif.value.filtre) : filtreVideBrouillon())
+    : draftFiltre.value
 }
 
 /** Les filtres de segments effectifs de la session : brouillons modifiés + geste multi-segments explicite. */
@@ -553,7 +603,7 @@ const erreurFiltreBrouillon = computed(() => {
     filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
   const active = erreurDe(draftFiltre.value)
   if (active) return active
-  const figure = erreurDe(draftFiltreFigure.value)
+  const figure = erreurDe(brouillonActif.value.filtre ?? filtreVideBrouillon())
   if (figure) return figure
   for (const id of Object.keys(segmentsFiltreModifies.value)) {
     const err = erreurDe(brouillonsFiltreSegments.value[id])
@@ -627,7 +677,7 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     actif: onglet.value === 'filtre',
     // Rempli dès qu'un filtre de figure OU de segment (#1488) est en cours.
     rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre)
-      || Object.values(draftFiltreFigure.value.conditions).some((c) => !c.libre)
+      || Object.values((brouillonActif.value.filtre?.conditions ?? {})).some((c) => !(c as any).libre)
       || Object.values(brouillonsFiltreSegments.value).some((filtre) =>
         Object.values(filtre.conditions).some((c) => !c.libre))
       || sousBarres(draftBars.value).some((sous) =>
@@ -713,7 +763,7 @@ watch(
       Object.entries(draftEncodings.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
     )), draftLevel.value, props.open,
     // La portée et ses segments changent l'aperçu comme le brouillon lui-même (#1488).
-    porteeFiltre.value, segmentsFiltreChoisis.value.join(','), JSON.stringify(draftFiltreFigure.value),
+    porteeFiltre.value, segmentsFiltreChoisis.value.join(','), JSON.stringify(brouillonActif.value.filtre ?? {}),
     JSON.stringify(brouillonsFiltreSegments.value), JSON.stringify(segmentsFiltreModifies.value), multiSelectionEditee.value,
   ] as const,
   () => { if (props.open && props.mode === 'figure') programmerApercu() },
@@ -894,15 +944,17 @@ function initFromProps(): void {
   const s = props.spec
   // Mode variable (#1369 r18) : une seule Cellule, aucun type ni encodage montré.
   if (props.mode === 'variable') {
-    draftPrereglageId.value = props.prereglages.find((p) => p.mark === 'point')?.id ?? FIGURE_PREREGLAGES[0]!.id
-    draftLevel.value = props.level
-    draftEncodings.value = { colour: props.initiale ?? null }
-    draftBars.value = barresVides()
-    draftCourbe.value = courbeVide()
+    brouillons.value = brouillonsInitiaux(props.level)
+    markActif.value = 'point'
+    const prereglageId = props.prereglages.find((p) => p.mark === 'point')?.id ?? FIGURE_PREREGLAGES[0]!.id
+    let b = brouillonVidePourMark('point', props.level)
+    b = changerPrereglage(b, prereglageId)
+    if (props.initiale) b = definirEncodage(b, 'colour', props.initiale)
+    brouillons.value = { ...brouillons.value, point: b }
+    draftEncodingsSlots.value = { colour: props.initiale ?? null }
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
     draftFiltre.value = filtreVideBrouillon()
-    draftFiltreFigure.value = filtreVideBrouillon()
     brouillonsFiltreSegments.value = {}
     segmentsFiltreModifies.value = {}
     multiSelectionEditee.value = false
@@ -915,26 +967,35 @@ function initFromProps(): void {
     loadEncodingIntoDetail('colour')
     return
   }
-  draftFiltreFigure.value = props.spec?.filtre
-    ? copieFiltre(props.spec.filtre)
-    : filtreVideBrouillon()
-  draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+  brouillons.value = brouillonsInitiaux(props.level)
+  const specMark = props.spec?.mark ?? (props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!).mark
+  markActif.value = specMark
+  if (props.spec) {
+    brouillons.value = { ...brouillons.value, [specMark]: {
+      ...props.spec,
+      bars: props.spec.bars ? assurerIdsBarres(props.spec.bars) : (props.spec.mark === 'bar' ? barresVides() : props.spec.bars),
+      courbe: props.spec.courbe ? assurerIdsCourbe(props.spec.courbe) : (props.spec.mark === 'line' ? courbeVide() : props.spec.courbe),
+    } }
+    draftEncodingsSlots.value = { ...props.spec.encodings }
+  } else {
+    const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
+    markActif.value = first.mark
+    const base = brouillonVidePourMark(first.mark, (first.mark === 'bar' || first.mark === 'line') ? 'commune' : (props.level ?? 'commune'))
+    brouillons.value = { ...brouillons.value, [first.mark]: changerPrereglage(base, first.id) }
+    draftEncodingsSlots.value = {}
+  }
+  draftFiltre.value = brouillonActif.value.filtre ? copieFiltre(brouillonActif.value.filtre) : filtreVideBrouillon()
   brouillonsFiltreSegments.value = {}
   segmentsFiltreModifies.value = {}
   multiSelectionEditee.value = false
-  // Portée par défaut : la figure entière, même si des segments portent un filtre (#1488).
+  // Portee par defaut : la figure entiere, meme si des segments portent un filtre (#1488).
   porteeFiltre.value = 'figure'
   segmentsFiltreChoisis.value = []
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   cibleBarre.value = { kind: 'nouvelle' }
+  draftAxeCourbe.value = null
+  cibleCourbe.value = { kind: 'nouvelle' }
   if (s) {
-    draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
-    draftLevel.value = s.rows.level
-    draftEncodings.value = { ...s.encodings }
-    draftBars.value = s.bars ? assurerIdsBarres(s.bars) : barresVides()
-    draftCourbe.value = s.courbe ? assurerIdsCourbe(s.courbe) : courbeVide()
-    draftAxeCourbe.value = null
-    cibleCourbe.value = { kind: 'nouvelle' }
     if (estBarres.value || estCourbe.value) {
       activeEncoding.value = null
     } else {
@@ -944,18 +1005,10 @@ function initFromProps(): void {
     }
   } else {
     const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
-    draftPrereglageId.value = first.id
-    draftBars.value = barresVides()
-    draftCourbe.value = courbeVide()
-    draftAxeCourbe.value = null
-    cibleCourbe.value = { kind: 'nouvelle' }
-    draftEncodings.value = {}
     if (first.mark === 'bar' || first.mark === 'line') {
-      // Nouvelle figure : « Territoires » démarre aux communes, jamais au territoire du Cahier.
-      draftLevel.value = 'commune'
+      // Nouvelle figure : Territoires demarre aux communes, jamais au territoire du Cahier.
       activeEncoding.value = null
     } else {
-      draftLevel.value = props.level ?? 'commune'
       // insertion : type d'abord, puis premier encodage requis
       const cible = props.targetEncoding === 'filtre' ? null : props.targetEncoding
       activeEncoding.value = (cible ?? first.encodings[0] ?? 'x') as FigureEncoding
@@ -964,7 +1017,7 @@ function initFromProps(): void {
   resetDetail()
   // if editing, load the active encoding's current cell into detail
   if (s && !estBarres.value && !estCourbe.value) loadEncodingIntoDetail(activeEncoding.value)
-  // Différé d'un tick : le watcher d'ouverture immédiat tourne avant les déclarations du bas du setup.
+  // Differe d'un tick : le watcher d'ouverture immediat tourne avant les declarations du bas du setup.
   void nextTick(() => {
     brouillonApercu.value = JSON.parse(JSON.stringify(brouillonComplet())) as CahierFigureSpec
   })
@@ -995,7 +1048,7 @@ function choisirReference(attribute: string): void {
 }
 
 /** Les choix en cours d'un encodage quitté sans être complets, retrouvés au retour. */
-const brouillons = ref<Partial<Record<FigureEncoding, { resource: string; coords: Record<string, string> }>>>({})
+const brouillonsEncodage = ref<Partial<Record<FigureEncoding, { resource: string; coords: Record<string, string> }>>>({})
 
 function selectEncoding(enc: FigureEncoding): void {
   onglet.value = 'donnees'
@@ -1006,17 +1059,17 @@ function selectEncoding(enc: FigureEncoding): void {
       const complete = coords.every((c) => !!draftCoords.value[c.name])
       // Aucun choix perdu : complets, ils entrent dans le brouillon ; sinon ils attendent.
       if (complete) applyCurrentToEncoding()
-      else brouillons.value = { ...brouillons.value, [activeEncoding.value]: { resource: res.resource_id, coords: { ...draftCoords.value } } }
+      else brouillonsEncodage.value = { ...brouillonsEncodage.value, [activeEncoding.value]: { resource: res.resource_id, coords: { ...draftCoords.value } } }
     }
     activeEncoding.value = enc
     loadEncodingIntoDetail(enc)
-    const brouillon = brouillons.value[enc]
+    const brouillon = brouillonsEncodage.value[enc]
     if (brouillon) {
       selectedResourceId.value = brouillon.resource
       draftCoords.value = { ...brouillon.coords }
-      const reste = { ...brouillons.value }
+      const reste = { ...brouillonsEncodage.value }
       delete reste[enc]
-      brouillons.value = reste
+      brouillonsEncodage.value = reste
     }
   }
   mobileStep.value = 'list'
@@ -1060,6 +1113,19 @@ function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
     if (!requis.includes(enc)) return enc
   }
   return null
+}
+
+function celluleValidePourNiveau(cell: FigureColourSource | null | undefined, level: FigureLevel): boolean {
+  if (!cell) return false
+  if ('kind' in cell) {
+    const attribut = attributReference(cell.attribute)
+    return Boolean(attribut && attribut.niveaux.includes(level))
+  }
+  const resource = props.discovery.find((r) => r.resource_id === cell.resource)
+  if (!resource) return false
+  if (!niveauAutorise(resource, level)) return false
+  const coords = resource.cellule?.coordinates ?? []
+  return coords.every((c) => typeof cell.coordinates[c.name] === 'string' && cell.coordinates[c.name] !== '')
 }
 
 function celluleValide(cell: FigureColourSource | null | undefined): boolean {
@@ -1192,7 +1258,9 @@ function chooseResource(hit: ResourceHit): void {
   }
   const enc = activeEncoding.value
   if (enc && !hasDetails) {
-    draftEncodings.value = { ...draftEncodings.value, [enc]: { resource: r.resource_id, coordinates: { ...coords } } }
+    const source = { resource: r.resource_id, coordinates: { ...coords } }
+    draftEncodings.value = { ...draftEncodings.value, [enc]: source }
+    majBrouillonActif(definirEncodage(brouillonActif.value, enc, source))
     const next = nextRequiredEmpty(enc)
     if (next) { selectEncoding(next); return }
   }
@@ -1448,21 +1516,23 @@ function sansCouleurRetiree(colours: CahierFigureSpec['colours'], gardeCouleur: 
 function onCancel(): void { emit('cancel') }
 
 /** Le niveau Nuage mis de côté pendant un passage par les Barres : chaque type garde son brouillon dans la session. */
-let niveauNuageConserve: FigureLevel | null = null
 function onPrereglageChange(id: string): void {
   const avant = prereglage.value
-  draftPrereglageId.value = id
   const next = props.prereglages.find((p) => p.id === id) ?? props.prereglages[0]!
+  // Sauver l'encodage en cours dans le brouillon nuage avant de quitter/changer de prereglage.
+  if (avant.mark === 'point') {
+    applyCurrentToEncoding()
+  }
+  markActif.value = next.mark
+  draftPrereglageId.value = id
   if (next.mark === 'bar' || next.mark === 'line') {
-    // Ni les encodages ni le niveau du Nuage ne sont perdus : Valider ne commit que le type actif.
-    if (avant.mark !== 'bar' && avant.mark !== 'line') niveauNuageConserve = draftLevel.value
     // Entrer dans les Barres depuis une autre toile : la portée repart à la figure entière (#1488).
     if (next.mark === 'bar') {
       if (avant.mark !== 'bar') {
         porteeFiltre.value = 'figure'
         segmentsFiltreChoisis.value = []
         multiSelectionEditee.value = false
-        draftFiltre.value = copieFiltre(draftFiltreFigure.value)
+        draftFiltre.value = brouillonActif.value.filtre ? copieFiltre(brouillonActif.value.filtre) : filtreVideBrouillon()
       }
     } else if (avant.mark === 'bar' && porteeFiltre.value === 'segments') {
       surPorteeFigure()
@@ -1479,24 +1549,29 @@ function onPrereglageChange(id: string): void {
     return
   }
   if (onglet.value === 'territoire') onglet.value = 'donnees'
-  if ((avant.mark === 'bar' || avant.mark === 'line') && niveauNuageConserve) draftLevel.value = niveauNuageConserve
   // Quitter les Barres en portée segments : le brouillon des segments est rangé
   // en session (#1488), celui édité redevient celui de la figure.
   if (avant.mark === 'bar' && porteeFiltre.value === 'segments') surPorteeFigure()
-  // keep encodings that still apply
+  // restaurer le brouillon nuage (memoire de session par marque)
+  const bAvant = brouillonActif.value
+  let b = changerPrereglage(bAvant, next.id)
+  // garder les encodages existants du brouillon nuage ; ne garder que ceux valides pour ce prereglage/niveau
   const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
-  for (const enc of next.encodings) {
-    const cell = draftEncodings.value[enc]
-    if (cell && celluleValideFor(cell, next)) kept[enc] = cell
-  }
-  // also keep optional encodings if valid
   for (const enc of FIGURE_ENCODINGS) {
-    if (next.encodings.includes(enc)) continue
-    const cell = draftEncodings.value[enc]
-    if (cell && celluleValide(cell)) kept[enc] = cell
+    const cell = b.encodings[enc] ?? null
+    if (!cell) continue
+    if (isRequiredBy(next, enc)) {
+      if (celluleValideFor(cell, next)) kept[enc] = cell
+    } else {
+      if (celluleValidePourNiveau(cell, b.rows.level)) kept[enc] = cell
+    }
   }
-  draftEncodings.value = kept
-  // move to first required empty
+  for (const enc of FIGURE_ENCODINGS) {
+    const cell = kept[enc] ?? null
+    b = definirEncodage(b, enc, cell)
+  }
+  majBrouillonActif(b)
+  draftEncodingsSlots.value = { ...kept }
   const firstEmpty = next.encodings.find((e) => !celluleValide(kept[e])) ?? next.encodings[0] ?? null
   activeEncoding.value = firstEmpty
   loadEncodingIntoDetail(activeEncoding.value)

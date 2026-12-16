@@ -1,6 +1,6 @@
 import type { FigureModel } from '../grammar'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { CahierFigureSpec, FigureMark } from '../types'
+import type { CahierFigureSpec, FigureLevel, FigureMark } from '../types'
 
 export interface EntreeLegendeDocument {
   key: string
@@ -14,6 +14,9 @@ export interface LegendeDocumentMarque {
   /** Source de la couleur (barres/courbe) ; absent pour un nuage. */
   sourceCouleur?: 'cellule' | 'territoire'
 }
+
+/** Le panneau du dialogue de données pour cette marque (choix présentationnel). */
+export type PanneauDialogueMarque = 'nuage' | 'barres' | 'courbe'
 
 /**
  * Descripteur d'une marque de figure (ADR-0058) : le point d'extension par
@@ -33,6 +36,15 @@ export interface DescripteurMarque {
   readonly natureCouleur: 'toujours-categorielle' | 'variable'
   /** Les entrées de légende viennent du modèle propre de la marque (barres/courbe). */
   readonly legendeDepuisModelePropre: boolean
+  /** Le panneau du dialogue de données pour cette marque. */
+  readonly panneau: PanneauDialogueMarque
+  /** Le brouillon de départ (figure vide) pour un préréglage de cette marque. */
+  brouillonVide(prereglageId: string, level: FigureLevel): CahierFigureSpec
+  /** La figure est assez complète pour « Valider » (hors règles de filtre). */
+  estComplet(
+    spec: CahierFigureSpec,
+    options?: { encodagesRequis?: readonly import('../types').FigureEncoding[]; celluleValide?: (c: import('../types').FigureColourSource | null | undefined) => boolean },
+  ): boolean
   /**
    * Entrées de légende à synchroniser dans le document, ou null si cette marque
    * ne pilote pas la légende par ce mécanisme. Porte aussi la source de couleur

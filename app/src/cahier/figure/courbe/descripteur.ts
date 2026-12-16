@@ -1,10 +1,26 @@
 import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
-import { changerCourbe } from './brouillon'
+import { changerCourbe, courbeVide } from './brouillon'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
+import { displayedByDefault } from '../types'
 
 /** Descripteur de la marque line (Courbe). */
 export const descripteurCourbe: DescripteurMarque = {
   mark: 'line',
+  panneau: 'courbe',
+  brouillonVide(prereglageId, level) {
+    return {
+      prereglage: prereglageId,
+      mark: 'line',
+      rows: { kind: 'level', level },
+      encodings: {},
+      display: displayedByDefault(),
+      texts: {},
+      courbe: courbeVide(),
+    }
+  },
+  estComplet(spec) {
+    return (spec.courbe?.series.length ?? 0) > 0
+  },
   repereDe(spec, axe) {
     return spec.courbe?.reperes?.[axe]
   },

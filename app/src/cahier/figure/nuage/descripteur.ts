@@ -1,9 +1,26 @@
 import type { DescripteurMarque } from '../operations/descripteurMarque'
+import { displayedByDefault } from '../types'
 import type { FigureReperes } from '../types'
 
 /** Descripteur de la marque point (Nuage). */
 export const descripteurNuage: DescripteurMarque = {
   mark: 'point',
+  panneau: 'nuage',
+  brouillonVide(prereglageId, level) {
+    return {
+      prereglage: prereglageId,
+      mark: 'point',
+      rows: { kind: 'level', level },
+      encodings: {},
+      display: displayedByDefault(),
+      texts: {},
+    }
+  },
+  estComplet(spec, options) {
+    const requis = (options?.encodagesRequis ?? []) as readonly string[]
+    const valide = options?.celluleValide ?? ((cell: unknown) => Boolean(cell))
+    return requis.every((enc) => valide((spec.encodings as Record<string, unknown>)[enc] as never))
+  },
   repereDe(spec, axe) {
     return spec.reperes?.[axe]
   },
