@@ -5,7 +5,7 @@
  * `ressourcePourCibles(id, cibles, filtre?)` — and one session policy behind it:
  *
  * - catalogue and reference are fetched once per session; each resource
- *   (and each `typequ` filter, and each ordered `cibles` target list) is one
+ *   (and each axis filter, and each ordered `cibles` target list) is one
  *   shared promise, so concurrent asks make one request. Whole-resource
  *   reads stay the default for everything that compares; a figure about one
  *   territory (or a few) reads only those targets (#1521, amending #1366 Q1).
@@ -269,20 +269,30 @@ export function catalogue(): Promise<Catalogue> {
   return catalogueDeSession(session)
 }
 
-function validerFiltre(filtre: FiltreRessource | undefined): string | null {
-  if (filtre === undefined) return null
+type FiltresValides = readonly (readonly [string, string])[]
+
+const PARAMS_RESERVES = new Set(['set', 'cibles'])
+
+function validerFiltre(filtre: FiltreRessource | undefined): FiltresValides {
+  if (filtre === undefined) return []
   if (typeof filtre !== 'object' || filtre === null || Array.isArray(filtre)) {
-    throw new ErreurFiltre(CHEMIN_VALEURS, 'Le filtre d\'une ressource doit être un objet { typequ }.')
+    throw new ErreurFiltre(CHEMIN_VALEURS, 'Le filtre d\'une ressource doit être un objet { axe: clé }.')
   }
-  const inconnues = Object.keys(filtre).filter((cle) => cle !== 'typequ')
-  if (inconnues.length > 0) {
-    throw new ErreurFiltre(CHEMIN_VALEURS, `Filtre non pris en charge : ${inconnues.join(', ')}.`)
+  const entrees = Object.entries(filtre)
+  if (entrees.length === 0) {
+    throw new ErreurFiltre(CHEMIN_VALEURS, 'Le filtre d\'une ressource doit nommer au moins un axe déclaré.')
   }
-  const typequ = (filtre as { typequ?: unknown }).typequ
-  if (typeof typequ !== 'string' || typequ.length === 0) {
-    throw new ErreurFiltre(CHEMIN_VALEURS, 'Le filtre typequ exige une clé non vide.')
+  const valides: Array<readonly [string, string]> = []
+  for (const [axe, cle] of entrees) {
+    if (axe.length === 0 || PARAMS_RESERVES.has(axe)) {
+      throw new ErreurFiltre(CHEMIN_VALEURS, `Nom d'axe de filtre non pris en charge : « ${axe} ».`)
+    }
+    if (typeof cle !== 'string' || cle.length === 0) {
+      throw new ErreurFiltre(CHEMIN_VALEURS, `Le filtre de l'axe ${axe} exige une clé non vide.`)
+    }
+    valides.push([axe, cle])
   }
-  return typequ
+  return valides.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
 function validerCibles(cibles: readonly string[]): readonly string[] {
@@ -306,29 +316,32 @@ function validerCibles(cibles: readonly string[]): readonly string[] {
   return [...cibles]
 }
 
-function cheminValeurs(id: string, cibles: readonly string[] | null, typequ: string | null): string {
+function cheminValeurs(id: string, cibles: readonly string[] | null, filtres: FiltresValides): string {
   const base = `${CHEMIN_VALEURS}/${encodeURIComponent(id)}`
   // `cibles` is the API's repeatable parameter (#1521): one `cibles=` per key,
-  // in request order (never comma-separated). The plain URL keeps the browser
-  // HTTP cache's ETag / max-age=300, must-revalidate policy intact.
+  // in request order (never comma-separated); an axis filter is one `axis=key`
+  // query parameter. The plain URL keeps the browser HTTP cache's ETag /
+  // max-age=300, must-revalidate policy intact.
   const params: string[] = []
   for (const cible of cibles ?? []) params.push(`cibles=${encodeURIComponent(cible)}`)
-  if (typequ !== null) params.push(`typequ=${encodeURIComponent(typequ)}`)
+  for (const [axe, cle] of filtres) {
+    params.push(`${encodeURIComponent(axe)}=${encodeURIComponent(cle)}`)
+  }
   return params.length === 0 ? base : `${base}?${params.join('&')}`
 }
 
-function cleCacheRessource(id: string, cibles: readonly string[] | null, typequ: string | null): string {
-  return JSON.stringify([id, cibles, typequ])
+function cleCacheRessource(id: string, cibles: readonly string[] | null, filtres: FiltresValides): string {
+  return JSON.stringify([id, cibles, filtres])
 }
 
 async function chargerRessource(
   session: SessionDonnees,
   id: string,
   cibles: readonly string[] | null,
-  typequ: string | null,
+  filtres: FiltresValides,
 ): Promise<RessourceLue> {
   const referenceSession = await referenceDeSession(session)
-  const chemin = cheminValeurs(id, cibles, typequ)
+  const chemin = cheminValeurs(id, cibles, filtres)
   verifierSession(session, chemin)
   const brut = await lireJson(session, chemin)
   verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
@@ -350,19 +363,19 @@ function lireRessource(
 ): Promise<RessourceLue> {
   const session = sessionCourante()
   if (session.invalidee) return Promise.reject(erreurSessionInvalidee(CHEMIN_VALEURS))
-  let typequ: string | null
+  let filtres: FiltresValides
   let ciblesValidees: readonly string[] | null
   try {
-    typequ = validerFiltre(filtre)
+    filtres = validerFiltre(filtre)
     ciblesValidees = cibles === null ? null : validerCibles(cibles)
   } catch (error) {
     return Promise.reject(error)
   }
-  const cle = cleCacheRessource(id, ciblesValidees, typequ)
+  const cle = cleCacheRessource(id, ciblesValidees, filtres)
   const existante = session.ressources.get(cle)
   if (existante !== undefined) return existante
 
-  const promesse = chargerRessource(session, id, ciblesValidees, typequ).catch((error: unknown) => {
+  const promesse = chargerRessource(session, id, ciblesValidees, filtres).catch((error: unknown) => {
     if (session.ressources.get(cle) === promesse) session.ressources.delete(cle)
     throw error
   })
@@ -371,11 +384,12 @@ function lireRessource(
 }
 
 /**
- * The decoded rows of one resource, whole or filtered by AEDAR facility type.
- * Whole-resource reads are the default for everything that compares; a
- * single-territory figure uses `ressourcePourCibles` (#1521). Concurrent asks
- * for the same (resource, targets, filter) share one request and one promise;
- * a failed read clears its promise so an explicit retry asks again.
+ * The decoded rows of one resource, whole or filtered on declared coordinate
+ * axes (for example an AEDAR facility type). Whole-resource reads are the
+ * default for everything that compares; a single-territory figure uses
+ * `ressourcePourCibles` (#1521). Concurrent asks for the same (resource,
+ * targets, filters) share one request and one promise; a failed read clears
+ * its promise so an explicit retry asks again.
  */
 export function ressource(id: string, filtre?: FiltreRessource): Promise<RessourceLue> {
   return lireRessource(id, null, filtre)

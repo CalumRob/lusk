@@ -311,6 +311,10 @@ _Avoid_: variable (too generic), colonne, métrique, ligne (storage), point (ser
 What a published Cellule says about its value, from one closed set: mesurée, secret statistique (suppressed), non disponible, non prise en charge (unsupported), non publiée — with an optional reason. A value exists if and only if the Cellule is mesurée. An explicit status says more than an absence: « non disponible » is published knowledge. Since ADR-0053 every target has a slot, so every Cellule of a published resource carries a value or a status; there is no absent Cellule.
 _Avoid_: missing (use non disponible + reason), zéro, NA, valeur par défaut
 
+**Acquisition des Cellules** (#1366 Q6 amendment, #1540):
+The one reading of published **Cellules** shared by the Atelier, the map and the cahiers (`app/src/cellules/`): a figure declares the Cellules it needs — resource, every declared coordinate, level — and a scope, either the whole level (figures that compare: groups, ranks, map) or named targets (`type:code`, single-territory figures, read through `ressourcePourCibles`). Whether a read is filtered on a declared axis is derived from the catalogue's `element_count` against the API v2 size limit and from the demand's coordinates, never from an axis name. The reader returns each territory's law value, Statut de Cellule, contributing sources, composantes, unit scale and declared Combinaison; group statistics, Cohortes and ranks stay in the one law, applied to what it returns.
+_Avoid_: lecture par écran, filtre typequ
+
 **Règle d'absence** (ADR-0050) — **retired by ADR-0053 (2026-12-09)**: every target of an Ensemble de cibles now has an explicit slot filled by the producer (a value or a Statut de Cellule); « not covered » by a collection is a value (0), not an absence.
 What a resource declares an absent Cellule to mean: *manquante* (the default — unknown, never zero, never `false`) or *non* (a closed list, e.g. the members of a programme: a territory not listed is not a member). No reader may assume either without the declaration.
 _Avoid_: valeur par défaut, zéro implicite, faux implicite

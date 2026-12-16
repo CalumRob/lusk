@@ -111,6 +111,7 @@ const ressourcesFixture: RessourceV2Fixture[] = [
   {
     id: 'aedar_part',
     unit: '%',
+    refuseEntier: true,
     composable: true,
     axes: {
       typequ: ['D108', 'A129', 'ensemble'],
@@ -319,8 +320,12 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
 
     const requetesAedar = () => fetchMock.mock.calls
       .map(([url]) => String(url))
-      .filter((url) => url.startsWith('/api/v2/values/aedar_part'))
+      .filter((url) => url.startsWith('/api/v2/values/aedar_part?'))
+    const requetesEntieresAedar = () => fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url === '/api/v2/values/aedar_part')
     expect(requetesAedar()).toEqual(['/api/v2/values/aedar_part?typequ=D108'])
+    expect(requetesEntieresAedar()).toHaveLength(1)
 
     // Choisir « ensemble » : seules les combinaisons valides restent offertes,
     // le mode transit_gain n'est plus proposé pour ce type d'équipement.

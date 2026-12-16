@@ -105,10 +105,12 @@ export interface Catalogue {
   readonly parId: ReadonlyMap<string, EntreeCatalogue>
 }
 
-/** The only filter the layer sends: AEDAR by facility type (`?typequ=`). */
-export interface FiltreRessource {
-  readonly typequ: string
-}
+/**
+ * The coordinate filters a resource read sends: declared axis name -> declared
+ * key (`?typequ=A104`, `?annee=2023`...). The API accepts one query parameter
+ * per declared axis, so the layer imposes no axis name of its own.
+ */
+export type FiltreRessource = Readonly<Record<string, string>>
 
 /**
  * The kind of a number read through the layer (Q5): whether it is a

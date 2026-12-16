@@ -4,7 +4,7 @@
  * Opt-in — NOT part of `npm test`. It reads a running API v2 at LUSK_V2_ORIGIN
  * (default http://127.0.0.1:18087) and drives the Atelier's REAL acquisition
  * path: the app data layer (`app/src/donnees/`), the law
- * (`app/src/comparaison/loi.ts`), `app/src/atelier/acquisition.ts` and the
+ * (`app/src/comparaison/loi.ts`), `app/src/cellules/` (shared acquisition) and the
  * Cahier filter recomputation (`app/src/cahier/figure/core/filtre.ts`).
  *
  * The layer already takes its fetch from globalThis.fetch (its session cache is
@@ -62,7 +62,7 @@ let codeSortie = 0
 
 try {
   await server.listen()
-  const { acquireCelluleRefs } = await server.ssrLoadModule('/src/atelier/acquisition.ts')
+  const { acquireCelluleRefs } = await server.ssrLoadModule('/src/cellules/index.ts')
   const { decouverteDepuisCatalogue, territoiresDepuisReference } = await server.ssrLoadModule('/src/atelier/decouverteV2.ts')
   const { indexCohorts } = await server.ssrLoadModule('/src/cahier/figure/core/cohortes.ts')
   const { analyserFiltrePourCible, recalculerValeurSurPassants } = await server.ssrLoadModule('/src/cahier/figure/core/filtre.ts')
@@ -245,6 +245,9 @@ try {
       const requetesRessource = layerRequests
         .map((chemin) => ({ chemin, ...analyserRequete(chemin) }))
         .filter((requete) => requete.path === prefixe)
+        // An oversized resource tries the whole read once (typed 413 pre-flight)
+        // before its filtered read; the report checks the filtered request URL.
+        .filter((requete) => plan.typequ === null || requete.params.length > 0)
       resultatRessource.requests = requetesRessource.map((requete) => requete.chemin)
       if (plan.typequ !== null) {
         if (!requetesRessource.length) {

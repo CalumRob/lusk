@@ -8,17 +8,16 @@
  * by a label.
  */
 
+import type { CellRef } from '@/cellules/identite'
+
+export type { CellRef } from '@/cellules/identite'
+export { cellKey } from '@/cellules/identite'
+
 export type AtelierLevel = 'commune' | 'epci' | 'departement'
 export type FigureType = 'nuage' | 'distribution' | 'table' | 'classement'
 export type Littoral = 'C' | 'NC'
 export type Attribute = 'densite' | 'littoral' | 'departement' | 'epci'
 export type OverlayLevel = 'epci' | 'departement' | 'region'
-
-/** Producer identity (never a label) plus every declared coordinate. */
-export interface CellRef {
-  resource: string
-  coordinates: Record<string, string>
-}
 
 export interface FormuleBinding {
   expression: string
@@ -115,16 +114,6 @@ export function nextBlockId(blocks: readonly AtelierBlock[]): string {
     if (!blocks.some((bloc) => bloc.id === candidat)) return candidat
   }
   return `b-${crypto.randomUUID()}`
-}
-
-/**
- * Stable identity of a Cellule's publication. A Cellule bound twice — in two
- * figures, or as an x and a Formule operand — has one key, so it is acquired
- * once and reused. Coordinates are sorted so key order in the link is irrelevant.
- */
-export function cellKey(ref: CellRef): string {
-  const axes = Object.keys(ref.coordinates).sort()
-  return JSON.stringify([ref.resource, axes.map((axis) => [axis, ref.coordinates[axis]])])
 }
 
 /* ------------------------------------------------------------- validation */

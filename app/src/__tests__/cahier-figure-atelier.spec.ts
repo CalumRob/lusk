@@ -28,6 +28,7 @@ const ressources: RessourceV2Fixture[] = [
   {
     id: 'aedar_part',
     unit: '%',
+    refuseEntier: true,
     composable: true,
     axes: {
       typequ: ['D265'],
@@ -64,6 +65,8 @@ const ressources: RessourceV2Fixture[] = [
 
 const ressourcesVides: RessourceV2Fixture[] = ressources.map((ressource) => ({
   ...ressource,
+  // Ce cas monte des lectures vides résolues : pas de refus 413 à simuler ici.
+  refuseEntier: false,
   parNiveau: undefined,
   parTerritoire: undefined,
   valeurs: undefined,
@@ -261,7 +264,8 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await monter()
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls.filter((url) => url.includes('/api/v2/values/aedar_part'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/api/v2/values/aedar_part?typequ='))).toHaveLength(1)
+    expect(urls.filter((url) => url === '/api/v2/values/aedar_part')).toHaveLength(1)
     expect(urls.filter((url) => url.includes('/api/v2/values/structure_age'))).toHaveLength(1)
     expect(urls.filter((url) => url === '/api/v2/catalogue')).toHaveLength(1)
     wrapper.unmount()

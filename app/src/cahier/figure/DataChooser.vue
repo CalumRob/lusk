@@ -11,7 +11,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
-import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { acquireCelluleRefs } from '@/cellules'
 import { compterMembresGenerateur, sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'

@@ -81,6 +81,7 @@ const ressourcesFixture: RessourceV2Fixture[] = [
   {
     id: 'aedar_part',
     unit: '%',
+    refuseEntier: true,
     composable: true,
     axes: {
       typequ: ['D265', 'A129'],
@@ -299,7 +300,10 @@ describe('carte v2 — acquisition réelle par la couche et la loi', () => {
     const urlsValeurs = fetchMock.mock.calls
       .map(([url]) => String(url))
       .filter((url) => url.includes('/api/v2/values/aedar_part'))
-    expect(urlsValeurs).toEqual(['/api/v2/values/aedar_part?typequ=D265'])
+    expect(urlsValeurs).toEqual([
+      '/api/v2/values/aedar_part',
+      '/api/v2/values/aedar_part?typequ=D265',
+    ])
     // 61 / 100 × échelle « % » (100) = 61.
     expect(carte.lignes.communes.cellules.get('22001')).toMatchObject({ statut: 'measured', valeur: 61 })
     expect(carte.niveauxRemplis).toEqual(['communes'])

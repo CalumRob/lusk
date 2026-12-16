@@ -22,7 +22,7 @@ import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
-import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { acquireCelluleRefs } from '@/cellules'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 

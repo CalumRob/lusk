@@ -776,14 +776,39 @@ describe('couche de données v2 — erreurs typées', () => {
     expect(echec).toMatchObject({ code: 'contrat', chemin: `${CHEMIN_VALEURS}/densite` })
   })
 
-  it('refuse un filtre hors du seul axe typequ, avant toute requête', async () => {
+  it('refuse un filtre vide, réservé ou sans clé non vide, avant toute requête', async () => {
     const fetchMock = installerFetch({})
     await expect(ressource('aedar_distribution', { typequ: '' })).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { typequ: '' })).rejects.toMatchObject({
       code: 'filtre_invalide', chemin: CHEMIN_VALEURS,
     })
-    await expect(ressource('aedar_distribution', { horizon: '15' } as never)).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', {})).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', { cibles: 'commune:29001' })).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', { set: 'tous_territoires' })).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', { horizon: 15 } as never)).rejects.toBeInstanceOf(ErreurFiltre)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('achemine le filtre de tout axe déclaré (jamais un seul nom d’axe), un paramètre par axe', async () => {
+    const descripteurMulti = descripteur('aedar_distribution', {
+      axes: [['typequ', ['A104', 'B207']], ['horizon', ['10', '15']]],
+    })
+    const ligne = {
+      coordinate: { typequ: 'A104', horizon: '15' },
+      values: [10, 20, 30, 40, 50, 60, 70, 80],
+      statuses: statuts([0, 1, 2, 3, 4, 5, 6, 7]),
+      source_set_indexes: indexSourcesParDefaut(),
+    }
+    const fetchMock = installerFetch({
+      valeurs: (url) => reponseJson(corpsValeurs('aedar_distribution', [ligne], {
+        descriptor: descripteurMulti,
+      }), url.includes('?') ? 200 : 500),
+    })
+    const lue = await ressource('aedar_distribution', { typequ: 'A104', horizon: '15' })
+    expect(lue.lignes[0]!.coordonnees).toEqual({ typequ: 'A104', horizon: '15' })
+    expect(urls(fetchMock).at(-1)).toBe(
+      `${CHEMIN_VALEURS}/aedar_distribution?horizon=15&typequ=A104`,
+    )
   })
 })
 

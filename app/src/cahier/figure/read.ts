@@ -2,7 +2,7 @@
  * Les lectures d'une Figure (#1270 « Binding resolver », #1272, #1504). Ce
  * module ne possède que la demande : une Cellule liée une fois par niveau,
  * quelle que soit la Figure ou l'encodage qui la nomme. L'acquisition passe
- * par la couche v2 et la loi (`@/atelier/acquisition`).
+ * par la couche v2 et la loi (`@/cellules`).
  *
  * Une Figure de Barres (#1369) lit chaque Cellule au niveau du territoire
  * qu'elle déclare : celui du Cahier (sa région à défaut) ou un territoire fixé.
@@ -10,7 +10,7 @@
 
 import {
   acquireCelluleRefs, planCelluleRefs, type AcquisitionOptions, type CelluleRefRead,
-} from '@/atelier/acquisition'
+} from '@/cellules'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
