@@ -331,6 +331,46 @@ date_texte_v2 <- function(x) {
 }
 
 # --- Publish --------------------------------------------------------------------
+# Le descripteur d'une Forme commune : lecture JSON, champs requis, validation
+# PR1, cohérence avec l'id demandé. Refuse bruyamment sur un fichier illisible,
+# un champ absent, un resource_id absent/mal formé ou un id qui ne correspond
+# pas à celui demandé — sans aucun accès base.
+lire_descripteur_forme_v2 <- function(descripteur_chemin,
+                                      resource_id_attendu = NULL) {
+  if (!file.exists(descripteur_chemin)) {
+    fail_v2("descripteur introuvable : ", descripteur_chemin)
+  }
+  desc_brut <- tryCatch(
+    jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE),
+    error = function(e) {
+      fail_v2("descripteur illisible (", descripteur_chemin, ") : ",
+              conditionMessage(e))
+    })
+  if (!is.list(desc_brut)) {
+    fail_v2("descripteur invalide : un objet JSON est attendu")
+  }
+  requis <- c("resource_id", "unit", "composable", "axes", "target_set",
+              "sources", "source_sets", "reference_version", "derivation")
+  absents <- setdiff(requis, names(desc_brut))
+  if (length(absents)) {
+    fail_v2("descripteur incomplet : champs requis absents : ",
+            paste(absents, collapse = ", "))
+  }
+  id_brut <- desc_brut$resource_id
+  if (!is.character(id_brut) || length(id_brut) != 1L || is.na(id_brut) ||
+      !nzchar(id_brut)) {
+    fail_v2("descripteur invalide : resource_id absent ou mal formé")
+  }
+  descripteur <- valider_descripteur_forme(
+    descripteur_depuis_json(desc_brut))
+  if (!is.null(resource_id_attendu) &&
+      !identical(descripteur$resource_id, resource_id_attendu)) {
+    fail_v2("le descripteur annonce « ", descripteur$resource_id,
+            " », pas « ", resource_id_attendu, " »")
+  }
+  list(brut = desc_brut, descripteur = descripteur)
+}
+
 # Publie le fichier Forme commune `chemin` (connexion déjà ouverte, schéma
 # déjà en search_path). Étapes : hash des octets et descripteur PR1 (fichier
 # seul), puis UNE transaction dont le PREMIER énoncé est le verrou advisory
@@ -362,19 +402,12 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     fail_v2("hash incohérent avec le nom de fichier : ", souche,
             " ≠ ", hash)
   }
-  desc_brut <- jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE)
-  requis <- c("resource_id", "unit", "composable", "axes", "target_set",
-              "sources", "source_sets", "reference_version", "derivation")
-  if (!all(requis %in% names(desc_brut))) {
-    fail_v2("descripteur incomplet : champs requis absents")
-  }
-  descripteur <- valider_descripteur_forme(
-    descripteur_depuis_json(desc_brut))
-  if (!is.null(resource_id_attendu) &&
-      !identical(descripteur$resource_id, resource_id_attendu)) {
-    fail_v2("le descripteur annonce « ", descripteur$resource_id,
-            " », pas « ", resource_id_attendu, " »")
-  }
+  lecture <- lire_descripteur_forme_v2(descripteur_chemin, resource_id_attendu)
+  desc_brut <- lecture$brut
+  descripteur <- lecture$descripteur
+  # Garde de présentation (#1366 Q8) : tous les publieurs passent ici, avant
+  # toute transaction ; le producteur ne calcule rien depuis les libellés.
+  verifier_libelles_descripteur_v2(descripteur)
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   DBI::dbBegin(con)
   ouverte <- TRUE
@@ -632,22 +665,20 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
   invisible(recu)
 }
 
-# Résout le fichier (hash explicite ou courant.txt), vérifie la table des
-# libellés v2 de l'app (garde de présentation, #1366 Q8 : la ressource, ses
-# axes et ses clés doivent être libellés), puis publie. La garde précède toute
-# connexion : un libellé manquant refuse `publish` comme `--dry-run` sans base.
-# Ouvre sa propre connexion (depuis l'environnement) seulement si `con` est NULL.
+# Résout le fichier (hash explicite ou courant.txt), vérifie son descripteur
+# et la table des libellés v2 de l'app (garde de présentation, #1366 Q8 : la
+# ressource, ses axes et ses clés doivent être libellés) avant toute connexion,
+# puis publie. La garde est aussi dans publier_forme_v2() pour ses appelants
+# directs. Ouvre sa propre connexion (depuis l'environnement) seulement si
+# `con` est NULL.
 publier_ressource_v2 <- function(resource_id, hash = NULL,
                                  repertoire = repertoire_formes_v2(),
                                  con = NULL, dry_run = FALSE) {
   res <- resoudre_forme_v2(resource_id, hash = hash,
                            repertoire = repertoire)
-  descripteur_brut <- jsonlite::fromJSON(res$descripteur_chemin,
-                                         simplifyVector = FALSE)
-  if (is.list(descripteur_brut) &&
-      length(descripteur_brut$resource_id) == 1L) {
-    verifier_libelles_descripteur_v2(descripteur_brut)
-  }
+  lecture <- lire_descripteur_forme_v2(res$descripteur_chemin,
+                                       resource_id_attendu = resource_id)
+  verifier_libelles_descripteur_v2(lecture$descripteur)
   if (is.null(con)) {
     con <- connexion_v2()
     on.exit(DBI::dbDisconnect(con))

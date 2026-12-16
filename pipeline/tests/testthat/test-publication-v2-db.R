@@ -444,12 +444,12 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
     statut = rep("measured", 3)))
   r2 <- ecrire_forme_commune(
     sous,
-    v2t_desc_complet(v2t_desc("densite_communes", target_set = "communes")),
+    v2t_desc_complet(v2t_desc("densite", target_set = "communes")),
     v2t_communes, v2t_types_pour(v2t_communes), rep)
   publier_forme_v2(s$con, r2$chemin)
   v2t_verifier(s$con, r2, v2t_communes)
   card <- DBI::dbGetQuery(s$con,
-    "SELECT cardinality(statuses) n FROM cell WHERE resource_id = 'densite_communes'")
+    "SELECT cardinality(statuses) n FROM cell WHERE resource_id = 'densite'")
   expect_identical(as.integer(card$n), 3L)
 })
 
@@ -472,7 +472,7 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
   expect_equal(nb_ressources(), 0)
   r <- ecrire_forme_commune(
     base,
-    v2t_desc_complet(v2t_desc("inconnu_set", target_set = "pas_un_jeu")),
+    v2t_desc_complet(v2t_desc("densite", target_set = "pas_un_jeu")),
     v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin), "Ensemble de cibles inconnu")
   expect_equal(nb_ressources(), 0)
@@ -616,7 +616,7 @@ test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
   DBI::dbExecute(s$con, sprintf("INSERT INTO source_set VALUES (%d)", orphelin))
   r2 <- ecrire_forme_commune(
     mk(as.numeric(11:16)),
-    v2t_desc_complet(v2t_desc("autre_ressource"), sources = v2t_sources2,
+    v2t_desc_complet(v2t_desc("part_passoires"), sources = v2t_sources2,
                      source_sets = list(c(1L, 2L))),
     v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r2$chemin)
@@ -634,7 +634,7 @@ test_that("bords float8 : -0, 5e-324, xmax, 1e308, 1/3 identiques après base", 
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(bords, rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(v2t_desc("bords_float")),
+  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(v2t_desc("densite")),
                              v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   lu <- v2t_verifier(s$con, r1, v2t_tous)
@@ -652,7 +652,7 @@ test_that("publishes concurrents sérialisés : le second attend le verrou, les 
   src_b <- v2t_version("source_concurrente", "v2")
   rB <- ecrire_forme_commune(
     mk(as.numeric(21:26)),
-    v2t_desc_complet(v2t_desc("concurrente_b"), sources = src_b),
+    v2t_desc_complet(v2t_desc("part_passoires"), sources = src_b),
     v2t_tous, v2t_types_tous, rep)
   # Connexion 1 : transaction ouverte qui tient le verrou de publication.
   con1 <- v2_connexion_test(s$schema)
@@ -694,7 +694,7 @@ test_that("publishes concurrents sérialisés : le second attend le verrou, les 
   expect_true(bg$is_alive())
   expect_identical(as.integer(DBI::dbGetQuery(s$con, paste0(
     "SELECT count(*)::int n FROM resource ",
-    "WHERE resource_id = 'concurrente_b'"))$n), 0L)
+    "WHERE resource_id = 'part_passoires'"))$n), 0L)
   DBI::dbCommit(con1)
   attente <- 0
   while (bg$is_alive() && attente < 120) {

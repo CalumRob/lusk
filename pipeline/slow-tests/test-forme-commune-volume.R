@@ -170,6 +170,28 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     list(set_id = "aav", membres = nb + 3L:4L),
     list(set_id = "uu", membres = nb + 5L:6L),
     list(set_id = "bv", membres = nb + 7L:8L)))
+  # Table de libellés fixture (couture de test LUSK_LIBELLES_V2) : la table
+  # d'app ne couvre que les 44 ressources réelles, cette ressource de volume
+  # est synthétique. On restaure la variable à la fin du test.
+  libelles_fixture <- tempfile("libelles-slow-", fileext = ".json")
+  cles_typequ <- c(typequs, "ensemble")
+  cles_mesure <- c(mesures, synthese)
+  writeLines(jsonlite::toJSON(list(ressources = list(aedar_dixieme = list(
+    libelle = "Ressource de volume synthétique",
+    axes = list(
+      typequ = list(libelle = "Équipement",
+                    cles = structure(as.list(rep("Équipement", length(cles_typequ))),
+                                     names = cles_typequ)),
+      measure = list(libelle = "Mesure",
+                     cles = structure(as.list(rep("Mesure", length(cles_mesure))),
+                                      names = cles_mesure)))))), auto_unbox = TRUE),
+             libelles_fixture)
+  ancien_libelles <- Sys.getenv("LUSK_LIBELLES_V2", unset = NA_character_)
+  Sys.setenv(LUSK_LIBELLES_V2 = libelles_fixture)
+  on.exit({
+    if (is.na(ancien_libelles)) Sys.unsetenv("LUSK_LIBELLES_V2")
+    else Sys.setenv(LUSK_LIBELLES_V2 = ancien_libelles)
+  }, add = TRUE)
   t_publish <- chronometre("publish en base (une transaction)",
                       publier_forme_v2(con, res$chemin, hash_attendu = res$hash))
   expect_lt(t_publish$duree, 110)

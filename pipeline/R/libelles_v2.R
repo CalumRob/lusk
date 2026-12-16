@@ -7,7 +7,9 @@
 
 # Cherche la table depuis le répertoire courant ou un parent (le dépôt est
 # au-dessus de pipeline/, et les tests tournent dans pipeline/ ou à la racine).
-# `LUSK_LIBELLES_V2` permet de désigner un autre fichier pour une preuve.
+# `LUSK_LIBELLES_V2` est une couture de test/preuve uniquement (le palier lent
+# volume publie une ressource synthétique) : la production ne doit jamais la
+# définir — sans variable, la garde lit la table d'app liée au dépôt.
 chemin_libelles_v2 <- function(chemin = NULL) {
   if (!is.null(chemin)) return(chemin)
   env <- Sys.getenv("LUSK_LIBELLES_V2", "")
@@ -83,17 +85,24 @@ identifiants_libelles_manquants_v2 <- function(descripteur, libelles) {
 }
 
 # Vérifie qu'un descripteur (liste relue du JSON ou descripteur validé) a tous
-# ses identifiants dans la table ; refuse en nommant chaque manquant.
-verifier_libelles_descripteur_v2 <- function(descripteur,
-                                              chemin = chemin_libelles_v2(),
+# ses identifiants dans la table ; refuse en nommant chaque manquant. Un
+# resource_id absent ou mal formé est un refus bruyant, jamais un identifiant
+# vide cherché dans la table.
+verifier_libelles_descripteur_v2 <- function(descripteur, chemin = NULL,
                                               libelles = NULL) {
-  if (is.null(libelles)) libelles <- lire_libelles_v2(chemin)
+  id <- if (is.list(descripteur)) descripteur$resource_id else NULL
+  if (!is.character(id) || length(id) != 1L || is.na(id) || !nzchar(id)) {
+    fail_v2("descripteur sans resource_id valide pour la garde des libellés v2")
+  }
+  if (is.null(libelles)) {
+    if (is.null(chemin)) chemin <- chemin_libelles_v2()
+    libelles <- lire_libelles_v2(chemin)
+  }
   manquants <- identifiants_libelles_manquants_v2(descripteur, libelles)
   if (length(manquants)) {
-    fail_v2("libellés v2 manquants pour « ",
-            as.character(descripteur$resource_id)[1L], " » : ",
-            paste(manquants, collapse = " ; "),
-            " (table : ", chemin, ")")
+    emplacement <- if (!is.null(chemin)) paste0(" (table : ", chemin, ")") else ""
+    fail_v2("libellés v2 manquants pour « ", id, " » : ",
+            paste(manquants, collapse = " ; "), emplacement)
   }
   invisible(TRUE)
 }
