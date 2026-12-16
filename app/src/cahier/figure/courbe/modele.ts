@@ -24,6 +24,7 @@ import {
   FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
+import { alphaModele, couleurAvecAlpha } from '../core/alpha'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
 import {
@@ -279,8 +280,9 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     let color = spec.colours?.categories?.[categoryKey]
       ?? palette[rangs.get(categoryKey)! % Math.max(1, palette.length)]
       ?? 'currentColor'
-    // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix partagé.
-    if (serie.demiTeinte) color = `color-mix(in srgb, ${color} 45%, transparent)`
+    // Alpha de la série (#1489) : même teinte éclaircie sur la couleur résolue, jamais une autre palette.
+    const alpha = alphaModele(serie.alpha)
+    color = couleurAvecAlpha(color, alpha)
     series.push({
       id,
       key: id,
@@ -289,7 +291,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       cellLabel,
       territory: territoireSerie,
       color,
-      ...(serie.demiTeinte ? { demiTeinte: true } : {}),
+      ...(alpha !== undefined ? { alpha } : {}),
       points,
       segments,
       isoles,
@@ -370,7 +372,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const legend: FigureCourbeLegendEntry[] = series.map((serie) => ({
     key: serie.id,
     categoryKey: serie.categoryKey,
-    ...(serie.demiTeinte ? { demiTeinte: true } : {}),
+    ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
     label: serie.name,
     color: serie.color,
     missing: serie.missing,

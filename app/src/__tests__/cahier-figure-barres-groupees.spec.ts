@@ -15,7 +15,7 @@ import { documentInvalidPath } from '@/cahier/document'
 import { displayedByDefault } from '@/cahier/figure/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import {
-  ajouterBarre, ajouterBarreDansGroupe, appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre,
+  ajouterBarre, ajouterBarreDansGroupe, appliquerGlisserBarre, definirAlphaSegment, definirLibelleBarre,
   definirLibelleGroupe, degagerBarre, retirerSegment, segmentDe,
 } from '../cahier/figure/barres/brouillon'
 import { normaliserPartBarres } from '../cahier/figure/barres/types'
@@ -286,34 +286,36 @@ describe('composition groupée (#1452)', () => {
     expect(remis.groupes![0]!.name).toBe(remis.groupes![0]!.barres[0]!.name)
   })
 
-  it('demi-teinte : la sous-barre marquée se dessine à 45 %, les autres gardent leur couleur', () => {
+  it('alpha : le segment à 45 % se dessine éclairci, les autres gardent leur couleur', () => {
     const model = compose(specDe(barsSpec([
-      groupe(barre(voiture), barre(velo, { demiTeinte: true })),
+      groupe(barre(voiture), { segments: [{ cell: velo, territory: { kind: 'cahier' }, alpha: 45 }] }),
     ])))
     const [pleine, attenuee] = model.groupes![0]!.barres
-    expect(pleine!.demiTeinte).toBe(false)
+    expect(pleine!.segments[0]!.alpha).toBeUndefined()
     expect(pleine!.segments[0]!.fill).not.toContain('color-mix')
-    expect(attenuee!.demiTeinte).toBe(true)
+    expect(attenuee!.segments[0]!.alpha).toBe(45)
     expect(attenuee!.segments[0]!.fill).toContain('color-mix(in srgb,')
     expect(attenuee!.segments[0]!.fill).toContain(' 45%, transparent)')
-    // La légende porte l’entrée de la sous-barre atténuée, à sa couleur rendue.
+    // La légende porte l’entrée du segment atténué, à sa couleur rendue.
     const entreeAttenuee = model.legend.find((e) => e.categoryKey === cellKey(velo))!
+    expect(entreeAttenuee.alpha).toBe(45)
     expect(entreeAttenuee.color).toBe(attenuee!.segments[0]!.fill)
   })
 
-  it('plain + teinté de la même variable : deux entrées de légende, deux échantillons (#1452 revue)', () => {
+  it('plain + teinté de la même variable : deux entrées de légende, deux échantillons (#1452 revue, #1489)', () => {
     const model = compose(specDe(barsSpec([
-      groupe(barre(voiture), barre(voiture, { demiTeinte: true })),
+      groupe(barre(voiture), { segments: [{ cell: voiture, territory: { kind: 'cahier' }, alpha: 45 }] }),
     ])))
     expect(model.legend).toHaveLength(2)
-    expect(model.legend.map((e) => e.key)).toEqual([cellKey(voiture), `${cellKey(voiture)}#demi-teinte`])
+    expect(model.legend.map((e) => e.key)).toEqual([cellKey(voiture), `${cellKey(voiture)}#alpha-45`])
+    expect(model.legend.map((e) => e.alpha)).toEqual([undefined, 45])
     expect(model.legend.map((e) => e.categoryKey)).toEqual([cellKey(voiture), cellKey(voiture)])
     expect(model.legend[0]!.color).not.toContain('color-mix')
     expect(model.legend[1]!.color).toContain('color-mix(in srgb,')
     expect(model.legend[0]!.color).not.toBe(model.legend[1]!.color)
   })
 
-  it('sans demi-teinte, la légende garde sa clé historique unique par couleur', () => {
+  it('sans alpha, la légende garde sa clé historique unique par couleur', () => {
     const model = compose(specDe(barsSpec([
       groupe(barre(voiture), barre(velo)),
       groupe(barre(voiture)),
@@ -356,12 +358,14 @@ describe('brouillon groupé (#1452)', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('demi-teinte : posée par sous-barre, retirée quand elle s’éteint', () => {
+  it('alpha : posé par SEGMENT, retiré quand il revient à 100', () => {
     let spec = barsSpec([groupe({ id: 'a', ...barre(cellA) })])
-    spec = definirDemiTeinte(spec, 'a', true)
-    expect(spec.bars[0]!.barres[0]!.demiTeinte).toBe(true)
-    spec = definirDemiTeinte(spec, 'a', false)
-    expect(spec.bars[0]!.barres[0]!.demiTeinte).toBeUndefined()
+    spec = definirAlphaSegment(spec, 'a', 0, 45)
+    expect(spec.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
+    spec = definirAlphaSegment(spec, 'a', 0, 100)
+    expect(spec.bars[0]!.barres[0]!.segments[0]!.alpha).toBeUndefined()
+    spec = definirAlphaSegment(spec, 'a', 0, 0)
+    expect(spec.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(0)
   })
 
   it('retirer le dernier segment d’une sous-barre retire la sous-barre, puis le groupe vide', () => {

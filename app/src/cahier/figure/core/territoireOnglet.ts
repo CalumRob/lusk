@@ -15,7 +15,7 @@ import {
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
 } from '../../content'
 import type { FigureDiscoveryResource } from '../discovery'
-import { definirTerritoire, developperSegment, replierSegment } from '../barres/brouillon'
+import { definirAlphaSegment, definirTerritoire, developperSegment, replierSegment } from '../barres/brouillon'
 import type {
   FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '../barres/types'
@@ -23,7 +23,7 @@ import {
   FIGURE_BAR_PLACEMENT_DEFAUT, cleCibleSegment, idBarre, sousBarres,
 } from '../barres/types'
 export { cleCibleSegment, parserCibleSegment } from '../barres/types'
-import { definirTerritoireSerie, developperSerie, replierSerie } from '../courbe/brouillon'
+import { definirAlphaSerie, definirTerritoireSerie, developperSerie, replierSerie } from '../courbe/brouillon'
 import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
 import type { FigureLevel } from '../types'
@@ -120,6 +120,8 @@ export interface CibleTerritoire {
   binding: FigureTerritoryBinding
   /** Placement d'un segment générateur de Barres (jamais porté par une série). */
   placement?: FigureBarPlacement
+  /** Alpha stocké de l'unité (#1489) : absent = 100 (pleine couleur). */
+  alpha?: number
 }
 
 export interface CibleSegmentAffichee extends CibleTerritoire, CibleSegment {}
@@ -141,6 +143,7 @@ export function listerCiblesSegments(
         label: celluleTexte(resource, segment.cell),
         binding: segment.territory,
         ...(segment.placement ? { placement: segment.placement } : {}),
+        ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
       })
     })
   }
@@ -161,6 +164,7 @@ export function listerCiblesSeries(
       key,
       label: nomModele ?? celluleTexte(resource, serie.cell),
       binding: serie.territory,
+      ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
     }
   })
 }
@@ -282,6 +286,19 @@ export interface OptionsDevelopperSegments {
   placement?: FigureBarPlacement
 }
 
+/** Assigne le même alpha (%) à chaque segment choisi, en une seule écriture (#1489). */
+export function assignerAlphaSegments(
+  spec: FigureBarsSpec,
+  cibles: readonly CibleSegment[],
+  alpha: number,
+): FigureBarsSpec {
+  let next = spec
+  for (const cible of cibles) {
+    next = definirAlphaSegment(next, cible.barId, cible.segmentIndex, alpha)
+  }
+  return next
+}
+
 /** Développe chaque segment choisi avec le même niveau explicite et placement. */
 export function developperSegments(
   spec: FigureBarsSpec,
@@ -319,6 +336,19 @@ export function assignerTerritoireSeries(
   let next = spec
   for (const id of serieIds) {
     next = definirTerritoireSerie(next, id, copieBinding(binding))
+  }
+  return next
+}
+
+/** Assigne le même alpha (%) à chaque série choisie, en une seule écriture (#1489). */
+export function assignerAlphaSeries(
+  spec: FigureCourbeSpec,
+  serieIds: readonly string[],
+  alpha: number,
+): FigureCourbeSpec {
+  let next = spec
+  for (const id of serieIds) {
+    next = definirAlphaSerie(next, id, alpha)
   }
   return next
 }

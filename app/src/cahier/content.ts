@@ -232,7 +232,11 @@ export const FIGURE_BARRES_VIDE_TEXT = 'Aucune barre : ajoutez un indicateur.'
 export const FIGURE_BARRES_AJOUTER_LABEL = 'Ajouter une barre'
 export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
-export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
+/** L'alpha d'une unité de Figure (#1489) : éclaircissement en % (0–100, absent = 100). */
+export const FIGURE_TERRITOIRE_ALPHA_LABEL = 'Alpha'
+export function figureTerritoireAlphaValeurLabel(valeur: number): string {
+  return `${valeur} %`
+}
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
 export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */

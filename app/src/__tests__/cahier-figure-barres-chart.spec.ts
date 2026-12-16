@@ -393,7 +393,8 @@ describe('CahierBarChart', () => {
 
   function modeleGroupe(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     const b1 = sousBarre('b1', 'Voiture', 50, { groupeId: 'g1' })
-    const b2 = sousBarre('b2', 'Vélo', 20, { groupeId: 'g1', demiTeinte: true })
+    const b2 = sousBarre('b2', 'Vélo', 20, { groupeId: 'g1' })
+    b2.segments[0]!.alpha = 45
     b2.segments[0]!.fill = 'color-mix(in srgb, #222222 45%, transparent)'
     const b3 = sousBarre('b3', 'Piéton', 30, { groupeId: 'g2' })
     const groupes: FigureBarGroupModel[] = [
@@ -439,12 +440,12 @@ describe('CahierBarChart', () => {
     expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Mobilité douce')
   })
 
-  it('la demi-teinte d’une sous-barre arrive au segment dessiné (#1452)', () => {
+  it('l’alpha d’un segment arrive au segment dessiné (#1452, #1489)', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe() } })
     const segment = wrapper.find('[data-barre-id="b2"] [data-segment]')
     expect(segment.attributes('fill')).toBe('color-mix(in srgb, #222222 45%, transparent)')
-    expect(segment.attributes('data-demi-teinte')).toBe('')
-    expect(wrapper.find('[data-barre-id="b1"] [data-segment]').attributes('data-demi-teinte')).toBeUndefined()
+    expect(segment.attributes('data-alpha')).toBe('45')
+    expect(wrapper.find('[data-barre-id="b1"] [data-segment]').attributes('data-alpha')).toBeUndefined()
   })
 
   it('le libellé d’un créneau multi-sous-barres s’édite par l’id du groupe (#1452)', async () => {

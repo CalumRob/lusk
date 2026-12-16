@@ -15,6 +15,7 @@
  */
 
 import type { FigureBarNameSource, FigureBarTerritory, FigureTerritoryBinding } from '../barres/types'
+import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 import type { FigureCell, FigureLevel } from '../types'
 
@@ -29,11 +30,8 @@ export interface FigureCourbeSerie {
   /** Toutes les coordonnées déclarées sauf celle de l'axe de la courbe. */
   cell: FigureCell
   territory: FigureTerritoryBinding
-  /**
-   * Demi-teinte (#1452) : la série se dessine à ~45 % de sa couleur, jamais en
-   * automatique — un réglage manuel par série, absent = pleine couleur.
-   */
-  demiTeinte?: boolean
+  /** Alpha de la série (#1489) : éclaircissement en % (0–100) ; absent = 100 (pleine couleur). */
+  alpha?: number
 }
 
 /** La part Courbe d'une Figure : les séries et les options qui les décrivent. */
@@ -58,6 +56,32 @@ export interface FigureCourbeSpec {
 /** L'id d'une série : le sien, sinon sa place écrite (documents sans id). */
 export function idSerie(serie: FigureCourbeSerie, index: number): string {
   return serie.id?.trim() ? serie.id : `serie-${index}`
+}
+
+/** Une série brute de migration : la forme courante, ou l'ancienne `demiTeinte` booléenne (#1489). */
+type SerieAVecDemiTeinte = FigureCourbeSerie & { demiTeinte?: boolean }
+
+/** Une part Courbe brute : les séries courantes, ou d'anciennes séries `demiTeinte` (#1489). */
+export type FigureCourbeSpecBrute = Omit<FigureCourbeSpec, 'series'> & {
+  series: readonly SerieAVecDemiTeinte[]
+}
+
+/**
+ * La migration de la part Courbe (#1489) : l'ancienne `demiTeinte: true` d'une
+ * série devient `alpha: 45` ; `false` et l'absence retirent la clé historique
+ * (absent = 100). Les autres champs de la série sont inchangés. Idempotente :
+ * une part déjà migrée revient telle quelle (même objet).
+ */
+export function normaliserPartCourbe(spec: FigureCourbeSpecBrute): FigureCourbeSpec {
+  if (!spec.series.some((serie) => 'demiTeinte' in serie)) return spec as FigureCourbeSpec
+  const series = spec.series.map((serie) => {
+    if (!('demiTeinte' in serie)) return serie as FigureCourbeSerie
+    const { demiTeinte, ...reste } = serie
+    return demiTeinte === true
+      ? { ...reste, alpha: FIGURE_ALPHA_DEMI_TEINTE_MIGRATION }
+      : reste
+  })
+  return { ...spec, series }
 }
 
 /** Une valeur de l'axe telle que la découverte la déclare : sa clé et son libellé. */
@@ -107,7 +131,8 @@ export interface FigureCourbeSerieModel {
   cellLabel: string
   territory: FigureBarTerritory | null
   color: string
-  demiTeinte?: boolean
+  /** Alpha de la série (#1489) : absent quand la couleur est pleine (100). */
+  alpha?: number
   /** Un point par valeur d'axe, dans l'ordre déclaré — présents et absents. */
   points: FigureCourbePointModel[]
   /**
@@ -131,8 +156,8 @@ export interface FigureCourbeLegendEntry {
   key: string
   /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
   categoryKey?: string
-  /** Demi-teinte de la série : la teinte fait partie de l'identité de l'entrée. */
-  demiTeinte?: boolean
+  /** Alpha de la série (#1489) : la valeur fait partie de l'identité de l'entrée ; absent = pleine couleur. */
+  alpha?: number
   label: string
   color: string
   missing: boolean

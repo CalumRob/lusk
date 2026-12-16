@@ -18,6 +18,7 @@ import {
   FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
+import { alphaModele, cleLegendeAlpha, couleurAvecAlpha } from '../core/alpha'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
 import {
@@ -312,11 +313,13 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       fill = spec.colours?.categories?.[legendKey]
         ?? palette[rangs.get(legendKey)! % Math.max(1, palette.length)]
         ?? 'currentColor'
-      // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix des barres comparées d'AEDAR.
-      if (barre.demiTeinte) fill = `color-mix(in srgb, ${fill} 45%, transparent)`
+      // Alpha du SEGMENT (#1489) : même teinte éclaircie sur la couleur résolue, jamais une autre palette.
+      const alpha = alphaModele(segment.alpha)
+      fill = couleurAvecAlpha(fill, alpha)
       libelleLegendeParOccurrence.set(`${id}#${segments.length}`, label)
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
+        ...(alpha !== undefined ? { alpha } : {}),
         ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
         ...(memberLevel !== undefined ? { memberLevel } : {}),
         ...(membresRetenus !== undefined ? { membresRetenus, membresTotal } : {}),
@@ -333,7 +336,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
       groupeId: idGroupe(sous.groupe, sous.indexGroupe),
       ...(parentGenere ? { generatedBy: parentGenere } : {}),
-      demiTeinte: barre.demiTeinte ?? false,
     })
   }
   if (!segmentsGeneresAnalyses) {
@@ -485,20 +487,20 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
 
   // La légende suit l'ordre DESSINÉ des sous-barres (#1452) : une entrée par
-  // couleur ET par teinte — une sous-barre en demi-teinte a sa propre entrée
-  // (clé suffixée), la pleine couleur garde sa clé historique ; le rendu
-  // singleton sans demi-teinte reste identique à avant les groupes.
+  // couleur ET par valeur d'alpha (#1489) — une unité éclaircie a sa propre
+  // entrée (clé suffixée `#alpha-<valeur>`), la pleine couleur garde sa clé
+  // historique ; le rendu singleton sans alpha reste identique à avant.
   const legend: FigureBarLegendEntry[] = []
   const legendeParCle = new Map<string, FigureBarLegendEntry>()
   for (const barre of triees) {
     barre.segments.forEach((segment, segmentIndex) => {
-      const cle = barre.demiTeinte ? `${segment.key}#demi-teinte` : segment.key
+      const cle = cleLegendeAlpha(segment.key, segment.alpha)
       const existante = legendeParCle.get(cle)
       if (!existante) {
         const entree: FigureBarLegendEntry = {
           key: cle,
           categoryKey: segment.key,
-          demiTeinte: barre.demiTeinte ?? false,
+          ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
           label: libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel,
           color: segment.fill,
           missing: segment.value === null,

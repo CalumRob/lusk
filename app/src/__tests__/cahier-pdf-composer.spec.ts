@@ -77,6 +77,13 @@ describe('scènes natives peuplées — géométrie partagée écran/PDF', () =>
     expect(couleurPdf('var(--cahier-theme-strong)')).toBe('#446b74')
     expect(couleurPdf('color-mix(in srgb, var(--cahier-theme-strong) 45%, var(--paper))')).toBe('#a5b5b5')
     expect(couleurPdf('var(--cahier-cycle-protected, var(--cahier-mode-bike, var(--mode-bike)))')).toBe('#2e6171')
+    // L'alpha du modèle de Figure (#1489) arrive identique au peintre PDF :
+    // la teinte éclaircie est composée sur le papier, jamais laissée transparente.
+    const alpha45 = couleurPdf('color-mix(in srgb, #123456 45%, transparent)')
+    const alpha100 = couleurPdf('#123456')
+    expect(alpha45).toMatch(/^#[0-9a-f]{6}$/)
+    expect(alpha45).not.toBe(alpha100)
+    expect(couleurPdf('color-mix(in srgb, #123456 70%, transparent)')).not.toBe(alpha45)
   })
 
 

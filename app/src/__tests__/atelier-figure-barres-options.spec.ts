@@ -414,7 +414,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         bars: [{
           id: 'g1',
           barres: [
-            { id: 'ba', demiTeinte: true, segments: [{ cell, territory: { kind: 'cahier' } }] },
+            { id: 'ba', segments: [{ cell, territory: { kind: 'cahier' }, alpha: 45 }] },
             { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
           ],
         }],
@@ -433,7 +433,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     const { wrapper, vm } = await monter([figureTeinte as any])
     const entrees = entreesLegende(vm.editor)
     // La teintée, dessinée d'abord, hérite du nœud édité sous SA clé ; la pleine couleur repart en auto.
-    expect(entrees.map((e) => e.key)).toEqual([`${ck}#demi-teinte`, ck])
+    expect(entrees.map((e) => e.key)).toEqual([`${ck}#alpha-45`, ck])
     expect(entrees.map((e) => e.texte)).toEqual(['Entrée éditée', 'Indicateur A'])
     expect(entrees.filter((e) => e.texte === 'Entrée éditée')).toHaveLength(1)
     wrapper.unmount()

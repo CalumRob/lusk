@@ -22,6 +22,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
 import {
+  assignerAlphaSegments, assignerAlphaSeries,
   assignerTerritoireSegments, assignerTerritoireSeries, cibleModeleDepuisSegment, cibleSerieDepuisModele,
   compterNiveauGenerateur, developperSegments, developperSeries, filtreEffectif, niveauxSousSource,
   replierSegments, replierSeries, selectionModeleDepuisSegments, selectionModeleDepuisSeries,
@@ -1211,5 +1212,158 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-territoire-cible="b1::0"]').trigger('click')
     await w.find('[data-developper]').trigger('click')
     expect(w.find('[data-niveau-option="commune"] [data-groupe-compte]').text()).toContain('1 commune retenue sur 2')
+  })
+})
+
+/* ------------------------------------------------------------------ alpha (#1489) */
+
+describe('Territoire(s) — alpha par segment/série (#1489)', () => {
+  it('écritures collectives : chaque cible choisie reçoit l’alpha, les autres restent ; 100 s’écrit absent', () => {
+    const spec = barreSpec([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION), segment(CELL2, CAHIER)]),
+        barre('b2', [segment(CELL, FIXED_REGION)]),
+      ]),
+    ])
+    const choisi = assignerAlphaSegments(spec, [
+      { barId: 'b1', segmentIndex: 0, key: 'b1::0' },
+      { barId: 'b2', segmentIndex: 0, key: 'b2::0' },
+    ], 45)
+    expect(choisi.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
+    expect(choisi.bars[0]!.barres[0]!.segments[1]!.alpha).toBeUndefined()
+    expect(choisi.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(45)
+    const plein = assignerAlphaSegments(choisi, [
+      { barId: 'b1', segmentIndex: 0, key: 'b1::0' },
+    ], 100)
+    expect(plein.bars[0]!.barres[0]!.segments[0]!.alpha).toBeUndefined()
+
+    const courbe: FigureCourbeSpec = {
+      series: [serie('s1', FIXED_REGION), serie('s2', FIXED_REGION)],
+      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const apres = assignerAlphaSeries(courbe, ['s1'], 70)
+    expect(apres.series[0]!.alpha).toBe(70)
+    expect(apres.series[1]!.alpha).toBeUndefined()
+    expect(assignerAlphaSeries(apres, ['s1'], 100).series[0]!.alpha).toBeUndefined()
+  })
+
+  it('Barres : le panneau Territoire(s) lit l’alpha du segment choisi, l’écrit en %, et 100 revient à la pleine couleur', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION), segment(CELL2, CAHIER)]),
+      ]),
+    ])
+    const avecAlpha: CahierFigureSpec = {
+      ...spec,
+      bars: {
+        ...spec.bars!,
+        bars: [{
+          ...spec.bars!.bars[0]!,
+          barres: [{
+            ...spec.bars!.bars[0]!.barres[0]!,
+            segments: spec.bars!.bars[0]!.barres[0]!.segments.map((s, i) => (i === 0 ? { ...s, alpha: 45 } : s)),
+          }],
+        }],
+      },
+    }
+    const w = monterChoix(avecAlpha)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    const plage = () => w.find('[data-alpha-plage]')
+    expect(plage().attributes('min')).toBe('0')
+    expect(plage().attributes('max')).toBe('100')
+    expect((plage().element as HTMLInputElement).value).toBe('45')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('45 %')
+    expect(w.find('[data-alpha-cible="b1::0"]').text()).toBe('45 %')
+
+    await plage().setValue('70')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('70 %')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(70)
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[1]!.alpha).toBeUndefined()
+  })
+
+  it('Barres : sélection collective de segments — un seul réglage écrit le même alpha partout', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION)]),
+        barre('b2', [segment(CELL2, CAHIER)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('100 %')
+    await w.find('[data-alpha-plage]').setValue('60')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('60 %')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(60)
+    expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(60)
+
+    // Retour à 100 : la valeur redevient absente (pleine couleur).
+    const w2 = monterChoix(saved)
+    await attendreAcquisitions()
+    await w2.find('[data-onglet="territoire"]').trigger('click')
+    await w2.find('[data-territoire-cible="b1::0"]').trigger('click')
+    expect(w2.find('[data-alpha-valeur]').text()).toBe('60 %')
+    await w2.find('[data-alpha-plage]').setValue('100')
+    await boutonTexte(w2, 'Valider').trigger('click')
+    const plein = w2.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(plein.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBeUndefined()
+  })
+
+  it('Barres : un segment générateur choisi reçoit l’alpha stocké, propagé à tous ses membres au rendu', async () => {
+    const spec = docBarres([
+      groupe('g1', [barre('b1', [segment(CELL, GEN_EPCI_X, 'dans-groupe')])]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-alpha-plage]').setValue('45')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
+    const modele = composeFigure({
+      spec: saved, reference, cohorts: [], discovery,
+    })
+    const membres = modele.bars!.bars.filter((b) => b.generatedBy === 'b1')
+    expect(membres.length).toBeGreaterThan(0)
+    expect(membres.every((b) => b.segments[0]!.alpha === 45)).toBe(true)
+  })
+
+  it('Courbe : le panneau Territoire(s) règle l’alpha d’une série puis collectivement', async () => {
+    const spec = docCourbe([serie('s1', FIXED_REGION), serie('s2', CAHIER)])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="s1"]').trigger('click')
+    expect((w.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('100')
+    await w.find('[data-alpha-plage]').setValue('45')
+    await w.find('[data-territoire-cible="s2"]').trigger('click')
+    expect(w.find('[data-panneau-territoire]').text()).toContain('2 séries sélectionnées')
+    await w.find('[data-alpha-plage]').setValue('70')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.courbe!.series.map((s) => s.alpha)).toEqual([70, 70])
+  })
+
+  it('Barres et Courbe : les toiles ne portent plus le toggle Demi-teinte (#1489)', async () => {
+    const wBarres = monterChoix(docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)])])]))
+    await attendreAcquisitions()
+    await wBarres.findAll('button').find((b) => b.text() === 'Barres')!.trigger('click')
+    expect(wBarres.find('[data-demi-teinte]').exists()).toBe(false)
+
+    const wCourbe = monterChoix(docCourbe([serie('s1', FIXED_REGION)]))
+    await attendreAcquisitions()
+    const onglets = wCourbe.findAll('button').filter((b) => /Courbe|Barres/.test(b.text()))
+    const barres = onglets.find((b) => b.text() === 'Barres' || b.text() === 'Courbe')
+    if (barres) await barres.trigger('click')
+    expect(wCourbe.find('[data-demi-teinte]').exists()).toBe(false)
   })
 })

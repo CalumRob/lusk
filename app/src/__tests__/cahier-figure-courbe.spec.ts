@@ -359,14 +359,19 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
     expect(personnalisee.series[0]!.color).toBe('#123456')
   })
 
-  it('la demi-teinte d’une série mélange sa teinte à ~45 %, jamais automatique', () => {
+  it('l’alpha d’une série éclaircit sa teinte au pourcentage demandé, jamais automatique', () => {
     const modele = compose(specCourbe({}, {
-      series: [{ ...serie(CELLULE_ACCES), demiTeinte: true }],
+      series: [{ ...serie(CELLULE_ACCES), alpha: 45 }],
     })).courbe!
-    expect(modele.series[0]!.demiTeinte).toBe(true)
+    expect(modele.series[0]!.alpha).toBe(45)
     expect(modele.series[0]!.color).toContain('color-mix')
     expect(modele.series[0]!.color).toContain('45%')
-    expect(modele.legend[0]!.demiTeinte).toBe(true)
+    expect(modele.legend[0]!.alpha).toBe(45)
+    const pleine = compose(specCourbe({}, {
+      series: [{ ...serie(CELLULE_ACCES), alpha: 100 }],
+    })).courbe!
+    expect(pleine.series[0]!.alpha).toBeUndefined()
+    expect(pleine.series[0]!.color).not.toContain('color-mix')
   })
 })
 

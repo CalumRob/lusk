@@ -219,10 +219,14 @@ function barreGen(
   placement: 'dans-groupe' | 'nouveaux-groupes',
   extra: Record<string, unknown> = {},
 ) {
-  const { filtre, ...reste } = extra as { filtre?: FiltreSpecData } & Record<string, unknown>
+  const { filtre, alpha, ...reste } = extra as { filtre?: FiltreSpecData; alpha?: number } & Record<string, unknown>
   return {
     id,
-    segments: [{ cell: CELL, territory: binding, placement, ...(filtre ? { filtre } : {}) }],
+    segments: [{
+      cell: CELL, territory: binding, placement,
+      ...(filtre ? { filtre } : {}),
+      ...(alpha !== undefined ? { alpha } : {}),
+    }],
     ...reste,
   }
 }
@@ -781,16 +785,16 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
   })
 
-  it('hérite de la demi-teinte de la sous-barre parente et des lois de noms/couleurs existantes', () => {
+  it('hérite de l’alpha du segment parent et des lois de noms/couleurs existantes', () => {
     const spec = figureBarres(
-      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { demiTeinte: true })])],
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { alpha: 45 })])],
       {},
       { nameSource: 'cellule', colourSource: 'cellule' },
     )
     const bars = composerBarres(spec)
     expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
-    expect(bars.bars.every((b) => b.demiTeinte === true)).toBe(true)
-    expect(bars.bars.every((b) => b.segments[0]!.fill.includes('color-mix(in srgb,'))).toBe(true)
+    expect(bars.bars.every((b) => b.segments[0]!.alpha === 45)).toBe(true)
+    expect(bars.bars.every((b) => b.segments[0]!.fill.includes(' 45%, transparent)'))).toBe(true)
     // Même Cellule sur deux membres : les noms se distinguent par leur territoire.
     expect(bars.bars.map((b) => b.name)).toEqual([
       'Indicateur · Commune A',
@@ -869,12 +873,12 @@ describe('expansion modèle Courbes (#1487)', () => {
     expect(zero.series).toEqual([])
   })
 
-  it('hérite de la demi-teinte parente ; noms et couleurs gardent les lois existantes', () => {
-    const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X, demiTeinte: true }
+  it('hérite de l’alpha parent ; noms et couleurs gardent les lois existantes', () => {
+    const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X, alpha: 45 }
     const courbe = composerCourbe(figureCourbe([gen]))
     expect(courbe.series.map((s) => s.id)).toEqual(['gen::22001', 'gen::22002'])
-    expect(courbe.series.every((s) => s.demiTeinte === true)).toBe(true)
-    expect(courbe.series.every((s) => s.color.includes('color-mix(in srgb,'))).toBe(true)
+    expect(courbe.series.every((s) => s.alpha === 45)).toBe(true)
+    expect(courbe.series.every((s) => s.color.includes(' 45%, transparent)'))).toBe(true)
     expect(courbe.series[0]!.color).not.toBe(courbe.series[1]!.color)
     expect(courbe.legend.map((e) => e.label)).toEqual(courbe.series.map((s) => s.name))
   })
@@ -964,8 +968,7 @@ describe('brouillon — développer / replier (#1487)', () => {
         id: 'g1',
         barres: [{
           id: 'b1',
-          demiTeinte: true,
-          segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' }, filtre: rural }],
+          segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' }, filtre: rural, alpha: 45 }],
         }],
       }],
     }
@@ -978,7 +981,7 @@ describe('brouillon — développer / replier (#1487)', () => {
     })
     expect(segment.placement).toBe('nouveaux-groupes')
     expect(segment.cell).toEqual(CELL)
-    expect(developpe.bars[0]!.barres[0]!.demiTeinte).toBe(true)
+    expect(developpe.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
     expect(segment.filtre).toEqual(rural)
 
     const replie = replierSegment(developpe, 'b1', 0)
@@ -1024,7 +1027,7 @@ describe('brouillon — développer / replier (#1487)', () => {
   it('Courbe : développer écrit source + niveau, replier revient au binding source unique', () => {
     const depart = {
       ...specCourbe({ kind: 'fixed', type: 'region', id: '53' }),
-      series: [{ id: 'serie-a', cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } as FigureTerritoryBinding, demiTeinte: true }],
+      series: [{ id: 'serie-a', cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } as FigureTerritoryBinding, alpha: 45 }],
     }
     const developpe = developperSerie(depart, 'serie-a', { level: 'commune' })
     expect(developpe.series[0]!.territory).toEqual({
@@ -1032,7 +1035,7 @@ describe('brouillon — développer / replier (#1487)', () => {
       source: { kind: 'fixed', type: 'region', id: '53' },
       level: 'commune',
     })
-    expect(developpe.series[0]!.demiTeinte).toBe(true)
+    expect(developpe.series[0]!.alpha).toBe(45)
     expect(developpe.series[0]!.cell).toEqual(CELL)
     const replie = replierSerie(developpe, 'serie-a')
     expect(replie.series[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
