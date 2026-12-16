@@ -8,6 +8,106 @@ function aValeur(statut: CelluleStatus, nombre: number | null): nombre is number
   return porteValeur(statut) && typeof nombre === 'number' && Number.isFinite(nombre)
 }
 
+/* ------------------------------------------- filtre de population : noyau Kleene */
+
+/**
+ * The three-valued logic of a Filtre de population (CONTEXT.md): Oui / Non /
+ * Inconnu. A missing predicate value is Inconnu; NOT Inconnu = Inconnu; an ET
+ * requires every child definitely true; an OU needs one definitely true. The
+ * core is generic over the predicate node so the Cahier's filter and the v2
+ * law share this ONE implementation.
+ */
+export type ValeurTriFiltre = 'oui' | 'non' | 'inconnu'
+
+/** Fourth evaluation state for a given target: a predicate with no effect is neutral in its parent. */
+export type ValeurFiltreCible = ValeurTriFiltre | 'neutre'
+
+export type FiltreCondition =
+  | { kind: 'dans'; valeurs: string[] }
+  | { kind: 'au-moins'; valeur: number }
+  | { kind: 'au-plus'; valeur: number }
+  | { kind: 'entre'; minimum: number; maximum: number }
+
+export interface PredicatKleeneBase {
+  readonly kind: 'predicat'
+  readonly neg?: boolean
+}
+
+export interface GroupeKleene<P extends PredicatKleeneBase> {
+  readonly kind: 'groupe'
+  readonly operateur: 'et' | 'ou'
+  readonly enfants: readonly ExpressionKleene<P>[]
+  readonly neg?: boolean
+}
+
+export type ExpressionKleene<P extends PredicatKleeneBase> = P | GroupeKleene<P>
+
+function nieTri(tri: ValeurTriFiltre): ValeurTriFiltre {
+  return tri === 'oui' ? 'non' : tri === 'non' ? 'oui' : 'inconnu'
+}
+
+/**
+ * Évalue l'arbre en logique de Kleene. `resoudre` donne le tri d'un prédicat
+ * AVANT sa négation propre ; la condition fait déjà partie de cette lecture.
+ */
+export function evaluerFiltre<P extends PredicatKleeneBase>(
+  expr: ExpressionKleene<P>,
+  resoudre: (predicat: P) => ValeurTriFiltre,
+): ValeurTriFiltre {
+  let base: ValeurTriFiltre
+  if (expr.kind === 'predicat') {
+    base = resoudre(expr)
+  } else if (expr.enfants.length === 0) {
+    base = 'inconnu'
+  } else {
+    const tris = expr.enfants.map((enfant) => evaluerFiltre(enfant, resoudre))
+    base = expr.operateur === 'et'
+      ? (tris.includes('non') ? 'non' : tris.includes('inconnu') ? 'inconnu' : 'oui')
+      : (tris.includes('oui') ? 'oui' : tris.includes('inconnu') ? 'inconnu' : 'non')
+  }
+  return expr.neg ? nieTri(base) : base
+}
+
+/**
+ * Évalue l'arbre en logique de Kleene avec l'état neutre : un prédicat sans
+ * effet pour la cible ne décide rien chez son parent — vrai-neutre dans un ET,
+ * faux-neutre dans un OU — et NOT du neutre reste neutre.
+ */
+export function evaluerFiltreNeutre<P extends PredicatKleeneBase>(
+  expr: ExpressionKleene<P>,
+  resoudre: (predicat: P) => ValeurFiltreCible,
+): ValeurFiltreCible {
+  let base: ValeurFiltreCible
+  if (expr.kind === 'predicat') {
+    base = resoudre(expr)
+  } else {
+    const tris = expr.enfants
+      .map((enfant) => evaluerFiltreNeutre(enfant, resoudre))
+      .filter((tri): tri is ValeurTriFiltre => tri !== 'neutre')
+    base = tris.length === 0
+      ? 'neutre'
+      : expr.operateur === 'et'
+        ? (tris.includes('non') ? 'non' : tris.includes('inconnu') ? 'inconnu' : 'oui')
+        : (tris.includes('oui') ? 'oui' : tris.includes('inconnu') ? 'inconnu' : 'non')
+  }
+  return expr.neg ? (base === 'neutre' ? 'neutre' : nieTri(base)) : base
+}
+
+/** Le tri d'une condition sur une observation résolue ; absent ou inattendu = Inconnu. */
+export function conditionTriFiltre(condition: FiltreCondition, observe: unknown): ValeurTriFiltre {
+  if (observe === null || observe === undefined) return 'inconnu'
+  if (condition.kind === 'dans') {
+    if (typeof observe !== 'string') return 'inconnu'
+    return condition.valeurs.includes(observe) ? 'oui' : 'non'
+  }
+  if (typeof observe !== 'number' || !Number.isFinite(observe)) return 'inconnu'
+  switch (condition.kind) {
+    case 'au-moins': return observe >= condition.valeur ? 'oui' : 'non'
+    case 'au-plus': return observe <= condition.valeur ? 'oui' : 'non'
+    case 'entre': return observe >= condition.minimum && observe <= condition.maximum ? 'oui' : 'non'
+  }
+}
+
 /**
  * The numeric rule of a composable slot: both components finite, the
  * denominator strictly positive and the ratio finite. Returns the two numbers,
