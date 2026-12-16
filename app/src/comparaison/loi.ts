@@ -1,9 +1,14 @@
-import type {
-  Descripteur,
-  GenreNombre,
-  LigneRessource,
-  Reference,
-  RessourceLue,
+import {
+  cleTerritoire,
+  TYPES_TERRITOIRE,
+  type Descripteur,
+  type GenreNombre,
+  type LectureCellule,
+  type LigneRessource,
+  type MembreReference,
+  type Reference,
+  type RessourceLue,
+  type TypeTerritoire,
 } from '@/donnees'
 import { porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
 
@@ -600,6 +605,247 @@ export function statistiqueGroupeRessource(
     combinaison!,
   )
   return { ...statistique, genre: genreDeCombinaison(combinaison!) }
+}
+
+/* --------------------------------------- Cohortes et Filtre de population (v2) */
+
+/** A published Cellule identity on the v2 layer: resource id + all its declared coordinates. */
+export interface CelluleRessource {
+  readonly resource: string
+  readonly coordinates: Readonly<Record<string, string>>
+}
+
+export type SourcePredicatPopulation =
+  | { readonly kind: 'cellule'; readonly cellule: CelluleRessource; readonly niveau: TypeTerritoire }
+  | { readonly kind: 'reference'; readonly attribut: string; readonly niveau: TypeTerritoire }
+
+/** One predicate of a Filtre de population on the v2 reference and published resources. */
+export interface PredicatPopulation extends PredicatKleeneBase {
+  readonly source: SourcePredicatPopulation
+  readonly condition: FiltreCondition
+  readonly neg?: boolean
+  readonly libre?: boolean
+}
+
+/** A Filtre de population expression evaluated by the shared Kleene core. */
+export type FiltrePopulation = ExpressionKleene<PredicatPopulation>
+
+export type AttributAppartenance = 'departement' | 'epci' | 'aav' | 'uu' | 'bv' | 'ze'
+export type AttributCategorie =
+  | 'classe-densite'
+  | 'littoral'
+  | 'categorie-aav'
+  | 'categorie-uu'
+  | 'categorie-bv'
+export type AttributReferenceV2 = AttributAppartenance | AttributCategorie
+
+export interface CritereAppartenance {
+  readonly kind: 'appartenance'
+  readonly attribut: AttributAppartenance
+  readonly valeurs: readonly string[]
+}
+
+export interface CritereCategorie {
+  readonly kind: 'categorie'
+  readonly attribut: AttributCategorie
+  readonly valeurs: readonly string[]
+}
+
+export type CritereReference = CritereAppartenance | CritereCategorie
+
+/**
+ * A Cohorte (CONTEXT.md): a group of territories of one level composed by the
+ * law — selected through the reference (Appartenance / Catégorie territoriale,
+ * incl. AAV/UU/BV) and/or a Filtre de population. An official territory is
+ * never a Cohorte: its own published value is read.
+ */
+export interface Cohorte {
+  /** Level of the member territories (e.g. `commune`). */
+  readonly niveau: TypeTerritoire
+  /** Reference criteria, all of which must hold (AND). */
+  readonly criteres?: readonly CritereReference[]
+  /** Filtre de population (Kleene), ANDed with the reference criteria when present. */
+  readonly filtre?: FiltrePopulation | null
+}
+
+export interface ContexteCohorte {
+  readonly reference: Reference
+  /** Published resources available for Cellule predicates in a Filtre de population. */
+  readonly ressources?: ReadonlyMap<string, RessourceLue>
+}
+
+function valeurAttributReference(membre: MembreReference, attribut: string): string | null {
+  switch (attribut) {
+    case 'departement': return membre.departementId
+    case 'epci': return membre.epciId
+    case 'aav': return membre.aavId
+    case 'uu': return membre.uuId
+    case 'bv': return membre.bvId
+    case 'ze': return membre.zeId
+    case 'classe-densite': return membre.classeDensiteCode
+    case 'littoral': return membre.littoralCode
+    case 'categorie-aav': return membre.aavCategorieCode
+    case 'categorie-uu': return membre.uuCategorieCode
+    case 'categorie-bv': return membre.bvCategorieCode
+    default: return null
+  }
+}
+
+const rangNiveauV2 = (niveau: TypeTerritoire): number => TYPES_TERRITOIRE.indexOf(niveau)
+
+function regionUnique(reference: Reference): MembreReference | null {
+  const regions = reference.membres.filter((membre) => membre.type === 'region')
+  return regions.length === 1 ? regions[0]! : null
+}
+
+/** Unique ancestor (or self) of a v2 member at a coarser level, or null. */
+function contrepartieReference(
+  reference: Reference,
+  candidat: MembreReference,
+  niveau: TypeTerritoire,
+): MembreReference | null {
+  if (candidat.type === niveau) return candidat
+  const parCle = (type: TypeTerritoire, id: string | null): MembreReference | null =>
+    id === null ? null : reference.parCle.get(cleTerritoire(type, id)) ?? null
+  if (candidat.type === 'commune') {
+    switch (niveau) {
+      case 'epci': return parCle('epci', candidat.epciId)
+      case 'departement': return parCle('departement', candidat.departementId)
+      case 'aav': return parCle('aav', candidat.aavId)
+      case 'uu': return parCle('uu', candidat.uuId)
+      case 'bv': return parCle('bv', candidat.bvId)
+      case 'region': return regionUnique(reference)
+      default: return null
+    }
+  }
+  if (candidat.type === 'epci') {
+    if (niveau === 'departement') return parCle('departement', candidat.departementId)
+    if (niveau === 'region') return regionUnique(reference)
+    return null
+  }
+  if (candidat.type === 'departement' && niveau === 'region') return regionUnique(reference)
+  return null
+}
+
+function trouverLigneIndex(ressource: RessourceLue, coordinates: Readonly<Record<string, string>>): number {
+  const cles = Object.keys(coordinates)
+  return ressource.lignes.findIndex((ligne) => {
+    const clesLigne = Object.keys(ligne.coordonnees)
+    return clesLigne.length === cles.length &&
+      cles.every((cle) => ligne.coordonnees[cle] === coordinates[cle])
+  })
+}
+
+function nombreDeLaLecture(lecture: LectureCellule, echelle: number): number | null {
+  if (!porteValeur(lecture.statut)) return null
+  if (lecture.composable) {
+    const composante = composanteAValeur(lecture.numerateur, lecture.denominateur)
+    if (composante === null) return null
+    const valeur = (composante.numerateur / composante.denominateur) * echelle
+    return Number.isFinite(valeur) ? valeur : null
+  }
+  const valeur = lecture.valeur
+  return typeof valeur === 'number' && Number.isFinite(valeur) ? valeur : null
+}
+
+function resoudrePredicatSurMembre(
+  predicat: PredicatPopulation,
+  membre: MembreReference,
+  contexte: ContexteCohorte,
+): ValeurTriFiltre {
+  if (predicat.source.kind === 'reference') {
+    const valeur = valeurAttributReference(membre, predicat.source.attribut)
+    if (valeur === null) return 'inconnu'
+    return conditionTriFiltre(predicat.condition, valeur)
+  }
+  const { cellule } = predicat.source
+  const ressource = contexte.ressources?.get(cellule.resource)
+  if (!ressource) return 'inconnu'
+  const ligneIndex = trouverLigneIndex(ressource, cellule.coordinates)
+  if (ligneIndex < 0) return 'inconnu'
+  const position = contexte.reference.positionParCle.get(cleTerritoire(membre.type, membre.id))
+  if (position === undefined) return 'inconnu'
+  const lecture = ressource.lecture(ligneIndex, position)
+  const echelle = lecture.composable ? echelleUnite(ressource.descripteur.unit) : 1
+  const observe = nombreDeLaLecture(lecture, echelle)
+  if (observe === null) return 'inconnu'
+  return conditionTriFiltre(predicat.condition, observe)
+}
+
+function resoudrePredicatPourCandidat(
+  predicat: PredicatPopulation,
+  candidat: MembreReference,
+  contexte: ContexteCohorte,
+): ValeurFiltreCible {
+  if (predicat.libre) return 'neutre'
+  const niveauPredicat = predicat.source.niveau
+  if (niveauPredicat === candidat.type) {
+    return resoudrePredicatSurMembre(predicat, candidat, contexte)
+  }
+  if (rangNiveauV2(niveauPredicat) > rangNiveauV2(candidat.type)) {
+    // The candidate sits below the measured level: judged on its unique ancestor, neutral if none.
+    const ancetre = contrepartieReference(contexte.reference, candidat, niveauPredicat)
+    return ancetre ? resoudrePredicatSurMembre(predicat, ancetre, contexte) : 'neutre'
+  }
+  // A predicate finer than the member has no membership effect (its value is for figures, not cohorts).
+  return 'neutre'
+}
+
+function critereVersPredicat(critere: CritereReference, niveau: TypeTerritoire): PredicatPopulation {
+  return {
+    kind: 'predicat',
+    source: { kind: 'reference', attribut: critere.attribut, niveau },
+    condition: { kind: 'dans', valeurs: [...critere.valeurs] },
+  }
+}
+
+function expressionDeLaCohorte(cohorte: Cohorte): FiltrePopulation | null {
+  const parties: FiltrePopulation[] = (cohorte.criteres ?? []).map((critere) =>
+    critereVersPredicat(critere, cohorte.niveau))
+  if (cohorte.filtre) parties.push(cohorte.filtre)
+  if (parties.length === 0) return null
+  if (parties.length === 1) return parties[0]!
+  return { kind: 'groupe', operateur: 'et', enfants: parties }
+}
+
+/**
+ * Resolve a Cohorte to the reference positions of its members, in reference
+ * order. Reference membership/category criteria and a Filtre de population are
+ * ANDed and evaluated by the ONE Kleene implementation; only a definite Oui
+ * (or a neutral predicate with no membership effect) is retained — Inconnu is
+ * never retained.
+ */
+export function resoudreCohorte(cohorte: Cohorte, contexte: ContexteCohorte): Groupe {
+  const expression = expressionDeLaCohorte(cohorte)
+  const groupe: number[] = []
+  contexte.reference.membres.forEach((membre, position) => {
+    if (membre.type !== cohorte.niveau) return
+    if (expression === null) {
+      groupe.push(position)
+      return
+    }
+    const evaluation = evaluerFiltreNeutre<PredicatPopulation>(
+      expression,
+      (predicat) => resoudrePredicatPourCandidat(predicat, membre, contexte),
+    )
+    if (evaluation === 'oui' || evaluation === 'neutre') groupe.push(position)
+  })
+  return groupe
+}
+
+/**
+ * The group statistic of a Cohorte on a v2 resource row: resolves the members
+ * (reference criteria and/or Filtre de population), then applies the one law —
+ * official-level shortcut, Moyenne poolée × unit scale or declared Combinaison.
+ */
+export function statistiqueCohorteRessource(
+  ressource: RessourceLue,
+  ligneIndex: number,
+  cohorte: Cohorte,
+  contexte: ContexteCohorte,
+): ResultatLoi {
+  const groupe = resoudreCohorte(cohorte, contexte)
+  return statistiqueGroupeRessource(ressource, ligneIndex, groupe, { reference: contexte.reference })
 }
 
 /**

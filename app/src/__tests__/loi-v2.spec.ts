@@ -14,9 +14,11 @@ import {
 import {
   COMBINAISONS_VALEUR, ECHELLES_UNITES, ErreurLoi, combinaisonLigne, combinerValeurs,
   echelleUnite, genreDeCombinaison, lireValeurPropre, moyennePoolee,
-  positionOfficielleDuGroupe, rangsLigne, statistiqueGroupeRessource, valeursDesComposantes,
+  positionOfficielleDuGroupe, rangsLigne, resoudreCohorte,
+  statistiqueCohorteRessource, statistiqueGroupeRessource, valeursDesComposantes,
   valeursLigne,
-  type ComposantesAlignees, type CombinaisonValeur, type ValeursAlignees,
+  type Cohorte, type CombinaisonValeur, type ComposantesAlignees, type ContexteCohorte,
+  type CritereReference, type FiltrePopulation, type ValeursAlignees,
 } from '@/comparaison/loi'
 import type { CelluleStatus } from '@/payload/celluleStatus'
 
@@ -182,8 +184,8 @@ const MEMBRES_REFERENCE: readonly MembreReference[] = [
   }),
   membre('epci', 'E1', 'EPCI Un', { departementId: '29' }),
   membre('epci', 'E2', 'EPCI Deux', { departementId: '56' }),
-  membre('departement', '29', 'Vingt-Neuf'),
-  membre('departement', '56', 'Cinquante-Six'),
+  membre('departement', '29', 'Vingt-Neuf', { departementId: '29' }),
+  membre('departement', '56', 'Cinquante-Six', { departementId: '56' }),
   membre('region', '53', 'Bretagne'),
   membre('aav', '042', 'Aire Alpha'),
   membre('aav', '056', 'Aire Beta'),
@@ -677,5 +679,263 @@ describe('Rangs d’une ligne de ressource v2', () => {
       [ligneValeurs([-5, -1, -10], [M, M, M])],
     )
     expect(rangsLigne(res, 0, [0, 1, 2]).rangs.map(({ position }) => position)).toEqual([2, 1, 3])
+  })
+})
+
+/* ----------------------------------------------------------- cohortes v2 */
+
+const referenceCohortes = faireReference()
+
+const STATUTS_COMMUNES: readonly CelluleStatus[] = [
+  M, M, S, M, M,
+  ...Array<CelluleStatus>(N - 5).fill(NA),
+]
+
+const populationN = [
+  10_000, 25_000, null, 30_000, 8_000,
+  ...Array<number | null>(N - 5).fill(null),
+]
+
+const ressourcePopulation = fabriquerRessource(
+  descripteur({ id: 'population', unit: 'hab.', composable: false, combinaison: 'somme' }),
+  [ligneValeurs(populationN, STATUTS_COMMUNES)],
+)
+
+const ressourcePart = fabriquerRessource(
+  descripteur({ id: 'part_passoires', unit: '%', composable: true }),
+  [ligneComposantes(NUMS_PCT, DENS_PCT, STATUTS_OFFICIELS)],
+)
+
+const STATUTS_MIN: readonly CelluleStatus[] = [
+  M, M, M, M, M,
+  ...Array<CelluleStatus>(N - 5).fill(NA),
+]
+
+const ressourceMin = fabriquerRessource(
+  descripteur({ id: 'aedar_min', unit: 'équipements', composable: false, combinaison: 'minimum' }),
+  [ligneValeurs([4, 9, 7, 2, 5, ...Array<number | null>(N - 5).fill(null)], STATUTS_MIN)],
+)
+
+const ctxCohortes: ContexteCohorte = {
+  reference: referenceCohortes,
+  ressources: new Map([
+    ['population', ressourcePopulation],
+    ['part_passoires', ressourcePart],
+  ]),
+}
+
+const predicatPopulation = (condition: Extract<FiltrePopulation, { kind: 'predicat' }>['condition']): FiltrePopulation => ({
+  kind: 'predicat',
+  source: { kind: 'cellule', cellule: { resource: 'population', coordinates: {} }, niveau: 'commune' },
+  condition,
+})
+
+describe('Cohortes — membres depuis la référence (Appartenance / Catégorie)', () => {
+  const CRITERES: ReadonlyArray<readonly [string, CritereReference, number[]]> = [
+    ['aav 042', { kind: 'appartenance', attribut: 'aav', valeurs: ['042'] }, [0]],
+    ['uu 56301', { kind: 'appartenance', attribut: 'uu', valeurs: ['56301'] }, [2, 3]],
+    ['bv 22119', { kind: 'appartenance', attribut: 'bv', valeurs: ['22119'] }, [1, 2]],
+    ['epci E1', { kind: 'appartenance', attribut: 'epci', valeurs: ['E1'] }, [0, 1]],
+    ['departement 29', { kind: 'appartenance', attribut: 'departement', valeurs: ['29'] }, [0, 1, 2]],
+    ['ze 5305', { kind: 'appartenance', attribut: 'ze', valeurs: ['5305'] }, [1]],
+    ['classe-densite 2', { kind: 'categorie', attribut: 'classe-densite', valeurs: ['2'] }, [0, 3]],
+    ['littoral C', { kind: 'categorie', attribut: 'littoral', valeurs: ['C'] }, [0, 3]],
+    ['categorie-aav 30', { kind: 'categorie', attribut: 'categorie-aav', valeurs: ['30'] }, [1, 4]],
+    ['categorie-uu C', { kind: 'categorie', attribut: 'categorie-uu', valeurs: ['C'] }, [0, 2, 3]],
+    ['categorie-bv 20', { kind: 'categorie', attribut: 'categorie-bv', valeurs: ['20'] }, [1, 2, 4]],
+  ]
+
+  it.each(CRITERES)('critère %s -> membres %j', (_libelle, critere, attendus) => {
+    expect(resoudreCohorte({ niveau: 'commune', criteres: [critere] }, ctxCohortes)).toEqual(attendus)
+  })
+
+  it('plusieurs valeurs dans un critère : OU dans le critère', () => {
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      criteres: [{ kind: 'appartenance', attribut: 'departement', valeurs: ['29', '56'] }],
+    }, ctxCohortes)).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('plusieurs critères : ET entre eux', () => {
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      criteres: [
+        { kind: 'categorie', attribut: 'classe-densite', valeurs: ['2'] },
+        { kind: 'appartenance', attribut: 'aav', valeurs: ['042'] },
+      ],
+    }, ctxCohortes)).toEqual([0])
+  })
+
+  it('un critère sans valeur ne retient aucun membre', () => {
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      criteres: [{ kind: 'appartenance', attribut: 'epci', valeurs: [] }],
+    }, ctxCohortes)).toEqual([])
+  })
+
+  it('une appartenance absente (commune hors attraction) n’est jamais retenue', () => {
+    // Aucune commune n’a d’aavId `000` : les codes hors sont null dans la référence.
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      criteres: [{ kind: 'appartenance', attribut: 'aav', valeurs: ['000'] }],
+    }, ctxCohortes)).toEqual([])
+  })
+})
+
+describe('Cohortes — Filtre de population (Kleene partagé) et critères combinés', () => {
+  it('filtre sur une Cellule publiée : seuil au-moins, un statut sans valeur est Inconnu et exclu', () => {
+    // Population : 10 000 (Non), 25 000 (Oui), 29003 supprimée (Inconnu), 30 000 (Oui), 8 000 (Non).
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      filtre: predicatPopulation({ kind: 'au-moins', valeur: 20_000 }),
+    }, ctxCohortes)).toEqual([1, 3])
+  })
+
+  it('OU de Kleene : (population ≥ 20 000) OU (littoral C) — Inconnu OU Non reste Inconnu, exclu', () => {
+    const filtre: FiltrePopulation = {
+      kind: 'groupe',
+      operateur: 'ou',
+      enfants: [
+        predicatPopulation({ kind: 'au-moins', valeur: 20_000 }),
+        {
+          kind: 'predicat',
+          source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' },
+          condition: { kind: 'dans', valeurs: ['C'] },
+        },
+      ],
+    }
+    // 29001 littoral C Oui ; 29002 population Oui ; 29003 Inconnu OU Non = Inconnu ; 56001 Oui ; 56002 Non OU Non = Non.
+    expect(resoudreCohorte({ niveau: 'commune', filtre }, ctxCohortes)).toEqual([0, 1, 3])
+  })
+
+  it('ET de Kleene avec négation : (population ≥ 20 000) ET NON(littoral C)', () => {
+    const filtre: FiltrePopulation = {
+      kind: 'groupe',
+      operateur: 'et',
+      enfants: [
+        predicatPopulation({ kind: 'au-moins', valeur: 20_000 }),
+        {
+          kind: 'predicat',
+          source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' },
+          condition: { kind: 'dans', valeurs: ['C'] },
+          neg: true,
+        },
+      ],
+    }
+    // 29002 Oui ET Oui = Oui ; 56001 Oui ET Non = Non ; 29003 Inconnu ET Oui = Inconnu.
+    expect(resoudreCohorte({ niveau: 'commune', filtre }, ctxCohortes)).toEqual([1])
+  })
+
+  it('NON Inconnu = Inconnu : la négation d’une valeur absente n’inclut jamais', () => {
+    const filtre: FiltrePopulation = {
+      kind: 'predicat',
+      source: { kind: 'cellule', cellule: { resource: 'population', coordinates: {} }, niveau: 'commune' },
+      condition: { kind: 'au-moins', valeur: 20_000 },
+      neg: true,
+    }
+    // 29003 (Inconnu) reste Inconnu ; 29001 et 56002 (Non) deviennent Oui.
+    expect(resoudreCohorte({ niveau: 'commune', filtre }, ctxCohortes)).toEqual([0, 4])
+  })
+
+  it('filtre sur attribut de référence (AAV) et prédicat au niveau plus grossier résolu sur l’ancêtre unique', () => {
+    const filtreAav: FiltrePopulation = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'aav', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: ['056'] },
+    }
+    expect(resoudreCohorte({ niveau: 'commune', filtre: filtreAav }, ctxCohortes)).toEqual([2, 3, 4])
+
+    const filtreDepartement: FiltrePopulation = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'departement', niveau: 'departement' },
+      condition: { kind: 'dans', valeurs: ['29'] },
+    }
+    // Le prédicat mesuré au département se résout sur l’ancêtre unique de chaque commune.
+    expect(resoudreCohorte({ niveau: 'commune', filtre: filtreDepartement }, ctxCohortes)).toEqual([0, 1, 2])
+  })
+
+  it('critères de référence ET Filtre de population sont combinés par ET', () => {
+    const cohorte: Cohorte = {
+      niveau: 'commune',
+      criteres: [{ kind: 'categorie', attribut: 'classe-densite', valeurs: ['2'] }],
+      filtre: predicatPopulation({ kind: 'au-moins', valeur: 20_000 }),
+    }
+    // Classe 2 : 29001 (10 000, Non) et 56001 (30 000, Oui) -> seul 56001.
+    expect(resoudreCohorte(cohorte, ctxCohortes)).toEqual([3])
+  })
+
+  it('une Cellule non fournie au contexte ou un attribut inconnu vaut Inconnu, jamais retenu', () => {
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      filtre: {
+        kind: 'predicat',
+        source: { kind: 'cellule', cellule: { resource: 'absente', coordinates: {} }, niveau: 'commune' },
+        condition: { kind: 'au-moins', valeur: 0 },
+      },
+    }, { reference: referenceCohortes })).toEqual([])
+
+    expect(resoudreCohorte({
+      niveau: 'commune',
+      filtre: {
+        kind: 'predicat',
+        source: { kind: 'reference', attribut: 'inconnu', niveau: 'commune' },
+        condition: { kind: 'dans', valeurs: ['x'] },
+      },
+    }, ctxCohortes)).toEqual([])
+  })
+})
+
+describe('Cohortes — statistique par la loi et raccourci officiel', () => {
+  it('cohorte de catégorie : Moyenne poolée × échelle, genre groupe_exact', () => {
+    const cohorte: Cohorte = {
+      niveau: 'commune',
+      criteres: [{ kind: 'categorie', attribut: 'classe-densite', valeurs: ['2'] }],
+    }
+    // Membres 29001 (10/100) et 56001 (40/100) : (10 + 40) / 200 × 100 = 25 %.
+    expect(statistiqueCohorteRessource(ressourcePart, 0, cohorte, ctxCohortes)).toEqual({
+      valeur: 25, genre: 'groupe_exact', eligibles: 2, manquants: 0, raison: null,
+    })
+  })
+
+  it('cohorte filtrée par la population : Statistique sur les seuls passants', () => {
+    const cohorte: Cohorte = {
+      niveau: 'commune',
+      filtre: predicatPopulation({ kind: 'au-moins', valeur: 20_000 }),
+    }
+    // Passants 29002 (30/200) et 56001 (40/100) : (30 + 40) / 300 × 100 = 23,33 %.
+    const resultat = statistiqueCohorteRessource(ressourcePart, 0, cohorte, ctxCohortes)
+    expect(resultat.valeur).toBeCloseTo((70 / 300) * 100)
+    expect(resultat).toMatchObject({ genre: 'groupe_exact', eligibles: 2, manquants: 0, raison: null })
+  })
+
+  it('cohorte égale à un EPCI : la loi lit la valeur publiée de l’EPCI, jamais la poolée', () => {
+    const cohorte: Cohorte = {
+      niveau: 'commune',
+      criteres: [{ kind: 'appartenance', attribut: 'epci', valeurs: ['E1'] }],
+    }
+    // Poolée des communes E1 = 40/300 × 100 = 13,33 ; valeur publiée E1 = 50.
+    expect(statistiqueCohorteRessource(ressourcePart, 0, cohorte, ctxCohortes)).toEqual({
+      valeur: 50, genre: 'propre', eligibles: 1, manquants: 0, raison: null,
+    })
+  })
+
+  it('cohorte égale à un département : la loi lit la valeur publiée du département', () => {
+    const cohorte: Cohorte = {
+      niveau: 'commune',
+      criteres: [{ kind: 'appartenance', attribut: 'departement', valeurs: ['29'] }],
+    }
+    // Poolée des communes du 29 = 60/400 × 100 = 15 ; valeur publiée département 29 = 80.
+    expect(statistiqueCohorteRessource(ressourcePart, 0, cohorte, ctxCohortes).valeur).toBe(80)
+  })
+
+  it('cohorte sur une ressource valeur : Combinaison déclarée (minimum) sur les membres', () => {
+    const cohorte: Cohorte = {
+      niveau: 'commune',
+      criteres: [{ kind: 'categorie', attribut: 'littoral', valeurs: ['NC'] }],
+    }
+    // Communes littoral NC : 29002 (9), 29003 (7), 56002 (5) -> minimum 5.
+    expect(statistiqueCohorteRessource(ressourceMin, 0, cohorte, ctxCohortes)).toEqual({
+      valeur: 5, genre: 'groupe_exact', eligibles: 3, manquants: 0, raison: null,
+    })
   })
 })
