@@ -1,0 +1,455 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  catalogue,
+  cleTerritoire,
+  etatSession,
+  reference,
+  ressource,
+  TYPES_TERRITOIRE,
+} from '../donnees'
+
+const REF = 'ref-2026-1'
+const CHEMIN_REFERENCE = '/api/v2/targets/tous_territoires'
+const CHEMIN_CATALOGUE = '/api/v2/catalogue'
+const CHEMIN_VALEURS = '/api/v2/values'
+
+type SourceBrute = {
+  source_id: string
+  vintage_id: string
+  observation_date: string | null
+  publication_date: string | null
+  license: string | null
+  attribution: string | null
+}
+
+const source = (source_id = 'insee', vintage_id = '2024'): SourceBrute => ({
+  source_id,
+  vintage_id,
+  observation_date: '2024-01-01',
+  publication_date: null,
+  license: null,
+  attribution: null,
+})
+
+type ChampsMembre = Partial<Record<string, string | null>>
+const membre = (type: string, id: string, nom: string, champs: ChampsMembre = {}) => ({
+  territory_type: type,
+  territory_id: id,
+  name: nom,
+  department_id: null,
+  epci_id: null,
+  density_class_code: null,
+  littoral_code: null,
+  aav_id: null,
+  aav_category_code: null,
+  uu_id: null,
+  uu_category_code: null,
+  bv_id: null,
+  bv_category_code: null,
+  ze_id: null,
+  ...champs,
+})
+
+const membresFixture = [
+  membre('commune', '29001', 'Alpha', {
+    department_id: '29', epci_id: '242900077', density_class_code: '2', littoral_code: 'C',
+    aav_id: '042', aav_category_code: '20', uu_id: '29301', uu_category_code: 'C',
+    bv_id: '29019', bv_category_code: '00', ze_id: '5303',
+  }),
+  membre('commune', '29002', 'Beta', {
+    department_id: '29', density_class_code: '3', littoral_code: 'NC',
+    aav_category_code: '30', uu_category_code: 'H', bv_id: '22119', bv_category_code: '20', ze_id: '5305',
+  }),
+  membre('epci', '242900077', 'Gamma Agglo', { department_id: '29' }),
+  membre('departement', '29', 'Finistère'),
+  membre('region', '53', 'Bretagne'),
+  membre('aav', '042', 'Aire de Brest (fixture)'),
+  membre('uu', '29301', 'Unité de Brest (fixture)'),
+  membre('bv', '29019', 'Bassin de Brest (fixture)'),
+]
+
+const N = membresFixture.length
+
+const corpsReference = (surcharges: Record<string, unknown> = {}) => ({
+  set_id: 'tous_territoires',
+  reference_version: REF,
+  members: membresFixture,
+  ...surcharges,
+})
+
+interface OptionsDescripteur {
+  composable?: boolean
+  unit?: string
+  axes?: Array<[string, string[]]>
+  sources?: SourceBrute[]
+  sourceSets?: number[][]
+  targetSet?: string
+  ref?: string
+  extra?: Record<string, unknown>
+}
+
+function descripteur(id: string, options: OptionsDescripteur = {}) {
+  const sources = options.sources ?? [source()]
+  const targetSet = options.targetSet ?? 'tous_territoires'
+  const ref = options.ref ?? REF
+  return {
+    resource_id: id,
+    unit: options.unit ?? (options.composable ? '%' : 'count'),
+    composable: options.composable ?? false,
+    axes: (options.axes ?? []).map(([name, keys]) => ({ name, keys })),
+    valid_combinations: null,
+    target_set: targetSet,
+    sources,
+    source_sets: options.sourceSets ?? [[1]],
+    reference_version: ref,
+    derivation: {},
+    ...(options.extra ?? {}),
+  }
+}
+
+const HASH_A = 'aa'.repeat(32)
+const HASH_B = 'bb'.repeat(32)
+
+function entreeCatalogue(
+  id: string,
+  options: OptionsDescripteur & { contentHash?: string; rowCount?: number; elementCount?: number } = {},
+) {
+  const desc = descripteur(id, options)
+  return {
+    descriptor: desc,
+    content_hash: options.contentHash ?? HASH_A,
+    reference_version: options.ref ?? REF,
+    target_set: options.targetSet ?? 'tous_territoires',
+    row_count: options.rowCount ?? 1,
+    element_count: options.elementCount ?? N,
+    published_at: '2026-12-01T10:30:00+00:00',
+  }
+}
+
+const corpsCatalogue = (entries: unknown[] = []) => ({
+  reference_version: REF,
+  resources: entries,
+})
+
+function corpsValeurs(
+  id: string,
+  rows: unknown[],
+  options: {
+    descriptor?: ReturnType<typeof descripteur>
+    contentHash?: string
+    ref?: string
+    targetSet?: string
+  } = {},
+) {
+  const ref = options.ref ?? REF
+  const targetSet = options.targetSet ?? 'tous_territoires'
+  return {
+    resource_id: id,
+    content_hash: options.contentHash ?? HASH_A,
+    reference_version: ref,
+    target_set: targetSet,
+    descriptor: options.descriptor ?? descripteur(id, { ref, targetSet }),
+    rows,
+  }
+}
+
+const statuts = (measured: number[]) => Array.from({ length: N }, (_, i) =>
+  measured.includes(i) ? 'measured' : i === 1 ? 'suppressed' : 'not_available')
+
+const valeursParDefaut = (mesures: Record<number, number>) =>
+  Array.from({ length: N }, (_, i) => (i in mesures ? mesures[i]! : null))
+
+const indexSourcesParDefaut = (index = 1) => Array.from({ length: N }, () => index)
+
+const ligneDensite = {
+  coordinate: {},
+  values: valeursParDefaut({ 0: 12.5, 2: 0, 3: 42, 4: 7 }),
+  statuses: statuts([0, 2, 3, 4]),
+  source_set_indexes: indexSourcesParDefaut(),
+}
+
+const lignePartPassoires = {
+  coordinate: {},
+  numerators: valeursParDefaut({ 0: 30, 2: 7, 3: 0, 4: 12 }),
+  denominators: valeursParDefaut({ 0: 100, 2: 10, 3: 5, 4: 20 }),
+  statuses: statuts([0, 2, 3, 4]),
+  source_set_indexes: [1, 2, 1, 1, 1, 1, 1, 1],
+}
+
+const reponseJson = (corps: unknown, statut = 200): Response =>
+  new Response(JSON.stringify(corps), {
+    status: statut,
+    headers: { 'Content-Type': 'application/json' },
+  })
+
+function installerFetch(routes: {
+  reference?: () => Response | Promise<Response>
+  catalogue?: () => Response | Promise<Response>
+  valeurs?: (url: string) => Response | Promise<Response>
+}) {
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit): Promise<Response> => {
+    if (url === CHEMIN_REFERENCE) {
+      return routes.reference ? routes.reference() : reponseJson(corpsReference())
+    }
+    if (url === CHEMIN_CATALOGUE) {
+      return routes.catalogue ? routes.catalogue() : reponseJson(corpsCatalogue())
+    }
+    if (url.startsWith(CHEMIN_VALEURS)) {
+      if (!routes.valeurs) throw new Error(`Aucune réponse de valeurs prévue pour ${url}`)
+      return routes.valeurs(url)
+    }
+    throw new Error(`URL inattendue : ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const urls = (fetchMock: ReturnType<typeof vi.fn>) =>
+  fetchMock.mock.calls.map((call) => call[0] as string)
+
+describe('couche de données v2 — référence et catalogue', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('lit la référence une fois, dans son ordre, avec les appartenances servies', async () => {
+    const fetchMock = installerFetch({})
+
+    const [premiere, seconde] = await Promise.all([reference(), reference()])
+    expect(premiere).toBe(seconde)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE])
+    expect(premiere.set).toBe('tous_territoires')
+    expect(premiere.version).toBe(REF)
+    expect(premiere.membres.map((m) => m.type)).toEqual([
+      'commune', 'commune', 'epci', 'departement', 'region', 'aav', 'uu', 'bv',
+    ])
+    expect(TYPES_TERRITOIRE).toEqual(['commune', 'epci', 'departement', 'region', 'aav', 'uu', 'bv'])
+
+    const alpha = premiere.parCle.get(cleTerritoire('commune', '29001'))
+    expect(alpha).toMatchObject({
+      type: 'commune', id: '29001', nom: 'Alpha', departementId: '29', epciId: '242900077',
+      classeDensiteCode: '2', littoralCode: 'C', aavId: '042', aavCategorieCode: '20',
+      uuId: '29301', uuCategorieCode: 'C', bvId: '29019', bvCategorieCode: '00', zeId: '5303',
+    })
+    expect(premiere.positionParCle.get(cleTerritoire('bv', '29019'))).toBe(7)
+
+    // A bare code can exist under two types: identity is the (type, id) pair.
+    expect(premiere.parCle.get(cleTerritoire('bv', '042'))).toBeUndefined()
+    expect(premiere.parCle.get(cleTerritoire('commune', '29001'))?.id).toBe('29001')
+
+    // A settled session reference is never refetched.
+    expect(await reference()).toBe(premiere)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE])
+  })
+
+  it('décode le catalogue une fois par session et conserve les faits du descripteur', async () => {
+    const fetchMock = installerFetch({
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite', { unit: 'hab/km²' }),
+        entreeCatalogue('part_passoires', {
+          composable: true,
+          sources: [source('dpe', '2026-v1'), source('insee', '2024')],
+          sourceSets: [[1, 2], [1]],
+          extra: { combinaison: { valeur: 'moyenne' } },
+        }),
+      ])),
+    })
+
+    const [premiere, seconde] = await Promise.all([catalogue(), catalogue()])
+    expect(premiere).toBe(seconde)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, CHEMIN_CATALOGUE])
+    expect(premiere.referenceVersion).toBe(REF)
+    expect(premiere.ressources).toHaveLength(2)
+
+    const densite = premiere.parId.get('densite')
+    expect(densite).toMatchObject({
+      id: 'densite', contentHash: HASH_A, referenceVersion: REF,
+      targetSet: 'tous_territoires', rowCount: 1, elementCount: N,
+    })
+    expect(densite?.descripteur.unit).toBe('hab/km²')
+    const part = premiere.parId.get('part_passoires')!
+    expect(part.descripteur.composable).toBe(true)
+    expect(part.descripteur.source_sets).toEqual([[1, 2], [1]])
+    expect(part.descripteur.sources.map((s) => s.source_id)).toEqual(['dpe', 'insee'])
+    // Unknown future producer facts (here combinaison, #1500) stay verbatim.
+    expect(part.descripteur['combinaison']).toEqual({ valeur: 'moyenne' })
+
+    expect(await catalogue()).toBe(premiere)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, CHEMIN_CATALOGUE])
+  })
+})
+
+describe('couche de données v2 — lignes alignées des ressources', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('décode une ressource de valeurs en arrays alignés à l’ordre de la référence', async () => {
+    const fetchMock = installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite])),
+    })
+
+    const lue = await ressource('densite')
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+    expect(lue.id).toBe('densite')
+    expect(lue.contentHash).toBe(HASH_A)
+    expect(lue.referenceVersion).toBe(REF)
+    expect(lue.targetSet).toBe('tous_territoires')
+    expect(lue.descripteur.composable).toBe(false)
+    expect(lue.lignes).toHaveLength(1)
+
+    const ligne = lue.lignes[0]!
+    expect(ligne.type).toBe('valeur')
+    expect(ligne.genre).toBe('propre')
+    expect(ligne.coordonnees).toEqual({})
+    expect(ligne.statuts).toHaveLength(N)
+    expect(ligne.indexJeuxSources).toHaveLength(N)
+    if (ligne.type !== 'valeur') throw new Error('ligne de valeurs attendue')
+    expect(ligne.valeurs).toEqual(valeursParDefaut({ 0: 12.5, 2: 0, 3: 42, 4: 7 }))
+    expect(ligne.statuts[0]).toBe('measured')
+    expect(ligne.statuts[1]).toBe('suppressed')
+
+    // Reading a value says its kind (Q5: a territory's own published value).
+    expect(lue.lecture(0, 0)).toEqual({
+      genre: 'propre', statut: 'measured', indexJeuSources: 1,
+      composable: false, valeur: 12.5,
+    })
+    expect(lue.lecture(0, 1)).toEqual({
+      genre: 'propre', statut: 'suppressed', indexJeuSources: 1,
+      composable: false, valeur: null,
+    })
+  })
+
+  it('décode une ressource composable en numérateurs, dénominateurs et index de jeux de sources', async () => {
+    const fetchMock = installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('part_passoires', [lignePartPassoires], {
+        descriptor: descripteur('part_passoires', {
+          composable: true,
+          sources: [source('dpe', '2026-v1'), source('insee', '2024')],
+          sourceSets: [[1, 2], [1]],
+        }),
+      })),
+    })
+
+    const lue = await ressource('part_passoires')
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/part_passoires`])
+    const ligne = lue.lignes[0]!
+    expect(ligne.type).toBe('composantes')
+    expect(ligne.genre).toBe('propre')
+    if (ligne.type !== 'composantes') throw new Error('ligne de composantes attendue')
+    expect(ligne.numerateurs[0]).toBe(30)
+    expect(ligne.denominateurs[0]).toBe(100)
+    expect(ligne.indexJeuxSources.slice(0, 3)).toEqual([1, 2, 1])
+    expect(ligne.statuts[1]).toBe('suppressed')
+    expect(lue.lecture(0, 0)).toEqual({
+      genre: 'propre', statut: 'measured', indexJeuSources: 1,
+      composable: true, numerateur: 30, denominateur: 100,
+    })
+    expect(lue.lecture(0, 2)).toEqual({
+      genre: 'propre', statut: 'measured', indexJeuSources: 1,
+      composable: true, numerateur: 7, denominateur: 10,
+    })
+  })
+
+  it('décode plusieurs lignes coordonnées dans l’ordre déclaré des axes', async () => {
+    const rows = [
+      {
+        coordinate: { classe_dpe: 'A' },
+        values: valeursParDefaut({ 0: 1, 2: 2, 3: 3, 4: 4 }),
+        statuses: statuts([0, 2, 3, 4]),
+        source_set_indexes: indexSourcesParDefaut(),
+      },
+      {
+        coordinate: { classe_dpe: 'B' },
+        values: valeursParDefaut({ 0: 5, 2: 6 }),
+        statuses: statuts([0, 2]),
+        source_set_indexes: indexSourcesParDefaut(),
+      },
+    ]
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('distribution_dpe', rows, {
+        descriptor: descripteur('distribution_dpe', { axes: [['classe_dpe', ['A', 'B']]] }),
+      })),
+    })
+
+    const lue = await ressource('distribution_dpe')
+    expect(lue.lignes.map((ligne) => ligne.coordonnees)).toEqual([
+      { classe_dpe: 'A' }, { classe_dpe: 'B' },
+    ])
+    const seconde = lue.lignes[1]!
+    if (seconde.type !== 'valeur') throw new Error('ligne de valeurs attendue')
+    expect(seconde.valeurs[0]).toBe(5)
+    expect(seconde.valeurs[2]).toBe(6)
+    expect(seconde.statuts[1]).toBe('suppressed')
+    expect(seconde.statuts[2]).toBe('measured')
+  })
+
+  it('partage une seule promesse entre demandes concurrentes puis ne redemande plus', async () => {
+    let liberer!: () => void
+    const attente = new Promise<void>((resolve) => { liberer = resolve })
+    const fetchMock = installerFetch({
+      valeurs: async () => {
+        await attente
+        return reponseJson(corpsValeurs('densite', [ligneDensite]))
+      },
+    })
+
+    const demandes = [ressource('densite'), ressource('densite'), ressource('densite')]
+    liberer()
+    const lues = await Promise.all(demandes)
+    expect(lues[0]).toBe(lues[1])
+    expect(lues[1]).toBe(lues[2])
+    expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toEqual([
+      `${CHEMIN_VALEURS}/densite`,
+    ])
+    expect(await ressource('densite')).toBe(lues[0])
+    expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toHaveLength(1)
+  })
+
+  it('achemine le filtre AEDAR typequ et cache par couple (ressource, filtre)', async () => {
+    const rowsA104 = [{
+      coordinate: { typequ: 'A104', statistique: 'min' },
+      values: valeursParDefaut({ 0: 10, 2: 11, 3: 12, 4: 13 }),
+      statuses: statuts([0, 2, 3, 4]),
+      source_set_indexes: indexSourcesParDefaut(),
+    }]
+    const rowsB207 = [{
+      coordinate: { typequ: 'B207', statistique: 'min' },
+      values: valeursParDefaut({ 0: 20, 2: 21, 3: 22, 4: 23 }),
+      statuses: statuts([0, 2, 3, 4]),
+      source_set_indexes: indexSourcesParDefaut(),
+    }]
+    const aedarDescriptor = descripteur('aedar_distribution', {
+      axes: [['typequ', ['A104', 'B207']], ['statistique', ['min', 'max']]],
+    })
+    const fetchMock = installerFetch({
+      valeurs: (url) => reponseJson(corpsValeurs('aedar_distribution', url.includes('B207') ? rowsB207 : rowsA104, {
+        descriptor: aedarDescriptor,
+      })),
+    })
+
+    const [a1, a2] = await Promise.all([
+      ressource('aedar_distribution', { typequ: 'A104' }),
+      ressource('aedar_distribution', { typequ: 'A104' }),
+    ])
+    expect(a1).toBe(a2)
+    expect(a1.lignes[0]!.coordonnees).toEqual({ typequ: 'A104', statistique: 'min' })
+    const b = await ressource('aedar_distribution', { typequ: 'B207' })
+    expect(b.lignes[0]!.coordonnees.typequ).toBe('B207')
+    expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toEqual([
+      `${CHEMIN_VALEURS}/aedar_distribution?typequ=A104`,
+      `${CHEMIN_VALEURS}/aedar_distribution?typequ=B207`,
+    ])
+  })
+
+  it('accepte une ressource republiée sur la même référence (nouveau content_hash)', async () => {
+    installerFetch({
+      catalogue: () => reponseJson(corpsCatalogue([entreeCatalogue('densite', { contentHash: HASH_A })])),
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite], { contentHash: HASH_B })),
+    })
+
+    const cat = await catalogue()
+    expect(cat.parId.get('densite')?.contentHash).toBe(HASH_A)
+    const lue = await ressource('densite')
+    expect(lue.referenceVersion).toBe(REF)
+    expect(lue.contentHash).toBe(HASH_B)
+    expect(etatSession().value.miseAJourRequise).toBe(false)
+  })
+})

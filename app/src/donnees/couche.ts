@@ -1,0 +1,338 @@
+/**
+ * The app's one v2 data layer (#1501): the only code that calls `/api/v2/*`.
+ *
+ * Small interface — `catalogue()`, `reference()`, `ressource(id, filtre?)` —
+ * and one session policy behind it:
+ *
+ * - catalogue and reference are fetched once per session; each resource
+ *   (and each `typequ` filter) is one shared promise, so concurrent asks make
+ *   one request. Nothing is persistent: the browser HTTP cache revalidates
+ *   through the API's ETag / `Cache-Control` on its own, the layer sets no
+ *   cache-busting and stores nothing outside memory.
+ * - the session is pinned to the reference read at start. A response on another
+ *   `reference_version`, or an API 409, is refused (never mixed) and latches
+ *   the one app-level reload state (`etatSession()`), rendered by the UI as
+ *   « Les données ont été mises à jour — recharger ». A republished resource on
+ *   the same reference is accepted; its `content_hash` is never compared to an
+ *   older catalogue entry.
+ * - every failure is a typed `ErreurDonnees` (see `erreurs.ts`); the transport
+ *   deadline is the app's one `withTransportDeadline` (#1012).
+ */
+
+import { readonly, ref, type Ref } from 'vue'
+
+import { TRANSPORT_DEADLINE_MS, withTransportDeadline } from '../payload/transportDeadline'
+import {
+  decoderCatalogue,
+  decoderReference,
+  decoderRessourceLue,
+  type Catalogue,
+  type FiltreRessource,
+  type Reference,
+  type RessourceLue,
+} from './contrat'
+import {
+  ErreurContrat,
+  ErreurDelaiDepasse,
+  ErreurDonnees,
+  ErreurFiltre,
+  ErreurHttp,
+  ErreurIntrouvable,
+  ErreurReferencePerimee,
+  ErreurReponseTropGrande,
+  ErreurReseau,
+} from './erreurs'
+
+const CHEMIN_REFERENCE = '/api/v2/targets/tous_territoires'
+const CHEMIN_CATALOGUE = '/api/v2/catalogue'
+const CHEMIN_VALEURS = '/api/v2/values'
+
+const MESSAGE_MISE_A_JOUR = 'Les données ont été mises à jour — recharger.'
+
+export interface EtatSession {
+  /** The reference version the session is pinned to; null before the reference read. */
+  readonly referenceVersion: string | null
+  /** True once the UI must show the one reload state. */
+  readonly miseAJourRequise: boolean
+}
+
+interface SessionDonnees {
+  readonly fetchImpl: typeof fetch
+  readonly etat: Ref<EtatSession>
+  reference?: Promise<Reference>
+  catalogue?: Promise<Catalogue>
+  readonly ressources: Map<string, Promise<RessourceLue>>
+  versionReference: string | null
+  invalidee: boolean
+}
+
+/**
+ * One session per fetch identity, like the app's other session caches: a
+ * spec that stubs global fetch starts from a fresh session, and the browser's
+ * stable fetch keeps the one shared cache for the page lifetime.
+ */
+const sessions = new WeakMap<typeof fetch, SessionDonnees>()
+
+function sessionCourante(): SessionDonnees {
+  const fetchImpl = globalThis.fetch
+  let session = sessions.get(fetchImpl)
+  if (session === undefined) {
+    session = {
+      fetchImpl,
+      etat: ref<EtatSession>({ referenceVersion: null, miseAJourRequise: false }),
+      ressources: new Map(),
+      versionReference: null,
+      invalidee: false,
+    }
+    sessions.set(fetchImpl, session)
+  }
+  return session
+}
+
+/** The app-level session state: reference pin and the one reload flag. */
+export function etatSession(): Readonly<Ref<EtatSession>> {
+  return readonly(sessionCourante().etat) as Readonly<Ref<EtatSession>>
+}
+
+function erreurSessionInvalidee(chemin: string): ErreurReferencePerimee {
+  return new ErreurReferencePerimee('session_invalidee', chemin, MESSAGE_MISE_A_JOUR)
+}
+
+function verifierSession(session: SessionDonnees, chemin: string): void {
+  if (session.invalidee) throw erreurSessionInvalidee(chemin)
+}
+
+function marquerMiseAJour(session: SessionDonnees): void {
+  session.invalidee = true
+  if (!session.etat.value.miseAJourRequise) {
+    session.etat.value = { ...session.etat.value, miseAJourRequise: true }
+  }
+}
+
+function verifierVersion(session: SessionDonnees, version: string, chemin: string): void {
+  if (session.versionReference === null) {
+    session.versionReference = version
+    session.etat.value = { ...session.etat.value, referenceVersion: version }
+    return
+  }
+  if (session.versionReference !== version) {
+    marquerMiseAJour(session)
+    throw new ErreurReferencePerimee(
+      'reference_divergente',
+      chemin,
+      `La réponse porte la référence ${version}, la session est épinglée à ${session.versionReference}. ${MESSAGE_MISE_A_JOUR}`,
+    )
+  }
+}
+
+const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
+  typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
+
+interface DetailApi {
+  readonly codeApi?: string
+  readonly message?: string
+}
+
+async function lireDetailErreur(reponse: Response): Promise<DetailApi> {
+  try {
+    const corps: unknown = await reponse.json()
+    if (estObjet(corps) && estObjet(corps['detail'])) {
+      const detail = corps['detail']
+      const codeApi = typeof detail['code'] === 'string' ? detail['code'] : undefined
+      const message = typeof detail['message'] === 'string' ? detail['message'] : undefined
+      return {
+        ...(codeApi === undefined ? {} : { codeApi }),
+        ...(message === undefined ? {} : { message }),
+      }
+    }
+  } catch {
+    // A non-JSON error body still maps to a typed error by HTTP status.
+  }
+  return {}
+}
+
+function erreurPourReponse(chemin: string, statut: number, detail: DetailApi): ErreurDonnees {
+  const message = detail.message ?? `La lecture v2 a échoué (HTTP ${statut}).`
+  if (statut === 404) return new ErreurIntrouvable(chemin, message, detail.codeApi)
+  if (statut === 413) return new ErreurReponseTropGrande(chemin, message, detail.codeApi)
+  if (statut === 409) {
+    return new ErreurReferencePerimee('http_409', chemin, message, {
+      statut: 409,
+      ...(detail.codeApi === undefined ? {} : { codeApi: detail.codeApi }),
+    })
+  }
+  return new ErreurHttp(chemin, statut, message, detail.codeApi)
+}
+
+/**
+ * One bounded GET under the shared transport deadline: headers and JSON body
+ * are inside the deadline, the stalled socket is aborted on timeout, and a
+ * timeout is a failed request (never an empty result). The URL is plain so
+ * the browser HTTP cache keeps its ETag / max-age=300, must-revalidate policy.
+ */
+async function lireJson(session: SessionDonnees, chemin: string): Promise<unknown> {
+  verifierSession(session, chemin)
+  const fetchImpl = session.fetchImpl
+  const brut = await withTransportDeadline(
+    async (signal) => {
+      let reponse: Response
+      try {
+        reponse = await fetchImpl(chemin, { signal })
+      } catch (cause) {
+        throw new ErreurReseau(
+          chemin,
+          `La lecture v2 est impossible : ${cause instanceof Error ? cause.message : String(cause)}.`,
+        )
+      }
+      if (!reponse.ok) {
+        const detail = await lireDetailErreur(reponse)
+        const erreur = erreurPourReponse(chemin, reponse.status, detail)
+        if (reponse.status === 409) marquerMiseAJour(session)
+        throw erreur
+      }
+      try {
+        return await reponse.json()
+      } catch {
+        throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
+      }
+    },
+    () => new ErreurDelaiDepasse(
+      chemin,
+      `Aucune réponse v2 après ${Math.round(TRANSPORT_DEADLINE_MS / 1000)} s.`,
+    ),
+  )
+  verifierSession(session, chemin)
+  return brut
+}
+
+function lireVersionBrute(brut: unknown, chemin: string): string {
+  if (!estObjet(brut)) throw new ErreurContrat(chemin, 'Réponse v2 inattendue : objet attendu.')
+  const version = brut['reference_version']
+  if (typeof version !== 'string' || version.length === 0) {
+    throw new ErreurContrat(chemin, 'Réponse v2 sans reference_version.')
+  }
+  return version
+}
+
+function referenceDeSession(session: SessionDonnees): Promise<Reference> {
+  if (session.reference === undefined) {
+    session.reference = chargerReference(session).catch((error: unknown) => {
+      session.reference = undefined
+      throw error
+    })
+  }
+  return session.reference
+}
+
+async function chargerReference(session: SessionDonnees): Promise<Reference> {
+  const brut = await lireJson(session, CHEMIN_REFERENCE)
+  const reference = decoderReference(brut, CHEMIN_REFERENCE)
+  verifierVersion(session, reference.version, CHEMIN_REFERENCE)
+  verifierSession(session, CHEMIN_REFERENCE)
+  return reference
+}
+
+/** The living reference read once per session; its order aligns every resource. */
+export function reference(): Promise<Reference> {
+  const session = sessionCourante()
+  if (session.invalidee) return Promise.reject(erreurSessionInvalidee(CHEMIN_REFERENCE))
+  return referenceDeSession(session)
+}
+
+function catalogueDeSession(session: SessionDonnees): Promise<Catalogue> {
+  if (session.catalogue === undefined) {
+    session.catalogue = chargerCatalogue(session).catch((error: unknown) => {
+      session.catalogue = undefined
+      throw error
+    })
+  }
+  return session.catalogue
+}
+
+async function chargerCatalogue(session: SessionDonnees): Promise<Catalogue> {
+  await referenceDeSession(session)
+  verifierSession(session, CHEMIN_CATALOGUE)
+  const brut = await lireJson(session, CHEMIN_CATALOGUE)
+  verifierVersion(session, lireVersionBrute(brut, CHEMIN_CATALOGUE), CHEMIN_CATALOGUE)
+  const catalogue = decoderCatalogue(brut, CHEMIN_CATALOGUE)
+  verifierSession(session, CHEMIN_CATALOGUE)
+  return catalogue
+}
+
+/** The catalogue read once per session, decoded by resource id. */
+export function catalogue(): Promise<Catalogue> {
+  const session = sessionCourante()
+  if (session.invalidee) return Promise.reject(erreurSessionInvalidee(CHEMIN_CATALOGUE))
+  return catalogueDeSession(session)
+}
+
+function validerFiltre(filtre: FiltreRessource | undefined): string | null {
+  if (filtre === undefined) return null
+  if (typeof filtre !== 'object' || filtre === null || Array.isArray(filtre)) {
+    throw new ErreurFiltre(CHEMIN_VALEURS, 'Le filtre d\'une ressource doit être un objet { typequ }.')
+  }
+  const inconnues = Object.keys(filtre).filter((cle) => cle !== 'typequ')
+  if (inconnues.length > 0) {
+    throw new ErreurFiltre(CHEMIN_VALEURS, `Filtre non pris en charge : ${inconnues.join(', ')}.`)
+  }
+  const typequ = (filtre as { typequ?: unknown }).typequ
+  if (typeof typequ !== 'string' || typequ.length === 0) {
+    throw new ErreurFiltre(CHEMIN_VALEURS, 'Le filtre typequ exige une clé non vide.')
+  }
+  return typequ
+}
+
+function cheminValeurs(id: string, typequ: string | null): string {
+  const base = `${CHEMIN_VALEURS}/${encodeURIComponent(id)}`
+  return typequ === null ? base : `${base}?typequ=${encodeURIComponent(typequ)}`
+}
+
+function cleCacheRessource(id: string, typequ: string | null): string {
+  return JSON.stringify([id, typequ])
+}
+
+async function chargerRessource(
+  session: SessionDonnees,
+  id: string,
+  typequ: string | null,
+): Promise<RessourceLue> {
+  const referenceSession = await referenceDeSession(session)
+  const chemin = cheminValeurs(id, typequ)
+  verifierSession(session, chemin)
+  const brut = await lireJson(session, chemin)
+  verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
+  const lue = decoderRessourceLue(brut, {
+    id,
+    chemin,
+    referenceSet: referenceSession.set,
+    tailleReference: referenceSession.membres.length,
+  })
+  verifierSession(session, chemin)
+  return lue
+}
+
+/**
+ * The decoded rows of one resource, whole or filtered by AEDAR facility type.
+ * Concurrent asks for the same (resource, filter) share one request and one
+ * promise; a failed read clears its promise so an explicit retry asks again.
+ */
+export function ressource(id: string, filtre?: FiltreRessource): Promise<RessourceLue> {
+  const session = sessionCourante()
+  if (session.invalidee) return Promise.reject(erreurSessionInvalidee(CHEMIN_VALEURS))
+  let typequ: string | null
+  try {
+    typequ = validerFiltre(filtre)
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  const cle = cleCacheRessource(id, typequ)
+  const existante = session.ressources.get(cle)
+  if (existante !== undefined) return existante
+
+  const promesse = chargerRessource(session, id, typequ).catch((error: unknown) => {
+    if (session.ressources.get(cle) === promesse) session.ressources.delete(cle)
+    throw error
+  })
+  session.ressources.set(cle, promesse)
+  return promesse
+}
