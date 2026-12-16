@@ -128,6 +128,10 @@ function urlsDe(fetchMock: FakeFetchV2): string[] {
   return fetchMock.mock.calls.map((call) => String(call[0]))
 }
 
+const HASH_V2 = 'aa'.repeat(32)
+const avecVersion = (chemin: string) =>
+  `${chemin}${chemin.includes('?') ? '&' : '?'}version=${HASH_V2}`
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -138,17 +142,20 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     const { aedar, territory } = await acquerir('commune', '22001')
     const urls = urlsDe(fetchMock)
 
-    // Synthèses entières, part par cibles (une requête, 235 × horizons × modes
-    // du seul territoire focal).
-    expect(urls).toContain('/api/v2/values/aedar_diversite')
-    expect(urls).toContain('/api/v2/values/aedar_volume')
+    // Synthèses entières, part par cibles (une requête, le seul territoire
+    // focal, filtrée sur l'horizon choisi).
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_diversite'))
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_volume'))
     expect(urls.filter((url) => url.startsWith('/api/v2/values/aedar_part'))).toEqual([
-      '/api/v2/values/aedar_part?cibles=commune%3A22001',
+      avecVersion('/api/v2/values/aedar_part?cibles=commune%3A22001&horizon=15'),
     ])
-    // Le Bac à sable compare (groupe EPCI par défaut) : lecture entière filtrée
-    // sur l'axe typequ, jamais une lecture par cibles.
-    expect(urls).toContain('/api/v2/values/aedar_moyenne?typequ=B207')
-    expect(urls).toContain('/api/v2/values/aedar_distribution?typequ=B207')
+    // Le Bac à sable compare (groupe EPCI par défaut) : lecture entière refusée
+    // en 413 puis filtrée sur l'axe le plus discriminant du descripteur de
+    // fixture (mode / statistique), jamais une lecture par cibles.
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_moyenne'))
+    expect(urls.some((url) => url.startsWith('/api/v2/values/aedar_moyenne?mode='))).toBe(true)
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_distribution'))
+    expect(urls.some((url) => url.startsWith('/api/v2/values/aedar_distribution?statistique='))).toBe(true)
     expect(urls.some((url) => url.includes('aedar_moyenne?cibles='))).toBe(false)
     expect(urls.some((url) => url.includes('aedar_distribution?cibles='))).toBe(false)
     expect(urls.every((url) => url.startsWith('/api/v2/') || url.startsWith('/api/'))).toBe(true)
@@ -212,8 +219,9 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     expect(profile.evidence.facts).toHaveLength(2)
     const boulangerie = profile.evidence.facts.find((fact) => fact.typequ === 'B207')!
     expect(boulangerie.typequ_label).toBe(libelleCleV2('aedar_part', 'typequ', 'B207'))
-    // 20 % + 3 points pour 22001 = 23 % → fraction stockée pour la gaufre.
-    expect(boulangerie.measures['count_5_walk_share']).toBeCloseTo(0.23, 12)
+    // 20 % + 10 points (horizon 15) + 3 points pour 22001 = 33 % → fraction.
+    expect(boulangerie.measures['count_15_walk_share']).toBeCloseTo(0.33, 12)
+    expect(boulangerie.measures['count_5_walk_share']).toBeNull()
     expect(boulangerie.source_id).toBe('aedar_aggregate_commune')
     expect(boulangerie.attribution).toContain('Lusk')
     const profileReading = aedarWaffleReading({ facts: profile.evidence.facts, threshold: profile.evidence.threshold, horizonMinutes: 15 })
@@ -260,10 +268,10 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     expect(aedar.explorerMeta?.group).toBeNull()
     expect(aedar.comparison).toBeNull()
     expect(aedar.comparisonRequest).toBeNull()
-    expect(urls).toContain('/api/v2/values/aedar_moyenne?cibles=commune%3A22001&typequ=B207')
-    expect(urls).toContain('/api/v2/values/aedar_distribution?cibles=commune%3A22001&typequ=B207')
-    expect(urls.some((url) => url === '/api/v2/values/aedar_moyenne?typequ=B207')).toBe(false)
-    expect(urls.some((url) => url === '/api/v2/values/aedar_distribution?typequ=B207')).toBe(false)
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_moyenne?cibles=commune%3A22001&typequ=B207'))
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_distribution?cibles=commune%3A22001&typequ=B207'))
+    expect(urls.some((url) => url.startsWith('/api/v2/values/aedar_moyenne?typequ='))).toBe(false)
+    expect(urls.some((url) => url.startsWith('/api/v2/values/aedar_distribution?typequ='))).toBe(false)
     const detail = await chargerDetailExplorateurV2(aedar.explorerMeta!, 'B207')
     expect(detail.comparison).toBeNull()
     expect(detail.fact.measures['count_15_car_mean']).toBeCloseTo(4.4, 9)
@@ -277,9 +285,9 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     expect(aedar.explorerMeta?.group).toBeNull()
     expect(aedar.summary).not.toBeNull()
     const urls = urlsDe(fetchMock)
-    expect(urls).toContain('/api/v2/values/aedar_part?cibles=region%3A53')
-    expect(urls).toContain('/api/v2/values/aedar_moyenne?cibles=region%3A53&typequ=B207')
-    expect(urls).toContain('/api/v2/values/aedar_distribution?cibles=region%3A53&typequ=B207')
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_part?cibles=region%3A53&horizon=15'))
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_moyenne?cibles=region%3A53&typequ=B207'))
+    expect(urls).toContain(avecVersion('/api/v2/values/aedar_distribution?cibles=region%3A53&typequ=B207'))
   })
 
   it('ne marque pas « covered » un fait aedar_part dont toutes les mesures sont nulles', async () => {

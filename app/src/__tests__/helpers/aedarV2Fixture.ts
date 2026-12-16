@@ -50,14 +50,14 @@ export function ressourcesAedarFixture(): RessourceV2Fixture[] {
       valeurs: (membre, coords) => ratio((100 + rangHorizon(coords.horizon!) * 40 + rangMode(coords.mode!)) * facteur(membre.id)),
     },
     {
-      id: 'aedar_part', unit: '%', composable: true, axes: axesTypequ, sources: [AEDAR_SOURCE],
+      id: 'aedar_part', unit: '%', composable: true, axes: axesTypequ, sources: [AEDAR_SOURCE], refuseEntier: true,
       valeurs: (membre, coords) => pct(
         (coords.typequ === 'B207' ? 20 : 40) + rangHorizon(coords.horizon!) * 5 + rangMode(coords.mode!) * 2
         + (membre.id === '22001' ? 3 : 0),
       ),
     },
     {
-      id: 'aedar_moyenne', unit: 'équipements / adresse', composable: true, axes: axesTypequ, sources: [AEDAR_SOURCE],
+      id: 'aedar_moyenne', unit: 'équipements / adresse', composable: true, axes: axesTypequ, sources: [AEDAR_SOURCE], refuseEntier: true,
       valeurs: (membre, coords) => ratio(
         ((coords.typequ === 'B207' ? 2 : 1) + rangHorizon(coords.horizon!) * 0.5 + rangMode(coords.mode!) * 0.2
           + (membre.id === '22001' ? 0.4 : 0)) * facteur(membre.id),
@@ -69,7 +69,7 @@ export function ressourcesAedarFixture(): RessourceV2Fixture[] {
       }, combinaison: Object.fromEntries(STATS_AEDAR.map((stat) => [
         stat, stat === 'min' ? 'minimum' : stat === 'max' ? 'maximum' : 'moyenne_des_valeurs',
       ])),
-      sources: [{ ...AEDAR_SOURCE, attribution: null }],
+      sources: [{ ...AEDAR_SOURCE, attribution: null }], refuseEntier: true,
       valeurs: (membre, coords) => {
         const base = STATS_AEDAR.indexOf(coords.statistique as typeof STATS_AEDAR[number])
         return (base + rangHorizon(coords.horizon!) + (coords.typequ === 'B207' ? 1 : 0)) * facteur(membre.id)

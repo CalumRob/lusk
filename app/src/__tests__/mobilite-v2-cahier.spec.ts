@@ -270,8 +270,11 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
     expect(volume.comparison?.reference).toMatchObject({ kind: 'somme', value: 7 + 5 + 3 })
     expect(volume.comparison?.rank).toMatchObject({ position: 1, size: 3 })
     // La courbe comparée est la moyenne des valeurs des membres (moyenne_des_valeurs).
-    expect(facts.mobility.selectedTrajectoryComparison?.points.map((point) => point.value))
-      .toEqual([(0.05 + 0.1 + 0.02) / 3 * 100, (0.2 + 0.4 + 0.15) / 3 * 100, (0.6 + 0.8 + 0.5) / 3 * 100])
+    const points = facts.mobility.selectedTrajectoryComparison?.points.map((point) => point.value) ?? []
+    expect(points).toHaveLength(3)
+    expect(points[0]).toBeCloseTo((0.05 + 0.1 + 0.02) / 3 * 100, 9)
+    expect(points[1]).toBeCloseTo((0.2 + 0.4 + 0.15) / 3 * 100, 9)
+    expect(points[2]).toBeCloseTo((0.6 + 0.8 + 0.5) / 3 * 100, 9)
   })
 
   it('sélection vide : aucune référence, la loi ne fabrique pas de groupe', async () => {

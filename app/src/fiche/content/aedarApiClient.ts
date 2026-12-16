@@ -6,13 +6,13 @@ import type { SemanticReadItem } from '@/payload/semanticResourceClient'
 import { PayloadError } from '@/payload/validate'
 import { isCelluleStatus } from '@/payload/celluleStatus'
 import type {
+  AedarApiResponse,
   AedarFact,
   AedarFetchOptions,
   AedarFetchResult,
   AedarProvenance,
   AedarSummaryFetchResult,
   AedarTerritoryIdentity,
-  AedarTerritorySummary,
   AedarTerritorySummaryReading,
   AedarTerritoryType,
 } from './aedarV2Contract'

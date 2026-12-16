@@ -11,8 +11,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import App from '@/App.vue'
 import TerritoireView from '@/views/TerritoireView.vue'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
+import {
+  chargerAvec,
+  histoiresDemographieFixture,
+  indicateursDemographieFixture,
+  runReportFraisFixture,
+  territoiresFixture,
+  vintagesFixture,
+} from '@/payload/fixtures'
+import { PAYLOAD_CHARGER_KEY } from '@/payload/usePayload'
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import { AEDAR_SECTIONS_UNAVAILABLE_TEXT } from '@/fiche/content/themeContent'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
@@ -27,7 +37,16 @@ import {
   type RessourceV2Fixture,
   type ValeurCelluleV2,
 } from './helpers/v2ApiFixture'
-import type { Territoire } from '@/payload/types'
+import type { Payload, Territoire } from '@/payload/types'
+
+const PAYLOAD_SHELL: Payload = {
+  territoires: territoiresFixture,
+  indicateurs: indicateursDemographieFixture,
+  histoires: histoiresDemographieFixture,
+  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,
+  programmes: null,
+}
 
 const TERRITOIRES: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001', classe_densite_code: '3' },
@@ -218,7 +237,9 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
 
   it('affiche l’état de rechargement sur 409 d’une lecture de faits', async () => {
     installerFetchAvecPanne((url) => url.startsWith('/api/v2/values/reseaux_par_habitant'))
-    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    // La page visible lit ses Cellules d'abord : on ouvre la page 2, qui porte
+    // `reseaux_par_habitant` (le préchargement des autres pages reste muet).
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite#p=partage-de-lespace-public')
     expect(wrapper.get('.fiche-notice').text()).toBe(MISE_A_JOUR_REQUISE_TEXT)
     expect(wrapper.get('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
     expect(wrapper.get('.etat-erreur').text()).not.toContain('HTTP 409')
@@ -306,5 +327,115 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/')))
       .toBe(true) // la session partagée avait déjà lu les valeurs avant l'export
     frozen.unmount()
+  })
+
+  it('lit la page visible d’abord puis précharge les autres pages', async () => {
+    const fetchMock = installerFetch()
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+      if (urls.some((url) => url.startsWith('/api/v2/values/reseaux?'))) break
+    }
+    const values = fetchMock.mock.calls.map((call) => String(call[0]))
+      .filter((url) => url.startsWith('/api/v2/values/'))
+    const indexPage1 = values.findIndex((url) => url.includes('/aedar_diversite?'))
+    const indexPage2 = values.findIndex((url) => url.includes('/reseaux_par_habitant?'))
+    expect(indexPage1).toBeGreaterThanOrEqual(0)
+    expect(indexPage2).toBeGreaterThan(indexPage1)
+    // Aucune Cellule des pages 2/3 n'est demandée avant que la page 1 n'ait
+    // rendu ses propres lectures.
+    const premiereAutre = values.findIndex((url) => !/\/aedar_(?:diversite|volume|part|moyenne|distribution)\?/.test(url))
+    expect(premiereAutre).toBeGreaterThan(values.findIndex((url) => url.includes('/aedar_diversite?')))
+    wrapper.unmount()
+  })
+
+  it('relit la gaufre à l’horizon choisi quand l’horizon change', async () => {
+    const fetchMock = installerFetch()
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    const avant = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(avant.some((url) => url.includes('/api/v2/values/aedar_part?')
+      && url.includes('horizon=15'))).toBe(true)
+    await wrapper.get('.aedar-travel-time-selector button[aria-label="20 minutes"]').trigger('click')
+    for (let tour = 0; tour < 40; tour += 1) {
+      await flushPromises()
+      const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+      if (urls.some((url) => url.startsWith('/api/v2/values/aedar_part?')
+        && url.includes('horizon=20'))) break
+    }
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    const parts = urls.filter((url) => url.startsWith('/api/v2/values/aedar_part?'))
+    expect(parts).toHaveLength(2)
+    expect(parts.every((url) => url.includes('&horizon='))).toBe(true)
+    expect(parts.some((url) => url.includes('horizon=15'))).toBe(true)
+    expect(parts.some((url) => url.includes('horizon=20'))).toBe(true)
+    const content = wrapper.findComponent(VarianteCahierLibre).props('content') as ThemeContent
+    const profile = content.units[0]!.sections.find((section) => section.key === 'aedar-equipment-profile')
+    if (profile?.evidence?.kind !== 'aedar-equipment-profile') throw new Error('Profil AEDAR attendu')
+    const boulangerie = profile.evidence.facts.find((fact) => fact.typequ === 'B207')
+    expect(boulangerie?.measures['count_20_walk_share']).toBeCloseTo(0.38, 9)
+    expect(boulangerie?.measures['count_15_walk_share']).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('affiche l’erreur typée et réessaie la lecture référence/catalogue', async () => {
+    const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
+    let echecsCatalogue = 1
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === '/api/v2/catalogue' && echecsCatalogue > 0) {
+        echecsCatalogue -= 1
+        return new Response('{}', { status: 503 })
+      }
+      if (url.startsWith('/api/')) return fixture(url)
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.find('.fiche-en-tete .etat-erreur').exists()).toBe(true)
+    expect(wrapper.text()).toContain(TERRITOIRE_TEXTES.erreurChargement)
+    expect(wrapper.text()).not.toContain('HTTP 503')
+    await wrapper.get('.bouton-reessayer').trigger('click')
+    for (let tour = 0; tour < 40; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.cahier-page').exists()) break
+    }
+    expect(wrapper.find('.fiche-en-tete .etat-erreur').exists()).toBe(false)
+    expect(wrapper.get('.fiche-en-tete h1').text()).toBe('Commune A')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/v2/catalogue')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('la fiche Région n’a aucun contrôle de comparaison', async () => {
+    installerFetch()
+    const { router, wrapper } = await monter(
+      '/territoire/region/53?theme=mobilite&comparaison=bretagne',
+    )
+    expect(wrapper.find('.bouton-comparaison').exists()).toBe(false)
+    // Le paramètre est retiré : la Région n'a pas de comparaison.
+    expect(router.currentRoute.value.query.comparaison).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('garde l’en-tête et le pied global autour du Cahier', async () => {
+    installerFetch()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/territoire/commune/22001?theme=mobilite')
+    await router.isReady()
+    const wrapper = mount(App, {
+      global: {
+        plugins: [router],
+        provide: { [PAYLOAD_CHARGER_KEY]: chargerAvec(PAYLOAD_SHELL) },
+      },
+    })
+    for (let tour = 0; tour < 60; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.cahier-page').exists()) break
+    }
+    expect(wrapper.find('header.en-tete').exists()).toBe(true)
+    expect(wrapper.find('footer.pied').exists()).toBe(true)
+    expect(wrapper.find('.cahier-page').exists()).toBe(true)
+    wrapper.unmount()
   })
 })

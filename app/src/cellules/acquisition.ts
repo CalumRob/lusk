@@ -82,6 +82,15 @@ function cleDemande(cell: CelluleRefRead['cell'], level: CelluleLevel, scope: Ce
   return `${cellKey(cell)}|${level}${clePortee(scope)}`
 }
 
+/** Clé stable d'une demande de Cellule : identité, niveau et portée. */
+export function cleDemandeCellule(
+  cell: CelluleRefRead['cell'],
+  level: CelluleLevel,
+  scope: CelluleScope = { kind: 'niveau' },
+): string {
+  return cleDemande(cell, level, scope)
+}
+
 /**
  * One demand per distinct (Cellule, level, scope). A Cellule bound twice at
  * the same level and scope is one demand; the same Cellule at another level or
@@ -363,7 +372,7 @@ export async function acquireCelluleRefs(
   for (const [cle, lot] of lotCibles) {
     const descripteur = catalogueV2.parId.get(lot.resource)?.descripteur
     if (!descripteur) continue
-    const filtre: FiltreRessource = {}
+    const filtre: Record<string, string> = {}
     for (const axe of descripteur.axes) {
       const premiere = lot.entries[0]!.cell.coordinates[axe.name]
       if (typeof premiere !== 'string' || premiere.length === 0) continue

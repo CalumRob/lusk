@@ -5,7 +5,7 @@
  */
 
 export {
-  acquireCelluleRefs, planCelluleRefs, prefetchCelluleRefs, type AcquisitionOptions,
+  acquireCelluleRefs, cleDemandeCellule, planCelluleRefs, prefetchCelluleRefs, type AcquisitionOptions,
 } from './acquisition'
 export { cellKey, type CellRef } from './identite'
 export type {

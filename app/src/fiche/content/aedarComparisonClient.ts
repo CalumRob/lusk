@@ -5,7 +5,6 @@ import type { SemanticReadItem } from '@/payload/semanticResourceClient'
 import { AEDAR_AGGREGATE_READING_KEYS } from './aedarTimeRampFacts'
 import type {
   AedarComparisonCell,
-  AedarComparisonEvidence,
   AedarComparisonRequest,
   AedarComparisonResult,
 } from './aedarV2Contract'

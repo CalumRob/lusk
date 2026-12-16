@@ -1,46 +1,36 @@
 /**
- * La page 1 du Cahier Mobilité (Accès aux services) lue sur la couche v2 et la
- * loi unique (#1505).
+ * La page 1 du Cahier Mobilité (Accès aux services) : déclarations de Cellules
+ * AEDAR et présentation.
  *
- * Aucun client sémantique v1 n'est porté ici : les lectures passent par
- * `donnees/` et les statistiques de groupe / rangs par `comparaison/loi.ts`.
- * - `aedar_diversite` (types d'équipements) et `aedar_volume` (équipements /
- *   adresse) sont les deux ressources de synthèse, lues en entier pour les
- *   figures qui comparent (aperçu voiture, rampes, comparaisons, rangs) ;
- * - `aedar_part` (part des adresses, par TYPEQU × horizon × mode) est lue PAR
- *   TERRITOIRE (`ressourcePourCibles`) pour les figures à un seul territoire
- *   (gaufre du profil d'équipements, base du Bac à sable) ;
- * - le Bac à sable charge son TYPEQU sélectionné selon la même règle : par
- *   cibles quand il ne compare pas, ressource filtrée sur l'axe `typequ` en
- *   entier quand le groupe comparé est actif ; ses comparaisons et rangs sont
- *   calculés par la loi, jamais servis par un client v1.
- *
- * Les constructeurs de contenu existants (`aedarAccessSection.ts`) portent la
- * mise en forme et la prose ; ce module leur fournit des évidences construites
- * uniquement depuis les faits v2 et la loi, avec la provenance du descripteur
- * (attribution seule porte un nom, jamais un identifiant technique).
+ * Les lectures passent uniquement par l'acquisition partagée (`@/cellules`) :
+ * les synthèses `aedar_diversite` / `aedar_volume` (niveau entier), la part
+ * `aedar_part` par cibles pour la gaufre au seul horizon choisi, et le Bac à
+ * sable par niveau quand le groupe comparé est actif (cibles sinon). Les
+ * statistiques de groupe et les rangs viennent de `comparerCohorte` (loi +
+ * direction) ; la provenance vient des `CohortSource` servies.
  */
 import {
+  acquireCelluleRefs,
+  cleDemandeCellule,
+  type AdmittedCohort,
+  type CelluleLevel,
+  type CelluleRefRead,
+  type CelluleScope,
+  type CohortSource,
+  type CohortValue,
+} from '@/cellules'
+import {
+  catalogue as lireCatalogue,
   cleTerritoire,
-  ErreurReferencePerimee,
   reference as lireReference,
-  ressource,
-  ressourcePourCibles,
   type Catalogue,
-  type FiltreRessource,
   type MembreReference,
   type Reference,
-  type RessourceLue,
-  type TypeTerritoire,
 } from '@/donnees'
-import {
-  echelleUnite,
-  lireValeurPropre,
-  positionsEligiblesGroupe,
-  statistiqueGroupeRessource,
-} from '@/comparaison/loi'
+import { aValeur, echelleUnite, positionOfficielleDuGroupe } from '@/comparaison/loi'
+import { comparerCohorte, kindStatistiqueCohorte } from '@/comparaison/comparaisonCohorte'
 import { libelleCleV2 } from '@/contenu/libellesV2'
-import { rangOrienteDeLigne } from '@/comparaison/rangOriente'
+import { sourceDepuisDescripteur } from '@/contenu/decouverteV2'
 import { comparisonScopeLabel } from '@/fiche/content/comparisonScopeLabel'
 import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
 import type { ComparisonRank, ComparisonScope, StatistiqueReference, TerritoryIdentity } from '@/fiche/content/territoryFacts'
@@ -57,6 +47,7 @@ import {
 } from '@/fiche/content/aedarAccessSection'
 import type { AedarDiversityLossMapMetadata } from '@/fiche/content/aedarDiversityLossMaps'
 import { AEDAR_EQUIPMENT_BUCKET_HORIZONS } from '@/fiche/content/aedarEquipmentBuckets'
+import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import { AEDAR_AGGREGATE_READING_MEASURES, AEDAR_RAMP_MODES } from '@/fiche/content/aedarTimeRampFacts'
 import { AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU } from '@/fiche/content/aedarAccessSection'
 import type {
@@ -66,10 +57,7 @@ import type {
   ThemeContent,
 } from '@/fiche/content/themeContent'
 import { sourceIdentity, uniqueBy, uniqueSources } from '@/fiche/content/sourceRegister'
-import { sourceDepuisDescripteur } from '@/contenu/decouverteV2'
-import { sourcesDeCellule, sourcesDescripteur } from '@/fiche/content/sourcesV2'
-import { statistiquesRessource, trouverLigne } from './donneesMobiliteV2'
-import type { ComparaisonMobiliteV2 } from './donneesMobiliteV2'
+import { niveauOfficielDuGroupe, type ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
 type AedarReady = Extract<import('@/fiche/content/aedarV2Contract').AedarFetchResult, { status: 'ready' }>
 type AedarTerritoryType = AedarFact['territory_type']
@@ -84,11 +72,13 @@ const RESSOURCE_DISTRIBUTION = 'aedar_distribution'
 const RESSOURCES_AEDAR_V2 = [RESSOURCE_DIVERSITE, RESSOURCE_VOLUME, RESSOURCE_PART, RESSOURCE_MOYENNE, RESSOURCE_DISTRIBUTION] as const
 const HORIZONS = AEDAR_EQUIPMENT_BUCKET_HORIZONS.map(String)
 const MODES = AEDAR_RAMP_MODES
+const MODES_SYNTHESE = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'] as const
 const STATISTIQUES_DISTRIBUTION = ['min', 'decile1', 'decile2', 'decile3', 'decile4', 'decile5',
   'decile6', 'decile7', 'decile8', 'decile9', 'max'] as const
 const LECTURE_SHARE = /^count_(\d+)_([a-z0-9_]+)_(share|mean)$/u
+const HORIZON_DEFAUT: AedarEquipmentHorizon = 15
 
-type SourceLecteur = ReturnType<typeof sourceDepuisDescripteur>
+/* --------------------------------------------------------------- sources */
 
 function sourceNeutre(): SourceAedar {
   return {
@@ -97,7 +87,7 @@ function sourceNeutre(): SourceAedar {
   }
 }
 
-function sourceDepuisLecteur(source: SourceLecteur): SourceAedar {
+function sourceDepuisCohorte(source: CohortSource): SourceAedar {
   return {
     source_id: source.sourceId ?? '',
     vintage_id: source.vintageId ?? source.version ?? '',
@@ -109,13 +99,22 @@ function sourceDepuisLecteur(source: SourceLecteur): SourceAedar {
   }
 }
 
-function sourceDeCellule(ressourceLue: RessourceLue, ligneIndex: number, position: number): SourceAedar {
-  const ligne = ressourceLue.lignes[ligneIndex]
-  if (!ligne) return sourceNeutre()
-  const source = sourcesDeCellule(ressourceLue, ligne, position)[0]
-  if (source) return sourceDepuisLecteur(source)
-  const premiere = sourcesDescripteur(ressourceLue.descripteur)[0]
-  return premiere ? sourceDepuisLecteur(premiere) : sourceNeutre()
+function sourceDescripteur(id: string, catalogue: Catalogue): SourceAedar {
+  const source = catalogue.parId.get(id)?.descripteur.sources[0]
+  return source ? sourceDepuisCohorte(sourceDepuisDescripteur(source)) : sourceNeutre()
+}
+
+function valeurFocale(cohorte: AdmittedCohort, focal: { type: string; id: string }): CohortValue | null {
+  return cohorte.values.find((value) => value.type === focal.type && value.territory === focal.id) ?? null
+}
+
+function sourceDeCohorte(
+  cohorte: AdmittedCohort,
+  focal: { type: string; id: string },
+  catalogue: Catalogue,
+): SourceAedar {
+  const source = valeurFocale(cohorte, focal)?.sources[0]
+  return source ? sourceDepuisCohorte(source) : sourceDescripteur(cohorte.cell.resource, catalogue)
 }
 
 function libelleTypequObligatoire(ressourceId: string, typequ: string): string {
@@ -123,10 +122,6 @@ function libelleTypequObligatoire(ressourceId: string, typequ: string): string {
     ?? libelleCleV2(ressourceId, 'typequ', typequ)
   if (libelle === undefined) throw new Error(`Libellé v2 absent pour ${ressourceId}.typequ.${typequ}.`)
   return libelle
-}
-
-function positionFocale(ressourceLue: RessourceLue, focalPos: number): number {
-  return ressourceLue.cibles === null ? focalPos : 0
 }
 
 function entreeSourcePourRegistre(source: SourceAedar): ContentSource {
@@ -158,6 +153,124 @@ function identiteSourceAedar(source: SourceAedar): string {
 
 function sourcesAedarUniques(sources: readonly SourceAedar[]): SourceAedar[] {
   return uniqueBy(sources.filter((source) => source.source_id.length > 0), identiteSourceAedar)
+}
+
+/* --------------------------------------------------------- déclarations */
+
+export interface ContexteDeclarationAedar {
+  readonly reference: Reference
+  readonly catalogue: Catalogue
+  readonly cible: MembreReference
+  readonly comparaison: ComparaisonMobiliteV2 | null
+  readonly horizon?: AedarEquipmentHorizon
+  readonly typequInitial?: string
+}
+
+function niveauOfficielAedar(reference: Reference, comparaison: ComparaisonMobiliteV2 | null): CelluleLevel | null {
+  return niveauOfficielDuGroupe(reference, comparaison)
+}
+
+/**
+ * Déclare les Cellules de la page 1 : synthèses en entier au niveau focal (et
+ * au niveau officiel du groupe), part par cibles au seul horizon choisi, et
+ * détail du TYPEQU initial (B207) selon la même règle de portée.
+ */
+export function declarationsPage1Aedar(contexte: ContexteDeclarationAedar): CelluleRefRead[] {
+  const { reference, catalogue, cible, comparaison } = contexte
+  if (!RESSOURCES_AEDAR_V2.some((id) => catalogue.parId.has(id))) return []
+  const niveau = cible.type as CelluleLevel
+  const focalKey = cleTerritoire(niveau, cible.id)
+  const niveauOfficiel = niveauOfficielAedar(reference, comparaison)
+  const groupActive = comparaison !== null && comparaison.groupe.length > 0
+  const horizon = String(contexte.horizon ?? HORIZON_DEFAUT)
+  const typequInitial = contexte.typequInitial ?? AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU
+  const reads: CelluleRefRead[] = []
+  const vus = new Set<string>()
+  const ajouter = (
+    resource: string,
+    coordinates: Readonly<Record<string, string>>,
+    level: CelluleLevel,
+    scope: CelluleScope,
+  ): void => {
+    if (!catalogue.parId.has(resource)) return
+    const cell = { resource, coordinates: { ...coordinates } }
+    const key = cleDemandeCellule(cell, level, scope)
+    if (vus.has(key)) return
+    vus.add(key)
+    reads.push({ cell, level, scope })
+  }
+  const ajouterNiveau = (resource: string, coordinates: Readonly<Record<string, string>>): void => {
+    const scope: CelluleScope = { kind: 'niveau' }
+    ajouter(resource, coordinates, niveau, scope)
+    if (niveauOfficiel && niveauOfficiel !== niveau) ajouter(resource, coordinates, niveauOfficiel, scope)
+  }
+  for (const resource of [RESSOURCE_DIVERSITE, RESSOURCE_VOLUME] as const) {
+    for (const mode of MODES_SYNTHESE) for (const h of HORIZONS) ajouterNiveau(resource, { horizon: h, mode })
+  }
+  const descripteurPart = catalogue.parId.get(RESSOURCE_PART)?.descripteur
+  const typequKeys = descripteurPart?.axes.find((axe) => axe.name === 'typequ')?.keys ?? []
+  const scopeCibles: CelluleScope = { kind: 'cibles', cibles: [focalKey] }
+  for (const typequ of typequKeys) {
+    for (const mode of MODES) ajouter(RESSOURCE_PART, { typequ, horizon, mode }, niveau, scopeCibles)
+  }
+  const detailCoords: Array<{ resource: string; coordinates: Record<string, string> }> = []
+  for (const h of HORIZONS) for (const mode of MODES) {
+    detailCoords.push({ resource: RESSOURCE_MOYENNE, coordinates: { typequ: typequInitial, horizon: h, mode } })
+    for (const statistique of STATISTIQUES_DISTRIBUTION) {
+      detailCoords.push({
+        resource: RESSOURCE_DISTRIBUTION,
+        coordinates: { typequ: typequInitial, horizon: h, mode, statistique },
+      })
+    }
+  }
+  for (const { resource, coordinates } of detailCoords) {
+    if (groupActive) ajouterNiveau(resource, coordinates)
+    else ajouter(resource, coordinates, niveau, scopeCibles)
+  }
+  return reads
+}
+
+/** Déclare les Cellules du TYPEQU choisi dans le Bac à sable. */
+export function declarationsDetailExplorateur(
+  reference: Reference,
+  catalogue: Catalogue,
+  meta: AedarEquipmentExplorerV2,
+  typequ: string,
+): CelluleRefRead[] {
+  const niveau = meta.focal.type as CelluleLevel
+  const focalKey = cleTerritoire(niveau, meta.focal.id)
+  const comparable = meta.group !== null && meta.group.length > 0
+  const niveauOfficiel = comparable && meta.group
+    ? (() => {
+        const position = positionOfficielleDuGroupe(reference, meta.group)
+        const membre = position === null ? null : reference.membres[position]
+        return membre ? membre.type as CelluleLevel : null
+      })()
+    : null
+  const scope: CelluleScope = comparable ? { kind: 'niveau' } : { kind: 'cibles', cibles: [focalKey] }
+  const reads: CelluleRefRead[] = []
+  const vus = new Set<string>()
+  const ajouter = (resource: string, coordinates: Readonly<Record<string, string>>, level: CelluleLevel, portee: CelluleScope): void => {
+    if (!catalogue.parId.has(resource)) return
+    const cell = { resource, coordinates: { ...coordinates } }
+    const key = cleDemandeCellule(cell, level, portee)
+    if (vus.has(key)) return
+    vus.add(key)
+    reads.push({ cell, level, scope: portee })
+  }
+  const ajouterMesure = (resource: string, coordinates: Readonly<Record<string, string>>): void => {
+    ajouter(resource, coordinates, niveau, scope)
+    if (comparable && niveauOfficiel && niveauOfficiel !== niveau) {
+      ajouter(resource, coordinates, niveauOfficiel, { kind: 'niveau' })
+    }
+  }
+  for (const h of HORIZONS) for (const mode of MODES) {
+    ajouterMesure(RESSOURCE_MOYENNE, { typequ, horizon: h, mode })
+    for (const statistique of STATISTIQUES_DISTRIBUTION) {
+      ajouterMesure(RESSOURCE_DISTRIBUTION, { typequ, horizon: h, mode, statistique })
+    }
+  }
+  return reads
 }
 
 /* ---------------------------------------------------- synthèse diversité / volume */
@@ -197,27 +310,28 @@ function intentionDepuisScope(scope: ComparisonScope): AedarComparisonIntent {
   }
 }
 
-interface CelluleComparaisonOptions {
-  readonly ressourceLue: RessourceLue
-  readonly ligneIndex: number
-  readonly groupe: readonly number[]
-  readonly focalPosition: number
-  readonly reference: Reference
-  readonly propre: number | null
-  readonly direction: 'plus-est-mieux' | 'moins-est-mieux'
-  readonly measure: string
-  readonly typequ: string | null
-  readonly source: SourceAedar
+function kindDuGroupe(
+  resultat: ReturnType<typeof comparerCohorte>['statistique'],
+  cohorte: AdmittedCohort,
+): 'moyenne_poolee' | 'somme' | 'minimum' | 'maximum' | 'moyenne_des_valeurs' {
+  return resultat?.kind ?? kindStatistiqueCohorte(cohorte) ?? 'moyenne_poolee'
 }
 
-function celluleComparaison(options: CelluleComparaisonOptions): AedarComparisonCell {
-  const { ressourceLue, ligneIndex, groupe, focalPosition, reference, propre, direction, measure, typequ, source } = options
-  const positions = positionsEligiblesGroupe(ressourceLue, ligneIndex, groupe)
-  const statistique = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference })
-  const valeurGroupe = positions.length >= 2 && statistique.valeur !== null ? statistique.valeur : null
-  const rang: ComparisonRank | null = propre !== null && positions.length >= 2
-    ? rangOrienteDeLigne(ressourceLue, ligneIndex, groupe, focalPosition, direction)
-    : null
+function celluleComparaison(
+  cohorte: AdmittedCohort,
+  resultat: ReturnType<typeof comparerCohorte>,
+  options: {
+    readonly focal: { type: string; id: string }
+    readonly measure: string
+    readonly typequ: string | null
+    readonly direction: 'plus-est-mieux' | 'moins-est-mieux'
+    readonly catalogue: Catalogue
+  },
+): AedarComparisonCell {
+  const { focal, measure, typequ, direction, catalogue } = options
+  const source = sourceDeCohorte(cohorte, focal, catalogue)
+  const valeurGroupe = resultat.statistique?.valeur ?? null
+  const rang: ComparisonRank | null = resultat.rang
   return {
     typequ,
     measure,
@@ -225,7 +339,7 @@ function celluleComparaison(options: CelluleComparaisonOptions): AedarComparison
     group_coverage_status: valeurGroupe === null ? null : 'covered',
     group_n_addresses: null,
     group_n_observed: null,
-    statistic: statistiquesRessource(ressourceLue, ligneIndex).kind,
+    statistic: kindDuGroupe(resultat.statistique, cohorte),
     source_id: source.source_id,
     vintage_id: source.vintage_id,
     reference_date: source.reference_date,
@@ -237,129 +351,143 @@ function celluleComparaison(options: CelluleComparaisonOptions): AedarComparison
   }
 }
 
+interface ContexteCohortes {
+  readonly reference: Reference
+  readonly catalogue: Catalogue
+  readonly cible: MembreReference
+  readonly focal: { type: string; id: string }
+  readonly focalPos: number
+  readonly comparaison: ComparaisonMobiliteV2 | null
+  readonly parCle: ReadonlyMap<string, AdmittedCohort>
+  readonly niveauOfficiel: CelluleLevel | null
+}
+
+function cohorteNiveau(
+  ctx: ContexteCohortes,
+  resource: string,
+  coordinates: Readonly<Record<string, string>>,
+  level: CelluleLevel,
+): AdmittedCohort | null {
+  return ctx.parCle.get(cleDemandeCellule({ resource, coordinates: { ...coordinates } }, level, { kind: 'niveau' })) ?? null
+}
+
 function construireResume(
-  ressources: ReadonlyMap<string, RessourceLue>,
-  reference: Reference,
-  focalPos: number,
-  comparaison: ComparaisonMobiliteV2 | null,
+  ctx: ContexteCohortes,
   territory: TerritoryIdentity,
 ): ResumeConstruit {
-  const diversite = ressources.get(RESSOURCE_DIVERSITE) ?? null
-  const volume = ressources.get(RESSOURCE_VOLUME) ?? null
-  if (!diversite && !volume) return { summary: null, comparison: null, source: null, contentVersion: 'v2', statisticKind: null }
-  const statisticKind = diversite?.lignes.length
-    ? statistiquesRessource(diversite, 0).kind
-    : volume?.lignes.length ? statistiquesRessource(volume, 0).kind : null
-  const token = [diversite?.contentHash, volume?.contentHash].filter(Boolean).join('+') || 'v2'
-  const resumeSource = diversite
-    ? sourceDeCellule(diversite, 0, positionFocale(diversite, focalPos))
-    : sourceDeCellule(volume!, 0, positionFocale(volume!, focalPos))
+  const diversite = new Map<string, AdmittedCohort>()
+  const volume = new Map<string, AdmittedCohort>()
+  for (const mode of MODES_SYNTHESE) for (const horizon of HORIZONS) {
+    const cD = cohorteNiveau(ctx, RESSOURCE_DIVERSITE, { horizon, mode }, ctx.focal.type as CelluleLevel)
+    const cV = cohorteNiveau(ctx, RESSOURCE_VOLUME, { horizon, mode }, ctx.focal.type as CelluleLevel)
+    if (cD?.availability.status === 'available') diversite.set(`${horizon}|${mode}`, cD)
+    if (cV?.availability.status === 'available') volume.set(`${horizon}|${mode}`, cV)
+  }
+  const premiereDiversite = [...diversite.values()][0]
+  const premiereVolume = [...volume.values()][0]
+  if (!premiereDiversite && !premiereVolume) {
+    return { summary: null, comparison: null, source: null, contentVersion: ctx.reference.version, statisticKind: null }
+  }
+  const kindBrut = premiereDiversite ? kindStatistiqueCohorte(premiereDiversite)
+    : premiereVolume ? kindStatistiqueCohorte(premiereVolume) : null
+  const statisticKind = kindBrut as StatistiqueReference | null
+  const token = ctx.reference.version
+  const resumeSource = premiereDiversite
+    ? sourceDeCohorte(premiereDiversite, ctx.focal, ctx.catalogue)
+    : sourceDeCohorte(premiereVolume!, ctx.focal, ctx.catalogue)
   let nAddresses: number | null = null
-  const lirePremiereAdresse = (ressourceLue: RessourceLue | null): void => {
-    if (!ressourceLue || nAddresses !== null) return
-    const position = positionFocale(ressourceLue, focalPos)
-    for (const ligne of ressourceLue.lignes) {
-      if (ligne.type === 'composantes') {
-        const denominateur = ligne.denominateurs[position]
-        if (typeof denominateur === 'number' && Number.isFinite(denominateur) && denominateur > 0) {
-          nAddresses = denominateur
-          return
-        }
+  const lireAdresses = (cohortByCoord: ReadonlyMap<string, AdmittedCohort>): void => {
+    if (nAddresses !== null) return
+    for (const cohort of cohortByCoord.values()) {
+      const focal = valeurFocale(cohort, ctx.focal)
+      const denominateur = focal?.denominateur
+      if (typeof denominateur === 'number' && Number.isFinite(denominateur) && denominateur > 0) {
+        nAddresses = denominateur
+        return
       }
     }
   }
-  lirePremiereAdresse(diversite)
-  lirePremiereAdresse(volume)
+  lireAdresses(diversite)
+  lireAdresses(volume)
 
   const cells: AedarComparisonCell[] = []
   const readings = Object.entries(AEDAR_AGGREGATE_READING_MEASURES).map(([readingId, sourceMeasure]) => {
     const correspondance = LECTURE_SHARE.exec(sourceMeasure)
     if (!correspondance) {
       return {
-        measure: readingId,
-        value: null,
-        status: 'not_available' as const,
+        measure: readingId, value: null, status: 'not_available' as const,
         n_typequ: null, n_addresses: nAddresses, n_observed: null,
-        coverage_status: null, statistic: 'direct' as const,
-        ...sourceNeutre(),
+        coverage_status: null, statistic: 'direct' as const, ...sourceNeutre(),
       }
     }
     const [, horizon, mode, statistique] = correspondance
-    const ressourceLue = statistique === 'share' ? diversite : volume
-    let ligneIndex = -1
-    if (ressourceLue) {
-      try {
-        ligneIndex = trouverLigne(ressourceLue, { horizon, mode })
-      } catch {
-        ligneIndex = -1
-      }
-    }
-    if (!ressourceLue || ligneIndex < 0) {
+    const cohortByCoord = statistique === 'share' ? diversite : volume
+    const cohorte = cohortByCoord.get(`${horizon}|${mode}`)
+    if (!cohorte) {
       return {
-        measure: readingId,
-        value: null,
-        status: 'not_available' as const,
+        measure: readingId, value: null, status: 'not_available' as const,
         n_typequ: null, n_addresses: nAddresses, n_observed: null,
-        coverage_status: null, statistic: 'direct' as const,
-        ...sourceNeutre(),
+        coverage_status: null, statistic: 'direct' as const, ...sourceNeutre(),
       }
     }
-    const position = positionFocale(ressourceLue, focalPos)
-    const valeur = lireValeurPropre(ressourceLue, ligneIndex, position).valeur
-    const source = sourceDeCellule(ressourceLue, ligneIndex, position)
-    if (comparaison && comparaison.groupe.length > 0) {
-      cells.push(celluleComparaison({
-        ressourceLue,
-        ligneIndex,
-        groupe: comparaison.groupe,
-        focalPosition: position,
-        reference,
-        propre: valeur,
-        direction: 'plus-est-mieux',
-        measure: readingId,
-        typequ: null,
-        source,
+    const source = sourceDeCohorte(cohorte, ctx.focal, ctx.catalogue)
+    const resultat = comparerCohorte({
+      cohorte,
+      reference: ctx.reference,
+      groupe: ctx.comparaison && ctx.comparaison.groupe.length > 0 ? ctx.comparaison.groupe : [],
+      focal: ctx.focal,
+      direction: 'plus-est-mieux',
+    })
+    const valeur = resultat.focal.value
+    if (ctx.comparaison && ctx.comparaison.groupe.length > 0) {
+      const cohorteOfficielle = ctx.niveauOfficiel && ctx.niveauOfficiel !== ctx.focal.type
+        ? cohorteNiveau(ctx, cohorte.cell.resource, cohorte.cell.coordinates, ctx.niveauOfficiel)
+        : null
+      const resultatComplet = cohorteOfficielle
+        ? comparerCohorte({
+            cohorte, cohortesOfficielles: [cohorteOfficielle], reference: ctx.reference,
+            groupe: ctx.comparaison.groupe, focal: ctx.focal, direction: 'plus-est-mieux',
+          })
+        : resultat
+      cells.push(celluleComparaison(cohorte, resultatComplet, {
+        focal: ctx.focal, measure: readingId, typequ: null,
+        direction: 'plus-est-mieux', catalogue: ctx.catalogue,
       }))
     }
     return {
-      measure: readingId,
-      value: valeur,
+      measure: readingId, value: valeur,
       status: valeur === null ? 'not_available' as const : 'measured' as const,
-      n_typequ: null,
-      n_addresses: nAddresses,
-      n_observed: null,
+      n_typequ: null, n_addresses: nAddresses, n_observed: null,
       coverage_status: valeur === null ? null : 'covered',
-      statistic: 'direct' as const,
-      ...source,
+      statistic: 'direct' as const, ...source,
     }
   })
   const sourcesResume = sourcesAedarUniques(readings.map((reading) => ({
-    source_id: reading.source_id,
-    vintage_id: reading.vintage_id,
-    source_url: reading.source_url,
-    licence: reading.licence,
-    attribution: reading.attribution,
-    reference_date: reading.reference_date,
+    source_id: reading.source_id, vintage_id: reading.vintage_id,
+    source_url: reading.source_url, licence: reading.licence,
+    attribution: reading.attribution, reference_date: reading.reference_date,
     publication_date: reading.publication_date,
   })))
   const sourcePrincipale = sourcesResume[0] ?? resumeSource
   const summary: AedarTerritorySummary = {
     territory: {
-      territory_type: territory.type as AedarTerritoryType,
-      territory_id: territory.code,
+      territory_type: ctx.cible.type as AedarTerritoryType,
+      territory_id: ctx.cible.id,
     },
     summaryContentVersion: token,
     aedarContentVersion: token,
-    referenceContentVersion: reference.version,
+    referenceContentVersion: ctx.reference.version,
     readings,
     provenance: { contentVersion: token, sources: sourcesResume },
   }
-  const comparisonLabel = comparaison ? libelleComparaisonResume(comparaison.scope, territory, statisticKind) : null
-  const comparison: AedarComparisonEvidence | null = comparaison && cells.length > 0
+  const comparisonLabel = ctx.comparaison
+    ? libelleComparaisonResume(ctx.comparaison.scope, territory, statisticKind)
+    : null
+  const comparison: AedarComparisonEvidence | null = ctx.comparaison && cells.length > 0
     ? {
-      label: comparisonLabel ?? comparaison.scope.label ?? 'Groupe comparé',
+      label: comparisonLabel ?? ctx.comparaison.scope.label ?? 'Groupe comparé',
       contentVersion: token,
-      referenceContentVersion: reference.version,
+      referenceContentVersion: ctx.reference.version,
       summaryContentVersion: token,
       aedarContentVersion: token,
       cells,
@@ -371,48 +499,55 @@ function construireResume(
 /* ---------------------------------------------------------- faits TYPEQU (part) */
 
 function construireFaitsPart(
-  part: RessourceLue,
-  cible: MembreReference,
-  focalPos: number,
-): { facts: AedarFact[]; source: SourceAedar; nAddresses: number } {
-  const position = positionFocale(part, focalPos)
-  const typequKeys = part.descripteur.axes.find((axe) => axe.name === 'typequ')?.keys ?? []
-  if (typequKeys.length === 0) throw new Error('La ressource aedar_part ne déclare pas l’axe typequ.')
-  const indexParCoord = new Map<string, number>()
-  part.lignes.forEach((ligne, index) => {
-    indexParCoord.set(`${ligne.coordonnees.typequ}|${ligne.coordonnees.horizon}|${ligne.coordonnees.mode}`, index)
-  })
-  const echelle = echelleUnite(part.descripteur.unit)
-  const source = sourceDeCellule(part, 0, position)
+  ctx: ContexteCohortes,
+  horizonChoisi: AedarEquipmentHorizon,
+): { facts: AedarFact[]; source: SourceAedar; nAddresses: number } | null {
+  const descripteurPart = ctx.catalogue.parId.get(RESSOURCE_PART)?.descripteur
+  const typequKeys = descripteurPart?.axes.find((axe) => axe.name === 'typequ')?.keys ?? []
+  if (!descripteurPart || typequKeys.length === 0) return null
+  const niveau = ctx.focal.type as CelluleLevel
+  const focalKey = cleTerritoire(niveau, ctx.focal.id)
+  const scopeCibles: CelluleScope = { kind: 'cibles', cibles: [focalKey] }
+  const parTypequMode = new Map<string, AdmittedCohort>()
+  let echelle = echelleUnite(descripteurPart.unit)
+  let source: SourceAedar | null = null
   let nAddresses = 0
-  for (const ligne of part.lignes) {
-    if (ligne.type !== 'composantes') continue
-    const denominateur = ligne.denominateurs[position]
-    if (typeof denominateur === 'number' && Number.isFinite(denominateur) && denominateur > 0) {
-      nAddresses = denominateur
-      break
+  for (const typequ of typequKeys) for (const mode of MODES) {
+    const cohorte = ctx.parCle.get(cleDemandeCellule(
+      { resource: RESSOURCE_PART, coordinates: { typequ, horizon: String(horizonChoisi), mode } },
+      niveau,
+      scopeCibles,
+    ))
+    if (!cohorte || cohorte.availability.status !== 'available') continue
+    parTypequMode.set(`${typequ}|${mode}`, cohorte)
+    if (cohorte.echelle !== undefined) echelle = cohorte.echelle
+    if (!source) source = sourceDeCohorte(cohorte, ctx.focal, ctx.catalogue)
+    if (!nAddresses) {
+      const focalValue = valeurFocale(cohorte, ctx.focal)
+      const denominateur = focalValue?.denominateur
+      if (typeof denominateur === 'number' && Number.isFinite(denominateur) && denominateur > 0) nAddresses = denominateur
     }
   }
+  const sourcePart = source ?? sourceDescripteur(RESSOURCE_PART, ctx.catalogue)
   const facts: AedarFact[] = typequKeys.map((typequ) => {
     const measures: Record<string, number | null> = {}
-    for (const horizon of HORIZONS) {
-      for (const mode of MODES) {
-        const ligneIndex = indexParCoord.get(`${typequ}|${horizon}|${mode}`)
-        let valeur: number | null = null
-        if (ligneIndex !== undefined) {
-          const propre = lireValeurPropre(part, ligneIndex, position).valeur
-          if (propre !== null) {
-            const fraction = propre / echelle
-            valeur = Number.isFinite(fraction) ? fraction : null
-          }
+    for (const horizon of HORIZONS) for (const mode of MODES) {
+      const cleMesure = `count_${horizon}_${mode}_share`
+      let valeur: number | null = null
+      if (Number(horizon) === horizonChoisi) {
+        const cohorte = parTypequMode.get(`${typequ}|${mode}`)
+        const propre = cohorte ? valeurFocale(cohorte, ctx.focal) : null
+        if (propre && aValeur(propre.status, propre.value) && echelle > 0) {
+          const fraction = propre.value / echelle
+          valeur = Number.isFinite(fraction) ? fraction : null
         }
-        measures[`count_${horizon}_${mode}_share`] = valeur
       }
+      measures[cleMesure] = valeur
     }
     const couvert = Object.values(measures).some((valeurMesure) => valeurMesure !== null)
     return {
-      territory_id: cible.id,
-      territory_type: cible.type as AedarTerritoryType,
+      territory_id: ctx.cible.id,
+      territory_type: ctx.cible.type as AedarTerritoryType,
       typequ,
       typequ_label: libelleTypequObligatoire(RESSOURCE_PART, typequ),
       identity: {},
@@ -420,10 +555,10 @@ function construireFaitsPart(
       n_observed: 0,
       coverage_status: couvert ? 'covered' : 'uncovered',
       measures,
-      ...source,
+      ...sourcePart,
     }
   })
-  return { facts, source, nAddresses }
+  return { facts, source: sourcePart, nAddresses }
 }
 
 /* ----------------------------------------------------- détail TYPEQU (Bac à sable) */
@@ -435,115 +570,91 @@ export interface DetailExplorateurV2 {
   readonly referenceContentVersion: string
 }
 
-interface LecturesTypequ {
-  readonly moyenne: RessourceLue
-  readonly distribution: RessourceLue
-  readonly reference: Reference | null
+interface ContexteDetail {
+  readonly reference: Reference
+  readonly catalogue: Catalogue
+  readonly meta: AedarEquipmentExplorerV2
+  readonly typequ: string
+  readonly cohorts: readonly AdmittedCohort[]
 }
 
-/**
- * La lecture du TYPEQU sélectionné pour le Bac à sable : par cibles pour une
- * figure à un seul territoire (pas de groupe), ressource filtrée sur `typequ`
- * en entier quand le groupe comparé est actif (la loi lit les membres).
- */
-async function lireTypequV2(meta: AedarEquipmentExplorerV2, typequ: string): Promise<LecturesTypequ> {
-  const compare = meta.group !== null && meta.group.length > 0
-  const focalKey = cleTerritoire(meta.focal.type as TypeTerritoire, meta.focal.id)
-  const filtre: FiltreRessource = { typequ }
-  if (compare) {
-    const [moyenne, distribution, referenceV2] = await Promise.all([
-      ressource(RESSOURCE_MOYENNE, filtre),
-      ressource(RESSOURCE_DISTRIBUTION, filtre),
-      lireReference(),
-    ])
-    return { moyenne, distribution, reference: referenceV2 }
+function construireDetailTypequ(ctx: ContexteDetail): DetailExplorateurV2 {
+  const { reference, catalogue, meta, typequ, cohorts } = ctx
+  const niveau = meta.focal.type as CelluleLevel
+  const focal = { type: meta.focal.type as CelluleLevel, id: meta.focal.id }
+  const focalKey = cleTerritoire(niveau, focal.id)
+  const comparable = meta.group !== null && meta.group.length > 0
+  const scope: CelluleScope = comparable ? { kind: 'niveau' } : { kind: 'cibles', cibles: [focalKey] }
+  const positionOfficielle = comparable && meta.group ? positionOfficielleDuGroupe(reference, meta.group) : null
+  const membreOfficiel = positionOfficielle === null ? null : reference.membres[positionOfficielle] ?? null
+  const niveauOfficiel = membreOfficiel && membreOfficiel.type !== niveau
+    ? membreOfficiel.type as CelluleLevel
+    : null
+  const parCle = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
+  const cohortePour = (resource: string, coordinates: Readonly<Record<string, string>>, level: CelluleLevel): AdmittedCohort | null =>
+    parCle.get(cleDemandeCellule({ resource, coordinates: { ...coordinates } }, level, scope)) ?? null
+  const cohorteOfficiellePour = (resource: string, coordinates: Readonly<Record<string, string>>): AdmittedCohort | null =>
+    niveauOfficiel
+      ? parCle.get(cleDemandeCellule({ resource, coordinates: { ...coordinates } }, niveauOfficiel, { kind: 'niveau' })) ?? null
+      : null
+  const groupes = comparable && meta.group ? [...meta.group] : []
+  const comparer = (cohorte: AdmittedCohort): ReturnType<typeof comparerCohorte> => {
+    const officielle = cohorteOfficiellePour(cohorte.cell.resource, cohorte.cell.coordinates)
+    return comparerCohorte({
+      cohorte,
+      ...(officielle ? { cohortesOfficielles: [officielle] } : {}),
+      reference,
+      groupe: groupes,
+      focal,
+      direction: 'plus-est-mieux',
+    })
   }
-  const [moyenne, distribution] = await Promise.all([
-    ressourcePourCibles(RESSOURCE_MOYENNE, [focalKey], filtre),
-    ressourcePourCibles(RESSOURCE_DISTRIBUTION, [focalKey], filtre),
-  ])
-  return { moyenne, distribution, reference: null }
-}
 
-function construireDetailTypequ(
-  lectures: LecturesTypequ,
-  meta: AedarEquipmentExplorerV2,
-  typequ: string,
-): DetailExplorateurV2 {
-  const { moyenne, distribution, reference } = lectures
-  const position = positionFocale(moyenne, meta.focalPosition)
-  const positionDistribution = positionFocale(distribution, meta.focalPosition)
-  const indexMoyenne = new Map<string, number>()
-  moyenne.lignes.forEach((ligne, index) => indexMoyenne.set(
-    `${ligne.coordonnees.horizon}|${ligne.coordonnees.mode}`,
-    index,
-  ))
-  const indexDistribution = new Map<string, number>()
-  distribution.lignes.forEach((ligne, index) => indexDistribution.set(
-    `${ligne.coordonnees.horizon}|${ligne.coordonnees.mode}|${ligne.coordonnees.statistique}`,
-    index,
-  ))
-  const source = sourceDeCellule(moyenne, 0, position)
-  let nAddresses = 0
-  for (const ligne of moyenne.lignes) {
-    if (ligne.type !== 'composantes') continue
-    const denominateur = ligne.denominateurs[position]
-    if (typeof denominateur === 'number' && Number.isFinite(denominateur) && denominateur > 0) {
-      nAddresses = denominateur
-      break
-    }
-  }
   const measures: Record<string, number | null> = {}
   const cells: AedarComparisonCell[] = []
-  const groupe = meta.group !== null && meta.group.length > 0 ? meta.group : null
-  const ajouterCellule = (
-    ressourceLue: RessourceLue,
-    ligneIndex: number,
-    measure: string,
-    propre: number | null,
-    positionCellule: number,
-  ): void => {
-    if (!groupe || !reference) return
-    cells.push(celluleComparaison({
-      ressourceLue,
-      ligneIndex,
-      groupe,
-      focalPosition: positionCellule,
-      reference,
-      propre,
-      direction: 'plus-est-mieux',
-      measure,
-      typequ,
-      source: sourceDeCellule(ressourceLue, ligneIndex, positionCellule),
-    }))
-  }
-
-  for (const horizon of HORIZONS) {
-    for (const mode of MODES) {
-      const ligneIndex = indexMoyenne.get(`${horizon}|${mode}`)
-      let valeur: number | null = null
-      if (ligneIndex !== undefined) valeur = lireValeurPropre(moyenne, ligneIndex, position).valeur
-      const cleMesure = `count_${horizon}_${mode}_mean`
-      measures[cleMesure] = valeur
-      if (ligneIndex !== undefined) ajouterCellule(moyenne, ligneIndex, cleMesure, valeur, position)
-      for (const statistique of STATISTIQUES_DISTRIBUTION) {
-        const ligneDistribution = indexDistribution.get(`${horizon}|${mode}|${statistique}`)
-        let valeurStat: number | null = null
-        if (ligneDistribution !== undefined) {
-          valeurStat = lireValeurPropre(distribution, ligneDistribution, positionDistribution).valeur
-        }
-        const cleStat = `count_${horizon}_${mode}_${statistique}`
-        measures[cleStat] = valeurStat
-        if (ligneDistribution !== undefined) {
-          ajouterCellule(distribution, ligneDistribution, cleStat, valeurStat, positionDistribution)
-        }
-      }
+  let source: SourceAedar | null = null
+  let nAddresses = 0
+  const noterSource = (cohorte: AdmittedCohort): void => {
+    if (!source) source = sourceDeCohorte(cohorte, focal, catalogue)
+    if (!nAddresses) {
+      const focalValue = valeurFocale(cohorte, focal)
+      const denominateur = focalValue?.denominateur
+      if (typeof denominateur === 'number' && Number.isFinite(denominateur) && denominateur > 0) nAddresses = denominateur
     }
   }
-  const contentVersion = `${moyenne.contentHash}+${distribution.contentHash}`
-  const referenceContentVersion = reference?.version ?? meta.referenceVersion
+  const ajouter = (
+    resource: string,
+    coordinates: Record<string, string>,
+    measure: string,
+  ): number | null => {
+    const cohorte = cohortePour(resource, coordinates, niveau)
+    if (!cohorte || cohorte.availability.status !== 'available') {
+      measures[measure] = null
+      return null
+    }
+    noterSource(cohorte)
+    const resultat = comparer(cohorte)
+    const valeur = resultat.focal.value
+    measures[measure] = valeur
+    if (comparable) {
+      cells.push(celluleComparaison(cohorte, resultat, {
+        focal, measure, typequ, direction: 'plus-est-mieux', catalogue,
+      }))
+    }
+    return valeur
+  }
+  for (const horizon of HORIZONS) for (const mode of MODES) {
+    ajouter(RESSOURCE_MOYENNE, { typequ, horizon, mode }, `count_${horizon}_${mode}_mean`)
+    for (const statistique of STATISTIQUES_DISTRIBUTION) {
+      ajouter(RESSOURCE_DISTRIBUTION, { typequ, horizon, mode, statistique },
+        `count_${horizon}_${mode}_${statistique}`)
+    }
+  }
+  const sourceDetail = source ?? sourceDescripteur(RESSOURCE_MOYENNE, catalogue)
+  const contentVersion = reference.version
+  const referenceContentVersion = reference.version
   const fact: AedarFact = {
-    ...source,
+    ...sourceDetail,
     territory_id: meta.focal.id,
     territory_type: meta.focal.type as AedarTerritoryType,
     typequ,
@@ -554,7 +665,7 @@ function construireDetailTypequ(
     coverage_status: Object.values(measures).some((valeurMesure) => valeurMesure !== null) ? 'covered' : 'uncovered',
     measures,
   }
-  const comparison: AedarComparisonEvidence | null = groupe && cells.length > 0
+  const comparison: AedarComparisonEvidence | null = comparable && cells.length > 0
     ? {
       label: meta.comparisonLabel ?? meta.scope?.label ?? 'Groupe comparé',
       contentVersion,
@@ -565,18 +676,15 @@ function construireDetailTypequ(
   return { fact, comparison, contentVersion, referenceContentVersion }
 }
 
-/**
- * Charge le TYPEQU sélectionné du Bac à sable depuis la couche v2 et la loi.
- * Utilisé par le composant, et préchauffé à l'acquisition pour le TYPEQU initial
- * (mêmes arguments : la session de la couche sert la seconde demande sans
- * nouvelle requête).
- */
+/** Acquiert le TYPEQU sélectionné du Bac à sable via l'acquisition partagée. */
 export async function chargerDetailExplorateurV2(
   meta: AedarEquipmentExplorerV2,
   typequ: string,
 ): Promise<DetailExplorateurV2> {
-  const lectures = await lireTypequV2(meta, typequ)
-  return construireDetailTypequ(lectures, meta, typequ)
+  const [referenceV2, catalogueV2] = await Promise.all([lireReference(), lireCatalogue()])
+  const reads = declarationsDetailExplorateur(referenceV2, catalogueV2, meta, typequ)
+  const cohorts = await acquireCelluleRefs(reads)
+  return construireDetailTypequ({ reference: referenceV2, catalogue: catalogueV2, meta, typequ, cohorts })
 }
 
 /* -------------------------------------------------------- acquisition et contenu */
@@ -592,74 +700,43 @@ export interface DonneesAedarV2 {
   readonly sources: readonly ContentSource[]
 }
 
-export interface OptionsAcquisitionAedarV2 {
+export interface OptionsConstructionAedarV2 {
   readonly reference: Reference
   readonly catalogue: Catalogue
   readonly cible: MembreReference
   readonly focalPos: number
   readonly comparaison: ComparaisonMobiliteV2 | null
   readonly territory: TerritoryIdentity
+  readonly cohorts: readonly AdmittedCohort[]
+  readonly horizon?: AedarEquipmentHorizon
 }
 
-function ressourceDeclaree(catalogue: Catalogue, id: string): boolean {
-  return catalogue.parId.has(id)
-}
-
-async function chargerOptionnelle<T>(promesse: Promise<T>): Promise<T | null> {
-  try {
-    return await promesse
-  } catch (error) {
-    if (error instanceof ErreurReferencePerimee) throw error
-    return null
+/** Construit les données AEDAR de la page 1 depuis les cohortes acquises. */
+export function construireDonneesAedarV2(options: OptionsConstructionAedarV2): DonneesAedarV2 | null {
+  const { reference, catalogue, cible, focalPos, comparaison, territory, cohorts } = options
+  const parCle = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
+  const focal = { type: cible.type, id: cible.id }
+  const niveauOfficiel = niveauOfficielAedar(reference, comparaison)
+  const ctx: ContexteCohortes = {
+    reference, catalogue, cible, focal, focalPos, comparaison, parCle, niveauOfficiel,
   }
-}
-
-/**
- * Acquiert les données de la page 1 depuis la couche v2 : synthèses entières,
- * part par cibles du territoire focal, et préchauffage du TYPEQU initial du Bac
- * à sable. Retourne null quand le catalogue ne déclare aucune ressource AEDAR
- * v2 (aucune lecture réseau n'est émise dans ce cas).
- */
-export async function acquerirAedarV2(
-  options: OptionsAcquisitionAedarV2,
-): Promise<DonneesAedarV2 | null> {
-  const { reference, catalogue, cible, focalPos, comparaison, territory } = options
-  if (!RESSOURCES_AEDAR_V2.some((id) => ressourceDeclaree(catalogue, id))) return null
-  const cleFocale = cleTerritoire(cible.type as TypeTerritoire, cible.id)
-  const [diversite, volume, part] = await Promise.all([
-    ressourceDeclaree(catalogue, RESSOURCE_DIVERSITE)
-      ? chargerOptionnelle(ressource(RESSOURCE_DIVERSITE))
-      : Promise.resolve(null),
-    ressourceDeclaree(catalogue, RESSOURCE_VOLUME)
-      ? chargerOptionnelle(ressource(RESSOURCE_VOLUME))
-      : Promise.resolve(null),
-    ressourceDeclaree(catalogue, RESSOURCE_PART)
-      ? chargerOptionnelle(ressourcePourCibles(RESSOURCE_PART, [cleFocale]))
-      : Promise.resolve(null),
-  ])
-  if (!diversite && !volume && !part) return null
-  const ressources = new Map<string, RessourceLue>()
-  if (diversite) ressources.set(RESSOURCE_DIVERSITE, diversite)
-  if (volume) ressources.set(RESSOURCE_VOLUME, volume)
-  const resume = construireResume(ressources, reference, focalPos, comparaison, territory)
+  const resume = construireResume(ctx, territory)
+  const horizon = options.horizon ?? HORIZON_DEFAUT
   let detail: AedarReady | null = null
   let detailSource: SourceAedar | null = null
-  if (part) {
-    try {
-      const faitsPart = construireFaitsPart(part, cible, focalPos)
-      detailSource = faitsPart.source
-      const token = part.contentHash
-      detail = {
-        status: 'ready',
-        facts: faitsPart.facts,
-        contentVersion: token,
-        referenceContentVersion: reference.version,
-        provenance: { contentVersion: token, sources: [detailSource] },
-      }
-    } catch {
-      detail = null
+  const faitsPart = construireFaitsPart(ctx, horizon)
+  if (faitsPart) {
+    detailSource = faitsPart.source
+    const token = reference.version
+    detail = {
+      status: 'ready',
+      facts: faitsPart.facts,
+      contentVersion: token,
+      referenceContentVersion: reference.version,
+      provenance: { contentVersion: token, sources: [detailSource] },
     }
   }
+  if (!resume.summary && !detail) return null
   const scope = comparaison?.scope ?? null
   const comparisonLabelResume = scope ? libelleComparaisonResume(scope, territory, resume.statisticKind) : null
   const comparisonRequest: AedarComparisonRequest | null = comparaison && scope
@@ -679,21 +756,12 @@ export async function acquerirAedarV2(
     comparisonLabel: comparisonLabelExplorateur,
     referenceVersion: reference.version,
   }
-  // Préchaîne le TYPEQU initial par les mêmes arguments que le composant : la
-  // seconde demande est servie par la session de la couche sans requête.
-  if (ressourceDeclaree(catalogue, RESSOURCE_MOYENNE) && ressourceDeclaree(catalogue, RESSOURCE_DISTRIBUTION)) {
-    try {
-      await chargerDetailExplorateurV2(explorerMeta, AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU)
-    } catch (error) {
-      if (error instanceof ErreurReferencePerimee) throw error
-      // Le composant porte l'état d'erreur honnête de son TYPEQU sélectionné.
-    }
-  }
   const sourcesBrutes: SourceAedar[] = []
   if (resume.source) sourcesBrutes.push(resume.source)
   if (detailSource) sourcesBrutes.push(detailSource)
-  if (part) {
-    sourcesBrutes.push(sourceDeCellule(part, 0, positionFocale(part, focalPos)))
+  if (!detailSource) {
+    const premierePart = cohorts.find((cohort) => cohort.cell.resource === RESSOURCE_PART && cohort.availability.status === 'available')
+    if (premierePart) sourcesBrutes.push(sourceDeCohorte(premierePart, focal, catalogue))
   }
   const sources = sourcesPourRegistre(sourcesBrutes)
   return {
@@ -708,9 +776,35 @@ export async function acquerirAedarV2(
   }
 }
 
+export interface OptionsAcquisitionAedarV2 {
+  readonly reference: Reference
+  readonly catalogue: Catalogue
+  readonly cible: MembreReference
+  readonly focalPos: number
+  readonly comparaison: ComparaisonMobiliteV2 | null
+  readonly territory: TerritoryIdentity
+  readonly horizon?: AedarEquipmentHorizon
+  readonly typequInitial?: string
+}
+
+export async function acquerirAedarV2(options: OptionsAcquisitionAedarV2): Promise<DonneesAedarV2 | null> {
+  if (!cataloguePorteAedarV2(options.catalogue)) return null
+  const horizon = options.horizon ?? HORIZON_DEFAUT
+  const reads = declarationsPage1Aedar({
+    reference: options.reference,
+    catalogue: options.catalogue,
+    cible: options.cible,
+    comparaison: options.comparaison,
+    horizon,
+    typequInitial: options.typequInitial,
+  })
+  const cohorts = await acquireCelluleRefs(reads)
+  return construireDonneesAedarV2({ ...options, cohorts, horizon })
+}
+
 /** Vrai si le catalogue v2 déclare au moins une ressource AEDAR (`aedar_*`). */
 export function cataloguePorteAedarV2(catalogue: Catalogue): boolean {
-  return RESSOURCES_AEDAR_V2.some((id) => ressourceDeclaree(catalogue, id))
+  return RESSOURCES_AEDAR_V2.some((id) => catalogue.parId.has(id))
 }
 
 /** Les cinq sections AEDAR v2 dans l'ordre de la page 1 (mêmes clés/contrats). */
@@ -747,10 +841,6 @@ export function construireSectionsAedarV2(
   })
 }
 
-/**
- * Remplace la page 1 du Cahier (Accès aux services) par les sections AEDAR v2 et
- * inscrit leurs sources déclarées au registre du Cahier.
- */
 export function appliquerSectionsAedarV2(
   content: ThemeContent,
   donnees: DonneesAedarV2,

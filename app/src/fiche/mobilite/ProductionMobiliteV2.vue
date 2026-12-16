@@ -14,12 +14,18 @@ import type { CahierPagination } from '../prototype/cahierPagination'
 import type { CahierPdfGenerator } from '../prototype/cahierPdfExportController'
 import type { ThemeContent } from '../content/themeContent'
 
-defineProps<{
+withDefaults(defineProps<{
   content: ThemeContent
   pagination: CahierPagination
   nativeComparisonStatus?: 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
   nativeComparisonError?: string
   retryNativeComparison?: () => void
+  ensureDocumentReady?: (() => Promise<void>) | null
+  horizonMinutes?: import('../content/aedarEquipmentBuckets').AedarEquipmentHorizon | null
+}>(), { ensureDocumentReady: null, horizonMinutes: null })
+const emit = defineEmits<{
+  'chapitre-visible': [anchor: string]
+  'update:horizonMinutes': [horizon: import('../content/aedarEquipmentBuckets').AedarEquipmentHorizon]
 }>()
 
 const pdfGenerator = shallowRef<CahierPdfGenerator | null>((request, options) =>
@@ -35,6 +41,10 @@ const pdfGenerator = shallowRef<CahierPdfGenerator | null>((request, options) =>
     :native-comparison-error="nativeComparisonError"
     :retry-native-comparison="retryNativeComparison"
     :pdf-generator="pdfGenerator"
+    :ensure-document-ready="ensureDocumentReady"
+    :horizon-minutes="horizonMinutes"
+    @chapitre-visible="emit('chapitre-visible', $event)"
+    @update:horizon-minutes="emit('update:horizonMinutes', $event)"
     show-all-units
     presentation="plain"
     layout-variant="indexed-sections"

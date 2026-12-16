@@ -53,6 +53,7 @@ function mountAction(options: {
   sectionKey?: string
   sectionLabel?: string
   identite?: CahierPdfScopeIdentity
+  ensureDocumentReady?: (() => Promise<void>) | null
 } = {}) {
   const capture = options.capture ?? capturePdfFixture('aedar-equipment-profile')
   return mount(CahierPdfAction, {
@@ -65,6 +66,7 @@ function mountAction(options: {
       generator: options.generator === undefined
         ? vi.fn<CahierPdfGenerator>().mockResolvedValue(artefact())
         : options.generator,
+      ensureDocumentReady: options.ensureDocumentReady ?? null,
     },
     attachTo: document.body,
   })
@@ -125,6 +127,25 @@ describe('shared PDF section action (#1023)', () => {
     expect(clickedAnchor?.download).toBe('cahier.pdf')
     expect(createObjectURL).toHaveBeenCalledOnce()
     expect(wrapper.element.querySelectorAll(':scope > p')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('attend l’acquisition de toutes les pages avant de générer (#1544)', async () => {
+    let resoudre: (() => void) | undefined
+    const pret = new Promise<void>((resolve) => { resoudre = resolve })
+    const generate = vi.fn<CahierPdfGenerator>().mockResolvedValue(artefact('cahier.pdf'))
+    const wrapper = mountAction({ generator: generate, ensureDocumentReady: () => pret })
+    const button = wrapper.get('.cahier-pdf-action__button')
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(button.attributes('aria-busy')).toBe('true')
+    expect(generate).not.toHaveBeenCalled()
+
+    resoudre?.()
+    await flushPromises()
+    expect(generate).toHaveBeenCalledOnce()
+    expect(clickedAnchor?.download).toBe('cahier.pdf')
     wrapper.unmount()
   })
 

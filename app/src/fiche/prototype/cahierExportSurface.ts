@@ -115,7 +115,7 @@ export function reecrireUnitesViewport(
   const grand = Math.max(viewport.widthPx, viewport.heightPx)
   return valeur.replace(
     /(?<![\w.-])(\d+(?:\.\d+)?|\.\d+)([sld]?v(?:w|h|min|max))\b/giu,
-    (correspondance, nombre: string, unite: string) => {
+    (_correspondance, nombre: string, unite: string) => {
       const base = unite.toLowerCase().replace(/^[sld]/, '')
       const facteur = base === 'vw' ? viewport.widthPx / 100
         : base === 'vh' ? viewport.heightPx / 100
