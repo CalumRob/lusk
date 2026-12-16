@@ -36,9 +36,10 @@
 # Le seam de calcul (construire_analytiques_subventions) enchaîne les builders
 # purs : normaliser (l'ancre, l'année, le montant) → la ventilation communale →
 # les agrégats par niveau → l'estampillage. Le seam d'entrée du run
-# (construire_donnees_subventions) lit le fichier du cache PAR SON id et
-# normalise — le même motif que les autres thèmes, testé sur fixtures (jamais
-# le réseau dans la boucle de test).
+# (construire_donnees_subventions) lit le fichier du cache au chemin figé par
+# le graphe (fait `fichier_subventions_scdl`, #1473) et normalise — le même
+# motif que les autres thèmes, testé sur fixtures (jamais le réseau dans la
+# boucle de test).
 
 # MARQUEUR_MANQUANT_SUBVENTIONS -------------------------------------------------
 # Le marqueur officiel de donnée manquante de l'ancre communale : la chaîne
@@ -233,11 +234,13 @@ normaliser_subventions_scdl <- function(table) {
 
 # construire_donnees_subventions ------------------------------------------------
 # L'acte « trouver la donnée » du module : le lecteur lit le fichier du cache
-# PAR SON id (le fichier épinglé du manifeste), le normaliseur le nettoie.
+# au chemin que le graphe fige en fait du registre (`fichier_subventions_scdl`,
+# faits_registre_brut(), #1473), le normaliseur le nettoie.
 # Retourne la liste nommée des conventions normalisées — la forme que le seam
 # de calcul consomme et que le ticket #178 assemblera au payload `programmes`.
-construire_donnees_subventions <- function(cache = "data/raw") {
-  brut <- lire_subventions_scdl(file.path(cache, MANIFEST_SUBVENTIONS$fichier))
+construire_donnees_subventions <- function(cache = "data/raw",
+                                           fichier_subventions_scdl) {
+  brut <- lire_subventions_scdl(fichier_subventions_scdl)
   list(conventions = normaliser_subventions_scdl(brut))
 }
 
@@ -248,8 +251,13 @@ construire_donnees_subventions <- function(cache = "data/raw") {
 # devenu le brut nommé par le slug (`brut_subventions`) : même lecture par le
 # même seam (construire_donnees_subventions — une seule implémentation de la
 # lecture et de la normalisation), seule la couture change de liste à table.
-construire_brut_subventions <- function(cache = "data/raw") {
-  construire_donnees_subventions(cache = cache)$conventions
+# Le chemin du fichier est le fait `fichier_subventions_scdl` fourni par le
+# graphe (#1473).
+construire_brut_subventions <- function(cache = "data/raw",
+                                        fichier_subventions_scdl) {
+  construire_donnees_subventions(
+    cache = cache,
+    fichier_subventions_scdl = fichier_subventions_scdl)$conventions
 }
 
 # annee_reference_subventions ---------------------------------------------------

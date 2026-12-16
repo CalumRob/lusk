@@ -159,9 +159,8 @@ test_that("la table traitée est codée commune 5 chiffres, datée et typée", {
   )
 })
 
-test_that("construire_transactions_dvf assemble depuis le cache et garde la Bretagne", {
-  # un mini-manifeste pointant sur une copie compressée du fixture, posée dans
-  # un cache temporaire — jamais de réseau
+test_that("construire_transactions_dvf assemble depuis les faits du graphe et garde la Bretagne", {
+  # le fixture est copié compressé dans un cache temporaire — jamais de réseau
   cache <- tempfile("cache-dvf-")
   dir.create(cache)
   sortie <- tempfile(fileext = ".rds")
@@ -174,16 +173,15 @@ test_that("construire_transactions_dvf assemble depuis le cache et garde la Bret
   ), con)
   close(con)
 
-  mini <- tibble::tibble(
-    id = "dvf_2025_dep22", source = "Etalab — DVF géolocalisées",
-    url = "https://example.invalid/dvf_2025_dep22.csv.gz",
-    fichier = "dvf_2025_dep22.csv.gz", vintage = "2025",
-    date_reference = "2025-12-31", date_publication = "2026-05-18",
-    licence = "lov2", note = "test", mode = "manuel", type = "fichier"
-  )
-
-  t <- construire_transactions_dvf(cache = cache, sortie = sortie,
-                                   manifest = mini)
+  # Issue #1473 : les vingt chemins (millésime × département) sont les faits
+  # `fichier_dvf_<annee>_dep<dd>` que le graphe fige et passe au builder. Le
+  # même fixture sert ici les vingt faits : le nettoyage déduplique les
+  # mutations identiques (distinct), la sortie est celle d'un seul fichier.
+  faits <- stats::setNames(
+    rep(copie, length(MANIFEST_DVF$id)),
+    paste0("fichier_", suffixe_source_cible(MANIFEST_DVF$id)))
+  t <- do.call(construire_transactions_dvf,
+               c(list(cache = cache, sortie = sortie), as.list(faits)))
 
   # la garde Bretagne (filter_bretagne) élimine la mutation non-bretonne 44001
   expect_false("2025-1012" %in% t$id_mutation)

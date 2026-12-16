@@ -13,10 +13,11 @@
 # commande seule.
 #
 # UN SEUL résolveur id -> fichier : `sources_pour()` (sources_registre.R), lu
-# ICI une fois par entrée — les builders et leurs helpers ne lisent ni le
-# registre assemblé ni les fragments `MANIFEST_*` (revue #1467 : gpkg_ocsge_trouve
-# relisait MANIFEST_OCSGE/MANIFEST_OCSGE_PATCH, un second résolveur sans le
-# contrat de sources_pour).
+# ICI une fois par entrée — les builders et leurs helpers ne résolvent aucun
+# chemin depuis un fragment `MANIFEST_*` (#1473 : subventions, DPE, SIRENE et
+# DVF passent aussi par les faits `fichier_<id>` ; les lectures de fragments
+# restantes sur un chemin de brut sont des métadonnées de contrat, relevées
+# dans test-brut-faits-registre.R).
 
 # faits_registre_brut ---------------------------------------------------------------
 # La liste NOMMÉE des faits du registre pour un brut, les noms étant ceux des

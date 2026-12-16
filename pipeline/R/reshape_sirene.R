@@ -228,19 +228,23 @@ lire_snapshot_sirene <- function(chemin) {
 
 # construire_sirene_normalise --------------------------------------------------
 # L'acte « trouver la donnée » de la source : lit le cache brut — qui EST le
-# CSV d'export (pas de ZIP à décompresser depuis la bascule régionale) —,
-# normalise, et persiste la table + le rapport d'exclusions sous la
+# CSV d'export (pas de ZIP à décompresser depuis la bascule régionale) — au
+# chemin figé par le graphe (`fichier_sirene_snapshot`, faits_registre_brut(),
+# #1473), normalise, et persiste la table + le rapport d'exclusions sous la
 # localisation dédiée Économie/Emploi des données processées
 # (data/processed/economie/). Idempotent (overwrite = FALSE à l'écriture,
 # comme construire_donnees_brut_rp). Le paramètre `snapshot` permet aux tests
 # de passer la fixture directement : le chemin de code de normalisation et de
-# persistance est le même que pour le fichier réel.
+# persistance est le même que pour le fichier réel. `manifest` reste le contrat
+# de normalisation (champs ODS, source, vintage, dates) — le fichier, lui, ne
+# se lit plus dans le fragment (#1473).
 construire_sirene_normalise <- function(cache = "data/raw",
                                         sortie = "data/processed/economie/sirene_snapshot.rds",
+                                        fichier_sirene_snapshot,
                                         manifest = MANIFEST_SIRENE,
                                         snapshot = NULL) {
   if (is.null(snapshot)) {
-    snapshot <- lire_snapshot_sirene(file.path(cache, manifest$fichier))
+    snapshot <- lire_snapshot_sirene(fichier_sirene_snapshot)
   }
 
   normalise <- normaliser_sirene_snapshot(snapshot, manifest)
