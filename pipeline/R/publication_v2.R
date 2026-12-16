@@ -632,13 +632,22 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
   invisible(recu)
 }
 
-# Résout le fichier (hash explicite ou courant.txt) puis publie. Ouvre sa
-# propre connexion (depuis l'environnement) seulement si `con` est NULL.
+# Résout le fichier (hash explicite ou courant.txt), vérifie la table des
+# libellés v2 de l'app (garde de présentation, #1366 Q8 : la ressource, ses
+# axes et ses clés doivent être libellés), puis publie. La garde précède toute
+# connexion : un libellé manquant refuse `publish` comme `--dry-run` sans base.
+# Ouvre sa propre connexion (depuis l'environnement) seulement si `con` est NULL.
 publier_ressource_v2 <- function(resource_id, hash = NULL,
                                  repertoire = repertoire_formes_v2(),
                                  con = NULL, dry_run = FALSE) {
   res <- resoudre_forme_v2(resource_id, hash = hash,
                            repertoire = repertoire)
+  descripteur_brut <- jsonlite::fromJSON(res$descripteur_chemin,
+                                         simplifyVector = FALSE)
+  if (is.list(descripteur_brut) &&
+      length(descripteur_brut$resource_id) == 1L) {
+    verifier_libelles_descripteur_v2(descripteur_brut)
+  }
   if (is.null(con)) {
     con <- connexion_v2()
     on.exit(DBI::dbDisconnect(con))
