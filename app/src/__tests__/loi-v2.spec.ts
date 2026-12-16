@@ -935,6 +935,22 @@ describe('Cohortes — Filtre de population (Kleene partagé) et critères combi
     expect(resoudreCohorte(cohorte, ctxCohortes)).toEqual([3])
   })
 
+  it('prédicat plus fin que la cohorte ou sans ancêtre unique : neutre, les membres restent retenus', () => {
+    const plusFin: FiltrePopulation = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' },
+      condition: { kind: 'dans', valeurs: ['C'] },
+    }
+    expect(resoudreCohorte({ niveau: 'epci', filtre: plusFin }, ctxCohortes)).toEqual([5, 6])
+
+    const sansAncetre: FiltrePopulation = {
+      kind: 'predicat',
+      source: { kind: 'reference', attribut: 'aav', niveau: 'aav' },
+      condition: { kind: 'dans', valeurs: ['042'] },
+    }
+    expect(resoudreCohorte({ niveau: 'epci', filtre: sansAncetre }, ctxCohortes)).toEqual([5, 6])
+  })
+
   it('une Cellule non fournie au contexte ou un attribut inconnu vaut Inconnu, jamais retenu', () => {
     expect(resoudreCohorte({
       niveau: 'commune',
