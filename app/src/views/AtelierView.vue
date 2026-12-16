@@ -314,6 +314,7 @@ async function lireFigures(): Promise<void> {
   if (missing.length === 0) {
     controleurFigures?.abort()
     controleurFigures = null
+    sequenceFigures += 1
     signatureFigureEnCours = ''
     signatureFigurePrete = signature
     erreurLectures.value = null
