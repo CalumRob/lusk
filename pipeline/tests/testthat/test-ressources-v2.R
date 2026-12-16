@@ -154,6 +154,8 @@ test_that("effectifs_salaries : valeur Flores sommée par niveau, jamais moyenn�
   expect_equal(utf8ToInt(res$descripteur$unit),
                c(115L, 97L, 108L, 97L, 114L, 105L, 233L, 115L))
   expect_false(res$descripteur$composable)
+  # #1500 : des salariés s'additionnent exactement sur une Cohorte.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_length(res$descripteur$axes, 0L)
   expect_named(res$cellules, c("cible", "type", "valeur", "statut", "jeu"))
 
@@ -400,11 +402,11 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
     structure_etablissements = c("2026-10", "2026-09-30", "2026-11-18"))
   for (id in names(builders_v2)) {
     res <- builders_v2[[id]](fx, jeu_v2, vintages_v2)
-    expect_true(setequal(names(res$descripteur),
-                         c("resource_id", "unit", "composable", "axes",
-                           "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version", "derivation")),
-                info = id)
+    attendus <- c("resource_id", "unit", "composable", "axes",
+                  "valid_combinations", "target_set", "sources",
+                  "source_sets", "reference_version", "derivation",
+                  if (!isTRUE(res$descripteur$composable)) "combinaison")
+    expect_true(setequal(names(res$descripteur), attendus), info = id)
     expect_false(any(grepl("label|theme|direction", names(res$descripteur))),
                  info = id)
     expect_identical(res$descripteur$resource_id, id, info = id)

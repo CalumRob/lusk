@@ -195,7 +195,8 @@ v2t_desc <- function(resource_id = "densite", composable = FALSE,
                      axes = list(), valid_combinations = NULL,
                      target_set = "tous_territoires",
                      reference_version = "test-v1", unit = "%",
-                     derivation = NULL) {
+                     derivation = NULL,
+                     combinaison = if (isTRUE(composable)) NULL else "somme") {
   # Dérivation par défaut (#1407) : complète pour le jeu nommé — un jeu
   # communal seul ne déclare que le niveau commune.
   if (is.null(derivation)) {
@@ -206,10 +207,13 @@ v2t_desc <- function(resource_id = "densite", composable = FALSE,
            departement = list(mode = "sum"), region = list(mode = "sum"))
     }
   }
-  list(resource_id = resource_id, unit = unit, composable = composable,
-       axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = reference_version,
-       derivation = derivation)
+  base <- list(resource_id = resource_id, unit = unit,
+               composable = composable,
+               axes = axes, valid_combinations = valid_combinations,
+               target_set = target_set, reference_version = reference_version,
+               derivation = derivation)
+  if (!is.null(combinaison)) base$combinaison <- combinaison
+  base
 }
 
 v2t_desc_complet <- function(base = v2t_desc(), sources = v2t_dpe,

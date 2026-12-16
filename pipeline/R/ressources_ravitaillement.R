@@ -37,7 +37,8 @@ ressource_bornes_recharge <- function(agregats, jeu_reference, vintages) {
       sources, list(index_sources(ids, sources)),
       derivation_repool(
         niveaux_calcules_agregats(agregats, jeu_reference),
-        GRAIN_IRVE_STATIONS))
+        GRAIN_IRVE_STATIONS),
+      combinaison = "somme")
   )
 }
 
@@ -77,7 +78,8 @@ ressource_stations_service <- function(agregats, jeu_reference, vintages) {
       "stations_service", "stations", FALSE, list(), jeu_reference,
       sources, list(index_sources(ids, sources)),
       derivation_somme_communes(
-        niveaux_calcules_agregats(agregats, jeu_reference)))
+        niveaux_calcules_agregats(agregats, jeu_reference)),
+      combinaison = "somme")
   )
 }
 

@@ -113,7 +113,8 @@ ressource_couverture_programmes <- function(agregats, jeu_reference, vintages) {
       jeu_reference, sources, jeux$source_sets,
       derivation_source(niveaux_remplis(
         rep(jeu_reference$types_cibles, times = length(blocs)),
-        cellules$statut)))
+        cellules$statut)),
+      combinaison = "somme")
   )
 }
 
@@ -160,6 +161,7 @@ ressource_convention_valant_ort <- function(agregats, jeu_reference, vintages) {
       jeu_reference, sources, jeux$source_sets,
       derivation_source(niveaux_remplis(
         rep(jeu_reference$types_cibles, times = length(blocs)),
-        cellules$statut)))
+        cellules$statut)),
+      combinaison = "somme")
   )
 }

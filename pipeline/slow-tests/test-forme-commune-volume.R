@@ -56,7 +56,9 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     # Dérivation (#1407) : les 1 268 cibles synthétiques sont toutes des
     # communes (cf. territory_type plus bas) — repool depuis les lignes
     # d'adresses au seul niveau rempli.
-    derivation = list(commune = list(mode = "repool", grain = "address_rows")))
+    derivation = list(commune = list(mode = "repool", grain = "address_rows")),
+    # Combinaison (#1500) : ressource valeur, requise.
+    combinaison = "somme")
   forme <- list(
     descripteur = c(descripteur,
                     list(sources = sources, source_sets = list(1L, c(1L, 2L)))),
