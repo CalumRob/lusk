@@ -71,10 +71,21 @@ function approxEgal (attendu, observe) {
 }
 
 const cacheBrut = new Map()
-function lireRessourceBrute (id) {
-  if (!cacheBrut.has(id)) cacheBrut.set(id, getJson(`/api/v2/values/${encodeURIComponent(id)}`))
-  return cacheBrut.get(id)
+function lireRessourceBrute (id, options = {}) {
+  const params = []
+  for (const cible of options.cibles ?? []) params.push(`cibles=${encodeURIComponent(cible)}`)
+  if (options.typequ) params.push(`typequ=${encodeURIComponent(options.typequ)}`)
+  const query = params.length ? `?${params.join('&')}` : ''
+  const cle = `${id}${query}`
+  if (!cacheBrut.has(cle)) cacheBrut.set(cle, getJson(`/api/v2/values/${encodeURIComponent(id)}${query}`))
+  return cacheBrut.get(cle)
 }
+
+const HORIZONS_AEDAR = ['5', '10', '15', '20']
+const MODES_SYNTHESE_AEDAR = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car']
+const STATS_DISTRIBUTION_AEDAR = ['min', 'decile1', 'decile2', 'decile3', 'decile4',
+  'decile5', 'decile6', 'decile7', 'decile8', 'decile9', 'max']
+const TYPEQU_INITIAL = 'B207'
 
 /* --------------------------------------------------------------- independent raw helpers */
 
@@ -201,6 +212,38 @@ function kindAttendu (descripteur, coordonnees) {
   if (comb === 'maximum') return 'maximum'
   if (comb === 'moyenne_des_valeurs') return 'moyenne_des_valeurs'
   throw new Error(`combinaison inconnue : ${comb}`)
+}
+
+function sourceDeCelluleBrute (raw, row, position) {
+  const indexJeu = row.source_set_indexes?.[position]
+  const jeu = indexJeu ? raw.descriptor.source_sets[indexJeu - 1] : undefined
+  return raw.descriptor.sources[(jeu?.[0] ?? 1) - 1] ?? null
+}
+
+function attributionAffichee (source) {
+  if (!source) return null
+  const attribution = source.attribution?.trim() ?? ''
+  return attribution.toUpperCase().includes('AEDAR') ? 'AEDAR' : (attribution || 'Source')
+}
+
+function positionsEligiblesIndependantes (raw, rowIndex, groupe, echelle, positionOfficielle, stat) {
+  const row = raw.rows[rowIndex]
+  if (positionOfficielle !== null) {
+    return groupe.filter((pos) => cellulePropreIndependante(raw, row, pos, echelle) !== null)
+  }
+  return stat?.eligibles ?? []
+}
+
+function rangIndependant (raw, rowIndex, positions, focalPos, echelle) {
+  const row = raw.rows[rowIndex]
+  const propre = cellulePropreIndependante(raw, row, focalPos, echelle)
+  const valeurs = positions
+    .map((pos) => cellulePropreIndependante(raw, row, pos, echelle))
+    .filter((v) => typeof v === 'number' && Number.isFinite(v))
+  if (propre === null || valeurs.length < 2) return null
+  const meilleurs = valeurs.filter((v) => v > propre).length
+  const egaux = valeurs.filter((v) => v === propre).length
+  return { position: meilleurs + 1, size: valeurs.length, ties: egaux > 1 ? egaux : null }
 }
 
 /* --------------------------------------------------------------- membership & official shortcut */
@@ -337,6 +380,9 @@ let codeSortie = 0
 try {
   await server.listen()
   const { acquerirMobiliteV2 } = await server.ssrLoadModule('/src/fiche/mobilite/donneesMobiliteV2.ts')
+  const { acquerirAedarV2, appliquerSectionsAedarV2, chargerDetailExplorateurV2 } =
+    await server.ssrLoadModule('/src/fiche/mobilite/aedarMobiliteV2.ts')
+  const { libelleCleV2 } = await server.ssrLoadModule('/src/contenu/libellesV2.ts')
   const { resolveMobiliteThemeContent } = await server.ssrLoadModule('/src/fiche/content/themeContent.ts')
   const { echelleUnite } = await server.ssrLoadModule('/src/comparaison/loi.ts')
   const { reference, catalogue } = await server.ssrLoadModule('/src/donnees/index.ts')
@@ -428,7 +474,10 @@ try {
         echec(targetLabel, { kind: 'acquisition_error', demande, message: String(erreur?.message ?? erreur) })
         continue
       }
-      const { facts, resolution } = acquisition
+      const { facts, resolution, cible: cibleAcquise, focalPos: focalPosAcquise } = acquisition
+      verifier(focalPosAcquise === focalPos, targetLabel, {
+        kind: 'acquisition_focal_position', expected: focalPos, actual: focalPosAcquise,
+      })
       const comparaisonAttendue = groupeAttendu(membres, focalPos, demande)
       const compare = demande === undefined ? 'defaut' : demande === '' ? 'vide' : demande
       const tag = `${targetLabel} [${compare}]`
@@ -454,6 +503,34 @@ try {
       const positionOfficielle = resolution.comparaison
         ? positionOfficielleDuGroupe(membres, officiels, groupe)
         : null
+
+      // ---- page 1 AEDAR : synthèses entières, part par cibles, Bac à sable
+      let aedar = null
+      try {
+        aedar = await acquerirAedarV2({
+          reference: referenceLue,
+          catalogue: catalogueLue,
+          cible: cibleAcquise,
+          focalPos,
+          comparaison: resolution.comparaison,
+          territory: facts.territory,
+        })
+      } catch (erreur) {
+        echec(tag, { kind: 'aedar_acquisition_error', message: String(erreur?.message ?? erreur) })
+      }
+      verifier(aedar !== null, tag, { kind: 'aedar_acquisition_missing' })
+      const contentBase = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: aedar === null })
+      const contentCahier = aedar
+        ? appliquerSectionsAedarV2(contentBase, aedar, { status: 'ready', legend: null })
+        : contentBase
+      if (aedar) {
+        rapport.totals.contents += 1
+        await verifierAedarPage({
+          tag, cible, focalCle, focalPos, groupe, positionOfficielle, resolution,
+          aedar, content: contentCahier, verifier, demande, libelleCleV2, echelleUnite,
+          chargerDetailExplorateurV2,
+        })
+      }
 
       const indicators = facts.mobility.indicators
       const parCle = new Map(indicators.map((f) => [`${f.key}|${f.detail ?? ''}`, f]))
@@ -674,8 +751,7 @@ try {
 
       // ---- contenu du Cahier : les figures tracent les faits et aucun id cru
       if (demande === undefined || demande === 'densite') {
-        const content = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: true })
-        rapport.totals.contents += 1
+        const content = contentCahier
         const units = content.units
         verifier(units.map((u) => u.key).join(',') === 'acces-aux-services,partage-de-lespace-public,offre-transports-commun', tag, {
           kind: 'content_units_mismatch', units: units.map((u) => u.key),
@@ -759,14 +835,38 @@ try {
   rapport.requests.values = layerRequests.filter((url) => url.startsWith('/api/v2/values/'))
   rapport.requests.resources = [...new Set(rapport.requests.values)]
   const doublons = rapport.requests.values.filter((url, index, all) => all.indexOf(url) !== index)
-  const parId = rapport.requests.values.map((url) => url.split('/').pop())
-  const doublonsId = parId.filter((id, index, all) => all.indexOf(id) !== index)
   verifier(apiAutres.length === 0, 'requests', { kind: 'non_v2_request', urls: apiAutres })
-  verifier(doublons.length === 0 && doublonsId.length === 0, 'requests', {
-    kind: 'duplicate_resource_read', duplicates: [...new Set([...doublons, ...doublonsId])],
+  verifier(doublons.length === 0, 'requests', {
+    kind: 'duplicate_resource_read', duplicates: [...new Set(doublons)],
   })
-  verifier(rapport.requests.values.every((url) => !url.includes('?')), 'requests', {
-    kind: 'unexpected_filter_whole_resources_only',
+  const partUrls = rapport.requests.values.filter((url) => url.startsWith('/api/v2/values/aedar_part'))
+  const moyUrls = rapport.requests.values.filter((url) => url.startsWith('/api/v2/values/aedar_moyenne'))
+  const distUrls = rapport.requests.values.filter((url) => url.startsWith('/api/v2/values/aedar_distribution'))
+  verifier(partUrls.length > 0 && partUrls.every((url) =>
+    url.startsWith('/api/v2/values/aedar_part?cibles=') && !url.includes('typequ=')), 'requests', {
+    kind: 'aedar_part_not_by_cibles', urls: partUrls,
+  })
+  const filtreTypequAttendu = (url, id) => url === `/api/v2/values/${id}?typequ=${TYPEQU_INITIAL}` ||
+    (url.includes('?cibles=') && url.includes(`&typequ=${TYPEQU_INITIAL}`))
+  verifier(moyUrls.length > 0 && moyUrls.every((url) => filtreTypequAttendu(url, 'aedar_moyenne')), 'requests', {
+    kind: 'aedar_moyenne_filter_unexpected', urls: moyUrls,
+  })
+  verifier(distUrls.length > 0 && distUrls.every((url) => filtreTypequAttendu(url, 'aedar_distribution')), 'requests', {
+    kind: 'aedar_distribution_filter_unexpected', urls: distUrls,
+  })
+  const valeursFiltrees = rapport.requests.values.filter((url) => url.includes('?'))
+  const filtresInattendus = valeursFiltrees.filter((url) => {
+    if (url.startsWith('/api/v2/values/aedar_part?')) return false
+    if (url.startsWith('/api/v2/values/aedar_moyenne?')) return false
+    if (url.startsWith('/api/v2/values/aedar_distribution?')) return false
+    return !url.endsWith('?typequ=' + TYPEQU_INITIAL)
+  })
+  verifier(filtresInattendus.length === 0, 'requests', {
+    kind: 'unexpected_resource_filter', urls: filtresInattendus,
+  })
+  verifier(moyUrls.some((url) => url === `/api/v2/values/aedar_moyenne?typequ=${TYPEQU_INITIAL}`) ||
+    distUrls.some((url) => url === `/api/v2/values/aedar_distribution?typequ=${TYPEQU_INITIAL}`), 'requests', {
+    kind: 'aedar_whole_compare_reads_missing', moyUrls, distUrls,
   })
 
   mkdirSync(dirname(outFile), { recursive: true })
@@ -786,6 +886,351 @@ try {
   await server.close()
 }
 process.exitCode = codeSortie
+
+/* ------------------------------------------------------- page 1 AEDAR (#1505) */
+
+function cleCoord (coordonnees) {
+  return Object.keys(coordonnees).sort().map((cle) => `${cle}=${coordonnees[cle]}`).join('|')
+}
+
+function indexLignesBrutes (raw) {
+  const index = new Map()
+  raw.rows.forEach((row, position) => index.set(cleCoord(row.coordinate), position))
+  return index
+}
+
+function comparaisonIndependante (raw, rowIndex, coordonnees, propre, focalPos, groupe, positionOfficielle, echelle) {
+  if (!groupe.length) return { reference: null, rang: null, positions: [] }
+  const stat = statistiqueGroupeIndependante(raw, rowIndex, groupe, coordonnees, echelle, positionOfficielle)
+  const positions = positionsEligiblesIndependantes(raw, rowIndex, groupe, echelle, positionOfficielle, stat)
+  const reference = stat.value !== null && positions.length >= 2 ? stat.value : null
+  const rang = propre !== null && positions.length >= 2
+    ? rangIndependant(raw, rowIndex, positions, focalPos, echelle)
+    : null
+  return { reference, rang, positions }
+}
+
+function rangCorrespond (observe, attendu) {
+  if (attendu === null) return observe === null || observe === undefined
+  if (!observe) return false
+  const tiesOk = attendu.ties !== null ? observe.ties === attendu.ties : (observe.ties == null || observe.ties === 1)
+  return observe.position === attendu.position && observe.size === attendu.size && tiesOk
+}
+
+function partialSourceContents (...sources) {
+  const vus = new Set()
+  return sources.filter((source) => {
+    if (!source) return false
+    const cle = `${source.source_id}|${source.vintage_id}`
+    if (vus.has(cle)) return false
+    vus.add(cle)
+    return true
+  })
+}
+
+async function verifierAedarPage (ctx) {
+  const { tag, cible, focalCle, focalPos, groupe, positionOfficielle, resolution, aedar, content, verifier, demande, libelleCleV2, echelleUnite, chargerDetailExplorateurV2 } = ctx
+  const rawDiv = await lireRessourceBrute('aedar_diversite')
+  const rawVol = await lireRessourceBrute('aedar_volume')
+  const rawPart = await lireRessourceBrute('aedar_part', { cibles: [focalCle] })
+  verifier(layerRequests.includes(`/api/v2/values/aedar_part?cibles=${encodeURIComponent(focalCle)}`), tag, {
+    kind: 'aedar_part_cibles_read_missing', expected: focalCle,
+  })
+  verifier(Array.isArray(rawPart.targets) && rawPart.targets.length === 1 && rawPart.targets[0] === focalCle, tag, {
+    kind: 'aedar_part_raw_targets_mismatch', actual: rawPart.targets,
+  })
+  verifier(rawPart.rows.every((row) => row.statuses.length === 1 && row.numerators.length === 1), tag, {
+    kind: 'aedar_part_cibles_not_single_target',
+  })
+  verifier(layerRequests.includes('/api/v2/values/aedar_diversite') &&
+    layerRequests.includes('/api/v2/values/aedar_volume'), tag, { kind: 'aedar_summaries_whole_read_missing' })
+
+  const units = content.units
+  verifier(units.map((unit) => unit.key).join(',') ===
+    'acces-aux-services,partage-de-lespace-public,offre-transports-commun', tag, {
+    kind: 'content_units_mismatch', units: units.map((unit) => unit.key),
+  })
+  const sections = units[0]?.sections ?? []
+  verifier(sections.map((section) => section.key).join(',') ===
+    'aedar-car-overview,aedar-diversity-loss,aedar-access,aedar-equipment-profile,aedar-equipment-explorer', tag, {
+    kind: 'aedar_sections_mismatch', sections: sections.map((section) => section.key),
+  })
+  const overview = sections.find((section) => section.key === 'aedar-car-overview')
+  const access = sections.find((section) => section.key === 'aedar-access')
+  const profile = sections.find((section) => section.key === 'aedar-equipment-profile')
+  const explorer = sections.find((section) => section.key === 'aedar-equipment-explorer')
+  verifier(overview?.evidence?.kind === 'aedar-car-overview' &&
+    access?.evidence?.kind === 'aedar-access' &&
+    profile?.evidence?.kind === 'aedar-equipment-profile' &&
+    explorer?.evidence?.kind === 'aedar-equipment-explorer', tag, { kind: 'aedar_section_evidence_missing' })
+  if (overview?.evidence?.kind !== 'aedar-car-overview' ||
+      access?.evidence?.kind !== 'aedar-access' ||
+      profile?.evidence?.kind !== 'aedar-equipment-profile' ||
+      explorer?.evidence?.kind !== 'aedar-equipment-explorer') return
+
+  const introJson = JSON.stringify(units[0]?.introduction ?? [])
+  verifier(!introJson.includes('ne sont pas disponibles sur la nouvelle couche'), tag, {
+    kind: 'aedar_unavailable_note_still_present',
+  })
+  verifier(introJson.includes('Base permanente'), tag, { kind: 'aedar_page_intro_missing' })
+
+  // Provenance lisible : l'attribution du descripteur, jamais son identifiant.
+  const sourceDiv = sourceDeCelluleBrute(rawDiv, rawDiv.rows[0], focalPos)
+  const sourceVol = sourceDeCelluleBrute(rawVol, rawVol.rows[0], focalPos)
+  const attributionAttendue = attributionAffichee(sourceDiv ?? sourceVol)
+  verifier(access.evidence.source?.label === attributionAttendue, tag, {
+    kind: 'aedar_source_label_mismatch', expected: attributionAttendue, actual: access.evidence.source?.label,
+  })
+  verifier(access.evidence.source?.sourceId === (sourceDiv ?? sourceVol)?.source_id, tag, {
+    kind: 'aedar_source_id_mismatch',
+  })
+  verifier(access.evidence.source?.label !== access.evidence.source?.sourceId, tag, {
+    kind: 'aedar_source_raw_id_visible', label: access.evidence.source?.label,
+  })
+  verifier(access.evidence.source?.url === ((sourceDiv ?? sourceVol)?.url ?? '').trim(), tag, {
+    kind: 'aedar_source_url_mismatch', expected: (sourceDiv ?? sourceVol)?.url, actual: access.evidence.source?.url,
+  })
+  verifier(partialSourceContents(sourceDiv, sourceVol).every((source) =>
+    content.sourceRegister.some((entry) => entry.id === source.source_id &&
+      entry.source === (source.attribution?.trim() ?? '') && entry.version === source.vintage_id)), tag, {
+    kind: 'aedar_source_register_missing',
+  })
+
+  // Aperçu voiture : scalaires 15 min voiture + référence/rang par la loi.
+  const echelleDiv = echelleUnite(rawDiv.descriptor.unit)
+  const echelleVol = echelleUnite(rawVol.descriptor.unit)
+  const rowDiv15 = trouverLigne(rawDiv, { horizon: '15', mode: 'car' })
+  const rowVol15 = trouverLigne(rawVol, { horizon: '15', mode: 'car' })
+  const scalaires = new Map(overview.evidence.scalars.map((scalar) => [scalar.key, scalar]))
+  for (const [cle, raw, rowIndex, coordonnees, echelle] of [
+    ['meanDiversity', rawDiv, rowDiv15, { horizon: '15', mode: 'car' }, echelleDiv],
+    ['meanVolume', rawVol, rowVol15, { horizon: '15', mode: 'car' }, echelleVol],
+  ]) {
+    const observe = scalaires.get(cle)
+    if (!observe || rowIndex < 0) {
+      verifier(false, tag, { kind: 'aedar_overview_scalar_missing', key: cle })
+      continue
+    }
+    const propre = cellulePropreIndependante(raw, raw.rows[rowIndex], focalPos, echelle)
+    rapport.totals.facts += 1
+    verifier(propre === null ? observe.value === null : approxEgal(propre, observe.value), tag, {
+      kind: 'aedar_overview_value_mismatch', key: cle, expected: propre, actual: observe.value,
+    })
+    const attendu = comparaisonIndependante(raw, rowIndex, coordonnees, propre, focalPos, groupe, positionOfficielle, echelle)
+    if (groupe.length > 0 && resolution.comparaison) {
+      if (attendu.reference === null) {
+        verifier(observe.reference === null, tag, { kind: 'aedar_overview_reference_should_be_null', key: cle })
+      } else {
+        rapport.totals.comparisons += 1
+        verifier(observe.reference !== null && approxEgal(attendu.reference, observe.reference?.value), tag, {
+          kind: 'aedar_overview_reference_mismatch', key: cle, expected: attendu.reference, actual: observe.reference,
+        })
+      }
+      const rangObserve = observe.rank != null
+        ? { position: observe.rank, size: observe.rankSize, ties: observe.rankTies ?? null }
+        : null
+      if (attendu.rang) rapport.totals.ranks += 1
+      verifier(rangCorrespond(rangObserve, attendu.rang), tag, {
+        kind: 'aedar_overview_rank_mismatch', key: cle, expected: attendu.rang, actual: rangObserve,
+      })
+      verifier(attendu.rang !== null ? observe.rankDirection === 'high' : observe.rankDirection == null, tag, {
+        kind: 'aedar_overview_rank_direction_mismatch', key: cle, expected: 'high', actual: observe.rankDirection,
+      })
+    } else {
+      verifier(observe.reference === null && observe.rank == null, tag, {
+        kind: 'aedar_overview_comparison_should_be_null', key: cle,
+      })
+    }
+  }
+
+  // Rampes diversité / volume : chaque mode × horizon + références et rangs.
+  const rampes = new Map(access.evidence.ramps.map((ramp) => [ramp.rampKey, ramp]))
+  verifier(access.evidence.ramps.map((ramp) => ramp.rampKey).join(',') === 'diversity,volume', tag, {
+    kind: 'aedar_ramps_mismatch',
+  })
+  for (const [rampKey, raw, echelle] of [['diversity', rawDiv, echelleDiv], ['volume', rawVol, echelleVol]]) {
+    const ramp = rampes.get(rampKey)
+    if (!ramp) { verifier(false, tag, { kind: 'aedar_ramp_missing', rampKey }); continue }
+    for (const mode of MODES_SYNTHESE_AEDAR) {
+      for (const [horizonIndex, horizon] of HORIZONS_AEDAR.entries()) {
+        const rowIndex = trouverLigne(raw, { horizon, mode })
+        const coordonnees = { horizon, mode }
+        const propre = rowIndex >= 0 ? cellulePropreIndependante(raw, raw.rows[rowIndex], focalPos, echelle) : null
+        const observe = ramp.territory[mode]?.[horizonIndex] ?? null
+        rapport.totals.facts += 1
+        verifier(propre === null ? observe === null : approxEgal(propre, observe), tag, {
+          kind: 'aedar_ramp_value_mismatch', rampKey, mode, horizon, expected: propre, actual: observe,
+        })
+        if (groupe.length > 0 && resolution.comparaison) {
+          const attendu = rowIndex >= 0
+            ? comparaisonIndependante(raw, rowIndex, coordonnees, propre, focalPos, groupe, positionOfficielle, echelle)
+            : { reference: null, rang: null }
+          const refObserve = ramp.reference?.[mode]?.[horizonIndex] ?? null
+          if (attendu.reference === null) {
+            verifier(refObserve === null, tag, { kind: 'aedar_ramp_reference_should_be_null', rampKey, mode, horizon })
+          } else {
+            rapport.totals.comparisons += 1
+            verifier(refObserve !== null && approxEgal(attendu.reference, refObserve), tag, {
+              kind: 'aedar_ramp_reference_mismatch', rampKey, mode, horizon, expected: attendu.reference, actual: refObserve,
+            })
+          }
+          const rangObserve = ramp.referenceRanks?.[mode]?.[horizonIndex] ?? null
+          if (attendu.rang) rapport.totals.ranks += 1
+          verifier(rangCorrespond(rangObserve, attendu.rang), tag, {
+            kind: 'aedar_ramp_rank_mismatch', rampKey, mode, horizon, expected: attendu.rang, actual: rangObserve,
+          })
+        } else {
+          verifier((ramp.reference?.[mode]?.[horizonIndex] ?? null) === null &&
+            (ramp.referenceRanks?.[mode]?.[horizonIndex] ?? null) === null, tag, {
+            kind: 'aedar_ramp_comparison_should_be_null', rampKey, mode, horizon,
+          })
+        }
+      }
+    }
+  }
+
+  // Gaufre : faits par cibles, parts fractionnaires et libellés v2.
+  const partDescriptor = rawPart.descriptor
+  const typequKeys = partDescriptor.axes.find((axe) => axe.name === 'typequ')?.keys ?? []
+  verifier(profile.evidence.facts.length === typequKeys.length, tag, {
+    kind: 'aedar_profile_facts_count', expected: typequKeys.length, actual: profile.evidence.facts.length,
+  })
+  const faitsParTypequ = new Map(profile.evidence.facts.map((fact) => [fact.typequ, fact]))
+  const echellePart = echelleUnite(partDescriptor.unit)
+  const sourcePart = sourceDeCelluleBrute(rawPart, rawPart.rows[0], 0)
+  verifier(profile.evidence.source?.label === attributionAffichee(sourcePart), tag, {
+    kind: 'aedar_profile_source_label_mismatch', actual: profile.evidence.source?.label,
+  })
+  verifier(profile.evidence.source?.label !== profile.evidence.source?.sourceId, tag, {
+    kind: 'aedar_profile_source_raw_id_visible',
+  })
+  if (demande === undefined) {
+    const indexPart = indexLignesBrutes(rawPart)
+    for (const typequ of typequKeys) {
+      const fact = faitsParTypequ.get(typequ)
+      if (!fact) { verifier(false, tag, { kind: 'aedar_profile_fact_absent', typequ }); continue }
+      verifier(fact.typequ_label === libelleCleV2('aedar_part', 'typequ', typequ), tag, {
+        kind: 'aedar_profile_label_mismatch', typequ, expected: libelleCleV2('aedar_part', 'typequ', typequ), actual: fact.typequ_label,
+      })
+      verifier(fact.typequ_label.length > 0 && fact.typequ_label !== typequ, tag, {
+        kind: 'aedar_profile_label_technical', typequ, label: fact.typequ_label,
+      })
+      for (const horizon of HORIZONS_AEDAR) {
+        for (const mode of MODES_SYNTHESE_AEDAR) {
+          const rowIndex = indexPart.get(cleCoord({ typequ, horizon, mode }))
+          const propre = rowIndex === undefined ? null : cellulePropreIndependante(rawPart, rawPart.rows[rowIndex], 0, echellePart)
+          const attendu = propre === null ? null : propre / echellePart
+          const observe = fact.measures[`count_${horizon}_${mode}_share`] ?? null
+          rapport.totals.facts += 1
+          verifier(attendu === null ? observe === null : approxEgal(attendu, observe), tag, {
+            kind: 'aedar_profile_share_mismatch', typequ, horizon, mode, expected: attendu, actual: observe,
+          })
+        }
+      }
+    }
+  }
+
+  // Bac à sable : détail TYPEQU (par cibles sans groupe, entier filtré avec groupe).
+  const meta = explorer.evidence.v2Aedar
+  verifier(meta && meta.focal.type === cible.type && meta.focal.id === cible.id && meta.focalPosition === focalPos, tag, {
+    kind: 'aedar_explorer_meta_focal_mismatch',
+  })
+  const groupeAttenduMeta = resolution.comparaison ? [...resolution.comparaison.groupe] : null
+  verifier(JSON.stringify(meta?.group ?? null) === JSON.stringify(groupeAttenduMeta), tag, {
+    kind: 'aedar_explorer_meta_group_mismatch', expected: groupeAttenduMeta, actual: meta?.group,
+  })
+  const compare = resolution.comparaison !== null && groupe.length > 0
+  const rawMoy = compare
+    ? await lireRessourceBrute('aedar_moyenne', { typequ: TYPEQU_INITIAL })
+    : await lireRessourceBrute('aedar_moyenne', { cibles: [focalCle], typequ: TYPEQU_INITIAL })
+  const rawDist = compare
+    ? await lireRessourceBrute('aedar_distribution', { typequ: TYPEQU_INITIAL })
+    : await lireRessourceBrute('aedar_distribution', { cibles: [focalCle], typequ: TYPEQU_INITIAL })
+  const urlMoyAttendue = compare
+    ? `/api/v2/values/aedar_moyenne?typequ=${TYPEQU_INITIAL}`
+    : `/api/v2/values/aedar_moyenne?cibles=${encodeURIComponent(focalCle)}&typequ=${TYPEQU_INITIAL}`
+  const urlDistAttendue = compare
+    ? `/api/v2/values/aedar_distribution?typequ=${TYPEQU_INITIAL}`
+    : `/api/v2/values/aedar_distribution?cibles=${encodeURIComponent(focalCle)}&typequ=${TYPEQU_INITIAL}`
+  verifier(layerRequests.includes(urlMoyAttendue), tag, { kind: 'aedar_explorer_moyenne_read_missing', expected: urlMoyAttendue })
+  verifier(layerRequests.includes(urlDistAttendue), tag, { kind: 'aedar_explorer_distribution_read_missing', expected: urlDistAttendue })
+  if (!compare) {
+    verifier(Array.isArray(rawMoy.targets) && rawMoy.targets.length === 1 && rawMoy.targets[0] === focalCle &&
+      Array.isArray(rawDist.targets) && rawDist.targets.length === 1 && rawDist.targets[0] === focalCle, tag, {
+      kind: 'aedar_explorer_cibles_raw_targets_mismatch',
+    })
+  }
+  const detail = await chargerDetailExplorateurV2(meta, TYPEQU_INITIAL)
+  const positionMoy = compare ? focalPos : 0
+  const positionDist = compare ? focalPos : 0
+  const echelleMoy = echelleUnite(rawMoy.descriptor.unit)
+  const echelleDist = echelleUnite(rawDist.descriptor.unit)
+  const sourceMoy = sourceDeCelluleBrute(rawMoy, rawMoy.rows[0], positionMoy)
+  verifier(detail.fact.typequ === TYPEQU_INITIAL &&
+    detail.fact.typequ_label === libelleCleV2('aedar_moyenne', 'typequ', TYPEQU_INITIAL) &&
+    detail.fact.typequ_label !== TYPEQU_INITIAL, tag, {
+    kind: 'aedar_explorer_label_mismatch', label: detail.fact.typequ_label,
+  })
+  verifier(detail.fact.source_id === sourceMoy?.source_id &&
+    detail.fact.attribution === (sourceMoy?.attribution?.trim() ?? '') &&
+    detail.fact.source_url === (sourceMoy?.url?.trim() ?? '') &&
+    detail.fact.vintage_id === sourceMoy?.vintage_id, tag, {
+    kind: 'aedar_explorer_source_mismatch',
+  })
+  const indexMoy = indexLignesBrutes(rawMoy)
+  const indexDist = indexLignesBrutes(rawDist)
+  const cellulesParCle = new Map((detail.comparison?.cells ?? []).map((cell) => [`${cell.typequ ?? ''}|${cell.measure}`, cell]))
+  if (compare) {
+    verifier(detail.comparison !== null && detail.comparison.label === meta.comparisonLabel, tag, {
+      kind: 'aedar_explorer_comparison_label_mismatch',
+    })
+  } else {
+    verifier(detail.comparison === null, tag, { kind: 'aedar_explorer_comparison_should_be_null' })
+  }
+  const verifierMesure = (raw, index, coordonnees, cleMesure, position, echelle, kind) => {
+    const rowIndex = index.get(cleCoord(coordonnees))
+    const propre = rowIndex === undefined ? null : cellulePropreIndependante(raw, raw.rows[rowIndex], position, echelle)
+    const observe = detail.fact.measures[cleMesure] ?? null
+    rapport.totals.facts += 1
+    verifier(propre === null ? observe === null : approxEgal(propre, observe), tag, {
+      kind: `${kind}_value_mismatch`, cle: cleMesure, expected: propre, actual: observe,
+    })
+    if (!compare) return
+    const attendu = rowIndex === undefined
+      ? { reference: null, rang: null }
+      : comparaisonIndependante(raw, rowIndex, coordonnees, propre, focalPos, groupe, positionOfficielle, echelle)
+    const cellule = cellulesParCle.get(`${TYPEQU_INITIAL}|${cleMesure}`)
+    const refObservee = cellule?.group_value ?? null
+    if (attendu.reference === null) {
+      verifier(refObservee === null, tag, { kind: `${kind}_reference_should_be_null`, cle: cleMesure })
+    } else {
+      rapport.totals.comparisons += 1
+      verifier(refObservee !== null && approxEgal(attendu.reference, refObservee), tag, {
+        kind: `${kind}_reference_mismatch`, cle: cleMesure, expected: attendu.reference, actual: refObservee,
+      })
+    }
+    const rangObserve = cellule && cellule.rank != null
+      ? { position: cellule.rank, size: cellule.rank_size, ties: cellule.rank_ties ?? null }
+      : null
+    if (attendu.rang) rapport.totals.ranks += 1
+    verifier(rangCorrespond(rangObserve, attendu.rang), tag, {
+      kind: `${kind}_rank_mismatch`, cle: cleMesure, expected: attendu.rang, actual: rangObserve,
+    })
+    verifier(cellule?.direction === 'high', tag, {
+      kind: `${kind}_direction_mismatch`, cle: cleMesure, actual: cellule?.direction,
+    })
+  }
+  for (const horizon of HORIZONS_AEDAR) {
+    for (const mode of MODES_SYNTHESE_AEDAR) {
+      verifierMesure(rawMoy, indexMoy, { typequ: TYPEQU_INITIAL, horizon, mode },
+        `count_${horizon}_${mode}_mean`, positionMoy, echelleMoy, 'aedar_explorer_mean')
+      for (const statistique of STATS_DISTRIBUTION_AEDAR) {
+        verifierMesure(rawDist, indexDist, { typequ: TYPEQU_INITIAL, horizon, mode, statistique },
+          `count_${horizon}_${mode}_${statistique}`, positionDist, echelleDist, 'aedar_explorer_distribution')
+      }
+    }
+  }
+}
 
 /* --------------------------------------------------------------- helpers used above */
 
