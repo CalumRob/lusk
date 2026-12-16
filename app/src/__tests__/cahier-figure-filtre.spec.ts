@@ -1580,12 +1580,14 @@ describe('filtre — aperçu Barres avec générateur développé (#1488)', () =
     source: { kind: 'fixed', type: 'epci', id: '200000001' },
     level: 'commune',
   }
-  function specBarresGenerateur(filtre?: ReturnType<typeof enSpec>, filtreBarre?: ReturnType<typeof enSpec>): CahierFigureSpec {
+  function specBarresGenerateur(filtre?: ReturnType<typeof enSpec>, filtreSegment?: ReturnType<typeof enSpec>): CahierFigureSpec {
     return specBarres(filtre, [{
       barres: [{
         id: 'b1',
-        segments: [{ cell: voiture, territory: GEN_EPCI_X, placement: 'dans-groupe' }],
-        ...(filtreBarre ? { filtre: filtreBarre } : {}),
+        segments: [{
+          cell: voiture, territory: GEN_EPCI_X, placement: 'dans-groupe',
+          ...(filtreSegment ? { filtre: filtreSegment } : {}),
+        }],
       }],
     }])
   }

@@ -150,16 +150,29 @@ function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): Cahier
   }
 }
 
-function barre(id: string, segments: FigureBar['segments'], extra: Partial<FigureBar> = {}): FigureBar {
-  return { id, segments, ...extra }
+function barre(
+  id: string,
+  segments: FigureBar['segments'],
+  extra: Partial<Omit<FigureBar, 'segments'>> & { filtre?: FiltreSpecData } = {},
+): FigureBar {
+  const { filtre, ...reste } = extra
+  // Ancienne écriture des fixtures (#1453) : le filtre de barre est réparti
+  // sur chaque segment (#1488), jamais conservé au niveau de la barre.
+  const segmentsFiltres = filtre ? segments.map((seg) => ({ ...seg, filtre })) : segments
+  return { id, segments: segmentsFiltres, ...reste }
 }
 
 function groupe(id: string, barres: FigureBar[]): FigureBarGroup {
   return { id, barres }
 }
 
-function segment(cell: { resource: string; coordinates: Record<string, string> }, territory: FigureTerritoryBinding, placement?: 'dans-groupe' | 'nouveaux-groupes') {
-  return { cell, territory, ...(placement ? { placement } : {}) }
+function segment(
+  cell: { resource: string; coordinates: Record<string, string> },
+  territory: FigureTerritoryBinding,
+  placement?: 'dans-groupe' | 'nouveaux-groupes',
+  filtre?: FiltreSpecData,
+) {
+  return { cell, territory, ...(placement ? { placement } : {}), ...(filtre ? { filtre } : {}) }
 }
 
 function serie(id: string, territory: FigureTerritoryBinding, cell = COURBE_CELL): FigureCourbeSerie {
@@ -530,11 +543,11 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(dialogue.findAll('[data-niveau-option]').map((n) => n.attributes('data-niveau-option'))).toEqual(['commune'])
     const compte = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
     expect(compte).toContain('EPCI X')
-    expect(compte).toContain('filtre de la barre')
+    expect(compte).toContain('filtre du segment')
     expect(compte).toContain('0 commune retenue sur 2')
     const raison = dialogue.find('[data-raison-developper]').text()
     expect(raison).toContain('EPCI X')
-    expect(raison).toContain('filtre de la barre')
+    expect(raison).toContain('filtre du segment')
     expect(raison).toContain(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
     expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeDefined()
 
@@ -795,6 +808,45 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
   })
 
+  it('Développer Barres : deux segments d’une MÊME barre à filtres distincts — deux groupes, aucune fusion ni cumul', async () => {
+    const base = docBarres([
+      groupe('g1', [
+        barre('b1', [
+          segment(CELL, FIXED_EPCI_X, undefined, rural),
+          segment(CELL2, FIXED_EPCI_X, undefined, littoralC),
+        ]),
+      ]),
+    ])
+    const spec: CahierFigureSpec = {
+      ...base,
+      bars: { ...base.bars!, labels: { b1: 'Barre mixte' } },
+    }
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::1"]').trigger('click')
+    // Portée = les deux segments choisis, jamais les ids bruts ni « sous-barre ».
+    expect(w.find('[data-filtre-portee]').text()).toContain('Filtres des segments')
+    expect(w.find('[data-filtre-portee]').text()).toContain('Indicateur')
+    expect(w.find('[data-filtre-portee]').text()).toContain('Autre indicateur')
+    expect(w.find('[data-filtre-portee]').text()).not.toContain('b1::')
+    expect(w.find('[data-filtre-portee]').text()).not.toContain('sous-barre')
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    const lignes = dialogue.findAll('[data-niveau-option="commune"] [data-groupe-compte]')
+    expect(lignes).toHaveLength(2)
+    expect(lignes[0]!.text()).toContain('EPCI X')
+    expect(lignes[0]!.text()).toContain('1 commune retenue sur 2')
+    expect(lignes[1]!.text()).toContain('EPCI X')
+    expect(lignes[1]!.text()).toContain('1 commune retenue sur 2')
+    expect(lignes[0]!.text()).not.toBe(lignes[1]!.text())
+    expect(dialogue.text()).not.toContain('2 communes retenues sur 4')
+    // Pile répliquée : union des membres retenus par les deux filtres = 2 barres membres.
+    expect(dialogue.find('[data-pile-repliquee]').text()).toContain('2 barres')
+    expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+  })
+
   it('Développer Barres : 0 retenu dans un groupe bloque et le motif nomme source + portée du filtre', async () => {
     const base = docBarres([
       groupe('g1', [
@@ -1022,10 +1074,10 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find('[data-territoire-cible="b1::0"]').trigger('click')
     expect(w.find('[data-filtre-territoire]').exists()).toBe(true)
-    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Barre A »')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre du segment « Indicateur (Barre A) »')
     expect(w.find('[data-filtre-territoire]').text()).not.toContain('sous-barre')
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
-    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre des barres « Barre A », « Barre B »')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtres des segments « Indicateur (Barre A) », « Autre indicateur (Barre B) »')
     expect(w.find('[data-filtre-territoire]').text()).not.toContain('sous-barre')
   })
 
@@ -1038,7 +1090,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
     await w.find(`[data-territoire-cible="${idBrut}::0"]`).trigger('click')
-    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Indicateur »')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre du segment « Indicateur »')
     expect(w.find('[data-filtre-portee]').text()).not.toContain(idBrut)
     const avecNom: CahierFigureSpec = {
       ...spec,
@@ -1048,7 +1100,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await attendreAcquisitions()
     await w2.find('[data-onglet="territoire"]').trigger('click')
     await w2.find(`[data-territoire-cible="${idBrut}::0"]`).trigger('click')
-    expect(w2.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Mon nom »')
+    expect(w2.find('[data-filtre-portee]').text()).toBe('Filtre du segment « Indicateur (Mon nom) »')
   })
 
   it('Territoire(s) : éditer une condition met à jour le brouillon de la barre, identique dans l’onglet Filtre', async () => {
@@ -1068,18 +1120,19 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await filtre.find('[data-filtre-categorie="C"]').trigger('click')
     expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
     expect(w.find('[data-filtre-resume]').text()).toContain('ittoral')
-    // L'onglet Filtre montre la même portée et le même brouillon de barre.
+    // L'onglet Filtre montre la même portée et le même brouillon de segment.
     await w.find('[data-onglet="filtre"]').trigger('click')
-    expect(w.find('[data-canvas-portee] [data-barre-id="b1"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-canvas-portee] [data-barre-id="b2"]').attributes('aria-pressed')).toBe('false')
+    await attendreAcquisitions()
+    // La portée suit la sélection Territoire(s) : segments (pas la figure entière).
+    expect(w.find('[data-portee-figure]').attributes('aria-pressed')).toBe('false')
     expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
     expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
-    const filtreBarre = saved.bars!.bars[0]!.barres[0]!.filtre
-    expect(filtreBarre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    const filtreSegment = saved.bars!.bars[0]!.barres[0]!.segments[0]!.filtre
+    expect(filtreSegment?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
     expect(saved.filtre).toBeUndefined()
-    expect(saved.bars!.bars[0]!.barres[1]!.filtre).toBeUndefined()
+    expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBeUndefined()
   })
 
   it('Territoire(s) Courbe : la sélection édite le brouillon de la figure, retrouvé dans l’onglet Filtre', async () => {
@@ -1119,13 +1172,13 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await filtre.find('[data-filtre-categorie="C"]').trigger('click')
     // Changer de sélection scelle l'édition multi sur b1+b2 avant de charger b1 seule.
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
-    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Indicateur »')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre du segment « Indicateur »')
     await boutonTexte(w, 'Valider').trigger('click')
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     const [b1, b2] = saved.bars!.bars[0]!.barres
-    expect(b1!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
-    expect(b2!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
-    expect(b1!.filtre).not.toBe(b2!.filtre)
+    expect(b1!.segments[0]!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(b2!.segments[0]!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(b1!.segments[0]!.filtre).not.toBe(b2!.segments[0]!.filtre)
   })
 
   it('Territoire(s) : les compteurs du dialogue Développer suivent le brouillon de barre édité dans le panneau', async () => {

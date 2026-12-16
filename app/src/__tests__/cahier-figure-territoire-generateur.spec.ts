@@ -219,7 +219,12 @@ function barreGen(
   placement: 'dans-groupe' | 'nouveaux-groupes',
   extra: Record<string, unknown> = {},
 ) {
-  return { id, segments: [{ cell: CELL, territory: binding, placement }], ...extra }
+  const { filtre, ...reste } = extra as { filtre?: FiltreSpecData } & Record<string, unknown>
+  return {
+    id,
+    segments: [{ cell: CELL, territory: binding, placement, ...(filtre ? { filtre } : {}) }],
+    ...reste,
+  }
 }
 
 const GEN_EPCI_X: FigureTerritoryBinding = {
@@ -622,6 +627,71 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(composerBarres(inconnu).bars.map((b) => b.id)).toEqual(['b1::29001'])
   })
 
+  it('pile entière génératrice : filtres identiques par segment → réplication complète, filtres hérités sur chaque membre', () => {
+    const tous: FiltreSpecData = {
+      conditions: {
+        A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['1', '7'] } },
+      },
+      expression: 'A', auto: true,
+    }
+    const spec = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: GEN_EPCI_X, placement: 'dans-groupe', filtre: tous },
+        { cell: CELL2, territory: GEN_EPCI_X, placement: 'dans-groupe', filtre: tous },
+      ],
+    }])])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(bars.bars.every((b) => b.segments.length === 2)).toBe(true)
+    expect(bars.bars.every((b) => b.generatedBy === 'b1')).toBe(true)
+    // Chaque segment hérite du filtre de SON segment source et du compte du générateur.
+    for (const barre of bars.bars) {
+      expect(barre.segments[0]).toMatchObject({ membresRetenus: 2, membresTotal: 2, memberLevel: 'commune' })
+      expect(barre.segments[1]).toMatchObject({ membresRetenus: 2, membresTotal: 2, memberLevel: 'commune' })
+    }
+    expect(bars.bars[0]!.segments[0]!.value).toBeCloseTo(10)
+    expect(bars.bars[0]!.segments[1]!.value).toBeCloseTo(50)
+  })
+
+  it('pile entière génératrice : filtres distincts par segment → piles partielles honnêtes, jamais complétées', () => {
+    const spec = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: GEN_EPCI_X, placement: 'dans-groupe', filtre: rural },
+        { cell: CELL2, territory: GEN_EPCI_X, placement: 'dans-groupe', filtre: littoralC },
+      ],
+    }])])
+    const bars = composerBarres(spec)
+    // Segment 0 (rural) retient 22001 seul ; segment 1 (littoral C) retient 22002 seul.
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(bars.bars[0]!.segments).toHaveLength(1)
+    expect(bars.bars[1]!.segments).toHaveLength(1)
+    expect(bars.bars[0]!.segments[0]).toMatchObject({ membresRetenus: 1, membresTotal: 2, memberLevel: 'commune' })
+    expect(bars.bars[1]!.segments[0]).toMatchObject({ membresRetenus: 1, membresTotal: 2, memberLevel: 'commune' })
+    // Valeurs publiées des cellules de chaque segment retenu (jamais un agrégat inventé).
+    expect(bars.bars[0]!.segments[0]!.value).toBeCloseTo(10)
+    expect(bars.bars[1]!.segments[0]!.value).toBeCloseTo(60)
+    // Chaque membre porte le filtre de SON segment source, en copie indépendante.
+    expect(spec.bars!.bars[0]!.barres[0]!.segments[0]!.filtre).toEqual(rural)
+    expect(spec.bars!.bars[0]!.barres[0]!.segments[1]!.filtre).toEqual(littoralC)
+    expect(spec.bars!.bars[0]!.barres[0]!.segments[0]!.filtre).not.toBe(spec.bars!.bars[0]!.barres[0]!.segments[1]!.filtre)
+  })
+
+  it('pile entière génératrice : un segment sans membre laisse une pile partielle sans inventer son morceau', () => {
+    const spec = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: GEN_EPCI_X, placement: 'dans-groupe', filtre: rural },
+        { cell: CELL2, territory: GEN_EPCI_X, placement: 'dans-groupe', filtre: aucun },
+      ],
+    }])])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001'])
+    expect(bars.bars[0]!.segments).toHaveLength(1)
+    expect(bars.bars[0]!.segments[0]).toMatchObject({ membresRetenus: 1, membresTotal: 2 })
+  })
+
   it('source Cahier : le changement de territoire du Cahier fait suivre les membres', () => {
     const spec = figureBarres([groupe('g1', [barreGen('b1', GEN_CAHIER, 'dans-groupe')])])
     const epciX = reference.find((t) => t.territoire === '200000001')!
@@ -895,8 +965,7 @@ describe('brouillon — développer / replier (#1487)', () => {
         barres: [{
           id: 'b1',
           demiTeinte: true,
-          filtre: rural,
-          segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' } }],
+          segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' }, filtre: rural }],
         }],
       }],
     }
@@ -910,7 +979,7 @@ describe('brouillon — développer / replier (#1487)', () => {
     expect(segment.placement).toBe('nouveaux-groupes')
     expect(segment.cell).toEqual(CELL)
     expect(developpe.bars[0]!.barres[0]!.demiTeinte).toBe(true)
-    expect(developpe.bars[0]!.barres[0]!.filtre).toEqual(rural)
+    expect(segment.filtre).toEqual(rural)
 
     const replie = replierSegment(developpe, 'b1', 0)
     const retour = replie.bars[0]!.barres[0]!.segments[0]!
