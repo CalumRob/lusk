@@ -13,10 +13,15 @@ import { changerBarres, type ChangementBarres } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '../types'
-import { descripteurMarque } from './registreMarques'
+import { descripteurMarqueOptionnel } from './registreMarques'
 
-export { specAvecCouleurs, specSansEncodage }
 export type { ChangementBarres, ChangementCourbe }
+
+/** Changement d'échelle / catégories de la Couleur (partagé avec specAvecCouleurs). */
+export type ChangementCouleurs = {
+  scale?: FigureColours['scale'] | null
+  categories?: Record<string, string> | null
+}
 
 /**
  * La Cohérence de figure (CONTEXT.md « Cohérence de figure ») : les règles
@@ -67,10 +72,7 @@ export function definirCouleurCategorie(
 }
 
 /** Écrit (ou retire) l'échelle / les catégories d'une Couleur. */
-export function definirCouleurs(
-  spec: CahierFigureSpec,
-  changement: { scale?: FigureColours['scale'] | null; categories?: Record<string, string> | null },
-): CahierFigureSpec {
+export function definirCouleurs(spec: CahierFigureSpec, changement: ChangementCouleurs): CahierFigureSpec {
   return specAvecCouleurs(spec, changement)
 }
 
@@ -95,18 +97,20 @@ export function retirerFiltre(spec: CahierFigureSpec): CahierFigureSpec {
   return suivant
 }
 
-/** Pose ou retire le repère d'un axe (null = retrait). */
+/** Pose ou retire le repère d'un axe (null = retrait). Marque inconnue : no-op. */
 export function definirRepere(
   spec: CahierFigureSpec,
   axe: FigureRepereAxis,
   repere: FigureRepere | null,
 ): CahierFigureSpec {
-  return descripteurMarque(spec.mark).definirRepere(spec, axe, repere)
+  const descripteur = descripteurMarqueOptionnel(spec.mark)
+  if (!descripteur) return spec
+  return descripteur.definirRepere(spec, axe, repere)
 }
 
-/** Lit le repère d'un axe. */
+/** Lit le repère d'un axe. Marque inconnue : undefined. */
 export function repereDe(spec: CahierFigureSpec, axe: FigureRepereAxis): FigureRepere | undefined {
-  return descripteurMarque(spec.mark).repereDe(spec, axe)
+  return descripteurMarqueOptionnel(spec.mark)?.repereDe(spec, axe)
 }
 
 /** Change la part Barres au niveau de la spec (no-op si pas une barre). */

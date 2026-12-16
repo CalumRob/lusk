@@ -46,8 +46,8 @@ import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/c
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
-import { nextFigureId } from '@/cahier/document'
-import { commettreFigure, repereDe } from '@/cahier/figure/operations'
+import { repereDe } from '@/cahier/figure/operations'
+import { insererFigureDansDocument } from '@/atelier/insertionFigure'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
@@ -338,19 +338,7 @@ function enregistrerFigure(spec: CahierFigureSpec) {
   if (editorRef.value && mode.value === 'modifier') {
     editorRef.value.insertFigure(spec)
   } else {
-    // Cohérence de figure au commit (#1519) : une figure filtrée démarre sous-titre actif.
-    const specFinale = commettreFigure(null, spec)
-    const doc = JSON.parse(JSON.stringify(page.document))
-    doc.content = Array.isArray(doc.content) ? doc.content : []
-    doc.content.push({ type: 'figure', attrs: { spec: specFinale, id: nextFigureId() }, content: [
-      { type: 'figureTitle' },
-      { type: 'figureSubtitle' },
-      { type: 'figureAxisX' },
-      { type: 'figureAxisY' },
-      { type: 'figureLegend' },
-      { type: 'figureSource' },
-    ] })
-    surDocumentChange(doc)
+    surDocumentChange(insererFigureDansDocument(page.document, spec))
   }
   constructeurOuvert.value = false
 }

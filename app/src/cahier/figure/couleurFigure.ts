@@ -10,9 +10,9 @@
  * même règle.
  */
 
-import type { FigureBarLegendEntry } from './barres/types'
 import { alphaEffectif } from './core/alpha'
 import type { FigureModel } from './core/types'
+import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
@@ -35,21 +35,17 @@ export function paletteCategorielleFigure(): readonly string[] {
  */
 export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
   if (!spec) return []
-  const estBarres = Boolean(spec.bars) || Boolean(spec.courbe)
-  if (!spec.encodings.colour && !estBarres) return []
-  if (estBarres) {
-    // Barres (#1369) et Courbes (#1471) : les catégories sont les clés de couleur de la source
-    // COURANTE (« Couleur des barres »), dans l'ordre de sa légende. Une
-    // couleur enregistrée pour une clé s'applique ; celles des clés d'une
-    // autre source restent dans la spec mais ne sont pas listées — jamais
-    // affichées en code brut.
+  const descripteur = descripteurMarqueOptionnel(spec.mark)
+  const estModelePropre = descripteur?.legendeDepuisModelePropre ?? false
+  if (!spec.encodings.colour && !estModelePropre) return []
+  if (estModelePropre) {
+    // Marques à légende-modèle-propre (Barres, Courbe) : catégories = clés de
+    // couleur de la source COURANTE, dans l'ordre de la légende du modèle.
     const stored = spec.colours?.categories ?? {}
-    // Une entrée de couleur par catégorie (#1452) : la légende en porte une par
-    // teinte, la couleur enregistrée reste nommée par sa clé de catégorie —
-    // l'échantillon retenu est celui de la pleine couleur quand elle existe.
-    const choisies = new Map<string, FigureBarLegendEntry>()
+    const entrees = descripteur?.categoriesModele(spec, modele) ?? []
+    const choisies = new Map<string, { key: string; categoryKey?: string; label: string; color: string; alpha?: number }>()
     const ordreCles: string[] = []
-    for (const entree of modele?.bars?.legend ?? modele?.courbe?.legend ?? []) {
+    for (const entree of entrees) {
       const cle = entree.categoryKey ?? entree.key
       const courante = choisies.get(cle)
       if (!courante) {
@@ -84,9 +80,11 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
  * Des catégories stockées ne comptent que pour la variable courante : toute
  * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
-  if (!spec || (!spec.encodings.colour && !spec.bars && !spec.courbe)) return null
-  // Une Figure de Barres ou de Courbe n'a que des catégories de couleur (#1369, #1471).
-  if (spec.bars || spec.courbe) return 'categoriel'
+  const descripteur = spec ? descripteurMarqueOptionnel(spec.mark) : undefined
+  const toujoursCategoriel = descripteur?.natureCouleur === 'toujours-categorielle'
+  if (!spec || (!spec.encodings.colour && !toujoursCategoriel)) return null
+  // Une marque toujours catégorielle (Barres, Courbe) n'a que des catégories (#1369, #1471).
+  if (toujoursCategoriel) return 'categoriel'
   // Une source référence est catégorielle par construction (#1369 r17).
   const sourceCouleur = spec.encodings.colour
   if (sourceCouleur && 'kind' in sourceCouleur) return 'categoriel'
