@@ -350,7 +350,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
       const name = child.type.name as NomNoeudTexteFigure
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
       const from = pos + 1 + offset + 1
-      const to = from + child.content.size
+      const to = from + child.content.size
       if (name === 'figureLegend' && legendeMarque) {
         // Entrées de légende (#1369) : réconciliation par clé, comme les textes
         // auto — une entrée éditée (`auto: false`, formatage compris) garde son
