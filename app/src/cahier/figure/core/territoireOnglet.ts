@@ -1,0 +1,384 @@
+/**
+ * L'onglet Territoire(s) des Barres et des Courbes (#1488) : logique pure de
+ * sélection, d'éligibilité, de comptage de l'aperçu et d'écritures collectives.
+ *
+ * Un segment de Barres se désigne par (barId, segmentIndex) ; une série de
+ * Courbe par son id stable. Les écritures passent par les ops du brouillon
+ * existantes — aucune seconde implémentation des règles.
+ */
+
+import type { Territoire } from '@/payload/types'
+import { TYPES_TERRITOIRE } from '@/payload/types'
+
+import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
+import {
+  FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
+} from '../../content'
+import type { FigureDiscoveryResource } from '../discovery'
+import { definirTerritoire, developperSegment, replierSegment } from '../barres/brouillon'
+import type {
+  FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+} from '../barres/types'
+import { idBarre, sousBarres } from '../barres/types'
+import { definirTerritoireSerie, developperSerie, replierSerie } from '../courbe/brouillon'
+import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
+import { idSerie } from '../courbe/types'
+import type { FigureLevel } from '../types'
+import type { CohortIndexMap } from './cohortes'
+import type { FiltreExpression, FiltreSpecData } from './filtre'
+import { combinerFiltresEt, rangNiveau, resoudreFiltre } from './filtre'
+import {
+  compterMembresGenerateur, copierSource, resoudreTerritoire, sourceDeBinding,
+} from './generateur'
+
+/* --------------------------------------------------- éligibilité et niveaux */
+
+/**
+ * Le rattachement résout-il au-dessus de la commune ? Un fixe EPCI,
+ * département ou région, ou un Cahier dont le territoire du Cahier est
+ * au-dessus de la commune. Jamais un fixe commune ni un Cahier commune.
+ */
+export function sourceResolueAuDessusCommune(
+  binding: FigureTerritoryBinding,
+  cahier: Territoire | null,
+  reference: readonly Territoire[],
+): boolean {
+  const resolu = resoudreTerritoire(sourceDeBinding(binding), cahier, reference)
+  return Boolean(resolu && rangNiveau(resolu.niveau) > rangNiveau('commune'))
+}
+
+/** Le nom lisible du territoire source d'un rattachement, ou null s'il ne résout pas. */
+export function nomTerritoireSource(
+  source: FigureTerritorySource,
+  cahier: Territoire | null,
+  reference: readonly Territoire[],
+): string | null {
+  const resolu = resoudreTerritoire(source, cahier, reference)
+  return resolu?.territoire.nom ?? null
+}
+
+/**
+ * Les niveaux strictement sous le territoire source, du plus proche au plus
+ * lointain : l'immédiat enfant du source est le premier (présélection).
+ */
+export function niveauxSousSource(
+  binding: FigureTerritoryBinding,
+  cahier: Territoire | null,
+  reference: readonly Territoire[],
+): FigureLevel[] {
+  const resolu = resoudreTerritoire(sourceDeBinding(binding), cahier, reference)
+  if (!resolu) return []
+  const rangSource = rangNiveau(resolu.niveau)
+  return TYPES_TERRITOIRE
+    .filter((niveau) => rangNiveau(niveau) < rangSource)
+    .slice()
+    .sort((a, b) => rangNiveau(b) - rangNiveau(a))
+}
+
+/* --------------------------------------------------- sélection des unités */
+
+export interface CibleSegment {
+  barId: string
+  segmentIndex: number
+  key: string
+}
+
+export interface CibleTerritoire {
+  key: string
+  label: string
+  binding: FigureTerritoryBinding
+}
+
+export interface CibleSegmentAffichee extends CibleTerritoire, CibleSegment {}
+
+export function cleCibleSegment(barId: string, segmentIndex: number): string {
+  return `${barId}::${segmentIndex}`
+}
+
+export function parserCibleSegment(cle: string): CibleSegment | null {
+  const separateur = cle.lastIndexOf('::')
+  if (separateur < 0) return null
+  const barId = cle.slice(0, separateur)
+  const index = Number(cle.slice(separateur + 2))
+  if (!Number.isInteger(index) || index < 0) return null
+  return { barId, segmentIndex: index, key: cleCibleSegment(barId, index) }
+}
+
+/** Les segments écrits des Barres, dans l'ordre d'écriture. */
+export function listerCiblesSegments(
+  spec: FigureBarsSpec,
+  discovery: readonly FigureDiscoveryResource[],
+): CibleSegmentAffichee[] {
+  const out: CibleSegmentAffichee[] = []
+  for (const sous of sousBarres(spec)) {
+    const barId = idBarre(sous.barre, sous.indexPlat)
+    sous.barre.segments.forEach((segment, segmentIndex) => {
+      const resource = resourceForCell(discovery, segment.cell.resource)
+      out.push({
+        barId,
+        segmentIndex,
+        key: cleCibleSegment(barId, segmentIndex),
+        label: celluleTexte(resource, segment.cell),
+        binding: segment.territory,
+      })
+    })
+  }
+  return out
+}
+
+/** Les séries écrites d'une Courbe, dans l'ordre d'écriture. */
+export function listerCiblesSeries(
+  spec: FigureCourbeSpec,
+  discovery: readonly FigureDiscoveryResource[],
+  modele?: FigureCourbeModel | null,
+): CibleTerritoire[] {
+  return spec.series.map((serie, index) => {
+    const key = idSerie(serie, index)
+    const nomModele = modele?.series.find((candidate) => candidate.id === key)?.name
+    const resource = resourceForCell(discovery, serie.cell.resource)
+    return {
+      key,
+      label: nomModele ?? celluleTexte(resource, serie.cell),
+      binding: serie.territory,
+    }
+  })
+}
+
+/**
+ * La cible écrite désignée par un clic sur le dessin des Barres : un membre
+ * généré (#1487) désigne le segment générateur de sa sous-barre parente ;
+ * un segment ordinaire garde son rang parmi les segments non générateurs.
+ */
+export function cibleModeleDepuisSegment(
+  spec: FigureBarsSpec,
+  modele: FigureBarsModel | null | undefined,
+  modelBarId: string,
+  modelSegmentIndex: number,
+): CibleSegment | null {
+  const barreModele = modele?.bars.find((barre) => barre.id === modelBarId)
+  const parentId = barreModele?.generatedBy ?? modelBarId
+  const sous = sousBarres(spec).find((entree) => idBarre(entree.barre, entree.indexPlat) === parentId)
+  if (!sous) return null
+  if (barreModele?.generatedBy) {
+    const segmentIndex = sous.barre.segments.findIndex((segment) => segment.territory.kind === 'generator')
+    if (segmentIndex < 0) return null
+    return { barId: parentId, segmentIndex, key: cleCibleSegment(parentId, segmentIndex) }
+  }
+  const ordinaires = sous.barre.segments
+    .map((segment, segmentIndex) => ({ segment, segmentIndex }))
+    .filter(({ segment }) => segment.territory.kind !== 'generator')
+  const cible = ordinaires[modelSegmentIndex]
+  if (!cible) return null
+  return { barId: parentId, segmentIndex: cible.segmentIndex, key: cleCibleSegment(parentId, cible.segmentIndex) }
+}
+
+/** Les clés de segments du modèle à surligner pour les cibles écrites choisies. */
+export function selectionModeleDepuisSegments(
+  spec: FigureBarsSpec,
+  modele: FigureBarsModel | null | undefined,
+  cibles: readonly CibleSegment[],
+): string[] {
+  if (!modele) return []
+  const selection: string[] = []
+  const ajoute = (cle: string): void => { if (!selection.includes(cle)) selection.push(cle) }
+  const plats = sousBarres(spec)
+  for (const cible of cibles) {
+    const sous = plats.find((entree) => idBarre(entree.barre, entree.indexPlat) === cible.barId)
+    const segment = sous?.barre.segments[cible.segmentIndex]
+    if (!sous || !segment) continue
+    if (segment.territory.kind === 'generator') {
+      for (const barre of modele.bars) {
+        if (barre.generatedBy !== cible.barId) continue
+        barre.segments.forEach((_, index) => ajoute(cleCibleSegment(barre.id ?? barre.key, index)))
+      }
+      continue
+    }
+    const ordinaires = sous.barre.segments
+      .map((candidate, segmentIndex) => ({ candidate, segmentIndex }))
+      .filter(({ candidate }) => candidate.territory.kind !== 'generator')
+    const rang = ordinaires.findIndex(({ segmentIndex }) => segmentIndex === cible.segmentIndex)
+    if (rang < 0) continue
+    const barre = modele.bars.find((candidate) => candidate.id === cible.barId)
+    if (barre && rang < barre.segments.length) ajoute(cleCibleSegment(barre.id ?? barre.key, rang))
+  }
+  return selection
+}
+
+/** La série écrite désignée par un clic sur le dessin d'une Courbe. */
+export function cibleSerieDepuisModele(
+  modele: FigureCourbeModel | null | undefined,
+  modelSerieId: string,
+): string | null {
+  const serie = modele?.series.find((candidate) => candidate.id === modelSerieId)
+  if (!serie) return null
+  return serie.generatedBy ?? modelSerieId
+}
+
+/** Les ids de séries du modèle à surligner pour les séries écrites choisies. */
+export function selectionModeleDepuisSeries(
+  spec: FigureCourbeSpec,
+  modele: FigureCourbeModel | null | undefined,
+  serieIds: readonly string[],
+): string[] {
+  if (!modele) return []
+  const selection: string[] = []
+  const ajoute = (id: string): void => { if (!selection.includes(id)) selection.push(id) }
+  for (const id of serieIds) {
+    const serie = spec.series.find((candidate, index) => idSerie(candidate, index) === id)
+    if (!serie) continue
+    if (serie.territory.kind === 'generator') {
+      for (const modeleSerie of modele.series) {
+        if (modeleSerie.generatedBy === id) ajoute(modeleSerie.id)
+      }
+    } else if (modele.series.some((modeleSerie) => modeleSerie.id === id)) {
+      ajoute(id)
+    }
+  }
+  return selection
+}
+
+/* --------------------------------------------------- écritures collectives */
+
+function copieBinding(binding: FigureTerritoryBinding): FigureTerritoryBinding {
+  return binding.kind === 'generator'
+    ? { kind: 'generator', source: copierSource(binding.source), level: binding.level }
+    : copierSource(binding)
+}
+
+/** Assigne le même rattachement à chaque segment choisi, en une seule écriture. */
+export function assignerTerritoireSegments(
+  spec: FigureBarsSpec,
+  cibles: readonly CibleSegment[],
+  binding: FigureTerritoryBinding,
+): FigureBarsSpec {
+  let next = spec
+  for (const cible of cibles) {
+    next = definirTerritoire(next, cible.barId, cible.segmentIndex, copieBinding(binding))
+  }
+  return next
+}
+
+export interface OptionsDevelopperSegments {
+  level: FigureLevel
+  placement?: FigureBarPlacement
+}
+
+/** Développe chaque segment choisi avec le même niveau explicite et placement. */
+export function developperSegments(
+  spec: FigureBarsSpec,
+  cibles: readonly CibleSegment[],
+  options: OptionsDevelopperSegments,
+): FigureBarsSpec {
+  let next = spec
+  for (const cible of cibles) {
+    next = developperSegment(next, cible.barId, cible.segmentIndex, {
+      level: options.level,
+      ...(options.placement ? { placement: options.placement } : {}),
+    })
+  }
+  return next
+}
+
+/** Replie chaque segment générateur choisi sur son rattachement source unique. */
+export function replierSegments(
+  spec: FigureBarsSpec,
+  cibles: readonly CibleSegment[],
+): FigureBarsSpec {
+  let next = spec
+  for (const cible of cibles) {
+    next = replierSegment(next, cible.barId, cible.segmentIndex)
+  }
+  return next
+}
+
+/** Assigne le même rattachement à chaque série choisie, en une seule écriture. */
+export function assignerTerritoireSeries(
+  spec: FigureCourbeSpec,
+  serieIds: readonly string[],
+  binding: FigureTerritoryBinding,
+): FigureCourbeSpec {
+  let next = spec
+  for (const id of serieIds) {
+    next = definirTerritoireSerie(next, id, copieBinding(binding))
+  }
+  return next
+}
+
+/** Développe chaque série choisie avec le même niveau explicite. */
+export function developperSeries(
+  spec: FigureCourbeSpec,
+  serieIds: readonly string[],
+  options: { level: FigureLevel },
+): FigureCourbeSpec {
+  let next = spec
+  for (const id of serieIds) {
+    next = developperSerie(next, id, { level: options.level })
+  }
+  return next
+}
+
+/** Replie chaque série génératrice choisie sur son rattachement source unique. */
+export function replierSeries(
+  spec: FigureCourbeSpec,
+  serieIds: readonly string[],
+): FigureCourbeSpec {
+  let next = spec
+  for (const id of serieIds) {
+    next = replierSerie(next, id)
+  }
+  return next
+}
+
+/* --------------------------------------------------- filtre effectif et comptes */
+
+export interface FiltreEffectif {
+  arbre: FiltreExpression | null
+  erreur: string | null
+}
+
+/** Le filtre effectif : figure seule (Courbe), ou figure ET sous-barre (Barres). */
+export function filtreEffectif(
+  filtreFigure: FiltreSpecData | null | undefined,
+  filtreBarre?: FiltreSpecData | null,
+): FiltreEffectif {
+  const figure = resoudreFiltre(filtreFigure)
+  const barre = filtreBarre ? resoudreFiltre(filtreBarre) : { arbre: null, erreur: null }
+  return {
+    arbre: combinerFiltresEt(figure.arbre, barre.arbre),
+    erreur: figure.erreur?.message ?? barre.erreur?.message ?? null,
+  }
+}
+
+export interface ComptesNiveauGenerateur {
+  retenus: number
+  eligibles: number
+  motif: string | null
+}
+
+/** Retenus / éligibles au niveau choisi pour une source, après le filtre effectif. */
+export function compterNiveauGenerateur(
+  source: FigureTerritorySource,
+  niveau: FigureLevel,
+  filtre: FiltreEffectif,
+  reference: readonly Territoire[],
+  options: {
+    cahier: Territoire | null
+    cohorts?: CohortIndexMap
+    discovery?: readonly FigureDiscoveryResource[]
+  },
+): ComptesNiveauGenerateur {
+  const membres = compterMembresGenerateur(source, niveau, filtre.arbre, reference, {
+    cahier: options.cahier,
+    cohorts: options.cohorts,
+    discovery: options.discovery,
+    territoireFocal: options.cahier,
+  })
+  const eligibles = membres.eligibles.length
+  if (filtre.erreur) return { retenus: 0, eligibles, motif: filtre.erreur }
+  const retenus = membres.retenus.length
+  return {
+    retenus,
+    eligibles,
+    motif: retenus === 0 ? FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT : null,
+  }
+}

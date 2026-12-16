@@ -390,6 +390,41 @@ export function figureCourbeDescriptionLabel(
   return parties.join(' · ')
 }
 
+/* ------------------------------------------ Territoire(s) Barres/Courbes (#1488) */
+
+export const FIGURE_SECTION_TERRITOIRE_LABEL = 'Territoire(s)'
+export function figureTerritoireSegmentsCountLabel(nombre: number): string {
+  return `${nombre} segment${nombre > 1 ? 's' : ''}`
+}
+export const FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT = 'Cliquez un segment ou une série pour le sélectionner ; plusieurs clics cumulent la sélection.'
+export const FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL = 'Segments de la figure'
+export const FIGURE_TERRITOIRE_LISTE_SERIES_LABEL = 'Séries de la figure'
+export const FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son territoire.'
+export function figureTerritoireSelectionSegmentsLabel(nombre: number): string {
+  return `${nombre} segment${nombre > 1 ? 's' : ''} sélectionné${nombre > 1 ? 's' : ''}`
+}
+export function figureTerritoireSelectionSeriesLabel(nombre: number): string {
+  return `${nombre} série${nombre > 1 ? 's' : ''} sélectionnée${nombre > 1 ? 's' : ''}`
+}
+export const FIGURE_TERRITOIRE_PANNEAU_LABEL = 'Territoire des segments sélectionnés'
+export const FIGURE_TERRITOIRE_CHOISIR_LABEL = 'Choisir un territoire'
+export const FIGURE_TERRITOIRE_DEVELOPPER_LABEL = 'Développer'
+export const FIGURE_TERRITOIRE_REPLIER_LABEL = 'Replier'
+export const FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT = 'Le territoire doit être au-dessus de la commune (EPCI, département ou région) pour être développé.'
+export const FIGURE_TERRITOIRE_DIALOGUE_LABEL = 'Développer le territoire'
+export function figureTerritoireSourceLabel(source: string): string {
+  return `Territoire source : ${source}`
+}
+export function figureTerritoireSourcesLabel(sources: readonly string[]): string {
+  return `Territoires source : ${sources.join(' · ')}`
+}
+export const FIGURE_TERRITOIRE_NIVEAU_LABEL = 'Niveau des membres'
+export const FIGURE_TERRITOIRE_PLACEMENT_LABEL = 'Placement des membres'
+export const FIGURE_TERRITOIRE_PLACEMENT_DANS_GROUPE_LABEL = 'Dans le créneau'
+export const FIGURE_TERRITOIRE_PLACEMENT_NOUVEAUX_GROUPES_LABEL = 'Nouveaux créneaux'
+export const FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT = 'Aucun membre ne passe le filtre effectif : la confirmation est désactivée.'
+export const FIGURE_TERRITOIRE_CONFIRMER_LABEL = 'Confirmer'
+
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'

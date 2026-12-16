@@ -54,6 +54,11 @@ const props = withDefaults(defineProps<{
   selectionSeule?: boolean
   /** La série choisie, nommée par son id stable. */
   selectedSerie?: string | null
+  /**
+   * Sélection multiple (#1488) : les séries choisies, par leur id stable —
+   * prime sur `selectedSerie` quand la liste est fournie.
+   */
+  selectedSeries?: readonly string[] | null
   /** La toile : aucune infobulle (le panneau de la toile montre déjà la valeur). */
   toile?: boolean
 }>(), {
@@ -65,6 +70,7 @@ const props = withDefaults(defineProps<{
   interactive: false,
   selectionSeule: false,
   selectedSerie: null,
+  selectedSeries: null,
   toile: false,
 })
 
@@ -282,6 +288,7 @@ const ancre = computed(() => {
 
 /* ------------------------------------------------ interaction */
 function estSelectionnee(serie: FigureCourbeSerieModel): boolean {
+  if (props.selectedSeries !== null && props.selectedSeries !== undefined) return props.selectedSeries.includes(serie.id)
   return props.selectedSerie === serie.id
 }
 function selectionner(serie: FigureCourbeSerieModel): void {

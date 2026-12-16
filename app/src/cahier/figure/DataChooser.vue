@@ -29,11 +29,11 @@ import {
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
   FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
   FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
-  figureCourbeAjouterSeriesLabel, figureCourbeAxeLabel,
+  figureCourbeAjouterSeriesLabel, figureCourbeAxeLabel, figureCourbeSeriesCountLabel,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_PORTEE_AIDE_TEXT,
   FIGURE_FILTRE_PORTEE_FIGURE_LABEL, FIGURE_FILTRE_PORTEE_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_SECTION_COURBE_LABEL,
-  FIGURE_SECTION_FILTRE_LABEL,
+  FIGURE_SECTION_FILTRE_LABEL, FIGURE_SECTION_TERRITOIRE_LABEL, figureTerritoireSegmentsCountLabel,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
@@ -50,6 +50,7 @@ import CourbeCanvas from './courbe/CourbeCanvas.vue'
 import CahierBarChart from './marks/CahierBarChart.vue'
 import FiltreEditor from './filtre/FiltreEditor.vue'
 import OngletsDonnees, { type OngletDonnee } from './OngletsDonnees.vue'
+import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
@@ -238,7 +239,7 @@ function surDraftFiltre(next: FiltreSpecData): void {
   barresFiltreModifiees.value = { ...barresFiltreModifiees.value, [premier]: true }
   if (barresFiltreChoisies.value.length > 1) multiSelectionEditee.value = true
 }
-const onglet = ref<'donnees' | 'filtre'>('donnees')
+const onglet = ref<'donnees' | 'filtre' | 'territoire'>('donnees')
 /** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms) : composer à chaque frappe coûterait cher. */
 const brouillonApercu = ref<CahierFigureSpec | null>(null)
 let delaiApercu: ReturnType<typeof setTimeout> | undefined
@@ -330,6 +331,23 @@ function filtresBarresEffectifs(): Record<string, FiltreSpecData> {
   }
   return effectifs
 }
+
+/** Le brouillon du filtre de figure tel que l'onglet Territoire(s) doit le compter. */
+const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtreFigureBrouillon()))
+/**
+ * Le filtre effectif de chaque sous-barre pour l'aperçu du dialogue Développer :
+ * brouillon de la session s'il existe, sinon le filtre stocké de la barre.
+ */
+const filtresBarresTerritoire = computed<Record<string, FiltreSpecData>>(() => {
+  const effectifs = filtresBarresEffectifs()
+  const out: Record<string, FiltreSpecData> = {}
+  for (const sous of sousBarres(draftBars.value)) {
+    const id = idBarre(sous.barre, sous.indexPlat)
+    const filtre = effectifs[id] ?? sous.barre.filtre
+    if (filtre) out[id] = copieFiltre(filtre)
+  }
+  return out
+})
 
 function specBrouillon(): CahierFigureSpec {
   const filtreFigure = filtreFigureBrouillon()
@@ -531,7 +549,15 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     id: 'toile',
     label: FIGURE_SECTION_BARRES_LABEL,
     choix: `${sousBarres(draftBars.value).length} barre${sousBarres(draftBars.value).length > 1 ? 's' : ''}`,
-    actif: onglet.value !== 'filtre',
+    actif: onglet.value === 'donnees',
+  },
+  {
+    id: 'territoire',
+    label: FIGURE_SECTION_TERRITOIRE_LABEL,
+    choix: figureTerritoireSegmentsCountLabel(
+      sousBarres(draftBars.value).reduce((nombre, sous) => nombre + sous.barre.segments.length, 0),
+    ),
+    actif: onglet.value === 'territoire',
   },
   {
     id: 'filtre',
@@ -557,7 +583,13 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
     id: 'toile',
     label: FIGURE_SECTION_COURBE_LABEL,
     choix: String(draftCourbe.value.series.length),
-    actif: onglet.value !== 'filtre',
+    actif: onglet.value === 'donnees',
+  },
+  {
+    id: 'territoire',
+    label: FIGURE_SECTION_TERRITOIRE_LABEL,
+    choix: figureCourbeSeriesCountLabel(draftCourbe.value.series.length),
+    actif: onglet.value === 'territoire',
   },
   {
     id: 'filtre',
@@ -568,7 +600,7 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
   },
 ])
 function surOngletToile(id: string): void {
-  onglet.value = id === 'filtre' ? 'filtre' : 'donnees'
+  onglet.value = id === 'filtre' ? 'filtre' : id === 'territoire' ? 'territoire' : 'donnees'
 }
 
 let controleurValeurs: AbortController | null = null
@@ -1384,6 +1416,7 @@ function onPrereglageChange(id: string): void {
     resetDetail()
     return
   }
+  if (onglet.value === 'territoire') onglet.value = 'donnees'
   if ((avant.mark === 'bar' || avant.mark === 'line') && niveauNuageConserve) draftLevel.value = niveauNuageConserve
   // Quitter les Barres en portée barres : le brouillon des barres est rangé
   // en session (#1453 revue), celui édité redevient celui de la figure.
@@ -1471,7 +1504,7 @@ function onLevelChange(next: FigureLevel): void {
       <OngletsDonnees
         v-if="estBarres && mode !== 'variable'"
         :onglets="ongletsBarres"
-        @select="(id: string) => (onglet = id === 'filtre' ? 'filtre' : 'donnees')"
+        @select="surOngletToile"
       />
 
       <OngletsDonnees
@@ -1539,6 +1572,25 @@ function onLevelChange(next: FigureLevel): void {
         :apercu="apercuFiltreBrouillon"
         :territoire="props.territoire"
       />
+      </template>
+      <template v-else-if="onglet === 'territoire' && mode === 'figure' && (estBarres || estCourbe)">
+        <OngletTerritoire
+          class="choix-donnees__territoire"
+          :mode="estBarres ? 'barres' : 'courbe'"
+          :bars="draftBars"
+          :courbe="draftCourbe"
+          :modele-barres="modeleBrouillon?.bars ?? null"
+          :modele-courbe="modeleBrouillon?.courbe ?? null"
+          :reference="props.reference"
+          :cahier="props.territoire"
+          :discovery="props.discovery"
+          :cohorts="draftCohorts"
+          :filtre-figure="filtreFigureTerritoire"
+          :filtres-barres="filtresBarresTerritoire"
+          :loading="valeursChargement"
+          @update:bars="draftBars = $event"
+          @update:courbe="draftCourbe = $event"
+        />
       </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">
         <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
@@ -1719,6 +1771,7 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__filtre { grid-column: 1 / -1; min-width: 0; }
+.choix-donnees__territoire { grid-column: 1 / -1; min-width: 0; }
 .choix-donnees__portee { grid-column: 1 / -1; min-width: 0; display: grid; gap: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: 8px 10px; margin: 0; }
 .choix-donnees__portee-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .choix-donnees__portee-toggle { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }

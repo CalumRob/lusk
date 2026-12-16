@@ -74,6 +74,13 @@ const props = withDefaults(defineProps<{
    */
   selectedBars?: readonly string[] | null
   /**
+   * Toile de sélection des SEGMENTS (#1488) : un clic désigne le segment
+   * cliqué dans la pile (id de barre + rang du segment), jamais la barre.
+   */
+  selectionSegments?: boolean
+  /** Les segments choisis, par clé `barre::rang` (#1488). */
+  selectedSegments?: readonly string[] | null
+  /**
    * La toile de l'Atelier (#1452 revue) : aucune infobulle — le panneau de la
    * toile montre déjà les valeurs, l'infobulle ne ferait qu'y gêner la vue.
    * La page (Modifier, lecteur) garde l'infobulle comme avant.
@@ -90,11 +97,15 @@ const props = withDefaults(defineProps<{
   selectionSeule: false,
   selectedBar: null,
   selectedBars: null,
+  selectionSegments: false,
+  selectedSegments: null,
   toile: false,
 })
 
 const emit = defineEmits<{
   selectBar: [barId: string]
+  /** Un segment cliqué dans une pile (#1488), désigné par son id de barre et son rang. */
+  selectSegment: [barId: string, segmentIndex: number]
   /** Un glisser déposé (#1452) : la géométrie du geste, la composition se décide dans le brouillon. */
   dropBar: [geste: FigureBarDropGesture]
   addBar: []
@@ -167,7 +178,7 @@ onBeforeUnmount(() => observateur?.disconnect())
 const horizontale = computed(() => props.bars.orientation === 'lignes')
 const nombre = computed(() => barresDessinees.value.length)
 const nombreGroupes = computed(() => groupesDessines.value.length)
-const emplacements = computed(() => Math.max(1, nombreGroupes.value + (props.interactive && !props.selectionSeule ? 1 : 0)))
+const emplacements = computed(() => Math.max(1, nombreGroupes.value + (props.interactive && !props.selectionSeule && !props.selectionSegments ? 1 : 0)))
 const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
 
 /* ------------------------------------------------ géométrie : celle du nuage */
@@ -362,7 +373,7 @@ const etiquettesX = computed(() => (horizontale.value ? graduationsValeur.value 
 const etiquettesY = computed(() => (horizontale.value ? [] : graduationsValeur.value))
 
 /* ------------------------------------------------ rectangles d'une barre */
-interface Rectangle { key: string; x: number; y: number; width: number; height: number; fill: string }
+interface Rectangle { key: string; segmentIndex: number; x: number; y: number; width: number; height: number; fill: string }
 
 function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
   const barre = groupesDessines.value[indexGroupe]?.barres[indexSousBarre]
@@ -371,17 +382,17 @@ function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
   const epaisseur = epaisseurGroupe(indexGroupe)
   let cumul = 0
   const out: Rectangle[] = []
-  for (const segment of barre.segments) {
-    if (segment.value === null) continue
+  barre.segments.forEach((segment, segmentIndex) => {
+    if (segment.value === null) return
     const bas = pos(cumul)
     cumul += segment.value
     const haut = pos(cumul)
     if (horizontale.value) {
-      out.push({ key: segment.key, x: Math.min(bas, haut), y: c - epaisseur / 2, width: Math.abs(haut - bas), height: epaisseur, fill: segment.fill })
+      out.push({ key: segment.key, segmentIndex, x: Math.min(bas, haut), y: c - epaisseur / 2, width: Math.abs(haut - bas), height: epaisseur, fill: segment.fill })
     } else {
-      out.push({ key: segment.key, x: c - epaisseur / 2, y: Math.min(bas, haut), width: epaisseur, height: Math.abs(bas - haut), fill: segment.fill })
+      out.push({ key: segment.key, segmentIndex, x: c - epaisseur / 2, y: Math.min(bas, haut), width: epaisseur, height: Math.abs(bas - haut), fill: segment.fill })
     }
-  }
+  })
   return out
 }
 
@@ -545,6 +556,8 @@ function indexBarreDepuisEvenement(e: MouseEvent): number | null {
  * sans rect, clic synthétique clavier).
  */
 function surClicBarre(e: MouseEvent): void {
+  // Toile Territoire(s) (#1488) : seuls les segments sont cliquables, jamais la barre.
+  if (props.selectionSegments) return
   const cible = (e.target as Element | null)?.closest?.('.cahier-barres__barre')
   const indexCible = cible ? Number(cible.getAttribute('data-barre')) : Number.NaN
   const index = indexBarreDepuisEvenement(e) ?? (Number.isInteger(indexCible) ? indexCible : null)
@@ -571,7 +584,7 @@ let ignorerProchainClic = false
 function onPointerDown(index: number, e: PointerEvent): void {
   // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
   // en gardant l'ordre dessiné (voir `appliquerGlisserBarre` au dépôt).
-  if (!props.interactive || props.selectionSeule) return
+  if (!props.interactive || props.selectionSeule || props.selectionSegments) return
   ignorerProchainClic = false
   glissee.value = index
   survolee.value = index
@@ -625,13 +638,24 @@ function selectionner(index: number): void {
     ignorerProchainClic = false
     return
   }
-  if (props.interactive) emit('selectBar', idDe(index))
+  if (props.interactive && !props.selectionSegments) emit('selectBar', idDe(index))
 }
 /** La barre est-elle choisie : liste multiple si fournie, sinon la barre unique. */
 function estSelectionnee(barre: { id?: string; key?: string }): boolean {
   const id = barre.id ?? barre.key ?? ''
   if (props.selectedBars !== null && props.selectedBars !== undefined) return props.selectedBars.includes(id)
   return props.selectedBar === id
+}
+/** Le segment est-il choisi dans la toile Territoire(s) (#1488) : clé `barre::rang`. */
+function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentIndex: number): boolean {
+  if (!props.selectionSegments || !props.selectedSegments) return false
+  const id = barre.id ?? barre.key ?? ''
+  return props.selectedSegments.includes(`${id}::${segmentIndex}`)
+}
+/** Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre. */
+function selectionnerSegment(barre: { id?: string; key?: string }, segmentIndex: number): void {
+  if (!props.interactive || !props.selectionSegments) return
+  emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex)
 }
 function survol(index: number | null): void {
   if (glissee.value === null) actif.value = index
@@ -645,7 +669,7 @@ function toucher(index: number): void {
   actif.value = actif.value === index ? null : index
 }
 /* ------------------------------------------------ édition du nom d'une barre */
-const peutEditerNom = computed(() => !props.selectionSeule && (props.interactive || props.editableLabels))
+const peutEditerNom = computed(() => !props.selectionSeule && !props.selectionSegments && (props.interactive || props.editableLabels))
 /**
  * L'édition d'un libellé (#1452) : une sous-barre (créneau singleton, comme
  * avant) ou le créneau entier (plusieurs sous-barres) — par id stable.
@@ -795,6 +819,7 @@ const description = computed(() => {
     :data-echelle-pourcent="bars.percentScale ? '' : undefined"
     :data-chargement="loading ? '' : undefined"
     :data-interactive="interactive || editableLabels ? '' : undefined"
+    :data-selection-segments="selectionSegments ? '' : undefined"
   >
     <CahierFigureFrame v-if="dessinerSvg" size="wide" :geometry="geometrie" class="cahier-barres__cadre">
       <template #plot>
@@ -902,10 +927,14 @@ const description = computed(() => {
                     v-for="rect in rectangles(indexGroupe, indexSousBarre)"
                     :key="rect.key"
                     class="cahier-barres__segment"
+                    :class="{ 'cahier-barres__segment--choisi': estSegmentSelectionne(barre, rect.segmentIndex) }"
                     :data-segment="rect.key"
+                    :data-segment-index="rect.segmentIndex"
+                    :data-segment-choisi="estSegmentSelectionne(barre, rect.segmentIndex) ? '' : undefined"
                     :data-demi-teinte="barre.demiTeinte ? '' : undefined"
                     :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
                     :fill="rect.fill"
+                    @click.stop="selectionnerSegment(barre, rect.segmentIndex)"
                   />
                 </template>
                 <text
@@ -991,7 +1020,7 @@ const description = computed(() => {
 
             <!-- « + » au bout de l'axe : après la dernière barre, ou sous la dernière ligne. -->
             <g
-              v-if="interactive && !selectionSeule"
+              v-if="interactive && !selectionSeule && !selectionSegments"
               class="cahier-barres__ajout"
               role="button"
               tabindex="0"
@@ -1073,6 +1102,8 @@ const description = computed(() => {
 .cahier-barres__segment { shape-rendering: crispEdges; fill-opacity: 0.86; }
 .cahier-barres__barre--active .cahier-barres__segment { fill-opacity: 1; }
 .cahier-barres__barre--choisie .cahier-barres__segment { fill-opacity: 1; }
+.cahier-barres[data-selection-segments] .cahier-barres__segment { cursor: pointer; }
+.cahier-barres__segment--choisi { stroke: var(--ink); stroke-width: 2px; fill-opacity: 1; }
 .cahier-barres__nom { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-barres__nom--editable { cursor: text; }
 .cahier-barres__nom--editable:hover { text-decoration: underline; }
