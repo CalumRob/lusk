@@ -677,6 +677,29 @@ describe('Loi sur la couche v2 — raccourci officiel (EPCI, département, régi
     // Département 29 : communes 0,1,2 -> valeur publiée 800, jamais la somme 60.
     expect(statistiqueGroupeRessource(res, 0, [0, 1, 2], { reference }).valeur).toBe(800)
   })
+
+  it('le raccourci officiel passe avant la Combinaison : une Combinaison absente ne refuse pas la lecture propre', () => {
+    const partsN = [
+      0.1, 0.2, 0.3, 0.4, 0.5,
+      0.5, 0.7, 0.8, 0.9, 0.99,
+      ...Array<number | null>(N - 10).fill(null),
+    ]
+    const res = fabriquerRessource(
+      descripteur({ id: 'raccordement_courbe', unit: '%', composable: false }),
+      [ligneValeurs(partsN, STATUTS_OFFICIELS)],
+    )
+    // Le descripteur ne porte aucune Combinaison ; lire l'EPCI E1 (0,5 × 100 = 50)
+    // reste possible parce qu'un officiel lit sa propre valeur publiée.
+    expect(statistiqueGroupeRessource(res, 0, [0, 1], { reference })).toEqual({
+      valeur: 50, genre: 'propre', eligibles: 1, manquants: 0, raison: null,
+    })
+    // Et une Combinaison invalide non plus ne bloque pas la lecture officielle.
+    const invalide = fabriquerRessource(
+      descripteur({ id: 'raccordement_courbe', unit: '%', composable: false, combinaison: 'total' }),
+      [ligneValeurs(partsN, STATUTS_OFFICIELS)],
+    )
+    expect(statistiqueGroupeRessource(invalide, 0, [0, 1], { reference }).valeur).toBe(50)
+  })
 })
 
 /* ------------------------------------------------------------------- rangs */

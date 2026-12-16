@@ -582,10 +582,10 @@ export function statistiqueGroupeRessource(
     verifierGroupe(groupe, options.reference.membres.length)
   }
   const echelle = echelleDeLaLigne(ressource)
-  const combinaison = ligne.type === 'valeur'
-    ? combinaisonLigne(ressource.descripteur, ligne.coordonnees)
-    : null
 
+  // Official levels read their own published value FIRST: no Combinaison is
+  // needed to read a territory's own cell (an absent or invalid one must not
+  // prevent that reading).
   let positionOfficielle: number | null = null
   if (options.officiel !== undefined) {
     if (!Number.isInteger(options.officiel) || options.officiel < 0 || options.officiel >= taille) {
@@ -605,13 +605,14 @@ export function statistiqueGroupeRessource(
     )
     return { ...statistique, genre: 'groupe_exact' }
   }
+  const combinaison = combinaisonLigne(ressource.descripteur, ligne.coordonnees)
   const statistique = combinerValeurs(
     { valeurs: ligne.valeurs, statuts: ligne.statuts },
     groupe,
-    combinaison!,
+    combinaison,
     echelle,
   )
-  return { ...statistique, genre: genreDeCombinaison(combinaison!) }
+  return { ...statistique, genre: genreDeCombinaison(combinaison) }
 }
 
 /* --------------------------------------- Cohortes et Filtre de population (v2) */
