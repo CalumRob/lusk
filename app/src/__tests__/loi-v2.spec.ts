@@ -194,6 +194,7 @@ function descripteur(options: {
     sources: [{
       source_id: 'src', vintage_id: '2024', observation_date: '2024-01-01',
       publication_date: null, license: null, attribution: null,
+      url: 'https://example.test/src',
     }],
     source_sets: [[1]],
     reference_version: REF,

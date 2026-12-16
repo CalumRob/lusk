@@ -30,6 +30,7 @@ type SourceBrute = {
   publication_date: string | null
   license: string | null
   attribution: string | null
+  url: string | null
 }
 
 const source = (source_id = 'insee', vintage_id = '2024'): SourceBrute => ({
@@ -39,6 +40,7 @@ const source = (source_id = 'insee', vintage_id = '2024'): SourceBrute => ({
   publication_date: null,
   license: null,
   attribution: null,
+  url: `https://example.test/${source_id}`,
 })
 
 type ChampsMembre = Partial<Record<string, string | null>>
@@ -279,11 +281,27 @@ describe('couche de données v2 — référence et catalogue', () => {
     expect(part.descripteur.composable).toBe(true)
     expect(part.descripteur.source_sets).toEqual([[1, 2], [1]])
     expect(part.descripteur.sources.map((s) => s.source_id)).toEqual(['dpe', 'insee'])
+    expect(part.descripteur.sources.map((s) => s.url)).toEqual([
+      'https://example.test/dpe', 'https://example.test/insee',
+    ])
     // Unknown future producer facts (here combinaison, #1500) stay verbatim.
     expect(part.descripteur['combinaison']).toEqual({ valeur: 'moyenne' })
 
     expect(await catalogue()).toBe(premiere)
     expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, CHEMIN_CATALOGUE])
+  })
+
+  it('refuse une source dont l’url manque au contrat (#1514)', async () => {
+    const sansUrl = source('dpe', '2026-v1')
+    delete (sansUrl as Partial<SourceBrute>).url
+    installerFetch({
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite', { sources: [sansUrl] }),
+      ])),
+    })
+    const echec = await catalogue().catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurContrat)
+    expect(echec).toMatchObject({ code: 'contrat', chemin: CHEMIN_CATALOGUE })
   })
 })
 

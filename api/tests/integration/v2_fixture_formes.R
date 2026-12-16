@@ -148,11 +148,12 @@ DBI::dbDisconnect(con)
 
 v_source <- function(source_id, vintage_id, observation_date = NA,
                      publication_date = NA, license = NA_character_,
-                     attribution = NA_character_) {
+                     attribution = "Fixture tier-B",
+                     url = "https://example.test/fixture") {
   data.frame(source_id = source_id, vintage_id = vintage_id,
              observation_date = as.Date(observation_date),
              publication_date = as.Date(publication_date),
-             license = license, attribution = attribution,
+             license = license, attribution = attribution, url = url,
              stringsAsFactors = FALSE)
 }
 src_dpe <- v_source("dpe_22", "2026-11", publication_date = "2026-11-17")

@@ -124,7 +124,8 @@ descripteur_fixture_json <- function(resource_id = "distribution_dpe",
     combinaison = "somme",
     sources = list(list(source_id = "source_fixture", vintage_id = "v1",
                         observation_date = NULL, publication_date = NULL,
-                        license = NULL, attribution = NULL)),
+                        license = NULL, attribution = "Fixture",
+                        url = "https://example.test/source")),
     source_sets = list(1L))
 }
 

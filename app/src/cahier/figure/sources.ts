@@ -36,17 +36,29 @@ export function sourceTexte(source: CohortSource): string {
   return sourceLigne(source)
 }
 
+/** Le suffixe de `sourceTexte` après l'attribution déjà rendue comme lien. */
+export function sourceTexteSuite(source: CohortSource): string {
+  const nom = source.name.trim()
+  const texte = sourceTexte(source)
+  return nom && texte.startsWith(nom) ? texte.slice(nom.length) : texte
+}
+
 export function sourcesTexte(sources: readonly CohortSource[]): string {
   return sources.map(sourceTexte).join(' · ')
 }
 
 /** La forme attendue par l'unique tampon de source du Cahier (#1272). */
 export function sourceEvidence(source: CohortSource): AedarEvidenceSource {
+  const attribution = source.attribution?.trim()
+  const nom = source.name.trim()
+  let credit: string | null
+  if (attribution) credit = attribution !== nom ? attribution : null
+  else credit = source.licence ?? null
   return {
     label: source.name,
     version: source.version ?? source.vintageId ?? '',
     url: source.url ?? '',
-    credit: source.attribution ?? source.licence ?? null,
+    credit,
     ...(source.sourceId ? { sourceId: source.sourceId } : {}),
     ...(source.licence ? { licence: source.licence } : {}),
     ...(source.referenceDate ? { referenceDate: source.referenceDate } : {}),

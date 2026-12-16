@@ -64,6 +64,7 @@ export interface SourceDescripteur {
   readonly publication_date: string | null
   readonly license: string | null
   readonly attribution: string | null
+  readonly url: string | null
 }
 
 /** One block of `valid_combinations`: axis name -> allowed keys, as served. */
@@ -337,7 +338,7 @@ function decoderDescripteur(brut: unknown, chemin: string): Descripteur {
     'descriptor.sources doit être un tableau non vide.',
   )
   const champsSource = [
-    'source_id', 'vintage_id', 'observation_date', 'publication_date', 'license', 'attribution',
+    'source_id', 'vintage_id', 'observation_date', 'publication_date', 'license', 'attribution', 'url',
   ] as const
   const sources: SourceDescripteur[] = sourcesBrutes.map((candidat, index) => {
     const source = objetBrut(candidat, chemin, `descriptor.sources[${index}]`)
@@ -354,6 +355,7 @@ function decoderDescripteur(brut: unknown, chemin: string): Descripteur {
       publication_date: chaineOuNull(source['publication_date'], chemin, `descriptor.sources[${index}].publication_date`),
       license: chaineOuNull(source['license'], chemin, `descriptor.sources[${index}].license`),
       attribution: chaineOuNull(source['attribution'], chemin, `descriptor.sources[${index}].attribution`),
+      url: chaineOuNull(source['url'], chemin, `descriptor.sources[${index}].url`),
     }
   })
 
