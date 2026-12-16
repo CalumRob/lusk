@@ -33,6 +33,7 @@ import {
   type CombinaisonValeur,
 } from '@/comparaison/loi'
 import type { CelluleStatus } from '@/payload/celluleStatus'
+import { sourceDepuisDescripteur } from './decouverteV2'
 import { cellKey, type AtelierState, type CellRef, type FigureSpec } from './state'
 import type {
   AdmittedCohort, CelluleDemand, CelluleLevel, CohortSource, CohortValue,
@@ -114,17 +115,7 @@ function sourcesDePositions(
       const key = `${source.source_id}|${source.vintage_id}|${source.observation_date ?? ''}|${source.publication_date ?? ''}`
       if (vus.has(key)) continue
       vus.add(key)
-      const attribution = source.attribution?.trim()
-      sources.push({
-        sourceId: source.source_id,
-        name: attribution || source.source_id,
-        vintageId: source.vintage_id,
-        version: source.vintage_id,
-        ...(source.observation_date ? { referenceDate: source.observation_date } : {}),
-        ...(source.publication_date ? { publicationDate: source.publication_date } : {}),
-        ...(source.license ? { licence: source.license } : {}),
-        ...(attribution ? { attribution } : {}),
-      })
+      sources.push(sourceDepuisDescripteur(source))
     }
   }
   return sources

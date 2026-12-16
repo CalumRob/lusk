@@ -34,7 +34,7 @@ import {
   FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT,
   SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
 } from '../content'
-import { sourceEvidence } from './sources'
+import { sourceEvidence, sourcesLigne } from './sources'
 import type { Territoire } from '@/payload/types'
 import { CAHIER_SCATTER_HEIGHTS } from './marks/cahierScatterGeometry'
 
@@ -87,9 +87,7 @@ const territoires = computed(() => new Map(modele.value.points.map((point) => [p
 const sourceTexteDerive = computed(() => {
   if (props.erreur) return ''
   if (modele.value.sources.entries.length) {
-    return modele.value.sources.entries
-      .map((source) => [source.name, source.version ?? source.vintageId].filter(Boolean).join(' '))
-      .join(' · ')
+    return sourcesLigne(modele.value.sources.entries)
   }
   return props.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT : FIGURE_SANS_SOURCE_TEXT
 })

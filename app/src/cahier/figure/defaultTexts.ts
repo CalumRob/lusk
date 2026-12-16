@@ -9,6 +9,7 @@ import {
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL,
 } from '../content'
 import type { FigureModel } from './core/types'
+import { sourcesLigne } from './sources'
 
 /** Les rôles éditables, dans l'ordre des nœuds du document. */
 export const RÔLES_TEXTE_FIGURE = ['title', 'subtitle', 'x', 'y', 'legend', 'source'] as const
@@ -36,9 +37,7 @@ export interface EtatTextesFigure {
 }
 
 function texteSources(sources: readonly CohortSource[]): string {
-  return sources
-    .map((source) => [source.name, source.version ?? source.vintageId].filter(Boolean).join(' '))
-    .join(' · ')
+  return sourcesLigne(sources)
 }
 
 function texteSourcesAvecLabel(sources: readonly CohortSource[], etat: EtatTextesFigure): string {

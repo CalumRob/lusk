@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { EtatTextesFigure } from '../cahier/figure/defaultTexts'
+import { sourceTexte, sourcesTexte } from '../cahier/figure/sources'
 import type { FigureModel } from '../cahier/figure/grammar'
 import { FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL } from '../cahier/content'
 import type { CohortSource } from '../atelier/types'
@@ -49,5 +50,23 @@ describe('textes par défaut de figure (#1325 r6)', () => {
     expect(surcharge.figureAxisY).toBe('')
     expect(surcharge.figureSource).toBe('')
     expect(surcharge.figureAxisX).toBe('Accès')
+  })
+
+  it('omet une attribution absente sans jamais montrer l’identifiant technique de source', () => {
+    const sansAttribution: CohortSource = {
+      sourceId: 'aedar_bretagne', name: '', vintageId: '2026-v1', version: '2026-v1',
+      referenceDate: '2026-01-01', publicationDate: '2026-09-30',
+    }
+    expect(sourceTexte(sansAttribution)).toBe('2026-v1')
+    expect(sourcesTexte([sansAttribution])).toBe('2026-v1')
+    expect(sourcesTexte([sansAttribution])).not.toContain('aedar_bretagne')
+    expect(sourceTexte({ sourceId: 'x', name: '', referenceDate: '2023-01-01' })).toBe('2023-01-01')
+    const avecAttribution: CohortSource = {
+      sourceId: 'insee_rp', name: 'INSEE - Recensement', vintageId: '2023', version: '2023',
+    }
+    expect(sourcesTexte([avecAttribution])).toBe('INSEE - Recensement (2023)')
+    const defauts = textesParDefautDeFigure(modeleAvecSource([sansAttribution]), [sansAttribution], { loading: false })
+    expect(defauts.figureSource).toBe(`${SOURCES_LABEL} : 2026-v1`)
+    expect(defauts.figureSource).not.toContain('aedar_bretagne')
   })
 })

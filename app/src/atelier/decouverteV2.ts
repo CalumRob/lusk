@@ -22,7 +22,9 @@ export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource
   const attribution = source.attribution?.trim()
   return {
     sourceId: source.source_id,
-    name: attribution || source.source_id,
+    // L'identifiant technique n'est jamais un nom lecteur : sans attribution
+    // humaine, la source n'est pas nommée (sa version et ses dates restent).
+    name: attribution || '',
     vintageId: source.vintage_id,
     version: source.vintage_id,
     ...(source.observation_date ? { referenceDate: source.observation_date } : {}),

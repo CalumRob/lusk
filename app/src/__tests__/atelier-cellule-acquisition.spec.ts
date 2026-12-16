@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { acquireCellules, planCelluleDemand } from '@/atelier/acquisition'
+import { sourcesTexte } from '@/cahier/figure/sources'
 import { cellKey, emptyAtelierState, type AtelierState, type FigureSpec } from '@/atelier/state'
 import type { MembreReference } from '@/donnees'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
@@ -205,13 +206,18 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
       value: 61,
       sources: [{
         sourceId: 'aedar_bretagne',
-        name: 'aedar_bretagne',
+        name: '',
         vintageId: '2026-v1',
         version: '2026-v1',
         publicationDate: '2026-09-30',
         licence: 'ODbL',
       }],
     })
+    const source = cohorts[0]!.values[0]!.sources[0]!
+    expect(source.name).toBe('')
+    expect(source.attribution).toBeUndefined()
+    expect(sourcesTexte([source])).toBe('2026-v1')
+    expect(sourcesTexte([source])).not.toContain('aedar_bretagne')
   })
 
   it('refuse une Cellule AEDAR sans typequ déclaré, sans requête', async () => {

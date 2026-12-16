@@ -7,9 +7,33 @@
 import type { CohortSource } from '@/atelier/types'
 import type { AedarEvidenceSource } from '@/fiche/content/themeContent'
 
+function morceauxSource(source: CohortSource): string[] {
+  const nom = source.name.trim()
+  const version = (source.version ?? source.vintageId ?? '').trim()
+  const date = (source.referenceDate ?? '').trim()
+  const morceaux: string[] = []
+  if (nom) morceaux.push(nom)
+  if (version) morceaux.push(version)
+  else if (date) morceaux.push(date)
+  return morceaux
+}
+
+/** Une source sur une ligne : attribution humaine puis millésime (ou date), jamais un id. */
+export function sourceLigne(source: CohortSource): string {
+  return morceauxSource(source).join(' ')
+}
+
+/** Les sources d'une figure en une ligne « A 2023 · B 2024 », sans attribution vide. */
+export function sourcesLigne(sources: readonly CohortSource[]): string {
+  return sources.map(sourceLigne).join(' · ')
+}
+
+/** La provenance d'une source sur la page Sources : « Attribution (millésime) ». */
 export function sourceTexte(source: CohortSource): string {
-  const version = source.version ?? source.vintageId
-  return version ? `${source.name} (${version})` : source.name
+  const nom = source.name.trim()
+  const version = (source.version ?? source.vintageId ?? '').trim()
+  if (nom && version) return `${nom} (${version})`
+  return sourceLigne(source)
 }
 
 export function sourcesTexte(sources: readonly CohortSource[]): string {
