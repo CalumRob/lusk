@@ -52,6 +52,21 @@ const reference: Territoire[] = [
 const CAHIER_REGION = reference.find((t) => t.territoire === '53')!
 const CAHIER_COMMUNE = reference.find((t) => t.territoire === '22001')!
 
+const EPCI_VARIABLE = '200000013'
+
+function referenceAvecEpci(nombreCommunes: number): Territoire[] {
+  const epci = reference.find((t) => t.type === 'epci' && t.territoire === EPCI_VARIABLE)
+  const communes: Territoire[] = Array.from({ length: nombreCommunes }, (_, index) => ({
+    territoire: String(40001 + index), type: 'commune', nom: `Commune ${index + 1}`, epci: EPCI_VARIABLE,
+    departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC',
+  }))
+  return [
+    ...reference.filter((t) => t.territoire !== EPCI_VARIABLE),
+    ...communes,
+    epci ?? { territoire: EPCI_VARIABLE, type: 'epci', nom: 'EPCI Variable', epci: null, departement: '22' },
+  ]
+}
+
 const HORIZONS = [
   { value: '5', label: '5 min', unit: 'minutes' },
   { value: '10', label: '10 min', unit: 'minutes' },
@@ -863,5 +878,232 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(segGen.placement).toBeUndefined()
     expect(segFixe.territory).toEqual(FIXED_REGION)
     expect(segFixe.placement).toBeUndefined()
+  })
+
+  it('Aperçu pile entière : compte les membres une fois et annonce la réplication par membre', async () => {
+    const base = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, { kind: 'fixed', type: 'epci', id: EPCI_VARIABLE }), segment(CELL2, { kind: 'fixed', type: 'epci', id: EPCI_VARIABLE })]),
+      ]),
+    ])
+    const spec: CahierFigureSpec = {
+      ...base,
+      bars: { ...base.bars!, labels: { b1: 'Barre double' } },
+    }
+    const w = monterChoix(spec, { reference: referenceAvecEpci(13) })
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    let dialogue = w.find('[data-dialogue-developper]')
+    expect(dialogue.find('[data-pile-repliquee]').exists()).toBe(false)
+    await dialogue.find('[data-annuler-developper]').trigger('click')
+    // La sélection couvre maintenant toute la pile : réplication par membre.
+    await w.find('[data-territoire-cible="b1::1"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    dialogue = w.find('[data-dialogue-developper]')
+    expect(dialogue.findAll('[data-groupe-compte]')).toHaveLength(1)
+    const note = dialogue.findAll('[data-pile-repliquee]')
+    expect(note).toHaveLength(1)
+    expect(note[0]!.text()).toContain('répliquée par membre')
+    expect(note[0]!.text()).toContain('13 barres')
+  })
+
+  it('Avertit sans bloquer au-delà de 12 membres dans un même créneau, et se tait à 12 et en nouveaux créneaux', async () => {
+    const build = (referenceTest: Territoire[]) => {
+      const spec = docBarres([
+        groupe('g1', [barre('b1', [segment(CELL, { kind: 'fixed', type: 'epci', id: EPCI_VARIABLE })])]),
+      ])
+      return monterChoix(spec, { reference: referenceTest })
+    }
+    const w12 = build(referenceAvecEpci(12))
+    await attendreAcquisitions()
+    await w12.find('[data-onglet="territoire"]').trigger('click')
+    await w12.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w12.find('[data-developper]').trigger('click')
+    expect(w12.find('[data-dialogue-developper] [data-avertissement-creneau]').exists()).toBe(false)
+    expect(w12.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+
+    const w13 = build(referenceAvecEpci(13))
+    await attendreAcquisitions()
+    await w13.find('[data-onglet="territoire"]').trigger('click')
+    await w13.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w13.find('[data-developper]').trigger('click')
+    const dialogue = w13.find('[data-dialogue-developper]')
+    const alerte = dialogue.find('[data-avertissement-creneau]')
+    expect(alerte.exists()).toBe(true)
+    expect(alerte.text()).toContain('Nouveaux créneaux')
+    expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+    await dialogue.find('[data-placement-option="nouveaux-groupes"] input').setValue(true)
+    expect(dialogue.find('[data-avertissement-creneau]').exists()).toBe(false)
+    expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('Avertit sans bloquer quand la figure dépasserait 100 barres après l’opération', async () => {
+    const build = (nombre: number) => {
+      const barres = Array.from({ length: nombre }, (_, index) => barre(`b${index + 1}`, [segment(CELL, FIXED_REGION)]))
+      return monterChoix(docBarres([groupe('g1', barres)]))
+    }
+    const w100 = build(97)
+    await attendreAcquisitions()
+    await w100.find('[data-onglet="territoire"]').trigger('click')
+    await w100.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w100.find('[data-developper]').trigger('click')
+    await w100.find('[data-niveau-option="commune"] input').setValue(true)
+    expect(w100.find('[data-dialogue-developper] [data-avertissement-total]').exists()).toBe(false)
+    expect(w100.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+
+    const w101 = build(98)
+    await attendreAcquisitions()
+    await w101.find('[data-onglet="territoire"]').trigger('click')
+    await w101.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w101.find('[data-developper]').trigger('click')
+    await w101.find('[data-niveau-option="commune"] input').setValue(true)
+    const alerte = w101.find('[data-dialogue-developper] [data-avertissement-total]')
+    expect(alerte.exists()).toBe(true)
+    expect(alerte.text()).toContain('100')
+    expect(alerte.text()).toContain('101')
+    expect(w101.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('Territoire(s) : sélection vide = pas d’éditeur de filtre, texte d’aide seulement', async () => {
+    const spec = docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_EPCI_X)])])])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    expect(w.find('[data-filtre-territoire]').exists()).toBe(false)
+    const hint = w.find('[data-filtre-territoire-vide]')
+    expect(hint.exists()).toBe(true)
+    expect(hint.text()).toContain('filtre de population')
+  })
+
+  it('Territoire(s) : la portée du filtre nomme la ou les sous-barres propriétaires des segments choisis', async () => {
+    const base = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_EPCI_X)]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const spec: CahierFigureSpec = {
+      ...base,
+      bars: { ...base.bars!, labels: { b1: 'Barre A', b2: 'Barre B' } },
+    }
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    expect(w.find('[data-filtre-territoire]').exists()).toBe(true)
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Barre A »')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre des barres « Barre A », « Barre B »')
+  })
+
+  it('Territoire(s) : éditer une condition met à jour le brouillon de la barre, identique dans l’onglet Filtre', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_EPCI_X)]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    const filtre = w.find('[data-filtre-territoire]')
+    await filtre.find('[data-filtre-ajouter-condition]').trigger('click')
+    await filtre.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await filtre.find('[data-filtre-categorie="C"]').trigger('click')
+    expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect(w.find('[data-filtre-resume]').text()).toContain('ittoral')
+    // L'onglet Filtre montre la même portée et le même brouillon de barre.
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect(w.find('[data-canvas-portee] [data-barre-id="b1"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-canvas-portee] [data-barre-id="b2"]').attributes('aria-pressed')).toBe('false')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    expect(w.find('[data-filtre-condition-lettre="A"]').exists()).toBe(true)
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const filtreBarre = saved.bars!.bars[0]!.barres[0]!.filtre
+    expect(filtreBarre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(saved.filtre).toBeUndefined()
+    expect(saved.bars!.bars[0]!.barres[1]!.filtre).toBeUndefined()
+  })
+
+  it('Territoire(s) Courbe : la sélection édite le brouillon de la figure, retrouvé dans l’onglet Filtre', async () => {
+    const spec = docCourbe([serie('s1', FIXED_REGION)])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="s1"]').trigger('click')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la figure')
+    const filtre = w.find('[data-filtre-territoire]')
+    await filtre.find('[data-filtre-ajouter-condition]').trigger('click')
+    await filtre.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await filtre.find('[data-filtre-categorie="C"]').trigger('click')
+    expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    expect((w.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+  })
+
+  it('Territoire(s) : édition multi-barres puis changement de sélection scelle le brouillon sur les barres quittées', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_EPCI_X)]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    const filtre = w.find('[data-filtre-territoire]')
+    await filtre.find('[data-filtre-ajouter-condition]').trigger('click')
+    await filtre.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await filtre.find('[data-filtre-categorie="C"]').trigger('click')
+    // Changer de sélection scelle l'édition multi sur b1+b2 avant de charger b1 seule.
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Indicateur »')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const [b1, b2] = saved.bars!.bars[0]!.barres
+    expect(b1!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(b2!.filtre?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(b1!.filtre).not.toBe(b2!.filtre)
+  })
+
+  it('Territoire(s) : les compteurs du dialogue Développer suivent le brouillon de barre édité dans le panneau', async () => {
+    const spec = docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_EPCI_X)])])])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    expect(w.find('[data-niveau-option="commune"] [data-groupe-compte]').text()).toContain('2 communes retenues sur 2')
+    await w.find('[data-annuler-developper]').trigger('click')
+    const filtre = w.find('[data-filtre-territoire]')
+    await filtre.find('[data-filtre-ajouter-condition]').trigger('click')
+    await filtre.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await filtre.find('[data-filtre-categorie="C"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    expect(w.find('[data-niveau-option="commune"] [data-groupe-compte]').text()).toContain('1 commune retenue sur 2')
+    expect(w.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('Territoire(s) : les compteurs du dialogue Développer suivent le brouillon de figure édité dans l’onglet Filtre', async () => {
+    const spec = docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_EPCI_X)])])])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="filtre"]').trigger('click')
+    await w.find('[data-filtre-ajouter-condition]').trigger('click')
+    await w.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await w.find('[data-filtre-categorie="C"]').trigger('click')
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    expect(w.find('[data-niveau-option="commune"] [data-groupe-compte]').text()).toContain('1 commune retenue sur 2')
   })
 })

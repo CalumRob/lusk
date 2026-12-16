@@ -133,12 +133,15 @@ const barresFiltreChoisies = ref<string[]>([])
 function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
   return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
 }
-/** Les sous-barres choisies dans l'ORDRE ÉCRIT des barres (jamais l'ordre des clics, #1453). */
-function idsBarresChoisiesDansLordre(): string[] {
-  const choisis = new Set(barresFiltreChoisies.value)
+function idsBarresDansLordre(ids: readonly string[]): string[] {
+  const choisis = new Set(ids)
   return sousBarres(draftBars.value)
     .map((sous) => idBarre(sous.barre, sous.indexPlat))
     .filter((id) => choisis.has(id))
+}
+/** Les sous-barres choisies dans l'ORDRE ÉCRIT des barres (jamais l'ordre des clics, #1453). */
+function idsBarresChoisiesDansLordre(): string[] {
+  return idsBarresDansLordre(barresFiltreChoisies.value)
 }
 /** La clé du contexte d'édition courant : la figure, ou le PREMIER id de barre choisi (ordre écrit). */
 function clePorteeCourante(): string {
@@ -226,6 +229,24 @@ function basculerBarreFiltre(barId: string): void {
   porteeFiltre.value = barresFiltreChoisies.value.length ? 'barres' : 'figure'
   // Toute nouvelle sélection repart d'un multi-sélection NON éditée : seule une
   // édition ultérieure en multi-sélection active la copie sur les barres choisies.
+  multiSelectionEditee.value = false
+  basculerContexteFiltre(cleAvant)
+}
+/**
+ * Sélection dans l'onglet Territoire(s) : la portée du filtre suit les
+ * sous-barres propriétaires des segments choisis (Barres) ou la figure
+ * (Courbe, sélection vide). Même machinerie de brouillons que l'onglet Filtre :
+ * le geste multi-barres en attente est scellé avant tout changement de portée,
+ * puis le brouillon de la portée quittée est rangé et celui de la nouvelle chargée.
+ */
+function surSelectionTerritoireFiltre(barIds: readonly string[]): void {
+  const cible = estBarres.value ? idsBarresDansLordre(barIds) : []
+  const porteeCible: 'figure' | 'barres' = cible.length ? 'barres' : 'figure'
+  if (porteeFiltre.value === porteeCible && barresFiltreChoisies.value.join(',') === cible.join(',')) return
+  const cleAvant = clePorteeCourante()
+  scellerMultiSelectionEditee()
+  barresFiltreChoisies.value = cible
+  porteeFiltre.value = porteeCible
   multiSelectionEditee.value = false
   basculerContexteFiltre(cleAvant)
 }
@@ -516,12 +537,28 @@ const erreurFiltreBrouillon = computed(() => {
   }
   return null
 })
-const resumeFiltreBrouillon = computed(() => {
+/** Verbalisation du filtre actif de la portée courante, ou null s'il n'y a aucune condition active. */
+const resumeFiltrePortee = computed<string | null>(() => {
   const actives = Object.values(draftFiltre.value.conditions).filter((c) => !c.libre)
-  if (!actives.length) return FIGURE_FILTRE_AUCUN_LABEL
+  if (!actives.length) return null
   return verbaliserFiltre(draftFiltre.value, { discovery: props.discovery, reference: props.reference })
-    ?? (draftFiltre.value.expression || FIGURE_FILTRE_AUCUN_LABEL)
+    ?? (draftFiltre.value.expression || null)
 })
+const resumeFiltreBrouillon = computed(() => resumeFiltrePortee.value ?? FIGURE_FILTRE_AUCUN_LABEL)
+
+/** Le contexte FiltreEditor partagé entre l'onglet Filtre et le panneau Territoire(s). */
+const contexteFiltreTerritoire = computed(() => ({
+  niveauLignes: draftLevel.value,
+  niveauSegment: niveauSegmentBarres.value,
+  territoiresSegments: territoiresSegments.value,
+  mode: estBarres.value ? 'barres' as const : estCourbe.value ? 'courbe' as const : 'nuage' as const,
+  discovery: props.discovery,
+  reference: props.reference,
+  cohorts: draftCohorts.value,
+  chargement: valeursChargement.value,
+  apercu: apercuFiltreBrouillon.value,
+  territoire: props.territoire,
+}))
 
 /** Les cellules de la bande partagée (#1089 revue C) : mêmes formes Nuage et Barres. */
 const ongletsNuage = computed<OngletDonnee[]>(() => [
@@ -1587,9 +1624,14 @@ function onLevelChange(next: FigureLevel): void {
           :cohorts="draftCohorts"
           :filtre-figure="filtreFigureTerritoire"
           :filtres-barres="filtresBarresTerritoire"
+          :filtre-courant="draftFiltre"
+          :filtre-resume="resumeFiltrePortee"
+          :contexte-filtre="contexteFiltreTerritoire"
           :loading="valeursChargement"
           @update:bars="draftBars = $event"
           @update:courbe="draftCourbe = $event"
+          @maj-filtre="surDraftFiltre"
+          @maj-portee-filtre="surSelectionTerritoireFiltre"
         />
       </template>
       <div v-else-if="isInsertStart" class="choix-donnees__debut">

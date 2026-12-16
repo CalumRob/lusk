@@ -437,6 +437,27 @@ export function figureTerritoireGroupeCompteLabel(source: string, porteeFiltre: 
 export function figureTerritoireMotifBloqueLabel(source: string, porteeFiltre: string, motif: string): string {
   return `${source} — ${porteeFiltre} : ${motif}`
 }
+/** Aperçu d'une pile entière développée : répliquée par membre, comptée une seule fois. */
+export function figureTerritoirePileRepliqueeLabel(libelleBarre: string, nombreBarres: number): string {
+  return `La pile « ${libelleBarre} » est répliquée par membre : ${nombreBarres} barre${nombreBarres > 1 ? 's' : ''}.`
+}
+/** Seuil d'avertissement non bloquant : membres dans un même créneau en placement « dans le créneau ». */
+export const FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU = 12
+export const FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT = 'Plus de 12 membres dans un même créneau : choisissez « Nouveaux créneaux » pour les répartir.'
+/** Seuil d'avertissement non bloquant : barres totales de la figure après l'opération. */
+export const FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE = 100
+export function figureTerritoireAvertissementTotalLabel(nombreBarres: number): string {
+  return `La figure dépasserait ${FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE} barres (${nombreBarres}) : les barres s’affineront pour tenir dans leurs créneaux.`
+}
+/** Portée du filtre de population dans l'onglet Territoire(s) (#1488). */
+export function figureTerritoireFiltreBarreLabel(libelle: string): string {
+  return `Filtre de la barre « ${libelle} »`
+}
+export function figureTerritoireFiltreBarresLabel(libelles: readonly string[]): string {
+  return `Filtre des barres « ${libelles.join(' », « ')} »`
+}
+export const FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL = 'Filtre de la figure'
+export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son filtre de population.'
 
 /* ------------------------------------------ Filtre de population (#1089) */
 
