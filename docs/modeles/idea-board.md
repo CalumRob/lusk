@@ -130,6 +130,31 @@ Each feeds several Modèles; build once.
 - **Naive causal:** PVD / ACV effects (matched DiD, selection is political); new peripheral
   supermarket → centre (event study, Sirene panel).
 
+### ZRR / FRR (rural revitalisation zoning)
+- **Question:** did classification change anything — creations, jobs, health professionals
+  setting up?
+- **Rule (ANCT documentation, ZRR 2017):** classification is decided at **EPCI** level — EPCI
+  density ≤ median of EPCI densities AND median income per UC ≤ median of EPCI medians — and
+  applies to every commune of the EPCI. Communes leaving in 2017 kept the effects from 2018
+  (« sortantes »); FRR replaced ZRR on 1 July 2024, reversal for some by arrêté of 14 April 2025.
+- **Counted 2026-12-16 (ANCT historical lists, Breton communes):** classified 133 (2014) →
+  235 (2017). Of 1,233 communes matched across COG: 87 stayed in, **148 entered**, 44 left
+  (but kept the effects — so leaving is a weak treatment), 954 never; 37 unmatched (communes
+  nouvelles).
+- **Designs:**
+  - threshold on the EPCI criteria (density, income) — needs all French EPCIs (~1,250) for
+    power, Breton results shown;
+  - **commune size enters through the EPCI aggregate:** a commune weighs in its EPCI's density
+    and median income in proportion to its population, so a large town decides its EPCI's side
+    of the threshold while small communes inherit it — for small communes in EPCIs near the
+    threshold, status is close to exogenous to their own situation;
+  - NOTRe 2017 mergers moved EPCI aggregates across the threshold at the same date.
+- **Outcomes:** Sirene creations and transfers, Flores jobs, health professionals (the
+  exemptions targeted them; ties to AEDAR health access).
+- **Expect:** national ZRR evaluations found little or no effect; a Breton null still reads.
+- **To verify:** whether the 2024 FRR rules add a commune-level criterion; EPCI 2017 density
+  and income values (to place Breton EPCIs relative to the medians).
+
 ### Littoral et risques
 - **Question:** what is exposed, and is the risk priced?
 - **Model:** hedonic DVF (DPE label, AEDAR access, coastal distance, Géorisques exposure,
@@ -157,5 +182,6 @@ Each feeds several Modèles; build once.
 - **Âges** — republishing MIGCOM is not original; not dense enough.
 - **Argent public** — descriptive; programme evaluation lives in Centres-bourgs.
 - **Fibre rollout DiD** — too much of a classic.
-- **1,000-inhabitant electoral rule, DGF thresholds, communes nouvelles, NOTRe, FRR** — off-topic
-  outcomes, too few Breton units, compound treatments or policy reversal.
+- **1,000-inhabitant electoral rule, DGF thresholds, communes nouvelles** — off-topic outcomes,
+  too few Breton units or compound treatments. (NOTRe and FRR come back inside the ZRR / FRR
+  entry above.)
