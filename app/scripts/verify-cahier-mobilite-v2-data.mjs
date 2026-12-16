@@ -17,7 +17,7 @@
  *   LUSK_VERIFY_OUT (default E:\Temp\opencode\wave1\verify-1505\; a .json path accepted)
  */
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createServer } from 'vite'
 
@@ -41,7 +41,19 @@ const rapport = {
   },
   targets: [],
   failures: [],
-  requests: { layer: 0, values: [], resources: [] },
+  requests: { layer: 0, values: [], resources: [], scenarios: null },
+}
+
+/** Version du catalogue par ressource : chaque URL de valeurs porte `version=`. */
+const versionParRessource = new Map()
+function urlValeur (id, params = []) {
+  const tous = [...params]
+  const version = versionParRessource.get(id)
+  if (version !== undefined) tous.push(`version=${encodeURIComponent(version)}`)
+  return `/api/v2/values/${encodeURIComponent(id)}${tous.length ? `?${tous.join('&')}` : ''}`
+}
+function parametresUrl (url) {
+  return [...new URL(url, 'http://lusk.test').searchParams.keys()]
 }
 
 /* --------------------------------------------------------------- raw API / fetch seam */
@@ -86,6 +98,7 @@ const MODES_SYNTHESE_AEDAR = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'
 const STATS_DISTRIBUTION_AEDAR = ['min', 'decile1', 'decile2', 'decile3', 'decile4',
   'decile5', 'decile6', 'decile7', 'decile8', 'decile9', 'max']
 const TYPEQU_INITIAL = 'B207'
+const HORIZON_PART = '15'
 
 /* --------------------------------------------------------------- independent raw helpers */
 
@@ -379,18 +392,27 @@ let codeSortie = 0
 
 try {
   await server.listen()
-  const { acquerirMobiliteV2 } = await server.ssrLoadModule('/src/fiche/mobilite/donneesMobiliteV2.ts')
-  const { acquerirAedarV2, appliquerSectionsAedarV2, chargerDetailExplorateurV2 } =
+  const { acquerirMobiliteV2, declarationsMobiliteV2, resoudreMobiliteV2 } =
+    await server.ssrLoadModule('/src/fiche/mobilite/donneesMobiliteV2.ts')
+  const { acquerirAedarV2, appliquerSectionsAedarV2, chargerDetailExplorateurV2,
+    declarationsPage1Aedar, construireSectionsAedarV2 } =
     await server.ssrLoadModule('/src/fiche/mobilite/aedarMobiliteV2.ts')
   const { libelleCleV2 } = await server.ssrLoadModule('/src/contenu/libellesV2.ts')
   const { resolveMobiliteThemeContent } = await server.ssrLoadModule('/src/fiche/content/themeContent.ts')
   const { echelleUnite } = await server.ssrLoadModule('/src/comparaison/loi.ts')
   const { reference, catalogue } = await server.ssrLoadModule('/src/donnees/index.ts')
+  const { acquireCelluleRefs, prefetchCelluleRefs } = await server.ssrLoadModule('/src/cellules/index.ts')
 
   const rawReference = await getJson('/api/v2/targets/tous_territoires')
   const rawCatalogue = await getJson('/api/v2/catalogue')
   if (!rawReference || !Array.isArray(rawReference.members)) throw new Error('Référence v2 brute invalide.')
   if (!rawCatalogue || !Array.isArray(rawCatalogue.resources)) throw new Error('Catalogue v2 brut invalide.')
+  for (const entree of rawCatalogue.resources) {
+    const id = entree?.resource_id ?? entree?.descriptor?.resource_id
+    if (typeof id === 'string' && typeof entree?.content_hash === 'string') {
+      versionParRessource.set(id, entree.content_hash)
+    }
+  }
   const referenceLue = await reference()
   const catalogueLue = await catalogue()
   if (referenceLue.version !== rawReference.reference_version ||
@@ -839,42 +861,178 @@ try {
   verifier(doublons.length === 0, 'requests', {
     kind: 'duplicate_resource_read', duplicates: [...new Set(doublons)],
   })
+  const paramKey = (url, cle) => new URL(url, 'http://lusk.test').searchParams.get(cle)
   const partUrls = rapport.requests.values.filter((url) => url.startsWith('/api/v2/values/aedar_part'))
   const moyUrls = rapport.requests.values.filter((url) => url.startsWith('/api/v2/values/aedar_moyenne'))
   const distUrls = rapport.requests.values.filter((url) => url.startsWith('/api/v2/values/aedar_distribution'))
   verifier(partUrls.length > 0 && partUrls.every((url) =>
-    url.startsWith('/api/v2/values/aedar_part?cibles=') && !url.includes('typequ=')), 'requests', {
+    url.startsWith('/api/v2/values/aedar_part?cibles=') && !url.includes('typequ=') &&
+    paramKey(url, 'horizon') === HORIZON_PART), 'requests', {
     kind: 'aedar_part_not_by_cibles', urls: partUrls,
   })
-  const filtreTypequAttendu = (url, id) => url === `/api/v2/values/${id}?typequ=${TYPEQU_INITIAL}` ||
-    (url.includes('?cibles=') && url.includes(`&typequ=${TYPEQU_INITIAL}`))
+  const filtreTypequAttendu = (url) => {
+    const params = parametresUrl(url)
+    if (params.length === 1 && params[0] === 'version') return true
+    return paramKey(url, 'typequ') === TYPEQU_INITIAL &&
+      params.every((cle) => ['cibles', 'typequ', 'version'].includes(cle))
+  }
   verifier(moyUrls.length > 0 && moyUrls.every((url) => filtreTypequAttendu(url, 'aedar_moyenne')), 'requests', {
     kind: 'aedar_moyenne_filter_unexpected', urls: moyUrls,
   })
   verifier(distUrls.length > 0 && distUrls.every((url) => filtreTypequAttendu(url, 'aedar_distribution')), 'requests', {
     kind: 'aedar_distribution_filter_unexpected', urls: distUrls,
   })
-  const valeursFiltrees = rapport.requests.values.filter((url) => url.includes('?'))
+  // Toute URL de valeurs porte le fingerprint du catalogue et seuls les
+  // paramètres déclarés (cibles, axe filtré, version) apparaissent.
+  const versionsManquantes = layerRequests.filter((url) => url.startsWith('/api/v2/values/') &&
+    (paramKey(url, 'version') === null || paramKey(url, 'version') !== versionParRessource.get(
+      decodeURIComponent(url.split('/')[4].split('?')[0]))))
+  verifier(versionsManquantes.length === 0, 'requests', {
+    kind: 'value_read_missing_version', urls: versionsManquantes,
+  })
+  const valeursFiltrees = rapport.requests.values.filter((url) => parametresUrl(url).some((cle) =>
+    cle !== 'version'))
   const filtresInattendus = valeursFiltrees.filter((url) => {
-    if (url.startsWith('/api/v2/values/aedar_part?')) return false
-    if (url.startsWith('/api/v2/values/aedar_moyenne?')) return false
-    if (url.startsWith('/api/v2/values/aedar_distribution?')) return false
-    return !url.endsWith('?typequ=' + TYPEQU_INITIAL)
+    const params = parametresUrl(url)
+    const id = decodeURIComponent(url.split('/')[4].split('?')[0])
+    if (id === 'aedar_part') return !params.every((cle) => ['cibles', 'horizon', 'version'].includes(cle))
+    if (id === 'aedar_moyenne' || id === 'aedar_distribution') {
+      return !params.every((cle) => ['cibles', 'typequ', 'version'].includes(cle))
+    }
+    return !params.every((cle) => cle === 'version')
   })
   verifier(filtresInattendus.length === 0, 'requests', {
     kind: 'unexpected_resource_filter', urls: filtresInattendus,
   })
-  verifier(moyUrls.some((url) => url === `/api/v2/values/aedar_moyenne?typequ=${TYPEQU_INITIAL}`) ||
-    distUrls.some((url) => url === `/api/v2/values/aedar_distribution?typequ=${TYPEQU_INITIAL}`), 'requests', {
+  verifier(moyUrls.some((url) => url === urlValeur('aedar_moyenne', [`typequ=${TYPEQU_INITIAL}`])) ||
+    distUrls.some((url) => url === urlValeur('aedar_distribution', [`typequ=${TYPEQU_INITIAL}`])), 'requests', {
     kind: 'aedar_whole_compare_reads_missing', moyUrls, distUrls,
   })
+
+  // ---- preuve cellules/ + listes de requêtes page 1 vs cahier entier (#1544)
+  const fichiersCahier = [
+    'src/fiche/mobilite/donneesMobiliteV2.ts',
+    'src/fiche/mobilite/aedarMobiliteV2.ts',
+    'src/views/TerritoireView.vue',
+  ]
+  const lecturesDirectes = fichiersCahier.filter((chemin) => {
+    const source = readFileSync(resolve(appRoot, chemin), 'utf8')
+    return /\b(?:ressource|ressourcePourCibles)\s*\(/u.test(source)
+  })
+  verifier(lecturesDirectes.length === 0, 'cellules', {
+    kind: 'direct_layer_read_in_cahier', fichiers: lecturesDirectes,
+  })
+  const cleScenario = cleMembre(communeRef)
+  const cibleScenario = referenceLue.parCle.get(cleScenario)
+  const resolutionScenario = resoudreMobiliteV2(referenceLue, 'commune', communeRef.territory_id, undefined)
+  if (!cibleScenario || !resolutionScenario.cible) throw new Error('Cible de scénario absente de la référence.')
+  const declarationsPage1 = declarationsPage1Aedar({
+    reference: referenceLue,
+    catalogue: catalogueLue,
+    cible: cibleScenario,
+    comparaison: resolutionScenario.comparaison,
+    horizon: 15,
+  })
+  const declarationsPages = declarationsMobiliteV2({
+    reference: referenceLue,
+    catalogue: catalogueLue,
+    resolution: resolutionScenario,
+  })
+  const avecFetchNeuf = async (fn) => {
+    const urls = []
+    const precedente = globalThis.fetch
+    globalThis.fetch = (input, init) => {
+      const texte = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input)
+      if (texte.startsWith('/')) {
+        urls.push(texte)
+        return rawFetch(`${origin}${texte}`, init)
+      }
+      return rawFetch(input, init)
+    }
+    try {
+      await fn()
+    } finally {
+      globalThis.fetch = precedente
+    }
+    return urls
+  }
+  const urlsPage1 = await avecFetchNeuf(async () => {
+    await acquireCelluleRefs(declarationsPage1)
+  })
+  const urlsCahierEntier = await avecFetchNeuf(async () => {
+    await acquireCelluleRefs(declarationsPage1)
+    await prefetchCelluleRefs([...declarationsPages.partage, ...declarationsPages.transit])
+  })
+  const valeursPage1 = urlsPage1.filter((url) => url.startsWith('/api/v2/values/'))
+  const metadonneesPage1 = urlsPage1.filter((url) => !url.startsWith('/api/v2/values/'))
+  const attenduPage1 = [
+    urlValeur('aedar_diversite'),
+    urlValeur('aedar_volume'),
+    urlValeur('aedar_part', [`cibles=${encodeURIComponent(cleScenario)}`, `horizon=${HORIZON_PART}`]),
+    urlValeur('aedar_moyenne'),
+    urlValeur('aedar_distribution'),
+    urlValeur('aedar_moyenne', [`typequ=${TYPEQU_INITIAL}`]),
+    urlValeur('aedar_distribution', [`typequ=${TYPEQU_INITIAL}`]),
+  ]
+  const valeursPage1Triees = [...valeursPage1].sort()
+  const attenduPage1Trie = [...attenduPage1].sort()
+  verifier(JSON.stringify(valeursPage1Triees) === JSON.stringify(attenduPage1Trie), 'requests', {
+    kind: 'page1_request_list_unexpected', expected: attenduPage1Trie, actual: valeursPage1Triees,
+  })
+  verifier(metadonneesPage1.length === 2 &&
+    metadonneesPage1.includes('/api/v2/catalogue') &&
+    metadonneesPage1.some((url) => url.startsWith('/api/v2/targets/tous_territoires?version=')), 'requests', {
+    kind: 'page1_metadata_requests_unexpected', meta: metadonneesPage1,
+  })
+  const ressourcesPages = [...new Set([...declarationsPages.partage, ...declarationsPages.transit]
+    .map((lecture) => lecture.cell.resource))].sort()
+  const urlsAjoutees = urlsCahierEntier.filter((url) => !urlsPage1.includes(url))
+  const attenduAutres = [...new Set(ressourcesPages.map((id) => urlValeur(id)))].sort()
+  const urlsAjouteesTriees = [...new Set(urlsAjoutees)].sort()
+  verifier(ressourcesPages.length === 16 && urlsAjoutees.length === 16 &&
+    JSON.stringify(urlsAjouteesTriees) === JSON.stringify(attenduAutres), 'requests', {
+    kind: 'prefetched_page_requests_unexpected', expected: attenduAutres, actual: urlsAjouteesTriees,
+  })
+  verifier(urlsCahierEntier.length === urlsPage1.length + 16, 'requests', {
+    kind: 'whole_cahier_request_count', page1: urlsPage1.length, total: urlsCahierEntier.length,
+  })
+  const urlGaufre = urlValeur('aedar_part', [
+    `cibles=${encodeURIComponent(cleScenario)}`, `horizon=${HORIZON_PART}`,
+  ])
+  verifier(valeursPage1.includes(urlGaufre) && paramKey(urlGaufre, 'horizon') === HORIZON_PART &&
+    !valeursPage1.some((url) => url.startsWith('/api/v2/values/aedar_part?') && paramKey(url, 'horizon') !== HORIZON_PART),
+  'requests', {
+    kind: 'waffle_horizon_url_missing', expected: urlGaufre, actual: valeursPage1,
+  })
+  rapport.requests.scenarios = {
+    target: cleScenario,
+    page1: {
+      http: urlsPage1,
+      metadata: metadonneesPage1,
+      values: valeursPage1,
+      lectureLogiqueCount: 5,
+      refusedWholeRetries: [urlValeur('aedar_moyenne'), urlValeur('aedar_distribution')]
+        .filter((url) => valeursPage1.includes(url)),
+    },
+    wholeCahier: {
+      http: urlsCahierEntier,
+      values: urlsCahierEntier.filter((url) => url.startsWith('/api/v2/values/')),
+      prefetched: urlsAjoutees,
+      prefetchedCount: urlsAjoutees.length,
+    },
+  }
 
   mkdirSync(dirname(outFile), { recursive: true })
   writeFileSync(outFile, `${JSON.stringify(rapport, null, 2)}\n`, 'utf8')
   console.log('')
   console.log(`TOTAL targets: ${rapport.totals.targets} — PASS ${rapport.totals.targetsPassed} / FAIL ${rapport.totals.targetsFailed} (${rapport.totals.checks} checks)`)
   console.log(`Facts ${rapport.totals.facts}, comparisons ${rapport.totals.comparisons}, ranks ${rapport.totals.ranks}, curve points ${rapport.totals.curvePoints}, markers ${rapport.totals.markers}, contents ${rapport.totals.contents}`)
-  console.log(`Layer requests: ${rapport.requests.layer} (${rapport.requests.resources.length} resources, one read each)`)
+  console.log(`Layer requests: ${rapport.requests.layer} (${rapport.requests.resources.length} distinct value URLs)`)
+  const scenarios = rapport.requests.scenarios
+  if (scenarios) {
+    console.log(`Page 1 first paint: ${scenarios.page1.http.length} HTTP = ${scenarios.page1.metadata.length} meta + ${scenarios.page1.values.length} value URLs (${scenarios.page1.lectureLogiqueCount} logical reads, ${scenarios.page1.refusedWholeRetries.length} whole reads refused 413 once)`)
+    console.log(`Whole cahier: ${scenarios.wholeCahier.http.length} HTTP = page 1 + ${scenarios.wholeCahier.prefetchedCount} prefetched value reads`)
+  }
   console.log(`Failures: ${rapport.totals.failures}`)
   console.log(`Report: ${outFile}`)
   codeSortie = rapport.totals.failures > 0 ? 1 : 0
@@ -933,8 +1091,12 @@ async function verifierAedarPage (ctx) {
   const rawDiv = await lireRessourceBrute('aedar_diversite')
   const rawVol = await lireRessourceBrute('aedar_volume')
   const rawPart = await lireRessourceBrute('aedar_part', { cibles: [focalCle] })
-  verifier(layerRequests.includes(`/api/v2/values/aedar_part?cibles=${encodeURIComponent(focalCle)}`), tag, {
-    kind: 'aedar_part_cibles_read_missing', expected: focalCle,
+  const urlPartAttendue = urlValeur('aedar_part', [
+    `cibles=${encodeURIComponent(focalCle)}`,
+    `horizon=${HORIZON_PART}`,
+  ])
+  verifier(layerRequests.includes(urlPartAttendue), tag, {
+    kind: 'aedar_part_cibles_read_missing', expected: urlPartAttendue,
   })
   verifier(Array.isArray(rawPart.targets) && rawPart.targets.length === 1 && rawPart.targets[0] === focalCle, tag, {
     kind: 'aedar_part_raw_targets_mismatch', actual: rawPart.targets,
@@ -942,8 +1104,8 @@ async function verifierAedarPage (ctx) {
   verifier(rawPart.rows.every((row) => row.statuses.length === 1 && row.numerators.length === 1), tag, {
     kind: 'aedar_part_cibles_not_single_target',
   })
-  verifier(layerRequests.includes('/api/v2/values/aedar_diversite') &&
-    layerRequests.includes('/api/v2/values/aedar_volume'), tag, { kind: 'aedar_summaries_whole_read_missing' })
+  verifier(layerRequests.includes(urlValeur('aedar_diversite')) &&
+    layerRequests.includes(urlValeur('aedar_volume')), tag, { kind: 'aedar_summaries_whole_read_missing' })
 
   const units = content.units
   verifier(units.map((unit) => unit.key).join(',') ===
@@ -1119,7 +1281,9 @@ async function verifierAedarPage (ctx) {
         for (const mode of MODES_SYNTHESE_AEDAR) {
           const rowIndex = indexPart.get(cleCoord({ typequ, horizon, mode }))
           const propre = rowIndex === undefined ? null : cellulePropreIndependante(rawPart, rawPart.rows[rowIndex], 0, echellePart)
-          const attendu = propre === null ? null : propre / echellePart
+          // La gaufre ne lit que l'horizon choisi (15 min par défaut) : les
+          // autres horizons restent absents, jamais recopiés.
+          const attendu = horizon === HORIZON_PART && propre !== null ? propre / echellePart : null
           const observe = fact.measures[`count_${horizon}_${mode}_share`] ?? null
           rapport.totals.facts += 1
           verifier(attendu === null ? observe === null : approxEgal(attendu, observe), tag, {
@@ -1147,11 +1311,11 @@ async function verifierAedarPage (ctx) {
     ? await lireRessourceBrute('aedar_distribution', { typequ: TYPEQU_INITIAL })
     : await lireRessourceBrute('aedar_distribution', { cibles: [focalCle], typequ: TYPEQU_INITIAL })
   const urlMoyAttendue = compare
-    ? `/api/v2/values/aedar_moyenne?typequ=${TYPEQU_INITIAL}`
-    : `/api/v2/values/aedar_moyenne?cibles=${encodeURIComponent(focalCle)}&typequ=${TYPEQU_INITIAL}`
+    ? urlValeur('aedar_moyenne', [`typequ=${TYPEQU_INITIAL}`])
+    : urlValeur('aedar_moyenne', [`cibles=${encodeURIComponent(focalCle)}`, `typequ=${TYPEQU_INITIAL}`])
   const urlDistAttendue = compare
-    ? `/api/v2/values/aedar_distribution?typequ=${TYPEQU_INITIAL}`
-    : `/api/v2/values/aedar_distribution?cibles=${encodeURIComponent(focalCle)}&typequ=${TYPEQU_INITIAL}`
+    ? urlValeur('aedar_distribution', [`typequ=${TYPEQU_INITIAL}`])
+    : urlValeur('aedar_distribution', [`cibles=${encodeURIComponent(focalCle)}`, `typequ=${TYPEQU_INITIAL}`])
   verifier(layerRequests.includes(urlMoyAttendue), tag, { kind: 'aedar_explorer_moyenne_read_missing', expected: urlMoyAttendue })
   verifier(layerRequests.includes(urlDistAttendue), tag, { kind: 'aedar_explorer_distribution_read_missing', expected: urlDistAttendue })
   if (!compare) {
