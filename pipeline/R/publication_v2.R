@@ -341,6 +341,98 @@ date_texte_v2 <- function(x) {
   vapply(x, fmt, "")
 }
 
+# --- Résolution des versions de sources -----------------------------------------
+# UNE implémentation de l'upsert par (source_id, vintage_id) du dictionnaire
+# `source_version`, partagée par `publish` et son `--dry-run`. Les dates
+# d'observation et de publication sont des faits : un écart avec la ligne en
+# base refuse bruyamment. La licence et l'attribution d'une édition déjà
+# publiée sont corrigées sur la ligne existante (le descripteur les tire de
+# l'unique table `sources_attributions()`, #1514) et l'édition corrigée est
+# rendue dans le reçu. `ecrire = FALSE` (dry-run) fait les mêmes lectures et
+# refus, rend les corrections à venir, sans aucune écriture.
+resoudre_versions_sources_v2 <- function(con, sources_canon, ecrire = TRUE) {
+  existant_v <- v2_lire(con, paste0(
+    "SELECT source_version_id, source_id, vintage_id, ",
+    "observation_date::text AS od, publication_date::text AS pd, ",
+    "license, attribution FROM source_version"))
+  cle_v <- function(sid, vid) paste(sid, vid, sep = "\r")
+  map_v <- stats::setNames(as.integer(existant_v$source_version_id),
+                           cle_v(existant_v$source_id,
+                                 existant_v$vintage_id))
+  id_version_canon <- integer(nrow(sources_canon))
+  corrigees <- list()
+  for (i in seq_len(nrow(sources_canon))) {
+    v <- sources_canon[i, ]
+    cle <- cle_v(v$source_id, v$vintage_id)
+    license_v <- if (is.na(v$license)) NA_character_ else v$license
+    attribution_v <- if (is.na(v$attribution)) NA_character_ else
+      v$attribution
+    if (cle %in% names(map_v)) {
+      ligne <- existant_v[match(unname(map_v[cle]),
+                                existant_v$source_version_id), ]
+      od_db <- if (is.na(ligne$od[[1]])) NA_character_ else ligne$od[[1]]
+      pd_db <- if (is.na(ligne$pd[[1]])) NA_character_ else ligne$pd[[1]]
+      if (!identical(od_db, date_texte_v2(v$observation_date)) ||
+          !identical(pd_db, date_texte_v2(v$publication_date))) {
+        fail_v2("source_version incohérente en base pour (",
+                v$source_id, ", ", v$vintage_id,
+                ") : faits différents du descripteur")
+      }
+      lic_db <- if (is.na(ligne$license[[1]])) NA_character_ else
+        ligne$license[[1]]
+      att_db <- if (is.na(ligne$attribution[[1]])) NA_character_ else
+        ligne$attribution[[1]]
+      if (!identical(lic_db, license_v) ||
+          !identical(att_db, attribution_v)) {
+        if (isTRUE(ecrire)) {
+          v2_executer(con, paste0(
+            "UPDATE source_version SET license = $1, attribution = $2 ",
+            "WHERE source_version_id = $3"),
+            list(license_v, attribution_v, unname(map_v[cle])))
+        }
+        corrigees[[length(corrigees) + 1L]] <- data.frame(
+          source_id = as.character(v$source_id),
+          vintage_id = as.character(v$vintage_id),
+          license = license_v, attribution = attribution_v,
+          stringsAsFactors = FALSE)
+      }
+      id_version_canon[i] <- unname(map_v[cle])
+    } else if (isTRUE(ecrire)) {
+      prochain_id <- v2_prochain_id(con, "source_version",
+                                    "source_version_id")
+      if (prochain_id > 32767L) {
+        fail_v2("dictionnaire source_version épuisé (smallint)")
+      }
+      v2_executer(con, paste0(
+        "INSERT INTO source_version (source_version_id, source_id, ",
+        "vintage_id, observation_date, publication_date, license, ",
+        "attribution) VALUES ($1,$2,$3,$4::date,$5::date,$6,$7)"),
+        list(as.integer(prochain_id), v$source_id, v$vintage_id,
+             date_texte_v2(v$observation_date),
+             date_texte_v2(v$publication_date),
+             license_v, attribution_v))
+      map_v[cle] <- prochain_id
+      id_version_canon[i] <- prochain_id
+    }
+  }
+  editions <- if (length(corrigees)) do.call(rbind, corrigees) else
+    data.frame(source_id = character(0), vintage_id = character(0),
+               license = character(0), attribution = character(0),
+               stringsAsFactors = FALSE)
+  rownames(editions) <- NULL
+  list(id_version_canon = id_version_canon,
+       editions_corrigees = editions)
+}
+
+editions_recu_v2 <- function(recu) {
+  ed <- recu$editions_corrigees
+  if (is.null(ed) || !nrow(ed)) return("")
+  paste0(if (isTRUE(recu$dry_run)) " éditions à corriger : " else
+           " éditions corrigées : ",
+         paste(sprintf("(%s, %s)", ed$source_id, ed$vintage_id),
+               collapse = ", "))
+}
+
 # --- Publish --------------------------------------------------------------------
 # Le descripteur d'une Forme commune : lecture JSON, garde des unités (liste
 # fermée #1366 Q4), champs requis, validation PR1, cohérence avec l'id demandé,
@@ -438,7 +530,13 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
                        chemin = chemin, lignes = ncombo,
                        elements = ncombo * nb_cibles,
                        reference_version = descripteur$reference_version,
-                       dry_run = isTRUE(dry_run), deja_publie = FALSE)
+                       dry_run = isTRUE(dry_run), deja_publie = FALSE,
+                       editions_corrigees = data.frame(
+                         source_id = character(0),
+                         vintage_id = character(0),
+                         license = character(0),
+                         attribution = character(0),
+                         stringsAsFactors = FALSE))
     # Statuts : codes matriciels lus dans le dictionnaire vivant.
     codes_m <- matrix(unname(ctx$codes_statut[as.vector(canon$statuts)]),
                       nrow = nrow(canon$statuts), ncol = ncol(canon$statuts))
@@ -468,66 +566,20 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
       DBI::dbCommit(con)
       ouverte <- FALSE
       recu_local
-    } else if (isTRUE(dry_run)) {
+    } else {
+    # Versions de sources : l'UNIQUE résolveur (source_id, vintage_id),
+    # partagé par le dry-run (corrections rapportées, aucune écriture) et la
+    # publication réelle (correction des éditions, dates refusées).
+    res_v <- resoudre_versions_sources_v2(
+      con, canon$descripteur$sources, ecrire = !isTRUE(dry_run))
+    recu_local$editions_corrigees <- res_v$editions_corrigees
+    if (isTRUE(dry_run)) {
       DBI::dbRollback(con)
       ouverte <- FALSE
       recu_local
     } else {
-    sources_canon <- canon$descripteur$sources
+    id_version_canon <- res_v$id_version_canon
     jeux_canon <- canon$descripteur$source_sets
-    # Versions de sources : upsert par (source_id, vintage_id), faits vérifiés.
-    existant_v <- v2_lire(con, paste0(
-      "SELECT source_version_id, source_id, vintage_id, ",
-      "observation_date::text AS od, publication_date::text AS pd, ",
-      "license, attribution FROM source_version"))
-    cle_v <- function(sid, vid) paste(sid, vid, sep = "\r")
-    map_v <- stats::setNames(as.integer(existant_v$source_version_id),
-                             cle_v(existant_v$source_id,
-                                   existant_v$vintage_id))
-    id_version_canon <- integer(nrow(sources_canon))
-    for (i in seq_len(nrow(sources_canon))) {
-      v <- sources_canon[i, ]
-      cle <- cle_v(v$source_id, v$vintage_id)
-      if (cle %in% names(map_v)) {
-        ligne <- existant_v[match(unname(map_v[cle]),
-                                  existant_v$source_version_id), ]
-        faits_ok <- identical(
-          if (is.na(ligne$od[[1]])) NA_character_ else ligne$od[[1]],
-          date_texte_v2(v$observation_date)) &&
-          identical(if (is.na(ligne$pd[[1]])) NA_character_ else ligne$pd[[1]],
-                    date_texte_v2(v$publication_date)) &&
-          identical(if (is.na(ligne$license[[1]])) NA_character_ else
-                      ligne$license[[1]],
-                    if (is.na(v$license)) NA_character_ else v$license) &&
-          identical(if (is.na(ligne$attribution[[1]])) NA_character_ else
-                      ligne$attribution[[1]],
-                    if (is.na(v$attribution)) NA_character_ else
-                      v$attribution)
-        if (!faits_ok) {
-          fail_v2("source_version incohérente en base pour (",
-                  v$source_id, ", ", v$vintage_id,
-                  ") : faits différents du descripteur")
-        }
-        id_version_canon[i] <- unname(map_v[cle])
-      } else {
-        prochain_id <- v2_prochain_id(con, "source_version",
-                                      "source_version_id")
-        if (prochain_id > 32767L) {
-          fail_v2("dictionnaire source_version épuisé (smallint)")
-        }
-        v2_executer(con, paste0(
-          "INSERT INTO source_version (source_version_id, source_id, ",
-          "vintage_id, observation_date, publication_date, license, ",
-          "attribution) VALUES ($1,$2,$3,$4::date,$5::date,$6,$7)"),
-          list(as.integer(prochain_id), v$source_id, v$vintage_id,
-               date_texte_v2(v$observation_date),
-               date_texte_v2(v$publication_date),
-               if (is.na(v$license)) NA_character_ else v$license,
-               if (is.na(v$attribution)) NA_character_ else v$attribution))
-        map_v[cle] <- prochain_id
-        id_version_canon[i] <- prochain_id
-      }
-    }
     # Jeux distincts du fichier (une poignée) : dédupliqués par contenu DB.
     cle_jeu <- function(ids) paste(sort(as.integer(ids)), collapse = ",")
     precedents <- v2_lire(con, paste0(
@@ -648,6 +700,7 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     ouverte <- FALSE
     recu_local
     }
+    }
   }, error = function(e) {
     if (isTRUE(ouverte)) try(DBI::dbRollback(con), silent = TRUE)
     stop(conditionMessage(e), call. = FALSE)
@@ -661,12 +714,14 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
   } else if (isTRUE(recu$dry_run)) {
     cat("publish (dry-run) ", recu$resource_id, " ", substr(hash, 1, 12),
         " lignes=", recu$lignes, " éléments=", recu$elements,
-        " référence=", recu$reference_version, "\n", sep = "")
+        " référence=", recu$reference_version, editions_recu_v2(recu),
+        "\n", sep = "")
   } else {
     cat("publish ", recu$resource_id, " ", substr(hash, 1, 12),
         " lignes=", recu$lignes, " éléments=", recu$elements,
         " référence=", recu$reference_version,
-        sprintf(" (%.2fs)\n", recu$duree_secondes), sep = "")
+        sprintf(" (%.2fs)", recu$duree_secondes), editions_recu_v2(recu),
+        "\n", sep = "")
   }
   invisible(recu)
 }

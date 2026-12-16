@@ -17,7 +17,10 @@
 import type { CelluleDeclaration } from '@/donnees'
 import { LIBELLES_SEXE } from '@/payload/types'
 
-import { avertirLibelleManquant } from './avertir'
+import { avertirLibelleManquant } from '@/contenu/avertir'
+import { sentenceCaseLabel } from '@/contenu/libellesV2'
+
+export { sentenceCaseLabel } from '@/contenu/libellesV2'
 import type { DiscoveryResource } from './types'
 import { FIGURE_DETAIL_FALLBACK_LABEL, LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
 
@@ -40,15 +43,6 @@ export function resourceForCell<T extends { resource_id: string }>(
   resourceId: string,
 ): T | undefined {
   return discovery.find((resource) => resource.resource_id === resourceId)
-}
-
-/** Casse de phrase : « MÉDECIN GÉNÉRALISTE » → « Médecin généraliste ». */
-export function sentenceCaseLabel(label: string): string {
-  const trimmed = label.trim()
-  if (!trimmed) return ''
-  const hasLower = trimmed !== trimmed.toLocaleUpperCase('fr-FR')
-  const base = hasLower ? trimmed : trimmed.toLocaleLowerCase('fr-FR')
-  return base.charAt(0).toLocaleUpperCase('fr-FR') + base.slice(1)
 }
 
 function detailCoordinate(resource: DiscoveryResource): CelluleDeclaration['coordinates'][number] | undefined {
