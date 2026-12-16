@@ -21,7 +21,8 @@ const aedarSources = [{
   observation_date: null,
   publication_date: '2026-09-30',
   license: 'ODbL',
-  attribution: null,
+  attribution: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
+  url: 'https://example.test/aedar',
 }]
 
 const ressources: RessourceV2Fixture[] = [
@@ -206,17 +207,20 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
       value: 61,
       sources: [{
         sourceId: 'aedar_bretagne',
-        name: '',
+        name: aedarSources[0].attribution,
         vintageId: '2026-v1',
         version: '2026-v1',
         publicationDate: '2026-09-30',
         licence: 'ODbL',
+        attribution: aedarSources[0].attribution,
+        url: 'https://example.test/aedar',
       }],
     })
     const source = cohorts[0]!.values[0]!.sources[0]!
-    expect(source.name).toBe('')
-    expect(source.attribution).toBeUndefined()
-    expect(sourcesTexte([source])).toBe('2026-v1')
+    expect(source.name).toBe(aedarSources[0].attribution)
+    expect(source.attribution).toBe(aedarSources[0].attribution)
+    expect(source.url).toBe('https://example.test/aedar')
+    expect(sourcesTexte([source])).toBe(`${aedarSources[0].attribution} (2026-v1)`)
     expect(sourcesTexte([source])).not.toContain('aedar_bretagne')
   })
 

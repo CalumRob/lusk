@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Catalogue, Descripteur } from '@/donnees'
-import { decouverteDepuisCatalogue } from '@/atelier/decouverteV2'
+import { decouverteDepuisCatalogue, sourceDepuisDescripteur } from '@/atelier/decouverteV2'
+import { sourceTexteSuite } from '@/cahier/figure/sources'
 
 function catalogueSansLibelles(): Catalogue {
   const descripteur: Descripteur = {
@@ -14,6 +15,7 @@ function catalogueSansLibelles(): Catalogue {
     sources: [{
       source_id: 'src_inconnue', vintage_id: '2023', observation_date: null,
       publication_date: null, license: null, attribution: null,
+      url: 'https://example.test/src_inconnue',
     }],
     source_sets: [[1]],
     reference_version: 'ref-v2',
@@ -47,5 +49,37 @@ describe('découverte v2 - libellés absents (#1504)', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('sources déclarées v2 (#1514)', () => {
+  it('copie attribution et url, et jamais l’identifiant dans le nom lecteur', () => {
+    const source = sourceDepuisDescripteur({
+      source_id: 'insee_rp',
+      vintage_id: '2023',
+      observation_date: '2023-01-01',
+      publication_date: '2026-06-30',
+      license: 'lov2',
+      attribution: 'INSEE, RP',
+      url: 'https://www.insee.fr/fr/statistiques/9002680',
+    })
+    expect(source).toMatchObject({
+      sourceId: 'insee_rp',
+      name: 'INSEE, RP',
+      attribution: 'INSEE, RP',
+      url: 'https://www.insee.fr/fr/statistiques/9002680',
+      version: '2023',
+    })
+    expect(source.name).not.toContain('insee_rp')
+  })
+
+  it('sépare le lien de l’attribution du millésime dans le formatage Atelier', () => {
+    expect(sourceTexteSuite({
+      sourceId: 'insee_rp', name: 'INSEE, RP', vintageId: '2023',
+      version: '2023', attribution: 'INSEE, RP', url: 'https://example.test/insee',
+    })).toBe(' (2023)')
+    expect(sourceTexteSuite({
+      sourceId: 'insee_rp', name: '', vintageId: '2023', version: '2023',
+    })).toBe('2023')
   })
 })

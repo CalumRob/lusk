@@ -27,6 +27,7 @@ function libelleHumain(libelle: string | undefined, contexte: string): string {
 /** Une source déclarée du descripteur devient la provenance lecteur d'une Cellule. */
 export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource {
   const attribution = source.attribution?.trim()
+  const url = source.url?.trim()
   return {
     sourceId: source.source_id,
     // L'identifiant technique n'est jamais un nom lecteur : sans attribution
@@ -38,6 +39,7 @@ export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource
     ...(source.publication_date ? { publicationDate: source.publication_date } : {}),
     ...(source.license ? { licence: source.license } : {}),
     ...(attribution ? { attribution } : {}),
+    ...(url ? { url } : {}),
   }
 }
 

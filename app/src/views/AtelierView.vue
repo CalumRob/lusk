@@ -61,7 +61,7 @@ import {
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { cahierFigures, cahierMontreSources } from '@/cahier/cahier'
-import { sourceTexte } from '@/cahier/figure/sources'
+import { sourceTexte, sourceTexteSuite } from '@/cahier/figure/sources'
 
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
@@ -707,7 +707,10 @@ onBeforeRouteLeave(async () => { await flush() })
                   {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
                 </p>
                 <ul v-else class="atelier-sources__liste">
-                  <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">{{ sourceTexte(source) }}</li>
+                  <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
+                    <template v-if="source.url && source.name.trim()"><a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.name.trim() }}</a>{{ sourceTexteSuite(source) }}</template>
+                    <template v-else>{{ sourceTexte(source) }}</template>
+                  </li>
                 </ul>
                 <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
               </section>

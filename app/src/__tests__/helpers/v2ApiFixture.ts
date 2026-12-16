@@ -48,6 +48,7 @@ const SOURCE_DEFAUT: SourceDescripteur = {
   publication_date: '2026-06-30',
   license: null,
   attribution: 'INSEE - Recensement',
+  url: 'https://example.test/insee-rp',
 }
 
 function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string }): SourceDescripteur {
@@ -58,6 +59,7 @@ function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string
     publication_date: source.publication_date ?? '2026-06-30',
     license: source.license ?? null,
     attribution: source.attribution ?? null,
+    url: source.url ?? SOURCE_DEFAUT.url,
   }
 }
 
