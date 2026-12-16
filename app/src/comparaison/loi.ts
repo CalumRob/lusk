@@ -108,6 +108,62 @@ export function conditionTriFiltre(condition: FiltreCondition, observe: unknown)
   }
 }
 
+/** Loud refusals of the one law: no default scale, no default Combinaison. */
+export type CodeErreurLoi = 'unite_inconnue' | 'combinaison_absente' | 'combinaison_invalide'
+
+export class ErreurLoi extends Error {
+  readonly code: CodeErreurLoi
+
+  constructor(code: CodeErreurLoi, message: string) {
+    super(message)
+    this.name = 'ErreurLoi'
+    this.code = code
+  }
+}
+
+/**
+ * The closed list of published unit texts -> their scale (owner 2026-12-15).
+ * Scale lives in the unit text, never in a separate field. Every unit of the
+ * live v2 catalogue (23 at reference rapport_1365, 2026-12-16) is listed; an
+ * unknown unit is refused by `echelleUnite`, never treated as scale 1.
+ */
+export const ECHELLES_UNITES: Readonly<Record<string, number>> = Object.freeze({
+  '%': 100,
+  'adhésion': 1,
+  'bornes': 1,
+  'bornes / 1 000 hab': 1000,
+  'bornes / station': 1,
+  'ha': 1,
+  'hab.': 1,
+  'hab/km²': 1,
+  'km': 1,
+  'km / 1 000 hab': 1000,
+  'km / 1 000 hab.': 1000,
+  'm²/hab': 1,
+  'pers./ménage': 1,
+  'places / 1 000 hab': 1000,
+  'places vélo / place voiture': 1,
+  'salariés': 1,
+  'stations': 1,
+  'stations / 1 000 hab': 1000,
+  'équipements': 1,
+  'équipements / adresse': 1,
+  '‰/an': 1000,
+  '€': 1,
+  '€/m²': 1,
+})
+
+/** The one scale reader of the law: published unit text -> closed-list multiplier. */
+export function echelleUnite(unite: string): number {
+  const echelle = Object.prototype.hasOwnProperty.call(ECHELLES_UNITES, unite)
+    ? ECHELLES_UNITES[unite]
+    : undefined
+  if (echelle === undefined) {
+    throw new ErreurLoi('unite_inconnue', `Unité inconnue : « ${unite} » (aucune échelle déclarée).`)
+  }
+  return echelle
+}
+
 /**
  * The numeric rule of a composable slot: both components finite, the
  * denominator strictly positive and the ratio finite. Returns the two numbers,
@@ -157,14 +213,17 @@ export function valeurComposante(numerateur: number | null, denominateur: number
  * finite components, positive denominator, finite ratio), null otherwise.
  * `rangs(valeursDesComposantes(row), groupe)` ranks a composable Indicateur.
  */
-export function valeursDesComposantes(composantes: ComposantesAlignees): ValeursAlignees {
+export function valeursDesComposantes(
+  composantes: ComposantesAlignees,
+  echelle = 1,
+): ValeursAlignees {
   verifierAlignement([composantes.numerateurs, composantes.denominateurs, composantes.statuts])
   return {
     valeurs: composantes.numerateurs.map((numerateur, index) => {
       const composante = composanteAValeur(numerateur, composantes.denominateurs[index] ?? null)
-      return composante !== null && aValeur(composantes.statuts[index], composante.numerateur)
-        ? composante.numerateur / composante.denominateur
-        : null
+      if (composante === null || !aValeur(composantes.statuts[index], composante.numerateur)) return null
+      const valeur = (composante.numerateur / composante.denominateur) * echelle
+      return Number.isFinite(valeur) ? valeur : null
     }),
     statuts: composantes.statuts,
   }
@@ -212,7 +271,11 @@ function verifierGroupe(groupe: Groupe, taille: number): void {
  * group's eligible members. The group is one territory, so it is transitive.
  * The division happens once, on the sums, never per member.
  */
-export function moyennePoolee(composantes: ComposantesAlignees, groupe: Groupe): StatistiqueGroupe {
+export function moyennePoolee(
+  composantes: ComposantesAlignees,
+  groupe: Groupe,
+  echelle = 1,
+): StatistiqueGroupe {
   verifierAlignement([composantes.numerateurs, composantes.denominateurs, composantes.statuts])
   verifierGroupe(groupe, composantes.numerateurs.length)
   let sommeNumerateurs = 0
@@ -231,7 +294,9 @@ export function moyennePoolee(composantes: ComposantesAlignees, groupe: Groupe):
   if (!Number.isFinite(sommeNumerateurs) || !Number.isFinite(sommeDenominateurs)) {
     return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
   }
-  const valeur = sommeNumerateurs / sommeDenominateurs
+  const ratio = sommeNumerateurs / sommeDenominateurs
+  if (!Number.isFinite(ratio)) return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
+  const valeur = ratio * echelle
   if (!Number.isFinite(valeur)) return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
   return { valeur, eligibles, manquants, raison: null }
 }
