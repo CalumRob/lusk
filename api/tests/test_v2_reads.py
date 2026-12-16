@@ -254,20 +254,43 @@ class FakeConnection:
         raise AssertionError(query)
 
     def _matching_cells(self, params):
-        """Apply (resource_id, target_set_id, containment[]) like the real query.
+        """Apply the real cells query, including its SQL-side cibles slice.
 
-        ``matched_override`` remains as an explicit escape hatch for scale counts
-        that cannot be canned as rows (the oversize pre-flight fixture).
+        The selected-form query binds one 1-based positions array per array
+        column before the usual ``(resource_id, target_set_id, containment)``
+        tail; projecting here emulates ``ARRAY(SELECT col[p] ...)`` exactly
+        (including PostgreSQL returning NULL for an out-of-bounds subscript).
+        ``matched_override`` remains as an explicit escape hatch for scale
+        counts that cannot be canned as rows (the oversize pre-flight fixture).
         """
-        resource_id, set_id, containment = params
+        if len(params) > 3:
+            positions = list(params[0])
+            resource_id, set_id, containment = params[-3:]
+        else:
+            positions = None
+            resource_id, set_id, containment = params
         resource = self.world["resources"][resource_id]
         if resource.get("matched_override") is not None:
             return resource["matched_override"]
         if set_id != resource["set_id"]:
             return []
         wanted = set(containment)
-        return [cell for cell in resource["cells"]
-                if wanted <= set(cell[0])]
+        cells = [cell for cell in resource["cells"]
+                 if wanted <= set(cell[0])]
+        if positions is None:
+            return cells
+        return [self._project_cell(cell, positions) for cell in cells]
+
+    @staticmethod
+    def _project_cell(cell, positions):
+        def pick(array):
+            if array is None:
+                return None
+            return [array[p - 1] if 1 <= p <= len(array) else None
+                    for p in positions]
+        coordinate, values, numerators, denominators, codes, set_ids = cell
+        return (coordinate, pick(values), pick(numerators), pick(denominators),
+                pick(codes), pick(set_ids))
 
 
 class FakePool:
@@ -799,6 +822,29 @@ def test_serialize_body_is_compact_utf8_and_refuses_non_finite():
 
 
 # --- cibles: optional target filter (#1521) ------------------------------------------
+
+
+def test_values_cibles_sql_projects_requested_slots_in_postgresql():
+    reader, conn, _world = make_reader()
+    body = reader.values("densite",
+                         cibles=["epci:242900077", "commune:29001"])
+    (query, params) = conn.cell_fetch_calls[-1]
+    for column in ("values", "numerators", "denominators", "statuses",
+                   "source_set_ids"):
+        assert (
+            f"ARRAY(SELECT c.{column}[p] FROM unnest(%s::int[]) "
+            f"WITH ORDINALITY AS u(p, o) ORDER BY o) AS {column}") in query
+    # set order is 29001, 29002, epci -> requested slots are 3 then 1 (1-based)
+    assert params == ([3, 1], [3, 1], [3, 1], [3, 1], [3, 1],
+                      "densite", 1, [])
+    assert body["rows"][0]["values"] == [0.0, 12.5]
+
+    # Whole-resource reads keep the unchanged query with no slicing.
+    whole = reader.values("densite")
+    (whole_query, whole_params) = conn.cell_fetch_calls[-1]
+    assert "ARRAY(" not in whole_query
+    assert whole_params == ("densite", 1, [])
+    assert whole["rows"][0]["values"] == [12.5, None, 0.0]
 
 
 def test_values_cibles_single_target_slices_aligned_arrays_and_echoes_targets():

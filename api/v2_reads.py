@@ -568,6 +568,40 @@ FROM cell c
 WHERE c.resource_id = %s AND c.target_set_id = %s AND c.coordinate @> %s::text[]
 """
 
+# Array columns of `cell`, in the same order as the row tuple read by
+# `_fetch_values` (coordinate is the leading text[] key, never sliced).
+_ARRAY_COLUMNS = ("values", "numerators", "denominators", "statuses",
+                  "source_set_ids")
+
+
+def cells_query(target_positions: Optional[Sequence[int]] = None):
+    """The cell-rows SQL and its 1-based selected positions (#1521).
+
+    With ``target_positions`` (0-based slots in the set's own order), every
+    array column is projected IN POSTGRESQL: one subquery per column slices
+    the stored array to the requested slots in request order
+    (``ARRAY(SELECT c.<col>[p] FROM unnest(%s::int[]) WITH ORDINALITY ...)``),
+    so the DB→API transfer and the Python parsing carry only the selected
+    targets instead of the whole 1,655-element arrays. Without positions the
+    whole-resource query is unchanged. Returns ``(sql, positions_1based)``;
+    the SQL carries one ``%s::int[]`` placeholder per array column.
+    """
+    if target_positions is None:
+        return _SQL_CELLS, None
+    positions = [position + 1 for position in target_positions]
+    columns = ["c.coordinate"]
+    for column in _ARRAY_COLUMNS:
+        columns.append(
+            f"ARRAY(SELECT c.{column}[p] FROM unnest(%s::int[]) "
+            f"WITH ORDINALITY AS u(p, o) ORDER BY o) AS {column}")
+    select = ",\n       ".join(columns)
+    sql = f"""
+SELECT {select}
+FROM cell c
+WHERE c.resource_id = %s AND c.target_set_id = %s AND c.coordinate @> %s::text[]
+"""
+    return sql, positions
+
 _SQL_STATUSES = "SELECT code, label FROM cellule_status"
 
 _SQL_SOURCE_MEMBERS = """
@@ -982,10 +1016,16 @@ class V2Reader:
         if prepared.estimated_bytes is None:
             prepared = self._preflight_values(connection, prepared)
 
-        cell_rows = connection.execute(
-            _SQL_CELLS,
-            (prepared.resource_id, prepared.target_set_id,
-             list(prepared.containment))).fetchall()
+        cells_sql, selected_positions = cells_query(prepared.target_positions)
+        if selected_positions is None:
+            cell_params = (prepared.resource_id, prepared.target_set_id,
+                           list(prepared.containment))
+        else:
+            cell_params = (
+                (selected_positions,) * len(_ARRAY_COLUMNS)
+                + (prepared.resource_id, prepared.target_set_id,
+                   list(prepared.containment)))
+        cell_rows = connection.execute(cells_sql, cell_params).fetchall()
         words = status_word_map(
             connection.execute(_SQL_STATUSES).fetchall())
 
@@ -994,40 +1034,32 @@ class V2Reader:
         indexes = self._source_indexes(connection, prepared.descriptor, used_set_ids)
 
         composable = prepared.descriptor["composable"]
-        positions = prepared.target_positions
         shapes = []
         for coordinate_raw, values, numerators, denominators, codes, db_set_ids in cell_rows:
             coordinate = parse_coordinate(coordinate_raw,
                                           prepared.descriptor["axes"])
             shape = {"coordinate": coordinate}
             if composable:
-                shape["numerators"] = self._select_targets(
-                    self._numerics(numerators, codes, prepared.resource_id),
-                    positions, prepared.resource_id, "numerators")
-                shape["denominators"] = self._select_targets(
-                    self._numerics(denominators, codes, prepared.resource_id),
-                    positions, prepared.resource_id, "denominators")
+                shape["numerators"] = self._numerics(
+                    numerators, codes, prepared.resource_id)
+                shape["denominators"] = self._numerics(
+                    denominators, codes, prepared.resource_id)
             else:
-                shape["values"] = self._select_targets(
-                    self._numerics(values, codes, prepared.resource_id),
-                    positions, prepared.resource_id, "values")
+                shape["values"] = self._numerics(
+                    values, codes, prepared.resource_id)
             try:
-                statuses = [words[code] for code in codes]
+                shape["statuses"] = [words[code] for code in codes]
             except KeyError as exc:
                 raise V2IntegrityError(
                     f"unknown Statut de Cellule code {exc.args[0]!r} in resource "
                     f"{prepared.resource_id!r}") from exc
-            shape["statuses"] = self._select_targets(
-                statuses, positions, prepared.resource_id, "statuses")
             try:
-                source_indexes = [indexes[set_id] for set_id in db_set_ids]
+                shape["source_set_indexes"] = [indexes[set_id]
+                                               for set_id in db_set_ids]
             except KeyError as exc:
                 raise V2IntegrityError(
                     f"source set {exc.args[0]!r} of resource "
                     f"{prepared.resource_id!r} is absent from the dictionary") from exc
-            shape["source_set_indexes"] = self._select_targets(
-                source_indexes, positions, prepared.resource_id,
-                "source_set_indexes")
             shapes.append((coordinate, shape))
 
         order = {axis["name"]: {key: position for position, key in
@@ -1049,17 +1081,6 @@ class V2Reader:
         body["descriptor"] = prepared.descriptor
         body["rows"] = [shape for _coordinate, shape in shapes]
         return body
-
-    @staticmethod
-    def _select_targets(array, positions, resource_id, field):
-        """Slice one aligned array to the requested target slots (#1521)."""
-        if positions is None:
-            return list(array)
-        if any(position >= len(array) for position in positions):
-            raise V2IntegrityError(
-                f"{field} array of resource {resource_id!r} is shorter than "
-                "its target set")
-        return [array[position] for position in positions]
 
     @staticmethod
     def _numerics(array, codes, resource_id):
