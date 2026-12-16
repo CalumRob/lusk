@@ -172,36 +172,68 @@ describe('Facette de composition par marque', () => {
     expect(out).toEqual([attendu])
   })
 
-  it('sourcesServies inclut une Cellule de prédicat de filtre (Nuage)', () => {
+  it('sourcesServies inclut une Cellule de prédicat de filtre (Nuage) dans les deux cartes de lecture', () => {
+    // Prédicat à un niveau différent des lignes (rows=region, prédicat=commune).
     const filtreCell: FigureCell = { resource: 'r2', coordinates: { indicateur: 'z' } }
     const filtre: FiltreSpecData = {
       conditions: {
         A: {
-          source: { kind: 'cellule', cellule: filtreCell, niveau: 'region' },
+          source: { kind: 'cellule', cellule: filtreCell, niveau: 'commune' },
           condition: { kind: 'au-moins', valeur: 0 },
         },
       },
       expression: 'A',
       auto: true,
     }
-    const spec: CahierFigureSpec = { ...specNuage(), filtre }
-    const filtreCohort = {
-      ...cohort([{ territory: '53', type: 'region', value: 2 }]),
+    const spec: CahierFigureSpec = { ...specNuage(), rows: { kind: 'level', level: 'region' }, filtre }
+    const disc = [
+      ...discovery,
+      { ...discovery[0], resource_id: 'r2', indicator_id: 'r2', label: 'Indicateur Z' } as FigureDiscoveryResource,
+    ]
+
+    // Cas 1 (carte rows-level) : seule la cohorte rows-level (region) porte la source.
+    // lecturesFiltre lit le prédicat au niveau commune ; la cohorte commune est sans source.
+    const filtreCohortRegionOnly = {
       key: `${cellKey(filtreCell)}|region`,
       cell: filtreCell,
       level: 'region' as const,
       availability: { status: 'available' as const },
-      values: [{ territory: '53', type: 'region' as const, nom: 'Bretagne', value: 2, status: 'measured' as const, sources: [{ sourceId: 'src-r2', vintageId: 'v1' }] }],
+      values: [{ territory: '53', type: 'region' as const, nom: 'Bretagne', value: 2, status: 'measured' as const, sources: [{ sourceId: 'src-r2-rows', vintageId: 'v1' }] }],
     } as unknown as AdmittedCohort
-    const cohorts: AdmittedCohort[] = [
-      cohort([{ territory: '53', type: 'region', value: 1 }]),
-      filtreCohort,
-    ]
-    const sources = figureSources(spec, cohorts, [
-      ...discovery,
-      { ...discovery[0], resource_id: 'r2', indicator_id: 'r2', label: 'Indicateur Z' } as FigureDiscoveryResource,
-    ])
-    expect(sources.some((s) => JSON.stringify(s).includes('r2'))).toBe(true)
+    const filtreCohortCommuneNoSource = {
+      key: `${cellKey(filtreCell)}|commune`,
+      cell: filtreCell,
+      level: 'commune' as const,
+      availability: { status: 'available' as const },
+      values: [{ territory: '35001', type: 'commune' as const, nom: 'Rennes', value: 2, status: 'measured' as const, sources: [] }],
+    } as unknown as AdmittedCohort
+    const sourcesRows = figureSources(spec, [cohort([{ territory: '53', type: 'region', value: 1 }]), filtreCohortRegionOnly, filtreCohortCommuneNoSource], disc)
+    expect(sourcesRows.some((s) => JSON.stringify(s).includes('src-r2-rows'))).toBe(true)
+
+    // Cas 2 (carte member-level) : le prédicat est au niveau commune (plus fin que rows=region),
+    // donc niveauxMembresFiltre renvoie [commune] ; la source n'existe qu'en commune.
+    // (lecturesFiltre lit aussi (r2, commune) : la mutation du seul map member-level vers base
+    // ne peut pas être isolée de lecturesFiltre car les deux lisent la même clé — voir rapport.)
+    const filtreMembre: FiltreSpecData = {
+      conditions: {
+        A: {
+          source: { kind: 'cellule', cellule: filtreCell, niveau: 'commune' },
+          condition: { kind: 'au-moins', valeur: 0 },
+        },
+      },
+      expression: 'A',
+      auto: true,
+    }
+    const specMembre: CahierFigureSpec = { ...specNuage(), rows: { kind: 'level', level: 'region' }, filtre: filtreMembre }
+    const filtreCohortCommuneWithSource = {
+      key: `${cellKey(filtreCell)}|commune`,
+      cell: filtreCell,
+      level: 'commune' as const,
+      availability: { status: 'available' as const },
+      values: [{ territory: '35001', type: 'commune' as const, nom: 'Rennes', value: 2, status: 'measured' as const, sources: [{ sourceId: 'src-r2-membre', vintageId: 'v1' }] }],
+    } as unknown as AdmittedCohort
+    const sourcesMembres = figureSources(specMembre, [cohort([{ territory: '53', type: 'region', value: 1 }]), filtreCohortCommuneWithSource], disc)
+    expect(sourcesMembres.some((s) => JSON.stringify(s).includes('src-r2-membre'))).toBe(true)
   })
 
   it('repli sur Nuage quand la part de la marque est absente (spec mark:bar sans bars / mark:line sans courbe)', () => {

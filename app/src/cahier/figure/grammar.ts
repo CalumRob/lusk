@@ -1,15 +1,15 @@
 /**
- * La grammaire d'une Figure (#1272, decoupee en #1375) : le dispatch par type
- * et la facade publique.
+ * La grammaire d'une Figure (#1272, découpée en #1375) : le dispatch par type
+ * et la façade publique.
  *
- * Le noyau commun (types du modele, index des cohortes, echelle numerique,
+ * Le noyau commun (types du modèle, index des cohortes, échelle numérique,
  * recoloration, sources servies) vit sous `core/` ; chaque type de Figure
  * compose dans son module (`nuage/`, `barres/`). Ce fichier ne fait qu'aiguiller
- * vers la facette de composition de la marque - aucune regle propre a un type
- * n'y vit - et re-exporte le noyau pour que les imports existants continuent
- * de fonctionner.
- * Fonction pure, testee depuis ses entrees : aucun fait n'est invente ici, une
- * valeur absente ou masquee est comptee "non tracee", jamais tracee comme zero.
+ * vers la facette de composition de la marque — un seul point de dispatch,
+ * aucune règle propre à un type n'y vit — et ré-exporte le noyau pour que les
+ * imports existants continuent de fonctionner.
+ * Fonction pure, testée depuis ses entrées : aucun fait n'est inventé ici, une
+ * valeur absente ou masquée est comptée « non tracée », jamais tracée comme zéro.
  */
 
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
@@ -36,16 +36,17 @@ export { recolourFigure } from './core/recolour'
 export { lignesInfobulleNuage } from './nuage/infobulle'
 export type { LigneInfobulleNuage } from './nuage/infobulle'
 
-/** Toutes les Cellules liees d'une Figure (dispatch par facette de composition). */
+/** Toutes les Cellules liées d'une Figure (dispatch par facette de composition). */
 export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
   const composition = compositionMarquePourSpec(spec)
   return cellulesLieesDepuisComposition(spec, composition.cellulesBase(spec), composition.filtresUnits(spec))
 }
 
 /**
- * Compose le modele d'une Figure. Le Prereglage n'est pas lu : seuls les
- * `mark` et `encodings` decident du rendu, ce qui garde les Prereglages en
- * donnees au-dessus de la grammaire.
+ * Compose le modèle d'une Figure. Le Préréglage n'est pas lu : seuls les
+ * `mark` et `encodings` décident du rendu, ce qui garde les Préréglages en
+ * données au-dessus de la grammaire.
+ * Un seul point de dispatch : la facette de composition de la marque.
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
   return compositionMarquePourSpec(input.spec).composer(input)
@@ -61,9 +62,9 @@ export function figureSources(
 }
 
 /**
- * #1305 - les sources DECLAREES d'une Figure : les sources que chacun de ses
- * Blocs de Cellules declare dans la decouverte producteur, resolues par le
- * meme resolveur que la fiche. Elles existent avant toute valeur.
+ * #1305 — les sources DÉCLARÉES d'une Figure : les sources que chacun de ses
+ * Blocs de Cellules déclare dans la découverte producteur, résolues par le
+ * même résolveur que la fiche. Elles existent avant toute valeur.
  */
 export function declaredFigureSources(
   spec: CahierFigureSpec,
@@ -89,9 +90,9 @@ export function declaredFigureSources(
 }
 
 /**
- * L'union des sources des Figures d'un Cahier, dans l'ordre des DECLARATIONS :
- * une source declaree garde sa place et son libelle quand ses valeurs arrivent ;
- * une source servie qui n'est declaree nulle part (AEDAR) vient apres.
+ * L'union des sources des Figures d'un Cahier, dans l'ordre des DÉCLARATIONS :
+ * une source déclarée garde sa place et son libellé quand ses valeurs arrivent ;
+ * une source servie qui n'est déclarée nulle part (AEDAR) vient après.
  */
 export function cahierSources(
   specs: readonly CahierFigureSpec[],

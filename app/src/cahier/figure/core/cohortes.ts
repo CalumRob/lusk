@@ -22,7 +22,7 @@ export interface CoucheFiltreLecture {
   cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>
 }
 
-/** Ajoute les lectures de filtre (predicats + recalculs membres) sans doublon. */
+/** Ajoute les lectures de filtre (prédicats + recalculs membres) sans doublon. */
 export function ajouteLecturesFiltre(
   reads: CelluleRefRead[],
   seen: Set<string>,
@@ -100,25 +100,21 @@ export function resolveCohortValue(
 
 /**
  * Toutes les Cellules liées d'une Figure, dans un ordre stable, sans doublon.
- * Le routage se fait par la facette de composition de la marque ;
- * le compositeur Nuage et `figureSources` lisent donc les mêmes Cellules,
- * même pour une spec portant `bars` sans `mark: 'bar'`.
- */
-/**
- * Toutes les Cellules liees d'une Figure, dans un ordre stable, sans doublon.
- * Les Cellules de base et les filtres d'unites viennent de la facette de
- * composition de la marque ; le filtre de figure est ajoute ici.
+ * Les Cellules de base et les filtres d'unités viennent de la facette de
+ * composition de la marque ; le filtre de figure est ajouté ici. Le dispatch
+ * est par marque, avec le repli sur la part absente centralisé dans
+ * `compositionMarquePourSpec`.
  */
 export function cellulesLieesDepuisComposition(
   spec: CahierFigureSpec,
   base: readonly FigureCell[],
   filtresUnits: readonly (FiltreSpecData | undefined)[],
 ): FigureCell[] {
-  // Les Cellules de predicat du filtre (#1089) font partie du plan de lecture,
-  // recursivement dans l'arbre - changer un seuil ne coute aucune requete.
+  // Les Cellules de prédicat du filtre (#1089) font partie du plan de lecture,
+  // récursivement dans l'arbre — changer un seuil ne coûte aucune requête.
   const seen = new Set(base.map((cell) => cellKey(cell)))
   const out = [...base]
-  // Filtre de figure, puis filtres d'unites (segments de barres, etc.).
+  // Filtre de figure, puis filtres d'unités (segments de barres, etc.).
   const filtresSpec = [spec.filtre, ...filtresUnits]
   for (const filtre of filtresSpec) {
     for (const cell of cellulesFiltre(filtre)) {

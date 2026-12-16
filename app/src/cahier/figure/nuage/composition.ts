@@ -60,12 +60,12 @@ export const compositionNuage: DescripteurCompositionMarque = {
     const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
     const base = cellulesDuNuage(spec)
     // Les Cellules liées incluent les prédicats de filtre (figure) : comme l'ancien figureSources.
-    const linked = cellulesLieesDepuisComposition(spec, base, this.filtresUnits(spec))
+    const linked = cellulesLieesDepuisComposition(spec, base, [])
     const reads = [
       ...linked.map((cell) => ({ cell, level: spec.rows.level })),
       ...lecturesFiltre(spec.filtre),
       ...niveauxMembresFiltre(spec.filtre, spec.rows.level)
-        .flatMap((niveau) => base.map((cell) => ({ cell, level: niveau }))),
+        .flatMap((niveau) => linked.map((cell) => ({ cell, level: niveau }))),
     ]
     return sourcesOfReads(reads, byKey)
   },

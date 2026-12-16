@@ -29,11 +29,10 @@ describe('facettes par marque (contrat)', () => {
     }
   })
 
-  for (const { nom, optionnel, resoudre } of REGISTRES) {
+  for (const { nom, resoudre } of REGISTRES) {
     it(`chaque mark de Préréglage a une facette ${nom}`, () => {
       for (const prereglage of FIGURE_PREREGLAGES) {
-        expect(optionnel(prereglage.mark), `${nom} : ${prereglage.id} (${prereglage.mark})`).toBeDefined()
-        expect(resoudre(prereglage.mark).mark).toBe(prereglage.mark)
+        expect(resoudre(prereglage.mark).mark, `${nom} : ${prereglage.id} (${prereglage.mark})`).toBe(prereglage.mark)
       }
     })
   }

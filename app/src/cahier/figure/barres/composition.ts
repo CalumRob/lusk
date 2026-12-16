@@ -32,7 +32,7 @@ export const compositionBarres: DescripteurCompositionMarque = {
     const seen = new Set<string>()
     const reads: CelluleRefRead[] = []
     const cellulesRecalcul: Array<{ cell: { resource: string; coordinates: Record<string, string> }; niveauCible: FigureLevel }> = []
-    // Recalculs du filtre de chaque SEGMENT (#1488), dans l'ordre ecrit : le
+    // Recalculs du filtre de chaque SEGMENT (#1488), dans l'ordre écrit : le
     // filtre d'un segment ne concerne que SA Cellule, jamais celles de la barre.
     const couchesBarres: Array<{ filtre: typeof spec.filtre; cellulesRecalcul: typeof cellulesRecalcul }> = []
     for (const sous of sousBarres(spec.bars)) {
@@ -48,9 +48,9 @@ export const compositionBarres: DescripteurCompositionMarque = {
         couchesBarres.push({ filtre: segment.filtre, cellulesRecalcul: [cellule] })
       }
     }
-    // Le repere variable se recalcule comme un segment lie au Cahier (#1089 revue B1) :
-    // sa lecture aux niveaux membres des predicats plus fins entre dans le plan AVANT
-    // les lectures du filtre, sinon son recalcul filtre n'a jamais sa cohorte.
+    // Le repère variable se recalcule comme un segment lié au Cahier (#1089 revue B1) :
+    // sa lecture aux niveaux membres des prédicats plus fins entre dans le plan AVANT
+    // les lectures du filtre, sinon son recalcul filtré n'a jamais sa cohorte.
     const repereVariableBarres = [spec.bars.reperes?.x, spec.bars.reperes?.y]
       .find((repere) => repere && 'cellule' in repere)
     if (repereVariableBarres && 'cellule' in repereVariableBarres) {
@@ -60,7 +60,7 @@ export const compositionBarres: DescripteurCompositionMarque = {
       { filtre: spec.filtre, cellulesRecalcul },
       ...couchesBarres,
     ])
-    // Le repere variable se lit comme un segment lie au Cahier (#1369 r16).
+    // Le repère variable se lit comme un segment lié au Cahier (#1369 r16).
     const repereVariable = [spec.bars.reperes?.x, spec.bars.reperes?.y]
       .find((repere) => repere && 'cellule' in repere)
     if (repereVariable && 'cellule' in repereVariable) {
