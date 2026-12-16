@@ -45,9 +45,8 @@ import {
   type AedarAccessSectionOptions,
 } from '@/fiche/content/aedarAccessSection'
 import type { AedarDiversityLossMapMetadata } from '@/fiche/content/aedarDiversityLossMaps'
-import { AEDAR_EQUIPMENT_BUCKET_HORIZONS } from '@/fiche/content/aedarEquipmentBuckets'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
-import { AEDAR_AGGREGATE_READING_MEASURES, AEDAR_RAMP_MODES } from '@/fiche/content/aedarTimeRampFacts'
+import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampFacts'
 import { AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU } from '@/fiche/content/aedarAccessSection'
 import type {
   AedarEquipmentExplorerV2,
@@ -58,6 +57,7 @@ import type {
 import { uniqueSources } from '@/fiche/content/sourceRegister'
 import { provenanceDepuisCohorte } from '@/fiche/content/sourcesV2'
 import type { FactProvenance } from '@/fiche/content/territoryFacts'
+import { clesAxe, creerCollecteurDeclarations } from './declarationsV2'
 import { niveauOfficielDuGroupe, type ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
 type AedarReady = Extract<import('@/fiche/content/aedarV2Contract').AedarFetchResult, { status: 'ready' }>
@@ -71,13 +71,37 @@ const RESSOURCE_PART = 'aedar_part'
 const RESSOURCE_MOYENNE = 'aedar_moyenne'
 const RESSOURCE_DISTRIBUTION = 'aedar_distribution'
 const RESSOURCES_AEDAR_V2 = [RESSOURCE_DIVERSITE, RESSOURCE_VOLUME, RESSOURCE_PART, RESSOURCE_MOYENNE, RESSOURCE_DISTRIBUTION] as const
-const HORIZONS = AEDAR_EQUIPMENT_BUCKET_HORIZONS.map(String)
-const MODES = AEDAR_RAMP_MODES
-const MODES_SYNTHESE = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'] as const
-const STATISTIQUES_DISTRIBUTION = ['min', 'decile1', 'decile2', 'decile3', 'decile4', 'decile5',
-  'decile6', 'decile7', 'decile8', 'decile9', 'max'] as const
 const LECTURE_SHARE = /^count_(\d+)_([a-z0-9_]+)_(share|mean)$/u
 const HORIZON_DEFAUT: AedarEquipmentHorizon = 15
+
+interface LatticeAedar {
+  readonly horizons: readonly string[]
+  readonly modes: readonly string[]
+  readonly modesSynthese: readonly string[]
+  readonly statistiques: readonly string[]
+}
+
+function premierAxe(catalogue: Catalogue, resources: readonly string[], axe: string): readonly string[] {
+  for (const resource of resources) {
+    const cles = clesAxe(catalogue, resource, axe)
+    if (cles.length > 0) return cles
+  }
+  return []
+}
+
+/** Les grilles AEDAR lues sur les axes des descripteurs, jamais recopiées. */
+function latticeAedar(catalogue: Catalogue): LatticeAedar {
+  return {
+    horizons: premierAxe(
+      catalogue,
+      [RESSOURCE_DIVERSITE, RESSOURCE_VOLUME, RESSOURCE_PART, RESSOURCE_MOYENNE, RESSOURCE_DISTRIBUTION],
+      'horizon',
+    ),
+    modes: premierAxe(catalogue, [RESSOURCE_PART, RESSOURCE_MOYENNE, RESSOURCE_DISTRIBUTION], 'mode'),
+    modesSynthese: premierAxe(catalogue, [RESSOURCE_DIVERSITE, RESSOURCE_VOLUME], 'mode'),
+    statistiques: clesAxe(catalogue, RESSOURCE_DISTRIBUTION, 'statistique'),
+  }
+}
 
 /* --------------------------------------------------------------- sources */
 
@@ -177,39 +201,31 @@ export function declarationsPage1Aedar(contexte: ContexteDeclarationAedar): Cell
   const groupActive = comparaison !== null && comparaison.groupe.length > 0
   const horizon = String(contexte.horizon ?? HORIZON_DEFAUT)
   const typequInitial = contexte.typequInitial ?? AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU
-  const reads: CelluleRefRead[] = []
-  const vus = new Set<string>()
+  const lattice = latticeAedar(catalogue)
+  const collecteur = creerCollecteurDeclarations(catalogue)
   const ajouter = (
     resource: string,
     coordinates: Readonly<Record<string, string>>,
     level: CelluleLevel,
     scope: CelluleScope,
-  ): void => {
-    if (!catalogue.parId.has(resource)) return
-    const cell = { resource, coordinates: { ...coordinates } }
-    const key = cleDemandeCellule(cell, level, scope)
-    if (vus.has(key)) return
-    vus.add(key)
-    reads.push({ cell, level, scope })
-  }
+  ): void => { collecteur.ajouter(resource, coordinates, level, scope) }
   const ajouterNiveau = (resource: string, coordinates: Readonly<Record<string, string>>): void => {
     const scope: CelluleScope = { kind: 'niveau' }
     ajouter(resource, coordinates, niveau, scope)
     if (niveauOfficiel && niveauOfficiel !== niveau) ajouter(resource, coordinates, niveauOfficiel, scope)
   }
   for (const resource of [RESSOURCE_DIVERSITE, RESSOURCE_VOLUME] as const) {
-    for (const mode of MODES_SYNTHESE) for (const h of HORIZONS) ajouterNiveau(resource, { horizon: h, mode })
+    for (const mode of lattice.modesSynthese) for (const h of lattice.horizons) ajouterNiveau(resource, { horizon: h, mode })
   }
-  const descripteurPart = catalogue.parId.get(RESSOURCE_PART)?.descripteur
-  const typequKeys = descripteurPart?.axes.find((axe) => axe.name === 'typequ')?.keys ?? []
+  const typequKeys = clesAxe(catalogue, RESSOURCE_PART, 'typequ')
   const scopeCibles: CelluleScope = { kind: 'cibles', cibles: [focalKey] }
   for (const typequ of typequKeys) {
-    for (const mode of MODES) ajouter(RESSOURCE_PART, { typequ, horizon, mode }, niveau, scopeCibles)
+    for (const mode of lattice.modes) ajouter(RESSOURCE_PART, { typequ, horizon, mode }, niveau, scopeCibles)
   }
   const detailCoords: Array<{ resource: string; coordinates: Record<string, string> }> = []
-  for (const h of HORIZONS) for (const mode of MODES) {
+  for (const h of lattice.horizons) for (const mode of lattice.modes) {
     detailCoords.push({ resource: RESSOURCE_MOYENNE, coordinates: { typequ: typequInitial, horizon: h, mode } })
-    for (const statistique of STATISTIQUES_DISTRIBUTION) {
+    for (const statistique of lattice.statistiques) {
       detailCoords.push({
         resource: RESSOURCE_DISTRIBUTION,
         coordinates: { typequ: typequInitial, horizon: h, mode, statistique },
@@ -220,7 +236,7 @@ export function declarationsPage1Aedar(contexte: ContexteDeclarationAedar): Cell
     if (groupActive) ajouterNiveau(resource, coordinates)
     else ajouter(resource, coordinates, niveau, scopeCibles)
   }
-  return reads
+  return [...collecteur.reads]
 }
 
 /** Déclare les Cellules du TYPEQU choisi dans le Bac à sable. */
@@ -241,29 +257,21 @@ export function declarationsDetailExplorateur(
       })()
     : null
   const scope: CelluleScope = comparable ? { kind: 'niveau' } : { kind: 'cibles', cibles: [focalKey] }
-  const reads: CelluleRefRead[] = []
-  const vus = new Set<string>()
-  const ajouter = (resource: string, coordinates: Readonly<Record<string, string>>, level: CelluleLevel, portee: CelluleScope): void => {
-    if (!catalogue.parId.has(resource)) return
-    const cell = { resource, coordinates: { ...coordinates } }
-    const key = cleDemandeCellule(cell, level, portee)
-    if (vus.has(key)) return
-    vus.add(key)
-    reads.push({ cell, level, scope: portee })
-  }
+  const lattice = latticeAedar(catalogue)
+  const collecteur = creerCollecteurDeclarations(catalogue)
   const ajouterMesure = (resource: string, coordinates: Readonly<Record<string, string>>): void => {
-    ajouter(resource, coordinates, niveau, scope)
+    collecteur.ajouter(resource, coordinates, niveau, scope)
     if (comparable && niveauOfficiel && niveauOfficiel !== niveau) {
-      ajouter(resource, coordinates, niveauOfficiel, { kind: 'niveau' })
+      collecteur.ajouter(resource, coordinates, niveauOfficiel, { kind: 'niveau' })
     }
   }
-  for (const h of HORIZONS) for (const mode of MODES) {
+  for (const h of lattice.horizons) for (const mode of lattice.modes) {
     ajouterMesure(RESSOURCE_MOYENNE, { typequ, horizon: h, mode })
-    for (const statistique of STATISTIQUES_DISTRIBUTION) {
+    for (const statistique of lattice.statistiques) {
       ajouterMesure(RESSOURCE_DISTRIBUTION, { typequ, horizon: h, mode, statistique })
     }
   }
-  return reads
+  return [...collecteur.reads]
 }
 
 /* ---------------------------------------------------- synthèse diversité / volume */
@@ -368,9 +376,10 @@ function construireResume(
   ctx: ContexteCohortes,
   territory: TerritoryIdentity,
 ): ResumeConstruit {
+  const lattice = latticeAedar(ctx.catalogue)
   const diversite = new Map<string, AdmittedCohort>()
   const volume = new Map<string, AdmittedCohort>()
-  for (const mode of MODES_SYNTHESE) for (const horizon of HORIZONS) {
+  for (const mode of lattice.modesSynthese) for (const horizon of lattice.horizons) {
     const cD = cohorteNiveau(ctx, RESSOURCE_DIVERSITE, { horizon, mode }, ctx.focal.type as CelluleLevel)
     const cV = cohorteNiveau(ctx, RESSOURCE_VOLUME, { horizon, mode }, ctx.focal.type as CelluleLevel)
     if (cD?.availability.status === 'available') diversite.set(`${horizon}|${mode}`, cD)
@@ -424,25 +433,21 @@ function construireResume(
       }
     }
     const source = sourceDeCohorte(cohorte, ctx.focal, ctx.catalogue)
+    const groupe = ctx.comparaison && ctx.comparaison.groupe.length > 0 ? ctx.comparaison.groupe : []
+    const cohorteOfficielle = ctx.niveauOfficiel && ctx.niveauOfficiel !== ctx.focal.type
+      ? cohorteNiveau(ctx, cohorte.cell.resource, cohorte.cell.coordinates, ctx.niveauOfficiel)
+      : null
     const resultat = comparerCohorte({
       cohorte,
+      ...(cohorteOfficielle ? { cohortesOfficielles: [cohorteOfficielle] } : {}),
       reference: ctx.reference,
-      groupe: ctx.comparaison && ctx.comparaison.groupe.length > 0 ? ctx.comparaison.groupe : [],
+      groupe,
       focal: ctx.focal,
       direction: 'plus-est-mieux',
     })
     const valeur = resultat.focal.value
-    if (ctx.comparaison && ctx.comparaison.groupe.length > 0) {
-      const cohorteOfficielle = ctx.niveauOfficiel && ctx.niveauOfficiel !== ctx.focal.type
-        ? cohorteNiveau(ctx, cohorte.cell.resource, cohorte.cell.coordinates, ctx.niveauOfficiel)
-        : null
-      const resultatComplet = cohorteOfficielle
-        ? comparerCohorte({
-            cohorte, cohortesOfficielles: [cohorteOfficielle], reference: ctx.reference,
-            groupe: ctx.comparaison.groupe, focal: ctx.focal, direction: 'plus-est-mieux',
-          })
-        : resultat
-      cells.push(celluleComparaison(cohorte, resultatComplet, {
+    if (groupe.length > 0) {
+      cells.push(celluleComparaison(cohorte, resultat, {
         focal: ctx.focal, measure: readingId, typequ: null,
         direction: 'plus-est-mieux', catalogue: ctx.catalogue,
       }))
@@ -505,8 +510,9 @@ function construireFaitsPart(
   horizonChoisi: AedarEquipmentHorizon,
 ): { facts: AedarFact[]; source: SourceAedar; nAddresses: number } | null {
   const descripteurPart = ctx.catalogue.parId.get(RESSOURCE_PART)?.descripteur
-  const typequKeys = descripteurPart?.axes.find((axe) => axe.name === 'typequ')?.keys ?? []
+  const typequKeys = clesAxe(ctx.catalogue, RESSOURCE_PART, 'typequ')
   if (!descripteurPart || typequKeys.length === 0) return null
+  const lattice = latticeAedar(ctx.catalogue)
   const niveau = ctx.focal.type as CelluleLevel
   const focalKey = cleTerritoire(niveau, ctx.focal.id)
   const scopeCibles: CelluleScope = { kind: 'cibles', cibles: [focalKey] }
@@ -514,7 +520,7 @@ function construireFaitsPart(
   let echelle = echelleUnite(descripteurPart.unit)
   let source: SourceAedar | null = null
   let nAddresses = 0
-  for (const typequ of typequKeys) for (const mode of MODES) {
+  for (const typequ of typequKeys) for (const mode of lattice.modes) {
     const cohorte = ctx.parCle.get(cleDemandeCellule(
       { resource: RESSOURCE_PART, coordinates: { typequ, horizon: String(horizonChoisi), mode } },
       niveau,
@@ -533,7 +539,7 @@ function construireFaitsPart(
   const sourcePart = source ?? sourceDescripteur(RESSOURCE_PART, ctx.catalogue)
   const facts: AedarFact[] = typequKeys.map((typequ) => {
     const measures: Record<string, number | null> = {}
-    for (const horizon of HORIZONS) for (const mode of MODES) {
+    for (const horizon of lattice.horizons) for (const mode of lattice.modes) {
       const cleMesure = `count_${horizon}_${mode}_share`
       let valeur: number | null = null
       if (Number(horizon) === horizonChoisi) {
@@ -645,9 +651,10 @@ function construireDetailTypequ(ctx: ContexteDetail): DetailExplorateurV2 {
     }
     return valeur
   }
-  for (const horizon of HORIZONS) for (const mode of MODES) {
+  const lattice = latticeAedar(catalogue)
+  for (const horizon of lattice.horizons) for (const mode of lattice.modes) {
     ajouter(RESSOURCE_MOYENNE, { typequ, horizon, mode }, `count_${horizon}_${mode}_mean`)
-    for (const statistique of STATISTIQUES_DISTRIBUTION) {
+    for (const statistique of lattice.statistiques) {
       ajouter(RESSOURCE_DISTRIBUTION, { typequ, horizon, mode, statistique },
         `count_${horizon}_${mode}_${statistique}`)
     }

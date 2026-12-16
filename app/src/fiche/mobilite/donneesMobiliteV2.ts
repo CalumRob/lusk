@@ -34,6 +34,7 @@ import { libelleCleV2, libelleRessourceV2 } from '@/contenu/libellesV2'
 import { THEMES_METHODES, type DirectionRang } from '@/methodes/indicateurs'
 import { uniqueSources } from '@/fiche/content/sourceRegister'
 import { provenancesDepuisCohorte } from '@/fiche/content/sourcesV2'
+import { clesAxe, creerCollecteurDeclarations } from './declarationsV2'
 import type {
   ComparisonReference,
   ComparisonScope,
@@ -184,32 +185,30 @@ function libelleCleObligatoire(id: string, axe: string, cle: string): string {
   return libelle
 }
 
-function definitionsSimples(): DefinitionFact[] {
+function definitionsPourAxe(
+  catalogue: Catalogue,
+  resource: string,
+  axe: string,
+  detail: (cle: string) => string,
+  key: string = resource,
+): DefinitionFact[] {
+  return clesAxe(catalogue, resource, axe).map((cle): DefinitionFact => ({
+    resource, key, detail: detail(cle), page: 'partage',
+    coordinates: { [axe]: cle }, axisName: axe, axisKey: cle,
+  }))
+}
+
+function definitionsSimples(catalogue: Catalogue): DefinitionFact[] {
   return [
-    ...(['sans_voiture', 'une_voiture', 'deux_plus'] as const).map((cle): DefinitionFact => ({
-      resource: 'voitures_menage', key: 'voitures_menage', detail: cle, page: 'partage',
-      coordinates: { voitures: cle }, axisName: 'voitures', axisKey: cle,
-    })),
+    ...definitionsPourAxe(catalogue, 'voitures_menage', 'voitures', (cle) => cle),
     {
       resource: 'surface_reseaux_routiers', key: 'surface_reseaux_routiers', detail: null,
       page: 'partage', coordinates: {},
     },
-    ...(['t', 'b', 'c'] as const).map((mode): DefinitionFact => ({
-      resource: 'reseaux_par_habitant', key: 'reseaux_par_habitant', detail: `${mode}_km_1000`,
-      page: 'partage', coordinates: { mode }, axisName: 'mode', axisKey: mode,
-    })),
-    ...(['t', 'b', 'c'] as const).map((mode): DefinitionFact => ({
-      resource: 'reseaux', key: 'reseaux', detail: `${mode}_longueur`,
-      page: 'partage', coordinates: { mode }, axisName: 'mode', axisKey: mode,
-    })),
-    ...(['protege', 'partage'] as const).map((mesure): DefinitionFact => ({
-      resource: 'offre_cyclable_par_habitant', key: 'offre_cyclable', detail: `${mesure}_km_1000`,
-      page: 'partage', coordinates: { mesure }, axisName: 'mesure', axisKey: mesure,
-    })),
-    ...(['protege', 'partage'] as const).map((mesure): DefinitionFact => ({
-      resource: 'offre_cyclable', key: 'offre_cyclable', detail: `${mesure}_longueur`,
-      page: 'partage', coordinates: { mesure }, axisName: 'mesure', axisKey: mesure,
-    })),
+    ...definitionsPourAxe(catalogue, 'reseaux_par_habitant', 'mode', (cle) => `${cle}_km_1000`),
+    ...definitionsPourAxe(catalogue, 'reseaux', 'mode', (cle) => `${cle}_longueur`),
+    ...definitionsPourAxe(catalogue, 'offre_cyclable_par_habitant', 'mesure', (cle) => `${cle}_km_1000`, 'offre_cyclable'),
+    ...definitionsPourAxe(catalogue, 'offre_cyclable', 'mesure', (cle) => `${cle}_longueur`, 'offre_cyclable'),
     ...([
       ['places_stationnement_velo_1000', 'partage'],
       ['places_stationnement_voiture_1000', 'partage'],
@@ -264,25 +263,20 @@ export function niveauOfficielDuGroupe(
 }
 
 function declarationsPourDefinitions(
+  catalogue: Catalogue,
   definitions: readonly DefinitionFact[],
   niveau: CelluleLevel,
   niveauOfficiel: CelluleLevel | null,
 ): CelluleRefRead[] {
-  const reads: CelluleRefRead[] = []
-  const vus = new Set<string>()
-  const ajouter = (definition: DefinitionFact, level: CelluleLevel): void => {
-    const cell = { resource: definition.resource, coordinates: { ...definition.coordinates } }
-    const scope: CelluleScope = { kind: 'niveau' }
-    const key = cleDemandeCellule(cell, level, scope)
-    if (vus.has(key)) return
-    vus.add(key)
-    reads.push({ cell, level, scope })
-  }
+  const collecteur = creerCollecteurDeclarations(catalogue)
+  const scope: CelluleScope = { kind: 'niveau' }
   for (const definition of definitions) {
-    ajouter(definition, niveau)
-    if (niveauOfficiel && niveauOfficiel !== niveau) ajouter(definition, niveauOfficiel)
+    collecteur.ajouter(definition.resource, definition.coordinates, niveau, scope)
+    if (niveauOfficiel && niveauOfficiel !== niveau) {
+      collecteur.ajouter(definition.resource, definition.coordinates, niveauOfficiel, scope)
+    }
   }
-  return reads
+  return [...collecteur.reads]
 }
 
 /**
@@ -297,14 +291,14 @@ export function declarationsMobiliteV2(contexte: ContexteDeclarationMobilite): D
   const niveauOfficiel = contexte.niveauOfficiel !== undefined
     ? contexte.niveauOfficiel
     : niveauOfficielDuGroupe(contexte.reference, contexte.resolution.comparaison)
-  const definitions = definitionsSimples()
+  const definitions = definitionsSimples(contexte.catalogue)
   const descripteurCourbe = contexte.catalogue.parId.get('raccordement_courbe')?.descripteur
   const courbe = descripteurCourbe ? definitionsCourbe(descripteurCourbe) : []
   const partage = definitions.filter((definition) => definition.page === 'partage')
   const transit = [...definitions.filter((definition) => definition.page === 'transit'), ...courbe]
   return {
-    partage: declarationsPourDefinitions(partage, niveau, niveauOfficiel),
-    transit: declarationsPourDefinitions(transit, niveau, niveauOfficiel),
+    partage: declarationsPourDefinitions(contexte.catalogue, partage, niveau, niveauOfficiel),
+    transit: declarationsPourDefinitions(contexte.catalogue, transit, niveau, niveauOfficiel),
   }
 }
 
@@ -447,7 +441,7 @@ export function construireTerritoireFactsV2(options: OptionsConstructionMobilite
     }
   }
 
-  const definitions = definitionsSimples()
+  const definitions = definitionsSimples(catalogue)
   const facts: NumericFact[] = definitions
     .map((definition) => construireFact(definition))
     .filter((fact): fact is NumericFact => fact !== null)
