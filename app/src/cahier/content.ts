@@ -234,6 +234,7 @@ export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
+export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la sous-barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */
 export function figureBarresSelectionMultipleLabel(nombre: number): string {
   return `${nombre} barres sélectionnées`
@@ -247,6 +248,10 @@ export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
 export const FIGURE_BARRES_LIGNES_LABEL = 'Lignes'
 export const FIGURE_BARRES_COLONNES_LABEL = 'Colonnes'
 export const FIGURE_BARRES_TRIER_LABEL = 'Trier par valeur'
+/** Tri des créneaux entre eux (#1490) : le niveau inter-groupe. */
+export const FIGURE_BARRES_TRI_INTER_LABEL = 'Inter-groupe'
+/** Tri des sous-barres dans chaque créneau (#1490) : le niveau intra-groupe. */
+export const FIGURE_BARRES_TRI_INTRA_LABEL = 'Intra-groupe'
 export const FIGURE_BARRES_TRI_MANUEL_LABEL = 'Ordre manuel'
 export const FIGURE_BARRES_TRI_DESCENDANT_LABEL = 'Décroissant'
 export const FIGURE_BARRES_TRI_ASCENDANT_LABEL = 'Croissant'

@@ -34,15 +34,17 @@ import type {
   FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
   FigureBarsSpec, FigureTerritoryBinding,
 } from './types'
-import { groupesDesBarres, idBarre, idGroupe, sousBarres } from './types'
+import { groupesDesBarres, idBarre, idGroupe, sortSousBarresDe, sousBarres } from './types'
+import type { FigureBarSort } from './types'
 
 export { regionDeLaReference, resoudreTerritoire }
 export type { TerritoireResolu }
 
 /**
- * L'ordre montré des CRÉNEAUX (#1452) : le tri se fait sur le total de la
- * PREMIÈRE sous-barre de chaque groupe (absente = toujours en dernier) ; en
- * « manuel », l'ordre écrit des groupes. Les sous-barres gardent leur ordre.
+ * L'ordre montré des CRÉNEAUX (#1452, #1490) : le tri se fait sur le total de
+ * la PREMIÈRE sous-barre ÉCRITE de chaque groupe (calculée avant tout tri
+ * interne ; absente = toujours en dernier) ; en « manuel », l'ordre écrit des
+ * groupes. Les sous-barres gardent l'ordre qu'on leur donne.
  */
 export function trierGroupes<T extends { barres: FigureBarModel[]; sourceIndex: number }>(
   groupes: readonly T[],
@@ -61,6 +63,38 @@ export function trierGroupes<T extends { barres: FigureBarModel[]; sourceIndex: 
     if (ka.missing || kb.missing) return a.sourceIndex - b.sourceIndex
     return (ka.total! - kb.total!) * direction || a.sourceIndex - b.sourceIndex
   })
+}
+
+/**
+ * La clé du tri des SOUS-BARRES (#1490) : la somme des segments, ou `null`
+ * dès qu'UN segment manque (jamais zéro inventé) — distincte du total dessiné,
+ * qui somme les seuls segments disponibles.
+ */
+export function cleSousBarre(barre: Pick<FigureBarModel, 'segments'>): number | null {
+  if (!barre.segments.length) return null
+  let total = 0
+  for (const segment of barre.segments) {
+    if (segment.value === null) return null
+    total += segment.value
+  }
+  return total
+}
+
+/**
+ * L'ordre montré des SOUS-BARRES dans un créneau (#1490) : tri sur le total de
+ * la sous-barre, nulls derniers dans les deux sens, égalités dans l'ordre écrit.
+ */
+export function trierSousBarres(barres: readonly FigureBarModel[], sort: FigureBarSort): FigureBarModel[] {
+  if (sort === 'manuel') return [...barres]
+  const direction = sort === 'descendant' ? -1 : 1
+  return barres
+    .map((barre) => ({ barre, cle: cleSousBarre(barre) }))
+    .sort((a, b) => {
+      if ((a.cle === null) !== (b.cle === null)) return a.cle === null ? 1 : -1
+      if (a.cle === null || b.cle === null) return a.barre.sourceIndex - b.barre.sourceIndex
+      return (a.cle - b.cle) * direction || a.barre.sourceIndex - b.barre.sourceIndex
+    })
+    .map(({ barre }) => barre)
 }
 
 /**
@@ -322,9 +356,17 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     }
     courant.barres.push(barres[sous.indexPlat]!)
   }
-  // Le tri porte sur la première sous-barre de chaque créneau (#1452).
+  // Le tri des créneaux porte sur la première sous-barre ÉCRITE (#1452, #1490) ;
+  // le tri interne des sous-barres vient APRÈS, sans toucher à cette clé ni au
+  // nom du créneau (toujours la première sous-barre écrite).
   const groupesTries = trierGroupes(groupesEcrits, barsSpec.sort)
-  const triees = groupesTries.flatMap((groupe) => groupe.barres)
+  const sortSousBarres = sortSousBarresDe(barsSpec)
+  const groupesRendus = groupesTries.map((groupe) => ({
+    ...groupe,
+    barres: trierSousBarres(groupe.barres, sortSousBarres),
+    premiere: groupe.barres[0]!,
+  }))
+  const triees = groupesRendus.flatMap((groupe) => groupe.barres)
   // Le nom d'une barre est la part qui la distingue des autres ; la part
   // commune devient le titre de la Figure, jamais répétée six fois.
   const prefixeBarres = barsSpec.nameSource === 'cellule' ? prefixeCommun(barres.map((barre) => barre.name)) : ''
@@ -355,8 +397,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // Les créneaux rendus (#1452) : le libellé écrit du groupe prime, sinon le
   // nom (déjà traité) de la première sous-barre — en singleton, le créneau EST
   // sa barre et le rendu est inchangé.
-  const groupesModele: FigureBarGroupModel[] = groupesTries.map((groupe) => {
-    const premier = groupe.barres[0]!
+  const groupesModele: FigureBarGroupModel[] = groupesRendus.map((groupe) => {
+    const premier = groupe.premiere
     const libelleEcrit = groupe.libelle?.trim()
     return {
       id: groupe.id,
@@ -522,6 +564,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     bars: {
       orientation: barsSpec.orientation,
       sort: barsSpec.sort,
+      sortSousBarres,
       percentScale: barsSpec.percentScale,
       inclineLabels: barsSpec.inclineLabels ?? false,
       barWidth: barsSpec.barWidth ?? 'moyenne',

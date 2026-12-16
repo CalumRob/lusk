@@ -224,7 +224,7 @@ const figureBarInvalidPath = (value: unknown, path: string): string | null => {
  */
 const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!isRecord(value) ||
-      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
+      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'sortSousBarres', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
   const idsBarres: string[] = []
   const idsGroupes: string[] = []
@@ -261,6 +261,9 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
   if (idsGroupes.some((id) => idsBarres.includes(id))) return 'bars.bars'
   if (typeof value.orientation !== 'string' || !(FIGURE_BAR_ORIENTATIONS as readonly string[]).includes(value.orientation)) return 'bars.orientation'
   if (typeof value.sort !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sort)) return 'bars.sort'
+  // Tri des sous-barres (#1490) : absent = « manuel » (ancien document à un seul tri).
+  if (value.sortSousBarres !== undefined
+    && (typeof value.sortSousBarres !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sortSousBarres))) return 'bars.sortSousBarres'
   if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'
   if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
   if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'

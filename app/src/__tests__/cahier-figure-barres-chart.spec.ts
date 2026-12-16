@@ -15,6 +15,7 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
   const fusionne: FigureBarsModel = {
     orientation: 'colonnes',
     sort: 'manuel',
+    sortSousBarres: 'manuel',
     percentScale: false,
     inclineLabels: false,
     barWidth: 'moyenne',

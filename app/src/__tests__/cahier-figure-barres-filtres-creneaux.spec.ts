@@ -166,7 +166,7 @@ function groupe(id: string, barres: FigureBar | FigureBar[], extra: Partial<Figu
 
 function barsSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
   return {
-    bars: groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
+    bars: groupes, orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
     nameSource: 'territoire', colourSource: 'territoire',
   }
 }
@@ -1173,7 +1173,8 @@ function modelePour(spec: FigureBarsSpec): FigureBarsModel {
     return { id: groupe.id ?? `groupe-${indexGroupe}`, name: premier.name, barres, sourceIndex: indexGroupe, missing: false }
   })
   return {
-    orientation: spec.orientation, sort: spec.sort, percentScale: spec.percentScale, inclineLabels: false,
+    orientation: spec.orientation, sort: spec.sort, sortSousBarres: spec.sortSousBarres ?? 'manuel',
+    percentScale: spec.percentScale, inclineLabels: false,
     barWidth: 'moyenne', repere: null, nameSource: spec.nameSource, colourSource: spec.colourSource,
     sharedName: '', unit: 'hab.', minimum: 0, maximum: 100, ticks: [0, 50, 100],
     bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,

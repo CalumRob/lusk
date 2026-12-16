@@ -114,7 +114,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-barres-modifier]').text()).toBe('Modifier')
     expect(w.text()).not.toContain('Modifier les barres')
-    expect(w.text()).toContain('Trier par valeur')
+    expect(w.text()).not.toContain('Trier par valeur')
     expect(w.text()).toContain('Ligne de repère')
     expect(w.text()).toContain('Nom des barres')
     expect(w.text()).toContain('Couleur des barres')
@@ -122,7 +122,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).toContain('Échelle 0–100 %')
   })
 
-  it('bascule Lignes / Colonnes et le tri par valeur, par boutons d’icônes nommés', async () => {
+  it('bascule Lignes / Colonnes par boutons d’icônes nommés, sans aucun tri dans la boîte à outils (#1490)', async () => {
     const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
@@ -134,19 +134,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(lignes.text()).toBe('')
     await lignes.trigger('click')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ orientation: 'lignes' }])
-    const descendant = w.find('[data-tri="descendant"]')
-    expect(descendant.attributes('aria-label')).toBe('Décroissant')
-    expect(descendant.attributes('title')).toBe('Décroissant')
-    expect(descendant.find('svg').exists()).toBe(true)
-    await descendant.trigger('click')
-    expect(w.emitted('setFigureBars')![1]).toEqual([{ sort: 'descendant' }])
-    // Les trois tris forment UNE rangée segmentée, comme l'orientation.
-    const groupeTri = w.find('[aria-label="Trier par valeur"]')
-    expect(groupeTri.classes()).not.toContain('ed-segmented--pile')
-    expect(groupeTri.findAll('button')).toHaveLength(3)
-    expect(w.find('[data-tri="ascendant"]').attributes('aria-label')).toBe('Croissant')
-    expect(w.find('[data-tri="manuel"]').attributes('aria-label')).toBe('Ordre manuel')
     expect(w.find('[data-orientation-barres="colonnes"]').attributes('aria-label')).toBe('Colonnes')
+    // Les tris vivent dans l'onglet Barres de la modale, jamais dans la boîte à outils.
+    expect(w.find('[data-tri]').exists()).toBe(false)
+    expect(w.find('[data-tri-creneaux]').exists()).toBe(false)
+    expect(w.find('[data-tri-sous-barres]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Trier par valeur')
+    expect(w.text()).not.toContain('Inter-groupe')
+    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe de mesure, puis l\'éteint (#1369 r15)', async () => {
@@ -266,13 +261,17 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-nom-source="cellule"]').attributes('aria-pressed')).toBe('true')
   })
 
-  it('chaque mode de tri émet son changement', async () => {
-    const w = monter(specBarres())
+  it('la boîte à outils ne garde aucun contrôle de tri, même sous un tri actif (#1490)', async () => {
+    const w = monter(specBarres({ sort: 'descendant' }))
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
-    for (const tri of ['descendant', 'ascendant', 'manuel']) await w.find(`[data-tri="${tri}"]`).trigger('click')
-    expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).sort)).toEqual(['descendant', 'ascendant', 'manuel'])
+    expect(w.find('[data-tri]').exists()).toBe(false)
+    expect(w.find('[data-tri-creneaux]').exists()).toBe(false)
+    expect(w.find('[data-tri-sous-barres]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Trier par valeur')
+    expect(w.text()).not.toContain('Inter-groupe')
+    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('n’offre l’échelle 0–100 % que pour une unité « % »', async () => {
@@ -446,6 +445,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await ouvrirSection(w, 'Ligne de repère')
     expect(w.text()).toContain('X :')
     expect(w.text()).not.toContain('Trier par valeur')
+    expect(w.text()).not.toContain('Inter-groupe')
+    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('les repères du Nuage se branchent dans la même section que les Barres, un bloc par axe (#1369 r15)', async () => {

@@ -72,7 +72,10 @@ export function changerBarres(spec: FigureBarsSpec, change: ChangementBarres): F
 
 /** La part Barres d'une nouvelle Figure : vide, en colonnes, dans l'ordre de l'auteur. */
 export function barresVides(): FigureBarsSpec {
-  return { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' }
+  return {
+    bars: [], orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel',
+    percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+  }
 }
 
 /** Le segment par défaut d'une Cellule : le territoire du Cahier. */
@@ -355,8 +358,15 @@ export function deplacerBarre(spec: FigureBarsSpec, from: number, to: number): F
 
 /** Le geste complet d'un glisser déposé (#1452), avec l'ordre dessiné des groupes pour partir du dessin. */
 export interface GlisserBarreSpec extends FigureBarDropGesture {
-  /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et passe en manuel. */
+  /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et bascule son niveau en manuel (#1490). */
   ordreDessineGroupes: readonly string[]
+  /**
+   * Les id des sous-barres dans l'ordre DESSINÉ (#1490) : sous un tri des
+   * sous-barres, le geste repart aussi du dessin À L'INTÉRIEUR des créneaux —
+   * sans quoi « dessin [a, b] écrit [b, a], glisser a après b » serait un
+   * non-événement au lieu du passage en manuel.
+   */
+  ordreDessineBarres?: readonly string[]
 }
 
 /**
@@ -372,8 +382,11 @@ export interface GlisserBarreSpec extends FigureBarDropGesture {
  * - bord de son propre créneau (≥ 2) : la sous-barre se dégage juste avant/après ;
  * - hors figure (avant/après) : singleton en tête/queue de l'axe (dégagé si besoin).
  *
- * Tout glisser passe la Figure en « Ordre manuel » en gardant l'ordre dessiné.
- * Un dépôt qui ne change rien rend la spec d'entrée telle quelle.
+ * La réorganisation bascule en « manuel » le SEUL niveau concerné (#1490) :
+ * le centre d'un créneau règle les sous-barres (tri des sous-barres manuel),
+ * les bords et l'extérieur déplacent les créneaux (tri des créneaux manuel) ;
+ * l'autre niveau garde son tri. Un dépôt qui ne change rien rend la spec
+ * d'entrée telle quelle.
  */
 export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarreSpec): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
@@ -389,6 +402,23 @@ export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarre
     if (!vus.has(id)) ordonnees.push(groupe)
   }
   const groupes = ordonnees.map((groupe) => ({ ...groupe, barres: [...groupe.barres] }))
+  // Sous tri interne (#1490), l'écriture part de l'ordre DESSINÉ des sous-barres
+  // (celui que la toile montre) ; toute sous-barre inconnue de cet ordre garde sa
+  // place écrite relative à la fin.
+  if (glisse.ordreDessineBarres?.length) {
+    const rang = new Map(glisse.ordreDessineBarres.map((id, i) => [id, i]))
+    for (const groupe of groupes) {
+      groupe.barres = groupe.barres
+        .map((barre, i) => ({ barre, i, rang: rang.get(barre.id ?? '') }))
+        .sort((a, b) => {
+          if (a.rang !== undefined && b.rang !== undefined) return a.rang - b.rang
+          if (a.rang !== undefined) return -1
+          if (b.rang !== undefined) return 1
+          return a.i - b.i
+        })
+        .map(({ barre }) => barre)
+    }
+  }
   const instantane = JSON.stringify(groupes)
   const indexGroupeDe = (groupeId: string | null): number =>
     groupeId === null ? -1 : groupes.findIndex((groupe) => groupe.id === groupeId)
@@ -464,6 +494,9 @@ export function appliquerGlisserBarre(spec: FigureBarsSpec, glisse: GlisserBarre
   // Un groupe que le geste a laissé singleton perd son libellé de créneau (#1452 revue).
   for (let i = 0; i < groupes.length; i++) groupes[i] = sansLibelleSiSingleton(groupes[i]!)
   if (JSON.stringify(groupes) === instantane) return spec
+  // Le geste centre réordonne les sous-barres d'un créneau ; les bords et
+  // l'extérieur déplacent les créneaux — seul ce niveau-là passe en manuel.
+  if (glisse.zone === 'centre') return { ...base, bars: groupes, sortSousBarres: 'manuel' }
   return { ...base, bars: groupes, sort: 'manuel' }
 }
 

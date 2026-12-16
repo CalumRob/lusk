@@ -61,10 +61,10 @@ describe('brouillon de la toile de Barres', () => {
     expect(deplacerBarre(spec, 0, 5)).toBe(spec)
   })
 
-  it('glisser sous un tri passe en « Ordre manuel » en gardant l’ordre dessiné', () => {
+  it('glisser au bord passe le tri des créneaux en « Ordre manuel » en gardant l’ordre dessiné, sans toucher au tri des sous-barres', () => {
     // Spec : A, B, C. Dessin trié décroissant : C, A, B. On glisse B (dernière
     // dessinée) au bord avant de C (première dessinée) : l'ordre écrit devient B, C, A.
-    let spec: FigureBarsSpec = { ...barresVides(), sort: 'descendant' }
+    let spec: FigureBarsSpec = { ...barresVides(), sort: 'descendant', sortSousBarres: 'ascendant' }
     spec = ajouterBarre(ajouterBarre(ajouterBarre(spec, segmentDe(cellA)), segmentDe(cellB)), segmentDe(cellA))
     const [a, b, c] = spec.bars.map((groupe, i) => idBarre(groupe.barres[0]!, i))
     const [ga, gb, gc] = spec.bars.map((groupe) => groupe.id!)
@@ -73,6 +73,7 @@ describe('brouillon de la toile de Barres', () => {
       ordreDessineGroupes: [gc!, ga!, gb!],
     })
     expect(next.sort).toBe('manuel')
+    expect(next.sortSousBarres).toBe('ascendant')
     expect(next.bars.map((groupe) => groupe.barres[0]!.id)).toEqual([b, c, a])
   })
 
