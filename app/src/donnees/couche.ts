@@ -4,20 +4,24 @@
  * Small interface — `catalogue()`, `reference()`, `ressource(id, filtre?)`,
  * `ressourcePourCibles(id, cibles, filtre?)` — and one session policy behind it:
  *
- * - catalogue and reference are fetched once per session; each resource
+ * - catalogue and reference are fetched once per session (catalogue first:
+ *   it is the entry point that tells what is current); each resource
  *   (and each axis filter, and each ordered `cibles` target list) is one
  *   shared promise, so concurrent asks make one request. Whole-resource
  *   reads stay the default for everything that compares; a figure about one
  *   territory (or a few) reads only those targets (#1521, amending #1366 Q1).
- *   Nothing is persistent: the browser HTTP cache revalidates through the
- *   API's ETag / `Cache-Control` on its own, the layer sets no cache-busting
- *   and stores nothing outside memory.
- * - the session is pinned to the reference read at start. A response on another
- *   `reference_version`, or an API 409, is refused (never mixed) and latches
- *   the one app-level reload state (`etatSession()`), rendered by the UI as
- *   « Les données ont été mises à jour — recharger ». A republished resource on
- *   the same reference is accepted; its `content_hash` is never compared to an
- *   older catalogue entry.
+ * - every values/targets URL carries the pinned fingerprint (#1543, amending
+ *   #1366 Q2): `version=<content_hash>` from the catalogue on values reads and
+ *   `version=<reference_version>` on the reference read, so the API serves
+ *   them `immutable` and only the short-lived catalogue is revalidated on a
+ *   later visit. A fingerprint the API no longer publishes is the typed 409
+ *   `version_perimee`. Nothing is persistent: the browser HTTP cache keeps
+ *   those URLs; the layer stores nothing outside memory.
+ * - the session is pinned to the reference version from the catalogue read at
+ *   start. A response on another `reference_version`, or an API 409 (stale
+ *   reference or stale fingerprint), is refused (never mixed) and latches the
+ *   one app-level reload state (`etatSession()`), rendered by the UI as
+ *   « Les données ont été mises à jour — recharger ».
  * - every failure is a typed `ErreurDonnees` (see `erreurs.ts`); the transport
  *   deadline is the app's one `withTransportDeadline` (#1012).
  */
@@ -227,11 +231,20 @@ function referenceDeSession(session: SessionDonnees): Promise<Reference> {
   return session.reference
 }
 
+function cheminReference(version: string): string {
+  return `${CHEMIN_REFERENCE}?version=${encodeURIComponent(version)}`
+}
+
 async function chargerReference(session: SessionDonnees): Promise<Reference> {
-  const brut = await lireJson(session, CHEMIN_REFERENCE)
-  const reference = decoderReference(brut, CHEMIN_REFERENCE)
-  verifierVersion(session, reference.version, CHEMIN_REFERENCE)
+  // The catalogue is the entry point: its reference_version is pinned first,
+  // then the reference URL carries it, so the browser keeps it `immutable`.
+  const catalogue = await catalogueDeSession(session)
   verifierSession(session, CHEMIN_REFERENCE)
+  const chemin = cheminReference(catalogue.referenceVersion)
+  const brut = await lireJson(session, chemin)
+  const reference = decoderReference(brut, chemin)
+  verifierVersion(session, reference.version, chemin)
+  verifierSession(session, chemin)
   return reference
 }
 
@@ -253,7 +266,6 @@ function catalogueDeSession(session: SessionDonnees): Promise<Catalogue> {
 }
 
 async function chargerCatalogue(session: SessionDonnees): Promise<Catalogue> {
-  await referenceDeSession(session)
   verifierSession(session, CHEMIN_CATALOGUE)
   const brut = await lireJson(session, CHEMIN_CATALOGUE)
   verifierVersion(session, lireVersionBrute(brut, CHEMIN_CATALOGUE), CHEMIN_CATALOGUE)
@@ -271,7 +283,7 @@ export function catalogue(): Promise<Catalogue> {
 
 type FiltresValides = readonly (readonly [string, string])[]
 
-const PARAMS_RESERVES = new Set(['set', 'cibles'])
+const PARAMS_RESERVES = new Set(['set', 'cibles', 'version'])
 
 function validerFiltre(filtre: FiltreRessource | undefined): FiltresValides {
   if (filtre === undefined) return []
@@ -316,17 +328,24 @@ function validerCibles(cibles: readonly string[]): readonly string[] {
   return [...cibles]
 }
 
-function cheminValeurs(id: string, cibles: readonly string[] | null, filtres: FiltresValides): string {
+function cheminValeurs(
+  id: string,
+  cibles: readonly string[] | null,
+  filtres: FiltresValides,
+  version?: string,
+): string {
   const base = `${CHEMIN_VALEURS}/${encodeURIComponent(id)}`
   // `cibles` is the API's repeatable parameter (#1521): one `cibles=` per key,
   // in request order (never comma-separated); an axis filter is one `axis=key`
-  // query parameter. The plain URL keeps the browser HTTP cache's ETag /
-  // max-age=300, must-revalidate policy intact.
+  // query parameter. The catalogue's `content_hash` rides last as `version=`
+  // (#1543), making the URL immutable in the browser HTTP cache; without a
+  // catalogue entry the API stays the authority (404 for an unpublished id).
   const params: string[] = []
   for (const cible of cibles ?? []) params.push(`cibles=${encodeURIComponent(cible)}`)
   for (const [axe, cle] of filtres) {
     params.push(`${encodeURIComponent(axe)}=${encodeURIComponent(cle)}`)
   }
+  if (version !== undefined) params.push(`version=${encodeURIComponent(version)}`)
   return params.length === 0 ? base : `${base}?${params.join('&')}`
 }
 
@@ -341,7 +360,9 @@ async function chargerRessource(
   filtres: FiltresValides,
 ): Promise<RessourceLue> {
   const referenceSession = await referenceDeSession(session)
-  const chemin = cheminValeurs(id, cibles, filtres)
+  const catalogueSession = await catalogueDeSession(session)
+  const entree = catalogueSession.parId.get(id)
+  const chemin = cheminValeurs(id, cibles, filtres, entree?.contentHash)
   verifierSession(session, chemin)
   const brut = await lireJson(session, chemin)
   verifierVersion(session, lireVersionBrute(brut, chemin), chemin)

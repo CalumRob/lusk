@@ -300,9 +300,10 @@ describe('carte v2 — acquisition réelle par la couche et la loi', () => {
     const urlsValeurs = fetchMock.mock.calls
       .map(([url]) => String(url))
       .filter((url) => url.includes('/api/v2/values/aedar_part'))
+    const version = `version=${'aa'.repeat(32)}`
     expect(urlsValeurs).toEqual([
-      '/api/v2/values/aedar_part',
-      '/api/v2/values/aedar_part?typequ=D265',
+      `/api/v2/values/aedar_part?${version}`,
+      `/api/v2/values/aedar_part?typequ=D265&${version}`,
     ])
     // 61 / 100 × échelle « % » (100) = 61.
     expect(carte.lignes.communes.cellules.get('22001')).toMatchObject({ statut: 'measured', valeur: 61 })

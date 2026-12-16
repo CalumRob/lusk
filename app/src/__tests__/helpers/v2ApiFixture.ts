@@ -273,7 +273,8 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
 
   return vi.fn(async (entree: string | URL | Request): Promise<Response> => {
     const url = String(entree)
-    if (url === '/api/v2/targets/tous_territoires') {
+    if (url === '/api/v2/targets/tous_territoires'
+        || url.startsWith('/api/v2/targets/tous_territoires?')) {
       return reponseJson({
         set_id: 'tous_territoires',
         reference_version: version,
@@ -324,7 +325,8 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
       let lignes = lignesDe(def, membres)
       const params = new URLSearchParams(requete)
       const cibles = params.getAll('cibles')
-      const filtres = [...params.entries()].filter(([axe]) => axe !== 'cibles')
+      const filtres = [...params.entries()].filter(([axe]) =>
+        axe !== 'cibles' && axe !== 'version')
       if (def.refuseEntier && filtres.length === 0) {
         return reponseJson({ detail: { code: 'response_too_large', message: 'Réponse trop grande.' } }, 413)
       }
