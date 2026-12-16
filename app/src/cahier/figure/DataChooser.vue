@@ -1463,8 +1463,8 @@ function onPrereglageChange(id: string): void {
   const markApres = (next.mark === 'bar' || next.mark === 'line' || next.mark === 'point') ? next.mark : 'point'
 
   if (markApres !== markAvant) {
-    // Quitter la portee segment AVANT de toucher aux brouillons filtre :
-    // surPorteeFigure() range draftFiltre (brouillon du segment) au bon endroit.
+    // Quitter la portée segments AVANT de toucher aux brouillons de filtre :
+    // surPorteeFigure() range draftFiltre (brouillon du segment) à sa place.
     if (markAvant === 'bar' && porteeFiltre.value === 'segments') {
       surPorteeFigure()
     }

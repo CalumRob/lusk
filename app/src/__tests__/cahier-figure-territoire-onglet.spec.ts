@@ -1535,7 +1535,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(wCourbe.find('[data-demi-teinte]').exists()).toBe(false)
   })
 
-  it('switch de marque : un filtre de segment edite en portee segment survit a Nuage -> Barres -> Valider (ne pas ecraser le brouillon segment)', async () => {
+  it('changement de marque : un filtre de segment édité en portée segments survit à Barres → Nuage → Barres → Valider (le brouillon du segment n’est pas écrasé)', async () => {
     const spec = docBarres([
       groupe('g1', [
         barre('b1', [segment(CELL, FIXED_EPCI_X)]),
@@ -1552,7 +1552,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await filtre.find('[data-filtre-categorie="C"]').trigger('click')
     expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
 
-    // Switch Nuage puis retour Barres (le brouillon segment ne doit pas etre ecrase)
+    // Passage au Nuage puis retour aux Barres : le brouillon du segment ne doit pas être écrasé.
     const nuage = w.findAll('button').find((b) => b.text().includes('Nuage'))
     expect(nuage, 'prereglage nuage').toBeTruthy()
     await nuage!.trigger('click')
