@@ -10,6 +10,7 @@ import {
   type RessourceLue,
   type TypeTerritoire,
 } from '@/donnees'
+import unitesV2 from '@/contenu/unites-v2.json'
 import { porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
 
 /**
@@ -134,36 +135,13 @@ export class ErreurLoi extends Error {
 }
 
 /**
- * The closed list of published unit texts -> their scale (owner 2026-12-15).
- * Scale lives in the unit text, never in a separate field. Every unit of the
- * live v2 catalogue (23 at reference rapport_1365, 2026-12-16) is listed; an
- * unknown unit is refused by `echelleUnite`, never treated as scale 1.
+ * The closed unit -> scale table lives in ONE app content data file
+ * (`app/src/contenu/unites-v2.json`), read by this module and by R
+ * `publication_v2.R publish` (`pipeline/R/unites_v2.R`). Scale lives in the
+ * unit text, never in a separate field; an unknown unit is refused by
+ * `echelleUnite`, never treated as scale 1.
  */
-export const ECHELLES_UNITES: Readonly<Record<string, number>> = Object.freeze({
-  '%': 100,
-  'adhésion': 1,
-  'bornes': 1,
-  'bornes / 1 000 hab': 1000,
-  'bornes / station': 1,
-  'ha': 1,
-  'hab.': 1,
-  'hab/km²': 1,
-  'km': 1,
-  'km / 1 000 hab': 1000,
-  'km / 1 000 hab.': 1000,
-  'm²/hab': 1,
-  'pers./ménage': 1,
-  'places / 1 000 hab': 1000,
-  'places vélo / place voiture': 1,
-  'salariés': 1,
-  'stations': 1,
-  'stations / 1 000 hab': 1000,
-  'équipements': 1,
-  'équipements / adresse': 1,
-  '‰/an': 1000,
-  '€': 1,
-  '€/m²': 1,
-})
+export const ECHELLES_UNITES: Readonly<Record<string, number>> = Object.freeze({ ...unitesV2 })
 
 /** The one scale reader of the law: published unit text -> closed-list multiplier. */
 export function echelleUnite(unite: string): number {

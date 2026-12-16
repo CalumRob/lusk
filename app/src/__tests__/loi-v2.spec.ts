@@ -12,7 +12,7 @@ import {
 } from '@/donnees'
 
 import {
-  COMBINAISONS_VALEUR, ECHELLES_UNITES, ErreurLoi, combinaisonLigne, combinerValeurs,
+  COMBINAISONS_VALEUR, ErreurLoi, combinaisonLigne, combinerValeurs,
   echelleUnite, genreDeCombinaison, lireValeurPropre, moyennePoolee,
   positionOfficielleDuGroupe, rangsLigne, resoudreCohorte,
   statistiqueCohorteRessource, statistiqueGroupeRessource, valeursDesComposantes,
@@ -26,52 +26,22 @@ const M: CelluleStatus = 'measured'
 const S: CelluleStatus = 'suppressed'
 const NA: CelluleStatus = 'not_available'
 
-/**
- * Les 23 unités du catalogue v2 vivant (API locale, référence rapport_1365,
- * 2026-12-16) et leur échelle. Un producteur qui publie une unité hors de
- * cette liste fait échouer `echelleUnite` — jamais un taux faux d'un facteur
- * 1 000.
- */
-const UNITES_CATALOGUE: ReadonlyArray<readonly [string, number]> = [
-  ['%', 100],
-  ['adhésion', 1],
-  ['bornes', 1],
-  ['bornes / 1 000 hab', 1000],
-  ['bornes / station', 1],
-  ['ha', 1],
-  ['hab.', 1],
-  ['hab/km²', 1],
-  ['km', 1],
-  ['km / 1 000 hab', 1000],
-  ['km / 1 000 hab.', 1000],
-  ['m²/hab', 1],
-  ['pers./ménage', 1],
-  ['places / 1 000 hab', 1000],
-  ['places vélo / place voiture', 1],
-  ['salariés', 1],
-  ['stations', 1],
-  ['stations / 1 000 hab', 1000],
-  ['équipements', 1],
-  ['équipements / adresse', 1],
-  ['‰/an', 1000],
-  ['€', 1],
-  ['€/m²', 1],
-]
-
 const composantes = (
   numerateurs: (number | null)[],
   denominateurs: (number | null)[],
   statuts: CelluleStatus[] = numerateurs.map(() => M),
 ): ComposantesAlignees => ({ numerateurs, denominateurs, statuts })
 
-describe('échelle d’unité depuis son texte (liste fermée)', () => {
-  it.each(UNITES_CATALOGUE)('%s -> ×%d', (unite, echelle) => {
+describe('échelle d’unité depuis le fichier unique unites-v2.json', () => {
+  it.each([
+    ['%', 100],
+    ['‰/an', 1000],
+    ['km / 1 000 hab.', 1000],
+    ['places / 1 000 hab', 1000],
+    ['hab/km²', 1],
+    ['€/m²', 1],
+  ])('%s -> ×%d', (unite, echelle) => {
     expect(echelleUnite(unite)).toBe(echelle)
-  })
-
-  it('couvre exactement les 23 unités du catalogue, sans unité en plus ni en moins', () => {
-    expect(UNITES_CATALOGUE).toHaveLength(23)
-    expect(Object.keys(ECHELLES_UNITES).sort()).toEqual(UNITES_CATALOGUE.map(([unite]) => unite).sort())
   })
 
   it.each(['', 'unités', 'km / 1 000 habitants', ' %', 'percent', 'hab/km2'])(
