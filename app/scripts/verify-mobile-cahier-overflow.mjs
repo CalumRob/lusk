@@ -22,6 +22,9 @@ import { installApiRoutes, makeApiHandlers } from './overflow-api-routes.mjs'
 // PLAYWRIGHT_CHROMIUM_EXECUTABLE to an installed Chromium executable.
 const appRoot = process.cwd()
 const repoRoot = resolve(appRoot, '..')
+// #1505 : la fiche lit la couche v2 ; les routes /api/v2 passent par le proxy
+// Vite vers l'API v2 locale (par défaut celle décrite dans AGENTS.md).
+if (!process.env.LUSK_API_ORIGIN) process.env.LUSK_API_ORIGIN = 'http://127.0.0.1:18089'
 const evidenceDir = resolve(process.env.CAHIER_EVIDENCE_DIR ?? join(tmpdir(), 'lusk-mobile-cahier-evidence'))
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 // Optional review baseline: load only the historical shell, in memory. No
@@ -290,6 +293,93 @@ async function verifyWaffleLegendInteraction(page) {
   }
 }
 
+async function readMapLabelSurface(page, surface, selector) {
+  return page.evaluate(({ surface, selector }) => {
+    const box = (element) => {
+      const { x, y, right, bottom, width, height } = element.getBoundingClientRect()
+      return { x, y, right, bottom, width, height, center: x + width / 2 }
+    }
+    const labels = [...document.querySelectorAll(selector)]
+    return {
+      surface,
+      count: labels.length,
+      labels: labels.map((label) => {
+        const parent = label.parentElement
+        if (!parent) throw new Error(`${surface} label must have its map panel parent`)
+        const panelBounds = box(parent)
+        const icon = label.querySelector('svg')
+        const text = label.querySelector('span')
+        const iconBounds = icon ? box(icon) : null
+        const textBounds = text ? box(text) : null
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--mode-ring)'
+        probe.style.font = 'var(--text-overline)'
+        probe.style.letterSpacing = 'var(--text-overline-tracking)'
+        probe.style.textTransform = 'uppercase'
+        probe.style.background = 'transparent'
+        probe.style.padding = '0'
+        probe.style.margin = '0 0 6px'
+        probe.style.minHeight = '28px'
+        probe.style.gap = '6px'
+        probe.style.borderRadius = '0'
+        parent.append(probe)
+        const modeFill = getComputedStyle(probe).color
+        const reference = getComputedStyle(probe)
+        const originalMapTitle = {
+          fontFamily: reference.fontFamily,
+          fontSize: reference.fontSize,
+          fontWeight: reference.fontWeight,
+          lineHeight: reference.lineHeight,
+          letterSpacing: reference.letterSpacing,
+          textTransform: reference.textTransform,
+          backgroundColor: reference.backgroundColor,
+          backgroundImage: reference.backgroundImage,
+          padding: [reference.paddingTop, reference.paddingRight, reference.paddingBottom, reference.paddingLeft],
+          margin: [reference.marginTop, reference.marginRight, reference.marginBottom, reference.marginLeft],
+          minHeight: reference.minHeight,
+          gap: reference.gap,
+          borderRadius: reference.borderRadius,
+        }
+        probe.remove()
+        const style = getComputedStyle(label)
+        const { x, right, width, height } = label.getBoundingClientRect()
+        return {
+          text: label.textContent.trim(),
+          fill: style.backgroundColor,
+          foreground: style.color,
+          justifyContent: style.justifyContent,
+          textAlign: style.textAlign,
+          center: x + width / 2,
+          panelCenter: panelBounds.center,
+          contentCenter: iconBounds && textBounds
+            ? (Math.min(iconBounds.x, textBounds.x) + Math.max(iconBounds.right, textBounds.right)) / 2
+            : null,
+          modeFill,
+          textTransform: style.textTransform,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          fontFamily: style.fontFamily,
+          letterSpacing: style.letterSpacing,
+          lineHeight: style.lineHeight,
+          originalMapTitle,
+          padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+          minHeight: style.minHeight,
+          margin: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft],
+          gap: style.gap,
+          backgroundImage: style.backgroundImage,
+          borderRadius: style.borderRadius,
+          iconColor: label.querySelector('svg') ? getComputedStyle(label.querySelector('svg')).color : null,
+          width,
+          height,
+          x,
+          right,
+          iconCount: label.querySelectorAll('svg').length,
+        }
+      }),
+    }
+  }, { surface, selector })
+}
+
 const server = await createServer({
   configFile: resolve(appRoot, 'vite.config.ts'),
   plugins: receiptBaseline ? [{
@@ -310,7 +400,7 @@ let browser
 try {
   await server.listen()
   const baseUrl = server.resolvedUrls.local[0]
-  const { CAHIER_FIGURE_RAIL: railContract } =
+  const { CAHIER_FIGURE_RAIL: railContract, CAHIER_FIGURE_AXIS: axisContract } =
     await server.ssrLoadModule('/src/fiche/cahierFigureGrammaire.ts')
   const {
     territoiresFixture,
@@ -556,7 +646,8 @@ try {
   for (const width of [320, 360, 390, 601, 760, 761, 1440, 1800]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 1 })
     const readCalls = { retiredThemeFactsRoutes: 0, themeBatches: 0, aedarBatches: 0,
-      aedarSummaryBatches: 0, aedarSummaryTargets: [], aedarComparisonBatches: 0, aedarItems: [] }
+      aedarSummaryBatches: 0, aedarSummaryTargets: [], aedarComparisonBatches: 0, aedarItems: [],
+      v2Requests: [] }
     page.on('pageerror', (error) => console.error(`[browser pageerror ${width}px]`, error))
     // #868 : câblage RÉEL partagé avec le contrôle sans navigateur — installApiRoutes
     // enregistre la table DANS L'ORDRE (catch-all fail-closed 599 en premier,
@@ -577,6 +668,7 @@ try {
       throw error
     }
     await page.locator('#section-aedar-equipment-explorer').waitFor({ state: 'visible' })
+    const landingV2Requests = [...readCalls.v2Requests]
 
     // Optional extraction receipt: the same populated, synthetic read-only
     // fixtures at both review widths, before later checks change the controls.
@@ -606,24 +698,21 @@ try {
       await reference.click()
       assert.equal(await reference.getAttribute('aria-pressed'), 'false')
       assert.equal(await ramps.locator('.access-ramp-line--comparison').count(), 0)
-      // An error key is an explanation, not a toggle. Preserve that honest
-      // resource-specific state rather than claiming it has a pressed value.
-      assert.equal(await explorer.locator('.cahier-figure-legend-comparison-error').count(), 1)
       await reference.click()
       assert.equal(await ramps.locator('.access-ramp-line--comparison').count(), comparedLines)
-      // This fixture deliberately has unavailable explorer comparisons. A real
-      // explicit retry re-probes; it must not remove the focal figures.
-      const retry = explorer.getByRole('button', { name: 'Réessayer les comparaisons', exact: true })
-      await retry.waitFor({ state: 'visible' })
-      const callsBeforeRetry = readCalls.aedarComparisonBatches
-      await retry.click()
-      await retry.waitFor({ state: 'visible' })
-      assert(readCalls.aedarComparisonBatches > callsBeforeRetry, 'Explicit explorer retry must re-probe its comparison')
-      await explorer.screenshot({ path: resolve(evidenceDir, `controls-retry-${width}.png`) })
+      // #1505 — la couche v2 fournit la comparaison réelle du Bac à sable : le
+      // bouton « Groupe comparé » y est un vrai bascule, sans erreur de lecture.
+      assert.equal(await explorer.locator('.cahier-figure-legend-comparison-error').count(), 0)
+      const explorerReference = explorer.locator('.cahier-figure-legend-toggle').filter({ hasText: 'Groupe comparé' })
+      assert.equal(await explorerReference.getAttribute('aria-pressed'), 'true')
+      await explorerReference.click()
+      assert.equal(await explorerReference.getAttribute('aria-pressed'), 'false')
+      await explorerReference.click()
+      assert.equal(await explorerReference.getAttribute('aria-pressed'), 'true')
+      await explorer.screenshot({ path: resolve(evidenceDir, `controls-comparison-${width}.png`) })
       console.log(JSON.stringify({ sectionReceipt: { width, baseline: receiptBaseline ?? 'working-tree',
         horizonBothDirections: true, modesBothDirections: true,
-        comparisonVisibility: 'ramp toggle preserved; explorer keeps its own comparison error',
-        retryComparisonPosts: readCalls.aedarComparisonBatches - callsBeforeRetry } }))
+        comparisonVisibility: 'ramp and explorer toggles hide and restore the compared layer' } }))
       await page.locator('.cahier-page').first().scrollIntoViewIfNeeded()
     }
 
@@ -719,6 +808,26 @@ try {
     }
     console.log(`Comparaison ${width}px: ${JSON.stringify({ heading, marks })}`)
 
+    // #1505 : une Page à la fois (#1286) — le caption scalaire AEDAR vit sur
+    // la page 1 ; on le mesure avant de naviguer vers la page 2 pour comparer
+    // la typographie des ratios page 2 au même contrat.
+    const aedarScalarCaption = width === 390 || width === 1440
+      ? await page.evaluate(() => {
+        const element = document.querySelector(
+          '#section-aedar-car-overview .aedar-car-overview-scalars .cahier-figure-scalar-label')
+        if (!element) return null
+        const style = getComputedStyle(element)
+        return {
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          lineHeight: style.lineHeight,
+          letterSpacing: style.letterSpacing,
+          textTransform: style.textTransform,
+          text: element.textContent,
+        }
+      })
+      : null
     const w3Visual = await page.evaluate(() => {
       const waffle = document.querySelector('.aedar-waffle')
       const grid = waffle?.querySelector('.aedar-waffle-grid')
@@ -747,90 +856,6 @@ try {
         }
       })
       const gridStyle = grid ? getComputedStyle(grid) : null
-      const labelSurfaces = [
-        ['CahierBlankMapSlots', '.blank-map-slots .map-panel-label'],
-        ['AedarDiversityLossMapsCahier', '.aedar-diversity-loss-map-label'],
-        ['CartographicBreakoutPrototype', '.map-breakout .map-panel-label'],
-      ].map(([surface, selector]) => {
-        const labels = [...document.querySelectorAll(selector)]
-        return {
-          surface,
-          count: labels.length,
-          labels: labels.map((label) => {
-            const parent = label.parentElement
-            if (!parent) throw new Error(`${surface} label must have its map panel parent`)
-            const panelBounds = box(parent)
-            const icon = label.querySelector('svg')
-            const text = label.querySelector('span')
-            const iconBounds = icon ? box(icon) : null
-            const textBounds = text ? box(text) : null
-            const probe = document.createElement('span')
-            probe.style.color = 'var(--mode-ring)'
-            probe.style.font = 'var(--text-overline)'
-            probe.style.letterSpacing = 'var(--text-overline-tracking)'
-            probe.style.textTransform = 'uppercase'
-            probe.style.background = 'transparent'
-            probe.style.padding = '0'
-            probe.style.margin = '0 0 6px'
-            probe.style.minHeight = '28px'
-            probe.style.gap = '6px'
-            probe.style.borderRadius = '0'
-            parent.append(probe)
-            const modeFill = getComputedStyle(probe).color
-            const reference = getComputedStyle(probe)
-            const originalMapTitle = {
-              fontFamily: reference.fontFamily,
-              fontSize: reference.fontSize,
-              fontWeight: reference.fontWeight,
-              lineHeight: reference.lineHeight,
-              letterSpacing: reference.letterSpacing,
-              textTransform: reference.textTransform,
-              backgroundColor: reference.backgroundColor,
-              backgroundImage: reference.backgroundImage,
-              padding: [reference.paddingTop, reference.paddingRight, reference.paddingBottom, reference.paddingLeft],
-              margin: [reference.marginTop, reference.marginRight, reference.marginBottom, reference.marginLeft],
-              minHeight: reference.minHeight,
-              gap: reference.gap,
-              borderRadius: reference.borderRadius,
-            }
-            probe.remove()
-            const style = getComputedStyle(label)
-            const { x, right, width, height } = label.getBoundingClientRect()
-            return {
-              text: label.textContent.trim(),
-              fill: style.backgroundColor,
-              foreground: style.color,
-              justifyContent: style.justifyContent,
-              textAlign: style.textAlign,
-              center: x + width / 2,
-              panelCenter: panelBounds.center,
-              contentCenter: iconBounds && textBounds
-                ? (Math.min(iconBounds.x, textBounds.x) + Math.max(iconBounds.right, textBounds.right)) / 2
-                : null,
-              modeFill,
-              textTransform: style.textTransform,
-              fontSize: style.fontSize,
-              fontWeight: style.fontWeight,
-              fontFamily: style.fontFamily,
-              letterSpacing: style.letterSpacing,
-              lineHeight: style.lineHeight,
-              originalMapTitle,
-              padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
-              minHeight: style.minHeight,
-              margin: [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft],
-              gap: style.gap,
-              backgroundImage: style.backgroundImage,
-              borderRadius: style.borderRadius,
-              iconColor: label.querySelector('svg') ? getComputedStyle(label.querySelector('svg')).color : null,
-              width,
-              height,
-              x,
-              right,
-              iconCount: label.querySelectorAll('svg').length,
-            }
-          }),
-        }
-      })
       return {
         viewport: innerWidth,
         waffle: {
@@ -911,9 +936,39 @@ try {
           note: waffle.querySelector('.aedar-waffle-legend-note')?.textContent.trim() ?? null,
           text: waffle.innerText,
         },
-        labelSurfaces,
       }
     })
+    // #1505 : une Page à la fois (#1286) — la page 1 porte la gaufre et ses
+    // surfaces de cartes ; le réseau (CartographicBreakoutPrototype) vit sur
+    // la page 2. On mesure la page 1 avant de naviguer vers la page 2.
+    w3Visual.labelSurfaces = [
+      await readMapLabelSurface(page, 'CahierBlankMapSlots', '.blank-map-slots .map-panel-label'),
+      await readMapLabelSurface(page, 'AedarDiversityLossMapsCahier', '.aedar-diversity-loss-map-label'),
+    ]
+    if (width === 320) {
+      for (const [surface, selector] of [
+        ['CahierBlankMapSlots', '.blank-map-slots .map-panel-label'],
+        ['AedarDiversityLossMapsCahier', '.aedar-diversity-loss-map-label'],
+      ]) {
+        await page.locator(selector).first().scrollIntoViewIfNeeded()
+        await page.screenshot({ path: resolve(evidenceDir, `issue829-map-chip-${surface}-320.png`), fullPage: false })
+      }
+      await page.locator('.aedar-waffle-grid').screenshot({
+        path: resolve(evidenceDir, 'issue829-waffle-mobile-grid-320.png'),
+      })
+    }
+    const waffleLegendInteraction = width === 320 ? await verifyWaffleLegendInteraction(page) : null
+    await page.goto(`${baseUrl}territoire/commune/35238?theme=mobilite#p=partage-de-lespace-public`, { waitUntil: 'networkidle' })
+    await page.locator('.mobilite-section--reseaux').waitFor({ state: 'visible', timeout: 10000 })
+    w3Visual.labelSurfaces = [
+      ...w3Visual.labelSurfaces,
+      await readMapLabelSurface(page, 'CartographicBreakoutPrototype', '.map-breakout .map-panel-label'),
+    ]
+    if (width === 320) {
+      const selector = '.map-breakout .map-panel-label'
+      await page.locator(selector).first().scrollIntoViewIfNeeded()
+      await page.screenshot({ path: resolve(evidenceDir, 'issue829-map-chip-CartographicBreakoutPrototype-320.png'), fullPage: false })
+    }
     assert.equal(w3Visual.waffle.tileCount, 235,
       `W3 must exercise the full production AEDAR category universe at ${width}px`)
     assert(w3Visual.waffle.tileSemantics.every(({ tagName, name }) =>
@@ -1082,24 +1137,9 @@ try {
         }
       }
     }
-    if (width === 320) {
-      const mapLabelSelectors = [
-        ['CahierBlankMapSlots', '.blank-map-slots .map-panel-label'],
-        ['AedarDiversityLossMapsCahier', '.aedar-diversity-loss-map-label'],
-        ['CartographicBreakoutPrototype', '.map-breakout .map-panel-label'],
-      ]
-      for (const [surface, selector] of mapLabelSelectors) {
-        await page.locator(selector).first().scrollIntoViewIfNeeded()
-        await page.screenshot({ path: resolve(evidenceDir, `issue829-map-chip-${surface}-320.png`), fullPage: false })
-      }
-      await page.locator('.aedar-waffle-grid').screenshot({
-        path: resolve(evidenceDir, 'issue829-waffle-mobile-grid-320.png'),
-      })
-    }
     const cartographicMapChipInteraction = width === 320
       ? await verifyCartographicMapChipContrast(page)
       : null
-    const waffleLegendInteraction = width === 320 ? await verifyWaffleLegendInteraction(page) : null
     const tileColumns = new Set(w3Visual.waffle.tileBoxes.map(({ x }) => Math.round(x * 10) / 10)).size
     const tileRows = new Set(w3Visual.waffle.tileBoxes.map(({ y }) => Math.round(y * 10) / 10)).size
     const finalRowY = Math.max(...w3Visual.waffle.tileBoxes.map(({ y }) => y))
@@ -1228,8 +1268,8 @@ try {
         report.railWidth >= 64,
       `Access-ramp time must preserve its original top/right/bottom margins and only widen the left rail: ${JSON.stringify(report)}`)
       assert(Math.abs(report.axisLeft - report.railWidth) < 0.5 &&
-        Math.abs(report.labelRailWidth - report.railWidth) < 0.5,
-      `Access-ramp time SVG axis, HTML labels and frame must share one measured left rail at ${width}px: ${JSON.stringify(report)}`)
+        Math.abs(report.labelRailWidth - (report.railWidth - axisContract.yLabelOffset)) < 0.5,
+      `Access-ramp time SVG axis, HTML labels (offset ${axisContract.yLabelOffset}) and frame must share one measured left rail at ${width}px: ${JSON.stringify(report)}`)
       assert(Math.abs(report.markX - report.railWidth) < 0.5 &&
         Math.abs(report.hitboxRail - report.railWidth) < 0.5 && report.tooltipAnchor.length > 0,
       `Access-ramp time marks, hitboxes and tooltip must consume the measured geometry at ${width}px: ${JSON.stringify(report)}`)
@@ -1319,8 +1359,8 @@ try {
       assert(sandboxGroupedBarFigure.frameRail >= sandboxGroupedBarFigure.requiredRailWidth - 1,
         `Sandbox frame must derive its rail from the rendered tick-label width at ${width}px: ${JSON.stringify(sandboxGroupedBarFigure)}`)
       assert(Math.abs(sandboxGroupedBarFigure.frameRail - sandboxGroupedBarFigure.axisLeft) < 0.5 &&
-        Math.abs(sandboxGroupedBarFigure.htmlLabelRail - sandboxGroupedBarFigure.axisLeft) < 0.5,
-      `Sandbox frame, SVG axis, and HTML labels must share one derived rail at ${width}px: ${JSON.stringify(sandboxGroupedBarFigure)}`)
+        Math.abs(sandboxGroupedBarFigure.htmlLabelRail - (sandboxGroupedBarFigure.axisLeft - axisContract.yLabelOffset)) < 0.5,
+      `Sandbox frame, SVG axis, and HTML labels (offset ${axisContract.yLabelOffset}) must share one derived rail at ${width}px: ${JSON.stringify(sandboxGroupedBarFigure)}`)
       assert(Math.abs(sandboxGroupedBarFigure.barX - sandboxGroupedBarFigure.firstBarExpected) < 0.5,
         `Sandbox SVG bars must consume the same derived plot width as the axis at ${width}px: ${JSON.stringify(sandboxGroupedBarFigure)}`)
       assert(Math.abs(sandboxGroupedBarFigure.hitboxLeft - sandboxGroupedBarFigure.axisLeft) < 0.5 &&
@@ -1437,17 +1477,17 @@ try {
         assert(report.frameRail >= report.requiredRailWidth - 1,
           `${report.family} frame must derive its rail from rendered tick labels at ${width}px: ${JSON.stringify(report)}`)
         assert(Math.abs(report.frameRail - report.axisLeft) < 0.5 &&
-          Math.abs(report.labelRail - report.axisLeft) < 0.5 &&
+          Math.abs(report.labelRail - (report.axisLeft - axisContract.yLabelOffset)) < 0.5 &&
           Math.abs(report.markX - report.axisLeft) < 0.5,
-        `${report.family} frame, SVG axis, y labels, and plotted marks must share the derived rail at ${width}px: ${JSON.stringify(report)}`)
+        `${report.family} frame, SVG axis, y labels (offset ${axisContract.yLabelOffset}), and plotted marks must share the derived rail at ${width}px: ${JSON.stringify(report)}`)
         if (report.family === 'raccordement-curve') {
           assert.notEqual(report.labelRails.html, null,
             `Raccordement-curve fixture must render HTML y-tick labels at ${width}px: ${JSON.stringify(report)}`)
           for (const [representation, labelRail] of Object.entries(report.labelRails)) {
             if (labelRail === null) continue
-            assert(Math.abs(labelRail - report.axisLeft) < 0.5 &&
-              Math.abs(labelRail - report.frameRail) < 0.5,
-            `${report.family} first ${representation} y-tick label must share the frame and SVG axis rail at ${width}px: ${JSON.stringify(report)}`)
+            assert(Math.abs(labelRail - (report.axisLeft - axisContract.yLabelOffset)) < 0.5 &&
+              Math.abs(report.frameRail - report.axisLeft) < 0.5,
+            `${report.family} first ${representation} y-tick label must sit at the derived rail minus the axis label offset at ${width}px: ${JSON.stringify(report)}`)
           }
         }
         if (report.hitboxRail !== null) {
@@ -1482,58 +1522,34 @@ try {
 
     assert.equal(readCalls.retiredThemeFactsRoutes, 0,
       `Retired theme-facts route hit at ${width}px (${readCalls.retiredThemeFactsRoutes}); the browser must never call it anymore.`)
-    assert.ok(readCalls.themeBatches >= 1,
-      `Expected at least one semantic read-batch for the active theme facts at ${width}px; got ${readCalls.themeBatches}.`)
-    const chunk = (values, size) => Array.from({ length: Math.ceil(values.length / size) }, (_, index) =>
-      values.slice(index * size, (index + 1) * size))
-    const coreProjections = chunk(AEDAR_CORE_MEASURE_KEYS, 32)
-    const detailProjections = chunk(AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, 32)
-    // The focal commune reads its core and explorer detail aggregates; the
-    // EPCI reference is read through its independent summary contract, not a
-    // second aggregate projection.
-    const communeCible = territoryReference.find((t) => t.territoire === '35238')
-    const epciReference = communeCible?.epci
-      ? territoryReference.find((t) => t.type === 'epci' && t.territoire === communeCible.epci)
-      : null
-    const expectedAedarBatches = coreProjections.length + detailProjections.length
-    assert.equal(readCalls.aedarBatches, expectedAedarBatches,
-      `Expected ${expectedAedarBatches} semantic read-batch POSTs for the focal core/detail field projections at ${width}px; got ${readCalls.aedarBatches}.`)
-    assert.equal(readCalls.aedarSummaryBatches, epciReference ? 2 : 1,
-      `Expected the focal and EPCI-reference AEDAR summaries to route to their declared fixture at ${width}px; got ${readCalls.aedarSummaryBatches}.`)
-    if (epciReference) {
-      assert(readCalls.aedarSummaryTargets.some((item) =>
-        item.target?.type === 'epci' && item.target?.id === epciReference.territoire),
-      `Expected the EPCI reference summary target at ${width}px; got ${JSON.stringify(readCalls.aedarSummaryTargets)}.`)
+    assert.equal(readCalls.themeBatches, 0,
+      `The v2 territory page must not call the v1 semantic read-batch at ${width}px; got ${readCalls.themeBatches}.`)
+    assert.equal(readCalls.aedarBatches, 0,
+      `The v2 territory page must not call the v1 AEDAR read-batch at ${width}px; got ${readCalls.aedarBatches}.`)
+    // #1505 — toutes les lectures passent par la couche v2 locale (relayée par
+    // le proxy Vite) : synthèses entières, part par cibles, TYPEQU du Bac à
+    // sable filtré sur l'axe. Une seule requête par (ressource, requête).
+    assert(landingV2Requests.length > 0, `Expected v2 layer reads at ${width}px`)
+    for (const url of landingV2Requests) {
+      assert(url.startsWith('/api/v2/'), `Unexpected non-v2 read at ${width}px: ${url}`)
     }
-    assert.ok(readCalls.aedarComparisonBatches >= 1,
-      `Expected the aggregate AEDAR comparison to route to its declared fixture at ${width}px; got ${readCalls.aedarComparisonBatches}.`)
-    const expectedTypequPartitions = chunk(AEDAR_TYPEQU_REGISTRY.map(({ code }) => code), 100)
-    const expectedAedarItems = coreProjections.length * expectedTypequPartitions.length + detailProjections.length
-    assert.equal(readCalls.aedarItems.length, expectedAedarItems,
-      `Expected ${expectedAedarItems} AEDAR resource items across the focal core universe and explorer projections at ${width}px; got ${readCalls.aedarItems.length}.`)
-    const expectedProjections = [
-      ...coreProjections.map((keys) => ({ fields: keys.map((key) => `measures.${key}`), partitions: expectedTypequPartitions })),
-      ...detailProjections.map((keys) => ({
-        fields: keys.map((key) => `measures.${key}`),
-        partitions: [[AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU]],
-      })),
-    ]
-    for (const projection of expectedProjections) {
-      const items = readCalls.aedarItems.filter((item) => JSON.stringify(item.fields) === JSON.stringify(projection.fields))
-      assert.equal(items.length, projection.partitions.length,
-        `Unexpected TYPEQU partition count for AEDAR projection at ${width}px: ${JSON.stringify(projection.fields)}`)
-      const focal = items.filter((item) => item.target.type === 'commune')
-      assert.equal(focal.length, projection.partitions.length, `Focal AEDAR items at ${width}px`)
-      for (const [index, item] of focal.entries()) {
-        assert.equal(item.id, `semantic-${index}-aedar_territorial_aggregate`,
-          `Unexpected AEDAR item id at ${width}px, projection index ${index}`)
-        assert.equal(item.resource, 'aedar_territorial_aggregate', `Unexpected AEDAR resource at ${width}px, item ${index}`)
-        assert.deepEqual(item.target, { kind: 'territory', type: 'commune', id: '35238' },
-          `Unexpected focal AEDAR target at ${width}px, item ${index}`)
-        assert.deepEqual(item.typequ, projection.partitions[index],
-          `AEDAR TYPEQU range mismatch at ${width}px, item ${index}; fixture must cover the registered codes in producer order.`)
-      }
+    const v2Values = landingV2Requests.filter((url) => url.startsWith('/api/v2/values/'))
+    assert(v2Values.length >= 19, `Expected the full v2 value set at ${width}px; got ${v2Values.length}`)
+    assert.equal(new Set(v2Values).size, v2Values.length,
+      `Duplicate v2 value read at ${width}px: ${JSON.stringify(v2Values)}`)
+    for (const expected of [
+      '/api/v2/values/aedar_diversite',
+      '/api/v2/values/aedar_volume',
+      '/api/v2/values/aedar_part?cibles=commune%3A35238',
+      '/api/v2/values/aedar_moyenne?typequ=B207',
+      '/api/v2/values/aedar_distribution?typequ=B207',
+      '/api/v2/values/offre_tc',
+      '/api/v2/values/raccordement_courbe',
+    ]) {
+      assert(v2Values.includes(expected), `Missing v2 read at ${width}px: ${expected}`)
     }
+    assert(!v2Values.some((url) => url.startsWith('/api/v2/values/aedar_part?') && !url.includes('cibles=')),
+      `aedar_part must be read by cibles at ${width}px: ${JSON.stringify(v2Values.filter((url) => url.includes('aedar_part')))}`)
 
     if (width === 390 || width === 1440) {
       // #986 — a chapter is read only when it is requested: visit the page-3
@@ -1782,8 +1798,9 @@ try {
         populatedSections: ['aedar-car-overview', 'aedar-diversity-loss', 'aedar-access', 'aedar-equipment-profile', 'aedar-equipment-explorer']
           .filter((key) => document.querySelector(`#section-${key}`)),
         hasExpectedReading: cahier.innerText.includes('Base permanente des équipements') &&
-          cahier.innerText.includes('TYPES D’ÉQUIPEMENTS ACCESSIBLES'),
-        hasFixtureProvenance: cahier.innerText.includes('Synthetic browser fixture; not published AEDAR facts'),
+          cahier.innerText.includes('BOULANGERIE-PÂTISSERIE'),
+        hasFixtureProvenance: cahier.innerText.includes('Lusk, d’après la BPE (INSEE)') &&
+          !cahier.innerText.includes('aedar_aggregate_commune'),
         pendingChapterShells: [...cahier.querySelectorAll('.cahier-section-state[role="status"]')]
           .filter((el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0 })
           .filter((el) => el.innerText.trim() === 'Chargement des données…')
@@ -1887,6 +1904,11 @@ try {
 
     // #861 : après les assertions d'acquisition du défaut ci-dessus, pour ne
     // pas confondre leurs compteurs avec les lectures de cette nouvelle sélection.
+    // #1505 : une Page à la fois (#1286) — les surfaces page 2 (réseaux, ratios
+    // stationnement/ravitaillement) vivent sur leur propre Page. On y navigue
+    // avant les interactions du constructeur et les captures page 2.
+    await page.goto(`${baseUrl}territoire/commune/35238?theme=mobilite#p=partage-de-lespace-public`, { waitUntil: 'networkidle' })
+    await page.locator('[data-column="ravitaillement"] .mobilite-ratio-scalar').waitFor({ state: 'visible', timeout: 10000 })
     const builderTrigger = page.locator('.page-heading [aria-label="Construire un groupe de comparaison"]').first()
     await builderTrigger.click()
     const searchMember = page.locator('dialog[open] .membres-comparaison input[type="search"]')
@@ -1995,7 +2017,7 @@ try {
     // tooltip marker must share the app brand ink, while the fuel-station
     // category keeps the theme ink it already had.
     if (width === 390 || width === 1440) {
-      const captionIdentity = await page.evaluate(() => {
+      const captionIdentity = await page.evaluate((aedarCaption) => {
         const styleOf = (element) => {
           const style = getComputedStyle(element)
           return {
@@ -2007,8 +2029,6 @@ try {
             textTransform: style.textTransform,
           }
         }
-        const aedarCaption = document.querySelector(
-          '#section-aedar-car-overview .aedar-car-overview-scalars .cahier-figure-scalar-label')
         const ratioCaptions = [...document.querySelectorAll('.mobilite-ratio-scalar .cahier-figure-scalar-label')]
         const column = document.querySelector(
           '.mobilite-section--stationnement-ravitaillement [data-column="ravitaillement"]')
@@ -2027,7 +2047,7 @@ try {
           return resolved
         }
         return {
-          aedar: aedarCaption ? { ...styleOf(aedarCaption), text: aedarCaption.textContent } : null,
+          aedar: aedarCaption,
           ratios: ratioCaptions.map((caption) => ({ ...styleOf(caption), text: caption.textContent })),
           brand: probeColor('var(--brand-500)'),
           car: probeColor('var(--cahier-mode-car)'),
@@ -2041,7 +2061,7 @@ try {
           ravitaillementLegend: legendLabels(column),
           aria: column?.querySelector('svg[role="img"]')?.getAttribute('aria-label') ?? null,
         }
-      })
+      }, aedarScalarCaption)
       assert(captionIdentity.aedar, `AEDAR scalar caption must render at ${width}px: ${JSON.stringify(captionIdentity)}`)
       assert.equal(captionIdentity.ratios.length, 2,
         `Both page-2 ratio captions must render at ${width}px: ${JSON.stringify(captionIdentity)}`)
@@ -2224,18 +2244,13 @@ try {
         retiredThemeFactsRoutes: readCalls.retiredThemeFactsRoutes,
         themeBatches: readCalls.themeBatches,
         aedarBatches: readCalls.aedarBatches,
-        aedarItems: readCalls.aedarItems.map((item) => ({
-          id: item.id,
-          count: item.typequ.length,
-          firstTypequ: item.typequ[0],
-          lastTypequ: item.typequ.at(-1),
-        })),
+        v2Requests: landingV2Requests,
       },
     })
     await page.close()
   }
   console.log(JSON.stringify({
-    fixture: 'checked-in Rennes reference/artifact for offline content + synthetic contract-valid semantic read-batch scenario (theme facts via /api/resources/read-batch since #868; not published facts)',
+    fixture: 'Rennes 35238 on the v2 data layer (#1505): /api/v2/targets, catalogue and values relayed by the Vite proxy to the local v2 API (LUSK_API_ORIGIN), never published v1 semantic fixtures; the synthetic browser fixture mounts cover the retained figure geometry',
     evidenceDir,
     reports,
   }, null, 2))

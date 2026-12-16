@@ -20,6 +20,9 @@ export const API_ROUTE_TABLE = [
   // routes theme-facts retirées (#868) : jamais appelées par le navigateur
   { pattern: '**/api/territories/commune/35238/themes/mobilite/facts', kind: 'retired-599' },
   { pattern: '**/api/territories/commune/35238/themes/mobilite/comparison', kind: 'retired-599' },
+  // #1505 : la page Territoire lit la couche v2 ; ces routes passent par le
+  // proxy Vite vers l'API v2 locale (LUSK_API_ORIGIN), sans fixture v1.
+  { pattern: '**/api/v2/**', kind: 'v2-passthrough' },
 ]
 
 export function globToRegExp(pattern) {
@@ -116,6 +119,12 @@ export function makeApiHandlers(deps) {
     'retired-599': async (route) => {
       deps.readCalls.retiredThemeFactsRoutes += 1
       await route.fulfill({ status: 599, contentType: 'application/json', body: 'retired route' })
+    },
+    'v2-passthrough': async (route) => {
+      const url = new URL(route.request().url())
+      deps.readCalls.v2Requests ??= []
+      deps.readCalls.v2Requests.push(`${url.pathname}${url.search}`)
+      await route.continue()
     },
   }
 }
