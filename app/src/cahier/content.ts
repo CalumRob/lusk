@@ -234,6 +234,7 @@ export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
+export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la sous-barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */
 export function figureBarresSelectionMultipleLabel(nombre: number): string {
   return `${nombre} barres sélectionnées`

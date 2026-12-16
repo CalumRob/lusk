@@ -15,6 +15,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, GripVert
 import {
   FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_DEMI_TEINTE_LABEL,
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
+  FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL,
   FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_BARRES_TRIER_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL,
@@ -407,6 +408,18 @@ const noteCible = computed(() => {
           @click="surRetirerFiltreBarre"
         >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
       </header>
+      <label class="barres-canvas__nom">
+        <span>{{ FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL }}</span>
+        <input
+          type="text"
+          data-libelle-barre
+          maxlength="120"
+          :value="modeleChoisi?.name ?? ''"
+          :placeholder="modeleChoisi?.defaultName ?? ''"
+          :aria-label="FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL"
+          @change="surNomBarre(selectionUnique!, ($event.target as HTMLInputElement).value)"
+        />
+      </label>
       <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
         <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
         <input
@@ -491,8 +504,8 @@ const noteCible = computed(() => {
 .barres-canvas__action:hover { color: var(--red); border-color: var(--red); }
 .barres-canvas__hint, .barres-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .barres-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.barres-canvas__libelle-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
-.barres-canvas__libelle-groupe input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
+.barres-canvas__nom, .barres-canvas__libelle-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
+.barres-canvas__nom input, .barres-canvas__libelle-groupe input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }
 @media (max-width: 760px) {
   .barres-canvas__territoire { flex: 1 1 9rem; }
   .barres-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }

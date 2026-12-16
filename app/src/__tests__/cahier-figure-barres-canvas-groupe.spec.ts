@@ -292,6 +292,36 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(rendu.bars[0]!.libelle).toBeUndefined()
   })
 
+  it('le panneau nomme directement la sous-barre choisie et un blanc rend le nom automatique (#1490)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const modeleFigure = modele([groupeModele('g1', [sousBarreModele('a', 50, 'g1')])])
+    modeleFigure.bars[0]!.name = 'Nom auto'
+    modeleFigure.bars[0]!.defaultName = 'Nom auto'
+    const wrapper = monter(spec, modeleFigure)
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
+    // Parité Courbe : le champ de nom est directement sous l'en-tête du panneau.
+    const champ = wrapper.find('.barres-canvas__panneau-entete + .barres-canvas__nom [data-libelle-barre]')
+    expect(champ.exists()).toBe(true)
+    expect(champ.attributes('aria-label')).toBe('Nom de la sous-barre')
+    expect(champ.attributes('placeholder')).toBe('Nom auto')
+    expect((champ.element as HTMLInputElement).value).toBe('Nom auto')
+    ;(champ.element as HTMLInputElement).value = '  Mon nom  '
+    await champ.trigger('change')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.labels).toEqual({ a: 'Mon nom' })
+    // Vider le champ rend le nom automatique : plus d'entrée dans `labels`.
+    ;(champ.element as HTMLInputElement).value = '   '
+    await champ.trigger('change')
+    const remis = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(remis.labels).toBeUndefined()
+  })
+
   it('un singleton portant un libellé de créneau expose le champ du panneau pour le rendre à l’auto (#1452 revue)', async () => {
     const spec: FigureBarsSpec = {
       bars: [{
