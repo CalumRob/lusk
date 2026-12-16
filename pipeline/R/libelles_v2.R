@@ -3,40 +3,20 @@
 # garde de publication : `publish <resource>` refuse bruyamment quand la table
 # (`app/src/contenu/libelles-v2.json`, app content) ne porte pas le libellé de
 # la ressource, d'un de ses axes ou d'une de ses clés. Le producteur ne calcule
-# rien depuis les libellés : ils ne sont qu'une garde de présentation.
+# rien depuis les libellés : ils ne sont qu'une garde de présentation. La
+# résolution de chemin et la lecture JSON viennent de `contenu_app_v2.R`
+# (une seule implémentation, avec `unites_v2.R` ; la variable d'override unique
+# `LUSK_CONTENU_V2_DIR` y est documentée).
 
-# Cherche la table depuis le répertoire courant ou un parent (le dépôt est
-# au-dessus de pipeline/, et les tests tournent dans pipeline/ ou à la racine).
-# `LUSK_LIBELLES_V2` est une couture de test/preuve uniquement (le palier lent
-# volume publie une ressource synthétique) : la production ne doit jamais la
-# définir — sans variable, la garde lit la table d'app liée au dépôt.
 chemin_libelles_v2 <- function(chemin = NULL) {
-  if (!is.null(chemin)) return(chemin)
-  env <- Sys.getenv("LUSK_LIBELLES_V2", "")
-  if (nzchar(env)) return(env)
-  relatif <- file.path("app", "src", "contenu", "libelles-v2.json")
-  actuel <- normalizePath(getwd(), winslash = "/", mustWork = FALSE)
-  for (i in seq_len(8L)) {
-    candidat <- file.path(actuel, relatif)
-    if (file.exists(candidat)) return(candidat)
-    parent <- dirname(actuel)
-    if (identical(parent, actuel)) break
-    actuel <- parent
-  }
-  fail_v2("table des libellés v2 introuvable (", relatif, ")")
+  chemin_contenu_app_json_v2("libelles-v2.json", chemin)
 }
 
 # Lit le fichier JSON : la liste nommée des ressources de la table.
 lire_libelles_v2 <- function(chemin = chemin_libelles_v2()) {
-  if (!file.exists(chemin)) {
-    fail_v2("table des libellés v2 introuvable : ", chemin)
-  }
-  brut <- tryCatch(
-    jsonlite::fromJSON(chemin, simplifyVector = FALSE),
-    error = function(e) {
-      fail_v2("table des libellés v2 invalide (", chemin, ") : ",
-              conditionMessage(e))
-    })
+  brut <- lire_contenu_app_json_v2("libelles-v2.json", chemin,
+                                   nom_table = "des libellés",
+                                   simplifyVector = FALSE)
   if (!is.list(brut) || !is.list(brut$ressources)) {
     fail_v2("table des libellés v2 invalide (", chemin,
             ") : objet « ressources » attendu")
