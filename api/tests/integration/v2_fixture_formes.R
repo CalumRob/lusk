@@ -401,6 +401,33 @@ for (spec in specs) {
       " lignes=", res$lignes, " éléments=", res$elements, "\n", sep = "")
 }
 
+# Tables de contenu fixture (#1366 Q4/Q8) : les identifiants et unités des
+# formes synthétiques ci-dessus (bords_float, aedar_mini, unité hab/km2…)
+# n'appartiennent pas à la table réelle d'app. Ce dossier porte les deux
+# tables fixture, couvrant exactement les descripteurs publiés ; le setup
+# Python les passe aux sous-processus R de publication via LUSK_CONTENU_V2_DIR.
+fixture_ressources <- list()
+fixture_unites <- list()
+for (spec in specs) {
+  d <- spec$descripteur
+  axes_fixture <- list()
+  for (axe in d$axes) {
+    cles <- as.character(axe$keys)
+    axes_fixture[[axe$name]] <- list(
+      libelle = paste0("Libelle ", axe$name),
+      cles = stats::setNames(
+        as.list(rep(paste0("Cle ", axe$name), length(cles))), cles))
+  }
+  fixture_ressources[[d$resource_id]] <- list(
+    libelle = paste0("Ressource ", d$resource_id), axes = axes_fixture)
+  fixture_unites[[d$unit]] <- 1
+}
+writeLines(enc2utf8(jsonlite::toJSON(
+  list(ressources = fixture_ressources), auto_unbox = TRUE)),
+  file.path(repertoire, "libelles-v2.json"), useBytes = TRUE)
+writeLines(enc2utf8(jsonlite::toJSON(fixture_unites, auto_unbox = TRUE)),
+  file.path(repertoire, "unites-v2.json"), useBytes = TRUE)
+
 manifeste <- list(
   reference_version = version_ref,
   targets = stats::setNames(
