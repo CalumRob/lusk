@@ -68,7 +68,10 @@ JSON, faits seuls :
   laquelle les listes sont alignées ;
 - `derivation` — la déclaration de dérivation par niveau de territoire :
   pour chaque niveau rempli, comment le chiffre de ce niveau a été obtenu
-  (voir la section suivante). Requis, sans valeur par défaut.
+  (voir la section suivante). Requis, sans valeur par défaut ;
+- `combinaison` — comment le chiffre se combine sur une **Cohorte**
+  (CONTEXT.md « Combinaison ») : requise sur une ressource **non
+  composable**, interdite sur une composable (voir la section suivante).
 
 ## La dérivation par niveau (#1407, ADR-0054)
 
@@ -176,6 +179,57 @@ n'entrent dans la déclaration d'une ressource que si elle les calcule
 le couple (type, code)) : les producteurs existants publient
 `not_available` en `aav`/`uu`/`bv` sans les déclarer, valeurs inchangées
 ailleurs.
+
+## La Combinaison (#1500)
+
+Un **Indicateur** composable se lit sur un groupe par la **Moyenne poolée**
+(une seule loi, l'application) : son descripteur ne déclare aucune
+Combinaison. Une ressource **valeur** (non composable) — une médiane, un
+compte, un point de courbe — déclare, en fait du chiffre, comment elle se
+combine sur une **Cohorte** : le champ `combinaison` est requis sur son
+descripteur, sans valeur par défaut.
+
+Vocabulaire fermé — quatre termes, une seule table dans le code
+(`COMBINAISONS_VALEUR`, `forme_commune.R`) :
+
+| terme | sens |
+|---|---|
+| `somme` | somme des valeurs des membres — exacte (comptes, longueurs, montants, adhésions) |
+| `minimum` | le plus petit des minima des membres — exact |
+| `maximum` | le plus grand des maxima des membres — exact |
+| `moyenne_des_valeurs` | moyenne simple des valeurs publiées des membres, chacun comptant une fois — l'approximation déclarée d'une figure non récupérable des membres |
+
+Le champ prend l'une des deux formes :
+
+- **un terme unique** pour toute la ressource : `"combinaison": "somme"` ;
+- **une carte clé → terme** couvrant exactement les clés d'**un** axe
+  déclaré, pour une ressource qui mêle plusieurs statistiques :
+  `"combinaison": {"min": "minimum", "max": "maximum", "decile1":
+  "moyenne_des_valeurs", …}` (`aedar_distribution`, axe `statistique`).
+  L'axe est celui dont l'ensemble des clés égale celui de la carte ; une
+  carte incomplète, avec une clé en trop, ou couvrant les clés de plusieurs
+  axes est refusée. La carte est normalisée dans l'ordre des clés de l'axe
+  (le JSON stocké en base ne préserve pas l'ordre des clés).
+
+Règles de validation (l'écrivain, `valider_combinaison_forme()`) :
+
+- un descripteur **non composable sans `combinaison`** est refusé ;
+- un descripteur **composable avec `combinaison`** est refusé ;
+- un **terme inconnu** (terme unique ou valeur d'une carte) est refusé ;
+- une **carte par clé** qui ne couvre pas exactement les clés d'un axe
+  déclaré est refusée.
+
+La Combinaison est un fait de la ressource, servi **verbatim** par l'API v2
+comme les autres champs du descripteur — jamais recalculé ni complété côté
+serveur. Repérage des 14 ressources valeur actuelles : onze `somme`
+(`bornes_recharge`, `stations_service`, `reseaux`, `offre_cyclable`,
+`population`, `effectifs_salaries`, `conso_enaf_annuel`,
+`subventions_annuelles`, `subventions_par_domaine`,
+`couverture_programmes`, `convention_valant_ort`), deux
+`moyenne_des_valeurs` (`prix_m2`, `raccordement_courbe`), et
+`aedar_distribution` par clé de `statistique` (`min` → `minimum`, `max` →
+`maximum`, déciles et toute autre clé → `moyenne_des_valeurs`). Les 30
+descripteurs composables ne changent pas (aucune clé `combinaison`).
 
 ## La forme canonique en mémoire : alignée
 

@@ -505,8 +505,14 @@ derivation_repool <- function(niveaux, grain) {
 # (DPE/DVF habitat) via le paramètre.
 descripteur_ressource <- function(resource_id, unit, composable, axes,
                                   jeu_reference, sources, source_sets,
-                                  derivation, valid_combinations = NULL) {
-  list(
+                                  derivation, valid_combinations = NULL,
+                                  combinaison = NULL) {
+  # La Combinaison (#1500) : requise et validée ici (fail-fast au build) pour
+  # une ressource non composable, interdite pour une composable (le champ
+  # n'est alors pas émis). La table des termes et la validation vivent dans
+  # forme_commune.R (une seule implémentation).
+  combinaison_norm <- valider_combinaison_forme(combinaison, composable, axes)
+  desc <- list(
     resource_id = resource_id,
     unit = unit,
     composable = composable,
@@ -521,4 +527,6 @@ descripteur_ressource <- function(resource_id, unit, composable, axes,
     # contre les types du jeu.
     derivation = valider_derivation_forme(derivation)
   )
+  if (!is.null(combinaison_norm)) desc$combinaison <- combinaison_norm
+  desc
 }

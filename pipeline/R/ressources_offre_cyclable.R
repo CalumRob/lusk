@@ -44,7 +44,8 @@ ressource_offre_cyclable <- function(agregats, jeu_reference, vintages) {
       sources, list(index_sources(ids, sources)),
       derivation_repool(
         niveaux_calcules_agregats(agregats, jeu_reference),
-        GRAIN_RESEAUX_SEGMENTS))
+        GRAIN_RESEAUX_SEGMENTS),
+      combinaison = "somme")
   )
 }
 

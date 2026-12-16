@@ -235,9 +235,21 @@ ressource_aedar_distribution <- function(agregats, jeu_reference, vintages) {
   sources_jeux <- aedar_sources_jeux(jeu, vintages)
   derivation <- derivation_source(
     niveaux_calcules_agregats(agregats$territoires, jeu))
+  # La Combinaison est déclarée par clé de l'axe `statistique` (#1500) : un
+  # minimum s'exacte en minimum des minima, un maximum en maximum des
+  # maxima ; un décile (ou toute autre clé) n'est pas récupérable des
+  # membres et se combine par la Moyenne des valeurs.
+  combinaison_statistique <- stats::setNames(
+    lapply(statistiques, function(stat) {
+      if (identical(stat, "min")) "minimum"
+      else if (identical(stat, "max")) "maximum"
+      else "moyenne_des_valeurs"
+    }),
+    statistiques)
   desc <- descripteur_ressource(
     resource_id, "équipements", FALSE, axes, jeu, sources_jeux$sources,
-    sources_jeux$jeux$source_sets, derivation, valid_combinations = NULL)
+    sources_jeux$jeux$source_sets, derivation, valid_combinations = NULL,
+    combinaison = combinaison_statistique)
   mesures <- character(0)
   for (h in horizons) {
     for (mode in modes) {

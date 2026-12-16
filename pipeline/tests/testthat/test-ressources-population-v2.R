@@ -320,6 +320,8 @@ test_that("population : ressource valeur par millésime, années découvertes de
   expect_identical(res$descripteur$resource_id, "population")
   expect_identical(res$descripteur$unit, "hab.")
   expect_false(res$descripteur$composable)
+  # #1500 : des habitants s'additionnent exactement sur une Cohorte.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_named(res$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
   # Sur le fixture : les trois millésimes épinglés, dans l'ordre.
   expect_identical(res$descripteur$axes,
@@ -466,11 +468,11 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
   )
   for (id in names(builders)) {
     res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
-    expect_true(setequal(names(res$descripteur),
-                         c("resource_id", "unit", "composable", "axes",
-                           "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version", "derivation")),
-                info = id)
+    attendus <- c("resource_id", "unit", "composable", "axes",
+                  "valid_combinations", "target_set", "sources",
+                  "source_sets", "reference_version", "derivation",
+                  if (!isTRUE(res$descripteur$composable)) "combinaison")
+    expect_true(setequal(names(res$descripteur), attendus), info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
     expect_identical(res$descripteur$resource_id, id, info = id)

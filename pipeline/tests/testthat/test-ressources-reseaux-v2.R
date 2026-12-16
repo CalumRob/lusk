@@ -45,7 +45,9 @@ test_that("reseaux : valeurs km par mode, jeux fidèles par mode, dérivation re
   expect_identical(names(d), c(
     "resource_id", "unit", "composable", "axes", "valid_combinations",
     "target_set", "reference_version", "sources", "source_sets",
-    "derivation"))
+    "derivation", "combinaison"))
+  # #1500 : des longueurs en km s'additionnent exactement sur une Cohorte.
+  expect_identical(d$combinaison, "somme")
   expect_setequal(d$sources$source_id, c(
     "osm_reseaux", "amenagements_cyclables", "communes_limites",
     "cog_passage"))

@@ -60,7 +60,8 @@ ressource_reseaux <- function(agregats, jeu_reference, vintages) {
       sources_jeux$sources, sources_jeux$jeux$source_sets,
       derivation_repool(
         niveaux_calcules_agregats(agregats, jeu_reference),
-        GRAIN_RESEAUX_SEGMENTS))
+        GRAIN_RESEAUX_SEGMENTS),
+      combinaison = "somme")
   )
 }
 

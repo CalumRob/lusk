@@ -53,7 +53,9 @@ test_that("raccordement_courbe : 73 clés duree, valeurs mesurées dont zéro st
   expect_identical(names(d), c(
     "resource_id", "unit", "composable", "axes", "valid_combinations",
     "target_set", "reference_version", "sources", "source_sets",
-    "derivation"))
+    "derivation", "combinaison"))
+  # #1500 : un point de courbe (%) se combine par la Moyenne des valeurs.
+  expect_identical(d$combinaison, "moyenne_des_valeurs")
   expect_setequal(d$sources$source_id,
                   c("raccordement_gtfs_national", "population_raccordement"))
   attendu_repool <- list(mode = "repool", grain = "raccordement_journeys")

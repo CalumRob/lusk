@@ -39,7 +39,9 @@ test_that("offre_cyclable : valeurs km par mesure, jeu {amenagements, cog}", {
   expect_identical(names(d), c(
     "resource_id", "unit", "composable", "axes", "valid_combinations",
     "target_set", "reference_version", "sources", "source_sets",
-    "derivation"))
+    "derivation", "combinaison"))
+  # #1500 : des longueurs en km s'additionnent exactement sur une Cohorte.
+  expect_identical(d$combinaison, "somme")
   expect_setequal(d$sources$source_id,
                   c("amenagements_cyclables", "cog_passage"))
   attendu_repool <- list(mode = "repool", grain = "reseaux_segments")

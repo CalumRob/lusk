@@ -103,6 +103,7 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
       "prix_m2", "€/m²", FALSE,
       list(list(name = "annee", keys = cles)),
       jeu_reference, sources, jeux$source_sets,
-      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference), "dvf_transactions"))
+      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference), "dvf_transactions"),
+      combinaison = "moyenne_des_valeurs")
   )
 }

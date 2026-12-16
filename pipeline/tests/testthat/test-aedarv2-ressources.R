@@ -205,6 +205,16 @@ test_that("aedar_distribution : valeur équipements, 62 040 combinaisons, grille
   expect_identical(d$derivation, list(
     commune = list(mode = "source"), epci = list(mode = "source"),
     departement = list(mode = "source"), region = list(mode = "source")))
+  # #1500 : Combinaison par clé de l'axe `statistique` — min exact en
+  # minimum, max exact en maximum, déciles (et toute autre clé) par la
+  # Moyenne des valeurs.
+  expect_identical(d$combinaison, stats::setNames(
+    lapply(c("min", "max", paste0("decile", 1:9)), function(stat) {
+      if (stat == "min") "minimum"
+      else if (stat == "max") "maximum"
+      else "moyenne_des_valeurs"
+    }),
+    c("min", "max", paste0("decile", 1:9))))
   cellules <- res$cellules
   expect_identical(names(cellules), c(
     "typequ", "horizon", "mode", "statistique", "valeurs", "statuts",

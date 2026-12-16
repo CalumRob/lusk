@@ -64,6 +64,7 @@ ressource_effectifs_salaries <- function(agregats, jeu_reference, vintages) {
     descripteur = descripteur_ressource(
       "effectifs_salaries", "salariés", FALSE, list(), jeu_reference,
       sources_depuis_vintages("flores_a88", vintages), list(1L),
-      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)),
+      combinaison = "somme")
   )
 }

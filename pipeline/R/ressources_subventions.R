@@ -139,7 +139,8 @@ ressource_subventions_annuelles <- function(agregats, jeu_reference, vintages) {
       sources_depuis_vintages("subventions_scdl", vintages), list(1L),
       derivation_repool(niveaux_remplis(
         jeu_reference$types_cibles, st$statut),
-        GRAIN_SUBVENTIONS_CONVENTIONS))
+        GRAIN_SUBVENTIONS_CONVENTIONS),
+      combinaison = "somme")
   )
 }
 
@@ -174,6 +175,7 @@ ressource_subventions_par_domaine <- function(agregats, jeu_reference,
       sources_depuis_vintages("subventions_scdl", vintages), list(1L),
       derivation_repool(niveaux_remplis(
         rep(jeu_reference$types_cibles, times = length(blocs)),
-        cellules$statut), GRAIN_SUBVENTIONS_CONVENTIONS))
+        cellules$statut), GRAIN_SUBVENTIONS_CONVENTIONS),
+      combinaison = "somme")
   )
 }
