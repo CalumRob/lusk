@@ -2,23 +2,49 @@
  * Le noyau « cohortes » des Figures (#1369, rangé sous `core/` en #1375) :
  * l'index des cohortes, la résolution d'une valeur de Cellule, les sources
  * servies d'un ensemble de Cellules, le domaine d'un axe et le routage des
- * Cellules liées (`cellulesLiees`, sur `spec.bars` seul). Nuage et Barres
+ * Cellules liées. Nuage et Barres
  * les lisent par ce seul module, jamais par une copie.
  */
 
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
+import type { CelluleRefRead } from '@/cellules'
 import { cellKey } from '@/atelier/state'
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import {
   FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW, FIGURE_REASON_NOT_ACQUIRED,
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
 } from '../../content'
-import { cellulesDesBarres } from '../barres/modele'
-import { sousBarres } from '../barres/types'
-import { cellulesDesCourbes } from '../courbe/modele'
-import { cellulesDuNuage } from '../nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
-import { cellulesFiltre } from './filtre'
+import { cellulesFiltre, lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtreNotions'
+
+export interface CoucheFiltreLecture {
+  filtre: FiltreSpecData | undefined
+  cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>
+}
+
+/** Ajoute les lectures de filtre (prédicats + recalculs membres) sans doublon. */
+export function ajouteLecturesFiltre(
+  reads: CelluleRefRead[],
+  seen: Set<string>,
+  couches: CoucheFiltreLecture[],
+): void {
+  for (const couche of couches) {
+    for (const lecture of lecturesFiltre(couche.filtre)) {
+      const key = `${cellKey(lecture.cell)}|${lecture.level}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      reads.push({ cell: lecture.cell, level: lecture.level })
+    }
+    for (const { cell, niveauCible } of couche.cellulesRecalcul) {
+      for (const niveau of niveauxMembresFiltre(couche.filtre, niveauCible)) {
+        const key = `${cellKey(cell)}|${niveau}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        reads.push({ cell, level: niveau })
+      }
+    }
+  }
+}
 
 /** La résolution d'une Cellule : sa valeur, ou la raison de son absence. */
 export interface Resolution {
@@ -74,25 +100,22 @@ export function resolveCohortValue(
 
 /**
  * Toutes les Cellules liées d'une Figure, dans un ordre stable, sans doublon.
- * Le routage se fait sur `spec.bars` seul, comme avant le découpage (#1375) :
- * le compositeur Nuage et `figureSources` lisent donc les mêmes Cellules,
- * même pour une spec portant `bars` sans `mark: 'bar'`.
+ * Les Cellules de base et les filtres d'unités viennent de la facette de
+ * composition de la marque ; le filtre de figure est ajouté ici. Le dispatch
+ * est par marque, avec le repli sur la part absente centralisé dans
+ * `compositionMarquePourSpec`.
  */
-export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
-  const base = spec.bars
-    ? cellulesDesBarres(spec.bars)
-    : spec.courbe ? cellulesDesCourbes(spec.courbe) : cellulesDuNuage(spec)
+export function cellulesLieesDepuisComposition(
+  spec: CahierFigureSpec,
+  base: readonly FigureCell[],
+  filtresUnits: readonly (FiltreSpecData | undefined)[],
+): FigureCell[] {
   // Les Cellules de prédicat du filtre (#1089) font partie du plan de lecture,
   // récursivement dans l'arbre — changer un seuil ne coûte aucune requête.
   const seen = new Set(base.map((cell) => cellKey(cell)))
   const out = [...base]
-  // Filtre de figure, puis filtres des SEGMENTS des Barres (#1488) : mêmes Cellules liées.
-  const filtresSpec = [
-    spec.filtre,
-    ...(spec.bars
-      ? sousBarres(spec.bars).flatMap((sous) => sous.barre.segments.map((segment) => segment.filtre))
-      : []),
-  ]
+  // Filtre de figure, puis filtres d'unités (segments de barres, etc.).
+  const filtresSpec = [spec.filtre, ...filtresUnits]
   for (const filtre of filtresSpec) {
     for (const cell of cellulesFiltre(filtre)) {
       const key = cellKey(cell)
@@ -103,7 +126,6 @@ export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureS
   }
   return out
 }
-
 /** Toutes les sources servies par des lectures (Cellule, niveau), une fois chacune. */
 export function sourcesOfReads(
   reads: readonly { cell: FigureCell; level: FigureLevel }[],

@@ -9,7 +9,7 @@
  */
 
 import type { FigureCell, FigureLevel } from '../types'
-import type { FiltreSpecData } from '../core/filtre'
+import type { FiltreSpecData } from '../core/filtreNotions'
 import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 

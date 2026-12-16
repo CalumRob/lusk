@@ -156,7 +156,7 @@ export type {
 export { idSerie } from './courbe/types'
 import type { FigureBarsSpec } from './barres/types'
 import type { FigureCourbeSpec } from './courbe/types'
-import type { FiltreSpecData } from './core/filtre'
+import type { FiltreSpecData } from './core/filtreNotions'
 import type { FigureReperes } from './repere/types'
 
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
