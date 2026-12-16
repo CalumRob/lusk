@@ -5,6 +5,7 @@
  * l'attribution du descripteur, jamais l'identifiant technique.
  */
 import type { CohortSource } from '@/cellules/types'
+import { uniqueSources } from './sourceRegister'
 import type { FactProvenance } from './territoryFacts'
 
 export function provenanceDepuisCohorte(source: CohortSource): FactProvenance {
@@ -20,5 +21,5 @@ export function provenanceDepuisCohorte(source: CohortSource): FactProvenance {
 }
 
 export function provenancesDepuisCohorte(sources: readonly CohortSource[]): FactProvenance[] {
-  return sources.map(provenanceDepuisCohorte)
+  return uniqueSources(sources.map(provenanceDepuisCohorte))
 }

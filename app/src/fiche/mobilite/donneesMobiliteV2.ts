@@ -32,6 +32,7 @@ import { comparerCohorte, kindStatistiqueCohorte, type KindStatistiqueCohorte } 
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import { libelleCleV2, libelleRessourceV2 } from '@/contenu/libellesV2'
 import { THEMES_METHODES, type DirectionRang } from '@/methodes/indicateurs'
+import { uniqueSources } from '@/fiche/content/sourceRegister'
 import { provenancesDepuisCohorte } from '@/fiche/content/sourcesV2'
 import type {
   ComparisonReference,
@@ -466,7 +467,7 @@ export function construireTerritoireFactsV2(options: OptionsConstructionMobilite
     if (resolution.comparaison && groupe && groupe.length > 0) {
       const points: NumericFact[] = []
       let eligiblesMinimum = Number.POSITIVE_INFINITY
-      const sourcesCourbe = new Map<string, FactProvenance>()
+      const sourcesCourbe: FactProvenance[] = []
       for (const definition of definitionsDeCourbe) {
         const cohorte = cohortePour(definition, focal.type)
         if (!cohorte || cohorte.availability.status !== 'available') continue
@@ -484,20 +485,8 @@ export function construireTerritoireFactsV2(options: OptionsConstructionMobilite
         const statistique = resultat.statistique
         if (!statistique || statistique.valeur === null) continue
         eligiblesMinimum = Math.min(eligiblesMinimum, statistique.eligibles)
-        const identiteProvenance = (source: FactProvenance): string =>
-          [source.sourceId ?? '', source.version, source.referenceDate ?? '', source.publicationDate ?? ''].join('\u0000')
         const lineage = provenancesDepuisCohorte(cohorte.values.flatMap((value) => value.sources))
-        const vues = new Set<string>()
-        const uniqueLineage = lineage.filter((source) => {
-          const key = identiteProvenance(source)
-          if (vues.has(key)) return false
-          vues.add(key)
-          return true
-        })
-        for (const source of uniqueLineage) {
-          const key = identiteProvenance(source)
-          if (!sourcesCourbe.has(key)) sourcesCourbe.set(key, source)
-        }
+        sourcesCourbe.push(...lineage)
         points.push({
           key: 'raccordement_courbe',
           detail: definition.detail!,
@@ -507,8 +496,8 @@ export function construireTerritoireFactsV2(options: OptionsConstructionMobilite
           value: statistique.valeur,
           unit: uniteDe('raccordement_courbe'),
           availability: 'complete',
-          provenance: uniqueLineage[0] ?? null,
-          sourceLineage: uniqueLineage,
+          provenance: lineage[0] ?? null,
+          sourceLineage: lineage,
           comparison: null,
           comparisonBasis: 'groupe-moyenne-des-valeurs',
           reason: null,
@@ -521,7 +510,7 @@ export function construireTerritoireFactsV2(options: OptionsConstructionMobilite
           selectedMemberCount: groupe.length,
           eligibleCount: Number.isFinite(eligiblesMinimum) ? eligiblesMinimum : 0,
           modelZeroReasonCounts: {},
-          sourceLineage: [...sourcesCourbe.values()],
+          sourceLineage: uniqueSources(sourcesCourbe),
           points,
         }
       }

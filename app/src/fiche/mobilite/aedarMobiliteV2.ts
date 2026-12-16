@@ -16,7 +16,6 @@ import {
   type CelluleLevel,
   type CelluleRefRead,
   type CelluleScope,
-  type CohortSource,
   type CohortValue,
 } from '@/cellules'
 import {
@@ -56,7 +55,9 @@ import type {
   MobiliteContentSection,
   ThemeContent,
 } from '@/fiche/content/themeContent'
-import { sourceIdentity, uniqueBy, uniqueSources } from '@/fiche/content/sourceRegister'
+import { uniqueSources } from '@/fiche/content/sourceRegister'
+import { provenanceDepuisCohorte } from '@/fiche/content/sourcesV2'
+import type { FactProvenance } from '@/fiche/content/territoryFacts'
 import { niveauOfficielDuGroupe, type ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
 type AedarReady = Extract<import('@/fiche/content/aedarV2Contract').AedarFetchResult, { status: 'ready' }>
@@ -87,21 +88,24 @@ function sourceNeutre(): SourceAedar {
   }
 }
 
-function sourceDepuisCohorte(source: CohortSource): SourceAedar {
+/** L'enveloppe AEDAR d'une provenance déjà traduite par `sourcesV2`. */
+function sourceAedarDepuisProvenance(provenance: FactProvenance): SourceAedar {
   return {
-    source_id: source.sourceId ?? '',
-    vintage_id: source.vintageId ?? source.version ?? '',
-    source_url: source.url ?? '',
-    licence: source.licence ?? '',
-    attribution: source.name,
-    reference_date: source.referenceDate ?? null,
-    publication_date: source.publicationDate ?? null,
+    source_id: provenance.sourceId ?? '',
+    vintage_id: provenance.version,
+    source_url: provenance.url ?? '',
+    licence: provenance.licence ?? '',
+    attribution: provenance.source,
+    reference_date: provenance.referenceDate,
+    publication_date: provenance.publicationDate,
   }
 }
 
 function sourceDescripteur(id: string, catalogue: Catalogue): SourceAedar {
   const source = catalogue.parId.get(id)?.descripteur.sources[0]
-  return source ? sourceDepuisCohorte(sourceDepuisDescripteur(source)) : sourceNeutre()
+  return source
+    ? sourceAedarDepuisProvenance(provenanceDepuisCohorte(sourceDepuisDescripteur(source)))
+    : sourceNeutre()
 }
 
 function valeurFocale(cohorte: AdmittedCohort, focal: { type: string; id: string }): CohortValue | null {
@@ -114,7 +118,9 @@ function sourceDeCohorte(
   catalogue: Catalogue,
 ): SourceAedar {
   const source = valeurFocale(cohorte, focal)?.sources[0]
-  return source ? sourceDepuisCohorte(source) : sourceDescripteur(cohorte.cell.resource, catalogue)
+  return source
+    ? sourceAedarDepuisProvenance(provenanceDepuisCohorte(source))
+    : sourceDescripteur(cohorte.cell.resource, catalogue)
 }
 
 function libelleTypequObligatoire(ressourceId: string, typequ: string): string {
@@ -140,19 +146,6 @@ function sourcesPourRegistre(sources: readonly SourceAedar[]): readonly ContentS
   return uniqueSources(sources
     .filter((source) => source.source_id.length > 0)
     .map(entreeSourcePourRegistre))
-}
-
-function identiteSourceAedar(source: SourceAedar): string {
-  return sourceIdentity({
-    sourceId: source.source_id,
-    vintageId: source.vintage_id,
-    referenceDate: source.reference_date,
-    publicationDate: source.publication_date,
-  })
-}
-
-function sourcesAedarUniques(sources: readonly SourceAedar[]): SourceAedar[] {
-  return uniqueBy(sources.filter((source) => source.source_id.length > 0), identiteSourceAedar)
 }
 
 /* --------------------------------------------------------- déclarations */
@@ -462,12 +455,21 @@ function construireResume(
       statistic: 'direct' as const, ...source,
     }
   })
-  const sourcesResume = sourcesAedarUniques(readings.map((reading) => ({
-    source_id: reading.source_id, vintage_id: reading.vintage_id,
-    source_url: reading.source_url, licence: reading.licence,
-    attribution: reading.attribution, reference_date: reading.reference_date,
-    publication_date: reading.publication_date,
-  })))
+  const sourcesResume = uniqueSources(readings
+    .filter((reading) => reading.source_id.length > 0)
+    .map((reading) => ({
+      sourceId: reading.source_id,
+      vintageId: reading.vintage_id,
+      referenceDate: reading.reference_date,
+      publicationDate: reading.publication_date,
+      source: {
+        source_id: reading.source_id, vintage_id: reading.vintage_id,
+        source_url: reading.source_url, licence: reading.licence,
+        attribution: reading.attribution, reference_date: reading.reference_date,
+        publication_date: reading.publication_date,
+      } satisfies SourceAedar,
+    })))
+    .map((enveloppe) => enveloppe.source)
   const sourcePrincipale = sourcesResume[0] ?? resumeSource
   const summary: AedarTerritorySummary = {
     territory: {
