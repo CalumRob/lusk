@@ -476,9 +476,10 @@ target set, written `type:code` (e.g. `commune:35238`). **The one parameter
 form is repeatable**, `?cibles=commune:35238&cibles=commune:29001`, never
 comma-separated (a comma-joined value is an unknown target). The response keeps
 the same shape, with its aligned arrays sliced to the requested targets **in
-request order**, and echoes the ordered list in `targets`; a whole-resource
-read (no `cibles`) keeps its pre-#1521 body and ETag unchanged. `cibles`
-combines with the axis filters. An unknown target (not a member of the
+request order**, and echoes the ordered list in `targets`; PostgreSQL projects
+only those array slots, so the full target-set arrays never cross the DB→API
+boundary. A whole-resource read (no `cibles`) keeps its pre-#1521 body and ETag
+unchanged. `cibles` combines with the axis filters. An unknown target (not a member of the
 resource's target set, including an empty value) answers `404` with
 `code: "target_not_found"` (`target`, `target_set`); a target repeated in the
 list answers `422` with `code: "duplicate_target"` (`target`). The strong ETag
