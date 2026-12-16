@@ -43,7 +43,7 @@ import { libelleCleV2 } from '@/contenu/libellesV2'
 import { rangOrienteDeLigne } from '@/comparaison/rangOriente'
 import { comparisonScopeLabel } from '@/fiche/content/comparisonScopeLabel'
 import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
-import type { ComparisonRank, ComparisonScope, FactProvenance, TerritoryIdentity } from '@/fiche/content/territoryFacts'
+import type { ComparisonRank, ComparisonScope, TerritoryIdentity } from '@/fiche/content/territoryFacts'
 import type { AedarFact, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type {
   AedarComparisonCell,
@@ -65,8 +65,10 @@ import type {
   MobiliteContentSection,
   ThemeContent,
 } from '@/fiche/content/themeContent'
-import { uniqueSources } from '@/fiche/content/sourceRegister'
-import { provenanceDeCellule, trouverLigne } from './donneesMobiliteV2'
+import { sourceIdentity, uniqueBy, uniqueSources } from '@/fiche/content/sourceRegister'
+import { sourceDepuisDescripteur } from '@/contenu/decouverteV2'
+import { sourcesDeCellule, sourcesDescripteur } from '@/fiche/content/sourcesV2'
+import { trouverLigne } from './donneesMobiliteV2'
 import type { ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
 type AedarReady = Extract<import('@/fiche/content/aedarV2Contract').AedarFetchResult, { status: 'ready' }>
@@ -86,6 +88,8 @@ const STATISTIQUES_DISTRIBUTION = ['min', 'decile1', 'decile2', 'decile3', 'deci
   'decile6', 'decile7', 'decile8', 'decile9', 'max'] as const
 const LECTURE_SHARE = /^count_(\d+)_([a-z0-9_]+)_(share|mean)$/u
 
+type SourceLecteur = ReturnType<typeof sourceDepuisDescripteur>
+
 function sourceNeutre(): SourceAedar {
   return {
     source_id: '', vintage_id: '', source_url: '', licence: '', attribution: '',
@@ -93,35 +97,25 @@ function sourceNeutre(): SourceAedar {
   }
 }
 
-function sourceDepuisProvenance(provenance: FactProvenance | null | undefined): SourceAedar {
-  if (!provenance) return sourceNeutre()
+function sourceDepuisLecteur(source: SourceLecteur): SourceAedar {
   return {
-    source_id: provenance.sourceId ?? '',
-    vintage_id: provenance.version,
-    source_url: provenance.url ?? '',
-    licence: provenance.licence ?? '',
-    attribution: provenance.source,
-    reference_date: provenance.referenceDate,
-    publication_date: provenance.publicationDate,
+    source_id: source.sourceId ?? '',
+    vintage_id: source.vintageId ?? source.version ?? '',
+    source_url: source.url ?? '',
+    licence: source.licence ?? '',
+    attribution: source.name,
+    reference_date: source.referenceDate ?? null,
+    publication_date: source.publicationDate ?? null,
   }
 }
 
 function sourceDeCellule(ressourceLue: RessourceLue, ligneIndex: number, position: number): SourceAedar {
   const ligne = ressourceLue.lignes[ligneIndex]
   if (!ligne) return sourceNeutre()
-  const { provenance } = provenanceDeCellule(ressourceLue, ligne, position)
-  if (provenance) return sourceDepuisProvenance(provenance)
-  const source = ressourceLue.descripteur.sources[0]
-  if (!source) return sourceNeutre()
-  return {
-    source_id: source.source_id,
-    vintage_id: source.vintage_id,
-    source_url: source.url?.trim() ?? '',
-    licence: source.license ?? '',
-    attribution: source.attribution?.trim() ?? '',
-    reference_date: source.observation_date,
-    publication_date: source.publication_date,
-  }
+  const source = sourcesDeCellule(ressourceLue, ligne, position)[0]
+  if (source) return sourceDepuisLecteur(source)
+  const premiere = sourcesDescripteur(ressourceLue.descripteur)[0]
+  return premiere ? sourceDepuisLecteur(premiere) : sourceNeutre()
 }
 
 function libelleTypequObligatoire(ressourceId: string, typequ: string): string {
@@ -153,16 +147,17 @@ function sourcesPourRegistre(sources: readonly SourceAedar[]): readonly ContentS
     .map(entreeSourcePourRegistre))
 }
 
-function uniqueSourceObjects(sources: readonly SourceAedar[]): SourceAedar[] {
-  const vus = new Set<string>()
-  const out: SourceAedar[] = []
-  for (const source of sources) {
-    const cle = [source.source_id, source.vintage_id, source.reference_date ?? '', source.publication_date ?? ''].join('|')
-    if (source.source_id === '' || vus.has(cle)) continue
-    vus.add(cle)
-    out.push(source)
-  }
-  return out
+function identiteSourceAedar(source: SourceAedar): string {
+  return sourceIdentity({
+    sourceId: source.source_id,
+    vintageId: source.vintage_id,
+    referenceDate: source.reference_date,
+    publicationDate: source.publication_date,
+  })
+}
+
+function sourcesAedarUniques(sources: readonly SourceAedar[]): SourceAedar[] {
+  return uniqueBy(sources.filter((source) => source.source_id.length > 0), identiteSourceAedar)
 }
 
 /* ---------------------------------------------------- synthèse diversité / volume */
@@ -330,7 +325,7 @@ function construireResume(
       ...source,
     }
   })
-  const sourcesResume = uniqueSourceObjects(readings.map((reading) => ({
+  const sourcesResume = sourcesAedarUniques(readings.map((reading) => ({
     source_id: reading.source_id,
     vintage_id: reading.vintage_id,
     source_url: reading.source_url,
@@ -691,7 +686,7 @@ export async function acquerirAedarV2(
   if (part) {
     sourcesBrutes.push(sourceDeCellule(part, 0, positionFocale(part, focalPos)))
   }
-  const sources = sourcesPourRegistre(uniqueSourceObjects(sourcesBrutes))
+  const sources = sourcesPourRegistre(sourcesBrutes)
   return {
     territory,
     summary: resume.summary,

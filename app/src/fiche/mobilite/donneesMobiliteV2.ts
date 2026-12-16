@@ -32,7 +32,6 @@ import {
   type MembreReference,
   type Reference,
   type RessourceLue,
-  type SourceDescripteur,
   type TypeTerritoire,
 } from '@/donnees'
 export type { MembreReference }
@@ -69,6 +68,8 @@ import {
   type ResolutionSelectionComparaison,
 } from '../comparisonContext'
 import { territoiresDepuisReference } from '@/contenu/decouverteV2'
+import { sourceDepuisDescripteur } from '@/contenu/decouverteV2'
+import { sourcesDeCellule, sourcesDescripteur } from '@/fiche/content/sourcesV2'
 import type { Territoire } from '@/payload/types'
 
 /** État résolu de la comparaison du Cahier sur la référence v2. */
@@ -298,17 +299,18 @@ function definitionsCourbe(descripteur: Descripteur): DefinitionFact[] {
 
 /* ----------------------------------------------------------- provenance v2 */
 
-function provenanceDepuisSource(source: SourceDescripteur): FactProvenance {
-  const attribution = source.attribution?.trim()
+type SourceLecteur = ReturnType<typeof sourceDepuisDescripteur>
+
+function provenanceDepuisSource(source: SourceLecteur): FactProvenance {
   return {
-    sourceId: source.source_id,
+    sourceId: source.sourceId ?? null,
     // Un identifiant technique n'est jamais un nom lecteur : sans attribution
     // humaine la source reste sans nom (sa version et ses dates parlent).
-    source: attribution ?? '',
-    version: source.vintage_id,
-    referenceDate: source.observation_date,
-    publicationDate: source.publication_date,
-    licence: source.license,
+    source: source.name,
+    version: source.version ?? source.vintageId ?? '',
+    referenceDate: source.referenceDate ?? null,
+    publicationDate: source.publicationDate ?? null,
+    licence: source.licence ?? null,
     url: source.url ?? null,
   }
 }
@@ -318,31 +320,12 @@ export function provenanceDeCellule(
   ligne: LigneRessource,
   position: number,
 ): { provenance: FactProvenance | null; lineage: FactProvenance[] } {
-  const indexJeu = ligne.indexJeuxSources[position]
-  const jeu = indexJeu === undefined ? undefined : ressourceLue.descripteur.source_sets[indexJeu - 1]
-  const lineage: FactProvenance[] = []
-  const vues = new Set<string>()
-  for (const indexSource of jeu ?? []) {
-    const source = ressourceLue.descripteur.sources[indexSource - 1]
-    if (!source) continue
-    const cle = `${source.source_id}|${source.vintage_id}|${source.observation_date ?? ''}|${source.publication_date ?? ''}`
-    if (vues.has(cle)) continue
-    vues.add(cle)
-    lineage.push(provenanceDepuisSource(source))
-  }
+  const lineage = sourcesDeCellule(ressourceLue, ligne, position).map(provenanceDepuisSource)
   return { provenance: lineage[0] ?? null, lineage }
 }
 
 function provenanceDescripteur(descripteur: Descripteur): FactProvenance[] {
-  const lineage: FactProvenance[] = []
-  const vues = new Set<string>()
-  for (const source of descripteur.sources) {
-    const cle = `${source.source_id}|${source.vintage_id}|${source.observation_date ?? ''}|${source.publication_date ?? ''}`
-    if (vues.has(cle)) continue
-    vues.add(cle)
-    lineage.push(provenanceDepuisSource(source))
-  }
-  return lineage
+  return sourcesDescripteur(descripteur).map(provenanceDepuisSource)
 }
 
 /* --------------------------------------------------------------- la loi */

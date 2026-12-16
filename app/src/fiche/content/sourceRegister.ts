@@ -52,17 +52,22 @@ export function sourceIdentity(source: {
   ].join('\u0000')
 }
 
-/** Keep the first occurrence of every source observation, in declaration order. */
-export function uniqueSources<T extends Parameters<typeof sourceIdentity>[0]>(sources: readonly T[]): T[] {
+/** Keep the first occurrence of every item under one identity key, in declaration order. */
+export function uniqueBy<T>(items: readonly T[], identity: (item: T) => string): T[] {
   const seen = new Set<string>()
   const unique: T[] = []
-  for (const source of sources) {
-    const key = sourceIdentity(source)
+  for (const item of items) {
+    const key = identity(item)
     if (seen.has(key)) continue
     seen.add(key)
-    unique.push(source)
+    unique.push(item)
   }
   return unique
+}
+
+/** Keep the first occurrence of every source observation, in declaration order. */
+export function uniqueSources<T extends Parameters<typeof sourceIdentity>[0]>(sources: readonly T[]): T[] {
+  return uniqueBy(sources, sourceIdentity)
 }
 
 /** The reader-facing producer name: publisher, never an empty string. */
