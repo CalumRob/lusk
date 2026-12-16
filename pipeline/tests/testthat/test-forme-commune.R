@@ -6,11 +6,12 @@ ordre_mini <- c("22001", "22002", "200000001", "22", "53")
 
 v_source <- function(source_id, vintage_id, observation_date = NA,
                      publication_date = NA, license = NA_character_,
-                     attribution = NA_character_) {
+                     attribution = "Fixture",
+                     url = "https://example.test/source") {
   data.frame(source_id = source_id, vintage_id = vintage_id,
              observation_date = as.Date(observation_date),
              publication_date = as.Date(publication_date),
-             license = license, attribution = attribution,
+             license = license, attribution = attribution, url = url,
              stringsAsFactors = FALSE)
 }
 
@@ -75,6 +76,7 @@ test_that("plain value without axis round-trips exactly (densite miniature)", {
     c("measured", "measured", "measured", "suppressed", "measured")))
   expect_identical(lu$source_set_indexes, matrix(1L, 1, 5))
   expect_identical(lu$descripteur$sources, v_dpe)
+  expect_identical(lu$descripteur$sources$url, "https://example.test/source")
   expect_identical(lu$descripteur$source_sets, list(1L))
   expect_identical(lu$combos, data.frame(row.names = 1L))
   # dépliage long de contrôle (petit cas seulement)
@@ -83,6 +85,27 @@ test_that("plain value without axis round-trips exactly (densite miniature)", {
   expect_identical(lg$valeur, c(10.5, 20.25, 30, NA_real_, 40))
   expect_identical(lg$jeu, rep(1L, 5))
   expect_identical(attr(lg, "sources"), v_dpe)
+})
+
+test_that("sources refusent attribution ou url vides et une url non https (#1514)", {
+  rep <- file.path(tempdir(), "forme-sources-attribution")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  refus <- function(sources, motif) {
+    expect_error(
+      ecrire_forme_commune(cellules, desc_complet(sources = sources),
+                           ordre_mini, types_mini, rep),
+      motif
+    )
+  }
+  refus(v_source("dpe_22", "2026-11", attribution = NA_character_), "attribution")
+  refus(v_source("dpe_22", "2026-11", attribution = ""), "attribution")
+  refus(v_source("dpe_22", "2026-11", url = NA_character_), "url")
+  refus(v_source("dpe_22", "2026-11", url = ""), "url")
+  refus(v_source("dpe_22", "2026-11", url = "http://example.test/source"),
+        "https://")
+  sans_url <- v_dpe
+  sans_url$url <- NULL
+  refus(sans_url, "url")
 })
 
 test_that("composable with a real numerator round-trips exactly", {

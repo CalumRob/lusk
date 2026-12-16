@@ -122,10 +122,11 @@ colonnes_requises <- function(agregats, colonnes, resource_id) {
 # sources_depuis_vintages(ids, vintages) : la projection unique de la
 # table des vintages du thème vers le tableau `sources` du descripteur
 # (id -> source_id, version -> vintage_id, date_reference ->
-# observation_date, date_publication -> publication_date, licence ->
-# license ; attribution jamais déclarée par les manifestes = NA). Une
-# source absente de la table ou sans vintage est un refus bruyant : la
-# provenance ne se devine pas. Les DPE (base roulante) y portent leur
+# observation_date, date_publication -> publication_date, licence -> license,
+# puis attribution et URL publique approuvées lues dans LA table
+# `sources_attributions()` — une seule implémentation). Une source absente de
+# la table ou sans vintage est un refus bruyant : la provenance ne se devine
+# pas. Les DPE (base roulante) y portent leur
 # vintage attesté du pull (YYYY-MM) et une observation absente — c'est
 # la table des vintages qui le dit, pas ce fichier.
 sources_depuis_vintages <- function(ids, vintages) {
@@ -156,13 +157,15 @@ sources_depuis_vintages <- function(ids, vintages) {
                       paste(ids[is.na(vintage) | !nzchar(vintage)],
                             collapse = ", "))
   }
+  attrs <- sources_attributions(ids)
   data.frame(
     source_id = ids,
     vintage_id = vintage,
     observation_date = as.character(lignes$date_reference),
     publication_date = as.character(lignes$date_publication),
     license = as.character(lignes$licence),
-    attribution = NA_character_,
+    attribution = attrs$attribution,
+    url = attrs$url,
     stringsAsFactors = FALSE
   )
 }

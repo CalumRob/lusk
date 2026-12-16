@@ -173,11 +173,12 @@ v2t_ensembles <- function() {
 
 v2t_version <- function(source_id, vintage_id, observation_date = NA,
                         publication_date = NA, license = NA_character_,
-                        attribution = NA_character_) {
+                        attribution = "Fixture",
+                        url = "https://example.test/source") {
   data.frame(source_id = source_id, vintage_id = vintage_id,
              observation_date = as.Date(observation_date),
              publication_date = as.Date(publication_date),
-             license = license, attribution = attribution,
+             license = license, attribution = attribution, url = url,
              stringsAsFactors = FALSE)
 }
 

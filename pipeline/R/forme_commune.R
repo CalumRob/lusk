@@ -110,7 +110,7 @@ COMBINAISONS_VALEUR <- c("somme", "minimum", "maximum", "moyenne_des_valeurs")
 COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "valeurs", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
   "statuts", "statuses", "provenance", "jeu", "source_id", "vintage_id",
-  "observation_date", "publication_date", "license", "attribution",
+  "observation_date", "publication_date", "license", "attribution", "url",
   "source_indexes", "source_set_indexes", "source_sets", "sources",
   "reference_version")
 
@@ -525,7 +525,7 @@ normaliser_sources_forme <- function(sources) {
                "(une ligne par version)")
   }
   inconnues <- setdiff(names(sources), c("source_id", "vintage_id",
-    "observation_date", "publication_date", "license", "attribution"))
+    "observation_date", "publication_date", "license", "attribution", "url"))
   if (length(inconnues)) {
     fail_forme("sources : colonne(s) inconnue(s) : ",
                paste(inconnues, collapse = ", "))
@@ -552,6 +552,20 @@ normaliser_sources_forme <- function(sources) {
     fail_forme("version de source en double dans sources : (", sid[i], ", ",
                vid[i], ") — une ligne par version, faits cohérents requis")
   }
+  attribution <- as.character(complet("attribution",
+                                      rep(NA_character_, nrow(sources))))
+  if (anyNA(attribution) || any(!nzchar(attribution))) {
+    fail_forme("sources : attribution non vide requise pour chaque source")
+  }
+  url <- as.character(complet("url", rep(NA_character_, nrow(sources))))
+  if (anyNA(url) || any(!nzchar(url))) {
+    fail_forme("sources : url non vide requise pour chaque source")
+  }
+  if (any(!grepl("^https://", url))) {
+    fail_forme("sources : url doit commencer par https:// (reçu : ",
+               paste(unique(url[!grepl("^https://", url)]), collapse = ", "),
+               ")")
+  }
   norm <- data.frame(
     source_id = sid, vintage_id = vid,
     observation_date = colonne_date(sources, "observation_date"),
@@ -561,8 +575,8 @@ normaliser_sources_forme <- function(sources) {
       "publication_date"),
     license = as.character(complet("license",
                                    rep(NA_character_, nrow(sources)))),
-    attribution = as.character(complet("attribution",
-                                       rep(NA_character_, nrow(sources)))),
+    attribution = attribution,
+    url = url,
     stringsAsFactors = FALSE)
   norm <- norm[order(norm$source_id, norm$vintage_id,
                      method = "radix"), , drop = FALSE]
@@ -1025,7 +1039,8 @@ descripteur_json_forme <- function(canon) {
          observation_date = date_ou_na(s$observation_date),
          publication_date = date_ou_na(s$publication_date),
          license = if (is.na(s$license)) NA else s$license,
-         attribution = if (is.na(s$attribution)) NA else s$attribution)
+         attribution = if (is.na(s$attribution)) NA else s$attribution,
+         url = if (is.na(s$url)) NA else s$url)
   })
   out <- list(
     resource_id = d$resource_id, unit = d$unit,
@@ -1246,6 +1261,7 @@ sources_depuis_json <- function(sources_desc) {
              publication_date = champ("publication_date"),
              license = champ("license"),
              attribution = champ("attribution"),
+             url = champ("url"),
              stringsAsFactors = FALSE)
 }
 

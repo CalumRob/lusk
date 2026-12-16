@@ -43,7 +43,8 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     observation_date = as.Date(c(NA, "2023-01-01")),
     publication_date = as.Date(c("2026-09-30", "2026-06-30")),
     license = c("ODbL", NA_character_),
-    attribution = c(NA_character_, NA_character_),
+    attribution = c("Fixture", "Fixture"),
+    url = c("https://example.test/source", "https://example.test/source"),
     stringsAsFactors = FALSE)
   descripteur <- list(
     resource_id = "aedar_dixieme", unit = "count", composable = FALSE,
