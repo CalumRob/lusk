@@ -6,6 +6,9 @@ import type { DescripteurMarque } from '../operations/descripteurMarque'
 /** Descripteur de la marque bar (Barres). */
 export const descripteurBarres: DescripteurMarque = {
   mark: 'bar',
+  panel: 'barres',
+  filtreParSegments: true,
+  aTerritoire: true,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

@@ -8,6 +8,9 @@ const REPERES_EXPLICITES_VIDES: FigureReperes = {}
 /** Descripteur de la marque point (Nuage). */
 export const descripteurNuage: DescripteurMarque = {
   mark: 'point',
+  panel: 'nuage',
+  filtreParSegments: false,
+  aTerritoire: false,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

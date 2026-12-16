@@ -33,6 +33,12 @@ export interface OptionsCompletudeFigure {
  */
 export interface DescripteurMarque {
   readonly mark: FigureMark
+  /** Panneau du dialogue (choix du rendu, pas une logique de figure). */
+  readonly panel: 'nuage' | 'barres' | 'courbe'
+  /** Le filtre de population peut porter sur des segments (Barres). */
+  readonly filtreParSegments: boolean
+  /** La figure porte un onglet Territoire(s) et une part de marque éditable. */
+  readonly aTerritoire: boolean
   /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */
   brouillonVide(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec
   /** La figure est-elle complète pour « Valider » (option `requis` obligatoire). */

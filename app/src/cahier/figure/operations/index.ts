@@ -10,8 +10,11 @@
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import { avecSousTitreActiveSiFiltreAjoute } from '../core/filtre'
 import { memeSourceFigure } from '../core/source'
-import { changerBarres, type ChangementBarres } from '../barres/brouillon'
+import { appliquerFiltreSegments, changerBarres, type ChangementBarres } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
+import type { FigureBarsSpec } from '../barres/types'
+import type { FigureCourbeSpec } from '../courbe/types'
+import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
 import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
@@ -195,6 +198,31 @@ export function changerPartieBarres(spec: CahierFigureSpec, changement: Changeme
 export function changerPartieCourbe(spec: CahierFigureSpec, changement: ChangementCourbe): CahierFigureSpec {
   if (!spec.courbe) return spec
   return { ...spec, courbe: changerCourbe(spec.courbe, changement) }
+}
+
+/** Remplace la part Barres de la spec (no-op si pas une barre). */
+export function definirPartieBarres(spec: CahierFigureSpec, bars: FigureBarsSpec): CahierFigureSpec {
+  if (spec.mark !== 'bar') return spec
+  return { ...spec, bars }
+}
+
+/** Remplace la part Courbe de la spec (no-op si pas une courbe). */
+export function definirPartieCourbe(spec: CahierFigureSpec, courbe: FigureCourbeSpec): CahierFigureSpec {
+  if (spec.mark !== 'line') return spec
+  return { ...spec, courbe }
+}
+
+/**
+ * Applique un brouillon de filtre sur des segments nommés (spec-level, ADR-0058).
+ * No-op si pas une barre. Une copie profonde par segment (délégué à barres/brouillon).
+ */
+export function appliquerFiltreSegmentsBarres(
+  spec: CahierFigureSpec,
+  cles: readonly string[],
+  filtre: FiltreSpecData,
+): CahierFigureSpec {
+  if (!spec.bars) return spec
+  return { ...spec, bars: appliquerFiltreSegments(spec.bars, cles, filtre) }
 }
 
 /** Pose une valeur d'encodage (Cellule ou référence) sur la figure. */
