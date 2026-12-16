@@ -73,6 +73,17 @@ export const CAHIER_FIGURE_ROW = {
   desktopViewportPx: 1440,
 } as const
 
+/**
+ * Référence bureau de l'hôte d'export : sa largeur est celle de l'hôte fixe
+ * (`desktopViewportPx`) et sa hauteur est la fenêtre desktop approuvée. Les
+ * unités `vw`/`vh` des règles actives y sont résolues pour que le PDF soit
+ * indépendant du viewport réel de l'appareil.
+ */
+export const CAHIER_EXPORT_VIEWPORT = {
+  widthPx: CAHIER_FIGURE_ROW.desktopViewportPx,
+  heightPx: 900,
+} as const
+
 export interface FigureRowLayout {
   readonly columns: number
   readonly viewportPx: number

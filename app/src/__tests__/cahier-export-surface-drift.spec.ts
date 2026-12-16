@@ -27,7 +27,8 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { babelParse, parse as parseSfc } from '@vue/compiler-sfc'
 import {
-  CAHIER_EXPORT_SURFACE, exclureHoteDesSelecteurs, mediaActifALaLargeur, restreindreAuHote, selectorList,
+  CAHIER_EXPORT_SURFACE, exclureHoteDesSelecteurs, mediaActifALaLargeur, reecrireUnitesViewport,
+  restreindreAuHote, selectorList,
 } from '@/fiche/prototype/cahierExportSurface'
 import { buildExportSurfaceStylesheet, exportSurfaceScope } from '@/fiche/prototype/cahierNativePdf'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
@@ -608,10 +609,21 @@ describe('export surface stylesheet scoping (#1025)', () => {
   it('restreint un sélecteur de règle bureau à l’hôte seulement', () => {
     const host = 'cahier-native-pdf-host'
     expect(restreindreAuHote('.page-layout--sticky .page-heading', host))
-      .toBe('.cahier-native-pdf-host .page-layout--sticky .page-heading')
+      .toBe(':where(.cahier-native-pdf-host) .page-layout--sticky .page-heading')
     expect(restreindreAuHote('.plate .map-panel, .map-panel--dimmed', host))
-      .toBe('.cahier-native-pdf-host .plate .map-panel, .cahier-native-pdf-host .map-panel--dimmed')
-    expect(restreindreAuHote(':root', host)).toBe('.cahier-native-pdf-host')
+      .toBe(':where(.cahier-native-pdf-host) .plate .map-panel, :where(.cahier-native-pdf-host) .map-panel--dimmed')
+    expect(restreindreAuHote(':root', host)).toBe(':where(.cahier-native-pdf-host)')
+  })
+
+  it('résout les unités de viewport à la taille de l’hôte, jamais à celle de l’appareil', () => {
+    const viewport = { widthPx: 1440, heightPx: 900 }
+    expect(reecrireUnitesViewport('min(42vw, 24rem)', viewport)).toBe('min(604.8px, 24rem)')
+    expect(reecrireUnitesViewport('clamp(16px, 3vw, 32px)', viewport)).toBe('clamp(16px, 43.2px, 32px)')
+    expect(reecrireUnitesViewport('calc(100dvh - 2rem)', viewport)).toBe('calc(900px - 2rem)')
+    expect(reecrireUnitesViewport('min(5vmin, 10vmax)', viewport)).toBe('min(45px, 144px)')
+    expect(reecrireUnitesViewport('clamp(1.05rem, 1.4vw, 1.35rem)', viewport))
+      .toBe('clamp(1.05rem, 20.16px, 1.35rem)')
+    expect(reecrireUnitesViewport('1rem', viewport)).toBe('1rem')
   })
 
   it('emits one scoped rule per flattened contract selector', () => {

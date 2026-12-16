@@ -87,9 +87,10 @@ export function exclureHoteDesSelecteurs(selectorText: string, hostClass: string
  * l'exclusion) : une règle média bureau inactive sur un téléphone est rejouée
  * dans l'hôte seul, jamais sur la page vivante. Un sélecteur de racine vise
  * l'hôte lui-même pour que ses variables CSS s'appliquent à ses descendants.
+ * `:where(...)` garde la spécificité d'origine de la règle.
  */
 export function restreindreAuHote(selectorText: string, hostClass: string): string {
-  const hote = `.${hostClass}`
+  const hote = `:where(.${hostClass})`
   return selectorList(selectorText).map((selector) => {
     const trimmed = selector.trim()
     if (!trimmed) return trimmed
@@ -98,6 +99,32 @@ export function restreindreAuHote(selectorText: string, hostClass: string): stri
     }
     return `${hote} ${trimmed}`
   }).join(', ')
+}
+
+/**
+ * Réécrit les unités de viewport d'une valeur CSS à une taille de viewport de
+ * référence : l'hôte d'export est une feuille fixe, mais `vw`/`vh` suivent le
+ * viewport réel de l'appareil. Les règles concernées sont rejouées scopées sur
+ * l'hôte à la place de leurs unités, jamais recopiées à la main.
+ */
+export function reecrireUnitesViewport(
+  valeur: string,
+  viewport: { readonly widthPx: number; readonly heightPx: number },
+): string {
+  const petit = Math.min(viewport.widthPx, viewport.heightPx)
+  const grand = Math.max(viewport.widthPx, viewport.heightPx)
+  return valeur.replace(
+    /(?<![\w.-])(\d+(?:\.\d+)?|\.\d+)([sld]?v(?:w|h|min|max))\b/giu,
+    (correspondance, nombre: string, unite: string) => {
+      const base = unite.toLowerCase().replace(/^[sld]/, '')
+      const facteur = base === 'vw' ? viewport.widthPx / 100
+        : base === 'vh' ? viewport.heightPx / 100
+          : base === 'vmin' ? petit / 100
+            : grand / 100
+      const px = Number((Number(nombre) * facteur).toFixed(6))
+      return `${px}px`
+    },
+  )
 }
 
 /**
