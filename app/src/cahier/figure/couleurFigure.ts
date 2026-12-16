@@ -14,6 +14,7 @@ import { alphaEffectif } from './core/alpha'
 import type { FigureModel } from './core/types'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
+import { memeSourceFigure } from './core/source'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
 export type TypeCouleurFigure = 'numerique' | 'categoriel'
@@ -63,27 +64,30 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
   }
   const stored = spec.colours?.categories
   const entreesNuage = (modele?.legend.entries ?? []).filter((entry) => entry.key !== 'series')
+  const palette = paletteCategorielleFigure()
+  const couleurPalette = (index: number): string => palette[index % Math.max(1, palette.length)] ?? 'currentColor'
   if (stored && Object.keys(stored).length) {
     // Règle Cohérence de figure (ADR-0058 amendement 2026-12-16) : seules les clés
     // qui correspondent aux catégories propres du Nuage sont utilisées ; les autres
     // restent dormantes (jamais listées brutes, jamais interprétées comme catégorielles).
+    // Un modèle numérique porte des bandes dans legend.entries : ce ne sont pas des
+    // catégories (la Couleur reste numérique) => rien à lister.
+    if (modele?.colourLegend) return []
     if (entreesNuage.length) {
-      const palette = paletteCategorielleFigure()
       return entreesNuage.map((entry, index) => ({
         key: entry.key,
         label: entry.label,
-        color: stored[entry.key] ?? entry.color ?? palette[index % Math.max(1, palette.length)] ?? 'currentColor',
+        color: stored[entry.key] ?? entry.color ?? couleurPalette(index),
       }))
     }
     return []
   }
   if (spec.colours?.scale || modele?.colourLegend) return []
-  const palette = paletteCategorielleFigure()
   return entreesNuage
     .map((entry, index) => ({
       key: entry.key,
       label: entry.label,
-      color: entry.color ?? palette[index % Math.max(1, palette.length)] ?? 'currentColor',
+      color: entry.color ?? couleurPalette(index),
     }))
 }
 
@@ -149,9 +153,7 @@ export function specSansEncodage(spec: CahierFigureSpec, encoding: FigureEncodin
  * Même Cellule révalidée : tout est conservé.
  */
 export function specApresEditionFigure(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
-  const celluleAvant = JSON.stringify(avant?.encodings.colour ?? null)
-  const celluleApres = JSON.stringify(apres.encodings.colour ?? null)
-  if (celluleAvant === celluleApres || !apres.colours) return apres
+  if (memeSourceFigure(avant?.encodings.colour ?? null, apres.encodings.colour ?? null) || !apres.colours) return apres
   const colours: FigureColours = { ...apres.colours }
   delete colours.scale
   delete colours.categories

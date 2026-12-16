@@ -52,6 +52,20 @@ describe('couleurFigure (#1336)', () => {
     // même sans modèle : jamais de liste brute
     expect(categoriesFigure(stored, modele())).toEqual([])
   })
+
+  it('Nuage : un modèle numérique (colourLegend + bandes) ne doit pas exposer ses bandes comme catégories, même si des catégories sont stockées (#1536 durcissement)', () => {
+    const stored = spec({ colours: { categories: { A: '#111111' } } })
+    const modelNum = modele({
+      colourLegend: LEGENDE_NUMERIQUE,
+      legend: { visible: true, entries: [
+        { key: 'series', label: 'Communes', marker: 'dot' },
+        { key: 'band-0', label: '0 - 10', marker: 'dot', color: '#f00' },
+        { key: 'band-1', label: '10 - 20', marker: 'dot', color: '#0f0' },
+      ] },
+    })
+    expect(categoriesFigure(stored, modelNum)).toEqual([])
+    expect(typeCouleurFigure(stored, modelNum)).toBe('numerique')
+  })
   it('est numérique quand le modèle porte une échelle de couleur', () => {
     expect(typeCouleurFigure(spec(), modele({ colourLegend: LEGENDE_NUMERIQUE }))).toBe('numerique')
     expect(typeCouleurFigure(spec({ colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } } }), modele())).toBe('numerique')

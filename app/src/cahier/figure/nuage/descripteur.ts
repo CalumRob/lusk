@@ -1,6 +1,9 @@
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 import type { FigureReperes } from '../types'
 
+/** Marqueur « tous les repères retirés explicitement » (propriété définie, vide) ; normalisé en absence par `commettreFigure`. */
+const REPERES_EXPLICITES_VIDES: FigureReperes = {}
+
 /** Descripteur de la marque point (Nuage). */
 export const descripteurNuage: DescripteurMarque = {
   mark: 'point',
@@ -13,11 +16,7 @@ export const descripteurNuage: DescripteurMarque = {
     else delete reperes[axe]
     const next = { ...spec }
     if (Object.keys(reperes).length) next.reperes = reperes
-    else {
-      // Objet vide (et non propriété absente) : marque un retrait explicite.
-      // La propriété absente, elle, signifie que la source (dialogue) n'a pas porté les repères.
-      next.reperes = {} as FigureReperes
-    }
+    else next.reperes = REPERES_EXPLICITES_VIDES
     return next
   },
   natureCouleur: 'variable',

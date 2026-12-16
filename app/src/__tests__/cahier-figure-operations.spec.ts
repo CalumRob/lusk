@@ -272,9 +272,36 @@ describe('cohérence de figure (#1536)', () => {
     expect(commettreFigure(avant, apres).reperes).toBeUndefined()
   })
 
-  it('filtre sans conditions normalisé en absence de filtre', () => {
-    const apres = spec({ filtre: { conditions: {}, expression: '', auto: true } })
-    expect(commettreFigure(null, apres).filtre).toBeUndefined()
+  it('même Cellule (ordre de clés coordinates différent) = inchangée : garde repère et couleurs (#1536 durcissement)', () => {
+    const cellAB: FigureCell = { resource: 'res', coordinates: { a: '1', b: '2' } }
+    const cellBA: FigureCell = { resource: 'res', coordinates: { b: '2', a: '1' } }
+    const avant = spec({
+      encodings: { x: cellAB, y: cell, colour: cellAB },
+      reperes: { x: { value: 1, axis: 'x' } },
+      colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' },
+    })
+    // dialogue reconstruit la cellule avec un ordre de clés différent, sans reperes
+    const apres = spec({
+      encodings: { x: cellBA, y: cell, colour: cellBA },
+      colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' },
+    })
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.reperes).toEqual(avant.reperes)
+    expect(resultat.colours).toEqual(avant.colours)
+  })
+
+  it('part étrangère : retire aussi les repères top-level sur une marque non-point', () => {
+    const apres = spec({ mark: 'bar', prereglage: 'barres', encodings: {}, bars: barsVides, reperes: { x: { value: 1, axis: 'x' } } })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.reperes).toBeUndefined()
+    expect(resultat.bars).toEqual(barsVides)
+  })
+
+  it('filtre sans conditions normalisé en absence de filtre (jamais « gagné »)', () => {
+    const apres = spec({ filtre: { conditions: {}, expression: '', auto: true }, display: { ...spec().display, subtitle: false } })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.filtre).toBeUndefined()
+    expect(resultat.display.subtitle).toBe(false)
   })
 
   it('part étrangère retirée : bars supprimé sur une marque non-bar', () => {

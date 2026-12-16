@@ -9,6 +9,7 @@
  */
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import { avecSousTitreActiveSiFiltreAjoute } from '../core/filtre'
+import { memeSourceFigure } from '../core/source'
 import { changerBarres, type ChangementBarres } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
@@ -16,6 +17,7 @@ import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } f
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
+export { memeSourceFigure }
 
 /** Changement d'échelle / catégories de la Couleur (partagé avec specAvecCouleurs). */
 export type ChangementCouleurs = {
@@ -41,10 +43,12 @@ function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
 function sansPartEtrangere(spec: CahierFigureSpec): CahierFigureSpec {
   const gardeBars = spec.mark === 'bar'
   const gardeCourbe = spec.mark === 'line'
-  if ((gardeBars || !spec.bars) && (gardeCourbe || !spec.courbe)) return spec
+  const gardeReperes = spec.mark === 'point'
+  if ((gardeBars || !spec.bars) && (gardeCourbe || !spec.courbe) && (gardeReperes || !spec.reperes)) return spec
   const next: CahierFigureSpec = { ...spec }
   if (!gardeBars) delete next.bars
   if (!gardeCourbe) delete next.courbe
+  if (!gardeReperes) delete next.reperes
   return next
 }
 
@@ -69,9 +73,7 @@ function normaliserReperesNuage(
   if (!avantReperes && !reperesExplicites) return apres
   const resultat: Partial<Record<FigureRepereAxis, FigureRepere>> = {}
   for (const axe of ['x', 'y'] as const) {
-    const celluleAvant = JSON.stringify(avant?.encodings?.[axe] ?? null)
-    const celluleApres = JSON.stringify(apres.encodings?.[axe] ?? null)
-    const axeInchange = celluleAvant === celluleApres
+    const axeInchange = memeSourceFigure(avant?.encodings?.[axe] ?? null, apres.encodings?.[axe] ?? null)
     const repere = !axeInchange
       ? undefined
       : (reperesExplicites ? apresReperes?.[axe] : (avantReperes?.[axe] ?? apresReperes?.[axe]))
