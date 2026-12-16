@@ -170,6 +170,31 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     list(set_id = "aav", membres = nb + 3L:4L),
     list(set_id = "uu", membres = nb + 5L:6L),
     list(set_id = "bv", membres = nb + 7L:8L)))
+  # Tables de contenu fixture (couture de test LUSK_CONTENU_V2_DIR, documentée
+  # dans contenu_app_v2.R) : la table d'app ne couvre que les 44 ressources
+  # réelles, cette ressource de volume est synthétique. On restaure la variable
+  # à la fin du test.
+  contenu_fixture <- tempfile("contenu-v2-slow-")
+  dir.create(contenu_fixture, recursive = TRUE)
+  cles_typequ <- c(typequs, "ensemble")
+  cles_mesure <- c(mesures, synthese)
+  writeLines(jsonlite::toJSON(list(ressources = list(aedar_dixieme = list(
+    libelle = "Ressource de volume synthétique",
+    axes = list(
+      typequ = list(libelle = "Équipement",
+                    cles = structure(as.list(rep("Équipement", length(cles_typequ))),
+                                     names = cles_typequ)),
+      measure = list(libelle = "Mesure",
+                     cles = structure(as.list(rep("Mesure", length(cles_mesure))),
+                                      names = cles_mesure)))))), auto_unbox = TRUE),
+             file.path(contenu_fixture, "libelles-v2.json"))
+  writeLines('{"count": 1}', file.path(contenu_fixture, "unites-v2.json"))
+  ancien_contenu <- Sys.getenv("LUSK_CONTENU_V2_DIR", unset = NA_character_)
+  Sys.setenv(LUSK_CONTENU_V2_DIR = contenu_fixture)
+  on.exit({
+    if (is.na(ancien_contenu)) Sys.unsetenv("LUSK_CONTENU_V2_DIR")
+    else Sys.setenv(LUSK_CONTENU_V2_DIR = ancien_contenu)
+  }, add = TRUE)
   t_publish <- chronometre("publish en base (une transaction)",
                       publier_forme_v2(con, res$chemin, hash_attendu = res$hash))
   expect_lt(t_publish$duree, 110)

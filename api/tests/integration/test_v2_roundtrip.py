@@ -87,11 +87,15 @@ def _tierb_gate():
     return host, port, dbname, user
 
 
-def _subprocess_env(*, host, port, dbname, user, schema, repertoire):
+def _subprocess_env(*, host, port, dbname, user, schema, repertoire,
+                    contenu_dir=None):
     env = dict(os.environ)
     # Leave PGPASSFILE unset: libpq falls back to the owner's default test
     # passfile (lusk_it_* entries only). Never pgpass-prod.conf.
     env.pop("PGPASSFILE", None)
+    # Jamais de contenu fixture hérité de l'appelant : seul le setup de ce
+    # module le pose, pour ses sous-processus R de publication uniquement.
+    env.pop("LUSK_CONTENU_V2_DIR", None)
     # Worktree renv rule (AGENTS.md): a worktree's pipeline/ resolves the
     # main checkout's shared library, read-only. Respect a caller-provided
     # library; otherwise point at pipeline-fc1859c3 under LOCALAPPDATA.
@@ -110,6 +114,8 @@ def _subprocess_env(*, host, port, dbname, user, schema, repertoire):
         "LUSK_V2_SCHEMA": schema,
         "LUSK_FORMES_COMMUNES": str(repertoire),
     })
+    if contenu_dir is not None:
+        env["LUSK_CONTENU_V2_DIR"] = str(contenu_dir)
     return env
 
 
@@ -242,12 +248,21 @@ def roundtrip(tmp_path_factory):
         manifest_path = repertoire / "expected.json"
         assert manifest_path.is_file(), (
             f"R fixture helper wrote no manifest at {manifest_path}")
+        for nom_table in ("libelles-v2.json", "unites-v2.json"):
+            assert (repertoire / nom_table).is_file(), (
+                f"R fixture helper wrote no {nom_table} in {repertoire}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
+        # Les formes et unités synthétiques du fixture publient contre les
+        # tables de contenu fixture (LUSK_CONTENU_V2_DIR), posées pour les
+        # seuls sous-processus R de publication — jamais la table réelle.
+        env_publish = _subprocess_env(
+            host=host, port=port, dbname=dbname, user=user,
+            schema=schema, repertoire=repertoire, contenu_dir=repertoire)
         for entry in manifest["resources"]:
             _run_rscript(
                 ["scripts/publication_v2.R", "publish", entry["resource_id"]],
-                cwd=PIPELINE_DIR, env=env)
+                cwd=PIPELINE_DIR, env=env_publish)
 
         config = v2_reads.V2Config(host=host, port=port, dbname=dbname,
                                    user=user, schema=schema)

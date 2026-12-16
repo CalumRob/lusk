@@ -226,6 +226,45 @@ v2t_repertoire <- function() {
           tolower(basename(tempfile(""))))))
 }
 
+# Tables de contenu fixture pour les descripteurs synthétiques d'un test :
+# `LUSK_CONTENU_V2_DIR` (couture documentée dans contenu_app_v2.R) pointe sur
+# ce dossier, dont `libelles-v2.json` et `unites-v2.json` couvrent exactement
+# les identifiants des descripteurs fournis. La table réelle d'app n'est
+# jamais modifiée pour faire passer un fixture.
+v2t_contenu_fixture <- function(descripteurs) {
+  dossier <- tempfile("v2t-contenu-")
+  dir.create(dossier, recursive = TRUE)
+  ressources <- list()
+  unites <- list()
+  for (desc in descripteurs) {
+    id <- desc$resource_id
+    unite <- desc$unit
+    if (!is.character(id) || length(id) != 1L || is.na(id) || !nzchar(id)) {
+      stop("v2t_contenu_fixture : resource_id invalide", call. = FALSE)
+    }
+    if (!is.character(unite) || length(unite) != 1L || is.na(unite) ||
+        !nzchar(unite)) {
+      stop("v2t_contenu_fixture : unité invalide pour ", id, call. = FALSE)
+    }
+    axes <- list()
+    for (axe in desc$axes) {
+      cles <- as.character(axe$keys)
+      axes[[axe$name]] <- list(
+        libelle = paste0("Libellé ", axe$name),
+        cles = stats::setNames(
+          as.list(rep(paste0("Clé ", axe$name), length(cles))), cles))
+    }
+    ressources[[id]] <- list(libelle = paste0("Ressource ", id), axes = axes)
+    unites[[unite]] <- 1
+  }
+  writeLines(jsonlite::toJSON(list(ressources = ressources),
+                              auto_unbox = TRUE),
+             file.path(dossier, "libelles-v2.json"))
+  writeLines(jsonlite::toJSON(unites, auto_unbox = TRUE),
+             file.path(dossier, "unites-v2.json"))
+  dossier
+}
+
 # Égalité §7 : forme alignée du fichier contre forme alignée relue en base —
 # identical() sur la forme entière, descripteur canoniquement égal, hash égal.
 v2t_verifier <- function(con, res, ordre, types_cibles = NULL, info = NULL) {
@@ -377,12 +416,16 @@ v2t_fichier_reference_falsifie <- function(recu, modif, repertoire) {
 test_that("valeur simple et composable : aller-retour exact en base", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_plain <- v2t_desc_complet(v2t_desc(unit = "hab/km²"))
+  desc_part <- v2t_desc_complet(v2t_desc("part_passoires", composable = TRUE))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_plain, desc_part)))
   plain <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(10.5, 20.25, 30, NA_real_, 40, 1/3, rep(NA_real_, 7)),
     statut = c("measured", "measured", "measured", "suppressed",
                "measured", "measured", rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(plain, v2t_desc_complet(v2t_desc(unit = "hab/km²")),
+  r1 <- ecrire_forme_commune(plain, desc_plain,
                              v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin, hash_attendu = r1$hash)
   v2t_verifier(s$con, r1, v2t_tous)
@@ -394,8 +437,7 @@ test_that("valeur simple et composable : aller-retour exact en base", {
     statut = c("measured", "measured", "suppressed", "not_available",
                "measured", "measured", rep("not_available", 7))))
   r2 <- ecrire_forme_commune(
-    comp, v2t_desc_complet(v2t_desc("part_passoires", composable = TRUE)),
-    v2t_tous, v2t_types_tous, rep)
+    comp, desc_part, v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r2$chemin)
   lu <- v2t_verifier(s$con, r2, v2t_tous)
   mesure <- lu$forme$statuts[1, ] == "measured"
@@ -408,6 +450,12 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   axes <- list(list(name = "classe_dpe", keys = c("A", "B", "C")))
+  desc_dist <- v2t_desc_complet(v2t_desc("distribution_dpe", axes = axes),
+                                sources = v2t_sources2,
+                                source_sets = list(c(1L, 2L), 1L))
+  desc_densite <- v2t_desc_complet(v2t_desc("densite", target_set = "communes"))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_dist, desc_densite)))
   dist <- tibble::tibble(
     cible = rep(v2t_tous, 3),
     type = rep(v2t_types_tous, 3),
@@ -422,9 +470,7 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
   dist <- v2t_avec_jeu(dist, jeu = c(rep(2L, 31), 1L, rep(2L, 7)))
   r <- ecrire_forme_commune(
     dist,
-    v2t_desc_complet(v2t_desc("distribution_dpe", axes = axes),
-                     sources = v2t_sources2,
-                     source_sets = list(c(1L, 2L), 1L)),
+    desc_dist,
     v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r$chemin)
   v2t_verifier(s$con, r, v2t_tous)
@@ -444,18 +490,23 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
     statut = rep("measured", 3)))
   r2 <- ecrire_forme_commune(
     sous,
-    v2t_desc_complet(v2t_desc("densite_communes", target_set = "communes")),
+    desc_densite,
     v2t_communes, v2t_types_pour(v2t_communes), rep)
   publier_forme_v2(s$con, r2$chemin)
   v2t_verifier(s$con, r2, v2t_communes)
   card <- DBI::dbGetQuery(s$con,
-    "SELECT cardinality(statuses) n FROM cell WHERE resource_id = 'densite_communes'")
+    "SELECT cardinality(statuses) n FROM cell WHERE resource_id = 'densite'")
   expect_identical(as.integer(card$n), 3L)
 })
 
 test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_base <- v2t_desc_complet()
+  desc_ref <- v2t_desc_complet(v2t_desc(reference_version = "test-vX"))
+  desc_set <- v2t_desc_complet(v2t_desc("densite", target_set = "pas_un_jeu"))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_base, desc_ref, desc_set)))
   base <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
@@ -466,17 +517,17 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
   }
   r <- ecrire_forme_commune(
     base,
-    v2t_desc_complet(v2t_desc(reference_version = "test-vX")),
+    desc_ref,
     v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin), "référence")
   expect_equal(nb_ressources(), 0)
   r <- ecrire_forme_commune(
     base,
-    v2t_desc_complet(v2t_desc("inconnu_set", target_set = "pas_un_jeu")),
+    desc_set,
     v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin), "Ensemble de cibles inconnu")
   expect_equal(nb_ressources(), 0)
-  r <- ecrire_forme_commune(base, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r <- ecrire_forme_commune(base, desc_base, v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin,
                                 hash_attendu = paste(rep("0", 64), collapse = "")),
                "hash")
@@ -505,18 +556,20 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
     valeur = c(1, 2, NA_real_, 4, 5, 6, rep(NA_real_, 7)),
     statut = c("measured", "measured", "suppressed", "measured",
                "measured", "measured", rep("not_available", 7))))
-  r2 <- ecrire_forme_commune(supp, v2t_desc_complet(), v2t_tous, v2t_types_tous, v2t_repertoire())
+  r2 <- ecrire_forme_commune(supp, desc_base, v2t_tous, v2t_types_tous, v2t_repertoire())
   expect_error(publier_forme_v2(s2$con, r2$chemin), "cellule_status|Statut")
 })
 
 test_that("chemin rapide idempotent, et rollback par republication", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_base <- v2t_desc_complet()
+  withr::local_envvar(LUSK_CONTENU_V2_DIR = v2t_contenu_fixture(list(desc_base)))
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(valeurs, rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_base, v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   avant <- DBI::dbGetQuery(s$con,
     "SELECT content_hash, published_at::text p FROM resource WHERE resource_id = 'densite'")
@@ -527,7 +580,7 @@ test_that("chemin rapide idempotent, et rollback par republication", {
   expect_identical(as.character(apres$p), as.character(avant$p))
   v2t_verifier(s$con, r1, v2t_tous)
 
-  r2 <- ecrire_forme_commune(mk(as.numeric(101:106)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r2 <- ecrire_forme_commune(mk(as.numeric(101:106)), desc_base, v2t_tous, v2t_types_tous, rep)
   publier_ressource_v2("densite", hash = r2$hash, repertoire = rep, con = s$con)
   v2t_verifier(s$con, r2, v2t_tous)
   publier_ressource_v2("densite", hash = r1$hash, repertoire = rep, con = s$con)
@@ -539,17 +592,21 @@ test_that("chemin rapide idempotent, et rollback par republication", {
 test_that("un échec en pleine transaction laisse les lignes vivantes intactes", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_base <- v2t_desc_complet()
+  nouvelle <- v2t_version("nouvelle_source", "v1")
+  desc_new <- v2t_desc_complet(sources = nouvelle)
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_base, desc_new)))
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(valeurs, rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_base, v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # r2 exige une NOUVELLE version de source : si la transaction échoue, ses
   # entrées de dictionnaire ne doivent pas survivre au rollback.
-  nouvelle <- v2t_version("nouvelle_source", "v1")
   r2 <- ecrire_forme_commune(mk(as.numeric(201:206)),
-                             v2t_desc_complet(sources = nouvelle),
+                             desc_new,
                              v2t_tous, v2t_types_tous, rep)
   nb_versions <- function() as.integer(DBI::dbGetQuery(
     s$con, "SELECT count(*)::int n FROM source_version")$n)
@@ -576,11 +633,13 @@ test_that("un échec en pleine transaction laisse les lignes vivantes intactes",
 test_that("chemin rapide exige aussi target_set_id et reference_version égaux", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_base <- v2t_desc_complet()
+  withr::local_envvar(LUSK_CONTENU_V2_DIR = v2t_contenu_fixture(list(desc_base)))
   cellules <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r1 <- ecrire_forme_commune(cellules, desc_base, v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # Même hash et même descripteur, mais ligne resource falsifiée en base :
   # le chemin rapide ne doit pas court-circuiter.
@@ -603,11 +662,17 @@ test_that("chemin rapide exige aussi target_set_id et reference_version égaux",
 test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_base <- v2t_desc_complet()
+  desc_part <- v2t_desc_complet(v2t_desc("part_passoires"),
+                                sources = v2t_sources2,
+                                source_sets = list(c(1L, 2L)))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_base, desc_part)))
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(valeurs, rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_base, v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # Jeu orphelin (aucun membre) au prochain id libre vu depuis les membres :
   # l'ancien calcul (max sur la jointure des membres) le réallouerait.
@@ -616,8 +681,7 @@ test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
   DBI::dbExecute(s$con, sprintf("INSERT INTO source_set VALUES (%d)", orphelin))
   r2 <- ecrire_forme_commune(
     mk(as.numeric(11:16)),
-    v2t_desc_complet(v2t_desc("autre_ressource"), sources = v2t_sources2,
-                     source_sets = list(c(1L, 2L))),
+    desc_part,
     v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r2$chemin)
   v2t_verifier(s$con, r2, v2t_tous)
@@ -629,30 +693,59 @@ test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
 test_that("bords float8 : -0, 5e-324, xmax, 1e308, 1/3 identiques après base", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_densite <- v2t_desc_complet(v2t_desc("densite"))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_densite)))
   bords <- c(-0.0, 5e-324, .Machine$double.xmax, 1e308, 1/3, 2.5)
   cellules <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(bords, rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(v2t_desc("bords_float")),
+  r1 <- ecrire_forme_commune(cellules, desc_densite,
                              v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   lu <- v2t_verifier(s$con, r1, v2t_tous)
   expect_identical(lu$forme$valeurs[1, ], c(bords, rep(NA_real_, 7)))
 })
 
+test_that("la table réelle des libellés refuse un identifiant de fixture absent", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  # Aucune table fixture : la garde lit la table réelle d'app.
+  withr::local_envvar(LUSK_CONTENU_V2_DIR = NA)
+  desc <- v2t_desc_complet(v2t_desc(
+    "distribution_dpe",
+    axes = list(list(name = "classe_dpe", keys = c("A", "Z")))))
+  cellules <- v2t_avec_jeu(tibble::tibble(
+    cible = rep(v2t_tous, 2), type = rep(v2t_types_tous, 2),
+    classe_dpe = rep(c("A", "Z"), each = length(v2t_tous)),
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7),
+               as.numeric(7:12), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7),
+               rep("measured", 6), rep("not_available", 7))))
+  r <- ecrire_forme_commune(cellules, desc, v2t_tous, v2t_types_tous, rep)
+  expect_error(publier_forme_v2(s$con, r$chemin),
+               "clé « classe_dpe:Z »", fixed = TRUE)
+  expect_identical(as.integer(DBI::dbGetQuery(s$con,
+    "SELECT count(*)::int n FROM resource")$n), 0L)
+})
+
 test_that("publishes concurrents sérialisés : le second attend le verrou, les deux réussissent", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  src_b <- v2t_version("source_concurrente", "v2")
+  desc_a <- v2t_desc_complet()
+  desc_b <- v2t_desc_complet(v2t_desc("part_passoires"), sources = src_b)
+  contenu <- v2t_contenu_fixture(list(desc_a, desc_b))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR = contenu)
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(valeurs, rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  rA <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
-  src_b <- v2t_version("source_concurrente", "v2")
+  rA <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_a, v2t_tous, v2t_types_tous, rep)
   rB <- ecrire_forme_commune(
     mk(as.numeric(21:26)),
-    v2t_desc_complet(v2t_desc("concurrente_b"), sources = src_b),
+    desc_b,
     v2t_tous, v2t_types_tous, rep)
   # Connexion 1 : transaction ouverte qui tient le verrou de publication.
   con1 <- v2_connexion_test(s$schema)
@@ -681,7 +774,8 @@ test_that("publishes concurrents sérialisés : le second attend le verrou, les 
     args = list(pipeline_dir = dossier_pipeline, schema = s$schema,
                 chemin = rB$chemin, hash = rB$hash, marqueur = marqueur),
     env = c(RENV_PATHS_LIBRARY = Sys.getenv("RENV_PATHS_LIBRARY"),
-            PGPASSFILE = Sys.getenv("PGPASSFILE")))
+            PGPASSFILE = Sys.getenv("PGPASSFILE"),
+            LUSK_CONTENU_V2_DIR = contenu))
   on.exit(if (bg$is_alive()) bg$kill(), add = TRUE)
   # Attendre que le processus d'arrière-plan soit prêt à publier...
   attente <- 0
@@ -694,7 +788,7 @@ test_that("publishes concurrents sérialisés : le second attend le verrou, les 
   expect_true(bg$is_alive())
   expect_identical(as.integer(DBI::dbGetQuery(s$con, paste0(
     "SELECT count(*)::int n FROM resource ",
-    "WHERE resource_id = 'concurrente_b'"))$n), 0L)
+    "WHERE resource_id = 'part_passoires'"))$n), 0L)
   DBI::dbCommit(con1)
   attente <- 0
   while (bg$is_alive() && attente < 120) {
@@ -935,6 +1029,8 @@ test_that("publish-reference : un échec en pleine transaction annule tout", {
 test_that("changement de version : la ressource publiée est périmée, intacte", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
+  desc_base <- v2t_desc_complet()
+  withr::local_envvar(LUSK_CONTENU_V2_DIR = v2t_contenu_fixture(list(desc_base)))
   ids_avant <- DBI::dbGetQuery(s$con, paste0(
     "SELECT set_id, target_set_id FROM target_set ORDER BY target_set_id"))
   map_avant <- stats::setNames(as.integer(ids_avant$target_set_id),
@@ -945,7 +1041,7 @@ test_that("changement de version : la ressource publiée est périmée, intacte"
     cible = v2t_tous, type = v2t_types_tous,
     valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
     statut = c(rep("measured", 6), rep("not_available", 7))))
-  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
+  r1 <- ecrire_forme_commune(cellules, desc_base, v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   ligne_resource <- function() DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id, target_set_id, content_hash, ",
@@ -1597,8 +1693,15 @@ test_that("programmes (#1364 PR2) : les 4 formes du producteur, aller-retour exa
            " (agrégat hors des deux blocs ex-programmes).", call. = FALSE)
     }
     bloc <- blocs_par_agregat[[registre_t2[[rang]]$agregat]]
-    res <- builders[[id]](bloc$agregats, jeu, bloc$vintages)
-    resultats[[id]] <- res
+    resultats[[id]] <- builders[[id]](bloc$agregats, jeu, bloc$vintages)
+  }
+  # Les domaines SCDL du fixture sont synthétiques (« Agriculture », …) : la
+  # table de contenu fixture couvre exactement les identifiants des quatre
+  # descripteurs publiés par ce test (couture LUSK_CONTENU_V2_DIR).
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(lapply(resultats, `[[`, "descripteur")))
+  for (id in ids_blocs) {
+    res <- resultats[[id]]
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
     expect_identical(recu$resource_id, id)

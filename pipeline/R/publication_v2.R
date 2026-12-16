@@ -342,6 +342,44 @@ date_texte_v2 <- function(x) {
 }
 
 # --- Publish --------------------------------------------------------------------
+# Le descripteur d'une Forme commune : lecture JSON, garde des unités (liste
+# fermée #1366 Q4), champs requis, validation PR1, cohérence avec l'id demandé,
+# puis garde des libellés (#1366 Q8) — dans cet ordre stable. Toutes ces gardes
+# sont dans cet unique lecteur : `publier_ressource_v2()` l'appelle avant toute
+# connexion et `publier_forme_v2()` avant toute transaction. Refuse bruyamment
+# sur un fichier illisible, une unité inconnue, un champ absent, un
+# resource_id absent/mal formé ou un id qui ne correspond pas à celui demandé —
+# sans aucun accès base.
+lire_descripteur_forme_v2 <- function(descripteur_chemin,
+                                      resource_id_attendu = NULL) {
+  desc_brut <- lire_descripteur_brut_v2(descripteur_chemin)
+  if (!is.list(desc_brut)) {
+    fail_v2("descripteur invalide : un objet JSON est attendu")
+  }
+  verifier_unite_descripteur_v2(desc_brut)
+  requis <- c("resource_id", "unit", "composable", "axes", "target_set",
+              "sources", "source_sets", "reference_version", "derivation")
+  absents <- setdiff(requis, names(desc_brut))
+  if (length(absents)) {
+    fail_v2("descripteur incomplet : champs requis absents : ",
+            paste(absents, collapse = ", "))
+  }
+  id_brut <- desc_brut$resource_id
+  if (!is.character(id_brut) || length(id_brut) != 1L || is.na(id_brut) ||
+      !nzchar(id_brut)) {
+    fail_v2("descripteur invalide : resource_id absent ou mal formé")
+  }
+  descripteur <- valider_descripteur_forme(
+    descripteur_depuis_json(desc_brut))
+  if (!is.null(resource_id_attendu) &&
+      !identical(descripteur$resource_id, resource_id_attendu)) {
+    fail_v2("le descripteur annonce « ", descripteur$resource_id,
+            " », pas « ", resource_id_attendu, " »")
+  }
+  verifier_libelles_descripteur_v2(descripteur)
+  list(brut = desc_brut, descripteur = descripteur)
+}
+
 # Publie le fichier Forme commune `chemin` (connexion déjà ouverte, schéma
 # déjà en search_path). Étapes : hash des octets et descripteur PR1 (fichier
 # seul), puis UNE transaction dont le PREMIER énoncé est le verrou advisory
@@ -373,20 +411,9 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     fail_v2("hash incohérent avec le nom de fichier : ", souche,
             " ≠ ", hash)
   }
-  desc_brut <- lire_descripteur_brut_v2(descripteur_chemin)
-  verifier_unite_descripteur_v2(desc_brut)
-  requis <- c("resource_id", "unit", "composable", "axes", "target_set",
-              "sources", "source_sets", "reference_version", "derivation")
-  if (!all(requis %in% names(desc_brut))) {
-    fail_v2("descripteur incomplet : champs requis absents")
-  }
-  descripteur <- valider_descripteur_forme(
-    descripteur_depuis_json(desc_brut))
-  if (!is.null(resource_id_attendu) &&
-      !identical(descripteur$resource_id, resource_id_attendu)) {
-    fail_v2("le descripteur annonce « ", descripteur$resource_id,
-            " », pas « ", resource_id_attendu, " »")
-  }
+  lecture <- lire_descripteur_forme_v2(descripteur_chemin, resource_id_attendu)
+  desc_brut <- lecture$brut
+  descripteur <- lecture$descripteur
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   DBI::dbBegin(con)
   ouverte <- TRUE
@@ -644,16 +671,21 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
   invisible(recu)
 }
 
-# Résout le fichier (hash explicite ou courant.txt) puis publie. Ouvre sa
-# propre connexion (depuis l'environnement) seulement si `con` est NULL.
+# Résout le fichier (hash explicite ou courant.txt), vérifie son descripteur
+# et la table des libellés v2 de l'app (garde de présentation, #1366 Q8 : la
+# ressource, ses axes et ses clés doivent être libellés) avant toute connexion,
+# puis publie. La garde est aussi dans publier_forme_v2() pour ses appelants
+# directs. Ouvre sa propre connexion (depuis l'environnement) seulement si
+# `con` est NULL.
 publier_ressource_v2 <- function(resource_id, hash = NULL,
                                  repertoire = repertoire_formes_v2(),
                                  con = NULL, dry_run = FALSE) {
   res <- resoudre_forme_v2(resource_id, hash = hash,
                            repertoire = repertoire)
-  # La garde d'unité passe avant toute connexion : une unité hors de la liste
-  # fermée ne doit pas ouvrir de session vers la base (ni dry-run).
-  verifier_unite_descripteur_v2(lire_descripteur_brut_v2(res$descripteur_chemin))
+  # Les gardes d'unité puis de libellés passent avant toute connexion : une
+  # unité ou un libellé manquant refuse `publish` comme `--dry-run` sans base.
+  lire_descripteur_forme_v2(res$descripteur_chemin,
+                            resource_id_attendu = resource_id)
   if (is.null(con)) {
     con <- connexion_v2()
     on.exit(DBI::dbDisconnect(con))
