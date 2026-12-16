@@ -1,8 +1,9 @@
 /**
  * Frontière de l'acquisition partagée des Cellules (#1366 Q6 amendé, #1540) :
- * hors du module partagé (`src/cellules/`), aucun code de l'app n'appelle les
- * lectures de valeurs de la couche v2 (`ressource`, `ressourcePourCibles`).
- * Seuls la couche elle-même (`src/donnees/`) et ses propres tests y touchent.
+ * hors de la couche (`src/donnees/`) et de l'unique fichier d'acquisition
+ * partagée (`src/cellules/acquisition.ts`), aucun code de l'app n'appelle ni
+ * ne ré-exporte les lectures de valeurs de la couche v2 (`ressource`,
+ * `ressourcePourCibles`), ni ne les importe dynamiquement.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
@@ -16,8 +17,10 @@ const srcRoot = existsSync(resolve(process.cwd(), 'src/cellules'))
 const ALLOWED_FILES = new Set([
   // The layer's own tests exercise its direct value reads.
   'src/__tests__/donnees-v2.spec.ts',
+  // The one shared acquisition reading is allowed to call the layer.
+  'src/cellules/acquisition.ts',
 ])
-const ALLOWED_DIRECTORIES = ['src/donnees/', 'src/cellules/']
+const ALLOWED_DIRECTORIES = ['src/donnees/']
 
 function sourceFiles(directory: string): string[] {
   let entries: import('node:fs').Dirent[]
@@ -39,32 +42,54 @@ function fromDonnees(sourceFile: string, specifier: string): boolean {
   return target === 'donnees' || target.startsWith('donnees/')
 }
 
-const IMPORT_RE = /\b(?:import|export)\s+(?:type\s+)?([\s\S]*?)\bfrom\s+['"]([^'"]+)['"]/g
+const STATIC_RE = /\b(?:import|export)\s+(?:type\s+)?([\s\S]*?)\bfrom\s+['"]([^'"]+)['"]/g
+const DYNAMIC_RE = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g
 
-function valueReadNamesIn(sourceFile: string): string[] {
-  const text = readFileSync(sourceFile, 'utf8')
-  const imported: string[] = []
-  for (const match of text.matchAll(IMPORT_RE)) {
+function offendingNamesIn(text: string, sourceFile: string): string[] {
+  const found: string[] = []
+  for (const match of text.matchAll(STATIC_RE)) {
     const clause = match[1] ?? ''
     const specifier = match[2] ?? ''
     if (!fromDonnees(sourceFile, specifier)) continue
-    if (/\*\s+as\b/.test(clause)) imported.push('*')
+    if (/\*/.test(clause)) found.push('*')
     for (const name of clause.matchAll(/\b(ressourcePourCibles|ressource)\b/g)) {
-      imported.push(name[1]!)
+      found.push(name[1]!)
     }
   }
-  return imported
+  for (const match of text.matchAll(DYNAMIC_RE)) {
+    const specifier = match[1] ?? ''
+    if (fromDonnees(sourceFile, specifier)) found.push(`import('${specifier}')`)
+  }
+  return found
 }
 
 describe('cellules — frontière de l’acquisition partagée', () => {
-  it('seul le module partagé (et la couche) appelle ressource / ressourcePourCibles', () => {
+  it('seul le module partagé (et la couche) appelle ou ré-exporte ressource / ressourcePourCibles', () => {
     const offenders = sourceFiles(srcRoot).flatMap((file) => {
       const rel = `src/${toPosix(relative(srcRoot, file))}`
       if (ALLOWED_FILES.has(rel)) return []
       if (ALLOWED_DIRECTORIES.some((directory) => rel.startsWith(directory))) return []
-      const names = valueReadNamesIn(file)
+      const names = offendingNamesIn(readFileSync(file, 'utf8'), file)
       return names.length ? [`${rel}: ${names.join(', ')}`] : []
     })
     expect(offenders).toEqual([])
+  })
+
+  it('détecte import dynamique, import nommé et ré-export depuis la couche', () => {
+    const file = resolve(srcRoot, '__tests__', 'synthetic.ts')
+    const glue = (...parts: string[]) => parts.join('')
+    const importDynamique = glue('import', '(', "'", '@/donnees', "'", ')')
+    const code = [
+      glue('const m = ', importDynamique),
+      glue('export { ', 'ressource', 'PourCibles', ' } ', 'from', " '", '@/donnees', "'"),
+      glue('export * ', 'from', " '", '@/donnees', "'"),
+      glue('import { ', 'ressource', ' as r } ', 'from', " '", '@/donnees', "'"),
+    ].join('\n')
+    expect(offendingNamesIn(code, file).sort()).toEqual([
+      importDynamique,
+      '*',
+      'ressource',
+      'ressourcePourCibles',
+    ].sort())
   })
 })
