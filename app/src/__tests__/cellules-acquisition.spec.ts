@@ -489,13 +489,13 @@ describe('acquisition partagee des Cellules - prechargement (#1544)', () => {
     vi.stubGlobal('fetch', fetchMock)
     const precharge = prefetchCelluleRefs(reads)
     await attendre()
-    expect(enAttente.map(({ url }) => url)).toEqual(['/api/v2/values/part_passoires'])
+    expect(enAttente.map(({ url }) => url)).toEqual([avecVersion('/api/v2/values/part_passoires')])
     // L acquisition qui a besoin de la meme lecture rejoint la promesse en vol.
     const acquisition = acquireCelluleRefs(reads)
     await attendre()
     expect(enAttente).toHaveLength(1)
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/part_passoires',
+      avecVersion('/api/v2/values/part_passoires'),
     ])
     for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
     await precharge
@@ -518,8 +518,8 @@ describe('acquisition partagee des Cellules - prechargement (#1544)', () => {
     await expect(prefetchCelluleRefs(reads)).resolves.toBeUndefined()
     await expect(acquireCelluleRefs(reads)).rejects.toBeInstanceOf(ErreurHttp)
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/part_passoires',
-      '/api/v2/values/part_passoires',
+      avecVersion('/api/v2/values/part_passoires'),
+      avecVersion('/api/v2/values/part_passoires'),
     ])
   })
 
@@ -537,5 +537,23 @@ describe('acquisition partagee des Cellules - prechargement (#1544)', () => {
     await expect(prefetchCelluleRefs(reads)).resolves.toBeUndefined()
     expect(etatSession().value.miseAJourRequise).toBe(true)
     await expect(acquireCelluleRefs(reads)).rejects.toBeInstanceOf(ErreurReferencePerimee)
+  })
+
+  it('passe par le retry 413 en precharge : la lecture suivante reutilise la lecture filtree memorisee', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const lectureGrande = {
+      cell: { resource: 'grande_mesure', coordinates: { zone: 'b', periode: '2020' } },
+      level: 'commune' as const,
+    }
+    await expect(prefetchCelluleRefs([lectureGrande])).resolves.toBeUndefined()
+    const [cohort] = await acquireCelluleRefs([lectureGrande])
+    expect(cohort!.availability).toEqual({ status: 'available' })
+    // Prefetch a fait le 413 puis le retry filtre ; l'acquisition suivante
+    // reutilise le cache (memo 413 + promesse filtree) : aucun 413 de plus.
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/grande_mesure'))).toEqual([
+      avecVersion('/api/v2/values/grande_mesure'),
+      avecVersion('/api/v2/values/grande_mesure?zone=b'),
+    ])
   })
 })
