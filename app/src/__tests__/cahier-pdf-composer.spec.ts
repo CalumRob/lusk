@@ -6,12 +6,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { composerCahierPdf, composerDocumentAvecCorpsNatif } from '@/fiche/prototype/cahierPdfComposer'
 import { formatMobiliteBarValue } from '@/fiche/prototype/cahierMobiliteReadings'
 import { projeterRequeteExportFigures } from '@/fiche/prototype/cahierExportAdapters'
+import { composeFigure } from '@/cahier/figure/grammar'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { displayedByDefault } from '@/cahier/figure/types'
+import { cellKey } from '@/atelier/state'
+import type { CorpsNatifMesure } from '@/fiche/prototype/cahierNativePdf'
 import { MARQUE_LUSK_ERMINE, MARQUE_LUSK_MOT, REMPLISSAGES_MARQUE_LUSK } from '@/components/luskBrandMark'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
 import { sousTitreComparaison, texteSousTitre } from '@/fiche/prototype/cahierPdfComparaison'
 import type { SousTitreComparaison } from '@/fiche/prototype/cahierPdfComparaison'
 import { POLICES_PDF } from '@/fiche/prototype/cahierPdfFonts'
-import { PALETTE_PDF, couleurPdf } from '@/fiche/prototype/cahierPdfPalette'
+import { PALETTE_PDF, couleurPdf, hexVersRgb } from '@/fiche/prototype/cahierPdfPalette'
 import { ANCRAGES_THEMES, rolesRampesTheme } from '@/carte/couleurs'
 import { construireTableauxPdf } from '@/fiche/prototype/cahierPdfTableau'
 import { curveGeometry, mobiliteBarGeometry, mobiliteBarScale } from '@/fiche/prototype/cahierFigureNativeGeometry'
@@ -19,7 +24,7 @@ import { visibleGroupedBarSeries } from '@/fiche/prototype/cahierFigureReadings'
 import type { CahierTableColumn, CahierTableRow } from '@/fiche/prototype/cahierExportAdapters'
 import type { CahierCaptureComparison } from '@/fiche/prototype/cahierExportCapture'
 import type { MesureTexte } from '@/fiche/prototype/cahierPdfMesure'
-import { chargeurPoliceTest, lirePdf, policesEmbarquees, requetePour } from './helpers/cahierPdfRuntime'
+import { chargeurPoliceTest, cheminsPdf, lirePdf, policesEmbarquees, requetePour } from './helpers/cahierPdfRuntime'
 import { captureBarresDense, captureCourbeDense, capturePdfFixture } from './helpers/cahierPdfFixtures'
 
 const signal = () => new AbortController().signal
@@ -77,6 +82,87 @@ describe('scènes natives peuplées — géométrie partagée écran/PDF', () =>
     expect(couleurPdf('var(--cahier-theme-strong)')).toBe('#446b74')
     expect(couleurPdf('color-mix(in srgb, var(--cahier-theme-strong) 45%, var(--paper))')).toBe('#a5b5b5')
     expect(couleurPdf('var(--cahier-cycle-protected, var(--cahier-mode-bike, var(--mode-bike)))')).toBe('#2e6171')
+    // L'alpha du modèle de Figure (#1489) arrive identique au peintre PDF :
+    // la teinte éclaircie est composée sur le papier, jamais laissée transparente.
+    const alpha45 = couleurPdf('color-mix(in srgb, #123456 45%, transparent)')
+    const alpha100 = couleurPdf('#123456')
+    expect(alpha45).toMatch(/^#[0-9a-f]{6}$/)
+    expect(alpha45).not.toBe(alpha100)
+    expect(couleurPdf('color-mix(in srgb, #123456 70%, transparent)')).not.toBe(alpha45)
+  })
+
+  it('l’alpha d’une spec de Figure composée traverse le compositeur PDF jusqu’à la peinture (70 vs 100)', async () => {
+    const cellule = { resource: 'indicateur', coordinates: {} }
+    const cle = cellKey(cellule)
+    const specFigure = (alpha?: number): CahierFigureSpec => ({
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: displayedByDefault(), texts: {},
+      colours: { categories: { [cle]: '#123456' } },
+      bars: {
+        bars: [{
+          id: 'g1',
+          barres: [{
+            id: 'b1',
+            segments: [{
+              cell: cellule,
+              territory: { kind: 'cahier' },
+              ...(alpha !== undefined ? { alpha } : {}),
+            }],
+          }],
+        }],
+        orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
+        nameSource: 'cellule', colourSource: 'cellule',
+      },
+    })
+    const fillPour = (alpha?: number): string => {
+      const modele = composeFigure({ spec: specFigure(alpha), reference: [], cohorts: [], discovery: [] })
+      const fill = modele.bars!.bars[0]!.segments[0]!.fill
+      return fill
+    }
+    const corps = (fill: string): CorpsNatifMesure => ({
+      heightPt: 24,
+      widthPt: 80,
+      carriesComparison: false,
+      paint: async (doc, x, y) => {
+        const [r, g, b] = hexVersRgb(couleurPdf(fill))
+        doc.setFillColor(r, g, b)
+        doc.rect(x, y, 80, 24, 'F')
+      },
+    })
+    const request = requetePour('aedar-access')
+    const composerAvecFill = async (fill: string) => {
+      const artefact = await composerDocumentAvecCorpsNatif(request, options(), [corps(fill)])
+      const octets = new Uint8Array(await artefact.blob.arrayBuffer())
+      const chemins = await cheminsPdf(octets)
+      return {
+        octets,
+        fills: chemins.filter((chemin) => chemin.kind === 'fill').map((chemin) => chemin.colour),
+      }
+    }
+    const fill70 = fillPour(70)
+    const fill100 = fillPour()
+    expect(fill70).toBe('color-mix(in srgb, #123456 70%, transparent)')
+    expect(fill100).toBe('#123456')
+    const attendu70 = couleurPdf(fill70)
+    const attendu100 = couleurPdf(fill100)
+    expect(attendu70).not.toBe(attendu100)
+
+    // jsPDF écrit chaque canal arrondi à 2 décimales (précision de `rg`) :
+    // on compare à la même quantification, pas à l'octet brut.
+    const quantifie = (hex: string): string => {
+      const [r, g, b] = hexVersRgb(hex)
+      const canal = (valeur: number): string => {
+        const arrondi = Math.round(valeur / 255 * 100) / 100
+        return Math.round(arrondi * 255).toString(16).padStart(2, '0')
+      }
+      return `#${canal(r)}${canal(g)}${canal(b)}`
+    }
+    const pdf70 = await composerAvecFill(fill70)
+    const pdf100 = await composerAvecFill(fill100)
+    expect(pdf70.fills).toContain(quantifie(attendu70))
+    expect(pdf100.fills).toContain(quantifie(attendu100))
+    expect(pdf70.fills).not.toContain(quantifie(attendu100))
+    expect(Buffer.from(pdf70.octets).equals(Buffer.from(pdf100.octets))).toBe(false)
   })
 
 

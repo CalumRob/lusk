@@ -1833,7 +1833,7 @@ function onLevelChange(next: FigureLevel): void {
 </template>
 
 <style scoped>
-.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(720px, 100%); max-width: 100%; min-width: 0; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
+.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(1120px, 100%); max-width: 100%; min-width: 0; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
 .choix-donnees__entete { display: grid; gap: var(--space-3); min-width: 0; }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }

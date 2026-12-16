@@ -11,6 +11,7 @@
  */
 
 import type { FigureBarLegendEntry } from './barres/types'
+import { alphaEffectif } from './core/alpha'
 import type { FigureModel } from './core/types'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
@@ -54,7 +55,8 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
       if (!courante) {
         choisies.set(cle, entree)
         ordreCles.push(cle)
-      } else if (courante.demiTeinte && !entree.demiTeinte) {
+      } else if (alphaEffectif(courante.alpha) < alphaEffectif(entree.alpha)) {
+        // L'échantillon retenu est celui de la couleur la plus pleine (#1489).
         choisies.set(cle, entree)
       }
     }

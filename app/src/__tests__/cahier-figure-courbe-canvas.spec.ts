@@ -1,7 +1,7 @@
 /**
  * La toile de Courbe montée (#1471) : liste des séries, panneau de la série
- * choisie (nom, territoire, demi-teinte, changer l'indicateur, monter,
- * descendre, retirer) et « + » au bout de l'axe.
+ * choisie (nom, territoire, changer l'indicateur, monter, descendre, retirer)
+ * et « + » au bout de l'axe. L'alpha vit dans l'onglet Territoire(s) (#1489).
  */
 import { mount } from '@vue/test-utils'
 import { DOMWrapper } from '@vue/test-utils'
@@ -97,20 +97,19 @@ describe('toile de Courbe (#1471)', () => {
     expect(w.find('[data-ajouter-serie]').exists()).toBe(true)
   })
 
-  it('choisir une série ouvre son panneau ; nom, demi-teinte, monter/descendre et retirer écrivent la spec', async () => {
+  it('choisir une série ouvre son panneau ; nom, monter/descendre et retirer écrivent la spec, sans toggle Demi-teinte', async () => {
     const w = monter()
     await w.find('[data-serie-item="s2"]').trigger('click')
     const panneau = () => w.find('[data-panneau]')
     expect(panneau().exists()).toBe(true)
     expect(panneau().attributes('aria-label')).toBe('Série 2')
     expect(panneau().text()).toContain('Accès aux équipements · Bretagne')
+    expect(panneau().find('[data-demi-teinte]').exists()).toBe(false)
+    expect(panneau().find('[data-alpha-plage]').exists()).toBe(false)
 
     await w.find('[data-libelle-serie]').setValue('  Ma série  ')
     await w.find('[data-libelle-serie]').trigger('change')
     expect((w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec).labels).toEqual({ s2: 'Ma série' })
-
-    await w.find('[data-demi-teinte]').trigger('click')
-    expect((w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec).series[1]!.demiTeinte).toBe(true)
 
     await w.find('[data-monter-serie]').trigger('click')
     const montee = w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec

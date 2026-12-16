@@ -15,7 +15,7 @@ import type { DiscoveryResource } from '@/atelier/types'
 
 import { figureSansUniteLabel, figureUniteDifferenteLabel, figureUniteDifferenteSansUniteLabel } from '../../content'
 import type {
-  FigureBar, FigureBarDropGesture, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
+  FigureBarDropGesture, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
   FigureTerritoryBinding, FigureTerritorySource,
 } from './types'
 import {
@@ -25,6 +25,7 @@ import {
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FiltreSpecData } from '../core/filtre'
 import { copierSource, sourceDeBinding } from '../core/generateur'
+import { alphaStockee } from '../core/alpha'
 import type { FigureCell, FigureLevel } from '../types'
 
 /** Un changement de la part Barres depuis la boîte à outils ; un emplacement `null` retire SON repère. */
@@ -319,22 +320,39 @@ export function retirerFiltreSegment(spec: FigureBarsSpec, cle: string): FigureB
   }
 }
 
-/** Règle (ou retire) la demi-teinte d'une sous-barre, par son id (#1452) : jamais automatique. */
-export function definirDemiTeinte(spec: FigureBarsSpec, barId: string, valeur: boolean): FigureBarsSpec {
+/**
+ * Écrit l'alpha (%) d'un SEGMENT de la sous-barre nommée par son id (#1489) :
+ * 0–100, jamais automatique ; 100 s'écrit absent (pleine couleur).
+ */
+export function definirAlphaSegment(
+  spec: FigureBarsSpec,
+  barId: string,
+  segmentIndex: number,
+  alpha: number,
+): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
   const lieu = localiser(base, barId)
   if (!lieu) return spec
+  const barre = base.bars[lieu.indexGroupe]!.barres[lieu.indexBarre]!
+  if (!barre.segments[segmentIndex]) return spec
+  const valeur = alphaStockee(alpha)
   return {
     ...base,
     bars: base.bars.map((groupe, i) => (i === lieu.indexGroupe
       ? {
         ...groupe,
-        barres: groupe.barres.map((barre, j) => {
-          if (j !== lieu.indexBarre) return barre
-          const suivant: FigureBar = { ...barre }
-          if (valeur) suivant.demiTeinte = true
-          else delete suivant.demiTeinte
-          return suivant
+        barres: groupe.barres.map((b, j) => {
+          if (j !== lieu.indexBarre) return b
+          return {
+            ...b,
+            segments: b.segments.map((segment, k) => {
+              if (k !== segmentIndex) return segment
+              const suivant: FigureBarSegment = { ...segment }
+              if (valeur === undefined) delete suivant.alpha
+              else suivant.alpha = valeur
+              return suivant
+            }),
+          }
         }),
       }
       : groupe)),

@@ -65,7 +65,7 @@ describe('schéma Figure Courbe (#1471)', () => {
         series: [
           SERIE,
           { cell: { resource: 'acces_velo', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' } },
-          { id: 'serie-c', cell: CELL, territory: { kind: 'cahier' }, demiTeinte: true },
+          { id: 'serie-c', cell: CELL, territory: { kind: 'cahier' }, alpha: 45 },
         ],
         nameSource: 'territoire',
         colourSource: 'cellule',
@@ -107,8 +107,10 @@ describe('schéma Figure Courbe (#1471)', () => {
       .toContain('figure.courbe.series[0].territory')
     expect(avecCourbe({ ...base, series: [{ ...SERIE, territory: { kind: 'fixed', type: 'pays', id: 'x' } }] }))
       .toContain('figure.courbe.series[0].territory')
-    expect(avecCourbe({ ...base, series: [{ ...SERIE, demiTeinte: 'oui' }] }))
-      .toContain('figure.courbe.series[0].demiTeinte')
+    expect(avecCourbe({ ...base, series: [{ ...SERIE, alpha: 'oui' }] }))
+      .toContain('figure.courbe.series[0].alpha')
+    expect(avecCourbe({ ...base, series: [{ ...SERIE, demiTeinte: true }] }))
+      .toContain('figure.courbe.series[0]')
     expect(avecCourbe({ ...base, series: [{ ...SERIE, filtre: { conditions: {} } }] }))
       .toContain('figure.courbe.series[0]')
   })
@@ -151,7 +153,7 @@ describe('schéma Figure Courbe (#1471)', () => {
     const sauve = spec({
       courbe: {
         ...base,
-        series: [SERIE, { id: 'serie-b', cell: { resource: 'acces_velo', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' }, demiTeinte: true }],
+        series: [SERIE, { id: 'serie-b', cell: { resource: 'acces_velo', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' }, alpha: 45 }],
         labels: { 'serie-b': 'Ma série' },
       },
     })

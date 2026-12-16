@@ -232,7 +232,17 @@ export const FIGURE_BARRES_VIDE_TEXT = 'Aucune barre : ajoutez un indicateur.'
 export const FIGURE_BARRES_AJOUTER_LABEL = 'Ajouter une barre'
 export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
-export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
+/** L'alpha d'une unité de Figure (#1489) : éclaircissement en % (0–100, absent = 100). */
+export const FIGURE_TERRITOIRE_ALPHA_LABEL = 'Alpha'
+/** Lecture d'une sélection aux alphas distincts : jamais une valeur pleine inventée. */
+export const FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL = 'Plusieurs valeurs'
+/** Marqueur court affiché dans la saisie quand la sélection a des alphas distincts. */
+export const FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER = 'Mixte'
+/** Unité affichée contre la saisie numérique d'alpha. */
+export const FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL = '%'
+export function figureTerritoireAlphaValeurLabel(valeur: number | null): string {
+  return valeur === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : `${valeur} %`
+}
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
 export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */

@@ -347,12 +347,13 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
               cell: source.cell,
               territory: { kind: 'fixed' as const, type: pile.level, id: membre.territoire },
               ...(filtre ? { filtre } : {}),
+              // Chaque segment source garde SON alpha (#1489), même sur une pile répliquée.
+              ...(source.alpha !== undefined ? { alpha: source.alpha } : {}),
             }
           })
           const barreMembre: FigureBar = {
             id,
             segments: segmentsMembre,
-            ...(barre.demiTeinte ? { demiTeinte: true } : {}),
           }
           if (pile.placement === 'nouveaux-groupes') {
             const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
@@ -393,11 +394,11 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
             cell: segment.cell,
             territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
             ...(filtre ? { filtre } : {}),
+            ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
           }
           const barreMembre: FigureBar = {
             id,
             segments: [membreSegment],
-            ...(barre.demiTeinte ? { demiTeinte: true } : {}),
           }
           if (placement === 'nouveaux-groupes') {
             const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
@@ -458,7 +459,7 @@ export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploieme
         id,
         cell: serie.cell,
         territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
-        ...(serie.demiTeinte ? { demiTeinte: true } : {}),
+        ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
       })
     }
   })
