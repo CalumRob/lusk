@@ -253,7 +253,7 @@ function rangIndependant (raw, rowIndex, positions, focalPos, echelle) {
   const valeurs = positions
     .map((pos) => cellulePropreIndependante(raw, row, pos, echelle))
     .filter((v) => typeof v === 'number' && Number.isFinite(v))
-  if (propre === null || valeurs.length < 2) return null
+  if (propre === null) return null
   const meilleurs = valeurs.filter((v) => v > propre).length
   const egaux = valeurs.filter((v) => v === propre).length
   return { position: meilleurs + 1, size: valeurs.length, ties: egaux > 1 ? egaux : null }
@@ -633,7 +633,7 @@ try {
             : (statAttendue.eligibles ?? [])
           const referenceObservee = observe.comparison?.reference ?? null
           const attributRank = observe.comparison?.rank ?? null
-          const referenceAttendue = statAttendue.value !== null && eligiblesEffectifs.length >= 2
+          const referenceAttendue = statAttendue.value !== null
           if (referenceAttendue) {
             rapport.totals.comparisons += 1
             verifier(referenceObservee !== null, tag, {
@@ -661,7 +661,7 @@ try {
               actual: referenceObservee,
             })
           }
-          const rankAttendu = attendu !== null && eligiblesEffectifs.length >= 2
+          const rankAttendu = attendu !== null && eligiblesEffectifs.length >= 1
           if (rankAttendu) {
             const valeursMembres = eligiblesEffectifs
               .map((pos) => cellulePropreIndependante(raw, row, pos, echelle))
@@ -739,7 +739,7 @@ try {
 
       // Comparaison de trajectoire
       const comparaisonCourbe = facts.mobility.selectedTrajectoryComparison
-      if (resolution.comparaison && groupe.length >= 2) {
+      if (resolution.comparaison && groupe.length > 0) {
         rapport.totals.comparisons += 1
         if (!comparaisonCourbe) {
           verifier(false, tag, { kind: 'curve_comparison_missing' })
@@ -749,11 +749,8 @@ try {
             const rowIndex = trouverLigne(rawCourbe, { duree: cle })
             if (rowIndex < 0) continue
             const stat = statistiqueGroupeIndependante(rawCourbe, rowIndex, groupe, { duree: cle }, echelleCourbe, positionOfficielle)
-            const eligibles = positionOfficielle !== null
-              ? groupe.filter((pos) => cellulePropreIndependante(rawCourbe, rawCourbe.rows[rowIndex], pos, echelleCourbe) !== null)
-              : (stat.eligibles ?? [])
             const point = comparaisonCourbe.points.find((p) => p.detail === cle)
-            if (stat.value === null || eligibles.length < 2) {
+            if (stat.value === null) {
               verifier(!point, tag, { kind: 'curve_comparison_point_unexpected', cle, value: point?.value })
             } else {
               verifier(point && approxEgal(stat.value, point.value), tag, {
@@ -1061,8 +1058,8 @@ function comparaisonIndependante (raw, rowIndex, coordonnees, propre, focalPos, 
   if (!groupe.length) return { reference: null, rang: null, positions: [] }
   const stat = statistiqueGroupeIndependante(raw, rowIndex, groupe, coordonnees, echelle, positionOfficielle)
   const positions = positionsEligiblesIndependantes(raw, rowIndex, groupe, echelle, positionOfficielle, stat)
-  const reference = stat.value !== null && positions.length >= 2 ? stat.value : null
-  const rang = propre !== null && positions.length >= 2
+  const reference = stat.value
+  const rang = propre !== null && positions.length >= 1
     ? rangIndependant(raw, rowIndex, positions, focalPos, echelle)
     : null
   return { reference, rang, positions }

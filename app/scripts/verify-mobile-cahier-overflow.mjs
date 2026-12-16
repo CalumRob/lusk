@@ -29,6 +29,16 @@ const useLocalV2Api = process.env.LUSK_OVERFLOW_LOCAL_API === '1'
 if (useLocalV2Api && !process.env.LUSK_API_ORIGIN) {
   process.env.LUSK_API_ORIGIN = 'http://127.0.0.1:18089'
 }
+/** Version attendue par ressource : le hash du catalogue local, ou celui de la fixture hermétique. */
+const versionsV2Attendues = new Map()
+if (useLocalV2Api) {
+  const reponse = await fetch(`${process.env.LUSK_API_ORIGIN.replace(/\/+$/u, '')}/api/v2/catalogue`)
+  if (!reponse.ok) throw new Error(`Catalogue v2 local indisponible (${reponse.status})`)
+  const catalogue = await reponse.json()
+  for (const entree of catalogue.resources ?? []) {
+    versionsV2Attendues.set(entree.descriptor?.resource_id ?? entree.resource_id, entree.content_hash)
+  }
+}
 const evidenceDir = resolve(process.env.CAHIER_EVIDENCE_DIR ?? join(tmpdir(), 'lusk-mobile-cahier-evidence'))
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 // Optional review baseline: load only the historical shell, in memory. No
@@ -1822,7 +1832,13 @@ try {
     }
     assert(!v2Values.some((url) => url.startsWith('/api/v2/values/aedar_part?') && !url.includes('cibles=')),
       `aedar_part must be read by cibles at ${width}px: ${JSON.stringify(v2Values.filter((url) => url.includes('aedar_part')))}`)
-    assert(v2Values.every((url) => new URL(url, 'http://lusk.test').searchParams.get('version') === 'ab'.repeat(32)),
+    assert(v2Values.every((url) => {
+      const parsed = new URL(url, 'http://lusk.test')
+      const versionAttendue = useLocalV2Api
+        ? versionsV2Attendues.get(decodeURIComponent(parsed.pathname.slice('/api/v2/values/'.length)))
+        : 'ab'.repeat(32)
+      return versionAttendue !== undefined && parsed.searchParams.get('version') === versionAttendue
+    }),
       `Every v2 value read must carry the catalogue version at ${width}px: ${JSON.stringify(v2Values)}`)
 
     if (width === 390 || width === 1440) {
