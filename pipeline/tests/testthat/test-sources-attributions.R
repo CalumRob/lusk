@@ -85,7 +85,7 @@ test_that("la table des 78 sources est figée (digest canonique)", {
   expect_identical(nrow(table), 78L)
   table <- table[order(table$source_id), , drop = FALSE]
   lignes <- paste(table$source_id, table$attribution, table$url, sep = "|")
-  empreinte <- as.character(openssl::sha256(charToRaw(enc2utf8(
+  empreinte <- paste(openssl::sha256(charToRaw(enc2utf8(
     paste(lignes, collapse = "\n")
   ))))
   expect_identical(
