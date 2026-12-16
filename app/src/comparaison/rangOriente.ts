@@ -8,37 +8,28 @@
  * valeurs. Les surfaces qui affichent un rang directionnel consomment ce
  * helper plutôt que de recalculer un ordinal.
  */
-import type { RessourceLue } from '@/donnees'
 import type { DirectionRang } from '@/methodes/indicateurs'
 import type { ComparisonRank } from '@/fiche/content/territoryFacts'
-import { rangsLigne } from './loi'
+import { rangs, rangsLigne, type ClassementGroupe, type ValeursAlignees } from './loi'
 
 /**
- * Le rang orienté de la position focale dans un groupe, lu par la loi.
- *
- * `groupe` porte les positions de la référence ; la position focale peut ne
- * pas en faire partie (sélection explicite). La taille et les ex æquo restent
- * ceux du groupe : le focal ajouté au classement de la loi n'est retiré que de
- * la population affichée.
+ * Oriente le rang d'un focal dans un classement de la loi : la direction
+ * « plus est mieux » / « moins est mieux » est de la présentation. Le focal
+ * peut ne pas faire partie du groupe (sélection explicite) : sa position reste
+ * comptée dans le classement de la loi mais est retirée de la taille et des
+ * ex æquo affichés.
  */
-export function rangOrienteDeLigne(
-  ressource: RessourceLue,
-  ligneIndex: number,
-  groupe: readonly number[],
-  focalPos: number,
+export function orienterRang(
+  classement: ClassementGroupe,
+  indexFocal: number,
+  focalDansGroupe: boolean,
   direction: DirectionRang,
 ): ComparisonRank | null {
-  const focalDansGroupe = groupe.includes(focalPos)
-  const positions = focalDansGroupe ? [...groupe] : [...groupe, focalPos]
-  const classement = rangsLigne(ressource, ligneIndex, positions)
-  const index = positions.indexOf(focalPos)
-  const rang = classement.rangs[index]
+  const rang = classement.rangs[indexFocal]
   if (!rang || rang.position === null || rang.exAequo === null) return null
   const taille = classement.eligibles - (focalDansGroupe ? 0 : 1)
   if (taille < 1) return null
   const exAequo = rang.exAequo - (focalDansGroupe ? 0 : 1)
-  // Le classement de la loi inclut le focal s'il est ajouté : inversion par
-  // l'effectif du groupe moins ceux strictement supérieurs et égaux.
   const position = direction === 'plus-est-mieux'
     ? rang.position
     : classement.eligibles - rang.position - rang.exAequo + 2
@@ -47,4 +38,31 @@ export function rangOrienteDeLigne(
     size: taille,
     ties: exAequo > 1 ? exAequo : null,
   }
+}
+
+/** Le rang d'un focal dans un groupe de positions d'une ligne (loi + direction). */
+export function rangOrienteDeLigne(
+  ressource: Parameters<typeof rangsLigne>[0],
+  ligneIndex: number,
+  groupe: readonly number[],
+  focalPos: number,
+  direction: DirectionRang,
+): ComparisonRank | null {
+  const focalDansGroupe = groupe.includes(focalPos)
+  const positions = focalDansGroupe ? [...groupe] : [...groupe, focalPos]
+  const classement = rangsLigne(ressource, ligneIndex, positions)
+  return orienterRang(classement, positions.indexOf(focalPos), focalDansGroupe, direction)
+}
+
+/** Le rang d'un focal dans un groupe de valeurs déjà alignées (même loi `rangs`). */
+export function rangOrienteDeValeurs(
+  valeurs: ValeursAlignees,
+  positions: readonly number[],
+  indexFocal: number,
+  direction: DirectionRang = 'plus-est-mieux',
+): ComparisonRank | null {
+  const focalDansGroupe = positions.includes(indexFocal)
+  const classees = focalDansGroupe ? [...positions] : [...positions, indexFocal]
+  const classement = rangs(valeurs, classees)
+  return orienterRang(classement, classees.indexOf(indexFocal), focalDansGroupe, direction)
 }
