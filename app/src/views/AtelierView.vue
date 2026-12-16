@@ -514,7 +514,7 @@ onBeforeRouteLeave(async () => { await flush() })
     </EnTeteEditorial>
     <div class="atelier-corps">
       <div class="atelier-wrap">
-        <p v-if="miseAJourRequise" class="atelier-notice atelier-mise-a-jour" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
+        <p v-if="miseAJourRequise" class="atelier-notice" role="status">{{ MISE_A_JOUR_REQUISE_TEXT }}</p>
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
         <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">

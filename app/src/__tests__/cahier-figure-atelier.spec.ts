@@ -243,7 +243,7 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await monter()
-    expect(wrapper.find('.atelier-mise-a-jour').text()).toBe(MISE_A_JOUR_REQUISE_TEXT)
+    expect(wrapper.get('.atelier-notice').text()).toBe(MISE_A_JOUR_REQUISE_TEXT)
     expect(wrapper.text()).toContain('Les données ont été mises à jour — recharger')
     wrapper.unmount()
   })
