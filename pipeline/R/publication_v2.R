@@ -321,6 +321,17 @@ contexte_v2 <- function(con, descripteur) {
        codes_statut = stats::setNames(statuts$code, statuts$label))
 }
 
+lire_descripteur_brut_v2 <- function(descripteur_chemin) {
+  if (!file.exists(descripteur_chemin)) {
+    fail_v2("descripteur introuvable : ", descripteur_chemin)
+  }
+  tryCatch(
+    jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE),
+    error = function(e) fail_v2("descripteur illisible (", descripteur_chemin, ") : ",
+                                conditionMessage(e))
+  )
+}
+
 date_texte_v2 <- function(x) {
   fmt <- function(v) {
     if (length(v) == 0L || is.na(v)) return(NA_character_)
@@ -362,7 +373,8 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     fail_v2("hash incohérent avec le nom de fichier : ", souche,
             " ≠ ", hash)
   }
-  desc_brut <- jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE)
+  desc_brut <- lire_descripteur_brut_v2(descripteur_chemin)
+  verifier_unite_descripteur_v2(desc_brut)
   requis <- c("resource_id", "unit", "composable", "axes", "target_set",
               "sources", "source_sets", "reference_version", "derivation")
   if (!all(requis %in% names(desc_brut))) {
@@ -639,6 +651,9 @@ publier_ressource_v2 <- function(resource_id, hash = NULL,
                                  con = NULL, dry_run = FALSE) {
   res <- resoudre_forme_v2(resource_id, hash = hash,
                            repertoire = repertoire)
+  # La garde d'unité passe avant toute connexion : une unité hors de la liste
+  # fermée ne doit pas ouvrir de session vers la base (ni dry-run).
+  verifier_unite_descripteur_v2(lire_descripteur_brut_v2(res$descripteur_chemin))
   if (is.null(con)) {
     con <- connexion_v2()
     on.exit(DBI::dbDisconnect(con))
