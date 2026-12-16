@@ -1,3 +1,4 @@
+import type { CelluleDeclaration } from '../donnees/cellule'
 import type { TerritoireType } from './types'
 import { PayloadError } from './validate'
 import { TRANSPORT_DEADLINE_MS, withTransportDeadline } from './transportDeadline'
@@ -31,26 +32,6 @@ export interface SemanticResourceDeclaration {
    * combinations and the default point. Unknown producer extras are kept.
    */
   cellule?: CelluleDeclaration | null
-}
-
-export interface CelluleCoordinateValue {
-  value: string
-  label: string
-  unit?: string | null
-}
-
-export interface CelluleCoordinate {
-  name: string
-  /** Libellé lecteur de l'axe (table des libellés v2). */
-  label?: string
-  values: readonly CelluleCoordinateValue[]
-}
-
-/** The producer-declared addressing space of an addressable Cellule (#1075). */
-export interface CelluleDeclaration {
-  coordinates: readonly CelluleCoordinate[]
-  valid_combinations?: readonly Record<string, string>[]
-  default_point?: Record<string, string> | null
 }
 
 export interface SemanticTerritoryTarget {

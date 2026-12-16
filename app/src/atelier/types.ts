@@ -4,9 +4,8 @@
  */
 
 import type { CelluleStatus } from '@/payload/celluleStatus'
-import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
+import type { CelluleDeclaration, TypeTerritoire } from '@/donnees'
 import type { CombinaisonValeur } from '@/comparaison/loi'
-import type { TypeTerritoire } from '@/donnees'
 import type { CellRef } from './state'
 
 /** Un niveau de lecture de cohorte : les sept types de la Référence territoriale vivante v2. */

@@ -9,11 +9,10 @@
  * lecteur : ressource, axes et clés passent par la table des libellés.
  */
 
-import type { SourceDescripteur, Descripteur, Catalogue, Reference } from '@/donnees'
+import type { SourceDescripteur, Descripteur, Catalogue, Reference, CelluleDeclaration } from '@/donnees'
 import { libelleAxeV2, libelleCleV2, libelleRessourceV2 } from '@/contenu/libellesV2'
 import { LIBELLES_DENSITE_V2 } from '@/contenu/territoireV2'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
 import type { Territoire, TerritoireType } from '@/payload/types'
 import type { CohortSource } from '@/atelier/types'
 import { avertirLibelleManquant } from './avertir'

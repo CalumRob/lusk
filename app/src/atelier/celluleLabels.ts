@@ -14,7 +14,7 @@
  * n'est pas l'unité du fait).
  */
 
-import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
+import type { CelluleDeclaration } from '@/donnees'
 import { LIBELLES_SEXE } from '@/payload/types'
 
 import { avertirLibelleManquant } from './avertir'

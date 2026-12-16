@@ -5,12 +5,12 @@
  * sources déclarées.
  */
 
-import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
+import type { CelluleDeclaration } from '@/donnees'
 import type { CohortSource } from '@/atelier/types'
 
 import type { FigureLevel } from './types'
 
-/** La déclaration producteur Cellule est celle du client sémantique ; jamais recopiée. */
+/** La déclaration producteur partagée dans `donnees/` ; jamais le client v1. */
 
 /** La déclaration producteur d'une ressource adressable par Cellule. */
 export interface FigureDiscoveryResource {
