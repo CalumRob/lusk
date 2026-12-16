@@ -150,6 +150,18 @@ export interface DeploiementBarres {
   generatedBy: ReadonlyMap<string, string>
 }
 
+/** Un id libre dans l'ensemble pris : `base`, sinon `base-2`, `base-3`… (un seul propriétaire de la boucle). */
+function idLibre(base: string, pris: Set<string>): string {
+  let candidat = base
+  if (pris.has(candidat)) {
+    let suffixe = 2
+    while (pris.has(`${base}-${suffixe}`)) suffixe += 1
+    candidat = `${base}-${suffixe}`
+  }
+  pris.add(candidat)
+  return candidat
+}
+
 function membresDuGenerateur(
   source: FigureTerritorySource,
   niveau: FigureLevel,
@@ -189,14 +201,22 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
 
   for (const [indexGroupe, groupe] of groupes.entries()) {
     const groupeId = idGroupe(groupe, indexGroupe)
-    const barresRestantes: FigureBar[] = []
-    const nouveauxGroupes: FigureBarGroup[] = []
+    let barresEnCours: FigureBar[] = []
+    let residuelEmis = false
+    /** Émet les barres résiduelles au fil de la séquence ; un groupe scindé après un premier morceau reçoit un id dérivé stable. */
+    const emettreResiduel = (): void => {
+      if (!barresEnCours.length) return
+      const id = residuelEmis ? idLibre(`${groupeId}::suite`, pris) : groupeId
+      residuelEmis = true
+      out.push({ ...groupe, id, barres: barresEnCours })
+      barresEnCours = []
+    }
 
     for (const barre of groupe.barres) {
       const parentId = idBarre(barre, indexPlatParBarre.get(barre) ?? 0)
       const aUnGenerateur = barre.segments.some((segment) => segment.territory.kind === 'generator')
       if (!aUnGenerateur) {
-        barresRestantes.push(barre)
+        barresEnCours.push(barre)
         continue
       }
       const filtreBarre = resoudreFiltre(barre.filtre)
@@ -205,7 +225,7 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
 
       const segmentsOrdinaires = barre.segments.filter((segment) => segment.territory.kind !== 'generator')
       if (segmentsOrdinaires.length) {
-        barresRestantes.push({ ...barre, segments: segmentsOrdinaires })
+        barresEnCours.push({ ...barre, segments: segmentsOrdinaires })
       }
 
       for (const segment of barre.segments) {
@@ -213,14 +233,13 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
         const binding = segment.territory
         const placement = segment.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT
         const membres = membresDuGenerateur(binding.source, binding.level, arbreEffectif, erreur, ctx)
+        if (placement === 'nouveaux-groupes') {
+          // Les créneaux membres prennent la place du parent : les barres
+          // résiduelles précédentes sont émises avant eux, les suivantes après.
+          emettreResiduel()
+        }
         for (const membre of membres) {
-          let id = `${parentId}::${membre.territoire}`
-          if (pris.has(id)) {
-            let suffixe = 2
-            while (pris.has(`${parentId}::${membre.territoire}-${suffixe}`)) suffixe += 1
-            id = `${parentId}::${membre.territoire}-${suffixe}`
-          }
-          pris.add(id)
+          const id = idLibre(`${parentId}::${membre.territoire}`, pris)
           generatedBy.set(id, parentId)
           const membreSegment: FigureBarSegment = {
             cell: segment.cell,
@@ -233,25 +252,16 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
             ...(barre.filtre ? { filtre: barre.filtre } : {}),
           }
           if (placement === 'nouveaux-groupes') {
-            let idGroupeMembre = `${groupeId}::${parentId}::${membre.territoire}`
-            if (pris.has(idGroupeMembre)) {
-              let suffixe = 2
-              while (pris.has(`${groupeId}::${parentId}::${membre.territoire}-${suffixe}`)) suffixe += 1
-              idGroupeMembre = `${groupeId}::${parentId}::${membre.territoire}-${suffixe}`
-            }
-            pris.add(idGroupeMembre)
-            nouveauxGroupes.push({ id: idGroupeMembre, barres: [barreMembre] })
+            const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
+            out.push({ id: idGroupeMembre, barres: [barreMembre] })
           } else {
-            barresRestantes.push(barreMembre)
+            barresEnCours.push(barreMembre)
           }
         }
       }
     }
 
-    out.push(...nouveauxGroupes)
-    if (barresRestantes.length) {
-      out.push({ ...groupe, id: groupe.id ?? groupeId, barres: barresRestantes })
-    }
+    emettreResiduel()
   }
   return { bars: out, generatedBy }
 }
@@ -282,13 +292,7 @@ export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploieme
     const binding = serie.territory
     const membres = membresDuGenerateur(binding.source, binding.level, ctx.filtreFigure, Boolean(ctx.erreurFigure), ctx)
     for (const membre of membres) {
-      let id = `${parentId}::${membre.territoire}`
-      if (pris.has(id)) {
-        let suffixe = 2
-        while (pris.has(`${parentId}::${membre.territoire}-${suffixe}`)) suffixe += 1
-        id = `${parentId}::${membre.territoire}-${suffixe}`
-      }
-      pris.add(id)
+      const id = idLibre(`${parentId}::${membre.territoire}`, pris)
       generatedBy.set(id, parentId)
       out.push({
         id,

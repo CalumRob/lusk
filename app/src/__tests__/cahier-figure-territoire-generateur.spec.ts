@@ -14,7 +14,7 @@ import { figureReads, planFigureReads } from '@/cahier/figure/read'
 import { combinerFiltresEt, resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
 import type {
-  FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+  FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '@/cahier/figure/barres/types'
 import { developperSerie, replierSerie } from '@/cahier/figure/courbe/brouillon'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
@@ -539,11 +539,36 @@ describe('expansion modèle Barres (#1487)', () => {
       }]),
     ])
     const bars = composerBarres(spec)
-    expect(bars.groupes.map((g) => g.id)).toEqual(['g1::b1::22001', 'g1::b1::22002', 'g1'])
-    const residuel = bars.groupes[2]!.barres[0]!
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g1::b1::22001', 'g1::b1::22002'])
+    const residuel = bars.groupes[0]!.barres[0]!
     expect(residuel.id).toBe('b1')
     expect(residuel.segments).toHaveLength(1)
     expect(residuel.segments[0]!.value).toBe(40)
+  })
+
+  it('générateur au milieu d’un groupe multi-barres, dans le créneau : les membres remplacent le parent à son index', () => {
+    const fixe = (id: string): FigureBar => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
+    const spec = figureBarres([
+      groupe('g1', [fixe('b0'), barreGen('b1', GEN_EPCI_X, 'dans-groupe'), fixe('b2')]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes).toHaveLength(1)
+    expect(bars.groupes[0]!.id).toBe('g1')
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+    expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
+  })
+
+  it('générateur au milieu d’un groupe multi-barres, en nouveaux créneaux : barres avant, membres, barres après', () => {
+    const fixe = (id: string): FigureBar => ({ id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }] })
+    const spec = figureBarres([
+      groupe('g1', [fixe('b0'), barreGen('b1', GEN_EPCI_X, 'nouveaux-groupes'), fixe('b2')]),
+    ])
+    const bars = composerBarres(spec)
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g1::b1::22001', 'g1::b1::22002', 'g1::suite'])
+    expect(bars.groupes.map((g) => g.barres.map((b) => b.id))).toEqual([
+      ['b0'], ['b1::22001'], ['b1::22002'], ['b2'],
+    ])
+    expect(bars.bars.map((b) => b.id)).toEqual(['b0', 'b1::22001', 'b1::22002', 'b2'])
   })
 
   it('hérite de la demi-teinte de la sous-barre parente et des lois de noms/couleurs existantes', () => {

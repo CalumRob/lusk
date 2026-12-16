@@ -12,7 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
-import { sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { compterMembresGenerateur, sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -57,7 +57,7 @@ import {
   ajouterBarre, ajouterBarreDansGroupe, appliquerFiltreBarres, assurerIdsBarres, barresVides, empilerSegment,
   raisonUniteDifferente, segmentDe, uniteIndicateur, uniteVerrouillee,
 } from './barres/brouillon'
-import { idBarre, sousBarres } from './barres/types'
+import { idBarre, sousBarres, type FigureTerritoryBinding } from './barres/types'
 import { regionDeLaReference } from './barres/modele'
 import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe, raisonAxeDifferent,
@@ -389,21 +389,38 @@ const modeleBrouillon = computed<FigureModel | null>(() => {
  * mesuré — jamais le niveau de lignes global. En portée barres (#1453), seuls
  * les segments des barres choisies sont candidats.
  */
+/**
+ * Les territoires candidats d'un rattachement pour le filtre : un générateur
+ * (#1487) se lit au niveau de ses MEMBRES (`level`), pas au niveau de sa
+ * source — les niveaux offerts et les candidats suivent les lignes lues.
+ */
+function territoiresDeBinding(binding: FigureTerritoryBinding): Territoire[] {
+  if (binding.kind === 'generator') {
+    return [...compterMembresGenerateur(binding.source, binding.level, null, props.reference, {
+      cahier: props.territoire,
+    }).eligibles]
+  }
+  const territoire = sourceDeBinding(binding)
+  if (territoire.kind === 'fixed') {
+    const { type, id } = territoire
+    const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
+    // Même résolution que la composition (#1453 revue) : un fixe absent de
+    // la référence garde son niveau déclaré, jamais rien.
+    return [trouve ?? { territoire: id, type, nom: id, departement: null, epci: null }]
+  }
+  // Lié au Cahier sans territoire de page : la région de la référence,
+  // exactement le repli de `resoudreTerritoire` — jamais le niveau de lignes.
+  const resolu = props.territoire ?? regionDeLaReference(props.reference)
+  return resolu ? [resolu] : []
+}
+
 const territoiresSegments = computed<Territoire[]>(() => {
   const resolus: Territoire[] = []
   // Courbe (#1471) : les candidats du filtre sont les territoires des séries,
   // exactement la résolution de la composition — jamais le niveau de lignes.
   if (estCourbe.value) {
     for (const serie of draftCourbe.value.series) {
-      const territoireSerie = sourceDeBinding(serie.territory)
-      if (territoireSerie.kind === 'fixed') {
-        const { type, id } = territoireSerie
-        const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
-        resolus.push(trouve ?? { territoire: id, type, nom: id, departement: null, epci: null })
-      } else {
-        const resolu = props.territoire ?? regionDeLaReference(props.reference)
-        if (resolu) resolus.push(resolu)
-      }
+      resolus.push(...territoiresDeBinding(serie.territory))
     }
     return resolus
   }
@@ -413,19 +430,7 @@ const territoiresSegments = computed<Territoire[]>(() => {
   for (const sous of sousBarres(draftBars.value)) {
     if (idsChoisis && !idsChoisis.has(idBarre(sous.barre, sous.indexPlat))) continue
     for (const segment of sous.barre.segments) {
-      const territoireSegment = sourceDeBinding(segment.territory)
-      if (territoireSegment.kind === 'fixed') {
-        const { type, id } = territoireSegment
-        const trouve = props.reference.find((t) => t.type === type && t.territoire === id)
-        // Même résolution que la composition (#1453 revue) : un fixe absent de
-        // la référence garde son niveau déclaré, jamais rien.
-        resolus.push(trouve ?? { territoire: id, type, nom: id, departement: null, epci: null })
-      } else {
-        // Lié au Cahier sans territoire de page : la région de la référence,
-        // exactement le repli de `resoudreTerritoire` — jamais le niveau de lignes.
-        const resolu = props.territoire ?? regionDeLaReference(props.reference)
-        if (resolu) resolus.push(resolu)
-      }
+      resolus.push(...territoiresDeBinding(segment.territory))
     }
   }
   return resolus
