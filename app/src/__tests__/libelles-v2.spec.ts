@@ -6,8 +6,10 @@ import { LIBELLES_V2, libelleAxeV2, libelleCleV2, libelleRessourceV2 } from '@/c
 
 const RESSOURCES_ATTENDUES = [
   'aedar_distribution',
+  'aedar_diversite',
   'aedar_moyenne',
   'aedar_part',
+  'aedar_volume',
   'age_du_bati',
   'artif_par_habitant',
   'bornes_ev_par_station_service',
@@ -82,7 +84,7 @@ function formaterDuree(cle: string): string {
 }
 
 describe('table des libellés v2 (#1502)', () => {
-  it('porte les 44 ressources et un libellé non vide pour chaque ressource, axe et clé', () => {
+  it('porte les 46 ressources et un libellé non vide pour chaque ressource, axe et clé', () => {
     expect(Object.keys(LIBELLES_V2.ressources).sort()).toEqual(RESSOURCES_ATTENDUES)
     for (const [resourceId, ressource] of Object.entries(LIBELLES_V2.ressources)) {
       expect(ressource.libelle.trim(), resourceId).not.toBe('')
@@ -120,9 +122,26 @@ describe('table des libellés v2 (#1502)', () => {
       const cles = LIBELLES_V2.ressources[resourceId]!.axes.typequ!.cles
       for (const [code, label] of officiel) expect(cles[code], `${resourceId}:${code}`).toBe(label)
     }
-    expect(LIBELLES_V2.ressources.aedar_distribution!.axes.typequ!.cles.ensemble).toBeUndefined()
-    for (const resourceId of ['aedar_moyenne', 'aedar_part']) {
-      expect(LIBELLES_V2.ressources[resourceId]!.axes.typequ!.cles.ensemble).toBe('Ensemble des équipements')
+    for (const resourceId of ['aedar_distribution', 'aedar_moyenne', 'aedar_part']) {
+      expect(LIBELLES_V2.ressources[resourceId]!.axes.typequ!.cles.ensemble, resourceId).toBeUndefined()
+    }
+  })
+
+  it('porte les libellés des synthèses AEDAR séparées (#1522) et leurs axes horizon × mode', () => {
+    const volume = LIBELLES_V2.ressources.aedar_volume!
+    const diversite = LIBELLES_V2.ressources.aedar_diversite!
+    expect(volume.libelle).toBe('Volume d’équipements accessibles')
+    expect(diversite.libelle).toBe('Diversité des équipements accessibles')
+    for (const ressource of [volume, diversite]) {
+      expect(Object.keys(ressource.axes)).toEqual(['horizon', 'mode'])
+      expect(Object.keys(ressource.axes.horizon!.cles)).toEqual(['5', '10', '15', '20'])
+      expect(ressource.axes.mode!.cles).toEqual({
+        walk: 'À pied',
+        transit: 'Transports en commun',
+        bike_lts2: 'Vélo (LTS2)',
+        bike_lts4: 'Vélo (LTS4)',
+        car: 'Voiture',
+      })
     }
   })
 

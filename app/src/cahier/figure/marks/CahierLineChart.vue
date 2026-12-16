@@ -421,7 +421,7 @@ const description = computed(() => figureCourbeDescriptionLabel(
               :data-serie-id="entree.serie.id"
               :data-nom="entree.serie.name"
               :data-indisponible="entree.serie.missing ? '' : undefined"
-              :data-demi-teinte="entree.serie.demiTeinte ? '' : undefined"
+              :data-alpha="entree.serie.alpha !== undefined ? String(entree.serie.alpha) : undefined"
               :data-traits-count="entree.polylignes.length"
               :tabindex="interactive ? 0 : undefined"
               :role="interactive ? 'button' : undefined"

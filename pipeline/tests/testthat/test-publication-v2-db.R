@@ -173,11 +173,12 @@ v2t_ensembles <- function() {
 
 v2t_version <- function(source_id, vintage_id, observation_date = NA,
                         publication_date = NA, license = NA_character_,
-                        attribution = NA_character_) {
+                        attribution = "Fixture",
+                        url = "https://example.test/source") {
   data.frame(source_id = source_id, vintage_id = vintage_id,
              observation_date = as.Date(observation_date),
              publication_date = as.Date(publication_date),
-             license = license, attribution = attribution,
+             license = license, attribution = attribution, url = url,
              stringsAsFactors = FALSE)
 }
 
@@ -628,6 +629,212 @@ test_that("un échec en pleine transaction laisse les lignes vivantes intactes",
     "SELECT count(*)::int n FROM source_version ",
     "WHERE source_id = 'nouvelle_source'"))$n), 0L)
   v2t_verifier(s$con, r1, v2t_tous)
+})
+
+test_that("édition publiée : licence et attribution corrigées, reçu et autres ressources intacts", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  src_x <- v2t_version("source_partagee", "2024-01",
+                       observation_date = "2024-01-01",
+                       publication_date = "2024-01-15",
+                       license = "Licence A", attribution = "Attribution A")
+  src_y <- v2t_version("source_partagee", "2024-01",
+                       observation_date = "2024-01-01",
+                       publication_date = "2024-01-15",
+                       license = "Licence A", attribution = "Attribution B")
+  src_z <- v2t_version("source_partagee", "2024-01",
+                       observation_date = "2024-01-01",
+                       publication_date = "2024-01-15",
+                       license = "Licence C", attribution = "Attribution B")
+  desc_a_x <- v2t_desc_complet(v2t_desc("densite"), sources = src_x)
+  desc_a_y <- v2t_desc_complet(v2t_desc("densite"), sources = src_y)
+  desc_a_z <- v2t_desc_complet(v2t_desc("densite"), sources = src_z)
+  desc_b_x <- v2t_desc_complet(v2t_desc("part_passoires", composable = TRUE),
+                               sources = src_x)
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_a_x, desc_a_y, desc_a_z, desc_b_x)))
+  mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(valeurs, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
+  mk_comp <- function(nums) v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, type = v2t_types_tous,
+    numerateur = c(nums, rep(NA_real_, 7)),
+    denominateur = c(rep(10, 6), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
+  rA <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_a_x,
+                             v2t_tous, v2t_types_tous, rep)
+  rB <- ecrire_forme_commune(mk_comp(as.numeric(11:16)), desc_b_x,
+                             v2t_tous, v2t_types_tous, rep)
+  publier_forme_v2(s$con, rA$chemin, hash_attendu = rA$hash)
+  publier_forme_v2(s$con, rB$chemin, hash_attendu = rB$hash)
+  ligne_edition <- function() DBI::dbGetQuery(s$con, paste0(
+    "SELECT source_version_id, source_id, vintage_id, ",
+    "observation_date::text AS od, publication_date::text AS pd, ",
+    "license, attribution FROM source_version"))
+  avant_edition <- ligne_edition()
+  expect_identical(nrow(avant_edition), 1L)
+  avant_b <- lire_ressource_v2(s$con, "part_passoires")
+  avant_b_ligne <- DBI::dbGetQuery(s$con,
+    "SELECT * FROM resource WHERE resource_id = 'part_passoires'")
+
+  # Attribution seule changée sur l'édition partagée par les deux ressources.
+  rA_y <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_a_y,
+                               v2t_tous, v2t_types_tous, rep)
+  sortie <- capture.output(
+    recu_y <- publier_forme_v2(s$con, rA_y$chemin, hash_attendu = rA_y$hash))
+  expect_false(isTRUE(recu_y$deja_publie))
+  expect_identical(nrow(recu_y$editions_corrigees), 1L)
+  expect_identical(recu_y$editions_corrigees$source_id, "source_partagee")
+  expect_identical(recu_y$editions_corrigees$vintage_id, "2024-01")
+  expect_true(any(grepl("(source_partagee, 2024-01)", sortie, fixed = TRUE)))
+  apres_edition <- ligne_edition()
+  expect_identical(nrow(apres_edition), 1L)
+  expect_identical(as.integer(apres_edition$source_version_id),
+                   as.integer(avant_edition$source_version_id))
+  expect_identical(as.character(apres_edition$license), "Licence A")
+  expect_identical(as.character(apres_edition$attribution), "Attribution B")
+  expect_identical(as.character(apres_edition$od), "2024-01-01")
+  expect_identical(as.character(apres_edition$pd), "2024-01-15")
+  v2t_verifier(s$con, rA_y, v2t_tous)
+  expect_identical(lire_ressource_v2(s$con, "part_passoires"), avant_b)
+  expect_identical(DBI::dbGetQuery(s$con,
+    "SELECT * FROM resource WHERE resource_id = 'part_passoires'"),
+    avant_b_ligne)
+
+  # Licence seule changée ensuite sur la même édition.
+  rA_z <- ecrire_forme_commune(mk(as.numeric(1:6)), desc_a_z,
+                               v2t_tous, v2t_types_tous, rep)
+  recu_z <- publier_forme_v2(s$con, rA_z$chemin, hash_attendu = rA_z$hash)
+  expect_false(isTRUE(recu_z$deja_publie))
+  expect_identical(nrow(recu_z$editions_corrigees), 1L)
+  expect_identical(as.character(ligne_edition()$license), "Licence C")
+  expect_identical(as.character(ligne_edition()$attribution), "Attribution B")
+  v2t_verifier(s$con, rA_z, v2t_tous)
+
+  # Republier la même forme à jour : aucun changement, reçu sans édition.
+  recu_z2 <- publier_forme_v2(s$con, rA_z$chemin, hash_attendu = rA_z$hash)
+  expect_true(isTRUE(recu_z2$deja_publie))
+  expect_identical(nrow(recu_z2$editions_corrigees), 0L)
+})
+
+test_that("édition publiée : dates différentes = refus bruyant et rollback des corrections", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  base_src <- rbind(
+    v2t_version("alpha_source", "2024-01", observation_date = "2024-01-01",
+                publication_date = "2024-01-15", license = "Licence A",
+                attribution = "Attribution A"),
+    v2t_version("beta_source", "2024-01", observation_date = "2024-02-01",
+                publication_date = "2024-02-15", license = "Licence A",
+                attribution = "Attribution A"))
+  modif_attr <- base_src
+  modif_attr$attribution[1] <- "Attribution B"
+  obs_diff <- modif_attr
+  obs_diff$observation_date[2] <- as.Date("2024-03-01")
+  pub_diff <- modif_attr
+  pub_diff$publication_date[2] <- as.Date("2024-03-15")
+  desc_base <- v2t_desc_complet(v2t_desc("densite"), sources = base_src,
+                                source_sets = list(c(1L, 2L)))
+  desc_obs <- v2t_desc_complet(v2t_desc("densite"), sources = obs_diff,
+                               source_sets = list(c(1L, 2L)))
+  desc_pub <- v2t_desc_complet(v2t_desc("densite"), sources = pub_diff,
+                               source_sets = list(c(1L, 2L)))
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_base, desc_obs, desc_pub)))
+  cellules <- v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
+  r0 <- ecrire_forme_commune(cellules, desc_base, v2t_tous, v2t_types_tous, rep)
+  publier_forme_v2(s$con, r0$chemin, hash_attendu = r0$hash)
+  lire_editions <- function() DBI::dbGetQuery(s$con, paste0(
+    "SELECT source_id, vintage_id, observation_date::text AS od, ",
+    "publication_date::text AS pd, license, attribution ",
+    "FROM source_version ORDER BY source_id"))
+  avant_editions <- lire_editions()
+  expect_identical(as.character(avant_editions$od),
+                   c("2024-01-01", "2024-02-01"))
+  avant_resource <- DBI::dbGetQuery(s$con,
+    "SELECT * FROM resource WHERE resource_id = 'densite'")
+
+  # La première source serait corrigée, la seconde a une date d'observation
+  # différente : le refus annule aussi la correction de la première.
+  r_obs <- ecrire_forme_commune(
+    cellules, desc_obs, v2t_tous, v2t_types_tous, rep)
+  expect_error(publier_forme_v2(s$con, r_obs$chemin),
+               "source_version incohérente")
+  expect_error(publier_forme_v2(s$con, r_obs$chemin, dry_run = TRUE),
+               "source_version incohérente")
+  expect_identical(lire_editions(), avant_editions)
+  expect_identical(DBI::dbGetQuery(s$con,
+    "SELECT * FROM resource WHERE resource_id = 'densite'"), avant_resource)
+  v2t_verifier(s$con, r0, v2t_tous)
+
+  # Même refus pour une date de publication différente.
+  r_pub <- ecrire_forme_commune(
+    cellules, desc_pub, v2t_tous, v2t_types_tous, rep)
+  expect_error(publier_forme_v2(s$con, r_pub$chemin),
+               "source_version incohérente")
+  expect_identical(lire_editions(), avant_editions)
+  expect_identical(DBI::dbGetQuery(s$con,
+    "SELECT * FROM resource WHERE resource_id = 'densite'"), avant_resource)
+  v2t_verifier(s$con, r0, v2t_tous)
+})
+
+test_that("dry-run d'une correction d'édition annonce les corrections sans rien écrire", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  src_x <- v2t_version("source_dry", "2024-01", observation_date = "2024-01-01",
+                       license = "Licence A", attribution = "Attribution A")
+  src_y <- v2t_version("source_dry", "2024-01", observation_date = "2024-01-01",
+                       license = "Licence B", attribution = "Attribution B")
+  desc_x <- v2t_desc_complet(v2t_desc("densite"), sources = src_x)
+  desc_y <- v2t_desc_complet(v2t_desc("densite"), sources = src_y)
+  withr::local_envvar(LUSK_CONTENU_V2_DIR =
+    v2t_contenu_fixture(list(desc_x, desc_y)))
+  cellules <- v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
+  r_x <- ecrire_forme_commune(cellules, desc_x, v2t_tous, v2t_types_tous, rep)
+  publier_forme_v2(s$con, r_x$chemin, hash_attendu = r_x$hash)
+  etat <- function() list(
+    versions = DBI::dbGetQuery(s$con, paste0(
+      "SELECT source_version_id, source_id, vintage_id, ",
+      "observation_date::text AS od, publication_date::text AS pd, ",
+      "license, attribution FROM source_version ORDER BY source_version_id")),
+    ressources = DBI::dbGetQuery(s$con, paste0(
+      "SELECT resource_id, target_set_id, content_hash, reference_version, ",
+      "row_count, element_count FROM resource ORDER BY resource_id")),
+    cellules = DBI::dbGetQuery(s$con, paste0(
+      "SELECT resource_id, target_set_id, coordinate::text AS c, ",
+      "\"values\"::text AS v, statuses::text AS s, ",
+      "source_set_ids::text AS ids FROM cell ORDER BY resource_id, c")),
+    jeux = DBI::dbGetQuery(s$con, paste0(
+      "SELECT source_set_id, source_version_id FROM source_set_member ",
+      "ORDER BY 1, 2")))
+  avant <- etat()
+  r_y <- ecrire_forme_commune(cellules, desc_y, v2t_tous, v2t_types_tous, rep)
+  sortie <- capture.output(
+    recu <- publier_forme_v2(s$con, r_y$chemin, dry_run = TRUE))
+  expect_true(isTRUE(recu$dry_run))
+  expect_false(isTRUE(recu$deja_publie))
+  expect_identical(nrow(recu$editions_corrigees), 1L)
+  expect_identical(recu$editions_corrigees$source_id, "source_dry")
+  expect_identical(recu$editions_corrigees$vintage_id, "2024-01")
+  expect_true(any(grepl("(source_dry, 2024-01)", sortie, fixed = TRUE)))
+  expect_identical(etat(), avant)
+  # La publication réelle applique ensuite exactement cette correction.
+  recu2 <- publier_forme_v2(s$con, r_y$chemin, hash_attendu = r_y$hash)
+  expect_identical(nrow(recu2$editions_corrigees), 1L)
+  expect_identical(as.character(DBI::dbGetQuery(s$con, paste0(
+    "SELECT license FROM source_version WHERE source_id = 'source_dry'"))$license),
+    "Licence B")
+  expect_identical(as.character(DBI::dbGetQuery(s$con, paste0(
+    "SELECT attribution FROM source_version ",
+    "WHERE source_id = 'source_dry'"))$attribution), "Attribution B")
+  v2t_verifier(s$con, r_y, v2t_tous)
 })
 
 test_that("chemin rapide exige aussi target_set_id et reference_version égaux", {
@@ -1901,7 +2108,7 @@ test_that("mobilité non-AEDAR (#1363 PR3) : les 16 formes, aller-retour exact f
   expect_identical(as.character(publiees$resource_id), sort(ids_mob))
 })
 
-test_that("AEDAR (#1363 PR4) : les 3 formes, aller-retour exact fichier contre base", {
+test_that("AEDAR (#1363 PR4, #1522) : les 5 formes, aller-retour exact fichier contre base", {
   s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
 
@@ -1918,11 +2125,13 @@ test_that("AEDAR (#1363 PR4) : les 3 formes, aller-retour exact fichier contre b
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
   ids_aedar <- unlist(lapply("aedar", ids_ressources_registre),
                       use.names = FALSE)
-  expect_length(ids_aedar, 3L)
+  expect_length(ids_aedar, 5L)
   builders_aedar <- list(
     aedar_part = ressource_aedar_part,
     aedar_moyenne = ressource_aedar_moyenne,
-    aedar_distribution = ressource_aedar_distribution)
+    aedar_distribution = ressource_aedar_distribution,
+    aedar_volume = ressource_aedar_volume,
+    aedar_diversite = ressource_aedar_diversite)
   registre_t2 <- registre_ressources()
   vintages_a <- vintages_aedar_v2()
   echecs <- character(0)

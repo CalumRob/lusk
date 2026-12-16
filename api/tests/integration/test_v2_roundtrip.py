@@ -557,3 +557,123 @@ def test_stale_reference_409_while_catalogue_still_lists(roundtrip):
 
     restored = roundtrip.client.get("/api/v2/values/densite")
     assert restored.status_code == 200
+
+
+# --- cibles: optional target filter (#1521) -----------------------------------------
+
+
+def _slot_indices(members, keys):
+    """0-based slots of ordered ``type:code`` keys in a target set's order."""
+    key_list = [f"{m['territory_type']}:{m['territory_id']}" for m in members]
+    return [key_list.index(key) for key in keys]
+
+
+def test_cibles_round_trip_slices_and_reorders_communes(roundtrip):
+    expected = roundtrip.by_id["densite"]
+    descriptor = expected["descriptor"]
+    assert descriptor["target_set"] == "communes"
+    members = roundtrip.manifest["targets"]["communes"]
+    keys = ["commune:22002", "commune:29001"]
+    indices = _slot_indices(members, keys)
+
+    response = roundtrip.client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", keys[0]), ("cibles", keys[1])])
+    assert response.status_code == 200
+    body = response.json()
+    assert body["targets"] == keys
+    assert body["target_set"] == "communes"
+    assert len(body["rows"]) == len(expected["rows"])
+    for api_row, expected_row in zip(body["rows"], expected["rows"]):
+        assert api_row["coordinate"] == expected_row["coordinate"]
+        assert api_row["statuses"] == [
+            expected_row["statuses"][i] for i in indices]
+        assert api_row["source_set_indexes"] == [
+            expected_row["source_set_indexes"][i] for i in indices]
+        _assert_numerics(
+            api_row["values"],
+            [expected_row["values"][i] for i in indices], "values")
+
+    whole = roundtrip.client.get("/api/v2/values/densite")
+    assert "targets" not in whole.json()
+    assert response.headers["etag"] != whole.headers["etag"]
+    reversed_response = roundtrip.client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", keys[1]), ("cibles", keys[0])])
+    assert reversed_response.status_code == 200
+    assert reversed_response.headers["etag"] != response.headers["etag"]
+    assert reversed_response.json()["rows"][0]["statuses"] == [
+        expected["rows"][0]["statuses"][i] for i in reversed(indices)]
+
+    not_modified = roundtrip.client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", keys[0]), ("cibles", keys[1])],
+        headers={"if-none-match": response.headers["etag"]})
+    assert not_modified.status_code == 304
+    assert not_modified.content == b""
+
+
+def test_cibles_round_trip_with_axis_filter_and_typed_refusals(roundtrip):
+    expected = roundtrip.by_id["aedar_mini"]
+    descriptor = expected["descriptor"]
+    assert descriptor["target_set"] == "tous_territoires"
+    members = roundtrip.manifest["targets"]["tous_territoires"]
+    keys = ["epci:200000001", "commune:29001"]
+    indices = _slot_indices(members, keys)
+    expected_rows = [row for row in expected["rows"]
+                     if row["coordinate"].get("typequ") == "A104"]
+    assert expected_rows
+
+    response = roundtrip.client.get(
+        "/api/v2/values/aedar_mini",
+        params=[("typequ", "A104"),
+                ("cibles", keys[0]), ("cibles", keys[1])])
+    assert response.status_code == 200
+    body = response.json()
+    assert body["targets"] == keys
+    assert [row["coordinate"] for row in body["rows"]] == [
+        row["coordinate"] for row in expected_rows]
+    for api_row, expected_row in zip(body["rows"], expected_rows):
+        if "values" in expected_row:
+            _assert_numerics(
+                api_row["values"],
+                [expected_row["values"][i] for i in indices], "values")
+        else:
+            _assert_numerics(
+                api_row["numerators"],
+                [expected_row["numerators"][i] for i in indices], "numerators")
+            _assert_numerics(
+                api_row["denominators"],
+                [expected_row["denominators"][i] for i in indices],
+                "denominators")
+        assert api_row["statuses"] == [
+            expected_row["statuses"][i] for i in indices]
+        assert api_row["source_set_indexes"] == [
+            expected_row["source_set_indexes"][i] for i in indices]
+    filtered_only = roundtrip.client.get(
+        "/api/v2/values/aedar_mini", params={"typequ": "A104"})
+    assert response.headers["etag"] != filtered_only.headers["etag"]
+
+    unknown = roundtrip.client.get(
+        "/api/v2/values/densite", params={"cibles": "commune:99999"})
+    assert unknown.status_code == 404
+    assert unknown.json()["detail"]["code"] == "target_not_found"
+
+    # epci:200000001 is a reference member but not of densite's set communes.
+    outside = roundtrip.client.get(
+        "/api/v2/values/densite", params={"cibles": "epci:200000001"})
+    assert outside.status_code == 404
+    assert outside.json()["detail"]["code"] == "target_not_found"
+    assert outside.json()["detail"]["target_set"] == "communes"
+
+    duplicate = roundtrip.client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", "commune:29001"), ("cibles", "commune:29001")])
+    assert duplicate.status_code == 422
+    assert duplicate.json()["detail"]["code"] == "duplicate_target"
+
+    comma = roundtrip.client.get(
+        "/api/v2/values/densite",
+        params={"cibles": "commune:29001,commune:22001"})
+    assert comma.status_code == 404
+    assert comma.json()["detail"]["code"] == "target_not_found"

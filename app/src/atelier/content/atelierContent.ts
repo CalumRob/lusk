@@ -7,9 +7,6 @@
 
 import type { Attribute } from '../state'
 
-/** Copy du seul état de session v2 : la référence a changé sous la page. */
-export const MISE_A_JOUR_REQUISE_TEXT = 'Les données ont été mises à jour — recharger'
-
 /** Display labels for a couleur bound to a Catégorie or Appartenance. */
 export const ATTRIBUTE_LABELS: Record<Attribute, string> = {
   densite: 'Classe de densité',

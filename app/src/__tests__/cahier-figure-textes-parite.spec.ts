@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { EtatTextesFigure } from '../cahier/figure/defaultTexts'
-import { sourceTexte, sourcesTexte } from '../cahier/figure/sources'
+import { sourceEvidence, sourcesTexte, sourceTexte } from '../cahier/figure/sources'
 import type { FigureModel } from '../cahier/figure/grammar'
 import { FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL } from '../cahier/content'
 import type { CohortSource } from '../atelier/types'
@@ -68,5 +68,20 @@ describe('textes par défaut de figure (#1325 r6)', () => {
     const defauts = textesParDefautDeFigure(modeleAvecSource([sansAttribution]), [sansAttribution], { loading: false })
     expect(defauts.figureSource).toBe(`${SOURCES_LABEL} : 2026-v1`)
     expect(defauts.figureSource).not.toContain('aedar_bretagne')
+  })
+
+  it('porte url et attribution une seule fois dans le tampon v2 (#1514)', () => {
+    const source: CohortSource = {
+      sourceId: 'insee_rp', name: 'INSEE, RP', vintageId: '2023', version: '2023',
+      attribution: 'INSEE, RP', url: 'https://www.insee.fr/fr/statistiques/9002680',
+    }
+    expect(sourceEvidence(source)).toMatchObject({
+      label: 'INSEE, RP',
+      version: '2023',
+      url: 'https://www.insee.fr/fr/statistiques/9002680',
+      credit: null,
+    })
+    expect(sourceTexte(source)).toBe('INSEE, RP (2023)')
+    expect(sourcesTexte([source])).not.toContain('insee_rp')
   })
 })

@@ -40,6 +40,7 @@ describe('échelle d’unité depuis le fichier unique unites-v2.json', () => {
     ['places / 1 000 hab', 1000],
     ['hab/km²', 1],
     ['€/m²', 1],
+    ['types d’équipements', 1],
   ])('%s -> ×%d', (unite, echelle) => {
     expect(echelleUnite(unite)).toBe(echelle)
   })
@@ -194,6 +195,7 @@ function descripteur(options: {
     sources: [{
       source_id: 'src', vintage_id: '2024', observation_date: '2024-01-01',
       publication_date: null, license: null, attribution: null,
+      url: 'https://example.test/src',
     }],
     source_sets: [[1]],
     reference_version: REF,
@@ -231,6 +233,7 @@ function fabriquerRessource(desc: Descripteur, lignes: readonly LigneRessource[]
     referenceVersion: REF,
     targetSet: desc.target_set,
     descripteur: desc,
+    cibles: null,
     lignes,
     lecture(ligneIndex: number, position: number): LectureCellule {
       const ligne = lignes[ligneIndex]

@@ -1,11 +1,12 @@
-# Verrou AEDAR (#1363 PR4) -----------------------------------------------------
+# Verrou AEDAR (#1363 PR4, #1522) -----------------------------------------------
 # `verifier_aedar_reel` : invariants des faits bruts épinglés (dense 235,
 # couverture exacte de la référence, couvert=>fini, non couvert=>NA,
-# n_addresses constant) ET comparaison cellule par cellule des trois formes
+# n_addresses constant) ET comparaison cellule par cellule des cinq formes
 # publiées aux faits bruts, recomposés indépendamment (parts, moyennes,
-# ensemble = n_addresses × somme, distribution copiée, statuts séparés,
-# zonages not_available). Le seam fixture construit les trois formes sur le
-# mini-jeu de référence et prouve qu'une altération est refusée.
+# distribution copiée, volume = n_addresses × somme des moyennes, diversité =
+# n_addresses × somme des parts, statuts séparés, zonages not_available). Le
+# seam fixture construit les cinq formes sur le mini-jeu de référence et prouve
+# qu'une altération est refusée.
 
 aedar_verrou_fixture_cache <- new.env(parent = emptyenv())
 
@@ -35,7 +36,9 @@ aedar_verrou_fixture <- function() {
   formes <- list(
     aedar_part = ressource_aedar_part(agg, jeu, vint),
     aedar_moyenne = ressource_aedar_moyenne(agg, jeu, vint),
-    aedar_distribution = ressource_aedar_distribution(agg, jeu, vint))
+    aedar_distribution = ressource_aedar_distribution(agg, jeu, vint),
+    aedar_volume = ressource_aedar_volume(agg, jeu, vint),
+    aedar_diversite = ressource_aedar_diversite(agg, jeu, vint))
   chemins <- stats::setNames(lapply(names(formes), function(id) {
     ecrire_forme_commune(
       formes[[id]]$cellules, formes[[id]]$descripteur, jeu$ordre_cibles,
@@ -54,7 +57,8 @@ aedar_verrou_appel <- function(fixture, brut = fixture$brut,
   verifier_aedar_reel(
     brut, fixture$reference,
     chemins[["aedar_part"]], chemins[["aedar_moyenne"]],
-    chemins[["aedar_distribution"]])
+    chemins[["aedar_distribution"]], chemins[["aedar_volume"]],
+    chemins[["aedar_diversite"]])
 }
 
 # Réécrit une forme altérée dans un répertoire temporaire.
@@ -69,13 +73,15 @@ aedar_verrou_alterer <- function(fixture, id, alterer) {
   recu$chemin
 }
 
-test_that("verifier_aedar_reel : les trois formes publiées passent sur le fixture cohérent", {
+test_that("verifier_aedar_reel : les cinq formes publiées passent sur le fixture cohérent", {
   fixture <- aedar_verrou_fixture()
   expect_true(verifier_aedar_reel(
     fixture$brut, fixture$reference,
     fixture$chemins[["aedar_part"]],
     fixture$chemins[["aedar_moyenne"]],
-    fixture$chemins[["aedar_distribution"]]))
+    fixture$chemins[["aedar_distribution"]],
+    fixture$chemins[["aedar_volume"]],
+    fixture$chemins[["aedar_diversite"]]))
   # La référence de fixture porte bien les trois zonages dormants (slots vides).
   expect_true(any(!fixture$jeu$types_cibles %in% AEDAR_AGGREGATE_LEVELS))
 })
@@ -113,6 +119,26 @@ test_that("verifier_aedar_reel : tamper une cellule de forme est refusé (valeur
   chemins[["aedar_distribution"]] <- chemin_dist
   expect_error(aedar_verrou_appel(fixture, chemins = chemins),
                "valeurs|valeur divergente")
+  # (c bis) aedar_volume : un numérateur mesuré altéré.
+  chemin_vol <- aedar_verrou_alterer(fixture, "aedar_volume", function(f) {
+    i <- which(f$statuts == "measured")[1L]
+    f$numerateurs[i] <- f$numerateurs[i] + 1
+    f
+  })
+  chemins <- fixture$chemins
+  chemins[["aedar_volume"]] <- chemin_vol
+  expect_error(aedar_verrou_appel(fixture, chemins = chemins),
+               "numérateurs|valeur divergente")
+  # (c ter) aedar_diversite : une cellule mesurée altérée.
+  chemin_div <- aedar_verrou_alterer(fixture, "aedar_diversite", function(f) {
+    i <- which(f$statuts == "measured")[1L]
+    f$numerateurs[i] <- f$numerateurs[i] + 0.5
+    f
+  })
+  chemins <- fixture$chemins
+  chemins[["aedar_diversite"]] <- chemin_div
+  expect_error(aedar_verrou_appel(fixture, chemins = chemins),
+               "numérateurs|valeur divergente")
   # (d) une cellule de zonage remplie dans une forme est refusée.
   chemin_zonage <- aedar_verrou_alterer(fixture, "aedar_part", function(f) {
     cols <- which(!fixture$jeu$types_cibles %in% AEDAR_AGGREGATE_LEVELS)

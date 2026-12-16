@@ -686,7 +686,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts, ORT daté a
     expect_null(res$descripteur$valid_combinations, info = id)
     expect_named(res$descripteur$sources,
                  c("source_id", "vintage_id", "observation_date",
-                   "publication_date", "license", "attribution"), info = id)
+                   "publication_date", "license", "attribution", "url"), info = id)
   }
   # L'ORT : vintage dérivé du contenu (2026-04), dates absentes — la table
   # des vintages le dit, jamais une date de page inventée.

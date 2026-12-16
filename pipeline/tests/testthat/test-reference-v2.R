@@ -205,6 +205,26 @@ test_that("les neuf sources viennent des constantes existantes du paquet", {
                    format(geo$observation_date, "%Y-%m-%d"))
 })
 
+test_that("les sources de la référence portent attribution et url approuvées (#1514)", {
+  canon <- canon_mini_1358()
+  for (source in canon$descripteur$sources) {
+    attendu <- sources_attributions(source$source_id)
+    expect_identical(source$attribution, attendu$attribution,
+                     info = source$source_id)
+    expect_identical(source$url, attendu$url, info = source$source_id)
+  }
+  sans_url <- canon
+  sans_url$descripteur$sources[[1]]$url <- NA_character_
+  expect_error(valider_reference_v2(sans_url), "url non vide")
+  sans_attribution <- canon
+  sans_attribution$descripteur$sources[[1]]$attribution <- ""
+  expect_error(valider_reference_v2(sans_attribution),
+               "attribution non vide")
+  mauvaise_url <- canon
+  mauvaise_url$descripteur$sources[[1]]$url <- "http://example.test/source"
+  expect_error(valider_reference_v2(mauvaise_url), "https://")
+})
+
 test_that("les appartenances de la référence ne dérivent pas du descripteur (#1397 fix)", {
   # Une seule liste de noms : la tranche appartenances de la table est
   # COLONNES_APPARTENANCES, dans l'ordre des sorties du descripteur.

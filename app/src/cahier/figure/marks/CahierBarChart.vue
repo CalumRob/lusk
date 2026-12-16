@@ -375,7 +375,7 @@ const etiquettesX = computed(() => (horizontale.value ? graduationsValeur.value 
 const etiquettesY = computed(() => (horizontale.value ? [] : graduationsValeur.value))
 
 /* ------------------------------------------------ rectangles d'une barre */
-interface Rectangle { key: string; segmentIndex: number; x: number; y: number; width: number; height: number; fill: string }
+interface Rectangle { key: string; segmentIndex: number; x: number; y: number; width: number; height: number; fill: string; alpha?: number }
 
 function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
   const barre = groupesDessines.value[indexGroupe]?.barres[indexSousBarre]
@@ -389,10 +389,11 @@ function rectangles(indexGroupe: number, indexSousBarre: number): Rectangle[] {
     const bas = pos(cumul)
     cumul += segment.value
     const haut = pos(cumul)
+    const alpha = segment.alpha !== undefined ? { alpha: segment.alpha } : {}
     if (horizontale.value) {
-      out.push({ key: segment.key, segmentIndex, x: Math.min(bas, haut), y: c - epaisseur / 2, width: Math.abs(haut - bas), height: epaisseur, fill: segment.fill })
+      out.push({ key: segment.key, segmentIndex, x: Math.min(bas, haut), y: c - epaisseur / 2, width: Math.abs(haut - bas), height: epaisseur, fill: segment.fill, ...alpha })
     } else {
-      out.push({ key: segment.key, segmentIndex, x: c - epaisseur / 2, y: Math.min(bas, haut), width: epaisseur, height: Math.abs(bas - haut), fill: segment.fill })
+      out.push({ key: segment.key, segmentIndex, x: c - epaisseur / 2, y: Math.min(bas, haut), width: epaisseur, height: Math.abs(bas - haut), fill: segment.fill, ...alpha })
     }
   })
   return out
@@ -917,7 +918,6 @@ const description = computed(() => {
                 :data-nom="barre.name"
                 :data-total="barre.total ?? 'absent'"
                 :data-indisponible="barre.missing ? '' : undefined"
-                :data-demi-teinte="barre.demiTeinte ? '' : undefined"
                 :tabindex="interactive ? 0 : undefined"
                 :role="interactive ? 'button' : undefined"
                 :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
@@ -955,7 +955,7 @@ const description = computed(() => {
                     :data-segment="rect.key"
                     :data-segment-index="rect.segmentIndex"
                     :data-segment-choisi="estSegmentSelectionne(barre, rect.segmentIndex) ? '' : undefined"
-                    :data-demi-teinte="barre.demiTeinte ? '' : undefined"
+                    :data-alpha="rect.alpha !== undefined ? String(rect.alpha) : undefined"
                     :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
                     :fill="rect.fill"
                     @click.stop="selectionnerSegment(barre, rect.segmentIndex)"

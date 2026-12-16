@@ -1,6 +1,6 @@
 /**
  * Le brouillon de la toile de Courbe (#1471) : les mutations que l'auteur fait
- * (ajouter, retirer, déplacer, changer la Cellule, rattacher, demi-teinte,
+ * (ajouter, retirer, déplacer, changer la Cellule, rattacher, alpha,
  * nommer) et les DEUX verrous de la Figure — l'axe et l'unité.
  *
  * Fonctions pures sur la part Courbe de la spec : la toile les lit, les tests
@@ -22,6 +22,7 @@ import {
 import type { FigureTerritoryBinding, FigureTerritorySource } from '../barres/types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import { copierSource, sourceDeBinding } from '../core/generateur'
+import { alphaStockee } from '../core/alpha'
 import type { FigureCell, FigureLevel } from '../types'
 import type { FigureCourbeSerie, FigureCourbeSpec } from './types'
 import { idSerie } from './types'
@@ -292,7 +293,7 @@ export interface OptionsDevelopperSerie {
 
 /**
  * Développe une série en génératrice (#1487) : source + niveau membre explicite.
- * La série garde sa Cellule, son id, sa demi-teinte ; la Courbe n'a pas de placement.
+ * La série garde sa Cellule, son id, son alpha ; la Courbe n'a pas de placement.
  */
 export function developperSerie(
   spec: FigureCourbeSpec,
@@ -329,17 +330,21 @@ export function replierSerie(spec: FigureCourbeSpec, serieId: string): FigureCou
   }
 }
 
-/** Règle (ou retire) la demi-teinte d'une série : jamais automatique. */
-export function definirDemiTeinte(spec: FigureCourbeSpec, serieId: string, valeur: boolean): FigureCourbeSpec {
+/**
+ * Écrit l'alpha (%) d'une série (#1489) : 0–100, jamais automatique ; 100
+ * s'écrit absent (pleine couleur).
+ */
+export function definirAlphaSerie(spec: FigureCourbeSpec, serieId: string, alpha: number): FigureCourbeSpec {
   const base = assurerIdsCourbe(spec)
   if (!base.series.some((serie, i) => idSerie(serie, i) === serieId)) return spec
+  const valeur = alphaStockee(alpha)
   return {
     ...base,
     series: base.series.map((serie, i) => {
       if (idSerie(serie, i) !== serieId) return serie
       const suivant: FigureCourbeSerie = { ...serie }
-      if (valeur) suivant.demiTeinte = true
-      else delete suivant.demiTeinte
+      if (valeur === undefined) delete suivant.alpha
+      else suivant.alpha = valeur
       return suivant
     }),
   }

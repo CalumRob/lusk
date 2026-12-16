@@ -598,6 +598,12 @@ dialog.cahier-dialog.atelier-dialog-suppression {
   letter-spacing: var(--text-caption-tracking);
 }
 .atelier-sources__liste li { overflow-wrap: anywhere; }
+.atelier-sources__liste a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
 .atelier-sources__vide[role="alert"] { color: var(--red); }
 
 /* ------------------------------------------- Markdown propre au lecteur */

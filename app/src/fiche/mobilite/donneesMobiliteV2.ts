@@ -67,7 +67,7 @@ import {
   type MembreSelection,
   type ResolutionSelectionComparaison,
 } from '../comparisonContext'
-import { territoiresDepuisReference } from '@/contenu/territoiresV2'
+import { territoiresDepuisReference } from '@/contenu/decouverteV2'
 import type { Territoire } from '@/payload/types'
 
 /** État résolu de la comparaison du Cahier sur la référence v2. */

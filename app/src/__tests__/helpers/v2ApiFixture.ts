@@ -31,6 +31,7 @@ export interface RessourceV2Fixture {
   readonly composable?: boolean
   /** Axe déclaré -> clés autorisées, dans l'ordre déclaré. */
   readonly axes?: Readonly<Record<string, readonly string[]>>
+  readonly validCombinations?: ReadonlyArray<Readonly<Record<string, readonly string[]>>> | null
   readonly combinaison?: unknown
   /** Valeurs par niveau : territoire -> valeur. */
   readonly parNiveau?: Partial<Record<TypeTerritoire, ReadonlyArray<readonly [string, ValeurCelluleV2]>>>
@@ -48,6 +49,7 @@ const SOURCE_DEFAUT: SourceDescripteur = {
   publication_date: '2026-06-30',
   license: null,
   attribution: 'INSEE - Recensement',
+  url: 'https://example.test/insee-rp',
 }
 
 function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string }): SourceDescripteur {
@@ -58,6 +60,7 @@ function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string
     publication_date: source.publication_date ?? '2026-06-30',
     license: source.license ?? null,
     attribution: source.attribution ?? null,
+    url: source.url ?? SOURCE_DEFAUT.url,
   }
 }
 
@@ -175,7 +178,7 @@ interface DescripteurBrut {
   readonly unit: string
   readonly composable: boolean
   readonly axes: ReadonlyArray<{ readonly name: string; readonly keys: readonly string[] }>
-  readonly valid_combinations: null
+  readonly valid_combinations: ReadonlyArray<Readonly<Record<string, readonly string[]>>> | null
   readonly target_set: string
   readonly sources: readonly SourceDescripteur[]
   readonly source_sets: ReadonlyArray<readonly number[]>
@@ -192,7 +195,7 @@ function descripteurDe(def: RessourceV2Fixture): DescripteurBrut {
     unit: def.unit ?? '%',
     composable,
     axes,
-    valid_combinations: null,
+    valid_combinations: def.validCombinations ?? null,
     target_set: 'tous_territoires',
     sources,
     source_sets: sources.map((_, index) => [index + 1]),

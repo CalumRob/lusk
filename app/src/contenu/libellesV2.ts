@@ -42,3 +42,16 @@ export function libelleAxeV2(resourceId: string, axe: string): string | undefine
 export function libelleCleV2(resourceId: string, axe: string, cle: string): string | undefined {
   return LIBELLES_V2.ressources[resourceId]?.axes[axe]?.cles[cle]
 }
+
+/**
+ * Casse de phrase pour l'affichage : « MÉDECIN GÉNÉRALISTE » → « Médecin généraliste ».
+ * La table reste verbatim (registre officiel BPE) ; l'affichage seul applique
+ * cette casse, partagée par l'Atelier et la carte.
+ */
+export function sentenceCaseLabel(label: string): string {
+  const trimmed = label.trim()
+  if (!trimmed) return ''
+  const hasLower = trimmed !== trimmed.toLocaleUpperCase('fr-FR')
+  const base = hasLower ? trimmed : trimmed.toLocaleLowerCase('fr-FR')
+  return base.charAt(0).toLocaleUpperCase('fr-FR') + base.slice(1)
+}

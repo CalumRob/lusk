@@ -234,7 +234,7 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avec({ ...spec().bars!, barWidth: 'large' })).toBeNull()
   })
 
-  it('accepte les groupes à plusieurs sous-barres, leur libellé et la demi-teinte (#1452)', () => {
+  it('accepte les groupes à plusieurs sous-barres, leur libellé et l’alpha par segment (#1452, #1489)', () => {
     const groupe = spec({
       bars: {
         ...spec().bars!,
@@ -243,7 +243,7 @@ describe('schéma Figure Barres (#1369)', () => {
             id: 'g1', libelle: 'Mon créneau',
             barres: [
               { id: 'a', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
-              { id: 'b', demiTeinte: true, segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
+              { id: 'b', segments: [{ cell: CELLULE, territory: { kind: 'cahier' }, alpha: 45 }] },
             ],
           },
           { barres: [{ segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }] },
@@ -261,14 +261,15 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(documentInvalidPath(doc(plat))).toBeNull()
   })
 
-  it('refuse un groupe vide, un libellé blanc, une demi-teinte non booléenne et des id de groupes doublonnés ou confondus avec des barres (#1452)', () => {
+  it('refuse un groupe vide, un libellé blanc, un alpha invalide, une clé historique et des id de groupes doublonnés ou confondus avec des barres (#1452, #1489)', () => {
     const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
     const base = spec().bars!
     const uneBarre = { segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }
     expect(avec({ ...base, bars: [{ barres: [] }] })).toContain('figure.bars.bars')
     expect(avec({ ...base, bars: [{ libelle: '   ', barres: [uneBarre] }] })).toContain('figure.bars.bars')
     expect(avec({ ...base, bars: [{ libelle: 'x'.repeat(121), barres: [uneBarre] }] })).toContain('figure.bars.bars')
-    expect(avec({ ...base, bars: [{ barres: [{ demiTeinte: 'oui', ...uneBarre }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...base, bars: [{ barres: [{ segments: [{ ...uneBarre.segments[0]!, alpha: 'oui' }] }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...base, bars: [{ barres: [{ demiTeinte: true, ...uneBarre }] }] })).toContain('figure.bars.bars')
     expect(avec({ ...base, bars: [{ extra: 1, barres: [uneBarre] }] })).toContain('figure.bars.bars')
     expect(avec({
       ...base,

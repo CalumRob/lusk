@@ -160,7 +160,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts)", {
     expect_null(res$descripteur$valid_combinations, info = id)
     expect_named(res$descripteur$sources,
                  c("source_id", "vintage_id", "observation_date",
-                   "publication_date", "license", "attribution"),
+                   "publication_date", "license", "attribution", "url"),
                  info = id)
   }
 })
@@ -708,16 +708,19 @@ test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descript
   # #1500 : prix_m2 (valeur) déclare sa Combinaison `moyenne_des_valeurs` —
   # seul son masque descripteur bouge ; son parquet et les deux composables
   # (mix_logements, distribution_dpe) sont inchangés.
+  # #1514 : attribution et url approuvées entrent dans sources des trois
+  # descripteurs — les trois masques descripteur bougent, les trois parquets
+  # restent identiques (aucune valeur ni provenance de fait ne bouge).
   epingles <- list(
     mix_logements = list(
       parquet = "f02826a8f89c372467645b334fd290d5ed3bf1af061f92353b2257a001cb550d",
-      masque = "f17012ed00021ca1358fb5beba36086fe0891e29deda01e1d97b2f774bc80a2e"),
+      masque = "b2a1f2eccb889d16ac9b3f5ebca31fe3fd78c08885d6a12451f0b16099d957ec"),
     prix_m2 = list(
       parquet = "3d01e4ee1a70d1bc56bfbf997f323ccd34012dee688e0012978a733b6defef7a",
-      masque = "e6cf65e2a4ce0d8e95a9de820368cf7ce386192e4c0bf2d6814b97546c7a530a"),
+      masque = "db612bfe3dbae4fc2505bc9089938629a2198e3610cb9e5827a180d5b2dbef3a"),
     distribution_dpe = list(
       parquet = "733c587946780994ba114a06139419ee8563121365b9abd81d7df80c0f406152",
-      masque = "15e5991ea3080253c53fe30d54a4bae92597f576c083b6b3082aedddbdf33d32"))
+      masque = "233fc1bc33289854b96af1e48cd62b89080b60e6d28a9a8922b602d888486604"))
   for (id in names(builders)) {
     res <- builders[[id]](agregats_pour_ressource(fx, id), fx$jeu, vintages_pour_ressource(fx, id))
     recu <- ronde_logement_v2(res, fx$jeu)

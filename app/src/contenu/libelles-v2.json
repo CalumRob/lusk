@@ -522,8 +522,7 @@
             "G102": "HÔTEL",
             "G103": "CAMPING",
             "G104": "INFORMATION TOURISTIQUE",
-            "G105": "AUTRES HÉBERGEMENTS COLLECTIFS TOURISTIQUES",
-            "ensemble": "Ensemble des équipements"
+            "G105": "AUTRES HÉBERGEMENTS COLLECTIFS TOURISTIQUES"
           }
         },
         "horizon": {
@@ -788,8 +787,7 @@
             "G102": "HÔTEL",
             "G103": "CAMPING",
             "G104": "INFORMATION TOURISTIQUE",
-            "G105": "AUTRES HÉBERGEMENTS COLLECTIFS TOURISTIQUES",
-            "ensemble": "Ensemble des équipements"
+            "G105": "AUTRES HÉBERGEMENTS COLLECTIFS TOURISTIQUES"
           }
         },
         "horizon": {
@@ -807,6 +805,54 @@
             "walk": "À pied",
             "transit": "Transports en commun",
             "transit_gain": "Gain des transports en commun sur la marche",
+            "bike_lts2": "Vélo (LTS2)",
+            "bike_lts4": "Vélo (LTS4)",
+            "car": "Voiture"
+          }
+        }
+      }
+    },
+    "aedar_diversite": {
+      "libelle": "Diversité des équipements accessibles",
+      "axes": {
+        "horizon": {
+          "libelle": "Temps d’accès",
+          "cles": {
+            "5": "5 min",
+            "10": "10 min",
+            "15": "15 min",
+            "20": "20 min"
+          }
+        },
+        "mode": {
+          "libelle": "Mode",
+          "cles": {
+            "walk": "À pied",
+            "transit": "Transports en commun",
+            "bike_lts2": "Vélo (LTS2)",
+            "bike_lts4": "Vélo (LTS4)",
+            "car": "Voiture"
+          }
+        }
+      }
+    },
+    "aedar_volume": {
+      "libelle": "Volume d’équipements accessibles",
+      "axes": {
+        "horizon": {
+          "libelle": "Temps d’accès",
+          "cles": {
+            "5": "5 min",
+            "10": "10 min",
+            "15": "15 min",
+            "20": "20 min"
+          }
+        },
+        "mode": {
+          "libelle": "Mode",
+          "cles": {
+            "walk": "À pied",
+            "transit": "Transports en commun",
             "bike_lts2": "Vélo (LTS2)",
             "bike_lts4": "Vélo (LTS4)",
             "car": "Voiture"

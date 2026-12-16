@@ -417,7 +417,7 @@ test_that("les descripteurs ne portent que des faits (champs exacts, unités, je
     expect_null(res$descripteur$valid_combinations, info = id)
     expect_named(res$descripteur$sources,
                  c("source_id", "vintage_id", "observation_date",
-                   "publication_date", "license", "attribution"), info = id)
+                   "publication_date", "license", "attribution", "url"), info = id)
     expect_identical(res$descripteur$sources$source_id,
                      sources_attendues[[id]], info = id)
     expect_identical(res$descripteur$sources$vintage_id,

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '@/cahier/cahier'
 import { createDeviceCahierStore } from '@/cahier/deviceStore'
-import { MISE_A_JOUR_REQUISE_TEXT } from '@/atelier/content/atelierContent'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
@@ -204,7 +204,15 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
       : wrapper.findAll('button').find((b) => b.text().trim() === 'Sources' || b.text().includes('Sources'))!
     await srcBtn.trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick()
-    expect(wrapper.get('.atelier-sources__liste').text()).toContain('INSEE')
+    const liste = wrapper.get('.atelier-sources__liste')
+    expect(liste.text()).toContain('INSEE')
+    const lien = liste.get('a')
+    expect(lien.text()).toBe('INSEE - Recensement')
+    expect(lien.attributes('href')).toBe('https://example.test/insee-rp')
+    expect(lien.attributes('target')).toBe('_blank')
+    expect(lien.attributes('rel')).toBe('noopener noreferrer')
+    expect(liste.text()).toContain('INSEE - Recensement (2023)')
+    expect(liste.text()).not.toContain('insee_rp')
     wrapper.unmount()
   })
 

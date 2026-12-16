@@ -25,10 +25,13 @@ from api.v2_reads import (
     AxisNotDeclaredError,
     CoordinateNotFoundError,
     DatabaseUnavailableError,
+    DuplicateTargetError,
+    InvalidTargetsError,
     ResourceNotForSetError,
     ResourceNotFoundError,
     ResponseTooLargeError,
     StaleReferenceError,
+    TargetNotFoundError,
     TargetSetNotFoundError,
     V2Config,
     V2ConfigError,
@@ -44,7 +47,8 @@ STATUSES = [(1, "measured"), (2, "suppressed"), (3, "not_available"),
 def source(source_id, vintage_id):
     return {"source_id": source_id, "vintage_id": vintage_id,
             "observation_date": "2024-01-01", "publication_date": None,
-            "license": None, "attribution": None}
+            "license": None, "attribution": None,
+            "url": f"https://example.test/{source_id}"}
 
 
 def descriptor(resource_id, *, composable=False, axes=(), target_set="tous_territoires",
@@ -219,6 +223,12 @@ class FakeConnection:
                 if known["id"] == params[0]:
                     return Result(row=(known["size"],))
             raise AssertionError(f"unknown set id {params}")
+        if "territory_type || ':' || t.territory_id" in query:
+            for known in world["sets"].values():
+                if known["id"] == params[0]:
+                    return Result(rows=[(f"{m[0]}:{m[1]}",)
+                                        for m in known["members"]])
+            raise AssertionError(f"unknown set id {params}")
         if "FROM target_set_member m" in query:
             for known in world["sets"].values():
                 if known["id"] == params[0]:
@@ -244,20 +254,45 @@ class FakeConnection:
         raise AssertionError(query)
 
     def _matching_cells(self, params):
-        """Apply (resource_id, target_set_id, containment[]) like the real query.
+        """Apply the real cells query, including its SQL-side cibles slice.
 
-        ``matched_override`` remains as an explicit escape hatch for scale counts
-        that cannot be canned as rows (the oversize pre-flight fixture).
+        The selected-form query binds one 1-based positions array per array
+        column before the usual ``(resource_id, target_set_id, containment)``
+        tail; projecting here emulates ``ARRAY(SELECT col[p] ...)`` exactly
+        (including PostgreSQL returning NULL for an out-of-bounds subscript).
+        ``matched_override`` remains as an explicit escape hatch for scale
+        counts that cannot be canned as rows (the oversize pre-flight fixture).
         """
-        resource_id, set_id, containment = params
+        if len(params) > 3:
+            positions = list(params[0])
+            resource_id, set_id, containment = params[-3:]
+        else:
+            positions = None
+            resource_id, set_id, containment = params
         resource = self.world["resources"][resource_id]
         if resource.get("matched_override") is not None:
             return resource["matched_override"]
         if set_id != resource["set_id"]:
             return []
         wanted = set(containment)
-        return [cell for cell in resource["cells"]
-                if wanted <= set(cell[0])]
+        cells = [cell for cell in resource["cells"]
+                 if wanted <= set(cell[0])]
+        if positions is None:
+            return cells
+        return [self._project_cell(cell, positions) for cell in cells]
+
+    @staticmethod
+    def _project_cell(cell, positions):
+        def pick(array):
+            if array is None:
+                # Mirror PostgreSQL: ARRAY(SELECT col[p] FROM unnest(positions))
+                # over a NULL column yields an array of NULLs, not NULL.
+                return [None for _ in positions]
+            return [array[p - 1] if 1 <= p <= len(array) else None
+                    for p in positions]
+        coordinate, values, numerators, denominators, codes, set_ids = cell
+        return (coordinate, pick(values), pick(numerators), pick(denominators),
+                pick(codes), pick(set_ids))
 
 
 class FakePool:
@@ -786,6 +821,200 @@ def test_serialize_body_is_compact_utf8_and_refuses_non_finite():
         '{"a":"hab/km²","b":[1.5,null]}'.encode("utf-8")
     with pytest.raises(ValueError):
         v2_reads.serialize_body({"x": float("nan")})
+
+
+# --- cibles: optional target filter (#1521) ------------------------------------------
+
+
+def test_values_cibles_sql_projects_requested_slots_in_postgresql():
+    reader, conn, _world = make_reader()
+    body = reader.values("densite",
+                         cibles=["epci:242900077", "commune:29001"])
+    (query, params) = conn.cell_fetch_calls[-1]
+    for column in ("values", "numerators", "denominators", "statuses",
+                   "source_set_ids"):
+        assert (
+            f"ARRAY(SELECT c.{column}[p] FROM unnest(%s::int[]) "
+            f"WITH ORDINALITY AS u(p, o) ORDER BY o) AS {column}") in query
+    # set order is 29001, 29002, epci -> requested slots are 3 then 1 (1-based)
+    assert params == ([3, 1], [3, 1], [3, 1], [3, 1], [3, 1],
+                      "densite", 1, [])
+    assert body["rows"][0]["values"] == [0.0, 12.5]
+
+    # Whole-resource reads keep the unchanged query with no slicing.
+    whole = reader.values("densite")
+    (whole_query, whole_params) = conn.cell_fetch_calls[-1]
+    assert "ARRAY(" not in whole_query
+    assert whole_params == ("densite", 1, [])
+    assert whole["rows"][0]["values"] == [12.5, None, 0.0]
+
+
+def test_values_cibles_single_target_slices_aligned_arrays_and_echoes_targets():
+    reader, conn, _world = make_reader()
+    body = reader.values("densite", cibles=["commune:29002"])
+    assert body["targets"] == ["commune:29002"]
+    assert body["resource_id"] == "densite"
+    assert body["target_set"] == "tous_territoires"
+    (row,) = body["rows"]
+    assert row["values"] == [None]
+    assert row["statuses"] == ["not_available"]
+    assert row["source_set_indexes"] == [1]
+    assert len(conn.cell_fetch_calls) == 1
+
+    # The whole-resource body is byte-identical to the pre-filter contract.
+    whole = reader.values("densite")
+    assert "targets" not in whole
+    assert whole["rows"][0]["values"] == [12.5, None, 0.0]
+
+
+def test_values_cibles_composable_slices_in_request_order():
+    reader, _conn, _world = make_reader()
+    # set order is 29001, 29002, epci; request epci then 29001 (reordered).
+    body = reader.values("part_passoires",
+                         cibles=["epci:242900077", "commune:29001"])
+    assert body["targets"] == ["epci:242900077", "commune:29001"]
+    (row,) = body["rows"]
+    assert row["numerators"] == [7.0, 30.0]
+    assert row["denominators"] == [10.0, 100.0]
+    assert row["statuses"] == ["measured", "measured"]
+    assert row["source_set_indexes"] == [1, 1]
+    assert "values" not in row
+
+
+def test_values_cibles_combine_with_axis_filters():
+    reader, _conn, _world = make_reader()
+    body = reader.values("aedar_mini", filters={"typequ": "A104"},
+                         cibles=["epci:242900077"])
+    assert body["targets"] == ["epci:242900077"]
+    assert [row["coordinate"] for row in body["rows"]] == [
+        {"typequ": "A104", "measure": "m1"},
+        {"typequ": "A104", "measure": "m2"},
+    ]
+    assert [row["values"] for row in body["rows"]] == [[10.0], [20.0]]
+
+
+def test_values_cibles_unknown_target_is_typed_404_and_fetches_no_cells():
+    reader, conn, _world = make_reader()
+    with pytest.raises(TargetNotFoundError) as caught:
+        reader.values("densite", cibles=["commune:29001", "commune:99999"])
+    assert caught.value.status == 404
+    assert caught.value.code == "target_not_found"
+    assert caught.value.detail()["target"] == "commune:99999"
+    assert caught.value.detail()["target_set"] == "tous_territoires"
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_cibles_target_outside_the_resources_set_is_unknown():
+    world = build_world()
+    descriptor_communes = descriptor("densite_communes", target_set="communes")
+    world["resources"]["densite_communes"] = {
+        "set_id": 2, "set_slug": "communes",
+        "descriptor": descriptor_communes,
+        "content_hash": "ee" * 32, "reference_version": REF,
+        "row_count": 1, "element_count": 2,
+        "published_at": "2026-12-05T09:00:00+00:00",
+        "cells": [([], [12.5, None], None, None, [1, 3], [11, 11])],
+    }
+    reader, conn, _world = make_reader(world)
+    # epci:242900077 is a reference member (set 1) but not of set `communes`.
+    with pytest.raises(TargetNotFoundError) as caught:
+        reader.values("densite_communes", cibles=["epci:242900077"])
+    assert caught.value.detail()["target_set"] == "communes"
+    assert conn.cell_fetch_calls == []
+    body = reader.values("densite_communes", cibles=["commune:29002"])
+    assert body["rows"][0]["values"] == [None]
+    assert body["targets"] == ["commune:29002"]
+
+
+def test_values_cibles_duplicate_or_empty_list_is_typed_422():
+    reader, conn, _world = make_reader()
+    with pytest.raises(DuplicateTargetError) as caught:
+        reader.values("densite", cibles=["commune:29001", "commune:29001"])
+    assert caught.value.status == 422
+    assert caught.value.code == "duplicate_target"
+    assert caught.value.detail()["target"] == "commune:29001"
+    with pytest.raises(InvalidTargetsError) as empty:
+        reader.values("densite", cibles=[])
+    assert empty.value.status == 422
+    assert empty.value.code == "invalid_targets"
+    assert conn.cell_fetch_calls == []
+
+
+def test_etag_values_covers_the_ordered_target_list():
+    base = v2_reads.etag_values("ab" * 32, "tous_territoires", [])
+    one = v2_reads.etag_values("ab" * 32, "tous_territoires", [],
+                               targets=["commune:29001"])
+    two = v2_reads.etag_values("ab" * 32, "tous_territoires", [],
+                               targets=["commune:29001", "commune:29002"])
+    two_again = v2_reads.etag_values("ab" * 32, "tous_territoires", [],
+                                     targets=("commune:29001", "commune:29002"))
+    reversed_order = v2_reads.etag_values(
+        "ab" * 32, "tous_territoires", [],
+        targets=["commune:29002", "commune:29001"])
+    filtered = v2_reads.etag_values("ab" * 32, "tous_territoires",
+                                    [("typequ", "A104")],
+                                    targets=["commune:29001"])
+    assert two == two_again
+    assert len({base, one, two, reversed_order, filtered}) == 5
+    with pytest.raises(DuplicateTargetError):
+        v2_reads.etag_values("ab" * 32, "tous_territoires", [],
+                             targets=["commune:29001", "commune:29001"])
+    with pytest.raises(InvalidTargetsError):
+        v2_reads.etag_values("ab" * 32, "tous_territoires", [], targets=[])
+    with pytest.raises(InvalidTargetsError):
+        v2_reads.validate_targets([1])
+
+
+def test_cibles_preflight_size_counts_selected_targets_only():
+    reader, conn, _world = make_reader()
+    whole = reader.preflight_values(reader.resolve_values("densite"))
+    assert whole.set_size == 3
+    assert whole.selected_target_count == 3
+    assert whole.estimated_bytes == v2_reads.estimate_response_bytes(1, 3)
+    sliced = reader.preflight_values(reader.resolve_values(
+        "densite", cibles=["commune:29002"]))
+    assert sliced.set_size == 3
+    assert sliced.selected_target_count == 1
+    assert sliced.matched_rows == 1
+    assert sliced.estimated_bytes == v2_reads.estimate_response_bytes(1, 1)
+    assert conn.cell_fetch_calls == []
+
+
+def test_cibles_size_guard_counts_the_requested_targets(monkeypatch):
+    reader, conn, _world = make_reader()
+    # Whole read: 1 row x 3 targets = 4096 + 256 + 3*56 = 4520 estimated.
+    # One cible: 1 row x 1 target = 4408 — under a 4500-byte limit.
+    monkeypatch.setattr(v2_reads, "LIMIT_BYTES", 4500)
+    with pytest.raises(ResponseTooLargeError) as caught:
+        reader.values_body(reader.resolve_values("densite"))
+    assert caught.value.elements == 3
+    assert conn.cell_fetch_calls == []
+    body = reader.values_body(reader.resolve_values(
+        "densite", cibles=["commune:29001"]))
+    assert b'"values":[12.5]' in body
+    assert conn.cell_fetch_calls != []
+
+
+def test_cibles_resolution_precedes_axes_and_stale_refusal():
+    world = build_world()
+    world["resources"]["aedar_mini"]["reference_version"] = "ref-old"
+    world["resources"]["aedar_mini"]["descriptor"]["reference_version"] = "ref-old"
+    reader, conn, _world = make_reader(world)
+    with pytest.raises(TargetNotFoundError):
+        reader.values("aedar_mini", cibles=["commune:99999"])
+    with pytest.raises(DuplicateTargetError):
+        reader.values("aedar_mini", cibles=["commune:29001", "commune:29001"],
+                      filters={"bogus": "x"})
+    assert conn.cell_fetch_calls == []
+
+
+def test_cibles_shorter_cell_array_is_an_integrity_error():
+    world = build_world()
+    world["resources"]["densite"]["cells"][0] = (
+        [], [12.5, None], None, None, [1, 3], [11, 11])
+    reader, _conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError):
+        reader.values("densite", cibles=["epci:242900077"])
 
 
 # --- ETags, coordinate stripping, prepared flow -----------------------------------------

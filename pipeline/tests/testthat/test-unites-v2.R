@@ -7,13 +7,15 @@
 test_that("la table unique des unités v2 porte les échelles attendues", {
   unites <- lire_unites_v2()
   expect_true(all(c("%", "hab/km\u00b2", "\u2030/an", "km / 1 000 hab.",
-                    "places / 1 000 hab", "\u20ac/m\u00b2") %in% names(unites)))
+                    "places / 1 000 hab", "\u20ac/m\u00b2",
+                    "types d\u2019\u00e9quipements") %in% names(unites)))
   expect_identical(unname(unites[["%"]]), 100)
   expect_identical(unname(unites[["\u2030/an"]]), 1000)
   expect_identical(unname(unites[["km / 1 000 hab."]]), 1000)
   expect_identical(unname(unites[["places / 1 000 hab"]]), 1000)
   expect_identical(unname(unites[["hab/km\u00b2"]]), 1)
   expect_identical(unname(unites[["\u20ac/m\u00b2"]]), 1)
+  expect_identical(unname(unites[["types d\u2019\u00e9quipements"]]), 1)
 })
 
 test_that("la garde d'unité accepte une unité de la table et refuse une inconnue", {

@@ -346,16 +346,12 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(droite.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec)).toEqual([['b', 'c', 'a']])
   })
 
-  it('le panneau règle la demi-teinte d’une sous-barre et persiste le réglage', async () => {
+  it('le panneau n’offre plus le toggle Demi-teinte (l’alpha vit dans Territoire(s), #1489)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     // Un clic sélectionne la sous-barre b (sélection simple).
     await wrapper.find('[data-barre-id="b"]').trigger('click')
-    const bascule = wrapper.find('[data-demi-teinte]')
-    expect(bascule.attributes('aria-pressed')).toBe('false')
-    await bascule.trigger('click')
-    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
-    expect(next.bars[1]!.barres[0]!.demiTeinte).toBe(true)
-    expect(next.bars[0]!.barres[0]!.demiTeinte).toBeUndefined()
+    expect(wrapper.find('[data-demi-teinte]').exists()).toBe(false)
+    expect(wrapper.find('[data-alpha-plage]').exists()).toBe(false)
   })
 
   it('le panneau écrit le libellé du créneau par l’id du groupe et le rend à l’auto par un blanc', async () => {
