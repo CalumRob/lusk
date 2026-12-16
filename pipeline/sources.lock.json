@@ -402,9 +402,9 @@
   {
     "source_id": "bpe_b316",
     "url": "https://www.insee.fr/fr/statistiques/fichier/8217525/BPE25.parquet",
-    "sha256": "3bad0dc8b02eff0bee86832acf97fdeccef02116bbeb8a6dca2ad0e99d054f6a",
-    "bytes": 172025693,
-    "acquired_at": "2026-11-18",
+    "sha256": "a776ceed9e56ec960486f9bb745ffc85b12914424e4da5918a1bec2c6e819b60",
+    "bytes": 171887010,
+    "acquired_at": "2026-12-16",
     "vintage_basis": "declaree",
     "vintage": "2025",
     "date_reference": "2025-01-01"
