@@ -458,6 +458,40 @@ Searches the retained published territory reference with bounded query inputs.
   unavailable focal. Requesting no rank field keeps the previous per-cell
   response exactly.
 
+## API v2 read routes (#1357, #1521)
+
+API v2 is a separate app (`uvicorn api.v2_main:app`) wired to the `lusk_v2`
+database (ADR-0053); the generated inventory above covers the v1 app only.
+Three cacheable `GET` routes, each with
+`Cache-Control: public, max-age=300, must-revalidate` and a strong ETag:
+
+- `GET /api/v2/catalogue`: live reference version and published resources.
+- `GET /api/v2/targets/{set}`: a target set's members in set order.
+- `GET /api/v2/values/{resource}`: decoded rows of one resource.
+
+`values` accepts optional coordinate filters (one query parameter per declared
+axis, e.g. `?typequ=A104`) and, since #1521 (amending #1366 decision Q1), an
+optional `cibles` target filter: one or more target keys of the resource's
+target set, written `type:code` (e.g. `commune:35238`). **The one parameter
+form is repeatable**, `?cibles=commune:35238&cibles=commune:29001`, never
+comma-separated (a comma-joined value is an unknown target). The response keeps
+the same shape, with its aligned arrays sliced to the requested targets **in
+request order**, and echoes the ordered list in `targets`; a whole-resource
+read (no `cibles`) keeps its pre-#1521 body and ETag unchanged. `cibles`
+combines with the axis filters. An unknown target (not a member of the
+resource's target set, including an empty value) answers `404` with
+`code: "target_not_found"` (`target`, `target_set`); a target repeated in the
+list answers `422` with `code: "duplicate_target"` (`target`). The strong ETag
+covers `content_hash`, target set, axis filters and the ordered target list, so
+reordering or changing the targets changes the ETag. The one 32 MiB size limit
+still applies (its estimate counts only the selected targets); a response over
+it is `413 response_too_large`. Errors use the same
+`{"detail": {"code", "message", …}}` envelope; a stale reference is
+`409 stale_reference`.
+
+Whole-resource reads remain the default for figures that compare; `cibles` is
+for figures about one territory (#1366 Q1 amendment, 2026-12-16).
+
 ## Retired route families
 
 Theme/family-specific facts and comparisons, direct indicator/profile/series
