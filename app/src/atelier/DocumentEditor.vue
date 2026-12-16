@@ -17,17 +17,21 @@ import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './edit
 import { setFigureAttrs } from './figureAttrs'
 import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
-import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
-import { avecSousTitreActiveSiFiltreAjoute } from '@/cahier/figure/core/filtre'
-import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
-import { changerCourbe, type ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
+import { categoriesFigure, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import {
+  changerPartieBarres, changerPartieCourbe, commettreFigure,
+  definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
+  definirRepere, retirerEncodage, retirerFiltre,
+  type ChangementBarres, type ChangementCourbe, type ChangementCouleurs,
+} from '@/cahier/figure/operations'
+import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
-import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -341,17 +345,16 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     if (!model) return
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
+    const legendeMarque = descripteurMarqueOptionnel(spec.mark)?.legendeDocument(spec, model)
     node.forEach((child, offset) => {
       const name = child.type.name as NomNoeudTexteFigure
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
       const from = pos + 1 + offset + 1
       const to = from + child.content.size
-      if (name === 'figureLegend' && ((spec.bars && model.bars) || (spec.courbe && model.courbe) || (!spec.bars && !spec.courbe && spec.encodings.colour && 'kind' in spec.encodings.colour))) {
+      if (name === 'figureLegend' && legendeMarque) {
         // Entrées de légende (#1369) : réconciliation par clé, comme les textes
         // auto — une entrée éditée (`auto: false`, formatage compris) garde son
         // contenu tant que sa clé est là ; les autres suivent les données.
-        // Barres : entrées du modèle de barres ; Nuage en couleur référence
-        // (#1369 r17) : les entrées catégorielles du modèle de grammaire.
         const typeEntree = state.schema.nodes.figureLegendEntry
         if (!typeEntree) return
         const existantes = new Map<string, { node: PMNode; auto: boolean }>()
@@ -360,22 +363,10 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
             existantes.set(String(petit.attrs.key ?? ''), { node: petit, auto: petit.attrs.auto !== false })
           }
         })
-        // Barres (#1452) : une entrée par sous-barre, nommée par son id ; les
-        // nœuds hérités (clé = clé de couleur) restent retrouvables par la
-        // catégorie — une entrée éditée survit à la migration des clés.
-        const entreesModele = spec.bars && model.bars
-          ? model.bars.legend.map((entree) => ({
-            key: entree.key,
-            categoryKey: entree.categoryKey,
-            label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
-          }))
-          : spec.courbe && model.courbe
-            ? model.courbe.legend.map((entree) => ({
-              key: entree.key,
-              categoryKey: entree.categoryKey,
-              label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
-            }))
-            : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, categoryKey: undefined, label: entree.label }))
+        // Une entrée par clé de modèle ; les nœuds hérités (clé = clé de couleur)
+        // restent retrouvables par la catégorie — une entrée éditée survit à la
+        // migration des clés (#1452).
+        const entreesModele = legendeMarque.entrees
         const consommees = new Set<string>()
         const nouvelles = entreesModele.map((entree) => {
           // Chaque nœud existant ne sert qu'UNE fois (#1452 revue) : clé exacte
@@ -413,7 +404,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           else if (!vuEntree && petit.type.name === 'text') titreActuel += petit.text ?? ''
         })
         const legendeAuto = (child.attrs as { auto?: boolean }).auto !== false
-        const sourceCouleurToile = spec.bars?.colourSource ?? spec.courbe?.colourSource
+        const sourceCouleurToile = legendeMarque.sourceCouleur
         const titreDefaut = sourceCouleurToile === 'territoire'
           ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
           : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
@@ -605,26 +596,8 @@ function insertTable(rows: number, cols: number) { if (editor.value?.isActive('t
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
   if (!ed) return
-  // Même commit que l'édition (#1089 revue) : une figure neuve filtrée démarre sous-titre actif.
-  const specFinale = avecSousTitreActiveSiFiltreAjoute(null, spec)
-  ;(ed.storage as any).figureTextAuto.suppress = true
-  try {
-    ed.chain().focus().insertContent({
-      type: 'figure',
-      attrs: { spec: specFinale, id: nextFigureId() },
-      content: [
-        { type: 'figureTitle', attrs: { auto: true } },
-        { type: 'figureSubtitle', attrs: { auto: true } },
-        { type: 'figureAxisX', attrs: { auto: true } },
-        { type: 'figureAxisY', attrs: { auto: true } },
-        { type: 'figureLegend', attrs: { auto: true } },
-        { type: 'figureSource', attrs: { auto: true } },
-      ],
-    }).run()
-  } finally {
-    ;(ed.storage as any).figureTextAuto.suppress = false
-  }
-  syncFigureDefaults(ed)
+  // Même commit que l'édition (#1089 revue) : insertion via l'écrivain (avant = null).
+  ecrireFigure(ed, 'insertion', spec)
 }
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
 
@@ -662,6 +635,52 @@ const toolbarState = computed(() => ({
   figureReference: figureCtx?.reference.value ?? null,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
+
+/**
+ * Unique point d'application de la Cohérence de figure dans l'éditeur.
+ * Insertion = commit depuis null (les couleurs héritées d'une spec copiée sont
+ * purgées, faute de cellule « avant » à comparer) ; édition = commit avant→après.
+ */
+function specCommise(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
+  return commettreFigure(avant, apres)
+}
+
+/**
+ * L'unique écrivain de figure de l'éditeur (ADR-0058) : applique la
+ * Cohérence de figure puis synchronise les textes/entrées par défaut.
+ * Un seul commit = un seul pas d'annulation.
+ */
+function ecrireFigure(
+  ed: Editor,
+  cible: { pos: number; attrs: Record<string, unknown> } | 'insertion',
+  apres: CahierFigureSpec,
+): void {
+  if (cible === 'insertion') {
+    const specFinale = specCommise(null, apres)
+    ;(ed.storage as any).figureTextAuto.suppress = true
+    try {
+      ed.chain().focus().insertContent({
+        type: 'figure',
+        attrs: { spec: specFinale, id: nextFigureId() },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true } },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }).run()
+    } finally {
+      ;(ed.storage as any).figureTextAuto.suppress = false
+    }
+    syncFigureDefaults(ed)
+    return
+  }
+  const avant = (cible.attrs.spec as CahierFigureSpec | undefined) ?? null
+  setFigureAttrs(ed, cible.pos, { ...cible.attrs, spec: specCommise(avant, apres) })
+  syncFigureDefaults(ed)
+}
 
 const toolbarActions = {
   bold: () => chain()?.toggleBold().run(),
@@ -704,40 +723,24 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    const colours: FigureColours = { ...(spec.colours ?? {}) }
-    if (color) colours.mark = color
-    else delete colours.mark
-    if (Object.keys(colours).length === 0) delete spec.colours
-    else spec.colours = colours
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirCouleurMarque(spec, color))
   },
   setFigureCategoryColor: (key: string, color: string | null) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    const colours: FigureColours = { ...(spec.colours ?? {}) }
-    const categories: Record<string, string> = { ...(colours.categories ?? {}) }
-    if (color) categories[key] = color
-    else delete categories[key]
-    if (Object.keys(categories).length === 0) delete colours.categories
-    else colours.categories = categories
-    if (Object.keys(colours).length === 0) delete spec.colours
-    else spec.colours = colours
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
-    // Les entrées de légende du document suivent les teintes courantes (#1369 r18).
-    syncFigureDefaults(ed)
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirCouleurCategorie(spec, key, color))
   },
-  setFigureColours: (change: { scale?: unknown | null; categories?: Record<string, string> | null }) => {
+  setFigureColours: (change: ChangementCouleurs) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specAvecCouleurs(spec, change as any) })
-    syncFigureDefaults(ed)
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirCouleurs(spec, change))
   },
   /** Retire une variable : la Cellule et, pour Couleur, l'échelle qui la décrit. */
   removeFigureEncoding: (encoding: FigureEncoding) => {
@@ -746,19 +749,16 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, retirerEncodage(spec, encoding))
   },
-  /** Retire le filtre entier (#1089) : même chemin d'écriture que les encodages (undo identique) ; le drapeau du sous-titre est conservé tel quel. */
+  /** Retire le filtre entier (#1089) : un seul pas d'annulation ; le sous-titre reste tel quel. */
   removeFigureFilter: () => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    const suivant = { ...spec }
-    delete suivant.filtre
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: suivant })
-    syncFigureDefaults(ed)
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, retirerFiltre(spec))
   },
   editFigure: (encoding?: string) => {
     // The Figure under edition is remembered by id: the modal can outlive the
@@ -772,9 +772,8 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    spec.display = { ...spec.display, [key]: value }
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirAffichage(spec, key, value))
   },
   /** Les options de Barres de la boîte à outils (#1369) : la part, jamais les Cellules. */
   setFigureBars: (change: ChangementBarres) => {
@@ -783,11 +782,9 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    if (!spec.bars) return
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, change) } })
-    // Les options de Barres changent les clés/libellés de légende : les
-    // entrées du document se resynchronisent comme les textes auto (#1369).
-    syncFigureDefaults(ed)
+    const apres = changerPartieBarres(spec, change)
+    if (apres === spec) return
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, apres)
   },
   /** Les options de la part Courbe (#1471) : la part, jamais les Cellules. */
   setFigureCourbe: (change: ChangementCourbe) => {
@@ -796,35 +793,18 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    if (!spec.courbe) return
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, courbe: changerCourbe(spec.courbe, change) } })
-    // Les options de la Courbe changent les clés/libellés de légende : les
-    // entrées du document se resynchronisent comme les textes auto (#1471).
-    syncFigureDefaults(ed)
+    const apres = changerPartieCourbe(spec, change)
+    if (apres === spec) return
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, apres)
   },
-  /** Le repère d'un axe (#1369 r19) : Nuage → emplacement de la spec ; Barres → emplacement de la part Barres, jamais les encodages. */
-  setFigureRepere: (axe: 'x' | 'y', repere: FigureRepere | null) => {
+  /** Le repère d'un axe (#1369 r19) : le descripteur de marque choisit l'emplacement. */
+  setFigureRepere: (axe: FigureRepereAxis, repere: Parameters<typeof definirRepere>[2]) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    if (spec.bars) {
-      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, { reperes: { [axe]: repere } }) } })
-      syncFigureDefaults(ed)
-      return
-    }
-    if (spec.courbe) {
-      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, courbe: changerCourbe(spec.courbe, { reperes: { [axe]: repere } }) } })
-      syncFigureDefaults(ed)
-      return
-    }
-    const reperes: NonNullable<CahierFigureSpec['reperes']> = { ...(spec.reperes ?? {}) }
-    if (repere) reperes[axe] = repere
-    else delete reperes[axe]
-    if (Object.keys(reperes).length) spec.reperes = reperes
-    else delete spec.reperes
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, definirRepere(spec, axe, repere))
   },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
@@ -832,16 +812,8 @@ const toolbarActions = {
     const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
     figureEnEdition = null
     if (!found) return
-    // Une Couleur changée par le dialogue repart de son défaut : les couleurs
-    // héritées décrivaient l'ancienne variable (#1369 r15).
-    // Ajout d'un filtre : le sous-titre s'active au même commit (#1089 revue, lien dur).
-    const specFinal = avecSousTitreActiveSiFiltreAjoute(
-      found.node.attrs.spec as CahierFigureSpec,
-      specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec),
-    )
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specFinal })
+    ecrireFigure(ed, { pos: found.pos, attrs: found.node.attrs }, spec)
     figureEditEncoding.value = null
-    syncFigureDefaults(ed)
   },
   removeFigure: () => {
     const ed = editor.value
@@ -942,7 +914,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
-        @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => toolbarActions.setFigureColours(v)"
+        @set-figure-colours="(v: ChangementCouleurs) => toolbarActions.setFigureColours(v)"
         @remove-figure-encoding="(enc: FigureEncoding) => toolbarActions.removeFigureEncoding(enc)"
         @remove-figure-filter="() => toolbarActions.removeFigureFilter()"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"

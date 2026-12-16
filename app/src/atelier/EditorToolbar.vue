@@ -15,6 +15,7 @@ import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels
 import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import { type ChangementCourbe, uniteCourbeVerrouillee } from '@/cahier/figure/courbe/brouillon'
+import type { ChangementCouleurs } from '@/cahier/figure/operations'
 import { sousBarres } from '@/cahier/figure/barres/types'
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -111,7 +112,7 @@ const emit = defineEmits<{
   setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
   setFigureCategoryColor: [key: string, color: string | null]
-  setFigureColours: [change: { scale?: unknown | null; categories?: Record<string, string> | null }]
+  setFigureColours: [change: ChangementCouleurs]
   removeFigureEncoding: [encoding: FigureEncoding]
   removeFigureFilter: []
   editFigure: [encoding?: FigureEncoding]
@@ -293,7 +294,7 @@ const barreCouleurs = computed(() => (categoriel.value
   ? (props.figureCategories ?? []).map((categorie) => categorie.color)
   : modeleBarre.value.colors))
 
-function changerEchelle(scale: unknown, categories: Record<string, string> | null = null) {
+function changerEchelle(scale: ChangementCouleurs['scale'], categories: ChangementCouleurs['categories'] = null) {
   emit('setFigureColours', { scale, categories })
 }
 /** Séquentielle ↔ divergente (#1391) : premier/dernier arrêts conservés, centre gris chaud inséré ou retiré. */
@@ -322,7 +323,7 @@ function basculerArret(index: number) {
   arretOuvert.value = arretOuvert.value === index ? null : index
 }
 function choisirClasses(classes: number) {
-  changerEchelle({ ...echelle.value, mode: 'classes', classes })
+  changerEchelle({ ...echelle.value, mode: 'classes', classes: classes as 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 })
 }
 function choisirMode(mode: 'classes' | 'continu') {
   changerEchelle({ ...echelle.value, mode })
