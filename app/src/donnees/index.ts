@@ -11,6 +11,9 @@
  */
 
 export { catalogue, etatSession, reference, ressource, type EtatSession } from './couche'
+export type {
+  CelluleCoordinate, CelluleCoordinateValue, CelluleDeclaration,
+} from './cellule'
 export {
   cleTerritoire,
   GENRES_NOMBRE,

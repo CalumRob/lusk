@@ -33,7 +33,7 @@ import type {
 } from '@/cahier/figure/barres/types'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import type { Territoire } from '@/payload/types'
-import { observationCohort } from './helpers/atelierFixtures'
+import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
 /* ------------------------------------------------------------------ fixtures */
 
@@ -188,16 +188,21 @@ function rowsPour(type: string): Array<[string, number | null]> {
   return [['22001', 0.4], ['22002', 0.2], ['29001', 0.7], ['29002', 0.1]]
 }
 
-function fakeFetch(): ReturnType<typeof vi.fn> {
-  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? '{"items":[]}')) as {
-      items: Array<{ id: string; resource: string; target: { type: string } }>
-    }
-    const results = (body.items ?? []).map((item) => ({
-      id: item.id, resource: item.resource, status: 'available',
-      data: observationCohort(item.resource, item.target.type as 'commune', rowsPour(item.target.type)),
-    }))
-    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+function fakeFetch(): FakeFetchV2 {
+  return apiV2DepuisDecouverte({
+    reference,
+    decouverte: discovery,
+    valeurs: Object.fromEntries(discovery.map((ressource) => [
+      ressource.resource_id,
+      {
+        parNiveau: {
+          region: rowsPour('region'),
+          departement: rowsPour('departement'),
+          epci: rowsPour('epci'),
+          commune: rowsPour('commune'),
+        },
+      },
+    ])),
   })
 }
 

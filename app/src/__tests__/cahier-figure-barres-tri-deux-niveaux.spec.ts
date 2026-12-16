@@ -61,11 +61,11 @@ function cohorte(cell: { resource: string; coordinates: Record<string, string> }
 }
 
 const cohorts: AdmittedCohort[] = [
-  cohorte(voiture, 'commune', [['22001', 0.5], ['22002', 0.25]]),
-  cohorte(velo, 'commune', [['22001', 0.2], ['22002', 0.1]]),
+  cohorte(voiture, 'commune', [['22001', 50], ['22002', 25]]),
+  cohorte(velo, 'commune', [['22001', 20], ['22002', 10]]),
   cohorte(age, 'commune', [['22001', 40]]),
-  cohorte(voiture, 'region', [['53', 0.6]]),
-  cohorte(velo, 'region', [['53', 0.3]]),
+  cohorte(voiture, 'region', [['53', 60]]),
+  cohorte(velo, 'region', [['53', 30]]),
 ]
 
 const cahier: Territoire = atelierReferenceFixture.find((t) => t.territoire === '22001')!

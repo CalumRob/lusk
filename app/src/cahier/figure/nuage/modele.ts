@@ -11,7 +11,6 @@
 import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import { celluleStatusReason } from '@/payload/celluleStatus'
-import { valeurAffichage } from '@/payload/selectors'
 import type { Territoire } from '@/payload/types'
 
 import {
@@ -145,8 +144,6 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
   const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined
   const colourResource = colourCell ? resourceOf(discovery, colourCell.resource) : undefined
-  const xUnit = xCell ? celluleUnit(xResource, xCell) : null
-  const yUnit = yCell ? celluleUnit(yResource, yCell) : null
   const colourUnit = colourCell ? celluleUnit(colourResource, colourCell) : null
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
@@ -185,11 +182,11 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     } else if (xCell) {
       if (recalculMembres) {
         const recalcule = recalculerValeurSurPassants(xCell, analyseFiltre, contexteFiltre)
-        x = recalcule.valeur === null ? null : valeurAffichage(recalcule.valeur, xUnit)
+        x = recalcule.valeur === null ? null : recalcule.valeur
         if (recalcule.raison) reasons.push(`${celluleTexte(xResource, xCell)} : ${recalcule.raison}`)
       } else {
         const resolved = resolveCohortValue(xCell, level, territory.territoire, index)
-        x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
+        x = resolved.value === null ? null : resolved.value
         if (resolved.reason) {
           reasons.push(`${celluleTexte(xResource, xCell)} : ${resolved.reason}`)
         }
@@ -200,11 +197,11 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     } else if (yCell) {
       if (recalculMembres) {
         const recalcule = recalculerValeurSurPassants(yCell, analyseFiltre, contexteFiltre)
-        y = recalcule.valeur === null ? null : valeurAffichage(recalcule.valeur, yUnit)
+        y = recalcule.valeur === null ? null : recalcule.valeur
         if (recalcule.raison) reasons.push(`${celluleTexte(yResource, yCell)} : ${recalcule.raison}`)
       } else {
         const resolved = resolveCohortValue(yCell, level, territory.territoire, index)
-        y = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
+        y = resolved.value === null ? null : resolved.value
         if (resolved.reason) {
           reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
         }
@@ -214,12 +211,12 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
       if (recalculMembres && analyseFiltre.passants.length > 0) {
         const recalcule = recalculerValeurSurPassants(colourCell, analyseFiltre, contexteFiltre)
         if (recalcule.valeur !== null && Number.isFinite(recalcule.valeur)) {
-          colourValue = valeurAffichage(recalcule.valeur, colourUnit)
+          colourValue = recalcule.valeur
         }
       } else if (!recalculMembres) {
         const resolved = resolveColour(colourCell, level, territory, index)
         if (resolved.value !== null && Number.isFinite(resolved.value)) {
-          colourValue = valeurAffichage(resolved.value, colourUnit)
+          colourValue = resolved.value
         }
       }
       // Missing/non-numeric colour value must not exclude a plotted x/y point (#1336).
@@ -322,17 +319,15 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
       if (filtreResolu.erreur) return undefined
       const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, focal, 'nuage', contexteFiltre)
       if (analyseFiltre.exclus) return undefined
-      const ressource = resourceOf(discovery, repere.cellule.resource)
-      const uniteRepere = celluleUnit(ressource, repere.cellule)
       if (analyseFiltre.effet === 'membres') {
         if (analyseFiltre.passants.length === 0) return undefined
         const recalcule = recalculerValeurSurPassants(repere.cellule, analyseFiltre, contexteFiltre)
         if (recalcule.valeur === null || !Number.isFinite(recalcule.valeur)) return undefined
-        value = valeurAffichage(recalcule.valeur, uniteRepere)
+        value = recalcule.valeur
       } else {
         const lecture = resolveCohortValue(repere.cellule, focal.type as FigureLevel, focal.territoire, index)
         if (lecture.value === null || !Number.isFinite(lecture.value)) return undefined
-        value = valeurAffichage(lecture.value, uniteRepere)
+        value = lecture.value
       }
     }
     return { value, ...(libelle ? { label: libelle } : {}), axis: axe }

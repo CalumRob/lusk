@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 
@@ -87,5 +87,19 @@ describe('DataChooser reader-facing labels (#1327 review)', () => {
     expect(celluleCoordinateName(producerLabeled, 'typequ')).toBe('Type déclaré')
     // unknown coordinate falls back to Détail
     expect(celluleCoordinateName(res, 'unknown_coord')).toBe('Détail')
+  })
+
+  it('omet une valeur sans libellé plutôt que de montrer sa clé brute, avec avertissement', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { celluleCoordinateLabel } = await import('@/atelier/celluleLabels')
+      const res = discovery[0] as any
+      expect(celluleCoordinateLabel(res, 'typequ', 'PHARMACIE')).toBe('Pharmacie')
+      expect(celluleCoordinateLabel(res, 'typequ', 'CLE_INCONNUE')).toBe('')
+      expect(celluleCoordinateLabel(res, 'typequ', 'CLE_INCONNUE')).not.toContain('CLE_INCONNUE')
+      expect(warn).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

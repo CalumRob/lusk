@@ -86,6 +86,10 @@ export function declaredFigureSources(
   for (const cell of cellulesLiees(spec)) {
     const resource = resources.get(cell.resource)
     if (!resource) continue
+    if (resource.sourcesDeclarees?.length) {
+      for (const source of resource.sourcesDeclarees) sources.push(source)
+      continue
+    }
     const themeMetadata = resource.theme_id ? metadata[resource.theme_id] : undefined
     for (const sourceId of resource.sources ?? []) {
       const declared = declaredSourceFrom(sourceId, themeMetadata)

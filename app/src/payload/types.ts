@@ -84,6 +84,14 @@ export interface Territoire {
   littoral_code?: 'C' | 'NC' | null
   /** The DREAL source's own classement (Mer / Estuaire), provenance for C. */
   littoral_classement_source?: string | null
+  /** Appartenances géographiques de la Référence territoriale vivante v2 (#1397). */
+  aav?: string | null
+  uu?: string | null
+  bv?: string | null
+  ze?: string | null
+  aav_categorie_code?: string | null
+  uu_categorie_code?: string | null
+  bv_categorie_code?: string | null
 }
 
 /** Narrow factual descriptor copied from the validated native theme API read.

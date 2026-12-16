@@ -14,10 +14,9 @@
  * (ADR-0053) — absente honnêtement quand les composantes manquent.
  */
 
-import { celluleCoordinateLabel, celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleCoordinateLabel, celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
-import { valeurAffichage } from '@/payload/selectors'
 
 import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
@@ -229,12 +228,12 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
             const recalcule = recalculerValeurSurPassants(cell, analyseFiltre, contexteFiltre)
             passingMembers = recalcule.eligibles
             reason = recalcule.raison
-            if (recalcule.valeur !== null) { value = valeurAffichage(recalcule.valeur, uniteCellule); reason = null }
+            if (recalcule.valeur !== null) { value = recalcule.valeur; reason = null }
           }
         } else {
           const lecture = resolveCohortValue(cell, resolu.niveau, resolu.territoire.territoire, index)
           reason = lecture.reason
-          if (lecture.value !== null) { value = valeurAffichage(lecture.value, uniteCellule); reason = null }
+          if (lecture.value !== null) { value = lecture.value; reason = null }
         }
         const cohort = parCle.get(`${cellKey(cell)}|${resolu.niveau}`)
         if (cohort && cohort.availability.status === 'available') {
@@ -348,19 +347,17 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     const focal = resoudreTerritoire({ kind: 'cahier' }, cahier, reference)
     if (!focal) return null
     if (filtreResolu.erreur) return null
-    const ressource = resourceForCell(discovery, repereMesure.cellule.resource)
-    const uniteRepere = celluleUnit(ressource, repereMesure.cellule)
     const analyseFiltre = analyserFiltrePourCible(filtreResolu.arbre, focal.territoire, 'courbe', contexteFiltre)
     if (analyseFiltre.effet === 'membres') {
       if (analyseFiltre.passants.length === 0) return null
       const recalcule = recalculerValeurSurPassants(repereMesure.cellule, analyseFiltre, contexteFiltre)
       if (recalcule.valeur === null || !Number.isFinite(recalcule.valeur)) return null
-      const valeur = valeurAffichage(recalcule.valeur, uniteRepere)
+      const valeur = recalcule.valeur
       return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: 'y' as FigureRepereAxis }
     }
     const lecture = resolveCohortValue(repereMesure.cellule, focal.niveau, focal.territoire.territoire, index)
     if (lecture.value === null || !Number.isFinite(lecture.value)) return null
-    const valeur = valeurAffichage(lecture.value, uniteRepere)
+    const valeur = lecture.value
     return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: 'y' as FigureRepereAxis }
   })()
   if (repere) valeursTracees.push(repere.value)

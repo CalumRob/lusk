@@ -79,6 +79,17 @@ describe('atelier — confinement de la valeur dérivée (ADR-0046)', () => {
     expect(contrevenants).toEqual([])
   })
 
+  it('le graphe Atelier n’importe aucun client sémantique v1', () => {
+    const fichiers = [
+      ...tsFiles(resolve(srcRoot, 'atelier')),
+      ...tsFiles(resolve(srcRoot, 'cahier/figure')),
+      resolve(srcRoot, 'views/AtelierView.vue'),
+    ]
+    const contrevenants = fichiers.filter((fichier) =>
+      /semanticResourceClient/.test(readFileSync(fichier, 'utf8')))
+    expect(contrevenants).toEqual([])
+  })
+
   it('épingle exactement la forme de sortie d’une figure', () => {
     const rendue = joinFigures({
       state: figureState({ cell: densiteCell }),

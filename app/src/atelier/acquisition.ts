@@ -1,51 +1,75 @@
 /**
- * Cellule acquisition for the Atelier (ADR-0046, #1075/#1076/#1078).
+ * Cellule acquisition for the Atelier (#1504): the v2 layer and the one law.
  *
- * This module owns the DEMAND, the target shape and the join input — never the
- * transport. Coalescing, the 12-item batching, the two-request scheduler,
- * deadlines, typed `publication_unavailable` and the publication-identity cache
- * all belong to the shared semantic client we call into.
+ * The Atelier no longer reads the v1 semantic client. Every figure Cellule is
+ * read through the app's v2 data layer (`reference()`, `catalogue()`,
+ * `ressource(id, filtre?)`) and its value comes from the one law
+ * (`comparaison/loi.ts`): a territory's own published value (`lireValeurPropre`,
+ * unit scale applied once), or for the AAV/UU/BV zoning levels a Cohorte
+ * selected and composed from their member communes by the one law
+ * (`resoudreCohorte`, `statistiqueGroupeRessource`).
+ *
+ * The AEDAR resources are fetched one facility type (`?typequ=`) at a time;
+ * only the types actually bound by cells are requested, and the layer's shared
+ * promise deduplicates concurrent asks. Catalogue coordinates that include
+ * `typequ` are fetched with that filter; every other resource is whole.
  */
 
 import {
-  publicationFamilyForResource,
-  readSemanticOutcomes,
-  type SemanticPublicationFamily,
-  type SemanticReadOutcome,
-} from '@/payload/semanticResourceClient'
-
-import { cellKey, type AtelierState, type Binding, type CellRef, type FigureSpec } from './state'
+  catalogue,
+  reference,
+  ressource,
+  ErreurIntrouvable,
+  type Descripteur,
+  type EntreeCatalogue,
+  type LigneRessource,
+  type Reference,
+  type RessourceLue,
+} from '@/donnees'
+import {
+  combinaisonLigne,
+  echelleUnite,
+  lireValeurPropre,
+  resoudreCohorte,
+  statistiqueGroupeRessource,
+  type CombinaisonValeur,
+} from '@/comparaison/loi'
+import type { CelluleStatus } from '@/payload/celluleStatus'
+import { sourceDepuisDescripteur } from './decouverteV2'
+import { cellKey, type AtelierState, type CellRef, type FigureSpec } from './state'
 import type {
-  AdmittedCohort, CelluleDemand, CelluleLevel, CohortSource, CohortValue, DiscoveryResource,
+  AdmittedCohort, CelluleDemand, CelluleLevel, CohortSource, CohortValue,
 } from './types'
-import { readCelluleStatus } from '@/payload/celluleStatus'
 
-type Raw = Record<string, unknown>
-
-const isRecord = (value: unknown): value is Raw =>
+const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function isBinding(value: unknown): value is Binding {
+function isBinding(value: unknown): boolean {
   return isRecord(value) && ('cell' in value || 'formula' in value)
 }
 
-/** Every Cellule a figure needs: variables, Formule operands and value thresholds. */
+/** Every Cellule a legacy figure needs: variables, Formule operands and thresholds. */
 function cellRefsOf(figure: FigureSpec): CellRef[] {
-  const bindings: Binding[] = []
+  const bindings: unknown[] = []
   for (const binding of Object.values(figure.variables)) if (isBinding(binding)) bindings.push(binding)
   for (const threshold of figure.population.values ?? []) bindings.push(threshold.variable)
   const refs: CellRef[] = []
   for (const binding of bindings) {
-    if ('cell' in binding) refs.push(binding.cell)
-    else refs.push(...Object.values(binding.formula.operands))
+    if (!isRecord(binding)) continue
+    if ('cell' in binding && isRecord(binding.cell) && typeof binding.cell.resource === 'string') {
+      refs.push(binding.cell as unknown as CellRef)
+    } else if ('formula' in binding && isRecord(binding.formula) && isRecord(binding.formula.operands)) {
+      for (const operand of Object.values(binding.formula.operands)) {
+        if (isRecord(operand) && typeof operand.resource === 'string') refs.push(operand as unknown as CellRef)
+      }
+    }
   }
   return refs
 }
 
 /**
- * One whole-level cohort per distinct Cellule at each level. Batching and
- * coalescing are the client's; we simply hand it a deduplicated demand.
- * Shared by every reader that binds published Cellules (legacy page, Figure).
+ * One whole-level cohort per distinct Cellule at each level. The demand is
+ * just identity + level; the layer owns the requests and their cache.
  */
 export interface CelluleRefRead {
   cell: CellRef
@@ -57,22 +81,7 @@ export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand
   for (const { cell, level } of reads) {
     const key = `${cellKey(cell)}|${level}`
     if (demand.has(key)) continue
-    const coordinates = Object.fromEntries(
-      Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]]),
-    )
-    demand.set(key, {
-      key,
-      cell,
-      level,
-      item: {
-        resource: cell.resource,
-        target: { kind: 'territory_cohort', type: level },
-        // A Cellule with no declared coordinate is read unaddressed; sending
-        // `{}` is refused by the API (422), so the axis map is omitted.
-        ...(Object.keys(coordinates).length ? { coordinates } : {}),
-        intent: { kind: 'facts' },
-      },
-    })
+    demand.set(key, { key, cell, level })
   }
   return [...demand.values()]
 }
@@ -86,133 +95,181 @@ export function planCelluleDemand(state: AtelierState): CelluleDemand[] {
   return planCelluleRefs(reads)
 }
 
-/** A stable namespace for the client's publication-identity cache. */
-function coherenceOf(discovery: readonly DiscoveryResource[] | undefined): string {
-  if (!discovery?.length) return 'atelier-cellule-v1'
-  const declarations = discovery
-    .map((resource) => [resource.resource_id, resource.shapes, resource.cellule ?? null])
-    .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
-  return `atelier-cellule-v1:${JSON.stringify(declarations)}`
-}
-
-function expectedFamiliesOf(discovery: readonly DiscoveryResource[] | undefined): Map<string, SemanticPublicationFamily> {
-  const families = new Map<string, SemanticPublicationFamily>()
-  for (const resource of discovery ?? []) families.set(resource.resource_id, publicationFamilyForResource(resource))
-  return families
-}
-
-function finite(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-export function normaliseSource(raw: unknown): CohortSource | null {
-  if (!isRecord(raw) || typeof raw.source_id !== 'string' || !raw.source_id) return null
-  return {
-    sourceId: raw.source_id,
-    name: typeof raw.name === 'string' ? raw.name : raw.source_id,
-    ...(typeof raw.vintage_id === 'string' ? { vintageId: raw.vintage_id } : {}),
-    ...(typeof raw.version === 'string' ? { version: raw.version } : {}),
-    ...(typeof raw.reference_date === 'string' ? { referenceDate: raw.reference_date } : {}),
-    ...(typeof raw.publication_date === 'string' ? { publicationDate: raw.publication_date } : {}),
-    ...(typeof raw.source_url === 'string' && raw.source_url ? { url: raw.source_url } : {}),
-    ...(typeof raw.licence === 'string' && raw.licence ? { licence: raw.licence } : {}),
-    ...(typeof raw.attribution === 'string' && raw.attribution ? { attribution: raw.attribution } : {}),
-  }
-}
-
-function sourcesOf(entry: Raw): CohortSource[] {
-  if (!Array.isArray(entry.sources)) return []
-  return entry.sources.map(normaliseSource).filter((source): source is CohortSource => source !== null)
-}
-
-function territoryOf(entry: Raw): { id: string; type: string; nom: string } | null {
-  const territory = entry.territory
-  if (!isRecord(territory)) return null
-  const id = territory.id ?? territory.territoire
-  const nom = territory.name ?? territory.nom
-  if (typeof id !== 'string' || typeof nom !== 'string') return null
-  return { id, type: typeof territory.type === 'string' ? territory.type : '', nom }
-}
-
-function valueOf(entry: Raw): number | null {
-  // An absent, suppressed, uncovered or non-finite reading is null, never zero.
-  return finite(entry.value)
-}
-
-function normaliseEntry(entry: unknown): CohortValue | null {
-  if (!isRecord(entry)) return null
-  const territory = territoryOf(entry)
-  if (!territory) return null
-  // Pas de composantes ici (#1089 revue B4) : `numerateur`/`denominateur` ne
-  // sont pas des champs du contrat de lecture v1, et les compteurs génériques
-  // servis (`support_count`/`denominator_count`) ne sont pas des composantes
-  // déclarées — les mapper devinerait la sémantique. Quand le catalogue v2
-  // déclarera les composantes d'une Cellule, elles se mapperont ici.
-  return {
-    territory: territory.id,
-    type: territory.type,
-    nom: territory.nom,
-    value: valueOf(entry),
-    status: readCelluleStatus(entry.status, 'atelier.cohort'),
-    sources: sourcesOf(entry),
-  }
-}
-
-/** One row per territory from the single read row schema; the first row wins. */
-function normaliseValues(data: Raw): { values: CohortValue[] } | null {
-  if (!Array.isArray(data.result)) return null
-  const byTerritory = new Map<string, CohortValue>()
-  for (const row of data.result) {
-    const entry = normaliseEntry(row)
-    if (!entry || byTerritory.has(entry.territory)) continue
-    byTerritory.set(entry.territory, entry)
-  }
-  return { values: [...byTerritory.values()] }
-}
-
-function toCohort(demand: CelluleDemand, outcome: SemanticReadOutcome): AdmittedCohort {
-  const base = { key: demand.key, cell: demand.cell, level: demand.level, values: [] as CohortValue[] }
-  if (outcome.status === 'publication_unavailable') {
-    return { ...base, availability: { status: 'publication_unavailable', reason: outcome.reason, family: outcome.family } }
-  }
-  let normalised: { values: CohortValue[] } | null
-  try {
-    normalised = normaliseValues(outcome.data)
-  } catch {
-    // A row outside the Statut de Cellule set is a contract breach, never an absence.
-    return { ...base, availability: { status: 'unsupported_shape', shape: 'status_invalid' } }
-  }
-  if (!normalised) {
-    return { ...base, availability: { status: 'unsupported_shape', shape: 'result_absent' } }
-  }
-  return { ...base, availability: { status: 'available' }, values: normalised.values }
-}
-
 export interface AcquisitionOptions {
-  /** Injected by specs; defaults to the browser fetch. */
-  fetcher?: typeof fetch
-  /** Producer declarations, for the typed family of an absent publication and the cache identity. */
-  discovery?: readonly DiscoveryResource[]
+  /** Advisory cancellation; the shared v2 layer never aborts another caller's read. */
   signal?: AbortSignal
 }
 
-/** Acquire every needed Cellule once, through the one shared semantic client. */
+function sourcesDePositions(
+  descripteur: Descripteur,
+  ligne: LigneRessource,
+  positions: readonly number[],
+): CohortSource[] {
+  const vus = new Set<string>()
+  const sources: CohortSource[] = []
+  for (const position of positions) {
+    const indexJeu = ligne.indexJeuxSources[position]
+    const jeu = indexJeu === undefined ? undefined : descripteur.source_sets[indexJeu - 1]
+    if (!jeu) continue
+    for (const indexSource of jeu) {
+      const source = descripteur.sources[indexSource - 1]
+      if (!source) continue
+      const key = `${source.source_id}|${source.vintage_id}|${source.observation_date ?? ''}|${source.publication_date ?? ''}`
+      if (vus.has(key)) continue
+      vus.add(key)
+      sources.push(sourceDepuisDescripteur(source))
+    }
+  }
+  return sources
+}
+
+function lignePour(ressource: RessourceLue, coordinates: Readonly<Record<string, string>>): number {
+  const axes = ressource.descripteur.axes
+  return ressource.lignes.findIndex((ligne) =>
+    axes.every((axe) => ligne.coordonnees[axe.name] === coordinates[axe.name]))
+}
+
+function attributDeZonage(level: CelluleLevel): 'aav' | 'uu' | 'bv' | null {
+  return level === 'aav' || level === 'uu' || level === 'bv' ? level : null
+}
+
+function construireCohort(
+  demand: CelluleDemand,
+  ressourceLue: RessourceLue,
+  ligneIndex: number,
+  referenceV2: Reference,
+): AdmittedCohort {
+  const descripteur = ressourceLue.descripteur
+  const ligne = ressourceLue.lignes[ligneIndex]!
+  let combinaison: CombinaisonValeur | undefined
+  if (!descripteur.composable) {
+    combinaison = combinaisonLigne(descripteur, ligne.coordonnees)
+  }
+  const zonage = attributDeZonage(demand.level)
+  const values: CohortValue[] = []
+
+  referenceV2.membres.forEach((membre, position) => {
+    if (membre.type !== demand.level) return
+    if (zonage !== null) {
+      // AAV/UU/BV are Cohortes selected and composed by the one law from published communes.
+      const groupe = resoudreCohorte(
+        {
+          niveau: 'commune',
+          criteres: [{ kind: 'appartenance', attribut: zonage, valeurs: [membre.id] }],
+        },
+        { reference: referenceV2 },
+      )
+      const resultat = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference: referenceV2 })
+      const contributing = groupe.filter((communePosition) => ligne.statuts[communePosition] === 'measured')
+      const statut: CelluleStatus = resultat.valeur === null ? 'not_available' : 'measured'
+      values.push({
+        territory: membre.id,
+        type: membre.type,
+        nom: membre.nom,
+        value: resultat.valeur,
+        status: statut,
+        sources: sourcesDePositions(descripteur, ligne, contributing),
+      })
+      return
+    }
+    const resultat = lireValeurPropre(ressourceLue, ligneIndex, position)
+    const statut = ligne.statuts[position]!
+    const composante = ligne.type === 'composantes' && statut === 'measured'
+      ? {
+          ...(typeof ligne.numerateurs[position] === 'number'
+            ? { numerateur: ligne.numerateurs[position] as number }
+            : {}),
+          ...(typeof ligne.denominateurs[position] === 'number'
+            ? { denominateur: ligne.denominateurs[position] as number }
+            : {}),
+        }
+      : {}
+    values.push({
+      territory: membre.id,
+      type: membre.type,
+      nom: membre.nom,
+      value: resultat.valeur,
+      status: statut,
+      sources: sourcesDePositions(descripteur, ligne, [position]),
+      ...composante,
+    })
+  })
+
+  return {
+    key: demand.key,
+    cell: demand.cell,
+    level: demand.level,
+    availability: { status: 'available' },
+    values,
+    // Les valeurs d'une ressource valeur sont déjà à l'échelle (lues par la
+    // loi) ; seules les Composantes portent l'échelle pour la Moyenne poolée.
+    ...(descripteur.composable ? { echelle: echelleUnite(descripteur.unit) } : {}),
+    ...(combinaison ? { combinaison } : {}),
+  }
+}
+
+interface RessourceChargee {
+  readonly entree: EntreeCatalogue
+  readonly ressource: RessourceLue
+}
+
+function filtreDe(entree: EntreeCatalogue, cell: CellRef): { typequ: string } | null | 'absent' {
+  const axeTypequ = entree.descripteur.axes.find((axe) => axe.name === 'typequ')
+  if (!axeTypequ) return null
+  const typequ = cell.coordinates.typequ
+  if (typeof typequ !== 'string' || !typequ) return 'absent'
+  return { typequ }
+}
+
+/** Acquire every needed Cellule once, through the v2 layer and the one law. */
 export async function acquireCelluleRefs(
   reads: readonly CelluleRefRead[],
-  options: AcquisitionOptions = {},
+  _options: AcquisitionOptions = {},
 ): Promise<AdmittedCohort[]> {
   const demand = planCelluleRefs(reads)
   if (!demand.length) return []
-  const outcomes = await readSemanticOutcomes(
-    demand.map((entry) => entry.item),
-    {
-      ...(options.fetcher ? { fetcher: options.fetcher } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-      coherence: coherenceOf(options.discovery),
-      expectedFamilies: expectedFamiliesOf(options.discovery),
-    },
-  )
-  return demand.map((entry, index) => toCohort(entry, outcomes[index]!))
+  const [referenceV2, catalogueV2] = await Promise.all([reference(), catalogue()])
+
+  const charges = new Map<string, Promise<RessourceChargee | null>>()
+  const charger = (entree: EntreeCatalogue, filtre: { typequ: string } | null): Promise<RessourceChargee | null> => {
+    const key = `${entree.id}|${filtre?.typequ ?? ''}`
+    const existante = charges.get(key)
+    if (existante) return existante
+    const promesse = (filtre === null
+      ? ressource(entree.id)
+      : ressource(entree.id, filtre)
+    ).then(
+      (ressourceLue) => ({ entree, ressource: ressourceLue }),
+      (error: unknown) => {
+        if (error instanceof ErreurIntrouvable) return null
+        throw error
+      },
+    )
+    charges.set(key, promesse)
+    return promesse
+  }
+
+  const resultats = await Promise.all(demand.map(async (entry): Promise<AdmittedCohort> => {
+    const base = { key: entry.key, cell: entry.cell, level: entry.level, values: [] as CohortValue[] }
+    const entree = catalogueV2.parId.get(entry.cell.resource)
+    if (!entree) {
+      return { ...base, availability: { status: 'publication_unavailable', reason: 'publication_absent', family: 'v2' } }
+    }
+    const filtre = filtreDe(entree, entry.cell)
+    if (filtre === 'absent') {
+      return { ...base, availability: { status: 'unsupported_shape', shape: 'typequ_absent' } }
+    }
+    const chargee = await charger(entree, filtre)
+    if (chargee === null) {
+      return { ...base, availability: { status: 'publication_unavailable', reason: 'publication_absent', family: 'v2' } }
+    }
+    const ligneIndex = lignePour(chargee.ressource, entry.cell.coordinates)
+    if (ligneIndex < 0) {
+      return { ...base, availability: { status: 'unsupported_shape', shape: 'ligne_absente' } }
+    }
+    return construireCohort(entry, chargee.ressource, ligneIndex, referenceV2)
+  }))
+  return resultats
 }
 
 /** Acquire every needed Cellule of a legacy page once. */

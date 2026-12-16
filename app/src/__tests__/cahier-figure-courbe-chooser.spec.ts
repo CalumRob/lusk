@@ -10,10 +10,11 @@ import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
-import { observationCohort } from './helpers/atelierFixtures'
+import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
 const territoireReference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001' },
+  { territoire: '22002', type: 'commune', nom: 'Commune B', departement: '22', epci: '200000001' },
   { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
 ]
 const territoire = territoireReference[0]!
@@ -73,22 +74,12 @@ const discovery = [
   },
 ] as any
 
-function fakeFetch(): ReturnType<typeof vi.fn> {
-  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body)) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
-    const results = body.items.map((item) => ({
-      id: item.id,
-      resource: item.resource,
-      status: 'available',
-      data: observationCohort(item.resource, item.target.type as 'commune', item.target.type === 'region'
-        ? [['53', 0.6]]
-        : [['22001', 0.4], ['22002', 0.2]]),
-    }))
-    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
-  })
+function fakeFetch(decouverte: readonly any[] = discovery): FakeFetchV2 {
+  return apiV2DepuisDecouverte({ reference: territoireReference, decouverte })
 }
 
 function monter(props: Record<string, unknown> = {}) {
+  vi.stubGlobal('fetch', fakeFetch((props.discovery as any) ?? discovery))
   return mount(DataChooser, {
     props: {
       open: true,
@@ -117,7 +108,6 @@ function actionDetail(w: ReturnType<typeof monter>, texte: string) {
 
 beforeEach(() => {
   ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-  vi.stubGlobal('fetch', fakeFetch())
 })
 afterEach(() => { vi.unstubAllGlobals() })
 

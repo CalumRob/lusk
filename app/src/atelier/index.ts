@@ -31,4 +31,4 @@ export type {
 } from './types'
 export type {
   CelluleCoordinate, CelluleCoordinateValue, CelluleDeclaration,
-} from '@/payload/semanticResourceClient'
+} from '@/donnees'

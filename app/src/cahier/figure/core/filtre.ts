@@ -19,12 +19,11 @@
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import {
-  conditionTriFiltre, evaluerFiltre as evaluerFiltreKleene,
+  combinerValeurs, conditionTriFiltre, evaluerFiltre as evaluerFiltreKleene,
   evaluerFiltreNeutre as evaluerFiltreNeutreKleene, moyennePoolee,
   type ExpressionKleene, type FiltreCondition, type ValeurFiltreCible, type ValeurTriFiltre,
 } from '@/comparaison/loi'
 import { developperMembresNiveau } from '@/fiche/comparisonContext'
-import { valeurAffichage } from '@/payload/selectors'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
@@ -612,9 +611,7 @@ function resoudrePredicatSurTerritoire(
   }
   const lecture = resolveCohortValue(source.cellule, source.niveau, territoire.territoire, ctx.cohorts)
   if (lecture.value === null) return 'inconnu'
-  const ressource = resourceForCell(ctx.discovery, source.cellule.resource)
-  const valeur = valeurAffichage(lecture.value, celluleUnit(ressource, source.cellule))
-  return conditionTriFiltre(condition, valeur)
+  return conditionTriFiltre(condition, lecture.value)
 }
 
 /**
@@ -787,14 +784,35 @@ export function recalculerValeurSurPassants(
   }
   if (cohort.availability.status !== 'available') {
     // La Cellule n'est pas publiée au niveau membre (ou sa forme n'y est pas
-    // prise en charge) : il n'y a rien à calculer du tout — la raison honnête
+    // prise en charge) : il n'y a rien à calculer du tout - la raison honnête
     // est celle de la lecture, jamais « non calculable pour un sous-ensemble ».
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason, eligibles: 0 }
   }
+  // Ressource valeur (non composable) : la Combinaison déclarée par le
+  // producteur, lue par la loi une seule fois sur les passants.
+  if (cohort.combinaison) {
+    const indices = new Map(analyse.candidats.map((candidat, index) => [candidat.territoire, index]))
+    const valeurs = analyse.candidats.map((candidat) => {
+      const ligne = cohort.rows.get(candidat.territoire)
+      return ligne?.value ?? null
+    })
+    const statuts = analyse.candidats.map((candidat) =>
+      cohort.rows.get(candidat.territoire)?.status ?? 'not_available')
+    const groupe = analyse.passants
+      .map((passant) => indices.get(passant.territoire))
+      .filter((index): index is number => index !== undefined)
+    const statistique = combinerValeurs(
+      { valeurs, statuts }, groupe, cohort.combinaison,
+    )
+    if (statistique.valeur === null) {
+      return { valeur: null, raison: FIGURE_REASON_ABSENT, eligibles: statistique.eligibles }
+    }
+    return { valeur: statistique.valeur, raison: null, eligibles: statistique.eligibles }
+  }
   // Aligné sur la loi (#1089 revue S5) : seuls les passants MESURÉS doivent
   // porter leurs composantes ; un passant supprimé ou non disponible est
-  // simplement inéligible — la poolée l'écarte, il ne voide pas l'agrégat.
+  // simplement inéligible - la poolée l'écarte, il ne voide pas l'agrégat.
   const toutesComposantes = analyse.passants.every((passant) => {
     const ligne = cohort.rows.get(passant.territoire)
     if ((ligne?.status ?? 'not_available') !== 'measured') return true
@@ -816,7 +834,9 @@ export function recalculerValeurSurPassants(
     denominateurs.push(typeof ligne?.denominateur === 'number' ? ligne.denominateur : null)
     if (indicesPassants.has(candidat.territoire)) groupe.push(index)
   })
-  const statistique = moyennePoolee({ numerateurs, denominateurs, statuts: statutsLus }, groupe)
+  const statistique = moyennePoolee(
+    { numerateurs, denominateurs, statuts: statutsLus }, groupe, cohort.echelle ?? 1,
+  )
   if (statistique.valeur === null) {
     const lecture = resolveCohortValue(cell, niveau, analyse.passants[0]!.territoire, ctx.cohorts)
     return { valeur: null, raison: lecture.reason ?? FIGURE_REASON_ABSENT, eligibles: statistique.eligibles }

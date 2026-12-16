@@ -901,16 +901,19 @@ const discoveryBarres = [
 ] as any
 
 const cohortsBarres: AdmittedCohort[] = [
-  cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]]),
-  cohorte(voiture, 'region', [['53', 0.99]]),
+  cohorte(voiture, 'commune', [['22001', 10], ['22002', 20], ['29001', 60]]),
+  cohorte(voiture, 'region', [['53', 99]]),
   cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
 ]
 // Même lecture, composantes servies sur les lignes communales (décision propriétaire :
-// poolée des passantes (10+30)/(50+50) = 0,4 → 40 % affiché).
+// poolée des passantes (10+30)/(50+50) = 0,4 → 40 % affiché) ; l'échelle de l'unité est celle de la loi.
 const cohortsBarresPonderees: AdmittedCohort[] = [
-  cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]], (id) =>
-    id === '22002' ? { numerateur: 10, denominateur: 50 } : id === '29001' ? { numerateur: 30, denominateur: 50 } : { numerateur: 1, denominateur: 10 }),
-  cohorte(voiture, 'region', [['53', 0.99]]),
+  {
+    ...cohorte(voiture, 'commune', [['22001', 10], ['22002', 20], ['29001', 60]], (id) =>
+      id === '22002' ? { numerateur: 10, denominateur: 50 } : id === '29001' ? { numerateur: 30, denominateur: 50 } : { numerateur: 1, denominateur: 10 }),
+    echelle: 100,
+  },
+  cohorte(voiture, 'region', [['53', 99]]),
   cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
 ]
 
@@ -950,9 +953,12 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
   it('compte Barres = membres réellement utilisés par la poolée (passant sans valeur exclu)', () => {
     const partiellementManquant: AdmittedCohort[] = [
-      cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', null]], (id) =>
-        id === '22002' ? { numerateur: 10, denominateur: 50 } : id === '29001' ? { numerateur: 30, denominateur: 50 } : { numerateur: 1, denominateur: 10 }),
-      cohorte(voiture, 'region', [['53', 0.99]]),
+      {
+        ...cohorte(voiture, 'commune', [['22001', 10], ['22002', 20], ['29001', null]], (id) =>
+          id === '22002' ? { numerateur: 10, denominateur: 50 } : id === '29001' ? { numerateur: 30, denominateur: 50 } : { numerateur: 1, denominateur: 10 }),
+        echelle: 100,
+      },
+      cohorte(voiture, 'region', [['53', 99]]),
       cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     ]
     const model = composerBarres(specBarres(pop10000), partiellementManquant)
@@ -980,8 +986,8 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
 
   it('segment départemental filtré aux communes, Cellule publiée sans composantes : absent, compte retenu juste', () => {
     const cohortsDept: AdmittedCohort[] = [
-      cohorte(voiture, 'commune', [['22001', 0.1], ['22002', 0.2], ['29001', 0.6]]),
-      cohorte(voiture, 'departement', [['29', 0.55]]),
+      cohorte(voiture, 'commune', [['22001', 10], ['22002', 20], ['29001', 60]]),
+      cohorte(voiture, 'departement', [['29', 55]]),
       cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     ]
     const model = composerBarres(specBarres(pop10000, [
@@ -1005,7 +1011,7 @@ describe('filtre Barres — membres seulement, jamais la liste', () => {
     }
     const cohortsDept: AdmittedCohort[] = [
       indisponible,
-      cohorte(voiture, 'departement', [['29', 0.55]]),
+      cohorte(voiture, 'departement', [['29', 55]]),
       cohorte(popCellule, 'commune', [['22001', 5_000], ['22002', 30_000], ['29001', 25_000]]),
     ]
     const model = composerBarres(specBarres(pop10000, [

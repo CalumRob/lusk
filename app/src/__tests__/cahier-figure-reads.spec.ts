@@ -1,18 +1,49 @@
 /**
- * Les lectures des Figures (#1272) : une Cellule déjà sur la page n'est lue
- * qu'une fois, et tout passe par le client sémantique partagé.
+ * Les lectures des Figures (#1272, #1504) : une Cellule déjà sur la page
+ * n'est lue qu'une fois, et tout passe par la couche v2 et la loi.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { FigureCell, CahierFigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpec, FigureCell } from '../cahier/figure/types'
 import { acquireFigureCohorts, planFigureReads } from '../cahier/figure/read'
-import { atelierDiscoveryFixture, observationCohort } from './helpers/atelierFixtures'
+import { atelierReferenceFixture } from './helpers/atelierFixtures'
+import { creerApiV2Fixture, type RessourceV2Fixture } from './helpers/v2ApiFixture'
 
 const aedar = {
-  resource: 'aedar_territorial_aggregate',
-  coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2', statistic: 'share' },
+  resource: 'aedar_part',
+  coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2' },
 }
-const age = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
+const age = { resource: 'structure_age', coordinates: { tranche: '65_79', sexe: 'F' } }
+
+const ressources: RessourceV2Fixture[] = [
+  {
+    id: 'aedar_part',
+    unit: '%',
+    composable: true,
+    axes: {
+      typequ: ['D265'],
+      horizon: ['15'],
+      mode: ['bike_lts2'],
+    },
+    parNiveau: {
+      commune: [['22001', 0.12], ['22002', null]],
+      epci: [['200000001', 0.1]],
+    },
+  },
+  {
+    id: 'structure_age',
+    unit: '%',
+    composable: true,
+    axes: {
+      tranche: ['65_79'],
+      sexe: ['F'],
+    },
+    parNiveau: {
+      commune: [['22001', 0.05], ['22002', null]],
+      epci: [['200000001', 0.04]],
+    },
+  },
+]
 
 function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell = age): CahierFigureSpec {
   return {
@@ -25,28 +56,13 @@ function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell 
   }
 }
 
-type BatchBody = {
-  contract: string
-  items: Array<{ id: string; resource: string; target: Record<string, unknown> }>
+function installer() {
+  return creerApiV2Fixture({ reference: atelierReferenceFixture, ressources })
 }
 
-function fakeFetcher() {
-  const appels: BatchBody[] = []
-  const fetcher = async (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const body = JSON.parse(String(init?.body)) as BatchBody
-    appels.push(body)
-    const results = body.items.map((item) => ({
-      id: item.id,
-      resource: item.resource,
-      status: 'available',
-      data: observationCohort(item.resource, 'commune', [['22001', 12], ['22002', null]]),
-    }))
-    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
-  }
-  return { fetcher, appels }
-}
+afterEach(() => { vi.unstubAllGlobals() })
 
-describe('lectures de Figure — client partagé et déduplication', () => {
+describe('lectures de Figure - couche v2 partagée et déduplication', () => {
   it('demande chaque Cellule une fois par niveau, entre Figures et entre encodages', () => {
     const demand = planFigureReads([figure('commune'), figure('commune', age, aedar)])
     expect(demand).toHaveLength(2)
@@ -58,30 +74,34 @@ describe('lectures de Figure — client partagé et déduplication', () => {
     expect(demand).toHaveLength(4)
   })
 
-  it('acquiert une seule requête pour deux Figures qui partagent leurs Cellules', async () => {
-    const { fetcher, appels } = fakeFetcher()
-    const cohorts = await acquireFigureCohorts(
-      [figure('commune'), figure('commune')],
-      { fetcher, discovery: atelierDiscoveryFixture },
-    )
-    expect(appels).toHaveLength(1)
-    expect(appels[0]!.items).toHaveLength(2)
+  it('acquiert une seule requête par ressource pour deux Figures qui partagent leurs Cellules', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const cohorts = await acquireFigureCohorts([figure('commune'), figure('commune')], {})
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url.includes('/values/aedar_part'))).toEqual([
+      '/api/v2/values/aedar_part?typequ=D265',
+    ])
+    expect(urls.filter((url) => url.includes('/values/structure_age'))).toHaveLength(1)
     expect(cohorts).toHaveLength(2)
     expect(cohorts.every((cohort) => cohort.availability.status === 'available')).toBe(true)
   })
 
-  it('ne relit pas une Cellule déjà acquise grâce au cache d’identité du client', async () => {
-    const { fetcher, appels } = fakeFetcher()
-    const options = { fetcher, discovery: atelierDiscoveryFixture }
-    await acquireFigureCohorts([figure('commune')], options)
-    await acquireFigureCohorts([figure('commune')], options)
-    expect(appels).toHaveLength(1)
+  it('ne relit pas une Cellule déjà acquise grâce au cache de la couche', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    await acquireFigureCohorts([figure('commune')], {})
+    await acquireFigureCohorts([figure('commune')], {})
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url.includes('/values/aedar_part'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/values/structure_age'))).toHaveLength(1)
   })
 
-  it('omet les coordonnées d’une Cellule sans axe, jamais un objet vide', () => {
+  it('planifie une Cellule sans axe avec des coordonnées vides, jamais un objet inventé', () => {
     const [demand] = planFigureReads([
       figure('commune', { resource: 'densite', coordinates: {} }, age),
     ])
-    expect(demand!.item.coordinates).toBeUndefined()
+    expect(demand!.cell.coordinates).toEqual({})
+    expect(demand!.level).toBe('commune')
   })
 })

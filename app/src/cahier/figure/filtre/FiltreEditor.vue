@@ -14,7 +14,7 @@
  */
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
-import { celluleCoordinateLabel, celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleCoordinateLabel, celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
@@ -33,7 +33,6 @@ import {
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES, type Territoire } from '@/payload/types'
-import { valeurAffichage } from '@/payload/selectors'
 
 import type { FigureDiscoveryResource } from '../discovery'
 import { indexCohorts } from '../core/cohortes'
@@ -391,13 +390,11 @@ function valeursCandidates(entree: FiltreConditionEntree): number[] {
   const { cellule, niveau } = entree.source
   const cohort = props.cohorts.find((c) => c.key === `${cellKey(cellule)}|${niveau}`)
   if (!cohort) return []
-  const ressource = resourceForCell(props.discovery, cellule.resource)
-  const unite = celluleUnit(ressource, cellule)
   const candidats = identifiantsCandidats(niveau)
   const valeurs: number[] = []
   for (const ligne of cohort.values) {
     if (!candidats.has(ligne.territory) || ligne.value === null || !Number.isFinite(ligne.value)) continue
-    valeurs.push(valeurAffichage(ligne.value, unite))
+    valeurs.push(ligne.value)
   }
   return valeurs
 }

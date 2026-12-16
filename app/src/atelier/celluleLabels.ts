@@ -14,9 +14,10 @@
  * n'est pas l'unité du fait).
  */
 
-import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
+import type { CelluleDeclaration } from '@/donnees'
 import { LIBELLES_SEXE } from '@/payload/types'
 
+import { avertirLibelleManquant } from './avertir'
 import type { DiscoveryResource } from './types'
 import { FIGURE_DETAIL_FALLBACK_LABEL, LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
 
@@ -82,7 +83,11 @@ export function celluleCoordinateLabel(
   }
   const coordinate = resource?.cellule?.coordinates.find((candidate) => candidate.name === coordinateName)
   const declared = coordinate?.values.find((candidate) => candidate.value === value)
-  return sentenceCaseLabel(declared?.label ?? value)
+  const label = declared?.label?.trim()
+  if (label) return sentenceCaseLabel(label)
+  // Un libellé absent n'affiche jamais la clé technique ; il est omis.
+  avertirLibelleManquant(`valeur ${resource?.resource_id ?? ''}.${coordinateName}=${value}`)
+  return ''
 }
 
 function readerResourceLabel(resource: DiscoveryResource | undefined): string {
@@ -91,7 +96,12 @@ function readerResourceLabel(resource: DiscoveryResource | undefined): string {
   if (resource.theme_id === '') {
     return LIBELLES_RESSOURCES_CELLULES[resource.resource_id] ?? ''
   }
-  return sentenceCaseLabel(resource.label)
+  const label = resource.label.trim()
+  if (!label) {
+    avertirLibelleManquant(`ressource ${resource.resource_id}`)
+    return ''
+  }
+  return sentenceCaseLabel(label)
 }
 
 

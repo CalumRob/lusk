@@ -11,7 +11,6 @@
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
-import { valeurAffichage } from '@/payload/selectors'
 
 import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
@@ -273,12 +272,12 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
             // Éligibles réellement utilisés par la poolée — distincts des retenus ci-dessus.
             passingMembers = recalcule.eligibles
             reason = recalcule.raison
-            if (recalcule.valeur !== null) { value = valeurAffichage(recalcule.valeur, uniteCellule); reason = null }
+            if (recalcule.valeur !== null) { value = recalcule.valeur; reason = null }
           }
         } else {
           const lecture = resolveCohortValue(segment.cell, resolu.niveau, resolu.territoire.territoire, index)
           reason = lecture.reason
-          if (lecture.value !== null) { value = valeurAffichage(lecture.value, uniteCellule); reason = null }
+          if (lecture.value !== null) { value = lecture.value; reason = null }
         }
         const cohort = parCle.get(`${cellKey(segment.cell)}|${resolu.niveau}`)
         if (cohort && cohort.availability.status === 'available') {
@@ -424,8 +423,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     }
     const resolu = resoudreTerritoire({ kind: 'cahier' }, cahier, reference)
     if (!resolu) return null
-    const ressource = resourceForCell(discovery, repereMesure.cellule.resource)
-    const uniteRepere = celluleUnit(ressource, repereMesure.cellule)
     // Filtre de population (#1089 revue item 4) : le repère variable suit la
     // même loi que les segments — recalculé sur les passantes quand son
     // territoire agrège depuis le niveau d'un prédicat, sinon valeur publiée ;
@@ -436,12 +433,12 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       if (analyseFiltre.passants.length === 0) return null
       const recalcule = recalculerValeurSurPassants(repereMesure.cellule, analyseFiltre, contexteFiltre)
       if (recalcule.valeur === null || !Number.isFinite(recalcule.valeur)) return null
-      const valeur = valeurAffichage(recalcule.valeur, uniteRepere)
+      const valeur = recalcule.valeur
       return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
     }
     const lecture = resolveCohortValue(repereMesure.cellule, resolu.niveau, resolu.territoire.territoire, index)
     if (lecture.value === null || !Number.isFinite(lecture.value)) return null
-    const valeur = valeurAffichage(lecture.value, uniteRepere)
+    const valeur = lecture.value
     return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
   })()
   if (repereResoluBarres) valeurs.push(repereResoluBarres.value)
