@@ -1902,7 +1902,7 @@ test_that("mobilité non-AEDAR (#1363 PR3) : les 16 formes, aller-retour exact f
   expect_identical(as.character(publiees$resource_id), sort(ids_mob))
 })
 
-test_that("AEDAR (#1363 PR4) : les 3 formes, aller-retour exact fichier contre base", {
+test_that("AEDAR (#1363 PR4, #1522) : les 5 formes, aller-retour exact fichier contre base", {
   s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
 
@@ -1919,11 +1919,13 @@ test_that("AEDAR (#1363 PR4) : les 3 formes, aller-retour exact fichier contre b
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
   ids_aedar <- unlist(lapply("aedar", ids_ressources_registre),
                       use.names = FALSE)
-  expect_length(ids_aedar, 3L)
+  expect_length(ids_aedar, 5L)
   builders_aedar <- list(
     aedar_part = ressource_aedar_part,
     aedar_moyenne = ressource_aedar_moyenne,
-    aedar_distribution = ressource_aedar_distribution)
+    aedar_distribution = ressource_aedar_distribution,
+    aedar_volume = ressource_aedar_volume,
+    aedar_diversite = ressource_aedar_diversite)
   registre_t2 <- registre_ressources()
   vintages_a <- vintages_aedar_v2()
   echecs <- character(0)

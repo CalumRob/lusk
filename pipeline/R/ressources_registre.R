@@ -900,9 +900,11 @@ registre_ressources <- function() {
     par_producteur(
       c("raccordement_courbe"),
       "agregats_raccordement", "vintages_table_raccordement"),
-    # #1363 PR4 : les trois ressources AEDAR (Q-A1), admin seulement.
+    # #1363 PR4 : les ressources AEDAR (Q-A1), admin seulement ; #1522 sépare
+    # les synthèses `aedar_volume` / `aedar_diversite`.
     par_producteur(
-      c("aedar_part", "aedar_moyenne", "aedar_distribution"),
+      c("aedar_part", "aedar_moyenne", "aedar_distribution",
+        "aedar_volume", "aedar_diversite"),
       "agregats_aedar", "vintages_table_aedar")
   )
   verifier_contrat_registre_ressources(registre, registre_agregats())

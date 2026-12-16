@@ -331,8 +331,8 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
                          "forme_stations_service_1000")),
     "verif_ravitaillement"
   )
-  # #1363 PR4 : le verrou aedar exige son brut épinglé, la référence et les
-  # trois formes publiées qu'il relit — sans l'une d'elles, pas de câblage.
+  # #1363 PR4 / #1522 : le verrou aedar exige son brut épinglé, la référence et
+  # les cinq formes publiées qu'il relit — sans l'une d'elles, pas de câblage.
   expect_identical(
     noms_verifs_cables(c("brut_aedar_agregats", "forme_reference_territoires",
                          "forme_aedar_part", "forme_aedar_moyenne")),
@@ -342,6 +342,13 @@ test_that("la sélection d'un grappe restreint se dérive des dépendances décl
     noms_verifs_cables(c("brut_aedar_agregats", "forme_reference_territoires",
                          "forme_aedar_part", "forme_aedar_moyenne",
                          "forme_aedar_distribution")),
+    character(0)
+  )
+  expect_identical(
+    noms_verifs_cables(c("brut_aedar_agregats", "forme_reference_territoires",
+                         "forme_aedar_part", "forme_aedar_moyenne",
+                         "forme_aedar_distribution", "forme_aedar_volume",
+                         "forme_aedar_diversite")),
     "verif_aedar"
   )
   # cibles_existantes est REQUIS (revue #1436 N-5) : l'oublier est une erreur
@@ -461,14 +468,16 @@ commandes_verrous_attendues <- function() {
       'list(donnees=brut_membres_programmes,base_epci=fichier_epci_extrait),',
       'c("acv","pvd","crte","territoires_industrie","ort")',
       suffixe),
-    # #1363 PR4 : le verrou aedar sur le brut épinglé + les trois formes.
+    # #1363 PR4 / #1522 : le verrou aedar sur le brut épinglé + les cinq formes.
     verif_aedar = paste0(
       'verifier_avec_attribution(verifier_aedar_reel,',
       'list(donnees=brut_aedar_agregats,',
       'reference=forme_reference_territoires,',
       'forme_aedar_part=forme_aedar_part,',
       'forme_aedar_moyenne=forme_aedar_moyenne,',
-      'forme_aedar_distribution=forme_aedar_distribution),',
+      'forme_aedar_distribution=forme_aedar_distribution,',
+      'forme_aedar_volume=forme_aedar_volume,',
+      'forme_aedar_diversite=forme_aedar_diversite),',
       'c("aedar_aggregate_commune","aedar_aggregate_epci",',
       '"aedar_aggregate_departement","aedar_aggregate_region")',
       suffixe)

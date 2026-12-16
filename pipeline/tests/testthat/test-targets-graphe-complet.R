@@ -915,7 +915,7 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
                                              ids_blocs, ids_ex_milieux,
                                              ids_ex_programmes)), 0L)
   ids_aedar <- ids_ressources_registre("aedar")
-  expect_length(ids_aedar, 3L)
+  expect_length(ids_aedar, 5L)
   expect_length(intersect(ids_aedar, c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                         ids_blocs, ids_ex_milieux, ids_ex_programmes,
                                         ids_mobilite)), 0L)
@@ -924,7 +924,7 @@ test_that("population v2 (#1359 PR2) : agregats_population et les 7 forme_<id> c
                   ids_ex_programmes, ids_mobilite), 41L)
   expect_length(c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                   ids_blocs, ids_ex_milieux,
-                  ids_ex_programmes, ids_mobilite, ids_aedar), 44L)
+                  ids_ex_programmes, ids_mobilite, ids_aedar), 46L)
   id_formes <- paste0("forme_", c(ids_ressources_registre("population"), c(ids_ressources_registre("logement_stock"), ids_ressources_registre("dpe"), ids_ressources_registre("prix_dvf")),
                                  ids_blocs, ids_ex_milieux,
                                  ids_ex_programmes, ids_mobilite, ids_aedar,
@@ -2567,7 +2567,8 @@ test_that("graphe complet : chaîne AEDAR PR4 (brut épinglé, agrégat, vintage
     expect_true(grepl(as.character(MANIFEST_AEDAR$sha256[[i]]), cmd_brut,
                       fixed = TRUE), info = ids[[i]])
   }
-  for (id in c("aedar_part", "aedar_moyenne", "aedar_distribution")) {
+  for (id in c("aedar_part", "aedar_moyenne", "aedar_distribution",
+               "aedar_volume", "aedar_diversite")) {
     expect_true(grepl(
       paste0("ressource_", id, "(agregats_aedar,jeu,vintages_table_aedar)"),
       commande(paste0("forme_", id)), fixed = TRUE), info = id)

@@ -36,14 +36,15 @@ test_that("le registre déclare exactement les 25 ressources expédiées, dans l
                        "stations_service", "stations_service_1000",
                        "bornes_ev_par_station_service"),
     raccordement = "raccordement_courbe",
-    aedar = c("aedar_part", "aedar_moyenne", "aedar_distribution")
+    aedar = c("aedar_part", "aedar_moyenne", "aedar_distribution",
+              "aedar_volume", "aedar_diversite")
   )
   for (slug in names(attendu)) {
     expect_identical(ids_ressources_registre(slug), attendu[[slug]],
                      info = slug)
   }
   toutes <- unlist(attendu, use.names = FALSE)
-  expect_length(toutes, 44L)
+  expect_length(toutes, 46L)
   expect_identical(ids_ressources_registre(), toutes)
   expect_identical(anyDuplicated(toutes), 0L)
   # un slug non scalaire ou inconnu est refusé nommément, jamais une
