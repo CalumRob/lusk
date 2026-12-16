@@ -176,6 +176,76 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['a', 'b', 'c']])
   })
 
+  it('une sous-barre génératrice développée montre un résumé honnête par générateur et en tête, jamais « non disponible » (#1488)', async () => {
+    const generateur = {
+      kind: 'generator' as const,
+      source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' },
+      level: 'commune' as const,
+    }
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [{
+          id: 'b1',
+          segments: [
+            { cell: cellule('a'), territory: generateur, placement: 'dans-groupe' },
+            { cell: cellule('b'), territory: generateur, placement: 'dans-groupe' },
+          ],
+        }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const segmentModele = (cellLabel: string, value: number | null, unit = '%'): FigureBarModel['segments'][number] => ({
+      key: `seg-${cellLabel}`, cellLabel, value, reason: value === null ? 'Absence.' : null, unit, fill: '#111111', fraction: 1,
+    })
+    const membre = (
+      id: string, territoire: string, valeurs: [number | null, number | null], missing = false,
+    ): FigureBarModel => ({
+      id, key: id, name: `Indicateur · ${territoire}`, defaultName: `Indicateur · ${territoire}`,
+      territory: { id, type: 'commune', nom: territoire },
+      total: valeurs.every((v) => v === null) ? null : valeurs.reduce<number>((somme, v) => somme + (v ?? 0), 0),
+      missing, sourceIndex: 0, groupeId: 'g1', generatedBy: 'b1',
+      segments: [segmentModele('a', valeurs[0]), segmentModele('b', valeurs[1])],
+    })
+    const wrapper = monter(spec, modele([groupeModele('g1', [
+      membre('b1::22001', 'Commune A', [50, 60]),
+      membre('b1::22002', 'Commune B', [null, null], true),
+    ])]))
+    await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
+    const panneau = wrapper.find('[data-panneau]')
+    expect(panneau.find('.barres-canvas__panneau-titre').text()).toBe('Indicateur')
+    expect(panneau.find('[data-total]').text()).toBe('2 communes · 1 sans valeur')
+    expect(panneau.find('[data-total]').text()).not.toContain('non disponible')
+    const valeurs = panneau.findAll('[data-valeur]').map((n) => n.text())
+    expect(valeurs).toEqual(['2 communes · 1 sans valeur', '2 communes · 1 sans valeur'])
+    expect(valeurs.every((valeur) => !valeur.includes('non disponible'))).toBe(true)
+    // Le nom écrit sur la sous-barre parente reste le titre du panneau, sans suffixe de membre.
+    const avecNom = monter(
+      { ...spec, labels: { b1: 'Mon nom' } },
+      modele([groupeModele('g1', [
+        { ...membre('b1::22001', 'Commune A', [50, 60]), name: 'Mon nom · Commune A' },
+        { ...membre('b1::22002', 'Commune B', [null, null], true), name: 'Mon nom · Commune B' },
+      ])]),
+    )
+    await avecNom.find('[data-barre-id="b1::22001"]').trigger('click')
+    expect(avecNom.find('[data-panneau] .barres-canvas__panneau-titre').text()).toBe('Mon nom')
+    expect((avecNom.find('[data-libelle-barre]').element as HTMLInputElement).value).toBe('Mon nom')
+    expect(avecNom.find('[data-libelle-barre]').attributes('placeholder')).toBe('Indicateur')
+  })
+
+  it('le panneau de Barres et celui de Courbe ont le même squelette : nom sous l’en-tête, actions dans leur rangée (#1488)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
+    const enfants = wrapper.find('[data-panneau]').element.children
+    expect(Array.from(enfants).slice(0, 2).map((el) => el.tagName.toLowerCase()))
+      .toEqual(['header', 'label'])
+    expect(enfants[1]!.classList.contains('barres-canvas__nom')).toBe(true)
+    expect(wrapper.find('.barres-canvas__panneau-entete [data-demi-teinte]').exists()).toBe(false)
+    expect(wrapper.find('.barres-canvas__actions').exists()).toBe(true)
+    const dernier = enfants[enfants.length - 1]!
+    expect(dernier.classList.contains('barres-canvas__actions')).toBe(true)
+  })
+
   it('un clic sur un membre généré sélectionne la sous-barre parente et annonce le territoire développé (#1487)', async () => {
     const spec: FigureBarsSpec = {
       bars: [{

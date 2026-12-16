@@ -239,6 +239,10 @@ export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la sous-barre'
 export function figureBarresSelectionMultipleLabel(nombre: number): string {
   return `${nombre} barres sélectionnées`
 }
+/** Une sous-barre sans nom résolu, nommée par sa place — jamais par son id technique (#1488). */
+export function figureBarresSousBarreLabel(position: number): string {
+  return `Barre ${position}`
+}
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL = 'Choisir un territoire pour les barres sélectionnées'
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL = 'Choisir un territoire'
 /** Retirer le filtre de population de la barre choisie seulement (#1453). */
@@ -445,6 +449,12 @@ export function figureTerritoireMotifBloqueLabel(source: string, porteeFiltre: s
 /** Aperçu d'une pile entière développée : répliquée par membre, comptée une seule fois. */
 export function figureTerritoirePileRepliqueeLabel(libelleBarre: string, nombreBarres: number): string {
   return `La pile « ${libelleBarre} » est répliquée par membre : ${nombreBarres} barre${nombreBarres > 1 ? 's' : ''}.`
+}
+/** Résumé honnête d'un générateur développé : membres et absences, jamais un agrégat inventé (#1488). */
+export function figureTerritoireDeveloppeResumeLabel(nombre: number, niveau: FigureLevel, sansValeur = 0): string {
+  const nom = nombre === 1 ? FIGURE_FILTRE_NIVEAU_SINGULIER[niveau] : figureFiltreNomPluriel(niveau)
+  const base = `${FORMAT_COMPTE_FILTRE.format(nombre)} ${nom}`
+  return sansValeur > 0 ? `${base} · ${FORMAT_COMPTE_FILTRE.format(sansValeur)} sans valeur` : base
 }
 /** Seuil d'avertissement non bloquant : membres dans un même créneau en placement « dans le créneau ». */
 export const FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU = 12

@@ -998,6 +998,28 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-filtre-portee]').text()).toBe('Filtre des barres « Barre A », « Barre B »')
   })
 
+  it('Territoire(s) : le nom d’une sous-barre génératrice est résolu, jamais son id brut ; son nom écrit prime (#1488)', async () => {
+    const idBrut = 'barre-mxpmgtvi-l4lrq1'
+    const spec = docBarres([
+      groupe('g1', [barre(idBrut, [segment(CELL, FIXED_EPCI_X, 'dans-groupe')])]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find(`[data-territoire-cible="${idBrut}::0"]`).trigger('click')
+    expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Indicateur »')
+    expect(w.find('[data-filtre-portee]').text()).not.toContain(idBrut)
+    const avecNom: CahierFigureSpec = {
+      ...spec,
+      bars: { ...spec.bars!, labels: { [idBrut]: 'Mon nom' } },
+    }
+    const w2 = monterChoix(avecNom)
+    await attendreAcquisitions()
+    await w2.find('[data-onglet="territoire"]').trigger('click')
+    await w2.find(`[data-territoire-cible="${idBrut}::0"]`).trigger('click')
+    expect(w2.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Mon nom »')
+  })
+
   it('Territoire(s) : éditer une condition met à jour le brouillon de la barre, identique dans l’onglet Filtre', async () => {
     const spec = docBarres([
       groupe('g1', [

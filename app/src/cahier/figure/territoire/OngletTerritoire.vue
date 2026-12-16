@@ -40,6 +40,7 @@ import {
   FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU,
   PLURIELS_NIVEAUX,
   figureFiltreRetenusLabel,
+  figureBarresSousBarreLabel,
   figureTerritoireAvertissementTotalLabel,
   figureTerritoireFiltreBarreLabel,
   figureTerritoireFiltreBarresLabel,
@@ -56,6 +57,7 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
 import { deployerBarres, libelleTerritoireBinding, memeSourceTerritoire, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { nomBarreEcrite } from '@/cahier/figure/core/noms'
 import {
   assignerTerritoireSegments,
   assignerTerritoireSeries,
@@ -313,10 +315,13 @@ const groupesDialogue = computed(() => grouperCiblesDialogue(
 ))
 
 function libelleSousBarre(barId: string): string {
-  const duModele = props.modeleBarres?.bars.find((barre) => barre.id === barId)?.name?.trim()
-  if (duModele) return duModele
-  const ecrit = props.bars.labels?.[barId]?.trim()
-  return ecrit || barId
+  const plats = sousBarres(props.bars)
+  const rang = plats.findIndex((sous) => idBarre(sous.barre, sous.indexPlat) === barId)
+  const repli = figureBarresSousBarreLabel(Math.max(1, rang + 1))
+  return nomBarreEcrite(props.bars, props.modeleBarres, barId, {
+    discovery: props.discovery,
+    repli,
+  }).nom || repli
 }
 
 function nomSource(source: FigureTerritorySource): string {
