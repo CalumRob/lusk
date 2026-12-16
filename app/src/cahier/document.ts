@@ -10,10 +10,11 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import {
-  FIGURE_ALIGNMENTS, FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_PLACEMENTS, FIGURE_BAR_SORTS,
+  FIGURE_ALIGNMENTS,
   FIGURE_COLOUR_SCALE_CLASSES, FIGURE_COLOUR_SCALE_KINDS,
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
+import { descripteurPersistancePourValidation } from './figure/persistanceMarque'
 import {
   IDS_PRESETS_ECHELLES, IDS_PRESETS_HISTORIQUES, MAX_ARRETS_SEQUENTIELLE,
   PRESET_CHAINE, PRESET_PERSONNALISE, presetEchelle, typeEchelleDepuisPreset,
@@ -196,149 +197,6 @@ const validateReperesObject = (value: unknown, path: string): string | null => {
   return null
 }
 
-/** Une sous-barre stockée (#1452, filtre par segment #1488, alpha par segment #1489) : segments ordonnés, filtres fermés ou absents. */
-const figureBarInvalidPath = (value: unknown, path: string): string | null => {
-  if (!isRecord(value)) return path
-  // Le filtre vit sur chaque SEGMENT (#1488) : une clé `filtre` sur la barre
-  // est refusée en nommant son chemin (les anciens documents la migrent via
-  // `normaliserPartBarres` avant validation).
-  if ('filtre' in value) return `${path}.filtre`
-  if (!hasOnlyKeys(value, ['id', 'segments'])) return path
-  if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return path
-  if (!Array.isArray(value.segments) || value.segments.length === 0) return path
-  for (const [segmentIndex, segment] of value.segments.entries()) {
-    const segmentPath = `${path}.segments[${segmentIndex}]`
-    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory', 'placement', 'filtre', 'alpha'])) return path
-    if (!isFigureCell(segment.cell)) return path
-    if (!isTerritoryBinding(segment.territory)) return path
-    if (segment.filtre !== undefined) {
-      // Filtre du segment (#1488) : même forme fermée que le filtre de figure, nommé dans le chemin.
-      const filtreErr = validateFiltreSpec(segment.filtre, `${segmentPath}.filtre`)
-      if (filtreErr) return filtreErr
-    }
-    if (segment.alpha !== undefined && !isFigureAlpha(segment.alpha)) return `${segmentPath}.alpha`
-    if (segment.placement !== undefined) {
-      // Le placement n'a de sens que sur un segment générateur (#1487).
-      if (!(FIGURE_BAR_PLACEMENTS as readonly string[]).includes(segment.placement as string)) return path
-      if (!isRecord(segment.territory) || segment.territory.kind !== 'generator') return path
-    }
-  }
-  return null
-}
-
-/**
- * La part Barres : groupes ordonnés de sous-barres ordonnées, options fermées
- * (#1369, groupes #1452). L'ancienne forme plate (une barre par créneau) reste
- * acceptée à la lecture : la couture de `barres/types.ts` la convertit en
- * groupes singletons — le validateur refuse seulement ce qu'elle ne rend pas.
- */
-const figureBarsInvalidPath = (value: unknown): string | null => {
-  if (!isRecord(value) ||
-      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'sortSousBarres', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
-  if (!Array.isArray(value.bars)) return 'bars.bars'
-  const idsBarres: string[] = []
-  const idsGroupes: string[] = []
-  for (let indexEntree = 0; indexEntree < value.bars.length; indexEntree++) {
-    const entree = value.bars[indexEntree]
-    if (!isRecord(entree)) return 'bars.bars'
-    if ('barres' in entree) {
-      // Forme courante : un groupe (créneau) de sous-barres. Le filtre vit sur
-      // la sous-barre (#1453) : une clé `filtre` au niveau du groupe est refusée,
-      // en nommant son chemin.
-      if ('filtre' in entree) return `bars.bars[${indexEntree}].filtre`
-      if (!hasOnlyKeys(entree, ['id', 'libelle', 'barres'])) return 'bars.bars'
-      if (entree.id !== undefined && (typeof entree.id !== 'string' || entree.id.trim() === '' || entree.id.length > 120)) return 'bars.bars'
-      if (entree.libelle !== undefined && (typeof entree.libelle !== 'string' || entree.libelle.trim() === '' || entree.libelle.length > 120)) return 'bars.bars'
-      if (!Array.isArray(entree.barres) || entree.barres.length === 0) return 'bars.bars'
-      if (typeof entree.id === 'string') idsGroupes.push(entree.id)
-      for (let indexBarre = 0; indexBarre < entree.barres.length; indexBarre++) {
-        const barre = entree.barres[indexBarre]
-        const err = figureBarInvalidPath(barre, `bars.bars[${indexEntree}].barres[${indexBarre}]`)
-        if (err) return err
-        const id = (barre as { id?: unknown }).id
-        if (typeof id === 'string') idsBarres.push(id)
-      }
-    } else {
-      // Ancienne forme plate : la barre elle-même est le créneau.
-      const err = figureBarInvalidPath(entree, `bars.bars[${indexEntree}]`)
-      if (err) return err
-      const id = (entree as { id?: unknown }).id
-      if (typeof id === 'string') idsBarres.push(id)
-    }
-  }
-  if (new Set(idsBarres).size !== idsBarres.length) return 'bars.bars'
-  if (new Set(idsGroupes).size !== idsGroupes.length) return 'bars.bars'
-  if (idsGroupes.some((id) => idsBarres.includes(id))) return 'bars.bars'
-  if (typeof value.orientation !== 'string' || !(FIGURE_BAR_ORIENTATIONS as readonly string[]).includes(value.orientation)) return 'bars.orientation'
-  if (typeof value.sort !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sort)) return 'bars.sort'
-  // Tri des sous-barres (#1490) : absent = « manuel » (ancien document à un seul tri).
-  if (value.sortSousBarres !== undefined
-    && (typeof value.sortSousBarres !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sortSousBarres))) return 'bars.sortSousBarres'
-  if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'
-  if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
-  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
-  if (value.reperes !== undefined) {
-    const err = validateReperesObject(value.reperes, 'bars.reperes')
-    if (err) return err
-  }
-  if (value.labels !== undefined) {
-    if (!isRecord(value.labels)) return 'bars.labels'
-    for (const [cle, libelle] of Object.entries(value.labels)) {
-      if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) return 'bars.labels'
-    }
-  }
-  if (value.inclineLabels !== undefined && typeof value.inclineLabels !== 'boolean') return 'bars.inclineLabels'
-  if (value.barWidth !== undefined && value.barWidth !== 'fine' && value.barWidth !== 'moyenne' && value.barWidth !== 'large') return 'bars.barWidth'
-  return null
-}
-
-/**
- * La part Courbe (#1471) : séries ordonnées, axe stocké par son NOM déclaré,
- * noms et couleurs par source, repère de l'axe de mesure seulement. Le
- * validateur refuse par nom ce que l'application ne sait pas rendre.
- */
-const figureCourbeInvalidPath = (value: unknown): string | null => {
-  if (!isRecord(value) ||
-      !hasOnlyKeys(value, ['series', 'axe', 'nameSource', 'colourSource', 'labels', 'inclineLabels', 'reperes'])) return 'courbe'
-  if (!Array.isArray(value.series)) return 'courbe.series'
-  const ids: string[] = []
-  for (let index = 0; index < value.series.length; index++) {
-    const serie = value.series[index]
-    const path = `courbe.series[${index}]`
-    if (!isRecord(serie) || !hasOnlyKeys(serie, ['id', 'cell', 'territory', 'alpha'])) return path
-    if (serie.id !== undefined) {
-      if (typeof serie.id !== 'string' || serie.id.trim() === '' || serie.id.length > 120) return `${path}.id`
-      ids.push(serie.id)
-    }
-    if (!isFigureCell(serie.cell)) return `${path}.cell`
-    if (!isTerritoryBinding(serie.territory)) return `${path}.territory`
-    if (serie.alpha !== undefined && !isFigureAlpha(serie.alpha)) return `${path}.alpha`
-  }
-  if (new Set(ids).size !== ids.length) return 'courbe.series'
-  // L'axe est un NOM de coordonnée déclarée, jamais une position.
-  if (value.axe !== undefined) {
-    if (typeof value.axe !== 'string' || value.axe.trim() === '' || value.axe.length > 120) return 'courbe.axe'
-  }
-  if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'courbe.nameSource'
-  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'courbe.colourSource'
-  if (value.labels !== undefined) {
-    if (!isRecord(value.labels)) return 'courbe.labels'
-    for (const [cle, libelle] of Object.entries(value.labels)) {
-      if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) return 'courbe.labels'
-    }
-  }
-  if (value.inclineLabels !== undefined && typeof value.inclineLabels !== 'boolean') return 'courbe.inclineLabels'
-  if (value.reperes !== undefined) {
-    // La Courbe n'a qu'un axe de mesure (y) : l'emplacement x est refusé par nom.
-    if (!isRecord(value.reperes) || !hasOnlyKeys(value.reperes, ['y'])) return 'courbe.reperes'
-    if (value.reperes.y !== undefined) {
-      const err = validateRepereObject(value.reperes.y, 'courbe.reperes.y')
-      if (err) return err
-    }
-  }
-  return null
-}
-
 const isColourScaleCenter = (value: unknown): boolean => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'value'])) return false
   if (value.kind === 'milieu' || value.kind === 'zero') return value.value === undefined
@@ -515,26 +373,19 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   if (encodings.colour !== undefined && !isFigureCell(encodings.colour) && !isColourReference(encodings.colour)) {
     return 'figure.encodings.colour'
   }
-  // Une Figure est un Nuage (encodages) ou une Figure de Barres, jamais les deux.
-  if (value.bars !== undefined) {
-    if (value.mark !== 'bar' || Object.keys(encodings).length > 0) return 'figure.bars'
-    const barErr = figureBarsInvalidPath(value.bars)
-    if (barErr) return `figure.${barErr}`
-  }
-  // Une Courbe est un troisième type, jamais mêlé aux encodages ni aux barres.
-  if (value.courbe !== undefined) {
-    if (value.mark !== 'line' || Object.keys(encodings).length > 0) return 'figure.courbe'
-    if (value.bars !== undefined) return 'figure.courbe'
-    const courbeErr = figureCourbeInvalidPath(value.courbe)
-    if (courbeErr) return `figure.${courbeErr}`
-  }
-  // Les repères par axe vivent au niveau de la Figure pour le Nuage ; les Barres
-  // et la Courbe portent les leurs dans leur part — jamais les deux à la fois (#1369 r15, #1471).
-  if (value.reperes !== undefined) {
-    if (value.bars !== undefined || value.courbe !== undefined) return 'figure.reperes'
-    const repErr = validateReperesObject(value.reperes, 'figure.reperes')
-    if (repErr) return repErr
-  }
+  // Contraintes propres à la marque (part, encodages, repères) : délégation à la facette de persistance.
+  const facetPersistance = descripteurPersistancePourValidation(value.mark as FigureMark)
+  const errMarque = facetPersistance.validerSpec(value, encodings, {
+    isRecord,
+    hasOnlyKeys,
+    isFigureCell,
+    isTerritoryBinding,
+    isFigureAlpha,
+    validateFiltreSpec,
+    validateRepereObject,
+    validateReperesObject,
+  })
+  if (errMarque) return errMarque
   const display = value.display
   if (!isRecord(display) ||
       !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources', 'points']) ||
