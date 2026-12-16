@@ -16,7 +16,7 @@ export function descripteurMarqueOptionnel(mark: FigureMark): DescripteurMarque 
   return REGISTRE_MARQUES[mark]
 }
 
-/** Le descripteur d'une marque ; erreur explicite si la marque n'en a pas. */
+/** Le descripteur d'une marque ; erreur explicite si la marque n'en a pas. Réservé aux contrôles d'enregistrement/contrat ; la prod utilise descripteurMarqueOptionnel. */
 export function descripteurMarque(mark: FigureMark): DescripteurMarque {
   const descripteur = descripteurMarqueOptionnel(mark)
   if (!descripteur) throw new Error(`Aucun descripteur pour la marque « ${mark} ».`)
