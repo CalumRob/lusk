@@ -728,6 +728,16 @@ describe('couche de données v2 — erreurs typées', () => {
     }
   })
 
+  it('refuse une ressource publiée sur un autre ensemble de cibles que la référence de la session', async () => {
+    const fetchMock = installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite], { targetSet: 'communes' })),
+    })
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurContrat)
+    expect(echec).toMatchObject({ code: 'contrat', chemin: `${CHEMIN_VALEURS}/densite` })
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+  })
+
   it('refuse un filtre hors du seul axe typequ, avant toute requête', async () => {
     const fetchMock = installerFetch({})
     await expect(ressource('aedar_distribution', { typequ: '' })).rejects.toBeInstanceOf(ErreurFiltre)

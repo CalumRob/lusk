@@ -479,8 +479,8 @@ export interface OptionsDecoderRessource {
   readonly id: string
   readonly chemin: string
   /** The session reference's target set and size, to pin the alignment order. */
-  readonly referenceSet?: string
-  readonly tailleReference?: number
+  readonly referenceSet: string
+  readonly tailleReference: number
 }
 
 /** The values endpoint payload -> decoded aligned rows for one resource read. */
@@ -511,7 +511,12 @@ export function decoderRessourceLue(
   const lignesBrutes = racine['rows']
   exiger(Array.isArray(lignesBrutes) && lignesBrutes.length > 0, chemin, 'rows doit être un tableau non vide.')
   const axesParNom = new Map(descripteur.axes.map((axe) => [axe.name, new Set(axe.keys)]))
-  const longueurAttendue = options.referenceSet === targetSet ? options.tailleReference : undefined
+  exiger(
+    targetSet === options.referenceSet,
+    chemin,
+    `La ressource ${resourceId} est publiée sur l'ensemble de cibles ${targetSet}, la session lit ${options.referenceSet}.`,
+  )
+  const longueurAttendue = options.tailleReference
 
   const lignes: LigneRessource[] = lignesBrutes.map((candidat, index) => {
     const ligne = objetBrut(candidat, chemin, `rows[${index}]`)
