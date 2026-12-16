@@ -2,7 +2,7 @@
  * Le noyau « cohortes » des Figures (#1369, rangé sous `core/` en #1375) :
  * l'index des cohortes, la résolution d'une valeur de Cellule, les sources
  * servies d'un ensemble de Cellules, le domaine d'un axe et le routage des
- * Cellules liées (`cellulesLiees`, sur `spec.bars` seul). Nuage et Barres
+ * Cellules liées. Nuage et Barres
  * les lisent par ce seul module, jamais par une copie.
  */
 
@@ -15,7 +15,7 @@ import {
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
 } from '../../content'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
-import { cellulesFiltre, lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtre'
+import { cellulesFiltre, lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtreNotions'
 
 export interface CoucheFiltreLecture {
   filtre: FiltreSpecData | undefined
@@ -100,7 +100,7 @@ export function resolveCohortValue(
 
 /**
  * Toutes les Cellules liées d'une Figure, dans un ordre stable, sans doublon.
- * Le routage se fait sur `spec.bars` seul, comme avant le découpage (#1375) :
+ * Le routage se fait par la facette de composition de la marque ;
  * le compositeur Nuage et `figureSources` lisent donc les mêmes Cellules,
  * même pour une spec portant `bars` sans `mark: 'bar'`.
  */

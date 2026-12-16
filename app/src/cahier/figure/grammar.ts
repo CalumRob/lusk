@@ -17,7 +17,7 @@ import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/conte
 import type { ThemeMetadata } from '@/payload/types'
 
 import { cellulesLieesDepuisComposition } from './core/cohortes'
-import { compositionMarqueOuNuage } from './core/registreCompositions'
+import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { ComposeFigureInput, FigureModel } from './core/types'
 import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec } from './types'
@@ -38,7 +38,7 @@ export type { LigneInfobulleNuage } from './nuage/infobulle'
 
 /** Toutes les Cellules liees d'une Figure (dispatch par facette de composition). */
 export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
-  const composition = compositionMarqueOuNuage(spec.mark)
+  const composition = compositionMarquePourSpec(spec)
   return cellulesLieesDepuisComposition(spec, composition.cellulesBase(spec), composition.filtresUnits(spec))
 }
 
@@ -48,7 +48,7 @@ export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureS
  * donnees au-dessus de la grammaire.
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
-  return compositionMarqueOuNuage(input.spec.mark).composer(input)
+  return compositionMarquePourSpec(input.spec).composer(input)
 }
 
 /** Les sources servies d'une Figure seule, pour la page Sources du Cahier. */
@@ -57,7 +57,7 @@ export function figureSources(
   cohorts: readonly AdmittedCohort[],
   discovery: readonly FigureDiscoveryResource[] = [],
 ): CohortSource[] {
-  return compositionMarqueOuNuage(spec.mark).sourcesServies(spec, cohorts, discovery)
+  return compositionMarquePourSpec(spec).sourcesServies(spec, cohorts, discovery)
 }
 
 /**

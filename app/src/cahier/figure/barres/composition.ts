@@ -5,22 +5,14 @@ import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
 import { ajouteLecturesFiltre } from '../core/cohortes'
-import { verbaliserFiltre, type ContexteVerbalisationFiltre } from '../core/filtre'
+import { texteApercuFiltreUnites, verbaliserFiltre, type ContexteVerbalisationFiltre } from '../core/filtreNotions'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import { niveauLecteurBinding } from '../core/generateur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureLevel } from '../types'
 import { composeFigureBarres, sourcesDesBarres, cellulesDesBarres } from './modele'
 import { idBarre, sousBarres } from './types'
-import {
-  FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT,
-  FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION,
-  figureFiltreRetenusLabel,
-} from '../../content'
-
-function raisonExclusionFiltre(raison: string | null): raison is string {
-  return raison === FIGURE_REASON_FILTRE_AUCUN_MEMBRE || raison === FIGURE_REASON_FILTRE_NON_CALCULABLE
-}
+import { FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT } from '../../content'
 
 export const compositionBarres: DescripteurCompositionMarque = {
   mark: 'bar',
@@ -118,7 +110,7 @@ export const compositionBarres: DescripteurCompositionMarque = {
           || resourceForCell(ctx.discovery, cellule.resource)?.label?.trim()
           || ''
         parties.push(libelleCellule
-          ? `${libelle} - ${libelleCellule} : ${verbalisation}`
+          ? `${libelle} — ${libelleCellule} : ${verbalisation}`
           : `${libelle} : ${verbalisation}`)
       }
     })
@@ -127,35 +119,13 @@ export const compositionBarres: DescripteurCompositionMarque = {
 
   texteAppercuFiltre(modele: FigureModel): string | null {
     if (!modele.bars) return null
-    const parties: string[] = []
-    const raisonsExclusion = new Set<string>()
-    let absent = false
-    for (const barre of modele.bars.bars) {
-      for (const segment of barre.segments) {
-        if (raisonExclusionFiltre(segment.reason)) raisonsExclusion.add(segment.reason)
-        if (segment.membresRetenus === undefined) continue
-        // Compte 0/0 = placeholder d'une erreur locale de creneau (#1453 revue) :
-        // jamais "0 retenue sur 0" dans l'apercu - sa raison reste au segment.
-        if ((segment.membresTotal ?? 0) === 0) continue
-        parties.push(figureFiltreRetenusLabel(
-          segment.membresRetenus, segment.membresTotal ?? 0, segment.memberLevel ?? 'commune',
-        ))
-        if (segment.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
-          || segment.reason === FIGURE_REASON_PUBLICATION) absent = true
-      }
-    }
-    // Aucun segment en effet membres (#1089 revue S6) : le filtre ne change
-    // aucune valeur de barre - dit en toutes lettres, jamais un blanc.
-    if (!parties.length) {
-      const info = modele.filterInfo!
-      if (info.total > 0) {
-        return figureFiltreRetenusLabel(info.retenues, info.total, info.memberLevel ?? modele.level)
-      }
-      if (raisonsExclusion.size) return [...raisonsExclusion].join(' ; ')
-      return FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT
-    }
-    const texte = [...new Set(parties)].join(' · ')
-    return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
+    const items = modele.bars.bars.flatMap((barre) => barre.segments.map((segment) => ({
+      reason: segment.reason,
+      membresRetenus: segment.membresRetenus,
+      membresTotal: segment.membresTotal,
+      memberLevel: segment.memberLevel,
+    })))
+    return texteApercuFiltreUnites(items, modele, FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT)
   },
 
   texteLegendeDefaut() {

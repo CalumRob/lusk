@@ -1,7 +1,7 @@
 /**
- * L'unique source des textes par defaut d'une Figure : le modele rendu, les
- * enregistrements de source et l'etat de lecture. Aucun Vue, aucun Tiptap,
- * aucune I/O - l'editeur et le rendu appellent la meme fonction pure (#1325).
+ * L'unique source des textes par défaut d'une Figure : le modèle rendu, les
+ * enregistrements de source et l'état de lecture. Aucun Vue, aucun Tiptap,
+ * aucune I/O — l'éditeur et le rendu appellent la même fonction pure (#1325).
  */
 
 import type { CohortSource } from '@/atelier/types'
@@ -12,7 +12,7 @@ import { compositionMarqueOuNuage } from './core/registreCompositions'
 import type { FigureModel } from './core/types'
 import { sourcesLigne } from './sources'
 
-/** Les roles editables, dans l'ordre des nouds du document. */
+/** Les rôles éditables, dans l'ordre des nœuds du document. */
 export const RÔLES_TEXTE_FIGURE = ['title', 'subtitle', 'x', 'y', 'legend', 'source'] as const
 export type RôleTexteFigure = (typeof RÔLES_TEXTE_FIGURE)[number]
 
@@ -33,7 +33,7 @@ export type TextesParDefautDeFigure = Record<NomNoeudTexteFigure, string>
 
 export interface EtatTextesFigure {
   loading: boolean
-  /** Vrai quand l'auteur a deja ecrit ce role : aucun defaut ne le remplace. */
+  /** Vrai quand l'auteur a déjà écrit ce rôle : aucun défaut ne le remplace. */
   ecrit?: Partial<Record<RôleTexteFigure, boolean>>
 }
 
@@ -48,7 +48,7 @@ function texteSourcesAvecLabel(sources: readonly CohortSource[], etat: EtatTexte
   return `${SOURCES_LABEL} : ${contenu}`
 }
 
-/** Les defauts d'un texte encore vierge, identiques dans Modifier et Apercu. */
+/** Les défauts d'un texte encore vierge, identiques dans Modifier et Aperçu. */
 export function textesParDefautDeFigure(
   modele: FigureModel | null,
   sources: readonly CohortSource[],
@@ -62,6 +62,9 @@ export function textesParDefautDeFigure(
     figureSubtitle: ecrit.subtitle ? '' : (modele?.subtitle ?? ''),
     figureAxisX: ecrit.x ? '' : (modele?.axes?.x?.title ?? ''),
     figureAxisY: ecrit.y ? '' : (modele?.axes?.y?.title ?? ''),
+    // Une Figure de Barres n'a pas de texte de légende joint (#1369 r7) : sa
+    // légende est rendue entrée par entrée (glyphe + libellé éditable), comme
+    // celle du Nuage. Le nœud reste dans le document, sans contenu par défaut.
     figureLegend: ecrit.legend ? ''
       : (modele ? (compositionMarqueOuNuage(modele.mark).texteLegendeDefaut(modele) ?? '') : ''),
     figureSource: source,

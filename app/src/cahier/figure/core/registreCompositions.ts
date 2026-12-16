@@ -1,44 +1,56 @@
 import type { FigureMark } from '../types'
+import type { CahierFigureSpec } from '../types'
+
 import type { DescripteurCompositionMarque } from './descripteurCompositionMarque'
 import { compositionNuage } from '../nuage/composition'
 import { compositionBarres } from '../barres/composition'
 import { compositionCourbe } from '../courbe/composition'
-import { enregistrerResolveurCompositionFiltre } from './registreCompositionHook'
 
-/** Registre des facettes de composition, cle = mark. */
-export const REGISTRE_COMPOSITIONS: Partial<Record<FigureMark, DescripteurCompositionMarque>> = {
+const COMPOSITIONS: Record<FigureMark, DescripteurCompositionMarque | undefined> = {
   point: compositionNuage,
   bar: compositionBarres,
   line: compositionCourbe,
+  area: undefined,
+  arc: undefined,
+  cell: undefined,
+  number: undefined,
+  map: undefined,
 }
 
-/** La facette d'une marque, ou undefined si la marque n'en a pas. */
+const MODE_VERS_MARK = { nuage: 'point', barres: 'bar', courbe: 'line' } as const satisfies Record<string, FigureMark>
+
 export function compositionMarqueOptionnelle(mark: FigureMark): DescripteurCompositionMarque | undefined {
-  return REGISTRE_COMPOSITIONS[mark]
+  return COMPOSITIONS[mark]
 }
 
-/** La facette d'une marque ; erreur explicite si absente. Reserve au contrat ; la prod utilise compositionMarqueOptionnelle. */
+/** Résout la facette de composition pour une marque — lève si aucune n'est enregistrée. */
 export function compositionMarque(mark: FigureMark): DescripteurCompositionMarque {
-  const descripteur = compositionMarqueOptionnelle(mark)
-  if (!descripteur) throw new Error(`Aucune facette de composition pour la marque « ${mark} ». `)
-  return descripteur
+  const c = COMPOSITIONS[mark]
+  if (!c) {
+    throw new Error(`Aucune facette de composition pour la marque « ${mark} ».`)
+  }
+  return c
 }
 
-/** La facette d'une marque, avec repli Nuage (comportement historique des inconnus). */
+/** Résout la facette de composition à partir d'un mode de filtre/territoire. */
+export function markPourModeFiltre(mode: 'nuage' | 'barres' | 'courbe'): FigureMark {
+  return MODE_VERS_MARK[mode]
+}
+
+/**
+ * Facette de composition pour une spec.
+ *
+ * Garde l'ancien routage : une spec `mark: 'bar'` sans `bars` (ou `mark: 'line'`
+ * sans `courbe`) retombe sur la composition Nuage au lieu de déréférencer la part
+ * absente. C'est le seul point qui connaît ce repli.
+ */
+export function compositionMarquePourSpec(spec: CahierFigureSpec): DescripteurCompositionMarque {
+  if (spec.mark === 'bar' && !spec.bars) return compositionMarque('point')
+  if (spec.mark === 'line' && !spec.courbe) return compositionMarque('point')
+  return compositionMarqueOuNuage(spec.mark)
+}
+
+/** Repli non-throwing sur la composition Nuage (production / défaut sûr). */
 export function compositionMarqueOuNuage(mark: FigureMark): DescripteurCompositionMarque {
-  return compositionMarqueOptionnelle(mark) ?? compositionNuage
+  return COMPOSITIONS[mark] ?? compositionNuage
 }
-
-const MODE_VERS_MARK: Record<string, FigureMark> = {
-  nuage: 'point',
-  barres: 'bar',
-  courbe: 'line',
-}
-
-/** Resolution par mode de filtre historique (compat tests). */
-export function compositionParModeFiltre(mode: 'nuage' | 'barres' | 'courbe'): DescripteurCompositionMarque {
-  return compositionMarqueOuNuage(MODE_VERS_MARK[mode])
-}
-
-// Enregistre le resolveur pour que core/filtre.ts puisse dispatcher sans cycle.
-enregistrerResolveurCompositionFiltre((mark) => compositionMarqueOuNuage(mark))

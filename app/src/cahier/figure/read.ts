@@ -10,7 +10,7 @@ import {
 } from '@/cellules'
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
-import { compositionMarqueOuNuage } from './core/registreCompositions'
+import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec, FigureLevel } from './types'
 
@@ -28,7 +28,7 @@ export function figureReads(
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
 ): CelluleRefRead[] {
-  return compositionMarqueOuNuage(spec.mark).lectures(spec, niveauCahier, discovery)
+  return compositionMarquePourSpec(spec).lectures(spec, niveauCahier, discovery)
 }
 
 /** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */

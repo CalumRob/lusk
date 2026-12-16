@@ -3,8 +3,8 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
-import { ajouteLecturesFiltre, sourcesOfReads } from '../core/cohortes'
-import { lecturesFiltre, niveauxMembresFiltre } from '../core/filtre'
+import { ajouteLecturesFiltre, cellulesLieesDepuisComposition, sourcesOfReads } from '../core/cohortes'
+import { lecturesFiltre, niveauxMembresFiltre } from '../core/filtreNotions'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureLevel } from '../types'
@@ -59,8 +59,10 @@ export const compositionNuage: DescripteurCompositionMarque = {
   sourcesServies(spec, cohorts: readonly AdmittedCohort[], _discovery: readonly FigureDiscoveryResource[]) {
     const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
     const base = cellulesDuNuage(spec)
+    // Les Cellules liées incluent les prédicats de filtre (figure) : comme l'ancien figureSources.
+    const linked = cellulesLieesDepuisComposition(spec, base, this.filtresUnits(spec))
     const reads = [
-      ...base.map((cell) => ({ cell, level: spec.rows.level })),
+      ...linked.map((cell) => ({ cell, level: spec.rows.level })),
       ...lecturesFiltre(spec.filtre),
       ...niveauxMembresFiltre(spec.filtre, spec.rows.level)
         .flatMap((niveau) => base.map((cell) => ({ cell, level: niveau }))),

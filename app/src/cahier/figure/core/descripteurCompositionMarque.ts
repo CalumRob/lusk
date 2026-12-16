@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Facette de composition d'une marque de Figure (ADR-0058, decision 5) :
  * ce que la composition/lecture partage entre les marques, sans branchement
  * `spec.bars` / `spec.courbe` / `mark` dans le code commun.
