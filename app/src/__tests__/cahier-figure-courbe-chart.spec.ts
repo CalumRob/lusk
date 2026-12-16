@@ -171,6 +171,19 @@ describe('CahierLineChart — traits, points et absences (#1471)', () => {
     expect(tooltip.text()).not.toContain('Accès aux équipements')
   })
 
+  it('sélectionner une série génératrice teinte toutes ses lignes générées, pas les autres (#1488)', () => {
+    const w = monter(modele([
+      serieModele('s1::22001', 'Membre A', [10, 20, 30, 40], { generatedBy: 's1' }),
+      serieModele('s1::22002', 'Membre B', [20, 30, 40, 50], { generatedBy: 's1' }),
+      serieModele('s2', 'Autre', [5, 10, 15, 20]),
+    ]), { interactive: true, selectedSeries: ['s1'] })
+    const membres = w.findAll('[data-serie-id^="s1::"]')
+    expect(membres).toHaveLength(2)
+    expect(membres.every((s) => s.classes().includes('cahier-courbe__serie--choisie'))).toBe(true)
+    const autre = w.find('[data-serie-id="s2"]')
+    expect(autre.classes()).not.toContain('cahier-courbe__serie--choisie')
+  })
+
   it('l’infobulle d’une position absente dit « non disponible », jamais un zéro', async () => {
     const w = monter(modele([serieModele('s1', 'Accès aux équipements', [10, null, 30, 40])]))
     await w.find('[data-zone-point="s1|10"]').trigger('pointerenter', { pointerType: 'mouse' })

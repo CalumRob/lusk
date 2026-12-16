@@ -262,10 +262,16 @@ describe('toile de Barres groupées (#1452)', () => {
       orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
     }
     const membre = { ...sousBarreModele('b1::22001', 50, 'g1'), generatedBy: 'b1' }
-    const wrapper = monter(spec, modele([groupeModele('g1', [membre])]))
+    const membreB = { ...sousBarreModele('b1::22002', 60, 'g1'), generatedBy: 'b1' }
+    const autre = { ...sousBarreModele('b9::29001', 70, 'g1'), generatedBy: 'b9' }
+    const wrapper = monter(spec, modele([groupeModele('g1', [membre, membreB, autre])]))
     await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
     expect(wrapper.find('[data-panneau]').exists()).toBe(true)
     expect(wrapper.find('[data-panneau] [data-territoire-declencheur]').text()).toBe('Développé — 53 · communes')
+    // Le parent sélectionné teinte TOUS ses membres, pas les membres d'un autre générateur (#1488).
+    expect(wrapper.findAll('.cahier-barres__barre--choisie').map((g) => g.attributes('data-barre-id')))
+      .toEqual(['b1::22001', 'b1::22002'])
+    expect(wrapper.find('[data-barre-id="b9::29001"]').classes()).not.toContain('cahier-barres__barre--choisie')
   })
 
   it('le dessin de la toile est une zone objet non éditable (#1452 revue)', () => {

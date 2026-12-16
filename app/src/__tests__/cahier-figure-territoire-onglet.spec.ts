@@ -102,6 +102,7 @@ const FIXED_EPCI_X: FigureTerritoryBinding = { kind: 'fixed', type: 'epci', id: 
 const FIXED_EPCI_Y: FigureTerritoryBinding = { kind: 'fixed', type: 'epci', id: '200000002' }
 const FIXED_COMMUNE: FigureTerritoryBinding = { kind: 'fixed', type: 'commune', id: '22001' }
 const CAHIER: FigureTerritoryBinding = { kind: 'cahier' }
+const GEN_EPCI_X: FigureTerritoryBinding = { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' }
 
 const rural: FiltreSpecData = {
   conditions: {
@@ -389,6 +390,34 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(cible0.find('[data-binding]').text()).toBe('Bretagne')
     expect(cible1.find('[data-binding]').text()).toBe('Territoire du Cahier')
     expect(boutonTexte(w, 'Valider').attributes('disabled')).toBeUndefined()
+  })
+
+  it('Barres : sélectionner un segment générateur développé teinte TOUS ses membres, pas les autres (#1488)', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, GEN_EPCI_X, 'dans-groupe')]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    const canvas = w.find('[data-territoire-canvas]')
+    const membres = canvas.findAll('[data-barre-id^="b1::"] .cahier-barres__segment')
+    expect(membres.length).toBeGreaterThan(0)
+    expect(membres.every((m) => m.attributes('data-segment-choisi') === undefined)).toBe(true)
+
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    expect(membres.every((m) => m.attributes('data-segment-choisi') !== undefined)).toBe(true)
+    expect(membres.every((m) => m.classes().includes('cahier-barres__segment--choisi'))).toBe(true)
+    const autres = canvas.findAll('[data-barre-id="b2"] .cahier-barres__segment')
+    expect(autres.length).toBeGreaterThan(0)
+    expect(autres.every((m) => m.attributes('data-segment-choisi') === undefined)).toBe(true)
+
+    // Sélection mixte : l'ordinaire b2::0 se teinte aussi, sans teinter un autre générateur.
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(autres.every((m) => m.attributes('data-segment-choisi') !== undefined)).toBe(true)
+    expect(membres.every((m) => m.attributes('data-segment-choisi') !== undefined)).toBe(true)
   })
 
   it('Courbe : l’onglet Territoire(s) existe, la liste montre les séries et leur binding', async () => {

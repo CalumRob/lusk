@@ -165,9 +165,15 @@ describe('toile de Courbe (#1471)', () => {
       }],
     }
     const serieGen = { ...serieModele('gen::22001', 'Commune A', [10, 20, 30, 40]), generatedBy: 'gen' }
-    const w = monter(specGen, modele([serieGen]))
+    const serieGenB = { ...serieModele('gen::22002', 'Commune B', [20, 30, 40, 50], '#222222'), generatedBy: 'gen' }
+    const autre = serieModele('s2', 'Autre', [5, 10, 15, 20], '#333333')
+    const w = monter(specGen, modele([serieGen, serieGenB, autre]))
     await w.find('[data-serie-item="gen"]').trigger('click')
     expect(w.find('[data-panneau] [data-territoire-declencheur]').text()).toBe('Développé — 200000001 · communes')
+    // La série parente sélectionnée teinte toutes ses lignes générées, pas les autres (#1488).
+    expect(w.findAll('.cahier-courbe__serie--choisie').map((s) => s.attributes('data-serie-id')))
+      .toEqual(['gen::22001', 'gen::22002'])
+    expect(w.find('[data-serie-id="s2"]').classes()).not.toContain('cahier-courbe__serie--choisie')
   })
 
   it('une série génératrice renommée : nom parent, résumé développé honnête et squelette de panneau partagé (#1488)', async () => {

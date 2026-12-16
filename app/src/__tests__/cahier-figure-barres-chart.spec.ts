@@ -140,6 +140,56 @@ describe('CahierBarChart', () => {
     expect(source).toContain('.cahier-barres__nom--editable { cursor: text; }')
   })
 
+  it('un segment générateur écrit sélectionné teinte tous ses segments membres, pas les autres générateurs (#1488)', () => {
+    const membre = (id: string, parent: string, nom: string, sourceIndex: number): FigureBarModel => ({
+      id, key: id, name: nom, generatedBy: parent,
+      territory: { id: id.split('::')[1]!, type: 'commune', nom },
+      total: 50, missing: false, sourceIndex,
+      segments: [{ key: `seg-${id}`, cellLabel: nom, value: 50, reason: null, unit: '%', fill: '#111111', fraction: 1 }],
+    })
+    const bars = [
+      membre('b1::22001', 'b1', 'Commune A', 0),
+      membre('b1::22002', 'b1', 'Commune B', 1),
+      membre('b9::29001', 'b9', 'Commune C', 2),
+    ]
+    const wrapper = mount(CahierBarChart, {
+      props: {
+        bars: modele({ bars }), interactive: true, selectionSegments: true,
+        selectedSegments: ['b1::0'],
+      },
+    })
+    const membres = wrapper.findAll('[data-barre-id^="b1::"] .cahier-barres__segment')
+    expect(membres).toHaveLength(2)
+    expect(membres.every((m) => m.classes().includes('cahier-barres__segment--choisi'))).toBe(true)
+    expect(membres.every((m) => m.attributes('data-segment-choisi') !== undefined)).toBe(true)
+    const autres = wrapper.findAll('[data-barre-id^="b9::"] .cahier-barres__segment')
+    expect(autres).toHaveLength(1)
+    expect(autres.every((m) => !m.classes().includes('cahier-barres__segment--choisi'))).toBe(true)
+    expect(autres.every((m) => m.attributes('data-segment-choisi') === undefined)).toBe(true)
+  })
+
+  it('selectedBars sur une barre parente génératrice teinte tous ses membres, pas les autres (#1488)', () => {
+    const membre = (id: string, parent: string, nom: string, sourceIndex: number): FigureBarModel => ({
+      id, key: id, name: nom, generatedBy: parent,
+      territory: { id: id.split('::')[1]!, type: 'commune', nom },
+      total: 50, missing: false, sourceIndex,
+      segments: [{ key: `seg-${id}`, cellLabel: nom, value: 50, reason: null, unit: '%', fill: '#111111', fraction: 1 }],
+    })
+    const bars = [
+      membre('b1::22001', 'b1', 'Commune A', 0),
+      membre('b1::22002', 'b1', 'Commune B', 1),
+      membre('b9::29001', 'b9', 'Commune C', 2),
+    ]
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars }), interactive: true, selectedBars: ['b1'] },
+    })
+    const groupes = wrapper.findAll('.cahier-barres__barre')
+    const choisis = wrapper.findAll('.cahier-barres__barre--choisie')
+    expect(groupes).toHaveLength(3)
+    expect(choisis.map((g) => g.attributes('data-barre-id'))).toEqual(['b1::22001', 'b1::22002'])
+    expect(wrapper.findAll('.cahier-barres__choix')).toHaveLength(2)
+  })
+
   it('en toile, aucune infobulle ne gêne la sélection (#1452 revue)', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modeleGroupe(), interactive: true, toile: true } })
     await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
