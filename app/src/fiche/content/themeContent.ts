@@ -617,7 +617,7 @@ export function resolveMobiliteThemeContent(
     key: 'acces-aux-services',
     label: subgroupLabel('acces-aux-services', 'Accès aux services'),
     introduction: options.accesV2Indisponible
-      ? [[text('Les figures d’accès aux services (AEDAR) ne sont pas disponibles sur la nouvelle couche de données.')]]
+      ? [[text(AEDAR_SECTIONS_UNAVAILABLE_TEXT)]]
       : [],
     rundown: [],
     sections: accessSections,

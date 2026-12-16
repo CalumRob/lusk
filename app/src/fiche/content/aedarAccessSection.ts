@@ -296,7 +296,7 @@ function carOverviewProse(horizonMinutes: number): readonly TextBlock[] {
   return [[
     text(`La diversité décrit le nombre de différents types d’équipements (catégories BPE) accessibles sur un total de ${AEDAR_TYPEQU_REGISTRY.length} catégories recensées. Ici, elle est définie sur la base de trajets de ${horizonMinutes} minutes. Les carreaux de la carte sont colorés en fonction de la diversité médiane des adresses qu’ils couvrent.`),
   ], [
-    text('Le nombre d’établissements ci-dessous décrit le volume de l’offre, y compris plusieurs établissements d’un même type. Ces moyennes incluent les adresses sans accès. Pour une sélection, la moyenne du groupe est pondérée par le nombre d’adresses résidentielles de chaque territoire ; les courbes suivent cette règle cellule par cellule. Le classement des moyennes d’ensemble n’est pas disponible.'),
+    text('Le nombre d’établissements ci-dessous décrit le volume de l’offre, y compris plusieurs établissements d’un même type. Ces moyennes incluent les adresses sans accès. Pour une sélection, la moyenne du groupe est pondérée par le nombre d’adresses résidentielles de chaque territoire ; les courbes suivent cette règle cellule par cellule.'),
   ]]
 }
 

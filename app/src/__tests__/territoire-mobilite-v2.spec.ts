@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import TerritoireView from '@/views/TerritoireView.vue'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import type { ThemeContent } from '@/fiche/content/themeContent'
+import { AEDAR_SECTIONS_UNAVAILABLE_TEXT } from '@/fiche/content/themeContent'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 import { TERRITOIRE_TEXTES } from '@/fiche/content/territoireContent'
 import { CAHIER_NATIVE_RENDER } from '@/fiche/prototype/cahierNativeRenderContext'
@@ -201,7 +202,7 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     expect(access.evidence.ramps[0]!.territory.car[2]).toBeCloseTo((50 + 2 * 10 + 5) * 1, 9)
     expect(access.evidence.ramps[0]!.reference).not.toBeNull()
     expect(access.evidence.comparisonLabel).toContain('Moyenne poolée')
-    expect(wrapper.get('.cahier-page').text()).not.toContain('ne sont pas disponibles sur la nouvelle couche de données')
+    expect(wrapper.get('.cahier-page').text()).not.toContain(AEDAR_SECTIONS_UNAVAILABLE_TEXT)
     expect(wrapper.find('.aedar-waffle-tile').exists()).toBe(true)
     wrapper.unmount()
   })
