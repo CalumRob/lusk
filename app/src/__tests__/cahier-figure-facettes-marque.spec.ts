@@ -10,16 +10,16 @@
 import { describe, expect, it } from 'vitest'
 
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
-import { descripteurMarque, descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
-import { compositionMarque, compositionMarqueOptionnelle } from '@/cahier/figure/core/registreCompositions'
-import { descripteurPersistance, descripteurPersistanceOptionnel } from '@/cahier/figure/persistanceMarque'
+import { descripteurMarque } from '@/cahier/figure/operations/registreMarques'
+import { compositionMarque } from '@/cahier/figure/core/registreCompositions'
+import { descripteurPersistance } from '@/cahier/figure/persistanceMarque'
 import type { FigureMark } from '@/cahier/figure/types'
 
-/** Par couche : le lookup optionnel (production) et le lookup qui lève (contrat). */
+/** Par couche : le lookup qui lève, avec son erreur nommée, quand une facette manque. */
 const REGISTRES = [
-  { nom: 'édition', optionnel: (m: FigureMark) => descripteurMarqueOptionnel(m), resoudre: (m: FigureMark) => descripteurMarque(m) },
-  { nom: 'composition', optionnel: (m: FigureMark) => compositionMarqueOptionnelle(m), resoudre: (m: FigureMark) => compositionMarque(m) },
-  { nom: 'persistance', optionnel: (m: FigureMark) => descripteurPersistanceOptionnel(m), resoudre: (m: FigureMark) => descripteurPersistance(m) },
+  { nom: 'édition', resoudre: (m: FigureMark) => descripteurMarque(m) },
+  { nom: 'composition', resoudre: (m: FigureMark) => compositionMarque(m) },
+  { nom: 'persistance', resoudre: (m: FigureMark) => descripteurPersistance(m) },
 ] as const
 
 describe('facettes par marque (contrat)', () => {

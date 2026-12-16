@@ -213,7 +213,7 @@ describe('Facette de composition par marque', () => {
     // Cas 2 (carte member-level) : le prédicat est au niveau commune (plus fin que rows=region),
     // donc niveauxMembresFiltre renvoie [commune] ; la source n'existe qu'en commune.
     // (lecturesFiltre lit aussi (r2, commune) : la mutation du seul map member-level vers base
-    // ne peut pas être isolée de lecturesFiltre car les deux lisent la même clé — voir rapport.)
+    // ne peut pas être isolée de lecturesFiltre, car les deux lisent la même clé.)
     const filtreMembre: FiltreSpecData = {
       conditions: {
         A: {

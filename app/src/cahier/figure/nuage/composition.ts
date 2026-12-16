@@ -29,7 +29,7 @@ export const compositionNuage: DescripteurCompositionMarque = {
   lectures(spec, niveauCahier) {
     const reads: CelluleRefRead[] = cellulesDuNuage(spec).map((cell) => ({ cell, level: niveauLecture(spec) }))
     const cellulesRecalcul = cellulesDuNuage(spec).map((cell) => ({ cell, niveauCible: niveauLecture(spec) }))
-    // Le repere variable du Nuage se recalcule sur le focal comme les lignes (#1089 revue B1/B2).
+    // Le repère variable du Nuage se recalcule sur le focal comme les lignes (#1089 revue B1/B2).
     if (niveauCahier) {
       for (const repere of [spec.reperes?.x, spec.reperes?.y]) {
         if (repere && 'cellule' in repere) {
@@ -42,7 +42,7 @@ export const compositionNuage: DescripteurCompositionMarque = {
       new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`)),
       [{ filtre: spec.filtre, cellulesRecalcul }],
     )
-    // Reperes variables (#1369 r16) : lus au niveau du territoire focal.
+    // Repères variables (#1369 r16) : lus au niveau du territoire focal.
     if (niveauCahier) {
       const vus = new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`))
       for (const repere of [spec.reperes?.x, spec.reperes?.y]) {
