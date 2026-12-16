@@ -34,7 +34,8 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
 import { sansPrefixe } from '@/cahier/figure/barres/modele'
-import { cleCibleSegment } from '@/cahier/figure/core/territoireOnglet'
+import { idParentModele } from '@/cahier/figure/core/generateur'
+import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
   dispositionSousBarres, indexSousBarreDepuisPosition, type DispositionSousBarres,
 } from '@/cahier/figure/barres/geometrieSousBarres'
@@ -644,14 +645,36 @@ function selectionner(index: number): void {
 /** La barre est-elle choisie : liste multiple si fournie, sinon la barre unique. */
 function estSelectionnee(barre: { id?: string; key?: string }): boolean {
   const id = barre.id ?? barre.key ?? ''
-  if (props.selectedBars !== null && props.selectedBars !== undefined) return props.selectedBars.includes(id)
-  return props.selectedBar === id
+  const parentId = idParentModele(props.bars.bars, id)
+  const ids = parentId === id ? [id] : [id, parentId]
+  if (props.selectedBars !== null && props.selectedBars !== undefined) {
+    return ids.some((candidat) => props.selectedBars!.includes(candidat))
+  }
+  return props.selectedBar !== null && ids.includes(props.selectedBar)
+}
+/** Une clé désigne-t-elle un segment d'une barre réellement dessinée (barre résiduelle) ? */
+function cleDeSegmentDessine(cle: string): boolean {
+  return props.bars.bars.some((barre) => {
+    const id = barre.id ?? barre.key ?? ''
+    return barre.segments.some((_, segmentIndex) => cleCibleSegment(id, segmentIndex) === cle)
+  })
 }
 /** Le segment est-il choisi dans la toile Territoire(s) (#1488) : clé `barre::rang`. */
 function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentIndex: number): boolean {
   if (!props.selectionSegments || !props.selectedSegments) return false
   const id = barre.id ?? barre.key ?? ''
-  return props.selectedSegments.includes(cleCibleSegment(id, segmentIndex))
+  if (props.selectedSegments.includes(cleCibleSegment(id, segmentIndex))) return true
+  // Un segment généré appartient à sa barre écrite parente (#1488) : la clé
+  // écrite `parent::rang` sélectionne tous ses segments membres.
+  const parentId = idParentModele(props.bars.bars, id)
+  if (parentId === id) return false
+  return props.selectedSegments.some((cle) => {
+    const cible = parserCibleSegment(cle)
+    if (!cible || cible.barId !== parentId) return false
+    // Une clé qui désigne un segment dessiné (barre résiduelle) ne sélectionne
+    // jamais les membres générés.
+    return !cleDeSegmentDessine(cle)
+  })
 }
 /** Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre. */
 function selectionnerSegment(barre: { id?: string; key?: string }, segmentIndex: number): void {

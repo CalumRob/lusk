@@ -29,6 +29,7 @@ import {
   figureCourbeDescriptionLabel,
 } from '@/cahier/content'
 import type { FigureCourbeModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
+import { idParentModele } from '@/cahier/figure/core/generateur'
 import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
@@ -288,8 +289,14 @@ const ancre = computed(() => {
 
 /* ------------------------------------------------ interaction */
 function estSelectionnee(serie: FigureCourbeSerieModel): boolean {
-  if (props.selectedSeries !== null && props.selectedSeries !== undefined) return props.selectedSeries.includes(serie.id)
-  return props.selectedSerie === serie.id
+  // Une série générée appartient à sa série écrite parente (#1488) : la
+  // sélection du parent teinte toutes ses lignes générées.
+  const parentId = idParentModele(props.courbe.series, serie.id)
+  const ids = parentId === serie.id ? [serie.id] : [serie.id, parentId]
+  if (props.selectedSeries !== null && props.selectedSeries !== undefined) {
+    return ids.some((candidat) => props.selectedSeries!.includes(candidat))
+  }
+  return props.selectedSerie !== null && props.selectedSerie !== undefined && ids.includes(props.selectedSerie)
 }
 function selectionner(serie: FigureCourbeSerieModel): void {
   if (props.interactive) emit('selectSerie', serie.id)
