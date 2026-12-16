@@ -40,3 +40,39 @@ export function cleLegendeAlpha(cle: string, alpha: number | undefined): string 
   const valeur = alphaEffectif(alpha)
   return valeur >= FIGURE_ALPHA_DEFAUT ? cle : `${cle}#alpha-${valeur}`
 }
+
+/** La part d'une entrée de légende qui la distingue à l'œil : libellé, couleur résolue, alpha effectif. */
+export interface IdentiteEntreeLegende {
+  label: string
+  color: string
+  alpha?: number
+  missing?: boolean
+}
+
+/**
+ * Effondre les entrées de légende visuellement identiques en UNE entrée, la
+ * première occurrence gardée (ordre et clé compris) (#1489 ronde 2).
+ *
+ * Une série générée déployée produit un membre par territoire portant le nom
+ * écrit de sa génératrice, sa couleur de catégorie et son alpha : 43 lignes
+ * identiques ne font pas 43 entrées. Même nom mais couleur ou alpha différent
+ * = entrées distinctes, jamais fusionnées. L'absence fait partie de
+ * l'identité : le libellé rendu en porte le suffixe, deux entrées dont l'une
+ * seulement est indisponible ne s'affichent pas pareil.
+ *
+ * Propriétaire unique de l'identité visuelle d'une entrée, appliqué à la
+ * construction de la légende de chaque marque (Courbe, Barres) : le modèle
+ * détaillé, le modèle rendu, l'écran et l'impression/PDF qui héritent de ces
+ * entrées ne peuvent pas diverger.
+ */
+export function dedupliquerEntreesLegende<T extends IdentiteEntreeLegende>(entrees: readonly T[]): T[] {
+  const vues = new Set<string>()
+  const out: T[] = []
+  for (const entree of entrees) {
+    const cle = JSON.stringify([entree.label, entree.color, alphaEffectif(entree.alpha), entree.missing === true])
+    if (vues.has(cle)) continue
+    vues.add(cle)
+    out.push(entree)
+  }
+  return out
+}

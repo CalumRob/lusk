@@ -18,7 +18,7 @@ import {
   FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
-import { alphaModele, cleLegendeAlpha, couleurAvecAlpha } from '../core/alpha'
+import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
 import {
@@ -490,7 +490,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // couleur ET par valeur d'alpha (#1489) — une unité éclaircie a sa propre
   // entrée (clé suffixée `#alpha-<valeur>`), la pleine couleur garde sa clé
   // historique ; le rendu singleton sans alpha reste identique à avant.
-  const legend: FigureBarLegendEntry[] = []
+  let legend: FigureBarLegendEntry[] = []
   const legendeParCle = new Map<string, FigureBarLegendEntry>()
   for (const barre of triees) {
     barre.segments.forEach((segment, segmentIndex) => {
@@ -519,6 +519,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       for (const entry of legend) entry.label = sansPrefixe(entry.label, prefixeLegende)
     }
   }
+  // La clé par catégorie+alpha ne suffit pas : deux clés distinctes (par
+  // exemple deux territoires à même nom écrit) peuvent résoudre vers le même
+  // libellé, la même couleur et le même alpha — une seule entrée alors
+  // (#1489 ronde 2), première occurrence gardée.
+  legend = dedupliquerEntreesLegende(legend)
 
   const titre = titreFigure
   const nonTracees = triees.filter((barre) => barre.missing).map((barre) => ({

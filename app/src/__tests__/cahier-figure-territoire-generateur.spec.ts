@@ -905,7 +905,9 @@ describe('expansion modèle Courbes (#1487)', () => {
       nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Mon nom' },
     }))
     expect(courbe.series.map((s) => s.name)).toEqual(['Mon nom', 'Mon nom'])
-    expect(courbe.legend.map((e) => e.label)).toEqual(['Mon nom', 'Mon nom'])
+    // Les deux lignes membres partagent nom, couleur et alpha : la légende
+    // les effondre en une entrée (#1489 ronde 2).
+    expect(courbe.legend.map((e) => e.label)).toEqual(['Mon nom'])
     expect(courbe.sharedName).toBe('Mon nom')
     expect(courbe.series.every((s) => s.customLabel)).toBe(true)
     expect(courbe.series.map((s) => s.defaultName)).toEqual([

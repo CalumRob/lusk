@@ -24,7 +24,7 @@ import {
   FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
-import { alphaModele, couleurAvecAlpha } from '../core/alpha'
+import { alphaModele, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
 import {
@@ -369,7 +369,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const domaine = domaineIncluantZero(valeursTracees)
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
-  const legend: FigureCourbeLegendEntry[] = series.map((serie) => ({
+  let legend: FigureCourbeLegendEntry[] = series.map((serie) => ({
     key: serie.id,
     categoryKey: serie.categoryKey,
     ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
@@ -385,6 +385,10 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       if (!series[index]?.customLabel) entree.label = sansPrefixe(entree.label, prefixeLegende)
     }
   }
+  // Les membres d'une génératrice partagent nom vérbatim, couleur de catégorie
+  // et alpha : une seule entrée de légende pour tous (#1489 ronde 2). La loi
+  // s'applique après le retrait du préfixe commun, sur les libellés rendus.
+  legend = dedupliquerEntreesLegende(legend)
 
   const axes: FigureModel['axes'] = {}
   if (premiereSerie) {

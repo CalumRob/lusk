@@ -397,6 +397,113 @@ describe('alpha — générateurs (#1489)', () => {
   })
 })
 
+describe('alpha — légende dédupliquée (#1489 ronde 2)', () => {
+  const reference43 = [
+    ...atelierReferenceFixture,
+    ...Array.from({ length: 41 }, (_, i) => ({
+      territoire: String(41001 + i), type: 'commune' as const, nom: `Commune fusionnée ${i + 1}`,
+      departement: '22', epci: '200000001', classe_densite_code: null, littoral_code: null,
+    })),
+  ]
+
+  it('Courbe génératrice : 43 membres au même nom, même couleur et même alpha = UNE entrée de légende (modèle détaillé et modèle rendu, donc écran et impression)', () => {
+    const spec: FigureCourbeSpec = {
+      axe: 'horizon',
+      series: [
+        {
+          id: 'gen', cell: { resource: 'indicateur', coordinates: {} },
+          territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' },
+          alpha: 45,
+        },
+        {
+          id: 'total', cell: { resource: 'indicateur', coordinates: {} },
+          territory: { kind: 'fixed', type: 'epci', id: '200000001' },
+        },
+      ],
+      nameSource: 'cellule',
+      colourSource: 'cellule',
+      labels: { gen: 'Hommes', total: 'Ensemble' },
+    }
+    const model = composeFigure({
+      spec: {
+        prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const },
+        encodings: {}, display: displayedByDefault(), texts: {}, courbe: spec,
+      },
+      reference: reference43, cohorts: [], discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    const membres = model.courbe!.series.filter((s) => s.generatedBy === 'gen')
+    expect(membres).toHaveLength(43)
+    expect(membres.every((s) => s.name === 'Hommes' && s.alpha === 45)).toBe(true)
+    expect(new Set(membres.map((s) => s.color)).size).toBe(1)
+    // La construction de la légende du modèle partage le même effondrement :
+    // une entrée pour les 43 membres, l'agrégat distinct conservé.
+    expect(model.courbe!.legend.map((e) => e.label)).toEqual(['Hommes', 'Ensemble'])
+    expect(model.courbe!.legend.filter((e) => e.label === 'Hommes')).toHaveLength(1)
+    // Le modèle rendu (écran ET impression/PDF, qui héritent de ces entrées) est dédupliqué aussi.
+    expect(model.legend.entries).toHaveLength(2)
+    expect(model.legend.entries.map((e) => e.label)).toEqual(['Hommes (non disponible)', 'Ensemble (non disponible)'])
+    expect(model.legend.entries[0]!.color).not.toBe(model.legend.entries[1]!.color)
+  })
+
+  it('Courbe explicite : même nom écrit mais couleurs différentes = deux entrées distinctes', () => {
+    const spec: FigureCourbeSpec = {
+      axe: 'horizon',
+      series: [
+        { id: 's1', cell: voiture, territory: { kind: 'fixed', type: 'commune', id: '22001' } },
+        { id: 's2', cell: velo, territory: { kind: 'fixed', type: 'commune', id: '22002' } },
+      ],
+      nameSource: 'territoire',
+      colourSource: 'territoire',
+      labels: { s1: 'Hommes', s2: 'Hommes' },
+    }
+    const model = composeFigure({
+      spec: {
+        prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const },
+        encodings: {}, display: displayedByDefault(), texts: {},
+        colours: { categories: { '22001': '#101010', '22002': '#202020' } }, courbe: spec,
+      },
+      reference: atelierReferenceFixture, cohorts: [], discovery,
+      cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '22001')!,
+    })
+    expect(model.courbe!.legend).toHaveLength(2)
+    expect(model.courbe!.legend.map((e) => [e.label, e.color])).toEqual([['Hommes', '#101010'], ['Hommes', '#202020']])
+    expect(model.legend.entries).toHaveLength(2)
+  })
+
+  it('Barres : même libellé, même couleur enregistrée et même alpha sur deux clés de territoire distinctes = une seule entrée', () => {
+    const reference = [
+      ...atelierReferenceFixture,
+      { territoire: '41001', type: 'commune' as const, nom: 'Même nom', departement: '29', epci: '200000002', classe_densite_code: null, littoral_code: null },
+      { territoire: '41002', type: 'commune' as const, nom: 'Même nom', departement: '29', epci: '200000002', classe_densite_code: null, littoral_code: null },
+    ]
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'a', segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'commune', id: '41001' }, alpha: 45 }] },
+          { id: 'b', segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'commune', id: '41002' }, alpha: 45 }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
+      nameSource: 'territoire', colourSource: 'territoire',
+    }
+    const model = composeFigure({
+      spec: {
+        prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const },
+        encodings: {}, display: displayedByDefault(), texts: {},
+        colours: { categories: { '41001': '#123456', '41002': '#123456' } }, bars: spec,
+      },
+      reference, cohorts: [], discovery,
+      cahierTerritory: reference.find((t) => t.territoire === '22001')!,
+    })
+    expect(model.bars!.legend).toHaveLength(1)
+    expect(model.bars!.legend[0]).toMatchObject({ label: 'Même nom', alpha: 45 })
+    expect(model.legend.entries).toHaveLength(1)
+    expect(model.legend.entries[0]!.label).toBe('Même nom (non disponible)')
+  })
+})
+
 describe('alpha — aucun demiTeinte de production hors couture de migration (#1489)', () => {
   it('grep propre hors seam de migration et tests', () => {
     const racine = resolve(process.cwd(), 'src')
