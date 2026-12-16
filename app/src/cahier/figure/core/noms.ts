@@ -1,0 +1,158 @@
+/**
+ * Les lois de noms des unités de Figure — Barres (#1452), Courbes (#1471) —
+ * et la résolution du nom affiché d'une unité écrite (#1488) : un seul
+ * propriétaire pour le préfixe commun, le suffixe de territoire sur les
+ * doublons, la propagation d'un nom écrit de générateur à ses membres, et
+ * jamais l'id brut d'une barre dans un libellé lecteur.
+ */
+
+import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
+
+import type { FigureDiscoveryResource } from '../discovery'
+import type { FigureBarNameSource } from '../barres/types'
+import { idBarre, sousBarres, type FigureBarsModel, type FigureBarsSpec } from '../barres/types'
+import { idSerie, type FigureCourbeModel, type FigureCourbeSpec } from '../courbe/types'
+
+/**
+ * Le préfixe commun, mot à mot, d'une liste de libellés : la part partagée
+ * d'un axe. Vide quand un seul libellé ou aucun mot commun. Les séparateurs
+ * de fin (`—`, `·`, `,`, `:`) ne font pas partie de la part partagée.
+ */
+export function prefixeCommun(labels: readonly string[]): string {
+  const propres = labels.map((label) => label.trim()).filter(Boolean)
+  if (propres.length < 2) return ''
+  const mots = propres.map((label) => label.split(/\s+/))
+  const premier = mots[0]!
+  let n = 0
+  while (n < premier.length && mots.every((liste) => liste[n] === premier[n])) n += 1
+  return n ? premier.slice(0, n).join(' ').replace(/[\s·—–,:-]+$/, '') : ''
+}
+
+/** Le libellé sans son préfixe partagé, séparateurs de tête retirés. */
+export function sansPrefixe(label: string, prefixe: string): string {
+  if (!prefixe || !label.startsWith(prefixe)) return label
+  const reste = label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
+  return reste || label
+}
+
+export interface EntreeNom {
+  nom: string
+  territoire?: string | null
+  /** Le nom vient du parent générateur : les doublons se distinguent par le territoire, quel que soit `nameSource`. */
+  etiquetteHeritee?: boolean
+}
+
+/**
+ * Applique la loi de noms existante à une liste, dans l'ordre :
+ * part commune (source Cellule seulement) puis suffixe de territoire réservé
+ * aux seuls doublons. Un nom hérité d'un parent générateur reste distingué par
+ * le territoire même en source Territoire, sinon plusieurs lignes membres
+ * porteraient exactement le même libellé.
+ */
+export function resoudreNoms(
+  entrees: readonly EntreeNom[],
+  nameSource: FigureBarNameSource,
+): { noms: string[]; prefixe: string } {
+  const noms = entrees.map((entree) => entree.nom)
+  const prefixe = nameSource === 'cellule' ? prefixeCommun(noms) : ''
+  if (prefixe) {
+    for (let i = 0; i < noms.length; i += 1) noms[i] = sansPrefixe(noms[i]!, prefixe)
+  }
+  const occurrences = new Map<string, number>()
+  for (const nom of noms) occurrences.set(nom, (occurrences.get(nom) ?? 0) + 1)
+  for (let i = 0; i < entrees.length; i += 1) {
+    const entree = entrees[i]!
+    const nom = noms[i]!
+    const territoire = entree.territoire?.trim()
+    if ((occurrences.get(nom) ?? 0) > 1 && territoire
+      && (nameSource === 'cellule' || entree.etiquetteHeritee)) {
+      noms[i] = `${nom} · ${territoire}`
+    }
+  }
+  return { noms, prefixe }
+}
+
+export interface UniteModeleNommable {
+  id?: string
+  key?: string
+  name?: string
+  defaultName?: string
+  generatedBy?: string
+  territory?: { nom?: string } | null
+}
+
+export interface NomUniteResolu {
+  nom: string
+  nomAutomatique: string
+}
+
+function baseSansSuffixeTerritoire(nom: string, territoire?: string | null): string {
+  const nomTerritoire = territoire?.trim()
+  if (!nomTerritoire) return nom
+  const suffixe = ` · ${nomTerritoire}`
+  return nom.endsWith(suffixe) ? nom.slice(0, -suffixe.length).trim() : nom
+}
+
+/**
+ * Le nom affiché d'une unité écrite (sous-barre ou série) : son libellé écrit
+ * s'il existe, sinon le nom automatique du modèle — de l'unité elle-même ou,
+ * pour un générateur développé, de ses membres (sans leur suffixe de
+ * territoire) — jamais son id.
+ */
+export function resoudreNomUnite(
+  id: string,
+  labelEcrit: string | undefined | null,
+  modele: readonly UniteModeleNommable[] | null | undefined,
+  options: { repli?: string; libelleCellule?: string } = {},
+): NomUniteResolu {
+  const label = labelEcrit?.trim() ?? ''
+  const unites = modele ?? []
+  const directe = unites.find((unite) => (unite.id ?? unite.key) === id)
+  const membres = unites.filter((unite) => unite.generatedBy === id)
+  const nomDirect = directe ? (directe.name?.trim() || directe.defaultName?.trim() || '') : ''
+  const autoDirect = directe ? (directe.defaultName?.trim() || directe.name?.trim() || '') : ''
+  const premierMembre = membres[0]
+  const autoMembre = premierMembre
+    ? baseSansSuffixeTerritoire(
+      premierMembre.defaultName?.trim() || premierMembre.name?.trim() || '',
+      premierMembre.territory?.nom,
+    )
+    : ''
+  const nomAutomatique = autoDirect || autoMembre || ''
+  const nom = label || nomDirect || autoMembre || options.libelleCellule?.trim() || options.repli?.trim() || ''
+  return { nom, nomAutomatique: nomAutomatique || nom }
+}
+
+function libelleCellule(
+  cell: { resource: string; coordinates: Record<string, string> } | undefined,
+  discovery: readonly FigureDiscoveryResource[] | undefined,
+): string {
+  if (!cell || !discovery?.length) return ''
+  return celluleTexte(resourceForCell(discovery, cell.resource), cell).trim()
+}
+
+export function nomBarreEcrite(
+  spec: FigureBarsSpec,
+  modele: FigureBarsModel | null | undefined,
+  barId: string,
+  options: { discovery?: readonly FigureDiscoveryResource[]; repli?: string } = {},
+): NomUniteResolu {
+  const sous = sousBarres(spec).find((entree) => idBarre(entree.barre, entree.indexPlat) === barId)
+  return resoudreNomUnite(barId, spec.labels?.[barId], modele?.bars, {
+    repli: options.repli,
+    libelleCellule: libelleCellule(sous?.barre.segments[0]?.cell, options.discovery),
+  })
+}
+
+export function nomSerieEcrite(
+  spec: FigureCourbeSpec,
+  modele: FigureCourbeModel | null | undefined,
+  serieId: string,
+  options: { discovery?: readonly FigureDiscoveryResource[]; repli?: string } = {},
+): NomUniteResolu {
+  const serie = spec.series.find((candidate, index) => idSerie(candidate, index) === serieId)
+  return resoudreNomUnite(serieId, spec.labels?.[serieId], modele?.series, {
+    repli: options.repli,
+    libelleCellule: libelleCellule(serie?.cell, options.discovery),
+  })
+}

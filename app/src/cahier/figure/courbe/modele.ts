@@ -33,7 +33,8 @@ import {
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
-import { resoudreTerritoire, prefixeCommun, sansPrefixe } from '../barres/modele'
+import { resoudreTerritoire } from '../barres/modele'
+import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import { deployerCourbes, niveauLecteurBinding } from '../core/generateur'
 import type { FigureBarTerritory } from '../barres/types'
 import {
@@ -292,25 +293,34 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
 
   // Le nom d'une série est la part qui la distingue des autres ; la part
   // commune monte dans le titre, jamais répétée série après série.
-  const prefixeSeries = courbe.nameSource === 'cellule'
-    ? prefixeCommun(series.map((serie) => serie.name))
-    : ''
-  if (prefixeSeries) {
-    for (const serie of series) serie.name = sansPrefixe(serie.name, prefixeSeries)
-  }
-  // Deux séries au même nom (la même Cellule sur deux territoires) se
-  // distinguent par leur territoire ; les autres n'y touchent pas.
-  if (courbe.nameSource === 'cellule') {
-    const occurrences = new Map<string, number>()
-    for (const serie of series) occurrences.set(serie.name, (occurrences.get(serie.name) ?? 0) + 1)
-    for (const serie of series) {
-      if ((occurrences.get(serie.name) ?? 0) > 1 && serie.territory) serie.name = `${serie.name} · ${serie.territory.nom}`
-    }
-  }
+  // Un générateur développé transmet son nom écrit à ses membres avant cette
+  // loi (#1488) : nom partagé puis suffixe de territoire réservé aux doublons.
+  const libellesCourbe = courbe.labels ?? {}
+  const etiquetteParent = (serie: FigureCourbeSerieModel): string => (serie.generatedBy
+    ? libellesCourbe[serie.generatedBy]?.trim() ?? ''
+    : '')
+  const nomsAuto = resoudreNoms(
+    series.map((serie) => ({ nom: serie.name, territoire: serie.territory?.nom ?? null })),
+    courbe.nameSource,
+  )
+  const nomsAffiches = resoudreNoms(
+    series.map((serie) => {
+      const herite = etiquetteParent(serie)
+      return {
+        nom: herite || serie.name,
+        territoire: serie.territory?.nom ?? null,
+        etiquetteHeritee: Boolean(herite),
+      }
+    }),
+    courbe.nameSource,
+  )
+  const prefixeSeries = nomsAffiches.prefixe
+  for (const [index, serie] of series.entries()) serie.name = nomsAffiches.noms[index]!
   // Le nom écrit par l'auteur (par id) remplace l'auto ; « Auto » = defaultName.
-  for (const serie of series) {
-    serie.defaultName = serie.name
-    const ecrit = courbe.labels?.[serie.id]?.trim()
+  for (const [index, serie] of series.entries()) {
+    serie.defaultName = nomsAuto.noms[index]!
+    if (etiquetteParent(serie)) serie.customLabel = true
+    const ecrit = libellesCourbe[serie.id]?.trim()
     if (ecrit) {
       serie.name = ecrit
       serie.customLabel = true

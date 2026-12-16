@@ -30,6 +30,7 @@ import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import {
   deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, type TerritoireResolu,
 } from '../core/generateur'
+import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import type {
   FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
   FigureBarsSpec, FigureTerritoryBinding,
@@ -39,6 +40,7 @@ import type { FigureBarSort } from './types'
 
 export { regionDeLaReference, resoudreTerritoire }
 export type { TerritoireResolu }
+export { prefixeCommun, sansPrefixe }
 
 /**
  * L'ordre montré des CRÉNEAUX (#1452, #1490) : le tri se fait sur le total de
@@ -95,28 +97,6 @@ export function trierSousBarres(barres: readonly FigureBarModel[], sort: FigureB
       return (a.cle - b.cle) * direction || a.barre.sourceIndex - b.barre.sourceIndex
     })
     .map(({ barre }) => barre)
-}
-
-/**
- * Le préfixe commun, mot à mot, d'une liste de libellés : la part partagée
- * d'un axe. Vide quand un seul libellé ou aucun mot commun. Les séparateurs
- * de fin (`—`, `·`, `,`, `:`) ne font pas partie de la part partagée.
- */
-export function prefixeCommun(labels: readonly string[]): string {
-  const propres = labels.map((label) => label.trim()).filter(Boolean)
-  if (propres.length < 2) return ''
-  const mots = propres.map((label) => label.split(/\s+/))
-  const premier = mots[0]!
-  let n = 0
-  while (n < premier.length && mots.every((liste) => liste[n] === premier[n])) n += 1
-  return n ? premier.slice(0, n).join(' ').replace(/[\s·—–,:-]+$/, '') : ''
-}
-
-/** Le libellé sans son préfixe partagé, séparateurs de tête retirés. */
-export function sansPrefixe(label: string, prefixe: string): string {
-  if (!prefixe || !label.startsWith(prefixe)) return label
-  const reste = label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
-  return reste || label
 }
 
 /**
@@ -369,26 +349,38 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const triees = groupesRendus.flatMap((groupe) => groupe.barres)
   // Le nom d'une barre est la part qui la distingue des autres ; la part
   // commune devient le titre de la Figure, jamais répétée six fois.
-  const prefixeBarres = barsSpec.nameSource === 'cellule' ? prefixeCommun(barres.map((barre) => barre.name)) : ''
-  if (prefixeBarres) {
-    for (const barre of barres) barre.name = sansPrefixe(barre.name, prefixeBarres)
-  }
-  // Deux barres au même nom (la même Cellule sur deux territoires) se
-  // distinguent par leur territoire ; les autres n'y touchent pas.
-  if (barsSpec.nameSource === 'cellule') {
-    const occurrences = new Map<string, number>()
-    for (const barre of barres) occurrences.set(barre.name, (occurrences.get(barre.name) ?? 0) + 1)
-    for (const barre of barres) {
-      if ((occurrences.get(barre.name) ?? 0) > 1 && barre.territory) barre.name = `${barre.name} · ${barre.territory.nom}`
-    }
-  }
+  // Un générateur développé transmet son nom écrit à ses membres avant cette
+  // loi (#1488) : ils le partagent, et seuls les doublons reçoivent leur
+  // territoire ; le nom écrit d'une barre ordinaire reste appliqué après.
+  const libellesEcrits = barsSpec.labels ?? {}
+  const etiquetteParent = (barre: FigureBarModel): string => (barre.generatedBy
+    ? libellesEcrits[barre.generatedBy]?.trim() ?? ''
+    : '')
+  const nomsAuto = resoudreNoms(
+    barres.map((barre) => ({ nom: barre.name, territoire: barre.territory?.nom ?? null })),
+    barsSpec.nameSource,
+  )
+  const nomsAffiches = resoudreNoms(
+    barres.map((barre) => {
+      const herite = etiquetteParent(barre)
+      return {
+        nom: herite || barre.name,
+        territoire: barre.territory?.nom ?? null,
+        etiquetteHeritee: Boolean(herite),
+      }
+    }),
+    barsSpec.nameSource,
+  )
+  const prefixeBarres = nomsAffiches.prefixe
+  for (const [index, barre] of barres.entries()) barre.name = nomsAffiches.noms[index]!
   /** Le titre engendré : la part commune, sinon le premier libellé complet. */
   const titreFigure = prefixeBarres || triees[0]?.name || FIGURE_TITRE_VIDE
   // Le nom écrit par l'auteur sur une barre (par id) remplace l'auto ; le titre
   // engendré ci-dessus reste celui des noms automatiques. « Auto » = defaultName.
-  for (const barre of barres) {
-    barre.defaultName = barre.name
-    const ecrit = barsSpec.labels?.[barre.id]?.trim()
+  for (const [index, barre] of barres.entries()) {
+    barre.defaultName = nomsAuto.noms[index]!
+    if (etiquetteParent(barre)) barre.customLabel = true
+    const ecrit = libellesEcrits[barre.id]?.trim()
     if (ecrit) {
       barre.name = ecrit
       barre.customLabel = true
