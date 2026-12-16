@@ -8,6 +8,7 @@ import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { commettreFigure } from '@/cahier/figure/operations'
 
 beforeEach(() => {
   // DataChooser uses window.matchMedia for phone layout.
@@ -256,6 +257,28 @@ describe('DataChooser (#1327)', () => {
     expect(parEncodage(w2, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
   })
 
+  it('re-valider un Nuage avec repères via le dialogue les conserve après commit cohérence (#1536)', async () => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'densite', coordinates: {} },
+        y: { resource: 'densite', coordinates: {} },
+      },
+      reperes: { y: { value: 10, axis: 'y', label: 'seuil' } },
+      display: { title: true, axisTitles: true, legend: true, sources: true },
+      texts: {},
+    }
+    const w = mountChooser({ spec, targetEncoding: 'x' })
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const saved = (w.emitted('save') as [CahierFigureSpec][])?.[0]?.[0]
+    expect(saved).toBeTruthy()
+    // Le dialogue émet un spec sans reperes ; l'éditeur commet via commettreFigure,
+    // qui doit restaurer les repères des axes inchangés (règle 2 #1536).
+    const commis = commettreFigure(spec, saved!)
+    expect(commis.reperes).toEqual(spec.reperes)
+  })
   describe('« Suivant » pour tous les encodages (ordre déclaré du Prereglage)', () => {
     const specXrempli: CahierFigureSpec = {
       prereglage: 'nuage',

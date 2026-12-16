@@ -42,6 +42,16 @@ const LEGENDE_NUMERIQUE = {
 }
 
 describe('couleurFigure (#1336)', () => {
+  it('Nuage : clés de catégorie étrangères dormantes — jamais listées brutes, ne rendent pas une Couleur numérique catégorielle (#1536 règle 6)', () => {
+    const stored = spec({ colours: { categories: { 'Etranger': '#ff0000' } } })
+    const modelNum = modele({ colourLegend: LEGENDE_NUMERIQUE, legend: { visible: true, entries: [{ key: 'series', label: 'Communes', marker: 'dot' }] } })
+    // la clé étrangère ne correspond à aucune catégorie propre du Nuage : dormant
+    expect(categoriesFigure(stored, modelNum)).toEqual([])
+    // ...et ne fait pas basculer une Couleur numérique en catégorielle
+    expect(typeCouleurFigure(stored, modelNum)).toBe('numerique')
+    // même sans modèle : jamais de liste brute
+    expect(categoriesFigure(stored, modele())).toEqual([])
+  })
   it('est numérique quand le modèle porte une échelle de couleur', () => {
     expect(typeCouleurFigure(spec(), modele({ colourLegend: LEGENDE_NUMERIQUE }))).toBe('numerique')
     expect(typeCouleurFigure(spec({ colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } } }), modele())).toBe('numerique')
@@ -58,9 +68,20 @@ describe('couleurFigure (#1336)', () => {
     expect(typeCouleurFigure(spec(), model)).toBe('numerique')
   })
 
-  it('liste les catégories nommées par l auteur, jamais celles d une échelle numérique', () => {
-    const stored = spec({ colours: { categories: { 'Secteur A': '#57726f', 'Secteur B': '#b36a5e' } } })
-    expect(categoriesFigure(stored, modele()).map((c) => c.label)).toEqual(['Secteur A', 'Secteur B'])
+  it('Nuage : catégories listées seulement si la clé correspond aux catégories propres du modèle ; clé étrangère dormante ; sans modèle rien de brut (#1536 règle 6)', () => {
+    const stored = spec({ colours: { categories: { 'Secteur A': '#57726f', 'Secteur B': '#b36a5e', 'Etranger': '#ff0000' } } })
+    const model = modele({ legend: { visible: true, entries: [
+      { key: 'series', label: 'Communes', marker: 'dot' },
+      { key: 'Secteur A', label: 'Secteur A', marker: 'dot', color: '#aaa' },
+      { key: 'Secteur B', label: 'Secteur B', marker: 'dot', color: '#bbb' },
+    ] } })
+    // seules les clés propres au Nuage ; la clé étrangère reste dormante
+    expect(categoriesFigure(stored, model)).toEqual([
+      { key: 'Secteur A', label: 'Secteur A', color: '#57726f' },
+      { key: 'Secteur B', label: 'Secteur B', color: '#b36a5e' },
+    ])
+    // sans modèle (catégories inconnues) : jamais de liste brute (règle 6)
+    expect(categoriesFigure(stored, modele())).toEqual([])
     expect(categoriesFigure(spec(), modele({ colourLegend: LEGENDE_NUMERIQUE }))).toEqual([])
     expect(categoriesFigure(spec({ encodings: { x: cell, y: cell } }), modele())).toEqual([])
   })
@@ -149,7 +170,13 @@ describe('couleurFigure (#1336)', () => {
     // Même Cellule révalidée : le choix catégorique explicite survit.
     const memeCellule = specApresEditionFigure(avant, spec({ colours: { categories: { A: '#111111', B: '#222222' } } }))
     expect(memeCellule.colours?.categories).toEqual({ A: '#111111', B: '#222222' })
-    expect(typeCouleurFigure(memeCellule, modele())).toBe('categoriel')
+    // Règle 6 (#1536) : les catégories stockées ne comptent que si elles correspondent
+    // aux catégories propres du Nuage (le modèle les expose) ; des clés sans correspondance sont dormantes.
+    const modeleCat = modele({ legend: { visible: true, entries: [
+      { key: 'A', label: 'A', marker: 'dot', color: '#aaa' },
+      { key: 'B', label: 'B', marker: 'dot', color: '#bbb' },
+    ] } })
+    expect(typeCouleurFigure(memeCellule, modeleCat)).toBe('categoriel')
     // Retirer puis remettre une autre variable purge aussi.
     const retiree = specApresEditionFigure(avant, spec({ encodings: { x: cell, y: cell }, colours: { categories: { A: '#111111' } } }))
     expect(retiree.colours).toBeUndefined()

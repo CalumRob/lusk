@@ -13,7 +13,11 @@ export const descripteurNuage: DescripteurMarque = {
     else delete reperes[axe]
     const next = { ...spec }
     if (Object.keys(reperes).length) next.reperes = reperes
-    else delete next.reperes
+    else {
+      // Objet vide (et non propriété absente) : marque un retrait explicite.
+      // La propriété absente, elle, signifie que la source (dialogue) n'a pas porté les repères.
+      next.reperes = {} as FigureReperes
+    }
     return next
   },
   natureCouleur: 'variable',

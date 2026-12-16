@@ -24,19 +24,84 @@ export type ChangementCouleurs = {
 }
 
 /**
+ * Un filtre sans aucune condition est l'absence de filtre (ADR-0058 amendement 2026-12-16).
+ */
+function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
+  if (!spec.filtre) return spec
+  if (Object.keys(spec.filtre.conditions ?? {}).length > 0) return spec
+  const next: CahierFigureSpec = { ...spec }
+  delete next.filtre
+  return next
+}
+
+/**
+ * Une figure ne porte que la part de sa marque (ADR-0058 amendement 2026-12-16) :
+ * `bars` seulement pour `bar`, `courbe` seulement pour `line`.
+ */
+function sansPartEtrangere(spec: CahierFigureSpec): CahierFigureSpec {
+  const gardeBars = spec.mark === 'bar'
+  const gardeCourbe = spec.mark === 'line'
+  if ((gardeBars || !spec.bars) && (gardeCourbe || !spec.courbe)) return spec
+  const next: CahierFigureSpec = { ...spec }
+  if (!gardeBars) delete next.bars
+  if (!gardeCourbe) delete next.courbe
+  return next
+}
+
+/**
+ * Nuage : le repère d'un axe survit si et seulement si la Cellule de cet axe
+ * est inchangée (ADR-0058 amendement 2026-12-16). Un spec de dialogue qui
+ * omet `reperes` ne perd donc pas les repères des axes inchangés ; un axe
+ * dont la Cellule change perd le sien. Barres/Courbe gardent leurs repères
+ * dans leur propre part (`bars.reperes` / `courbe.reperes`), portée intacte
+ * par le brouillon — cette règle ne s'applique qu'aux repères de Nuage.
+ */
+function normaliserReperesNuage(
+  avant: CahierFigureSpec | null,
+  apres: CahierFigureSpec,
+): CahierFigureSpec {
+  if (apres.mark !== 'point') return apres
+  const avantReperes = avant?.reperes
+  // Propriété `reperes` absente = le dialogue n'a pas porté les repères (à restaurer).
+  // Propriété `reperes` définie (même vide) = état explicite d'une opération repère.
+  const reperesExplicites = apres.reperes !== undefined
+  const apresReperes = apres.reperes
+  if (!avantReperes && !reperesExplicites) return apres
+  const resultat: Partial<Record<FigureRepereAxis, FigureRepere>> = {}
+  for (const axe of ['x', 'y'] as const) {
+    const celluleAvant = JSON.stringify(avant?.encodings?.[axe] ?? null)
+    const celluleApres = JSON.stringify(apres.encodings?.[axe] ?? null)
+    const axeInchange = celluleAvant === celluleApres
+    const repere = !axeInchange
+      ? undefined
+      : (reperesExplicites ? apresReperes?.[axe] : (avantReperes?.[axe] ?? apresReperes?.[axe]))
+    if (repere) resultat[axe] = repere
+  }
+  const next: CahierFigureSpec = { ...apres }
+  if (Object.keys(resultat).length) next.reperes = resultat as CahierFigureSpec['reperes']
+  else delete next.reperes
+  return next
+}
+
+/**
  * La Cohérence de figure (CONTEXT.md « Cohérence de figure ») : les règles
  * qui dépendent du avant → après, appliquées une seule fois par commit.
- * - Couleur Cellule changée : les couleurs héritées sont purgées (même
- *   Cellule re-choisie = couleurs conservées).
+ * - Couleur Cellule changée ou retirée : l'échelle et les catégories vont ;
+ *   la couleur du repère (mark) reste. Même Cellule re-choisie : tout conservé.
+ * - Axe (x/y) de Nuage dont la Cellule change : son repère va ; les autres restent.
  * - Filtre gagné (figure ou segment) : le sous-titre s'active ; un filtre
  *   déjà présent ne force pas le sous-titre.
+ * - Filtre sans condition = pas de filtre (normalisé).
+ * - Une seule part par marque (`bars` pour bar, `courbe` pour line).
  * `avant` null = nouvelle figure.
  */
 export function commettreFigure(
   avant: CahierFigureSpec | null,
   apres: CahierFigureSpec,
 ): CahierFigureSpec {
-  return avecSousTitreActiveSiFiltreAjoute(avant, specApresEditionFigure(avant, apres))
+  const normalise = sansPartEtrangere(sansFiltreVide(apres))
+  const coherent = normaliserReperesNuage(avant, specApresEditionFigure(avant, normalise))
+  return avecSousTitreActiveSiFiltreAjoute(avant, coherent)
 }
 
 /** Change la couleur du repère (série unique). */
