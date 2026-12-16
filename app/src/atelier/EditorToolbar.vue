@@ -4,8 +4,7 @@ import {
   ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  ArrowDownWideNarrow, ArrowUpNarrowWide,
-  Baseline, Bold, ChartBar, ChartColumn, ChartLine, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartBar, ChartColumn, ChartLine, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Copy, Database, Eye, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -41,8 +40,7 @@ import {
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
-  FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
-  FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
+  FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
   FIGURE_SECTION_COURBE_LABEL, FIGURE_POINTS_LABEL,
@@ -636,15 +634,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL">
                   <button type="button" class="ed-btn" data-orientation-barres="colonnes" :aria-pressed="barsSpec?.orientation === 'colonnes'" :aria-label="FIGURE_BARRES_COLONNES_LABEL" :title="FIGURE_BARRES_COLONNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })"><ChartColumn :size="16" aria-hidden="true" /></button>
                   <button type="button" class="ed-btn" data-orientation-barres="lignes" :aria-pressed="barsSpec?.orientation === 'lignes'" :aria-label="FIGURE_BARRES_LIGNES_LABEL" :title="FIGURE_BARRES_LIGNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })"><ChartBar :size="16" aria-hidden="true" /></button>
-                </div>
-              </div>
-
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_TRIER_LABEL">
-                  <button type="button" class="ed-btn" data-tri="descendant" :aria-pressed="barsSpec?.sort === 'descendant'" :aria-label="FIGURE_BARRES_TRI_DESCENDANT_LABEL" :title="FIGURE_BARRES_TRI_DESCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })"><ArrowDownWideNarrow :size="16" aria-hidden="true" /></button>
-                  <button type="button" class="ed-btn" data-tri="ascendant" :aria-pressed="barsSpec?.sort === 'ascendant'" :aria-label="FIGURE_BARRES_TRI_ASCENDANT_LABEL" :title="FIGURE_BARRES_TRI_ASCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })"><ArrowUpNarrowWide :size="16" aria-hidden="true" /></button>
-                  <button type="button" class="ed-btn" data-tri="manuel" :aria-pressed="barsSpec?.sort === 'manuel'" :aria-label="FIGURE_BARRES_TRI_MANUEL_LABEL" :title="FIGURE_BARRES_TRI_MANUEL_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })"><GripVertical :size="16" aria-hidden="true" /></button>
                 </div>
               </div>
 

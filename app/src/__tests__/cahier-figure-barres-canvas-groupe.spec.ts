@@ -31,7 +31,7 @@ function groupeModele(id: string, barres: FigureBarModel[]): FigureBarGroupModel
 
 function modele(groupes: FigureBarGroupModel[]): FigureBarsModel {
   return {
-    orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne',
+    orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne',
     repere: null, nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: '%',
     minimum: 0, maximum: 100, ticks: [0, 50, 100],
     bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,
@@ -104,6 +104,30 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(next.sort).toBe('manuel')
   })
 
+  it('glisser bascule le seul niveau concerné et les contrôles reflètent le basculement (#1490)', async () => {
+    const spec: FigureBarsSpec = { ...specSimple(), sort: 'descendant', sortSousBarres: 'ascendant' }
+    // Bord d'un créneau : seul le tri des créneaux bascule en manuel.
+    const bord = monter(spec, modeleSimple())
+    await glisser(bord, 'a', 412)
+    const apresBord = bord.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(apresBord.sort).toBe('manuel')
+    expect(apresBord.sortSousBarres).toBe('ascendant')
+    await bord.setProps({ spec: apresBord })
+    expect(bord.find('[data-tri-creneaux="manuel"]').attributes('aria-pressed')).toBe('true')
+    expect(bord.find('[data-tri-creneaux="descendant"]').attributes('aria-pressed')).toBe('false')
+    expect(bord.find('[data-tri-sous-barres="ascendant"]').attributes('aria-pressed')).toBe('true')
+
+    // Centre d'un créneau : seul le tri des sous-barres bascule en manuel.
+    const centre = monter(spec, modeleSimple())
+    await glisser(centre, 'a', 339)
+    const apresCentre = centre.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(apresCentre.sort).toBe('descendant')
+    expect(apresCentre.sortSousBarres).toBe('manuel')
+    await centre.setProps({ spec: apresCentre })
+    expect(centre.find('[data-tri-creneaux="descendant"]').attributes('aria-pressed')).toBe('true')
+    expect(centre.find('[data-tri-sous-barres="manuel"]').attributes('aria-pressed')).toBe('true')
+  })
+
   it('glisser une sous-barre hors de la figure la dégage en fin d’axe', async () => {
     const spec: FigureBarsSpec = {
       bars: [
@@ -125,6 +149,31 @@ describe('toile de Barres groupées (#1452)', () => {
     await glisser(wrapper, 'a', 522)
     const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(idsParGroupe(next)).toEqual([['b'], ['c'], ['a']])
+  })
+
+  it('sous tri interne, le glisser part de l’ordre dessiné à l’intérieur du créneau (#1490)', async () => {
+    // Écriture : g1 [c, b, a]. Dessin ascendant par total : [b=20, a=50, c=70].
+    // Glisser b (dessinée première) après a (dessinée seconde) donne [a, b, c].
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [
+          { id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] },
+          { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+          { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+        ],
+      }],
+      orientation: 'colonnes', sort: 'descendant', sortSousBarres: 'ascendant',
+      percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const wrapper = monter(spec, modele([
+      groupeModele('g1', [sousBarreModele('b', 20, 'g1'), sousBarreModele('a', 50, 'g1'), sousBarreModele('c', 70, 'g1')]),
+    ]))
+    await glisser(wrapper, 'b', 215)
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.sort).toBe('descendant')
+    expect(next.sortSousBarres).toBe('manuel')
+    expect(idsParGroupe(next)).toEqual([['a', 'b', 'c']])
   })
 
   it('un clic sur un membre généré sélectionne la sous-barre parente et annonce le territoire développé (#1487)', async () => {
@@ -264,6 +313,36 @@ describe('toile de Barres groupées (#1452)', () => {
     await champ2.trigger('change')
     const rendu = auLarge.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(rendu.bars[0]!.libelle).toBeUndefined()
+  })
+
+  it('le panneau nomme directement la sous-barre choisie et un blanc rend le nom automatique (#1490)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const modeleFigure = modele([groupeModele('g1', [sousBarreModele('a', 50, 'g1')])])
+    modeleFigure.bars[0]!.name = 'Nom auto'
+    modeleFigure.bars[0]!.defaultName = 'Nom auto'
+    const wrapper = monter(spec, modeleFigure)
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
+    // Parité Courbe : le champ de nom est directement sous l'en-tête du panneau.
+    const champ = wrapper.find('.barres-canvas__panneau-entete + .barres-canvas__nom [data-libelle-barre]')
+    expect(champ.exists()).toBe(true)
+    expect(champ.attributes('aria-label')).toBe('Nom de la sous-barre')
+    expect(champ.attributes('placeholder')).toBe('Nom auto')
+    expect((champ.element as HTMLInputElement).value).toBe('Nom auto')
+    ;(champ.element as HTMLInputElement).value = '  Mon nom  '
+    await champ.trigger('change')
+    const next = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(next.labels).toEqual({ a: 'Mon nom' })
+    // Vider le champ rend le nom automatique : plus d'entrée dans `labels`.
+    ;(champ.element as HTMLInputElement).value = '   '
+    await champ.trigger('change')
+    const remis = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(remis.labels).toBeUndefined()
   })
 
   it('un singleton portant un libellé de créneau expose le champ du panneau pour le rendre à l’auto (#1452 revue)', async () => {

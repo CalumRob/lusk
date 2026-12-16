@@ -260,6 +260,46 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(w.find('[data-nom-barre="barre-0"]').text()).toContain('Commune A')
   })
 
+  it('l’onglet Barres porte les deux tris et l’aperçu les applique en direct (#1490)', async () => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [
+          {
+            id: 'g1', barres: [
+              { id: 'a', segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] },
+              { id: 'b', segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] },
+            ],
+          },
+          {
+            id: 'g2', barres: [
+              { id: 'c', segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] },
+            ],
+          },
+        ],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }
+    const w = monter({ spec })
+    await flushPromises()
+    const canvas = w.find('[data-barres-canvas]')
+    expect(canvas.find('[aria-label="Inter-groupe"]').exists()).toBe(true)
+    expect(canvas.find('[aria-label="Intra-groupe"]').exists()).toBe(true)
+    const totaux = () => w.findAll('[data-barre]').map((b) => b.attributes('data-total'))
+    // Écriture : g1 [a=50, b=200], g2 [c=200].
+    expect(totaux()).toEqual(['50', '200', '200'])
+    await w.find('[data-tri-sous-barres="descendant"]').trigger('click')
+    await flushPromises()
+    // Sous-barres décroissantes : g1 [b=200, a=50] puis g2 [c=200].
+    expect(totaux()).toEqual(['200', '50', '200'])
+    await w.find('[data-tri-creneaux="descendant"]').trigger('click')
+    await flushPromises()
+    // Créneaux décroissants (clé = première sous-barre écrite : g1=50, g2=200) : g2 puis g1.
+    expect(totaux()).toEqual(['200', '200', '50'])
+    w.unmount()
+  })
+
   it('les Cellules utilisables ouvrent la liste, les grisées suivent avec leur raison — aussi en recherche (#1369)', async () => {
     const decouverte = [
       ...discovery,

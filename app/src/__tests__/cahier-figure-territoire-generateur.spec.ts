@@ -572,6 +572,26 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(modeleReplie.bars[0]!.segments).toHaveLength(2)
   })
 
+  it('déploie avant les tris : le tri intra-groupe ordonne les membres générés, manuel garde l’ordre de référence (#1490)', () => {
+    const groupes = [
+      groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')]),
+      // b2 = EPCI X fixé : valeur 15 — entre la première sous-barre écrite du membre (22001 = 10)
+      // et le membre que le tri interne dessine en premier (22002 = 20).
+      groupe('g2', [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' } }] }]),
+    ]
+    // Manuel : les membres générés gardent l'ordre écrit de référence (22001 puis 22002).
+    const manuel = figureBarres(groupes, {}, { sort: 'ascendant', sortSousBarres: 'manuel' })
+    expect(composerBarres(manuel).bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002', 'b2'])
+    // Intra-groupe descendant : les membres générés sont triés comme toute sous-barre (22002 = 20 avant 22001 = 10).
+    // Inter-groupe ascendant : la clé reste la PREMIÈRE sous-barre écrite (membre 22001 = 10), pas la première
+    // dessinée (22002 = 20) — g1 (clé 10) reste donc devant g2 (b2 = 15).
+    const trie = figureBarres(groupes, {}, { sort: 'ascendant', sortSousBarres: 'descendant' })
+    const bars = composerBarres(trie)
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1', 'g2'])
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b1::22002', 'b1::22001'])
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22002', 'b1::22001', 'b2'])
+  })
+
   it('filtre effectif figure ∧ sous-barre propriétaire : sous-ensemble retenu, Inconnu exclu, zéro membre honnête', () => {
     // Figure rurale (22001, 29001) ∧ barre littoral C (22002) : aucune commune de X.
     const intersecte = figureBarres(
