@@ -35,9 +35,11 @@ const reference: Territoire[] = [
 ]
 
 const CELL = { resource: 'indicateur', coordinates: {} }
+const CELL2 = { resource: 'indicateur2', coordinates: {} }
 
 const DISCOVERY: FigureDiscoveryResource[] = [
   { resource_id: 'indicateur', label: 'Indicateur', unit: '%', cellule: { coordinates: [], default_point: {} } },
+  { resource_id: 'indicateur2', label: 'Indicateur 2', unit: '%', cellule: { coordinates: [], default_point: {} } },
 ]
 
 const COHORTES: AdmittedCohort[] = [
@@ -47,6 +49,15 @@ const COHORTES: AdmittedCohort[] = [
       { territory: '22001', type: 'commune', nom: 'Commune A', value: 0.1, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
       { territory: '22002', type: 'commune', nom: 'Commune B', value: 0.2, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
       { territory: '29001', type: 'commune', nom: 'Commune C', value: 0.3, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29002', type: 'commune', nom: 'Commune D', value: null, status: 'not_available', sources: [] },
+    ],
+  },
+  {
+    key: `${cellKey(CELL2)}|commune`, cell: CELL2, level: 'commune', availability: { status: 'available' },
+    values: [
+      { territory: '22001', type: 'commune', nom: 'Commune A', value: 0.5, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '22002', type: 'commune', nom: 'Commune B', value: 0.6, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
+      { territory: '29001', type: 'commune', nom: 'Commune C', value: 0.7, status: 'measured', sources: [{ sourceId: 's', name: 'Source' }] },
       { territory: '29002', type: 'commune', nom: 'Commune D', value: null, status: 'not_available', sources: [] },
     ],
   },
@@ -450,6 +461,115 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
     // Ids stables d'une composition à l'autre.
     expect(composerBarres(spec).bars.map((b) => b.id)).toEqual(bars.bars.map((b) => b.id))
+  })
+
+  it('pile entière développée (même source, niveau, placement) : une sous-barre membre par membre contenant toute la pile', () => {
+    const gen: FigureTerritoryBinding = {
+      kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune',
+    }
+    const spec = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: gen, placement: 'dans-groupe' },
+        { cell: CELL2, territory: gen, placement: 'dans-groupe' },
+      ],
+    }])])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002', 'b1::29001', 'b1::29002'])
+    expect(bars.bars.map((b) => b.segments.length)).toEqual([2, 2, 2, 2])
+    expect(bars.bars.map((b) => b.generatedBy)).toEqual(['b1', 'b1', 'b1', 'b1'])
+    expect(bars.groupes.map((g) => g.id)).toEqual(['g1'])
+    expect(bars.groupes[0]!.barres).toHaveLength(4)
+    // Ordre écrit de la pile conservé, territoires membres sur chaque segment.
+    expect(bars.bars[0]!.segments.map((s) => s.value)).toEqual([10, 50])
+    expect(bars.bars[1]!.segments.map((s) => s.value)).toEqual([20, 60])
+  })
+
+  it('pile entière en nouveaux créneaux : un créneau membre par membre, pile conservée, résiduels avant/après', () => {
+    const gen: FigureTerritoryBinding = {
+      kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune',
+    }
+    const fixe = (id: string): FigureBar => ({
+      id, segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } }],
+    })
+    const spec = figureBarres([groupe('g1', [
+      fixe('b0'),
+      {
+        id: 'b1',
+        segments: [
+          { cell: CELL, territory: gen, placement: 'nouveaux-groupes' },
+          { cell: CELL2, territory: gen, placement: 'nouveaux-groupes' },
+        ],
+      },
+      fixe('b2'),
+    ])])
+    const bars = composerBarres(spec)
+    expect(bars.groupes.map((g) => g.id)).toEqual([
+      'g1', 'g1::b1::22001', 'g1::b1::22002', 'g1::b1::29001', 'g1::b1::29002', 'g1::suite',
+    ])
+    expect(bars.groupes[0]!.barres.map((b) => b.id)).toEqual(['b0'])
+    expect(bars.groupes[5]!.barres.map((b) => b.id)).toEqual(['b2'])
+    for (const groupeMembre of bars.groupes.slice(1, 5)) {
+      expect(groupeMembre.barres).toHaveLength(1)
+      expect(groupeMembre.barres[0]!.segments).toHaveLength(2)
+    }
+    expect(bars.groupes[1]!.barres[0]!.segments.map((s) => s.value)).toEqual([10, 50])
+  })
+
+  it('sélection partielle d’une pile : sémantique par segment inchangée', () => {
+    const spec = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' } },
+        { cell: CELL2, territory: GEN_EPCI_X, placement: 'dans-groupe' },
+      ],
+    }])])
+    const bars = composerBarres(spec)
+    expect(bars.bars.map((b) => b.id)).toEqual(['b1', 'b1::22001', 'b1::22002'])
+    expect(bars.bars.map((b) => b.segments.length)).toEqual([1, 1, 1])
+  })
+
+  it('pile à niveaux différents : sémantique par segment, jamais répliquée', () => {
+    const genEpci: FigureTerritoryBinding = {
+      kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'epci',
+    }
+    const genCommune: FigureTerritoryBinding = {
+      kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune',
+    }
+    const spec = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: genEpci, placement: 'dans-groupe' },
+        { cell: CELL2, territory: genCommune, placement: 'dans-groupe' },
+      ],
+    }])])
+    const bars = composerBarres(spec)
+    // 2 EPCI + 4 communes, chacun en segment seul : aucun membre à pile de 2.
+    expect(bars.bars).toHaveLength(6)
+    expect(bars.bars.every((b) => b.segments.length === 1)).toBe(true)
+  })
+
+  it('Replier une pile développée restaure la pile d’origine', () => {
+    const depart = figureBarres([groupe('g1', [{
+      id: 'b1',
+      segments: [
+        { cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
+        { cell: CELL2, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
+      ],
+    }])])
+    const dev0 = developperSegment(depart.bars!, 'b1', 0, { level: 'commune', placement: 'dans-groupe' })
+    const developpe = developperSegment(dev0, 'b1', 1, { level: 'commune', placement: 'dans-groupe' })
+    const docDeveloppe: CahierFigureSpec = { ...depart, bars: developpe }
+    const modeleDeveloppe = composerBarres(docDeveloppe)
+    expect(modeleDeveloppe.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
+    expect(modeleDeveloppe.bars.map((b) => b.segments.length)).toEqual([2, 2])
+
+    const replie0 = replierSegment(developpe, 'b1', 0)
+    const replie = replierSegment(replie0, 'b1', 1)
+    expect(replie.bars[0]!.barres[0]!.segments).toEqual(depart.bars!.bars[0]!.barres[0]!.segments)
+    const modeleReplie = composerBarres({ ...depart, bars: replie })
+    expect(modeleReplie.bars.map((b) => b.id)).toEqual(['b1'])
+    expect(modeleReplie.bars[0]!.segments).toHaveLength(2)
   })
 
   it('filtre effectif figure ∧ sous-barre propriétaire : sous-ensemble retenu, Inconnu exclu, zéro membre honnête', () => {

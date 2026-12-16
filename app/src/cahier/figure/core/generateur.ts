@@ -16,7 +16,8 @@ import {
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureTerritoireDeveloppeLabel,
 } from '../../content'
 import type {
-  FigureBar, FigureBarGroup, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+  FigureBar, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding,
+  FigureTerritorySource,
 } from '../barres/types'
 import {
   FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, sousBarres,
@@ -56,6 +57,13 @@ export function resoudreTerritoire(
   const defaut = cahier ?? regionDeLaReference(reference)
   if (!defaut) return null
   return { territoire: defaut, niveau: defaut.type }
+}
+
+/** Deux sources désignent-elles le même territoire (Cahier, ou même type et même id) ? */
+export function memeSourceTerritoire(a: FigureTerritorySource, b: FigureTerritorySource): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'cahier') return true
+  return b.kind === 'fixed' && a.type === b.type && a.id === b.id
 }
 
 /** La source d'un binding : celle du générateur, ou le binding lui-même. */
@@ -189,11 +197,43 @@ function membresDuGenerateur(
   }).retenus
 }
 
+interface ConfigurationGeneratricePile {
+  source: FigureTerritorySource
+  level: FigureLevel
+  placement: FigureBarPlacement
+}
+
+/**
+ * La configuration génératrice commune à TOUS les segments d'une sous-barre,
+ * quand elle existe : même source, même niveau, même placement effectif.
+ * C'est la condition de la réplication de pile (sinon : sémantique par segment).
+ */
+function configurationGeneratricePile(barre: FigureBar): ConfigurationGeneratricePile | null {
+  const segments = barre.segments
+  if (!segments.length) return null
+  const premier = segments[0]!
+  if (premier.territory.kind !== 'generator') return null
+  const placement = premier.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT
+  for (const segment of segments) {
+    if (segment.territory.kind !== 'generator') return null
+    if (segment.territory.level !== premier.territory.level) return null
+    if (!memeSourceTerritoire(segment.territory.source, premier.territory.source)) return null
+    if ((segment.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT) !== placement) return null
+  }
+  return { source: premier.territory.source, level: premier.territory.level, placement }
+}
+
 /**
  * Déploie les segments générateurs d'une part Barres (#1487) en sous-barres
  * ou créneaux membres, avant la composition ordinaire : les lois de noms,
  * couleurs, légendes et filtres restent celles du modèle existant. Un document
  * sans générateur traverse ce déploiement tel quel.
+ *
+ * Une PILE entière de générateurs identiques (même source, niveau, placement)
+ * se réplique par membre : un membre reçoit une sous-barre (dans-groupe) ou un
+ * créneau (nouveaux-groupes) contenant toute la pile d'origine, dans l'ordre
+ * écrit. Les autres cas (sélection partielle, sources ou niveaux différents)
+ * gardent la sémantique par segment.
  */
 export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): DeploiementBarres {
   const plats = sousBarres(spec)
@@ -228,6 +268,35 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
       const aUnGenerateur = barre.segments.some((segment) => segment.territory.kind === 'generator')
       if (!aUnGenerateur) {
         barresEnCours.push(barre)
+        continue
+      }
+      const pile = configurationGeneratricePile(barre)
+      if (pile) {
+        const filtreBarre = resoudreFiltre(barre.filtre)
+        const arbreEffectif = combinerFiltresEt(ctx.filtreFigure, filtreBarre.arbre)
+        const erreur = Boolean(ctx.erreurFigure || filtreBarre.erreur)
+        const membres = membresDuGenerateur(pile.source, pile.level, arbreEffectif, erreur, ctx)
+        if (pile.placement === 'nouveaux-groupes') emettreResiduel()
+        for (const membre of membres) {
+          const id = idLibre(`${parentId}::${membre.territoire}`, pris)
+          generatedBy.set(id, parentId)
+          const segmentsMembre: FigureBarSegment[] = barre.segments.map((segment) => ({
+            cell: segment.cell,
+            territory: { kind: 'fixed', type: pile.level, id: membre.territoire },
+          }))
+          const barreMembre: FigureBar = {
+            id,
+            segments: segmentsMembre,
+            ...(barre.demiTeinte ? { demiTeinte: true } : {}),
+            ...(barre.filtre ? { filtre: barre.filtre } : {}),
+          }
+          if (pile.placement === 'nouveaux-groupes') {
+            const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
+            out.push({ id: idGroupeMembre, barres: [barreMembre] })
+          } else {
+            barresEnCours.push(barreMembre)
+          }
+        }
         continue
       }
       const filtreBarre = resoudreFiltre(barre.filtre)
