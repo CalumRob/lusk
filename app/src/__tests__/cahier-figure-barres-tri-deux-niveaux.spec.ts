@@ -348,7 +348,7 @@ describe('contrôles de tri dans l’onglet Barres (#1490)', () => {
     })
   }
 
-  it('porte deux contrôles segmentés, nommés, reflétant les deux tris de la spec', () => {
+  it('porte deux contrôles segmentés à icônes dans l’en-tête de la toile, nommés, reflétant les deux tris de la spec', () => {
     const spec = barsSpec([groupe('g1', barre('a', velo), barre('b', age))], { sort: 'descendant' })
     delete spec.sortSousBarres
     const w = monterCanvas(spec)
@@ -358,15 +358,25 @@ describe('contrôles de tri dans l’onglet Barres (#1490)', () => {
     expect(sousBarres.exists()).toBe(true)
     expect(creneaux.findAll('button')).toHaveLength(3)
     expect(sousBarres.findAll('button')).toHaveLength(3)
-    expect(w.text()).toContain('Tri des créneaux')
-    expect(w.text()).toContain('Tri des sous-barres')
-    expect(w.find('[data-tri-creneaux="descendant"]').text()).toBe('Décroissant')
-    expect(w.find('[data-tri-creneaux="descendant"]').attributes('aria-label')).toBe('Tri des créneaux : Décroissant')
-    expect(w.find('[data-tri-creneaux="descendant"]').attributes('aria-pressed')).toBe('true')
+    // Les deux groupes vivent dans la rangée d'en-tête, aux côtés de l'orientation ; plus aucun bandeau dédié.
+    expect(w.find('[data-tris-barres]').exists()).toBe(false)
+    expect(w.findAll('.barres-canvas__entete [data-orientation-barres]')).toHaveLength(2)
+    expect(w.findAll('.barres-canvas__entete [data-tri-creneaux]')).toHaveLength(3)
+    expect(w.findAll('.barres-canvas__entete [data-tri-sous-barres]')).toHaveLength(3)
+    // Libellés courts visibles par niveau ; les boutons sont des icônes (pas de texte).
+    expect(w.text()).toContain('Créneaux')
+    expect(w.text()).toContain('Sous-barres')
+    const descendant = w.find('[data-tri-creneaux="descendant"]')
+    expect(descendant.text()).toBe('')
+    expect(descendant.find('svg').exists()).toBe(true)
+    expect(descendant.attributes('aria-label')).toBe('Tri des créneaux : Décroissant')
+    expect(descendant.attributes('title')).toBe('Trier par valeur — Créneaux : Décroissant')
+    expect(descendant.attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-tri-creneaux="manuel"]').attributes('aria-pressed')).toBe('false')
     // Un ancien document (sans sortSousBarres) affiche le tri des sous-barres en manuel.
     expect(w.find('[data-tri-sous-barres="manuel"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-tri-sous-barres="descendant"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-tri-sous-barres="manuel"]').attributes('title')).toBe('Trier par valeur — Sous-barres : Ordre manuel')
     w.unmount()
   })
 
