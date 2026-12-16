@@ -195,6 +195,25 @@ describe('Atelier v2 - Figures de bout en bout par nature de ressource', () => {
       .toBe('Distribution des équipements accessibles')
   })
 
+  it('document enregistré v1 : une Cellule AEDAR agrégée et une Cellule à anciens axes restent indisponibles, sans nombre', async () => {
+    const spec = figureNuage(
+      { resource: 'aedar_territorial_aggregate', coordinates: { typequ: 'D265', statistic: 'count' } },
+      { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
+    )
+    const { modele, cohorts } = await composerFigure(spec)
+    expect(cohorts).toHaveLength(2)
+    const aedar = cohorts.find((cohort) => cohort.cell.resource === 'aedar_territorial_aggregate')!
+    expect(aedar.availability).toEqual({
+      status: 'publication_unavailable', reason: 'publication_absent', family: 'v2',
+    })
+    expect(aedar.values).toEqual([])
+    const age = cohorts.find((cohort) => cohort.cell.resource === 'structure_age')!
+    expect(age.availability).toEqual({ status: 'unsupported_shape', shape: 'ligne_absente' })
+    expect(age.values).toEqual([])
+    expect(modele.points).toEqual([])
+    expect(modele.points.some((point) => Number.isFinite(point.x) || Number.isFinite(point.y))).toBe(false)
+  })
+
   it('ressource multi-axes : tranche et sexe lus ensemble, libellés de la table v2', async () => {
     const spec = figureNuage(
       { resource: 'structure_age', coordinates: { tranche: '65_79', sexe: 'F' } },
