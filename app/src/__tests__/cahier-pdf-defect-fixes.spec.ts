@@ -18,7 +18,7 @@ describe('corrections de la revue données réelles (#1024)', () => {
     const capture = capturePartDense()
     const figure = capture.figures.find((candidate) => candidate.family === 'mobilite-share')!
     if (figure.family !== 'mobilite-share') throw new Error('famille inattendue')
-    figure.model.value.fact.value = 0.181
+    figure.model.value.fact.value = 18.1
     const share = projectShare(capture, figure)
     expect(share.display).toBe('18,1 %')
     expect(share.tables[0]!.rows[0]!.cells[0]!.display).toBe('18,1 %')

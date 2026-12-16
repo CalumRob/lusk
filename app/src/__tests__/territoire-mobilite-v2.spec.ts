@@ -1,0 +1,220 @@
+/**
+ * #1505 — la page Territoire = Cahier Mobilité v2 + « Ouvrir dans l'Atelier ».
+ *
+ * Le mock `fetch` ne sert que les trois routes v2 de la couche ; toute requête
+ * `/api/resources`, `/api/theme` ou `/data/territoires.json` ferait échouer la
+ * fixture et le test. La comparaison vient de `?comparaison=` résolu sur la
+ * référence v2, et l'export PDF natif relit la capture gelée sans nouvelle
+ * requête `/api/*`.
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import TerritoireView from '@/views/TerritoireView.vue'
+import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
+import type { ThemeContent } from '@/fiche/content/themeContent'
+import { CAHIER_NATIVE_RENDER } from '@/fiche/prototype/cahierNativeRenderContext'
+import { routes } from '@/router'
+import { projeterRequeteExport } from '@/fiche/prototype/cahierExportCapture'
+import {
+  creerApiV2Fixture,
+  type FakeFetchV2,
+  type RessourceV2Fixture,
+  type ValeurCelluleV2,
+} from './helpers/v2ApiFixture'
+import type { Territoire } from '@/payload/types'
+
+const TERRITOIRES: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001', classe_densite_code: '3' },
+  { territoire: '22002', type: 'commune', nom: 'Commune B', departement: '22', epci: '200000001', classe_densite_code: '3' },
+  { territoire: '22003', type: 'commune', nom: 'Commune C', departement: '22', epci: '200000001', classe_densite_code: '2' },
+  { territoire: '200000001', type: 'epci', nom: 'EPCI X', departement: '22', epci: null },
+  { territoire: '22', type: 'departement', nom: 'Département 22', departement: '22', epci: null },
+  { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
+]
+
+const pct = (value: number): ValeurCelluleV2 => ({ numerateur: value, denominateur: 100, statut: 'measured' })
+const par1000 = (value: number): ValeurCelluleV2 => ({ numerateur: value, denominateur: 1000, statut: 'measured' })
+
+function ressources(): RessourceV2Fixture[] {
+  return [
+    {
+      id: 'reseaux_par_habitant', unit: 'km / 1 000 hab.', composable: true,
+      axes: { mode: ['t', 'b', 'c'] },
+      sources: [{ source_id: 'osm_reseaux', vintage_id: '2026-08', observation_date: '2026-08-05', publication_date: '2026-08-06', license: 'ODbL', attribution: 'OpenStreetMap' }],
+      valeurs: (_membre, coords) => par1000(coords.mode === 't' ? 12 : coords.mode === 'b' ? 8 : 80),
+    },
+    {
+      id: 'reseaux', unit: 'km', composable: false, axes: { mode: ['t', 'b', 'c'] }, combinaison: 'somme',
+      sources: [{ source_id: 'osm_reseaux', vintage_id: '2026-08', observation_date: '2026-08-05', publication_date: '2026-08-06', license: 'ODbL', attribution: 'OpenStreetMap' }],
+      valeurs: (_membre, coords) => (coords.mode === 't' ? 10 : coords.mode === 'b' ? 6 : 30),
+    },
+    {
+      id: 'offre_cyclable_par_habitant', unit: 'km / 1 000 hab', composable: true,
+      axes: { mesure: ['protege', 'partage'] },
+      sources: [{ source_id: 'amenagements_cyclables', vintage_id: '2026-08', observation_date: '2026-08-07', publication_date: '2026-08-07', license: 'ODbL', attribution: 'Geovelo' }],
+      valeurs: (_membre, coords) => par1000(coords.mesure === 'protege' ? 5 : 3),
+    },
+    {
+      id: 'offre_cyclable', unit: 'km', composable: false,
+      axes: { mesure: ['protege', 'partage', 'total'] }, combinaison: 'somme',
+      sources: [{ source_id: 'amenagements_cyclables', vintage_id: '2026-08', observation_date: '2026-08-07', publication_date: '2026-08-07', license: 'ODbL', attribution: 'Geovelo' }],
+      valeurs: (_membre, coords) => (coords.mesure === 'protege' ? 4 : coords.mesure === 'partage' ? 2 : 6),
+    },
+    {
+      id: 'offre_tc', unit: '%', composable: true,
+      sources: [{ source_id: 'korrigo', vintage_id: '2026-02', observation_date: '2026-02-28', publication_date: '2026-08-06', license: 'ODbL', attribution: 'Bretagne Mobilité' }],
+      valeurs: (membre) => pct(membre.id === '22001' ? 57.3 : membre.id === '22002' ? 40 : 50),
+    },
+    {
+      id: 'raccordement_courbe', unit: '%', composable: false,
+      axes: { duree: ['t0000', 't0090', 't0360'] }, combinaison: 'moyenne_des_valeurs',
+      sources: [{ source_id: 'raccordement_gtfs', vintage_id: '2026-10', observation_date: '2026-10-10', publication_date: '2026-10-10', license: 'ODbL', attribution: 'Lusk' }],
+      valeurs: (membre, coords) => {
+        const base = membre.id === '22001' ? [0.05, 0.2, 0.6] : membre.id === '22002' ? [0.1, 0.4, 0.8] : [0.02, 0.15, 0.5]
+        return base[coords.duree === 't0000' ? 0 : coords.duree === 't0090' ? 1 : 2]!
+      },
+    },
+  ]
+}
+
+function installerFetch(): FakeFetchV2 {
+  const fetchMock = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+async function monter(chemin: string) {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(chemin)
+  await router.isReady()
+  const wrapper = mount(TerritoireView, { global: { plugins: [router] } })
+  for (let tour = 0; tour < 40; tour += 1) {
+    await flushPromises()
+    if (wrapper.find('.cahier-page').exists() || wrapper.text().includes('Territoire introuvable')) break
+  }
+  return { router, wrapper }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => {
+  it('lit le Cahier v2, montre le lien Atelier et aucun onglet de thème v1', async () => {
+    const fetchMock = installerFetch()
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite#p=partage-de-lespace-public')
+
+    expect(wrapper.get('.fiche-en-tete h1').text()).toBe('Commune A')
+    expect(wrapper.find('.theme-tabs').exists()).toBe(false)
+    const atelier = wrapper.get('.fiche-lien-atelier')
+    expect(atelier.text()).toBe('Ouvrir dans l’Atelier')
+    expect(atelier.attributes('href')).toBe('/atelier')
+    expect(wrapper.get('.echelle-territoriale').text()).toContain('EPCI X')
+    expect(wrapper.find('.mobilite-comparison-bars').exists()).toBe(true)
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(urls.length).toBeGreaterThan(0)
+    for (const url of urls) expect(url.startsWith('/api/v2/'), url).toBe(true)
+    expect(urls.some((url) => url.includes('/api/resources') || url.includes('/api/theme'))).toBe(false)
+    expect(urls.some((url) => url.includes('/data/'))).toBe(false)
+    // Une seule lecture par ressource pour toute la page (couche partagée).
+    const values = urls.filter((url) => url.startsWith('/api/v2/values/'))
+    expect(new Set(values).size).toBe(values.length)
+    wrapper.unmount()
+  })
+
+  it('résout ?comparaison=densite sur la référence v2 et transmet la référence par la loi', async () => {
+    installerFetch()
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite&comparaison=densite#p=partage-de-lespace-public')
+    const content = wrapper.findComponent(VarianteCahierLibre).props('content') as ThemeContent
+    const networks = content.units[1]!.sections[0]!
+    if (networks.evidence?.kind !== 'mobilite-networks') throw new Error('Réseaux attendus')
+    expect(networks.evidence.figure.comparisonLabel).toBe('Moyenne poolée des petites villes bretonnes')
+    const bike = networks.evidence.figure.categories.find((category) => category.key === 'bike')!
+    expect(bike.value.fact.comparison?.reference?.kind).toBe('moyenne_poolee')
+    expect(bike.value.fact.comparison?.rank).toMatchObject({ position: 1, size: 2 })
+    wrapper.unmount()
+  })
+
+  it('montre la note honnête de la page AEDAR (non portée, STOP #1505)', async () => {
+    installerFetch()
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.get('.cahier-page').text()).toContain('ne sont pas disponibles sur la nouvelle couche de données')
+    wrapper.unmount()
+  })
+
+  it('affiche l’état vide honnête pour un territoire ou un type absent de la référence v2', async () => {
+    const fetchMock = installerFetch()
+    const { wrapper } = await monter('/territoire/commune/99999')
+    expect(wrapper.text()).toContain('Territoire introuvable.')
+    // Seuls la référence et le catalogue sont lus ; aucune valeur de ressource.
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/v2/values/'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('re-rend le corps natif PDF depuis la capture gelée sans aucune requête /api/*', async () => {
+    const fetchMock = installerFetch()
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite#p=offre-transports-commun')
+    const shell = wrapper.findComponent(VarianteCahierLibre)
+    const exposed = ((shell.vm as unknown as { $?: { exposed?: unknown } }).$?.exposed ?? shell.vm) as {
+      captureSection: (key: string) => unknown
+    }
+    const capture = exposed.captureSection('visiter-la-bretagne')
+    expect(capture).toBeTruthy()
+    const projected = projeterRequeteExport(capture as never, [])
+    expect(projected.status).toBe('ready')
+    if (projected.status !== 'ready') return
+    const snapshot = projected.request.capture.nativeRender
+    expect(snapshot).toBeTruthy()
+    if (!snapshot) return
+    wrapper.unmount()
+
+    // L'interface est démontée ; toute nouvelle requête /api/* serait une
+    // acquisition déclenchée par le rendu natif, jamais par la capture gelée.
+    const fetches: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      fetches.push(String(input))
+      return new Response('', { status: 404 })
+    }))
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/')
+    const frozen = mount(VarianteCahierLibre, {
+      props: {
+        content: snapshot.content,
+        pagination: { currentPage: 1, totalPages: 1, entries: [] },
+        layoutVariant: snapshot.layoutVariant,
+        presentation: snapshot.presentation,
+        aedarAccessEnabled: true,
+        aedarChapterActive: false,
+        aedarStatus: 'ready',
+        comparisonStatus: 'ready',
+        nativeComparisonStatus: 'ready',
+      },
+      global: {
+        plugins: [router],
+        provide: {
+          [CAHIER_NATIVE_RENDER as symbol]: {
+            modes: [],
+            typequ: projected.request.capture.nativeSelection?.typequ ?? null,
+            horizonMinutes: projected.request.capture.nativeSelection?.horizonMinutes ?? null,
+            comparisonVisible: projected.request.capture.aedar?.comparisonVisible ?? false,
+            comparisonEligible: projected.request.capture.comparison.eligible,
+            sectionIndex: snapshot.sectionIndex,
+            carMap: null,
+            assets: {},
+            comparisonNone: projected.request.capture.comparison.none ?? false,
+            barToggles: {},
+          },
+        },
+      },
+    })
+    await flushPromises()
+    expect(frozen.find('.mobilite-raccordement-curve').exists()).toBe(true)
+    expect(fetches.filter((url) => url.includes('/api/'))).toEqual([])
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/')))
+      .toBe(true) // la session partagée avait déjà lu les valeurs avant l'export
+    frozen.unmount()
+  })
+})

@@ -143,9 +143,9 @@ describe('Mobilité page 3 — Couverture du territoire + Visiter la Bretagne', 
     // One decimal, and the served 0,9957… never reads as a synthetic 100 %.
     expect(shareValue.text()).toContain(`${new Intl.NumberFormat('fr-FR', {
       minimumFractionDigits: 1, maximumFractionDigits: 1,
-    }).format(offre.value! * 100)} %`)
+    }).format(offre.value!)} %`)
     expect(shareAria).toContain(`${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
-      .format(offre.value! * 100)} %`)
+      .format(offre.value!)} %`)
     const reference = offre.comparison!.reference!
     const comparisonRow = shareSection.get('[data-row="comparison"]')
     expect(comparisonRow.get('.mobilite-share-track__label').text()).toBe('Groupe comparé')

@@ -183,13 +183,13 @@ function shareFigure(overrides: Partial<MobiliteShareEvidence> = {}): MobiliteSh
     value: {
       label: 'Part des bâtiments proches d’un arrêt (≤ 500 m)',
       fact: {
-        key: 'offre_tc', detail: null, value: 0.9957355031616097, unit: '%',
+        key: 'offre_tc', detail: null, value: 99.57355031616097, unit: '%',
         availability: 'complete', provenance: null,
         comparison: {
           direction: 'plus-est-mieux',
           scope: { kind: 'communes-densite', label: 'communes de la classe de densité' },
           rank: { position: 1, size: 1 },
-          reference: { kind: 'median', value: 0.5 },
+          reference: { kind: 'median', value: 50 },
         },
         comparisonBasis: 'territory-median', reason: null,
       },
@@ -201,10 +201,10 @@ function shareFigure(overrides: Partial<MobiliteShareEvidence> = {}): MobiliteSh
 describe('Mobilité coverage-share and raccordement readings (#1022)', () => {
   it('keeps a served share, its precise accessible reading and the singleton rank contract', () => {
     const figure = shareFigure()
-    expect(mobiliteShareValue(figure)).toBe(0.9957355031616097)
+    expect(mobiliteShareValue(figure)).toBe(99.57355031616097)
     expect(mobiliteShareVisibleLabel(mobiliteShareValue(figure), figure)).toBe('99,6 %')
     expect(mobiliteSharePreciseLabel(mobiliteShareValue(figure), figure)).toBe('99,5736 %')
-    expect(mobiliteShareReference({ figure, status: 'ready' })).toBe(0.5)
+    expect(mobiliteShareReference({ figure, status: 'ready' })).toBe(50)
     expect(mobiliteShareReference({ figure, status: 'loading' })).toBeNull()
     expect(mobiliteShareReference({ figure, status: 'ready', comparisonNone: true })).toBeNull()
     const aria = mobiliteShareComparisonAria({ figure, status: 'ready' })
@@ -242,14 +242,14 @@ describe('Mobilité coverage-share and raccordement readings (#1022)', () => {
       level: 'commune',
       comparisonLabel: 'Moyenne des communes bretonnes',
       prose: [], sources: [],
-      points: [point('t0030', 0.25), point('t0000', 0), point('t0090', 0.9), point('t0015', null)],
+      points: [point('t0030', 25), point('t0000', 0), point('t0090', 90), point('t0015', null)],
       comparison: {
         statistic: 'mean',
         scope: { kind: 'communes-bretagne', label: 'communes bretonnes' },
         selectedMemberCount: 3,
         eligibleCount: 2,
         modelZeroReasonCounts: {},
-        points: [point('t0000', 0.1), point('t0015', 0.3), point('t0030', 0.4), point('t0090', 0.8)],
+        points: [point('t0000', 10), point('t0015', 30), point('t0030', 40), point('t0090', 80)],
       },
       trajectory: {
         endpoints: ['t0000', 't0090'],
@@ -275,12 +275,12 @@ describe('Mobilité coverage-share and raccordement readings (#1022)', () => {
       markerValue: {
         label: '90 minutes',
         fact: {
-          key: 'raccordement_courbe', detail: 't0090', axisValue: 90, value: 0.9, unit: '%',
+          key: 'raccordement_courbe', detail: 't0090', axisValue: 90, value: 90, unit: '%',
           availability: 'complete', provenance: null,
           comparison: {
             direction: 'plus-est-mieux',
             scope: { kind: 'communes-bretagne', label: 'communes bretonnes' },
-            reference: { kind: 'mean', value: 0.8 },
+            reference: { kind: 'mean', value: 80 },
             rank: { position: 2, size: 5 },
           },
           comparisonBasis: 'territory-mean', reason: null,
@@ -423,7 +423,7 @@ describe('Mobilité coverage-share and raccordement readings (#1022)', () => {
               detail: 't0045',
               axisValue: 45,
               detailLabel: '45 minutes',
-              value: 0.5,
+              value: 50,
             },
           },
         ],

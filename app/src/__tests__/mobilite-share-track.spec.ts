@@ -11,7 +11,7 @@ function shareFigure(overrides: Partial<MobiliteShareEvidence> = {}): MobiliteSh
     fact: {
       key: 'offre_tc',
       detail: null,
-      value: 0.573,
+      value: 57.3,
       unit: '%',
       availability: 'complete',
       provenance: { sourceId: 'korrigo', source: 'Bretagne Mobilité', version: '2026-02', referenceDate: '2026-02-28', publicationDate: '2026-08-06' },
@@ -19,7 +19,7 @@ function shareFigure(overrides: Partial<MobiliteShareEvidence> = {}): MobiliteSh
         direction: 'plus-est-mieux',
         scope: { kind: 'communes-densite', label: 'communes de la classe de densité' },
         rank: { position: 2, size: 5 },
-        reference: { kind: 'median', value: 0.5 },
+        reference: { kind: 'median', value: 50 },
       },
       comparisonBasis: 'territory-median',
       reason: null,
@@ -102,12 +102,12 @@ describe('CahierMobiliteShareTrack — approved two-row coverage figure (#1006)'
 
   it('keeps the served geometry and prints one decimal, never a synthetic 100 %', () => {
     const wrapper = mount(CahierMobiliteShareTrack, {
-      props: { figure: withValue(0.9957355031616097), comparison: ready },
+      props: { figure: withValue(99.57355031616097), comparison: ready },
     })
     const row = wrapper.get('[data-row="territory"]')
     const width = Number(/width: ([0-9.]+)%/u.exec(
       row.get('[data-segment="share"]').attributes('style') ?? '')?.[1])
-    expect(width).toBeCloseTo(0.9957355031616097 * 100, 9)
+    expect(width).toBeCloseTo(99.57355031616097, 9)
     expect(width).toBeLessThan(100)
     expect(row.get('.mobilite-share-track__value').text()).toBe('99,6 %')
     // The accessible reading keeps the served precision.
@@ -115,7 +115,7 @@ describe('CahierMobiliteShareTrack — approved two-row coverage figure (#1006)'
 
     const compared = wrapper.get('[data-row="comparison"]')
     expect(compared.get('[data-segment="share"]').attributes('style')).toContain('width: 50%')
-    expect(compared.get('.mobilite-share-track__value').text()).toBe('50,0 %')
+    expect(compared.get('[data-row="comparison"] .mobilite-share-track__value').text()).toBe('50,0 %')
   })
 
   it('renders zero and exactly one as valid shares', () => {
@@ -127,7 +127,7 @@ describe('CahierMobiliteShareTrack — approved two-row coverage figure (#1006)'
     expect(zero.text()).not.toContain('Indisponible')
     zero.unmount()
 
-    const one = mount(CahierMobiliteShareTrack, { props: { figure: withValue(1), comparison: ready } })
+    const one = mount(CahierMobiliteShareTrack, { props: { figure: withValue(100), comparison: ready } })
     expect(one.get('[data-row="territory"] .mobilite-share-track__value').text()).toBe('100,0 %')
     expect(one.find('[data-row="territory"] [data-segment="complement"]').exists()).toBe(false)
     one.unmount()
@@ -216,10 +216,10 @@ describe('CahierMobiliteShareTrack — approved two-row coverage figure (#1006)'
   })
 
   it('keeps a non-percentage served unit instead of inventing a percentage', () => {
-    const figure = withValue(0.5)
+    const figure = withValue(50)
     const wrapper = mount(CahierMobiliteShareTrack, {
       props: { figure: { ...figure, unit: 'part' }, comparison: ready },
     })
-    expect(wrapper.get('[data-row="territory"] .mobilite-share-track__value').text()).toBe('0,5 part')
+    expect(wrapper.get('[data-row="territory"] .mobilite-share-track__value').text()).toBe('50,0 part')
   })
 })

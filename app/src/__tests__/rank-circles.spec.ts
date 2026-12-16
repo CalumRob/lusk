@@ -17,7 +17,7 @@ function fact(position: number, size: number, ties?: number | null): NumericFact
   return {
     key: 'stationnement_velo_par_voiture',
     detail: null,
-    value: 0.3,
+    value: 30,
     unit: '%',
     availability: 'complete',
     provenance: null,
@@ -27,7 +27,7 @@ function fact(position: number, size: number, ties?: number | null): NumericFact
       direction: 'plus-est-mieux',
       scope: { kind: 'communes-epci', label: 'communes de Rennes Métropole' },
       rank: { position, size, ...(ties === undefined ? {} : { ties }) },
-      reference: { kind: 'median', value: 0.2 },
+      reference: { kind: 'median', value: 20 },
     },
   }
 }
@@ -100,7 +100,7 @@ describe('Cercle du rang de la page', () => {
   })
 
   it('cercle aussi un rang servi seul (scalaires AEDAR), pas seulement un fait natif', () => {
-    const reference = { label: 'Moyenne du groupe comparé', value: 0.3, unit: '%' }
+    const reference = { label: 'Moyenne du groupe comparé', value: 30, unit: '%' }
     const extreme = mount(CahierComparisonValue, { props: { namedReference: reference, servedRank: servedRank(1, 41) } })
     expect(extreme.get('.cahier-rank').text()).toBe('1er/41')
     expect(inkOf(extreme).classes()).toContain('is-extreme')
@@ -111,7 +111,7 @@ describe('Cercle du rang de la page', () => {
   })
 
   it('fait du rang servi la seule entrée du texte, du cercle et du nom accessible', () => {
-    const reference = { label: 'Moyenne du groupe comparé', value: 0.3, unit: '%' }
+    const reference = { label: 'Moyenne du groupe comparé', value: 30, unit: '%' }
 
     const servedMiddle = mount(CahierComparisonValue, {
       props: { namedReference: reference, servedRank: servedRank(20, 41), fact: fact(1, 41) },
@@ -132,7 +132,7 @@ describe('Cercle du rang de la page', () => {
 
   it('supprime un rang servi 1/1 sans retomber sur le rang natif du fait', () => {
     const wrapper = mount(CahierComparisonValue, {
-      props: { namedReference: { label: 'Moyenne du groupe comparé', value: 0.3, unit: '%' },
+      props: { namedReference: { label: 'Moyenne du groupe comparé', value: 30, unit: '%' },
         servedRank: servedRank(1, 1), fact: fact(1, 41) },
     })
     expect(wrapper.find('.cahier-rank').exists()).toBe(false)
@@ -142,7 +142,7 @@ describe('Cercle du rang de la page', () => {
 
   it('garde le marqueur « = » et le cercle sur un rang partagé extrême', () => {
     const wrapper = mount(CahierComparisonValue, {
-      props: { namedReference: { label: 'Moyenne du groupe comparé', value: 0.3, unit: '%' },
+      props: { namedReference: { label: 'Moyenne du groupe comparé', value: 30, unit: '%' },
         servedRank: servedRank(1, 41, 3) },
     })
     expect(wrapper.get('.cahier-rank').text()).toBe('=1er/41')

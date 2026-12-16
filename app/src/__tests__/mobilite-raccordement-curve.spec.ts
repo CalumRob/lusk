@@ -405,7 +405,7 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
 
   it('never presents a supported point as unavailable when only its label is missing', () => {
     const figure = curveFigure({
-      points: [point('t0000', 0, 0), point('t0015', 15, 0.25), point('t0090', 90, 0.9)],
+      points: [point('t0000', 0, 0), point('t0015', 15, 25), point('t0090', 90, 90)],
       comparison: null,
       trajectory: {
         ...trajectory,
