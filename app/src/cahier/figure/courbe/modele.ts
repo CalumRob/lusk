@@ -305,38 +305,31 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
 
   // Le nom d'une série est la part qui la distingue des autres ; la part
   // commune monte dans le titre, jamais répétée série après série.
-  // Un générateur développé transmet son nom écrit à ses membres avant cette
-  // loi (#1488) : nom partagé puis suffixe de territoire réservé aux doublons.
   const libellesCourbe = courbe.labels ?? {}
   const etiquetteParent = (serie: FigureCourbeSerieModel): string => (serie.generatedBy
     ? libellesCourbe[serie.generatedBy]?.trim() ?? ''
     : '')
+  // Lois automatiques d'abord, sur les seuls noms automatiques (part commune
+  // puis suffixe de territoire sur les doublons) : un nom écrit ne perturbe
+  // jamais les noms laissés en automatique.
   const nomsAuto = resoudreNoms(
     series.map((serie) => ({ nom: serie.name, territoire: serie.territory?.nom ?? null })),
     courbe.nameSource,
   )
-  const nomsAffiches = resoudreNoms(
-    series.map((serie) => {
-      const herite = etiquetteParent(serie)
-      return {
-        nom: herite || serie.name,
-        territoire: serie.territory?.nom ?? null,
-        etiquetteHeritee: Boolean(herite),
-      }
-    }),
-    courbe.nameSource,
-  )
-  const prefixeSeries = nomsAffiches.prefixe
-  for (const [index, serie] of series.entries()) serie.name = nomsAffiches.noms[index]!
-  // Le nom écrit par l'auteur (par id) remplace l'auto ; « Auto » = defaultName.
+  // Un nom écrit — sur la série elle-même ou sur sa génératrice parente (#1488)
+  // — est VERBATIM : il remplace l'auto, sans préfixe ni suffixe de territoire.
+  const nomsEcrits = series.map((serie) =>
+    libellesCourbe[serie.id]?.trim() || etiquetteParent(serie) || null)
+  const tousEcrits = nomsEcrits.every((nom): nom is string => nom !== null)
+  const prefixeSeries = tousEcrits
+    ? (courbe.nameSource === 'cellule' ? prefixeCommun(nomsEcrits) : '')
+    : nomsAuto.prefixe
+  // « Auto » = defaultName ; le nom écrit reste exactement tel qu'écrit.
   for (const [index, serie] of series.entries()) {
+    const ecrit = nomsEcrits[index]
+    serie.name = ecrit ?? nomsAuto.noms[index]!
     serie.defaultName = nomsAuto.noms[index]!
-    if (etiquetteParent(serie)) serie.customLabel = true
-    const ecrit = libellesCourbe[serie.id]?.trim()
-    if (ecrit) {
-      serie.name = ecrit
-      serie.customLabel = true
-    }
+    if (ecrit) serie.customLabel = true
   }
 
   const toutesIndisponibles = series.length > 0 && series.every((serie) => serie.missing)
@@ -384,7 +377,11 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   }))
   const prefixeLegende = courbe.colourSource === 'cellule' ? prefixeCommun(legend.map((e) => e.label)) : ''
   if (prefixeLegende) {
-    for (const entree of legend) entree.label = sansPrefixe(entree.label, prefixeLegende)
+    // Un nom écrit reste verbatim dans la légende aussi (#1488) : seule la part
+    // automatique en est retirée.
+    for (const [index, entree] of legend.entries()) {
+      if (!series[index]?.customLabel) entree.label = sansPrefixe(entree.label, prefixeLegende)
+    }
   }
 
   const axes: FigureModel['axes'] = {}

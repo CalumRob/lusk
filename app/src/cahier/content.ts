@@ -234,7 +234,7 @@ export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
-export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la sous-barre'
+export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */
 export function figureBarresSelectionMultipleLabel(nombre: number): string {
   return `${nombre} barres sélectionnées`
@@ -436,7 +436,7 @@ export const FIGURE_TERRITOIRE_CONFIRMER_LABEL = 'Confirmer'
 /** La portée du filtre effectif d'un groupe du dialogue Développer (#1488). */
 export const FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL = 'filtre de la figure'
 export function figureTerritoireFiltreSousBarreLabel(libelle: string): string {
-  return `filtre de la sous-barre « ${libelle} »`
+  return `filtre de la barre « ${libelle} »`
 }
 /** Un compte du dialogue Développer : source nommée, portée du filtre, compte retenu/éligible. */
 export function figureTerritoireGroupeCompteLabel(source: string, porteeFiltre: string, compte: string): string {

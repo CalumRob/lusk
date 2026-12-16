@@ -362,42 +362,33 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const triees = groupesRendus.flatMap((groupe) => groupe.barres)
   // Le nom d'une barre est la part qui la distingue des autres ; la part
   // commune devient le titre de la Figure, jamais répétée six fois.
-  // Un générateur développé transmet son nom écrit à ses membres avant cette
-  // loi (#1488) : ils le partagent, et seuls les doublons reçoivent leur
-  // territoire ; le nom écrit d'une barre ordinaire reste appliqué après.
   const libellesEcrits = barsSpec.labels ?? {}
   const etiquetteParent = (barre: FigureBarModel): string => (barre.generatedBy
     ? libellesEcrits[barre.generatedBy]?.trim() ?? ''
     : '')
+  // Lois automatiques d'abord, sur les seuls noms automatiques (part commune
+  // puis suffixe de territoire sur les doublons) : un nom écrit ne perturbe
+  // jamais les noms laissés en automatique.
   const nomsAuto = resoudreNoms(
     barres.map((barre) => ({ nom: barre.name, territoire: barre.territory?.nom ?? null })),
     barsSpec.nameSource,
   )
-  const nomsAffiches = resoudreNoms(
-    barres.map((barre) => {
-      const herite = etiquetteParent(barre)
-      return {
-        nom: herite || barre.name,
-        territoire: barre.territory?.nom ?? null,
-        etiquetteHeritee: Boolean(herite),
-      }
-    }),
-    barsSpec.nameSource,
-  )
-  const prefixeBarres = nomsAffiches.prefixe
-  for (const [index, barre] of barres.entries()) barre.name = nomsAffiches.noms[index]!
+  // Un nom écrit — sur la barre elle-même ou sur son générateur parent (#1488)
+  // — est VERBATIM : il remplace l'auto, sans préfixe ni suffixe de territoire.
+  const nomsEcrits = barres.map((barre) =>
+    libellesEcrits[barre.id]?.trim() || etiquetteParent(barre) || null)
+  const tousEcrits = nomsEcrits.every((nom): nom is string => nom !== null)
+  const prefixeBarres = tousEcrits
+    ? (barsSpec.nameSource === 'cellule' ? prefixeCommun(nomsEcrits) : '')
+    : nomsAuto.prefixe
   /** Le titre engendré : la part commune, sinon le premier libellé complet. */
   const titreFigure = prefixeBarres || triees[0]?.name || FIGURE_TITRE_VIDE
-  // Le nom écrit par l'auteur sur une barre (par id) remplace l'auto ; le titre
-  // engendré ci-dessus reste celui des noms automatiques. « Auto » = defaultName.
+  // « Auto » = defaultName ; le nom écrit reste exactement tel qu'écrit.
   for (const [index, barre] of barres.entries()) {
+    const ecrit = nomsEcrits[index]
+    barre.name = ecrit ?? nomsAuto.noms[index]!
     barre.defaultName = nomsAuto.noms[index]!
-    if (etiquetteParent(barre)) barre.customLabel = true
-    const ecrit = libellesEcrits[barre.id]?.trim()
-    if (ecrit) {
-      barre.name = ecrit
-      barre.customLabel = true
-    }
+    if (ecrit) barre.customLabel = true
   }
   // Les créneaux rendus (#1452) : le libellé écrit du groupe prime, sinon le
   // nom (déjà traité) de la première sous-barre — en singleton, le créneau EST
