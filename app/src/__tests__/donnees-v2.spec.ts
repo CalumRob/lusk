@@ -14,6 +14,7 @@ import {
   etatSession,
   reference,
   ressource,
+  ressourcePourCibles,
   TYPES_TERRITOIRE,
 } from '../donnees'
 import { TRANSPORT_DEADLINE_MS } from '../payload/transportDeadline'
@@ -151,6 +152,7 @@ function corpsValeurs(
     contentHash?: string
     ref?: string
     targetSet?: string
+    targets?: unknown
   } = {},
 ) {
   const ref = options.ref ?? REF
@@ -160,6 +162,7 @@ function corpsValeurs(
     content_hash: options.contentHash ?? HASH_A,
     reference_version: ref,
     target_set: targetSet,
+    ...('targets' in options ? { targets: options.targets } : {}),
     descriptor: options.descriptor ?? descripteur(id, { ref, targetSet }),
     rows,
   }
@@ -781,5 +784,266 @@ describe('couche de données v2 — erreurs typées', () => {
     })
     await expect(ressource('aedar_distribution', { horizon: '15' } as never)).rejects.toBeInstanceOf(ErreurFiltre)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('couche de données v2 — lecture par cibles (ressourcePourCibles, #1521)', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const cheminCibles = (id: string, cibles: readonly string[], typequ?: string) =>
+    `${CHEMIN_VALEURS}/${id}?${cibles.map((c) => `cibles=${encodeURIComponent(c)}`).join('&')}`
+    + (typequ === undefined ? '' : `&typequ=${encodeURIComponent(typequ)}`)
+
+  it('lit une seule cible, aligne les tableaux sur elle et expose les cibles lues', async () => {
+    const cible = cleTerritoire('commune', '29001')
+    const ligne = {
+      coordinate: {},
+      values: [12.5],
+      statuses: ['measured'],
+      source_set_indexes: [1],
+    }
+    const fetchMock = installerFetch({
+      valeurs: (url) => reponseJson(url.includes('cibles=')
+        ? corpsValeurs('densite', [ligne], { targets: [cible] })
+        : corpsValeurs('densite', [ligneDensite])),
+    })
+
+    const lue = await ressourcePourCibles('densite', [cible])
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_REFERENCE,
+      `${CHEMIN_VALEURS}/densite?cibles=commune%3A29001`,
+    ])
+    expect(lue.cibles).toEqual([cible])
+    expect(lue.lignes[0]!.statuts).toEqual(['measured'])
+    expect(lue.lignes[0]!.indexJeuxSources).toEqual([1])
+    if (lue.lignes[0]!.type !== 'valeur') throw new Error('ligne de valeurs attendue')
+    expect(lue.lignes[0]!.valeurs).toEqual([12.5])
+    expect(lue.lecture(0, 0)).toEqual({
+      genre: 'propre', statut: 'measured', indexJeuSources: 1,
+      composable: false, valeur: 12.5,
+    })
+
+    // Whole-resource reads stay the default and cache separately.
+    const entiere = await ressource('densite')
+    expect(entiere.cibles).toBeNull()
+    expect(entiere.lignes[0]!.statuts).toHaveLength(N)
+    expect(urls(fetchMock).at(-1)).toBe(`${CHEMIN_VALEURS}/densite`)
+  })
+
+  it('conserve l\'ordre des cibles et combine avec le filtre typequ', async () => {
+    const cibles = [cleTerritoire('commune', '29002'), cleTerritoire('commune', '29001')]
+    const descripteurAedar = descripteur('aedar_distribution', {
+      axes: [['typequ', ['A104', 'B207']]],
+      sourceSets: [[1], [1]],
+    })
+    const ligne = {
+      coordinate: { typequ: 'A104' },
+      values: [null, 10],
+      statuses: ['not_available', 'measured'],
+      source_set_indexes: [1, 2],
+    }
+    const fetchMock = installerFetch({
+      valeurs: (url) => {
+        if (!url.includes('cibles=')) throw new Error(`cibles attendues : ${url}`)
+        return reponseJson(corpsValeurs('aedar_distribution', [ligne], {
+          descriptor: descripteurAedar, targets: cibles,
+        }))
+      },
+    })
+
+    const lue = await ressourcePourCibles('aedar_distribution', cibles, { typequ: 'A104' })
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_REFERENCE,
+      `${CHEMIN_VALEURS}/aedar_distribution?cibles=commune%3A29002&cibles=commune%3A29001&typequ=A104`,
+    ])
+    expect(lue.cibles).toEqual(cibles)
+    expect(lue.lignes[0]!.statuts).toEqual(['not_available', 'measured'])
+    expect(lue.lignes[0]!.indexJeuxSources).toEqual([1, 2])
+    if (lue.lignes[0]!.type !== 'valeur') throw new Error('ligne de valeurs attendue')
+    expect(lue.lignes[0]!.valeurs).toEqual([null, 10])
+    expect(lue.lecture(0, 1)).toEqual({
+      genre: 'propre', statut: 'measured', indexJeuSources: 2,
+      composable: false, valeur: 10,
+    })
+  })
+
+  it('cache une promesse par (ressource, cibles ordonnées, filtre)', async () => {
+    const a = cleTerritoire('commune', '29001')
+    const b = cleTerritoire('commune', '29002')
+    const ligne = (cibles: readonly string[]) => ({
+      coordinate: {},
+      values: cibles.map(() => 1),
+      statuses: cibles.map(() => 'measured'),
+      source_set_indexes: cibles.map(() => 1),
+    })
+    let liberer!: () => void
+    const attente = new Promise<void>((resolve) => { liberer = resolve })
+    const fetchMock = installerFetch({
+      valeurs: async (url) => {
+        const cibles = new URL(url, 'http://x.test').searchParams.getAll('cibles')
+        await attente
+        return reponseJson(corpsValeurs('densite', [ligne(cibles)], { targets: cibles }))
+      },
+    })
+
+    const demandes = [
+      ressourcePourCibles('densite', [a]),
+      ressourcePourCibles('densite', [a]),
+      ressourcePourCibles('densite', [a]),
+    ]
+    liberer()
+    const lues = await Promise.all(demandes)
+    expect(lues[0]).toBe(lues[1])
+    expect(lues[1]).toBe(lues[2])
+
+    const ordreInverse = await ressourcePourCibles('densite', [b, a])
+    expect(ordreInverse.cibles).toEqual([b, a])
+    const filtree = await ressourcePourCibles('densite', [a], { typequ: 'A104' })
+    expect(filtree.cibles).toEqual([a])
+    const encore = await ressourcePourCibles('densite', [a])
+    expect(encore).toBe(lues[0])
+
+    expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toEqual([
+      cheminCibles('densite', [a]),
+      cheminCibles('densite', [b, a]),
+      `${cheminCibles('densite', [a])}&typequ=A104`,
+    ])
+  })
+
+  it('type une cible inconnue en ErreurIntrouvable 404 target_not_found', async () => {
+    const cible = 'commune:99999'
+    const chemin = cheminCibles('densite', [cible])
+    installerFetch({
+      valeurs: () => reponseJson({
+        detail: {
+          code: 'target_not_found', message: "target 'commune:99999' is not a member of target set 'tous_territoires'",
+          target: cible, target_set: 'tous_territoires',
+        },
+      }, 404),
+    })
+
+    const echec = await ressourcePourCibles('densite', [cible]).catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurIntrouvable)
+    expect(echec).toMatchObject({
+      code: 'introuvable', statut: 404, codeApi: 'target_not_found', chemin,
+    })
+  })
+
+  it('refuse localement une liste vide, un doublon ou une entrée non textuelle, sans requête', async () => {
+    const fetchMock = installerFetch({})
+    await expect(ressourcePourCibles('densite', [])).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressourcePourCibles('densite', ['commune:29001', 'commune:29001'])).rejects.toMatchObject({
+      code: 'filtre_invalide', chemin: CHEMIN_VALEURS,
+    })
+    await expect(ressourcePourCibles('densite', [42 as never])).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressourcePourCibles('densite', undefined as never)).rejects.toBeInstanceOf(ErreurFiltre)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuse une réponse hors contrat : cibles absentes, différentes ou mal alignées', async () => {
+    const a = 'commune:29001'
+    const b = 'commune:29002'
+    const ligne = (longueur: number) => ({
+      coordinate: {},
+      values: Array.from({ length: longueur }, () => 1),
+      statuses: Array.from({ length: longueur }, () => 'measured'),
+      source_set_indexes: Array.from({ length: longueur }, () => 1),
+    })
+    const cas: Array<{
+      nom: string
+      appliquer: () => Promise<unknown>
+      chemin: string
+    }> = []
+
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligne(2)], { targets: [b, a] })),
+    })
+    cas.push({
+      nom: 'ordre de cibles différent',
+      appliquer: () => ressourcePourCibles('densite', [a, b]),
+      chemin: cheminCibles('densite', [a, b]),
+    })
+
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligne(1)])),
+    })
+    cas.push({
+      nom: 'cibles absentes',
+      appliquer: () => ressourcePourCibles('densite', [a]),
+      chemin: cheminCibles('densite', [a]),
+    })
+
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligne(1)], { targets: a })),
+    })
+    cas.push({
+      nom: 'cibles non tabulaires',
+      appliquer: () => ressourcePourCibles('densite', [a]),
+      chemin: cheminCibles('densite', [a]),
+    })
+
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligne(2)], { targets: [a] })),
+    })
+    cas.push({
+      nom: 'tableaux plus longs que les cibles',
+      appliquer: () => ressourcePourCibles('densite', [a]),
+      chemin: cheminCibles('densite', [a]),
+    })
+
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite], { targets: [a] })),
+    })
+    cas.push({
+      nom: 'targets sur une lecture entière',
+      appliquer: () => ressource('densite'),
+      chemin: `${CHEMIN_VALEURS}/densite`,
+    })
+
+    for (const entree of cas) {
+      const echec = await Promise.resolve(entree.appliquer()).catch((cause: unknown) => cause)
+      expect(echec, entree.nom).toBeInstanceOf(ErreurContrat)
+      expect(echec, entree.nom).toMatchObject({ code: 'contrat', chemin: entree.chemin })
+    }
+  })
+
+  it('épingle la session à la référence pour une lecture par cibles', async () => {
+    const cible = 'commune:29001'
+    const chemin = cheminCibles('densite', [cible])
+    const fetchMock = installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [], {
+        ref: 'ref-2026-2', targets: [cible],
+      })),
+    })
+    const etat = etatSession()
+
+    const echec = await ressourcePourCibles('densite', [cible]).catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee', origine: 'reference_divergente', chemin,
+    })
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+    await expect(ressourcePourCibles('densite', [cible])).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, chemin])
+  })
+
+  it('oublie la promesse en échec pour qu\'un essai explicite relise', async () => {
+    const cible = 'commune:29001'
+    let panne = true
+    const fetchMock = installerFetch({
+      valeurs: () => {
+        if (panne) throw new TypeError('Failed to fetch')
+        return reponseJson(corpsValeurs('densite', [{
+          coordinate: {}, values: [12.5], statuses: ['measured'], source_set_indexes: [1],
+        }], { targets: [cible] }))
+      },
+    })
+
+    const echec = await ressourcePourCibles('densite', [cible]).catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReseau)
+    panne = false
+    const lue = await ressourcePourCibles('densite', [cible])
+    expect(lue.cibles).toEqual([cible])
+    expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toHaveLength(2)
   })
 })
