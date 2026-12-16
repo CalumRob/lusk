@@ -279,6 +279,14 @@ _Avoid_: filtre (alone — the Sélecteur is the reader's control), sélection, 
 A named starting configuration of the figure grammar offered first in the builder — nuage, classement, pyramide, barres comparées, trajectoire, nombre, carte… A new figure is a new Préréglage where the grammar allows it, a new mark otherwise.
 _Avoid_: type de figure, famille (the retired fiche families), template
 
+**Brouillon de figure** (owner, 2026-12-16; ADR-0058):
+The data dialog's uncommitted Figure: one per mark for the dialog's session, each built only by the named figure operations from the committed Figure (or a new one). Switching Préréglage switches the active draft, so each mark's work is kept until the dialog closes. « Valider » commits the active draft through the **Cohérence de figure**, as one undo step; « Annuler » discards it. The dialog's selection in progress, search and editing scope are not part of it.
+_Avoid_: draft refs, spec temporaire, état du dialogue
+
+**Cohérence de figure** (owner, 2026-12-16; ADR-0058):
+The rules that keep a Figure consistent across a change, judged on the net change from the committed Figure to the next one and applied once per commit, whatever made the change (toolbox, data dialog, insertion, any future caller): the author's colours go when the Couleur Cellule changes (re-choosing the same Cellule keeps them), and the subtitle turns on when the figure gains a **Filtre de population**. After each commit the document's legend entries follow the current colours and keys. A rule never depends on which button was used.
+_Avoid_: réconciliation, post-traitement, règle du Valider
+
 **Vue des données** (owner, 2026-12-02):
 An optional « Voir les données » table of a Figure's rows, enabled per Figure by its author: a modal in the *Web* Format; in *A4* and *Diapositives*, an optional annex table at the end, off by default.
 _Avoid_: export CSV (one use of it), tableau annexe obligatoire
