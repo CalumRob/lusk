@@ -586,3 +586,180 @@ def test_values_etag_and_body_are_canonical_for_set_and_filter_order():
     assert forward.status_code == reversed_order.status_code == 200
     assert reversed_order.headers["etag"] == forward.headers["etag"]
     assert reversed_order.content == forward.content
+
+
+# --- Values: optional cibles target filter (#1521) ----------------------------------
+
+def test_values_cibles_single_target_body_echo_and_etag():
+    client, _pool, _conn, _world = make_client()
+    response = client.get("/api/v2/values/densite",
+                          params={"cibles": "commune:29002"})
+    assert response.status_code == 200
+    assert response.json() == {
+        "resource_id": "densite",
+        "content_hash": "aa" * 32,
+        "reference_version": REF,
+        "target_set": "tous_territoires",
+        "targets": ["commune:29002"],
+        "descriptor": descriptor("densite"),
+        "rows": [{
+            "coordinate": {},
+            "values": [None],
+            "statuses": ["not_available"],
+            "source_set_indexes": [1],
+        }],
+    }
+    expected_etag = v2_reads.etag_values("aa" * 32, "tous_territoires", [],
+                                         targets=["commune:29002"])
+    assert_cache_and_etag(response, expected_etag)
+    assert response.headers["cache-control"] == CACHE
+
+
+def test_values_cibles_repeatable_form_keeps_request_order_and_changes_etag():
+    client, _pool, _conn, _world = make_client()
+    forward = client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", "epci:242900077"), ("cibles", "commune:29001")])
+    assert forward.status_code == 200
+    body = forward.json()
+    assert body["targets"] == ["epci:242900077", "commune:29001"]
+    assert body["rows"][0]["values"] == [0.0, 12.5]
+    assert body["rows"][0]["statuses"] == ["measured", "measured"]
+    assert body["rows"][0]["source_set_indexes"] == [1, 1]
+
+    reversed_order = client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", "commune:29001"), ("cibles", "epci:242900077")])
+    assert reversed_order.status_code == 200
+    assert reversed_order.json()["rows"][0]["values"] == [12.5, 0.0]
+    assert reversed_order.headers["etag"] != forward.headers["etag"]
+
+    single = client.get("/api/v2/values/densite",
+                        params={"cibles": "commune:29001"})
+    whole = client.get("/api/v2/values/densite")
+    assert len({forward.headers["etag"], single.headers["etag"],
+                whole.headers["etag"]}) == 3
+    assert forward.headers["etag"] == v2_reads.etag_values(
+        "aa" * 32, "tous_territoires", [],
+        targets=["epci:242900077", "commune:29001"])
+
+
+def test_values_cibles_is_repeatable_only_never_comma_separated():
+    client, _pool, conn, _world = make_client()
+    response = client.get(
+        "/api/v2/values/densite",
+        params={"cibles": "commune:29001,commune:29002"})
+    assert response.status_code == 404
+    found = detail(response)
+    assert found["code"] == "target_not_found"
+    assert found["target"] == "commune:29001,commune:29002"
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_cibles_combines_with_axis_filters():
+    client, _pool, _conn, _world = make_client()
+    response = client.get(
+        "/api/v2/values/aedar_mini",
+        params=[("typequ", "A104"), ("cibles", "epci:242900077")])
+    assert response.status_code == 200
+    body = response.json()
+    assert body["targets"] == ["epci:242900077"]
+    assert [row["coordinate"] for row in body["rows"]] == [
+        {"typequ": "A104", "measure": "m1"},
+        {"typequ": "A104", "measure": "m2"}]
+    assert [row["values"] for row in body["rows"]] == [[10.0], [20.0]]
+    assert response.headers["etag"] == v2_reads.etag_values(
+        "dd" * 32, "tous_territoires", [("typequ", "A104")],
+        targets=["epci:242900077"])
+
+
+def test_values_cibles_unknown_target_is_404_typed_and_never_fetches_cells():
+    client, _pool, conn, _world = make_client()
+    response = client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", "commune:29001"), ("cibles", "commune:99999")])
+    assert response.status_code == 404
+    found = detail(response)
+    assert found["code"] == "target_not_found"
+    assert found["target"] == "commune:99999"
+    assert found["target_set"] == "tous_territoires"
+    assert set(found) == {"code", "message", "target", "target_set"}
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_cibles_duplicate_target_is_422_and_unknown_resource_is_404_first():
+    client, _pool, conn, _world = make_client()
+    response = client.get(
+        "/api/v2/values/densite",
+        params=[("cibles", "commune:29001"), ("cibles", "commune:29001")])
+    assert response.status_code == 422
+    found = detail(response)
+    assert found["code"] == "duplicate_target"
+    assert found["target"] == "commune:29001"
+    assert set(found) == {"code", "message", "target"}
+    assert conn.cell_fetch_calls == []
+
+    unknown = client.get(
+        "/api/v2/values/inconnue",
+        params=[("cibles", "commune:29001"), ("cibles", "commune:29001")])
+    assert unknown.status_code == 404
+    assert detail(unknown)["code"] == "resource_not_found"
+
+
+def test_values_cibles_malformed_target_on_stale_resource_is_404_not_409():
+    client, _pool, conn, _world = make_client(stale_world())
+    response = client.get("/api/v2/values/densite",
+                          params={"cibles": "commune:99999"})
+    assert response.status_code == 404
+    assert detail(response)["code"] == "target_not_found"
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_cibles_if_none_match_answers_304_and_whole_etag_serves_200():
+    client, _pool, conn, _world = make_client()
+    etag = v2_reads.etag_values("aa" * 32, "tous_territoires", [],
+                                targets=["commune:29002"])
+    response = client.get("/api/v2/values/densite",
+                          params={"cibles": "commune:29002"},
+                          headers={"if-none-match": etag})
+    assert response.status_code == 304
+    assert_not_modified(response, etag)
+    assert conn.cell_fetch_calls == []
+
+    whole_etag = v2_reads.etag_values("aa" * 32, "tous_territoires", [])
+    not_matched = client.get("/api/v2/values/densite",
+                             params={"cibles": "commune:29002"},
+                             headers={"if-none-match": whole_etag})
+    assert not_matched.status_code == 200
+    assert not_matched.headers["etag"] == etag
+    assert not_matched.json()["targets"] == ["commune:29002"]
+
+
+def test_values_cibles_keeps_the_32_mib_guard_counted_on_selected_targets(monkeypatch):
+    monkeypatch.setattr(v2_reads, "LIMIT_BYTES", 10)
+    client, _pool, conn, _world = make_client()
+    response = client.get("/api/v2/values/densite",
+                          params={"cibles": "commune:29002"})
+    assert response.status_code == 413
+    found = detail(response)
+    assert found["code"] == "response_too_large"
+    assert found["limit_bytes"] == 10
+    assert found["rows"] == 1
+    assert found["elements"] == 1
+    assert found["axes"] == []
+    assert found["estimated_bytes"] > 10
+    assert "actual_bytes" not in found
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_cibles_head_has_the_same_headers():
+    client, _pool, _conn, _world = make_client()
+    path = "/api/v2/values/densite?cibles=commune:29002"
+    get_response = client.get(path)
+    head_response = client.head(path)
+    assert head_response.status_code == 200
+    assert head_response.content == b""
+    assert head_response.headers["etag"] == get_response.headers["etag"]
+    assert head_response.headers["cache-control"] == CACHE
+    assert head_response.headers["content-length"] == \
+        get_response.headers["content-length"]
