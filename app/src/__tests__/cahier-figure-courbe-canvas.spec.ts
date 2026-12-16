@@ -180,11 +180,11 @@ describe('toile de Courbe (#1471)', () => {
       }],
     }
     const membreA = {
-      ...serieModele('gen::22001', 'Mon nom · Commune A', [10, 20, 30, 40]),
+      ...serieModele('gen::22001', 'Mon nom', [10, 20, 30, 40]),
       generatedBy: 'gen', defaultName: 'Accès aux équipements · Commune A',
     }
     const membreB = {
-      ...serieModele('gen::22002', 'Mon nom · Commune B', [null, null, null, null]),
+      ...serieModele('gen::22002', 'Mon nom', [null, null, null, null]),
       generatedBy: 'gen', defaultName: 'Accès aux équipements · Commune B', missing: true,
     }
     const w = monter(specGen, modele([membreA, membreB]))

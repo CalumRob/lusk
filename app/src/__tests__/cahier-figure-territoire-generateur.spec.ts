@@ -728,14 +728,14 @@ describe('expansion modèle Barres (#1487)', () => {
     ])
   })
 
-  it('renommer une sous-barre génératrice propage son nom à ses membres ; doublons par territoire et créneau auto suivent (#1488)', () => {
+  it('renommer une sous-barre génératrice propage son nom écrit tel quel à ses membres, sans suffixe ; créneau auto et auto restent (#1488)', () => {
     const base = figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
       {},
       { nameSource: 'cellule', colourSource: 'cellule', labels: { b1: 'Mon nom' } },
     )
     const bars = composerBarres(base)
-    expect(bars.bars.map((b) => b.name)).toEqual(['Mon nom · Commune A', 'Mon nom · Commune B'])
+    expect(bars.bars.map((b) => b.name)).toEqual(['Mon nom', 'Mon nom'])
     expect(bars.bars.every((b) => b.customLabel)).toBe(true)
     expect(bars.bars.map((b) => b.defaultName)).toEqual(['Indicateur · Commune A', 'Indicateur · Commune B'])
     // #1452 : le nom auto du créneau suit sa première sous-barre.
@@ -750,13 +750,13 @@ describe('expansion modèle Barres (#1487)', () => {
     const auto = composerBarres({ ...base, bars: { ...base.bars!, labels: undefined } })
     expect(auto.bars.map((b) => b.name)).toEqual(['Indicateur · Commune A', 'Indicateur · Commune B'])
     expect(auto.groupes![0]!.name).toBe(auto.bars[0]!.name)
-    // Source Territoire : le nom écrit reste partagé et les doublons se distinguent aussi.
+    // Source Territoire : le nom écrit reste tel quel sur chaque membre, jamais suffixé.
     const parTerritoire = composerBarres(figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
       {},
       { nameSource: 'territoire', colourSource: 'territoire', labels: { b1: 'Mon nom' } },
     ))
-    expect(parTerritoire.bars.map((b) => b.name)).toEqual(['Mon nom · Commune A', 'Mon nom · Commune B'])
+    expect(parTerritoire.bars.map((b) => b.name)).toEqual(['Mon nom', 'Mon nom'])
   })
 })
 
@@ -825,19 +825,20 @@ describe('expansion modèle Courbes (#1487)', () => {
     expect(apercu).not.toContain('ne change pas les valeurs des courbes')
   })
 
-  it('renommer une série génératrice nomme ses lignes générées : nom partagé, suffixe territoire sur doublons seuls (#1488)', () => {
+  it('renommer une série génératrice nomme ses lignes générées tel quel, sans suffixe ; auto garde ses lois (#1488)', () => {
     const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }
     const courbe = composerCourbe(figureCourbe([gen], {}, {
       nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Mon nom' },
     }))
-    expect(courbe.series.map((s) => s.name)).toEqual(['Mon nom · Commune A', 'Mon nom · Commune B'])
+    expect(courbe.series.map((s) => s.name)).toEqual(['Mon nom', 'Mon nom'])
+    expect(courbe.legend.map((e) => e.label)).toEqual(['Mon nom', 'Mon nom'])
     expect(courbe.sharedName).toBe('Mon nom')
     expect(courbe.series.every((s) => s.customLabel)).toBe(true)
     expect(courbe.series.map((s) => s.defaultName)).toEqual([
       'Accès aux équipements · Commune A',
       'Accès aux équipements · Commune B',
     ])
-    // Filtré à une seule commune membre : aucun doublon, donc aucun suffixe de territoire.
+    // Filtré à une seule commune membre : le nom écrit reste tel quel.
     const seule = composerCourbe(figureCourbe([gen], { filtre: rural }, {
       nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Mon nom' },
     }))

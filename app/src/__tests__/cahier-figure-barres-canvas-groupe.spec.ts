@@ -223,8 +223,8 @@ describe('toile de Barres groupées (#1452)', () => {
     const avecNom = monter(
       { ...spec, labels: { b1: 'Mon nom' } },
       modele([groupeModele('g1', [
-        { ...membre('b1::22001', 'Commune A', [50, 60]), name: 'Mon nom · Commune A' },
-        { ...membre('b1::22002', 'Commune B', [null, null], true), name: 'Mon nom · Commune B' },
+        { ...membre('b1::22001', 'Commune A', [50, 60]), name: 'Mon nom' },
+        { ...membre('b1::22002', 'Commune B', [null, null], true), name: 'Mon nom' },
       ])]),
     )
     await avecNom.find('[data-barre-id="b1::22001"]').trigger('click')
@@ -401,7 +401,9 @@ describe('toile de Barres groupées (#1452)', () => {
     // Parité Courbe : le champ de nom est directement sous l'en-tête du panneau.
     const champ = wrapper.find('.barres-canvas__panneau-entete + .barres-canvas__nom [data-libelle-barre]')
     expect(champ.exists()).toBe(true)
-    expect(champ.attributes('aria-label')).toBe('Nom de la sous-barre')
+    expect(champ.attributes('aria-label')).toBe('Nom de la barre')
+    expect(wrapper.find('.barres-canvas__nom').text()).toContain('Nom de la barre')
+    expect(wrapper.find('[data-panneau]').text()).not.toContain('sous-barre')
     expect(champ.attributes('placeholder')).toBe('Nom auto')
     expect((champ.element as HTMLInputElement).value).toBe('Nom auto')
     ;(champ.element as HTMLInputElement).value = '  Mon nom  '

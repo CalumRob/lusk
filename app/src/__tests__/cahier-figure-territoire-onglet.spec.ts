@@ -501,11 +501,11 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(dialogue.findAll('[data-niveau-option]').map((n) => n.attributes('data-niveau-option'))).toEqual(['commune'])
     const compte = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
     expect(compte).toContain('EPCI X')
-    expect(compte).toContain('filtre de la sous-barre')
+    expect(compte).toContain('filtre de la barre')
     expect(compte).toContain('0 commune retenue sur 2')
     const raison = dialogue.find('[data-raison-developper]').text()
     expect(raison).toContain('EPCI X')
-    expect(raison).toContain('filtre de la sous-barre')
+    expect(raison).toContain('filtre de la barre')
     expect(raison).toContain(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
     expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeDefined()
 
@@ -994,8 +994,10 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-territoire-cible="b1::0"]').trigger('click')
     expect(w.find('[data-filtre-territoire]').exists()).toBe(true)
     expect(w.find('[data-filtre-portee]').text()).toBe('Filtre de la barre « Barre A »')
+    expect(w.find('[data-filtre-territoire]').text()).not.toContain('sous-barre')
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
     expect(w.find('[data-filtre-portee]').text()).toBe('Filtre des barres « Barre A », « Barre B »')
+    expect(w.find('[data-filtre-territoire]').text()).not.toContain('sous-barre')
   })
 
   it('Territoire(s) : le nom d’une sous-barre génératrice est résolu, jamais son id brut ; son nom écrit prime (#1488)', async () => {

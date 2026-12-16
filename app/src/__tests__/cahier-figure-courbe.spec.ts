@@ -282,6 +282,40 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
     expect(b!.name).toBe('Ma série maison')
     expect(b!.customLabel).toBe(true)
     expect(b!.defaultName).toBe('Accès aux équipements · Bretagne')
+    expect(modele.courbe!.legend.map((l) => l.label)).toContain('Ma série maison')
+  })
+
+  it('un nom écrit est affiché tel quel (légende et modèle), même s’il partage le préfixe Cellule (#1488)', () => {
+    const base = specCourbe({}, {
+      series: [
+        serie(CELLULE_ACCES),
+        serie(CELLULE_ACCES, { kind: 'fixed', type: 'region', id: '53' }),
+      ],
+    })
+    const nomEcrit = 'Accès aux équipements — ma série'
+    const avecId = {
+      ...base,
+      courbe: {
+        ...base.courbe!,
+        series: [
+          { ...base.courbe!.series[0]!, id: 'serie-a' },
+          { ...base.courbe!.series[1]!, id: 'serie-b' },
+        ],
+        labels: { 'serie-b': nomEcrit },
+      },
+    } as CahierFigureSpec
+    const modele = compose(avecId, {
+      cohorts: [
+        ...cohortesSerie('acces_equipements', 'commune', [0.1, 0.2, 0.3, 0.4], ['22001']),
+        ...cohortesSerie('acces_equipements', 'region', [0.5, 0.6, 0.7, 0.8], ['53']),
+      ],
+    })
+    const [a, b] = modele.courbe!.series
+    expect(b!.name).toBe(nomEcrit)
+    expect(b!.customLabel).toBe(true)
+    expect(modele.courbe!.legend.map((l) => l.label)).toEqual(['Commune A', nomEcrit])
+    // La part commune monte toujours au titre pour les noms automatiques.
+    expect(a!.name).toBe('Accès aux équipements · Commune A')
   })
 
   it('la couleur suit la source : par Cellule, ou par Territoire ; la teinte enregistrée s’applique', () => {

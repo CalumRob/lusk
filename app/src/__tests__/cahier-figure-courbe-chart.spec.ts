@@ -160,6 +160,17 @@ describe('CahierLineChart — traits, points et absences (#1471)', () => {
     expect(tooltip.text()).toContain('30 %')
   })
 
+  it('l’infobulle d’une série renommée porte exactement son nom écrit, sans préfixe ni suffixe (#1488)', async () => {
+    const w = monter(modele([
+      serieModele('s1', 'Mon nom', [10, 20, 30, 40], { customLabel: true }),
+    ]))
+    await w.find('[data-zone-point="s1|15"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const tooltip = w.find('.cahier-figure-tooltip')
+    expect(tooltip.find('strong').text()).toBe('Mon nom')
+    expect(tooltip.text()).not.toContain('Mon nom ·')
+    expect(tooltip.text()).not.toContain('Accès aux équipements')
+  })
+
   it('l’infobulle d’une position absente dit « non disponible », jamais un zéro', async () => {
     const w = monter(modele([serieModele('s1', 'Accès aux équipements', [10, null, 30, 40])]))
     await w.find('[data-zone-point="s1|10"]').trigger('pointerenter', { pointerType: 'mouse' })
