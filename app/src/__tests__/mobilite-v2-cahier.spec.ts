@@ -343,7 +343,7 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
       .toContain('À 1 h 30 (90 min), 20 % de la population bretonne')
   })
 
-  it('ne publie pas une comparaison à moins de deux valeurs valides mais garde la portée', async () => {
+  it('publie la comparaison dès un membre éligible (règle de la loi) et garde la portée', async () => {
     const resources = definitionRessources().map((resource) => resource.id !== 'offre_tc' ? resource : {
       ...resource,
       valeurs: (membre: { id: string }) => membre.id === '22001' ? composablePourcent(membre, 'tc') : null,
@@ -355,7 +355,9 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
     })
     const tc = fait(facts.mobility.indicators, 'offre_tc')
     expect(tc.comparison?.scope.label).toBeDefined()
-    expect(tc.comparison?.reference).toBeNull()
-    expect(tc.comparison?.rank).toBeNull()
+    expect(tc.comparison?.reference).toEqual({
+      kind: 'moyenne_poolee', value: 57.3, eligibleMembers: ['22001'],
+    })
+    expect(tc.comparison?.rank).toEqual({ position: 1, size: 1, ties: null })
   })
 })

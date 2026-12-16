@@ -148,7 +148,7 @@ describe('comparerCohorte — la loi au-dessus des Cellules acquises', () => {
     expect(resultat.rang).toEqual({ position: 2, size: 3, ties: null })
   })
 
-  it('exclut les statuts sans valeur et ne publie rien sous deux membres éligibles', () => {
+  it('exclut les statuts sans valeur ; un seul membre éligible suffit (règle de la loi)', () => {
     const ref = reference(troisCommunes)
     const cohort = cohorte([
       valeur('A', 10),
@@ -159,7 +159,30 @@ describe('comparerCohorte — la loi au-dessus des Cellules acquises', () => {
       cohorte: cohort, reference: ref, groupe: [0, 1, 2], focal: { type: 'commune', id: 'A' },
     })
     expect(resultat.statistique).toMatchObject({
-      valeur: null, eligibles: 1, membresEligibles: ['A'],
+      valeur: 10, eligibles: 1, membresEligibles: ['A'], genre: 'groupe_exact',
+    })
+    expect(resultat.rang).toEqual({ position: 1, size: 1, ties: null })
+  })
+
+  it('ne supprime jamais la Cellule publiée du niveau officiel, même avec un seul membre', () => {
+    const ref = reference([
+      membre('commune', 'A', { epciId: 'E' }),
+      membre('epci', 'E'),
+    ])
+    const cohort = cohorte([
+      valeur('A', 30, 'not_available'),
+    ], { composable: true })
+    const officielle = cohorte([
+      { territory: 'E', type: 'epci', nom: 'E', value: 55, status: 'measured', sources: [SOURCE] },
+    ], { composable: true, level: 'epci' })
+    const resultat = comparerCohorte({
+      cohorte: cohort, cohortesOfficielles: [officielle], reference: ref,
+      groupe: [0], focal: { type: 'commune', id: 'A' },
+    })
+    // L'EPCI d'une seule commune lit sa valeur publiée : la règle d'éligibilité
+    // du groupe ne la supprime pas.
+    expect(resultat.statistique).toMatchObject({
+      valeur: 55, eligibles: 0, membresEligibles: [], officiel: true, genre: 'propre',
     })
     expect(resultat.rang).toBeNull()
   })
