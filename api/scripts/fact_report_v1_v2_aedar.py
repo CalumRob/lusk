@@ -628,6 +628,7 @@ def run_aedar(*, v1_api: str, v2_api: str, mapping: Mapping[str, Any],
         outside_counts["aedar_distribution"] += len(distribution.get("rows") or []) * n_outside
 
     # ensemble readings: part/moyenne map to v1 territory_summary
+    # Frozen at pre-#1522 publication: typequ=ensemble was removed from aedar_part/moyenne in #1522.
     part_e = fetch_v2("aedar_part", "ensemble")
     moyenne_e = fetch_v2("aedar_moyenne", "ensemble")
     compare_payload(part_e, resource_v2="aedar_part",

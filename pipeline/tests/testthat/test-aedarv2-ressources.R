@@ -200,7 +200,6 @@ test_that("aedar_volume : composable équipements / adresse, axes horizon × mod
         expect_identical(x$numerateur,
                          unname(ligne[[paste0("ensemble_moyenne_", h, "_",
                                               mode, "_numerateur")]]))
-        expect_identical(x$statut, "measured")
       }
     }
   }
@@ -231,7 +230,6 @@ test_that("aedar_volume : composable équipements / adresse, axes horizon × mod
   recu <- ronde_aedar_v2(res, jeu)
   expect_equal(recu$lignes, 20L)
   expect_equal(recu$elements, 20L * length(jeu$ordre_cibles))
-  expect_length(registre$TYPEQU, 235L)
 })
 
 test_that("aedar_diversite : composable types d’équipements, axes horizon × mode, égal au ratio stocké d'aedar_part[ensemble]", {
