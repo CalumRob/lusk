@@ -365,6 +365,27 @@ def test_derivation_is_served_verbatim_from_the_stored_descriptor():
     assert prepared.descriptor["derivation"] == derivation
 
 
+def test_combinaison_is_served_verbatim_from_the_stored_descriptor():
+    # #1500 : la Combinaison déclarée par le producteur (terme unique ou
+    # carte par clé d'un axe) vit dans le descripteur stocké et ressort
+    # telle quelle au catalogue comme sur values — l'API ne la recalcule ni
+    # ne la complète jamais.
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["combinaison"] = (
+        "moyenne_des_valeurs")
+    carte = {"m1": "minimum", "m2": "maximum"}
+    world["resources"]["aedar_mini"]["descriptor"]["combinaison"] = carte
+    reader, _conn, _world = make_reader(world)
+    body = reader.catalogue()
+    by_id = {e["descriptor"]["resource_id"]: e["descriptor"]
+             for e in body["resources"]}
+    assert by_id["densite"]["combinaison"] == "moyenne_des_valeurs"
+    assert by_id["aedar_mini"]["combinaison"] == carte
+    assert reader.resolve_values("densite").descriptor["combinaison"] == (
+        "moyenne_des_valeurs")
+    assert reader.resolve_values("aedar_mini").descriptor["combinaison"] == carte
+
+
 def test_catalogue_keeps_a_stale_resource_listed_with_its_old_version():
     world = build_world()
     world["resources"]["densite"]["reference_version"] = "ref-old"
