@@ -1,4 +1,5 @@
 import type { DescripteurMarque } from '../operations/descripteurMarque'
+import { displayedByDefault } from '../types'
 import type { FigureReperes } from '../types'
 
 /** Marqueur « tous les repères retirés explicitement » (propriété définie, vide) ; normalisé en absence par `commettreFigure`. */
@@ -7,6 +8,22 @@ const REPERES_EXPLICITES_VIDES: FigureReperes = {}
 /** Descripteur de la marque point (Nuage). */
 export const descripteurNuage: DescripteurMarque = {
   mark: 'point',
+  brouillonVide(prereglage, level) {
+    return {
+      prereglage: prereglage.id,
+      mark: 'point',
+      rows: { kind: 'level', level },
+      encodings: {},
+      display: displayedByDefault(),
+      texts: {},
+    }
+  },
+  estComplet(spec, { requis, estValide }) {
+    return requis.every((enc) => {
+      const cell = spec.encodings[enc]
+      return cell != null && estValide(cell)
+    })
+  },
   repereDe(spec, axe) {
     return spec.reperes?.[axe]
   },

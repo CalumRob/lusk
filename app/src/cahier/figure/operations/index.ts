@@ -13,7 +13,8 @@ import { memeSourceFigure } from '../core/source'
 import { changerBarres, type ChangementBarres } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '../types'
+import type { FigurePrereglage } from '../prereglages'
+import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
@@ -25,12 +26,16 @@ export type ChangementCouleurs = {
   categories?: Record<string, string> | null
 }
 
+export function estFiltreVide(filtre: CahierFigureSpec['filtre'] | null | undefined): boolean {
+  return !filtre || Object.keys(filtre.conditions ?? {}).length === 0
+}
+
 /**
  * Un filtre sans aucune condition est l'absence de filtre (ADR-0058 amendement 2026-12-16).
  */
 function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
   if (!spec.filtre) return spec
-  if (Object.keys(spec.filtre.conditions ?? {}).length > 0) return spec
+  if (!estFiltreVide(spec.filtre)) return spec
   const next: CahierFigureSpec = { ...spec }
   delete next.filtre
   return next
@@ -190,4 +195,54 @@ export function changerPartieBarres(spec: CahierFigureSpec, changement: Changeme
 export function changerPartieCourbe(spec: CahierFigureSpec, changement: ChangementCourbe): CahierFigureSpec {
   if (!spec.courbe) return spec
   return { ...spec, courbe: changerCourbe(spec.courbe, changement) }
+}
+
+/** Pose une valeur d'encodage (Cellule ou référence) sur la figure. */
+export function definirEncodage(
+  spec: CahierFigureSpec,
+  encodage: FigureEncoding,
+  valeur: FigureColourSource,
+): CahierFigureSpec {
+  return { ...spec, encodings: { ...spec.encodings, [encodage]: valeur } }
+}
+
+/** Change le niveau des lignes de la figure. */
+export function definirNiveau(spec: CahierFigureSpec, niveau: FigureLevel): CahierFigureSpec {
+  return { ...spec, rows: { kind: 'level', level: niveau } }
+}
+
+/** Change le Préréglage porté par la figure (id + marque), sans toucher au reste. */
+export function changerPrereglage(spec: CahierFigureSpec, prereglage: FigurePrereglage): CahierFigureSpec {
+  return { ...spec, prereglage: prereglage.id, mark: prereglage.mark }
+}
+
+/**
+ * Report d'un changement de marque (ADR-0058 décision 8) : copie dans le
+ * brouillon cible le niveau, le filtre, les textes, l'affichage, les alignements
+ * et les couleurs du brouillon source. Les Cellules, repères et la part de marque
+ * du brouillon cible restent les siens.
+ */
+export function reporterVersMarque(cible: CahierFigureSpec, source: CahierFigureSpec): CahierFigureSpec {
+  const next: CahierFigureSpec = {
+    ...cible,
+    rows: { kind: 'level', level: source.rows.level },
+    display: { ...source.display },
+    texts: { ...source.texts },
+  }
+  if (source.alignments) next.alignments = { ...source.alignments }
+  else delete next.alignments
+  if (source.colours) next.colours = { ...source.colours }
+  else delete next.colours
+  if (source.filtre) next.filtre = JSON.parse(JSON.stringify(source.filtre)) as CahierFigureSpec['filtre']
+  else delete next.filtre
+  return next
+}
+
+/** Pose ou retire le filtre de figure (absence = retrait). */
+export function definirFiltreFigure(
+  spec: CahierFigureSpec,
+  filtre: CahierFigureSpec['filtre'] | null,
+): CahierFigureSpec {
+  if (filtre == null || estFiltreVide(filtre)) return retirerFiltre(spec)
+  return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as NonNullable<CahierFigureSpec['filtre']> }
 }
