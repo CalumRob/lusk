@@ -1,4 +1,4 @@
-import type { NumericFact } from './territoryFacts'
+import { libelleStatistiqueReference, type NumericFact } from './territoryFacts'
 import { RANK_DISPLAY_MIN_SIZE, puceRangDirection } from '../figureGrammaire'
 
 /** Presentation only: positions, sizes and ties come from the active comparison read. */
@@ -8,7 +8,7 @@ export function comparisonRank(fact: NumericFact) {
   if (!comparison || !rank || rank.size < RANK_DISPLAY_MIN_SIZE) return null
   const puce = puceRangDirection(rank, comparison.direction)
   if (!puce) return null
-  const statistic = comparison.reference?.kind === 'mean' ? 'Moyenne' : 'Médiane'
+  const statistic = libelleStatistiqueReference(comparison.reference?.kind)
   const scope = comparison.scope.label
   return {
     ...puce,

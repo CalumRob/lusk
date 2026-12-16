@@ -15,6 +15,7 @@ import type { CahierTooltipComparison, CahierTooltipRow } from '@/fiche/cahierFi
 import { CAHIER_MAP_LAYOUT_STYLE } from '@/fiche/cahierFigureGrammaire'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { LIBELLES_DIRECTION } from '@/methodes/indicateurs'
+import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
 import { formatServedRank, formatServedRankAria, puceRangDirection } from '@/fiche/figureGrammaire'
 import type { ContentFact, MobiliteNetworksEvidence } from '@/fiche/content/themeContent'
 import CahierFigureFrame from './CahierFigureFrame.vue'
@@ -93,8 +94,8 @@ function comparisonForFact(
   const visibleValue = formatNumber(reference.value, 2)
   const ariaValue = `${visibleValue}${unit ? ` ${unit}` : ''}`
   const rank = formatServedRank(comparison.rank)
-  const statistic = comparison.reference?.kind === 'mean' ? 'moyenne' : 'médiane'
-  const scopeOnly = scope?.replace(/^(?:Médiane|Moyenne) des /u, '') ?? null
+  const statistic = libelleStatistiqueReference(comparison.reference?.kind).toLocaleLowerCase('fr-FR')
+  const scopeOnly = scope?.replace(/^(?:Médiane|Moyenne(?: poolée)?|Somme|Minimum|Maximum|Moyenne des valeurs) des /u, '') ?? null
   const description = unsplitTotal
     ? `${statistic} du total non segmenté${scopeOnly ? ` — ${scopeOnly}` : ''}`
     : scope ?? statistic

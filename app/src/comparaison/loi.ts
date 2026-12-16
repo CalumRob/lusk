@@ -482,6 +482,28 @@ export function valeursLigne(ressource: RessourceLue, ligneIndex: number): Valeu
   )
 }
 
+/**
+ * The positions of a group that carry an honest value in one row — the same
+ * eligibility predicate as `statistiqueGroupeRessource` / `rangsLigne`, for the
+ * one consumer that compares member populations across rows (the compared
+ * protected/shared partition). Never a second eligibility rule.
+ */
+export function positionsEligiblesGroupe(
+  ressource: RessourceLue,
+  ligneIndex: number,
+  groupe: Groupe,
+): readonly number[] {
+  const ligne = ligneDe(ressource, ligneIndex)
+  const taille = ligne.statuts.length
+  verifierGroupe(groupe, taille)
+  const retenues: number[] = []
+  for (const position of groupe) {
+    const resultat = resultatPropreDepuisLigne(ligne, position, echelleDeLaLigne(ressource))
+    if (resultat.valeur !== null) retenues.push(position)
+  }
+  return retenues
+}
+
 /** Competition ranks of a v2 resource row over a group; direction is not applied. */
 export function rangsLigne(ressource: RessourceLue, ligneIndex: number, groupe: Groupe): ClassementGroupe {
   return rangs(valeursLigne(ressource, ligneIndex), groupe)

@@ -4,6 +4,7 @@ import { AlertTriangle, LoaderCircle } from 'lucide-vue-next'
 import type { Indicateur } from '@/payload/types'
 import { detailsRangEnContexte, formaterValeur } from '@/payload/selectors'
 import { puceRangDirection } from '@/fiche/figureGrammaire'
+import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
 import PuceRang from './PuceRang.vue'
 import ComparisonUnavailableCue from './ComparisonUnavailableCue.vue'
 
@@ -16,7 +17,7 @@ const referenceText = computed(() => comparison.value?.reference
   ? `${formaterValeur({ value: comparison.value.reference.value, unit: props.ligne.unit })}${props.ligne.unit ? ` ${props.ligne.unit}` : ''}` : null)
 const description = computed(() => {
   const evidence = comparison.value
-  const statistic = evidence?.reference?.kind === 'mean' ? 'Moyenne' : 'Médiane'
+  const statistic = libelleStatistiqueReference(evidence?.reference?.kind)
   return `${statistic}${evidence?.portee ? ` des ${evidence.portee}` : ''}`
 })
 const chip = computed(() => {

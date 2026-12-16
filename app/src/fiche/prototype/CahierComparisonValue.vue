@@ -2,7 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import { RouterLink } from 'vue-router'
 
-import type { NumericFact, TerritorialScalarReference } from '@/fiche/content/territoryFacts'
+import { libelleStatistiqueReference, type NumericFact, type TerritorialScalarReference } from '@/fiche/content/territoryFacts'
 import CahierRank from './CahierRank.vue'
 import { comparisonRank } from '@/fiche/content/comparisonRank'
 import { puceRangDirection } from '@/fiche/figureGrammaire'
@@ -36,13 +36,13 @@ function comparisonText(): string | null {
   const value = props.namedReference?.value ?? props.fact?.comparison?.reference?.value
   if (value === undefined) return null
   return (props.namedReference?.unit ?? props.fact?.unit) === '%'
-    ? `${formatNumber(value * 100, 0)} %`
+    ? `${formatNumber(value, 0)} %`
     : formatNumber(value, props.maximumFractionDigits)
 }
 
 function comparisonAccessibleName(): string {
   const comparison = props.fact?.comparison
-  const statistic = comparison?.reference?.kind === 'mean' ? 'Moyenne' : 'Médiane'
+  const statistic = libelleStatistiqueReference(comparison?.reference?.kind)
   const description = props.namedReference?.label
     ?? (comparison?.scope.label ? `${statistic} des ${comparison.scope.label}` : null)
   // The served rank is authoritative when present: a suppressed 1/1 never
