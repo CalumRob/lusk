@@ -284,8 +284,8 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter({ spec })
     await flushPromises()
     const canvas = w.find('[data-barres-canvas]')
-    expect(canvas.find('[aria-label="Tri des créneaux"]').exists()).toBe(true)
-    expect(canvas.find('[aria-label="Tri des sous-barres"]').exists()).toBe(true)
+    expect(canvas.find('[aria-label="Inter-groupe"]').exists()).toBe(true)
+    expect(canvas.find('[aria-label="Intra-groupe"]').exists()).toBe(true)
     const totaux = () => w.findAll('[data-barre]').map((b) => b.attributes('data-total'))
     // Écriture : g1 [a=50, b=200], g2 [c=200].
     expect(totaux()).toEqual(['50', '200', '200'])

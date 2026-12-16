@@ -17,10 +17,9 @@ import {
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
   FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL,
-  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_BARRES_TRIER_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_CRENEAUX_LABEL,
-  FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL, FIGURE_BARRES_TRI_NIVEAU_CRENEAUX_LABEL,
-  FIGURE_BARRES_TRI_NIVEAU_SOUS_BARRES_LABEL, FIGURE_BARRES_TRI_SOUS_BARRES_LABEL,
-  figureBarresSelectionMultipleLabel,
+  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_BARRES_TRIER_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL,
+  FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_INTER_LABEL, FIGURE_BARRES_TRI_INTRA_LABEL,
+  FIGURE_BARRES_TRI_MANUEL_LABEL, figureBarresSelectionMultipleLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
@@ -142,11 +141,10 @@ function choisirTriSousBarres(sort: FigureBarSort): void {
   emit('update:spec', { ...props.spec, sortSousBarres: sort })
 }
 
-/** Un contrôle de tri de l'en-tête de la toile (#1490) : son groupe, son libellé court, son attribut de donnée et son tri courant. */
+/** Un contrôle de tri de l'en-tête de la toile (#1490) : son niveau, son attribut de donnée et son tri courant. */
 interface ControleTri {
   cle: 'creneaux' | 'sous-barres'
   label: string
-  niveau: string
   attribut: 'data-tri-creneaux' | 'data-tri-sous-barres'
   courant: FigureBarSort
   choisir: (sort: FigureBarSort) => void
@@ -155,11 +153,11 @@ interface ControleTri {
 /** Les deux contrôles de tri, rendus par une seule boucle de gabarit (#1490). */
 const controlesTri = computed<ControleTri[]>(() => [
   {
-    cle: 'creneaux', label: FIGURE_BARRES_TRI_CRENEAUX_LABEL, niveau: FIGURE_BARRES_TRI_NIVEAU_CRENEAUX_LABEL,
+    cle: 'creneaux', label: FIGURE_BARRES_TRI_INTER_LABEL,
     attribut: 'data-tri-creneaux', courant: props.spec.sort, choisir: choisirTriCreneaaux,
   },
   {
-    cle: 'sous-barres', label: FIGURE_BARRES_TRI_SOUS_BARRES_LABEL, niveau: FIGURE_BARRES_TRI_NIVEAU_SOUS_BARRES_LABEL,
+    cle: 'sous-barres', label: FIGURE_BARRES_TRI_INTRA_LABEL,
     attribut: 'data-tri-sous-barres', courant: sortSousBarresDe(props.spec), choisir: choisirTriSousBarres,
   },
 ])
@@ -298,7 +296,7 @@ const noteCible = computed(() => {
         role="group"
         :aria-label="controle.label"
       >
-        <span class="barres-canvas__tri-niveau">{{ controle.niveau }}</span>
+        <span class="barres-canvas__tri-niveau">{{ controle.label }}</span>
         <div class="barres-canvas__segments-tri">
           <button
             v-for="option in optionsTri"
@@ -308,7 +306,7 @@ const noteCible = computed(() => {
             v-bind="{ [controle.attribut]: option.valeur }"
             :aria-pressed="controle.courant === option.valeur"
             :aria-label="`${controle.label} : ${option.label}`"
-            :title="`${FIGURE_BARRES_TRIER_LABEL} — ${controle.niveau} : ${option.label}`"
+            :title="`${FIGURE_BARRES_TRIER_LABEL} — ${controle.label} : ${option.label}`"
             @click="controle.choisir(option.valeur)"
           ><component :is="option.icone" :size="16" aria-hidden="true" /></button>
         </div>

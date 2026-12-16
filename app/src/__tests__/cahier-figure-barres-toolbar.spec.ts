@@ -140,8 +140,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-tri-creneaux]').exists()).toBe(false)
     expect(w.find('[data-tri-sous-barres]').exists()).toBe(false)
     expect(w.text()).not.toContain('Trier par valeur')
-    expect(w.text()).not.toContain('Tri des créneaux')
-    expect(w.text()).not.toContain('Tri des sous-barres')
+    expect(w.text()).not.toContain('Inter-groupe')
+    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe de mesure, puis l\'éteint (#1369 r15)', async () => {
@@ -270,8 +270,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-tri-creneaux]').exists()).toBe(false)
     expect(w.find('[data-tri-sous-barres]').exists()).toBe(false)
     expect(w.text()).not.toContain('Trier par valeur')
-    expect(w.text()).not.toContain('Tri des créneaux')
-    expect(w.text()).not.toContain('Tri des sous-barres')
+    expect(w.text()).not.toContain('Inter-groupe')
+    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('n’offre l’échelle 0–100 % que pour une unité « % »', async () => {
@@ -445,8 +445,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await ouvrirSection(w, 'Ligne de repère')
     expect(w.text()).toContain('X :')
     expect(w.text()).not.toContain('Trier par valeur')
-    expect(w.text()).not.toContain('Tri des créneaux')
-    expect(w.text()).not.toContain('Tri des sous-barres')
+    expect(w.text()).not.toContain('Inter-groupe')
+    expect(w.text()).not.toContain('Intra-groupe')
   })
 
   it('les repères du Nuage se branchent dans la même section que les Barres, un bloc par axe (#1369 r15)', async () => {
