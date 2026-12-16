@@ -54,7 +54,12 @@ which breaks the standing rule of no two implementations of the same operation.
    by a « type de figure » (CONTEXT.md avoids the term): a new Préréglage reuses its
    mark's descriptor, and only a new mark adds one. #1519 covers the editing layer.
    Composition/reading, rendering and persistence join the same seam in follow-up
-   tickets.
+   tickets. **One facet per layer** (owner, 2026-12-16): each layer owns a small
+   interface and its own registry keyed by mark (édition, composition, rendu,
+   persistance). Each mark's facets are separate files in that mark's folder. One
+   contract test fails when any Préréglage's mark lacks any facet. Adding a mark is
+   still "one folder plus its registrations", and slices on different layers never
+   edit the same files.
 6. **The persisted spec shape does not change, with one exception (decision 9).**
    There is no other document migration.
 
