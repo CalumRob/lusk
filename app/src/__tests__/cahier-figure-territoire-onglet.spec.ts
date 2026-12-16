@@ -1436,6 +1436,88 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(saved.courbe!.series.map((s) => s.alpha)).toEqual([70, 70])
   })
 
+  it('Alpha exact : la saisie numérique suit le curseur dans les deux sens et ne s’écrit qu’à la validation (change/Entrée), bornée 0–100 (#1489 ronde 2)', async () => {
+    const spec = docCourbe([serie('s1', FIXED_REGION), serie('s2', CAHIER)])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="s1"]').trigger('click')
+    await w.find('[data-territoire-cible="s2"]').trigger('click')
+    const saisie = () => w.find('[data-alpha-saisie]')
+    expect(saisie().exists()).toBe(true)
+    expect((saisie().element as HTMLInputElement).value).toBe('100')
+    // Le curseur met la saisie à jour.
+    await w.find('[data-alpha-plage]').setValue('60')
+    expect((saisie().element as HTMLInputElement).value).toBe('60')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('60 %')
+    // Taper ne commet rien tant que la valeur n'est pas validée : on simule la
+    // frappe (`input` seul — `setValue` de VTU émet aussi `change`).
+    const taper = async (valeur: string) => {
+      const champ = saisie()
+      ;(champ.element as HTMLInputElement).value = valeur
+      await champ.trigger('input')
+    }
+    await taper('37')
+    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('60 %')
+    expect(w.find('[data-alpha-cible="s2"]').text()).toBe('60 %')
+    await saisie().trigger('change')
+    await flushPromises()
+    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('37 %')
+    expect(w.find('[data-alpha-cible="s2"]').text()).toBe('37 %')
+    expect((saisie().element as HTMLInputElement).value).toBe('37')
+    // Entrée commet aussi, en une seule écriture collective.
+    await taper('55')
+    await saisie().trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('55 %')
+    // Bornes : au-delà de 100 = 100 (série pleine couleur, alpha absent), sous 0 = 0.
+    await taper('150')
+    await saisie().trigger('change')
+    await flushPromises()
+    expect((saisie().element as HTMLInputElement).value).toBe('100')
+    await taper('-5')
+    await saisie().trigger('change')
+    await flushPromises()
+    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('0 %')
+    expect((saisie().element as HTMLInputElement).value).toBe('0')
+    // Vide = aucune écriture, la saisie revient à la valeur stockée.
+    await taper('')
+    await saisie().trigger('change')
+    await flushPromises()
+    expect(w.find('[data-alpha-cible="s1"]').text()).toBe('0 %')
+    expect((saisie().element as HTMLInputElement).value).toBe('0')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.courbe!.series.map((s) => s.alpha)).toEqual([0, 0])
+  })
+
+  it('Alpha exact : sélection mixte = saisie vide avec le libellé « Plusieurs valeurs », puis la saisie committe partout (#1489 ronde 2)', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [{ ...segment(CELL, FIXED_REGION), alpha: 45 }]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    const saisie = w.find('[data-alpha-saisie]')
+    expect((saisie.element as HTMLInputElement).value).toBe('')
+    expect(saisie.attributes('placeholder')).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
+    ;(saisie.element as HTMLInputElement).value = '37'
+    await saisie.trigger('input')
+    await saisie.trigger('change')
+    await flushPromises()
+    expect(w.find('[data-alpha-cible="b1::0"]').text()).toBe('37 %')
+    expect(w.find('[data-alpha-cible="b2::0"]').text()).toBe('37 %')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(37)
+    expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(37)
+  })
+
   it('Barres et Courbe : les toiles ne portent plus le toggle Demi-teinte (#1489)', async () => {
     const wBarres = monterChoix(docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)])])]))
     await attendreAcquisitions()
@@ -1450,3 +1532,4 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(wCourbe.find('[data-demi-teinte]').exists()).toBe(false)
   })
 })
+

@@ -256,10 +256,9 @@ const alphaSelection = computed<number | null>(() => {
   return valeurs.every((valeur) => valeur === valeurs[0]) ? valeurs[0]! : null
 })
 
-function surAlpha(event: Event): void {
+/** L'unique écriture collective d'alpha, partagée par le curseur et la saisie exacte (#1489). */
+function appliquerAlpha(valeur: number): void {
   if (!selection.value.length) return
-  const valeur = Number((event.target as HTMLInputElement).value)
-  if (!Number.isFinite(valeur)) return
   if (props.mode === 'barres') {
     const next = assignerAlphaSegments(props.bars, ciblesSegmentsChoisies.value, valeur)
     if (next !== props.bars) emit('update:bars', next)
@@ -267,6 +266,47 @@ function surAlpha(event: Event): void {
   }
   const next = assignerAlphaSeries(props.courbe, selection.value, valeur)
   if (next !== props.courbe) emit('update:courbe', next)
+}
+
+function surAlpha(event: Event): void {
+  const valeur = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(valeur)) return
+  appliquerAlpha(valeur)
+}
+
+/**
+ * La saisie exacte de l'alpha (%) à côté du curseur (#1489 ronde 2) : le texte
+ * suit la valeur commune de la sélection dans les deux sens (curseur compris),
+ * vide quand elle est mixte. Frapper ne commet rien ; `change` (perte de focus)
+ * ou Entrée commettent la valeur bornée 0–100 en une seule écriture collective,
+ * vide ou invalide = retour à la valeur stockée.
+ */
+const alphaSaisieTexte = ref('')
+watch(
+  alphaSelection,
+  (valeur) => { alphaSaisieTexte.value = valeur === null ? '' : String(valeur) },
+  { immediate: true },
+)
+
+function validerAlphaSaisie(event: Event): void {
+  const brut = (event.target as HTMLInputElement).value.trim()
+  const valeur = Number(brut)
+  if (brut === '' || !Number.isFinite(valeur)) {
+    alphaSaisieTexte.value = alphaSelection.value === null ? '' : String(alphaSelection.value)
+    return
+  }
+  const bornee = Math.max(0, Math.min(100, Math.round(valeur)))
+  if (bornee === alphaSelection.value) {
+    alphaSaisieTexte.value = String(bornee)
+    return
+  }
+  appliquerAlpha(bornee)
+}
+
+function surAlphaSaisieEntree(event: KeyboardEvent): void {
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  validerAlphaSaisie(event)
 }
 
 /* --------------------------------------------------- développer / replier */
@@ -646,6 +686,20 @@ function confirmerDialogue(): void {
           :aria-valuetext="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
           @input="surAlpha"
         />
+        <input
+          v-model="alphaSaisieTexte"
+          type="number"
+          class="onglet-territoire__alpha-saisie"
+          min="0"
+          max="100"
+          step="1"
+          data-alpha-saisie
+          :placeholder="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
+          :aria-label="FIGURE_TERRITOIRE_ALPHA_LABEL"
+          :data-alpha-saisie-mixte="alphaSelection === null ? '' : undefined"
+          @change="validerAlphaSaisie"
+          @keydown.enter="surAlphaSaisieEntree"
+        />
         <output class="onglet-territoire__alpha-valeur" data-alpha-valeur>{{ figureTerritoireAlphaValeurLabel(alphaSelection) }}</output>
       </label>
       <div class="onglet-territoire__actions">
@@ -844,6 +898,7 @@ function confirmerDialogue(): void {
 .onglet-territoire__alpha-plage { flex: 1 1 10rem; min-width: 0; max-width: 100%; accent-color: var(--red, var(--accent-primary)); }
 .onglet-territoire__alpha-plage--indetermine::-webkit-slider-thumb { opacity: 0; }
 .onglet-territoire__alpha-plage--indetermine::-moz-range-thumb { opacity: 0; }
+.onglet-territoire__alpha-saisie { width: 5.25rem; min-height: 2rem; padding: 0.25rem 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; }
 .onglet-territoire__alpha-valeur { min-width: 3.5rem; text-align: right; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .onglet-territoire__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .onglet-territoire__filtre { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 22%, transparent); }
