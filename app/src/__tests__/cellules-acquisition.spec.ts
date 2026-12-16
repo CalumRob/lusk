@@ -84,7 +84,7 @@ const ressources: RessourceV2Fixture[] = [
     composable: false,
     combinaison: 'somme',
     axes: { zone: ['a', 'b', 'c'], periode: ['2020', '2021'] },
-    elementCount: 2_000_000,
+    refuseEntier: true,
     valeurs: (membre, coordonnees) => {
       if (membre.type !== 'commune') return null
       if (coordonnees['zone'] === 'b' && coordonnees['periode'] === '2020') {
@@ -94,6 +94,24 @@ const ressources: RessourceV2Fixture[] = [
       }
       return 1
     },
+  },
+  {
+    id: 'mesure_refusee',
+    unit: 'stations',
+    composable: false,
+    combinaison: 'somme',
+    axes: { zone: ['a', 'b', 'c'], periode: ['2020', '2021'] },
+    refuseEntier: true,
+    refuseFiltre: true,
+    valeurs: (membre) => (membre.type === 'commune' ? 1 : null),
+  },
+  {
+    id: 'mesure_cible_absente',
+    unit: 'stations',
+    composable: false,
+    combinaison: 'somme',
+    ciblesAbsentes: ['commune:22002'],
+    valeurs: (membre) => (membre.type === 'commune' ? 4 : null),
   },
   {
     id: 'petite_mesure',
@@ -279,6 +297,60 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
     expect(cohort!.values).toEqual([])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([])
   })
+
+  it('refuse une cible dont le type diffère du niveau demandé, sans requête de valeurs', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const [cohort] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'part_passoires', coordinates: {} },
+        level: 'commune',
+        scope: { kind: 'cibles', cibles: ['epci:200000001'] },
+      },
+    ])
+    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'cible_hors_niveau' })
+    expect(cohort!.values).toEqual([])
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([])
+  })
+
+  it('type une cible absente de l’ensemble de cibles comme cible absente, jamais publication_absent', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const [cohort] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'mesure_cible_absente', coordinates: {} },
+        level: 'commune',
+        scope: { kind: 'cibles', cibles: ['commune:22002'] },
+      },
+    ])
+    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'cible_absente' })
+    expect(cohort!.availability.status).not.toBe('publication_unavailable')
+    expect(cohort!.values).toEqual([])
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      '/api/v2/values/mesure_cible_absente?cibles=commune%3A22002',
+    ])
+  })
+
+  it('compose une Cohorte de zonage nommée par cibles depuis les communes publiées', async () => {
+    const fetchMock = installer(membresAvecAav)
+    vi.stubGlobal('fetch', fetchMock)
+    const [cohort] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'part_passoires', coordinates: {} },
+        level: 'aav',
+        scope: { kind: 'cibles', cibles: ['aav:042'] },
+      },
+    ])
+    expect(cohort!.availability).toEqual({ status: 'available' })
+    expect(cohort!.values).toHaveLength(1)
+    expect(cohort!.values[0]).toMatchObject({ territory: '042', type: 'aav', status: 'measured' })
+    expect(cohort!.values[0]!.value).toBeCloseTo((30 + 10) / (100 + 50) * 100)
+    expect(cohort!.values[0]!.sources).toEqual([expect.objectContaining({ sourceId: 'insee_rp' })])
+    // A zoning Cohorte composes from the whole published reference, never a cible slice.
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      '/api/v2/values/part_passoires',
+    ])
+  })
 })
 
 describe('acquisition partagée des Cellules — filtre dérivé des faits du catalogue', () => {
@@ -297,7 +369,7 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     ])
   })
 
-  it('filtre sur l’axe déclaré le plus discriminant d’après les coordonnées, jamais sur un nom d’axe', async () => {
+  it('essaie la lecture entière puis 413 → retry filtré sur l’axe déclaré le plus discriminant, jamais sur un nom d’axe', async () => {
     const fetchMock = installer()
     vi.stubGlobal('fetch', fetchMock)
     const [cohort] = await acquireCelluleRefs([
@@ -310,6 +382,7 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     // `zone` declares three keys against `periode`'s two: the contract facts
     // choose the axis; no `typequ` axis exists on this resource.
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      '/api/v2/values/grande_mesure',
       '/api/v2/values/grande_mesure?zone=b',
     ])
     expect(cohort!.values).toEqual([
@@ -320,7 +393,50 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     ])
   })
 
-  it('refuse sans requête une lecture volumineuse dont la demande ne nomme pas tous les axes déclarés', async () => {
+  it('mémorise pour la session qu’une ressource refusée en entier se lit filtrée (un seul 413)', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const [premiere] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'grande_mesure', coordinates: { zone: 'b', periode: '2020' } },
+        level: 'commune',
+      },
+    ])
+    expect(premiere!.availability).toEqual({ status: 'available' })
+    const [seconde] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'grande_mesure', coordinates: { zone: 'c', periode: '2021' } },
+        level: 'commune',
+      },
+    ])
+    expect(seconde!.availability).toEqual({ status: 'available' })
+    const valeurs = urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))
+    expect(valeurs).toEqual([
+      '/api/v2/values/grande_mesure',
+      '/api/v2/values/grande_mesure?zone=b',
+      '/api/v2/values/grande_mesure?zone=c',
+    ])
+    expect(valeurs.filter((url) => !url.includes('?'))).toHaveLength(1)
+  })
+
+  it('rend un refus typé quand la lecture filtrée est elle-même refusée 413', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const [cohort] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'mesure_refusee', coordinates: { zone: 'b', periode: '2020' } },
+        level: 'commune',
+      },
+    ])
+    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'lecture_trop_grande' })
+    expect(cohort!.values).toEqual([])
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      '/api/v2/values/mesure_refusee',
+      '/api/v2/values/mesure_refusee?zone=b',
+    ])
+  })
+
+  it('refuse sans lecture filtrée une lecture refusée 413 dont la demande ne nomme pas tous les axes déclarés', async () => {
     const fetchMock = installer()
     vi.stubGlobal('fetch', fetchMock)
     const [cohort] = await acquireCelluleRefs([
@@ -331,7 +447,9 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     ])
     expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'coordonnee_absente' })
     expect(cohort!.values).toEqual([])
-    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([])
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      '/api/v2/values/grande_mesure',
+    ])
   })
 
   it('garde une ressource absente du catalogue comme état typé, sans requête de valeurs', async () => {

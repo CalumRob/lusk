@@ -9,14 +9,17 @@
  *   reference — the read comparing figures need (groups, ranks, map);
  * - `cibles` (named targets): only the named reference targets (`type:code`),
  *   read through `ressourcePourCibles` (#1521) — single-territory figures.
+ *   Every cible must be of the demanded level.
  *
- * Whether a read is whole or filtered is a contract fact, never an axis name:
- * the catalogue's `row_count` / `element_count` are compared with the API's
- * 32 MiB pre-flight estimate (`api/v2_reads.py`); an oversized read is filtered
- * on one declared axis whose key the demand's coordinates provide (the axis
- * with the most declared keys, so the reduction is the strongest). Demands
- * missing a declared coordinate, or with no declared axis to filter, are an
- * explicit `unsupported_shape` without any request.
+ * A read is always tried whole (the API is the authority on its own size
+ * limit): no server estimate is copied into the app. On `413 response_too_large`
+ * the acquisition retries once, filtered on the declared axis with the most
+ * declared keys whose key the demand's coordinates provide — never chosen by
+ * axis name. The resource is then remembered as filtered for the session (one
+ * refused whole request per resource per session). A demand whose coordinates
+ * cannot name that axis is an explicit `unsupported_shape`
+ * (`coordonnee_absente` / `filtre_impossible` / `ligne_absente`); a filtered
+ * read refused as too large is the typed `lecture_trop_grande` shape.
  *
  * The reader returns per territory the law's value, its Statut de Cellule, the
  * sources of the positions actually contributing, and — as the Atelier's
@@ -30,6 +33,7 @@ import {
   catalogue,
   cleTerritoire,
   ErreurIntrouvable,
+  ErreurReponseTropGrande,
   reference,
   ressource,
   ressourcePourCibles,
@@ -60,8 +64,6 @@ import type {
   CohortSource,
   CohortValue,
 } from './types'
-
-export type { CelluleRefRead } from './types'
 
 export interface AcquisitionOptions {
   /** Advisory cancellation; the shared v2 layer never aborts another caller's read. */
@@ -96,37 +98,34 @@ export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand
   return [...demand.values()]
 }
 
-/* ------------------------------------------------- filtering from the contract */
+/* ------------------------------------------------------------ 413 filter retry */
 
 /**
- * The API v2 one-size limit and its pre-flight estimate (`api/v2_reads.py`):
- * a whole resource is estimated from the catalogue's `row_count` and
- * `element_count` before any cell is read, and refused over 32 MiB. The app
- * derives from the same published facts whether a read must filter an axis.
+ * Resources whose whole read the API refused as too large, per fetch identity
+ * (the layer's own session key): the next demand reads them filtered directly,
+ * never paying a second refused whole request.
  */
-const LIMITE_REPONSE_API_V2 = 32 * 1024 * 1024
-const OCTETS_ENTETE_ESTIMES = 4096
-const OCTETS_PAR_LIGNE_ESTIMES = 256
-const OCTETS_PAR_ELEMENT_ESTIMES = 56
+const memoRessourcesFiltrees = new WeakMap<typeof fetch, Set<string>>()
 
-function estimationOctetsReponse(rowCount: number, elementCount: number): number {
-  return OCTETS_ENTETE_ESTIMES
-    + rowCount * OCTETS_PAR_LIGNE_ESTIMES
-    + elementCount * OCTETS_PAR_ELEMENT_ESTIMES
+function memoRessourcesFiltreesSession(): Set<string> {
+  const fetchImpl = globalThis.fetch
+  const existante = memoRessourcesFiltrees.get(fetchImpl)
+  if (existante) return existante
+  const cree = new Set<string>()
+  memoRessourcesFiltrees.set(fetchImpl, cree)
+  return cree
 }
 
 type DecisionFiltre =
-  | { readonly kind: 'entier' }
   | { readonly kind: 'filtre'; readonly filtre: FiltreRessource }
   | { readonly kind: 'coordonnee_absente' }
   | { readonly kind: 'filtre_impossible' }
   | { readonly kind: 'ligne_absente' }
 
-function decisionFiltre(entree: EntreeCatalogue, coordinates: Readonly<Record<string, string>>): DecisionFiltre {
-  const descripteur = entree.descripteur
-  if (estimationOctetsReponse(entree.rowCount, entree.elementCount) <= LIMITE_REPONSE_API_V2) {
-    return { kind: 'entier' }
-  }
+function decisionFiltre(
+  descripteur: Descripteur,
+  coordinates: Readonly<Record<string, string>>,
+): DecisionFiltre {
   const axes = descripteur.axes
   if (axes.length === 0) return { kind: 'filtre_impossible' }
   // A Cellule names every declared axis: without all coordinates no row can
@@ -146,6 +145,12 @@ function decisionFiltre(entree: EntreeCatalogue, coordinates: Readonly<Record<st
   const cle = coordinates[choisi.name]!
   if (!choisi.keys.includes(cle)) return { kind: 'ligne_absente' }
   return { kind: 'filtre', filtre: { [choisi.name]: cle } }
+}
+
+function shapeDeRefus(decision: Exclude<DecisionFiltre, { kind: 'filtre' }>): string {
+  if (decision.kind === 'coordonnee_absente') return 'coordonnee_absente'
+  if (decision.kind === 'filtre_impossible') return 'filtre_impossible'
+  return 'ligne_absente'
 }
 
 /* ---------------------------------------------------------- reading helpers */
@@ -291,6 +296,13 @@ interface RessourceChargee {
   readonly ressource: RessourceLue
 }
 
+interface EchecIntrouvable {
+  readonly echec: 'introuvable'
+  readonly erreur: ErreurIntrouvable
+}
+
+type ResultatChargement = RessourceChargee | EchecIntrouvable
+
 function cleChargement(
   id: string,
   cibles: readonly string[] | null,
@@ -313,13 +325,14 @@ export async function acquireCelluleRefs(
   const demand = planCelluleRefs(reads)
   if (!demand.length) return []
   const [referenceV2, catalogueV2] = await Promise.all([reference(), catalogue()])
+  const memo = memoRessourcesFiltreesSession()
 
-  const charges = new Map<string, Promise<RessourceChargee | null>>()
+  const charges = new Map<string, Promise<ResultatChargement>>()
   const charger = (
     entree: EntreeCatalogue,
     filtre: FiltreRessource | undefined,
     cibles: readonly string[] | null,
-  ): Promise<RessourceChargee | null> => {
+  ): Promise<ResultatChargement> => {
     const key = cleChargement(entree.id, cibles, filtre)
     const existante = charges.get(key)
     if (existante) return existante
@@ -329,12 +342,25 @@ export async function acquireCelluleRefs(
     const promesse = lecture.then(
       (ressourceLue) => ({ entree, ressource: ressourceLue }),
       (error: unknown) => {
-        if (error instanceof ErreurIntrouvable) return null
+        if (error instanceof ErreurIntrouvable) return { echec: 'introuvable', erreur: error } as const
         throw error
       },
     )
     charges.set(key, promesse)
     return promesse
+  }
+
+  const chargerEtClasser = async (
+    entree: EntreeCatalogue,
+    filtre: FiltreRessource | undefined,
+    cibles: readonly string[] | null,
+  ): Promise<ResultatChargement | ErreurReponseTropGrande> => {
+    try {
+      return await charger(entree, filtre, cibles)
+    } catch (error) {
+      if (error instanceof ErreurReponseTropGrande) return error
+      throw error
+    }
   }
 
   const resultats = await Promise.all(demand.map(async (entry): Promise<AdmittedCohort> => {
@@ -347,23 +373,20 @@ export async function acquireCelluleRefs(
     let cibles: readonly string[] | null = null
     if (entry.scope.kind === 'cibles') {
       const demandees = entry.scope.cibles
-      if (demandees.length === 0 || demandees.some((cible) => !referenceV2.parCle.has(cible))) {
+      if (demandees.length === 0) {
         return { ...base, availability: { status: 'unsupported_shape', shape: 'cible_absente' } }
+      }
+      for (const cible of demandees) {
+        const membre = referenceV2.parCle.get(cible)
+        if (!membre) {
+          return { ...base, availability: { status: 'unsupported_shape', shape: 'cible_absente' } }
+        }
+        if (membre.type !== entry.level) {
+          return { ...base, availability: { status: 'unsupported_shape', shape: 'cible_hors_niveau' } }
+        }
       }
       cibles = demandees
     }
-
-    const decision = decisionFiltre(entree, entry.cell.coordinates)
-    if (decision.kind === 'coordonnee_absente' || decision.kind === 'filtre_impossible'
-      || decision.kind === 'ligne_absente') {
-      const shape = decision.kind === 'coordonnee_absente'
-        ? 'coordonnee_absente'
-        : decision.kind === 'filtre_impossible'
-          ? 'filtre_impossible'
-          : 'ligne_absente'
-      return { ...base, availability: { status: 'unsupported_shape', shape } }
-    }
-    const filtre = decision.kind === 'filtre' ? decision.filtre : undefined
 
     const zonage = attributDeZonage(entry.level)
     // A zoning read composes from the published communes of the whole
@@ -371,15 +394,44 @@ export async function acquireCelluleRefs(
     const lectureCibles = cibles !== null && zonage === null ? cibles : null
     const ciblesZonage = cibles !== null && zonage !== null ? new Set(cibles) : null
 
-    const chargee = await charger(entree, filtre, lectureCibles)
-    if (chargee === null) {
+    let resultat: ResultatChargement | ErreurReponseTropGrande
+    if (memo.has(entree.id)) {
+      const decision = decisionFiltre(entree.descripteur, entry.cell.coordinates)
+      if (decision.kind !== 'filtre') {
+        return { ...base, availability: { status: 'unsupported_shape', shape: shapeDeRefus(decision) } }
+      }
+      resultat = await chargerEtClasser(entree, decision.filtre, lectureCibles)
+      if (resultat instanceof ErreurReponseTropGrande) {
+        return { ...base, availability: { status: 'unsupported_shape', shape: 'lecture_trop_grande' } }
+      }
+    } else {
+      resultat = await chargerEtClasser(entree, undefined, lectureCibles)
+      if (resultat instanceof ErreurReponseTropGrande) {
+        // One refused whole request per resource per session: remember it
+        // before retrying, even if this demand cannot name a filter axis.
+        memo.add(entree.id)
+        const decision = decisionFiltre(entree.descripteur, entry.cell.coordinates)
+        if (decision.kind !== 'filtre') {
+          return { ...base, availability: { status: 'unsupported_shape', shape: shapeDeRefus(decision) } }
+        }
+        resultat = await chargerEtClasser(entree, decision.filtre, lectureCibles)
+        if (resultat instanceof ErreurReponseTropGrande) {
+          return { ...base, availability: { status: 'unsupported_shape', shape: 'lecture_trop_grande' } }
+        }
+      }
+    }
+
+    if ('echec' in resultat) {
+      if (cibles !== null && resultat.erreur.codeApi === 'target_not_found') {
+        return { ...base, availability: { status: 'unsupported_shape', shape: 'cible_absente' } }
+      }
       return { ...base, availability: { status: 'publication_unavailable', reason: 'publication_absent', family: 'v2' } }
     }
-    const ligneIndex = lignePour(chargee.ressource, entry.cell.coordinates)
+    const ligneIndex = lignePour(resultat.ressource, entry.cell.coordinates)
     if (ligneIndex < 0) {
       return { ...base, availability: { status: 'unsupported_shape', shape: 'ligne_absente' } }
     }
-    return construireCohort(entry, chargee.ressource, ligneIndex, referenceV2, {
+    return construireCohort(entry, resultat.ressource, ligneIndex, referenceV2, {
       cibles: lectureCibles,
       ciblesZonage,
     })

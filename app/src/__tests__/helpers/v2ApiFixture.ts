@@ -33,9 +33,12 @@ export interface RessourceV2Fixture {
   readonly axes?: Readonly<Record<string, readonly string[]>>
   readonly validCombinations?: ReadonlyArray<Readonly<Record<string, readonly string[]>>> | null
   readonly combinaison?: unknown
-  /** Catalogue facts override (contract facts: row_count / element_count). */
-  readonly rowCount?: number
-  readonly elementCount?: number
+  /** L'API refuse 413 toute lecture entière (pre-flight) de cette ressource. */
+  readonly refuseEntier?: boolean
+  /** L'API refuse aussi 413 une lecture filtrée de cette ressource. */
+  readonly refuseFiltre?: boolean
+  /** Cibles de la référence absentes de l'ensemble de cibles de cette ressource. */
+  readonly ciblesAbsentes?: readonly string[]
   /** Valeurs par niveau : territoire -> valeur. */
   readonly parNiveau?: Partial<Record<TypeTerritoire, ReadonlyArray<readonly [string, ValeurCelluleV2]>>>
   /** Valeurs globales : `id` ou `type:id` -> valeur. */
@@ -303,8 +306,8 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
             content_hash: 'aa'.repeat(32),
             reference_version: version,
             target_set: 'tous_territoires',
-            row_count: def.rowCount ?? lignes.length,
-            element_count: def.elementCount ?? lignes.length * membres.length,
+            row_count: lignes.length,
+            element_count: lignes.length * membres.length,
             published_at: '2026-12-16T10:00:00+00:00',
           }
         }),
@@ -321,8 +324,14 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
       let lignes = lignesDe(def, membres)
       const params = new URLSearchParams(requete)
       const cibles = params.getAll('cibles')
-      for (const [axe, cle] of params.entries()) {
-        if (axe === 'cibles') continue
+      const filtres = [...params.entries()].filter(([axe]) => axe !== 'cibles')
+      if (def.refuseEntier && filtres.length === 0) {
+        return reponseJson({ detail: { code: 'response_too_large', message: 'Réponse trop grande.' } }, 413)
+      }
+      if (def.refuseFiltre && filtres.length > 0) {
+        return reponseJson({ detail: { code: 'response_too_large', message: 'Réponse filtrée trop grande.' } }, 413)
+      }
+      for (const [axe, cle] of filtres) {
         lignes = lignes.filter((ligne) => (ligne.coordinate as Record<string, string>)[axe] === cle)
         if (lignes.length === 0) {
           return reponseJson({ detail: { code: 'key_not_found', message: `Clé ${axe} inconnue : ${cle}.` } }, 404)
@@ -334,6 +343,11 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
         }
         const positions: number[] = []
         for (const cible of cibles) {
+          if (def.ciblesAbsentes?.includes(cible)) {
+            return reponseJson({
+              detail: { code: 'target_not_found', message: `Cible inconnue : ${cible}.` },
+            }, 404)
+          }
           const position = membres.findIndex((membre) => `${membre.type}:${membre.id}` === cible)
           if (position < 0) {
             return reponseJson({

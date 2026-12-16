@@ -58,7 +58,7 @@ const RESSOURCES: RessourceV2Fixture[] = [
   {
     id: 'aedar_distribution',
     unit: 'équipements',
-    elementCount: 1_000_000,
+    refuseEntier: true,
     composable: false,
     combinaison: { min: 'minimum', decile5: 'moyenne_des_valeurs' },
     axes: {
@@ -184,7 +184,9 @@ describe('Atelier v2 - Figures de bout en bout par nature de ressource', () => {
     )
     const { modele, cohorts, fetchMock, discovery } = await composerFigure(spec)
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls.filter((url) => url.includes('/api/v2/values/aedar_distribution'))).toEqual([
+    const aedar = urls.filter((url) => url.includes('/api/v2/values/aedar_distribution'))
+    expect(aedar).toEqual([
+      '/api/v2/values/aedar_distribution',
       '/api/v2/values/aedar_distribution?typequ=D265',
     ])
     expect(cohorts.find((cohort) => cohort.cell.resource === 'aedar_distribution')!.combinaison)
