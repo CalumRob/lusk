@@ -176,10 +176,14 @@ desc_base <- function(resource_id, composable = FALSE, axes = list(),
     list(commune = list(mode = "source"), epci = list(mode = "sum"),
          departement = list(mode = "sum"), region = list(mode = "sum"))
   }
-  list(resource_id = resource_id, unit = unit, composable = composable,
-       axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = version_ref,
-       derivation = derivation)
+  base <- list(resource_id = resource_id, unit = unit,
+               composable = composable,
+               axes = axes, valid_combinations = valid_combinations,
+               target_set = target_set, reference_version = version_ref,
+               derivation = derivation)
+  # Combinaison (#1500) : requise en non composable, absente en composable.
+  if (!isTRUE(composable)) base$combinaison <- "somme"
+  base
 }
 desc_complet <- function(base, sources = src_dpe, source_sets = list(1L)) {
   c(base, list(sources = sources, source_sets = source_sets))

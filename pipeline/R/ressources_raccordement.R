@@ -40,6 +40,7 @@ ressource_raccordement_courbe <- function(agregats, jeu_reference, vintages) {
       sources, list(index_sources(ids, sources)),
       derivation_repool(
         niveaux_calcules_agregats(agregats, jeu_reference),
-        "raccordement_journeys"))
+        "raccordement_journeys"),
+      combinaison = "moyenne_des_valeurs")
   )
 }

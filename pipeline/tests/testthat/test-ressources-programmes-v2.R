@@ -448,6 +448,8 @@ test_that("couverture_programmes : ancrages 0/1 mesurés, hors ancrage not_avail
   expect_identical(res$descripteur$resource_id, "couverture_programmes")
   expect_identical(res$descripteur$unit, "adhésion")
   expect_false(res$descripteur$composable)
+  # #1500 : des adhésions (0/1 par programme et commune) s'additionnent.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_identical(
     res$descripteur$axes,
     list(list(name = "programme",
@@ -522,6 +524,8 @@ test_that("convention_valant_ort : le rider par clé de label, commune seulement
   expect_identical(res$descripteur$resource_id, "convention_valant_ort")
   expect_identical(res$descripteur$unit, "adhésion")
   expect_false(res$descripteur$composable)
+  # #1500 : des adhésions (0/1 par label) s'additionnent.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_identical(res$descripteur$axes,
                    list(list(name = "programme", keys = c("ACV", "PVD"))))
 
@@ -568,6 +572,8 @@ test_that("subventions_annuelles : totaux 2025, 0 mesuré sans convention (Q-P3=
 
   expect_identical(res$descripteur$unit, "€")
   expect_false(res$descripteur$composable)
+  # #1500 : des montants en euros s'additionnent exactement.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee", keys = "2025")))
   expect_named(res$cellules,
@@ -606,6 +612,9 @@ test_that("subventions_par_domaine : ventilation complète en commune, jamais 0 
     vintages_pour_ressource_v2pgm("subventions_par_domaine"))
 
   expect_identical(res$descripteur$unit, "€")
+  expect_false(res$descripteur$composable)
+  # #1500 : des montants en euros s'additionnent exactement.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_identical(
     res$descripteur$axes,
     list(list(name = "domaine",
@@ -663,11 +672,11 @@ test_that("les descripteurs ne portent que des faits (champs exacts, ORT daté a
     res <- builders_programmes_v2pgm[[id]](
       agregats_pour_ressource_v2pgm(id), jeu_programmes_v2pgm,
       vintages_pour_ressource_v2pgm(id))
-    expect_true(setequal(names(res$descripteur),
-                         c("resource_id", "unit", "composable", "axes",
-                           "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version", "derivation")),
-                info = id)
+    attendus <- c("resource_id", "unit", "composable", "axes",
+                  "valid_combinations", "target_set", "sources",
+                  "source_sets", "reference_version", "derivation",
+                  if (!isTRUE(res$descripteur$composable)) "combinaison")
+    expect_true(setequal(names(res$descripteur), attendus), info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
     expect_identical(res$descripteur$resource_id, id, info = id)

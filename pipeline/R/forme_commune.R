@@ -9,10 +9,13 @@
 #     Cellule), `source_set_indexes` (1-based dans descripteur$source_sets).
 #   - un descripteur JSON `<hash>.descriptor.json` à côté : les faits seuls
 #     (resource_id, unit, composable, axes, valid_combinations, target_set,
-#     sources, source_sets, reference_version, derivation) — derivation
-#     déclare par niveau comment le chiffre de ce niveau a été obtenu
-#     (source/sum/weighted_mean/repool, vocabulaire fermé MODES_DERIVATION,
-#     aucun défaut ; voir le commentaire de la constante).
+#     sources, source_sets, reference_version, derivation, combinaison) —
+#     derivation déclare par niveau comment le chiffre de ce niveau a été
+#     obtenu (source/sum/weighted_mean/repool, vocabulaire fermé
+#     MODES_DERIVATION, aucun défaut ; voir le commentaire de la constante) ;
+#     combinaison, présente sur une non composable seule, déclare comment le
+#     chiffre se combine sur une Cohorte (COMBINAISONS_VALEUR, requis sans
+#     défaut, interdit en composable ; voir le commentaire de la constante).
 #   - dans la base v2, `coordinate text[]` porte les clés préfixées par l'axe
 #     (« typequ:A104 ») ; le préfixe est ajouté par `publish`, jamais ici.
 #
@@ -89,6 +92,20 @@ CHAMPS_DERIVATION <- unique(c(
   "mode",
   unlist(lapply(DERIVATIONS_MODES, `[[`, "requis"), use.names = FALSE),
   unlist(lapply(DERIVATIONS_MODES, `[[`, "interdits"), use.names = FALSE)))
+
+# Le vocabulaire fermé de la Combinaison (#1500, CONTEXT.md « Combinaison ») :
+# UNE seule table des termes admissibles pour une ressource non composable —
+# comment son chiffre se combine sur une Cohorte : somme (comptes, longueurs,
+# montants, adhésions — exacte), minimum ou maximum (le plus petit des
+# minima, le plus grand des maxima — exacts), moyenne_des_valeurs
+# (l'approximation déclarée d'une figure non récupérable des membres : une
+# médiane, un décile, un point de courbe). Un composable n'en déclare pas :
+# il se lit par la Moyenne poolée. Le champ `combinaison` du descripteur est
+# soit l'un de ces termes pour toute la ressource, soit une carte
+# clé -> terme couvrant exactement les clés d'UN axe déclaré (une ressource
+# qui mêle plusieurs statistiques, ex. `aedar_distribution` sur
+# `statistique`). Aucune seconde liste : ce vecteur est l'unique table.
+COMBINAISONS_VALEUR <- c("somme", "minimum", "maximum", "moyenne_des_valeurs")
 
 COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "valeurs", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
@@ -199,6 +216,89 @@ valider_derivation_forme <- function(derivation) {
   norm[c(connus, autres)]
 }
 
+# La Combinaison déclarée (#1500) : requise pour une ressource non composable,
+# interdite pour une composable. Un terme unique (COMBINAISONS_VALEUR) ou une
+# carte nommée couvrant exactement les clés d'UN axe déclaré (l'axe est
+# identifié par l'égalité des ensembles de clés ; plusieurs axes candidats =
+# ambigu, refusé). La carte est normalisée dans l'ordre des clés de l'axe —
+# l'ordre du JSON stocké en base n'est pas garanti, la canonicalisation rend
+# la forme relue identique à la forme fichier. Retourne NULL pour une
+# composable (aucun champ émis), le terme ou la carte ordonnée sinon.
+valider_combinaison_forme <- function(combinaison, composable, axes) {
+  if (isTRUE(composable)) {
+    if (!is.null(combinaison)) {
+      fail_forme("descripteur$combinaison : interdit pour une ressource ",
+                 "composable (un Indicateur composable se lit par la ",
+                 "Moyenne poolée, sans Combinaison déclarée)")
+    }
+    return(NULL)
+  }
+  if (is.null(combinaison)) {
+    fail_forme("champ manquant dans le descripteur : combinaison (requis ",
+               "pour une ressource non composable : ",
+               paste(COMBINAISONS_VALEUR, collapse = ", "), ")")
+  }
+  terme_valide <- function(x, nom) {
+    if (!is.character(x) || length(x) != 1L || is.na(x) ||
+        !(x %in% COMBINAISONS_VALEUR)) {
+      fail_forme(nom, " : terme de Combinaison inconnu « ",
+                 if (is.character(x) && length(x) == 1L && !is.na(x)) x
+                 else "<invalide>",
+                 " » (attendu : ", paste(COMBINAISONS_VALEUR, collapse = ", "),
+                 ")")
+    }
+    x
+  }
+  if (is.character(combinaison) && !is.list(combinaison)) {
+    return(terme_valide(combinaison, "descripteur$combinaison"))
+  }
+  if (!is.list(combinaison) || is.data.frame(combinaison)) {
+    fail_forme("descripteur$combinaison doit être un terme unique (",
+               paste(COMBINAISONS_VALEUR, collapse = ", "),
+               ") ou une carte clé -> terme nommée par les clés d'un axe")
+  }
+  cles <- names(combinaison)
+  if (is.null(cles) || anyNA(cles) || any(!nzchar(cles))) {
+    fail_forme("descripteur$combinaison : une carte clé -> terme doit ",
+               "nommer chaque clé")
+  }
+  if (anyDuplicated(cles)) {
+    fail_forme("descripteur$combinaison : clé en double : ",
+               paste(unique(cles[duplicated(cles)]), collapse = ", "))
+  }
+  if (!length(cles)) {
+    fail_forme("descripteur$combinaison : carte vide ; un terme unique ou ",
+               "une carte clé -> terme attendue")
+  }
+  valeurs <- lapply(cles, function(cle) {
+    terme_valide(combinaison[[cle]],
+                 paste0("descripteur$combinaison[[\"", cle, "\"]]"))
+  })
+  names(valeurs) <- cles
+  noms_axes <- vapply(axes, function(axe) as.character(axe$name), "")
+  cles_axes <- lapply(axes, function(axe) as.character(axe$keys))
+  candidats <- which(vapply(cles_axes, function(ks) setequal(ks, cles),
+                            logical(1)))
+  if (!length(candidats)) {
+    fail_forme("descripteur$combinaison : la carte doit couvrir exactement ",
+               "les clés d'un axe déclaré (reçu : ",
+               paste(cles, collapse = ", "), " ; axes : ",
+               if (length(axes)) {
+                 paste(mapply(function(nom, ks) {
+                   paste0(nom, " (", paste(ks, collapse = ", "), ")")
+                 }, noms_axes, cles_axes), collapse = " ; ")
+               } else "aucun", ")")
+  }
+  if (length(candidats) > 1L) {
+    fail_forme("descripteur$combinaison : la carte couvre les clés de ",
+               "plusieurs axes (",
+               paste(noms_axes[candidats], collapse = ", "),
+               ") ; un seul axe déclaré attendu")
+  }
+  cles_axe <- cles_axes[[candidats]]
+  stats::setNames(valeurs[cles_axe], cles_axe)
+}
+
 # Descripteur de base : champs exacts, axes bien formés, blocs de combinaisons
 # valides. Retourne une copie normalisée. (Les champs sources/source_sets du
 # descripteur COMPLET sont traités par descripteur_complet_entree() et la
@@ -206,13 +306,17 @@ valider_derivation_forme <- function(derivation) {
 valider_descripteur_forme <- function(descripteur) {
   if (!is.list(descripteur)) fail_forme("le descripteur doit être une liste")
   champs <- c("resource_id", "unit", "composable", "axes", "valid_combinations",
-              "target_set", "reference_version", "derivation")
+              "target_set", "reference_version", "derivation", "combinaison")
   inconnus <- setdiff(names(descripteur), champs)
   if (length(inconnus)) {
     fail_forme("champ inconnu dans le descripteur : ",
                paste(inconnus, collapse = ", "))
   }
-  manquants <- setdiff(setdiff(champs, "valid_combinations"), names(descripteur))
+  # `combinaison` est conditionnelle (requise en non composable, interdite en
+  # composable) : sa présence est jugée par valider_combinaison_forme().
+  manquants <- setdiff(
+    setdiff(champs, c("valid_combinations", "combinaison")),
+    names(descripteur))
   if (length(manquants)) {
     fail_forme("champ manquant dans le descripteur : ",
                paste(manquants, collapse = ", "))
@@ -285,11 +389,16 @@ valider_descripteur_forme <- function(descripteur) {
       blocs_norm[[i]] <- bloc_norm
     }
   }
-  list(resource_id = descripteur$resource_id, unit = descripteur$unit,
-       composable = descripteur$composable, axes = axes_norm,
-       valid_combinations = blocs_norm, target_set = descripteur$target_set,
-       reference_version = descripteur$reference_version,
-       derivation = valider_derivation_forme(descripteur$derivation))
+  combinaison_norm <- valider_combinaison_forme(
+    descripteur$combinaison, descripteur$composable, axes_norm)
+  out <- list(resource_id = descripteur$resource_id, unit = descripteur$unit,
+              composable = descripteur$composable, axes = axes_norm,
+              valid_combinations = blocs_norm,
+              target_set = descripteur$target_set,
+              reference_version = descripteur$reference_version,
+              derivation = valider_derivation_forme(descripteur$derivation))
+  if (!is.null(combinaison_norm)) out$combinaison <- combinaison_norm
+  out
 }
 
 # Les combinaisons valides comme table, triées par la position de chaque clé
@@ -918,7 +1027,7 @@ descripteur_json_forme <- function(canon) {
          license = if (is.na(s$license)) NA else s$license,
          attribution = if (is.na(s$attribution)) NA else s$attribution)
   })
-  list(
+  out <- list(
     resource_id = d$resource_id, unit = d$unit,
     composable = d$composable,
     axes = lapply(d$axes, function(a) list(name = a$name, keys = I(a$keys))),
@@ -928,6 +1037,11 @@ descripteur_json_forme <- function(canon) {
     source_sets = lapply(d$source_sets, function(s) I(as.integer(s))),
     reference_version = d$reference_version,
     derivation = lapply(d$derivation, function(e) e))
+  # La Combinaison : absente du JSON d'une composable (aucune clé émise —
+  # le descripteur et le hash restent inchangés), présente sinon (terme
+  # unique ou carte clé -> terme, dans l'ordre canonique de son axe).
+  if (!is.null(d$combinaison)) out$combinaison <- d$combinaison
+  out
 }
 
 # Lignes d'une matrice en liste de vecteurs (une ligne = une combinaison).
@@ -1098,10 +1212,24 @@ descripteur_depuis_json <- function(desc) {
       if (!is.list(e)) return(list(mode = NULL))
       e[intersect(names(e), CHAMPS_DERIVATION)]
     }), names(desc$derivation))
-  list(resource_id = desc$resource_id, unit = desc$unit,
-       composable = desc$composable, axes = axes,
-       valid_combinations = blocs, target_set = desc$target_set,
-       reference_version = desc$reference_version, derivation = derivation)
+  # combinaison JSON : terme unique (chaîne) ou carte clé -> terme (objet
+  # nommé), None -> absent. La validation de base rend NULL pour une
+  # composable et normalise l'ordre des clés d'une carte.
+  combinaison <- desc$combinaison
+  if (is.list(combinaison)) {
+    combinaison <- stats::setNames(
+      lapply(names(combinaison), function(cle) as.character(combinaison[[cle]])),
+      names(combinaison))
+  } else if (!is.null(combinaison)) {
+    combinaison <- as.character(combinaison)
+  }
+  out <- list(resource_id = desc$resource_id, unit = desc$unit,
+              composable = desc$composable, axes = axes,
+              valid_combinations = blocs, target_set = desc$target_set,
+              reference_version = desc$reference_version,
+              derivation = derivation)
+  if (!is.null(combinaison)) out$combinaison <- combinaison
+  out
 }
 
 # sources JSON → tableau (vecteurs par champ, dates ISO laissées en texte :

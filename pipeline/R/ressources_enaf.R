@@ -98,7 +98,8 @@ ressource_conso_enaf_annuel <- function(agregats, jeu_reference, vintages) {
       list(list(name = "annee", keys = names(mapping))),
       jeu_reference,
       sources_depuis_vintages("consoenaf", vintages), list(1L),
-      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)),
+      combinaison = "somme")
   )
 }
 

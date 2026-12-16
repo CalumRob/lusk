@@ -10,6 +10,8 @@ test_that("prix_m2 : valeur seule, pool puis années, suppression par coordonné
   res <- ressource_prix_m2(fx$agregats_prix, fx$jeu, fx$vintages_prix)
 
   expect_false(res$descripteur$composable)
+  # #1500 : une médiane par territoire se combine par la Moyenne des valeurs.
+  expect_identical(res$descripteur$combinaison, "moyenne_des_valeurs")
   expect_identical(res$descripteur$unit, "€/m²")
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee",

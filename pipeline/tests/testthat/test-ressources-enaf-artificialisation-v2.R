@@ -253,6 +253,8 @@ test_that("conso_enaf_annuel : série annuelle ha 2011-2024, NA propagé aux niv
   expect_identical(res$descripteur$resource_id, "conso_enaf_annuel")
   expect_identical(res$descripteur$unit, "ha")
   expect_false(res$descripteur$composable)
+  # #1500 : des hectares consommés s'additionnent exactement sur une Cohorte.
+  expect_identical(res$descripteur$combinaison, "somme")
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee", keys = as.character(2011:2024))))
   expect_named(res$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
@@ -352,11 +354,11 @@ test_that("les descripteurs ne portent que des faits (champs exacts, sources)", 
   fx <- enaf_artif_v2_fixture()
   for (id in names(builders_enaf_artif_v2)) {
     res <- ressource_enaf_artif_v2(id, fx, fx$jeu)
-    expect_true(setequal(names(res$descripteur),
-                         c("resource_id", "unit", "composable", "axes",
-                           "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version", "derivation")),
-                info = id)
+    attendus <- c("resource_id", "unit", "composable", "axes",
+                  "valid_combinations", "target_set", "sources",
+                  "source_sets", "reference_version", "derivation",
+                  if (!isTRUE(res$descripteur$composable)) "combinaison")
+    expect_true(setequal(names(res$descripteur), attendus), info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
     expect_identical(res$descripteur$resource_id, id, info = id)

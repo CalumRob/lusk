@@ -35,11 +35,14 @@ derivation_complete_mini <- list(
 
 desc_simple <- function(resource_id = "densite", composable = FALSE, axes = list(),
                         valid_combinations = NULL, target_set = "tous_territoires",
-                        derivation = derivation_complete_mini) {
-  list(resource_id = resource_id, unit = "%", composable = composable,
-       axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = "test-v1",
-       derivation = derivation)
+                        derivation = derivation_complete_mini,
+                        combinaison = if (isTRUE(composable)) NULL else "somme") {
+  base <- list(resource_id = resource_id, unit = "%", composable = composable,
+               axes = axes, valid_combinations = valid_combinations,
+               target_set = target_set, reference_version = "test-v1",
+               derivation = derivation)
+  if (!is.null(combinaison)) base$combinaison <- combinaison
+  base
 }
 
 desc_complet <- function(base = desc_simple(), sources = v_dpe,
@@ -441,6 +444,127 @@ test_that("derivation vocabulary is closed: invented mode, missing weight/grain,
   d_absente <- desc_simple(); d_absente$derivation <- NULL
   expect_error(ecrire_forme_commune(cellules, desc_complet(d_absente), ordre_mini, types_mini, rep),
                "derivation")
+})
+
+test_that("combinaison round-trips verbatim: single term and per-key map normalised to its axis (#1500)", {
+  rep <- file.path(tempdir(), "forme-combinaison-rt")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  res <- ecrire_forme_commune(
+    cellules, desc_complet(desc_simple(combinaison = "moyenne_des_valeurs")),
+    ordre_mini, types_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
+  expect_identical(lu$descripteur$combinaison, "moyenne_des_valeurs")
+  desc_json <- jsonlite::fromJSON(res$descripteur_chemin, simplifyVector = FALSE)
+  expect_identical(desc_json$combinaison, "moyenne_des_valeurs")
+
+  # Carte par clé d'un axe déclaré : normalisée dans l'ordre des clés de
+  # l'axe, même si le JSON stocké en base ne préserve pas l'ordre des clés.
+  rep_map <- file.path(tempdir(), "forme-combinaison-carte")
+  axes <- list(list(name = "statistique", keys = c("min", "max", "decile1")))
+  comb <- list(decile1 = "moyenne_des_valeurs", min = "minimum",
+               max = "maximum")
+  cellules_map <- avec_jeu(tibble::tibble(
+    cible = rep(ordre_mini, 3),
+    statistique = rep(c("min", "max", "decile1"), each = 5),
+    valeur = as.numeric(1:15),
+    statut = rep("measured", 15)))
+  res_map <- ecrire_forme_commune(
+    cellules_map,
+    desc_complet(desc_simple("dist_test", axes = axes, combinaison = comb)),
+    ordre_mini, types_mini, rep_map)
+  lu_map <- lire_forme_commune(res_map$chemin, ordre_mini, types_mini)
+  attendu <- list(min = "minimum", max = "maximum",
+                  decile1 = "moyenne_des_valeurs")
+  expect_identical(lu_map$descripteur$combinaison, attendu)
+  desc_map_json <- jsonlite::fromJSON(res_map$descripteur_chemin,
+                                      simplifyVector = FALSE)
+  expect_identical(desc_map_json$combinaison, attendu)
+})
+
+test_that("combinaison refusals: missing, on composable, unknown term, incomplete or ambiguous map (#1500)", {
+  rep <- file.path(tempdir(), "forme-combinaison-refus")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  cellules_comp <- avec_jeu(tibble::tibble(
+    cible = ordre_mini,
+    numerateur = c(1, 1, 1, 1, 1),
+    denominateur = c(2, 2, 2, 2, 2),
+    statut = rep("measured", 5)))
+
+  # Non composable sans combinaison : refus (champ requis, aucun défaut).
+  expect_error(ecrire_forme_commune(
+    cellules, desc_complet(desc_simple(combinaison = NULL)),
+    ordre_mini, types_mini, rep), "combinaison")
+
+  # Composable avec combinaison : refus (elle se lit par la Moyenne poolée).
+  expect_error(ecrire_forme_commune(
+    cellules_comp,
+    desc_complet(desc_simple("part_passoires", composable = TRUE,
+                             combinaison = "somme")),
+    ordre_mini, types_mini, rep), "interdit pour une ressource composable")
+
+  # Terme hors du vocabulaire fermé : refus.
+  expect_error(ecrire_forme_commune(
+    cellules, desc_complet(desc_simple(combinaison = "agregation")),
+    ordre_mini, types_mini, rep), "terme de Combinaison inconnu")
+
+  axes <- list(list(name = "statistique", keys = c("min", "max", "decile1")))
+  desc_map <- function(comb, axes_utilises = axes) {
+    desc_complet(desc_simple("dist_test", axes = axes_utilises,
+                             combinaison = comb))
+  }
+  # Carte incomplète (clé de l'axe manquante) : refus.
+  expect_error(ecrire_forme_commune(
+    cellules, desc_map(list(min = "minimum", max = "maximum")),
+    ordre_mini, types_mini, rep), "couvrir exactement")
+  # Carte avec une clé hors de l'axe : refus.
+  expect_error(ecrire_forme_commune(
+    cellules, desc_map(list(min = "minimum", max = "maximum",
+                            decile1 = "moyenne_des_valeurs", autre = "somme")),
+    ordre_mini, types_mini, rep), "couvrir exactement")
+  # Terme inconnu dans une carte : refus.
+  expect_error(ecrire_forme_commune(
+    cellules, desc_map(list(min = "plus_petit", max = "maximum",
+                            decile1 = "moyenne_des_valeurs")),
+    ordre_mini, types_mini, rep), "terme de Combinaison inconnu")
+  # Carte couvrant les clés de deux axes déclarés : ambigu, refus.
+  axes_ambigus <- list(
+    list(name = "axe_a", keys = c("min", "max")),
+    list(name = "axe_b", keys = c("min", "max")))
+  expect_error(ecrire_forme_commune(
+    cellules, desc_map(list(min = "minimum", max = "maximum"), axes_ambigus),
+    ordre_mini, types_mini, rep), "plusieurs axes")
+})
+
+test_that("a composable descriptor emits no combinaison key and a tampered value descriptor without it is refused (#1500)", {
+  rep <- file.path(tempdir(), "forme-combinaison-composable")
+  cellules_comp <- avec_jeu(tibble::tibble(
+    cible = ordre_mini,
+    numerateur = c(1, 1, 1, 1, 1),
+    denominateur = c(2, 2, 2, 2, 2),
+    statut = rep("measured", 5)))
+  res <- ecrire_forme_commune(
+    cellules_comp,
+    desc_complet(desc_simple("part_passoires", composable = TRUE)),
+    ordre_mini, types_mini, rep)
+  desc_json <- jsonlite::fromJSON(res$descripteur_chemin, simplifyVector = FALSE)
+  expect_false("combinaison" %in% names(desc_json))
+  lu <- lire_forme_commune(res$chemin, ordre_mini, types_mini)
+  expect_null(lu$descripteur$combinaison)
+
+  # Lecteur : un descripteur de valeur dont la combinaison a disparu est refusé.
+  rep_val <- file.path(tempdir(), "forme-combinaison-lecteur")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  res_val <- ecrire_forme_commune(
+    cellules, desc_complet(desc_simple(combinaison = "somme")),
+    ordre_mini, types_mini, rep_val)
+  desc_val <- jsonlite::fromJSON(res_val$descripteur_chemin,
+                                 simplifyVector = FALSE)
+  desc_val$combinaison <- NULL
+  writeLines(jsonlite::toJSON(desc_val, auto_unbox = TRUE, na = "null",
+                              pretty = TRUE),
+             res_val$descripteur_chemin)
+  expect_error(lire_forme_commune(res_val$chemin, ordre_mini, types_mini),
+               "combinaison")
 })
 
 test_that("types_cibles is required at every entry point: omitting it fails loudly (#1407 fix)", {

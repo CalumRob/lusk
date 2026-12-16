@@ -34,6 +34,8 @@ test_that("bornes_recharge et bornes_recharge_1000 : valeur et Composantes, repo
   expect_identical(d$resource_id, "bornes_recharge")
   expect_identical(d$unit, "bornes")
   expect_false(d$composable)
+  # #1500 : un compte de bornes s'additionne exactement sur une Cohorte.
+  expect_identical(d$combinaison, "somme")
   expect_length(d$axes, 0L)
   expect_identical(d$sources$source_id, "bornes-recharges")
   attendu_repool <- list(mode = "repool", grain = "irve_stations")
@@ -100,6 +102,8 @@ test_that("stations_service et stations_service_1000 : valeur et Composantes, so
   expect_identical(d$resource_id, "stations_service")
   expect_identical(d$unit, "stations")
   expect_false(d$composable)
+  # #1500 : un compte de stations-service s'additionne exactement.
+  expect_identical(d$combinaison, "somme")
   expect_length(d$axes, 0L)
   expect_identical(d$sources$source_id, "bpe_b316")
   attendu_somme <- list(

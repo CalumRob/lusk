@@ -145,11 +145,11 @@ test_that("les descripteurs ne portent que des faits (champs exacts)", {
   )
   for (id in names(builders)) {
     res <- builders[[id]](agregats_pour_ressource(fx, id), fx$jeu, vintages_pour_ressource(fx, id))
-    expect_true(setequal(names(res$descripteur),
-                         c("resource_id", "unit", "composable", "axes",
-                           "valid_combinations", "target_set", "sources",
-                           "source_sets", "reference_version", "derivation")),
-                info = id)
+    attendus <- c("resource_id", "unit", "composable", "axes",
+                  "valid_combinations", "target_set", "sources",
+                  "source_sets", "reference_version", "derivation",
+                  if (!isTRUE(res$descripteur$composable)) "combinaison")
+    expect_true(setequal(names(res$descripteur), attendus), info = id)
     expect_false(any(grepl("label|theme|direction",
                            names(res$descripteur))), info = id)
     expect_identical(res$descripteur$resource_id, id, info = id)
@@ -705,13 +705,16 @@ test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descript
   # not_available, preuve ci-dessus) — les octets parquet bougent par ces
   # seules colonnes ajoutées ; les descripteurs masqués ne changent pas
   # (même dérivation, mêmes sources — la version reste structurelle).
+  # #1500 : prix_m2 (valeur) déclare sa Combinaison `moyenne_des_valeurs` —
+  # seul son masque descripteur bouge ; son parquet et les deux composables
+  # (mix_logements, distribution_dpe) sont inchangés.
   epingles <- list(
     mix_logements = list(
       parquet = "f02826a8f89c372467645b334fd290d5ed3bf1af061f92353b2257a001cb550d",
       masque = "f17012ed00021ca1358fb5beba36086fe0891e29deda01e1d97b2f774bc80a2e"),
     prix_m2 = list(
       parquet = "3d01e4ee1a70d1bc56bfbf997f323ccd34012dee688e0012978a733b6defef7a",
-      masque = "7b7c968164ea072254173c4f69b143f0d839fc44167dfcf53ae67f80387ebbb6"),
+      masque = "e6cf65e2a4ce0d8e95a9de820368cf7ce386192e4c0bf2d6814b97546c7a530a"),
     distribution_dpe = list(
       parquet = "733c587946780994ba114a06139419ee8563121365b9abd81d7df80c0f406152",
       masque = "15e5991ea3080253c53fe30d54a4bae92597f576c083b6b3082aedddbdf33d32"))
