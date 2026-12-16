@@ -19,7 +19,7 @@ import { POLICES_PDF } from '@/fiche/prototype/cahierPdfFonts'
 import { PALETTE_PDF, couleurPdf, hexVersRgb } from '@/fiche/prototype/cahierPdfPalette'
 import { ANCRAGES_THEMES, rolesRampesTheme } from '@/carte/couleurs'
 import { construireTableauxPdf } from '@/fiche/prototype/cahierPdfTableau'
-import { curveGeometry, mobiliteBarGeometry, mobiliteBarScale } from '@/fiche/prototype/cahierFigureNativeGeometry'
+import { curveGeometry, curveSeriesPath, mobiliteBarGeometry, mobiliteBarScale } from '@/fiche/prototype/cahierFigureNativeGeometry'
 import { visibleGroupedBarSeries } from '@/fiche/prototype/cahierFigureReadings'
 import type { CahierTableColumn, CahierTableRow } from '@/fiche/prototype/cahierExportAdapters'
 import type { CahierCaptureComparison } from '@/fiche/prototype/cahierExportCapture'
@@ -185,6 +185,41 @@ describe('scènes natives peuplées — géométrie partagée écran/PDF', () =>
     })
     expect(geometry.yTicks.map((tick) => tick.label)).toEqual(['0 %', '25 %', '50 %', '75 %', '100 %'])
     expect(geometry.xTicks).toHaveLength(73)
+  })
+
+  it('mappe la courbe en pourcentage de la loi (5/20/60 %) sans clamp 0..1', () => {
+    const capture: any = captureCourbeDense()
+    const figure = capture.figures.find((candidate: any) => candidate.family === 'mobilite-curve').model
+    const geometry = curveGeometry(figure, {
+      width: 640,
+      height: 300,
+      margin: { top: 22, right: 68, bottom: 62, left: 64 },
+    })
+    const top = 22
+    const plotHeight = 300 - top - 62
+    expect(geometry.y(100)).toBeCloseTo(top)
+    expect(geometry.y(0)).toBeCloseTo(top + plotHeight)
+    expect(geometry.y(5)).toBeCloseTo(top + 0.95 * plotHeight)
+    expect(geometry.y(20)).toBeCloseTo(top + 0.8 * plotHeight)
+    expect(geometry.y(60)).toBeCloseTo(top + 0.4 * plotHeight)
+    expect(geometry.y(60)).toBeLessThan(geometry.y(20))
+    expect(geometry.y(20)).toBeLessThan(geometry.y(5))
+
+    const valeurs = [5, 20, 60]
+    const details = ['t0000', 't0090', 't0360']
+    const points = details.map((detail, index) => {
+      const template = figure.points.find((point: any) => point.fact.detail === detail) ?? figure.points[0]
+      return {
+        ...template,
+        fact: { ...template.fact, detail, value: valeurs[index], axisValue: Number(detail.slice(1)) },
+      }
+    })
+    const path = curveSeriesPath(points, figure, geometry)
+    const ys = [...path.matchAll(/,([0-9.]+)/gu)].map((match) => Number(match[1]))
+    expect(ys).toHaveLength(3)
+    expect(ys[0]).toBeCloseTo(geometry.y(5), 2)
+    expect(ys[1]).toBeCloseTo(geometry.y(20), 2)
+    expect(ys[2]).toBeCloseTo(geometry.y(60), 2)
   })
 
 })

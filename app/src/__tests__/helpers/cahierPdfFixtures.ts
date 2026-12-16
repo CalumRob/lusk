@@ -361,7 +361,7 @@ export function captureCourbeDense(): CahierExportCapture {
   const base = figure.model.points[0]
   const points = Array.from({ length: 73 }, (_, index) => ({
     ...base,
-    fact: { ...base.fact, detail: `t${String(index * 5).padStart(4, '0')}`, value: index / 72, unit: '%' },
+    fact: { ...base.fact, detail: `t${String(index * 5).padStart(4, '0')}`, value: (index / 72) * 100, unit: '%' },
   }))
   const ticks = points.map((point, index) => ({
     detail: point.fact.detail,
@@ -384,7 +384,7 @@ export function captureCourbeDense(): CahierExportCapture {
         // scene, one cohort, never a second scope chosen by the fixture.
         scope: { kind: groupe.scopeKind, label: groupe.label },
         rank: { position: 1, size: 2, ties: null },
-        reference: { kind: 'median', value: 0.8 },
+        reference: { kind: 'median', value: 80 },
       },
     },
     label: '1 h 30',

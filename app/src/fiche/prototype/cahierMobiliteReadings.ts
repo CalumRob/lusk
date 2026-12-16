@@ -661,20 +661,16 @@ export function mobiliteShareStateMessage(options: {
  * Raccordement curve — declared grid, points and published marker
  * ------------------------------------------------------------------ */
 
-export function mobiliteCurvePercent(value: number): number {
-  return Math.max(0, Math.min(100, value))
-}
-
 export function mobiliteCurveVisiblePercent(value: number | null): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(mobiliteCurvePercent(value))
+    : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
 }
 
 export function mobiliteCurveAriaPercent(value: number | null, unit: string): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(mobiliteCurvePercent(value))} ${unit}`
+    : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} ${unit}`
 }
 
 export function mobiliteCurveTickLabel(tick: { label: string }, axisValue: number): string {
