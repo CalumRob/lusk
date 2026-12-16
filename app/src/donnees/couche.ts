@@ -294,6 +294,10 @@ function validerCibles(cibles: readonly string[]): readonly string[] {
     if (typeof cible !== 'string' || cible.length === 0) {
       throw new ErreurFiltre(CHEMIN_VALEURS, 'Chaque cible doit être une clé de territoire non vide (type:code).')
     }
+    const separateur = cible.indexOf(':')
+    if (separateur <= 0 || separateur === cible.length - 1) {
+      throw new ErreurFiltre(CHEMIN_VALEURS, `Cible mal formée (attendu type:code) : ${cible}.`)
+    }
     if (vues.has(cible)) {
       throw new ErreurFiltre(CHEMIN_VALEURS, `Cible en double : ${cible}.`)
     }

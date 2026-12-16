@@ -937,6 +937,11 @@ describe('couche de données v2 — lecture par cibles (ressourcePourCibles, #15
     })
     await expect(ressourcePourCibles('densite', [42 as never])).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressourcePourCibles('densite', undefined as never)).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressourcePourCibles('densite', ['commune29001'])).rejects.toMatchObject({
+      code: 'filtre_invalide', chemin: CHEMIN_VALEURS,
+    })
+    await expect(ressourcePourCibles('densite', [':29001'])).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressourcePourCibles('densite', ['commune:'])).rejects.toBeInstanceOf(ErreurFiltre)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
