@@ -13,7 +13,9 @@ import {
   CAHIER_EXPORT_SURFACE,
   cahierExportHiddenSelectors,
   exclureHoteDesSelecteurs,
+  mediaActifALaLargeur,
   reflowVisibleFigureTracks,
+  restreindreAuHote,
   selectorList,
 } from './cahierExportSurface'
 import type { OptionsCompositionCahierPdf } from './cahierPdfComposer'
@@ -141,60 +143,147 @@ export function buildExportSurfaceStylesheet(
   const hidden = cahierExportHiddenSelectors(document).flatMap(selectorList)
     .map((selector) => `${scope} ${selector} { display:none!important }`)
     .join('\n')
-  // The export host is a fixed desktop-width sheet, but CSS media queries still
-  // follow the device viewport: on a phone the map-chip label's mobile rule
-  // (natural case, filled pill) would change the printed text grammar. Pin the
-  // desktop label treatment inside the host so the PDF is host-width invariant.
-  const desktopMedia = `${scope} .map-panel-label { box-sizing:content-box!important; width:auto!important; max-width:none!important; min-height:28px!important; padding:0!important; border-radius:0!important; background-color:transparent!important; color:var(--mode-ring)!important; font:var(--text-overline)!important; letter-spacing:var(--text-overline-tracking)!important; text-transform:uppercase!important; text-align:start!important; margin-left:0!important; margin-right:0!important }`
   return `${scope} .concept-group { max-width:${widthPt / scale}px; margin-inline:auto;${document ? 'background:transparent!important' : ''} }
 ${scope} .cahier-figure-frame { max-width:${LARGEUR_FIGURE_STANDARD_PT / scale}px; margin-inline:auto }
-${desktopMedia}
 ${neutral}
 ${hidden}`
 }
 
 /**
- * Suspend matching `@media (max-width: …)` rules inside the export host only
- * (#1505). The host is a fixed desktop-width sheet, but media queries follow
- * the device viewport; on a phone the mobile breakpoints would stack figures
- * and change the printed pagination. The live page keeps its mobile layout.
+ * Neutralise les règles média de largeur dans l'hôte d'export seul (#1505).
+ *
+ * L'hôte est une feuille fixe de largeur bureau, mais les media queries CSS
+ * suivent le viewport de l'appareil. Chaque règle média de largeur est évaluée
+ * à la largeur de l'hôte :
+ * - une règle mobile active sur le viewport mais pas à la largeur de l'hôte
+ *   (`max-width`) est suspendue dans l'hôte par exclusion de sélecteur — et
+ *   ses variables `:root` sont neutralisées par la valeur bureau ;
+ * - une règle bureau inactive sur le viewport mais active à la largeur de
+ *   l'hôte (`min-width`) est rejouée dans un style scopé sur l'hôte, dérivé
+ *   de la règle de la feuille de styles (jamais recopiée à la main).
+ * La page vivante garde sa mise en page mobile et retrouve son état au retrait.
  */
-function suspendreReglesEtroitesDansHote(): () => void {
+function suspendreReglesMediaDansHote(host: HTMLElement): () => void {
   const hostClass = CAHIER_EXPORT_SURFACE.hostClass
+  const largeurHote = CAHIER_FIGURE_ROW.desktopViewportPx
   const suspendues: { rule: CSSStyleRule; selectorText: string }[] = []
+  const proprietesHote: Array<{ name: string; value: string; priority: string }> = []
+  const baseVariables = new Map<string, string>()
+  const styleHote = document.createElement('style')
+  styleHote.dataset.cahierExportMedia = ''
+  document.head.append(styleHote)
+  const feuilleHote = styleHote.sheet
+  const matchVue = (query: string): boolean => window.matchMedia(query).matches
+  const estSelecteurRacine = (selectorText: string): boolean =>
+    selectorList(selectorText).some((selector) =>
+      /^(?::root|html|body)(?=$|[\s.:#[>+~])/u.test(selector.trim()))
+
+  const collecterVariablesBase = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) continue
+      if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
+        if (!selectorList(rule.selectorText).some((selector) => selector.trim() === ':root')) continue
+        for (let index = 0; index < rule.style.length; index += 1) {
+          const name = rule.style[index]
+          if (name?.startsWith('--') && !baseVariables.has(name)) {
+            baseVariables.set(name, rule.style.getPropertyValue(name))
+          }
+        }
+      } else if ('cssRules' in rule) {
+        collecterVariablesBase((rule as CSSGroupingRule).cssRules)
+      }
+    }
+  }
+
+  const neutraliserVariablesRoot = (rule: CSSStyleRule): void => {
+    for (let index = 0; index < rule.style.length; index += 1) {
+      const name = rule.style[index]
+      if (!name?.startsWith('--')) continue
+      const base = baseVariables.get(name)
+      if (base === undefined || proprietesHote.some((propriete) => propriete.name === name)) continue
+      proprietesHote.push({
+        name,
+        value: host.style.getPropertyValue(name),
+        priority: host.style.getPropertyPriority(name),
+      })
+      host.style.setProperty(name, base)
+    }
+  }
+
+  const suspendre = (rules: CSSRuleList): void => {
+    for (const inner of Array.from(rules)) {
+      if (typeof CSSStyleRule !== 'undefined' && inner instanceof CSSStyleRule) {
+        const original = inner.selectorText
+        if (estSelecteurRacine(original)) {
+          neutraliserVariablesRoot(inner)
+          continue
+        }
+        try {
+          inner.selectorText = exclureHoteDesSelecteurs(original, hostClass)
+          suspendues.push({ rule: inner, selectorText: original })
+        } catch { /* a selector CSSOM refuses keeps its original rule */ }
+      } else if ('cssRules' in inner) {
+        suspendre((inner as CSSGroupingRule).cssRules)
+      }
+    }
+  }
+
+  const activer = (rules: CSSRuleList): void => {
+    for (const inner of Array.from(rules)) {
+      if (typeof CSSStyleRule !== 'undefined' && inner instanceof CSSStyleRule) {
+        const selecteurs = selectorList(inner.selectorText)
+          .map((selector) => restreindreAuHote(selector, hostClass))
+          .join(', ')
+        const css = `${selecteurs} { ${inner.style.cssText} }`
+        try {
+          if (feuilleHote) feuilleHote.insertRule(css, feuilleHote.cssRules.length)
+          else styleHote.textContent += `${css}\n`
+        } catch { /* une règle que CSSOM refuse reste ignorée */ }
+      } else if ('cssRules' in inner) {
+        activer((inner as CSSGroupingRule).cssRules)
+      }
+    }
+  }
+
   const visiter = (rules: CSSRuleList): void => {
     for (const rule of Array.from(rules)) {
       if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
         const media = rule.media.mediaText
-        if (/max-width/iu.test(media) && window.matchMedia(media).matches) {
-          for (const inner of Array.from(rule.cssRules)) {
-            if (typeof CSSStyleRule !== 'undefined' && inner instanceof CSSStyleRule) {
-              const original = inner.selectorText
-              try {
-                inner.selectorText = exclureHoteDesSelecteurs(original, hostClass)
-                suspendues.push({ rule: inner, selectorText: original })
-              } catch { /* a selector CSSOM refuses keeps its original rule */ }
-            } else if ('cssRules' in inner) {
-              visiter((inner as CSSGroupingRule).cssRules)
-            }
-          }
+        if (/(?:min|max)-width\s*:/iu.test(media)) {
+          const actifHote = mediaActifALaLargeur(media, largeurHote, matchVue)
+          const actifVue = window.matchMedia(media).matches
+          if (actifHote === actifVue) continue
+          if (actifVue) suspendre(rule.cssRules)
+          else activer(rule.cssRules)
         } else if ('cssRules' in rule) {
-          visiter((rule as CSSGroupingRule).cssRules)
+          visiter(rule.cssRules)
         }
       } else if ('cssRules' in rule) {
         visiter((rule as CSSGroupingRule).cssRules)
       }
     }
   }
+
+  const feuilles: CSSRuleList[] = []
   for (const sheet of Array.from(document.styleSheets)) {
     let rules: CSSRuleList | null = null
     try { rules = sheet.cssRules } catch { continue }
-    if (rules) visiter(rules)
+    if (rules) feuilles.push(rules)
   }
+  for (const rules of feuilles) collecterVariablesBase(rules)
+  for (const rules of feuilles) visiter(rules)
+
   return () => {
     for (const { rule, selectorText } of suspendues) {
       try { rule.selectorText = selectorText } catch { /* restored stylesheet is best effort */ }
     }
+    for (const { name, value, priority } of proprietesHote) {
+      try {
+        if (value) host.style.setProperty(name, value, priority)
+        else host.style.removeProperty(name)
+      } catch { /* host restoration is best effort */ }
+    }
+    styleHote.remove()
   }
 }
 
@@ -297,7 +386,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
     app.use(router)
     signal.throwIfAborted()
     document.body.append(host)
-    restaurerMedias = suspendreReglesEtroitesDansHote()
+    restaurerMedias = suspendreReglesMediaDansHote(host)
     // Wire every declared map to its settled object URL, generically: sections
     // may reference their owner URL directly instead of the shared carMap prop.
     assetObserver = new MutationObserver(() => {

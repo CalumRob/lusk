@@ -82,6 +82,55 @@ export function exclureHoteDesSelecteurs(selectorText: string, hostClass: string
   }).join(', ')
 }
 
+/**
+ * Restreint un sélecteur à l'intérieur de l'hôte d'export (l'inverse de
+ * l'exclusion) : une règle média bureau inactive sur un téléphone est rejouée
+ * dans l'hôte seul, jamais sur la page vivante. Un sélecteur de racine vise
+ * l'hôte lui-même pour que ses variables CSS s'appliquent à ses descendants.
+ */
+export function restreindreAuHote(selectorText: string, hostClass: string): string {
+  const hote = `.${hostClass}`
+  return selectorList(selectorText).map((selector) => {
+    const trimmed = selector.trim()
+    if (!trimmed) return trimmed
+    if (/^(:root|html|body)(?=$|[\s.:#[>+~])/u.test(trimmed)) {
+      return trimmed.replace(/^(?::root|html|body)/u, hote)
+    }
+    return `${hote} ${trimmed}`
+  }).join(', ')
+}
+
+/**
+ * Évalue une media query comme pour un viewport de `largeurPx` CSS pixels, les
+ * autres caractéristiques (préférences, appareil) restant évaluées par
+ * `matchVue` sur le viewport réel. L'hôte d'export reproduit toujours la
+ * lecture bureau : une règle `max-width` est suspendue dans l'hôte, une règle
+ * `min-width` y est rejouée même sur téléphone.
+ */
+export function mediaActifALaLargeur(
+  media: string,
+  largeurPx: number,
+  matchVue: (query: string) => boolean,
+): boolean {
+  return selectorList(media).some((query) => {
+    const conditions = [...query.matchAll(/\(\s*(min|max)-width\s*:\s*([\d.]+)px\s*\)/giu)]
+    if (conditions.length === 0) return matchVue(query)
+    for (const [, sens, valeur] of conditions) {
+      const seuil = Number(valeur)
+      if (!Number.isFinite(seuil)) return false
+      if (sens!.toLowerCase() === 'min' && largeurPx < seuil) return false
+      if (sens!.toLowerCase() === 'max' && largeurPx > seuil) return false
+    }
+    const reste = query
+      .replace(/\(\s*(min|max)-width\s*:\s*[\d.]+px\s*\)/giu, '')
+      .replace(/\b(?:only\s+)?(?:screen|all)\b/giu, '')
+      .replace(/\band\b/giu, ' ')
+      .replace(/\(\s*\)/gu, ' ')
+      .trim()
+    return reste.length === 0 ? true : matchVue(reste)
+  })
+}
+
 /** The mount's hide list, built from the one owned prose list — never a second
  *  copy. The evidence-stamp role is applied only in the document route; the
  *  figure route keeps in-figure sources as before. */

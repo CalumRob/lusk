@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { babelParse, parse as parseSfc } from '@vue/compiler-sfc'
 import {
-  CAHIER_EXPORT_SURFACE, exclureHoteDesSelecteurs, selectorList,
+  CAHIER_EXPORT_SURFACE, exclureHoteDesSelecteurs, mediaActifALaLargeur, restreindreAuHote, selectorList,
 } from '@/fiche/prototype/cahierExportSurface'
 import { buildExportSurfaceStylesheet, exportSurfaceScope } from '@/fiche/prototype/cahierNativePdf'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
@@ -584,16 +584,34 @@ describe('export surface stylesheet scoping (#1025)', () => {
     }
   })
 
-  it('pins the desktop map-chip label grammar inside the export host (#1505)', () => {
+  it('n’émet pas de règle de composant recopiée à la main dans l’hôte (#1505)', () => {
     for (const document of [true, false]) {
       const scope = exportSurfaceScope(document)
       const css = buildExportSurfaceStylesheet(scope, 531, 0.5258083073, document)
-      expect(css).toContain(`${scope} .map-panel-label {`)
-      const rule = css.split('\n').find((line) => line.startsWith(`${scope} .map-panel-label {`))
-      expect(rule).toContain('text-transform:uppercase!important')
-      expect(rule).toContain('font:var(--text-overline)!important')
-      expect(rule).toContain('padding:0!important')
+      expect(css).not.toContain('.map-panel-label')
+      expect(css).toContain(`${scope} .concept-group {`)
+      expect(css).toContain(`${scope} .cahier-figure-frame {`)
     }
+  })
+
+  it('évalue une media query de largeur à la largeur de l’hôte, pas au viewport', () => {
+    const jamais = (): boolean => false
+    expect(mediaActifALaLargeur('(max-width: 760px)', 1440, jamais)).toBe(false)
+    expect(mediaActifALaLargeur('(min-width: 761px)', 1440, jamais)).toBe(true)
+    expect(mediaActifALaLargeur('(min-width: 761px)', 760, jamais)).toBe(false)
+    expect(mediaActifALaLargeur('(max-width: 760px)', 760, jamais)).toBe(true)
+    expect(mediaActifALaLargeur('screen and (min-width: 761px)', 1440, jamais)).toBe(true)
+    expect(mediaActifALaLargeur('(min-width: 761px), (hover: none)', 1440, (query) => query === '(hover: none)'))
+      .toBe(true)
+  })
+
+  it('restreint un sélecteur de règle bureau à l’hôte seulement', () => {
+    const host = 'cahier-native-pdf-host'
+    expect(restreindreAuHote('.page-layout--sticky .page-heading', host))
+      .toBe('.cahier-native-pdf-host .page-layout--sticky .page-heading')
+    expect(restreindreAuHote('.plate .map-panel, .map-panel--dimmed', host))
+      .toBe('.cahier-native-pdf-host .plate .map-panel, .cahier-native-pdf-host .map-panel--dimmed')
+    expect(restreindreAuHote(':root', host)).toBe('.cahier-native-pdf-host')
   })
 
   it('emits one scoped rule per flattened contract selector', () => {
