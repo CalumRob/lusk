@@ -221,7 +221,8 @@ champ_source_reference <- function(entrees, nom) {
 #     un tableau trié ;
 #   - observation_date nullable jusqu'à l'absence de clé (NA), alors que la
 #     Forme commune exige la colonne (valeurs NA admises) ;
-#   - licence/attribution vides normalisées en NA ici ;
+#   - licence vide normalisée en NA ici ; attribution et url requises
+#     non vides (lues depuis `sources_attributions()`, #1514) ;
 #   - CR/LF refusés dans source_id/vintage_id (parité avec la Forme
 #     commune, qui refuse CR).
 # L'extraction d'un normaliseur partagé est un suivi connu pour la
@@ -684,8 +685,8 @@ valider_reference_v2 <- function(reference) {
 # quatre appartenances #1397) fournissent id/vintage/dates/licence ; le
 # snapshot Geo-API donne
 # sa date de récupération ; l'épingle de population communale donne son
-# année par son nom de fichier épinglé. Attribution : aucune constante ne
-# la déclare pour ces sources — NA honnête. L'épingle de population n'a ni
+# année par son nom de fichier épinglé. Attribution et url viennent de
+# la table `sources_attributions()` (#1514). L'épingle de population n'a ni
 # date ni licence déclarées dans le code : champs null (la Forme commune
 # admet une observation_date absente, #1356 Q3).
 
