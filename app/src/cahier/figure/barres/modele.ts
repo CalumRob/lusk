@@ -492,7 +492,32 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // historique ; le rendu singleton sans alpha reste identique à avant.
   let legend: FigureBarLegendEntry[] = []
   const legendeParCle = new Map<string, FigureBarLegendEntry>()
+  const generatricesVues = new Set<string>()
   for (const barre of triees) {
+    const parentGenere = barre.generatedBy
+    if (parentGenere && barsSpec.colourSource === 'cellule') {
+      // Légende Variable (cellule) : les membres générés partagent la variable.
+      // Une seule entrée par unité d'auteur (le parent), jamais les membres (#1489 ronde 5).
+      if (generatricesVues.has(parentGenere)) continue
+      generatricesVues.add(parentGenere)
+      const membres = triees.filter((b) => b.generatedBy === parentGenere)
+      const ecritParent = barsSpec.labels?.[parentGenere]?.trim()
+      barre.segments.forEach((segment, segmentIndex) => {
+        const cle = cleLegendeAlpha(segment.key, segment.alpha)
+        const label = ecritParent || (libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel)
+        legend.push({
+          key: cle,
+          categoryKey: segment.key,
+          ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
+          label,
+          color: segment.fill,
+          missing: membres.every((m) => m.segments[segmentIndex]?.value === null),
+        })
+      })
+      continue
+    }
+    // Territoire : chaque membre est un territoire distinct (couleur/identité propres).
+    // Non généré : comportement inchangé.
     barre.segments.forEach((segment, segmentIndex) => {
       const cle = cleLegendeAlpha(segment.key, segment.alpha)
       const existante = legendeParCle.get(cle)
@@ -514,15 +539,15 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   // Même règle pour la légende : la part qui distingue chaque entrée.
   if (barsSpec.colourSource === 'cellule') {
+    const labelsEcrits = new Set(Object.values(barsSpec.labels ?? {}).map((v) => v?.trim()).filter(Boolean) as string[])
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
     if (prefixeLegende) {
-      for (const entry of legend) entry.label = sansPrefixe(entry.label, prefixeLegende)
+      for (const entry of legend) {
+        if (!labelsEcrits.has(entry.label)) entry.label = sansPrefixe(entry.label, prefixeLegende)
+      }
     }
   }
-  // La clé par catégorie+alpha ne suffit pas : deux clés distinctes (par
-  // exemple deux territoires à même nom écrit) peuvent résoudre vers le même
-  // libellé, la même couleur et le même alpha — une seule entrée alors
-  // (#1489 ronde 2), première occurrence gardée.
+  // Filet de sécurité : déduplique les doublons explicites identiques (#1489 ronde 2).
   legend = dedupliquerEntreesLegende(legend)
 
   const titre = titreFigure

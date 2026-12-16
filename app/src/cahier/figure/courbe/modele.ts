@@ -369,25 +369,73 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const domaine = domaineIncluantZero(valeursTracees)
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
-  let legend: FigureCourbeLegendEntry[] = series.map((serie) => ({
-    key: serie.id,
-    categoryKey: serie.categoryKey,
-    ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
-    label: serie.name,
-    color: serie.color,
-    missing: serie.missing,
-  }))
+  let legend: FigureCourbeLegendEntry[] = []
+  const seriesPourPrefixe: FigureCourbeSerieModel[] = []
+  const generatricesVues = new Set<string>()
+  const pousserLegendeCourbe = (serie: FigureCourbeSerieModel, label: string, key = serie.id): void => {
+    legend.push({
+      key,
+      categoryKey: serie.categoryKey,
+      ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
+      label,
+      color: serie.color,
+      missing: serie.missing,
+    })
+    seriesPourPrefixe.push(serie)
+  }
+  for (const serie of series) {
+    if (!serie.generatedBy) {
+      pousserLegendeCourbe(serie, serie.name)
+      continue
+    }
+    const parentId = serie.generatedBy
+    if (courbe.colourSource === 'territoire') {
+      // Légende Territoire : chaque membre est un territoire distinct (couleur/identité propres).
+      pousserLegendeCourbe(serie, serie.name)
+      continue
+    }
+    // Légende Variable (cellule) : les membres générés partagent la variable.
+    // Une seule entrée par unité d'auteur (le parent), jamais les membres (#1489 ronde 5).
+    if (generatricesVues.has(parentId)) continue
+    generatricesVues.add(parentId)
+    const membres = series.filter((s) => s.generatedBy === parentId)
+    const authoredIndex = courbe.series.findIndex((a, i) => idSerie(a, i) === parentId)
+    const authored = authoredIndex >= 0 ? courbe.series[authoredIndex] : null
+    const ecrit = authored ? courbe.labels?.[parentId]?.trim() : undefined
+    const premier = membres[0] ?? serie
+    const source = authored?.territory.kind === 'generator' ? authored.territory.source : authored?.territory
+    const resoluSource = source ? resoudreTerritoire(source, cahier, reference) : null
+    const nomSource = resoluSource
+      ? (resoluSource.territoire.nom !== resoluSource.territoire.territoire
+        ? resoluSource.territoire.nom
+        : reference.find((c) => c.territoire === resoluSource.territoire.territoire)?.nom ?? resoluSource.territoire.nom)
+      : null
+    const nomAutoParent = authored
+      ? (courbe.nameSource === 'cellule'
+        ? celluleTexte(resourceForCell(discovery, authored.cell.resource), authored.cell)
+        : (nomSource ?? celluleTexte(resourceForCell(discovery, authored.cell.resource), authored.cell)))
+      : premier.name
+    const nomParent = ecrit || nomAutoParent
+    legend.push({
+      key: parentId,
+      categoryKey: premier.categoryKey,
+      ...(premier.alpha !== undefined ? { alpha: premier.alpha } : {}),
+      label: nomParent,
+      color: premier.color,
+      missing: membres.every((m) => m.missing),
+    })
+    // Le préfixe commun ne doit pas rogner un nom écrit (verbatim).
+    seriesPourPrefixe.push({ ...premier, customLabel: Boolean(ecrit) })
+  }
   const prefixeLegende = courbe.colourSource === 'cellule' ? prefixeCommun(legend.map((e) => e.label)) : ''
   if (prefixeLegende) {
     // Un nom écrit reste verbatim dans la légende aussi (#1488) : seule la part
     // automatique en est retirée.
     for (const [index, entree] of legend.entries()) {
-      if (!series[index]?.customLabel) entree.label = sansPrefixe(entree.label, prefixeLegende)
+      if (!seriesPourPrefixe[index]?.customLabel) entree.label = sansPrefixe(entree.label, prefixeLegende)
     }
   }
-  // Les membres d'une génératrice partagent nom vérbatim, couleur de catégorie
-  // et alpha : une seule entrée de légende pour tous (#1489 ronde 2). La loi
-  // s'applique après le retrait du préfixe commun, sur les libellés rendus.
+  // Filet de sécurité : déduplique les doublons explicites identiques (#1489 ronde 2).
   legend = dedupliquerEntreesLegende(legend)
 
   const axes: FigureModel['axes'] = {}

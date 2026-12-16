@@ -504,6 +504,147 @@ describe('alpha — légende dédupliquée (#1489 ronde 2)', () => {
   })
 })
 
+
+describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
+  const reference43 = [
+    ...atelierReferenceFixture,
+    ...Array.from({ length: 41 }, (_, i) => ({
+      territoire: String(41001 + i), type: 'commune' as const, nom: `Commune ${i + 1}`,
+      departement: '22', epci: '200000001', classe_densite_code: null, littoral_code: null,
+    })),
+  ]
+  const cohorts43 = [
+    cohorte(CELL, 'commune', reference43.filter((r) => r.epci === '200000001').map((r, i) => [r.territoire, i === 0 ? null : i * 10])),
+    cohorte(CELL, 'epci', [['200000001', 42]]),
+  ]
+
+  it('Courbe Variable (cellule) : générateur 43 membres + série explicite → 2 entrées d’auteur, sans suffixe territoire de membre (cas capture)', () => {
+    const cell = { resource: 'acces_voiture', coordinates: {} }
+    const spec: FigureCourbeSpec = {
+      axe: 'mode',
+      series: [
+        { id: 'gen', cell, territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' } },
+        { id: 'total', cell, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
+      ],
+      nameSource: 'cellule', colourSource: 'cellule',
+      labels: { gen: 'Femmes', total: 'Ensemble' },
+    }
+    const membres43 = reference43.filter((r) => r.epci === '200000001')
+    const cohorts = [
+      cohorte(voiture, 'commune', membres43.map((r, i) => [r.territoire, i === 0 ? null : i * 10])),
+      // pas de cohorte EPCI => la série explicite "Ensemble" reste indisponible
+    ]
+    const model = composeFigure({
+      spec: { prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, courbe: spec },
+      reference: reference43, cohorts, discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    const membres = model.courbe!.series.filter((s) => s.generatedBy === 'gen')
+    expect(membres).toHaveLength(43)
+    // Les membres gardent un nom (identification plot/tooltip) ; la légende n'énumère pas les membres.
+    expect(membres.every((s) => s.name === 'Femmes')).toBe(true)
+    // Légende = unités d'auteur uniquement : le parent générateur + la série explicite.
+    expect(model.courbe!.legend.map((e) => e.label)).toEqual(['Femmes', 'Ensemble'])
+    expect(model.courbe!.legend).toHaveLength(2)
+    // Aucun libellé de membre (suffixe territoire) ne fuit dans la légende.
+    expect(model.courbe!.legend.some((e) => /·s*(Acigné|Bêcherel|Commune)/.test(e.label))).toBe(false)
+    // Parent générateur non manquant car au moins un membre a une valeur.
+    expect(model.courbe!.legend[0]!.missing).toBe(false)
+    // Écran/PDF héritent du même modèle (entrées rendues).
+    expect(model.legend.entries.map((e) => e.label)).toEqual(['Femmes', 'Ensemble (non disponible)'])
+  })
+
+  it('Courbe Variable (cellule) : parent manquant seulement si TOUS les membres sont manquants', () => {
+    const cell = { resource: 'acces_voiture', coordinates: {} }
+    const spec: FigureCourbeSpec = {
+      axe: 'mode',
+      series: [
+        { id: 'gen', cell, territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' } },
+      ],
+      nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Femmes' },
+    }
+    const membres43 = reference43.filter((r) => r.epci === '200000001')
+    const emptyCohorts = [cohorte(voiture, 'commune', membres43.map((r) => [r.territoire, null]))]
+    const model = composeFigure({
+      spec: { prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, courbe: spec },
+      reference: reference43, cohorts: emptyCohorts, discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    expect(model.courbe!.legend).toHaveLength(1)
+    expect(model.courbe!.legend[0]).toMatchObject({ label: 'Femmes', missing: true })
+
+    // Un seul membre avec valeur => parent non manquant.
+    const partial = [cohorte(voiture, 'commune', membres43.map((r, i) => [r.territoire, i === 2 ? 5 : null]))]
+    const model2 = composeFigure({
+      spec: { prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, courbe: spec },
+      reference: reference43, cohorts: partial, discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    expect(model2.courbe!.legend[0]).toMatchObject({ label: 'Femmes', missing: false })
+  })
+
+  it('Courbe Territoire : générateur 43 membres garde une entrée par membre (couleurs/territoires distincts), pas de collapse', () => {
+    const spec: FigureCourbeSpec = {
+      axe: 'horizon',
+      series: [
+        { id: 'gen', cell: CELL, territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' } },
+        { id: 'total', cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
+      ],
+      nameSource: 'territoire', colourSource: 'territoire',
+    }
+    const model = composeFigure({
+      spec: { prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, courbe: spec },
+      reference: reference43, cohorts: cohorts43, discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    const membres = model.courbe!.series.filter((s) => s.generatedBy === 'gen')
+    expect(membres).toHaveLength(43)
+    // 43 membres + 1 série explicite = 44 entrées (pas de collapse en mode Territoire).
+    expect(model.courbe!.legend).toHaveLength(44)
+    // Couleurs distinctes par territoire (au moins plusieurs).
+    expect(new Set(model.courbe!.legend.map((e) => e.color)).size).toBeGreaterThanOrEqual(10)
+    // Les labels des membres sont des noms de territoire (pas le label variable générique unique).
+    expect(model.courbe!.legend.filter((e) => e.key === 'total')).toHaveLength(1)
+  })
+
+  it('Barres Variable (cellule) : générateur entier répliqué sur 43 membres → 1 entrée de légende (pas N)', () => {
+    const gen = { kind: 'generator' as const, source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' }, level: 'commune' as const }
+    const spec = barsSpec([{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: gen }] }] }])
+    const model = composeFigure({
+      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, bars: spec },
+      reference: reference43, cohorts: cohorts43, discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    const membres = model.bars!.bars.filter((b) => b.generatedBy === 'b1')
+    expect(membres).toHaveLength(43)
+    // Une seule entrée (unité d'auteur) malgré 43 membres.
+    expect(model.bars!.legend).toHaveLength(1)
+    expect(model.bars!.legend[0]!.label).not.toContain('·')
+    // Parent non manquant car au moins un membre a une valeur.
+    expect(model.bars!.legend[0]!.missing).toBe(false)
+    expect(model.legend.entries).toHaveLength(1)
+  })
+
+  it('Barres Territoire : générateur 43 membres garde une entrée par membre territoire (pas de collapse)', () => {
+    const gen = { kind: 'generator' as const, source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' }, level: 'commune' as const }
+    const spec: FigureBarsSpec = {
+      bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: gen }] }] }],
+      orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
+      nameSource: 'territoire', colourSource: 'territoire',
+    }
+    const model = composeFigure({
+      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, bars: spec },
+      reference: reference43, cohorts: cohorts43, discovery,
+      cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
+    })
+    const membres = model.bars!.bars.filter((b) => b.generatedBy === 'b1')
+    expect(membres).toHaveLength(43)
+    // Mode Territoire : une entrée par membre territoire distinct, pas de collapse.
+    expect(model.bars!.legend.length).toBe(43)
+    expect(new Set(model.bars!.legend.map((e) => e.categoryKey)).size).toBe(43)
+  })
+})
+
 describe('alpha — aucun demiTeinte de production hors couture de migration (#1489)', () => {
   it('grep propre hors seam de migration et tests', () => {
     const racine = resolve(process.cwd(), 'src')
