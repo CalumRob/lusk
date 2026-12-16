@@ -6,7 +6,8 @@
  * de la loi). Un Statut de Cellule sans valeur laisse le territoire en
  * couleur neutre et s'affiche comme tel dans le survol et le popup — jamais 0.
  * Le clic choisit le territoire focal (son rang vient de la loi) et ouvre le
- * popup, avec le lien vers sa fiche.
+ * popup, avec le lien vers sa fiche. Popup, survol, cadrage et géométrie
+ * viennent du socle partagé avec `MapExplorer.vue` (`socleCarte.ts`).
  */
 import * as maplibregl from 'maplibre-gl'
 import type {
@@ -14,7 +15,6 @@ import type {
   GeoJSONSource,
   Map as CarteMaple,
   MapGeoJSONFeature,
-  Popup,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -31,15 +31,26 @@ import {
   texteStatutCourtCarte,
   texteValeurCarte,
 } from '@/carte/affichageCarte'
-import type { EchelleCarte } from '@/carte/donneesCarte'
 import {
   TYPE_TERRITOIRE_NIVEAU,
   celluleDansNiveau,
   rangDansNiveau,
+  statutSansValeurDeCellule,
+  valeurDeCellule,
+  type EchelleCarte,
   type NiveauCarteLu,
 } from '@/carte/donneesCarte'
 import { CARTE_TEXTES } from '@/carte/content/carteContent'
 import { expressionCouleurs } from '@/carte/fusion'
+import {
+  cadrerTerritoire,
+  creerControleurCarte,
+  niveauxPresents,
+  trouverFeatureMasque,
+  type ContenuPopupCarte,
+  type ContenuSurvolCarte,
+  type LignePopupCarte,
+} from '@/carte/socleCarte'
 import type { CollectionMasque, GeometrieMasque, Masques, NiveauMasque } from '@/geo/types'
 import type { TypeTerritoire } from '@/donnees'
 
@@ -64,22 +75,13 @@ const emit = defineEmits<{
 
 const mapContainer = ref<HTMLElement | null>(null)
 let carte: CarteMaple | null = null
-let popup: Popup | null = null
-let popupTerritoire: string | null = null
-let popupPosition: [number, number] | null = null
-let tooltip: Popup | null = null
-let tooltipSousPopup = false
 let observeurTaille: ResizeObserver | null = null
 let derive: ReturnType<typeof setTimeout> | null = null
 let styleCharge = false
 
-const DECALAGE_SOUS_POPUP = 12
 const ID_SOURCE = (niveau: NiveauMasque) => `masques-${niveau}`
 const ID_REMPLISSAGE = (niveau: NiveauMasque) => `masques-${niveau}-remplissage`
 const ID_CONTOUR = (niveau: NiveauMasque) => `masques-${niveau}-contour`
-
-const NIVEAUX_PRESENTS = (masques: Masques): NiveauMasque[] =>
-  (['communes', 'epcis', 'departements'] as const).filter((niveau) => masques[niveau] !== null)
 
 function masqueDe(niveau: NiveauMasque): CollectionMasque | null {
   return props.masques[niveau] ?? null
@@ -109,7 +111,7 @@ function collectionActive(niveau: NiveauMasque): CollectionColoree | null {
         ...feature,
         properties: {
           ...feature.properties,
-          valeur: cellule && cellule.statut === 'measured' ? cellule.valeur : null,
+          valeur: cellule ? valeurDeCellule(cellule) : null,
           statut: cellule?.statut ?? 'not_available',
         },
       }
@@ -125,7 +127,7 @@ function peintureRemplissage(niveau: NiveauMasque): Peinture | null {
 
 function ajouterCouches(): void {
   if (!carte) return
-  for (const niveau of NIVEAUX_PRESENTS(props.masques)) {
+  for (const niveau of niveauxPresents(props.masques)) {
     const collection = masqueDe(niveau)
     if (!collection || carte.getSource(ID_SOURCE(niveau))) continue
     carte.addSource(ID_SOURCE(niveau), {
@@ -155,7 +157,7 @@ function ajouterCouches(): void {
 
 function appliquerNiveau(): void {
   if (!carte) return
-  for (const niveau of NIVEAUX_PRESENTS(props.masques)) {
+  for (const niveau of niveauxPresents(props.masques)) {
     const actif = niveau === props.niveau
     for (const id of [ID_REMPLISSAGE(niveau), ID_CONTOUR(niveau)]) {
       if (carte.getLayer(id)) {
@@ -175,201 +177,66 @@ function appliquerNiveau(): void {
   }
 }
 
-type Bornes = [[number, number], [number, number]]
-
-function bornesDeGeometrie(geometrie: GeometrieMasque): Bornes | null {
-  let lngMin = Infinity
-  let latMin = Infinity
-  let lngMax = -Infinity
-  let latMax = -Infinity
-  const anneaux: number[][][] =
-    geometrie.type === 'Polygon'
-      ? (geometrie.coordinates as number[][][])
-      : (geometrie.coordinates as number[][][][]).flat()
-  for (const anneau of anneaux) {
-    for (const [lng, lat] of anneau) {
-      lngMin = Math.min(lngMin, lng)
-      latMin = Math.min(latMin, lat)
-      lngMax = Math.max(lngMax, lng)
-      latMax = Math.max(latMax, lat)
-    }
-  }
-  if (!Number.isFinite(lngMin)) return null
-  return [
-    [lngMin, latMin],
-    [lngMax, latMax],
-  ]
-}
-
-function echapperHtml(valeur: string): string {
-  return valeur.replace(/[&<>"']/g, (caractere) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[caractere]!)
-}
-
-function nomTerritoire(feature: MapGeoJSONFeature): string {
-  const code = String(feature.properties.territoire)
-  return props.niveauLu?.cellules.get(code)?.nom ?? String(feature.properties.nom ?? code)
-}
-
-function ligneCellule(code: string): string {
+function contenuPopup(code: string, feature: MapGeoJSONFeature): ContenuPopupCarte {
   const lu = props.niveauLu
-  if (!lu) return ''
-  const cellule = celluleDansNiveau(lu, code)
-  if (!cellule) return ''
-  const libelle = echapperHtml(props.libelle)
-  if (cellule.statut === 'measured' && cellule.valeur !== null) {
-    const rang = texteRangCarte(rangDansNiveau(lu, code))
-    const valeur = echapperHtml(texteValeurCarte(cellule.valeur, props.unite))
-    return `<div class="popup-carte-kpi"><span class="popup-carte-libelle">${libelle}</span>` +
-      `<span class="popup-carte-valeur">${valeur}</span>` +
-      (rang ? `<span class="popup-carte-rang" title="${echapperHtml(CARTE_TEXTES.rang)}">${echapperHtml(rang)}</span>` : '') +
-      `</div>`
-  }
-  const statut = echapperHtml(texteStatutCarte(cellule.statut))
-  return `<div class="popup-carte-kpi"><span class="popup-carte-libelle">${libelle}</span>` +
-    `<span class="popup-carte-statut">${statut}</span></div>`
-}
-
-function ouvrirPopup(feature: MapGeoJSONFeature, lngLat: maplibregl.LngLat, notifier = true): void {
-  fermerTooltip()
-  const code = String(feature.properties.territoire)
-  const nom = nomTerritoire(feature)
-  const type = TYPE_TERRITOIRE_NIVEAU[props.niveau]
-  if (notifier) emit('territoire-clique', { type, territoire: code })
-  const kpi = ligneCellule(code)
-  const lienFiche = props.niveauLu && celluleDansNiveau(props.niveauLu, code)
-    ? `<a class="popup-carte-lien" href="${router.resolve({
-        name: 'territoire',
-        params: { type, id: code },
-      }).href}">${echapperHtml(CARTE_TEXTES.voirFiche)}</a>`
-    : ''
-  const contenu = `<div class="popup-carte">
-    <h3 class="popup-carte-titre">${echapperHtml(nom)}</h3>
-    ${kpi ? `<div class="popup-carte-kpis">${kpi}</div>` : ''}
-    ${lienFiche}
-  </div>`
-
-  popup?.remove()
-  const nouveauPopup = new maplibregl.Popup({
-    closeButton: true,
-    closeOnClick: true,
-    focusAfterOpen: true,
-    className: 'popup-carte-fenetre',
-    maxWidth: '320px',
-  })
-    .setLngLat(lngLat)
-    .setHTML(contenu)
-    .addTo(carte as CarteMaple)
-  popup = nouveauPopup
-  popupTerritoire = code
-  popupPosition = [lngLat.lng, lngLat.lat]
-  nouveauPopup.on('close', () => {
-    if (popup === nouveauPopup) {
-      popup = null
-      popupTerritoire = null
-      popupPosition = null
+  const cellule = lu ? celluleDansNiveau(lu, code) : null
+  const nom = cellule?.nom ?? String(feature.properties.nom ?? code)
+  const lignes: LignePopupCarte[] = []
+  if (lu && cellule) {
+    const valeur = valeurDeCellule(cellule)
+    if (valeur !== null) {
+      const rang = texteRangCarte(rangDansNiveau(lu, code))
+      lignes.push({
+        libelle: props.libelle,
+        valeur: texteValeurCarte(valeur, props.unite),
+        ...(rang ? { rang } : {}),
+      })
+    } else {
+      const statut = statutSansValeurDeCellule(cellule)
+      if (statut !== null) lignes.push({ libelle: props.libelle, statut: texteStatutCarte(statut) })
     }
-  })
-}
-
-function zoomerSurTerritoire(cible: { type: TypeTerritoire; territoire: string }): void {
-  if (!carte) return
-  if (cible.type !== TYPE_TERRITOIRE_NIVEAU[props.niveau]) return
-  const collection = masqueDe(props.niveau)
-  const feature = collection?.features.find((candidat) => candidat.properties.territoire === cible.territoire)
-  if (!feature) return
-  const bornes = bornesDeGeometrie(feature.geometry)
-  if (!bornes) return
-  carte.fitBounds(bornes, { padding: 80, maxZoom: 12 })
-  const [[lngMin, latMin], [lngMax, latMax]] = bornes
-  const centre = new maplibregl.LngLat((lngMin + lngMax) / 2, (latMin + latMax) / 2)
-  ouvrirPopup(feature as unknown as MapGeoJSONFeature, centre, false)
-}
-
-function surClic(e: maplibregl.MapLayerMouseEvent): void {
-  if (!carte) return
-  const remplissage = ID_REMPLISSAGE(props.niveau)
-  const features = carte.queryRenderedFeatures(e.point, { layers: [remplissage] })
-  if (features.length === 0) {
-    popupTerritoire = null
-    popupPosition = null
-    popup?.remove()
-    popup = null
-    return
   }
-  ouvrirPopup(features[0] as MapGeoJSONFeature, e.lngLat)
+  const lien = lu && cellule
+    ? {
+        href: router.resolve({
+          name: 'territoire',
+          params: { type: TYPE_TERRITOIRE_NIVEAU[props.niveau], id: code },
+        }).href,
+        libelle: CARTE_TEXTES.voirFiche,
+      }
+    : null
+  return { titre: nom, lignes, lien }
 }
 
-function fermerTooltip(): void {
-  tooltip?.remove()
-  tooltip = null
-  tooltipSousPopup = false
-}
-
-function hauteurSousAncre(fenetre: Popup): number {
-  const classes = fenetre.getElement().classList
-  const facteur = classes.contains('maplibregl-popup-anchor-top')
-    ? 1
-    : classes.contains('maplibregl-popup-anchor-left') ||
-        classes.contains('maplibregl-popup-anchor-right') ||
-        classes.contains('maplibregl-popup-anchor-center')
-      ? 0.5
-      : 0
-  return fenetre.getElement().offsetHeight * facteur
-}
-
-function contenuSurvol(feature: MapGeoJSONFeature): { nom: string; valeur: string | null } {
-  const code = String(feature.properties.territoire)
+function contenuSurvol(code: string, feature: MapGeoJSONFeature): ContenuSurvolCarte {
   const lu = props.niveauLu
   const cellule = lu ? celluleDansNiveau(lu, code) : null
   const nom = cellule?.nom ?? String(feature.properties.nom ?? code)
   if (!cellule) return { nom, valeur: null }
-  if (cellule.statut === 'measured' && cellule.valeur !== null) {
-    return { nom, valeur: texteValeurCarte(cellule.valeur, props.unite) }
-  }
-  return { nom, valeur: texteStatutCourtCarte(cellule.statut) }
+  const valeur = valeurDeCellule(cellule)
+  if (valeur !== null) return { nom, valeur: texteValeurCarte(valeur, props.unite) }
+  const statut = statutSansValeurDeCellule(cellule)
+  return { nom, valeur: statut === null ? null : texteStatutCourtCarte(statut) }
 }
 
-function afficherTooltip(feature: MapGeoJSONFeature, lngLat: maplibregl.LngLat): void {
-  const contenu = contenuSurvol(feature)
-  const html = `<div class="tooltip-carte">
-    <span class="tooltip-carte-nom">${echapperHtml(contenu.nom)}</span>
-    ${contenu.valeur ? `<span class="tooltip-carte-valeur">${echapperHtml(contenu.valeur)}</span>` : ''}
-  </div>`
-  const popupOuvert = popup
-  const sousPopup = popupOuvert !== null
-  const position = popupOuvert ? popupOuvert.getLngLat() : lngLat
-  const decalage = DECALAGE_SOUS_POPUP + (popupOuvert ? hauteurSousAncre(popupOuvert) : 0)
-  if (tooltip && tooltipSousPopup === sousPopup) {
-    tooltip.setLngLat(position).setHTML(html)
-    return
-  }
-  fermerTooltip()
-  tooltipSousPopup = sousPopup
-  tooltip = new maplibregl.Popup({
-    closeButton: false,
-    closeOnClick: false,
-    focusAfterOpen: false,
-    className: 'tooltip-carte-fenetre',
-    maxWidth: '280px',
-    ...(sousPopup ? { anchor: 'top', offset: [0, decalage] } : {}),
-  })
-    .setLngLat(position)
-    .setHTML(html)
-    .addTo(carte as CarteMaple)
-}
+const controleur = creerControleurCarte({
+  obtenirCarte: () => carte,
+  idRemplissage: () => ID_REMPLISSAGE(props.niveau),
+  contenuPopup,
+  contenuSurvol,
+  surClicTerritoire: (territoire) => {
+    emit('territoire-clique', { type: TYPE_TERRITOIRE_NIVEAU[props.niveau], territoire })
+  },
+})
 
-function surSurvol(e: maplibregl.MapLayerMouseEvent): void {
+function zoomerSurTerritoire(cible: { type: TypeTerritoire; territoire: string }): void {
   if (!carte) return
-  const remplissage = ID_REMPLISSAGE(props.niveau)
-  const features = carte.queryRenderedFeatures(e.point, { layers: [remplissage] })
-  carte.getCanvas().style.cursor = features.length > 0 ? 'pointer' : ''
-  if (features.length === 0) {
-    fermerTooltip()
-    return
-  }
-  afficherTooltip(features[0] as MapGeoJSONFeature, e.lngLat)
+  if (cible.type !== TYPE_TERRITOIRE_NIVEAU[props.niveau]) return
+  const feature = trouverFeatureMasque(masqueDe(props.niveau), cible.territoire)
+  if (!feature) return
+  const centre = cadrerTerritoire(carte, feature)
+  if (!centre) return
+  controleur.ouvrirPopup(feature as unknown as MapGeoJSONFeature, centre, false)
 }
 
 function initialiserCarte(): void {
@@ -387,13 +254,16 @@ function initialiserCarte(): void {
     styleCharge = true
     ajouterCouches()
     appliquerNiveau()
-    if (carte) carte.on('click', surClic)
-    if (carte) carte.on('mousemove', surSurvol)
-    if (carte) carte.on('mouseout', fermerTooltip)
+    if (carte) carte.on('click', controleur.surClic)
+    if (carte) carte.on('mousemove', controleur.surSurvol)
+    if (carte) carte.on('mouseout', controleur.fermerTooltip)
     if (props.territoireCible) zoomerSurTerritoire(props.territoireCible)
   })
   carte.on('error', (e) => {
-    console.error('MapLibre — erreur carte :', e.error instanceof Error ? e.error.message : String(e.error ?? 'Erreur inconnue'))
+    console.error(
+      CARTE_TEXTES.erreurCarteConsole,
+      e.error instanceof Error ? e.error.message : String(e.error ?? CARTE_TEXTES.erreurCarteInconnue),
+    )
   })
 }
 
@@ -401,18 +271,13 @@ watch(
   () => [props.niveau, props.masques, props.niveauLu, props.echelle, props.unite, props.libelle] as const,
   () => {
     if (!carte || !styleCharge) return
-    fermerTooltip()
+    controleur.fermerTooltip()
     ajouterCouches()
     appliquerNiveau()
-    if (popupTerritoire && popupPosition) {
-      const feature = masqueDe(props.niveau)?.features.find((candidat) => candidat.properties.territoire === popupTerritoire)
-      if (feature) {
-        ouvrirPopup(
-          feature as unknown as MapGeoJSONFeature,
-          new maplibregl.LngLat(popupPosition[0], popupPosition[1]),
-          false,
-        )
-      }
+    const territoire = controleur.territoirePopup()
+    if (territoire && controleur.positionPopup()) {
+      const feature = trouverFeatureMasque(masqueDe(props.niveau), territoire)
+      if (feature) controleur.rafraichirPopup(feature as unknown as MapGeoJSONFeature)
     }
   },
   { deep: true },
@@ -438,8 +303,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observeurTaille?.disconnect()
   if (derive) clearTimeout(derive)
-  popup?.remove()
-  fermerTooltip()
+  controleur.detruire()
   carte?.remove()
   carte = null
 })
@@ -447,7 +311,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="carte-plan">
-    <div ref="mapContainer" class="carte-plan-canevas" role="region" aria-label="Carte interactive" />
+    <div ref="mapContainer" class="carte-plan-canevas" role="region" :aria-label="CARTE_TEXTES.ariaCarte" />
   </div>
 </template>
 

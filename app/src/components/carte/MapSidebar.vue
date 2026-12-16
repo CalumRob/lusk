@@ -7,7 +7,7 @@
  * porte, le territoire focal avec son rang de la loi, la légende et la ligne
  * de sources (formateur de l'Atelier). Mobile → feuille inférieure.
  */
-import { Layers, SlidersHorizontal, X } from 'lucide-vue-next'
+import { ChevronDown, Layers, SlidersHorizontal, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
@@ -15,11 +15,10 @@ import GlobalSearchBar from '@/components/GlobalSearchBar.vue'
 import MapLegend from '@/components/carte/MapLegend.vue'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import { texteRangCarte, texteStatutCarte, texteValeurCarte } from '@/carte/affichageCarte'
-import type { EchelleCarte, CleAxeCarte, NiveauCarteLu, RangCarte, RessourceCarte, CelluleCarte } from '@/carte/donneesCarte'
-import { CARTE_TEXTES } from '@/carte/content/carteContent'
+import { statutSansValeurDeCellule, valeurDeCellule, type EchelleCarte, type CleAxeCarte, type RangCarte, type RessourceCarte, type CelluleCarte } from '@/carte/donneesCarte'
+import { CARTE_TEXTES, type StatutSansValeurCarte } from '@/carte/content/carteContent'
 import type { NiveauMasque } from '@/geo/types'
 import { NOMS_NIVEAUX } from '@/geo/types'
-import type { CelluleStatus } from '@/payload/celluleStatus'
 import type { Territoire } from '@/payload/types'
 
 export interface FocalAffiche {
@@ -37,15 +36,12 @@ const props = withDefaults(
     optionsParAxe: Readonly<Record<string, readonly CleAxeCarte[]>>
     niveau: NiveauMasque
     niveauxOfferts: readonly NiveauMasque[]
-    niveauxNonPublies: readonly NiveauMasque[]
-    niveauLu?: NiveauCarteLu | null
     echelle?: EchelleCarte | null
-    statuts?: readonly CelluleStatus[]
+    statuts?: readonly StatutSansValeurCarte[]
     focal?: FocalAffiche | null
     sourcesLigne?: string
   }>(),
   {
-    niveauLu: null,
     echelle: null,
     statuts: () => [],
     focal: null,
@@ -78,18 +74,13 @@ const libellesCoordonnees = computed(() => {
   return parties.join(' · ')
 })
 
-const niveauNonPublieTexte = computed(() => {
-  if (props.niveauxNonPublies.length === 0) return ''
-  return CARTE_TEXTES.niveauNonPublie(props.niveauxNonPublies.map((niveau) => NOMS_NIVEAUX[niveau]).join(', '))
-})
-
 const focalValeurTexte = computed(() => {
   const cellule = props.focal?.cellule
   if (!cellule) return ''
-  if (cellule.statut === 'measured' && cellule.valeur !== null) {
-    return texteValeurCarte(cellule.valeur, props.ressource?.unite ?? '')
-  }
-  return texteStatutCarte(cellule.statut)
+  const valeur = valeurDeCellule(cellule)
+  if (valeur !== null) return texteValeurCarte(valeur, props.ressource?.unite ?? '')
+  const statut = statutSansValeurDeCellule(cellule)
+  return statut === null ? '' : texteStatutCarte(statut)
 })
 
 const focalRangTexte = computed(() => texteRangCarte(props.focal?.rang ?? null))
@@ -102,9 +93,11 @@ function choisirNiveau(niveau: NiveauMasque): void {
   if (estMobile.value) fermer()
 }
 
-function choisirRessource(evenement: Event): void {
-  const valeur = (evenement.target as HTMLSelectElement).value
-  emit('select-ressource', valeur)
+const detailsRessource = ref<HTMLDetailsElement | null>(null)
+
+function choisirRessource(id: string): void {
+  emit('select-ressource', id)
+  if (detailsRessource.value) detailsRessource.value.open = false
 }
 
 function choisirCle(axe: string, evenement: Event): void {
@@ -123,26 +116,26 @@ function selectionnerTerritoire(territoire: Territoire): void {
     v-if="fermee"
     type="button"
     class="carte-sidebar-rouvrir"
-    aria-label="Ouvrir les options de la carte"
+    :aria-label="CARTE_TEXTES.ariaOuvrirPanneau"
     @click="ouvrir"
   >
     <AppIcon :icone="SlidersHorizontal" :taille="20" />
   </button>
 
-  <div v-if="fermee && estMobile" class="carte-sidebar-fond" aria-hidden="true" @click="fermer" />
+  <div v-if="!fermee && estMobile" class="carte-sidebar-fond" aria-hidden="true" @click="fermer" />
 
   <aside
     class="carte-sidebar"
     :class="{ 'carte-sidebar--ouverte': ouverte }"
     :aria-hidden="fermee ? 'true' : 'false'"
-    aria-label="Options de la carte"
+    :aria-label="CARTE_TEXTES.ariaPanneau"
   >
     <header class="carte-sidebar-entete">
       <h2 class="carte-sidebar-titre">
         <AppIcon :icone="Layers" :taille="18" class="carte-sidebar-icone" />
         {{ CARTE_TEXTES.titrePanneau }}
       </h2>
-      <button type="button" class="carte-sidebar-fermer" aria-label="Fermer les options de la carte" @click="fermer">
+      <button type="button" class="carte-sidebar-fermer" :aria-label="CARTE_TEXTES.ariaFermerPanneau" @click="fermer">
         <AppIcon :icone="X" :taille="18" />
       </button>
     </header>
@@ -159,27 +152,37 @@ function selectionnerTerritoire(territoire: Territoire): void {
 
       <section class="carte-sidebar-section" aria-labelledby="carte-donnee-titre">
         <h3 id="carte-donnee-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauDonnee }}</h3>
-        <label class="carte-sidebar-champ" for="carte-ressource">
-          <span class="carte-sidebar-champ-libelle">{{ CARTE_TEXTES.libelleRessource }}</span>
-          <select
+        <details ref="detailsRessource" class="carte-sidebar-liste">
+          <summary
             id="carte-ressource"
-            class="carte-sidebar-select"
-            :value="ressource?.id ?? ''"
-            @change="choisirRessource"
+            class="carte-sidebar-liste-resume"
           >
-            <option v-for="candidate in ressources" :key="candidate.id" :value="candidate.id">
-              {{ candidate.libelle }}
-            </option>
-          </select>
-        </label>
+            <span class="carte-sidebar-liste-libelle">{{ ressource?.libelle ?? '' }}</span>
+            <AppIcon :icone="ChevronDown" :taille="16" class="carte-sidebar-liste-chevron" />
+          </summary>
+          <ul class="carte-sidebar-liste-options">
+            <li v-for="candidate in ressources" :key="candidate.id">
+              <button
+                type="button"
+                class="carte-sidebar-liste-option"
+                :class="{ 'est-active': candidate.id === ressource?.id }"
+                :aria-pressed="candidate.id === ressource?.id ? 'true' : 'false'"
+                :data-ressource="candidate.id"
+                @click="choisirRessource(candidate.id)"
+              >
+                {{ candidate.libelle }}
+              </button>
+            </li>
+          </ul>
+        </details>
       </section>
 
       <section
         v-if="ressource && ressource.axes.length > 0"
         class="carte-sidebar-section"
-        aria-labelledby="carte-coordonnees-titre"
+        aria-labelledby="carte-precisions-titre"
       >
-        <h3 id="carte-coordonnees-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauCoordonnees }}</h3>
+        <h3 id="carte-precisions-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauPrecisions }}</h3>
         <label v-for="axe in ressource.axes" :key="axe.nom" class="carte-sidebar-champ" :for="`carte-axe-${axe.nom}`">
           <span class="carte-sidebar-champ-libelle">{{ axe.libelle }}</span>
           <select
@@ -201,7 +204,7 @@ function selectionnerTerritoire(territoire: Territoire): void {
 
       <section class="carte-sidebar-section" aria-labelledby="carte-niveaux-titre">
         <h3 id="carte-niveaux-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauNiveau }}</h3>
-        <div class="carte-sidebar-niveaux" role="radiogroup" aria-label="Niveau de la carte">
+        <div class="carte-sidebar-niveaux" role="radiogroup" :aria-label="CARTE_TEXTES.ariaNiveau">
           <button
             v-for="candidate in niveauxOfferts"
             :key="candidate"
@@ -215,8 +218,6 @@ function selectionnerTerritoire(territoire: Territoire): void {
             {{ NOMS_NIVEAUX[candidate] }}
           </button>
         </div>
-        <p v-if="niveauNonPublieTexte" class="carte-sidebar-note">{{ niveauNonPublieTexte }}</p>
-        <p class="carte-sidebar-note">{{ CARTE_TEXTES.zonageNonDisponible }}</p>
       </section>
 
       <section class="carte-sidebar-section" aria-labelledby="carte-focal-titre">
@@ -247,6 +248,20 @@ function selectionnerTerritoire(territoire: Territoire): void {
       </p>
     </div>
   </aside>
+
+  <MapLegend
+    v-if="estMobile && fermee"
+    compact
+    class="carte-sidebar-legende-compacte"
+    :titre="ressource?.libelle ?? ''"
+    :sous-titre="libellesCoordonnees"
+    :unite="ressource?.unite ?? ''"
+    :seuils="echelle?.seuils ?? []"
+    :couleurs="echelle?.couleurs ?? []"
+    :est-divergente="echelle?.estDivergente ?? false"
+    :valeur-unique="echelle?.valeurUnique ?? null"
+    :statuts="statuts"
+  />
 </template>
 
 <style scoped>
@@ -347,6 +362,87 @@ function selectionnerTerritoire(territoire: Territoire): void {
   max-width: 100%;
 }
 
+.carte-sidebar-liste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.carte-sidebar-liste-resume {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: var(--text-body-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.carte-sidebar-liste-resume::-webkit-details-marker {
+  display: none;
+}
+
+.carte-sidebar-liste-resume:hover {
+  border-color: var(--brand-500);
+}
+
+.carte-sidebar-liste-libelle {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.carte-sidebar-liste-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.carte-sidebar-liste-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.carte-sidebar-liste-option {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: var(--text-body-sm);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.carte-sidebar-liste-option:hover {
+  background: var(--surface-tertiary);
+  color: var(--text-primary);
+}
+
+.carte-sidebar-liste-option.est-active {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-900);
+  font-weight: 600;
+}
+
 .carte-sidebar-niveaux {
   display: flex;
   flex-wrap: wrap;
@@ -434,6 +530,13 @@ function selectionnerTerritoire(territoire: Territoire): void {
   inset: 0;
   z-index: var(--z-drawer);
   background: rgba(0, 0, 0, 0.4);
+}
+
+.carte-sidebar-legende-compacte {
+  position: absolute;
+  left: var(--space-4);
+  bottom: 44px;
+  z-index: var(--z-popover);
 }
 
 @media (max-width: 768px) {

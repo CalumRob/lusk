@@ -31,6 +31,7 @@ import {
   rangDansNiveau,
   statutsSansValeurDuNiveau,
   TYPE_TERRITOIRE_NIVEAU,
+  valeurDeCellule,
   type CarteAcquise,
   type CleAxeCarte,
   type EchelleCarte,
@@ -49,7 +50,7 @@ import {
   type TypeTerritoire,
 } from '@/donnees'
 import { territoiresDepuisReference } from '@/contenu/decouverteV2'
-import { MISE_A_JOUR_REQUISE_TEXT } from '@/atelier/content/atelierContent'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 import type { NiveauMasque } from '@/geo/types'
 import { useGeometrie } from '@/geo/useGeometrie'
 import type { Territoire } from '@/payload/types'
@@ -205,9 +206,6 @@ const niveauxRemplis = computed<NiveauMasque[]>(() => [...(carteAcquise.value?.n
 const niveauxOfferts = computed<NiveauMasque[]>(() =>
   niveauxRemplis.value.filter((niveau) => niveauxGeometrie.value.includes(niveau)))
 
-const niveauxNonPublies = computed<NiveauMasque[]>(() =>
-  NIVEAUX_CARTE.filter((niveau) => carteAcquise.value !== null && !niveauxRemplis.value.includes(niveau)))
-
 const niveau = computed<NiveauMasque>(() => {
   if (niveauxOfferts.value.includes(niveauDemande.value)) return niveauDemande.value
   return niveauxOfferts.value[0] ?? niveauDemande.value
@@ -258,10 +256,7 @@ function surTerritoireClique(cible: { type: TypeTerritoire; territoire: string }
 }
 
 function niveauDuType(type: Territoire['type']): NiveauMasque | null {
-  if (type === 'commune') return 'communes'
-  if (type === 'epci') return 'epcis'
-  if (type === 'departement') return 'departements'
-  return null
+  return NIVEAUX_CARTE.find((niveau) => TYPE_TERRITOIRE_NIVEAU[niveau] === type) ?? null
 }
 
 function rechercherTerritoire(territoire: Territoire): void {
@@ -286,7 +281,7 @@ const focalAffiche = computed<FocalAffiche | null>(() => {
   return {
     nom: choisi.nom || cellule.nom,
     cellule,
-    rang: cellule.statut === 'measured' ? rangDansNiveau(lu, choisi.territoire) : null,
+    rang: valeurDeCellule(cellule) !== null ? rangDansNiveau(lu, choisi.territoire) : null,
   }
 })
 
@@ -334,13 +329,13 @@ function retryValeursLance(): void { retryValeurs.value += 1 }
     </div>
 
     <div v-else class="carte-corps">
-      <div v-if="chargementGeometrie" class="carte-etat" role="status" aria-label="Chargement du fond de carte">
+      <div v-if="chargementGeometrie" class="carte-etat" role="status" :aria-label="CARTE_TEXTES.chargementFond">
         <div class="squelette carte-squelette--carte" />
       </div>
 
       <div v-else-if="erreurGeometrie" class="carte-etat carte-etat--erreur">
         <AppIcon :icone="AlertCircle" :taille="28" class="carte-etat-icone" />
-        <p class="carte-etat-texte">Impossible de charger le fond de carte.</p>
+        <p class="carte-etat-texte">{{ CARTE_TEXTES.erreurFond }}</p>
         <button type="button" class="carte-etat-bouton" @click="rechargerGeometrie">
           {{ CARTE_TEXTES.reessayer }}
         </button>
@@ -383,8 +378,6 @@ function retryValeursLance(): void { retryValeurs.value += 1 }
           :options-par-axe="optionsParAxe"
           :niveau="niveau"
           :niveaux-offerts="niveauxOfferts"
-          :niveaux-non-publies="niveauxNonPublies"
-          :niveau-lu="niveauLu"
           :echelle="echelle"
           :statuts="statuts"
           :focal="focalAffiche"

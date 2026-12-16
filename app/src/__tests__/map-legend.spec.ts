@@ -88,6 +88,20 @@ describe('MapLegend — la légende de la carte v2', () => {
     expect(wrapper.find('.carte-legendes-vide-texte').exists()).toBe(false)
   })
 
+  it('en mode compact, montre la rampe, ses bornes et les statuts aux libellés courts', () => {
+    const wrapper = montage({ compact: true, unite: '%', statuts: ['suppressed', 'not_available'] })
+    expect(wrapper.find('.carte-legendes--compacte').exists()).toBe(true)
+    expect(wrapper.find('.carte-legendes-barre').exists()).toBe(true)
+    expect(wrapper.findAll('.carte-legendes-segment')).toHaveLength(4)
+    expect(wrapper.find('.carte-legendes-bornes').text()).toContain('≤ 20')
+    expect(wrapper.find('.carte-legendes-bornes').text()).toContain('60 et +')
+    expect(wrapper.findAll('.carte-legendes-statut-compact').map((ligne) => ligne.text()))
+      .toEqual(['Valeur masquée', 'Non disponible'])
+    expect(wrapper.find('.carte-legendes-statut-compact span[title]').attributes('title'))
+      .toContain('Valeur masquée selon les règles de diffusion.')
+    expect(wrapper.find('.carte-legendes-entete').element.tagName).toBe('DIV')
+  })
+
   it('se replie et se déplie au clic sur l’en-tête (aria-expanded)', async () => {
     const wrapper = montage()
     expect(wrapper.find('.carte-legendes-entete').attributes('aria-expanded')).toBe('true')

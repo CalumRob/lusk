@@ -2,12 +2,12 @@ import { mount } from '@vue/test-utils'
 
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import MapSidebar from '../components/carte/MapSidebar.vue'
 import { CARTE_TEXTES } from '../carte/content/carteContent'
-import type { CelluleCarte, EchelleCarte, NiveauCarteLu, RangCarte, RessourceCarte } from '../carte/donneesCarte'
+import type { CelluleCarte, EchelleCarte, RangCarte, RessourceCarte } from '../carte/donneesCarte'
 import type { Descripteur, EntreeCatalogue } from '../donnees'
 import { territoiresFixture } from '../payload/fixtures'
 import { routes } from '../router'
@@ -86,11 +86,11 @@ const celluleMesuree: CelluleCarte = {
 const celluleSupprimee: CelluleCarte = {
   territoire: '29001', nom: 'Commune B', position: 2, statut: 'suppressed', valeur: null,
 }
+const celluleMesureeNulle: CelluleCarte = {
+  territoire: '22002', nom: 'Commune D', position: 1, statut: 'measured', valeur: null,
+}
 
-const niveauLu = {
-  niveau: 'communes', type: 'commune', cellules: new Map(), classement: { rangs: [], eligibles: 2, manquants: 0 },
-  rangs: new Map(), remplies: true,
-} as unknown as NiveauCarteLu
+afterEach(() => { vi.unstubAllGlobals() })
 
 function montage(overrides: Record<string, unknown> = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -106,8 +106,6 @@ function montage(overrides: Record<string, unknown> = {}) {
       },
       niveau: 'communes',
       niveauxOfferts: ['communes', 'epcis'],
-      niveauxNonPublies: ['departements'],
-      niveauLu,
       echelle,
       statuts: ['suppressed', 'not_available'],
       focal: null,
@@ -128,17 +126,19 @@ describe('MapSidebar — le panneau de la carte v2', () => {
 
   it('propose toutes les ressources du catalogue par leur libellé, jamais par identifiant', () => {
     const wrapper = montage()
-    const options = wrapper.findAll('#carte-ressource option')
+    const options = wrapper.findAll('.carte-sidebar-liste-option')
     expect(options.map((option) => option.text())).toEqual([
       'Part de passoires thermiques',
       'Part des équipements accessibles',
     ])
-    expect(options.map((option) => option.attributes('value'))).toEqual(['part_passoires', 'aedar_part'])
+    expect(options.map((option) => option.attributes('data-ressource'))).toEqual(['part_passoires', 'aedar_part'])
+    expect(wrapper.text()).not.toContain('part_passoires')
+    expect(wrapper.text()).not.toContain('aedar_part')
   })
 
-  it('émet la ressource choisie', async () => {
+  it('émet la ressource choisie et referme la liste', async () => {
     const wrapper = montage()
-    await wrapper.find('#carte-ressource').setValue('part_passoires')
+    await wrapper.find('[data-ressource="part_passoires"]').trigger('click')
     expect(wrapper.emitted('select-ressource')).toEqual([['part_passoires']])
   })
 
@@ -153,13 +153,23 @@ describe('MapSidebar — le panneau de la carte v2', () => {
     expect(optionsHorizon.map((option) => option.text())).toEqual(['5 min', '10 min'])
   })
 
-  it('n’affiche pas de section coordonnées pour une ressource sans axe', () => {
+  it('titre les sections Donnée et Précisions, sans aucune note de zonage', () => {
+    const wrapper = montage()
+    expect(wrapper.find('#carte-donnee-titre').text()).toBe('Donnée')
+    expect(wrapper.find('#carte-precisions-titre').text()).toBe('Précisions')
+    expect(wrapper.text()).not.toContain('Ressource')
+    expect(wrapper.text()).not.toContain('Coordonnées')
+    expect(wrapper.text()).not.toContain('zonage')
+    expect(wrapper.text()).not.toContain('aires d’attraction')
+  })
+
+  it('n’affiche pas de section précisions pour une ressource sans axe', () => {
     const wrapper = montage({
       ressource: ressourcePassoires,
       coordonnees: {},
       optionsParAxe: {},
     })
-    expect(wrapper.find('#carte-coordonnees-titre').exists()).toBe(false)
+    expect(wrapper.find('#carte-precisions-titre').exists()).toBe(false)
   })
 
   it('émet la clé choisie sur un axe', async () => {
@@ -178,10 +188,10 @@ describe('MapSidebar — le panneau de la carte v2', () => {
     expect(wrapper.emitted('select-niveau')).toEqual([['epcis']])
   })
 
-  it('dit honnêtement les niveaux non publiés et les niveaux de zonage non disponibles', () => {
+  it('n’affiche que les niveaux offerts, sans liste inventée de niveaux absents', () => {
     const wrapper = montage()
-    expect(wrapper.text()).toContain(CARTE_TEXTES.niveauNonPublie('Départements'))
-    expect(wrapper.text()).toContain(CARTE_TEXTES.zonageNonDisponible)
+    expect(wrapper.findAll('[role="radio"]').map((bouton) => bouton.text())).toEqual(['Communes', 'EPCI'])
+    expect(wrapper.text()).not.toContain('Départements')
   })
 
   it('montre le territoire focal avec sa valeur et son rang de la loi', () => {
@@ -200,6 +210,14 @@ describe('MapSidebar — le panneau de la carte v2', () => {
     expect(wrapper.find('.carte-sidebar-focal-valeur').text()).toBe(
       'Valeur masquée selon les règles de diffusion.',
     )
+    expect(wrapper.find('.carte-sidebar-focal-rang').exists()).toBe(false)
+  })
+
+  it('montre un mesuré sans valeur honnête comme un manque lisible, jamais un blanc', () => {
+    const wrapper = montage({
+      focal: { nom: 'Commune D', cellule: celluleMesureeNulle, rang: null },
+    })
+    expect(wrapper.find('.carte-sidebar-focal-valeur').text()).toBe(CARTE_TEXTES.valeurNonFinie)
     expect(wrapper.find('.carte-sidebar-focal-rang').exists()).toBe(false)
   })
 
@@ -238,6 +256,23 @@ describe('MapSidebar — le panneau de la carte v2', () => {
     expect(wrapper.find('.carte-sidebar-rouvrir').exists()).toBe(true)
     await wrapper.find('.carte-sidebar-rouvrir').trigger('click')
     expect(wrapper.find('.carte-sidebar').attributes('aria-hidden')).toBe('false')
+  })
+
+  it('sur mobile, ne grise pas la carte panneau fermé et montre une légende compacte sur la carte', async () => {
+    vi.stubGlobal('matchMedia', (requete: string) => ({
+      matches: true, media: requete, addEventListener() {}, removeEventListener() {},
+    }))
+    const wrapper = montage()
+    expect(wrapper.find('.carte-sidebar').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.find('.carte-sidebar-fond').exists()).toBe(false)
+    expect(wrapper.find('.carte-sidebar-rouvrir').exists()).toBe(true)
+    const compacte = wrapper.find('.carte-sidebar-legende-compacte')
+    expect(compacte.exists()).toBe(true)
+    expect(compacte.find('.carte-legendes-barre').exists()).toBe(true)
+
+    await wrapper.find('.carte-sidebar-rouvrir').trigger('click')
+    expect(wrapper.find('.carte-sidebar-fond').exists()).toBe(true)
+    expect(wrapper.find('.carte-sidebar-legende-compacte').exists()).toBe(false)
   })
 
   it('remonte le territoire recherché', async () => {

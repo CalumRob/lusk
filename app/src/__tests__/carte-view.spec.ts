@@ -275,11 +275,11 @@ describe('CarteView v2 — la ressource par défaut et ses valeurs', () => {
 })
 
 describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées contraintes', () => {
-  it('passe à une ressource valeur avec son axe, n’offre que les niveaux remplis et le dit', async () => {
+  it('passe à une ressource valeur avec son axe et n’offre que les niveaux remplis', async () => {
     const fetchMock = fixtureFetch()
     const { wrapper, carte } = await monter({ fetchImpl: fetchMock })
 
-    await wrapper.find('#carte-ressource').setValue('prix_m2')
+    await wrapper.find('[data-ressource="prix_m2"]').trigger('click')
     await flushPromises()
     await flushPromises()
 
@@ -290,7 +290,7 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
     expect((wrapper.find('#carte-axe-annee').element as HTMLSelectElement).value).toBe('2023')
 
     expect(wrapper.findAll('[role="radio"]').map((bouton) => bouton.text())).toEqual(['Communes'])
-    expect(wrapper.text()).toContain(CARTE_TEXTES.niveauNonPublie('EPCI, Départements'))
+    expect(wrapper.text()).not.toContain('Niveau non publié')
     expect(propertiesFeature(carte, 'communes', '22001')).toMatchObject({ valeur: 3200, statut: 'measured' })
     expect(propertiesFeature(carte, 'communes', '22002')).toMatchObject({ valeur: null, statut: 'suppressed' })
     expect(wrapper.find('.carte-sidebar-source').text()).toBe('Source : 2026-11')
@@ -308,7 +308,7 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
     const fetchMock = fixtureFetch()
     const { wrapper, carte } = await monter({ fetchImpl: fetchMock })
 
-    await wrapper.find('#carte-ressource').setValue('aedar_part')
+    await wrapper.find('[data-ressource="aedar_part"]').trigger('click')
     await flushPromises()
     await flushPromises()
 
@@ -343,8 +343,8 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
       '/api/v2/values/aedar_part?typequ=D108',
       '/api/v2/values/aedar_part?typequ=ensemble',
     ])
-    // Les libellés seuls sont lecteur : jamais la clé technique dans une option.
-    expect(wrapper.find('#carte-axe-typequ').text()).toContain('CENTRE DE SANTÉ')
+    // Les libellés seuls sont lecteur, en casse de phrase : jamais la clé technique.
+    expect(wrapper.find('#carte-axe-typequ').text()).toContain('Centre de santé')
     expect(wrapper.find('#carte-axe-typequ').text()).not.toContain('D108')
   })
 

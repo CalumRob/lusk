@@ -17,7 +17,7 @@ import { porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
  * The one "has a value" predicate of the law (owner decision 2026-12-09): the
  * Statut de Cellule carries a value and the slot's number is finite.
  */
-function aValeur(statut: CelluleStatus, nombre: number | null): nombre is number {
+export function aValeur(statut: CelluleStatus, nombre: number | null): nombre is number {
   return porteValeur(statut) && typeof nombre === 'number' && Number.isFinite(nombre)
 }
 

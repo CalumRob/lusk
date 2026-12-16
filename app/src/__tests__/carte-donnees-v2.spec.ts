@@ -14,6 +14,7 @@ import {
   statutsSansValeurDuNiveau,
   type RessourceCarte,
 } from '@/carte/donneesCarte'
+import { libelleCleV2 } from '@/contenu/libellesV2'
 import { territoiresFixture } from '@/payload/fixtures'
 import { creerApiV2Fixture, type RessourceV2Fixture } from './helpers/v2ApiFixture'
 
@@ -122,6 +123,15 @@ describe('carte v2 — modèles de ressources depuis le catalogue', () => {
     expect(passoires.sourcesLigne).toContain('INSEE - Recensement')
     expect(passoires.sourcesLigne).toContain('2023')
     expect(prix.sourcesLigne).toBe('2026-11')
+
+    // Les libellés BPE sont en casse de phrase pour l'affichage ; la table reste verbatim.
+    const aedar = modeles.find((modele) => modele.id === 'aedar_part')!
+    const typequ = aedar.axes.find((axe) => axe.nom === 'typequ')!
+    expect(typequ.cles.find((cle) => cle.cle === 'D265')?.libelle).toBe('Médecin généraliste')
+    expect(typequ.cles.find((cle) => cle.cle === 'A129')?.libelle).toBe('Mairie')
+    expect(libelleCleV2('aedar_part', 'typequ', 'D265')).toBe('MÉDECIN GÉNÉRALISTE')
+    expect(aedar.axes.find((axe) => axe.nom === 'mode')?.cles.find((cle) => cle.cle === 'walk')?.libelle)
+      .toBe('À pied')
 
     const lue = await acquerirCarte({
       ressource: prix,
@@ -234,6 +244,36 @@ describe('carte v2 — acquisition réelle par la couche et la loi', () => {
     expect(carte.lignes.communes.cellules.get('29001')).toMatchObject({ statut: 'not_available', valeur: null })
     expect(carte.lignes.epcis.classement.eligibles).toBe(0)
     expect([...carte.lignes.epcis.cellules.values()].every((cellule) => cellule.statut === 'not_available')).toBe(true)
+  })
+
+  it('traite un mesuré sans valeur par le prédicat de la loi : manque lisible, jamais rempli', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({
+      reference: territoiresFixture,
+      ressources: [{
+        id: 'part_passoires',
+        unit: '%',
+        composable: true,
+        sources: [SOURCE_INSEE],
+        valeurs: (membre) => {
+          if (membre.type === 'commune') {
+            return { statut: 'measured', numerateur: 1e308, denominateur: 1e-308 }
+          }
+          if (membre.type === 'epci') return { numerateur: 10, denominateur: 100 }
+          return { statut: 'not_available' }
+        },
+      }],
+    }))
+    const [referenceLue, catalogueLue] = await Promise.all([reference(), catalogue()])
+    const ressource = modelesRessourcesCarte(catalogueLue).find((modele) => modele.id === 'part_passoires')!
+    const carte = await acquerirCarte({ ressource, coordonnees: {}, reference: referenceLue })
+
+    expect(carte.lignes.communes.cellules.get('22001')).toMatchObject({ statut: 'measured', valeur: null })
+    expect(carte.lignes.communes.remplies).toBe(false)
+    expect(carte.niveauxRemplis).toEqual(['epcis'])
+    expect(statutsSansValeurDuNiveau(carte.lignes.communes)).toEqual(['valeur_non_finie'])
+    expect(carte.lignes.communes.rangs.has('22001')).toBe(false)
+    expect(rangDansNiveau(carte.lignes.communes, '22001')).toBeNull()
+    expect(echelleCarte(carte, 'communes', '#2f4745').seuils).toEqual([])
   })
 
   it('n’interroge l’AEDAR que pour le type d’équipement choisi, à la coordonnée multi-axes', async () => {

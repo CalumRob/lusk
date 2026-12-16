@@ -29,8 +29,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import {
-  analyserRequete, approxEgal, creerAlea, demarrerServeurVite, installerFetchV2,
-  tirerUn, trouverLigneBrute, valeurPropreIndependante,
+  analyserRequete, approxEgal, creerAlea, demarrerServeurVite, echantillonnerCoordonnees,
+  installerFetchV2, trouverLigneBrute, valeurPropreIndependante,
 } from './lib/v2-data-check-core.mjs'
 
 const appRoot = process.cwd()
@@ -56,21 +56,6 @@ const rapport = {
   },
   resources: [],
   failures: [],
-}
-
-/** One valid coordinate from the descriptor: a valid-combination block when declared, random keys inside it. */
-function echantillonnerCoordonnee (descripteur, alea) {
-  const axes = descripteur.axes ?? []
-  if (!axes.length) return {}
-  const blocs = Array.isArray(descripteur.valid_combinations) && descripteur.valid_combinations.length
-    ? descripteur.valid_combinations : null
-  const bloc = blocs ? tirerUn(blocs, alea) : null
-  const coordonnees = {}
-  for (const axe of axes) {
-    const autorisees = bloc && Array.isArray(bloc[axe.name]) ? bloc[axe.name] : axe.keys
-    coordonnees[axe.name] = tirerUn(autorisees, alea)
-  }
-  return coordonnees
 }
 
 /** Independent raw values (unit-scaled) of one level, aligned to rawReference members of that type. */
@@ -167,13 +152,14 @@ try {
 
     try {
       if (!ressource) throw new Error('Ressource absente des modèles de la carte.')
-      const coordonnees = echantillonnerCoordonnee(descripteur, rng)
+      const plan = echantillonnerCoordonnees(descripteur, rng)
+      const coordonnees = plan.samples[0]
       resultatRessource.coordinates = coordonnees
       if (!coordonneesValides(ressource, coordonnees)) {
         echecsRessource({ kind: 'invalid_coordinate', coordinate: coordonnees })
       }
       const aTypequ = (descripteur.axes ?? []).some((axe) => axe.name === 'typequ')
-      const typequ = aTypequ ? coordonnees.typequ : null
+      const typequ = aTypequ ? plan.typequ : null
       const rawResource = await lireRessourceBrute(id, typequ)
       const echelle = echelleUnite(rawResource.descriptor.unit)
       const rawRowIndex = trouverLigneBrute(rawResource, coordonnees)
@@ -184,7 +170,8 @@ try {
         const acquise = await acquerirCarte({ ressource, coordonnees, reference: referenceLue })
 
         const niveauxAttendus = NIVEAUX_CARTE.filter((niveau) =>
-          positionsParNiveau[niveau].some(({ position }) => rawRow.statuses[position] === 'measured'))
+          valeursNiveauIndependantes(rawResource, rawRow, positionsParNiveau[niveau], echelle)
+            .some((cellule) => cellule.statut === 'measured' && cellule.valeur !== null))
         const niveauxRemplisMap = [...acquise.niveauxRemplis].sort()
         if (JSON.stringify(niveauxRemplisMap) !== JSON.stringify([...niveauxAttendus].sort())) {
           echecsRessource({

@@ -4,9 +4,13 @@
  * Aucun identifiant technique n'entre dans un texte lecteur.
  */
 
-import { celluleStatusReason, type CelluleStatus } from '@/payload/celluleStatus'
+import { celluleStatusReason } from '@/payload/celluleStatus'
 import { formatServedRank } from '@/fiche/figureGrammaire'
-import { LIBELLES_STATUTS_COURTS } from './content/carteContent'
+import {
+  CARTE_TEXTES,
+  LIBELLES_STATUTS_COURTS,
+  type StatutSansValeurCarte,
+} from './content/carteContent'
 import type { RangCarte } from './donneesCarte'
 
 const FORMATEUR_NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
@@ -25,12 +29,13 @@ export function texteValeurCarte(valeur: number | null, unite: string): string {
 }
 
 /** La raison lecteur d'un statut sans valeur (source unique, `celluleStatus.ts`). */
-export function texteStatutCarte(statut: CelluleStatus): string {
+export function texteStatutCarte(statut: StatutSansValeurCarte): string {
+  if (statut === 'valeur_non_finie') return CARTE_TEXTES.valeurNonFinie
   return celluleStatusReason(statut) ?? ''
 }
 
-/** Libellé court d'un statut sans valeur (survol). */
-export function texteStatutCourtCarte(statut: CelluleStatus): string {
+/** Libellé court d'un statut sans valeur (survol, légende compacte). */
+export function texteStatutCourtCarte(statut: StatutSansValeurCarte): string {
   return LIBELLES_STATUTS_COURTS[statut]
 }
 

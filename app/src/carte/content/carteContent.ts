@@ -38,18 +38,23 @@ export const CARTE_DEFAUTS: DefautsCarte = Object.freeze({
 
 export const CARTE_TEXTES = {
   titrePanneau: 'Carte',
+  ariaOuvrirPanneau: 'Ouvrir les options de la carte',
+  ariaFermerPanneau: 'Fermer les options de la carte',
+  ariaPanneau: 'Options de la carte',
+  ariaNiveau: 'Niveau de la carte',
+  ariaCarte: 'Carte interactive',
+  erreurCarteConsole: 'MapLibre — erreur carte :',
+  erreurCarteInconnue: 'Erreur inconnue',
   panneauDonnee: 'Donnée',
-  libelleRessource: 'Ressource',
-  panneauCoordonnees: 'Coordonnées',
+  panneauPrecisions: 'Précisions',
   panneauNiveau: 'Niveau',
-  niveauNonPublie: (noms: string): string => `Niveau non publié pour cette donnée : ${noms}.`,
-  zonageNonDisponible:
-    'Les aires d’attraction des villes, unités urbaines et bassins de vie ne sont pas publiés ; niveaux de zonage non disponibles.',
   panneauFocal: 'Territoire sélectionné',
   focalVide: 'Recherchez un territoire ou cliquez-le sur la carte.',
   rang: 'Rang',
   source: 'Source',
   chargementCarte: 'Chargement de la carte…',
+  chargementFond: 'Chargement du fond de carte',
+  erreurFond: 'Impossible de charger le fond de carte.',
   chargementValeurs: 'Chargement des valeurs…',
   erreurDonnees: 'Impossible de charger les données de la carte.',
   erreurValeurs: 'Impossible de charger les valeurs de cette donnée.',
@@ -58,14 +63,20 @@ export const CARTE_TEXTES = {
   fondDetail: 'La géométrie des territoires n’est pas encore publiée.',
   voirFiche: 'Voir la fiche',
   legendeTitreParDefaut: 'Légende',
+  ariaLegende: (titre: string): string => `Légende — ${titre}`,
   legendeSansValeur: 'Aucune valeur publiée à ce niveau.',
+  legendeCompacteAria: (titre: string): string => `Légende compacte — ${titre}`,
+  valeurNonFinie: 'Valeur non disponible : le résultat n’est pas un nombre fini.',
 } as const
 
-/** Libellé court d'un Statut de Cellule sans valeur (survol, puce). */
-export const LIBELLES_STATUTS_COURTS: Readonly<Record<CelluleStatus, string>> = Object.freeze({
-  measured: '',
+/** Un statut sans valeur affichable sur la carte, y compris un mesuré sans nombre honnête. */
+export type StatutSansValeurCarte = Exclude<CelluleStatus, 'measured'> | 'valeur_non_finie'
+
+/** Libellé court d'un Statut de Cellule sans valeur (survol, légende compacte). */
+export const LIBELLES_STATUTS_COURTS: Readonly<Record<StatutSansValeurCarte, string>> = Object.freeze({
   suppressed: 'Valeur masquée',
   not_available: 'Non disponible',
   unsupported: 'Non pris en charge',
   not_published: 'Non publié',
+  valeur_non_finie: 'Non disponible',
 })

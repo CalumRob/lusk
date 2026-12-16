@@ -32,18 +32,20 @@ import type {
   TypeTerritoire,
 } from '@/donnees'
 import {
+  aValeur,
   lireValeurPropre,
   rangsLigne,
   type ClassementGroupe,
   type RangMembre,
 } from '@/comparaison/loi'
 import { decouverteDepuisCatalogue } from '@/contenu/decouverteV2'
+import { sentenceCaseLabel } from '@/contenu/libellesV2'
 import { sourceLigne } from '@/cahier/figure/sources'
 
 type SourceCarte = Parameters<typeof sourceLigne>[0]
 import type { CelluleStatus } from '@/payload/celluleStatus'
 import { NIVEAUX_MASQUE, type NiveauMasque } from '@/geo/types'
-import { CARTE_DEFAUTS } from './content/carteContent'
+import { CARTE_DEFAUTS, type StatutSansValeurCarte } from './content/carteContent'
 import { echelleChoroplethe, rampeDivergente } from './couleurs'
 import { echelleValeurs, type Echelle } from './seuils'
 
@@ -94,8 +96,11 @@ export function modelesRessourcesCarte(catalogue: Catalogue): RessourceCarte[] {
     const decouverteRessource = parId.get(entree.id) ?? decouverte.find((r) => r.resource_id === entree.id)
     const axes = (decouverteRessource?.cellule?.coordinates ?? []).map((coordinate) => ({
       nom: coordinate.name,
-      libelle: coordinate.label ?? '',
-      cles: coordinate.values.map((valeur) => ({ cle: valeur.value, libelle: valeur.label })),
+      libelle: sentenceCaseLabel(coordinate.label ?? ''),
+      cles: coordinate.values.map((valeur) => ({
+        cle: valeur.value,
+        libelle: sentenceCaseLabel(valeur.label),
+      })),
     }))
     const sources = decouverteRessource?.sourcesDeclarees ?? []
     const lignesSources = [...new Set(sources.map(sourceLigne).filter((ligne) => ligne.trim().length > 0))]
@@ -361,15 +366,14 @@ function lireNiveau(
   const rangs = new Map<string, RangMembre>()
   positions.forEach(({ membre, position }, rangIndex) => {
     const lecture = ressourceLue.lecture(ligneIndex, position)
-    const resultat = lecture.statut === 'measured'
-      ? lireValeurPropre(ressourceLue, ligneIndex, position)
-      : null
+    const resultat = lireValeurPropre(ressourceLue, ligneIndex, position)
+    const valeur = aValeur(lecture.statut, resultat.valeur) ? resultat.valeur : null
     cellules.set(membre.id, {
       territoire: membre.id,
       nom: membre.nom,
       position,
       statut: lecture.statut,
-      valeur: resultat === null ? null : resultat.valeur,
+      valeur,
     })
     const rang = classement.rangs[rangIndex]
     if (rang && rang.position !== null) rangs.set(membre.id, rang)
@@ -382,7 +386,7 @@ function lireNiveau(
     rangs,
     remplies: positions.some(({ membre }) => {
       const cellule = cellules.get(membre.id)
-      return cellule?.statut === 'measured'
+      return cellule !== undefined && aValeur(cellule.statut, cellule.valeur)
     }),
   }
 }
@@ -434,12 +438,30 @@ export function celluleDansNiveau(niveauLu: NiveauCarteLu, territoireId: string)
   return niveauLu.cellules.get(territoireId) ?? null
 }
 
+/**
+ * Le statut sans valeur d'une cellule lue par la loi : un mesuré dont le
+ * nombre n'est pas honnête (valeur nulle, p. ex. débordement) est un manque
+ * lisible, jamais un blanc ni un zéro.
+ */
+export function valeurDeCellule(cellule: CelluleCarte): number | null {
+  return aValeur(cellule.statut, cellule.valeur) ? cellule.valeur : null
+}
+
+export function statutSansValeurDeCellule(cellule: CelluleCarte): StatutSansValeurCarte | null {
+  if (valeurDeCellule(cellule) !== null) return null
+  if (cellule.statut === 'measured') return 'valeur_non_finie'
+  return cellule.statut
+}
+
 /** Les statuts sans valeur présents dans un niveau, dans l'ordre de la carte. */
-export function statutsSansValeurDuNiveau(niveauLu: NiveauCarteLu): CelluleStatus[] {
-  const ordre: readonly CelluleStatus[] = ['suppressed', 'not_available', 'unsupported', 'not_published']
-  const presents = new Set<CelluleStatus>()
+export function statutsSansValeurDuNiveau(niveauLu: NiveauCarteLu): StatutSansValeurCarte[] {
+  const ordre: readonly StatutSansValeurCarte[] = [
+    'suppressed', 'not_available', 'unsupported', 'not_published', 'valeur_non_finie',
+  ]
+  const presents = new Set<StatutSansValeurCarte>()
   for (const cellule of niveauLu.cellules.values()) {
-    if (cellule.statut !== 'measured') presents.add(cellule.statut)
+    const statut = statutSansValeurDeCellule(cellule)
+    if (statut !== null) presents.add(statut)
   }
   return ordre.filter((statut) => presents.has(statut))
 }
@@ -467,9 +489,8 @@ export function echelleCarte(
   const niveauLu = carte.lignes[niveau]
   const valeurs: number[] = []
   for (const cellule of niveauLu.cellules.values()) {
-    if (cellule.statut === 'measured' && typeof cellule.valeur === 'number' && Number.isFinite(cellule.valeur)) {
-      valeurs.push(cellule.valeur)
-    }
+    const valeur = cellule.valeur
+    if (aValeur(cellule.statut, valeur)) valeurs.push(valeur)
   }
   const echelle = echelleValeurs(valeurs)
   const couleurs = echelle.type === 'divergente'

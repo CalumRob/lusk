@@ -24,7 +24,7 @@ import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
-import { MISE_A_JOUR_REQUISE_TEXT } from '@/atelier/content/atelierContent'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
