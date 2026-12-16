@@ -3,10 +3,10 @@
  * Le Cahier Mobilité de production sur la couche v2 (#1505).
  *
  * La page Territoire ne monte plus le wrapper AEDAR v1 : le contenu vient du
- * Cahier `resolveMobiliteThemeContent` alimenté par `donneesMobiliteV2.ts`, et
- * le composant partagé `VarianteCahierLibre` rend les figures et le PDF.
- * Le générateur PDF garde la même frontière paresseuse : le composeur (et
- * jsPDF) n'est chargé qu'à l'intention d'export.
+ * Cahier `resolveMobiliteThemeContent` complété par les sections AEDAR v2
+ * (`aedarMobiliteV2.ts`), et le composant partagé `VarianteCahierLibre` rend
+ * les figures et le PDF. Le générateur PDF garde la même frontière paresseuse :
+ * le composeur (et jsPDF) n'est chargé qu'à l'intention d'export.
  */
 import { shallowRef } from 'vue'
 import VarianteCahierLibre from '../prototype/VarianteCahierLibre.vue'
@@ -40,5 +40,8 @@ const pdfGenerator = shallowRef<CahierPdfGenerator | null>((request, options) =>
     layout-variant="indexed-sections"
     page-unique
     network-figure-variant="traces"
+    aedar-access-enabled
+    aedar-status="ready"
+    comparison-status="ready"
   />
 </template>

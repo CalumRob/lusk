@@ -24,6 +24,14 @@ import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import ProductionMobiliteV2 from '@/fiche/mobilite/ProductionMobiliteV2.vue'
 import { acquerirMobiliteV2, resoudreMobiliteV2, type ResolutionMobiliteV2 } from '@/fiche/mobilite/donneesMobiliteV2'
 import {
+  acquerirAedarV2,
+  appliquerSectionsAedarV2,
+  cataloguePorteAedarV2,
+  type DonneesAedarV2,
+} from '@/fiche/mobilite/aedarMobiliteV2'
+import { fetchAedarDiversityLossMapLegend } from '@/fiche/content/aedarDiversityLossMaps'
+import type { AedarDiversityLossMapMetadata } from '@/fiche/content/aedarDiversityLossMaps'
+import {
   catalogue as chargerCatalogueV2,
   reference as chargerReferenceV2,
   type Catalogue,
@@ -151,10 +159,13 @@ watch(resolutionSelection, (resolutionActive) => {
 
 const faits = shallowRef<TerritoryFacts | null>(null)
 const faitsResolution = shallowRef<ResolutionMobiliteV2 | null>(null)
+const donneesAedar = shallowRef<DonneesAedarV2 | null>(null)
+const legendPerte = ref<AedarDiversityLossMapMetadata>({ status: 'loading', legend: null })
 const statutFaits = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const erreurFaits = ref<string | null>(null)
 const retryFaits = ref(0)
 let sequenceFaits = 0
+let sequenceLegende = 0
 
 watch([
   referenceV2,
@@ -184,21 +195,66 @@ watch([
       catalogue,
     })
     if (cancelled || sequence !== sequenceFaits) return
+    let aedar: DonneesAedarV2 | null = null
+    if (cataloguePorteAedarV2(catalogue)) {
+      try {
+        aedar = await acquerirAedarV2({
+          reference,
+          catalogue,
+          cible: resultat.cible,
+          focalPos: resultat.focalPos,
+          comparaison: resultat.resolution.comparaison,
+          territory: resultat.facts.territory,
+        })
+      } catch {
+        aedar = null
+      }
+      if (cancelled || sequence !== sequenceFaits) return
+    }
     faits.value = resultat.facts
     faitsResolution.value = resultat.resolution
+    donneesAedar.value = aedar
     statutFaits.value = 'ready'
   } catch (error) {
     if (cancelled || sequence !== sequenceFaits) return
     faits.value = null
     faitsResolution.value = null
+    donneesAedar.value = null
     erreurFaits.value = error instanceof Error ? error.message : String(error)
     statutFaits.value = 'error'
   }
 }, { immediate: true })
 
+// Les légendes des cartes de perte AEDAR sont des actifs statiques (sidecars
+// JSON des images publiées), chargés seulement quand les figures de la page 1
+// sont effectivement construites depuis la couche v2.
+watch([faits, donneesAedar, retryFaits], async ([territoire, aedar], _old, onCleanup) => {
+  const sequence = ++sequenceLegende
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  if (!territoire || !aedar) {
+    legendPerte.value = { status: 'loading', legend: null }
+    return
+  }
+  legendPerte.value = { status: 'loading', legend: null }
+  try {
+    const legend = await fetchAedarDiversityLossMapLegend(territoire.territory)
+    if (!cancelled && sequence === sequenceLegende) {
+      legendPerte.value = { status: 'ready', legend }
+    }
+  } catch {
+    if (!cancelled && sequence === sequenceLegende) {
+      legendPerte.value = { status: 'unavailable', legend: null }
+    }
+  }
+}, { immediate: true })
+
 const contenuMobilite = computed(() => {
   if (!faits.value || statutFaits.value !== 'ready') return null
-  return resolveMobiliteThemeContent(faits.value, undefined, { accesV2Indisponible: true })
+  const base = resolveMobiliteThemeContent(faits.value, undefined, { accesV2Indisponible: !donneesAedar.value })
+  return donneesAedar.value
+    ? appliquerSectionsAedarV2(base, donneesAedar.value, legendPerte.value)
+    : base
 })
 const paginationCahier = computed(() =>
   contenuMobilite.value

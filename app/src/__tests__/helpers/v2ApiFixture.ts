@@ -317,6 +317,18 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
       }
       let lignes = lignesDe(def, membres)
       const params = new URLSearchParams(requete)
+      const cibles = params.getAll('cibles')
+      let positionsCibles: number[] | null = null
+      if (cibles.length > 0) {
+        positionsCibles = cibles.map((cible) => {
+          const [type, ...reste] = cible.split(':')
+          const idCible = reste.join(':')
+          return membres.findIndex((membre) => membre.type === type && membre.id === idCible)
+        })
+        if (positionsCibles.some((position) => position < 0)) {
+          return reponseJson({ detail: { code: 'target_not_found', message: 'Cible inconnue.' } }, 404)
+        }
+      }
       const typequ = params.get('typequ')
       if (typequ !== null) {
         lignes = lignes.filter((ligne) => (ligne.coordinate as Record<string, string>).typequ === typequ)
@@ -324,12 +336,32 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
           return reponseJson({ detail: { code: 'key_not_found', message: `Clé typequ inconnue : ${typequ}.` } }, 404)
         }
       }
+      if (positionsCibles !== null) {
+        lignes = lignes.map((ligne) => {
+          const ligneComplete = ligne as Record<string, unknown>
+          return {
+            ...ligneComplete,
+            ...(Array.isArray(ligneComplete.values)
+              ? { values: positionsCibles!.map((position) => (ligneComplete.values as unknown[])[position]) }
+              : {}),
+            ...(Array.isArray(ligneComplete.numerators)
+              ? { numerators: positionsCibles!.map((position) => (ligneComplete.numerators as unknown[])[position]) }
+              : {}),
+            ...(Array.isArray(ligneComplete.denominators)
+              ? { denominators: positionsCibles!.map((position) => (ligneComplete.denominators as unknown[])[position]) }
+              : {}),
+            statuses: positionsCibles!.map((position) => (ligneComplete.statuses as unknown[])[position]),
+            source_set_indexes: positionsCibles!.map((position) => (ligneComplete.source_set_indexes as unknown[])[position]),
+          }
+        })
+      }
       return reponseJson({
         resource_id: id,
         content_hash: 'aa'.repeat(32),
         reference_version: version,
         target_set: 'tous_territoires',
         descriptor: descripteur,
+        ...(cibles.length > 0 ? { targets: cibles } : {}),
         rows: lignes,
       })
     }

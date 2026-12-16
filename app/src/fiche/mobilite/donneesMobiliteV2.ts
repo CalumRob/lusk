@@ -34,6 +34,7 @@ import {
   type SourceDescripteur,
   type TypeTerritoire,
 } from '@/donnees'
+export type { MembreReference }
 import { catalogue, reference, ressource } from '@/donnees'
 import {
   combinaisonLigne,
@@ -308,11 +309,11 @@ function provenanceDepuisSource(source: SourceDescripteur): FactProvenance {
     referenceDate: source.observation_date,
     publicationDate: source.publication_date,
     licence: source.license,
-    url: null,
+    url: source.url ?? null,
   }
 }
 
-function provenanceDeCellule(
+export function provenanceDeCellule(
   ressourceLue: RessourceLue,
   ligne: LigneRessource,
   position: number,
@@ -371,7 +372,7 @@ function statistiquesRessource(ressourceLue: RessourceLue, ligne: LigneRessource
   }
 }
 
-function rangDansGroupe(
+export function classementOriente(
   ressourceLue: RessourceLue,
   ligneIndex: number,
   eligibles: readonly number[],
@@ -419,7 +420,7 @@ function comparaisonPour(
     }
     : null
   const rank = propre !== null && assezDeValeurs
-    ? rangDansGroupe(ressourceLue, ligneIndex, positions, propre, direction)
+    ? classementOriente(ressourceLue, ligneIndex, positions, propre, direction)
     : null
   return {
     comparison: { direction, scope, rank, reference },
@@ -437,7 +438,7 @@ interface ContexteAcquisition {
   readonly ressources: ReadonlyMap<string, RessourceLue>
 }
 
-function trouverLigne(ressourceLue: RessourceLue, coordinates: Readonly<Record<string, string>>): number {
+export function trouverLigne(ressourceLue: RessourceLue, coordinates: Readonly<Record<string, string>>): number {
   const axes = ressourceLue.descripteur.axes
   const index = ressourceLue.lignes.findIndex((ligne) =>
     axes.length === Object.keys(coordinates).length &&
@@ -610,6 +611,9 @@ export interface OptionsAcquisitionMobiliteV2 {
 export interface ResultatAcquisitionMobiliteV2 {
   readonly facts: TerritoryFacts
   readonly resolution: ResolutionMobiliteV2
+  /** La cible résolue et sa position dans la référence vivante (page 1 v2). */
+  readonly cible: MembreReference
+  readonly focalPos: number
 }
 
 /**
@@ -686,5 +690,5 @@ export async function acquerirMobiliteV2(
       comparisonStatistic: resolution.comparaison !== null ? 'moyenne_poolee' : 'median',
     },
   }
-  return { facts: factsTerritoire, resolution }
+  return { facts: factsTerritoire, resolution, cible, focalPos }
 }

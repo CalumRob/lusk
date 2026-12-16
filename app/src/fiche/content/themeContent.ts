@@ -2,6 +2,7 @@ import type { ThemeMetadata, TrajectoryMetadata } from '@/payload/types'
 import type { AedarFact } from './aedarApiClient'
 import type {
   ComparisonRank,
+  ComparisonScope,
   FactAvailability,
   FactProvenance,
   NumericFact,
@@ -192,11 +193,28 @@ export interface AedarEquipmentQuantileStatistic {
   axisLabel: string
 }
 
+/**
+ * Lecture v2 du Bac à sable (#1505) : l'identité du territoire et le groupe
+ * comparé (positions de la référence vivante) voyagent avec l'évidence pour que
+ * la sélection d'un TYPEQU lise la couche v2 et la loi, sans client v1.
+ */
+export interface AedarEquipmentExplorerV2 {
+  readonly focal: { readonly type: string; readonly id: string }
+  readonly focalPosition: number
+  /** Positions du groupe comparé dans la référence, ou null pour une lecture focal seul. */
+  readonly group: readonly number[] | null
+  readonly scope: ComparisonScope | null
+  readonly comparisonLabel: string | null
+  readonly referenceVersion: string
+}
+
 export interface AedarEquipmentExplorerEvidence {
   kind: 'aedar-equipment-explorer'
   comparison?: import('./aedarComparisonClient').AedarComparisonEvidence | null
   comparisonRequest?: import('./aedarComparisonClient').AedarComparisonRequest | null
   reference?: import('./aedarAccessSection').AedarEquipmentReferenceTarget | null
+  /** Présent sur le Cahier v2 : la lecture par TYPEQU passe par `donnees/` + la loi. */
+  v2Aedar?: AedarEquipmentExplorerV2 | null
   contentVersion: string
   referenceContentVersion: string
   facts: readonly AedarFact[]

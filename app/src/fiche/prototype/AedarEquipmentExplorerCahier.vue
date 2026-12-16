@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { chargerDetailExplorateurV2 } from '@/fiche/mobilite/aedarMobiliteV2'
 import type { AedarFact } from '@/fiche/content/aedarApiClient'
 import { fetchAedarAggregates } from '@/fiche/content/aedarApiClient'
 import { fetchAedarComparison } from '@/fiche/content/aedarComparisonClient'
@@ -49,6 +50,7 @@ const emit = defineEmits<{
 const HORIZONS = AEDAR_EQUIPMENT_BUCKET_HORIZONS
 
 const nativeRender = useCahierNativeRender()
+const v2Meta = computed(() => props.evidence.v2Aedar ?? null)
 const selectedTypequ = ref(nativeRender?.typequ ?? props.evidence.initialTypequ)
 const selectedDetail = ref<AedarFact | null>(null)
 const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('loading')
@@ -67,6 +69,7 @@ const comparisonIdentity = computed(() => JSON.stringify([selectedTypequ.value, 
 let comparisonIdentitySeen: string | null = null
 let comparisonRetrySeen = 0
 watch([comparisonIdentity, comparisonRetry, () => props.chapterActive !== false, () => props.comparisonLayerSupported], async (_value, _old, cleanup) => {
+  if (v2Meta.value) return
   const request = props.evidence.comparisonRequest
   const reference = props.evidence.reference
   const fact = selectedBaseFact.value
@@ -121,14 +124,18 @@ watch([comparisonIdentity, comparisonRetry, () => props.chapterActive !== false,
   }
 }, { immediate: true })
 const activeComparison = computed(() => detailComparison.value ?? props.evidence.comparison ?? null)
-const comparisonLabel = computed(() => props.evidence.comparisonRequest?.label
-  ?? (props.evidence.reference ? `Moyenne de ${props.evidence.reference.label}` : null))
+const comparisonLabel = computed(() => v2Meta.value
+  ? v2Meta.value.comparisonLabel
+  : (props.evidence.comparisonRequest?.label
+    ?? (props.evidence.reference ? `Moyenne de ${props.evidence.reference.label}` : null)))
 const explorerReading = computed(() => ({
   fact: selectedFact.value,
   baseFact: selectedBaseFact.value,
   comparison: activeComparison.value,
   referenceDetail: referenceDetail.value,
-  comparisonRequestPresent: Boolean(props.evidence.comparisonRequest),
+  comparisonRequestPresent: v2Meta.value
+    ? (v2Meta.value.group?.length ?? 0) > 0
+    : Boolean(props.evidence.comparisonRequest),
   comparisonLabel: comparisonLabel.value,
   comparisonLayerSupported: props.comparisonLayerSupported,
   volumeYAxisTitle: props.evidence.volumeYAxisTitle,
@@ -145,6 +152,7 @@ const detailIdentity = computed(() => {
 let detailIdentitySeen: string | null = null
 watch([selectedTypequ, detailRetry, detailIdentity, () => props.chapterActive !== false],
   async ([typequ, , identityAtStart], _old, onCleanup) => {
+  if (v2Meta.value) return
   // Another equipment/territory/publication releases the previous detail; a
   // chapter visit alone keeps it.
   if (detailIdentity.value !== detailIdentitySeen) {
@@ -183,6 +191,51 @@ watch([selectedTypequ, detailRetry, detailIdentity, () => props.chapterActive !=
     else detailStatus.value = 'error'
   }
 }, { immediate: true })
+
+/**
+ * #1505 — le TYPEQU du Bac à sable sur la couche v2 et la loi : le détail et
+ * sa comparaison viennent de `chargerDetailExplorateurV2` (cibles pour un seul
+ * territoire, ressource filtrée en entier quand le groupe comparé est actif).
+ * Aucun client sémantique v1 n'est appelé dans ce mode.
+ */
+let v2IdentitySeen: string | null = null
+watch([v2Meta, selectedTypequ, detailRetry, comparisonRetry, () => props.chapterActive !== false],
+  async ([meta, typequ, , , active], _old, onCleanup) => {
+    if (!meta) return
+    const identite = JSON.stringify([meta.focal, meta.group, meta.referenceVersion, typequ,
+      props.evidence.contentVersion])
+    if (v2IdentitySeen !== identite) {
+      v2IdentitySeen = identite
+      selectedDetail.value = null
+      detailComparison.value = null
+      referenceDetail.value = null
+      detailStatus.value = 'idle'
+      comparisonStatus.value = 'idle'
+      comparisonError.value = ''
+    }
+    if (!selectedBaseFact.value) { detailStatus.value = 'error'; return }
+    if (active === false) return
+    const request = ++detailRequest
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
+    detailStatus.value = 'loading'
+    if (meta.group && meta.group.length > 0) comparisonStatus.value = 'loading'
+    try {
+      const resultat = await chargerDetailExplorateurV2(meta, typequ)
+      if (cancelled || request !== detailRequest || selectedTypequ.value !== typequ) return
+      selectedDetail.value = resultat.fact
+      detailComparison.value = resultat.comparison
+      referenceDetail.value = null
+      detailStatus.value = 'ready'
+      comparisonStatus.value = resultat.comparison ? 'ready' : 'idle'
+      comparisonError.value = ''
+    } catch (error) {
+      if (cancelled || request !== detailRequest) return
+      detailStatus.value = 'error'
+      comparisonStatus.value = meta.group && meta.group.length > 0 ? 'error' : 'idle'
+      comparisonError.value = error instanceof Error ? error.message : 'Lecture du groupe comparé impossible'
+    }
+  }, { immediate: true })
 const localHorizonMinutes = ref<AedarEquipmentHorizon>(props.evidence.initialHorizonMinutes)
 const horizonMinutes = computed(() => props.selectedHorizon ?? localHorizonMinutes.value)
 const localSelectedModes = ref<AedarRampMode[]>([...AEDAR_DEFAULT_VISIBLE_RAMP_MODES])
