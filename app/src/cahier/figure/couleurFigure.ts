@@ -10,10 +10,11 @@
  * même règle.
  */
 
-import type { FigureBarLegendEntry } from './barres/types'
 import { alphaEffectif } from './core/alpha'
 import type { FigureModel } from './core/types'
+import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
+import { memeSourceFigure } from './core/source'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
 export type TypeCouleurFigure = 'numerique' | 'categoriel'
@@ -35,21 +36,17 @@ export function paletteCategorielleFigure(): readonly string[] {
  */
 export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
   if (!spec) return []
-  const estBarres = Boolean(spec.bars) || Boolean(spec.courbe)
-  if (!spec.encodings.colour && !estBarres) return []
-  if (estBarres) {
-    // Barres (#1369) et Courbes (#1471) : les catégories sont les clés de couleur de la source
-    // COURANTE (« Couleur des barres »), dans l'ordre de sa légende. Une
-    // couleur enregistrée pour une clé s'applique ; celles des clés d'une
-    // autre source restent dans la spec mais ne sont pas listées — jamais
-    // affichées en code brut.
+  const descripteur = descripteurMarqueOptionnel(spec.mark)
+  const estModelePropre = descripteur?.legendeDepuisModelePropre ?? false
+  if (!spec.encodings.colour && !estModelePropre) return []
+  if (estModelePropre) {
+    // Marques à légende-modèle-propre (Barres, Courbe) : catégories = clés de
+    // couleur de la source COURANTE, dans l'ordre de la légende du modèle.
     const stored = spec.colours?.categories ?? {}
-    // Une entrée de couleur par catégorie (#1452) : la légende en porte une par
-    // teinte, la couleur enregistrée reste nommée par sa clé de catégorie —
-    // l'échantillon retenu est celui de la pleine couleur quand elle existe.
-    const choisies = new Map<string, FigureBarLegendEntry>()
+    const entrees = descripteur?.categoriesModele(spec, modele) ?? []
+    const choisies = new Map<string, { key: string; categoryKey?: string; label: string; color: string; alpha?: number }>()
     const ordreCles: string[] = []
-    for (const entree of modele?.bars?.legend ?? modele?.courbe?.legend ?? []) {
+    for (const entree of entrees) {
       const cle = entree.categoryKey ?? entree.key
       const courante = choisies.get(cle)
       if (!courante) {
@@ -66,17 +63,31 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     })
   }
   const stored = spec.colours?.categories
+  const entreesNuage = (modele?.legend.entries ?? []).filter((entry) => entry.key !== 'series')
+  const palette = paletteCategorielleFigure()
+  const couleurPalette = (index: number): string => palette[index % Math.max(1, palette.length)] ?? 'currentColor'
   if (stored && Object.keys(stored).length) {
-    return Object.entries(stored).map(([key, color]) => ({ key, label: key, color }))
+    // Règle Cohérence de figure (ADR-0058 amendement 2026-12-16) : seules les clés
+    // qui correspondent aux catégories propres du Nuage sont utilisées ; les autres
+    // restent dormantes (jamais listées brutes, jamais interprétées comme catégorielles).
+    // Un modèle numérique porte des bandes dans legend.entries : ce ne sont pas des
+    // catégories (la Couleur reste numérique) => rien à lister.
+    if (modele?.colourLegend) return []
+    if (entreesNuage.length) {
+      return entreesNuage.map((entry, index) => ({
+        key: entry.key,
+        label: entry.label,
+        color: stored[entry.key] ?? entry.color ?? couleurPalette(index),
+      }))
+    }
+    return []
   }
   if (spec.colours?.scale || modele?.colourLegend) return []
-  const palette = paletteCategorielleFigure()
-  return (modele?.legend.entries ?? [])
-    .filter((entry) => entry.key !== 'series')
+  return entreesNuage
     .map((entry, index) => ({
       key: entry.key,
       label: entry.label,
-      color: entry.color ?? palette[index % Math.max(1, palette.length)] ?? 'currentColor',
+      color: entry.color ?? couleurPalette(index),
     }))
 }
 
@@ -84,9 +95,11 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
  * Des catégories stockées ne comptent que pour la variable courante : toute
  * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
-  if (!spec || (!spec.encodings.colour && !spec.bars && !spec.courbe)) return null
-  // Une Figure de Barres ou de Courbe n'a que des catégories de couleur (#1369, #1471).
-  if (spec.bars || spec.courbe) return 'categoriel'
+  const descripteur = spec ? descripteurMarqueOptionnel(spec.mark) : undefined
+  const toujoursCategoriel = descripteur?.natureCouleur === 'toujours-categorielle'
+  if (!spec || (!spec.encodings.colour && !toujoursCategoriel)) return null
+  // Une marque toujours catégorielle (Barres, Courbe) n'a que des catégories (#1369, #1471).
+  if (toujoursCategoriel) return 'categoriel'
   // Une source référence est catégorielle par construction (#1369 r17).
   const sourceCouleur = spec.encodings.colour
   if (sourceCouleur && 'kind' in sourceCouleur) return 'categoriel'
@@ -132,19 +145,20 @@ export function specSansEncodage(spec: CahierFigureSpec, encoding: FigureEncodin
 }
 
 /**
- * Une édition (« Valider » du dialogue de données) qui change la Cellule de
- * Couleur purge les couleurs héritées (#1369 r15) : échelle et catégories
- * décrivent l'ancienne variable, jamais la nouvelle — sinon une palette
- * catégorielle choisie avant empoisonne une variable numérique ensuite
- * (aucune échelle, aucun Continu). Même Cellule révalidée : choix conservé.
- * C'est ce purge qui rend « catégories stockées » = « palette catégorielle
- * explicite pour CETTE variable » dans `typeCouleurFigure`.
+ * Une édition (« Valider » du dialogue de données) ou un retrait de la
+ * Cellule de Couleur purge les couleurs liées à l’ancienne variable :
+ * l’échelle et les catégories décrivent cette variable, pas la nouvelle.
+ * La couleur du repère (mark) est indépendante de la Cellule de Couleur :
+ * elle est conservée (règle Cohérence de figure, ADR-0058 amendement 2026-12-16).
+ * Même Cellule révalidée : tout est conservé.
  */
 export function specApresEditionFigure(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
-  const celluleAvant = JSON.stringify(avant?.encodings.colour ?? null)
-  const celluleApres = JSON.stringify(apres.encodings.colour ?? null)
-  if (celluleAvant === celluleApres || !apres.colours) return apres
+  if (memeSourceFigure(avant?.encodings.colour ?? null, apres.encodings.colour ?? null) || !apres.colours) return apres
+  const colours: FigureColours = { ...apres.colours }
+  delete colours.scale
+  delete colours.categories
   const next: CahierFigureSpec = { ...apres }
-  delete next.colours
+  if (Object.keys(colours).length) next.colours = colours
+  else delete next.colours
   return next
 }
