@@ -1,6 +1,7 @@
 import type { FigureModel } from '../grammar'
+import type { FigurePrereglage } from '../prereglages'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { CahierFigureSpec, FigureMark } from '../types'
+import type { CahierFigureSpec, FigureEncoding, FigureLevel, FigureMark } from '../types'
 
 export interface EntreeLegendeDocument {
   key: string
@@ -15,6 +16,11 @@ export interface LegendeDocumentMarque {
   sourceCouleur?: 'cellule' | 'territoire'
 }
 
+/** Options de complétude : les encodages requis du Préréglage actif (obligatoire). */
+export interface OptionsCompletudeFigure {
+  requis: readonly FigureEncoding[]
+}
+
 /**
  * Descripteur d'une marque de figure (ADR-0058) : le point d'extension par
  * marque. Les opérations partagées et l'éditeur dispatchent par là, sans
@@ -25,6 +31,10 @@ export interface LegendeDocumentMarque {
  */
 export interface DescripteurMarque {
   readonly mark: FigureMark
+  /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */
+  brouillonVide(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec
+  /** La figure est-elle complète pour « Valider » (option `requis` obligatoire). */
+  estComplet(spec: CahierFigureSpec, options: OptionsCompletudeFigure): boolean
   /** Lit le repère d'un axe. */
   repereDe(spec: CahierFigureSpec, axe: FigureRepereAxis): FigureRepere | undefined
   /** Pose ou retire le repère d'un axe (null = retrait). */

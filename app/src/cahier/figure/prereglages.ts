@@ -5,9 +5,8 @@
  */
 
 import { FIGURE_BARRES_DESCRIPTION, FIGURE_BARRES_LABEL, FIGURE_COURBE_DESCRIPTION, FIGURE_COURBE_LABEL } from '../content'
-import { barresVides } from './barres/brouillon'
-import { courbeVide } from './courbe/brouillon'
-import { displayedByDefault, type FigureEncoding, type FigureLevel, type FigureMark, type CahierFigureSpec } from './types'
+import { descripteurMarqueOptionnel } from './operations/registreMarques'
+import type { FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
 
 export interface FigurePrereglage {
   id: string
@@ -54,14 +53,7 @@ export function prereglageParId(id: string): FigurePrereglage | undefined {
 export function figurePourPrereglage(id: string, level: FigureLevel): CahierFigureSpec | null {
   const prereglage = prereglageParId(id)
   if (!prereglage) return null
-  return {
-    prereglage: prereglage.id,
-    mark: prereglage.mark,
-    rows: { kind: 'level', level },
-    encodings: {},
-    display: displayedByDefault(),
-    texts: {},
-    ...(prereglage.mark === 'bar' ? { bars: barresVides() } : {}),
-    ...(prereglage.mark === 'line' ? { courbe: courbeVide() } : {}),
-  }
+  const descripteur = descripteurMarqueOptionnel(prereglage.mark)
+  if (!descripteur) return null
+  return descripteur.brouillonVide(prereglage, level)
 }
