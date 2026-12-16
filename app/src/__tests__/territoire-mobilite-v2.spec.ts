@@ -271,7 +271,7 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     wrapper.unmount()
   })
 
-  it('marque une page dont le rechargement en arrière-plan échoue : la visiter réacquiert et montre l’erreur typée', async () => {
+  it('recharge une page en échec en arrière-plan : la visiter la réacquiert et montre l’erreur typée (jamais un silence chargé)', async () => {
     const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
     let panneOffreTc = true
     let appelsOffreTc = 0
@@ -328,6 +328,7 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     expect(appelsOffreTc).toBeGreaterThan(avantVisite)
     expect(wrapper.find('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
     expect(wrapper.find('.etat-erreur button').exists()).toBe(true)
+    expect(wrapper.find('.mobilite-raccordement-curve').exists()).toBe(false)
 
     panneOffreTc = false
     await wrapper.get('.etat-erreur button').trigger('click')
