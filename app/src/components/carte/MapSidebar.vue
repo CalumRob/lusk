@@ -238,6 +238,7 @@ function selectionnerTerritoire(territoire: Territoire): void {
         :seuils="echelle?.seuils ?? []"
         :couleurs="echelle?.couleurs ?? []"
         :est-divergente="echelle?.estDivergente ?? false"
+        :valeur-unique="echelle?.valeurUnique ?? null"
         :statuts="statuts"
       />
 
@@ -412,7 +413,7 @@ function selectionnerTerritoire(territoire: Territoire): void {
 
 .carte-sidebar-rouvrir {
   position: absolute;
-  z-index: var(--z-sticky);
+  z-index: var(--z-popover);
   top: var(--space-4);
   right: var(--space-4);
   display: flex;
@@ -431,7 +432,7 @@ function selectionnerTerritoire(territoire: Territoire): void {
 .carte-sidebar-fond {
   position: fixed;
   inset: 0;
-  z-index: var(--z-overlay);
+  z-index: var(--z-drawer);
   background: rgba(0, 0, 0, 0.4);
 }
 
@@ -442,7 +443,7 @@ function selectionnerTerritoire(territoire: Territoire): void {
     right: 0;
     bottom: 0;
     top: auto;
-    z-index: var(--z-drawer);
+    z-index: var(--z-overlay);
     width: 100%;
     max-height: 85vh;
     border-left: 0;

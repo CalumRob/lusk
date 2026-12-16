@@ -48,7 +48,7 @@ import {
   type Reference,
   type TypeTerritoire,
 } from '@/donnees'
-import { territoiresDepuisReference } from '@/atelier/decouverteV2'
+import { territoiresDepuisReference } from '@/contenu/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/atelier/content/atelierContent'
 import type { NiveauMasque } from '@/geo/types'
 import { useGeometrie } from '@/geo/useGeometrie'

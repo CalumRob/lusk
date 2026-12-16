@@ -17,7 +17,7 @@
 import type { CelluleDeclaration } from '@/donnees'
 import { LIBELLES_SEXE } from '@/payload/types'
 
-import { avertirLibelleManquant } from './avertir'
+import { avertirLibelleManquant } from '@/contenu/avertir'
 import type { DiscoveryResource } from './types'
 import { FIGURE_DETAIL_FALLBACK_LABEL, LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
 

@@ -37,9 +37,10 @@ import {
   type ClassementGroupe,
   type RangMembre,
 } from '@/comparaison/loi'
-import { decouverteDepuisCatalogue } from '@/atelier/decouverteV2'
-import type { CohortSource } from '@/atelier/types'
-import { sourcesLigne } from '@/cahier/figure/sources'
+import { decouverteDepuisCatalogue } from '@/contenu/decouverteV2'
+import { sourceLigne } from '@/cahier/figure/sources'
+
+type SourceCarte = Parameters<typeof sourceLigne>[0]
 import type { CelluleStatus } from '@/payload/celluleStatus'
 import { NIVEAUX_MASQUE, type NiveauMasque } from '@/geo/types'
 import { CARTE_DEFAUTS } from './content/carteContent'
@@ -74,7 +75,7 @@ export interface RessourceCarte {
   readonly composable: boolean
   readonly axes: readonly AxeCarte[]
   readonly validCombinations: readonly BlocCombinaisons[] | null
-  readonly sources: readonly CohortSource[]
+  readonly sources: readonly SourceCarte[]
   /** Ligne de sources formatée par le formateur de l'Atelier (attribution si présente). */
   readonly sourcesLigne: string
   readonly descripteur: Descripteur
@@ -97,6 +98,7 @@ export function modelesRessourcesCarte(catalogue: Catalogue): RessourceCarte[] {
       cles: coordinate.values.map((valeur) => ({ cle: valeur.value, libelle: valeur.label })),
     }))
     const sources = decouverteRessource?.sourcesDeclarees ?? []
+    const lignesSources = [...new Set(sources.map(sourceLigne).filter((ligne) => ligne.trim().length > 0))]
     return {
       id: entree.id,
       libelle: decouverteRessource?.label ?? '',
@@ -105,7 +107,7 @@ export function modelesRessourcesCarte(catalogue: Catalogue): RessourceCarte[] {
       axes,
       validCombinations: entree.descripteur.valid_combinations,
       sources,
-      sourcesLigne: sourcesLigne(sources),
+      sourcesLigne: lignesSources.join(' · '),
       descripteur: entree.descripteur,
       entree,
     }
@@ -447,6 +449,8 @@ export function statutsSansValeurDuNiveau(niveauLu: NiveauCarteLu): CelluleStatu
 export interface EchelleCarte extends Echelle {
   readonly couleurs: string[]
   readonly estDivergente: boolean
+  /** La valeur unique quand toutes les valeurs mesurées sont égales (aucune borne). */
+  readonly valeurUnique: number | null
 }
 
 /**
@@ -471,5 +475,9 @@ export function echelleCarte(
   const couleurs = echelle.type === 'divergente'
     ? rampeDivergente(ancrage, echelle.seuils)
     : echelleChoroplethe(ancrage, Math.max(2, echelle.seuils.length + 1))
-  return { ...echelle, couleurs, estDivergente: echelle.type === 'divergente' }
+  const valeurUnique = valeurs.length > 0 && echelle.seuils.length === 0 &&
+    valeurs.every((valeur) => valeur === valeurs[0])
+    ? valeurs[0]!
+    : null
+  return { ...echelle, couleurs, estDivergente: echelle.type === 'divergente', valeurUnique }
 }

@@ -74,9 +74,18 @@ describe('MapLegend — la légende de la carte v2', () => {
   })
 
   it('dit honnêtement qu’aucune valeur n’est publiée quand l’échelle est vide', () => {
-    const wrapper = montage({ seuils: [], couleurs: [], statuts: ['not_available'] })
+    const wrapper = montage({ seuils: [], couleurs: [], valeurUnique: null, statuts: ['not_available'] })
     expect(wrapper.find('.carte-legendes-vide-texte').text()).toBe(CARTE_TEXTES.legendeSansValeur)
     expect(wrapper.findAll('.carte-legendes-gamme')).toHaveLength(0)
+  })
+
+  it('montre une classe unique quand toutes les valeurs mesurées sont égales, jamais « aucune valeur »', () => {
+    const wrapper = montage({ seuils: [], couleurs: ['#a', '#b'], valeurUnique: 0, statuts: ['not_available'] })
+    const gammes = wrapper.findAll('.carte-legendes-gamme')
+    expect(gammes).toHaveLength(1)
+    expect(gammes[0]!.text()).toContain('0')
+    expect(gammes[0]!.text()).toContain('%')
+    expect(wrapper.find('.carte-legendes-vide-texte').exists()).toBe(false)
   })
 
   it('se replie et se déplie au clic sur l’en-tête (aria-expanded)', async () => {

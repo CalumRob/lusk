@@ -77,6 +77,7 @@ const echelle: EchelleCarte = {
   seuils: [20, 40],
   couleurs: ['#a', '#b', '#c'],
   estDivergente: false,
+  valeurUnique: null,
 }
 
 const celluleMesuree: CelluleCarte = {

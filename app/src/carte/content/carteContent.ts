@@ -28,10 +28,10 @@ export const CARTE_DEFAUTS: DefautsCarte = Object.freeze({
   ressource: 'part_passoires',
   niveau: 'communes',
   preferencesCoordonnees: Object.freeze({
-    typequ: 'D108',
+    typequ: 'D265',
     horizon: '10',
     mode: 'walk',
-    statistique: 'min',
+    statistique: 'decile5',
     annee: '2023',
   }),
 })

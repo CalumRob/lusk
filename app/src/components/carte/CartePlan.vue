@@ -71,6 +71,7 @@ let tooltip: Popup | null = null
 let tooltipSousPopup = false
 let observeurTaille: ResizeObserver | null = null
 let derive: ReturnType<typeof setTimeout> | null = null
+let styleCharge = false
 
 const DECALAGE_SOUS_POPUP = 12
 const ID_SOURCE = (niveau: NiveauMasque) => `masques-${niveau}`
@@ -383,6 +384,7 @@ function initialiserCarte(): void {
   })
   carte.addControl(new maplibregl.NavigationControl(), 'top-right')
   carte.on('load', () => {
+    styleCharge = true
     ajouterCouches()
     appliquerNiveau()
     if (carte) carte.on('click', surClic)
@@ -398,7 +400,7 @@ function initialiserCarte(): void {
 watch(
   () => [props.niveau, props.masques, props.niveauLu, props.echelle, props.unite, props.libelle] as const,
   () => {
-    if (!carte || !carte.isStyleLoaded()) return
+    if (!carte || !styleCharge) return
     fermerTooltip()
     ajouterCouches()
     appliquerNiveau()

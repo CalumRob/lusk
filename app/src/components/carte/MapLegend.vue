@@ -22,8 +22,9 @@ const props = withDefaults(defineProps<{
   seuils: number[]
   couleurs: string[]
   estDivergente: boolean
+  valeurUnique?: number | null
   statuts: readonly CelluleStatus[]
-}>(), { sousTitre: '' })
+}>(), { sousTitre: '', valeurUnique: null })
 
 const repliee = ref(false)
 
@@ -76,6 +77,15 @@ const titreAffiche = computed(() => props.titre.trim() || CARTE_TEXTES.legendeTi
                   ? `≤ ${borne.fin}`
                   : `${borne.debut} – ${borne.fin}`
             }}
+            <span v-if="unite.trim()" class="carte-legendes-unite">{{ unite }}</span>
+          </span>
+        </li>
+      </ul>
+      <ul v-else-if="valeurUnique !== null" class="carte-legendes-gammes">
+        <li class="carte-legendes-gamme">
+          <span class="carte-legendes-swatch" :style="{ backgroundColor: couleurs[0] ?? '' }" aria-hidden="true" />
+          <span class="carte-legendes-gamme-texte">
+            {{ formaterSeuil(valeurUnique) }}
             <span v-if="unite.trim()" class="carte-legendes-unite">{{ unite }}</span>
           </span>
         </li>
