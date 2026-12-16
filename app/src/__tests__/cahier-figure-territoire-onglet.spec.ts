@@ -1534,5 +1534,40 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     if (barres) await barres.trigger('click')
     expect(wCourbe.find('[data-demi-teinte]').exists()).toBe(false)
   })
+
+  it('changement de marque : un filtre de segment édité en portée segments survit à Barres → Nuage → Barres → Valider (le brouillon du segment n’est pas écrasé)', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_EPCI_X)]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    const filtre = w.find('[data-filtre-territoire]')
+    await filtre.find('[data-filtre-ajouter-condition]').trigger('click')
+    await filtre.find('[data-filtre-choix-reference="littoral"]').trigger('click')
+    await filtre.find('[data-filtre-categorie="C"]').trigger('click')
+    expect((filtre.find('[data-filtre-expression]').element as HTMLInputElement).value).toBe('A')
+
+    // Passage au Nuage puis retour aux Barres : le brouillon du segment ne doit pas être écrasé.
+    const nuage = w.findAll('button').find((b) => b.text().includes('Nuage'))
+    expect(nuage, 'prereglage nuage').toBeTruthy()
+    await nuage!.trigger('click')
+    await w.vm.$nextTick()
+    const barres = w.findAll('button').find((b) => b.text().includes('Barres'))
+    expect(barres, 'prereglage barres').toBeTruthy()
+    await barres!.trigger('click')
+    await w.vm.$nextTick()
+
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const filtreSegment = saved.bars!.bars[0]!.barres[0]!.segments[0]!.filtre
+    expect(filtreSegment?.conditions.A?.condition).toEqual({ kind: 'dans', valeurs: ['C'] })
+    expect(saved.filtre).toBeUndefined()
+    expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.filtre).toBeUndefined()
+  })
 })
 
