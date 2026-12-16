@@ -271,6 +271,75 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     wrapper.unmount()
   })
 
+  it('marque une page dont le rechargement en arrière-plan échoue : la visiter réacquiert et montre l’erreur typée', async () => {
+    const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
+    let panneOffreTc = true
+    let appelsOffreTc = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/v2/values/offre_tc')) {
+        appelsOffreTc += 1
+        if (panneOffreTc) {
+          return new Response(JSON.stringify({ detail: { message: 'boom' } }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+      }
+      if (url.startsWith('/api/')) return fixture(url)
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { router, wrapper } = await monter('/territoire/commune/22001?theme=mobilite#p=partage-de-lespace-public')
+    await flushPromises()
+    const content = () => wrapper.findComponent(VarianteCahierLibre).props('content') as ThemeContent
+    // Le préchargement de la page 3 échoue déjà silencieusement.
+    const reseau = (valeur: ThemeContent) => {
+      const section = valeur.units[1]?.sections.find((candidat) => candidat.evidence?.kind === 'mobilite-networks')
+      if (section?.evidence?.kind !== 'mobilite-networks') return null
+      return section.evidence.figure.categories.find((candidat) => candidat.key === 'walkTransit')?.value.fact ?? null
+    }
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (reseau(content())?.comparison?.reference?.value === 100) break
+    }
+    expect(reseau(content())?.comparison?.reference?.value).toBe(100)
+
+    await router.replace({
+      query: { theme: 'mobilite', comparaison: 'bretagne' },
+      hash: '#p=partage-de-lespace-public',
+    })
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (reseau(content())?.comparison?.reference?.value === 500) break
+    }
+    expect(reseau(content())?.comparison?.reference?.value).toBe(500)
+    for (let tour = 0; tour < 20; tour += 1) await flushPromises()
+
+    const avantVisite = appelsOffreTc
+    await router.replace({
+      query: { theme: 'mobilite', comparaison: 'bretagne' },
+      hash: '#p=offre-transports-commun',
+    })
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.etat-erreur').exists() && appelsOffreTc > avantVisite) break
+    }
+    expect(appelsOffreTc).toBeGreaterThan(avantVisite)
+    expect(wrapper.find('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
+    expect(wrapper.find('.etat-erreur button').exists()).toBe(true)
+
+    panneOffreTc = false
+    await wrapper.get('.etat-erreur button').trigger('click')
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.mobilite-raccordement-curve').exists()) break
+    }
+    expect(wrapper.find('.etat-erreur').exists()).toBe(false)
+    expect(wrapper.find('.mobilite-raccordement-curve').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('ignore une acquisition visible périmée qui échoue après la page suivante', async () => {
     const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
     let liberer: (() => void) | undefined

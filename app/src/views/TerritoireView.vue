@@ -188,6 +188,8 @@ watch(resolutionSelection, (resolutionActive) => {
 const horizonAedar = ref<AedarEquipmentHorizon>(HORIZON_AEDAR_DEFAUT)
 const cohortsParPage = shallowRef<Partial<Record<PageCahier, readonly AdmittedCohort[]>>>({})
 const aedarEtat = shallowRef<{ cohorts: readonly AdmittedCohort[]; horizon: AedarEquipmentHorizon } | null>(null)
+/** Pages dont le rechargement en arrière-plan a échoué : elles ne comptent pas comme chargées. */
+const pagesEnEchec = new Set<PageCahier>()
 const pagePrete = ref(false)
 const statutFaits = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const erreurFaits = ref<string | null>(null)
@@ -323,11 +325,24 @@ function declarationsPourPage(
 }
 
 function pageChargee(page: PageCahier): boolean {
+  if (pagesEnEchec.has(page)) return false
   if (page === PAGE_ACCES) return aedarEtat.value !== null
   return cohortsParPage.value[page] !== undefined
 }
 
+function invaliderPage(page: PageCahier): void {
+  if (page === PAGE_ACCES) {
+    aedarEtat.value = null
+    return
+  }
+  if (cohortsParPage.value[page] === undefined) return
+  const suivant = { ...cohortsParPage.value }
+  delete suivant[page]
+  cohortsParPage.value = suivant
+}
+
 function poserCohorts(page: PageCahier, cohorts: readonly AdmittedCohort[], horizon = horizonAedar.value): void {
+  pagesEnEchec.delete(page)
   if (page === PAGE_ACCES) {
     aedarEtat.value = { cohorts, horizon }
   } else {
@@ -420,8 +435,15 @@ function rechargerAutresPagesApresComparaison(
     const cohorts = lectures.length > 0
       ? await acquireCelluleRefs(lectures).catch(() => null)
       : []
-    if (cohorts === null) return
     if (sequence !== sequenceContexte || signature !== signatureDeclarationContexte) return
+    if (cohorts === null) {
+      // Le rechargement en arrière-plan a échoué : la page n'est pas chargée
+      // sous la nouvelle signature, la visiter la réacquiert et montre l'état
+      // typé (Réessayer) au lieu de garder un silence définitif.
+      invaliderPage(page)
+      pagesEnEchec.add(page)
+      return
+    }
     poserCohorts(page, cohorts, horizonAedar.value)
   }))
 }
@@ -447,6 +469,7 @@ watch([
     signatureDeclarationContexte = ''
     cohortsParPage.value = {}
     aedarEtat.value = null
+    pagesEnEchec.clear()
     pagePrete.value = false
     horizonAedar.value = HORIZON_AEDAR_DEFAUT
   }
@@ -458,6 +481,7 @@ watch([
     // visible est relue d'abord, les autres pages suivent hors du chemin critique.
     cohortsParPage.value = {}
     aedarEtat.value = null
+    pagesEnEchec.clear()
   }
   signatureDeclarationContexte = signature
   const sequence = ++sequenceContexte
