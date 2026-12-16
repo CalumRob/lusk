@@ -75,6 +75,45 @@ describe('géométrie des sous-barres groupées (#1482)', () => {
     }
   })
 
+  it('N sous-barres tiennent toujours dans leur créneau, même très nombreux, pour toute largeur et orientation', () => {
+    for (const horizontale of [false, true]) {
+      for (const barWidth of ['fine', 'moyenne', 'large'] as const) {
+        for (const creneau of [275, 115, 40, 12]) {
+          for (const n of [13, 43, 100]) {
+            const centre = 100
+            const disposition = dispositionSousBarres(centre, creneau, n, barWidth, horizontale)
+            const debutCreneau = centre - creneau / 2
+            const finCreneau = centre + creneau / 2
+            expect(disposition.sousBarres).toHaveLength(n)
+            expect(disposition.sousBarres[0]!.debut).toBeGreaterThanOrEqual(debutCreneau - 1e-9)
+            expect(disposition.sousBarres[n - 1]!.fin).toBeLessThanOrEqual(finCreneau + 1e-9)
+            expect(disposition.epaisseur).toBeGreaterThan(0)
+            expect(disposition.sousBarres[0]!.debutZone).toBeCloseTo(debutCreneau, 9)
+            expect(disposition.sousBarres[n - 1]!.finZone).toBeCloseTo(finCreneau, 9)
+            for (let k = 0; k < n - 1; k++) {
+              expect(disposition.sousBarres[k]!.finZone).toBeCloseTo(disposition.sousBarres[k + 1]!.debutZone, 9)
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it('réduit les écarts vers 0 avant d’amincir les barres, avec un plancher ~1px quand la place le permet', () => {
+    const serre = dispositionSousBarres(200, 115, 43, 'moyenne', false)
+    expect(serre.ecart).toBeGreaterThanOrEqual(0)
+    expect(serre.ecart).toBeLessThan(4)
+    expect(serre.epaisseur).toBeGreaterThanOrEqual(1 - 1e-9)
+    expect(serre.sousBarres[42]!.fin - serre.sousBarres[0]!.debut).toBeLessThanOrEqual(115 + 1e-9)
+
+    const minuscule = dispositionSousBarres(50, 30, 100, 'large', true)
+    expect(minuscule.ecart).toBe(0)
+    expect(minuscule.epaisseur).toBeLessThan(1)
+    expect(minuscule.epaisseur).toBeGreaterThan(0)
+    expect(minuscule.sousBarres[99]!.fin).toBeLessThanOrEqual(50 + 15 + 1e-9)
+    expect(minuscule.sousBarres[0]!.debut).toBeGreaterThanOrEqual(50 - 15 - 1e-9)
+  })
+
   it('garde le singleton sur tout le créneau et suit les milieux d’écart comme frontières', () => {
     const seul = dispositionSousBarres(200, 275, 1, 'moyenne', false)
     expect(seul.sousBarres).toHaveLength(1)
