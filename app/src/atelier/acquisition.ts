@@ -61,17 +61,18 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
 
 /**
  * Per-page plan for an Atelier document page (#1544): which Cellules the page
- * still misses and which existing cohorts it keeps, from the figure-spec side's
- * one planner (`planifierLecturesFigures`, reading `figureReads`). The visible
- * page plans with this first; the other pages prefetch from the same plan.
+ * still misses, from the figure-spec side's one planner
+ * (`planifierLecturesFigures`, reading `figureReads`). The visible page plans
+ * with this first; the other pages prefetch from the same plan.
  */
 export function planifierLecturesPage(
   page: CahierPage,
   cohorts: readonly AdmittedCohort[],
   niveauCahier?: FigureLevel | null,
   discovery?: readonly FigureDiscoveryResource[],
-): { wantedKeys: Set<string>; missing: CelluleRefRead[]; kept: AdmittedCohort[] } {
-  return planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
+): { missing: CelluleRefRead[] } {
+  const { missing } = planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
+  return { missing }
 }
 
 /**
