@@ -3,12 +3,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   catalogue,
   cleTerritoire,
+  ErreurContrat,
+  ErreurDelaiDepasse,
+  ErreurFiltre,
+  ErreurHttp,
+  ErreurIntrouvable,
   ErreurReferencePerimee,
+  ErreurReponseTropGrande,
+  ErreurReseau,
   etatSession,
   reference,
   ressource,
   TYPES_TERRITOIRE,
 } from '../donnees'
+import { TRANSPORT_DEADLINE_MS } from '../payload/transportDeadline'
 
 const REF = 'ref-2026-1'
 const CHEMIN_REFERENCE = '/api/v2/targets/tous_territoires'
@@ -533,5 +541,200 @@ describe('couche de données v2 — session épinglée à la référence', () =>
     await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
     await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
     expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+  })
+})
+
+describe('couche de données v2 — erreurs typées', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('type un 404 de ressource inconnue et un 404 de clé inconnue', async () => {
+    installerFetch({
+      valeurs: (url) => url.includes('?typequ=ZZZ')
+        ? reponseJson({
+          detail: {
+            code: 'coordinate_not_found',
+            message: "axis 'typequ' has no key 'ZZZ'",
+            axis: 'typequ',
+            key: 'ZZZ',
+          },
+        }, 404)
+        : reponseJson({
+          detail: { code: 'resource_not_found', message: "unpublished resource: 'inconnue'" },
+        }, 404),
+    })
+
+    const ressourceInconnue = await ressource('inconnue').catch((cause: unknown) => cause)
+    expect(ressourceInconnue).toBeInstanceOf(ErreurIntrouvable)
+    expect(ressourceInconnue).toMatchObject({
+      code: 'introuvable', statut: 404, codeApi: 'resource_not_found',
+      chemin: `${CHEMIN_VALEURS}/inconnue`,
+    })
+
+    const cleInconnue = await ressource('aedar_distribution', { typequ: 'ZZZ' }).catch((cause: unknown) => cause)
+    expect(cleInconnue).toBeInstanceOf(ErreurIntrouvable)
+    expect(cleInconnue).toMatchObject({
+      code: 'introuvable', statut: 404, codeApi: 'coordinate_not_found',
+      chemin: `${CHEMIN_VALEURS}/aedar_distribution?typequ=ZZZ`,
+    })
+  })
+
+  it('type un 413 de limite de taille (AEDAR entière refusée)', async () => {
+    installerFetch({
+      valeurs: () => reponseJson({
+        detail: {
+          code: 'response_too_large',
+          message: 'Response exceeds the one size limit; filter by a coordinate axis',
+          limit_bytes: 33554432,
+          rows: 62040,
+          elements: 102676200,
+          axes: ['typequ', 'horizon', 'mode', 'statistique'],
+        },
+      }, 413),
+    })
+
+    const echec = await ressource('aedar_distribution').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReponseTropGrande)
+    expect(echec).toMatchObject({
+      code: 'reponse_trop_grande', statut: 413, codeApi: 'response_too_large',
+      chemin: `${CHEMIN_VALEURS}/aedar_distribution`,
+    })
+  })
+
+  it('type un 503 et tout autre refus HTTP, sans jamais rendre un vide silencieux', async () => {
+    installerFetch({
+      valeurs: () => reponseJson({
+        detail: { code: 'database_unavailable', message: 'the v2 database is unavailable' },
+      }, 503),
+    })
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurHttp)
+    expect(echec).toMatchObject({
+      code: 'http', statut: 503, codeApi: 'database_unavailable',
+      chemin: `${CHEMIN_VALEURS}/densite`,
+    })
+  })
+
+  it('type une panne réseau et prouve que la demande suivante est un essai explicite qui réussit', async () => {
+    let panne = true
+    const fetchMock = installerFetch({
+      valeurs: () => {
+        if (panne) throw new TypeError('Failed to fetch')
+        return reponseJson(corpsValeurs('densite', [ligneDensite]))
+      },
+    })
+
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReseau)
+    expect(echec).toMatchObject({ code: 'reseau', chemin: `${CHEMIN_VALEURS}/densite` })
+
+    panne = false
+    const lue = await ressource('densite')
+    expect(lue.id).toBe('densite')
+    expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toEqual([
+      `${CHEMIN_VALEURS}/densite`,
+      `${CHEMIN_VALEURS}/densite`,
+    ])
+  })
+
+  it('borne la lecture par le délai partagé, abandonne le socket et relit sur demande explicite', async () => {
+    vi.useFakeTimers()
+    try {
+      let suspendu = true
+      const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<Response> => {
+        if (url === CHEMIN_REFERENCE) return reponseJson(corpsReference())
+        if (!suspendu) return reponseJson(corpsValeurs('densite', [ligneDensite]))
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort',
+            () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+        })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const enAttente = ressource('densite').catch((cause: unknown) => cause)
+      await vi.advanceTimersByTimeAsync(TRANSPORT_DEADLINE_MS)
+      const echec = await enAttente
+      expect(echec).toBeInstanceOf(ErreurDelaiDepasse)
+      expect(echec).toMatchObject({ code: 'delai_depasse', chemin: `${CHEMIN_VALEURS}/densite` })
+      expect(vi.getTimerCount()).toBe(0)
+      const signalValeurs = (fetchMock.mock.calls[1]![1] as RequestInit).signal
+      expect(signalValeurs?.aborted).toBe(true)
+
+      suspendu = false
+      const lue = await ressource('densite')
+      expect(lue.id).toBe('densite')
+      expect(urls(fetchMock)).toEqual([
+        CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`, `${CHEMIN_VALEURS}/densite`,
+      ])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuse une réponse hors contrat : tableau désaligné, lignes vides, statut inconnu ou cellule incohérente', async () => {
+    const cas: Array<{ nom: string; rows: unknown[]; options?: { descriptor?: ReturnType<typeof descripteur> } }> = [
+      {
+        nom: 'tableau désaligné',
+        rows: [{
+          coordinate: {},
+          values: valeursParDefaut({ 0: 12.5, 2: 0, 3: 42, 4: 7 }).slice(0, N - 1),
+          statuses: statuts([0, 2, 3, 4]),
+          source_set_indexes: indexSourcesParDefaut(),
+        }],
+      },
+      { nom: 'aucune ligne', rows: [] },
+      {
+        nom: 'statut inconnu',
+        rows: [{
+          coordinate: {},
+          values: valeursParDefaut({ 0: 12.5, 2: 0, 3: 42, 4: 7 }),
+          statuses: statuts([0, 2, 3, 4]).map((s, i) => i === 0 ? 'mystere' : s),
+          source_set_indexes: indexSourcesParDefaut(),
+        }],
+      },
+      {
+        nom: 'cellule mesurée sans valeur',
+        rows: [{
+          coordinate: {},
+          values: valeursParDefaut({ 2: 0, 3: 42, 4: 7 }),
+          statuses: statuts([0, 2, 3, 4]),
+          source_set_indexes: indexSourcesParDefaut(),
+        }],
+      },
+      {
+        nom: 'composante mesurée sans dénominateur',
+        rows: [{
+          coordinate: {},
+          numerators: valeursParDefaut({ 0: 30, 2: 7, 3: 0, 4: 12 }),
+          denominators: valeursParDefaut({ 0: 0, 2: 10, 3: 5, 4: 20 }),
+          statuses: statuts([0, 2, 3, 4]),
+          source_set_indexes: [1, 1, 1, 1, 1, 1, 1, 1],
+        }],
+        options: {
+          descriptor: descripteur('part_passoires', { composable: true, sourceSets: [[1]] }),
+        },
+      },
+    ]
+
+    for (const entree of cas) {
+      const id = entree.options?.descriptor?.resource_id ?? 'densite'
+      const fetchMock = installerFetch({
+        valeurs: () => reponseJson(corpsValeurs(id, entree.rows, entree.options)),
+      })
+      const echec = await ressource(id).catch((cause: unknown) => cause)
+      expect(echec, entree.nom).toBeInstanceOf(ErreurContrat)
+      expect(echec, entree.nom).toMatchObject({ code: 'contrat', chemin: `${CHEMIN_VALEURS}/${id}` })
+      expect(urls(fetchMock), entree.nom).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/${id}`])
+    }
+  })
+
+  it('refuse un filtre hors du seul axe typequ, avant toute requête', async () => {
+    const fetchMock = installerFetch({})
+    await expect(ressource('aedar_distribution', { typequ: '' })).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', { typequ: '' })).rejects.toMatchObject({
+      code: 'filtre_invalide', chemin: CHEMIN_VALEURS,
+    })
+    await expect(ressource('aedar_distribution', { horizon: '15' } as never)).rejects.toBeInstanceOf(ErreurFiltre)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
