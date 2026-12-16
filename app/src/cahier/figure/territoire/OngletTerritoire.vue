@@ -17,6 +17,7 @@ import {
   ANNULER_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
   FIGURE_TERRITOIRE_ALPHA_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER,
   FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
   FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
@@ -694,7 +695,7 @@ function confirmerDialogue(): void {
             max="100"
             step="1"
             data-alpha-saisie
-            :placeholder="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
+            :placeholder="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER : undefined"
             :aria-label="FIGURE_TERRITOIRE_ALPHA_LABEL"
             :data-alpha-saisie-mixte="alphaSelection === null ? '' : undefined"
             @change="validerAlphaSaisie"
@@ -899,7 +900,7 @@ function confirmerDialogue(): void {
 .onglet-territoire__alpha-plage--indetermine::-webkit-slider-thumb { opacity: 0; }
 .onglet-territoire__alpha-plage--indetermine::-moz-range-thumb { opacity: 0; }
 .onglet-territoire__alpha-saisie-wrap { display: inline-flex; align-items: center; gap: 2px; min-height: 2rem; padding: 0.25rem 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; }
-.onglet-territoire__alpha-saisie { width: 3.5rem; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; }
+.onglet-territoire__alpha-saisie { width: 5.5rem; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; }
 .onglet-territoire__alpha-saisie:focus { outline: none; }
 .onglet-territoire__alpha-saisie-wrap:focus-within { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 1px; }
 .onglet-territoire__alpha-unite { color: var(--text-secondary); font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; user-select: none; }

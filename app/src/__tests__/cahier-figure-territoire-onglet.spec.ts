@@ -10,6 +10,7 @@ import { nextTick } from 'vue'
 
 import {
   FIGURE_SECTION_TERRITOIRE_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER,
   FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_DIALOGUE_LABEL,
@@ -1345,7 +1346,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     expect(w.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
     expect((w.find('[data-alpha-saisie]').element as HTMLInputElement).value).toBe('')
-    expect(w.find('[data-alpha-saisie]').attributes('placeholder')).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
+    expect(w.find('[data-alpha-saisie]').attributes('placeholder')).toBe(FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER)
     const plage = w.find('[data-alpha-plage]')
     expect(plage.attributes('data-alpha-indetermine')).toBeDefined()
     expect(plage.classes()).toContain('onglet-territoire__alpha-plage--indetermine')
@@ -1502,7 +1503,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await w.find('[data-territoire-cible="b2::0"]').trigger('click')
     const saisie = w.find('[data-alpha-saisie]')
     expect((saisie.element as HTMLInputElement).value).toBe('')
-    expect(saisie.attributes('placeholder')).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
+    expect(saisie.attributes('placeholder')).toBe(FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER)
     ;(saisie.element as HTMLInputElement).value = '37'
     await saisie.trigger('input')
     await saisie.trigger('change')
