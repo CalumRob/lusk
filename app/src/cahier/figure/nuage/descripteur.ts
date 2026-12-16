@@ -18,8 +18,11 @@ export const descripteurNuage: DescripteurMarque = {
       texts: {},
     }
   },
-  estComplet(spec, { requis }) {
-    return requis.every((enc) => spec.encodings[enc] != null)
+  estComplet(spec, { requis, estValide }) {
+    return requis.every((enc) => {
+      const cell = spec.encodings[enc]
+      return cell != null && estValide(cell)
+    })
   },
   repereDe(spec, axe) {
     return spec.reperes?.[axe]

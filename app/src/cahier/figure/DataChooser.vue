@@ -42,10 +42,10 @@ import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
+import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 import { attributReference, attributsDisponibles } from './referencesCouleur'
-import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
-import { definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
+import { changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
 import BarresCanvas from './barres/BarresCanvas.vue'
 import CourbeCanvas from './courbe/CourbeCanvas.vue'
@@ -115,7 +115,7 @@ function brouillonVidePour(prereglage: FigurePrereglage, level: FigureLevel): Ca
     mark: prereglage.mark,
     rows: { kind: 'level', level },
     encodings: {},
-    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    display: displayedByDefault(),
     texts: {},
   }
 }
@@ -426,26 +426,16 @@ function specBrouillonBarresCourbe(): CahierFigureSpec {
   for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
     bars = appliquerFiltreSegments(bars, [cle], filtre)
   }
-  const draft = brouillonActif.value
-  const base: CahierFigureSpec = {
-    prereglage: draft.prereglage,
-    mark: draft.mark,
-    rows: { kind: 'level', level: draft.rows.level },
-    encodings: {},
-    display: props.spec?.display ?? { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
-    texts: props.spec?.texts ?? {},
-    ...(props.spec?.alignments ? { alignments: props.spec.alignments } : {}),
-    ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
-    ...(Object.keys(filtreFigure.conditions).length
-      ? { filtre: copieFiltre(filtreFigure) }
-      : {}),
+  const mark = estCourbe.value ? 'line' : 'bar'
+  const base = brouillons.value[mark]
+  // Le brouillon actif porte les champs reportés (niveau/filtre/textes/display/alignments/colours).
+  // La part de marque reste locale (assemblage hors scope S2c).
+  if (estCourbe.value) {
+    return definirFiltreFigure({ ...base, courbe: { ...draftCourbe.value } }, filtreFigure)
   }
-  // La part du type actif : la Courbe porte `courbe`, jamais `bars`.
-  if (estCourbe.value) return { ...base, courbe: draftCourbe.value }
-  return { ...base, bars }
+  return definirFiltreFigure({ ...base, bars }, filtreFigure)
 }
 
-/** Brouillon Nuage : le spec du brouillon point, filtre de figure porté via opération nommée. */
 function specNuageBrouillon(): CahierFigureSpec {
   return definirFiltreFigure(brouillons.value.point, filtreFigureBrouillon())
 }
@@ -1117,16 +1107,16 @@ function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
   return null
 }
 
-function celluleValide(cell: FigureColourSource | null | undefined): boolean {
+function celluleValide(cell: FigureColourSource | null | undefined, niveau: FigureLevel = niveauActif.value): boolean {
   if (!cell) return false
   // Une référence vaut par son attribut du registre, au niveau courant (#1369 r17).
   if ('kind' in cell) {
     const attribut = attributReference(cell.attribute)
-    return Boolean(attribut && attribut.niveaux.includes(niveauActif.value))
+    return Boolean(attribut && attribut.niveaux.includes(niveau))
   }
   const resource = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!resource) return false
-  if (!niveauAutorise(resource, niveauActif.value)) return false
+  if (!niveauAutorise(resource, niveau)) return false
   // must have all declared coordinates
   const coords = resource.cellule?.coordinates ?? []
   return coords.every((c) => typeof cell.coordinates[c.name] === 'string' && cell.coordinates[c.name] !== '')
@@ -1386,18 +1376,18 @@ const missingRequired = computed<FigureEncoding[]>(() =>
   requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
 const canValidate = computed(() => {
-  const base = props.mode === 'variable'
-    ? celluleValide(effectiveCell('colour'))
-    : estBarres.value
-      ? draftBars.value.bars.length > 0
-      : estCourbe.value
-        ? draftCourbe.value.series.length > 0
-          || (Boolean(selectedResource.value) && coordonneesSerieCompletes())
-        : (descripteurMarqueOptionnel('point')?.estComplet(specBrouillonActif(), { requis: requiredEncodings.value }) ?? false)
-  // Une expression de filtre invalide ne se valide jamais : elle resterait sans effet honnête (#1089 revue).
-  // Borne de longueur (S3) : au-delà, Valider reste bloqué même si le texte parse.
   const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
-  return base && !erreurFiltreBrouillon.value && expressionDansLaBorne
+  if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
+  if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
+  if (estBarres.value) {
+    return descripteurMarqueOptionnel(marqueActive.value)?.estComplet(specBrouillonBarresCourbe(), { requis: [], estValide: (c) => celluleValide(c) }) ?? false
+  }
+  if (estCourbe.value) {
+    return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(specBrouillonBarresCourbe(), { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
+      || (Boolean(selectedResource.value) && coordonneesSerieCompletes())
+  }
+  const desc = descripteurMarqueOptionnel(marqueActive.value)
+  return desc?.estComplet(specBrouillonActif(), { requis: requiredEncodings.value, estValide: (c) => celluleValide(c) }) ?? false
 })
 
 const validationReason = computed(() => {
@@ -1417,40 +1407,38 @@ const validationReason = computed(() => {
 })
 
 function validate(): void {
-  // Mode variable (#1369 r18) : la selection en cours s'applique, puis la
+  // Mode variable (#1369 r18) : la sélection en cours s'applique, puis la
   // Cellule choisie seule est rendue - jamais une Figure.
-  if (props.mode == "variable") {
+  if (props.mode === 'variable') {
     if (activeEncoding.value && selectedResource.value) {
       const res = selectedResource.value
       const coords = res.cellule?.coordinates ?? []
       if (coords.every((c) => !!draftCoords.value[c.name])) {
-        appliquerAuBrouillonActif((spec) => definirEncodage(spec, "colour", { resource: res.resource_id, coordinates: { ...draftCoords.value } }))
+        appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', { resource: res.resource_id, coordinates: { ...draftCoords.value } }))
       }
     }
     const cell = brouillons.value.point.encodings.colour
-    if (!cell || "kind" in cell || !celluleValide(cell)) return
-    emit("choisirVariable", cell)
+    if (!cell || 'kind' in cell || !celluleValide(cell)) return
+    emit('choisirVariable', cell)
     return
   }
   if (estBarres.value) {
     if (selectedResource.value && coordonneesCompletes()) commettreSegment()
-    if (!draftBars.value.bars.length) return
-    emit("save", {
-      ...specBrouillonBarresCourbe(),
-      ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
-    })
+    const draft = specBrouillonBarresCourbe()
+    const desc = descripteurMarqueOptionnel(marqueActive.value)
+    if (!desc?.estComplet(draft, { requis: [], estValide: (c) => celluleValide(c) })) return
+    emit('save', draft)
     return
   }
   if (estCourbe.value) {
     if (selectedResource.value && coordonneesSerieCompletes()) commettreSerie()
-    if (!draftCourbe.value.series.length) return
-    emit("save", {
-      ...specBrouillonBarresCourbe(),
-      ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
-    })
+    const draft = specBrouillonBarresCourbe()
+    const desc = descripteurMarqueOptionnel(marqueActive.value)
+    if (!desc?.estComplet(draft, { requis: [], estValide: (c) => celluleValide(c) })) return
+    emit('save', draft)
     return
   }
-  // Nuage : la selection en cours complete devient un encodage via l'operation nommee.
+  // Nuage : la sélection en cours complète devient un encodage via l'opération nommée.
   if (activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
     const coords = res.cellule?.coordinates ?? []
@@ -1459,17 +1447,16 @@ function validate(): void {
       appliquerAuBrouillonActif((spec) => definirEncodage(spec, activeEncoding.value!, { resource: res.resource_id, coordinates: { ...draftCoords.value } }))
     }
   }
-  // Porte le filtre de figure (editeur hors scope) dans le brouillon via operation nommee.
+  // Porte le filtre de figure (éditeur hors scope) dans le brouillon via opération nommée.
   appliquerAuBrouillonActif((spec) => definirFiltreFigure(spec, filtreFigureBrouillon()))
-  const draft = brouillons.value.point
-  const desc = descripteurMarqueOptionnel("point")
-  if (!desc?.estComplet(draft, { requis: requiredEncodings.value })) return
-  emit("save", draft)
+  const draft = brouillons.value[marqueActive.value]
+  const desc = descripteurMarqueOptionnel(marqueActive.value)
+  if (!desc?.estComplet(draft, { requis: requiredEncodings.value, estValide: (c) => celluleValide(c) })) return
+  emit('save', draft)
 }
 
 function onCancel(): void { emit('cancel') }
 
-/** Le niveau Nuage mis de côté pendant un passage par les Barres : chaque type garde son brouillon dans la session. */
 function onPrereglageChange(id: string): void {
   const next = props.prereglages.find((p) => p.id === id) ?? props.prereglages[0]!
   const markAvant = marqueActive.value
@@ -1477,13 +1464,17 @@ function onPrereglageChange(id: string): void {
 
   if (markApres !== markAvant) {
     // Changement de marque (ADR-0058 décision 8) : report via opération nommée.
-    const source = brouillons.value[markAvant]
+    // Le filtre de figure est porté par le brouillon UI (source unique) ; on
+    // l'injecte dans la source du report (sans persister la source) pour que le
+    // brouillon cible reçoive le filtre courant, puis on le réapplique au Valider.
+    const filtreCourant = filtreFigureBrouillon()
+    const source = definirFiltreFigure(brouillons.value[markAvant], filtreCourant)
     const cibleBase = brouillons.value[markApres]
-    brouillons.value = {
-      ...brouillons.value,
-      [markApres]: reporterVersMarque(cibleBase, source),
-    }
+    const cible = reporterVersMarque(cibleBase, source)
+    brouillons.value = { ...brouillons.value, [markApres]: cible }
     marqueActive.value = markApres
+    draftFiltre.value = copieFiltre(filtreCourant)
+    draftFiltreFigure.value = copieFiltre(filtreCourant)
 
     // UI (hors brouillon) : resets propres au type.
     if (markApres === 'bar' || markApres === 'line') {
@@ -1492,7 +1483,6 @@ function onPrereglageChange(id: string): void {
           porteeFiltre.value = 'figure'
           segmentsFiltreChoisis.value = []
           multiSelectionEditee.value = false
-          draftFiltre.value = copieFiltre(draftFiltreFigure.value)
         }
       } else if (markAvant === 'bar' && porteeFiltre.value === 'segments') {
         surPorteeFigure()
@@ -1510,7 +1500,6 @@ function onPrereglageChange(id: string): void {
     // Retour vers Nuage.
     if (onglet.value === 'territoire') onglet.value = 'donnees'
     if (markAvant === 'bar' && porteeFiltre.value === 'segments') surPorteeFigure()
-    // Le brouillon point garde ses Cellules/repères ; on choisit le premier encodage requis vide.
     const kept = brouillons.value.point.encodings
     const firstEmpty = next.encodings.find((e) => !celluleValide(kept[e])) ?? next.encodings[0] ?? null
     activeEncoding.value = firstEmpty
@@ -1518,28 +1507,15 @@ function onPrereglageChange(id: string): void {
     return
   }
 
-  // Même marque : change le préréglage sur le brouillon actif.
+  // Même marque : change le préréglage sur le brouillon actif (opération nommée).
   appliquerAuBrouillonActif((spec) => {
-    let nextSpec = { ...spec, prereglage: next.id, mark: next.mark }
-    // Nuage : garde les encodages encore valides pour ce préréglage.
+    let nextSpec = changerPrereglage(spec, next)
     if (next.mark === 'point') {
-      const kept: CahierFigureSpec['encodings'] = {}
-      for (const enc of next.encodings) {
-        const cell = nextSpec.encodings[enc]
-        if (cell && celluleValide(cell)) {
-          if (enc === 'colour') kept.colour = cell
-          else kept[enc] = cell as FigureCell
-        }
-      }
       for (const enc of FIGURE_ENCODINGS) {
-        if (next.encodings.includes(enc)) continue
         const cell = nextSpec.encodings[enc]
-        if (cell && celluleValide(cell)) {
-          if (enc === 'colour') kept.colour = cell
-          else kept[enc] = cell as FigureCell
-        }
+        if (!cell) continue
+        if (!celluleValide(cell)) nextSpec = retirerEncodageSpec(nextSpec, enc)
       }
-      nextSpec = { ...nextSpec, encodings: kept }
     }
     return nextSpec
   })
@@ -1575,24 +1551,11 @@ function onLevelChange(next: FigureLevel): void {
     // Retire les encodages qui ne sont plus valides au nouveau niveau.
     for (const enc of FIGURE_ENCODINGS) {
       const cell = s.encodings[enc]
-      if (cell && !celluleValidePourNiveau(cell, next)) s = retirerEncodageSpec(s, enc)
+      if (cell && !celluleValide(cell, next)) s = retirerEncodageSpec(s, enc)
     }
     return s
   })
   if (activeEncoding.value) loadEncodingIntoDetail(activeEncoding.value)
-}
-
-function celluleValidePourNiveau(cell: FigureColourSource | null | undefined, niveau: FigureLevel): boolean {
-  if (!cell) return false
-  if ('kind' in cell) {
-    const attribut = attributReference(cell.attribute)
-    return Boolean(attribut && attribut.niveaux.includes(niveau))
-  }
-  const resource = props.discovery.find((r) => r.resource_id === cell.resource)
-  if (!resource) return false
-  if (!niveauAutorise(resource, niveau)) return false
-  const coords = resource.cellule?.coordinates ?? []
-  return coords.every((c) => typeof cell.coordinates[c.name] === 'string' && cell.coordinates[c.name] !== '')
 }
 </script>
 

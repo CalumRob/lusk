@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { definirEncodage, definirFiltreFigure, definirNiveau, changerPrereglage, reporterVersMarque } from '@/cahier/figure/operations'
+import { commettreFigure, definirEncodage, definirFiltreFigure, definirNiveau, changerPrereglage, reporterVersMarque } from '@/cahier/figure/operations'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
-import type { CahierFigureSpec, FigureCell, FigureLevel } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
+import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
 
 beforeEach(() => {
-  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  // no-op (no window dependency)
 })
 
 const cellX: FigureCell = { resource: 'densite', coordinates: {} }
@@ -25,16 +26,25 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   }
 }
 
+function filtreA(): FiltreSpecData {
+  const node: FiltreConditionEntree = { source: { kind: 'cellule', cellule: cellX, niveau: 'commune' }, condition: { kind: 'au-moins', valeur: 1 } }
+  return { conditions: { A: node }, expression: 'A', auto: true }
+}
+
 describe('operations nouvelles (#1537)', () => {
   it('definirEncodage pose un encodage', () => {
     const s = specBase({ encodings: { x: cellX, y: cellY } })
-    expect(definirEncodage(s, 'colour', cellColourB).encodings.colour).toEqual(cellColourB)
+    const r = definirEncodage(s, 'colour', cellColourB)
+    expect(r.encodings.colour).toEqual(cellColourB)
+    // immutabilité + autres encodages préservés
     expect(s.encodings.colour).toBeUndefined()
+    expect(r.encodings.x).toEqual(cellX)
   })
 
   it('definirNiveau change le niveau', () => {
     const s = specBase()
-    expect(definirNiveau(s, 'epci').rows).toEqual({ kind: 'level', level: 'epci' })
+    const r = definirNiveau(s, 'epci')
+    expect(r.rows).toEqual({ kind: 'level', level: 'epci' })
     expect(s.rows.level).toBe('commune')
   })
 
@@ -44,31 +54,36 @@ describe('operations nouvelles (#1537)', () => {
     const n = changerPrereglage(s, p)
     expect(n.prereglage).toBe('barres')
     expect(n.mark).toBe('bar')
-    // la spec d'origine est intacte
+    // la spec d origine est intacte
     expect(s.prereglage).toBe('nuage')
+    expect(s.mark).toBe('point')
   })
 
-  it('definirFiltreFigure pose puis retire', () => {
-    const filtre = { conditions: { A: { source: { kind: 'cellule', cellule: cellX, niveau: 'commune' as FigureLevel }, condition: { kind: 'au-moins', valeur: 1 } } }, expression: 'A', auto: true } as any
-    const avec = definirFiltreFigure(specBase(), filtre)
+  it('definirFiltreFigure pose puis retire (vidage delegue a retirerFiltre; regle "vide" partagee)', () => {
+    const avec = definirFiltreFigure(specBase(), filtreA())
     expect(avec.filtre?.expression).toBe('A')
+    // null => retrait (delegue)
     expect(definirFiltreFigure(avec, null).filtre).toBeUndefined()
-    expect(definirFiltreFigure(avec, { conditions: {}, expression: '', auto: true } as any).filtre).toBeUndefined()
+    // filtre sans conditions => retrait (meme predicat partage, pas de 2e implementation)
+    const vide: FiltreSpecData = { conditions: {} as unknown as FiltreSpecData['conditions'], expression: '', auto: true }
+    expect(definirFiltreFigure(avec, vide).filtre).toBeUndefined()
+    // la loi de commit normalise aussi
+    expect(commettreFigure(specBase(), { ...avec, filtre: vide }).filtre).toBeUndefined()
   })
 
   it('reporterVersMarque copie level/filtre/textes/display/alignments/colours et garde cellules/reperes/part', () => {
     const source = specBase({
       rows: { kind: 'level', level: 'epci' },
-      filtre: { conditions: { A: {} }, expression: 'A', auto: true } as any,
+      filtre: filtreA(),
       texts: { title: 'T', subtitle: 'S' },
       display: { title: true, subtitle: true, axisTitles: false, legend: true, sources: false, points: false },
       alignments: { title: 'centre' },
       colours: { mark: '#111' },
       encodings: { x: cellX, y: cellY, colour: cellColour },
-      reperes: { x: { value: 1, label: 'r' } as any },
+      reperes: { x: { value: 1, label: 'r' } as unknown as NonNullable<CahierFigureSpec['reperes']>['x'] },
     })
-    const cible = { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes' as const, sort: 'manuel' as const, percentScale: false, nameSource: 'cellule' as const, colourSource: 'cellule' as const } }
-    const res = reporterVersMarque(cible as CahierFigureSpec, source)
+    const cible: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' } }
+    const res = reporterVersMarque(cible, source)
     expect(res.rows.level).toBe('epci')
     expect(res.filtre?.expression).toBe('A')
     expect(res.texts.title).toBe('T')
@@ -77,7 +92,7 @@ describe('operations nouvelles (#1537)', () => {
     expect(res.colours?.mark).toBe('#111')
     // gardés sur la cible
     expect(res.encodings).toEqual({})
-    expect((res as any).reperes).toBeUndefined()
+    expect(res.reperes).toBeUndefined()
     expect(res.bars?.bars).toEqual([])
     expect(res.mark).toBe('bar')
     expect(res.prereglage).toBe('barres')

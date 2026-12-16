@@ -13,8 +13,8 @@ import { memeSourceFigure } from '../core/source'
 import { changerBarres, type ChangementBarres } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { CahierFigureSpec, FigureColourSource, FigureColours, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
 import type { FigurePrereglage } from '../prereglages'
+import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
@@ -26,12 +26,16 @@ export type ChangementCouleurs = {
   categories?: Record<string, string> | null
 }
 
+export function estFiltreVide(filtre: CahierFigureSpec['filtre'] | null | undefined): boolean {
+  return !filtre || Object.keys(filtre.conditions ?? {}).length === 0
+}
+
 /**
  * Un filtre sans aucune condition est l'absence de filtre (ADR-0058 amendement 2026-12-16).
  */
 function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
   if (!spec.filtre) return spec
-  if (Object.keys(spec.filtre.conditions ?? {}).length > 0) return spec
+  if (!estFiltreVide(spec.filtre)) return spec
   const next: CahierFigureSpec = { ...spec }
   delete next.filtre
   return next
@@ -193,6 +197,7 @@ export function changerPartieCourbe(spec: CahierFigureSpec, changement: Changeme
   return { ...spec, courbe: changerCourbe(spec.courbe, changement) }
 }
 
+
 /** Pose une valeur d'encodage (Cellule ou référence) sur la figure. */
 export function definirEncodage(
   spec: CahierFigureSpec,
@@ -239,10 +244,6 @@ export function definirFiltreFigure(
   spec: CahierFigureSpec,
   filtre: CahierFigureSpec['filtre'] | null,
 ): CahierFigureSpec {
-  if (filtre && Object.keys(filtre.conditions ?? {}).length > 0) {
-    return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as NonNullable<CahierFigureSpec['filtre']> }
-  }
-  const next: CahierFigureSpec = { ...spec }
-  delete next.filtre
-  return next
+  if (filtre == null || estFiltreVide(filtre)) return retirerFiltre(spec)
+  return { ...spec, filtre: JSON.parse(JSON.stringify(filtre)) as NonNullable<CahierFigureSpec['filtre']> }
 }

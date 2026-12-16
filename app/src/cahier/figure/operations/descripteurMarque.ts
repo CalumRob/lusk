@@ -19,6 +19,8 @@ export interface LegendeDocumentMarque {
 /** Options de complétude : les encodages requis du Préréglage actif (obligatoire). */
 export interface OptionsCompletudeFigure {
   requis: readonly FigureEncoding[]
+  /** Prédicat de validité d'une Cellule (source connue, niveau autorisé, coords complètes). */
+  estValide: (cell: import('../types').FigureColourSource) => boolean
 }
 
 /**
