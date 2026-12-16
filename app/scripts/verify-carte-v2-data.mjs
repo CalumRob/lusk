@@ -274,9 +274,21 @@ try {
         const requetes = layerRequests
           .map((chemin) => ({ chemin, ...analyserRequete(chemin, origin) }))
           .filter((requete) => requete.path === prefixe)
+          // An oversized resource tries the whole read once (typed 413 pre-flight)
+          // before its filtered read; the report checks the filtered request URL.
+          .filter((requete) => !aTypequ || requete.params.length > 0)
         resultatRessource.requests = requetes.map((requete) => requete.chemin)
         if (requetes.length !== 1) {
           echecsRessource({ kind: 'request_count', expected: 1, actual: requetes.length, requests: resultatRessource.requests })
+        }
+        for (const requete of requetes) {
+          if (requete.version !== entreeCatalogue.content_hash) {
+            echecsRessource({
+              kind: 'version_mismatch', request: requete.chemin,
+              expectedVersion: entreeCatalogue.content_hash,
+              actualVersion: requete.version ?? null,
+            })
+          }
         }
         for (const requete of requetes) {
           if (aTypequ) {

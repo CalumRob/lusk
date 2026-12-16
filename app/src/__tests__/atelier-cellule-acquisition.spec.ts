@@ -9,6 +9,10 @@ import {
   creerApiV2Fixture, membresDepuisReference, type RessourceV2Fixture,
 } from './helpers/v2ApiFixture'
 
+const HASH_V2 = 'aa'.repeat(32)
+const avecVersion = (chemin: string) =>
+  `${chemin}${chemin.includes('?') ? '&' : '?'}version=${HASH_V2}`
+
 const densiteCell = { resource: 'densite', coordinates: {} }
 const aedarCell = {
   resource: 'aedar_part',
@@ -42,10 +46,11 @@ const ressources: RessourceV2Fixture[] = [
     unit: '%',
     composable: true,
     axes: {
-      typequ: ['D265', 'A129'],
+      typequ: ['D265', 'A129', 'D108', 'B207'],
       horizon: ['5', '10', '15'],
       mode: ['bike_lts2', 'walk'],
     },
+    refuseEntier: true,
     sources: aedarSources,
     valeurs: (membre, coordonnees) => {
       if (membre.type !== 'commune') return null
@@ -114,6 +119,7 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
       key: `${cellKey(aedarCell)}|epci`,
       cell: aedarCell,
       level: 'epci',
+      scope: { kind: 'niveau' },
     })
   })
 
@@ -155,8 +161,10 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
     const cohorts = await acquireCellules(page, {})
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
     expect(urls.filter((url) => url.includes('/values/densite'))).toHaveLength(1)
-    expect(urls.filter((url) => url.includes('/values/aedar_part'))).toEqual([
-      '/api/v2/values/aedar_part?typequ=D265',
+    const aedar = urls.filter((url) => url.includes('/values/aedar_part'))
+    expect(aedar).toEqual([
+      avecVersion('/api/v2/values/aedar_part'),
+      avecVersion('/api/v2/values/aedar_part?typequ=D265'),
     ])
     expect(cohorts).toHaveLength(2)
     expect(cohorts.find((c) => c.cell.resource === 'densite')!.values).toEqual([
@@ -176,8 +184,8 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
     await acquireCellules(page, {})
     await acquireCellules(page, {})
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls.filter((url) => url === '/api/v2/values/densite')).toHaveLength(1)
-    expect(urls.filter((url) => url === '/api/v2/targets/tous_territoires')).toHaveLength(1)
+    expect(urls.filter((url) => url === avecVersion('/api/v2/values/densite'))).toHaveLength(1)
+    expect(urls.filter((url) => url === '/api/v2/targets/tous_territoires?version=ref-v2-test')).toHaveLength(1)
     expect(urls.filter((url) => url === '/api/v2/catalogue')).toHaveLength(1)
   })
 
@@ -197,10 +205,13 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
     const cell = { resource: 'aedar_part', coordinates: { typequ: 'A129', horizon: '10', mode: 'walk' } }
     const cohorts = await acquireCellules(figureState({ x: { cell: aedarCell }, y: { cell } }), {})
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls.filter((url) => url.includes('/values/aedar_part'))).toEqual([
-      '/api/v2/values/aedar_part?typequ=D265',
-      '/api/v2/values/aedar_part?typequ=A129',
+    const aedar = urls.filter((url) => url.includes('/values/aedar_part'))
+    expect(aedar.filter((url) => url.includes('?typequ='))).toEqual([
+      avecVersion('/api/v2/values/aedar_part?typequ=D265'),
+      avecVersion('/api/v2/values/aedar_part?typequ=A129'),
     ])
+    // One whole read refused (413) is shared by both demands; memo keeps it singular.
+    expect(aedar.filter((url) => url === avecVersion('/api/v2/values/aedar_part'))).toHaveLength(1)
     expect(cohorts).toHaveLength(2)
     expect(cohorts[0]!.values[0]).toMatchObject({
       territory: '22001',
@@ -224,13 +235,15 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
     expect(sourcesTexte([source])).not.toContain('aedar_bretagne')
   })
 
-  it('refuse une Cellule AEDAR sans typequ déclaré, sans requête', async () => {
+  it('refuse une Cellule AEDAR sans typequ déclaré, sans lecture filtrée', async () => {
     const fetchMock = installer()
     vi.stubGlobal('fetch', fetchMock)
     const cell = { resource: 'aedar_part', coordinates: { horizon: '15', mode: 'bike_lts2' } }
     const [cohort] = await acquireCellules(figureState({ x: { cell } }), {})
-    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'typequ_absent' })
-    expect(fetchMock.mock.calls.map(([url]) => String(url)).some((url) => url.includes('/values/aedar_part'))).toBe(false)
+    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'coordonnee_absente' })
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+      .filter((url) => url.includes('/values/aedar_part'))
+    expect(urls).toEqual([avecVersion('/api/v2/values/aedar_part')])
   })
 
   it('garde une publication absente du catalogue comme état typé, sans valeur inventée', async () => {

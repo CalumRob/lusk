@@ -54,8 +54,51 @@ which breaks the standing rule of no two implementations of the same operation.
    by a « type de figure » (CONTEXT.md avoids the term): a new Préréglage reuses its
    mark's descriptor, and only a new mark adds one. #1519 covers the editing layer.
    Composition/reading, rendering and persistence join the same seam in follow-up
-   tickets.
-6. **The persisted spec shape does not change.** There is no document migration.
+   tickets. **One facet per layer** (owner, 2026-12-16): each layer owns a small
+   interface and its own registry keyed by mark (édition, composition, rendu,
+   persistance). Each mark's facets are separate files in that mark's folder. One
+   contract test fails when any Préréglage's mark lacks any facet. Adding a mark is
+   still "one folder plus its registrations", and slices on different layers never
+   edit the same files.
+6. **The persisted spec shape does not change, with one exception (decision 9).**
+   There is no other document migration.
+
+### Amendment 2026-12-16 (owner, after the first attempt at the dialog slice)
+
+The dialog's three old assemblies did not agree with each other or with the
+toolbox. For example, re-validating a Nuage dropped its repères, and changing the
+Couleur Cellule wiped the mark colour in the dialog but not in the toolbox. These
+differences are **evidence, not constraints**: the intended rule is decided once,
+and both paths follow it. "No visible change" does not protect a mistake.
+
+7. **The Cohérence de figure rules** (one place, every caller):
+   - Couleur Cellule changed or removed → the colour scale and the category
+     colours go; the mark colour stays.
+   - An axis's Cellule changed (Nuage x or y) → that axis's repère goes; the other
+     repères stay (no path deletes all repères any more). Barres and Courbe have no
+     single Cellule per axis: their repères live in their own part and change only
+     through that part's operations.
+   - A Filtre de population gained → the subtitle turns on.
+   - A filter with no conditions is the same as no filter.
+   - A figure carries only its own mark's part (`bars` or `courbe`).
+8. **Switching mark in the dialog** carries over everything that applies cleanly:
+   level, Filtre de population, texts, display, alignments and colours (mark
+   colour, category colours, scale). Cellules, repères and the old mark's part do
+   not carry over; they stay in that mark's Brouillon for the session. **Stored
+   category colours apply by key**: every mark uses only the keys matching its own
+   categories and leaves the others dormant (the Nuage is aligned on Barres and
+   Courbe), so a carried colour shows wherever the same category exists and never
+   leaks elsewhere. A scale applies wherever the mark's Couleur is numeric.
+9. **Couleur is an encoding on every mark.** Barres and Courbe stop storing a
+   separate `colourSource`. Their Couleur lives in `encodings.colour`, like the
+   Nuage's, as one of: a Cellule, a reference attribute, or the former choice
+   `{ kind: 'source', par: 'territoire' | 'cellule' }`. Saved figures are migrated
+   on read (`colourSource` → `encodings.colour`, as `normaliserPartBarres` already
+   migrates parts). A Couleur variable on Barres or Courbe is read at the territory
+   of each bar segment or series: a numeric Cellule gets a scale, a categorical one
+   gets category colours. Stacked segments that share a colour are told apart by
+   the existing per-segment shading (demi-teinte). The Barres/Courbe toolbox colour
+   switch goes; the dialog has a Couleur tab for every mark.
 
 ## Consequences
 

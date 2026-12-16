@@ -33,6 +33,12 @@ export interface RessourceV2Fixture {
   readonly axes?: Readonly<Record<string, readonly string[]>>
   readonly validCombinations?: ReadonlyArray<Readonly<Record<string, readonly string[]>>> | null
   readonly combinaison?: unknown
+  /** L'API refuse 413 toute lecture entière (pre-flight) de cette ressource. */
+  readonly refuseEntier?: boolean
+  /** L'API refuse aussi 413 une lecture filtrée de cette ressource. */
+  readonly refuseFiltre?: boolean
+  /** Cibles de la référence absentes de l'ensemble de cibles de cette ressource. */
+  readonly ciblesAbsentes?: readonly string[]
   /** Valeurs par niveau : territoire -> valeur. */
   readonly parNiveau?: Partial<Record<TypeTerritoire, ReadonlyArray<readonly [string, ValeurCelluleV2]>>>
   /** Valeurs globales : `id` ou `type:id` -> valeur. */
@@ -267,7 +273,8 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
 
   return vi.fn(async (entree: string | URL | Request): Promise<Response> => {
     const url = String(entree)
-    if (url === '/api/v2/targets/tous_territoires') {
+    if (url === '/api/v2/targets/tous_territoires'
+        || url.startsWith('/api/v2/targets/tous_territoires?')) {
       return reponseJson({
         set_id: 'tous_territoires',
         reference_version: version,
@@ -301,7 +308,7 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
             reference_version: version,
             target_set: 'tous_territoires',
             row_count: lignes.length,
-            element_count: membres.length,
+            element_count: lignes.length * membres.length,
             published_at: '2026-12-16T10:00:00+00:00',
           }
         }),
@@ -318,40 +325,57 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
       let lignes = lignesDe(def, membres)
       const params = new URLSearchParams(requete)
       const cibles = params.getAll('cibles')
-      let positionsCibles: number[] | null = null
-      if (cibles.length > 0) {
-        positionsCibles = cibles.map((cible) => {
-          const [type, ...reste] = cible.split(':')
-          const idCible = reste.join(':')
-          return membres.findIndex((membre) => membre.type === type && membre.id === idCible)
-        })
-        if (positionsCibles.some((position) => position < 0)) {
-          return reponseJson({ detail: { code: 'target_not_found', message: 'Cible inconnue.' } }, 404)
-        }
+      const filtres = [...params.entries()].filter(([axe]) =>
+        axe !== 'cibles' && axe !== 'version')
+      if (def.refuseEntier && filtres.length === 0) {
+        return reponseJson({ detail: { code: 'response_too_large', message: 'Réponse trop grande.' } }, 413)
       }
-      const typequ = params.get('typequ')
-      if (typequ !== null) {
-        lignes = lignes.filter((ligne) => (ligne.coordinate as Record<string, string>).typequ === typequ)
+      if (def.refuseFiltre && filtres.length > 0) {
+        return reponseJson({ detail: { code: 'response_too_large', message: 'Réponse filtrée trop grande.' } }, 413)
+      }
+      for (const [axe, cle] of filtres) {
+        lignes = lignes.filter((ligne) => (ligne.coordinate as Record<string, string>)[axe] === cle)
         if (lignes.length === 0) {
-          return reponseJson({ detail: { code: 'key_not_found', message: `Clé typequ inconnue : ${typequ}.` } }, 404)
+          return reponseJson({ detail: { code: 'key_not_found', message: `Clé ${axe} inconnue : ${cle}.` } }, 404)
         }
       }
-      if (positionsCibles !== null) {
+      if (cibles.length > 0) {
+        if (new Set(cibles).size !== cibles.length) {
+          return reponseJson({ detail: { code: 'duplicate_target', message: 'Cible répétée.' } }, 422)
+        }
+        const positions: number[] = []
+        for (const cible of cibles) {
+          if (def.ciblesAbsentes?.includes(cible)) {
+            return reponseJson({
+              detail: { code: 'target_not_found', message: `Cible inconnue : ${cible}.` },
+            }, 404)
+          }
+          const position = membres.findIndex((membre) => `${membre.type}:${membre.id}` === cible)
+          if (position < 0) {
+            return reponseJson({
+              detail: { code: 'target_not_found', message: `Cible inconnue : ${cible}.` },
+            }, 404)
+          }
+          positions.push(position)
+        }
         lignes = lignes.map((ligne) => {
-          const ligneComplete = ligne as Record<string, unknown>
+          const brute = ligne as Record<string, unknown>
+          const statuts = brute['statuses'] as unknown[]
+          const indexes = brute['source_set_indexes'] as unknown[]
+          const valeurs = brute['values'] as unknown[] | undefined
+          const numerateurs = brute['numerators'] as unknown[] | undefined
+          const denominateurs = brute['denominators'] as unknown[] | undefined
           return {
-            ...ligneComplete,
-            ...(Array.isArray(ligneComplete.values)
-              ? { values: positionsCibles!.map((position) => (ligneComplete.values as unknown[])[position]) }
-              : {}),
-            ...(Array.isArray(ligneComplete.numerators)
-              ? { numerators: positionsCibles!.map((position) => (ligneComplete.numerators as unknown[])[position]) }
-              : {}),
-            ...(Array.isArray(ligneComplete.denominators)
-              ? { denominators: positionsCibles!.map((position) => (ligneComplete.denominators as unknown[])[position]) }
-              : {}),
-            statuses: positionsCibles!.map((position) => (ligneComplete.statuses as unknown[])[position]),
-            source_set_indexes: positionsCibles!.map((position) => (ligneComplete.source_set_indexes as unknown[])[position]),
+            ...brute,
+            statuses: positions.map((position) => statuts[position]),
+            source_set_indexes: positions.map((position) => indexes[position]),
+            ...(valeurs === undefined ? {} : { values: positions.map((position) => valeurs[position]) }),
+            ...(numerateurs === undefined
+              ? {}
+              : {
+                  numerators: positions.map((position) => numerateurs[position]),
+                  denominators: positions.map((position) => (denominateurs ?? [])[position]),
+                }),
           }
         })
       }
@@ -361,8 +385,8 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
         reference_version: version,
         target_set: 'tous_territoires',
         descriptor: descripteur,
-        ...(cibles.length > 0 ? { targets: cibles } : {}),
         rows: lignes,
+        ...(cibles.length > 0 ? { targets: cibles } : {}),
       })
     }
     throw new Error(`URL v2 inattendue : ${url}`)
