@@ -18,7 +18,7 @@ export type {
 export { LINK_PARAM, decodeAtelierLink, defaultCodec, encodeAtelierLink } from './linkCodec'
 export type { Codec, DecodedAtelierLink } from './linkCodec'
 
-export { acquireCellules } from './acquisition'
+export { acquireCellules, acquireDocumentCellules, planifierLecturesPage } from './acquisition'
 export type { AcquisitionOptions } from '@/cellules'
 
 export { joinFigures } from './join'

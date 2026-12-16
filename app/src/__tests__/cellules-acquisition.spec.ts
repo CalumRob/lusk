@@ -6,8 +6,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { acquireCelluleRefs, cellKey, planCelluleRefs } from '@/cellules'
-import type { MembreReference } from '@/donnees'
+import { acquireCelluleRefs, cellKey, planCelluleRefs, prefetchCelluleRefs } from '@/cellules'
+import { ErreurHttp, ErreurReferencePerimee, etatSession, type MembreReference } from '@/donnees'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 import { creerApiV2Fixture, membresDepuisReference, type FakeFetchV2, type RessourceV2Fixture } from './helpers/v2ApiFixture'
 
@@ -467,5 +467,93 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     })
     expect(cohort!.values).toEqual([])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([])
+  })
+})
+
+const attendre = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)) }
+
+describe('acquisition partagee des Cellules - prechargement (#1544)', () => {
+  const cell = { resource: 'part_passoires', coordinates: {} }
+  const reads = [{ cell, level: 'commune' as const }]
+
+  it('deduplique une precharge avec l acquisition ulterieure : une seule requete de valeur', async () => {
+    const base = installer()
+    const enAttente: Array<{ url: string; resoudre: (reponse: Response) => void }> = []
+    const fetchMock = vi.fn((url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/')) {
+        return new Promise<Response>((resoudre) => { enAttente.push({ url: texte, resoudre }) })
+      }
+      return base(texte)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const precharge = prefetchCelluleRefs(reads)
+    await attendre()
+    expect(enAttente.map(({ url }) => url)).toEqual([avecVersion('/api/v2/values/part_passoires')])
+    // L acquisition qui a besoin de la meme lecture rejoint la promesse en vol.
+    const acquisition = acquireCelluleRefs(reads)
+    await attendre()
+    expect(enAttente).toHaveLength(1)
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      avecVersion('/api/v2/values/part_passoires'),
+    ])
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await precharge
+    const cohorts = await acquisition
+    expect(cohorts).toHaveLength(1)
+    expect(cohorts[0]!.availability).toEqual({ status: 'available' })
+    expect(cohorts[0]!.values[0]).toMatchObject({ territory: '22001', value: 30, status: 'measured' })
+  })
+
+  it('garde un echec de precharge silencieux ; la lecture necessaire rend l erreur typee', async () => {
+    const base = installer()
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/')) {
+        return new Response(JSON.stringify({ detail: { message: 'boom' } }), { status: 500 })
+      }
+      return base(texte)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(prefetchCelluleRefs(reads)).resolves.toBeUndefined()
+    await expect(acquireCelluleRefs(reads)).rejects.toBeInstanceOf(ErreurHttp)
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      avecVersion('/api/v2/values/part_passoires'),
+      avecVersion('/api/v2/values/part_passoires'),
+    ])
+  })
+
+  it('laisse l epinglage de session inchange : un 409 en precharge leve le rechargement et reste type', async () => {
+    const base = installer()
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const texte = String(url)
+      if (texte.startsWith('/api/v2/values/')) {
+        return new Response(JSON.stringify({ detail: { message: 'reference changee' } }), { status: 409 })
+      }
+      return base(texte)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(etatSession().value.miseAJourRequise).toBe(false)
+    await expect(prefetchCelluleRefs(reads)).resolves.toBeUndefined()
+    expect(etatSession().value.miseAJourRequise).toBe(true)
+    await expect(acquireCelluleRefs(reads)).rejects.toBeInstanceOf(ErreurReferencePerimee)
+  })
+
+  it('passe par le retry 413 en precharge : la lecture suivante reutilise la lecture filtree memorisee', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const lectureGrande = {
+      cell: { resource: 'grande_mesure', coordinates: { zone: 'b', periode: '2020' } },
+      level: 'commune' as const,
+    }
+    await expect(prefetchCelluleRefs([lectureGrande])).resolves.toBeUndefined()
+    const [cohort] = await acquireCelluleRefs([lectureGrande])
+    expect(cohort!.availability).toEqual({ status: 'available' })
+    // Prefetch a fait le 413 puis le retry filtre ; l'acquisition suivante
+    // reutilise le cache (memo 413 + promesse filtree) : aucun 413 de plus.
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/grande_mesure'))).toEqual([
+      avecVersion('/api/v2/values/grande_mesure'),
+      avecVersion('/api/v2/values/grande_mesure?zone=b'),
+    ])
   })
 })

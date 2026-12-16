@@ -4,7 +4,9 @@
  * module; none calls the v2 data layer's value reads itself.
  */
 
-export { acquireCelluleRefs, planCelluleRefs, type AcquisitionOptions } from './acquisition'
+export {
+  acquireCelluleRefs, planCelluleRefs, prefetchCelluleRefs, type AcquisitionOptions,
+} from './acquisition'
 export { cellKey, type CellRef } from './identite'
 export type {
   AdmittedCohort, CelluleDemand, CelluleLevel, CelluleRefRead, CelluleScope,
