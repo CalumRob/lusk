@@ -17,6 +17,7 @@ import {
   ANNULER_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
   FIGURE_TERRITOIRE_ALPHA_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT,
   FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT,
@@ -57,6 +58,7 @@ import {
 } from '@/cahier/content'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { alphaEffectif, FIGURE_ALPHA_DEFAUT } from '@/cahier/figure/core/alpha'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
 import {
   compterMembresGenerateur, deployerBarres, libelleTerritoireBinding, memeSourceTerritoire, sourceDeBinding,
@@ -243,11 +245,15 @@ function assigner(binding: FigureTerritoryBinding): void {
 
 /* --------------------------------------------------- alpha collectif (#1489) */
 
-/** L'alpha commun de la sélection (100 quand les valeurs diffèrent ou sans sélection). */
-const alphaSelection = computed<number>(() => {
-  const valeurs = ciblesChoisies.value.map((cible) => cible.alpha ?? 100)
-  if (!valeurs.length) return 100
-  return valeurs.every((valeur) => valeur === valeurs[0]) ? valeurs[0]! : 100
+/**
+ * L'alpha commun de la sélection : une valeur quand tous les choix partagent le
+ * même alpha effectif (absent = défaut), `null` quand ils diffèrent — l'état
+ * indéterminé ne montre jamais une valeur pleine inventée.
+ */
+const alphaSelection = computed<number | null>(() => {
+  const valeurs = ciblesChoisies.value.map((cible) => alphaEffectif(cible.alpha))
+  if (!valeurs.length) return FIGURE_ALPHA_DEFAUT
+  return valeurs.every((valeur) => valeur === valeurs[0]) ? valeurs[0]! : null
 })
 
 function surAlpha(event: Event): void {
@@ -622,7 +628,7 @@ function confirmerDialogue(): void {
         <li v-for="cible in ciblesChoisies" :key="cible.key" :data-binding-cible="cible.key">
           <span class="onglet-territoire__binding-nom">{{ cible.label }}</span>
           <span class="onglet-territoire__binding-valeur" data-binding>{{ libelleCible(cible) }}</span>
-          <span class="onglet-territoire__binding-alpha" :data-alpha-cible="cible.key">{{ figureTerritoireAlphaValeurLabel(cible.alpha ?? 100) }}</span>
+          <span class="onglet-territoire__binding-alpha" :data-alpha-cible="cible.key">{{ figureTerritoireAlphaValeurLabel(alphaEffectif(cible.alpha)) }}</span>
         </li>
       </ul>
       <label class="onglet-territoire__alpha">
@@ -630,11 +636,14 @@ function confirmerDialogue(): void {
         <input
           type="range"
           class="onglet-territoire__alpha-plage"
+          :class="{ 'onglet-territoire__alpha-plage--indetermine': alphaSelection === null }"
           min="0"
           max="100"
           step="1"
           data-alpha-plage
-          :value="alphaSelection"
+          :data-alpha-indetermine="alphaSelection === null ? '' : undefined"
+          :value="alphaSelection === null ? undefined : alphaSelection"
+          :aria-valuetext="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
           @input="surAlpha"
         />
         <output class="onglet-territoire__alpha-valeur" data-alpha-valeur>{{ figureTerritoireAlphaValeurLabel(alphaSelection) }}</output>
@@ -833,6 +842,8 @@ function confirmerDialogue(): void {
 .onglet-territoire__binding-alpha { color: var(--text-secondary); font: var(--type-figure-legend); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .onglet-territoire__alpha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .onglet-territoire__alpha-plage { flex: 1 1 10rem; min-width: 0; max-width: 100%; accent-color: var(--red, var(--accent-primary)); }
+.onglet-territoire__alpha-plage--indetermine::-webkit-slider-thumb { opacity: 0; }
+.onglet-territoire__alpha-plage--indetermine::-moz-range-thumb { opacity: 0; }
 .onglet-territoire__alpha-valeur { min-width: 3.5rem; text-align: right; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .onglet-territoire__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .onglet-territoire__filtre { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 22%, transparent); }

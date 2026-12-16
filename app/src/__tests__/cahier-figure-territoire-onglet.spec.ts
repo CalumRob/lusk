@@ -10,6 +10,7 @@ import { nextTick } from 'vue'
 
 import {
   FIGURE_SECTION_TERRITOIRE_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_DIALOGUE_LABEL,
   FIGURE_TERRITOIRE_REPLIER_LABEL,
@@ -1315,6 +1316,88 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     await boutonTexte(w2, 'Valider').trigger('click')
     const plein = w2.emitted('save')!.at(-1)![0] as CahierFigureSpec
     expect(plein.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBeUndefined()
+  })
+
+  it('Barres : alphas distincts (45 % + 100 %) → état indéterminé « Plusieurs valeurs », puis le premier réglage écrit partout', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION)]),
+        barre('b2', [segment(CELL2, CAHIER)]),
+      ]),
+    ])
+    const mixte: CahierFigureSpec = {
+      ...spec,
+      bars: {
+        ...spec.bars!,
+        bars: [{
+          ...spec.bars!.bars[0]!,
+          barres: [{
+            ...spec.bars!.bars[0]!.barres[0]!,
+            segments: [{ ...spec.bars!.bars[0]!.barres[0]!.segments[0]!, alpha: 45 }],
+          }, spec.bars!.bars[0]!.barres[1]!],
+        }],
+      },
+    }
+    const w = monterChoix(mixte)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('45 %')
+    expect(w.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(w.find('[data-alpha-valeur]').text()).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
+    const plage = w.find('[data-alpha-plage]')
+    expect(plage.attributes('data-alpha-indetermine')).toBeDefined()
+    expect(plage.classes()).toContain('onglet-territoire__alpha-plage--indetermine')
+    expect(plage.attributes('aria-valuetext')).toBe(FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL)
+    expect(plage.attributes('value')).toBeUndefined()
+
+    await plage.setValue('60')
+    expect(w.find('[data-alpha-valeur]').text()).toBe('60 %')
+    expect(w.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(60)
+    expect(saved.bars!.bars[0]!.barres[1]!.segments[0]!.alpha).toBe(60)
+  })
+
+  it('Barres : alphas uniformes (70 % et absents = 100 %) affichent la valeur commune, jamais indéterminée', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION)]),
+        barre('b2', [segment(CELL2, CAHIER)]),
+      ]),
+    ])
+    const uniforme70: CahierFigureSpec = {
+      ...spec,
+      bars: {
+        ...spec.bars!,
+        bars: [{
+          ...spec.bars!.bars[0]!,
+          barres: spec.bars!.bars[0]!.barres.map((b) => ({
+            ...b,
+            segments: b.segments.map((s) => ({ ...s, alpha: 70 })),
+          })),
+        }],
+      },
+    }
+    const w70 = monterChoix(uniforme70)
+    await attendreAcquisitions()
+    await w70.find('[data-onglet="territoire"]').trigger('click')
+    await w70.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w70.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(w70.find('[data-alpha-valeur]').text()).toBe('70 %')
+    expect(w70.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
+    expect((w70.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('70')
+
+    const wAbsent = monterChoix(spec)
+    await attendreAcquisitions()
+    await wAbsent.find('[data-onglet="territoire"]').trigger('click')
+    await wAbsent.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await wAbsent.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(wAbsent.find('[data-alpha-valeur]').text()).toBe('100 %')
+    expect(wAbsent.find('[data-alpha-plage]').attributes('data-alpha-indetermine')).toBeUndefined()
+    expect((wAbsent.find('[data-alpha-plage]').element as HTMLInputElement).value).toBe('100')
   })
 
   it('Barres : un segment générateur choisi reçoit l’alpha stocké, propagé à tous ses membres au rendu', async () => {

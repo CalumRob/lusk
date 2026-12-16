@@ -234,8 +234,10 @@ export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 /** L'alpha d'une unité de Figure (#1489) : éclaircissement en % (0–100, absent = 100). */
 export const FIGURE_TERRITOIRE_ALPHA_LABEL = 'Alpha'
-export function figureTerritoireAlphaValeurLabel(valeur: number): string {
-  return `${valeur} %`
+/** Lecture d'une sélection aux alphas distincts : jamais une valeur pleine inventée. */
+export const FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL = 'Plusieurs valeurs'
+export function figureTerritoireAlphaValeurLabel(valeur: number | null): string {
+  return valeur === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : `${valeur} %`
 }
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
 export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la barre'
