@@ -46,7 +46,7 @@ import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/c
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
-import { repereDe } from '@/cahier/figure/operations'
+import { repereDe, type ChangementCouleurs } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
@@ -611,7 +611,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
                 @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
-                @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => editorRef!.toolbarActions.setFigureColours(v)"
+                @set-figure-colours="(v: ChangementCouleurs) => editorRef!.toolbarActions.setFigureColours(v)"
                 @remove-figure-encoding="(enc: FigureEncoding) => editorRef!.toolbarActions.removeFigureEncoding(enc)"
                 @remove-figure-filter="() => editorRef!.toolbarActions.removeFigureFilter()"
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
