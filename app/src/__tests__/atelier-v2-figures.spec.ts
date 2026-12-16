@@ -58,6 +58,7 @@ const RESSOURCES: RessourceV2Fixture[] = [
   {
     id: 'aedar_distribution',
     unit: 'équipements',
+    elementCount: 1_000_000,
     composable: false,
     combinaison: { min: 'minimum', decile5: 'moyenne_des_valeurs' },
     axes: {

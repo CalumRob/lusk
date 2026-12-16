@@ -33,6 +33,9 @@ export interface RessourceV2Fixture {
   readonly axes?: Readonly<Record<string, readonly string[]>>
   readonly validCombinations?: ReadonlyArray<Readonly<Record<string, readonly string[]>>> | null
   readonly combinaison?: unknown
+  /** Catalogue facts override (contract facts: row_count / element_count). */
+  readonly rowCount?: number
+  readonly elementCount?: number
   /** Valeurs par niveau : territoire -> valeur. */
   readonly parNiveau?: Partial<Record<TypeTerritoire, ReadonlyArray<readonly [string, ValeurCelluleV2]>>>
   /** Valeurs globales : `id` ou `type:id` -> valeur. */
@@ -300,8 +303,8 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
             content_hash: 'aa'.repeat(32),
             reference_version: version,
             target_set: 'tous_territoires',
-            row_count: lignes.length,
-            element_count: membres.length,
+            row_count: def.rowCount ?? lignes.length,
+            element_count: def.elementCount ?? lignes.length * membres.length,
             published_at: '2026-12-16T10:00:00+00:00',
           }
         }),
@@ -317,12 +320,48 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
       }
       let lignes = lignesDe(def, membres)
       const params = new URLSearchParams(requete)
-      const typequ = params.get('typequ')
-      if (typequ !== null) {
-        lignes = lignes.filter((ligne) => (ligne.coordinate as Record<string, string>).typequ === typequ)
+      const cibles = params.getAll('cibles')
+      for (const [axe, cle] of params.entries()) {
+        if (axe === 'cibles') continue
+        lignes = lignes.filter((ligne) => (ligne.coordinate as Record<string, string>)[axe] === cle)
         if (lignes.length === 0) {
-          return reponseJson({ detail: { code: 'key_not_found', message: `Clé typequ inconnue : ${typequ}.` } }, 404)
+          return reponseJson({ detail: { code: 'key_not_found', message: `Clé ${axe} inconnue : ${cle}.` } }, 404)
         }
+      }
+      if (cibles.length > 0) {
+        if (new Set(cibles).size !== cibles.length) {
+          return reponseJson({ detail: { code: 'duplicate_target', message: 'Cible répétée.' } }, 422)
+        }
+        const positions: number[] = []
+        for (const cible of cibles) {
+          const position = membres.findIndex((membre) => `${membre.type}:${membre.id}` === cible)
+          if (position < 0) {
+            return reponseJson({
+              detail: { code: 'target_not_found', message: `Cible inconnue : ${cible}.` },
+            }, 404)
+          }
+          positions.push(position)
+        }
+        lignes = lignes.map((ligne) => {
+          const brute = ligne as Record<string, unknown>
+          const statuts = brute['statuses'] as unknown[]
+          const indexes = brute['source_set_indexes'] as unknown[]
+          const valeurs = brute['values'] as unknown[] | undefined
+          const numerateurs = brute['numerators'] as unknown[] | undefined
+          const denominateurs = brute['denominators'] as unknown[] | undefined
+          return {
+            ...brute,
+            statuses: positions.map((position) => statuts[position]),
+            source_set_indexes: positions.map((position) => indexes[position]),
+            ...(valeurs === undefined ? {} : { values: positions.map((position) => valeurs[position]) }),
+            ...(numerateurs === undefined
+              ? {}
+              : {
+                  numerators: positions.map((position) => numerateurs[position]),
+                  denominators: positions.map((position) => (denominateurs ?? [])[position]),
+                }),
+          }
+        })
       }
       return reponseJson({
         resource_id: id,
@@ -331,6 +370,7 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
         target_set: 'tous_territoires',
         descriptor: descripteur,
         rows: lignes,
+        ...(cibles.length > 0 ? { targets: cibles } : {}),
       })
     }
     throw new Error(`URL v2 inattendue : ${url}`)

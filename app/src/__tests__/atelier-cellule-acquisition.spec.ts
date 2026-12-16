@@ -42,10 +42,11 @@ const ressources: RessourceV2Fixture[] = [
     unit: '%',
     composable: true,
     axes: {
-      typequ: ['D265', 'A129'],
+      typequ: ['D265', 'A129', 'D108', 'B207'],
       horizon: ['5', '10', '15'],
       mode: ['bike_lts2', 'walk'],
     },
+    elementCount: 2_000_000,
     sources: aedarSources,
     valeurs: (membre, coordonnees) => {
       if (membre.type !== 'commune') return null
@@ -114,6 +115,7 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
       key: `${cellKey(aedarCell)}|epci`,
       cell: aedarCell,
       level: 'epci',
+      scope: { kind: 'niveau' },
     })
   })
 
@@ -229,7 +231,7 @@ describe('atelier - acquisition des Cellules par la couche v2 et la loi', () => 
     vi.stubGlobal('fetch', fetchMock)
     const cell = { resource: 'aedar_part', coordinates: { horizon: '15', mode: 'bike_lts2' } }
     const [cohort] = await acquireCellules(figureState({ x: { cell } }), {})
-    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'typequ_absent' })
+    expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'coordonnee_absente' })
     expect(fetchMock.mock.calls.map(([url]) => String(url)).some((url) => url.includes('/values/aedar_part'))).toBe(false)
   })
 

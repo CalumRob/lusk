@@ -14,7 +14,7 @@ import { libelleAxeV2, libelleCleV2, libelleRessourceV2 } from '@/contenu/libell
 import { LIBELLES_DENSITE_V2 } from '@/contenu/territoireV2'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire, TerritoireType } from '@/payload/types'
-import type { CohortSource } from '@/atelier/types'
+import type { CohortSource } from '@/cellules/types'
 import { avertirLibelleManquant } from './avertir'
 
 function libelleHumain(libelle: string | undefined, contexte: string): string {
