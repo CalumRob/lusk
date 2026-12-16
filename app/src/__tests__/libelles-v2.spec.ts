@@ -51,6 +51,8 @@ const RESSOURCES_ATTENDUES = [
   'voitures_menage',
 ]
 
+const typo = (texte: string): string => texte.replaceAll("'", '’')
+
 function csvTypequ(): Map<string, string> {
   const path = resolve(process.cwd(), '../pipeline/inst/extdata/aedar-typequ-2025.csv')
   const [header, ...lines] = readFileSync(path, 'utf8').trim().split(/\r?\n/)
@@ -62,6 +64,21 @@ function csvTypequ(): Map<string, string> {
     registry.set(match[1]!, match[2]!.replaceAll('""', '"'))
   }
   return registry
+}
+
+function lireJson<T>(chemin: string): T {
+  return JSON.parse(readFileSync(resolve(process.cwd(), chemin), 'utf8')) as T
+}
+
+function formaterDuree(cle: string): string {
+  const match = /^t(\d{4})$/.exec(cle)
+  if (!match) throw new Error(`Clé de durée invalide : ${cle}`)
+  const minutes = Number(match[1])
+  if (minutes < 60) return String(minutes)
+  const heures = Math.floor(minutes / 60)
+  const reste = minutes % 60
+  const resteTexte = String(reste).padStart(2, '0')
+  return reste === 0 ? `${heures} h` : `${heures} h ${resteTexte}`
 }
 
 describe('table des libellés v2 (#1502)', () => {
@@ -80,15 +97,23 @@ describe('table des libellés v2 (#1502)', () => {
 
   it('résout le libellé d’une ressource, d’un axe et d’une clé', () => {
     expect(libelleRessourceV2('bornes_recharge')).toBe('Bornes de recharge pour véhicules électriques')
+    expect(libelleRessourceV2('prix_m2')).toBe('Prix médian au m²')
+    expect(libelleRessourceV2('couverture_programmes')).toBe('Programmes nationaux (ACV, PVD, ORT, CRTE, TI)')
+    expect(libelleRessourceV2('raccordement_courbe')).toBe('Population bretonne joignable selon le temps de trajet')
     expect(libelleAxeV2('structure_age', 'tranche')).toBe('Tranche d’âge')
+    expect(libelleAxeV2('artif_par_habitant', 'etat')).toBe('Millésime OCS GE')
     expect(libelleCleV2('structure_age', 'tranche', '15_24')).toBe('15 à 24 ans')
     expect(libelleCleV2('structure_age', 'sexe', 'F')).toBe('Femmes')
+    expect(libelleCleV2('prix_m2', 'annee', 'pool')).toBe('2021–2025')
+    expect(libelleCleV2('raccordement_courbe', 'duree', 't0065')).toBe('1 h 05')
+    expect(libelleCleV2('raccordement_courbe', 'duree', 't0090')).toBe('1 h 30')
+    expect(libelleCleV2('aedar_part', 'mode', 'transit_gain')).toBe('Gain des transports en commun sur la marche')
     expect(libelleRessourceV2('inconnue_v2')).toBeUndefined()
     expect(libelleAxeV2('distribution_dpe', 'inconnu')).toBeUndefined()
     expect(libelleCleV2('distribution_dpe', 'classe_dpe', 'Z')).toBeUndefined()
   })
 
-  it('reprend le registre TYPEQU BPE 2025 officiel pour les trois ressources AEDAR', () => {
+  it('reprend le registre TYPEQU BPE 2025 officiel, verbatim, pour les trois ressources AEDAR', () => {
     const officiel = csvTypequ()
     expect(officiel.size).toBe(235)
     for (const resourceId of ['aedar_distribution', 'aedar_moyenne', 'aedar_part']) {
@@ -99,5 +124,44 @@ describe('table des libellés v2 (#1502)', () => {
     for (const resourceId of ['aedar_moyenne', 'aedar_part']) {
       expect(LIBELLES_V2.ressources[resourceId]!.axes.typequ!.cles.ensemble).toBe('Ensemble des équipements')
     }
+  })
+
+  it('reprend les domaines SCDL et les durées de raccordement de leurs sources', () => {
+    const programmes = lireJson<{ detail_labels: { subventions_par_domaine: Record<string, string> } }>(
+      'src/payload/theme-metadata/theme_programmes.json',
+    )
+    const domainesSource = programmes.detail_labels.subventions_par_domaine
+    const domaines = LIBELLES_V2.ressources.subventions_par_domaine!.axes.domaine!.cles
+    expect(Object.keys(domaines).sort()).toEqual(Object.keys(domainesSource).sort())
+    for (const [cle, libelle] of Object.entries(domaines)) {
+      expect(libelle, cle).toBe(typo(domainesSource[cle]!))
+    }
+
+    const mobilite = lireJson<{ detail_labels: { raccordement_courbe: Record<string, string> } }>(
+      'src/payload/theme-metadata/theme_mobilite.json',
+    )
+    const dureesSource = mobilite.detail_labels.raccordement_courbe
+    const durees = LIBELLES_V2.ressources.raccordement_courbe!.axes.duree!.cles
+    expect(Object.keys(durees).sort()).toEqual(Object.keys(dureesSource).sort())
+    for (const cle of Object.keys(durees)) {
+      expect(durees[cle], cle).toBe(formaterDuree(cle))
+    }
+  })
+
+  it('utilise l’apostrophe typographique partout, sauf les libellés TYPEQU verbatim', () => {
+    for (const [resourceId, ressource] of Object.entries(LIBELLES_V2.ressources)) {
+      expect(ressource.libelle, resourceId).not.toContain("'")
+      for (const [axe, valeur] of Object.entries(ressource.axes)) {
+        expect(valeur.libelle, `${resourceId}.${axe}`).not.toContain("'")
+        if (axe === 'typequ') continue
+        for (const [cle, libelle] of Object.entries(valeur.cles)) {
+          expect(libelle, `${resourceId}.${axe}.${cle}`).not.toContain("'")
+        }
+      }
+    }
+    const typequ = LIBELLES_V2.ressources.aedar_part!.axes.typequ!.cles
+    expect(Object.values(typequ).filter((libelle) => libelle.includes("'")).length).toBe(4)
+    expect(LIBELLES_V2.ressources.couverture_programmes!.axes.programme!.cles["Territoires d'industrie"])
+      .toBe('Territoires d’industrie')
   })
 })

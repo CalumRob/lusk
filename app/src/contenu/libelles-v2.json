@@ -1,7 +1,8 @@
 {
+  "commentaire": "Table unique des libellés v2 (#1366 Q8, #1502). Les libellés TYPEQU sont repris verbatim du registre officiel BPE 2025 (pipeline/inst/extdata/aedar-typequ-2025.csv, majuscules et apostrophes droites comprises) ; tous les autres libellés utilisent l’apostrophe typographique.",
   "ressources": {
     "aedar_distribution": {
-      "libelle": "Distribution des établissements accessibles",
+      "libelle": "Distribution des équipements accessibles",
       "axes": {
         "typequ": {
           "libelle": "Équipement",
@@ -257,7 +258,7 @@
           "cles": {
             "walk": "À pied",
             "transit": "Transports en commun",
-            "transit_gain": "Accès au-delà de la marche seule",
+            "transit_gain": "Gain des transports en commun sur la marche",
             "bike_lts2": "Vélo (LTS2)",
             "bike_lts4": "Vélo (LTS4)",
             "car": "Voiture"
@@ -282,7 +283,7 @@
       }
     },
     "aedar_moyenne": {
-      "libelle": "Moyenne des établissements accessibles par adresse",
+      "libelle": "Équipements accessibles par adresse (moyenne)",
       "axes": {
         "typequ": {
           "libelle": "Équipement",
@@ -539,7 +540,7 @@
           "cles": {
             "walk": "À pied",
             "transit": "Transports en commun",
-            "transit_gain": "Accès au-delà de la marche seule",
+            "transit_gain": "Gain des transports en commun sur la marche",
             "bike_lts2": "Vélo (LTS2)",
             "bike_lts4": "Vélo (LTS4)",
             "car": "Voiture"
@@ -805,7 +806,7 @@
           "cles": {
             "walk": "À pied",
             "transit": "Transports en commun",
-            "transit_gain": "Accès au-delà de la marche seule",
+            "transit_gain": "Gain des transports en commun sur la marche",
             "bike_lts2": "Vélo (LTS2)",
             "bike_lts4": "Vélo (LTS4)",
             "car": "Voiture"
@@ -833,10 +834,10 @@
       "libelle": "Surface artificialisée par habitant",
       "axes": {
         "etat": {
-          "libelle": "État",
+          "libelle": "Millésime OCS GE",
           "cles": {
-            "M2": "État initial (M2)",
-            "M3": "État final (M3)"
+            "M2": "État initial",
+            "M3": "État final"
           }
         }
       }
@@ -894,7 +895,7 @@
       }
     },
     "couverture_programmes": {
-      "libelle": "Couverture programmatique",
+      "libelle": "Programmes nationaux (ACV, PVD, ORT, CRTE, TI)",
       "axes": {
         "programme": {
           "libelle": "Programme",
@@ -902,7 +903,7 @@
             "ACV": "Action Cœur de Ville",
             "PVD": "Petites Villes de Demain",
             "CRTE": "Contrat de Relance et de Transition Écologique",
-            "Territoires d'industrie": "Territoires d'industrie",
+            "Territoires d'industrie": "Territoires d’industrie",
             "ORT": "Opération de revitalisation de territoire"
           }
         }
@@ -962,7 +963,7 @@
       }
     },
     "offre_cyclable": {
-      "libelle": "L’offre cyclable",
+      "libelle": "Offre cyclable",
       "axes": {
         "mesure": {
           "libelle": "Aménagement",
@@ -975,7 +976,7 @@
       }
     },
     "offre_cyclable_par_habitant": {
-      "libelle": "Offre cyclable par habitant",
+      "libelle": "Offre cyclable pour 1 000 hab.",
       "axes": {
         "mesure": {
           "libelle": "Aménagement",
@@ -995,7 +996,7 @@
       "axes": {}
     },
     "part_surface_consoenaf": {
-      "libelle": "Part de la surface consommée en ENAF",
+      "libelle": "Part du territoire consommée sur les espaces naturels, agricoles et forestiers",
       "axes": {}
     },
     "places_stationnement_velo_1000": {
@@ -1026,12 +1027,12 @@
       }
     },
     "prix_m2": {
-      "libelle": "Médiane prix au m²",
+      "libelle": "Prix médian au m²",
       "axes": {
         "annee": {
           "libelle": "Année",
           "cles": {
-            "pool": "Période poolée",
+            "pool": "2021–2025",
             "2021": "2021",
             "2022": "2022",
             "2023": "2023",
@@ -1042,7 +1043,7 @@
       }
     },
     "raccordement_courbe": {
-      "libelle": "Courbe de population bretonne jointe selon le temps de trajet",
+      "libelle": "Population bretonne joignable selon le temps de trajet",
       "axes": {
         "duree": {
           "libelle": "Temps de trajet",
@@ -1060,65 +1061,65 @@
             "t0050": "50",
             "t0055": "55",
             "t0060": "1 h",
-            "t0065": "65",
-            "t0070": "70",
-            "t0075": "75",
-            "t0080": "80",
-            "t0085": "85",
+            "t0065": "1 h 05",
+            "t0070": "1 h 10",
+            "t0075": "1 h 15",
+            "t0080": "1 h 20",
+            "t0085": "1 h 25",
             "t0090": "1 h 30",
-            "t0095": "95",
-            "t0100": "100",
-            "t0105": "105",
-            "t0110": "110",
-            "t0115": "115",
+            "t0095": "1 h 35",
+            "t0100": "1 h 40",
+            "t0105": "1 h 45",
+            "t0110": "1 h 50",
+            "t0115": "1 h 55",
             "t0120": "2 h",
-            "t0125": "125",
-            "t0130": "130",
-            "t0135": "135",
-            "t0140": "140",
-            "t0145": "145",
-            "t0150": "150",
-            "t0155": "155",
-            "t0160": "160",
-            "t0165": "165",
-            "t0170": "170",
-            "t0175": "175",
+            "t0125": "2 h 05",
+            "t0130": "2 h 10",
+            "t0135": "2 h 15",
+            "t0140": "2 h 20",
+            "t0145": "2 h 25",
+            "t0150": "2 h 30",
+            "t0155": "2 h 35",
+            "t0160": "2 h 40",
+            "t0165": "2 h 45",
+            "t0170": "2 h 50",
+            "t0175": "2 h 55",
             "t0180": "3 h",
-            "t0185": "185",
-            "t0190": "190",
-            "t0195": "195",
-            "t0200": "200",
-            "t0205": "205",
-            "t0210": "210",
-            "t0215": "215",
-            "t0220": "220",
-            "t0225": "225",
-            "t0230": "230",
-            "t0235": "235",
+            "t0185": "3 h 05",
+            "t0190": "3 h 10",
+            "t0195": "3 h 15",
+            "t0200": "3 h 20",
+            "t0205": "3 h 25",
+            "t0210": "3 h 30",
+            "t0215": "3 h 35",
+            "t0220": "3 h 40",
+            "t0225": "3 h 45",
+            "t0230": "3 h 50",
+            "t0235": "3 h 55",
             "t0240": "4 h",
-            "t0245": "245",
-            "t0250": "250",
-            "t0255": "255",
-            "t0260": "260",
-            "t0265": "265",
-            "t0270": "270",
-            "t0275": "275",
-            "t0280": "280",
-            "t0285": "285",
-            "t0290": "290",
-            "t0295": "295",
+            "t0245": "4 h 05",
+            "t0250": "4 h 10",
+            "t0255": "4 h 15",
+            "t0260": "4 h 20",
+            "t0265": "4 h 25",
+            "t0270": "4 h 30",
+            "t0275": "4 h 35",
+            "t0280": "4 h 40",
+            "t0285": "4 h 45",
+            "t0290": "4 h 50",
+            "t0295": "4 h 55",
             "t0300": "5 h",
-            "t0305": "305",
-            "t0310": "310",
-            "t0315": "315",
-            "t0320": "320",
-            "t0325": "325",
-            "t0330": "330",
-            "t0335": "335",
-            "t0340": "340",
-            "t0345": "345",
-            "t0350": "350",
-            "t0355": "355",
+            "t0305": "5 h 05",
+            "t0310": "5 h 10",
+            "t0315": "5 h 15",
+            "t0320": "5 h 20",
+            "t0325": "5 h 25",
+            "t0330": "5 h 30",
+            "t0335": "5 h 35",
+            "t0340": "5 h 40",
+            "t0345": "5 h 45",
+            "t0350": "5 h 50",
+            "t0355": "5 h 55",
             "t0360": "6 h"
           }
         }
@@ -1151,7 +1152,7 @@
       }
     },
     "stationnement_velo_par_voiture": {
-      "libelle": "Places de stationnement vélo pour 1 place voiture",
+      "libelle": "Places de stationnement vélo par place de voiture",
       "axes": {}
     },
     "stations_service": {
@@ -1201,7 +1202,7 @@
       }
     },
     "structure_etablissements": {
-      "libelle": "Structure des établissements",
+      "libelle": "Répartition des établissements par secteur d’activité",
       "axes": {
         "activite": {
           "libelle": "Activité",
@@ -1209,16 +1210,16 @@
             "AZ": "Agriculture, sylviculture et pêche",
             "C1": "Fabrication de denrées alimentaires, de boissons et de produits à base de tabac",
             "C2": "Cokéfaction et raffinage",
-            "C3": "Fabrication d'équipements électriques, électroniques, informatiques ; fabrication de machines",
+            "C3": "Fabrication d’équipements électriques, électroniques, informatiques ; fabrication de machines",
             "C4": "Fabrication de matériels de transport",
-            "C5": "Fabrication d'autres produits industriels",
+            "C5": "Fabrication d’autres produits industriels",
             "DE": "Industries extractives, énergie, eau, gestion des déchets et dépollution",
             "FZ": "Construction",
-            "GZ": "Commerce ; réparation d'automobiles et de motocycles",
+            "GZ": "Commerce ; réparation d’automobiles et de motocycles",
             "HZ": "Transports et entreposage",
             "IZ": "Hébergement et restauration",
             "JZ": "Information et communication",
-            "KZ": "Activités financières et d'assurance",
+            "KZ": "Activités financières et d’assurance",
             "LZ": "Activités immobilières",
             "MN": "Activités scientifiques et techniques ; services administratifs et de soutien",
             "OQ": "Administration publique, enseignement, santé humaine et action sociale",
@@ -1247,7 +1248,7 @@
             "Accès à la formation": "Accès à la formation",
             "Accompagnement de projets éducatifs des lycées et des initiatives des jeunes": "Accompagnement de projets éducatifs des lycées et des initiatives des jeunes",
             "Accompagnement des dynamiques territoriales emploi formation": "Accompagnement des dynamiques territoriales emploi formation",
-            "Accompagnement des entreprises et de l'emploi": "Accompagnement des entreprises et de l'emploi",
+            "Accompagnement des entreprises et de l'emploi": "Accompagnement des entreprises et de l’emploi",
             "Accompagnement des investissements des établissements privés": "Accompagnement des investissements des établissements privés",
             "Actions européennes et internationales": "Actions européennes et internationales",
             "Aéroports": "Aéroports",
@@ -1257,8 +1258,8 @@
             "Biodiversité": "Biodiversité",
             "Canaux de Bretagne": "Canaux de Bretagne",
             "Cinéma, livre, radio et pratiques culturelles": "Cinéma, livre, radio et pratiques culturelles",
-            "Création, développement et transmission d'entreprises": "Création, développement et transmission d'entreprises",
-            "Développement des secteurs clés de l'économie bretonne": "Développement des secteurs clés de l'économie bretonne",
+            "Création, développement et transmission d'entreprises": "Création, développement et transmission d’entreprises",
+            "Développement des secteurs clés de l'économie bretonne": "Développement des secteurs clés de l’économie bretonne",
             "Dynamiques territoriales": "Dynamiques territoriales",
             "Eau": "Eau",
             "Economie sociale et solidaire et innovation sociale": "Economie sociale et solidaire et innovation sociale",
@@ -1266,7 +1267,7 @@
             "Enseignement supérieur et vie étudiante": "Enseignement supérieur et vie étudiante",
             "Equipements des lycées publics": "Equipements des lycées publics",
             "Fonctionnement des lycées publics": "Fonctionnement des lycées publics",
-            "Fonds d'intervention régional": "Fonds d'intervention régional",
+            "Fonds d'intervention régional": "Fonds d’intervention régional",
             "Formations sanitaires et sociales et santé": "Formations sanitaires et sociales et santé",
             "Information et promotion": "Information et promotion",
             "Infrastructures de mobilités, matériels et gares": "Infrastructures de mobilités, matériels et gares",
@@ -1284,7 +1285,7 @@
             "Soutien au développement local": "Soutien au développement local",
             "Spectacle vivant, arts plastiques et pratiques culturelles": "Spectacle vivant, arts plastiques et pratiques culturelles",
             "Sports": "Sports",
-            "Structuration de l'économie bretonne et économie circulaire": "Structuration de l'économie bretonne et économie circulaire",
+            "Structuration de l'économie bretonne et économie circulaire": "Structuration de l’économie bretonne et économie circulaire",
             "Tourisme": "Tourisme",
             "Usages numériques et cybersécurité": "Usages numériques et cybersécurité"
           }
