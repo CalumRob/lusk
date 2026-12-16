@@ -321,6 +321,17 @@ contexte_v2 <- function(con, descripteur) {
        codes_statut = stats::setNames(statuts$code, statuts$label))
 }
 
+lire_descripteur_brut_v2 <- function(descripteur_chemin) {
+  if (!file.exists(descripteur_chemin)) {
+    fail_v2("descripteur introuvable : ", descripteur_chemin)
+  }
+  tryCatch(
+    jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE),
+    error = function(e) fail_v2("descripteur illisible (", descripteur_chemin, ") : ",
+                                conditionMessage(e))
+  )
+}
+
 date_texte_v2 <- function(x) {
   fmt <- function(v) {
     if (length(v) == 0L || is.na(v)) return(NA_character_)
@@ -331,24 +342,21 @@ date_texte_v2 <- function(x) {
 }
 
 # --- Publish --------------------------------------------------------------------
-# Le descripteur d'une Forme commune : lecture JSON, champs requis, validation
-# PR1, cohérence avec l'id demandé. Refuse bruyamment sur un fichier illisible,
-# un champ absent, un resource_id absent/mal formé ou un id qui ne correspond
-# pas à celui demandé — sans aucun accès base.
+# Le descripteur d'une Forme commune : lecture JSON, garde des unités (liste
+# fermée #1366 Q4), champs requis, validation PR1, cohérence avec l'id demandé,
+# puis garde des libellés (#1366 Q8) — dans cet ordre stable. Toutes ces gardes
+# sont dans cet unique lecteur : `publier_ressource_v2()` l'appelle avant toute
+# connexion et `publier_forme_v2()` avant toute transaction. Refuse bruyamment
+# sur un fichier illisible, une unité inconnue, un champ absent, un
+# resource_id absent/mal formé ou un id qui ne correspond pas à celui demandé —
+# sans aucun accès base.
 lire_descripteur_forme_v2 <- function(descripteur_chemin,
                                       resource_id_attendu = NULL) {
-  if (!file.exists(descripteur_chemin)) {
-    fail_v2("descripteur introuvable : ", descripteur_chemin)
-  }
-  desc_brut <- tryCatch(
-    jsonlite::fromJSON(descripteur_chemin, simplifyVector = FALSE),
-    error = function(e) {
-      fail_v2("descripteur illisible (", descripteur_chemin, ") : ",
-              conditionMessage(e))
-    })
+  desc_brut <- lire_descripteur_brut_v2(descripteur_chemin)
   if (!is.list(desc_brut)) {
     fail_v2("descripteur invalide : un objet JSON est attendu")
   }
+  verifier_unite_descripteur_v2(desc_brut)
   requis <- c("resource_id", "unit", "composable", "axes", "target_set",
               "sources", "source_sets", "reference_version", "derivation")
   absents <- setdiff(requis, names(desc_brut))
@@ -368,6 +376,7 @@ lire_descripteur_forme_v2 <- function(descripteur_chemin,
     fail_v2("le descripteur annonce « ", descripteur$resource_id,
             " », pas « ", resource_id_attendu, " »")
   }
+  verifier_libelles_descripteur_v2(descripteur)
   list(brut = desc_brut, descripteur = descripteur)
 }
 
@@ -405,9 +414,6 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
   lecture <- lire_descripteur_forme_v2(descripteur_chemin, resource_id_attendu)
   desc_brut <- lecture$brut
   descripteur <- lecture$descripteur
-  # Garde de présentation (#1366 Q8) : tous les publieurs passent ici, avant
-  # toute transaction ; le producteur ne calcule rien depuis les libellés.
-  verifier_libelles_descripteur_v2(descripteur)
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   DBI::dbBegin(con)
   ouverte <- TRUE
@@ -676,9 +682,10 @@ publier_ressource_v2 <- function(resource_id, hash = NULL,
                                  con = NULL, dry_run = FALSE) {
   res <- resoudre_forme_v2(resource_id, hash = hash,
                            repertoire = repertoire)
-  lecture <- lire_descripteur_forme_v2(res$descripteur_chemin,
-                                       resource_id_attendu = resource_id)
-  verifier_libelles_descripteur_v2(lecture$descripteur)
+  # Les gardes d'unité puis de libellés passent avant toute connexion : une
+  # unité ou un libellé manquant refuse `publish` comme `--dry-run` sans base.
+  lire_descripteur_forme_v2(res$descripteur_chemin,
+                            resource_id_attendu = resource_id)
   if (is.null(con)) {
     con <- connexion_v2()
     on.exit(DBI::dbDisconnect(con))

@@ -18,7 +18,11 @@
 
 import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
-import { moyennePoolee } from '@/comparaison/loi'
+import {
+  conditionTriFiltre, evaluerFiltre as evaluerFiltreKleene,
+  evaluerFiltreNeutre as evaluerFiltreNeutreKleene, moyennePoolee,
+  type ExpressionKleene, type FiltreCondition, type ValeurFiltreCible, type ValeurTriFiltre,
+} from '@/comparaison/loi'
 import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { valeurAffichage } from '@/payload/selectors'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
@@ -35,15 +39,26 @@ import { idBarre, sousBarres } from '../types'
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
 
+export { conditionTriFiltre }
+export type { FiltreCondition, ValeurFiltreCible, ValeurTriFiltre }
+
+/** L'enveloppe typée du noyau Kleene partagé (`comparaison/loi.ts`) pour l'arbre du Cahier. */
+export function evaluerFiltre(
+  expr: FiltreExpression,
+  resoudre: (predicat: FiltrePredicat) => ValeurTriFiltre,
+): ValeurTriFiltre {
+  return evaluerFiltreKleene(expr as ExpressionKleene<FiltrePredicat>, resoudre)
+}
+
+/** L'enveloppe typée du noyau Kleene/neutre partagé (`comparaison/loi.ts`). */
+export function evaluerFiltreNeutre(
+  expr: FiltreExpression,
+  resoudre: (predicat: FiltrePredicat) => ValeurFiltreCible,
+): ValeurFiltreCible {
+  return evaluerFiltreNeutreKleene(expr as ExpressionKleene<FiltrePredicat>, resoudre)
+}
+
 /* ------------------------------------------------------------ types */
-
-export type ValeurTriFiltre = 'oui' | 'non' | 'inconnu'
-
-export type FiltreCondition =
-  | { kind: 'dans'; valeurs: string[] }
-  | { kind: 'au-moins'; valeur: number }
-  | { kind: 'au-plus'; valeur: number }
-  | { kind: 'entre'; minimum: number; maximum: number }
 
 export type FiltreSource =
   | { kind: 'cellule'; cellule: FigureCell; niveau: FigureLevel }
@@ -315,76 +330,6 @@ export function predicatsSpecFiltre(filtre: FiltreSpecData | null | undefined): 
 export function rangNiveau(niveau: FigureLevel): number { return TYPES_TERRITOIRE.indexOf(niveau) }
 
 /* ------------------------------------------------------------ évaluation pure */
-
-function nieTri(tri: ValeurTriFiltre): ValeurTriFiltre {
-  return tri === 'oui' ? 'non' : tri === 'non' ? 'oui' : 'inconnu'
-}
-
-/**
- * Évalue l'arbre en logique de Kleene. `resoudre` donne le tri d'un prédicat
- * AVANT sa négation propre ; la condition fait déjà partie de cette lecture.
- */
-export function evaluerFiltre(
-  expr: FiltreExpression,
-  resoudre: (predicat: FiltrePredicat) => ValeurTriFiltre,
-): ValeurTriFiltre {
-  let base: ValeurTriFiltre
-  if (expr.kind === 'predicat') {
-    base = resoudre(expr)
-  } else if (expr.enfants.length === 0) {
-    base = 'inconnu'
-  } else {
-    const tris = expr.enfants.map((enfant) => evaluerFiltre(enfant, resoudre))
-    base = expr.operateur === 'et'
-      ? (tris.includes('non') ? 'non' : tris.includes('inconnu') ? 'inconnu' : 'oui')
-      : (tris.includes('oui') ? 'oui' : tris.includes('inconnu') ? 'inconnu' : 'non')
-  }
-  return expr.neg ? nieTri(base) : base
-}
-
-/**
- * Quatrième état d'évaluation pour une cible donnée : « neutre » quand un
- * prédicat est sans effet pour cette cible (revue #1089 item 3). Le neutre ne
- * décide rien chez son parent — vrai-neutre dans un ET, faux-neutre dans un
- * OU — et NOT du neutre reste neutre. Contrairement à un élagage, l'arbre
- * complet est évalué : aucune valeur de vérité ne change.
- */
-export type ValeurFiltreCible = ValeurTriFiltre | 'neutre'
-
-export function evaluerFiltreNeutre(
-  expr: FiltreExpression,
-  resoudre: (predicat: FiltrePredicat) => ValeurFiltreCible,
-): ValeurFiltreCible {
-  let base: ValeurFiltreCible
-  if (expr.kind === 'predicat') {
-    base = resoudre(expr)
-  } else {
-    const tris = expr.enfants
-      .map((enfant) => evaluerFiltreNeutre(enfant, resoudre))
-      .filter((tri): tri is ValeurTriFiltre => tri !== 'neutre')
-    base = tris.length === 0
-      ? 'neutre'
-      : expr.operateur === 'et'
-        ? (tris.includes('non') ? 'non' : tris.includes('inconnu') ? 'inconnu' : 'oui')
-        : (tris.includes('oui') ? 'oui' : tris.includes('inconnu') ? 'inconnu' : 'non')
-  }
-  return expr.neg ? (base === 'neutre' ? 'neutre' : nieTri(base)) : base
-}
-
-/** Le tri d'une condition sur une observation résolue ; absent ou inattendu = Inconnu. */
-export function conditionTriFiltre(condition: FiltreCondition, observe: unknown): ValeurTriFiltre {
-  if (observe === null || observe === undefined) return 'inconnu'
-  if (condition.kind === 'dans') {
-    if (typeof observe !== 'string') return 'inconnu'
-    return condition.valeurs.includes(observe) ? 'oui' : 'non'
-  }
-  if (typeof observe !== 'number' || !Number.isFinite(observe)) return 'inconnu'
-  switch (condition.kind) {
-    case 'au-moins': return observe >= condition.valeur ? 'oui' : 'non'
-    case 'au-plus': return observe <= condition.valeur ? 'oui' : 'non'
-    case 'entre': return observe >= condition.minimum && observe <= condition.maximum ? 'oui' : 'non'
-  }
-}
 
 /** Une condition « dans » sans aucune valeur choisie : inerte comme une libre (#1089 revue S6). */
 function predicatDansVide(predicat: FiltrePredicat): boolean {
