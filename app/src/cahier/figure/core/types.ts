@@ -117,7 +117,11 @@ export interface FigureModel {
    * Le filtre de population (#1089) : sa verbalisation et le compte retenu
    * dans le contexte de composition courant (jamais dans le sous-titre lecteur).
    */
-  filterInfo?: { verbalisation: string | null; retenues: number; total: number; erreur?: string | null }
+  filterInfo?: {
+    verbalisation: string | null; retenues: number; total: number; erreur?: string | null
+    /** Niveau des membres comptés (générateur déployé, #1488) : repli de l'aperçu sans segment. */
+    memberLevel?: FigureLevel | null
+  }
 }
 
 export interface ComposeFigureInput {

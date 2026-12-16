@@ -133,6 +133,27 @@ The trial (#1089, validated live 2026-12-14) rejected four alternatives:
    it back on. No derived visibility. An author-written subtitle
    (`auto: false`) wins and replaces the generated description entirely.
 
+## Addendum (owner, 2026-12-16) — Barres filters are stored per segment
+
+Decision 5's Barres application is refined without changing the engine:
+- A Barres population filter is stored on each **segment** of a bar
+  (`FigureBarSegment.filtre`), not on the bar. A segment's effective filter is
+  the figure filter ∧ its own segment filter, evaluated by the same Kleene
+  engine; absent or free on either side leaves the other alone.
+- Two segments of one bar may therefore retain different members and recompute
+  different values; the bar's canvas — bars, segments, order — is still never
+  changed by a filter.
+- The former per-bar storage (`FigureBar.filtre`, #1453) is superseded. A
+  legacy document migrates only through `normaliserPartBarres`, which copies
+  the legacy filter to every segment of that bar as independent copies;
+  current-shape documents reject a bar-level filter and validate each
+  segment's filter.
+- Generators keep whole-bar replication correlated by pile (same source,
+  level and placement): each source segment retains members under its own
+  filter, and a member bar contains exactly the source segments that retained
+  that member (partial stacks are honest, never completed). A Courbe keeps
+  the figure filter alone.
+
 ## Consequences
 
 - Filtered aggregates are honestly absent for every indicator that does not

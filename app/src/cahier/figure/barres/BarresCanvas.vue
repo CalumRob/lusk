@@ -17,21 +17,29 @@ import {
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
   FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL,
   FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_SECTION_FILTRE_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_BARRES_TRIER_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL,
   FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_INTER_LABEL, FIGURE_BARRES_TRI_INTRA_LABEL,
-  FIGURE_BARRES_TRI_MANUEL_LABEL, figureBarresSelectionMultipleLabel,
+  FIGURE_BARRES_TRI_MANUEL_LABEL, figureBarresSelectionMultipleLabel, figureBarresSousBarreLabel,
+  figureTerritoireDeveloppeResumeLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import {
   appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
-  definirTerritoireBarres, degagerBarre, retirerFiltreBarre, retirerSegment,
+  definirTerritoireBarres, degagerBarre, retirerFiltreSegment, retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
-import { idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
-import type { FigureBarDropGesture, FigureBarSort, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
-import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import { cleCibleSegment, idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
+import type {
+  FigureBarDropGesture, FigureBarModel, FigureBarSegmentModel, FigureBarSort, FigureBarsModel,
+  FigureTerritoryBinding,
+} from '@/cahier/figure/barres/types'
+import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
+import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { nomBarreEcrite } from '@/cahier/figure/core/noms'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -39,6 +47,7 @@ const props = defineProps<{
   modele: FigureBarsModel | null
   reference: readonly Territoire[]
   cahier: Territoire | null
+  discovery?: readonly FigureDiscoveryResource[]
   unite: string | null
   loading: boolean
   /** La barre que le prochain choix de Cellule remplira, nommée par son id (de barre ou de groupe, #1452). */
@@ -92,8 +101,7 @@ watch(
 function surSelectionBar(barId: string): void {
   // Un membre généré (#1487) sélectionne sa sous-barre parente, seule unité
   // éditable dans la spec ; le panneau montre alors le binding développé.
-  const parent = props.modele?.bars.find((barre) => barre.id === barId)?.generatedBy
-  const cible = parent ?? barId
+  const cible = idParentModele(props.modele?.bars, barId)
   const ens = new Set(selection.value)
   if (ens.has(cible)) ens.delete(cible)
   else ens.add(cible)
@@ -120,11 +128,84 @@ const groupeModeleChoisi = computed(() => (idGroupeChoisi.value === null || !pro
 const modeleChoisi = computed(() => (selectionUnique.value === null
   ? null
   : props.modele?.bars.find((barre) => (barre.id ?? barre.key) === selectionUnique.value) ?? null))
+const nomChoisi = computed(() => (selectionUnique.value === null
+  ? { nom: '', nomAutomatique: '' }
+  : nomBarreEcrite(props.spec, props.modele, selectionUnique.value, {
+    repli: figureBarresSousBarreLabel(Math.max(1, indexChoisi.value + 1)),
+  })))
+/** Les membres déployés d'une sous-barre génératrice, dans l'ordre du modèle (#1488). */
+const membresGeneres = computed<FigureBarModel[]>(() => (selectionUnique.value === null
+  ? []
+  : (props.modele?.bars ?? []).filter((barre) => barre.generatedBy === selectionUnique.value)))
+const segmentsEcrits = computed(() => barreChoisie.value?.segments ?? [])
+const aGenerateur = computed(() => segmentsEcrits.value.some((segment) => segment.territory.kind === 'generator'))
 
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombre.format(valeur) }
 
+/** Les segments de modèle qui portent un segment écrit générateur, via les membres `generatedBy`. */
+function segmentsMembres(segmentIndex: number): FigureBarSegmentModel[] {
+  const barre = barreChoisie.value
+  const ecrit = barre?.segments[segmentIndex]
+  if (!barre || !ecrit || ecrit.territory.kind !== 'generator') return []
+  const nbGenerateurs = barre.segments.filter((segment) => segment.territory.kind === 'generator').length
+  const segments: FigureBarSegmentModel[] = []
+  for (const membre of membresGeneres.value) {
+    if (membre.segments.length === barre.segments.length) {
+      const segment = membre.segments[segmentIndex]
+      if (segment) segments.push(segment)
+    } else if (membre.segments.length === 1 && nbGenerateurs === 1) {
+      segments.push(membre.segments[0]!)
+    } else if (membre.segments.length) {
+      const segment = membre.segments[Math.min(segmentIndex, membre.segments.length - 1)]
+      if (segment) segments.push(segment)
+    }
+  }
+  return segments
+}
+
+/** Résumé honnête d'un segment générateur : nombre de membres et absences, jamais un agrégat inventé. */
+function resumeSegmentGenerateur(segmentIndex: number): string | null {
+  const ecrit = barreChoisie.value?.segments[segmentIndex]
+  if (!ecrit || ecrit.territory.kind !== 'generator') return null
+  const segments = segmentsMembres(segmentIndex)
+  if (!segments.length) {
+    return props.loading ? '…' : figureTerritoireDeveloppeResumeLabel(0, ecrit.territory.level)
+  }
+  const sansValeur = segments.filter((segment) => segment.value === null).length
+  return figureTerritoireDeveloppeResumeLabel(segments.length, ecrit.territory.level, sansValeur)
+}
+
+const resumeDeveloppeBarre = computed<string | null>(() => {
+  if (!aGenerateur.value) return null
+  const premier = segmentsEcrits.value.find((segment) => segment.territory.kind === 'generator')
+  if (!premier || premier.territory.kind !== 'generator') return null
+  const membres = membresGeneres.value
+  if (!membres.length) {
+    return props.loading ? '…' : figureTerritoireDeveloppeResumeLabel(0, premier.territory.level)
+  }
+  const sansValeur = membres.filter((membre) => membre.missing).length
+  return figureTerritoireDeveloppeResumeLabel(membres.length, premier.territory.level, sansValeur)
+})
+
+const valeurEntete = computed<string>(() => {
+  if (resumeDeveloppeBarre.value !== null) return resumeDeveloppeBarre.value
+  const total = modeleChoisi.value?.total
+  if (total === null || total === undefined) return props.loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL
+  return format(total)
+})
+
+function nomSegment(segmentIndex: number): string {
+  const ecrit = barreChoisie.value?.segments[segmentIndex]
+  if (ecrit?.territory.kind === 'generator') return segmentsMembres(segmentIndex)[0]?.cellLabel ?? ''
+  const duModele = modeleChoisi.value?.segments[segmentIndex]?.cellLabel
+  if (duModele) return duModele
+  return segmentsMembres(segmentIndex)[0]?.cellLabel ?? ''
+}
+
 function valeurDe(segmentIndex: number): string {
+  const resume = resumeSegmentGenerateur(segmentIndex)
+  if (resume !== null) return resume
   const segment = modeleChoisi.value?.segments[segmentIndex]
   if (!segment || segment.value === null) return props.loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL
   return `${format(segment.value)}${segment.unit ? ` ${segment.unit}` : ''}`
@@ -197,10 +278,18 @@ function surNomGroupe(groupeId: string, libelle: string | null): void {
   emit('update:spec', definirLibelleGroupe(props.spec, groupeId, libelle))
 }
 
-/** Retire le filtre de la sous-barre choisie seulement (#1453) : la figure garde le sien. */
-function surRetirerFiltreBarre(): void {
-  if (selectionUnique.value === null) return
-  emit('update:spec', retirerFiltreBarre(props.spec, selectionUnique.value))
+/** Résumé lisible du filtre d'un segment écrit (#1488), ou null s'il n'en porte pas. */
+function resumeFiltreSegment(segmentIndex: number): string | null {
+  const filtre = barreChoisie.value?.segments[segmentIndex]?.filtre
+  return filtre
+    ? verbaliserFiltre(filtre, { discovery: props.discovery ?? [], reference: props.reference })
+      ?? (filtre.expression?.trim() || null)
+    : null
+}
+
+/** Retire le filtre du seul segment choisi (#1488) : la figure et les autres segments gardent le leur. */
+function surRetirerFiltreSegment(barId: string, segmentIndex: number): void {
+  emit('update:spec', retirerFiltreSegment(props.spec, cleCibleSegment(barId, segmentIndex)))
 }
 
 function surDemiTeinte(): void {
@@ -373,44 +462,10 @@ const noteCible = computed(() => {
       </span>
     </section>
 
-    <section v-else-if="barreChoisie && selectionUnique !== null" class="barres-canvas__panneau" data-panneau :aria-label="`Barre ${indexChoisi + 1}`">
+    <section v-else-if="barreChoisie && selectionUnique !== null" class="barres-canvas__panneau" data-panneau :aria-label="figureBarresSousBarreLabel(indexChoisi + 1)">
       <header class="barres-canvas__panneau-entete">
-        <span class="barres-canvas__panneau-titre">{{ modeleChoisi?.name || `Barre ${indexChoisi + 1}` }}</span>
-        <span class="barres-canvas__panneau-total" data-total>
-          {{ modeleChoisi?.total === null || modeleChoisi?.total === undefined
-            ? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL)
-            : format(modeleChoisi!.total!) }}
-        </span>
-        <button type="button" class="barres-canvas__action" @click="emit('empiler', selectionUnique!)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
-        <button
-          v-if="idGroupeChoisi !== null"
-          type="button"
-          class="barres-canvas__action"
-          data-ajouter-dans-groupe
-          @click="emit('ajouterDansGroupe', idGroupeChoisi)"
-        >{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
-        <button
-          v-if="groupeChoisi !== null && groupeChoisi.barres.length > 1"
-          type="button"
-          class="barres-canvas__action"
-          data-degager-groupe
-          @click="surDegager"
-        >{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
-        <button
-          type="button"
-          class="barres-canvas__action"
-          data-demi-teinte
-          :aria-pressed="barreChoisie?.demiTeinte ?? false"
-          @click="surDemiTeinte"
-        >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
-        <button
-          v-if="barreChoisie?.filtre"
-          type="button"
-          class="barres-canvas__action"
-          data-retirer-filtre-barre
-          :aria-label="`${FIGURE_BARRES_FILTRE_RETIRER_LABEL} — ${modeleChoisi?.name ?? ''}`"
-          @click="surRetirerFiltreBarre"
-        >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
+        <span class="barres-canvas__panneau-titre">{{ nomChoisi.nom || figureBarresSousBarreLabel(indexChoisi + 1) }}</span>
+        <span class="barres-canvas__panneau-valeur barres-canvas__panneau-total" data-total>{{ valeurEntete }}</span>
       </header>
       <label class="barres-canvas__nom">
         <span>{{ FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL }}</span>
@@ -418,8 +473,8 @@ const noteCible = computed(() => {
           type="text"
           data-libelle-barre
           maxlength="120"
-          :value="modeleChoisi?.name ?? ''"
-          :placeholder="modeleChoisi?.defaultName ?? ''"
+          :value="nomChoisi.nom"
+          :placeholder="nomChoisi.nomAutomatique"
           :aria-label="FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL"
           @change="surNomBarre(selectionUnique!, ($event.target as HTMLInputElement).value)"
         />
@@ -443,8 +498,9 @@ const noteCible = computed(() => {
           class="barres-canvas__segment"
           :data-segment="`${indexChoisi}-${segmentIndex}`"
         >
-          <span class="barres-canvas__segment-nom">{{ modeleChoisi?.segments[segmentIndex]?.cellLabel ?? '' }}</span>
+          <span class="barres-canvas__segment-nom">{{ nomSegment(segmentIndex) }}</span>
           <span class="barres-canvas__segment-valeur" data-valeur>{{ valeurDe(segmentIndex) }}</span>
+          <span v-if="resumeFiltreSegment(segmentIndex)" class="barres-canvas__segment-filtre" data-filtre-segment>{{ FIGURE_SECTION_FILTRE_LABEL }} : {{ resumeFiltreSegment(segmentIndex) }}</span>
           <span class="barres-canvas__territoire">
             <button
               type="button"
@@ -469,13 +525,45 @@ const noteCible = computed(() => {
             />
           </span>
           <button
+            v-if="segment.filtre !== undefined"
             type="button"
             class="barres-canvas__action"
-            :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${modeleChoisi?.segments[segmentIndex]?.cellLabel ?? ''}`"
+            data-retirer-filtre-segment
+            :aria-label="`${FIGURE_BARRES_FILTRE_RETIRER_LABEL} — ${nomSegment(segmentIndex)}`"
+            @click="surRetirerFiltreSegment(selectionUnique!, segmentIndex)"
+          >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
+          <button
+            type="button"
+            class="barres-canvas__action"
+            :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${nomSegment(segmentIndex)}`"
             @click="surRetrait(selectionUnique!, segmentIndex)"
           >{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
         </li>
       </ul>
+      <div class="barres-canvas__actions">
+        <button type="button" class="barres-canvas__action" @click="emit('empiler', selectionUnique!)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
+        <button
+          v-if="idGroupeChoisi !== null"
+          type="button"
+          class="barres-canvas__action"
+          data-ajouter-dans-groupe
+          @click="emit('ajouterDansGroupe', idGroupeChoisi)"
+        >{{ FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL }}</button>
+        <button
+          v-if="groupeChoisi !== null && groupeChoisi.barres.length > 1"
+          type="button"
+          class="barres-canvas__action"
+          data-degager-groupe
+          @click="surDegager"
+        >{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
+        <button
+          type="button"
+          class="barres-canvas__action"
+          data-demi-teinte
+          :aria-pressed="barreChoisie?.demiTeinte ?? false"
+          @click="surDemiTeinte"
+        >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
+      </div>
     </section>
     <p v-else class="barres-canvas__hint">Sélectionnez une barre du dessin pour régler ses Cellules.</p>
 
@@ -497,15 +585,17 @@ const noteCible = computed(() => {
 .barres-canvas__panneau { min-width: 0; display: grid; gap: 4px; padding: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 16%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
 .barres-canvas__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .barres-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
-.barres-canvas__panneau-total { font: 600 0.9rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.barres-canvas__panneau-valeur { font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .barres-canvas__segments { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.barres-canvas__actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .barres-canvas__segment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
 .barres-canvas__segment-nom { font: 400 0.82rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 7rem; }
 .barres-canvas__segment-valeur { font: 500 0.82rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .barres-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .barres-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .barres-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
-.barres-canvas__action:hover { color: var(--red); border-color: var(--red); }
+.barres-canvas__action:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
+.barres-canvas__action:disabled { opacity: 0.45; cursor: not-allowed; }
 .barres-canvas__hint, .barres-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .barres-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .barres-canvas__nom, .barres-canvas__libelle-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }

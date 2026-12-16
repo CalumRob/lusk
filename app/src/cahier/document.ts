@@ -192,21 +192,27 @@ const validateReperesObject = (value: unknown, path: string): string | null => {
   return null
 }
 
-/** Une sous-barre stockée (#1452, filtre #1453) : segments ordonnés, demi-teinte booléenne, filtre fermé ou absents. */
+/** Une sous-barre stockée (#1452, filtre par segment #1488) : segments ordonnés, demi-teinte booléenne, filtres fermés ou absents. */
 const figureBarInvalidPath = (value: unknown, path: string): string | null => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'segments', 'demiTeinte', 'filtre'])) return path
+  if (!isRecord(value)) return path
+  // Le filtre vit sur chaque SEGMENT (#1488) : une clé `filtre` sur la barre
+  // est refusée en nommant son chemin (les anciens documents la migrent via
+  // `normaliserPartBarres` avant validation).
+  if ('filtre' in value) return `${path}.filtre`
+  if (!hasOnlyKeys(value, ['id', 'segments', 'demiTeinte'])) return path
   if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return path
   if (value.demiTeinte !== undefined && typeof value.demiTeinte !== 'boolean') return path
-  // Filtre de la sous-barre (#1453) : même forme fermée que le filtre de figure, nommé dans le chemin.
-  if (value.filtre !== undefined) {
-    const filtreErr = validateFiltreSpec(value.filtre, `${path}.filtre`)
-    if (filtreErr) return filtreErr
-  }
   if (!Array.isArray(value.segments) || value.segments.length === 0) return path
-  for (const segment of value.segments) {
-    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory', 'placement'])) return path
+  for (const [segmentIndex, segment] of value.segments.entries()) {
+    const segmentPath = `${path}.segments[${segmentIndex}]`
+    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory', 'placement', 'filtre'])) return path
     if (!isFigureCell(segment.cell)) return path
     if (!isTerritoryBinding(segment.territory)) return path
+    if (segment.filtre !== undefined) {
+      // Filtre du segment (#1488) : même forme fermée que le filtre de figure, nommé dans le chemin.
+      const filtreErr = validateFiltreSpec(segment.filtre, `${segmentPath}.filtre`)
+      if (filtreErr) return filtreErr
+    }
     if (segment.placement !== undefined) {
       // Le placement n'a de sens que sur un segment générateur (#1487).
       if (!(FIGURE_BAR_PLACEMENTS as readonly string[]).includes(segment.placement as string)) return path

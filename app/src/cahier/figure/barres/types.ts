@@ -58,6 +58,8 @@ export interface FigureBarSegment {
    * en créneaux membres à sa place. Absent pour les autres rattachements.
    */
   placement?: FigureBarPlacement
+  /** Filtre de population du SEGMENT (#1488), cumulé avec celui de la figure ; absent = figure seule. */
+  filtre?: FiltreSpecData
 }
 
 /** Une barre : une Cellule, ou une pile de segments. */
@@ -74,12 +76,6 @@ export interface FigureBar {
    * en automatique — un réglage manuel par sous-barre, absent = pleine couleur.
    */
   demiTeinte?: boolean
-  /**
-   * Le filtre de population de la sous-barre (#1453) : même forme fermée que le
-   * filtre de figure. Son effet se CUMULE avec lui (figure ET barre, même
-   * moteur Kleene) — jamais en remplacement. Absent ou libre = figure seule.
-   */
-  filtre?: FiltreSpecData
 }
 
 /**
@@ -107,6 +103,20 @@ export function idBarre(barre: FigureBar, index: number): string {
 /** L'id d'un groupe de la spec : le sien, sinon sa place écrite (anciens documents). */
 export function idGroupe(groupe: FigureBarGroup, index: number): string {
   return groupe.id?.trim() ? groupe.id : `groupe-${index}`
+}
+
+/** La clé d'un segment écrit d'une sous-barre (#1488) : `barId::rang`. */
+export function cleCibleSegment(barId: string, segmentIndex: number): string {
+  return `${barId}::${segmentIndex}`
+}
+
+export function parserCibleSegment(cle: string): { barId: string; segmentIndex: number; key: string } | null {
+  const separateur = cle.lastIndexOf('::')
+  if (separateur < 0) return null
+  const barId = cle.slice(0, separateur)
+  const index = Number(cle.slice(separateur + 2))
+  if (!Number.isInteger(index) || index < 0) return null
+  return { barId, segmentIndex: index, key: cleCibleSegment(barId, index) }
 }
 
 /* --------------------------------------------------- couture de lecture (#1452)
@@ -168,6 +178,7 @@ export function sousBarres(spec: { bars: readonly (FigureBar | FigureBarGroup)[]
  * ressort à l'identique (mêmes objets quand rien ne manque).
  */
 export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec {
+  type BarreAvecFiltreAncien = FigureBar & { filtre?: FiltreSpecData }
   const plats = sousBarres(spec)
   const pris = new Set<string>()
   const idParPlat = new Map<number, string>()
@@ -212,8 +223,28 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
     const barres = groupe.barres.map((barre) => {
       const indexPlat = plats.findIndex((s) => s.barre === barre)
       const idMat = idParPlat.get(indexPlat)!
-      if (idMat !== barre.id) groupeChange = true
-      return idMat === barre.id ? barre : { ...barre, id: idMat }
+      const ancienne = barre as BarreAvecFiltreAncien
+      const filtreAncien = ancienne.filtre
+      let suivante: FigureBar = barre
+      if (filtreAncien !== undefined) {
+        // Migration (#1488, décision propriétaire 2026-12-16) : copie du filtre
+        // de barre sur CHAQUE segment, copies indépendantes. Idempotente.
+        groupeChange = true
+        change = true
+        const { filtre: _ancien, ...sansFiltre } = ancienne
+        suivante = {
+          ...sansFiltre,
+          segments: barre.segments.map((segment) => ({
+            ...segment,
+            filtre: JSON.parse(JSON.stringify(segment.filtre ?? filtreAncien)) as FiltreSpecData,
+          })),
+        }
+      }
+      if (idMat !== barre.id) {
+        groupeChange = true
+        return { ...suivante, id: idMat }
+      }
+      return suivante
     })
     return groupeChange ? { ...groupe, id: idGroupeMat, barres } : groupe
   })

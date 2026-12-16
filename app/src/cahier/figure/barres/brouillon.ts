@@ -18,7 +18,10 @@ import type {
   FigureBar, FigureBarDropGesture, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
   FigureTerritoryBinding, FigureTerritorySource,
 } from './types'
-import { FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './types'
+import {
+  FIGURE_BAR_PLACEMENT_DEFAUT, cleCibleSegment, groupesDesBarres, idBarre, idGroupe, normaliserPartBarres,
+  parserCibleSegment, sousBarres,
+} from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FiltreSpecData } from '../core/filtre'
 import { copierSource, sourceDeBinding } from '../core/generateur'
@@ -247,29 +250,33 @@ function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
 }
 
 /**
- * Écrit un brouillon de filtre sur CHAQUE sous-barre nommée (#1453) : une copie
- * profonde par barre — éditer ensuite l'une ne touche ni les autres ni le
- * filtre de figure. Un brouillon sans condition retire le filtre des barres
- * choisies (même règle que la figure : sans condition, pas de filtre stocké).
+ * Écrit un brouillon de filtre sur CHAQUE SEGMENT désigné par sa clé
+ * `barId::rang` (#1488) : une copie profonde par segment. Un brouillon sans
+ * condition retire le filtre des segments choisis (même règle que la figure).
  */
-export function appliquerFiltreBarres(
+export function appliquerFiltreSegments(
   spec: FigureBarsSpec,
-  barIds: readonly string[],
+  cles: readonly string[],
   filtre: FiltreSpecData,
 ): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
-  const choisis = new Set(barIds)
+  const choisis = new Set(cles)
   if (!choisis.size) return spec
   const avecCondition = Object.keys(filtre.conditions ?? {}).length > 0
   return {
     ...base,
     bars: base.bars.map((groupe, indexGroupe) => {
       const barres = groupe.barres.map((barre, indexBarre) => {
-        if (!choisis.has(idBarre(barre, indexPlatBarre(base, indexGroupe, indexBarre)))) return barre
-        const suivant: FigureBar = { ...barre }
-        if (avecCondition) suivant.filtre = copieFiltre(filtre)
-        else delete suivant.filtre
-        return suivant
+        const barId = idBarre(barre, indexPlatBarre(base, indexGroupe, indexBarre))
+        const segments = barre.segments.map((segment, segmentIndex) => {
+          if (!choisis.has(cleCibleSegment(barId, segmentIndex))) return segment
+          if (avecCondition) return { ...segment, filtre: copieFiltre(filtre) }
+          if (segment.filtre === undefined) return segment
+          const suivant = { ...segment }
+          delete suivant.filtre
+          return suivant
+        })
+        return segments.every((segment, i) => segment === barre.segments[i]) ? barre : { ...barre, segments }
       })
       return barres.every((barre, i) => barre === groupe.barres[i]) ? groupe : { ...groupe, barres }
     }),
@@ -283,24 +290,30 @@ function indexPlatBarre(spec: FigureBarsSpec, indexGroupe: number, indexBarre: n
   return plat + indexBarre
 }
 
-/** Retire le filtre de la seule sous-barre nommée (#1453) : figure et autres barres intactes. */
-export function retirerFiltreBarre(spec: FigureBarsSpec, barId: string): FigureBarsSpec {
+/** Retire le filtre du seul SEGMENT désigné par sa clé `barId::rang` (#1488). */
+export function retirerFiltreSegment(spec: FigureBarsSpec, cle: string): FigureBarsSpec {
   const base = assurerIdsBarres(spec)
-  const lieu = localiser(base, barId)
-  if (!lieu) return spec
-  const groupe = base.bars[lieu.indexGroupe]!
-  if (!groupe.barres[lieu.indexBarre]!.filtre) return spec
+  const cible = parserCibleSegment(cle)
+  const lieu = cible ? localiser(base, cible.barId) : null
+  if (!cible || !lieu) return spec
+  const barre = base.bars[lieu.indexGroupe]!.barres[lieu.indexBarre]!
+  if (barre.segments[cible.segmentIndex]?.filtre === undefined) return spec
   return {
     ...base,
     bars: base.bars.map((g, i) => (i === lieu.indexGroupe
       ? {
         ...g,
-        barres: g.barres.map((barre, j) => {
-          if (j !== lieu.indexBarre) return barre
-          const suivant: FigureBar = { ...barre }
-          delete suivant.filtre
-          return suivant
-        }),
+        barres: g.barres.map((b, j) => (j !== lieu.indexBarre
+          ? b
+          : {
+            ...b,
+            segments: b.segments.map((segment, k) => {
+              if (k !== cible.segmentIndex) return segment
+              const suivant = { ...segment }
+              delete suivant.filtre
+              return suivant
+            }),
+          })),
       }
       : g)),
   }

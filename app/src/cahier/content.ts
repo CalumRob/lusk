@@ -234,14 +234,18 @@ export const FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL = 'Ajouter dans le groupe'
 export const FIGURE_BARRES_HORS_GROUPE_LABEL = 'Hors du groupe'
 export const FIGURE_BARRES_DEMI_TEINTE_LABEL = 'Demi-teinte'
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
-export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la sous-barre'
+export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */
 export function figureBarresSelectionMultipleLabel(nombre: number): string {
   return `${nombre} barres sélectionnées`
 }
+/** Une sous-barre sans nom résolu, nommée par sa place — jamais par son id technique (#1488). */
+export function figureBarresSousBarreLabel(position: number): string {
+  return `Barre ${position}`
+}
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL = 'Choisir un territoire pour les barres sélectionnées'
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL = 'Choisir un territoire'
-/** Retirer le filtre de population de la barre choisie seulement (#1453). */
+/** Retirer le filtre de population du segment choisi seulement (#1488). */
 export const FIGURE_BARRES_FILTRE_RETIRER_LABEL = 'Retirer le filtre'
 export const FIGURE_BARRES_EMPILER_LABEL = 'Empiler'
 export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
@@ -395,13 +399,88 @@ export function figureCourbeDescriptionLabel(
   return parties.join(' · ')
 }
 
+/* ------------------------------------------ Territoire(s) Barres/Courbes (#1488) */
+
+export const FIGURE_SECTION_TERRITOIRE_LABEL = 'Territoire(s)'
+export function figureTerritoireSegmentsCountLabel(nombre: number): string {
+  return `${nombre} segment${nombre > 1 ? 's' : ''}`
+}
+export const FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT = 'Cliquez un segment ou une série pour le sélectionner ; plusieurs clics cumulent la sélection.'
+export const FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL = 'Segments de la figure'
+export const FIGURE_TERRITOIRE_LISTE_SERIES_LABEL = 'Séries de la figure'
+export const FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son territoire.'
+export function figureTerritoireSelectionSegmentsLabel(nombre: number): string {
+  return `${nombre} segment${nombre > 1 ? 's' : ''} sélectionné${nombre > 1 ? 's' : ''}`
+}
+export function figureTerritoireSelectionSeriesLabel(nombre: number): string {
+  return `${nombre} série${nombre > 1 ? 's' : ''} sélectionnée${nombre > 1 ? 's' : ''}`
+}
+export const FIGURE_TERRITOIRE_PANNEAU_LABEL = 'Territoire des segments sélectionnés'
+export const FIGURE_TERRITOIRE_CHOISIR_LABEL = 'Choisir un territoire'
+export const FIGURE_TERRITOIRE_DEVELOPPER_LABEL = 'Développer'
+export const FIGURE_TERRITOIRE_REPLIER_LABEL = 'Replier'
+export const FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT = 'Le territoire doit être au-dessus de la commune (EPCI, département ou région) pour être développé.'
+export const FIGURE_TERRITOIRE_DIALOGUE_LABEL = 'Développer le territoire'
+export function figureTerritoireSourceLabel(source: string): string {
+  return `Territoire source : ${source}`
+}
+export function figureTerritoireSourcesLabel(sources: readonly string[]): string {
+  return `Territoires source : ${sources.join(' · ')}`
+}
+export const FIGURE_TERRITOIRE_NIVEAU_LABEL = 'Niveau des membres'
+export const FIGURE_TERRITOIRE_PLACEMENT_LABEL = 'Placement des membres'
+export const FIGURE_TERRITOIRE_PLACEMENT_DANS_GROUPE_LABEL = 'Dans le créneau'
+export const FIGURE_TERRITOIRE_PLACEMENT_NOUVEAUX_GROUPES_LABEL = 'Nouveaux créneaux'
+export const FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT = 'Aucun membre ne passe le filtre effectif : la confirmation est désactivée.'
+export const FIGURE_TERRITOIRE_CONFIRMER_LABEL = 'Confirmer'
+/** La portée du filtre effectif d'un groupe du dialogue Développer (#1488). */
+export const FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL = 'filtre de la figure'
+export function figureTerritoireFiltreSegmentLabel(libelle: string): string {
+  return `filtre du segment « ${libelle} »`
+}
+/** Un compte du dialogue Développer : source nommée, portée du filtre, compte retenu/éligible. */
+export function figureTerritoireGroupeCompteLabel(source: string, porteeFiltre: string, compte: string): string {
+  return `${source} — ${porteeFiltre} : ${compte}`
+}
+/** Le motif de blocage nommé par son groupe : source, portée du filtre et raison. */
+export function figureTerritoireMotifBloqueLabel(source: string, porteeFiltre: string, motif: string): string {
+  return `${source} — ${porteeFiltre} : ${motif}`
+}
+/** Aperçu d'une pile entière développée : répliquée par membre, comptée une seule fois. */
+export function figureTerritoirePileRepliqueeLabel(libelleBarre: string, nombreBarres: number): string {
+  return `La pile « ${libelleBarre} » est répliquée par membre : ${nombreBarres} barre${nombreBarres > 1 ? 's' : ''}.`
+}
+/** Résumé honnête d'un générateur développé : membres et absences, jamais un agrégat inventé (#1488). */
+export function figureTerritoireDeveloppeResumeLabel(nombre: number, niveau: FigureLevel, sansValeur = 0): string {
+  const nom = nombre === 1 ? FIGURE_FILTRE_NIVEAU_SINGULIER[niveau] : figureFiltreNomPluriel(niveau)
+  const base = `${FORMAT_COMPTE_FILTRE.format(nombre)} ${nom}`
+  return sansValeur > 0 ? `${base} · ${FORMAT_COMPTE_FILTRE.format(sansValeur)} sans valeur` : base
+}
+/** Seuil d'avertissement non bloquant : membres dans un même créneau en placement « dans le créneau ». */
+export const FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU = 12
+export const FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT = 'Plus de 12 membres dans un même créneau : choisissez « Nouveaux créneaux » pour les répartir.'
+/** Seuil d'avertissement non bloquant : barres totales de la figure après l'opération. */
+export const FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE = 100
+export function figureTerritoireAvertissementTotalLabel(nombreBarres: number): string {
+  return `La figure dépasserait ${FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE} barres (${nombreBarres}) : les barres s’affineront pour tenir dans leurs créneaux.`
+}
+/** Portée du filtre de population dans l'onglet Territoire(s) (#1488). */
+export function figureTerritoireFiltreSegmentScopeLabel(libelle: string): string {
+  return `Filtre du segment « ${libelle} »`
+}
+export function figureTerritoireFiltreSegmentsScopeLabel(libelles: readonly string[]): string {
+  return `Filtres des segments « ${libelles.join(' », « ')} »`
+}
+export const FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL = 'Filtre de la figure'
+export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son filtre de population.'
+
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
-/** La portée éditée dans l'onglet Filtre des Barres : figure entière ou barres choisies (#1453). */
+/** La portée éditée dans l'onglet Filtre des Barres : figure entière ou segments choisis (#1488). */
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
-export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez une barre pour filtrer cette barre ; « Figure entière » revient à la figure.'
+export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez un segment pour filtrer ce segment ; « Figure entière » revient à la figure.'
 export const FIGURE_FILTRE_AUCUN_TEXT = 'Aucun filtre'
 export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
 export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'

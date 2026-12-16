@@ -9,7 +9,6 @@
  * changer l'indicateur (même axe, même unité), monter/descendre, retirer.
  */
 import { computed, ref, watch } from 'vue'
-import { ChartLine } from 'lucide-vue-next'
 
 import {
   FIGURE_BARRES_DEMI_TEINTE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
@@ -17,7 +16,8 @@ import {
   FIGURE_COURBE_CHANGER_CELLULE_LABEL, FIGURE_COURBE_CIBLE_NOUVELLE_TEXT,
   FIGURE_COURBE_DESCENDRE_LABEL, FIGURE_COURBE_HINT_TEXT, FIGURE_COURBE_LABEL,
   FIGURE_COURBE_LIBELLE_SERIE_LABEL, FIGURE_COURBE_MONTER_LABEL, figureCourbeAxeLabel,
-  figureCourbeCibleRemplacementText, figureCourbeSerieLabel, figureUniteLabel,
+  figureCourbeCibleRemplacementText, figureCourbeSerieLabel, figureTerritoireDeveloppeResumeLabel,
+  figureUniteLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
@@ -25,10 +25,11 @@ import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import {
   definirDemiTeinte, definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
 } from '@/cahier/figure/courbe/brouillon'
-import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
-import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import { nomSerieEcrite } from '@/cahier/figure/core/noms'
 
 const props = defineProps<{
   spec: FigureCourbeSpec
@@ -79,6 +80,14 @@ const serieChoisie = computed(() => (indexChoisi.value < 0 ? null : props.spec.s
 const modeleChoisi = computed(() => (selection.value === null || !props.modele
   ? null
   : props.modele.series.find((serie) => serie.id === selection.value) ?? null))
+const nomChoisi = computed(() => (selection.value === null
+  ? { nom: '', nomAutomatique: '' }
+  : nomSerieEcrite(props.spec, props.modele, selection.value, {
+    repli: figureCourbeSerieLabel(Math.max(1, indexChoisi.value + 1)),
+  })))
+const membresGeneres = computed<FigureCourbeSerieModel[]>(() => (selection.value === null
+  ? []
+  : (props.modele?.series ?? []).filter((serie) => serie.generatedBy === selection.value)))
 
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombre.format(valeur) }
@@ -90,10 +99,29 @@ const valeurDerivee = computed(() => {
   return presentes.length ? `${format(presentes[presentes.length - 1]!.value!)}${serie.points[0]?.unit ? ` ${serie.points[0]!.unit}` : ''}` : null
 })
 
+const resumeDeveloppe = computed<string | null>(() => {
+  const binding = serieChoisie.value?.territory
+  if (!binding || binding.kind !== 'generator') return null
+  const membres = membresGeneres.value
+  if (!membres.length) {
+    return props.loading ? '…' : figureTerritoireDeveloppeResumeLabel(0, binding.level)
+  }
+  const sansValeur = membres.filter((serie) => serie.missing).length
+  return figureTerritoireDeveloppeResumeLabel(membres.length, binding.level, sansValeur)
+})
+
+const valeurEntete = computed<string>(() => resumeDeveloppe.value
+  ?? valeurDerivee.value
+  ?? (props.loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL))
+
+function nomListeSerie(serie: FigureCourbeSpec['series'][number], index: number): string {
+  const id = idSerie(serie, index)
+  return nomSerieEcrite(props.spec, props.modele, id, { repli: serie.cell.resource }).nom || serie.cell.resource
+}
+
 function surSelection(id: string): void {
   // Un membre généré (#1487) sélectionne sa série parente, seule unité éditable.
-  const parent = props.modele?.series.find((serie) => serie.id === id)?.generatedBy
-  selection.value = parent ?? id
+  selection.value = idParentModele(props.modele?.series, id)
 }
 
 function surNom(id: string, libelle: string | null): void {
@@ -175,7 +203,7 @@ const noteCible = computed(() => {
             :style="{ background: modele?.series.find((s) => s.id === idSerie(serie, index))?.color ?? 'currentColor' }"
             aria-hidden="true"
           />
-          <span class="courbe-canvas__item-nom">{{ modele?.series.find((s) => s.id === idSerie(serie, index))?.name ?? serie.cell.resource }}</span>
+          <span class="courbe-canvas__item-nom">{{ nomListeSerie(serie, index) }}</span>
           <span
             v-if="modele?.series.find((s) => s.id === idSerie(serie, index))?.missing"
             class="courbe-canvas__item-absent"
@@ -191,11 +219,8 @@ const noteCible = computed(() => {
       :aria-label="figureCourbeSerieLabel(indexChoisi + 1)"
     >
       <header class="courbe-canvas__panneau-entete">
-        <ChartLine :size="14" aria-hidden="true" />
-        <span class="courbe-canvas__panneau-titre">{{ modeleChoisi?.name || figureCourbeSerieLabel(indexChoisi + 1) }}</span>
-        <span class="courbe-canvas__panneau-valeur" data-valeur>
-          {{ valeurDerivee ?? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
-        </span>
+        <span class="courbe-canvas__panneau-titre">{{ nomChoisi.nom || figureCourbeSerieLabel(indexChoisi + 1) }}</span>
+        <span class="courbe-canvas__panneau-valeur" data-valeur>{{ valeurEntete }}</span>
       </header>
       <label class="courbe-canvas__nom">
         <span>{{ FIGURE_COURBE_LIBELLE_SERIE_LABEL }}</span>
@@ -203,8 +228,8 @@ const noteCible = computed(() => {
           type="text"
           data-libelle-serie
           maxlength="120"
-          :value="modeleChoisi?.name ?? ''"
-          :placeholder="modeleChoisi?.defaultName ?? ''"
+          :value="nomChoisi.nom"
+          :placeholder="nomChoisi.nomAutomatique"
           :aria-label="FIGURE_COURBE_LIBELLE_SERIE_LABEL"
           @change="surNom(selection, ($event.target as HTMLInputElement).value)"
         />
@@ -263,7 +288,7 @@ const noteCible = computed(() => {
           type="button"
           class="courbe-canvas__action"
           :data-retirer-serie="selection"
-          :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${modeleChoisi?.name ?? ''}`"
+          :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${nomChoisi.nom}`"
           @click="surRetirer"
         >{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
       </div>

@@ -28,8 +28,10 @@ import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import {
-  deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, type TerritoireResolu,
+  deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs,
+  type TerritoireResolu,
 } from '../core/generateur'
+import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import type {
   FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
   FigureBarsSpec, FigureTerritoryBinding,
@@ -39,6 +41,7 @@ import type { FigureBarSort } from './types'
 
 export { regionDeLaReference, resoudreTerritoire }
 export type { TerritoireResolu }
+export { prefixeCommun, sansPrefixe }
 
 /**
  * L'ordre montré des CRÉNEAUX (#1452, #1490) : le tri se fait sur le total de
@@ -98,28 +101,6 @@ export function trierSousBarres(barres: readonly FigureBarModel[], sort: FigureB
 }
 
 /**
- * Le préfixe commun, mot à mot, d'une liste de libellés : la part partagée
- * d'un axe. Vide quand un seul libellé ou aucun mot commun. Les séparateurs
- * de fin (`—`, `·`, `,`, `:`) ne font pas partie de la part partagée.
- */
-export function prefixeCommun(labels: readonly string[]): string {
-  const propres = labels.map((label) => label.trim()).filter(Boolean)
-  if (propres.length < 2) return ''
-  const mots = propres.map((label) => label.split(/\s+/))
-  const premier = mots[0]!
-  let n = 0
-  while (n < premier.length && mots.every((liste) => liste[n] === premier[n])) n += 1
-  return n ? premier.slice(0, n).join(' ').replace(/[\s·—–,:-]+$/, '') : ''
-}
-
-/** Le libellé sans son préfixe partagé, séparateurs de tête retirés. */
-export function sansPrefixe(label: string, prefixe: string): string {
-  if (!prefixe || !label.startsWith(prefixe)) return label
-  const reste = label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
-  return reste || label
-}
-
-/**
  * La légende des Barres est celle du Nuage (#1369 r7) : une entrée = son glyphe
  * (un carré, la teinte de sa clé) suivi de SON texte, dans l'ordre dessiné.
  * Le libellé propre ne porte pas le suffixe d'absence ; les entrées rendues,
@@ -171,10 +152,10 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
       // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
       ajoute(sourcesOfReads([
         ...lecturesFiltre(spec.filtre),
-        // Filtre de la sous-barre (#1453) : prédicat et recalcul à leurs niveaux, par ce segment.
-        ...lecturesFiltre(barre.filtre),
+        // Filtre du segment (#1488) : prédicat et recalcul à leurs niveaux, par ce segment.
+        ...lecturesFiltre(segment.filtre),
         ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...niveauxMembresFiltre(barre.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
+        ...niveauxMembresFiltre(segment.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
       ], byKey))
       }
     }
@@ -208,7 +189,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const erreurFiltreGlobale = filtreResolu.erreur
   // Générateurs (#1487) : déployés avant la composition ordinaire ; sans
   // générateur, la part traverse le déploiement inchangée.
-  const { bars: barsDeployees, generatedBy: genereParBarre } = deployerBarres(barsSpec, {
+  const {
+    bars: barsDeployees, generatedBy: genereParBarre, comptesMembres: comptesMembresGeneres,
+    comptesGenerateurs,
+  } = deployerBarres(barsSpec, {
     reference,
     cahier,
     filtreFigure: filtreResolu.arbre,
@@ -216,29 +200,36 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     cohorts: index,
     discovery,
   })
+  const compteFiltreGenere = totaliserComptesGenerateurs(comptesGenerateurs)
+  let segmentsGeneresAnalyses = false
   const barsEffective: FigureBarsSpec = { ...barsSpec, bars: barsDeployees }
-  // Filtres par sous-barre (#1453) : résolus une fois par barre, dans l'ordre
-  // écrit. L'effectif d'un segment est figure ET sous-barre (combinerFiltresEt) ;
-  // une erreur ne contamine que sa barre, celle de la figure reste globale.
+  // Filtres par SEGMENT (#1488) : l'effectif d'un segment est figure ET
+  // segment (combinerFiltresEt) ; une erreur ne contamine que son segment,
+  // celle de la figure reste globale.
   const platsEcrits = sousBarres(barsEffective)
-  const filtresBarresResolus = platsEcrits.map((sous) => resoudreFiltre(sous.barre.filtre))
-  // Revue 5 : une erreur de barre reste LOCALE à ses segments (raison du
-  // segment) — jamais promue en erreur globale `filterInfo`/`emptyText`, qui
-  // ne portent que l'erreur de la figure.
-  const verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
-    ?? platsEcrits
-      .map((sous) => verbaliserFiltre(sous.barre.filtre, { discovery, reference }))
-      .find((texte): texte is string => Boolean(texte))
-    ?? null
+  let verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
+  if (!verbalisationFiltreBarres) {
+    for (const sous of platsEcrits) {
+      for (const segment of sous.barre.segments) {
+        const texte = verbaliserFiltre(segment.filtre, { discovery, reference })
+        if (texte) { verbalisationFiltreBarres = texte; break }
+      }
+      if (verbalisationFiltreBarres) break
+    }
+  }
+  verbalisationFiltreBarres ??= null
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
   for (const sous of platsEcrits) {
     const barre = sous.barre
     const sourceIndex = sous.indexPlat
+    const id = idBarre(barre, sourceIndex)
+    const comptesSegments = comptesMembresGeneres.get(id)
     const segments: FigureBarSegmentModel[] = []
     let territoireBarre: FigureBarTerritory | null = null
-    for (const segment of barre.segments) {
+    for (const [segmentIndex, segment] of barre.segments.entries()) {
+      const compteGenere = comptesSegments?.[segmentIndex]
       const resource = resourceForCell(discovery, segment.cell.resource)
       const resolu = resoudreTerritoire(segment.territory, cahier, reference)
       const uniteCellule = celluleUnit(resource, segment.cell)
@@ -247,18 +238,18 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       let reason: string | null = null
       let passingMembers: number | undefined
       let memberTotal: number | undefined
-      let memberLevel: FigureLevel | undefined
-      let membresRetenus: number | undefined
-      let membresTotal: number | undefined
+      let memberLevel: FigureLevel | undefined = compteGenere?.level
+      let membresRetenus: number | undefined = compteGenere?.retenus
+      let membresTotal: number | undefined = compteGenere?.total
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        // Cumul #1453 : figure ET sous-barre de ce segment, un seul arbre évalué
+        // Cumul #1488 : figure ET filtre de CE segment, un seul arbre évalué
         // par le moteur existant ; libre/vide d'un côté = l'autre seul.
-        const filtreBarreResolu = filtresBarresResolus[sous.indexPlat]!
-        const erreurEffective = filtreResolu.erreur ?? filtreBarreResolu.erreur
-        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreBarreResolu.arbre)
+        const filtreSegmentResolu = resoudreFiltre(segment.filtre)
+        const erreurEffective = filtreResolu.erreur ?? filtreSegmentResolu.erreur
+        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreSegmentResolu.arbre)
         const analyseFiltre = analyserFiltrePourCible(arbreEffectif, resolu.territoire, 'barres', contexteFiltre)
         if (erreurEffective) {
           passingMembers = 0
@@ -267,6 +258,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
           membresTotal = 0
           reason = erreurEffective.message
         } else if (analyseFiltre.effet === 'membres') {
+          if (compteGenere) segmentsGeneresAnalyses = true
           membresCandidatsTotal += analyseFiltre.candidats.length
           membresRetenusTotal += analyseFiltre.passants.length
           memberTotal = analyseFiltre.candidats.length
@@ -322,10 +314,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         ?? 'currentColor'
       // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix des barres comparées d'AEDAR.
       if (barre.demiTeinte) fill = `color-mix(in srgb, ${fill} 45%, transparent)`
-      libelleLegendeParOccurrence.set(`${idBarre(barre, sourceIndex)}#${segments.length}`, label)
+      libelleLegendeParOccurrence.set(`${id}#${segments.length}`, label)
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
-        ...(passingMembers !== undefined ? { passingMembers, memberTotal, memberLevel } : {}),
+        ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
+        ...(memberLevel !== undefined ? { memberLevel } : {}),
         ...(membresRetenus !== undefined ? { membresRetenus, membresTotal } : {}),
       })
     }
@@ -335,7 +328,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     const name = barsSpec.nameSource === 'cellule'
       ? (segments[0]?.cellLabel ?? '')
       : (territoireBarre?.nom ?? '')
-    const id = idBarre(barre, sourceIndex)
     const parentGenere = genereParBarre.get(id)
     barres.push({
       id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
@@ -343,6 +335,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       ...(parentGenere ? { generatedBy: parentGenere } : {}),
       demiTeinte: barre.demiTeinte ?? false,
     })
+  }
+  if (!segmentsGeneresAnalyses) {
+    membresRetenusTotal += compteFiltreGenere.retenus
+    membresCandidatsTotal += compteFiltreGenere.total
   }
 
   // Les créneaux écrits (#1452), dans l'ordre d'écriture des groupes.
@@ -369,30 +365,33 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const triees = groupesRendus.flatMap((groupe) => groupe.barres)
   // Le nom d'une barre est la part qui la distingue des autres ; la part
   // commune devient le titre de la Figure, jamais répétée six fois.
-  const prefixeBarres = barsSpec.nameSource === 'cellule' ? prefixeCommun(barres.map((barre) => barre.name)) : ''
-  if (prefixeBarres) {
-    for (const barre of barres) barre.name = sansPrefixe(barre.name, prefixeBarres)
-  }
-  // Deux barres au même nom (la même Cellule sur deux territoires) se
-  // distinguent par leur territoire ; les autres n'y touchent pas.
-  if (barsSpec.nameSource === 'cellule') {
-    const occurrences = new Map<string, number>()
-    for (const barre of barres) occurrences.set(barre.name, (occurrences.get(barre.name) ?? 0) + 1)
-    for (const barre of barres) {
-      if ((occurrences.get(barre.name) ?? 0) > 1 && barre.territory) barre.name = `${barre.name} · ${barre.territory.nom}`
-    }
-  }
+  const libellesEcrits = barsSpec.labels ?? {}
+  const etiquetteParent = (barre: FigureBarModel): string => (barre.generatedBy
+    ? libellesEcrits[barre.generatedBy]?.trim() ?? ''
+    : '')
+  // Lois automatiques d'abord, sur les seuls noms automatiques (part commune
+  // puis suffixe de territoire sur les doublons) : un nom écrit ne perturbe
+  // jamais les noms laissés en automatique.
+  const nomsAuto = resoudreNoms(
+    barres.map((barre) => ({ nom: barre.name, territoire: barre.territory?.nom ?? null })),
+    barsSpec.nameSource,
+  )
+  // Un nom écrit — sur la barre elle-même ou sur son générateur parent (#1488)
+  // — est VERBATIM : il remplace l'auto, sans préfixe ni suffixe de territoire.
+  const nomsEcrits = barres.map((barre) =>
+    libellesEcrits[barre.id]?.trim() || etiquetteParent(barre) || null)
+  const tousEcrits = nomsEcrits.every((nom): nom is string => nom !== null)
+  const prefixeBarres = tousEcrits
+    ? (barsSpec.nameSource === 'cellule' ? prefixeCommun(nomsEcrits) : '')
+    : nomsAuto.prefixe
   /** Le titre engendré : la part commune, sinon le premier libellé complet. */
   const titreFigure = prefixeBarres || triees[0]?.name || FIGURE_TITRE_VIDE
-  // Le nom écrit par l'auteur sur une barre (par id) remplace l'auto ; le titre
-  // engendré ci-dessus reste celui des noms automatiques. « Auto » = defaultName.
-  for (const barre of barres) {
-    barre.defaultName = barre.name
-    const ecrit = barsSpec.labels?.[barre.id]?.trim()
-    if (ecrit) {
-      barre.name = ecrit
-      barre.customLabel = true
-    }
+  // « Auto » = defaultName ; le nom écrit reste exactement tel qu'écrit.
+  for (const [index, barre] of barres.entries()) {
+    const ecrit = nomsEcrits[index]
+    barre.name = ecrit ?? nomsAuto.noms[index]!
+    barre.defaultName = nomsAuto.noms[index]!
+    if (ecrit) barre.customLabel = true
   }
   // Les créneaux rendus (#1452) : le libellé écrit du groupe prime, sinon le
   // nom (déjà traité) de la première sous-barre — en singleton, le créneau EST
@@ -547,6 +546,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       retenues: membresRetenusTotal,
       total: membresCandidatsTotal,
       erreur: erreurFiltreGlobale?.message ?? null,
+      ...(compteFiltreGenere.memberLevel !== undefined ? { memberLevel: compteFiltreGenere.memberLevel } : {}),
     },
     titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
     subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,

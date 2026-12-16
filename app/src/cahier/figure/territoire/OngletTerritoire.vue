@@ -1,0 +1,833 @@
+<script setup lang="ts">
+/**
+ * L'onglet Territoire(s) des Barres et des Courbes (#1488) : la toile et sa
+ * liste sélectionnent des segments (Barres) ou des séries (Courbe) par clics
+ * basculants ; le panneau règle leur rattachement collectif via le menu
+ * partagé, développe un rattachement au-dessus de la commune dans un dialogue
+ * d'aperçu, ou replie un générateur sur sa source unique.
+ *
+ * Aucune écriture avant « Valider » : tout passe par les ops du brouillon ;
+ * le dialogue ne charge rien et « Annuler » n'écrit rien.
+ */
+import { computed, nextTick, ref, watch } from 'vue'
+
+import type { Territoire } from '@/payload/types'
+import type { AdmittedCohort } from '@/atelier/types'
+import {
+  ANNULER_LABEL,
+  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
+  FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
+  FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT,
+  FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT,
+  FIGURE_TERRITOIRE_CHOISIR_LABEL,
+  FIGURE_TERRITOIRE_CONFIRMER_LABEL,
+  FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT,
+  FIGURE_TERRITOIRE_DEVELOPPER_LABEL,
+  FIGURE_TERRITOIRE_DIALOGUE_LABEL,
+  FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL,
+  FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL,
+  FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT,
+  FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL,
+  FIGURE_TERRITOIRE_LISTE_SERIES_LABEL,
+  FIGURE_TERRITOIRE_NIVEAU_LABEL,
+  FIGURE_TERRITOIRE_PANNEAU_LABEL,
+  FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT,
+  FIGURE_TERRITOIRE_PLACEMENT_DANS_GROUPE_LABEL,
+  FIGURE_TERRITOIRE_PLACEMENT_LABEL,
+  FIGURE_TERRITOIRE_PLACEMENT_NOUVEAUX_GROUPES_LABEL,
+  FIGURE_TERRITOIRE_REPLIER_LABEL,
+  FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE,
+  FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU,
+  PLURIELS_NIVEAUX,
+  figureFiltreRetenusLabel,
+  figureBarresSousBarreLabel,
+  figureTerritoireAvertissementTotalLabel,
+  figureTerritoireFiltreSegmentLabel,
+  figureTerritoireFiltreSegmentScopeLabel,
+  figureTerritoireFiltreSegmentsScopeLabel,
+  figureTerritoireGroupeCompteLabel,
+  figureTerritoireMotifBloqueLabel,
+  figureTerritoirePileRepliqueeLabel,
+  figureTerritoireSelectionSegmentsLabel,
+  figureTerritoireSelectionSeriesLabel,
+  figureTerritoireSourceLabel,
+  figureTerritoireSourcesLabel,
+} from '@/cahier/content'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { indexCohorts } from '@/cahier/figure/core/cohortes'
+import {
+  compterMembresGenerateur, deployerBarres, libelleTerritoireBinding, memeSourceTerritoire, sourceDeBinding,
+} from '@/cahier/figure/core/generateur'
+import { nomBarreEcrite } from '@/cahier/figure/core/noms'
+import {
+  assignerTerritoireSegments,
+  assignerTerritoireSeries,
+  cibleModeleDepuisSegment,
+  cibleSerieDepuisModele,
+  compterNiveauGenerateur,
+  developperSegments,
+  developperSeries,
+  filtreEffectif,
+  grouperCiblesDialogue,
+  listerCiblesSegments,
+  listerCiblesSeries,
+  niveauCourantGenerateurs,
+  nomTerritoireSource,
+  parserCibleSegment,
+  placementCourantGenerateurs,
+  replierSegments,
+  replierSeries,
+  selectionModeleDepuisSegments,
+  selectionModeleDepuisSeries,
+  sourceResolueAuDessusCommune,
+  niveauxSousSource,
+  type CibleSegment,
+  type CibleTerritoire,
+} from '@/cahier/figure/core/territoireOnglet'
+import { cleCibleSegment, idBarre, sousBarres } from '@/cahier/figure/barres/types'
+import type {
+  FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+} from '@/cahier/figure/barres/types'
+import { appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
+import type { FigureLevel } from '@/cahier/figure/types'
+import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
+import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
+import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
+
+const props = defineProps<{
+  mode: 'barres' | 'courbe'
+  bars: FigureBarsSpec
+  courbe: FigureCourbeSpec
+  modeleBarres: FigureBarsModel | null
+  modeleCourbe: FigureCourbeModel | null
+  reference: readonly Territoire[]
+  cahier: Territoire | null
+  discovery: readonly FigureDiscoveryResource[]
+  cohorts: readonly AdmittedCohort[]
+  filtreFigure: FiltreSpecData | null
+  /** Filtres effectifs par SEGMENT écrit, clé `barId::rang` (#1488). */
+  filtresSegments: Readonly<Record<string, FiltreSpecData>>
+  /** Le brouillon de filtre de la portée courante, possédé par DataChooser. */
+  filtreCourant: FiltreSpecData
+  /** Verbalisation du filtre actif de la portée courante, ou null. */
+  filtreResume: string | null
+  /** Le contexte FiltreEditor partagé avec l'onglet Filtre (mêmes données, même moteur). */
+  contexteFiltre: {
+    niveauLignes: FigureLevel
+    niveauSegment: FigureLevel | null
+    territoiresSegments: readonly Territoire[]
+    mode: 'barres' | 'courbe' | 'nuage'
+    discovery: readonly FigureDiscoveryResource[]
+    reference: readonly Territoire[]
+    cohorts: readonly AdmittedCohort[]
+    chargement: boolean
+    apercu: string | null
+    territoire: Territoire | null
+  }
+  loading: boolean
+}>()
+
+const emit = defineEmits<{
+  'update:bars': [spec: FigureBarsSpec]
+  'update:courbe': [spec: FigureCourbeSpec]
+  'maj-filtre': [filtre: FiltreSpecData]
+  'maj-portee-filtre': [clesSegments: string[]]
+}>()
+
+/* --------------------------------------------------- sélection */
+
+const cibles = computed<CibleTerritoire[]>(() => (props.mode === 'barres'
+  ? listerCiblesSegments(props.bars, props.discovery)
+  : listerCiblesSeries(props.courbe, props.discovery, props.modeleCourbe)))
+
+const selection = ref<string[]>([])
+
+function basculerCible(cle: string): void {
+  const ensemble = new Set(selection.value)
+  if (ensemble.has(cle)) ensemble.delete(cle)
+  else ensemble.add(cle)
+  selection.value = cibles.value.map((cible) => cible.key).filter((candidate) => ensemble.has(candidate))
+}
+
+const ciblesChoisies = computed(() => cibles.value.filter((cible) => selection.value.includes(cible.key)))
+
+function libelleCible(cible: CibleTerritoire): string {
+  return libelleTerritoireBinding(cible.binding, props.reference)
+}
+
+const ciblesSegmentsChoisies = computed<CibleSegment[]>(() => (props.mode === 'barres'
+  ? selection.value.map(parserCibleSegment).filter((cible): cible is CibleSegment => cible !== null)
+  : []))
+
+/** Les SEGMENTS choisis, clés `barId::rang`, dans l'ordre écrit des segments (#1488). */
+const segmentsSelectionnes = computed<string[]>(() => {
+  if (props.mode !== 'barres') return []
+  const choisies = new Set(selection.value)
+  return cibles.value.map((cible) => cible.key).filter((cle) => choisies.has(cle))
+})
+
+/** La sélection Territoire(s) pilote la portée du filtre dans DataChooser (même brouillon). */
+watch(
+  () => `${props.mode}::${selection.value.join('|')}`,
+  () => emit('maj-portee-filtre', segmentsSelectionnes.value),
+)
+
+/** Libellé lecteur d'un segment : sa cellule et, quand elle diffère, le nom de sa barre — jamais d'id brut. */
+function libelleSegmentCible(cle: string): string {
+  const cible = cibles.value.find((candidat) => candidat.key === cle)
+  const barId = parserCibleSegment(cle)?.barId
+  const barre = barId ? libelleSousBarre(barId) : ''
+  const cellule = cible?.label?.trim() ?? ''
+  if (!cellule || cellule === barre) return cellule || barre
+  return `${cellule} (${barre})`
+}
+
+const porteeFiltreLibelle = computed<string>(() => {
+  if (props.mode === 'courbe') return FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL
+  const cles = segmentsSelectionnes.value
+  if (cles.length === 1) return figureTerritoireFiltreSegmentScopeLabel(libelleSegmentCible(cles[0]!))
+  if (cles.length > 1) return figureTerritoireFiltreSegmentsScopeLabel(cles.map((cle) => libelleSegmentCible(cle)))
+  return FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL
+})
+
+function majFiltre(filtre: FiltreSpecData): void {
+  emit('maj-filtre', filtre)
+}
+
+const selectionModeleBarres = computed(() => selectionModeleDepuisSegments(props.bars, props.modeleBarres, ciblesSegmentsChoisies.value))
+const selectionModeleSeries = computed(() => selectionModeleDepuisSeries(props.courbe, props.modeleCourbe, selection.value))
+
+function surSegmentModele(modelBarId: string, modelSegmentIndex: number): void {
+  const cible = cibleModeleDepuisSegment(props.bars, props.modeleBarres, modelBarId, modelSegmentIndex)
+  if (cible) basculerCible(cible.key)
+}
+
+function surSerieModele(modelSerieId: string): void {
+  const cle = cibleSerieDepuisModele(props.modeleCourbe, modelSerieId)
+  if (cle) basculerCible(cle)
+}
+
+/* --------------------------------------------------- assignation collective */
+
+const libelleCahier = computed(() => `${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${props.cahier ? ` (${props.cahier.nom})` : ''}`)
+const menuOuvert = ref(false)
+const menuAncre = ref<HTMLElement | null>(null)
+
+const territoireCollectifCahier = computed(() => ciblesChoisies.value.length > 0
+  && ciblesChoisies.value.every((cible) => cible.binding.kind === 'cahier'))
+const territoireCollectifFixe = computed<string | null>(() => {
+  if (!ciblesChoisies.value.length) return null
+  const ids = ciblesChoisies.value.map((cible) => (cible.binding.kind === 'fixed' ? cible.binding.id : null))
+  return ids.every((id): id is string => id !== null && id === ids[0]) ? ids[0]! : null
+})
+
+function assigner(binding: FigureTerritoryBinding): void {
+  menuOuvert.value = false
+  if (!selection.value.length) return
+  if (props.mode === 'barres') {
+    const next = assignerTerritoireSegments(props.bars, ciblesSegmentsChoisies.value, binding)
+    if (next !== props.bars) emit('update:bars', next)
+    return
+  }
+  const next = assignerTerritoireSeries(props.courbe, selection.value, binding)
+  if (next !== props.courbe) emit('update:courbe', next)
+}
+
+/* --------------------------------------------------- développer / replier */
+
+const peutDevelopper = computed(() => ciblesChoisies.value.length > 0
+  && ciblesChoisies.value.every((cible) => sourceResolueAuDessusCommune(cible.binding, props.cahier, props.reference)))
+const peutReplier = computed(() => ciblesChoisies.value.some((cible) => cible.binding.kind === 'generator'))
+
+function replierSelection(): void {
+  if (!peutReplier.value) return
+  if (props.mode === 'barres') {
+    const next = replierSegments(props.bars, ciblesSegmentsChoisies.value)
+    if (next !== props.bars) emit('update:bars', next)
+    return
+  }
+  const next = replierSeries(props.courbe, selection.value)
+  if (next !== props.courbe) emit('update:courbe', next)
+}
+
+const dialogueOuvert = ref(false)
+const ciblesDialogue = ref<CibleTerritoire[]>([])
+const niveauChoisi = ref<FigureLevel | null>(null)
+const placementChoisi = ref<FigureBarPlacement>('dans-groupe')
+const boutonDevelopper = ref<HTMLButtonElement | null>(null)
+const boutonAnnulerDialogue = ref<HTMLButtonElement | null>(null)
+
+watch(
+  () => [props.mode, cibles.value.map((cible) => cible.key).join('|')] as const,
+  () => {
+    const cles = new Set(cibles.value.map((cible) => cible.key))
+    const restantes = selection.value.filter((cle) => cles.has(cle))
+    if (restantes.length !== selection.value.length) selection.value = restantes
+    if (dialogueOuvert.value && !ciblesDialogue.value.every((cible) => cles.has(cible.key))) fermerDialogue()
+  },
+  { immediate: true },
+)
+
+/** Focus du dialogue Développer : « Annuler » à l'ouverture, retour au déclencheur à la fermeture. */
+watch(
+  dialogueOuvert,
+  (ouvert) => {
+    void nextTick(() => {
+      if (ouvert) boutonAnnulerDialogue.value?.focus()
+      else boutonDevelopper.value?.focus()
+    })
+  },
+  { flush: 'post' },
+)
+
+function niveauxPourCibles(liste: readonly CibleTerritoire[]): FigureLevel[] {
+  if (!liste.length) return []
+  const listes = liste.map((cible) => niveauxSousSource(cible.binding, props.cahier, props.reference))
+  if (listes.some((niveaux) => !niveaux.length)) return []
+  return listes[0]!.filter((niveau) => listes.every((autres) => autres.includes(niveau)))
+}
+
+function ouvrirDialogue(): void {
+  if (!peutDevelopper.value) return
+  ciblesDialogue.value = ciblesChoisies.value.map((cible) => ({ ...cible }))
+  const niveaux = niveauxPourCibles(ciblesDialogue.value)
+  if (!niveaux.length) { ciblesDialogue.value = []; return }
+  const niveauActuel = niveauCourantGenerateurs(ciblesDialogue.value)
+  niveauChoisi.value = niveauActuel !== null && niveaux.includes(niveauActuel) ? niveauActuel : niveaux[0]!
+  placementChoisi.value = placementCourantGenerateurs(ciblesDialogue.value) ?? 'dans-groupe'
+  dialogueOuvert.value = true
+}
+
+function fermerDialogue(): void {
+  dialogueOuvert.value = false
+  ciblesDialogue.value = []
+  niveauChoisi.value = null
+}
+
+const niveauxDialogue = computed<FigureLevel[]>(() => niveauxPourCibles(ciblesDialogue.value))
+
+const sourcesDialogue = computed<string[]>(() => {
+  const noms: string[] = []
+  for (const cible of ciblesDialogue.value) {
+    const nom = nomTerritoireSource(sourceDeBinding(cible.binding), props.cahier, props.reference)
+    if (nom && !noms.includes(nom)) noms.push(nom)
+  }
+  return noms
+})
+
+const groupesDialogue = computed(() => grouperCiblesDialogue(
+  ciblesDialogue.value,
+  props.mode,
+  props.filtreFigure,
+  props.filtresSegments,
+))
+
+function libelleSousBarre(barId: string): string {
+  const plats = sousBarres(props.bars)
+  const rang = plats.findIndex((sous) => idBarre(sous.barre, sous.indexPlat) === barId)
+  const repli = figureBarresSousBarreLabel(Math.max(1, rang + 1))
+  return nomBarreEcrite(props.bars, props.modeleBarres, barId, {
+    discovery: props.discovery,
+    repli,
+  }).nom || repli
+}
+
+function nomSource(source: FigureTerritorySource): string {
+  return nomTerritoireSource(source, props.cahier, props.reference)
+    ?? (source.kind === 'fixed' ? source.id : FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL)
+}
+
+function porteeFiltre(segmentKey: string | null): string {
+  return segmentKey === null
+    ? FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL
+    : figureTerritoireFiltreSegmentLabel(libelleSegmentCible(segmentKey))
+}
+
+interface CompteGroupeDialogue {
+  key: string
+  barId: string | null
+  source: string
+  portee: string
+  retenus: number
+  eligibles: number
+  motif: string | null
+}
+
+interface ComptesNiveau {
+  groupes: CompteGroupeDialogue[]
+  motif: string | null
+  confirmable: boolean
+}
+
+const indexCohortes = computed(() => indexCohorts(props.cohorts))
+const comptesParNiveau = computed<Partial<Record<FigureLevel, ComptesNiveau>>>(() => {
+  const out: Partial<Record<FigureLevel, ComptesNiveau>> = {}
+  for (const niveau of niveauxDialogue.value) {
+    const groupes = groupesDialogue.value.map<CompteGroupeDialogue>((groupe) => {
+      const comptes = compterNiveauGenerateur(groupe.source, niveau, groupe.filtre, props.reference, {
+        cahier: props.cahier,
+        cohorts: indexCohortes.value,
+        discovery: props.discovery,
+      })
+      return {
+        key: groupe.key,
+        barId: groupe.segmentKey ? parserCibleSegment(groupe.segmentKey)?.barId ?? null : null,
+        source: nomSource(groupe.source),
+        portee: porteeFiltre(groupe.segmentKey),
+        retenus: comptes.retenus,
+        eligibles: comptes.eligibles,
+        motif: comptes.motif,
+      }
+    })
+    const bloques = groupes.filter((groupe) => groupe.retenus === 0)
+    const motif = bloques.length
+      ? bloques
+        .map((groupe) => figureTerritoireMotifBloqueLabel(
+          groupe.source,
+          groupe.portee,
+          groupe.motif ?? FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
+        ))
+        .join(' ; ')
+      : null
+    out[niveau] = { groupes, motif, confirmable: groupes.length > 0 && bloques.length === 0 }
+  }
+  return out
+})
+
+const comptesCourants = computed<ComptesNiveau | null>(() => (niveauChoisi.value
+  ? comptesParNiveau.value[niveauChoisi.value] ?? null
+  : null))
+const motifBlocage = computed(() => (comptesCourants.value && !comptesCourants.value.confirmable
+  ? comptesCourants.value.motif
+  : null))
+const peutConfirmer = computed(() => dialogueOuvert.value
+  && niveauChoisi.value !== null
+  && sourcesDialogue.value.length > 0
+  && Boolean(comptesCourants.value?.confirmable))
+
+interface PileRepliquee {
+  barId: string
+  libelle: string
+}
+
+/**
+ * Les sous-barres dont la sélection couvre TOUS les segments avec une même
+ * source : leur développement réplique la pile par membre.
+ */
+const pilesRepliquees = computed<PileRepliquee[]>(() => {
+  if (props.mode !== 'barres' || !ciblesDialogue.value.length) return []
+  const parBarre = new Map<string, CibleTerritoire[]>()
+  for (const cible of ciblesDialogue.value) {
+    const barId = parserCibleSegment(cible.key)?.barId
+    if (!barId) continue
+    const liste = parBarre.get(barId) ?? []
+    liste.push(cible)
+    parBarre.set(barId, liste)
+  }
+  const out: PileRepliquee[] = []
+  for (const sous of sousBarres(props.bars)) {
+    const barId = idBarre(sous.barre, sous.indexPlat)
+    const choisies = parBarre.get(barId)
+    if (!choisies || choisies.length !== sous.barre.segments.length) continue
+    const source = sourceDeBinding(choisies[0]!.binding)
+    if (!choisies.every((cible) => memeSourceTerritoire(sourceDeBinding(cible.binding), source))) continue
+    out.push({ barId, libelle: libelleSousBarre(barId) })
+  }
+  return out
+})
+
+const pilesRepliqueesComptees = computed(() => {
+  const niveau = niveauChoisi.value
+  if (niveau === null) return []
+  const contexte = {
+    cahier: props.cahier, cohorts: indexCohortes.value, discovery: props.discovery, territoireFocal: props.cahier,
+  }
+  return pilesRepliquees.value.flatMap((pile) => {
+    // Union des membres retenus par les filtres de chaque segment source (#1488).
+    const membres = new Set<string>()
+    for (const sous of sousBarres(props.bars)) {
+      if (idBarre(sous.barre, sous.indexPlat) !== pile.barId) continue
+      sous.barre.segments.forEach((segment, segmentIndex) => {
+        const filtre = filtreEffectif(props.filtreFigure, props.filtresSegments[cleCibleSegment(pile.barId, segmentIndex)])
+        if (filtre.erreur) return
+        const retenus = compterMembresGenerateur(
+          sourceDeBinding(segment.territory), niveau, filtre.arbre, props.reference, contexte,
+        ).retenus
+        for (const membre of retenus) membres.add(membre.territoire)
+      })
+    }
+    return membres.size ? [{ key: pile.barId, libelle: pile.libelle, membres: membres.size }] : []
+  })
+})
+
+const avertissementCreneau = computed(() => {
+  if (props.mode !== 'barres' || placementChoisi.value !== 'dans-groupe') return false
+  const comptes = comptesCourants.value
+  if (!comptes) return false
+  const pilesParBarre = new Set(pilesRepliquees.value.map((pile) => pile.barId))
+  const membresParBarre = new Map<string, number>()
+  for (const groupe of comptes.groupes) {
+    if (groupe.barId === null || pilesParBarre.has(groupe.barId)) continue
+    membresParBarre.set(groupe.barId, (membresParBarre.get(groupe.barId) ?? 0) + groupe.retenus)
+  }
+  for (const { key, membres } of pilesRepliqueesComptees.value) membresParBarre.set(key, membres)
+  return [...membresParBarre.values()].some((membres) => membres > FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU)
+})
+
+/** Le nombre total de barres composées après l'opération (filtres de session compris). */
+const totalBarresApresOperation = computed<number | null>(() => {
+  if (props.mode !== 'barres' || niveauChoisi.value === null) return null
+  const segments = ciblesDialogue.value
+    .map((cible) => parserCibleSegment(cible.key))
+    .filter((cible): cible is CibleSegment => cible !== null)
+  if (!segments.length) return null
+  let bars = developperSegments(props.bars, segments, {
+    level: niveauChoisi.value,
+    placement: placementChoisi.value,
+  })
+  for (const [cle, filtre] of Object.entries(props.filtresSegments)) {
+    bars = appliquerFiltreSegments(bars, [cle], filtre)
+  }
+  const filtreFigure = resoudreFiltre(props.filtreFigure)
+  const { bars: groupes } = deployerBarres(bars, {
+    reference: props.reference,
+    cahier: props.cahier,
+    filtreFigure: filtreFigure.arbre,
+    erreurFigure: filtreFigure.erreur?.message ?? null,
+    cohorts: indexCohortes.value,
+    discovery: props.discovery,
+  })
+  return groupes.reduce((nombre, groupe) => nombre + groupe.barres.length, 0)
+})
+
+const avertissementTotal = computed<number | null>(() => {
+  const total = totalBarresApresOperation.value
+  return total !== null && total > FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE ? total : null
+})
+
+function confirmerDialogue(): void {
+  if (!peutConfirmer.value || niveauChoisi.value === null) return
+  const cibles = ciblesDialogue.value
+  const niveau = niveauChoisi.value
+  if (props.mode === 'barres') {
+    const segments = cibles.map((cible) => parserCibleSegment(cible.key)).filter((cible): cible is CibleSegment => cible !== null)
+    const next = developperSegments(props.bars, segments, { level: niveau, placement: placementChoisi.value })
+    if (next !== props.bars) emit('update:bars', next)
+  } else {
+    const next = developperSeries(props.courbe, cibles.map((cible) => cible.key), { level: niveau })
+    if (next !== props.courbe) emit('update:courbe', next)
+  }
+  fermerDialogue()
+}
+</script>
+
+<template>
+  <div class="onglet-territoire" data-onglet-territoire :data-mode="mode">
+    <p class="onglet-territoire__aide">{{ FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT }}</p>
+
+    <div class="onglet-territoire__toile" data-territoire-canvas contenteditable="false">
+      <CahierBarChart
+        v-if="mode === 'barres' && modeleBarres"
+        :bars="modeleBarres"
+        height="normal"
+        :height-px="170"
+        mode="lecteur"
+        interactive
+        selection-seule
+        selection-segments
+        :selected-segments="selectionModeleBarres"
+        :loading="loading"
+        toile
+        @select-segment="surSegmentModele"
+      />
+      <CahierLineChart
+        v-else-if="mode === 'courbe' && modeleCourbe"
+        :courbe="modeleCourbe"
+        height="normal"
+        :height-px="170"
+        mode="lecteur"
+        interactive
+        selection-seule
+        :selected-series="selectionModeleSeries"
+        :loading="loading"
+        toile
+        @select-serie="surSerieModele"
+      />
+    </div>
+
+    <ul
+      v-if="cibles.length"
+      class="onglet-territoire__liste"
+      data-liste-cibles
+      :aria-label="mode === 'barres' ? FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL : FIGURE_TERRITOIRE_LISTE_SERIES_LABEL"
+    >
+      <li v-for="cible in cibles" :key="cible.key">
+        <button
+          type="button"
+          class="onglet-territoire__item"
+          :data-territoire-cible="cible.key"
+          :aria-pressed="selection.includes(cible.key)"
+          @click="basculerCible(cible.key)"
+        >
+          <span class="onglet-territoire__item-nom">{{ cible.label }}</span>
+          <span class="onglet-territoire__item-binding" data-binding>{{ libelleCible(cible) }}</span>
+        </button>
+      </li>
+    </ul>
+
+    <section
+      v-if="ciblesChoisies.length"
+      class="onglet-territoire__panneau"
+      data-panneau-territoire
+      :aria-label="FIGURE_TERRITOIRE_PANNEAU_LABEL"
+    >
+      <header class="onglet-territoire__panneau-entete">
+        <span class="onglet-territoire__panneau-titre">
+          {{ mode === 'barres'
+            ? figureTerritoireSelectionSegmentsLabel(ciblesChoisies.length)
+            : figureTerritoireSelectionSeriesLabel(ciblesChoisies.length) }}
+        </span>
+      </header>
+      <ul class="onglet-territoire__bindings" data-bindings-choisis>
+        <li v-for="cible in ciblesChoisies" :key="cible.key" :data-binding-cible="cible.key">
+          <span class="onglet-territoire__binding-nom">{{ cible.label }}</span>
+          <span class="onglet-territoire__binding-valeur" data-binding>{{ libelleCible(cible) }}</span>
+        </li>
+      </ul>
+      <div class="onglet-territoire__actions">
+        <span class="onglet-territoire__territoire">
+          <button
+            type="button"
+            class="onglet-territoire__bouton"
+            data-territoire-collectif
+            aria-haspopup="menu"
+            :aria-expanded="menuOuvert"
+            :aria-label="FIGURE_TERRITOIRE_CHOISIR_LABEL"
+            @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = !menuOuvert"
+          >{{ FIGURE_TERRITOIRE_CHOISIR_LABEL }}</button>
+          <MenuTerritoire
+            v-if="menuOuvert"
+            :territoires="reference"
+            teleporte
+            :ancre="menuAncre"
+            :libelle-cahier="libelleCahier"
+            :cahier-actif="territoireCollectifCahier"
+            :actif="territoireCollectifFixe"
+            @choisir-cahier="assigner({ kind: 'cahier' })"
+            @choisir="(territoire: Territoire) => assigner({ kind: 'fixed', type: territoire.type, id: territoire.territoire })"
+            @fermer="menuOuvert = false"
+          />
+        </span>
+        <button
+          ref="boutonDevelopper"
+          type="button"
+          class="onglet-territoire__bouton"
+          data-developper
+          :disabled="!peutDevelopper"
+          :title="!peutDevelopper ? FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT : undefined"
+          @click="ouvrirDialogue"
+        >{{ FIGURE_TERRITOIRE_DEVELOPPER_LABEL }}</button>
+        <button
+          v-if="peutReplier"
+          type="button"
+          class="onglet-territoire__bouton"
+          data-replier
+          @click="replierSelection"
+        >{{ FIGURE_TERRITOIRE_REPLIER_LABEL }}</button>
+      </div>
+      <section class="onglet-territoire__filtre" data-filtre-territoire :aria-label="porteeFiltreLibelle">
+        <header class="onglet-territoire__filtre-entete">
+          <span class="onglet-territoire__panneau-titre" data-filtre-portee>{{ porteeFiltreLibelle }}</span>
+        </header>
+        <p v-if="filtreResume" class="onglet-territoire__filtre-resume" data-filtre-resume role="status">
+          {{ filtreResume }}
+        </p>
+        <FiltreEditor
+          class="onglet-territoire__filtre-editeur"
+          :model-value="filtreCourant"
+          @update:model-value="majFiltre"
+          v-bind="contexteFiltre"
+        />
+      </section>
+    </section>
+    <p v-else class="onglet-territoire__hint" data-filtre-territoire-vide>
+      {{ FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT }} {{ FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT }}
+    </p>
+
+    <CahierDialog
+      v-if="dialogueOuvert"
+      class="onglet-territoire__dialogue"
+      :open="dialogueOuvert"
+      :title="FIGURE_TERRITOIRE_DIALOGUE_LABEL"
+      labelled-by="territoire-developper-titre"
+      data-dialogue-developper
+      @close="fermerDialogue"
+    >
+      <div class="onglet-territoire__dialogue-contenu">
+        <p v-if="sourcesDialogue.length === 1" class="onglet-territoire__source" data-dialogue-source>
+          {{ figureTerritoireSourceLabel(sourcesDialogue[0]!) }}
+        </p>
+        <p v-else-if="sourcesDialogue.length > 1" class="onglet-territoire__source" data-dialogue-source>
+          {{ figureTerritoireSourcesLabel(sourcesDialogue) }}
+        </p>
+
+        <fieldset class="onglet-territoire__groupe">
+          <legend>{{ FIGURE_TERRITOIRE_NIVEAU_LABEL }}</legend>
+          <label
+            v-for="niveau in niveauxDialogue"
+            :key="niveau"
+            class="onglet-territoire__choix"
+            :data-niveau-option="niveau"
+          >
+            <input
+              type="radio"
+              name="territoire-developper-niveau"
+              :value="niveau"
+              :checked="niveauChoisi === niveau"
+              @change="niveauChoisi = niveau"
+            />
+            <span class="onglet-territoire__choix-nom">{{ PLURIELS_NIVEAUX[niveau] }}</span>
+            <span class="onglet-territoire__choix-comptes">
+              <span
+                v-for="groupe in comptesParNiveau[niveau]?.groupes ?? []"
+                :key="groupe.key"
+                class="onglet-territoire__choix-compte"
+                data-groupe-compte
+              >{{
+                figureTerritoireGroupeCompteLabel(
+                  groupe.source,
+                  groupe.portee,
+                  figureFiltreRetenusLabel(groupe.retenus, groupe.eligibles, niveau),
+                )
+              }}</span>
+            </span>
+          </label>
+        </fieldset>
+
+        <p
+          v-for="pile in pilesRepliqueesComptees"
+          :key="pile.key"
+          class="onglet-territoire__source"
+          data-pile-repliquee
+        >{{ figureTerritoirePileRepliqueeLabel(pile.libelle, pile.membres) }}</p>
+
+        <fieldset v-if="mode === 'barres'" class="onglet-territoire__groupe">
+          <legend>{{ FIGURE_TERRITOIRE_PLACEMENT_LABEL }}</legend>
+          <label class="onglet-territoire__choix" data-placement-option="dans-groupe">
+            <input
+              type="radio"
+              name="territoire-developper-placement"
+              value="dans-groupe"
+              :checked="placementChoisi === 'dans-groupe'"
+              @change="placementChoisi = 'dans-groupe'"
+            />
+            <span class="onglet-territoire__choix-nom">{{ FIGURE_TERRITOIRE_PLACEMENT_DANS_GROUPE_LABEL }}</span>
+          </label>
+          <label class="onglet-territoire__choix" data-placement-option="nouveaux-groupes">
+            <input
+              type="radio"
+              name="territoire-developper-placement"
+              value="nouveaux-groupes"
+              :checked="placementChoisi === 'nouveaux-groupes'"
+              @change="placementChoisi = 'nouveaux-groupes'"
+            />
+            <span class="onglet-territoire__choix-nom">{{ FIGURE_TERRITOIRE_PLACEMENT_NOUVEAUX_GROUPES_LABEL }}</span>
+          </label>
+        </fieldset>
+
+        <p v-if="avertissementCreneau" class="onglet-territoire__avertissement" role="status" data-avertissement-creneau>
+          {{ FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT }}
+        </p>
+        <p v-if="avertissementTotal !== null" class="onglet-territoire__avertissement" role="status" data-avertissement-total>
+          {{ figureTerritoireAvertissementTotalLabel(avertissementTotal) }}
+        </p>
+
+        <p v-if="motifBlocage" class="onglet-territoire__raison" role="status" data-raison-developper>
+          {{ motifBlocage }}
+        </p>
+
+        <div class="onglet-territoire__dialogue-actions">
+          <button
+            ref="boutonAnnulerDialogue"
+            type="button"
+            class="onglet-territoire__bouton"
+            data-annuler-developper
+            @click="fermerDialogue"
+          >{{ ANNULER_LABEL }}</button>
+          <button
+            type="button"
+            class="onglet-territoire__bouton onglet-territoire__bouton--principal"
+            data-confirmer-developper
+            :disabled="!peutConfirmer"
+            @click="confirmerDialogue"
+          >{{ FIGURE_TERRITOIRE_CONFIRMER_LABEL }}</button>
+        </div>
+      </div>
+    </CahierDialog>
+  </div>
+</template>
+
+<style scoped>
+.onglet-territoire { grid-column: 1 / -1; display: grid; gap: var(--space-2, 8px); min-width: 0; min-height: 0; }
+.onglet-territoire__aide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.onglet-territoire__toile { min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
+.onglet-territoire__liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 180px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }
+.onglet-territoire__item { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; text-align: left; padding: 0.35rem 0.45rem; border: 1px solid transparent; border-bottom-color: var(--red-soft); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.onglet-territoire__item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.onglet-territoire__item:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 2px; }
+.onglet-territoire__item[aria-pressed="true"] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.onglet-territoire__item-nom { font: 500 0.88rem/1.3 var(--font-body); min-width: 0; }
+.onglet-territoire__item-binding { color: var(--text-secondary); font: var(--type-figure-legend); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onglet-territoire__panneau { min-width: 0; display: grid; gap: 6px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
+.onglet-territoire__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.onglet-territoire__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); }
+.onglet-territoire__bindings { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.onglet-territoire__bindings li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 2px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
+.onglet-territoire__binding-nom { font: 400 0.82rem/1.3 var(--font-body); }
+.onglet-territoire__binding-valeur { color: var(--text-secondary); font: var(--type-figure-legend); }
+.onglet-territoire__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.onglet-territoire__filtre { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 22%, transparent); }
+.onglet-territoire__filtre-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.onglet-territoire__filtre-resume { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.onglet-territoire__filtre-editeur { min-width: 0; }
+.onglet-territoire__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.onglet-territoire__bouton { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; }
+.onglet-territoire__bouton:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+.onglet-territoire__bouton:focus-visible { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 2px; }
+.onglet-territoire__bouton:disabled { opacity: 0.45; cursor: not-allowed; }
+.onglet-territoire__bouton--principal { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.onglet-territoire__bouton--principal:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); background: var(--editorial-paper-deep, var(--paper-deep)); }
+.onglet-territoire__hint { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.onglet-territoire__dialogue { width: min(560px, calc(100vw - 2 * var(--space-3, 12px))); max-width: 560px; }
+/* Le dialogue vit dans la modale de Figure de l'Atelier : neutralise sa grille
+   pleine hauteur (sélecteur profond `atelier-dialog-figure`) pour que ce
+   dialogue de contenu court se dimensionne sur son contenu. */
+.onglet-territoire__dialogue.onglet-territoire__dialogue :deep(.cahier-dialog__content) {
+  grid-template-rows: none;
+  align-content: start;
+  height: auto;
+  max-height: min(88dvh, 900px);
+}
+.onglet-territoire__dialogue-contenu { align-self: start; align-content: start; display: grid; gap: var(--space-3, 12px); min-width: 0; min-height: 0; max-height: calc(min(88dvh, 900px) - 124px); overflow: auto; }
+.onglet-territoire__source { margin: 0; font: 500 0.88rem/1.35 var(--font-body); }
+.onglet-territoire__avertissement { margin: 0; color: var(--red); font: var(--type-figure-legend); }
+.onglet-territoire__groupe { align-content: start; display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.onglet-territoire__groupe legend { padding: 0; margin-bottom: 4px; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
+.onglet-territoire__choix { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: 400 0.85rem/1.35 var(--font-body); cursor: pointer; }
+.onglet-territoire__choix-nom { font-weight: 600; }
+.onglet-territoire__choix-comptes { display: grid; flex-basis: 100%; gap: 2px; min-width: 0; padding-left: 22px; }
+.onglet-territoire__choix-compte { color: var(--text-secondary); font: var(--type-figure-legend); }
+.onglet-territoire__raison { margin: 0; color: var(--red); font: var(--type-figure-legend); }
+.onglet-territoire__dialogue-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) {
+  .onglet-territoire__item { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 520px) {
+  .onglet-territoire__dialogue.onglet-territoire__dialogue :deep(.cahier-dialog__content) { max-height: 94dvh; }
+  .onglet-territoire__dialogue-contenu { max-height: calc(94dvh - 124px); }
+}
+</style>

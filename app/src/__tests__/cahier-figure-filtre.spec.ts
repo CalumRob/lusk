@@ -16,6 +16,7 @@ import { cellulesLiees, composeFigure, figureSources } from '../cahier/figure/gr
 import { figureReads } from '../cahier/figure/read'
 import { indexCohorts } from '../cahier/figure/core/cohortes'
 import type { CahierFigureSpec } from '../cahier/figure/types'
+import type { FigureTerritoryBinding } from '../cahier/figure/barres/types'
 import {
   analyserFiltrePourCible, ancetreAuNiveau, avecSousTitreActiveSiFiltreAjoute, conditionTriFiltre, compterRetenusCondition, contrepartieAuNiveau, descendantsAuNiveau, effetPredicatFiltre, evaluerFiltre,
   expressionAutomatique, libelleConditionFiltre, parserExpressionFiltre, predicatsFiltre, recalculerValeurSurPassants, resoudreFiltre,
@@ -1570,6 +1571,63 @@ describe('filtre — agrégat absent tant que les composantes ne sont pas servie
     }))
     const model = composerBarres(specBarres(sansEffet))
     expect(texteAppercuFiltre(model)).toBe('Ce filtre ne change pas les valeurs des barres.')
+  })
+})
+
+describe('filtre — aperçu Barres avec générateur développé (#1488)', () => {
+  const GEN_EPCI_X: FigureTerritoryBinding = {
+    kind: 'generator',
+    source: { kind: 'fixed', type: 'epci', id: '200000001' },
+    level: 'commune',
+  }
+  function specBarresGenerateur(filtre?: ReturnType<typeof enSpec>, filtreSegment?: ReturnType<typeof enSpec>): CahierFigureSpec {
+    return specBarres(filtre, [{
+      barres: [{
+        id: 'b1',
+        segments: [{
+          cell: voiture, territory: GEN_EPCI_X, placement: 'dans-groupe',
+          ...(filtreSegment ? { filtre: filtreSegment } : {}),
+        }],
+      }],
+    }])
+  }
+
+  it('filtre de figure effectif : membres générés comptés sur le segment, aperçu retenu jamais sans effet', () => {
+    const model = composerBarres(specBarresGenerateur(pop10000))
+    expect(model.bars!.bars.map((b) => b.id)).toEqual(['b1::22002'])
+    expect(model.bars!.bars[0]!.segments[0]).toMatchObject({
+      membresRetenus: 1, membresTotal: 2, memberLevel: 'commune',
+    })
+    const apercu = texteAppercuFiltre(model)!
+    expect(apercu).toContain('1 commune retenue sur 2')
+    expect(apercu).not.toContain('ne change pas les valeurs des barres')
+  })
+
+  it('inclusion seule au niveau membre (filtre de barre) : Oui/Non inclut-exclut les segments générés, aperçu retenu', () => {
+    const model = composerBarres(specBarresGenerateur(undefined, pop10000))
+    expect(model.bars!.bars.map((b) => b.id)).toEqual(['b1::22002'])
+    expect(model.bars!.bars[0]!.segments[0]).toMatchObject({
+      membresRetenus: 1, membresTotal: 2, memberLevel: 'commune',
+    })
+    const apercu = texteAppercuFiltre(model)!
+    expect(apercu).toContain('1 commune retenue sur 2')
+    expect(apercu).not.toContain('ne change pas les valeurs des barres')
+  })
+
+  it('filtre qui exclut tous les membres : 0 retenu honnête, jamais la phrase sans effet', () => {
+    const personne = enSpec(pred({ condition: { kind: 'au-moins', valeur: 999_999 } }))
+    const model = composerBarres(specBarresGenerateur(personne))
+    expect(model.bars!.bars).toEqual([])
+    const apercu = texteAppercuFiltre(model)!
+    expect(apercu).toContain('0 commune retenue sur 2')
+    expect(apercu).not.toContain('ne change pas les valeurs des barres')
+  })
+
+  it('spéc sauvegardée avec filtre déjà appliqué : même aperçu retenu à la réouverture', () => {
+    const sauvee = JSON.parse(JSON.stringify(specBarresGenerateur(pop10000))) as CahierFigureSpec
+    const reopened = composerBarres(sauvee)
+    expect(texteAppercuFiltre(reopened)).toContain('1 commune retenue sur 2')
+    expect(texteAppercuFiltre(reopened)).not.toContain('ne change pas les valeurs des barres')
   })
 })
 
