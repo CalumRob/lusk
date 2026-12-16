@@ -147,11 +147,23 @@ async function generer(
 }).genererCahierPdfAvecCarte = async (url) => {
   const capture: any = capturePdfFixture('aedar-car-overview')
   const maps = capture.capabilities.maps
+  // #1505 — the native reader consumes frozen capture bytes and never fetches
+  // the owner URL: exercise the unfrozen capture and undecodable frozen bytes.
+  const bad = url.includes('bad-map')
   return generer('asset-failure', {
     ...capture,
     capabilities: {
       ...capture.capabilities,
-      maps: { ...maps, items: maps.items.map((item: any) => ({ ...item, inlineUrl: url })) },
+      maps: {
+        ...maps,
+        items: maps.items.map((item: any) => ({
+          ...item,
+          inlineUrl: url,
+          bytes: bad
+            ? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).buffer
+            : undefined,
+        })),
+      },
     },
   }, false, false)
 }

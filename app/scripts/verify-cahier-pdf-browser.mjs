@@ -207,26 +207,19 @@ try {
       return { name: error.name, code: error.code }
     }
   })
-  const decoded = await page.evaluate(() => window.__cahierDerniereImage ?? null)
-  const cancelDuringDecode = await page.evaluate(async () => {
-    try { await window.genererCahierPdfAnnulePendantDecodage(); return 'no-error' }
-    catch (error) { return { name: error.name, code: error.code } }
-  })
-  const cleanup = await page.evaluate(() => window.__cahierImages)
   if (assetFailure.code !== 'asset') {
-    throw new Error(`Map failure was not typed as asset: ${JSON.stringify(assetFailure)}`)
+    throw new Error(`Unfrozen capture map was not typed as asset: ${JSON.stringify(assetFailure)}`)
   }
-  if (cancel.name !== 'AbortError' || cancelDuringDecode.name !== 'AbortError') {
-    throw new Error(`Cancellation was not typed as AbortError: ${JSON.stringify({ cancel, cancelDuringDecode })}`)
+  if (cancel.name !== 'AbortError') {
+    throw new Error(`Cancellation was not typed as AbortError: ${JSON.stringify(cancel)}`)
   }
   if (badBytes.code !== 'asset') {
     throw new Error(`Bad image bytes were not typed as asset: ${JSON.stringify(badBytes)}`)
   }
-  if (!assetResponses.some((response) => response.status === 200)) {
-    throw new Error('The default image loader never fetched the served test asset.')
-  }
-  if (!decoded || decoded.width !== 2 || decoded.height !== 2 || cleanup.created !== cleanup.closed) {
-    throw new Error(`The default image decoder did not produce dimensions: ${JSON.stringify(decoded)}`)
+  // #1505 — the native reader consumes frozen bytes; a map never triggers a
+  // network fetch of an owner asset.
+  if (assetResponses.length) {
+    throw new Error(`Frozen map bytes fetched an owner asset: ${JSON.stringify(assetResponses)}`)
   }
   if (badResponses.length) {
     throw new Error(`Unexpected HTTP failures: ${JSON.stringify(badResponses)}`)
@@ -239,9 +232,6 @@ try {
     assetFailure,
     badBytes,
     cancel,
-    decoded,
-    cancelDuringDecode,
-    cleanup,
     sourceColours,
     strokeGrammar,
     lockupGap,

@@ -9,7 +9,13 @@ import { chargerPolicePdf } from './cahierPdfFonts'
 import { LARGEUR_CORPS_PT, LARGEUR_FIGURE_STANDARD_PT, PAGE_APPROUVEE, ptDepuisCssPx } from './cahierPdfGrammaire'
 import { CAHIER_FIGURE_ROW } from './cahierFigureNativeGeometry'
 import { CAHIER_EXPORT_ROUTES } from './cahierExportRoutes'
-import { CAHIER_EXPORT_SURFACE, cahierExportHiddenSelectors, reflowVisibleFigureTracks, selectorList } from './cahierExportSurface'
+import {
+  CAHIER_EXPORT_SURFACE,
+  cahierExportHiddenSelectors,
+  exclureHoteDesSelecteurs,
+  reflowVisibleFigureTracks,
+  selectorList,
+} from './cahierExportSurface'
 import type { OptionsCompositionCahierPdf } from './cahierPdfComposer'
 
 export class CahierNativePdfError extends Error {
@@ -135,10 +141,61 @@ export function buildExportSurfaceStylesheet(
   const hidden = cahierExportHiddenSelectors(document).flatMap(selectorList)
     .map((selector) => `${scope} ${selector} { display:none!important }`)
     .join('\n')
+  // The export host is a fixed desktop-width sheet, but CSS media queries still
+  // follow the device viewport: on a phone the map-chip label's mobile rule
+  // (natural case, filled pill) would change the printed text grammar. Pin the
+  // desktop label treatment inside the host so the PDF is host-width invariant.
+  const desktopMedia = `${scope} .map-panel-label { box-sizing:content-box!important; width:auto!important; max-width:none!important; min-height:28px!important; padding:0!important; border-radius:0!important; background-color:transparent!important; color:var(--mode-ring)!important; font:var(--text-overline)!important; letter-spacing:var(--text-overline-tracking)!important; text-transform:uppercase!important; text-align:start!important; margin-left:0!important; margin-right:0!important }`
   return `${scope} .concept-group { max-width:${widthPt / scale}px; margin-inline:auto;${document ? 'background:transparent!important' : ''} }
 ${scope} .cahier-figure-frame { max-width:${LARGEUR_FIGURE_STANDARD_PT / scale}px; margin-inline:auto }
+${desktopMedia}
 ${neutral}
 ${hidden}`
+}
+
+/**
+ * Suspend matching `@media (max-width: …)` rules inside the export host only
+ * (#1505). The host is a fixed desktop-width sheet, but media queries follow
+ * the device viewport; on a phone the mobile breakpoints would stack figures
+ * and change the printed pagination. The live page keeps its mobile layout.
+ */
+function suspendreReglesEtroitesDansHote(): () => void {
+  const hostClass = CAHIER_EXPORT_SURFACE.hostClass
+  const suspendues: { rule: CSSStyleRule; selectorText: string }[] = []
+  const visiter = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
+        const media = rule.media.mediaText
+        if (/max-width/iu.test(media) && window.matchMedia(media).matches) {
+          for (const inner of Array.from(rule.cssRules)) {
+            if (typeof CSSStyleRule !== 'undefined' && inner instanceof CSSStyleRule) {
+              const original = inner.selectorText
+              try {
+                inner.selectorText = exclureHoteDesSelecteurs(original, hostClass)
+                suspendues.push({ rule: inner, selectorText: original })
+              } catch { /* a selector CSSOM refuses keeps its original rule */ }
+            } else if ('cssRules' in inner) {
+              visiter((inner as CSSGroupingRule).cssRules)
+            }
+          }
+        } else if ('cssRules' in rule) {
+          visiter((rule as CSSGroupingRule).cssRules)
+        }
+      } else if ('cssRules' in rule) {
+        visiter((rule as CSSGroupingRule).cssRules)
+      }
+    }
+  }
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList | null = null
+    try { rules = sheet.cssRules } catch { continue }
+    if (rules) visiter(rules)
+  }
+  return () => {
+    for (const { rule, selectorText } of suspendues) {
+      try { rule.selectorText = selectorText } catch { /* restored stylesheet is best effort */ }
+    }
+  }
 }
 
 async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePdfOptions,
@@ -207,6 +264,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
   }) })
   const urls: string[] = []
   let assetObserver: MutationObserver | null = null
+  let restaurerMedias: (() => void) | null = null
   try {
     const maps = capture.capabilities.maps
     const readAsset = options.readAsset ?? readAssetParDefaut
@@ -239,6 +297,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
     app.use(router)
     signal.throwIfAborted()
     document.body.append(host)
+    restaurerMedias = suspendreReglesEtroitesDansHote()
     // Wire every declared map to its settled object URL, generically: sections
     // may reference their owner URL directly instead of the shared carMap prop.
     assetObserver = new MutationObserver(() => {
@@ -322,6 +381,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
     })
     return await use(bodies)
   } finally {
+    restaurerMedias?.()
     assetObserver?.disconnect()
     if (target.isConnected) app.unmount()
     host.remove()

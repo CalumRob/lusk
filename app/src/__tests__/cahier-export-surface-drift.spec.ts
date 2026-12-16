@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { babelParse, parse as parseSfc } from '@vue/compiler-sfc'
 import {
-  CAHIER_EXPORT_SURFACE, selectorList,
+  CAHIER_EXPORT_SURFACE, exclureHoteDesSelecteurs, selectorList,
 } from '@/fiche/prototype/cahierExportSurface'
 import { buildExportSurfaceStylesheet, exportSurfaceScope } from '@/fiche/prototype/cahierNativePdf'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
@@ -554,6 +554,19 @@ describe('export surface producer drift (#1025)', () => {
   })
 })
 
+describe('export host neutralises viewport media rules (#1505)', () => {
+  it('appends the host exclusion to each subject selector and keeps pseudo-elements last', () => {
+    const host = 'cahier-native-pdf-host'
+    expect(exclureHoteDesSelecteurs('.aedar-equipment-explorer-figures', host))
+      .toBe('.aedar-equipment-explorer-figures:not(.cahier-native-pdf-host, .cahier-native-pdf-host *)')
+    expect(exclureHoteDesSelecteurs('.plate .map-panel, .map-panel--dimmed', host))
+      .toBe('.plate .map-panel:not(.cahier-native-pdf-host, .cahier-native-pdf-host *), '
+        + '.map-panel--dimmed:not(.cahier-native-pdf-host, .cahier-native-pdf-host *)')
+    expect(exclureHoteDesSelecteurs('.tableau th::before', host))
+      .toBe('.tableau th:not(.cahier-native-pdf-host, .cahier-native-pdf-host *)::before')
+  })
+})
+
 describe('export surface stylesheet scoping (#1025)', () => {
   it('scopes EVERY selector of EVERY generated rule — no rule leaks to the live page', () => {
     for (const document of [true, false]) {
@@ -568,6 +581,18 @@ describe('export surface stylesheet scoping (#1025)', () => {
             `unscoped rule leaks onto the live page: ${selector}`).toBe(true)
         }
       }
+    }
+  })
+
+  it('pins the desktop map-chip label grammar inside the export host (#1505)', () => {
+    for (const document of [true, false]) {
+      const scope = exportSurfaceScope(document)
+      const css = buildExportSurfaceStylesheet(scope, 531, 0.5258083073, document)
+      expect(css).toContain(`${scope} .map-panel-label {`)
+      const rule = css.split('\n').find((line) => line.startsWith(`${scope} .map-panel-label {`))
+      expect(rule).toContain('text-transform:uppercase!important')
+      expect(rule).toContain('font:var(--text-overline)!important')
+      expect(rule).toContain('padding:0!important')
     }
   })
 

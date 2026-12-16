@@ -62,6 +62,26 @@ export function selectorList(value: string): string[] {
   return parts.filter(Boolean)
 }
 
+/**
+ * Neutralise a viewport media rule for the export host only: append a
+ * `:not(...)` guard to each selector's subject compound selector so the rule
+ * keeps styling the live page but no longer applies inside the fixed desktop
+ * sheet. Pseudo-elements stay at the end of their selector.
+ */
+export function exclureHoteDesSelecteurs(selectorText: string, hostClass: string): string {
+  const exclusion = `:not(.${hostClass}, .${hostClass} *)`
+  return selectorList(selectorText).map((selector) => {
+    const trimmed = selector.trim()
+    if (!trimmed) return trimmed
+    const pseudo = trimmed.match(/((?:::[A-Za-z-]+(?:\([^)]*\))?)+)$/u)
+    if (pseudo && pseudo.index && pseudo.index > 0) {
+      const base = trimmed.slice(0, pseudo.index)
+      return `${base}${exclusion}${pseudo[0]}`
+    }
+    return `${trimmed}${exclusion}`
+  }).join(', ')
+}
+
 /** The mount's hide list, built from the one owned prose list — never a second
  *  copy. The evidence-stamp role is applied only in the document route; the
  *  figure route keeps in-figure sources as before. */
