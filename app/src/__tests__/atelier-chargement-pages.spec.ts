@@ -109,6 +109,10 @@ function apiDifferee(): {
   return { fetchMock, enAttente, base }
 }
 
+const HASH_V2 = 'aa'.repeat(32)
+const avecVersion = (chemin: string) =>
+  `${chemin}${chemin.includes('?') ? '&' : '?'}version=${HASH_V2}`
+
 const valeurs = (fetchMock: FakeFetchV2): string[] =>
   fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/v2/values/'))
 
@@ -129,7 +133,7 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
 
     // Seules les lectures de la page visible partent, en parallele.
     expect(enAttente.map(({ url }) => url).sort()).toEqual([
-      '/api/v2/values/p1x', '/api/v2/values/p1y',
+      avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
     ])
     expect(wrapper.find('[data-page="p1"] .cahier-figure').exists()).toBe(true)
 
@@ -143,8 +147,8 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     expect(wrapper.find('[data-page="p1"] .cahier-figure').exists()).toBe(true)
     expect(wrapper.find('[data-page="p1"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
     expect(enAttente.map(({ url }) => url).sort()).toEqual([
-      '/api/v2/values/p2x', '/api/v2/values/p2y',
-      '/api/v2/values/p3x', '/api/v2/values/p3y',
+      avecVersion('/api/v2/values/p2x'), avecVersion('/api/v2/values/p2y'),
+      avecVersion('/api/v2/values/p3x'), avecVersion('/api/v2/values/p3y'),
     ])
   })
 
@@ -177,8 +181,8 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
     await stabiliser(wrapper)
     expect(enAttente.map(({ url }) => url).sort()).toEqual([
-      '/api/v2/values/p2x', '/api/v2/values/p2y',
-      '/api/v2/values/p3x', '/api/v2/values/p3y',
+      avecVersion('/api/v2/values/p2x'), avecVersion('/api/v2/values/p2y'),
+      avecVersion('/api/v2/values/p3x'), avecVersion('/api/v2/values/p3y'),
     ])
 
     let exportResolu = false
@@ -197,5 +201,62 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     expect([...new Set(exportCohorts.map((cohort) => cohort.cell.resource))].sort()).toEqual([
       'p1x', 'p1y', 'p2x', 'p2y', 'p3x', 'p3y',
     ])
+  })
+
+  it("ignore un resultat et une erreur perimes quand on quitte puis revient sur une page en cours de lecture (A->B->A)", async () => {
+    const cahier: Cahier = {
+      ...CAHIER_TROIS_PAGES,
+      id: 'cahier-race',
+      title: 'Race',
+      pages: [
+        pageAvecFigure('pb', 'Page B', 'p2x', 'p2y'),
+        pageAvecFigure('pa', 'Page A', 'p1x', 'p1y'),
+      ],
+    } as unknown as Cahier
+
+    const { fetchMock, enAttente, base } = apiDifferee()
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await monter(cahier)
+
+    // B (page visible) se charge, puis la precharge de A part.
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="pb"] .cahier-figure').exists()).toBe(true)
+    expect(enAttente.map(({ url }) => url).sort()).toEqual([
+      avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
+    ])
+    const lecturesPerimees = enAttente.splice(0)
+
+    // B -> A : la lecture de A rejoint la precharge en vol.
+    const versA = wrapper.findAll('[data-sommaire-id="pa"] a')
+    await versA[versA.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+
+    // A -> B (donnees de B deja en cache, aucun besoin de lecture) : invalide la lecture de A.
+    const versB = wrapper.findAll('[data-sommaire-id="pb"] a')
+    await versB[versB.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(enAttente).toHaveLength(0)
+
+    // La lecture perimee echoue : erreur ignoree, pas d'etat bloque.
+    for (const attente of lecturesPerimees) {
+      attente.resoudre(new Response(JSON.stringify({ detail: { message: 'boom perime' } }), { status: 500 }))
+    }
+    await stabiliser(wrapper)
+    expect(wrapper.text()).not.toContain('boom perime')
+
+    // B -> A : A relance une lecture fraiche (le cache de la promesse echouee est vide).
+    await versA[versA.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(enAttente.map(({ url }) => url).sort()).toEqual([
+      avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
+    ])
+    // Pendant la lecture fraiche, le resultat perime n'a rien dessine.
+    expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBe(0)
+
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
+    expect(wrapper.text()).not.toContain('boom perime')
   })
 })
