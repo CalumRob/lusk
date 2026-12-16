@@ -40,6 +40,7 @@ import {
   statistiqueGroupeRessource,
 } from '@/comparaison/loi'
 import { libelleCleV2 } from '@/contenu/libellesV2'
+import { rangOrienteDeLigne } from '@/comparaison/rangOriente'
 import { comparisonScopeLabel } from '@/fiche/content/comparisonScopeLabel'
 import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
 import type { ComparisonRank, ComparisonScope, FactProvenance, TerritoryIdentity } from '@/fiche/content/territoryFacts'
@@ -65,7 +66,7 @@ import type {
   ThemeContent,
 } from '@/fiche/content/themeContent'
 import { uniqueSources } from '@/fiche/content/sourceRegister'
-import { provenanceDeCellule, trouverLigne, classementOriente } from './donneesMobiliteV2'
+import { provenanceDeCellule, trouverLigne } from './donneesMobiliteV2'
 import type { ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
 type AedarReady = Extract<import('@/fiche/content/aedarApiClient').AedarFetchResult, { status: 'ready' }>
@@ -200,6 +201,7 @@ interface CelluleComparaisonOptions {
   readonly ressourceLue: RessourceLue
   readonly ligneIndex: number
   readonly groupe: readonly number[]
+  readonly focalPosition: number
   readonly reference: Reference
   readonly propre: number | null
   readonly direction: 'plus-est-mieux' | 'moins-est-mieux'
@@ -209,12 +211,12 @@ interface CelluleComparaisonOptions {
 }
 
 function celluleComparaison(options: CelluleComparaisonOptions): AedarComparisonCell {
-  const { ressourceLue, ligneIndex, groupe, reference, propre, direction, measure, typequ, source } = options
+  const { ressourceLue, ligneIndex, groupe, focalPosition, reference, propre, direction, measure, typequ, source } = options
   const positions = positionsEligiblesGroupe(ressourceLue, ligneIndex, groupe)
   const statistique = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference })
   const valeurGroupe = positions.length >= 2 && statistique.valeur !== null ? statistique.valeur : null
   const rang: ComparisonRank | null = propre !== null && positions.length >= 2
-    ? classementOriente(ressourceLue, ligneIndex, positions, propre, direction)
+    ? rangOrienteDeLigne(ressourceLue, ligneIndex, groupe, focalPosition, direction)
     : null
   return {
     typequ,
@@ -307,6 +309,7 @@ function construireResume(
         ressourceLue,
         ligneIndex,
         groupe: comparaison.groupe,
+        focalPosition: position,
         reference,
         propre: valeur,
         direction: 'plus-est-mieux',
@@ -501,6 +504,7 @@ function construireDetailTypequ(
       ressourceLue,
       ligneIndex,
       groupe,
+      focalPosition: positionCellule,
       reference,
       propre,
       direction: 'plus-est-mieux',

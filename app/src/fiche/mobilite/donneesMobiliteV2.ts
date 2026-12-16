@@ -42,15 +42,14 @@ import {
   lireValeurPropre,
   positionsEligiblesGroupe,
   statistiqueGroupeRessource,
-  valeursLigne,
   type Groupe,
 } from '@/comparaison/loi'
 import { celluleStatusReason, porteValeur } from '@/payload/celluleStatus'
+import { rangOrienteDeLigne } from '@/comparaison/rangOriente'
 import { libelleCleV2, libelleRessourceV2 } from '@/contenu/libellesV2'
 import { THEMES_METHODES, type DirectionRang } from '@/methodes/indicateurs'
 import type {
   ComparisonReference,
-  ComparisonRank,
   ComparisonScope,
   FactComparison,
   FactProvenance,
@@ -373,34 +372,12 @@ function statistiquesRessource(ressourceLue: RessourceLue, ligne: LigneRessource
   }
 }
 
-export function classementOriente(
-  ressourceLue: RessourceLue,
-  ligneIndex: number,
-  eligibles: readonly number[],
-  propre: number,
-  direction: DirectionRang,
-): ComparisonRank {
-  const valeurs = valeursLigne(ressourceLue, ligneIndex)
-  let meilleurs = 0
-  let egaux = 0
-  for (const position of eligibles) {
-    const valeur = valeurs.valeurs[position]
-    if (typeof valeur !== 'number' || !Number.isFinite(valeur)) continue
-    if (valeur === propre) egaux += 1
-    if (direction === 'plus-est-mieux' ? valeur > propre : valeur < propre) meilleurs += 1
-  }
-  return {
-    position: meilleurs + 1,
-    size: eligibles.length,
-    ties: egaux > 1 ? egaux : null,
-  }
-}
-
 function comparaisonPour(
   ressourceLue: RessourceLue,
   ligneIndex: number,
   ligne: LigneRessource,
   propre: number | null,
+  focalPos: number,
   direction: DirectionRang | null,
   referenceV2: Reference,
   comparaison: ComparaisonMobiliteV2 | null,
@@ -421,7 +398,7 @@ function comparaisonPour(
     }
     : null
   const rank = propre !== null && assezDeValeurs
-    ? classementOriente(ressourceLue, ligneIndex, positions, propre, direction)
+    ? rangOrienteDeLigne(ressourceLue, ligneIndex, groupe, focalPos, direction)
     : null
   return {
     comparison: { direction, scope, rank, reference },
@@ -468,6 +445,7 @@ function construireFact(ctx: ContexteAcquisition, definition: DefinitionFact): N
     ligneIndex,
     ligne,
     valeur,
+    ctx.focalPos,
     direction,
     ctx.reference,
     ctx.comparaison,
