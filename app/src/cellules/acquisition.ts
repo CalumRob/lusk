@@ -315,6 +315,24 @@ function cleChargement(
 }
 
 /**
+ * Warm the shared cache with a set of Cellules without blocking the caller
+ * (#1544). It runs the same acquisition — same dedup, same session pinning,
+ * same 413 retry — but never rejects: a failed prefetch stays silent until a
+ * page actually needs that read, whose awaited acquire then gets the normal
+ * typed error.
+ */
+export function prefetchCelluleRefs(
+  reads: readonly CelluleRefRead[],
+  options: AcquisitionOptions = {},
+): Promise<void> {
+  if (!reads.length) return Promise.resolve()
+  return acquireCelluleRefs(reads, options).then(
+    () => undefined,
+    () => undefined,
+  )
+}
+
+/**
  * Acquire every requested Cellule once, through the v2 layer and the one law.
  * Concurrent and repeated asks share the layer's own promise and cache.
  */
