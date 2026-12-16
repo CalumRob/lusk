@@ -5,20 +5,27 @@
 test_that("la table des libellés v2 couvre les 44 ressources, axes et clés", {
   libelles <- lire_libelles_v2()
   expect_length(libelles, 44L)
+  defauts <- character(0)
   for (rid in names(libelles)) {
     entree <- libelles[[rid]]
-    expect_true(libelle_v2_renseigne(entree$libelle), info = rid)
+    if (!libelle_v2_renseigne(entree$libelle)) {
+      defauts <- c(defauts, paste0(rid, " (ressource)"))
+    }
     axes <- if (is.list(entree$axes)) entree$axes else list()
     for (nom in names(axes)) {
       axe <- axes[[nom]]
-      expect_true(libelle_v2_renseigne(axe$libelle), info = paste(rid, nom))
+      if (!libelle_v2_renseigne(axe$libelle)) {
+        defauts <- c(defauts, paste(rid, nom, sep = "."))
+      }
       cles <- if (is.list(axe$cles)) axe$cles else list()
       for (cle in names(cles)) {
-        expect_true(libelle_v2_renseigne(cles[[cle]]),
-                    info = paste(rid, nom, cle))
+        if (!libelle_v2_renseigne(cles[[cle]])) {
+          defauts <- c(defauts, paste(rid, nom, cle, sep = "."))
+        }
       }
     }
   }
+  expect_identical(defauts, character(0))
   # Quelques libellés existants repris, et le registre TYPEQU officiel.
   expect_identical(libelles$distribution_dpe$libelle,
                    "Distribution des étiquettes DPE (A à G)")
