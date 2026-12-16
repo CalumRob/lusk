@@ -52,6 +52,8 @@ const TERRITOIRES: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001', classe_densite_code: '3' },
   { territoire: '22002', type: 'commune', nom: 'Commune B', departement: '22', epci: '200000001', classe_densite_code: '3' },
   { territoire: '22003', type: 'commune', nom: 'Commune C', departement: '22', epci: '200000001', classe_densite_code: '2' },
+  { territoire: '22004', type: 'commune', nom: 'Commune D', departement: '22', epci: null, classe_densite_code: '4' },
+  { territoire: '29001', type: 'commune', nom: 'Commune E', departement: '29', epci: null, classe_densite_code: '4' },
   { territoire: '200000001', type: 'epci', nom: 'EPCI X', departement: '22', epci: null },
   { territoire: '22', type: 'departement', nom: 'Département 22', departement: '22', epci: null },
   { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
@@ -67,7 +69,9 @@ function ressources(): RessourceV2Fixture[] {
       id: 'reseaux_par_habitant', unit: 'km / 1 000 hab.', composable: true,
       axes: { mode: ['t', 'b', 'c'] },
       sources: [{ source_id: 'osm_reseaux', vintage_id: '2026-08', observation_date: '2026-08-05', publication_date: '2026-08-06', license: 'ODbL', attribution: 'OpenStreetMap' }],
-      valeurs: (_membre, coords) => par1000(coords.mode === 't' ? 12 : coords.mode === 'b' ? 8 : 80),
+      valeurs: (membre, coords) => par1000(coords.mode === 't'
+        ? (membre.type === 'region' ? 500 : membre.type === 'epci' ? 100 : 12)
+        : coords.mode === 'b' ? 8 : 80),
     },
     {
       id: 'reseaux', unit: 'km', composable: false, axes: { mode: ['t', 'b', 'c'] }, combinaison: 'somme',
@@ -89,7 +93,8 @@ function ressources(): RessourceV2Fixture[] {
     {
       id: 'offre_tc', unit: '%', composable: true,
       sources: [{ source_id: 'korrigo', vintage_id: '2026-02', observation_date: '2026-02-28', publication_date: '2026-08-06', license: 'ODbL', attribution: 'Bretagne Mobilité' }],
-      valeurs: (membre) => pct(membre.id === '22001' ? 57.3 : membre.id === '22002' ? 40 : 50),
+      valeurs: (membre) => pct(membre.type === 'region' ? 99 : membre.type === 'epci' ? 70
+        : membre.id === '22001' ? 57.3 : membre.id === '22002' ? 40 : 50),
     },
     {
       id: 'raccordement_courbe', unit: '%', composable: false,
@@ -203,6 +208,101 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     const networks = content.units[1]!.sections[0]!
     if (networks.evidence?.kind !== 'mobilite-networks') throw new Error('Réseaux attendus')
     expect(networks.evidence.figure.comparisonLabel).toBe('Moyenne poolée des petites villes bretonnes')
+    wrapper.unmount()
+  })
+
+  it('réacquiert toutes les pages quand la comparaison change (EPCI → Bretagne → aucun groupe)', async () => {
+    const fetchMock = installerFetch()
+    const { router, wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    const content = () => wrapper.findComponent(VarianteCahierLibre).props('content') as ThemeContent
+    const attendre = async (
+      predicat: (valeur: ThemeContent) => boolean,
+      message: string,
+    ): Promise<ThemeContent> => {
+      for (let tour = 0; tour < 100; tour += 1) {
+        await flushPromises()
+        const valeur = content()
+        if (predicat(valeur)) return valeur
+      }
+      const dernier = content()
+      throw new Error(`${message} — reseau=${JSON.stringify(reseau(dernier)?.comparison)} couverture=${JSON.stringify(couverture(dernier)?.comparison)}`)
+    }
+    const reseau = (valeur: ThemeContent) => {
+      const section = valeur.units[1]?.sections.find((candidat) => candidat.evidence?.kind === 'mobilite-networks')
+      if (section?.evidence?.kind !== 'mobilite-networks') return null
+      return section.evidence.figure.categories.find((candidat) => candidat.key === 'walkTransit')?.value.fact ?? null
+    }
+    const couverture = (valeur: ThemeContent) => {
+      const section = valeur.units[2]?.sections.find((candidat) => candidat.evidence?.kind === 'mobilite-share')
+      return section?.evidence?.kind === 'mobilite-share' ? section.evidence.value.fact : null
+    }
+
+    // Charge la page 1 puis la page 2 (page visible).
+    await router.replace({ query: { theme: 'mobilite' }, hash: '#p=partage-de-lespace-public' })
+    const initial = await attendre((valeur) => reseau(valeur)?.comparison?.reference?.value === 100,
+      'Référence officielle EPCI attendue sur la page 2')
+    expect(reseau(initial)?.value).toBeCloseTo(12, 9)
+
+    await router.replace({
+      query: { theme: 'mobilite', comparaison: 'bretagne' },
+      hash: '#p=partage-de-lespace-public',
+    })
+    const bretagne = await attendre(
+      (valeur) => reseau(valeur)?.comparison?.reference?.value === 500
+        && couverture(valeur)?.comparison?.reference?.value === 99,
+      'Références officielles région attendues sur les pages 2 et 3 après Bretagne',
+    )
+    expect(reseau(bretagne)?.value).toBeCloseTo(12, 9)
+    expect(couverture(bretagne)?.value).toBeCloseTo(57.3, 9)
+
+    await router.replace({
+      query: { theme: 'mobilite', comparaison: '' },
+      hash: '#p=partage-de-lespace-public',
+    })
+    const sansGroupe = await attendre(
+      (valeur) => reseau(valeur)?.comparison === null && couverture(valeur)?.comparison === null,
+      'Aucune comparaison ne doit subsister sur les pages 2 et 3 sans groupe',
+    )
+    expect(reseau(sansGroupe)?.value).toBeCloseTo(12, 9)
+    expect(couverture(sansGroupe)?.value).toBeCloseTo(57.3, 9)
+    // La page 1 garde aussi ses lectures sous la nouvelle signature.
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(urls.some((url) => url.includes('/api/v2/values/aedar_diversite'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('ignore une acquisition visible périmée qui échoue après la page suivante', async () => {
+    const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
+    let liberer: (() => void) | undefined
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/v2/values/reseaux_par_habitant')) {
+        await new Promise<void>((resolve) => { liberer = resolve })
+        return new Response(JSON.stringify({ detail: { code: 'validation_error', message: 'boom' } }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/')) return fixture(url)
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { router, wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.find('.cahier-page').exists()).toBe(true)
+    await router.replace({ query: { theme: 'mobilite' }, hash: '#p=partage-de-lespace-public' })
+    await flushPromises()
+    await router.replace({ query: { theme: 'mobilite' }, hash: '#p=offre-transports-commun' })
+    for (let tour = 0; tour < 100; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.mobilite-raccordement-curve').exists()) break
+    }
+    expect(wrapper.find('.mobilite-raccordement-curve').exists()).toBe(true)
+    liberer?.()
+    for (let tour = 0; tour < 20; tour += 1) await flushPromises()
+    expect(wrapper.find('.etat-erreur').exists()).toBe(false)
+    expect(wrapper.find('.fiche-chargement-contenu').exists()).toBe(false)
+    expect(wrapper.get('.cahier-page').attributes('id')).toBe('figure-offre-transports-commun')
     wrapper.unmount()
   })
 

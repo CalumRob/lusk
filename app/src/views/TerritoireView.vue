@@ -22,7 +22,7 @@ import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import ProductionMobiliteV2 from '@/fiche/mobilite/ProductionMobiliteV2.vue'
 import {
-  construireTerritoireFactsV2, declarationsMobiliteV2, resoudreMobiliteV2,
+  construireTerritoireFactsV2, declarationsMobiliteV2, niveauOfficielDuGroupe, resoudreMobiliteV2,
   type ResolutionMobiliteV2,
 } from '@/fiche/mobilite/donneesMobiliteV2'
 import {
@@ -197,6 +197,15 @@ let sequenceVisible = 0
 let sequenceHorizon = 0
 let pageCourante: PageCahier = PAGE_ACCES
 let identiteContexte = ''
+let signatureDeclarationContexte = ''
+
+/** Signature des entrées de déclaration : groupe actif, positions et niveau officiel. */
+function signatureDeclarations(reference: Reference, res: ResolutionMobiliteV2): string {
+  const groupe = res.comparaison?.groupe ?? []
+  const groupeActif = res.comparaison !== null && groupe.length > 0
+  const officiel = niveauOfficielDuGroupe(reference, res.comparaison) ?? ''
+  return `${groupeActif ? 'groupe' : 'aucun'}|${groupe.join(',')}|${officiel}`
+}
 
 const faits = computed<TerritoryFacts | null>(() => {
   const reference = referenceV2.value
@@ -350,19 +359,27 @@ async function acquerirPage(
   const sequence = sequenceContexte
   const lectures = declarationsPourPage(page, reference, catalogue, res)
   if (!options.initiale && pageChargee(page)) {
-    if (options.visible) { pageCourante = page; pagePrete.value = true }
+    if (options.visible) {
+      ++sequenceVisible
+      pageCourante = page
+      pagePrete.value = true
+      erreurFaits.value = null
+      statutFaits.value = 'ready'
+    }
     return
   }
+  let visibleSequence: number | null = null
   if (options.visible) {
     pageCourante = page
-    const visibleSequence = ++sequenceVisible
-    if (visibleSequence !== sequenceVisible) return
+    visibleSequence = ++sequenceVisible
   }
+  const obsolete = (): boolean =>
+    sequence !== sequenceContexte || (visibleSequence !== null && visibleSequence !== sequenceVisible)
   statutFaits.value = 'loading'
   erreurFaits.value = null
   try {
     const cohorts = lectures.length > 0 ? await acquireCelluleRefs(lectures) : []
-    if (sequence !== sequenceContexte) return
+    if (obsolete()) return
     if (page === PAGE_ACCES && options.horizon !== undefined && horizonAedar.value !== options.horizon) return
     poserCohorts(page, cohorts, options.horizon ?? horizonAedar.value)
     if (options.visible || options.initiale) {
@@ -371,10 +388,10 @@ async function acquerirPage(
     }
     statutFaits.value = 'ready'
     await nextTick()
-    if (sequence !== sequenceContexte) return
+    if (obsolete()) return
     if (options.initiale || options.visible) prefetcherAutresPages(page, reference, catalogue, res, sequence)
   } catch (error) {
-    if (sequence !== sequenceContexte) return
+    if (obsolete()) return
     if (error instanceof ErreurReferencePerimee) {
       // La session est invalidée par la couche ; l'utilisateur voit la notice
       // partagée et l'état d'erreur typé, jamais un HTTP brut.
@@ -382,6 +399,31 @@ async function acquerirPage(
     erreurFaits.value = TERRITOIRE_TEXTES.erreurDonnees
     statutFaits.value = 'error'
   }
+}
+
+/**
+ * Recharge, en arrière-plan et après la page visible, toutes les pages sous
+ * la nouvelle signature de déclaration (comparaison changée) : aucune page ne
+ * garde les cohortes déclarées sous l'ancien groupe.
+ */
+function rechargerAutresPagesApresComparaison(
+  visible: PageCahier,
+  reference: Reference,
+  catalogue: Catalogue,
+  res: ResolutionMobiliteV2,
+  sequence: number,
+  signature: string,
+): void {
+  const autres = PAGES_CAHIER.filter((page) => page !== visible)
+  void Promise.all(autres.map(async (page) => {
+    const lectures = declarationsPourPage(page, reference, catalogue, res)
+    const cohorts = lectures.length > 0
+      ? await acquireCelluleRefs(lectures).catch(() => null)
+      : []
+    if (cohorts === null) return
+    if (sequence !== sequenceContexte || signature !== signatureDeclarationContexte) return
+    poserCohorts(page, cohorts, horizonAedar.value)
+  }))
 }
 
 watch([
@@ -399,13 +441,25 @@ watch([
   }
   const res = resolution.value
   const identite = `${typeRoute.value}/${idRoute.value}`
-  if (identite !== identiteContexte) {
+  const identiteChangee = identite !== identiteContexte
+  if (identiteChangee) {
     identiteContexte = identite
+    signatureDeclarationContexte = ''
     cohortsParPage.value = {}
     aedarEtat.value = null
     pagePrete.value = false
     horizonAedar.value = HORIZON_AEDAR_DEFAUT
   }
+  const signature = signatureDeclarations(reference, res)
+  const comparaisonChangee = !identiteChangee && signatureDeclarationContexte !== ''
+    && signature !== signatureDeclarationContexte
+  if (comparaisonChangee) {
+    // Invalide immédiatement les cohortes de l'ancienne comparaison : la page
+    // visible est relue d'abord, les autres pages suivent hors du chemin critique.
+    cohortsParPage.value = {}
+    aedarEtat.value = null
+  }
+  signatureDeclarationContexte = signature
   const sequence = ++sequenceContexte
   const pageInitiale = pageDepuisUrl(reference, catalogue, res)
   pageCourante = pageInitiale
@@ -413,6 +467,9 @@ watch([
   erreurFaits.value = null
   await acquerirPage(pageInitiale, reference, catalogue, res, { initiale: true, visible: true })
   if (sequence !== sequenceContexte) return
+  if (comparaisonChangee) {
+    rechargerAutresPagesApresComparaison(pageInitiale, reference, catalogue, res, sequence, signature)
+  }
 }, { immediate: true })
 
 function surChapitreVisible(anchor: string): void {
@@ -466,7 +523,7 @@ async function assurerToutesPages(): Promise<void> {
     }
     const cohorts = await acquireCelluleRefs(lectures)
     if (sequence !== sequenceContexte) return
-    poserCohorts(page, cohorts, page === PAGE_ACCES ? horizonAedar.value : horizonAedar.value)
+    poserCohorts(page, cohorts, horizonAedar.value)
   }
   pagePrete.value = true
   statutFaits.value = 'ready'
