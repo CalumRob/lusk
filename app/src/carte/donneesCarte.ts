@@ -6,38 +6,36 @@
  * descripteur en déclare), et un niveau parmi ceux que la ressource remplit
  * (communes, EPCI, départements — les géométries statiques de `/data/`).
  *
- * Chaque niveau est lu par la loi : `lireValeurPropre` applique l'échelle de
- * l'unité une seule fois (valeur stockée × échelle, ou ratio composable ×
- * échelle) ; `rangsLigne` donne le rang de compétition (1 = valeur la plus
- * haute, ex æquo). Un Statut de Cellule sans valeur (`suppressed`,
- * `not_available`, ...) reste un statut sans nombre : jamais un zéro.
+ * Chaque niveau est lu par la loi : l'acquisition partagée des Cellules
+ * (`@/cellules`) applique l'échelle de l'unité une seule fois (valeur
+ * stockée × échelle, ou ratio composable × échelle) et dérive du catalogue
+ * et des coordonnées si une lecture est filtrée sur un axe déclaré, jamais
+ * d'un nom d'axe. `rangs` (la loi) donne le rang de compétition du niveau
+ * (1 = valeur la plus haute, ex æquo). Un Statut de Cellule sans valeur
+ * (`suppressed`, `not_available`, ...) reste un statut sans nombre : jamais
+ * un zéro.
  *
  * Les libellés des ressources, axes et clés viennent de la table unique via
  * la découverte de l'Atelier (`atelier/decouverteV2`, `contenu/libellesV2`) ;
- * la ligne de sources vient du formateur des sources de l'Atelier. Les
- * ressources AEDAR sont lues par type d'équipement (`?typequ=`) : seule la
- * clé choisie est demandée à la couche.
+ * la ligne de sources vient du formateur des sources de l'Atelier.
  */
 
-import { ressource as chargerRessource } from '@/donnees'
 import type {
   BlocCombinaisons,
   Catalogue,
   Descripteur,
   EntreeCatalogue,
-  FiltreRessource,
-  MembreReference,
   Reference,
-  RessourceLue,
   TypeTerritoire,
 } from '@/donnees'
+import { cleTerritoire } from '@/donnees'
 import {
   aValeur,
-  lireValeurPropre,
-  rangsLigne,
+  rangs,
   type ClassementGroupe,
   type RangMembre,
 } from '@/comparaison/loi'
+import { acquireCelluleRefs, type AdmittedCohort } from '@/cellules'
 import { decouverteDepuisCatalogue } from '@/contenu/decouverteV2'
 import { sentenceCaseLabel } from '@/contenu/libellesV2'
 import { sourceLigne } from '@/cahier/figure/sources'
@@ -310,7 +308,6 @@ export interface NiveauCarteLu {
 export interface CarteAcquise {
   readonly ressource: RessourceCarte
   readonly coordonnees: Readonly<Record<string, string>>
-  readonly ligneIndex: number
   readonly lignes: Readonly<Record<NiveauMasque, NiveauCarteLu>>
   /** Les niveaux de carte que la ressource remplit à cette coordonnée, dans l'ordre de la carte. */
   readonly niveauxRemplis: readonly NiveauMasque[]
@@ -324,96 +321,78 @@ export interface OptionsAcquisitionCarte {
   readonly reference: Reference
 }
 
-function filtreDe(ressource: RessourceCarte, coordonnees: Readonly<Record<string, string>>): FiltreRessource | undefined {
-  const aTypequ = ressource.descripteur.axes.some((axe) => axe.name === 'typequ')
-  if (!aTypequ) return undefined
-  const typequ = coordonnees.typequ
-  if (typeof typequ !== 'string' || typequ.length === 0) {
-    throw new Error('La ressource AEDAR exige une clé d’équipement pour être lue.')
-  }
-  return { typequ }
-}
-
-function trouverLigne(ressourceLue: RessourceLue, coordonnees: Readonly<Record<string, string>>): number {
-  const axes = ressourceLue.descripteur.axes
-  const index = ressourceLue.lignes.findIndex((ligne) =>
-    axes.every((axe) => ligne.coordonnees[axe.name] === coordonnees[axe.name]))
-  if (index < 0) {
+function cohorteDisponible(cohort: AdmittedCohort | undefined, resourceId: string): AdmittedCohort {
+  if (cohort && cohort.availability.status === 'available') return cohort
+  if (cohort?.availability.status === 'unsupported_shape'
+    && (cohort.availability.shape === 'ligne_absente' || cohort.availability.shape === 'coordonnee_absente')) {
     throw new Error('La coordonnée choisie n’est pas publiée pour cette donnée.')
   }
-  return index
-}
-
-function positionsDuType(reference: Reference, type: TypeTerritoire): Array<{ membre: MembreReference; position: number }> {
-  const positions: Array<{ membre: MembreReference; position: number }> = []
-  reference.membres.forEach((membre, position) => {
-    if (membre.type === type) positions.push({ membre, position })
-  })
-  return positions
+  throw new Error(`La ressource ${resourceId} n’est pas disponible pour la carte.`)
 }
 
 function lireNiveau(
-  ressourceLue: RessourceLue,
-  ligneIndex: number,
+  cohort: AdmittedCohort,
   reference: Reference,
   niveau: NiveauMasque,
 ): NiveauCarteLu {
   const type = TYPE_TERRITOIRE_NIVEAU[niveau]
-  const positions = positionsDuType(reference, type)
-  const indexes = positions.map(({ position }) => position)
-  const classement = rangsLigne(ressourceLue, ligneIndex, indexes)
+  const values = cohort.values.filter((value) => value.type === type)
+  const classement = rangs(
+    { valeurs: values.map((value) => value.value), statuts: values.map((value) => value.status) },
+    values.map((_value, index) => index),
+  )
   const cellules = new Map<string, CelluleCarte>()
-  const rangs = new Map<string, RangMembre>()
-  positions.forEach(({ membre, position }, rangIndex) => {
-    const lecture = ressourceLue.lecture(ligneIndex, position)
-    const resultat = lireValeurPropre(ressourceLue, ligneIndex, position)
-    const valeur = aValeur(lecture.statut, resultat.valeur) ? resultat.valeur : null
-    cellules.set(membre.id, {
-      territoire: membre.id,
-      nom: membre.nom,
+  const rangsParTerritoire = new Map<string, RangMembre>()
+  values.forEach((value, rangIndex) => {
+    const position = reference.positionParCle.get(cleTerritoire(type, value.territory))
+    if (position === undefined) {
+      throw new Error(`Position absente de la référence pour ${type}:${value.territory}.`)
+    }
+    const valeur = aValeur(value.status, value.value) ? value.value : null
+    cellules.set(value.territory, {
+      territoire: value.territory,
+      nom: value.nom,
       position,
-      statut: lecture.statut,
+      statut: value.status,
       valeur,
     })
     const rang = classement.rangs[rangIndex]
-    if (rang && rang.position !== null) rangs.set(membre.id, rang)
+    if (rang && rang.position !== null) rangsParTerritoire.set(value.territory, rang)
   })
   return {
     niveau,
     type,
     cellules,
     classement,
-    rangs,
-    remplies: positions.some(({ membre }) => {
-      const cellule = cellules.get(membre.id)
-      return cellule !== undefined && aValeur(cellule.statut, cellule.valeur)
-    }),
+    rangs: rangsParTerritoire,
+    remplies: values.some((value) => aValeur(value.status, value.value)),
   }
 }
 
 /**
  * L'acquisition réelle de la carte pour une ressource et une coordonnée :
- * une lecture par la couche v2 (filtrée `?typequ=` pour l'AEDAR), la valeur
- * de chaque territoire des trois niveaux par la loi, son statut, et les rangs
- * de compétition du niveau. Un niveau est « rempli » dès qu'un de ses
- * territoires est mesuré.
+ * trois demandes de niveau entier passées à l'acquisition partagée des
+ * Cellules (couche v2 + loi, filtre dérivé des faits du catalogue). Chaque
+ * niveau lu rend la valeur de la loi et son statut ; les rangs de compétition
+ * sont ceux de la loi sur les valeurs du niveau. Un niveau est « rempli » dès
+ * qu'un de ses territoires est mesuré.
  */
 export async function acquerirCarte(options: OptionsAcquisitionCarte): Promise<CarteAcquise> {
   const { ressource, coordonnees, reference } = options
-  const filtre = filtreDe(ressource, coordonnees)
-  const ressourceLue = filtre === undefined
-    ? await chargerRessource(ressource.id)
-    : await chargerRessource(ressource.id, filtre)
-  const ligneIndex = trouverLigne(ressourceLue, coordonnees)
+  const cell = { resource: ressource.id, coordinates: { ...coordonnees } }
+  const cohorts = await acquireCelluleRefs([
+    { cell, level: 'commune' },
+    { cell, level: 'epci' },
+    { cell, level: 'departement' },
+  ])
   const lignes = {
-    communes: lireNiveau(ressourceLue, ligneIndex, reference, 'communes'),
-    epcis: lireNiveau(ressourceLue, ligneIndex, reference, 'epcis'),
-    departements: lireNiveau(ressourceLue, ligneIndex, reference, 'departements'),
+    communes: lireNiveau(cohorteDisponible(cohorts[0], ressource.id), reference, 'communes'),
+    epcis: lireNiveau(cohorteDisponible(cohorts[1], ressource.id), reference, 'epcis'),
+    departements: lireNiveau(cohorteDisponible(cohorts[2], ressource.id), reference, 'departements'),
   } as const
   return {
     ressource,
     coordonnees: { ...coordonnees },
-    ligneIndex,
     lignes,
     niveauxRemplis: NIVEAUX_CARTE.filter((niveau) => lignes[niveau].remplies),
     unite: ressource.unite,

@@ -111,6 +111,7 @@ const ressourcesFixture: RessourceV2Fixture[] = [
   {
     id: 'aedar_part',
     unit: '%',
+    elementCount: 1_000_000,
     composable: true,
     axes: {
       typequ: ['D108', 'A129', 'ensemble'],
