@@ -34,6 +34,7 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
 import { sansPrefixe } from '@/cahier/figure/barres/modele'
+import { cleCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
   dispositionSousBarres, indexSousBarreDepuisPosition, type DispositionSousBarres,
 } from '@/cahier/figure/barres/geometrieSousBarres'
@@ -650,7 +651,7 @@ function estSelectionnee(barre: { id?: string; key?: string }): boolean {
 function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentIndex: number): boolean {
   if (!props.selectionSegments || !props.selectedSegments) return false
   const id = barre.id ?? barre.key ?? ''
-  return props.selectedSegments.includes(`${id}::${segmentIndex}`)
+  return props.selectedSegments.includes(cleCibleSegment(id, segmentIndex))
 }
 /** Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre. */
 function selectionnerSegment(barre: { id?: string; key?: string }, segmentIndex: number): void {

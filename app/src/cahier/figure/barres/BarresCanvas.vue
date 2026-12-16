@@ -27,7 +27,7 @@ import {
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre, idGroupe, sousBarres } from '@/cahier/figure/barres/types'
 import type { FigureBarDropGesture, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
-import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -81,8 +81,7 @@ watch(
 function surSelectionBar(barId: string): void {
   // Un membre généré (#1487) sélectionne sa sous-barre parente, seule unité
   // éditable dans la spec ; le panneau montre alors le binding développé.
-  const parent = props.modele?.bars.find((barre) => barre.id === barId)?.generatedBy
-  const cible = parent ?? barId
+  const cible = idParentModele(props.modele?.bars, barId)
   const ens = new Set(selection.value)
   if (ens.has(cible)) ens.delete(cible)
   else ens.add(cible)

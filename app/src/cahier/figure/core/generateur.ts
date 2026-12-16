@@ -63,6 +63,17 @@ export function sourceDeBinding(binding: FigureTerritoryBinding): FigureTerritor
   return binding.kind === 'generator' ? binding.source : binding
 }
 
+/**
+ * L'id de l'unité écrite que désigne un membre du modèle (#1487) : son parent
+ * générateur (`generatedBy`) s'il est généré, sinon son propre id.
+ */
+export function idParentModele(
+  membres: readonly { id?: string; generatedBy?: string }[] | null | undefined,
+  id: string,
+): string {
+  return membres?.find((membre) => membre.id === id)?.generatedBy ?? id
+}
+
 /** Copie défensive d'une source de rattachement (jamais partagée entre deux écritures). */
 export function copierSource(source: FigureTerritorySource): FigureTerritorySource {
   return source.kind === 'cahier'

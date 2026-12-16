@@ -28,7 +28,7 @@ import {
 import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
-import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 
 const props = defineProps<{
   spec: FigureCourbeSpec
@@ -92,8 +92,7 @@ const valeurDerivee = computed(() => {
 
 function surSelection(id: string): void {
   // Un membre généré (#1487) sélectionne sa série parente, seule unité éditable.
-  const parent = props.modele?.series.find((serie) => serie.id === id)?.generatedBy
-  selection.value = parent ?? id
+  selection.value = idParentModele(props.modele?.series, id)
 }
 
 function surNom(id: string, libelle: string | null): void {
