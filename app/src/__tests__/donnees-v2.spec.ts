@@ -738,6 +738,23 @@ describe('couche de données v2 — erreurs typées', () => {
     expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
   })
 
+  it('refuse des tableaux cohérents entre eux mais plus courts que la référence', async () => {
+    const courts = N - 1
+    const ligneCourte = {
+      coordinate: {},
+      values: Array.from({ length: courts }, (_, i) => (i === 0 ? 12.5 : null)),
+      statuses: Array.from({ length: courts }, (_, i) => (i === 0 ? 'measured' : 'not_available')),
+      source_set_indexes: Array.from({ length: courts }, () => 1),
+    }
+    installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneCourte])),
+    })
+
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurContrat)
+    expect(echec).toMatchObject({ code: 'contrat', chemin: `${CHEMIN_VALEURS}/densite` })
+  })
+
   it('refuse un filtre hors du seul axe typequ, avant toute requête', async () => {
     const fetchMock = installerFetch({})
     await expect(ressource('aedar_distribution', { typequ: '' })).rejects.toBeInstanceOf(ErreurFiltre)
