@@ -170,6 +170,40 @@ describe('toile de Courbe (#1471)', () => {
     expect(w.find('[data-panneau] [data-territoire-declencheur]').text()).toBe('Développé — 200000001 · communes')
   })
 
+  it('une série génératrice renommée : nom parent, résumé développé honnête et squelette de panneau partagé (#1488)', async () => {
+    const specGen: FigureCourbeSpec = {
+      ...specSimple(),
+      labels: { gen: 'Mon nom' },
+      series: [{
+        id: 'gen', cell: cellule('acces'),
+        territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' },
+      }],
+    }
+    const membreA = {
+      ...serieModele('gen::22001', 'Mon nom · Commune A', [10, 20, 30, 40]),
+      generatedBy: 'gen', defaultName: 'Accès aux équipements · Commune A',
+    }
+    const membreB = {
+      ...serieModele('gen::22002', 'Mon nom · Commune B', [null, null, null, null]),
+      generatedBy: 'gen', defaultName: 'Accès aux équipements · Commune B', missing: true,
+    }
+    const w = monter(specGen, modele([membreA, membreB]))
+    await w.find('[data-serie-item="gen"]').trigger('click')
+    const panneau = w.find('[data-panneau]')
+    expect(panneau.find('.courbe-canvas__panneau-titre').text()).toBe('Mon nom')
+    expect(panneau.find('[data-valeur]').text()).toBe('2 communes · 1 sans valeur')
+    const champ = panneau.find('[data-libelle-serie]')
+    expect((champ.element as HTMLInputElement).value).toBe('Mon nom')
+    expect(champ.attributes('placeholder')).toBe('Accès aux équipements')
+    await champ.setValue('Nouveau nom')
+    await champ.trigger('change')
+    expect((w.emitted('update:spec')!.at(-1)![0] as FigureCourbeSpec).labels).toEqual({ gen: 'Nouveau nom' })
+    const enfants = panneau.element.children
+    expect(Array.from(enfants).slice(0, 2).map((el) => el.tagName.toLowerCase())).toEqual(['header', 'label'])
+    expect(enfants[1]!.classList.contains('courbe-canvas__nom')).toBe(true)
+    expect(enfants[enfants.length - 1]!.classList.contains('courbe-canvas__actions')).toBe(true)
+  })
+
   it('une série absente reste listée « non disponible », et la cible nomme la série à remplacer', async () => {
     const absente = serieModele('s1', 'Accès aux équipements', [null, null, null, null])
     absente.missing = true
