@@ -41,15 +41,6 @@ export interface DescripteurPersistanceMarque {
   normaliserSpec(spec: Record<string, unknown>): Record<string, unknown>
 }
 
-/**
- * Défaut pour les marques sans facette (area, arc, cell, number, map) :
- * comportement nuage-like identique à l'existant (pas de part bars/courbe,
- * repères top-level autorisés).
- */
-/** Les marques sans facette (area, arc, cell, number, map) gardent le résultat exact
- * d'aujourd'hui : même comportement que le Nuage (pas de part bars/courbe, repères
- * top-level autorisés), sans dupliquer la logique.
- */
 /** Registre des facettes de persistance, clé = mark. */
 export const REGISTRE_PERSISTANCE_MARQUES: Partial<Record<FigureMark, DescripteurPersistanceMarque>> = {
   point: persistanceNuage,
@@ -69,7 +60,12 @@ export function descripteurPersistance(mark: FigureMark): DescripteurPersistance
   return d
 }
 
-/** Facette de persistance pour la validation : la facette de la marque, ou le défaut (comportement identique). */
+/**
+ * Facette de persistance pour la validation. Les marques sans facette (area, arc,
+ * cell, number, map) gardent le résultat exact d'aujourd'hui en réutilisant la
+ * facette du Nuage (pas de part bars/courbe, repères top-level validés), sans
+ * dupliquer sa logique.
+ */
 export function descripteurPersistancePourValidation(mark: FigureMark): DescripteurPersistanceMarque {
   return descripteurPersistanceOptionnel(mark) ?? persistanceNuage
 }
