@@ -227,10 +227,85 @@ function kindAttendu (descripteur, coordonnees) {
   throw new Error(`combinaison inconnue : ${comb}`)
 }
 
-function sourceDeCelluleBrute (raw, row, position) {
+function sourcesCelluleBrutes (raw, row, position) {
   const indexJeu = row.source_set_indexes?.[position]
   const jeu = indexJeu ? raw.descriptor.source_sets[indexJeu - 1] : undefined
-  return raw.descriptor.sources[(jeu?.[0] ?? 1) - 1] ?? null
+  if (!jeu) return []
+  return jeu.map((indexSource) => raw.descriptor.sources[indexSource - 1]).filter(Boolean)
+}
+
+function sourceDeCelluleBrute (raw, row, position) {
+  return sourcesCelluleBrutes(raw, row, position)[0] ?? null
+}
+
+function cleSourceBrute (source) {
+  return [source.source_id, source.vintage_id, source.observation_date ?? '', source.publication_date ?? ''].join('\u0000')
+}
+
+function signatureSourceBrute (source) {
+  return JSON.stringify({
+    source: (source.attribution ?? '').trim(),
+    version: source.vintage_id ?? '',
+    referenceDate: source.observation_date ?? null,
+    publicationDate: source.publication_date ?? null,
+    licence: source.license ?? null,
+    url: (source.url ?? '').trim() || null,
+  })
+}
+
+function signatureSourceContenu (source) {
+  return JSON.stringify({
+    source: source.source ?? '',
+    version: source.version ?? '',
+    referenceDate: source.referenceDate ?? null,
+    publicationDate: source.publicationDate ?? null,
+    licence: source.licence ?? null,
+    url: source.url ?? null,
+  })
+}
+
+function sourcesUniquesCellule (raw, row, position) {
+  const attendues = []
+  const vues = new Set()
+  for (const source of sourcesCelluleBrutes(raw, row, position)) {
+    const cle = cleSourceBrute(source)
+    if (vues.has(cle)) continue
+    vues.add(cle)
+    attendues.push(signatureSourceBrute(source))
+  }
+  return attendues
+}
+
+function collecterFaits (valeur, faits = [], vus = new Set()) {
+  if (!valeur || typeof valeur !== 'object' || vus.has(valeur)) return faits
+  vus.add(valeur)
+  if (Array.isArray(valeur)) {
+    for (const item of valeur) collecterFaits(item, faits, vus)
+    return faits
+  }
+  if (typeof valeur.key === 'string' && typeof valeur.unit === 'string' &&
+      typeof valeur.availability === 'string' && ('sourceLineage' in valeur || 'provenance' in valeur)) {
+    faits.push(valeur)
+    return faits
+  }
+  for (const enfant of Object.values(valeur)) {
+    if (enfant && typeof enfant === 'object') collecterFaits(enfant, faits, vus)
+  }
+  return faits
+}
+
+function attributionAfficheeAedar (source) {
+  const attribution = (source.attribution ?? '').trim()
+  return {
+    label: attribution.toUpperCase().includes('AEDAR') ? 'AEDAR' : attribution || 'Source',
+    version: source.vintage_id ?? '',
+    url: (source.url ?? '').trim(),
+    credit: attribution.match(/©\s*[^;—]+/u)?.[0]?.trim() ?? null,
+    sourceId: source.source_id,
+    licence: source.license ?? '',
+    referenceDate: source.observation_date ?? null,
+    publicationDate: source.publication_date ?? null,
+  }
 }
 
 function attributionAffichee (source) {
@@ -556,6 +631,94 @@ try {
 
       const indicators = facts.mobility.indicators
       const parCle = new Map(indicators.map((f) => [`${f.key}|${f.detail ?? ''}`, f]))
+      const definitionsParCle = new Map(definitionsFact.map((def) =>
+        [`${def.key}|${def.detail ?? ''}`, def]))
+      const definitionPourFact = (fact) => {
+        if (fact.key === 'raccordement_courbe') {
+          return { resource: 'raccordement_courbe', coordinates: { duree: fact.detail } }
+        }
+        if (fact.key === 'raccordement_tc') {
+          return { resource: 'raccordement_courbe', coordinates: { duree: 't0090' } }
+        }
+        return definitionsParCle.get(`${fact.key}|${fact.detail ?? ''}`) ?? null
+      }
+      const sourcesAttenduesPourFaits = (faitsFigure) => {
+        const attendues = []
+        const vues = new Set()
+        for (const fact of faitsFigure) {
+          const def = definitionPourFact(fact)
+          if (!def) return { attendues, inconnu: `${fact.key}|${fact.detail ?? ''}` }
+          const raw = bruts.get(def.resource)
+          if (!raw) return { attendues, inconnu: def.resource }
+          const rowIndex = trouverLigne(raw, def.coordinates)
+          if (rowIndex < 0) continue
+          const row = raw.rows[rowIndex]
+          for (const source of sourcesCelluleBrutes(raw, row, focalPos)) {
+            const cle = cleSourceBrute(source)
+            if (vues.has(cle)) continue
+            vues.add(cle)
+            attendues.push(signatureSourceBrute(source))
+          }
+        }
+        return { attendues, inconnu: null }
+      }
+      const verifierSourcesFigure = (nomFigure, sourcesObservees, faitsFigure) => {
+        const { attendues, inconnu } = sourcesAttenduesPourFaits(faitsFigure)
+        verifier(inconnu === null, tag, {
+          kind: 'figure_source_fact_unmapped', figure: nomFigure, inconnu,
+        })
+        const attenduesTriees = [...attendues].sort()
+        const observeesTriees = (sourcesObservees ?? []).map(signatureSourceContenu).sort()
+        verifier(JSON.stringify(observeesTriees) === JSON.stringify(attenduesTriees), tag, {
+          kind: 'figure_sources_mismatch', figure: nomFigure,
+          expected: attenduesTriees, actual: observeesTriees,
+        })
+        for (const source of sourcesObservees ?? []) {
+          verifier(source.source === '' || source.source !== source.id, tag, {
+            kind: 'figure_source_raw_id', figure: nomFigure, source: source.source, id: source.id,
+          })
+        }
+      }
+
+      // ---- sources créditées : chaque figure == les jeux de sources des cellules lues
+      {
+        const unitsSources = contentCahier.units
+        const reseauxFigure = unitsSources[1]?.sections?.find((section) => section.evidence?.kind === 'mobilite-networks')
+        if (reseauxFigure?.evidence?.kind === 'mobilite-networks') {
+          verifierSourcesFigure('reseaux — cartes + longueur du réseau par habitant',
+            reseauxFigure.evidence.sources, collecterFaits(reseauxFigure.evidence))
+        } else {
+          verifier(false, tag, { kind: 'figure_sources_networks_missing' })
+        }
+        const paireFigure = unitsSources[1]?.sections?.find((section) =>
+          section.evidence?.kind === 'mobilite-stationnement-ravitaillement')
+        if (paireFigure?.evidence?.kind === 'mobilite-stationnement-ravitaillement') {
+          for (const column of paireFigure.evidence.columns) {
+            const nom = column.key === 'stationnement'
+              ? 'stationnement — places vélo et voiture'
+              : 'ravitaillement — bornes et stations-service'
+            verifierSourcesFigure(nom, column.sources, collecterFaits(column))
+          }
+        } else {
+          verifier(false, tag, { kind: 'figure_sources_paired_missing' })
+        }
+        const couvertureFigure = unitsSources[2]?.sections?.find((section) =>
+          section.evidence?.kind === 'mobilite-share')
+        if (couvertureFigure?.evidence?.kind === 'mobilite-share') {
+          verifierSourcesFigure('couverture du territoire — part près d’un arrêt',
+            couvertureFigure.evidence.sources, collecterFaits(couvertureFigure.evidence))
+        } else {
+          verifier(false, tag, { kind: 'figure_sources_share_missing' })
+        }
+        const courbeFigure = unitsSources[2]?.sections?.find((section) =>
+          section.evidence?.kind === 'mobilite-raccordement')
+        if (courbeFigure?.evidence?.kind === 'mobilite-raccordement') {
+          verifierSourcesFigure('visiter la Bretagne — courbe et repère',
+            courbeFigure.evidence.sources, collecterFaits(courbeFigure.evidence))
+        } else {
+          verifier(false, tag, { kind: 'figure_sources_curve_missing' })
+        }
+      }
 
       // ---- faits (tous les faits acquis, plus le marqueur et la courbe)
       for (const def of definitionsFact) {
@@ -623,6 +786,12 @@ try {
             kind: 'provenance_raw_id_visible', key: def.key, source: observe.provenance?.source,
           })
         }
+        const ligneAttendue = sourcesUniquesCellule(raw, row, focalPos)
+        const ligneObservee = (observe.sourceLineage ?? []).map(signatureSourceContenu)
+        verifier(JSON.stringify(ligneObservee) === JSON.stringify(ligneAttendue), tag, {
+          kind: 'provenance_lineage_mismatch', key: def.key, detail: def.detail,
+          expected: ligneAttendue, actual: ligneObservee,
+        })
         // Référence et rang de groupe
         if (groupe.length > 0) {
           const statAttendue = statistiqueGroupeIndependante(
@@ -1126,6 +1295,51 @@ async function verifierAedarPage (ctx) {
       access?.evidence?.kind !== 'aedar-access' ||
       profile?.evidence?.kind !== 'aedar-equipment-profile' ||
       explorer?.evidence?.kind !== 'aedar-equipment-explorer') return
+
+  // Provenance des figures de la page 1 : chaque source affichée est la
+  // source du jeu de la cellule lue (aucun identifiant technique en libellé).
+  const verifierSourceFigureAedar = (nomFigure, sourceObservee, raw, rowIndex, position) => {
+    if (rowIndex < 0 || !raw?.rows?.[rowIndex]) {
+      verifier(false, tag, { kind: 'aedar_figure_source_row_absent', figure: nomFigure })
+      return
+    }
+    const attendues = [...new Map(sourcesCelluleBrutes(raw, raw.rows[rowIndex], position)
+      .map((source) => [cleSourceBrute(source), attributionAfficheeAedar(source)])).values()]
+    if (attendues.length !== 1) {
+      verifier(false, tag, {
+        kind: 'aedar_figure_source_ambiguous', figure: nomFigure,
+        expected: attendues.map((source) => source.sourceId),
+      })
+      return
+    }
+    const observee = sourceObservee
+      ? {
+        label: sourceObservee.label,
+        version: sourceObservee.version,
+        url: sourceObservee.url,
+        credit: sourceObservee.credit ?? null,
+        sourceId: sourceObservee.sourceId,
+        licence: sourceObservee.licence ?? '',
+        referenceDate: sourceObservee.referenceDate ?? null,
+        publicationDate: sourceObservee.publicationDate ?? null,
+      }
+      : null
+    verifier(JSON.stringify(observee) === JSON.stringify(attendues[0]), tag, {
+      kind: 'aedar_figure_source_mismatch', figure: nomFigure,
+      expected: attendues[0], actual: observee,
+    })
+    verifier(observee === null || observee.label === '' || observee.label !== observee.sourceId, tag, {
+      kind: 'aedar_figure_source_raw_id', figure: nomFigure, label: observee?.label,
+    })
+  }
+  const diversiteRows = rawDiv.rows
+  verifierSourceFigureAedar('aperçu voiture — cartes et scalaires', overview.evidence.source, rawDiv, 0, focalPos)
+  verifierSourceFigureAedar('perte de diversité — cartes', sections.find((section) =>
+    section.key === 'aedar-diversity-loss')?.evidence?.source ?? null, rawDiv, 0, focalPos)
+  verifierSourceFigureAedar('accès aux services — rampes', access.evidence.source, rawDiv, 0, focalPos)
+  verifierSourceFigureAedar('profil des équipements — gaufre', profile.evidence.source, rawPart, 0, 0)
+  verifierSourceFigureAedar('bac à sable — exploration TYPEQU', explorer.evidence.source, rawPart, 0, 0)
+  verifier(diversiteRows.length > 0, tag, { kind: 'aedar_source_raw_rows_empty' })
 
   const introJson = JSON.stringify(units[0]?.introduction ?? [])
   verifier(!introJson.includes('ne sont pas disponibles sur la nouvelle couche'), tag, {

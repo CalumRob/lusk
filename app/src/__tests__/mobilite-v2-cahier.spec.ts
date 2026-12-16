@@ -343,6 +343,70 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
       .toContain('À 1 h 30 (90 min), 20 % de la population bretonne')
   })
 
+  it('crédite toutes les sources du jeu de la cellule, jamais la seule première', async () => {
+    const sourcesTco = [
+      {
+        source_id: 'aedar_adresses', vintage_id: '2026-v1', observation_date: null,
+        publication_date: '2026-09-30', license: 'odbl',
+        attribution: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
+        url: 'https://example.test/aedar',
+      },
+      {
+        source_id: 'korrigo', vintage_id: '2026-11', observation_date: '2026-11-18',
+        publication_date: '2026-11-18', license: 'odbl',
+        attribution: 'Bretagne Mobilité, Korrigo, © les contributeurs d’OpenStreetMap',
+        url: 'https://example.test/korrigo',
+      },
+    ]
+    const sourcesCourbe = [
+      {
+        source_id: 'population_raccordement', vintage_id: '2023', observation_date: '2023-01-01',
+        publication_date: '2026-08-26', license: 'lov2', attribution: 'INSEE, RP',
+        url: 'https://example.test/rp',
+      },
+      {
+        source_id: 'raccordement_gtfs_national', vintage_id: '2026-10-21',
+        observation_date: '2026-10-10', publication_date: '2026-10-10', license: 'odbl',
+        attribution: 'Lusk, d’après Korrigo (Bretagne Mobilité) et SNCF Voyageurs, © les contributeurs d’OpenStreetMap',
+        url: 'https://example.test/gtfs',
+      },
+    ]
+    const resources = definitionRessources().map((resource): RessourceV2Fixture => {
+      if (resource.id === 'offre_tc') {
+        return { ...resource, sources: sourcesTco, sourceSets: [[1, 2]] }
+      }
+      if (resource.id === 'raccordement_courbe') {
+        return { ...resource, sources: sourcesCourbe, sourceSets: [[1, 2]] }
+      }
+      return resource
+    })
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: TERRITOIRES, ressources: resources }))
+    const { facts } = await acquerirMobiliteV2({ type: 'commune', id: '22001' })
+    const content = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: true })
+    const couverture = content.units[2]!.sections.find((section) => section.key === 'couverture-du-territoire')!
+    if (couverture.evidence?.kind !== 'mobilite-share') throw new Error('Couverture attendue')
+    expect(couverture.evidence.sources.map((source) => ({
+      source: source.source, url: source.url, licence: source.licence,
+    }))).toEqual([
+      {
+        source: sourcesTco[0]!.attribution, url: sourcesTco[0]!.url, licence: 'odbl',
+      },
+      {
+        source: sourcesTco[1]!.attribution, url: sourcesTco[1]!.url, licence: 'odbl',
+      },
+    ])
+    expect(couverture.evidence.sources.map((source) => source.source)).not.toContain('aedar_adresses')
+    expect(couverture.evidence.sources.map((source) => source.source)).not.toContain('korrigo')
+    const courbe = content.units[2]!.sections.find((section) => section.key === 'visiter-la-bretagne')!
+    if (courbe.evidence?.kind !== 'mobilite-raccordement') throw new Error('Courbe attendue')
+    expect(courbe.evidence.sources.map((source) => source.source)).toEqual(
+      sourcesCourbe.map((source) => source.attribution),
+    )
+    expect(courbe.evidence.sources.map((source) => source.url)).toEqual(
+      sourcesCourbe.map((source) => source.url),
+    )
+  })
+
   it('dérive les axes et durées des descripteurs du catalogue, jamais de clés recopiées', async () => {
     const resources = definitionRessources().map((resource): RessourceV2Fixture => {
       if (resource.id === 'voitures_menage') {

@@ -12,7 +12,7 @@ import type {
   TerritoryIdentity,
 } from './territoryFacts'
 import type { ThemeMetadata, TrajectoryMetadata } from '@/payload/types'
-import { declaredSourcesFor } from './sourceRegister'
+import { declaredSourcesFor, uniqueSources } from './sourceRegister'
 import type {
   ContentFact,
   ContentIndicator,
@@ -213,15 +213,23 @@ export function compactStampVersion(version: string, referenceDate: string | nul
   return month ?? version
 }
 
+/** Toutes les provenances servies pour une cellule (sa lignée complète, pas la seule première). */
+function provenancesDeFact(
+  fact: Pick<NumericFact, 'provenance' | 'sourceLineage'>,
+): readonly FactProvenance[] {
+  if (fact.sourceLineage && fact.sourceLineage.length > 0) return fact.sourceLineage
+  return fact.provenance ? [fact.provenance] : []
+}
+
 function sourcesFor(values: readonly ContentFact[], metadata?: ThemeMetadata): ContentSource[] {
-  const sources = new Map<string, ContentSource>()
+  const sources: ContentSource[] = []
   for (const value of values) {
-    const source = sourceFrom(value.fact.provenance, metadata)
-    if (!source) continue
-    const key = [source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000')
-    if (!sources.has(key)) sources.set(key, source)
+    for (const provenance of provenancesDeFact(value.fact)) {
+      const source = sourceFrom(provenance, metadata)
+      if (source) sources.push(source)
+    }
   }
-  return [...sources.values()]
+  return uniqueSources(sources)
 }
 
 /**
@@ -244,13 +252,13 @@ function declaredSourcesOrFacts(
 }
 
 function sourceIdsFor(values: readonly ContentFact[]): string[] {
-  return [
-    ...new Set(
-      values
-        .map((value) => value.fact.provenance?.sourceId)
-        .filter((sourceId): sourceId is string => sourceId !== null),
-    ),
-  ]
+  const ids = new Set<string>()
+  for (const value of values) {
+    for (const provenance of provenancesDeFact(value.fact)) {
+      if (provenance.sourceId) ids.add(provenance.sourceId)
+    }
+  }
+  return [...ids]
 }
 
 function targetFor(fact: NumericFact, territory: TerritoryIdentity): ExplorationTarget | null {

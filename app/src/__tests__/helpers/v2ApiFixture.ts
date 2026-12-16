@@ -46,6 +46,8 @@ export interface RessourceV2Fixture {
   readonly valeurParDefaut?: ValeurCelluleV2
   readonly valeurs?: (membre: MembreReference, coordonnees: Readonly<Record<string, string>>) => ValeurCelluleV2 | undefined
   readonly sources?: ReadonlyArray<Partial<SourceDescripteur> & { readonly source_id: string }>
+  /** Jeux de sources déclarés (1-based) ; par défaut une source par jeu. */
+  readonly sourceSets?: ReadonlyArray<readonly number[]>
 }
 
 const SOURCE_DEFAUT: SourceDescripteur = {
@@ -204,7 +206,7 @@ function descripteurDe(def: RessourceV2Fixture): DescripteurBrut {
     valid_combinations: def.validCombinations ?? null,
     target_set: 'tous_territoires',
     sources,
-    source_sets: sources.map((_, index) => [index + 1]),
+    source_sets: def.sourceSets ?? sources.map((_, index) => [index + 1]),
     reference_version: REFERENCE_V2_FIXTURE,
     ...(def.combinaison === undefined ? {} : { combinaison: def.combinaison }),
   }
