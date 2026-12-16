@@ -250,7 +250,10 @@ watch([faits, donneesAedar, retryFaits], async ([territoire, aedar], _old, onCle
 }, { immediate: true })
 
 const contenuMobilite = computed(() => {
-  if (!faits.value || statutFaits.value !== 'ready') return null
+  // Une comparaison qui change ne démonte pas le Cahier (le constructeur de
+  // groupe reste ouvert pendant la nouvelle acquisition) : le contenu courant
+  // reste affiché jusqu'au résultat, comme la capture PDF gelée.
+  if (!faits.value) return null
   const base = resolveMobiliteThemeContent(faits.value, undefined, { accesV2Indisponible: !donneesAedar.value })
   return donneesAedar.value
     ? appliquerSectionsAedarV2(base, donneesAedar.value, legendPerte.value)
@@ -358,7 +361,7 @@ function retryAcquisitionTheme(): void {
       </div>
       <div class="fiche-corps">
         <div
-          v-if="chargementFiche || statutFaits === 'loading'"
+          v-if="chargementFiche || (statutFaits === 'loading' && !contenuMobilite)"
           class="fiche-chargement-contenu"
           role="status"
           aria-label="Chargement du contenu de la fiche"
