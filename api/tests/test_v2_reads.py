@@ -285,7 +285,9 @@ class FakeConnection:
     def _project_cell(cell, positions):
         def pick(array):
             if array is None:
-                return None
+                # Mirror PostgreSQL: ARRAY(SELECT col[p] FROM unnest(positions))
+                # over a NULL column yields an array of NULLs, not NULL.
+                return [None for _ in positions]
             return [array[p - 1] if 1 <= p <= len(array) else None
                     for p in positions]
         coordinate, values, numerators, denominators, codes, set_ids = cell
