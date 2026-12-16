@@ -13,12 +13,27 @@ import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 
 /**
- * Le rattachement territorial d'un segment de barre : le territoire du Cahier
- * (défaut, il la suit) ou un territoire fixé par l'auteur.
+ * La source territoriale d'un rattachement : le territoire du Cahier (défaut,
+ * il le suit) ou un territoire fixé par l'auteur.
  */
-export type FigureTerritoryBinding =
+export type FigureTerritorySource =
   | { kind: 'cahier' }
   | { kind: 'fixed'; type: FigureLevel; id: string }
+
+/**
+ * Le rattachement territorial d'un segment de barre ou d'une série de Courbe :
+ * le territoire du Cahier, un territoire fixé, ou un GÉNÉRATEUR (#1487) —
+ * source + niveau membre explicite (toujours écrit, jamais dérivé). Le
+ * placement Barres vit sur le segment, jamais dans le binding.
+ */
+export type FigureTerritoryBinding =
+  | FigureTerritorySource
+  | { kind: 'generator'; source: FigureTerritorySource; level: FigureLevel }
+
+/** Placement des membres d'un segment générateur de Barres (#1487). */
+export const FIGURE_BAR_PLACEMENTS = ['dans-groupe', 'nouveaux-groupes'] as const
+export type FigureBarPlacement = (typeof FIGURE_BAR_PLACEMENTS)[number]
+export const FIGURE_BAR_PLACEMENT_DEFAUT: FigureBarPlacement = 'dans-groupe'
 
 export const FIGURE_BAR_ORIENTATIONS = ['colonnes', 'lignes'] as const
 export type FigureBarOrientation = (typeof FIGURE_BAR_ORIENTATIONS)[number]
@@ -38,6 +53,11 @@ export type FigureBarNameSource = (typeof FIGURE_BAR_NAME_SOURCES)[number]
 export interface FigureBarSegment {
   cell: FigureCell
   territory: FigureTerritoryBinding
+  /**
+   * Placement d'un segment GÉNÉRATEUR (#1487) : dans le créneau d'origine ou
+   * en créneaux membres à sa place. Absent pour les autres rattachements.
+   */
+  placement?: FigureBarPlacement
 }
 
 /** Une barre : une Cellule, ou une pile de segments. */
@@ -285,6 +305,8 @@ export interface FigureBarModel {
   sourceIndex: number
   /** Le groupe (créneau) de cette sous-barre, par son id stable (#1452). */
   groupeId?: string
+  /** L'id de la sous-barre parente quand cette sous-barre est générée (#1487). */
+  generatedBy?: string
   /** Demi-teinte de l'auteur (#1452) : les segments se dessinent à ~45 % de leur couleur. */
   demiTeinte?: boolean
 }

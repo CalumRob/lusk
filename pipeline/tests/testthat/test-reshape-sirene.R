@@ -274,7 +274,9 @@ test_that("construire_sirene_normalise persiste la table et le rapport sous data
 
   # le constructeur accepte le snapshot directement (les tests passent la
   # fixture ; le pipeline réel lit le cache brut — même chemin de code)
-  table <- construire_sirene_normalise(snapshot = fixture_sirene, sortie = sortie)
+  table <- construire_sirene_normalise(
+    snapshot = fixture_sirene, sortie = sortie,
+    fichier_sirene_snapshot = file.path("data/raw", MANIFEST_SIRENE$fichier))
 
   expect_equal(nrow(table), 5)
   expect_true(file.exists(sortie))

@@ -1118,6 +1118,29 @@ describe('phrase d’effet des Barres sur territoires résolus (#1453 revue 1)',
     expect(effet.text()).not.toContain('Sans effet')
   })
 
+  it('générateur : le niveau segment suit le niveau membre, pas celui de la source (#1487)', async () => {
+    const generateur = {
+      kind: 'generator' as const,
+      source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' },
+      level: 'commune' as const,
+    }
+    const spec = specUI({
+      filtre: pop20000,
+      groupes: [groupePop('g1', 'Créneau généré', [{
+        id: 'b1',
+        segments: [{ cell: popCellule, territory: generateur, placement: 'dans-groupe' }],
+      }])],
+    })
+    const w = monterChoix(spec, referenceUI[3]!)
+    await attendreAcquisitions()
+    const effet = w.find('[data-filtre-effet]')
+    expect(effet.exists()).toBe(true)
+    // Niveau membre = commune : le prédicat commune est au même niveau que les
+    // lignes lues, jamais « membres » contre le niveau source EPCI.
+    expect(effet.text()).toContain('Sans effet sur cette figure')
+    expect(effet.text()).not.toContain('dans chaque barre')
+  })
+
   it('territoires de segments irrésolus : phrase neutre, jamais le niveau de lignes', () => {
     const w = mount(FiltreEditor, {
       props: {

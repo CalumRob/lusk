@@ -3,7 +3,7 @@
 # par ménage par territoire du squelette canonique, sans taux — la ressource
 # publiera les Composantes (les trois parts sont les ratios de ces comptes sur
 # menages_total). Une commune absente du cube RP reste NA et ne contribue à
-# aucun niveau (même loi que l'ancien agreger_voitures_territoires).
+# aucun niveau (les comptes communaux manquants restent NA).
 construire_agregats_voitures_menage <- function(brut_voitures_menage, squelette) {
   colonnes <- c("menages_total", "menages_sans_voiture",
                 "menages_une_voiture", "menages_deux_plus")

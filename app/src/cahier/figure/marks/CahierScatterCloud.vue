@@ -25,11 +25,14 @@ import {
 import { measureAxisTitle } from '../cahierAxisTitleMesure'
 import {
   nearestScatterPoint,
+  pointerToViewBox,
   scatterAxisTitleGeometry,
   scatterGeometry,
   scatterTooltipAnchor,
+  viewBoxTransform,
   type ScatterTitleBox,
 } from './cahierScatterGeometry'
+import { useCahierRenderedBox } from './useCahierRenderedBox'
 import type {
   CahierScatterPoint,
   CahierScatterReference,
@@ -107,6 +110,9 @@ const emit = defineEmits<{ open: [key: string]; geometry: [box: ScatterTitleBox]
 
 const scrollport = ref<HTMLElement | null>(null)
 const plot = ref<HTMLElement | null>(null)
+const svg = ref<SVGSVGElement | null>(null)
+/** Boîte rendue du SVG et `preserveAspectRatio` : source unique du pointage et de l'infobulle (#1482). */
+const boiteSvg = useCahierRenderedBox(svg)
 const renderedWidth = ref(440)
 const scrollLeft = ref(0)
 const viewportWidth = ref(440)
@@ -215,11 +221,13 @@ const content = computed(() => active.value ? props.describe(active.value) : nul
 
 const tooltipAnchor = computed(() => {
   if (!activePlot.value) return { x: '50%', y: '8px', above: false }
+  const boite = boiteSvg.lireBoite()
   return scatterTooltipAnchor(
     { x: activePlot.value.x, y: activePlot.value.y },
     geometry.value,
     viewportWidth.value,
     scrollLeft.value,
+    { width: boite?.width, height: boite?.height, preserveAspectRatio: boiteSvg.preserveAspectRatio() },
   )
 })
 
@@ -251,24 +259,26 @@ function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value))
 }
 /** Cursor position as fractions of the plot: fx from the left, fy from the bottom. */
-function plotFraction(event: { clientX: number; clientY: number }, svg: SVGSVGElement): { fx: number; fy: number } {
-  const box = svg.getBoundingClientRect()
-  if (!box.width || !box.height) return { fx: 0.5, fy: 0.5 }
-  const px = (event.clientX - box.left) * geometry.value.width / box.width
-  const py = (event.clientY - box.top) * geometry.value.height / box.height
+function plotFraction(event: { clientX: number; clientY: number }): { fx: number; fy: number } {
+  const box = boiteSvg.lireBoite()
+  const point = box ? pointerToViewBox(event, box, geometry.value, boiteSvg.preserveAspectRatio()) : null
+  if (!point) return { fx: 0.5, fy: 0.5 }
   return {
-    fx: clampUnit((px - geometry.value.margin.left) / plotWidth.value),
-    fy: clampUnit((geometry.value.height - geometry.value.margin.bottom - py) / plotHeight.value),
+    fx: clampUnit((point.x - geometry.value.margin.left) / plotWidth.value),
+    fy: clampUnit((geometry.value.height - geometry.value.margin.bottom - point.y) / plotHeight.value),
   }
 }
 function pointAtPointer(event: PointerEvent): P | null {
-  const svg = event.currentTarget as SVGSVGElement
-  const box = svg.getBoundingClientRect()
-  if (!box.width || !box.height) return null
-  const px = (event.clientX - box.left) * geometry.value.width / box.width
-  const py = (event.clientY - box.top) * geometry.value.height / box.height
+  const box = boiteSvg.lireBoite()
+  const preserveAspectRatio = boiteSvg.preserveAspectRatio()
+  const point = box ? pointerToViewBox(event, box, geometry.value, preserveAspectRatio) : null
+  if (!box || !point) return null
+  // La tolérance de 24 px CSS reste exprimée en unités du viewBox (échelle uniforme meet/slice ;
+  // pour `none`, l'échelle la plus grande garde un rayon CSS au plus de 24 px).
+  const transform = viewBoxTransform(box, geometry.value, preserveAspectRatio)
+  const tolerance = 24 / Math.max(transform.scaleX, transform.scaleY)
   const candidates = plotted.value.filter((plot) => plot.inside)
-  return nearestScatterPoint(candidates, px, py, 24 * geometry.value.width / box.width)?.point ?? null
+  return nearestScatterPoint(candidates, point.x, point.y, tolerance)?.point ?? null
 }
 
 /** Zoom to `next`, keeping the data under the anchor fractions fixed. Returns whether it changed. */
@@ -296,7 +306,7 @@ function panBy(pixelsX: number, pixelsY: number): void {
 function onWheel(event: WheelEvent): void {
   const pinch = event.ctrlKey || event.metaKey
   if (!pinch && !zoomed.value) return
-  const { fx, fy } = plotFraction(event, event.currentTarget as SVGSVGElement)
+  const { fx, fy } = plotFraction(event)
   const changed = setZoom(zoom.value * wheelZoomFactor(event.deltaY, event.deltaMode), fx, fy)
   if (pinch || changed) event.preventDefault()
 }
@@ -311,11 +321,12 @@ function onPointerMove(event: PointerEvent): void {
       drag.moved = true
     }
     if (drag.moved) {
-      const box = (event.currentTarget as SVGSVGElement).getBoundingClientRect()
-      if (box.width && box.height) {
+      const box = boiteSvg.lireBoite()
+      const transform = box ? viewBoxTransform(box, geometry.value, boiteSvg.preserveAspectRatio()) : null
+      if (transform && transform.scaleX && transform.scaleY) {
         panBy(
-          (event.clientX - drag.x) * geometry.value.width / box.width,
-          (event.clientY - drag.y) * geometry.value.height / box.height,
+          (event.clientX - drag.x) / transform.scaleX,
+          (event.clientY - drag.y) / transform.scaleY,
         )
       }
       drag.x = event.clientX
@@ -458,6 +469,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
             </CahierActionButton>
           </div>
           <svg
+            ref="svg"
             class="cahier-scatter-svg"
             :class="{ 'is-zoomed': zoomed }"
             :viewBox="`0 0 ${geometry.width} ${geometry.height}`"

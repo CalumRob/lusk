@@ -31,6 +31,7 @@ import {
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
 import type { FigureBarDropGesture, FigureBarSort, FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import { libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -89,9 +90,13 @@ watch(
 )
 /** Un clic bascule l'appartenance d'une barre à la sélection (multi-sélection par id stable). */
 function surSelectionBar(barId: string): void {
+  // Un membre généré (#1487) sélectionne sa sous-barre parente, seule unité
+  // éditable dans la spec ; le panneau montre alors le binding développé.
+  const parent = props.modele?.bars.find((barre) => barre.id === barId)?.generatedBy
+  const cible = parent ?? barId
   const ens = new Set(selection.value)
-  if (ens.has(barId)) ens.delete(barId)
-  else ens.add(barId)
+  if (ens.has(cible)) ens.delete(cible)
+  else ens.add(cible)
   selection.value = idsDesBarres().filter((id) => ens.has(id))
 }
 
@@ -219,8 +224,7 @@ function onTerritoireChoisi(barId: string | null, segmentIndex: number, territoi
 
 /** Le nom du territoire d'un segment, pour le déclencheur du menu. */
 function libelleTerritoire(binding: FigureTerritoryBinding): string {
-  if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
-  return props.reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
+  return libelleTerritoireBinding(binding, props.reference)
 }
 
 const menuOuvert = ref<string | null>(null)

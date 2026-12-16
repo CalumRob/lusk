@@ -122,6 +122,8 @@ export interface FigureCourbeSerieModel {
   missing: boolean
   /** L'index écrit par l'auteur : le nom et la couleur gardent leur rang. */
   sourceIndex: number
+  /** L'id de la série parente quand cette série est générée (#1487). */
+  generatedBy?: string
 }
 
 export interface FigureCourbeLegendEntry {

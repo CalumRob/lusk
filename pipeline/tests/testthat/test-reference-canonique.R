@@ -175,54 +175,6 @@ test_that("un désaccord squelette/classification échoue fort", {
 # Aucun producteur de payload ne doit jamais retomber sur les lignes du thème
 # quand la dimension canonique manque (le vieux référentiel 1 200 communes
 # sans îles, avec une version qui paraît valide, était le bug).
-test_that("chaque producteur de payload échoue fort sans référence canonique", {
-  msg <- "[Rr]éférence territoriale canonique absente"
-
-  # #1359 PR3 : Démographie n'a plus de producteur de payload.
-  # #1360 PR3 : Économie non plus (seam `publier` retiré).
-  # #1362 PR3 : Milieux non plus (dernier thème classique retiré) — le
-  # chemin compute_payload est supprimé ; Mobilité reste le seul
-  # représentant fail-closed (les deux assertions ci-dessous).
-  expect_error(
-    construire_payload_mobilite(
-      NULL, base_epci_canonique_1056(), vintages_mobilite()
-    ),
-    msg
-  )
-  # Le seam publier Mobilité valide AVANT toute lecture du cache : un base
-  # XLSX manquant ne peut pas produire une référence de repli silencieuse.
-  expect_error(publier_mobilite(list()), msg)
-})
-
-# --- Revue #1057, point 2 : TOUTE voie de publication, même Mobilité --------
-test_that("construire_payload_mobilite publie la même référence canonique", {
-  base <- base_epci_canonique_1056()
-  reference <- reference_territoires_canonique(
-    base, classes_densite_canonique_1056(), littoral_canonique_1056()
-  )
-  pop <- pop_canonique_1056()
-  # Le seul analytique que le squelette Mobilité consomme est le poids-adresse.
-  analytiques <- list(mobilite_communes = tibble::tibble(
-    commune = pop$code_commune, n_adresses = as.numeric(pop$population)
-  ))
-
-  # Les builders lourds de Mobilité sont hors périmètre de cette preuve : on
-  # vérifie UNIQUEMENT que le seam publie la dimension injectée, pas les faits.
-  local_mocked_bindings(
-    construire_indicateurs_mobilite = function(analytiques, territoires,
-                                              vintages, ...) tibble::tibble(),
-    construire_apercu_mobilite = function(territoires) list(),
-    validate_payload = function(...) invisible(NULL),
-    .package = "lusk"
-  )
-
-  p <- construire_payload_mobilite(
-    analytiques, base, vintages_mobilite(),
-    classes_littoral = littoral_canonique_1056(), reference = reference
-  )
-  expect_identical(p$territoires, reference)
-})
-
 test_that("Programmes ne prend AUCUNE référence de territoire en entrée", {
   # Le sixième thème n'a pas de table `territoires` dans son payload v1
   # (retiré, #1364 PR3) et son assembleur v2 ne prend pas la référence en

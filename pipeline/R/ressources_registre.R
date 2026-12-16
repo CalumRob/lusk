@@ -740,8 +740,8 @@ verifier_contrat_registre_agregats <- function(agregats,
     # (issue #1424 S7 P0 : les ex-wrappers `vintages_<thème>()` qui ne faisaient
     # que projeter leur manifeste sont supprimés) ; non-NULL = calcul réel
     # conservé sous son nom de contenu (vintages_dpe : le repli DPE sur le
-    # cache ; vintages_mobilite : la source composite OCS-GE réseaux + les
-    # épingles du raccordement).
+    # cache ; vintages_surface_routiere / vintages_raccordement : leurs sources
+    # composites et épingles).
     if (!is.null(entree$vintages_builder)) {
       builder_existe(entree$vintages_builder, slug)
     }

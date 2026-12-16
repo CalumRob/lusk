@@ -1,0 +1,306 @@
+/**
+ * Le rattachement générateur partagé des Figures (#1487) : résolution de sa
+ * source, comptage pur des membres retenus/éligibles, et déploiement du modèle
+ * pour les Barres et les Courbes.
+ *
+ * Un générateur ne stocke jamais ses membres : sa source se résout comme un
+ * rattachement ordinaire (`resoudreTerritoire`), ses membres sont les
+ * descendants de cette source au niveau explicite demandé, retenus par le
+ * filtre effectif via le moteur existant de `filtre.ts`. Inconnu et Non ne
+ * sont jamais retenus.
+ */
+
+import type { Territoire } from '@/payload/types'
+
+import {
+  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureTerritoireDeveloppeLabel,
+} from '../../content'
+import type {
+  FigureBar, FigureBarGroup, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
+} from '../barres/types'
+import {
+  FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, sousBarres,
+} from '../barres/types'
+import type { FigureCourbeSerie, FigureCourbeSpec } from '../courbe/types'
+import { idSerie } from '../courbe/types'
+import type { FigureLevel } from '../types'
+import type { CohortIndexMap } from './cohortes'
+import type { ContexteFiltre, FiltreExpression } from './filtre'
+import { combinerFiltresEt, membresAuNiveau, rangNiveau, resoudreFiltre } from './filtre'
+import type { FigureDiscoveryResource } from '../discovery'
+
+/** Le territoire que la référence porte : sa région, jamais un identifiant ou un nom écrit ici. */
+export function regionDeLaReference(reference: readonly Territoire[]): Territoire | null {
+  return reference.find((candidate) => candidate.type === 'region') ?? null
+}
+
+export interface TerritoireResolu {
+  territoire: Territoire
+  niveau: FigureLevel
+}
+
+/** Résout le rattachement d'un segment ou d'une série : Cahier, fixe ou source génératrice. */
+export function resoudreTerritoire(
+  binding: FigureTerritoryBinding,
+  cahier: Territoire | null,
+  reference: readonly Territoire[],
+): TerritoireResolu | null {
+  if (binding.kind === 'generator') return resoudreTerritoire(binding.source, cahier, reference)
+  if (binding.kind === 'fixed') {
+    const trouve = reference.find((candidate) => candidate.type === binding.type && candidate.territoire === binding.id)
+    return {
+      territoire: trouve ?? { territoire: binding.id, type: binding.type, nom: binding.id, departement: null, epci: null },
+      niveau: binding.type,
+    }
+  }
+  const defaut = cahier ?? regionDeLaReference(reference)
+  if (!defaut) return null
+  return { territoire: defaut, niveau: defaut.type }
+}
+
+/** La source d'un binding : celle du générateur, ou le binding lui-même. */
+export function sourceDeBinding(binding: FigureTerritoryBinding): FigureTerritorySource {
+  return binding.kind === 'generator' ? binding.source : binding
+}
+
+/** Copie défensive d'une source de rattachement (jamais partagée entre deux écritures). */
+export function copierSource(source: FigureTerritorySource): FigureTerritorySource {
+  return source.kind === 'cahier'
+    ? { kind: 'cahier' }
+    : { kind: 'fixed', type: source.type, id: source.id }
+}
+
+/** Le libellé d'affichage d'un rattachement territorial (#1487), partagé par les toiles. */
+export function libelleTerritoireBinding(
+  binding: FigureTerritoryBinding,
+  reference: readonly Territoire[],
+): string {
+  if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
+  if (binding.kind === 'generator') {
+    const source = binding.source
+    const sourceLabel = source.kind === 'cahier'
+      ? FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
+      : reference.find((t) => t.type === source.type && t.territoire === source.id)?.nom ?? source.id
+    return figureTerritoireDeveloppeLabel(sourceLabel, binding.level)
+  }
+  return reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
+}
+
+/** Le niveau de lecture d'un binding : fixe → son type, générateur → son niveau membre, Cahier → défaut. */
+export function niveauLecteurBinding(
+  binding: FigureTerritoryBinding,
+  niveauCahier: FigureLevel,
+): FigureLevel {
+  if (binding.kind === 'generator') return binding.level
+  if (binding.kind === 'fixed') return binding.type
+  return niveauCahier
+}
+
+export interface OptionsMembresGenerateur {
+  cahier?: Territoire | null
+  cohorts?: CohortIndexMap
+  discovery?: readonly FigureDiscoveryResource[]
+  territoireFocal?: Territoire | null
+}
+
+export interface MembresGenerateur {
+  eligibles: readonly Territoire[]
+  retenus: readonly Territoire[]
+}
+
+/**
+ * Helper pur de comptage (#1487) : retenus / éligibles par (source, niveau,
+ * filtre effectif, référence). Aucune donnée n'est chargée : les candidats
+ * viennent de la référence et le filtre effectif du moteur existant.
+ */
+export function compterMembresGenerateur(
+  source: FigureTerritorySource,
+  niveau: FigureLevel,
+  filtreEffectif: FiltreExpression | null | undefined,
+  reference: readonly Territoire[],
+  options: OptionsMembresGenerateur = {},
+): MembresGenerateur {
+  const sourceResolu = resoudreTerritoire(source, options.cahier ?? null, reference)
+  if (!sourceResolu) return { eligibles: [], retenus: [] }
+  // Les membres sont strictement sous la source : même niveau ou plus haut = aucun membre.
+  if (rangNiveau(niveau) >= rangNiveau(sourceResolu.niveau)) return { eligibles: [], retenus: [] }
+  const ctx: ContexteFiltre = {
+    reference,
+    cohorts: options.cohorts ?? new Map(),
+    discovery: options.discovery ?? [],
+    territoireFocal: options.territoireFocal ?? options.cahier ?? null,
+  }
+  const { candidats, passants } = membresAuNiveau(filtreEffectif, sourceResolu.territoire, niveau, ctx)
+  return { eligibles: candidats, retenus: passants }
+}
+
+/* --------------------------------------------------- déploiement au modèle */
+
+export interface ContexteDeploiement {
+  reference: readonly Territoire[]
+  cahier: Territoire | null
+  filtreFigure: FiltreExpression | null | undefined
+  erreurFigure?: string | null
+  cohorts: CohortIndexMap
+  discovery: readonly FigureDiscoveryResource[]
+}
+
+export interface DeploiementBarres {
+  bars: FigureBarGroup[]
+  generatedBy: ReadonlyMap<string, string>
+}
+
+/** Un id libre dans l'ensemble pris : `base`, sinon `base-2`, `base-3`… (un seul propriétaire de la boucle). */
+function idLibre(base: string, pris: Set<string>): string {
+  let candidat = base
+  if (pris.has(candidat)) {
+    let suffixe = 2
+    while (pris.has(`${base}-${suffixe}`)) suffixe += 1
+    candidat = `${base}-${suffixe}`
+  }
+  pris.add(candidat)
+  return candidat
+}
+
+function membresDuGenerateur(
+  source: FigureTerritorySource,
+  niveau: FigureLevel,
+  filtreEffectif: FiltreExpression | null | undefined,
+  erreur: boolean,
+  ctx: ContexteDeploiement,
+): readonly Territoire[] {
+  if (erreur) return []
+  return compterMembresGenerateur(source, niveau, filtreEffectif, ctx.reference, {
+    cahier: ctx.cahier,
+    cohorts: ctx.cohorts,
+    discovery: ctx.discovery,
+    territoireFocal: ctx.cahier,
+  }).retenus
+}
+
+/**
+ * Déploie les segments générateurs d'une part Barres (#1487) en sous-barres
+ * ou créneaux membres, avant la composition ordinaire : les lois de noms,
+ * couleurs, légendes et filtres restent celles du modèle existant. Un document
+ * sans générateur traverse ce déploiement tel quel.
+ */
+export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): DeploiementBarres {
+  const plats = sousBarres(spec)
+  const aGenerateur = plats.some((sous) => sous.barre.segments.some((segment) => segment.territory.kind === 'generator'))
+  if (!aGenerateur) return { bars: spec.bars, generatedBy: new Map() }
+
+  const generatedBy = new Map<string, string>()
+  const pris = new Set<string>()
+  for (const sous of plats) {
+    pris.add(idBarre(sous.barre, sous.indexPlat))
+    pris.add(idGroupe(sous.groupe, sous.indexGroupe))
+  }
+  const indexPlatParBarre = new Map<FigureBar, number>(plats.map((sous) => [sous.barre, sous.indexPlat]))
+  const groupes = groupesDesBarres(spec)
+  const out: FigureBarGroup[] = []
+
+  for (const [indexGroupe, groupe] of groupes.entries()) {
+    const groupeId = idGroupe(groupe, indexGroupe)
+    let barresEnCours: FigureBar[] = []
+    let residuelEmis = false
+    /** Émet les barres résiduelles au fil de la séquence ; un groupe scindé après un premier morceau reçoit un id dérivé stable. */
+    const emettreResiduel = (): void => {
+      if (!barresEnCours.length) return
+      const id = residuelEmis ? idLibre(`${groupeId}::suite`, pris) : groupeId
+      residuelEmis = true
+      out.push({ ...groupe, id, barres: barresEnCours })
+      barresEnCours = []
+    }
+
+    for (const barre of groupe.barres) {
+      const parentId = idBarre(barre, indexPlatParBarre.get(barre) ?? 0)
+      const aUnGenerateur = barre.segments.some((segment) => segment.territory.kind === 'generator')
+      if (!aUnGenerateur) {
+        barresEnCours.push(barre)
+        continue
+      }
+      const filtreBarre = resoudreFiltre(barre.filtre)
+      const arbreEffectif = combinerFiltresEt(ctx.filtreFigure, filtreBarre.arbre)
+      const erreur = Boolean(ctx.erreurFigure || filtreBarre.erreur)
+
+      const segmentsOrdinaires = barre.segments.filter((segment) => segment.territory.kind !== 'generator')
+      if (segmentsOrdinaires.length) {
+        barresEnCours.push({ ...barre, segments: segmentsOrdinaires })
+      }
+
+      for (const segment of barre.segments) {
+        if (segment.territory.kind !== 'generator') continue
+        const binding = segment.territory
+        const placement = segment.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT
+        const membres = membresDuGenerateur(binding.source, binding.level, arbreEffectif, erreur, ctx)
+        if (placement === 'nouveaux-groupes') {
+          // Les créneaux membres prennent la place du parent : les barres
+          // résiduelles précédentes sont émises avant eux, les suivantes après.
+          emettreResiduel()
+        }
+        for (const membre of membres) {
+          const id = idLibre(`${parentId}::${membre.territoire}`, pris)
+          generatedBy.set(id, parentId)
+          const membreSegment: FigureBarSegment = {
+            cell: segment.cell,
+            territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
+          }
+          const barreMembre: FigureBar = {
+            id,
+            segments: [membreSegment],
+            ...(barre.demiTeinte ? { demiTeinte: true } : {}),
+            ...(barre.filtre ? { filtre: barre.filtre } : {}),
+          }
+          if (placement === 'nouveaux-groupes') {
+            const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
+            out.push({ id: idGroupeMembre, barres: [barreMembre] })
+          } else {
+            barresEnCours.push(barreMembre)
+          }
+        }
+      }
+    }
+
+    emettreResiduel()
+  }
+  return { bars: out, generatedBy }
+}
+
+export interface DeploiementCourbes {
+  series: FigureCourbeSerie[]
+  generatedBy: ReadonlyMap<string, string>
+}
+
+/**
+ * Déploie les séries génératrices d'une part Courbe (#1487) en séries membres
+ * contiguës à leur place, avant la composition ordinaire : les lois de noms,
+ * couleurs, légendes et filtres restent celles du modèle existant. Un document
+ * sans générateur traverse ce déploiement tel quel.
+ */
+export function deployerCourbes(courbe: FigureCourbeSpec, ctx: ContexteDeploiement): DeploiementCourbes {
+  const aGenerateur = courbe.series.some((serie) => serie.territory.kind === 'generator')
+  if (!aGenerateur) return { series: courbe.series, generatedBy: new Map() }
+  const generatedBy = new Map<string, string>()
+  const pris = new Set<string>(courbe.series.map((serie, index) => idSerie(serie, index)))
+  const out: FigureCourbeSerie[] = []
+  courbe.series.forEach((serie, index) => {
+    if (serie.territory.kind !== 'generator') {
+      out.push(serie)
+      return
+    }
+    const parentId = idSerie(serie, index)
+    const binding = serie.territory
+    const membres = membresDuGenerateur(binding.source, binding.level, ctx.filtreFigure, Boolean(ctx.erreurFigure), ctx)
+    for (const membre of membres) {
+      const id = idLibre(`${parentId}::${membre.territoire}`, pris)
+      generatedBy.set(id, parentId)
+      out.push({
+        id,
+        cell: serie.cell,
+        territory: { kind: 'fixed', type: binding.level, id: membre.territoire },
+        ...(serie.demiTeinte ? { demiTeinte: true } : {}),
+      })
+    }
+  })
+  return { series: out, generatedBy }
+}

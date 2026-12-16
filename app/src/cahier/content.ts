@@ -282,6 +282,11 @@ export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
 export const FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL = 'Variable'
 export const FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL = 'Territoire du Cahier'
+/** Libellé d'un rattachement générateur (#1487) : source lisible + niveau membre. */
+export const FIGURE_TERRITOIRE_DEVELOPPE_LABEL = 'Développé'
+export function figureTerritoireDeveloppeLabel(source: string, niveau: FigureLevel): string {
+  return `${FIGURE_TERRITOIRE_DEVELOPPE_LABEL} — ${source} · ${PLURIELS_NIVEAUX[niveau].toLocaleLowerCase('fr-FR')}`
+}
 export const FIGURE_BARRES_NON_DISPONIBLE_LABEL = 'non disponible'
 export const FIGURE_BARRES_MODIFIER_LABEL = 'Modifier'
 export const FIGURE_BARRES_TOTAL_LABEL = 'Total'

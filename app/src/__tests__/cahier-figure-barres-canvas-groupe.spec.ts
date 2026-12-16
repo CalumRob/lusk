@@ -11,6 +11,7 @@ import type {
   FigureBarGroupModel, FigureBarModel, FigureBarsModel, FigureBarsSpec,
 } from '@/cahier/figure/barres/types'
 import type { Territoire } from '@/payload/types'
+import { domRect } from './helpers/domRect'
 
 const reference: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: 'EPCI A' },
@@ -77,7 +78,7 @@ function monter(spec: FigureBarsSpec, modeleFigure: FigureBarsModel) {
 /** Glisse une sous-barre vers clientX (Colonnes, largeur 640, créneau ≈183 px depuis x=64, 2 créneaux + « + »). */
 async function glisser(wrapper: ReturnType<typeof monter>, barreId: string, clientX: number) {
   const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-  svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
   await wrapper.find(`[data-barre-id="${barreId}"]`).trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
   await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX, clientY: 100 })
   await wrapper.find('.cahier-barres__svg').trigger('pointerup')
@@ -175,6 +176,28 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(idsParGroupe(next)).toEqual([['a', 'b', 'c']])
   })
 
+  it('un clic sur un membre généré sélectionne la sous-barre parente et annonce le territoire développé (#1487)', async () => {
+    const spec: FigureBarsSpec = {
+      bars: [{
+        id: 'g1',
+        barres: [{
+          id: 'b1',
+          segments: [{
+            cell: cellule('a'),
+            territory: { kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'commune' },
+            placement: 'dans-groupe',
+          }],
+        }],
+      }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    }
+    const membre = { ...sousBarreModele('b1::22001', 50, 'g1'), generatedBy: 'b1' }
+    const wrapper = monter(spec, modele([groupeModele('g1', [membre])]))
+    await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
+    expect(wrapper.find('[data-panneau]').exists()).toBe(true)
+    expect(wrapper.find('[data-panneau] [data-territoire-declencheur]').text()).toBe('Développé — 53 · communes')
+  })
+
   it('le dessin de la toile est une zone objet non éditable (#1452 revue)', () => {
     const wrapper = monter(specSimple(), modeleSimple())
     expect(wrapper.find('[data-dessin]').attributes('contenteditable')).toBe('false')
@@ -200,7 +223,7 @@ describe('toile de Barres groupées (#1452)', () => {
   it('un petit déplacement au clic ne réordonne rien dans la spec (#1452 revue)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
-    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 340 })
     await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 200, clientY: 100 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 203, clientY: 101 })
     await wrapper.find('.cahier-barres__svg').trigger('pointerup', { clientX: 203, clientY: 101 })
@@ -212,7 +235,7 @@ describe('toile de Barres groupées (#1452)', () => {
     const wrapper = monter(spec, { ...modeleSimple(), orientation: 'lignes' })
     const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
     // Vue 640×170 : créneau ≈ 39 px dès y=16 (2 créneaux + « + ») ; centre du 2ᵉ ≈ y=75.
-    svg.getBoundingClientRect = () => ({ width: 640, height: 170, left: 0, top: 0, right: 640, bottom: 170, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    svg.getBoundingClientRect = () => domRect({ width: 640, height: 170 })
     await wrapper.find('[data-barre-id="a"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
     await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 300, clientY: 75 })
     await wrapper.find('.cahier-barres__svg').trigger('pointerup')

@@ -364,9 +364,8 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
     arguments_brut[[nom_fait]] <- faits_transmis[[nom_fait]]
   }
   # #1363 PR1 (§2.5) : le trait raccordement fournit le chemin de l'épingle au
-  # brut qui le déclare en argument (construire_brut_raccordement). L'ancien
-  # construire_donnees_mobilite (seam v1, slug mobilite) ne déclare pas cet
-  # argument : le dispatch se fait sur formals(), jamais sur le slug.
+  # brut qui le déclare en argument (construire_brut_raccordement). Le dispatch
+  # se fait sur formals(), jamais sur le slug.
   trait_brut <- NULL
   if (isTRUE(entree$raccordement)) {
     if ("raccordement_raccordement" %in% formels_brut) {
@@ -388,8 +387,9 @@ grappe_couche1 <- function(entree, mode = MODE_RUN, cache = CACHE_RUN) {
   # supprimés). `vintages_builder = NULL` = projection directe du
   # sous-ensemble du registre (`vintages_depuis_manifest(sources_pour(ids),
   # cache = …)`) ; non-NULL = calcul réel conservé sous son nom courant
-  # (vintages_dpe : le repli DPE sur le cache ; vintages_mobilite : la
-  # source composite OCS-GE réseaux + les épingles), appelé par symbole —
+  # (vintages_dpe : le repli DPE sur le cache ; vintages_surface_routiere,
+  # vintages_offre_tc et vintages_raccordement : leurs sources composites et
+  # épingles), appelé par symbole —
   # le cache atteint le builder qui le déclare (dispatch sur la signature).
   # Le builder est résolu par son NOM du registre, à la construction
   # seulement (jamais dans la commande).

@@ -8,6 +8,50 @@
 # brut `brut_raccordement` est la sortie du lecteur canonique de l'artefact
 # épinglé (§2.5) ; aucune valeur n'est recalculée ici.
 
+# VINTAGES_RACCORDEMENT -----------------------------------------------------------
+# Les DEUX faits de vintage CONSTRUITS du raccordement national (#486, #728) :
+# la matrice GTFS nationale figée et la population RP 2023 épinglées sous
+# inst/extdata ne sont PAS des sources téléchargées — elles n'ont pas de ligne
+# de manifeste — mais ce sont des données VERSIONNÉES (la recette figée et les
+# empreintes sha256 de artefact_raccordement_national.R / calcul_raccordement.R).
+# La ligne historique mairie `matrice_temps_mairies` est morte avec sa chaîne
+# (Q-M11, #1363 PR5). Les sources d'attestation restent sncf_voyageurs et
+# dila_bdl (déclarées au registre).
+VINTAGES_RACCORDEMENT <- tibble::tribble(
+  ~id, ~source, ~version, ~licence, ~date_reference, ~date_publication,
+  "population_raccordement",
+  paste0("INSEE — Recensement de la population 2023 : la population totale ",
+         "des 1 202 communes bretonnes COG 2025 (le dénominateur W = ",
+         "3 449 370), transcription épinglée du run de recherche vérifié ",
+         "(calcul_raccordement.R, issue #486)"),
+  "2023", "lov2", "2023-01-01", "2026-08-26",
+  "raccordement_gtfs_national",
+  paste0("Lusk — matrice nationale GTFS de raccordement, trajets planifiés ",
+    "aller simples par arrêts communaux (Korrigo v80630 + SNCF national ",
+    "acquis le 2026-10-10 ; mesure le 2026-10-21)"),
+  "2026-10-21", "odbl", "2026-10-10", "2026-10-10"
+)
+
+RACCORDEMENT_NATIONAL_PIN_IDS <- c(
+  "raccordement_national_envelope", "raccordement_national_matrix",
+  "population_raccordement")
+# Fonction à l'appel (revue #1439, règle d'ordre de chargement) : les trois
+# empreintes épinglées vivent dans artefact_raccordement_national.R.
+raccordement_national_pin_sha256 <- function() {
+  c(
+    raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
+    raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
+    population_raccordement = POPULATION_RACCORDEMENT_SHA256)
+}
+
+# The national curve is derived from these three byte-pinned package inputs.
+# Going forward their observed hashes travel in source-digests.json; a pre-existing
+# kept sortie requires the explicit operator attestation accepted by the owner.
+declaration_source_derivee_raccordement <- function() list(
+  source_id = "raccordement_gtfs_national", kind = "package",
+  inputs = RACCORDEMENT_NATIONAL_PIN_IDS,
+  expected_sha256 = raccordement_national_pin_sha256())
+
 # construire_brut_raccordement --------------------------------------------------
 # Le brut du raccordement (issue #1363 PR1, §2.5) : reçoit la cible du trait
 # `raccordement_raccordement` (chemin de l'épingle rendu par le graphe) et rend
@@ -26,12 +70,11 @@ construire_brut_raccordement <- function(cache = "data/raw",
 # vintages_raccordement ---------------------------------------------------------
 # La table des vintages du raccordement v2 (issue #1363 PR1) : les deux lignes
 # épinglées du modèle national (population RP 2023 et matrice GTFS nationale
-# figée) — la ligne historique mairie `matrice_temps_mairies` meurt avec la
-# chaîne mairie (Q-M11, retrait au slice suivant). Les sources d'attestation
-# restent sncf_voyageurs et dila_bdl (déclarées au registre).
+# figée) — la ligne historique mairie-mairie est retirée avec sa chaîne
+# (Q-M11, #1363 PR5). Les sources d'attestation restent sncf_voyageurs et
+# dila_bdl (déclarées au registre).
 vintages_raccordement <- function(cache = "data/raw") {
-  VINTAGES_RACCORDEMENT %>%
-    dplyr::filter(id != "matrice_temps_mairies")
+  VINTAGES_RACCORDEMENT
 }
 
 # construire_agregats_raccordement ----------------------------------------------

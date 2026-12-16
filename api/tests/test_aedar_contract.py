@@ -332,7 +332,9 @@ def test_aedar_density_class_summaries_are_comparison_input_and_source_bound():
     root = Path(__file__).resolve().parents[2]
     schema = (root / "api/schema.sql").read_text(encoding="utf-8")
     migration = (root / "api/migrations/042_aedar_density_class_summaries.sql").read_text(encoding="utf-8")
-    producer = (root / "pipeline/R/aedar_aggregates.R").read_text(encoding="utf-8")
+    # The density-class preset producer was retired with its cohort preset
+    # (Q-A3 #1363 PR5), so there is no producer source text left to assert;
+    # the schema, migration and reader contract below stays.
     reader = inspect.getsource(aedar_reads._aedar_density_class_summary_records)
     for source in (schema, migration):
         assert "aedar_density_class_summary" in source
@@ -341,16 +343,12 @@ def test_aedar_density_class_summaries_are_comparison_input_and_source_bound():
             assert identity in source
         assert "density_summary_row_count" in source
         assert "density_summary_typequ_count" in source
-    assert "density_class_summaries" in producer
-    assert "project_aedar_density_class_summary" in producer
-    assert "aedar_density_class_summary" in producer
     assert "comparison_content_version=%s" in reader
     assert "aedar_version != marker[2]" in reader
     assert "reference_version != marker[3]" in reader
     assert "input_version != marker[4]" in reader
     assert "n_typequ != marker[16]" in reader
     assert "235" not in reader
-    assert "typequ_count=length(metadata$typequ_axis)" in producer
     assert "sum(" not in reader.lower() and "group by" not in reader.lower()
 
 

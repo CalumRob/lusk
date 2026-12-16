@@ -238,7 +238,10 @@ test_that("construire_donnees_subventions : le seam d'ingestion depuis le cache"
     .package = "lusk"
   )
 
-  donnees <- construire_donnees_subventions(cache = "cache-test")
+  # Issue #1473 : le chemin est un fait du registre passé en argument.
+  fichier <- file.path("cache-test", "subventions_attribuees_scdl0.csv")
+  donnees <- construire_donnees_subventions(cache = "cache-test",
+                                            fichier_subventions_scdl = fichier)
 
   # la liste nommée du thème : la table normalisée des conventions
   expect_named(donnees, "conventions")
@@ -429,17 +432,23 @@ test_that("construire_brut_subventions : le brut est la table des conventions du
     montant = 100)
   appels <- new.env()
   local_mocked_bindings(
-    construire_donnees_subventions = function(cache) {
+    construire_donnees_subventions = function(cache, fichier_subventions_scdl) {
       appels$cache <- cache
+      appels$fichier <- fichier_subventions_scdl
       list(conventions = table_attendue)
     },
     .package = "lusk"
   )
+  # Issue #1473 : le chemin du fichier est le fait `fichier_subventions_scdl`
+  # que le graphe fige (faits_registre_brut()) et passe au builder.
+  fichier <- file.path("cache-test", "subventions_attribuees_scdl0.csv")
 
-  brut <- construire_brut_subventions(cache = "cache-test")
+  brut <- construire_brut_subventions(cache = "cache-test",
+                                      fichier_subventions_scdl = fichier)
 
   expect_identical(brut, table_attendue)
   expect_identical(appels$cache, "cache-test")
+  expect_identical(appels$fichier, fichier)
 })
 
 test_that("construire_donnees_subventions : une source absente du cache s'arrête bruyamment", {
@@ -452,7 +461,10 @@ test_that("construire_donnees_subventions : une source absente du cache s'arrêt
     .package = "lusk"
   )
   expect_error(
-    construire_donnees_subventions(cache = "cache-test"),
+    construire_donnees_subventions(
+      cache = "cache-test",
+      fichier_subventions_scdl =
+        file.path("cache-test", "subventions_attribuees_scdl0.csv")),
     "subventions_attribuees_scdl0"
   )
 })
