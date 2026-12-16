@@ -339,10 +339,12 @@ function directionPour(cle: string): DirectionRang | null {
 
 type BaseComparaison = NumericFact['comparisonBasis']
 
-function statistiquesRessource(ressourceLue: RessourceLue, ligne: LigneRessource): {
+export function statistiquesRessource(ressourceLue: RessourceLue, ligneIndex: number): {
   kind: StatistiqueReference
   basis: BaseComparaison
 } {
+  const ligne = ressourceLue.lignes[ligneIndex]
+  if (!ligne) throw new Error(`Ligne ${ligneIndex} absente de ${ressourceLue.id}.`)
   if (ressourceLue.descripteur.composable) {
     return { kind: 'moyenne_poolee', basis: 'groupe-moyenne-poolee' }
   }
@@ -358,14 +360,13 @@ function statistiquesRessource(ressourceLue: RessourceLue, ligne: LigneRessource
 function comparaisonPour(
   ressourceLue: RessourceLue,
   ligneIndex: number,
-  ligne: LigneRessource,
   propre: number | null,
   focalPos: number,
   direction: DirectionRang | null,
   referenceV2: Reference,
   comparaison: ComparaisonMobiliteV2 | null,
 ): { comparison: FactComparison | null; basis: BaseComparaison } {
-  const { kind, basis } = statistiquesRessource(ressourceLue, ligne)
+  const { kind, basis } = statistiquesRessource(ressourceLue, ligneIndex)
   if (comparaison === null || direction === null) return { comparison: null, basis }
   const { scope, groupe } = comparaison
   const statistique = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference: referenceV2 })
@@ -426,7 +427,6 @@ function construireFact(ctx: ContexteAcquisition, definition: DefinitionFact): N
   const { comparison, basis } = comparaisonPour(
     ressourceLue,
     ligneIndex,
-    ligne,
     valeur,
     ctx.focalPos,
     direction,

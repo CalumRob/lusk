@@ -8,6 +8,7 @@ import type {
   MobiliteShareEvidence,
 } from '@/fiche/content/themeContent'
 import type { NumericFact } from '@/fiche/content/territoryFacts'
+import { comparaisonSansStatistique, LIBELLES_STATISTIQUE_REFERENCE } from '@/fiche/content/territoryFacts'
 import {
   mobiliteBarReadings,
   mobiliteBarTooltipRows,
@@ -489,5 +490,19 @@ describe('Mobilité ratio scalar owner formatter (#1022)', () => {
     expect(ratio(0).value.fact.value).toBe(0)
     expect(ratio(0.04).value.fact.value).toBe(0.04)
     expect(mobiliteRatioDisplayValue(ratio(0.04))).toBe('0')
+  })
+})
+
+describe('retrait de la statistique d’un libellé de comparaison (#1505)', () => {
+  it.each(Object.values(LIBELLES_STATISTIQUE_REFERENCE))(
+    'retire « %s des » et garde la portée seule',
+    (statistique) => {
+      expect(comparaisonSansStatistique(`${statistique} des communes bretonnes`)).toBe('communes bretonnes')
+    },
+  )
+
+  it('laisse intact un libellé sans préfixe statistique', () => {
+    expect(comparaisonSansStatistique('communes de EPCI X')).toBe('communes de EPCI X')
+    expect(comparaisonSansStatistique(null)).toBeNull()
   })
 })

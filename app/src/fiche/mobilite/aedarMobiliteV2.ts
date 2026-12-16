@@ -43,7 +43,7 @@ import { libelleCleV2 } from '@/contenu/libellesV2'
 import { rangOrienteDeLigne } from '@/comparaison/rangOriente'
 import { comparisonScopeLabel } from '@/fiche/content/comparisonScopeLabel'
 import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
-import type { ComparisonRank, ComparisonScope, TerritoryIdentity } from '@/fiche/content/territoryFacts'
+import type { ComparisonRank, ComparisonScope, StatistiqueReference, TerritoryIdentity } from '@/fiche/content/territoryFacts'
 import type { AedarFact, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type {
   AedarComparisonCell,
@@ -68,7 +68,7 @@ import type {
 import { sourceIdentity, uniqueBy, uniqueSources } from '@/fiche/content/sourceRegister'
 import { sourceDepuisDescripteur } from '@/contenu/decouverteV2'
 import { sourcesDeCellule, sourcesDescripteur } from '@/fiche/content/sourcesV2'
-import { trouverLigne } from './donneesMobiliteV2'
+import { statistiquesRessource, trouverLigne } from './donneesMobiliteV2'
 import type { ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
 type AedarReady = Extract<import('@/fiche/content/aedarV2Contract').AedarFetchResult, { status: 'ready' }>
@@ -167,6 +167,7 @@ interface ResumeConstruit {
   readonly comparison: AedarComparisonEvidence | null
   readonly source: SourceAedar | null
   readonly contentVersion: string
+  readonly statisticKind: StatistiqueReference | null
 }
 
 function libellePortee(scope: ComparisonScope, territory: TerritoryIdentity): string | null {
@@ -174,10 +175,14 @@ function libellePortee(scope: ComparisonScope, territory: TerritoryIdentity): st
   return portee ?? scope.label ?? null
 }
 
-function libelleComparaisonResume(scope: ComparisonScope, territory: TerritoryIdentity): string | null {
+function libelleComparaisonResume(
+  scope: ComparisonScope,
+  territory: TerritoryIdentity,
+  kind: StatistiqueReference | null,
+): string | null {
   const portee = libellePortee(scope, territory)
-  if (!portee) return null
-  return `${libelleStatistiqueReference('moyenne_poolee')} des ${portee}`
+  if (!portee || kind === null) return null
+  return `${libelleStatistiqueReference(kind)} des ${portee}`
 }
 
 function intentionDepuisScope(scope: ComparisonScope): AedarComparisonIntent {
@@ -220,7 +225,7 @@ function celluleComparaison(options: CelluleComparaisonOptions): AedarComparison
     group_coverage_status: valeurGroupe === null ? null : 'covered',
     group_n_addresses: null,
     group_n_observed: null,
-    statistic: 'pooled',
+    statistic: statistiquesRessource(ressourceLue, ligneIndex).kind,
     source_id: source.source_id,
     vintage_id: source.vintage_id,
     reference_date: source.reference_date,
@@ -241,7 +246,10 @@ function construireResume(
 ): ResumeConstruit {
   const diversite = ressources.get(RESSOURCE_DIVERSITE) ?? null
   const volume = ressources.get(RESSOURCE_VOLUME) ?? null
-  if (!diversite && !volume) return { summary: null, comparison: null, source: null, contentVersion: 'v2' }
+  if (!diversite && !volume) return { summary: null, comparison: null, source: null, contentVersion: 'v2', statisticKind: null }
+  const statisticKind = diversite?.lignes.length
+    ? statistiquesRessource(diversite, 0).kind
+    : volume?.lignes.length ? statistiquesRessource(volume, 0).kind : null
   const token = [diversite?.contentHash, volume?.contentHash].filter(Boolean).join('+') || 'v2'
   const resumeSource = diversite
     ? sourceDeCellule(diversite, 0, positionFocale(diversite, focalPos))
@@ -346,7 +354,7 @@ function construireResume(
     readings,
     provenance: { contentVersion: token, sources: sourcesResume },
   }
-  const comparisonLabel = comparaison ? libelleComparaisonResume(comparaison.scope, territory) : null
+  const comparisonLabel = comparaison ? libelleComparaisonResume(comparaison.scope, territory, statisticKind) : null
   const comparison: AedarComparisonEvidence | null = comparaison && cells.length > 0
     ? {
       label: comparisonLabel ?? comparaison.scope.label ?? 'Groupe comparé',
@@ -357,7 +365,7 @@ function construireResume(
       cells,
     }
     : null
-  return { summary, comparison, source: sourcePrincipale, contentVersion: token }
+  return { summary, comparison, source: sourcePrincipale, contentVersion: token, statisticKind }
 }
 
 /* ---------------------------------------------------------- faits TYPEQU (part) */
@@ -401,6 +409,7 @@ function construireFaitsPart(
         measures[`count_${horizon}_${mode}_share`] = valeur
       }
     }
+    const couvert = Object.values(measures).some((valeurMesure) => valeurMesure !== null)
     return {
       territory_id: cible.id,
       territory_type: cible.type as AedarTerritoryType,
@@ -409,7 +418,7 @@ function construireFaitsPart(
       identity: {},
       n_addresses: nAddresses,
       n_observed: 0,
-      coverage_status: 'covered',
+      coverage_status: couvert ? 'covered' : 'uncovered',
       measures,
       ...source,
     }
@@ -542,7 +551,7 @@ function construireDetailTypequ(
     identity: {},
     n_addresses: nAddresses,
     n_observed: 0,
-    coverage_status: 'covered',
+    coverage_status: Object.values(measures).some((valeurMesure) => valeurMesure !== null) ? 'covered' : 'uncovered',
     measures,
   }
   const comparison: AedarComparisonEvidence | null = groupe && cells.length > 0
@@ -652,7 +661,7 @@ export async function acquerirAedarV2(
     }
   }
   const scope = comparaison?.scope ?? null
-  const comparisonLabelResume = scope ? libelleComparaisonResume(scope, territory) : null
+  const comparisonLabelResume = scope ? libelleComparaisonResume(scope, territory, resume.statisticKind) : null
   const comparisonRequest: AedarComparisonRequest | null = comparaison && scope
     ? {
       intent: intentionDepuisScope(scope),

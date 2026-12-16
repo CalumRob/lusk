@@ -21,7 +21,7 @@ import type {
   MobiliteRaccordementEvidence,
   MobiliteShareEvidence,
 } from '@/fiche/content/themeContent'
-import { libelleStatistiqueReference, type ComparisonRank } from '@/fiche/content/territoryFacts'
+import { comparaisonSansStatistique, libelleStatistiqueReference, type ComparisonRank } from '@/fiche/content/territoryFacts'
 import { formatServedRank, formatServedRankAria, puceRangDirection } from '@/fiche/figureGrammaire'
 import { LIBELLES_DIRECTION } from '@/methodes/indicateurs'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
@@ -101,7 +101,7 @@ export function mobiliteComparisonDirection(comparison: FactComparison | null | 
 }
 
 export function mobiliteComparisonScopeOnly(label: string | null): string | null {
-  return label?.replace(/^(?:Médiane|Moyenne(?: poolée)?|Somme|Minimum|Maximum|Moyenne des valeurs) des /u, '') ?? null
+  return comparaisonSansStatistique(label)
 }
 
 export function mobiliteComparisonDescription(
@@ -540,10 +540,6 @@ export function mobiliteShareReference(options: {
   return fact.reference.value
 }
 
-function shareValueForDisplay(value: number): number {
-  return value
-}
-
 /** The served unit, never an invented percentage. */
 export function mobiliteShareDisplayUnit(figure: CahierMobiliteShareInput): string {
   return figure.unit.trim() || '%'
@@ -554,7 +550,7 @@ export function mobiliteShareVisibleLabel(value: number | null, figure: CahierMo
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
     : `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-      .format(shareValueForDisplay(value))} ${mobiliteShareDisplayUnit(figure)}`
+      .format(value)} ${mobiliteShareDisplayUnit(figure)}`
 }
 
 /** Accessible reading keeps the served value's actual precision. */
@@ -562,7 +558,7 @@ export function mobiliteSharePreciseLabel(value: number | null, figure: CahierMo
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
     : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
-      .format(shareValueForDisplay(value))} ${mobiliteShareDisplayUnit(figure)}`
+      .format(value)} ${mobiliteShareDisplayUnit(figure)}`
 }
 
 export interface CahierMobiliteShareDetail {
@@ -895,7 +891,7 @@ export function mobiliteCurveComparisonDetail(
 ): CahierCurveComparisonDetail | null {
   if (!figure.comparison) return null
   const scope = figure.comparison.scope.label
-    ?? figure.comparisonLabel?.replace(/^(?:Moyenne poolée|Moyenne des valeurs|Moyenne|Médiane) des /u, '')
+    ?? comparaisonSansStatistique(figure.comparisonLabel)
     ?? 'groupe comparé'
   return {
     statistic: figure.comparison.statistic === 'mean' ? 'Moyenne des valeurs' : 'Médiane',

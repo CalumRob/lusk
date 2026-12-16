@@ -704,4 +704,16 @@ describe('comparisonLabelFor — la comparaison réellement servie, jamais le pr
     expect(labelOf(reseauFacts([unavailable(), { ...served(11.5, 'mean'), scope: bretagne }, served(84.5)])))
       .toBe('Moyenne des communes bretonnes')
   })
+
+  it.each([
+    ['groupe-somme', 'Somme'],
+    ['groupe-minimum', 'Minimum'],
+    ['groupe-maximum', 'Maximum'],
+    ['groupe-moyenne-des-valeurs', 'Moyenne des valeurs'],
+    ['groupe-moyenne-poolee', 'Moyenne poolée'],
+  ] as const)('nomme la combinaison publiée %s sans référence servie', (basis, label) => {
+    const indicators = reseauFacts([unavailable(), unavailable(), unavailable()])
+      .map((candidate) => ({ ...candidate, comparisonBasis: basis }))
+    expect(labelOf(indicators)).toBe(`Comparaison indisponible — ${label} des communes de EPCI X`)
+  })
 })

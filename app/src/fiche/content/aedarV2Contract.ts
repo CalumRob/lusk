@@ -7,7 +7,7 @@
  * des types de domaine et de la grammaire de présentation.
  */
 import type { MembreSelection, PresetComparaison, SelectionComparaison } from '../comparisonContext'
-import type { ComparisonRank } from './territoryFacts'
+import type { ComparisonRank, StatistiqueReference } from './territoryFacts'
 import { RANK_DISPLAY_MIN_SIZE } from '../figureGrammaire'
 
 export type AedarTerritoryType = 'commune' | 'epci' | 'departement' | 'region'
@@ -143,7 +143,7 @@ export interface AedarComparisonCell extends Omit<Pick<AedarFact, 'typequ' | 'so
   group_coverage_status: string | null
   group_n_addresses: number | null
   group_n_observed: number | null
-  statistic: 'direct' | 'pooled'
+  statistic: 'direct' | 'pooled' | StatistiqueReference
   rank?: number | null
   rank_size?: number | null
   rank_ties?: number | null

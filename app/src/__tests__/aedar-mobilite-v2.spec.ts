@@ -183,6 +183,8 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     expect(access.evidence.ramps[0]!.territory.car[2]).toBeCloseTo(75, 9)
     expect(access.evidence.ramps[0]!.reference!.car[2]).toBeCloseTo(52.5, 9)
     expect(access.evidence.ramps[0]!.referenceRanks!.car[2]).toMatchObject({ position: 1, size: 3 })
+    expect(aedar.comparison?.label).toBe('Moyenne poolée des communes de EPCI X')
+    expect(aedar.comparison?.cells[0]?.statistic).toBe('moyenne_poolee')
     expect(access.evidence.source).toMatchObject({
       label: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
       version: '2026-v1',
@@ -243,11 +245,12 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     const meanCell = comparison.cells.find((cell) => cell.measure === 'count_15_car_mean')!
     expect(meanCell).toMatchObject({
       typequ: 'B207', group_value: 2.8, group_coverage_status: 'covered',
-      rank: 1, rank_size: 3, direction: 'high',
+      rank: 1, rank_size: 3, direction: 'high', statistic: 'moyenne_poolee',
     })
     const minCell = comparison.cells.find((cell) => cell.measure === 'count_15_car_min')!
     expect(minCell.group_value).toBeCloseTo(0.7 * 3, 9)
     expect(minCell.rank).toBe(1)
+    expect(minCell.statistic).toBe('minimum')
   })
 
   it("Bac à sable sans groupe (sélection vide) : le TYPEQU est lu par cibles, sans comparaison", async () => {
@@ -277,6 +280,18 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     expect(urls).toContain('/api/v2/values/aedar_part?cibles=region%3A53')
     expect(urls).toContain('/api/v2/values/aedar_moyenne?cibles=region%3A53&typequ=B207')
     expect(urls).toContain('/api/v2/values/aedar_distribution?cibles=region%3A53&typequ=B207')
+  })
+
+  it('ne marque pas « covered » un fait aedar_part dont toutes les mesures sont nulles', async () => {
+    const sansMesure = ressources().map((ressource) => ressource.id === 'aedar_part'
+      ? { ...ressource, valeurs: () => null }
+      : ressource)
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: TERRITOIRES, ressources: sansMesure }))
+    const { aedar } = await acquerir('commune', '22001')
+    expect(aedar.detail?.status).toBe('ready')
+    if (aedar.detail?.status !== 'ready') return
+    expect(aedar.detail.facts.length).toBeGreaterThan(0)
+    expect(aedar.detail.facts.every((fact) => fact.coverage_status === 'uncovered')).toBe(true)
   })
 
   it('aucune ressource AEDAR au catalogue : aucune lecture réseau, aucune section inventée', async () => {

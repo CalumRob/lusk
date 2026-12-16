@@ -67,6 +67,19 @@ export function libelleStatistiqueReference(kind: StatistiqueReference | null | 
   return kind ? LIBELLES_STATISTIQUE_REFERENCE[kind] : 'Médiane'
 }
 
+const PREFIXE_STATISTIQUE = new RegExp(
+  `^(?:${Object.values(LIBELLES_STATISTIQUE_REFERENCE)
+    .sort((left, right) => right.length - left.length)
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('|')}) des `,
+  'u',
+)
+
+/** Retire le préfixe « <statistique> des » d'un libellé de comparaison, quel que soit son type. */
+export function comparaisonSansStatistique(label: string | null): string | null {
+  return label === null ? null : label.replace(PREFIXE_STATISTIQUE, '')
+}
+
 export interface ComparisonReference {
   kind: StatistiqueReference
   value: number

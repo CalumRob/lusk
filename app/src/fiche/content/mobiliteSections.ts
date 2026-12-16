@@ -1,5 +1,5 @@
 import { comparisonScopeLabel } from './comparisonScopeLabel'
-import { MOBILITE_RESEAU_MODE_LABELS, libelleStatistiqueReference } from './territoryFacts'
+import { LIBELLES_STATISTIQUE_REFERENCE, MOBILITE_RESEAU_MODE_LABELS, libelleStatistiqueReference } from './territoryFacts'
 import type {
   ComparisonReference,
   FactAvailability,
@@ -289,21 +289,23 @@ function indicatorsFor(facts: TerritoryFacts, keys: readonly string[]): ContentI
  * that is neither a territory mean nor a median names no plain statistic, so
  * the label then keeps the scope alone rather than inventing one.
  */
+const STATISTIQUE_PAR_BASE: Partial<Record<NumericFact['comparisonBasis'], StatistiqueReference>> = {
+  'territory-median': 'median',
+  'territory-mean': 'mean',
+  'groupe-moyenne-poolee': 'moyenne_poolee',
+  'groupe-somme': 'somme',
+  'groupe-minimum': 'minimum',
+  'groupe-maximum': 'maximum',
+  'groupe-moyenne-des-valeurs': 'moyenne_des_valeurs',
+}
+
 function comparisonStatisticLabel(
   comparison: FactComparison,
   basis: NumericFact['comparisonBasis'],
 ): string | null {
   if (comparison.reference) return libelleStatistiqueReference(comparison.reference.kind)
-  switch (basis) {
-    case 'territory-median': return 'Médiane'
-    case 'territory-mean': return 'Moyenne'
-    case 'groupe-moyenne-poolee': return 'Moyenne poolée'
-    case 'groupe-somme': return 'Somme'
-    case 'groupe-minimum': return 'Minimum'
-    case 'groupe-maximum': return 'Maximum'
-    case 'groupe-moyenne-des-valeurs': return 'Moyenne des valeurs'
-    default: return null
-  }
+  const kind = STATISTIQUE_PAR_BASE[basis]
+  return kind ? LIBELLES_STATISTIQUE_REFERENCE[kind] : null
 }
 
 /**
