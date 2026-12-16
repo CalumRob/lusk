@@ -344,7 +344,7 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
   })
 
   it('dérive les axes et durées des descripteurs du catalogue, jamais de clés recopiées', async () => {
-    const resources = definitionRessources().map((resource) => {
+    const resources = definitionRessources().map((resource): RessourceV2Fixture => {
       if (resource.id === 'voitures_menage') {
         return {
           ...resource,

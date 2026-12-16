@@ -36,8 +36,8 @@ export interface DeclaredSource {
  * dates (a source with a new vintage is a new observation).
  */
 export function sourceIdentity(source: {
-  sourceId?: string
-  id?: string
+  sourceId?: string | null
+  id?: string | null
   vintageId?: string | null
   version?: string | null
   referenceDate?: string | null
