@@ -1,53 +1,60 @@
 <script setup lang="ts">
 /**
- * MapSidebar — the map's side panel (layouts.md §3): 360px, collapsible;
- * mobile → bottom sheet (transform-only, the `.bottom-sheet` recipe). Holds
- * the search (GlobalSearchBar — territoires prop), the mask-level controls
- * (synced with the map — a level without geometry is disabled, honest) and —
- * ADR-0019 — the LAYER SELECTOR: the active theme's full layer set
- * (couchesDuTheme's entrees, story scalar first, the multi-detail keys and
- * story-pool siblings as expandable groups). Clicking a layer emits
- * `couche-change`; the view owns the theme + level state.
+ * Le panneau de /carte sur la couche v2 (#1506, #1366 Q7) : recherche de
+ * territoire, choix de la ressource du catalogue (libellés de la table
+ * unique), une coordonnée par axe déclaré (clés filtrées par les combinaisons
+ * valides), le niveau parmi ceux que la ressource remplit et que la carte
+ * porte, le territoire focal avec son rang de la loi, la légende et la ligne
+ * de sources (formateur de l'Atelier). Mobile → feuille inférieure.
  */
 import { ChevronDown, Layers, SlidersHorizontal, X } from 'lucide-vue-next'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalSearchBar from '@/components/GlobalSearchBar.vue'
+import LigneSource from '@/components/LigneSource.vue'
 import MapLegend from '@/components/carte/MapLegend.vue'
 import { useMediaQuery } from '@/composables/useMediaQuery'
-import type { CoucheCarte, EntreeCouches } from '@/carte/coucheModel'
+import { texteRangCarte, texteStatutCarte, texteValeurCarte } from '@/carte/affichageCarte'
+import { statutSansValeurDeCellule, valeurDeCellule, type EchelleCarte, type CleAxeCarte, type RangCarte, type RessourceCarte, type CelluleCarte } from '@/carte/donneesCarte'
+import { CARTE_TEXTES, type StatutSansValeurCarte } from '@/carte/content/carteContent'
 import type { NiveauMasque } from '@/geo/types'
 import { NOMS_NIVEAUX } from '@/geo/types'
 import type { Territoire } from '@/payload/types'
 
-const props = defineProps<{
-  territoires: Territoire[]
-  niveau: NiveauMasque
-  niveauxDisponibles: NiveauMasque[]
-  /** The active tab's layer entries — the theme's layer set (couchesDuTheme)
-   *  or the programmes layers (couchesProgrammes, #282). */
-  entrees: EntreeCouches[]
-  /** The active layer — null in Aperçu / neutral state. */
-  coucheActive: CoucheCarte | null
-  couleurs: string[]
-  seuils: number[]
-  estDivergente: boolean
-  unite: string
-  estPourcentage: boolean
-  /** The map's neutral fill + outline — forwarded to the legend (issue #68). */
-  couleurVide: string
-  couleurContour: string
-  /** The membership highlight — forwarded to the legend (#282). */
-  couleurMembre: string
-}>()
+export interface FocalAffiche {
+  readonly nom: string
+  readonly cellule: CelluleCarte | null
+  readonly rang: RangCarte | null
+}
+
+const props = withDefaults(
+  defineProps<{
+    territoires: Territoire[]
+    ressources: readonly RessourceCarte[]
+    ressource: RessourceCarte | null
+    coordonnees: Readonly<Record<string, string>>
+    optionsParAxe: Readonly<Record<string, readonly CleAxeCarte[]>>
+    niveau: NiveauMasque
+    niveauxOfferts: readonly NiveauMasque[]
+    echelle?: EchelleCarte | null
+    statuts?: readonly StatutSansValeurCarte[]
+    focal?: FocalAffiche | null
+    sourcesLigne?: string
+  }>(),
+  {
+    echelle: null,
+    statuts: () => [],
+    focal: null,
+    sourcesLigne: '',
+  },
+)
 
 const emit = defineEmits<{
-  (e: 'niveau-change', niveau: NiveauMasque): void
-  (e: 'couche-change', couche: CoucheCarte): void
-  /** La recherche a sélectionné un territoire — la carte zoome dessus et
-   *  ouvre son popup (ADR-0019, #283) au lieu de naviguer vers la fiche. */
   (e: 'recherche-territoire', territoire: Territoire): void
+  (e: 'select-ressource', id: string): void
+  (e: 'select-coordonnee', choix: { axe: string; cle: string }): void
+  (e: 'select-niveau', niveau: NiveauMasque): void
 }>()
 
 const estMobile = useMediaQuery('(max-width: 768px)')
@@ -55,61 +62,52 @@ const ouverte = ref(!estMobile.value)
 
 const fermee = computed(() => !ouverte.value)
 
-/** The collapsed group indexes — the groups are open by default (the whole
- *  layer set is visible; the chevron folds a group). Reset when the theme
- *  changes (a new entrees array). */
-const groupesReplies = ref<number[]>([])
-watch(
-  () => props.entrees,
-  () => {
-    groupesReplies.value = []
-  },
-)
-
-function groupeReplie(index: number): boolean {
-  return groupesReplies.value.includes(index)
-}
-
-function basculerGroupe(index: number): void {
-  const position = groupesReplies.value.indexOf(index)
-  if (position === -1) groupesReplies.value.push(index)
-  else groupesReplies.value.splice(position, 1)
-}
-
-function estActive(couche: CoucheCarte): boolean {
-  const active = props.coucheActive
-  if (active === null || couche.source !== active.source) return false
-  if (couche.source === 'membre') {
-    return active.source === 'membre' && couche.sigle === active.sigle && couche.niveau === active.niveau
+const libellesCoordonnees = computed(() => {
+  const ressource = props.ressource
+  if (!ressource) return ''
+  const parties: string[] = []
+  for (const axe of ressource.axes) {
+    const cle = props.coordonnees[axe.nom]
+    if (cle === undefined) continue
+    const libelle = axe.cles.find((candidat) => candidat.cle === cle)?.libelle ?? ''
+    if (libelle) parties.push(libelle)
   }
-  if (couche.source === 'subvention') return active.source === 'subvention'
-  if (active.source === 'indicateur' || active.source === 'histoire') {
-    return active.clef === couche.clef && active.detail === couche.detail
-  }
-  return false
-}
+  return parties.join(' · ')
+})
 
-function ouvrir(): void {
-  ouverte.value = true
-}
+const focalValeurTexte = computed(() => {
+  const cellule = props.focal?.cellule
+  if (!cellule) return ''
+  const valeur = valeurDeCellule(cellule)
+  if (valeur !== null) return texteValeurCarte(valeur, props.ressource?.unite ?? '')
+  const statut = statutSansValeurDeCellule(cellule)
+  return statut === null ? '' : texteStatutCarte(statut)
+})
 
-function fermer(): void {
-  ouverte.value = false
-}
+const focalRangTexte = computed(() => texteRangCarte(props.focal?.rang ?? null))
+
+const sourcesAffichees = computed(() => props.ressource?.sources ?? [])
+
+function ouvrir(): void { ouverte.value = true }
+function fermer(): void { ouverte.value = false }
 
 function choisirNiveau(niveau: NiveauMasque): void {
-  emit('niveau-change', niveau)
+  emit('select-niveau', niveau)
   if (estMobile.value) fermer()
 }
 
-function choisirCouche(couche: CoucheCarte): void {
-  emit('couche-change', couche)
-  if (estMobile.value) fermer()
+const detailsRessource = ref<HTMLDetailsElement | null>(null)
+
+function choisirRessource(id: string): void {
+  emit('select-ressource', id)
+  if (detailsRessource.value) detailsRessource.value.open = false
 }
 
-/** La recherche (#283) : remonte le territoire sélectionné — la vue zoome la
- *  carte dessus. Même règle que les niveaux/couches : la feuille mobile se
- *  ferme, le panneau bureau reste pour continuer à interagir. */
+function choisirCle(axe: string, evenement: Event): void {
+  const cle = (evenement.target as HTMLSelectElement).value
+  emit('select-coordonnee', { axe, cle })
+}
+
 function selectionnerTerritoire(territoire: Territoire): void {
   emit('recherche-territoire', territoire)
   if (estMobile.value) fermer()
@@ -121,36 +119,26 @@ function selectionnerTerritoire(territoire: Territoire): void {
     v-if="fermee"
     type="button"
     class="carte-sidebar-rouvrir"
-    aria-label="Ouvrir les options de la carte"
+    :aria-label="CARTE_TEXTES.ariaOuvrirPanneau"
     @click="ouvrir"
   >
     <AppIcon :icone="SlidersHorizontal" :taille="20" />
   </button>
 
-  <div
-    v-if="fermee && estMobile"
-    class="carte-sidebar-fond"
-    aria-hidden="true"
-    @click="fermer"
-  />
+  <div v-if="!fermee && estMobile" class="carte-sidebar-fond" aria-hidden="true" @click="fermer" />
 
   <aside
     class="carte-sidebar"
     :class="{ 'carte-sidebar--ouverte': ouverte }"
     :aria-hidden="fermee ? 'true' : 'false'"
-    :aria-label="'Options de la carte'"
+    :aria-label="CARTE_TEXTES.ariaPanneau"
   >
     <header class="carte-sidebar-entete">
       <h2 class="carte-sidebar-titre">
         <AppIcon :icone="Layers" :taille="18" class="carte-sidebar-icone" />
-        Carte
+        {{ CARTE_TEXTES.titrePanneau }}
       </h2>
-      <button
-        type="button"
-        class="carte-sidebar-fermer"
-        aria-label="Fermer les options de la carte"
-        @click="fermer"
-      >
+      <button type="button" class="carte-sidebar-fermer" :aria-label="CARTE_TEXTES.ariaFermerPanneau" @click="fermer">
         <AppIcon :icone="X" :taille="18" />
       </button>
     </header>
@@ -165,94 +153,128 @@ function selectionnerTerritoire(territoire: Territoire): void {
         @select="selectionnerTerritoire"
       />
 
+      <section class="carte-sidebar-section" aria-labelledby="carte-donnee-titre">
+        <h3 id="carte-donnee-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauDonnee }}</h3>
+        <details ref="detailsRessource" class="carte-sidebar-liste">
+          <summary
+            id="carte-ressource"
+            class="carte-sidebar-liste-resume"
+          >
+            <span class="carte-sidebar-liste-libelle">{{ ressource?.libelle ?? '' }}</span>
+            <AppIcon :icone="ChevronDown" :taille="16" class="carte-sidebar-liste-chevron" />
+          </summary>
+          <ul class="carte-sidebar-liste-options">
+            <li v-for="candidate in ressources" :key="candidate.id">
+              <button
+                type="button"
+                class="carte-sidebar-liste-option"
+                :class="{ 'est-active': candidate.id === ressource?.id }"
+                :aria-pressed="candidate.id === ressource?.id ? 'true' : 'false'"
+                :data-ressource="candidate.id"
+                @click="choisirRessource(candidate.id)"
+              >
+                {{ candidate.libelle }}
+              </button>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <section
+        v-if="ressource && ressource.axes.length > 0"
+        class="carte-sidebar-section"
+        aria-labelledby="carte-precisions-titre"
+      >
+        <h3 id="carte-precisions-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauPrecisions }}</h3>
+        <label v-for="axe in ressource.axes" :key="axe.nom" class="carte-sidebar-champ" :for="`carte-axe-${axe.nom}`">
+          <span class="carte-sidebar-champ-libelle">{{ axe.libelle }}</span>
+          <select
+            :id="`carte-axe-${axe.nom}`"
+            class="carte-sidebar-select"
+            :value="coordonnees[axe.nom] ?? ''"
+            @change="choisirCle(axe.nom, $event)"
+          >
+            <option
+              v-for="option in optionsParAxe[axe.nom] ?? axe.cles"
+              :key="option.cle"
+              :value="option.cle"
+            >
+              {{ option.libelle }}
+            </option>
+          </select>
+        </label>
+      </section>
+
       <section class="carte-sidebar-section" aria-labelledby="carte-niveaux-titre">
-        <h3 id="carte-niveaux-titre" class="carte-sidebar-section-titre">Niveau de masque</h3>
-        <div class="carte-sidebar-niveaux" role="radiogroup" aria-label="Niveau de masque">
+        <h3 id="carte-niveaux-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauNiveau }}</h3>
+        <div class="carte-sidebar-niveaux" role="radiogroup" :aria-label="CARTE_TEXTES.ariaNiveau">
           <button
-            v-for="niveau in niveauxDisponibles"
-            :key="niveau"
+            v-for="candidate in niveauxOfferts"
+            :key="candidate"
             type="button"
             role="radio"
             class="carte-sidebar-niveau"
-            :class="{ 'est-actif': niveau === props.niveau }"
-            :aria-checked="niveau === props.niveau ? 'true' : 'false'"
-            @click="choisirNiveau(niveau)"
+            :class="{ 'est-actif': candidate === props.niveau }"
+            :aria-checked="candidate === props.niveau ? 'true' : 'false'"
+            @click="choisirNiveau(candidate)"
           >
-            {{ NOMS_NIVEAUX[niveau] }}
+            {{ NOMS_NIVEAUX[candidate] }}
           </button>
         </div>
-        <p
-          v-if="niveauxDisponibles.length < 3"
-          class="carte-sidebar-note"
-        >
-          Les niveaux sans géométrie sont indisponibles (fonds de carte à publier).
-        </p>
       </section>
 
-      <section class="carte-sidebar-section" aria-labelledby="carte-couches-titre">
-        <h3 id="carte-couches-titre" class="carte-sidebar-section-titre">Couches</h3>
-        <div v-if="entrees.length > 0" class="carte-sidebar-couches">
-          <template v-for="(entree, index) in entrees" :key="index">
-            <button
-              v-if="entree.type === 'couche'"
-              type="button"
-              class="carte-sidebar-couche"
-              :class="{ 'est-actif': estActive(entree.couche) }"
-              :aria-pressed="estActive(entree.couche) ? 'true' : 'false'"
-              @click="choisirCouche(entree.couche)"
-            >
-              {{ entree.couche.libelle }}
-            </button>
-            <div v-else class="carte-sidebar-groupe">
-              <button
-                type="button"
-                class="carte-sidebar-groupe-titre"
-                :aria-expanded="!groupeReplie(index) ? 'true' : 'false'"
-                @click="basculerGroupe(index)"
-              >
-                <span>{{ entree.groupe.libelle }}</span>
-                <AppIcon
-                  :icone="ChevronDown"
-                  :taille="14"
-                  class="carte-sidebar-groupe-chevron"
-                  :class="{ 'est-replie': groupeReplie(index) }"
-                />
-              </button>
-              <div v-show="!groupeReplie(index)" class="carte-sidebar-groupe-couches">
-                <button
-                  v-for="couche in entree.groupe.couches"
-                  :key="`${couche.source}-${couche.clef}-${couche.detail ?? ''}`"
-                  type="button"
-                  class="carte-sidebar-couche carte-sidebar-couche--groupee"
-                  :class="{ 'est-actif': estActive(couche) }"
-                  :aria-pressed="estActive(couche) ? 'true' : 'false'"
-                  @click="choisirCouche(couche)"
-                >
-                  {{ couche.libelle }}
-                </button>
-              </div>
-            </div>
-          </template>
-        </div>
-        <p v-else class="carte-sidebar-couches-vide">
-          Aucune couche d'indicateurs — les masques seuls.
-        </p>
+      <section class="carte-sidebar-section" aria-labelledby="carte-focal-titre">
+        <h3 id="carte-focal-titre" class="carte-sidebar-section-titre">{{ CARTE_TEXTES.panneauFocal }}</h3>
+        <template v-if="focal">
+          <p class="carte-sidebar-focal-nom">{{ focal.nom }}</p>
+          <p v-if="focalValeurTexte" class="carte-sidebar-focal-valeur">{{ focalValeurTexte }}</p>
+          <p v-if="focalRangTexte" class="carte-sidebar-focal-rang">
+            {{ CARTE_TEXTES.rang }} : {{ focalRangTexte }}
+          </p>
+        </template>
+        <p v-else class="carte-sidebar-note">{{ CARTE_TEXTES.focalVide }}</p>
       </section>
 
       <MapLegend
-        :niveau="niveau"
-        :couche="coucheActive"
-        :couleurs="couleurs"
-        :seuils="seuils"
-        :est-divergente="estDivergente"
-        :unite="unite"
-        :est-pourcentage="estPourcentage"
-        :couleur-vide="couleurVide"
-        :couleur-contour="couleurContour"
-        :couleur-membre="couleurMembre"
+        :titre="ressource?.libelle ?? ''"
+        :sous-titre="libellesCoordonnees"
+        :unite="ressource?.unite ?? ''"
+        :seuils="echelle?.seuils ?? []"
+        :couleurs="echelle?.couleurs ?? []"
+        :est-divergente="echelle?.estDivergente ?? false"
+        :valeur-unique="echelle?.valeurUnique ?? null"
+        :statuts="statuts"
       />
+
+      <p v-if="sourcesAffichees.length > 0 || sourcesLigne.trim()" class="carte-sidebar-source">
+        {{ CARTE_TEXTES.source }} :
+        <template v-if="sourcesAffichees.length > 0">
+          <template
+            v-for="(source, index) in sourcesAffichees"
+            :key="`${source.sourceId}-${source.vintageId ?? ''}-${index}`"
+          >
+            <span v-if="index > 0"> · </span>
+            <LigneSource :source="source" />
+          </template>
+        </template>
+        <template v-else>{{ sourcesLigne }}</template>
+      </p>
     </div>
   </aside>
+
+  <MapLegend
+    v-if="estMobile && fermee"
+    compact
+    class="carte-sidebar-legende-compacte"
+    :titre="ressource?.libelle ?? ''"
+    :sous-titre="libellesCoordonnees"
+    :unite="ressource?.unite ?? ''"
+    :seuils="echelle?.seuils ?? []"
+    :couleurs="echelle?.couleurs ?? []"
+    :est-divergente="echelle?.estDivergente ?? false"
+    :valeur-unique="echelle?.valeurUnique ?? null"
+    :statuts="statuts"
+  />
 </template>
 
 <style scoped>
@@ -329,6 +351,111 @@ function selectionnerTerritoire(territoire: Territoire): void {
   color: var(--text-secondary);
 }
 
+.carte-sidebar-champ {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font: var(--text-body-sm);
+  color: var(--text-secondary);
+}
+
+.carte-sidebar-champ-libelle {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.carte-sidebar-select {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: var(--text-body-sm);
+  max-width: 100%;
+}
+
+.carte-sidebar-liste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.carte-sidebar-liste-resume {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: var(--text-body-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.carte-sidebar-liste-resume::-webkit-details-marker {
+  display: none;
+}
+
+.carte-sidebar-liste-resume:hover {
+  border-color: var(--brand-500);
+}
+
+.carte-sidebar-liste-libelle {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.carte-sidebar-liste-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.carte-sidebar-liste-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.carte-sidebar-liste-option {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: var(--text-body-sm);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.carte-sidebar-liste-option:hover {
+  background: var(--surface-tertiary);
+  color: var(--text-primary);
+}
+
+.carte-sidebar-liste-option.est-active {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-900);
+  font-weight: 600;
+}
+
 .carte-sidebar-niveaux {
   display: flex;
   flex-wrap: wrap;
@@ -363,88 +490,46 @@ function selectionnerTerritoire(territoire: Territoire): void {
   color: var(--text-tertiary);
 }
 
-/* ADR-0019 — the layer selector: the pill recipe of the mask levels, applied
-   to the theme's layers; the grouped layers indent under their expandable
-   group header. */
-.carte-sidebar-couches {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.carte-sidebar-couche {
-  min-height: 36px;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-full);
-  background: var(--surface-primary);
-  color: var(--text-secondary);
-  font: var(--text-body-sm);
-  text-align: start;
-  cursor: pointer;
-}
-
-.carte-sidebar-couche:hover {
-  border-color: var(--brand-500);
-}
-
-.carte-sidebar-couche.est-actif {
-  background: var(--brand-50);
-  border-color: var(--brand-500);
-  color: var(--brand-900);
-  font-weight: 600;
-}
-
-.carte-sidebar-couche--groupee {
-  margin-left: var(--space-4);
-  padding-left: var(--space-3);
-}
-
-.carte-sidebar-groupe {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.carte-sidebar-groupe-titre {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: 36px;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-primary);
-  font: var(--text-body-sm);
-  font-weight: 600;
-  text-align: start;
-  cursor: pointer;
-}
-
-.carte-sidebar-groupe-titre:hover {
-  background: var(--surface-tertiary);
-}
-
-.carte-sidebar-groupe-chevron {
-  color: var(--text-tertiary);
-  transition: transform 200ms ease-in-out;
-}
-
-.carte-sidebar-groupe-chevron.est-replie {
-  transform: rotate(-90deg);
-}
-
-.carte-sidebar-couches-vide {
+.carte-sidebar-focal-nom {
   margin: 0;
-  font: var(--text-body-sm);
+  font: var(--text-body);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.carte-sidebar-focal-valeur {
+  margin: 0;
+  font: var(--text-body);
+  font-variant-numeric: var(--text-numeric-variant);
+  color: var(--text-primary);
+}
+
+.carte-sidebar-focal-rang {
+  margin: 0;
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--surface-tertiary);
   color: var(--text-secondary);
+  font: var(--text-caption);
+}
+
+.carte-sidebar-source {
+  margin: 0;
+  font: var(--text-caption);
+  color: var(--text-tertiary);
+}
+
+.carte-sidebar-source a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
 .carte-sidebar-rouvrir {
   position: absolute;
-  z-index: var(--z-sticky);
+  z-index: var(--z-popover);
   top: var(--space-4);
   right: var(--space-4);
   display: flex;
@@ -463,11 +548,17 @@ function selectionnerTerritoire(territoire: Territoire): void {
 .carte-sidebar-fond {
   position: fixed;
   inset: 0;
-  z-index: var(--z-overlay);
+  z-index: var(--z-drawer);
   background: rgba(0, 0, 0, 0.4);
 }
 
-/* Mobile → bottom sheet (transform-only, 300ms — ui-elements.md §Map shell). */
+.carte-sidebar-legende-compacte {
+  position: absolute;
+  left: var(--space-4);
+  bottom: 44px;
+  z-index: var(--z-popover);
+}
+
 @media (max-width: 768px) {
   .carte-sidebar {
     position: fixed;
@@ -475,7 +566,7 @@ function selectionnerTerritoire(territoire: Territoire): void {
     right: 0;
     bottom: 0;
     top: auto;
-    z-index: var(--z-drawer);
+    z-index: var(--z-overlay);
     width: 100%;
     max-height: 85vh;
     border-left: 0;

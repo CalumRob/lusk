@@ -24,7 +24,7 @@ import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
-import { MISE_A_JOUR_REQUISE_TEXT } from '@/atelier/content/atelierContent'
+import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
@@ -61,7 +61,7 @@ import {
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { cahierFigures, cahierMontreSources } from '@/cahier/cahier'
-import { sourceTexte, sourceTexteSuite } from '@/cahier/figure/sources'
+import LigneSource from '@/components/LigneSource.vue'
 
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
@@ -708,8 +708,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
-                    <template v-if="source.url && source.name.trim()"><a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.name.trim() }}</a>{{ sourceTexteSuite(source) }}</template>
-                    <template v-else>{{ sourceTexte(source) }}</template>
+                    <LigneSource :source="source" />
                   </li>
                 </ul>
                 <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
