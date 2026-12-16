@@ -23,6 +23,8 @@ const REF = 'ref-2026-1'
 const CHEMIN_REFERENCE = '/api/v2/targets/tous_territoires'
 const CHEMIN_CATALOGUE = '/api/v2/catalogue'
 const CHEMIN_VALEURS = '/api/v2/values'
+const cheminReference = (version = REF) =>
+  `${CHEMIN_REFERENCE}?version=${encodeURIComponent(version)}`
 
 type SourceBrute = {
   source_id: string
@@ -203,7 +205,7 @@ function installerFetch(routes: {
   valeurs?: (url: string) => Response | Promise<Response>
 }) {
   const fetchMock = vi.fn(async (url: string, _init?: RequestInit): Promise<Response> => {
-    if (url === CHEMIN_REFERENCE) {
+    if (url === CHEMIN_REFERENCE || url.startsWith(`${CHEMIN_REFERENCE}?`)) {
       return routes.reference ? routes.reference() : reponseJson(corpsReference())
     }
     if (url === CHEMIN_CATALOGUE) {
@@ -230,7 +232,7 @@ describe('couche de données v2 — référence et catalogue', () => {
 
     const [premiere, seconde] = await Promise.all([reference(), reference()])
     expect(premiere).toBe(seconde)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE])
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE, cheminReference()])
     expect(premiere.set).toBe('tous_territoires')
     expect(premiere.version).toBe(REF)
     expect(premiere.membres.map((m) => m.type)).toEqual([
@@ -252,7 +254,7 @@ describe('couche de données v2 — référence et catalogue', () => {
 
     // A settled session reference is never refetched.
     expect(await reference()).toBe(premiere)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE])
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE, cheminReference()])
   })
 
   it('décode le catalogue une fois par session et conserve les faits du descripteur', async () => {
@@ -270,7 +272,7 @@ describe('couche de données v2 — référence et catalogue', () => {
 
     const [premiere, seconde] = await Promise.all([catalogue(), catalogue()])
     expect(premiere).toBe(seconde)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, CHEMIN_CATALOGUE])
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE])
     expect(premiere.referenceVersion).toBe(REF)
     expect(premiere.ressources).toHaveLength(2)
 
@@ -291,7 +293,7 @@ describe('couche de données v2 — référence et catalogue', () => {
     expect(part.descripteur['combinaison']).toEqual({ valeur: 'moyenne' })
 
     expect(await catalogue()).toBe(premiere)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, CHEMIN_CATALOGUE])
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE])
   })
 
   it('refuse une source dont l’url manque au contrat (#1514)', async () => {
@@ -317,7 +319,9 @@ describe('couche de données v2 — lignes alignées des ressources', () => {
     })
 
     const lue = await ressource('densite')
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/densite`,
+    ])
     expect(lue.id).toBe('densite')
     expect(lue.contentHash).toBe(HASH_A)
     expect(lue.referenceVersion).toBe(REF)
@@ -359,7 +363,9 @@ describe('couche de données v2 — lignes alignées des ressources', () => {
     })
 
     const lue = await ressource('part_passoires')
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/part_passoires`])
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/part_passoires`,
+    ])
     const ligne = lue.lignes[0]!
     expect(ligne.type).toBe('composantes')
     expect(ligne.genre).toBe('propre')
@@ -469,18 +475,34 @@ describe('couche de données v2 — lignes alignées des ressources', () => {
     ])
   })
 
-  it('accepte une ressource republiée sur la même référence (nouveau content_hash)', async () => {
-    installerFetch({
+  it('refuse une ressource republiée sous l’empreinte épinglée (409 version_perimee) et lève l’état de rechargement', async () => {
+    const fetchMock = installerFetch({
       catalogue: () => reponseJson(corpsCatalogue([entreeCatalogue('densite', { contentHash: HASH_A })])),
-      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite], { contentHash: HASH_B })),
+      valeurs: () => reponseJson({
+        detail: {
+          code: 'version_perimee',
+          message: 'resource is published at another version',
+          requested_version: HASH_A,
+          current_version: HASH_B,
+        },
+      }, 409),
     })
 
     const cat = await catalogue()
     expect(cat.parId.get('densite')?.contentHash).toBe(HASH_A)
-    const lue = await ressource('densite')
-    expect(lue.referenceVersion).toBe(REF)
-    expect(lue.contentHash).toBe(HASH_B)
-    expect(etatSession().value.miseAJourRequise).toBe(false)
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'http_409',
+      statut: 409,
+      codeApi: 'version_perimee',
+      chemin: `${CHEMIN_VALEURS}/densite?version=${HASH_A}`,
+    })
+    expect(etatSession().value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/densite?version=${HASH_A}`,
+    ])
   })
 })
 
@@ -507,32 +529,31 @@ describe('couche de données v2 — session épinglée à la référence', () =>
     await expect(ressource('une_autre')).rejects.toBeInstanceOf(ErreurReferencePerimee)
     await expect(catalogue()).rejects.toBeInstanceOf(ErreurReferencePerimee)
     await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/densite`,
+    ])
   })
 
-  it('refuse un catalogue d’une autre référence et invalide aussi une ressource déjà en cache', async () => {
+  it('épingle la session à la référence du catalogue et refuse une référence divergente', async () => {
     const fetchMock = installerFetch({
-      catalogue: () => reponseJson({
-        reference_version: 'ref-2026-2',
-        resources: [entreeCatalogue('densite', { ref: 'ref-2026-2' })],
-      }),
-      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite])),
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite'),
+      ])),
+      reference: () => reponseJson(corpsReference({ reference_version: 'ref-2026-2' })),
     })
     const etat = etatSession()
 
-    const lue = await ressource('densite')
-    expect(lue.referenceVersion).toBe(REF)
-    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: false })
-
-    const echec = await catalogue().catch((cause: unknown) => cause)
+    const echec = await reference().catch((cause: unknown) => cause)
     expect(echec).toBeInstanceOf(ErreurReferencePerimee)
-    expect(echec).toMatchObject({ origine: 'reference_divergente', chemin: CHEMIN_CATALOGUE })
+    expect(echec).toMatchObject({
+      origine: 'reference_divergente',
+      chemin: cheminReference(),
+    })
     expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
 
     await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
-    expect(urls(fetchMock)).toEqual([
-      CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`, CHEMIN_CATALOGUE,
-    ])
+    await expect(catalogue()).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE, cheminReference()])
   })
 
   it('refuse un 409 du serveur (référence périmée) et lève le même état de rechargement', async () => {
@@ -561,7 +582,9 @@ describe('couche de données v2 — session épinglée à la référence', () =>
 
     await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
     await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/densite`,
+    ])
   })
 })
 
@@ -662,7 +685,8 @@ describe('couche de données v2 — erreurs typées', () => {
     try {
       let suspendu = true
       const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<Response> => {
-        if (url === CHEMIN_REFERENCE) return reponseJson(corpsReference())
+        if (url === CHEMIN_CATALOGUE) return reponseJson(corpsCatalogue())
+        if (url === cheminReference()) return reponseJson(corpsReference())
         if (!suspendu) return reponseJson(corpsValeurs('densite', [ligneDensite]))
         return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort',
@@ -677,14 +701,15 @@ describe('couche de données v2 — erreurs typées', () => {
       expect(echec).toBeInstanceOf(ErreurDelaiDepasse)
       expect(echec).toMatchObject({ code: 'delai_depasse', chemin: `${CHEMIN_VALEURS}/densite` })
       expect(vi.getTimerCount()).toBe(0)
-      const signalValeurs = (fetchMock.mock.calls[1]![1] as RequestInit).signal
+      const signalValeurs = (fetchMock.mock.calls[2]![1] as RequestInit).signal
       expect(signalValeurs?.aborted).toBe(true)
 
       suspendu = false
       const lue = await ressource('densite')
       expect(lue.id).toBe('densite')
       expect(urls(fetchMock)).toEqual([
-        CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`, `${CHEMIN_VALEURS}/densite`,
+        CHEMIN_CATALOGUE, cheminReference(),
+        `${CHEMIN_VALEURS}/densite`, `${CHEMIN_VALEURS}/densite`,
       ])
       expect(vi.getTimerCount()).toBe(0)
     } finally {
@@ -745,7 +770,9 @@ describe('couche de données v2 — erreurs typées', () => {
       const echec = await ressource(id).catch((cause: unknown) => cause)
       expect(echec, entree.nom).toBeInstanceOf(ErreurContrat)
       expect(echec, entree.nom).toMatchObject({ code: 'contrat', chemin: `${CHEMIN_VALEURS}/${id}` })
-      expect(urls(fetchMock), entree.nom).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/${id}`])
+      expect(urls(fetchMock), entree.nom).toEqual([
+        CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/${id}`,
+      ])
     }
   })
 
@@ -756,7 +783,9 @@ describe('couche de données v2 — erreurs typées', () => {
     const echec = await ressource('densite').catch((cause: unknown) => cause)
     expect(echec).toBeInstanceOf(ErreurContrat)
     expect(echec).toMatchObject({ code: 'contrat', chemin: `${CHEMIN_VALEURS}/densite` })
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, cheminReference(), `${CHEMIN_VALEURS}/densite`,
+    ])
   })
 
   it('refuse des tableaux cohérents entre eux mais plus courts que la référence', async () => {
@@ -785,6 +814,7 @@ describe('couche de données v2 — erreurs typées', () => {
     await expect(ressource('aedar_distribution', {})).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { cibles: 'commune:29001' })).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { set: 'tous_territoires' })).rejects.toBeInstanceOf(ErreurFiltre)
+    await expect(ressource('aedar_distribution', { version: 'empreinte' })).rejects.toBeInstanceOf(ErreurFiltre)
     await expect(ressource('aedar_distribution', { horizon: 15 } as never)).rejects.toBeInstanceOf(ErreurFiltre)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -835,7 +865,8 @@ describe('couche de données v2 — lecture par cibles (ressourcePourCibles, #15
 
     const lue = await ressourcePourCibles('densite', [cible])
     expect(urls(fetchMock)).toEqual([
-      CHEMIN_REFERENCE,
+      CHEMIN_CATALOGUE,
+      cheminReference(),
       `${CHEMIN_VALEURS}/densite?cibles=commune%3A29001`,
     ])
     expect(lue.cibles).toEqual([cible])
@@ -878,7 +909,8 @@ describe('couche de données v2 — lecture par cibles (ressourcePourCibles, #15
 
     const lue = await ressourcePourCibles('aedar_distribution', cibles, { typequ: 'A104' })
     expect(urls(fetchMock)).toEqual([
-      CHEMIN_REFERENCE,
+      CHEMIN_CATALOGUE,
+      cheminReference(),
       `${CHEMIN_VALEURS}/aedar_distribution?cibles=commune%3A29002&cibles=commune%3A29001&typequ=A104`,
     ])
     expect(lue.cibles).toEqual(cibles)
@@ -1054,7 +1086,7 @@ describe('couche de données v2 — lecture par cibles (ressourcePourCibles, #15
     })
     expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
     await expect(ressourcePourCibles('densite', [cible])).rejects.toBeInstanceOf(ErreurReferencePerimee)
-    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, chemin])
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE, cheminReference(), chemin])
   })
 
   it('oublie la promesse en échec pour qu\'un essai explicite relise', async () => {
@@ -1075,5 +1107,203 @@ describe('couche de données v2 — lecture par cibles (ressourcePourCibles, #15
     const lue = await ressourcePourCibles('densite', [cible])
     expect(lue.cibles).toEqual([cible])
     expect(urls(fetchMock).filter((url) => url.startsWith(CHEMIN_VALEURS))).toHaveLength(2)
+  })
+})
+
+describe('couche de données v2 — URLs empreintées et immuables (#1543)', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const CHEMIN_REF_VERSION = (version: string) =>
+    `${CHEMIN_REFERENCE}?version=${encodeURIComponent(version)}`
+
+  it('envoie la version du catalogue sur toute lecture de valeurs (entière, filtrée, par cibles)', async () => {
+    const aedarDescriptor = descripteur('aedar_distribution', {
+      axes: [['typequ', ['A104', 'B207']]],
+    })
+    const ligneAedar = {
+      coordinate: { typequ: 'A104' },
+      values: valeursParDefaut({ 0: 12.5, 2: 0, 3: 42, 4: 7 }),
+      statuses: statuts([0, 2, 3, 4]),
+      source_set_indexes: indexSourcesParDefaut(),
+    }
+    const cible = cleTerritoire('commune', '29001')
+    const ligneCible = {
+      coordinate: {},
+      values: [12.5],
+      statuses: ['measured'],
+      source_set_indexes: [1],
+    }
+    const fetchMock = installerFetch({
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite', { contentHash: HASH_A }),
+        entreeCatalogue('aedar_distribution', {
+          contentHash: HASH_B,
+          axes: [['typequ', ['A104', 'B207']]],
+        }),
+      ])),
+      valeurs: (url) => {
+        if (url.includes('/aedar_distribution')) {
+          return reponseJson(corpsValeurs('aedar_distribution', [ligneAedar], {
+            contentHash: HASH_B, descriptor: aedarDescriptor,
+          }))
+        }
+        if (url.includes('cibles=')) {
+          return reponseJson(corpsValeurs('densite', [ligneCible], {
+            contentHash: HASH_A, targets: [cible],
+          }))
+        }
+        return reponseJson(corpsValeurs('densite', [ligneDensite], {
+          contentHash: HASH_A,
+        }))
+      },
+    })
+
+    const entiere = await ressource('densite')
+    expect(entiere.contentHash).toBe(HASH_A)
+    const cibles = await ressourcePourCibles('densite', [cible])
+    expect(cibles.cibles).toEqual([cible])
+    const filtree = await ressource('aedar_distribution', { typequ: 'A104' })
+    expect(filtree.lignes[0]!.coordonnees).toEqual({ typequ: 'A104' })
+
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE,
+      CHEMIN_REF_VERSION(REF),
+      `${CHEMIN_VALEURS}/densite?version=${HASH_A}`,
+      `${CHEMIN_VALEURS}/densite?cibles=${encodeURIComponent(cible)}&version=${HASH_A}`,
+      `${CHEMIN_VALEURS}/aedar_distribution?typequ=A104&version=${HASH_B}`,
+    ])
+  })
+
+  it('lit la référence avec la version du catalogue, puis ne la redemande plus', async () => {
+    const fetchMock = installerFetch({})
+    const [premiere, seconde] = await Promise.all([reference(), reference()])
+    expect(premiere).toBe(seconde)
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE, CHEMIN_REF_VERSION(REF)])
+    expect(await reference()).toBe(premiere)
+    expect(urls(fetchMock)).toEqual([CHEMIN_CATALOGUE, CHEMIN_REF_VERSION(REF)])
+  })
+
+  it('traite un 409 version_perimee d’une valeur comme l’état de rechargement existant', async () => {
+    const chemin = `${CHEMIN_VALEURS}/densite?version=${HASH_A}`
+    const fetchMock = installerFetch({
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite', { contentHash: HASH_A }),
+      ])),
+      valeurs: () => reponseJson({
+        detail: {
+          code: 'version_perimee',
+          message: 'resource is published at another version',
+          requested_version: HASH_A,
+          current_version: HASH_B,
+        },
+      }, 409),
+    })
+    const etat = etatSession()
+
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'http_409',
+      statut: 409,
+      codeApi: 'version_perimee',
+      chemin,
+    })
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, CHEMIN_REF_VERSION(REF), chemin,
+    ])
+
+    await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    await expect(catalogue()).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_CATALOGUE, CHEMIN_REF_VERSION(REF), chemin,
+    ])
+  })
+
+  it('traite un 409 version_perimee de la référence comme l’état de rechargement existant', async () => {
+    const chemin = CHEMIN_REF_VERSION(REF)
+    installerFetch({
+      reference: () => reponseJson({
+        detail: {
+          code: 'version_perimee',
+          message: 'target set is published on another reference',
+          requested_version: 'ref-old',
+          current_version: REF,
+        },
+      }, 409),
+    })
+    const etat = etatSession()
+
+    const echec = await reference().catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'http_409',
+      statut: 409,
+      codeApi: 'version_perimee',
+      chemin,
+    })
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+    await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+  })
+
+  it('relit le catalogue en no-cache et sort de la boucle périmée après republication', async () => {
+    let republication = false
+    const routes = {
+      catalogue: () => reponseJson(corpsCatalogue([
+        entreeCatalogue('densite', { contentHash: republication ? HASH_B : HASH_A }),
+      ])),
+      valeurs: (url: string) => {
+        if (!republication) {
+          return reponseJson(corpsValeurs('densite', [ligneDensite], { contentHash: HASH_A }))
+        }
+        if (url.includes(`version=${HASH_A}`)) {
+          return reponseJson({
+            detail: {
+              code: 'version_perimee',
+              message: 'resource republished',
+              requested_version: HASH_A,
+              current_version: HASH_B,
+            },
+          }, 409)
+        }
+        if (url.includes(`version=${HASH_B}`)) {
+          return reponseJson(corpsValeurs('densite', [ligneDensite], { contentHash: HASH_B }))
+        }
+        throw new Error(`version attendue dans ${url}`)
+      },
+    }
+    const ancienneSession = installerFetch(routes)
+    expect((await catalogue()).parId.get('densite')?.contentHash).toBe(HASH_A)
+    expect(ancienneSession.mock.calls[0]![1]).toMatchObject({ cache: 'no-cache' })
+
+    republication = true
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'http_409',
+      codeApi: 'version_perimee',
+      chemin: `${CHEMIN_VALEURS}/densite?version=${HASH_A}`,
+    })
+    expect(etatSession().value.miseAJourRequise).toBe(true)
+    const appelReference = ancienneSession.mock.calls
+      .find(([url]) => String(url).startsWith(CHEMIN_REFERENCE))
+    expect(appelReference?.[1]).not.toHaveProperty('cache')
+
+    // A fresh page uses a fresh session identity and revalidates the catalogue.
+    const nouvelleSession = installerFetch(routes)
+    expect((await catalogue()).parId.get('densite')?.contentHash).toBe(HASH_B)
+    const lue = await ressource('densite')
+    expect(lue.contentHash).toBe(HASH_B)
+    expect(etatSession().value).toEqual({ referenceVersion: REF, miseAJourRequise: false })
+    expect(nouvelleSession.mock.calls[0]![1]).toMatchObject({ cache: 'no-cache' })
+    expect(urls(nouvelleSession)).toEqual([
+      CHEMIN_CATALOGUE,
+      CHEMIN_REF_VERSION(REF),
+      `${CHEMIN_VALEURS}/densite?version=${HASH_B}`,
+    ])
   })
 })

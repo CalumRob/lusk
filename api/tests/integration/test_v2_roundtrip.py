@@ -380,6 +380,7 @@ def _assert_rows_match(api_rows, expected_rows, descriptor):
 def test_catalogue_descriptor_and_hash_match_manifest(roundtrip):
     response = roundtrip.client.get("/api/v2/catalogue")
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, no-cache"
     body = response.json()
     assert body["reference_version"] == roundtrip.manifest["reference_version"]
     listed = {entry["descriptor"]["resource_id"]: entry
@@ -398,6 +399,11 @@ def test_catalogue_descriptor_and_hash_match_manifest(roundtrip):
         assert entry["row_count"] == expected["row_count"], resource_id
         assert entry["element_count"] == expected["element_count"], \
             resource_id
+    unchanged = roundtrip.client.get(
+        "/api/v2/catalogue", headers={"if-none-match": response.headers["etag"]})
+    assert unchanged.status_code == 304
+    assert unchanged.content == b""
+    assert unchanged.headers["cache-control"] == "public, no-cache"
 
 
 def test_targets_order_matches_manifest(roundtrip):
@@ -677,3 +683,69 @@ def test_cibles_round_trip_with_axis_filter_and_typed_refusals(roundtrip):
         params={"cibles": "commune:29001,commune:22001"})
     assert comma.status_code == 404
     assert comma.json()["detail"]["code"] == "target_not_found"
+
+# --- Fingerprinted versions (#1543) -----------------------------------------------
+
+
+def test_version_round_trip_match_immutable_and_mismatch_409(roundtrip):
+    immutable = "public, max-age=31536000, immutable"
+    reference_version = roundtrip.manifest["reference_version"]
+    catalogue = roundtrip.client.get("/api/v2/catalogue").json()
+    hashes = {entry["descriptor"]["resource_id"]: entry["content_hash"]
+              for entry in catalogue["resources"]}
+    densite_hash = hashes["densite"]
+
+    plain = roundtrip.client.get("/api/v2/values/densite")
+    matched = roundtrip.client.get("/api/v2/values/densite",
+                                   params={"version": densite_hash})
+    assert matched.status_code == 200
+    assert matched.headers["cache-control"] == immutable
+    assert matched.headers["etag"] == plain.headers["etag"]
+    assert matched.content == plain.content
+
+    mismatch = roundtrip.client.get("/api/v2/values/densite",
+                                    params={"version": "0" * 64})
+    assert mismatch.status_code == 409
+    detail = mismatch.json()["detail"]
+    assert detail["code"] == "version_perimee"
+    assert detail["requested_version"] == "0" * 64
+    assert detail["current_version"] == densite_hash
+
+    plain_targets = roundtrip.client.get(
+        "/api/v2/targets/tous_territoires")
+    matched_targets = roundtrip.client.get(
+        "/api/v2/targets/tous_territoires",
+        params={"version": reference_version})
+    assert matched_targets.status_code == 200
+    assert matched_targets.headers["cache-control"] == immutable
+    assert matched_targets.headers["etag"] == plain_targets.headers["etag"]
+    assert matched_targets.content == plain_targets.content
+
+    targets_mismatch = roundtrip.client.get(
+        "/api/v2/targets/tous_territoires", params={"version": "ref-old"})
+    assert targets_mismatch.status_code == 409
+    target_detail = targets_mismatch.json()["detail"]
+    assert target_detail["code"] == "version_perimee"
+    assert target_detail["requested_version"] == "ref-old"
+    assert target_detail["current_version"] == reference_version
+
+    aedar_hash = hashes["aedar_mini"]
+    keys = ["epci:200000001", "commune:29001"]
+    params = [("version", aedar_hash), ("typequ", "A104"),
+              ("cibles", keys[0]), ("cibles", keys[1])]
+    fingerprinted = roundtrip.client.get("/api/v2/values/aedar_mini",
+                                         params=params)
+    assert fingerprinted.status_code == 200
+    assert fingerprinted.headers["cache-control"] == immutable
+    assert fingerprinted.json()["targets"] == keys
+    unfingerprinted = roundtrip.client.get(
+        "/api/v2/values/aedar_mini",
+        params=params[1:])
+    assert fingerprinted.headers["etag"] == unfingerprinted.headers["etag"]
+    assert fingerprinted.content == unfingerprinted.content
+    filtered_mismatch = roundtrip.client.get(
+        "/api/v2/values/aedar_mini",
+        params=[("version", "0" * 64), ("typequ", "A104"),
+                ("cibles", keys[0])])
+    assert filtered_mismatch.status_code == 409
+    assert filtered_mismatch.json()["detail"]["code"] == "version_perimee"

@@ -11,7 +11,9 @@ import { GEOMETRIE_CHARGER_KEY } from '../geo/useGeometrie'
 import type { Masques } from '../geo/types'
 import { maplibreMock } from './setup'
 import { routes } from '../router'
-import { creerApiV2Fixture, type FakeFetchV2, type RessourceV2Fixture } from './helpers/v2ApiFixture'
+import {
+  creerApiV2Fixture, REFERENCE_V2_FIXTURE, type FakeFetchV2, type RessourceV2Fixture,
+} from './helpers/v2ApiFixture'
 import { territoiresFixture } from '../payload/fixtures'
 
 /**
@@ -136,6 +138,10 @@ const ressourcesFixture: RessourceV2Fixture[] = [
   },
 ]
 
+const HASH_V2 = 'aa'.repeat(32)
+const avecVersion = (chemin: string) =>
+  `${chemin}${chemin.includes('?') ? '&' : '?'}version=${HASH_V2}`
+
 function fixtureFetch(): FakeFetchV2 {
   return creerApiV2Fixture({ reference: territoiresFixture, ressources: ressourcesFixture })
 }
@@ -208,7 +214,7 @@ describe('CarteView v2 — la ressource par défaut et ses valeurs', () => {
     expect(peinture).not.toEqual(COULEUR_NEUTRE)
 
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls).toContain('/api/v2/targets/tous_territoires')
+    expect(urls).toContain(`/api/v2/targets/tous_territoires?version=${REFERENCE_V2_FIXTURE}`)
     expect(urls).toContain('/api/v2/catalogue')
     expect(urls.some((url) => url.startsWith('/api/v2/values/part_passoires'))).toBe(true)
     // Aucune ancienne acquisition : ni thème ni lot sémantique v1.
@@ -302,7 +308,7 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
     await flushPromises()
     expect(propertiesFeature(carte, 'communes', '22001')).toMatchObject({ valeur: 3000 })
     expect(fetchMock.mock.calls.map(([url]) => String(url)))
-      .toContain('/api/v2/values/prix_m2')
+      .toContain(avecVersion('/api/v2/values/prix_m2'))
   })
 
   it('demande l’AEDAR par le seul type d’équipement choisi et respecte les combinaisons valides', async () => {
@@ -320,11 +326,11 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
 
     const requetesAedar = () => fetchMock.mock.calls
       .map(([url]) => String(url))
-      .filter((url) => url.startsWith('/api/v2/values/aedar_part?'))
+      .filter((url) => url.includes('/api/v2/values/aedar_part?typequ='))
     const requetesEntieresAedar = () => fetchMock.mock.calls
       .map(([url]) => String(url))
-      .filter((url) => url === '/api/v2/values/aedar_part')
-    expect(requetesAedar()).toEqual(['/api/v2/values/aedar_part?typequ=D108'])
+      .filter((url) => url === avecVersion('/api/v2/values/aedar_part'))
+    expect(requetesAedar()).toEqual([avecVersion('/api/v2/values/aedar_part?typequ=D108')])
     expect(requetesEntieresAedar()).toHaveLength(1)
 
     // Choisir « ensemble » : seules les combinaisons valides restent offertes,
@@ -336,8 +342,8 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
     const modesEnsemble = wrapper.findAll('#carte-axe-mode option')
     expect(modesEnsemble.map((option) => option.text())).toEqual(['À pied'])
     expect(requetesAedar()).toEqual([
-      '/api/v2/values/aedar_part?typequ=D108',
-      '/api/v2/values/aedar_part?typequ=ensemble',
+      avecVersion('/api/v2/values/aedar_part?typequ=D108'),
+      avecVersion('/api/v2/values/aedar_part?typequ=ensemble'),
     ])
 
     // Revenir à D108 : la couche partage son cache (une promesse par typequ).
@@ -345,8 +351,8 @@ describe('CarteView v2 — ressource valeur, ressource AEDAR et coordonnées con
     await flushPromises()
     await flushPromises()
     expect(requetesAedar()).toEqual([
-      '/api/v2/values/aedar_part?typequ=D108',
-      '/api/v2/values/aedar_part?typequ=ensemble',
+      avecVersion('/api/v2/values/aedar_part?typequ=D108'),
+      avecVersion('/api/v2/values/aedar_part?typequ=ensemble'),
     ])
     // Les libellés seuls sont lecteur, en casse de phrase : jamais la clé technique.
     expect(wrapper.find('#carte-axe-typequ').text()).toContain('Centre de santé')

@@ -60,6 +60,18 @@ Publication is rebuilt beside the current one (v1), whose data is frozen.
      (`type:code`) of the resource's target set: arrays align to the requested targets in request
      order, `targets` echoes the list; unknown target 404, duplicate 422; the ETag covers the
      target list and `Cache-Control` is unchanged.
+   - **Amendment (owner, 2026-12-16; #1543, amending #1366 Q2):** `values/{resource}`
+     accepts `version=<content_hash>` and `targets/{set}` accepts
+     `version=<reference_version>`. Matching fingerprint → same body and strong ETag,
+     `Cache-Control: public, max-age=31536000, immutable`; mismatch → `409` typed
+     `version_perimee` (the session-pinning reload state) before any cell fetch; absent →
+     unchanged. It combines with axis filters and `cibles`. `catalogue` is the entry point
+     that says what is current: it is served `Cache-Control: public, no-cache` (strong ETag
+     kept; unchanged catalogue → 304), so a fresh session always revalidates and learns a
+     republish; the app data layer fetches it with `cache: 'no-cache'`. The layer sends the
+     pinned catalogue/reference fingerprint on every values/targets read. nginx
+     (`api/deploy/nginx-api.conf`) has no cache directive and passes `Cache-Control` and
+     `ETag` through untouched.
 7. **Proof without an authority.**
    - Gates: (a) exact round trip from the producer file to v2; (b) the law's own tests.
    - (c) A v1/v2 fact comparison is a report, each difference classified (v1 bug, v2 bug, intended,

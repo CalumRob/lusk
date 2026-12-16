@@ -80,8 +80,8 @@ describe('lectures de Figure - couche v2 partagée et déduplication', () => {
     vi.stubGlobal('fetch', fetchMock)
     const cohorts = await acquireFigureCohorts([figure('commune'), figure('commune')], {})
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls.filter((url) => url.includes('/values/aedar_part?'))).toEqual([
-      '/api/v2/values/aedar_part?typequ=D265',
+    expect(urls.filter((url) => url.includes('/values/aedar_part?typequ='))).toEqual([
+      `/api/v2/values/aedar_part?typequ=D265&version=${'aa'.repeat(32)}`,
     ])
     expect(urls.filter((url) => url.includes('/values/structure_age'))).toHaveLength(1)
     expect(cohorts).toHaveLength(2)
