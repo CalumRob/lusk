@@ -22,11 +22,12 @@ import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { catalogue as chargerCatalogueV2, etatSession, reference as chargerReferenceV2 } from '@/donnees'
-import { acquireCelluleRefs } from '@/cellules'
+import { acquireCelluleRefs, prefetchCelluleRefs } from '@/cellules'
+import { planifierLecturesPage } from '@/atelier/acquisition'
 import { decouverteDepuisCatalogue, territoiresDepuisReference } from '@/atelier/decouverteV2'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 
-import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
+import { cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
@@ -60,7 +61,7 @@ import {
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
-import { cahierFigures, cahierMontreSources } from '@/cahier/cahier'
+import { cahierFigures, cahierMontreSources, pageFigures } from '@/cahier/cahier'
 import LigneSource from '@/components/LigneSource.vue'
 
 import SommairePages from '@/atelier/SommairePages.vue'
@@ -231,7 +232,8 @@ const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
-let lectureFiguresSignature = ''
+let signatureFigureEnCours = ''
+let signatureFigurePrete = ''
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
@@ -257,46 +259,101 @@ async function chargerCatalogue(): Promise<void> {
 }
 
 
+function fusionnerCohorts(nouveaux: readonly AdmittedCohort[]): void {
+  const merged = [...cohorts.value]
+  for (const c of nouveaux) {
+    const k = cohortKey(c.cell, c.level)
+    const idx = merged.findIndex((m) => cohortKey(m.cell, m.level) === k)
+    if (idx >= 0) merged[idx] = c; else merged.push(c)
+  }
+  cohorts.value = merged
+}
+
+/**
+ * La page visible est dessinée ; les Cellules manquantes des autres pages
+ * partent en précharge dans le cache de l'acquisition partagée (#1544).
+ * Silencieuse par construction : un échec de précharge ne se voit que quand
+ * une page réclame vraiment cette lecture.
+ */
+function prefetcherAutresPages(pageVisibleId: string): void {
+  if (detruit || !discovery.value) return
+  const niveau = territoireNiveau.value
+  const discoveryCourante = discovery.value
+  const autres = pages.value
+    .filter((page) => page.id !== pageVisibleId)
+    .flatMap((page) => planifierLecturesPage(page, cohorts.value, niveau, discoveryCourante).missing)
+  if (!autres.length) return
+  void prefetchCelluleRefs(autres)
+}
+
 async function lireFigures(): Promise<void> {
-  const specs = figuresDuCahier.value
-  if (!specs.length) { controleurFigures?.abort(); controleurFigures = null; lectureFiguresSignature = ''; cohorts.value = []; erreurLectures.value = null; lecturesEnChargement.value = false; return }
+  if (!figuresDuCahier.value.length) {
+    controleurFigures?.abort()
+    controleurFigures = null
+    signatureFigureEnCours = ''
+    signatureFigurePrete = ''
+    sequenceFigures += 1
+    cohorts.value = []
+    erreurLectures.value = null
+    lecturesEnChargement.value = false
+    return
+  }
   if (!reference.value || !discovery.value) return
+  const page = pageCourante.value
+  if (!page) return
   // Le niveau fait partie de l'identité de lecture : changer de territoire relit les Cellules à son niveau.
-  const signature = JSON.stringify([specs, territoireNiveau.value])
-  if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
-  if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
-  // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value, discovery.value)
+  const niveau = territoireNiveau.value
+  const signature = JSON.stringify([page.id, pageFiguresDuCahier(page.id), niveau])
+  if (signature === signatureFigureEnCours) return
+  // Ne lit que les Cellules manquantes de la page visible (#1327, #1544).
+  const { missing } = planifierLecturesPage(page, cohorts.value, niveau, discovery.value)
+  if (signature === signatureFigurePrete && missing.length === 0 && !erreurLectures.value) {
+    void prefetcherAutresPages(page.id)
+    return
+  }
   if (missing.length === 0) {
-    cohorts.value = kept
-    lectureFiguresSignature = signature
+    controleurFigures?.abort()
+    controleurFigures = null
+    signatureFigureEnCours = ''
+    signatureFigurePrete = signature
+    erreurLectures.value = null
+    lecturesEnChargement.value = false
+    void prefetcherAutresPages(page.id)
     return
   }
   controleurFigures?.abort()
   const controleur = new AbortController()
   controleurFigures = controleur
   const sequence = ++sequenceFigures
-  lectureFiguresSignature = signature
+  signatureFigureEnCours = signature
+  signatureFigurePrete = ''
   lecturesEnChargement.value = true
   erreurLectures.value = null
   try {
     const nouveaux = await acquireCelluleRefs(missing, { signal: controleur.signal })
     if (detruit || sequence !== sequenceFigures) return
-    const merged = [...cohorts.value]
-    for (const c of nouveaux) {
-      const k = cohortKey(c.cell, c.level)
-      const idx = merged.findIndex((m) => cohortKey(m.cell, m.level) === k)
-      if (idx >= 0) merged[idx] = c; else merged.push(c)
-    }
-    cohorts.value = merged.filter((c) => wantedKeys.has(cohortKey(c.cell, c.level)))
+    fusionnerCohorts(nouveaux)
+    signatureFigureEnCours = ''
+    signatureFigurePrete = signature
+    lecturesEnChargement.value = false
+    // Dessine la page visible avant de commencer la précharge des autres pages.
+    await nextTick()
+    if (detruit || sequence !== sequenceFigures) return
+    prefetcherAutresPages(page.id)
   } catch {
     if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
-    lectureFiguresSignature = ''
+    signatureFigureEnCours = ''
+    signatureFigurePrete = ''
     // keep existing cohorts on partial failure
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
     if (!detruit && sequence === sequenceFigures) lecturesEnChargement.value = false
   }
+}
+
+function pageFiguresDuCahier(pageId: string): CahierFigureSpec[] {
+  const page = pages.value.find((p) => p.id === pageId)
+  return page ? (pageFigures(page) as CahierFigureSpec[]) : []
 }
 
 async function assurerDonneesFigures(): Promise<void> {
@@ -311,7 +368,7 @@ async function assurerDonneesFigures(): Promise<void> {
 }
 
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
-watch([signatureFigures, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
+watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
 
 const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, {}))
 

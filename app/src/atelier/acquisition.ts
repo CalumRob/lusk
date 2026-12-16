@@ -6,6 +6,11 @@
 
 import { acquireCelluleRefs, planCelluleRefs } from '@/cellules'
 import type { AcquisitionOptions, CelluleRefRead } from '@/cellules'
+import { acquireFigureCohorts } from '@/cahier/figure/read'
+import { cahierFigures, pageFigures, type Cahier, type CahierPage } from '@/cahier/cahier'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { FigureLevel } from '@/cahier/figure/types'
+import { planifierLecturesFigures } from './figureReadPlan'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
 
@@ -52,4 +57,32 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
     for (const cell of cellRefsOf(block.figure)) reads.push({ cell, level: block.figure.level })
   }
   return acquireCelluleRefs(reads, options)
+}
+
+/**
+ * Per-page plan for an Atelier document page (#1544): which Cellules the page
+ * still misses and which existing cohorts it keeps, from the figure-spec side's
+ * one planner (`planifierLecturesFigures`, reading `figureReads`). The visible
+ * page plans with this first; the other pages prefetch from the same plan.
+ */
+export function planifierLecturesPage(
+  page: CahierPage,
+  cohorts: readonly AdmittedCohort[],
+  niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
+): { wantedKeys: Set<string>; missing: CelluleRefRead[]; kept: AdmittedCohort[] } {
+  return planifierLecturesFigures(pageFigures(page), cohorts, niveauCahier, discovery)
+}
+
+/**
+ * Every page's Cellules for the PDF export (#1544): one deduplicated demand
+ * across the document, waited to completion before the export starts.
+ */
+export function acquireDocumentCellules(
+  cahier: Cahier,
+  options: AcquisitionOptions = {},
+  niveauCahier?: FigureLevel | null,
+  discovery?: readonly FigureDiscoveryResource[],
+): Promise<AdmittedCohort[]> {
+  return acquireFigureCohorts(cahierFigures(cahier), options, niveauCahier, discovery)
 }
