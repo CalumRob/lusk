@@ -22,9 +22,13 @@ import { installApiRoutes, makeApiHandlers } from './overflow-api-routes.mjs'
 // PLAYWRIGHT_CHROMIUM_EXECUTABLE to an installed Chromium executable.
 const appRoot = process.cwd()
 const repoRoot = resolve(appRoot, '..')
-// #1505 : la fiche lit la couche v2 ; les routes /api/v2 passent par le proxy
-// Vite vers l'API v2 locale (par défaut celle décrite dans AGENTS.md).
-if (!process.env.LUSK_API_ORIGIN) process.env.LUSK_API_ORIGIN = 'http://127.0.0.1:18089'
+// #1505 : la fiche lit la couche v2. Par défaut une fixture v2 hermétique
+// répond à /api/v2/* ; l'API v2 locale n'est choisie que sur demande explicite
+// (LUSK_OVERFLOW_LOCAL_API=1, cible LUSK_API_ORIGIN ou 127.0.0.1:18089).
+const useLocalV2Api = process.env.LUSK_OVERFLOW_LOCAL_API === '1'
+if (useLocalV2Api && !process.env.LUSK_API_ORIGIN) {
+  process.env.LUSK_API_ORIGIN = 'http://127.0.0.1:18089'
+}
 const evidenceDir = resolve(process.env.CAHIER_EVIDENCE_DIR ?? join(tmpdir(), 'lusk-mobile-cahier-evidence'))
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 // Optional review baseline: load only the historical shell, in memory. No
@@ -493,6 +497,266 @@ try {
   const aedarContentVersion = 'fixture-955-aedar-v2'
   const aedarReferenceVersion = 'fixture-823-territories-v1'
   const aedarSummaryVersion = 'fixture-955-aedar-summary-v1'
+  // #1505 — fixture v2 hermétique : la page Territoire lit /api/v2/* sans API
+  // locale par défaut. Les réponses sont dérivées des fixtures du suite et de
+  // la capture réseau Rennes ; LUSK_OVERFLOW_LOCAL_API=1 seule opte pour l'API
+  // v2 locale (via LUSK_API_ORIGIN).
+  const V2_REFERENCE_VERSION = 'ref-v2-overflow'
+  const V2_REFERENCE = [
+    { territory_type: 'commune', territory_id: '35238', name: 'Rennes', department_id: '35', epci_id: '243500139', density_class_code: '1', littoral_code: 'NC' },
+    { territory_type: 'commune', territory_id: '35051', name: 'Cesson-Sévigné', department_id: '35', epci_id: '243500139', density_class_code: '1', littoral_code: 'NC' },
+    { territory_type: 'commune', territory_id: '35001', name: 'Acigné', department_id: '35', epci_id: '243500139', density_class_code: '4', littoral_code: 'NC' },
+    { territory_type: 'commune', territory_id: '22002', name: 'Andel', department_id: '22', epci_id: '200069391', density_class_code: '5', littoral_code: 'NC' },
+    { territory_type: 'epci', territory_id: '243500139', name: 'Rennes Métropole', department_id: '35', epci_id: null, density_class_code: null, littoral_code: null },
+    { territory_type: 'epci', territory_id: '200069391', name: 'Lamballe Terre et Mer', department_id: '22', epci_id: null, density_class_code: null, littoral_code: null },
+    { territory_type: 'departement', territory_id: '22', name: 'Côtes-d’Armor', department_id: '22', epci_id: null, density_class_code: null, littoral_code: null },
+    { territory_type: 'departement', territory_id: '35', name: 'Ille-et-Vilaine', department_id: '35', epci_id: null, density_class_code: null, littoral_code: null },
+    { territory_type: 'region', territory_id: '53', name: 'Bretagne', department_id: null, epci_id: null, density_class_code: null, littoral_code: null },
+    ...Array.from({ length: 24 }, (_, index) => ({
+      territory_type: 'commune',
+      territory_id: String(35100 + index),
+      name: `Commune Fixture ${index + 1}`,
+      department_id: '35',
+      epci_id: index % 2 === 0 ? '243500139' : '200069391',
+      density_class_code: String((index % 5) + 1),
+      littoral_code: 'NC',
+    })),
+  ].map((membre) => ({
+    ...membre,
+    aav_id: null, aav_category_code: null,
+    uu_id: null, uu_category_code: null,
+    bv_id: null, bv_category_code: null,
+    ze_id: null,
+  }))
+  const sourceV2 = (overrides = {}) => ({
+    source_id: 'fixture_v2',
+    vintage_id: '2026-v1',
+    observation_date: '2026-01-01',
+    publication_date: '2026-10-22',
+    license: 'Licence Ouverte 2.0',
+    attribution: 'Fixture synthétique Lusk',
+    url: 'https://example.test/fixture-v2',
+    ...overrides,
+  })
+  const aedarSourceV2 = sourceV2({
+    source_id: aedarContract.source_id, observation_date: null, license: 'odbl',
+    attribution: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
+    url: 'https://example.test/aedar-fixture',
+  })
+  const osmSourceV2 = sourceV2({
+    source_id: 'osm_reseaux', attribution: 'OpenStreetMap', license: 'ODbL',
+    url: 'https://www.openstreetmap.org',
+  })
+  const inseeSourceV2 = sourceV2({ source_id: 'insee_rp', attribution: 'INSEE — Recensement' })
+  const luskSourceV2 = sourceV2({ source_id: 'lusk_fixture', attribution: 'Lusk — fixture synthétique' })
+  const pctV2 = (value) => ({ numerateur: value, denominateur: 100, statut: 'measured' })
+  const ratioV2 = (value) => ({ numerateur: value * 100, denominateur: 100, statut: 'measured' })
+  const par1000V2 = (value) => ({ numerateur: value, denominateur: 1000, statut: 'measured' })
+  const HORIZONS_V2 = ['5', '10', '15', '20']
+  const MODES_V2 = ['walk', 'transit', 'transit_gain', 'bike_lts2', 'bike_lts4', 'car']
+  const MODES_SYNTHESE_V2 = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car']
+  const STATS_V2 = ['min', 'decile1', 'decile2', 'decile3', 'decile4', 'decile5',
+    'decile6', 'decile7', 'decile8', 'decile9', 'max']
+  const typequCodesV2 = AEDAR_TYPEQU_REGISTRY.map(({ code }) => code)
+  const typequIndexV2 = new Map(typequCodesV2.map((code, index) => [code, index]))
+  const facteurV2 = (membre) => membre.territory_id === '35238' ? 1 : 0.82
+  const modeShareV2 = (typequ, mode) => {
+    const bucket = (typequIndexV2.get(typequ) ?? 0) % 6
+    const seuil = bucket === 5 ? -1 : bucket
+    const modeIndex = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'].indexOf(mode)
+    if (mode === 'transit_gain') return 0.05
+    return modeIndex === seuil ? 0.38 : 0.08
+  }
+  const v2Definitions = [
+    {
+      id: 'aedar_diversite', unit: 'types d’équipements', composable: true,
+      axes: { horizon: HORIZONS_V2, mode: MODES_SYNTHESE_V2 }, sources: [aedarSourceV2],
+      valeurs: (membre, coords) => ratioV2((50 + HORIZONS_V2.indexOf(coords.horizon) * 10
+        + MODES_SYNTHESE_V2.indexOf(coords.mode)) * facteurV2(membre)),
+    },
+    {
+      id: 'aedar_volume', unit: 'équipements / adresse', composable: true,
+      axes: { horizon: HORIZONS_V2, mode: MODES_SYNTHESE_V2 }, sources: [aedarSourceV2],
+      valeurs: (membre, coords) => ratioV2((100 + HORIZONS_V2.indexOf(coords.horizon) * 40
+        + MODES_SYNTHESE_V2.indexOf(coords.mode)) * facteurV2(membre)),
+    },
+    {
+      id: 'aedar_part', unit: '%', composable: true,
+      axes: { typequ: typequCodesV2, horizon: HORIZONS_V2, mode: MODES_V2 }, sources: [aedarSourceV2],
+      valeurs: (membre, coords) => pctV2((modeShareV2(coords.typequ, coords.mode)
+        + HORIZONS_V2.indexOf(coords.horizon) * 0.01 + typequIndexV2.get(coords.typequ) * 1e-5) * 100
+        * facteurV2(membre)),
+    },
+    {
+      id: 'aedar_moyenne', unit: 'équipements / adresse', composable: true,
+      axes: { typequ: typequCodesV2, horizon: HORIZONS_V2, mode: MODES_V2 }, sources: [aedarSourceV2],
+      valeurs: (membre, coords) => ratioV2(((coords.typequ === 'B207' ? 2 : 1)
+        + HORIZONS_V2.indexOf(coords.horizon) * 0.5 + MODES_V2.indexOf(coords.mode) * 0.2
+        + (membre.territory_id === '35238' ? 0.4 : 0)) * facteurV2(membre)),
+    },
+    {
+      id: 'aedar_distribution', unit: 'équipements', composable: false,
+      axes: { typequ: typequCodesV2, horizon: HORIZONS_V2, mode: MODES_V2, statistique: STATS_V2 },
+      combinaison: Object.fromEntries(STATS_V2.map((stat) => [
+        stat, stat === 'min' ? 'minimum' : stat === 'max' ? 'maximum' : 'moyenne_des_valeurs',
+      ])),
+      sources: [aedarSourceV2],
+      valeurs: (membre, coords) => {
+        const base = 1 + HORIZONS_V2.indexOf(coords.horizon) + (coords.typequ === 'B207' ? 1 : 0)
+        return (base + STATS_V2.indexOf(coords.statistique)) * facteurV2(membre)
+      },
+    },
+    {
+      id: 'voitures_menage', unit: '%', composable: true,
+      axes: { voitures: ['sans_voiture', 'une_voiture', 'deux_plus'] }, sources: [inseeSourceV2],
+      valeurs: (membre, coords) => pctV2((coords.voitures === 'sans_voiture' ? 10 : coords.voitures === 'une_voiture' ? 45 : 45) * facteurV2(membre)),
+    },
+    {
+      id: 'surface_reseaux_routiers', unit: '%', composable: true, sources: [osmSourceV2],
+      valeurs: (membre) => pctV2(12 * facteurV2(membre)),
+    },
+    {
+      id: 'reseaux_par_habitant', unit: 'km / 1 000 hab.', composable: true,
+      axes: { mode: ['t', 'b', 'c'] }, sources: [osmSourceV2],
+      valeurs: (membre, coords) => par1000V2((liveNetworks.reseauxParHabitant[`${coords.mode}_km_1000`] ?? 5) * facteurV2(membre)),
+    },
+    {
+      id: 'reseaux', unit: 'km', composable: false, axes: { mode: ['t', 'b', 'c'] }, combinaison: 'somme',
+      sources: [osmSourceV2],
+      valeurs: (membre, coords) => (liveNetworks.reseaux[`${coords.mode}_longueur`] ?? 100) * facteurV2(membre),
+    },
+    {
+      id: 'offre_cyclable_par_habitant', unit: 'km / 1 000 hab', composable: true,
+      axes: { mesure: ['protege', 'partage'] }, sources: [osmSourceV2],
+      valeurs: (membre, coords) => par1000V2((liveNetworks.offreCyclable[`${coords.mesure}_km_1000`] ?? 0.5) * facteurV2(membre)),
+    },
+    {
+      id: 'offre_cyclable', unit: 'km', composable: false,
+      axes: { mesure: ['protege', 'partage', 'total'] }, combinaison: 'somme', sources: [osmSourceV2],
+      valeurs: (membre, coords) => (liveNetworks.offreCyclable[`${coords.mesure}_longueur`] ?? 50) * facteurV2(membre),
+    },
+    { id: 'places_stationnement_velo_1000', unit: 'places / 1 000 hab', composable: true, sources: [luskSourceV2], valeurs: (membre) => par1000V2(5 * facteurV2(membre)) },
+    { id: 'places_stationnement_voiture_1000', unit: 'places / 1 000 hab', composable: true, sources: [luskSourceV2], valeurs: (membre) => par1000V2(25 * facteurV2(membre)) },
+    { id: 'stationnement_velo_par_voiture', unit: 'places vélo / place voiture', composable: true, sources: [luskSourceV2], valeurs: (membre) => ({ numerateur: 1 * facteurV2(membre), denominateur: 5, statut: 'measured' }) },
+    { id: 'bornes_recharge', unit: 'bornes', composable: false, combinaison: 'somme', sources: [luskSourceV2], valeurs: (membre) => 4 * facteurV2(membre) },
+    { id: 'bornes_recharge_1000', unit: 'bornes / 1 000 hab', composable: true, sources: [luskSourceV2], valeurs: (membre) => par1000V2(0.3 * facteurV2(membre)) },
+    { id: 'stations_service', unit: 'stations', composable: false, combinaison: 'somme', sources: [luskSourceV2], valeurs: (membre) => 2 * facteurV2(membre) },
+    { id: 'stations_service_1000', unit: 'stations / 1 000 hab', composable: true, sources: [luskSourceV2], valeurs: (membre) => par1000V2(0.1 * facteurV2(membre)) },
+    { id: 'bornes_ev_par_station_service', unit: 'bornes / station', composable: true, sources: [luskSourceV2], valeurs: (membre) => ({ numerateur: 2 * facteurV2(membre), denominateur: 1, statut: 'measured' }) },
+    { id: 'offre_tc', unit: '%', composable: true, sources: [inseeSourceV2], valeurs: (membre) => pctV2(99.57355031616097 * facteurV2(membre)) },
+    {
+      id: 'raccordement_courbe', unit: '%', composable: false,
+      axes: { duree: ['t0000', 't0030', 't0060', 't0090', 't0180', 't0360'] },
+      combinaison: 'moyenne_des_valeurs', sources: [luskSourceV2],
+      valeurs: (membre, coords) => {
+        const courbe = [0, 5, 15, 20, 35, 60]
+        return courbe[['t0000', 't0030', 't0060', 't0090', 't0180', 't0360'].indexOf(coords.duree)] * facteurV2(membre)
+      },
+    },
+  ]
+  const resoudreCelluleV2 = (brut, composable) => {
+    if (brut === undefined || brut === null) {
+      return { statut: 'not_available', valeur: null, numerateur: null, denominateur: null }
+    }
+    if (typeof brut === 'number') {
+      return composable
+        ? { statut: 'measured', valeur: brut, numerateur: brut, denominateur: 1 }
+        : { statut: 'measured', valeur: brut, numerateur: null, denominateur: null }
+    }
+    const statut = brut.statut ?? 'measured'
+    if (statut !== 'measured') return { statut, valeur: null, numerateur: null, denominateur: null }
+    const numerateur = brut.numerateur ?? brut.valeur ?? null
+    const denominateur = brut.denominateur ?? (numerateur === null ? null : 1)
+    return {
+      statut,
+      valeur: brut.valeur ?? (numerateur !== null && denominateur ? numerateur / denominateur : null),
+      numerateur,
+      denominateur,
+    }
+  }
+  const descriptorV2 = (def) => ({
+    resource_id: def.id,
+    unit: def.unit,
+    composable: def.composable ?? true,
+    axes: Object.entries(def.axes ?? {}).map(([name, keys]) => ({ name, keys: [...keys] })),
+    valid_combinations: null,
+    target_set: 'tous_territoires',
+    sources: (def.sources ?? [osmSourceV2]).map((source) => ({ ...source })),
+    source_sets: [[1]],
+    reference_version: V2_REFERENCE_VERSION,
+    ...(def.combinaison === undefined ? {} : { combinaison: def.combinaison }),
+  })
+  const rowsV2 = (def, membres, coordinateFilter = () => true) => {
+    let coordinates = [{}]
+    for (const [name, keys] of Object.entries(def.axes ?? {})) {
+      coordinates = coordinates.flatMap((coordinate) => keys.map((cle) => ({ ...coordinate, [name]: cle })))
+    }
+    return coordinates.filter(coordinateFilter).map((coordinate) => {
+      const cells = membres.map((membre) => resoudreCelluleV2(def.valeurs?.(membre, coordinate), def.composable ?? true))
+      return {
+        coordinate,
+        statuses: cells.map((cellule) => cellule.statut),
+        source_set_indexes: cells.map(() => 1),
+        ...(def.composable ?? true
+          ? {
+            numerators: cells.map((cellule) => cellule.statut === 'measured' ? cellule.numerateur : null),
+            denominators: cells.map((cellule) => cellule.statut === 'measured' ? cellule.denominateur : null),
+          }
+          : { values: cells.map((cellule) => cellule.statut === 'measured' ? cellule.valeur : null) }),
+      }
+    })
+  }
+  const v2CatalogueBody = {
+    reference_version: V2_REFERENCE_VERSION,
+    resources: v2Definitions.map((def) => ({
+      descriptor: descriptorV2(def),
+      content_hash: 'ab'.repeat(32),
+      reference_version: V2_REFERENCE_VERSION,
+      target_set: 'tous_territoires',
+      row_count: Object.values(def.axes ?? {}).reduce((total, keys) => total * keys.length, 1),
+      element_count: V2_REFERENCE.length,
+      published_at: '2026-12-16T10:00:00+00:00',
+    })),
+  }
+  const v2FixtureRoute = (url) => {
+    if (url.pathname === '/api/v2/targets/tous_territoires') {
+      return { status: 200, body: { set_id: 'tous_territoires', reference_version: V2_REFERENCE_VERSION, members: V2_REFERENCE } }
+    }
+    if (url.pathname === '/api/v2/catalogue') return { status: 200, body: v2CatalogueBody }
+    if (!url.pathname.startsWith('/api/v2/values/')) {
+      return { status: 404, body: { detail: { code: 'not_found', message: 'Route v2 absente de la fixture.' } } }
+    }
+    const id = decodeURIComponent(url.pathname.slice('/api/v2/values/'.length))
+    const def = v2Definitions.find((candidate) => candidate.id === id)
+    if (!def) return { status: 404, body: { detail: { code: 'resource_not_found', message: `Ressource inconnue : ${id}.` } } }
+    const cibles = url.searchParams.getAll('cibles')
+    let selected = V2_REFERENCE
+    if (cibles.length > 0) {
+      const byKey = new Map(V2_REFERENCE.map((membre) => [`${membre.territory_type}:${membre.territory_id}`, membre]))
+      selected = cibles.map((cible) => {
+        const membre = byKey.get(cible)
+        if (!membre) throw new Error(`Cible v2 inconnue dans la fixture : ${cible}`)
+        return membre
+      })
+    }
+    const typequ = url.searchParams.get('typequ')
+    const rows = rowsV2(def, selected, typequ === null ? undefined : (coordinate) => coordinate.typequ === typequ)
+    if (rows.length === 0) {
+      return { status: 404, body: { detail: { code: 'key_not_found', message: `Clé typequ inconnue : ${typequ}.` } } }
+    }
+    return {
+      status: 200,
+      body: {
+        resource_id: id,
+        content_hash: 'ab'.repeat(32),
+        reference_version: V2_REFERENCE_VERSION,
+        target_set: 'tous_territoires',
+        descriptor: descriptorV2(def),
+        ...(cibles.length > 0 ? { targets: cibles } : {}),
+        rows,
+      },
+    }
+  }
   await mkdir(evidenceDir, { recursive: true })
 
   function aedarSummaryReading(measure) {
@@ -658,6 +922,8 @@ try {
       resourceKind,
       themeBatch: themeBatchResponse,
       aedarBatch: aedarBatchResponse,
+      v2Fixture: v2FixtureRoute,
+      v2Passthrough: useLocalV2Api,
       readCalls,
     }))
     await page.goto(`${baseUrl}territoire/commune/35238?theme=mobilite`, { waitUntil: 'networkidle' })
@@ -1526,9 +1792,10 @@ try {
       `The v2 territory page must not call the v1 semantic read-batch at ${width}px; got ${readCalls.themeBatches}.`)
     assert.equal(readCalls.aedarBatches, 0,
       `The v2 territory page must not call the v1 AEDAR read-batch at ${width}px; got ${readCalls.aedarBatches}.`)
-    // #1505 — toutes les lectures passent par la couche v2 locale (relayée par
-    // le proxy Vite) : synthèses entières, part par cibles, TYPEQU du Bac à
-    // sable filtré sur l'axe. Une seule requête par (ressource, requête).
+    // #1505 — toutes les lectures passent par la couche v2 (fixture hermétique
+    // /api/v2/* par défaut, API v2 locale seulement derrière
+    // LUSK_OVERFLOW_LOCAL_API=1) : synthèses entières, part par cibles, TYPEQU
+    // du Bac à sable filtré sur l'axe. Une seule requête par (ressource, requête).
     assert(landingV2Requests.length > 0, `Expected v2 layer reads at ${width}px`)
     for (const url of landingV2Requests) {
       assert(url.startsWith('/api/v2/'), `Unexpected non-v2 read at ${width}px: ${url}`)
@@ -2250,7 +2517,7 @@ try {
     await page.close()
   }
   console.log(JSON.stringify({
-    fixture: 'Rennes 35238 on the v2 data layer (#1505): /api/v2/targets, catalogue and values relayed by the Vite proxy to the local v2 API (LUSK_API_ORIGIN), never published v1 semantic fixtures; the synthetic browser fixture mounts cover the retained figure geometry',
+    fixture: 'Rennes 35238 on the v2 data layer (#1505): /api/v2/targets, catalogue and values served by the hermetic suite fixture by default (local v2 API only with LUSK_OVERFLOW_LOCAL_API=1), never published v1 semantic fixtures; the synthetic browser fixture mounts cover the retained figure geometry',
     evidenceDir,
     reports,
   }, null, 2))
