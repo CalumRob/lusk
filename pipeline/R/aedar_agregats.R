@@ -71,7 +71,6 @@ aedar_statistiques <- function() {
   d <- aedar_decomposition_mesures()
   unique(d$statistique[!d$statistique %in% c("share", "mean")])
 }
-AEDAR_TYPEQU_ENSEMBLE <- "ensemble"
 
 # construire_brut_aedar_agregats --------------------------------------------------
 construire_brut_aedar_agregats <- function(
