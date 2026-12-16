@@ -46,7 +46,14 @@ export function tirerSansRemise (items, nombre, alea) {
 
 export function analyserRequete (chemin, origin = 'http://127.0.0.1') {
   const url = new URL(chemin, origin)
-  return { path: url.pathname, params: [...url.searchParams.entries()] }
+  const version = url.searchParams.get('version')
+  // `version` is the fingerprint pinning the URL (#1543), never a coordinate
+  // filter: expose it separately so filter checks see only axis parameters.
+  return {
+    path: url.pathname,
+    params: [...url.searchParams.entries()].filter(([cle]) => cle !== 'version'),
+    ...(version === null ? {} : { version }),
+  }
 }
 
 export function cheminValeurs (id, typequ) {

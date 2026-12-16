@@ -130,6 +130,10 @@ function installer(membres: readonly MembreReference[] = communes) {
   return creerApiV2Fixture({ membres, ressources })
 }
 
+const HASH_V2 = 'aa'.repeat(32)
+const avecVersion = (chemin: string) =>
+  `${chemin}${chemin.includes('?') ? '&' : '?'}version=${HASH_V2}`
+
 const urls = (fetchMock: FakeFetchV2) =>
   fetchMock.mock.calls.map(([url]) => String(url))
 
@@ -174,7 +178,7 @@ describe('acquisition partagée des Cellules — niveau entier', () => {
       { territory: '29002', value: null, status: 'not_available', numerateur: undefined, denominateur: undefined },
     ])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/part_passoires',
+      avecVersion('/api/v2/values/part_passoires'),
     ])
   })
 
@@ -259,7 +263,7 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
       },
     ])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/part_passoires?cibles=commune%3A29001&cibles=commune%3A22001',
+      avecVersion('/api/v2/values/part_passoires?cibles=commune%3A29001&cibles=commune%3A22001'),
     ])
   })
 
@@ -279,7 +283,7 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
       expect.objectContaining({ territory: '22001', value: 3200, status: 'measured' }),
     ])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/prix_m2?cibles=commune%3A22001',
+      avecVersion('/api/v2/values/prix_m2?cibles=commune%3A22001'),
     ])
   })
 
@@ -327,7 +331,7 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
     expect(cohort!.availability.status).not.toBe('publication_unavailable')
     expect(cohort!.values).toEqual([])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/mesure_cible_absente?cibles=commune%3A22002',
+      avecVersion('/api/v2/values/mesure_cible_absente?cibles=commune%3A22002'),
     ])
   })
 
@@ -348,7 +352,7 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
     expect(cohort!.values[0]!.sources).toEqual([expect.objectContaining({ sourceId: 'insee_rp' })])
     // A zoning Cohorte composes from the whole published reference, never a cible slice.
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/part_passoires',
+      avecVersion('/api/v2/values/part_passoires'),
     ])
   })
 })
@@ -365,7 +369,7 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     ])
     expect(cohort!.availability).toEqual({ status: 'available' })
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/petite_mesure',
+      avecVersion('/api/v2/values/petite_mesure'),
     ])
   })
 
@@ -382,8 +386,8 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     // `zone` declares three keys against `periode`'s two: the contract facts
     // choose the axis; no `typequ` axis exists on this resource.
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/grande_mesure',
-      '/api/v2/values/grande_mesure?zone=b',
+      avecVersion('/api/v2/values/grande_mesure'),
+      avecVersion('/api/v2/values/grande_mesure?zone=b'),
     ])
     expect(cohort!.values).toEqual([
       expect.objectContaining({ territory: '22001', value: 7, status: 'measured' }),
@@ -412,11 +416,11 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     expect(seconde!.availability).toEqual({ status: 'available' })
     const valeurs = urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))
     expect(valeurs).toEqual([
-      '/api/v2/values/grande_mesure',
-      '/api/v2/values/grande_mesure?zone=b',
-      '/api/v2/values/grande_mesure?zone=c',
+      avecVersion('/api/v2/values/grande_mesure'),
+      avecVersion('/api/v2/values/grande_mesure?zone=b'),
+      avecVersion('/api/v2/values/grande_mesure?zone=c'),
     ])
-    expect(valeurs.filter((url) => !url.includes('?'))).toHaveLength(1)
+    expect(valeurs.filter((url) => url === avecVersion('/api/v2/values/grande_mesure'))).toHaveLength(1)
   })
 
   it('rend un refus typé quand la lecture filtrée est elle-même refusée 413', async () => {
@@ -431,8 +435,8 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'lecture_trop_grande' })
     expect(cohort!.values).toEqual([])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/mesure_refusee',
-      '/api/v2/values/mesure_refusee?zone=b',
+      avecVersion('/api/v2/values/mesure_refusee'),
+      avecVersion('/api/v2/values/mesure_refusee?zone=b'),
     ])
   })
 
@@ -448,7 +452,7 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
     expect(cohort!.availability).toEqual({ status: 'unsupported_shape', shape: 'coordonnee_absente' })
     expect(cohort!.values).toEqual([])
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      '/api/v2/values/grande_mesure',
+      avecVersion('/api/v2/values/grande_mesure'),
     ])
   })
 

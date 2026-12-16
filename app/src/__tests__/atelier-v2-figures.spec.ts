@@ -185,9 +185,10 @@ describe('Atelier v2 - Figures de bout en bout par nature de ressource', () => {
     const { modele, cohorts, fetchMock, discovery } = await composerFigure(spec)
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
     const aedar = urls.filter((url) => url.includes('/api/v2/values/aedar_distribution'))
+    const version = `version=${'aa'.repeat(32)}`
     expect(aedar).toEqual([
-      '/api/v2/values/aedar_distribution',
-      '/api/v2/values/aedar_distribution?typequ=D265',
+      `/api/v2/values/aedar_distribution?${version}`,
+      `/api/v2/values/aedar_distribution?typequ=D265&${version}`,
     ])
     expect(cohorts.find((cohort) => cohort.cell.resource === 'aedar_distribution')!.combinaison)
       .toBe('moyenne_des_valeurs')
