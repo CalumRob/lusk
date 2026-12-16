@@ -69,8 +69,10 @@ and both paths follow it. "No visible change" does not protect a mistake.
 7. **The Cohérence de figure rules** (one place, every caller):
    - Couleur Cellule changed or removed → the colour scale and the category
      colours go; the mark colour stays.
-   - An axis's Cellule changed → that axis's repère goes; the other repères stay
-     (no path deletes all repères any more).
+   - An axis's Cellule changed (Nuage x or y) → that axis's repère goes; the other
+     repères stay (no path deletes all repères any more). Barres and Courbe have no
+     single Cellule per axis: their repères live in their own part and change only
+     through that part's operations.
    - A Filtre de population gained → the subtitle turns on.
    - A filter with no conditions is the same as no filter.
    - A figure carries only its own mark's part (`bars` or `courbe`).
