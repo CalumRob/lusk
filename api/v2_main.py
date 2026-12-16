@@ -16,14 +16,20 @@ Contracts (design-1357 as amended by the owner decisions on #1357):
   422, but enriched with ``declared_axes`` via the reader's ``axis_names``
   — resource resolution *first*, so an unknown resource answers 404 and a
   descriptor mismatch 503 before the 422) → ``resolve_values`` (resource
-  404 → descriptor cross-check 503 → set 404s → unknown axis 422 / unknown
-  key 404 → stale 409) → ETag → ``If-None-Match`` ⇒ 304 (empty body, ETag +
+  404 → descriptor cross-check 503 → set 404s → ``cibles`` duplicate 422 /
+  unknown target 404 → unknown axis 422 / unknown key 404 → stale 409) →
+  ETag → ``If-None-Match`` ⇒ 304 (empty body, ETag +
   Cache-Control, no Content-Type/Content-Length; only *after* stale
   validation, so a stale resource never 304s) → ``values_body``
   (pre-flight estimate and the authoritative serialized-size check, 413;
   its fetch revalidates inside its own transaction, so a stale reference
   landing there surfaces as the same typed 409) → 200 with ETag +
   Cache-Control.
+- **Cibles (#1521, amends #1366 Q1):** ``values`` takes an optional
+  repeatable ``cibles`` query parameter naming target keys
+  (``type:code``) of the resource's target set. Request order is the
+  response order; arrays are sliced to those targets and the body echoes
+  the ordered list in ``targets`` (the key is omitted on a whole-resource read).
 - **Errors (§6):** every typed ``V2ReadError`` answers its status with
   ``{"detail": {"code", "message", …extra}}`` exactly. Unexpected failures
   answer 503 ``database_unavailable`` with a fixed message — connection
@@ -44,12 +50,10 @@ from fastapi.responses import JSONResponse, Response
 
 from api import v2_reads
 from api.v2_reads import (
-    AxisNotDeclaredError,
     DatabaseUnavailableError,
     V2IntegrityError,
     V2ReadError,
     V2Reader,
-    validate_filter_pairs,
 )
 
 __all__ = ["CACHE_CONTROL", "app", "create_app_v2"]
@@ -178,25 +182,17 @@ def create_app_v2(pool_factory=None) -> FastAPI:
                 raise DuplicateParameterError(
                     "duplicate query parameter: 'set'", parameter="set")
             target_set = set_values[0] if set_values else None
+            # Optional `cibles` (#1521): the one documented form is REPEATABLE
+            # (`?cibles=commune:35238&cibles=commune:29001`), never
+            # comma-separated; request order is preserved into the body.
+            cibles = [value for name, value in raw_pairs if name == "cibles"]
             axis_pairs = [(name, value) for name, value in raw_pairs
-                          if name != "set"]
-            try:
-                selected = validate_filter_pairs(axis_pairs)
-            except AxisNotDeclaredError as duplicate:
-                # §5 order: resource resolution BEFORE axis validation.
-                # ``axis_names`` answers the typed 404/503 for an unknown
-                # or incoherent resource (those propagate, taking
-                # precedence); only a resolved resource's duplicate axis
-                # answers the 422, carrying its exact declared axes. No
-                # stale/set gate on this path (see V2Reader.axis_names).
-                declared = make_reader().axis_names(resource_id)
-                raise AxisNotDeclaredError(
-                    duplicate.message, axis=duplicate.axis,
-                    declared_axes=declared) from duplicate
+                          if name not in ("set", "cibles")]
 
             reader = make_reader()
             prepared = reader.resolve_values(
-                resource_id, target_set=target_set, filters=dict(selected))
+                resource_id, target_set=target_set, cibles=cibles or None,
+                filter_pairs=axis_pairs)
             if v2_reads.if_none_match_matches(
                     request.headers.get("if-none-match"), prepared.etag):
                 return _not_modified(prepared.etag)

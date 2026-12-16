@@ -1,14 +1,17 @@
 /**
  * The app's one v2 data layer (#1501): the only code that calls `/api/v2/*`.
  *
- * Small interface — `catalogue()`, `reference()`, `ressource(id, filtre?)` —
- * and one session policy behind it:
+ * Small interface — `catalogue()`, `reference()`, `ressource(id, filtre?)`,
+ * `ressourcePourCibles(id, cibles, filtre?)` — and one session policy behind it:
  *
  * - catalogue and reference are fetched once per session; each resource
- *   (and each `typequ` filter) is one shared promise, so concurrent asks make
- *   one request. Nothing is persistent: the browser HTTP cache revalidates
- *   through the API's ETag / `Cache-Control` on its own, the layer sets no
- *   cache-busting and stores nothing outside memory.
+ *   (and each `typequ` filter, and each ordered `cibles` target list) is one
+ *   shared promise, so concurrent asks make one request. Whole-resource
+ *   reads stay the default for everything that compares; a figure about one
+ *   territory (or a few) reads only those targets (#1521, amending #1366 Q1).
+ *   Nothing is persistent: the browser HTTP cache revalidates through the
+ *   API's ETag / `Cache-Control` on its own, the layer sets no cache-busting
+ *   and stores nothing outside memory.
  * - the session is pinned to the reference read at start. A response on another
  *   `reference_version`, or an API 409, is refused (never mixed) and latches
  *   the one app-level reload state (`etatSession()`), rendered by the UI as
@@ -282,22 +285,50 @@ function validerFiltre(filtre: FiltreRessource | undefined): string | null {
   return typequ
 }
 
-function cheminValeurs(id: string, typequ: string | null): string {
-  const base = `${CHEMIN_VALEURS}/${encodeURIComponent(id)}`
-  return typequ === null ? base : `${base}?typequ=${encodeURIComponent(typequ)}`
+function validerCibles(cibles: readonly string[]): readonly string[] {
+  if (!Array.isArray(cibles) || cibles.length === 0) {
+    throw new ErreurFiltre(CHEMIN_VALEURS, 'Les cibles d\'une ressource exigent au moins une clé de territoire (type:code).')
+  }
+  const vues = new Set<string>()
+  for (const cible of cibles) {
+    if (typeof cible !== 'string' || cible.length === 0) {
+      throw new ErreurFiltre(CHEMIN_VALEURS, 'Chaque cible doit être une clé de territoire non vide (type:code).')
+    }
+    const separateur = cible.indexOf(':')
+    if (separateur <= 0 || separateur === cible.length - 1) {
+      throw new ErreurFiltre(CHEMIN_VALEURS, `Cible mal formée (attendu type:code) : ${cible}.`)
+    }
+    if (vues.has(cible)) {
+      throw new ErreurFiltre(CHEMIN_VALEURS, `Cible en double : ${cible}.`)
+    }
+    vues.add(cible)
+  }
+  return [...cibles]
 }
 
-function cleCacheRessource(id: string, typequ: string | null): string {
-  return JSON.stringify([id, typequ])
+function cheminValeurs(id: string, cibles: readonly string[] | null, typequ: string | null): string {
+  const base = `${CHEMIN_VALEURS}/${encodeURIComponent(id)}`
+  // `cibles` is the API's repeatable parameter (#1521): one `cibles=` per key,
+  // in request order (never comma-separated). The plain URL keeps the browser
+  // HTTP cache's ETag / max-age=300, must-revalidate policy intact.
+  const params: string[] = []
+  for (const cible of cibles ?? []) params.push(`cibles=${encodeURIComponent(cible)}`)
+  if (typequ !== null) params.push(`typequ=${encodeURIComponent(typequ)}`)
+  return params.length === 0 ? base : `${base}?${params.join('&')}`
+}
+
+function cleCacheRessource(id: string, cibles: readonly string[] | null, typequ: string | null): string {
+  return JSON.stringify([id, cibles, typequ])
 }
 
 async function chargerRessource(
   session: SessionDonnees,
   id: string,
+  cibles: readonly string[] | null,
   typequ: string | null,
 ): Promise<RessourceLue> {
   const referenceSession = await referenceDeSession(session)
-  const chemin = cheminValeurs(id, typequ)
+  const chemin = cheminValeurs(id, cibles, typequ)
   verifierSession(session, chemin)
   const brut = await lireJson(session, chemin)
   verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
@@ -306,33 +337,67 @@ async function chargerRessource(
     chemin,
     referenceSet: referenceSession.set,
     tailleReference: referenceSession.membres.length,
+    ...(cibles === null ? {} : { cibles }),
   })
   verifierSession(session, chemin)
   return lue
 }
 
-/**
- * The decoded rows of one resource, whole or filtered by AEDAR facility type.
- * Concurrent asks for the same (resource, filter) share one request and one
- * promise; a failed read clears its promise so an explicit retry asks again.
- */
-export function ressource(id: string, filtre?: FiltreRessource): Promise<RessourceLue> {
+function lireRessource(
+  id: string,
+  cibles: readonly string[] | null,
+  filtre: FiltreRessource | undefined,
+): Promise<RessourceLue> {
   const session = sessionCourante()
   if (session.invalidee) return Promise.reject(erreurSessionInvalidee(CHEMIN_VALEURS))
   let typequ: string | null
+  let ciblesValidees: readonly string[] | null
   try {
     typequ = validerFiltre(filtre)
+    ciblesValidees = cibles === null ? null : validerCibles(cibles)
   } catch (error) {
     return Promise.reject(error)
   }
-  const cle = cleCacheRessource(id, typequ)
+  const cle = cleCacheRessource(id, ciblesValidees, typequ)
   const existante = session.ressources.get(cle)
   if (existante !== undefined) return existante
 
-  const promesse = chargerRessource(session, id, typequ).catch((error: unknown) => {
+  const promesse = chargerRessource(session, id, ciblesValidees, typequ).catch((error: unknown) => {
     if (session.ressources.get(cle) === promesse) session.ressources.delete(cle)
     throw error
   })
   session.ressources.set(cle, promesse)
   return promesse
+}
+
+/**
+ * The decoded rows of one resource, whole or filtered by AEDAR facility type.
+ * Whole-resource reads are the default for everything that compares; a
+ * single-territory figure uses `ressourcePourCibles` (#1521). Concurrent asks
+ * for the same (resource, targets, filter) share one request and one promise;
+ * a failed read clears its promise so an explicit retry asks again.
+ */
+export function ressource(id: string, filtre?: FiltreRessource): Promise<RessourceLue> {
+  return lireRessource(id, null, filtre)
+}
+
+/**
+ * The decoded rows of one resource restricted to the named targets
+ * (`cleTerritoire` keys, `type:code`) of its target set, in the given order
+ * (#1521: by territory for figures about one territory). Arrays align to
+ * `cibles` in that order and the result carries `cibles`; the same session
+ * pinning and typed errors apply, and the read is cached per (resource,
+ * ordered targets, filter). Unknown target → `ErreurIntrouvable` (404
+ * `target_not_found`); a duplicate or empty list is refused as `ErreurFiltre`.
+ */
+export function ressourcePourCibles(
+  id: string,
+  cibles: readonly string[],
+  filtre?: FiltreRessource,
+): Promise<RessourceLue> {
+  if (cibles === undefined || cibles === null) {
+    return Promise.reject(new ErreurFiltre(
+      CHEMIN_VALEURS, 'Les cibles d\'une ressource exigent au moins une clé de territoire (type:code).'))
+  }
+  return lireRessource(id, cibles, filtre)
 }

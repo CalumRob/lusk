@@ -168,7 +168,14 @@ export interface RessourceLue {
   readonly referenceVersion: string
   readonly targetSet: string
   readonly descripteur: Descripteur
-  /** Rows in declared axis-key order; each array is aligned to the reference order. */
+  /**
+   * The ordered target keys (`cleTerritoire`) requested through
+   * `ressourcePourCibles`, or null for a whole-resource read. When present,
+   * every aligned array of `lignes` is aligned to this list in this order
+   * (not to the reference order); when null, arrays align to the reference.
+   */
+  readonly cibles: readonly string[] | null
+  /** Rows in declared axis-key order; each array is aligned to `cibles`, else the reference. */
   readonly lignes: readonly LigneRessource[]
   /** Read one target's cell in one row through the layer's kind contract. */
   lecture(ligneIndex: number, position: number): LectureCellule
@@ -468,7 +475,7 @@ function decoderStatuts(
     exiger(
       valeur.length === longueurAttendue,
       chemin,
-      `Les arrays alignés portent ${valeur.length} cibles au lieu des ${longueurAttendue} de la référence.`,
+      `Les arrays alignés portent ${valeur.length} cibles au lieu des ${longueurAttendue} attendues.`,
     )
   }
   return valeur.map((statut, index) => {
@@ -483,6 +490,8 @@ export interface OptionsDecoderRessource {
   /** The session reference's target set and size, to pin the alignment order. */
   readonly referenceSet: string
   readonly tailleReference: number
+  /** Requested target keys of a `ressourcePourCibles` read, in request order. */
+  readonly cibles?: readonly string[]
 }
 
 /** The values endpoint payload -> decoded aligned rows for one resource read. */
@@ -518,7 +527,34 @@ export function decoderRessourceLue(
     chemin,
     `La ressource ${resourceId} est publiée sur l'ensemble de cibles ${targetSet}, la session lit ${options.referenceSet}.`,
   )
-  const longueurAttendue = options.tailleReference
+
+  // `targets` echoes the requested cibles in request order (#1521); absent on
+  // a whole-resource read, where arrays align to the whole reference.
+  const ciblesAttendues = options.cibles ?? null
+  const ciblesBrutes = racine['targets']
+  let cibles: readonly string[] | null
+  if (ciblesAttendues === null) {
+    exiger(
+      ciblesBrutes === undefined || ciblesBrutes === null,
+      chemin,
+      'targets ne doit pas être renseigné pour une lecture entière de la ressource.',
+    )
+    cibles = null
+  } else {
+    exiger(
+      Array.isArray(ciblesBrutes),
+      chemin,
+      'targets doit être un tableau aligné sur les cibles demandées.',
+    )
+    exiger(
+      ciblesBrutes.length === ciblesAttendues.length &&
+        ciblesBrutes.every((cible, index) => cible === ciblesAttendues[index]),
+      chemin,
+      'La réponse ne renvoie pas les cibles demandées dans l\'ordre demandé.',
+    )
+    cibles = [...ciblesAttendues]
+  }
+  const longueurAttendue = cibles === null ? options.tailleReference : cibles.length
 
   const lignes: LigneRessource[] = lignesBrutes.map((candidat, index) => {
     const ligne = objetBrut(candidat, chemin, `rows[${index}]`)
@@ -620,6 +656,7 @@ export function decoderRessourceLue(
     referenceVersion,
     targetSet,
     descripteur,
+    cibles,
     lignes,
     lecture(ligneIndex: number, position: number): LectureCellule {
       const ligne = lignes[ligneIndex]

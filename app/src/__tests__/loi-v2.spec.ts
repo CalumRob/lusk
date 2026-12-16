@@ -233,6 +233,7 @@ function fabriquerRessource(desc: Descripteur, lignes: readonly LigneRessource[]
     referenceVersion: REF,
     targetSet: desc.target_set,
     descripteur: desc,
+    cibles: null,
     lignes,
     lecture(ligneIndex: number, position: number): LectureCellule {
       const ligne = lignes[ligneIndex]

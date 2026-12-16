@@ -52,7 +52,14 @@ Publication is rebuilt beside the current one (v1), whose data is frozen.
    - Rollback = republish the previous file, plus the database backup.
    - AEDAR may be a heavy operation on the Pi, still one transaction unless measured otherwise.
 6. **API v2:** three cacheable `GET` routes: `catalogue`, `targets/{set}` (with memberships),
-   `values/{resource}?set=…` (optional coordinate filters; one size limit for all).
+   `values/{resource}?set=…` (optional coordinate filters and optional repeatable `cibles` target
+   filter; one size limit for all).
+   - **Amendment (owner, 2026-12-16; #1521, amending #1366 Q1):** whole resource for figures that
+     compare (groups, cohorts, ranks, map); by territory for figures about one territory.
+     `values/{resource}` takes an optional repeatable `cibles` parameter naming target keys
+     (`type:code`) of the resource's target set: arrays align to the requested targets in request
+     order, `targets` echoes the list; unknown target 404, duplicate 422; the ETag covers the
+     target list and `Cache-Control` is unchanged.
 7. **Proof without an authority.**
    - Gates: (a) exact round trip from the producer file to v2; (b) the law's own tests.
    - (c) A v1/v2 fact comparison is a report, each difference classified (v1 bug, v2 bug, intended,
