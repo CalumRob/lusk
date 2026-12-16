@@ -282,8 +282,25 @@ describe('acquisition partagée des Cellules — cibles nommées', () => {
     expect(cohort!.values).toEqual([
       expect.objectContaining({ territory: '22001', value: 3200, status: 'measured' }),
     ])
+    // Une demande seule ne filtre aucun axe : la clé de cache reste celle de
+    // la ressource entière, jamais une forme par lot.
     expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
-      avecVersion('/api/v2/values/prix_m2?cibles=commune%3A22001&annee=2023'),
+      avecVersion('/api/v2/values/prix_m2?cibles=commune%3A22001'),
+    ])
+  })
+
+  it('ne filtre aucun axe pour une demande cibles unique', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const [cohort] = await acquireCelluleRefs([
+      {
+        cell: { resource: 'petite_mesure', coordinates: { zone: 'b', periode: '2020' } },
+        level: 'commune', scope: { kind: 'cibles', cibles: ['commune:22001'] },
+      },
+    ])
+    expect(cohort!.availability).toEqual({ status: 'available' })
+    expect(urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/'))).toEqual([
+      avecVersion('/api/v2/values/petite_mesure?cibles=commune%3A22001'),
     ])
   })
 
@@ -496,6 +513,39 @@ describe('acquisition partagée des Cellules — filtre dérivé des faits du ca
       avecVersion('/api/v2/values/mesure_refusee'),
       avecVersion('/api/v2/values/mesure_refusee?zone=b'),
     ])
+  })
+
+  it('fusionne le filtre commun du lot cibles avec le filtre décidé au retry 413', async () => {
+    const fetchMock = installer()
+    vi.stubGlobal('fetch', fetchMock)
+    const cibles = ['commune:22001']
+    const cohorts = await acquireCelluleRefs([
+      {
+        cell: { resource: 'mesure_refusee', coordinates: { zone: 'b', periode: '2020' } },
+        level: 'commune', scope: { kind: 'cibles', cibles },
+      },
+      {
+        cell: { resource: 'mesure_refusee', coordinates: { zone: 'c', periode: '2020' } },
+        level: 'commune', scope: { kind: 'cibles', cibles },
+      },
+    ])
+    expect(cohorts.map((cohort) => cohort.availability))
+      .toEqual([
+        { status: 'unsupported_shape', shape: 'lecture_trop_grande' },
+        { status: 'unsupported_shape', shape: 'lecture_trop_grande' },
+      ])
+    const valeurs = urls(fetchMock).filter((url) => url.startsWith('/api/v2/values/mesure_refusee'))
+    // Lecture commune filtrée sur `periode` (une fois pour le lot), puis un
+    // retry par demande fusionnant periode avec l'axe le plus discriminant
+    // choisi par les faits du descripteur (zone).
+    expect(valeurs).toHaveLength(3)
+    const communes = valeurs.filter((url) => !url.includes('zone='))
+    expect(communes).toEqual([avecVersion('/api/v2/values/mesure_refusee?cibles=commune%3A22001&periode=2020')])
+    const fusionnes = valeurs.filter((url) => url.includes('zone='))
+    expect(fusionnes).toHaveLength(2)
+    expect(fusionnes.every((url) => url.includes('periode=2020'))).toBe(true)
+    expect(fusionnes.some((url) => url.includes('zone=b'))).toBe(true)
+    expect(fusionnes.some((url) => url.includes('zone=c'))).toBe(true)
   })
 
   it('refuse sans lecture filtrée une lecture refusée 413 dont la demande ne nomme pas tous les axes déclarés', async () => {

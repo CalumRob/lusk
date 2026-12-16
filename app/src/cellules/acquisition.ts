@@ -370,6 +370,11 @@ export async function acquireCelluleRefs(
   }
   const filtresCibles = new Map<string, FiltreRessource>()
   for (const [cle, lot] of lotCibles) {
+    // Un lot d'une seule demande lit la ressource entière : filtrer tous ses
+    // axes fragmenterait la clé de cache selon la forme du lot. Seuls les axes
+    // communs à au moins deux demandes sont filtrés ; le 413 garde son retry
+    // filtré par `decisionFiltre`.
+    if (lot.entries.length < 2) continue
     const descripteur = catalogueV2.parId.get(lot.resource)?.descripteur
     if (!descripteur) continue
     const filtre: Record<string, string> = {}
