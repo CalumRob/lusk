@@ -563,7 +563,11 @@ export function territoryTypeLabel(territory: TerritoryIdentity): string {
   const connector = /^[aeiouyàâäéèêëîïôöùûü]/iu.test(name) ? 'd’' : 'de '
   return `${designation} ${connector}${name}`
 }
-export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata: ThemeMetadata): ThemeContent {
+export function resolveMobiliteThemeContent(
+  facts: TerritoryFacts,
+  metadata?: ThemeMetadata,
+  options: { accesV2Indisponible?: boolean } = {},
+): ThemeContent {
   // #627 legacy accessibility retirement: the acces-aux-services unit keeps
   // only its structural identity (the pagination/AEDAR binding). The production
   // AEDAR evidence owns the surface and replaces this unit's content as soon as
@@ -590,7 +594,9 @@ export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata: The
   const accessUnit: AccesAuxServicesContentUnit = {
     key: 'acces-aux-services',
     label: subgroupLabel('acces-aux-services', 'Accès aux services'),
-    introduction: [],
+    introduction: options.accesV2Indisponible
+      ? [[text('Les figures d’accès aux services (AEDAR) ne sont pas disponibles sur la nouvelle couche de données.')]]
+      : [],
     rundown: [],
     sections: accessSections,
   }

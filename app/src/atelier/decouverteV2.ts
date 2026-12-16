@@ -9,13 +9,13 @@
  * lecteur : ressource, axes et clés passent par la table des libellés.
  */
 
-import type { SourceDescripteur, Descripteur, Catalogue, Reference, CelluleDeclaration } from '@/donnees'
+import type { SourceDescripteur, Descripteur, Catalogue, CelluleDeclaration } from '@/donnees'
 import { libelleAxeV2, libelleCleV2, libelleRessourceV2 } from '@/contenu/libellesV2'
-import { LIBELLES_DENSITE_V2 } from '@/contenu/territoireV2'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { Territoire, TerritoireType } from '@/payload/types'
 import type { CohortSource } from '@/atelier/types'
 import { avertirLibelleManquant } from './avertir'
+
+export { territoiresDepuisReference } from '@/contenu/territoiresV2'
 
 function libelleHumain(libelle: string | undefined, contexte: string): string {
   const texte = libelle?.trim()
@@ -90,42 +90,3 @@ export function decouverteDepuisCatalogue(catalogue: Catalogue): FigureDiscovery
   })
 }
 
-const TYPES_ADMINISTRATIFS: readonly TerritoireType[] = ['commune', 'epci', 'departement', 'region']
-
-/**
- * Les territoires administratifs de la référence v2, dans son ordre. Les
- * appartenances et catégories (AAV/UU/BV/ZE) voyagent avec chaque commune ;
- * les lignes zonage restent des niveaux de la référence (lues par la loi pour
- * les Cohortes), pas des `Territoire` administratifs de l'app.
- */
-export function territoiresDepuisReference(reference: Reference): Territoire[] {
-  const out: Territoire[] = []
-  for (const membre of reference.membres) {
-    if (!(TYPES_ADMINISTRATIFS as readonly string[]).includes(membre.type)) continue
-    const type = membre.type as TerritoireType
-    const densite = membre.classeDensiteCode ? LIBELLES_DENSITE_V2[membre.classeDensiteCode] : undefined
-    out.push({
-      territoire: membre.id,
-      type,
-      nom: membre.nom,
-      departement: membre.departementId ?? (type === 'departement' ? membre.id : null),
-      epci: type === 'commune' ? membre.epciId : null,
-      ...(membre.classeDensiteCode ? { classe_densite_code: membre.classeDensiteCode } : {}),
-      ...(densite ? {
-        classe_densite_libelle_insee: densite.insee,
-        classe_densite_libelle_public: densite.public,
-      } : {}),
-      ...(membre.littoralCode === 'C' || membre.littoralCode === 'NC'
-        ? { littoral_code: membre.littoralCode }
-        : {}),
-      aav: membre.aavId,
-      aav_categorie_code: membre.aavCategorieCode,
-      uu: membre.uuId,
-      uu_categorie_code: membre.uuCategorieCode,
-      bv: membre.bvId,
-      bv_categorie_code: membre.bvCategorieCode,
-      ze: membre.zeId,
-    })
-  }
-  return out
-}
