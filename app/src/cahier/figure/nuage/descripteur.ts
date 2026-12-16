@@ -1,6 +1,9 @@
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 import type { FigureReperes } from '../types'
 
+/** Marqueur « tous les repères retirés explicitement » (propriété définie, vide) ; normalisé en absence par `commettreFigure`. */
+const REPERES_EXPLICITES_VIDES: FigureReperes = {}
+
 /** Descripteur de la marque point (Nuage). */
 export const descripteurNuage: DescripteurMarque = {
   mark: 'point',
@@ -13,7 +16,7 @@ export const descripteurNuage: DescripteurMarque = {
     else delete reperes[axe]
     const next = { ...spec }
     if (Object.keys(reperes).length) next.reperes = reperes
-    else delete next.reperes
+    else next.reperes = REPERES_EXPLICITES_VIDES
     return next
   },
   natureCouleur: 'variable',

@@ -14,6 +14,7 @@ import { alphaEffectif } from './core/alpha'
 import type { FigureModel } from './core/types'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { paletteCategorielleParDefaut } from './echellesCouleur'
+import { memeSourceFigure } from './core/source'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
 export type TypeCouleurFigure = 'numerique' | 'categoriel'
@@ -62,17 +63,31 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     })
   }
   const stored = spec.colours?.categories
+  const entreesNuage = (modele?.legend.entries ?? []).filter((entry) => entry.key !== 'series')
+  const palette = paletteCategorielleFigure()
+  const couleurPalette = (index: number): string => palette[index % Math.max(1, palette.length)] ?? 'currentColor'
   if (stored && Object.keys(stored).length) {
-    return Object.entries(stored).map(([key, color]) => ({ key, label: key, color }))
+    // Règle Cohérence de figure (ADR-0058 amendement 2026-12-16) : seules les clés
+    // qui correspondent aux catégories propres du Nuage sont utilisées ; les autres
+    // restent dormantes (jamais listées brutes, jamais interprétées comme catégorielles).
+    // Un modèle numérique porte des bandes dans legend.entries : ce ne sont pas des
+    // catégories (la Couleur reste numérique) => rien à lister.
+    if (modele?.colourLegend) return []
+    if (entreesNuage.length) {
+      return entreesNuage.map((entry, index) => ({
+        key: entry.key,
+        label: entry.label,
+        color: stored[entry.key] ?? entry.color ?? couleurPalette(index),
+      }))
+    }
+    return []
   }
   if (spec.colours?.scale || modele?.colourLegend) return []
-  const palette = paletteCategorielleFigure()
-  return (modele?.legend.entries ?? [])
-    .filter((entry) => entry.key !== 'series')
+  return entreesNuage
     .map((entry, index) => ({
       key: entry.key,
       label: entry.label,
-      color: entry.color ?? palette[index % Math.max(1, palette.length)] ?? 'currentColor',
+      color: entry.color ?? couleurPalette(index),
     }))
 }
 
@@ -130,19 +145,20 @@ export function specSansEncodage(spec: CahierFigureSpec, encoding: FigureEncodin
 }
 
 /**
- * Une édition (« Valider » du dialogue de données) qui change la Cellule de
- * Couleur purge les couleurs héritées (#1369 r15) : échelle et catégories
- * décrivent l'ancienne variable, jamais la nouvelle — sinon une palette
- * catégorielle choisie avant empoisonne une variable numérique ensuite
- * (aucune échelle, aucun Continu). Même Cellule révalidée : choix conservé.
- * C'est ce purge qui rend « catégories stockées » = « palette catégorielle
- * explicite pour CETTE variable » dans `typeCouleurFigure`.
+ * Une édition (« Valider » du dialogue de données) ou un retrait de la
+ * Cellule de Couleur purge les couleurs liées à l’ancienne variable :
+ * l’échelle et les catégories décrivent cette variable, pas la nouvelle.
+ * La couleur du repère (mark) est indépendante de la Cellule de Couleur :
+ * elle est conservée (règle Cohérence de figure, ADR-0058 amendement 2026-12-16).
+ * Même Cellule révalidée : tout est conservé.
  */
 export function specApresEditionFigure(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
-  const celluleAvant = JSON.stringify(avant?.encodings.colour ?? null)
-  const celluleApres = JSON.stringify(apres.encodings.colour ?? null)
-  if (celluleAvant === celluleApres || !apres.colours) return apres
+  if (memeSourceFigure(avant?.encodings.colour ?? null, apres.encodings.colour ?? null) || !apres.colours) return apres
+  const colours: FigureColours = { ...apres.colours }
+  delete colours.scale
+  delete colours.categories
   const next: CahierFigureSpec = { ...apres }
-  delete next.colours
+  if (Object.keys(colours).length) next.colours = colours
+  else delete next.colours
   return next
 }

@@ -51,11 +51,12 @@ const courbeVide: FigureCourbeSpec = {
 }
 
 describe('commettreFigure (Cohérence de figure)', () => {
-  it('A→B : changement de Cellule de Couleur purge les couleurs héritées', () => {
+  it('A→B : changement de Cellule de Couleur purge échelle et catégories, garde la couleur du repère (#1536)', () => {
     const avant = spec({ colours: { categories: { A: '#111111' }, mark: '#000' } })
     const apres = spec({ encodings: { x: cell, y: cell, colour: autreCell }, colours: { categories: { A: '#111111' }, mark: '#000' } })
     const resultat = commettreFigure(avant, apres)
-    expect(resultat.colours).toBeUndefined()
+    // Règle 1 (#1536) : la couleur du repère (mark) est indépendante de la Cellule de Couleur.
+    expect(resultat.colours).toEqual({ mark: '#000' })
   })
 
   it('A→A : même Cellule de Couleur re-choisie conserve les couleurs', () => {
@@ -86,11 +87,11 @@ describe('commettreFigure (Cohérence de figure)', () => {
     expect(commettreFigure(null, spec()).display.subtitle).toBe(false)
   })
 
-  it('null avant (insertion) purge les couleurs d\'une spec colorée', () => {
-    // Le commit d'insertion (avant = null) ne peut pas prouver « même cellule »,
-    // donc les couleurs héritées sont purgées — la figure repart de son défaut.
+  it('null avant (insertion) purge échelle/catégories héritées, garde la couleur du repère (#1536)', () => {
+    // Le commit d'insertion (avant = null) ne peut pas prouver « même cellule » :
+    // échelle/catégories (liées à la variable) sont purgées, la couleur du repère reste (règle 1).
     const coloree = spec({ colours: { categories: { A: '#111111' }, mark: '#000' } })
-    expect(commettreFigure(null, coloree).colours).toBeUndefined()
+    expect(commettreFigure(null, coloree).colours).toEqual({ mark: '#000' })
   })
 })
 
@@ -223,3 +224,103 @@ describe('registre des descripteurs de marque', () => {
     expect(descripteurMarque('point').legendeDepuisModelePropre).toBe(false)
   })
 })
+
+describe('cohérence de figure (#1536)', () => {
+  it('changement de Couleur : garde la couleur du repère, retire échelle et catégories (dialog)', () => {
+    const avant = spec({ colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' } })
+    // spec en forme de dialogue : même forme que DataChooser, cellule de couleur changée
+    const apres = spec({ encodings: { x: cell, y: cell, colour: autreCell }, colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' } })
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.colours).toEqual({ mark: '#ff00aa' })
+  })
+
+  it('retrait de la Couleur (toolbox) : garde la couleur du repère, retire échelle et catégories', () => {
+    const avant = spec({ colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' } })
+    const apres = retirerEncodage(avant, 'colour')
+    // le retrait passe par l'éditeur qui commet ; la cohérence doit donner le même résultat
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.colours).toEqual({ mark: '#ff00aa' })
+    expect(resultat.encodings.colour).toBeUndefined()
+  })
+
+  it('retrait de la Couleur (dialog) : garde la couleur du repère, retire échelle et catégories', () => {
+    const avant = spec({ colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' } })
+    // le dialogue émet un spec sans encodage couleur mais avec les couleurs d'origine recopiées
+    const apres = spec({ encodings: { x: cell, y: cell }, colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' } })
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.colours).toEqual({ mark: '#ff00aa' })
+  })
+
+  it('Nuage : repère conservé quand la cellule de son axe est inchangée (spec dialogue sans reperes)', () => {
+    const avant = spec({ reperes: { x: { value: 0, axis: 'x' }, y: { value: 10, axis: 'y', label: 'seuil' } } })
+    // le dialogue reconstruit le spec Nuage sans reperes
+    const apres = spec({ encodings: { x: cell, y: cell, colour: cell } })
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.reperes).toEqual(avant.reperes)
+  })
+
+  it('Nuage : repère d’un axe retiré si la cellule de cet axe change, l’autre axe reste', () => {
+    const avant = spec({ reperes: { x: { value: 0, axis: 'x' }, y: { value: 10, axis: 'y' } } })
+    const apres = spec({ encodings: { x: autreCell, y: cell, colour: cell } })
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.reperes).toEqual({ y: { value: 10, axis: 'y' } })
+  })
+
+  it('Nuage : les deux repères retirés si les deux cellules d’axe changent', () => {
+    const avant = spec({ reperes: { x: { value: 0, axis: 'x' }, y: { value: 10, axis: 'y' } } })
+    const apres = spec({ encodings: { x: autreCell, y: autreCell, colour: cell } })
+    expect(commettreFigure(avant, apres).reperes).toBeUndefined()
+  })
+
+  it('même Cellule (ordre de clés coordinates différent) = inchangée : garde repère et couleurs (#1536 durcissement)', () => {
+    const cellAB: FigureCell = { resource: 'res', coordinates: { a: '1', b: '2' } }
+    const cellBA: FigureCell = { resource: 'res', coordinates: { b: '2', a: '1' } }
+    const avant = spec({
+      encodings: { x: cellAB, y: cell, colour: cellAB },
+      reperes: { x: { value: 1, axis: 'x' } },
+      colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' },
+    })
+    // dialogue reconstruit la cellule avec un ordre de clés différent, sans reperes
+    const apres = spec({
+      encodings: { x: cellBA, y: cell, colour: cellBA },
+      colours: { categories: { A: '#111111' }, scale: { preset: 'bleus', mode: 'classes', classes: 5 }, mark: '#ff00aa' },
+    })
+    const resultat = commettreFigure(avant, apres)
+    expect(resultat.reperes).toEqual(avant.reperes)
+    expect(resultat.colours).toEqual(avant.colours)
+  })
+
+  it('part étrangère : retire aussi les repères top-level sur une marque non-point', () => {
+    const apres = spec({ mark: 'bar', prereglage: 'barres', encodings: {}, bars: barsVides, reperes: { x: { value: 1, axis: 'x' } } })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.reperes).toBeUndefined()
+    expect(resultat.bars).toEqual(barsVides)
+  })
+
+  it('filtre sans conditions normalisé en absence de filtre (jamais « gagné »)', () => {
+    const apres = spec({ filtre: { conditions: {}, expression: '', auto: true }, display: { ...spec().display, subtitle: false } })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.filtre).toBeUndefined()
+    expect(resultat.display.subtitle).toBe(false)
+  })
+
+  it('part étrangère retirée : bars supprimé sur une marque non-bar', () => {
+    const apres = spec({ mark: 'point', bars: barsVides })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.bars).toBeUndefined()
+  })
+
+  it('part étrangère retirée : courbe supprimée sur une marque non-line', () => {
+    const apres = spec({ mark: 'point', courbe: courbeVide })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.courbe).toBeUndefined()
+  })
+
+  it('part étrangère : la part propre de la marque est conservée', () => {
+    const apres = spec({ mark: 'bar', prereglage: 'barres', encodings: {}, bars: barsVides, courbe: courbeVide })
+    const resultat = commettreFigure(null, apres)
+    expect(resultat.bars).toEqual(barsVides)
+    expect(resultat.courbe).toBeUndefined()
+  })
+})
+
