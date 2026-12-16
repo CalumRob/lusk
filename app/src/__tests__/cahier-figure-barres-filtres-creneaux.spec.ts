@@ -1058,6 +1058,27 @@ describe('dialogue — portée du filtre par barres dans la toile (#1453)', () =
     expect(apercu.text()).not.toContain('Z')
   })
 
+  it('réouverture d’un spec sauvegardé avec filtre déjà appliqué : aperçu retenu du générateur, jamais sans effet (#1488)', async () => {
+    const generateur = {
+      kind: 'generator' as const,
+      source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' },
+      level: 'commune' as const,
+    }
+    const sauvee = JSON.parse(JSON.stringify(specUI({
+      filtre: pop20000,
+      groupes: [groupePop('g1', 'Créneau généré', [{
+        id: 'b1',
+        segments: [{ cell: popCellule, territory: generateur, placement: 'dans-groupe' }],
+      }])],
+    }))) as CahierFigureSpec
+    const w = monterChoix(sauvee)
+    await attendreApercu()
+    const apercu = w.find('[data-filtre-apercu]')
+    expect(apercu.exists()).toBe(true)
+    expect(apercu.text()).toContain('1 commune retenue sur 2')
+    expect(apercu.text()).not.toContain('ne change pas les valeurs des barres')
+  })
+
   it('Nuage : aucun sélecteur de portée (filtre de figure seul, comme avant)', async () => {
     const spec: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },

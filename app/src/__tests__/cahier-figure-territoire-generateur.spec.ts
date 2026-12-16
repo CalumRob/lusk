@@ -11,7 +11,7 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { compterMembresGenerateur, libelleTerritoireBinding, resoudreTerritoire, sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { figureReads, planFigureReads } from '@/cahier/figure/read'
-import { combinerFiltresEt, resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { combinerFiltresEt, resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
 import type {
   FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
@@ -807,6 +807,22 @@ describe('expansion modèle Courbes (#1487)', () => {
     expect(courbe.series.every((s) => s.color.includes('color-mix(in srgb,'))).toBe(true)
     expect(courbe.series[0]!.color).not.toBe(courbe.series[1]!.color)
     expect(courbe.legend.map((e) => e.label)).toEqual(courbe.series.map((s) => s.name))
+  })
+
+  it('série génératrice + filtre de figure : points membres comptés, aperçu retenu jamais sans effet (#1488)', () => {
+    const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }
+    const spec = figureCourbe([gen], { filtre: rural }, { nameSource: 'cellule', colourSource: 'cellule' })
+    const modele = composeFigure({
+      spec, reference, cohorts: COURBE_COHORTES, discovery: COURBE_DISCOVERY, cahierTerritory: null,
+    })
+    const courbe = modele.courbe!
+    expect(courbe.series.map((s) => s.id)).toEqual(['gen::22001'])
+    expect(courbe.series[0]!.points[0]).toMatchObject({
+      membresRetenus: 1, membresTotal: 2, memberLevel: 'commune',
+    })
+    const apercu = texteAppercuFiltre(modele)!
+    expect(apercu).toContain('1 commune retenue sur 2')
+    expect(apercu).not.toContain('ne change pas les valeurs des courbes')
   })
 
   it('renommer une série génératrice nomme ses lignes générées : nom partagé, suffixe territoire sur doublons seuls (#1488)', () => {
