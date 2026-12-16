@@ -69,21 +69,20 @@ export function figureReads(
     const seen = new Set<string>()
     const reads: CelluleRefRead[] = []
     const cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }> = []
-    // Recalculs du filtre de chaque sous-barre (#1453), dans l'ordre écrit.
+    // Recalculs du filtre de chaque SEGMENT (#1488), dans l'ordre écrit : le
+    // filtre d'un segment ne concerne que SA Cellule, jamais celles de la barre.
     const couchesBarres: CoucheFiltre[] = []
     for (const sous of sousBarres(spec.bars)) {
-      const barre = sous.barre
-      const couche: CoucheFiltre = { filtre: barre.filtre, cellulesRecalcul: [] }
-      couchesBarres.push(couche)
-      for (const segment of barre.segments) {
+      for (const segment of sous.barre.segments) {
         const level = niveauLecteurBinding(segment.territory, niveauDefaut)
         const key = `${cellKey(segment.cell)}|${level}`
         if (!seen.has(key)) {
           seen.add(key)
           reads.push({ cell: segment.cell, level })
         }
-        cellulesRecalcul.push({ cell: segment.cell, niveauCible: level })
-        couche.cellulesRecalcul.push({ cell: segment.cell, niveauCible: level })
+        const cellule = { cell: segment.cell, niveauCible: level }
+        cellulesRecalcul.push(cellule)
+        couchesBarres.push({ filtre: segment.filtre, cellulesRecalcul: [cellule] })
       }
     }
     // Le repère variable se recalcule comme un segment lié au Cahier (#1089 revue B1) :

@@ -42,9 +42,9 @@ import {
   figureFiltreRetenusLabel,
   figureBarresSousBarreLabel,
   figureTerritoireAvertissementTotalLabel,
-  figureTerritoireFiltreBarreLabel,
-  figureTerritoireFiltreBarresLabel,
-  figureTerritoireFiltreSousBarreLabel,
+  figureTerritoireFiltreSegmentLabel,
+  figureTerritoireFiltreSegmentScopeLabel,
+  figureTerritoireFiltreSegmentsScopeLabel,
   figureTerritoireGroupeCompteLabel,
   figureTerritoireMotifBloqueLabel,
   figureTerritoirePileRepliqueeLabel,
@@ -56,7 +56,9 @@ import {
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
-import { deployerBarres, libelleTerritoireBinding, memeSourceTerritoire, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import {
+  compterMembresGenerateur, deployerBarres, libelleTerritoireBinding, memeSourceTerritoire, sourceDeBinding,
+} from '@/cahier/figure/core/generateur'
 import { nomBarreEcrite } from '@/cahier/figure/core/noms'
 import {
   assignerTerritoireSegments,
@@ -66,6 +68,7 @@ import {
   compterNiveauGenerateur,
   developperSegments,
   developperSeries,
+  filtreEffectif,
   grouperCiblesDialogue,
   listerCiblesSegments,
   listerCiblesSeries,
@@ -82,11 +85,11 @@ import {
   type CibleSegment,
   type CibleTerritoire,
 } from '@/cahier/figure/core/territoireOnglet'
-import { idBarre, sousBarres } from '@/cahier/figure/barres/types'
+import { cleCibleSegment, idBarre, sousBarres } from '@/cahier/figure/barres/types'
 import type {
   FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '@/cahier/figure/barres/types'
-import { appliquerFiltreBarres } from '@/cahier/figure/barres/brouillon'
+import { appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
 import type { FigureLevel } from '@/cahier/figure/types'
 import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
@@ -106,7 +109,8 @@ const props = defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   cohorts: readonly AdmittedCohort[]
   filtreFigure: FiltreSpecData | null
-  filtresBarres: Readonly<Record<string, FiltreSpecData>>
+  /** Filtres effectifs par SEGMENT écrit, clé `barId::rang` (#1488). */
+  filtresSegments: Readonly<Record<string, FiltreSpecData>>
   /** Le brouillon de filtre de la portée courante, possédé par DataChooser. */
   filtreCourant: FiltreSpecData
   /** Verbalisation du filtre actif de la portée courante, ou null. */
@@ -131,7 +135,7 @@ const emit = defineEmits<{
   'update:bars': [spec: FigureBarsSpec]
   'update:courbe': [spec: FigureCourbeSpec]
   'maj-filtre': [filtre: FiltreSpecData]
-  'maj-portee-filtre': [barIds: string[]]
+  'maj-portee-filtre': [clesSegments: string[]]
 }>()
 
 /* --------------------------------------------------- sélection */
@@ -159,26 +163,34 @@ const ciblesSegmentsChoisies = computed<CibleSegment[]>(() => (props.mode === 'b
   ? selection.value.map(parserCibleSegment).filter((cible): cible is CibleSegment => cible !== null)
   : []))
 
-/** Les sous-barres propriétaires des segments choisis, dans l'ordre écrit des barres. */
-const barresSelectionnees = computed<string[]>(() => {
+/** Les SEGMENTS choisis, clés `barId::rang`, dans l'ordre écrit des segments (#1488). */
+const segmentsSelectionnes = computed<string[]>(() => {
   if (props.mode !== 'barres') return []
-  const choisies = new Set(ciblesSegmentsChoisies.value.map((cible) => cible.barId))
-  return sousBarres(props.bars)
-    .map((sous) => idBarre(sous.barre, sous.indexPlat))
-    .filter((id) => choisies.has(id))
+  const choisies = new Set(selection.value)
+  return cibles.value.map((cible) => cible.key).filter((cle) => choisies.has(cle))
 })
 
 /** La sélection Territoire(s) pilote la portée du filtre dans DataChooser (même brouillon). */
 watch(
   () => `${props.mode}::${selection.value.join('|')}`,
-  () => emit('maj-portee-filtre', barresSelectionnees.value),
+  () => emit('maj-portee-filtre', segmentsSelectionnes.value),
 )
+
+/** Libellé lecteur d'un segment : sa cellule et, quand elle diffère, le nom de sa barre — jamais d'id brut. */
+function libelleSegmentCible(cle: string): string {
+  const cible = cibles.value.find((candidat) => candidat.key === cle)
+  const barId = parserCibleSegment(cle)?.barId
+  const barre = barId ? libelleSousBarre(barId) : ''
+  const cellule = cible?.label?.trim() ?? ''
+  if (!cellule || cellule === barre) return cellule || barre
+  return `${cellule} (${barre})`
+}
 
 const porteeFiltreLibelle = computed<string>(() => {
   if (props.mode === 'courbe') return FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL
-  const ids = barresSelectionnees.value
-  if (ids.length === 1) return figureTerritoireFiltreBarreLabel(libelleSousBarre(ids[0]!))
-  if (ids.length > 1) return figureTerritoireFiltreBarresLabel(ids.map((id) => libelleSousBarre(id)))
+  const cles = segmentsSelectionnes.value
+  if (cles.length === 1) return figureTerritoireFiltreSegmentScopeLabel(libelleSegmentCible(cles[0]!))
+  if (cles.length > 1) return figureTerritoireFiltreSegmentsScopeLabel(cles.map((cle) => libelleSegmentCible(cle)))
   return FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL
 })
 
@@ -311,7 +323,7 @@ const groupesDialogue = computed(() => grouperCiblesDialogue(
   ciblesDialogue.value,
   props.mode,
   props.filtreFigure,
-  props.filtresBarres,
+  props.filtresSegments,
 ))
 
 function libelleSousBarre(barId: string): string {
@@ -329,10 +341,10 @@ function nomSource(source: FigureTerritorySource): string {
     ?? (source.kind === 'fixed' ? source.id : FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL)
 }
 
-function porteeFiltre(barId: string | null): string {
-  return barId === null
+function porteeFiltre(segmentKey: string | null): string {
+  return segmentKey === null
     ? FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL
-    : figureTerritoireFiltreSousBarreLabel(libelleSousBarre(barId))
+    : figureTerritoireFiltreSegmentLabel(libelleSegmentCible(segmentKey))
 }
 
 interface CompteGroupeDialogue {
@@ -363,9 +375,9 @@ const comptesParNiveau = computed<Partial<Record<FigureLevel, ComptesNiveau>>>((
       })
       return {
         key: groupe.key,
-        barId: groupe.barId,
+        barId: groupe.segmentKey ? parserCibleSegment(groupe.segmentKey)?.barId ?? null : null,
         source: nomSource(groupe.source),
-        portee: porteeFiltre(groupe.barId),
+        portee: porteeFiltre(groupe.segmentKey),
         retenus: comptes.retenus,
         eligibles: comptes.eligibles,
         motif: comptes.motif,
@@ -429,12 +441,27 @@ const pilesRepliquees = computed<PileRepliquee[]>(() => {
 })
 
 const pilesRepliqueesComptees = computed(() => {
-  const comptes = comptesCourants.value
-  if (!comptes) return []
-  return pilesRepliquees.value.map((pile) => {
-    const groupe = comptes.groupes.find((candidat) => candidat.barId === pile.barId)
-    return { key: pile.barId, libelle: pile.libelle, membres: groupe?.retenus ?? 0 }
-  }).filter((pile) => pile.membres > 0)
+  const niveau = niveauChoisi.value
+  if (niveau === null) return []
+  const contexte = {
+    cahier: props.cahier, cohorts: indexCohortes.value, discovery: props.discovery, territoireFocal: props.cahier,
+  }
+  return pilesRepliquees.value.flatMap((pile) => {
+    // Union des membres retenus par les filtres de chaque segment source (#1488).
+    const membres = new Set<string>()
+    for (const sous of sousBarres(props.bars)) {
+      if (idBarre(sous.barre, sous.indexPlat) !== pile.barId) continue
+      sous.barre.segments.forEach((segment, segmentIndex) => {
+        const filtre = filtreEffectif(props.filtreFigure, props.filtresSegments[cleCibleSegment(pile.barId, segmentIndex)])
+        if (filtre.erreur) return
+        const retenus = compterMembresGenerateur(
+          sourceDeBinding(segment.territory), niveau, filtre.arbre, props.reference, contexte,
+        ).retenus
+        for (const membre of retenus) membres.add(membre.territoire)
+      })
+    }
+    return membres.size ? [{ key: pile.barId, libelle: pile.libelle, membres: membres.size }] : []
+  })
 })
 
 const avertissementCreneau = computed(() => {
@@ -444,13 +471,10 @@ const avertissementCreneau = computed(() => {
   const pilesParBarre = new Set(pilesRepliquees.value.map((pile) => pile.barId))
   const membresParBarre = new Map<string, number>()
   for (const groupe of comptes.groupes) {
-    if (groupe.barId === null) continue
-    if (pilesParBarre.has(groupe.barId)) {
-      membresParBarre.set(groupe.barId, Math.max(membresParBarre.get(groupe.barId) ?? 0, groupe.retenus))
-    } else {
-      membresParBarre.set(groupe.barId, (membresParBarre.get(groupe.barId) ?? 0) + groupe.retenus)
-    }
+    if (groupe.barId === null || pilesParBarre.has(groupe.barId)) continue
+    membresParBarre.set(groupe.barId, (membresParBarre.get(groupe.barId) ?? 0) + groupe.retenus)
   }
+  for (const { key, membres } of pilesRepliqueesComptees.value) membresParBarre.set(key, membres)
   return [...membresParBarre.values()].some((membres) => membres > FIGURE_TERRITOIRE_SEUIL_MEMBRES_CRENEAU)
 })
 
@@ -465,8 +489,8 @@ const totalBarresApresOperation = computed<number | null>(() => {
     level: niveauChoisi.value,
     placement: placementChoisi.value,
   })
-  for (const [barId, filtre] of Object.entries(props.filtresBarres)) {
-    bars = appliquerFiltreBarres(bars, [barId], filtre)
+  for (const [cle, filtre] of Object.entries(props.filtresSegments)) {
+    bars = appliquerFiltreSegments(bars, [cle], filtre)
   }
   const filtreFigure = resoudreFiltre(props.filtreFigure)
   const { bars: groupes } = deployerBarres(bars, {

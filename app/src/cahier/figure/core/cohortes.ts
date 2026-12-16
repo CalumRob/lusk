@@ -14,7 +14,7 @@ import {
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
 } from '../../content'
 import { cellulesDesBarres } from '../barres/modele'
-import { groupesDesBarres } from '../barres/types'
+import { sousBarres } from '../barres/types'
 import { cellulesDesCourbes } from '../courbe/modele'
 import { cellulesDuNuage } from '../nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
@@ -81,10 +81,12 @@ export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureS
   // récursivement dans l'arbre — changer un seuil ne coûte aucune requête.
   const seen = new Set(base.map((cell) => cellKey(cell)))
   const out = [...base]
-  // Filtre de figure, puis filtres de sous-barres des Barres (#1453) : mêmes Cellules liées.
+  // Filtre de figure, puis filtres des SEGMENTS des Barres (#1488) : mêmes Cellules liées.
   const filtresSpec = [
     spec.filtre,
-    ...(spec.bars ? groupesDesBarres(spec.bars).flatMap((groupe) => groupe.barres.map((barre) => barre.filtre)) : []),
+    ...(spec.bars
+      ? sousBarres(spec.bars).flatMap((sous) => sous.barre.segments.map((segment) => segment.filtre))
+      : []),
   ]
   for (const filtre of filtresSpec) {
     for (const cell of cellulesFiltre(filtre)) {

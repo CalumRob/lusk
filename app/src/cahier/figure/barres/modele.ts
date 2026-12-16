@@ -152,10 +152,10 @@ export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly Admit
       // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
       ajoute(sourcesOfReads([
         ...lecturesFiltre(spec.filtre),
-        // Filtre de la sous-barre (#1453) : prédicat et recalcul à leurs niveaux, par ce segment.
-        ...lecturesFiltre(barre.filtre),
+        // Filtre du segment (#1488) : prédicat et recalcul à leurs niveaux, par ce segment.
+        ...lecturesFiltre(segment.filtre),
         ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...niveauxMembresFiltre(barre.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
+        ...niveauxMembresFiltre(segment.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
       ], byKey))
       }
     }
@@ -203,19 +203,21 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const compteFiltreGenere = totaliserComptesGenerateurs(comptesGenerateurs)
   let segmentsGeneresAnalyses = false
   const barsEffective: FigureBarsSpec = { ...barsSpec, bars: barsDeployees }
-  // Filtres par sous-barre (#1453) : résolus une fois par barre, dans l'ordre
-  // écrit. L'effectif d'un segment est figure ET sous-barre (combinerFiltresEt) ;
-  // une erreur ne contamine que sa barre, celle de la figure reste globale.
+  // Filtres par SEGMENT (#1488) : l'effectif d'un segment est figure ET
+  // segment (combinerFiltresEt) ; une erreur ne contamine que son segment,
+  // celle de la figure reste globale.
   const platsEcrits = sousBarres(barsEffective)
-  const filtresBarresResolus = platsEcrits.map((sous) => resoudreFiltre(sous.barre.filtre))
-  // Revue 5 : une erreur de barre reste LOCALE à ses segments (raison du
-  // segment) — jamais promue en erreur globale `filterInfo`/`emptyText`, qui
-  // ne portent que l'erreur de la figure.
-  const verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
-    ?? platsEcrits
-      .map((sous) => verbaliserFiltre(sous.barre.filtre, { discovery, reference }))
-      .find((texte): texte is string => Boolean(texte))
-    ?? null
+  let verbalisationFiltreBarres = verbaliserFiltre(spec.filtre, { discovery, reference })
+  if (!verbalisationFiltreBarres) {
+    for (const sous of platsEcrits) {
+      for (const segment of sous.barre.segments) {
+        const texte = verbaliserFiltre(segment.filtre, { discovery, reference })
+        if (texte) { verbalisationFiltreBarres = texte; break }
+      }
+      if (verbalisationFiltreBarres) break
+    }
+  }
+  verbalisationFiltreBarres ??= null
   let membresRetenusTotal = 0
   let membresCandidatsTotal = 0
 
@@ -223,10 +225,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     const barre = sous.barre
     const sourceIndex = sous.indexPlat
     const id = idBarre(barre, sourceIndex)
-    const compteGenere = comptesMembresGeneres.get(id)
+    const comptesSegments = comptesMembresGeneres.get(id)
     const segments: FigureBarSegmentModel[] = []
     let territoireBarre: FigureBarTerritory | null = null
-    for (const segment of barre.segments) {
+    for (const [segmentIndex, segment] of barre.segments.entries()) {
+      const compteGenere = comptesSegments?.[segmentIndex]
       const resource = resourceForCell(discovery, segment.cell.resource)
       const resolu = resoudreTerritoire(segment.territory, cahier, reference)
       const uniteCellule = celluleUnit(resource, segment.cell)
@@ -242,11 +245,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
         if (!territoireBarre) territoireBarre = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
-        // Cumul #1453 : figure ET sous-barre de ce segment, un seul arbre évalué
+        // Cumul #1488 : figure ET filtre de CE segment, un seul arbre évalué
         // par le moteur existant ; libre/vide d'un côté = l'autre seul.
-        const filtreBarreResolu = filtresBarresResolus[sous.indexPlat]!
-        const erreurEffective = filtreResolu.erreur ?? filtreBarreResolu.erreur
-        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreBarreResolu.arbre)
+        const filtreSegmentResolu = resoudreFiltre(segment.filtre)
+        const erreurEffective = filtreResolu.erreur ?? filtreSegmentResolu.erreur
+        const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreSegmentResolu.arbre)
         const analyseFiltre = analyserFiltrePourCible(arbreEffectif, resolu.territoire, 'barres', contexteFiltre)
         if (erreurEffective) {
           passingMembers = 0

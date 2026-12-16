@@ -1085,10 +1085,15 @@ export function resolutionSousTitreFiltre(
   // Filtres de sous-barres (#1453 revue) : « <libellé de la barre> : <verbalisation> »,
   // dans l'ordre écrit des barres, joints à la figure par « · ».
   if (spec.bars) {
+    // Filtres par SEGMENT (#1488) : « <libellé de la barre> : <verbalisation> »,
+    // dans l'ordre écrit des barres puis de leurs segments, joints à la figure
+    // par « · ». Plusieurs segments filtrés d'une même barre restent distincts.
     sousBarres(spec.bars).forEach((sous) => {
       const barre = sous.barre
-      const verbalisation = verbaliserFiltre(barre.filtre, ctx)
-      if (!verbalisation) return
+      const verbalisations = barre.segments
+        .map((segment) => ({ segment, verbalisation: verbaliserFiltre(segment.filtre, ctx) }))
+        .filter((entree): entree is { segment: typeof barre.segments[number]; verbalisation: string } => entree.verbalisation !== null)
+      if (!verbalisations.length) return
       const premiereCellule = barre.segments[0]?.cell
       const libelleAuto = premiereCellule
         ? celluleTexte(resourceForCell(ctx.discovery, premiereCellule.resource), premiereCellule)
@@ -1099,7 +1104,19 @@ export function resolutionSousTitreFiltre(
         || spec.bars?.labels?.[barId]?.trim()
         || libelleAuto?.trim()
         || `Barre ${sous.indexPlat + 1}`
-      parties.push(`${libelle} : ${verbalisation}`)
+      if (barre.segments.length === 1) {
+        parties.push(`${libelle} : ${verbalisations[0]!.verbalisation}`)
+        return
+      }
+      for (const { segment, verbalisation } of verbalisations) {
+        const cellule = segment.cell
+        const libelleCellule = celluleTexte(resourceForCell(ctx.discovery, cellule.resource), cellule)
+          || resourceForCell(ctx.discovery, cellule.resource)?.label?.trim()
+          || ''
+        parties.push(libelleCellule
+          ? `${libelle} — ${libelleCellule} : ${verbalisation}`
+          : `${libelle} : ${verbalisation}`)
+      }
     })
   }
   return { texte: parties.length ? parties.join(' · ') : null, visible }
@@ -1112,13 +1129,15 @@ export function filtreActif(filtre: FiltreSpecData | null | undefined): boolean 
   return !erreur && arbre !== null && !filtreVide(arbre)
 }
 
-/** Un filtre actif quelque part sur la spec : figure, ou l'une de ses sous-barres (#1453 revue). */
+/** Un filtre actif quelque part sur la spec : figure, ou l'un de ses segments de Barres (#1488). */
 export function specAvecFiltreActif(
   spec: CahierFigureSpec | null | undefined,
 ): boolean {
   if (!spec) return false
   if (filtreActif(spec.filtre)) return true
-  return spec.bars ? sousBarres(spec.bars).some((sous) => filtreActif(sous.barre.filtre)) : false
+  return spec.bars
+    ? sousBarres(spec.bars).some((sous) => sous.barre.segments.some((segment) => filtreActif(segment.filtre)))
+    : false
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
   FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL,
   FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_SECTION_FILTRE_LABEL,
   FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL, FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_BARRES_TRIER_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL,
   FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_INTER_LABEL, FIGURE_BARRES_TRI_INTRA_LABEL,
@@ -28,14 +29,16 @@ import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import {
   appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
-  definirTerritoireBarres, degagerBarre, retirerFiltreBarre, retirerSegment,
+  definirTerritoireBarres, degagerBarre, retirerFiltreSegment, retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
-import { idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
+import { cleCibleSegment, idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
 import type {
   FigureBarDropGesture, FigureBarModel, FigureBarSegmentModel, FigureBarSort, FigureBarsModel,
   FigureTerritoryBinding,
 } from '@/cahier/figure/barres/types'
+import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { nomBarreEcrite } from '@/cahier/figure/core/noms'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
@@ -44,6 +47,7 @@ const props = defineProps<{
   modele: FigureBarsModel | null
   reference: readonly Territoire[]
   cahier: Territoire | null
+  discovery?: readonly FigureDiscoveryResource[]
   unite: string | null
   loading: boolean
   /** La barre que le prochain choix de Cellule remplira, nommée par son id (de barre ou de groupe, #1452). */
@@ -274,10 +278,18 @@ function surNomGroupe(groupeId: string, libelle: string | null): void {
   emit('update:spec', definirLibelleGroupe(props.spec, groupeId, libelle))
 }
 
-/** Retire le filtre de la sous-barre choisie seulement (#1453) : la figure garde le sien. */
-function surRetirerFiltreBarre(): void {
-  if (selectionUnique.value === null) return
-  emit('update:spec', retirerFiltreBarre(props.spec, selectionUnique.value))
+/** Résumé lisible du filtre d'un segment écrit (#1488), ou null s'il n'en porte pas. */
+function resumeFiltreSegment(segmentIndex: number): string | null {
+  const filtre = barreChoisie.value?.segments[segmentIndex]?.filtre
+  return filtre
+    ? verbaliserFiltre(filtre, { discovery: props.discovery ?? [], reference: props.reference })
+      ?? (filtre.expression?.trim() || null)
+    : null
+}
+
+/** Retire le filtre du seul segment choisi (#1488) : la figure et les autres segments gardent le leur. */
+function surRetirerFiltreSegment(barId: string, segmentIndex: number): void {
+  emit('update:spec', retirerFiltreSegment(props.spec, cleCibleSegment(barId, segmentIndex)))
 }
 
 function surDemiTeinte(): void {
@@ -488,6 +500,7 @@ const noteCible = computed(() => {
         >
           <span class="barres-canvas__segment-nom">{{ nomSegment(segmentIndex) }}</span>
           <span class="barres-canvas__segment-valeur" data-valeur>{{ valeurDe(segmentIndex) }}</span>
+          <span v-if="resumeFiltreSegment(segmentIndex)" class="barres-canvas__segment-filtre" data-filtre-segment>{{ FIGURE_SECTION_FILTRE_LABEL }} : {{ resumeFiltreSegment(segmentIndex) }}</span>
           <span class="barres-canvas__territoire">
             <button
               type="button"
@@ -511,6 +524,14 @@ const noteCible = computed(() => {
               @fermer="menuOuvert = null"
             />
           </span>
+          <button
+            v-if="segment.filtre !== undefined"
+            type="button"
+            class="barres-canvas__action"
+            data-retirer-filtre-segment
+            :aria-label="`${FIGURE_BARRES_FILTRE_RETIRER_LABEL} — ${nomSegment(segmentIndex)}`"
+            @click="surRetirerFiltreSegment(selectionUnique!, segmentIndex)"
+          >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
           <button
             type="button"
             class="barres-canvas__action"
@@ -542,14 +563,6 @@ const noteCible = computed(() => {
           :aria-pressed="barreChoisie?.demiTeinte ?? false"
           @click="surDemiTeinte"
         >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
-        <button
-          v-if="barreChoisie?.filtre"
-          type="button"
-          class="barres-canvas__action"
-          data-retirer-filtre-barre
-          :aria-label="`${FIGURE_BARRES_FILTRE_RETIRER_LABEL} — ${nomChoisi.nom}`"
-          @click="surRetirerFiltreBarre"
-        >{{ FIGURE_BARRES_FILTRE_RETIRER_LABEL }}</button>
       </div>
     </section>
     <p v-else class="barres-canvas__hint">Sélectionnez une barre du dessin pour régler ses Cellules.</p>

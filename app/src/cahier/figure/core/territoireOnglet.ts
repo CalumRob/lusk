@@ -19,7 +19,10 @@ import { definirTerritoire, developperSegment, replierSegment } from '../barres/
 import type {
   FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '../barres/types'
-import { FIGURE_BAR_PLACEMENT_DEFAUT, idBarre, sousBarres } from '../barres/types'
+import {
+  FIGURE_BAR_PLACEMENT_DEFAUT, cleCibleSegment, idBarre, sousBarres,
+} from '../barres/types'
+export { cleCibleSegment, parserCibleSegment } from '../barres/types'
 import { definirTerritoireSerie, developperSerie, replierSerie } from '../courbe/brouillon'
 import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
@@ -120,19 +123,6 @@ export interface CibleTerritoire {
 }
 
 export interface CibleSegmentAffichee extends CibleTerritoire, CibleSegment {}
-
-export function cleCibleSegment(barId: string, segmentIndex: number): string {
-  return `${barId}::${segmentIndex}`
-}
-
-export function parserCibleSegment(cle: string): CibleSegment | null {
-  const separateur = cle.lastIndexOf('::')
-  if (separateur < 0) return null
-  const barId = cle.slice(0, separateur)
-  const index = Number(cle.slice(separateur + 2))
-  if (!Number.isInteger(index) || index < 0) return null
-  return { barId, segmentIndex: index, key: cleCibleSegment(barId, index) }
-}
 
 /** Les segments écrits des Barres, dans l'ordre d'écriture. */
 export function listerCiblesSegments(
@@ -365,52 +355,53 @@ export interface FiltreEffectif {
   erreur: string | null
 }
 
-/** Le filtre effectif : figure seule (Courbe), ou figure ET sous-barre (Barres). */
+/** Le filtre effectif : figure seule (Courbe), ou figure ET filtre du segment (Barres, #1488). */
 export function filtreEffectif(
   filtreFigure: FiltreSpecData | null | undefined,
-  filtreBarre?: FiltreSpecData | null,
+  filtreSegment?: FiltreSpecData | null,
 ): FiltreEffectif {
   const figure = resoudreFiltre(filtreFigure)
-  const barre = filtreBarre ? resoudreFiltre(filtreBarre) : { arbre: null, erreur: null }
+  const segment = filtreSegment ? resoudreFiltre(filtreSegment) : { arbre: null, erreur: null }
   return {
-    arbre: combinerFiltresEt(figure.arbre, barre.arbre),
-    erreur: figure.erreur?.message ?? barre.erreur?.message ?? null,
+    arbre: combinerFiltresEt(figure.arbre, segment.arbre),
+    erreur: figure.erreur?.message ?? segment.erreur?.message ?? null,
   }
 }
 
 export interface GroupeDialogue {
   key: string
   source: FigureTerritorySource
-  /** Sous-barre propriétaire du filtre effectif (Barres), ou null pour la figure (Courbe). */
-  barId: string | null
+  /** Segment propriétaire du filtre effectif (Barres, clé `barId::rang`), ou null pour la figure (Courbe). */
+  segmentKey: string | null
   filtre: FiltreEffectif
 }
 
 /**
- * Regroupe les cibles du dialogue Développer par (source, portée du filtre
- * effectif) : la sous-barre propriétaire pour Barres, la figure pour Courbe.
- * Deux segments d'une même sous-barre et même source comptent une seule fois ;
- * deux sous-barres gardent chacune leur propre compte, jamais un cumul.
+ * Regroupe les cibles du dialogue Développer par (source, filtre du SEGMENT)
+ * pour les Barres (#1488), ou (source, figure) pour la Courbe. Deux segments de
+ * même source et même filtre effectif comptent une seule fois ; deux filtres
+ * distincts gardent chacun leur compte, jamais un cumul.
  */
 export function grouperCiblesDialogue(
   cibles: readonly CibleTerritoire[],
   mode: 'barres' | 'courbe',
   filtreFigure: FiltreSpecData | null | undefined,
-  filtresBarres: Readonly<Record<string, FiltreSpecData>>,
+  filtresSegments: Readonly<Record<string, FiltreSpecData>>,
 ): GroupeDialogue[] {
   const groupes: GroupeDialogue[] = []
   const vus = new Set<string>()
   for (const cible of cibles) {
     const source = sourceDeBinding(cible.binding)
-    const barId = mode === 'barres' ? parserCibleSegment(cible.key)?.barId ?? null : null
-    const cle = `${JSON.stringify(source)}|${barId ?? ''}`
+    const segmentKey = mode === 'barres' ? cible.key : null
+    const filtreSegment = segmentKey ? filtresSegments[segmentKey] ?? null : null
+    const cle = `${JSON.stringify(source)}|${JSON.stringify(filtreSegment)}`
     if (vus.has(cle)) continue
     vus.add(cle)
     groupes.push({
       key: cle,
       source,
-      barId,
-      filtre: filtreEffectif(filtreFigure, barId ? filtresBarres[barId] : null),
+      segmentKey,
+      filtre: filtreEffectif(filtreFigure, filtreSegment),
     })
   }
   return groupes

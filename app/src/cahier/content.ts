@@ -245,7 +245,7 @@ export function figureBarresSousBarreLabel(position: number): string {
 }
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_LABEL = 'Choisir un territoire pour les barres sélectionnées'
 export const FIGURE_BARRES_TERRITOIRE_COLLECTIF_BOUTON_LABEL = 'Choisir un territoire'
-/** Retirer le filtre de population de la barre choisie seulement (#1453). */
+/** Retirer le filtre de population du segment choisi seulement (#1488). */
 export const FIGURE_BARRES_FILTRE_RETIRER_LABEL = 'Retirer le filtre'
 export const FIGURE_BARRES_EMPILER_LABEL = 'Empiler'
 export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
@@ -435,8 +435,8 @@ export const FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT = 'Aucun membre ne passe le fil
 export const FIGURE_TERRITOIRE_CONFIRMER_LABEL = 'Confirmer'
 /** La portée du filtre effectif d'un groupe du dialogue Développer (#1488). */
 export const FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL = 'filtre de la figure'
-export function figureTerritoireFiltreSousBarreLabel(libelle: string): string {
-  return `filtre de la barre « ${libelle} »`
+export function figureTerritoireFiltreSegmentLabel(libelle: string): string {
+  return `filtre du segment « ${libelle} »`
 }
 /** Un compte du dialogue Développer : source nommée, portée du filtre, compte retenu/éligible. */
 export function figureTerritoireGroupeCompteLabel(source: string, porteeFiltre: string, compte: string): string {
@@ -465,11 +465,11 @@ export function figureTerritoireAvertissementTotalLabel(nombreBarres: number): s
   return `La figure dépasserait ${FIGURE_TERRITOIRE_SEUIL_BARRES_FIGURE} barres (${nombreBarres}) : les barres s’affineront pour tenir dans leurs créneaux.`
 }
 /** Portée du filtre de population dans l'onglet Territoire(s) (#1488). */
-export function figureTerritoireFiltreBarreLabel(libelle: string): string {
-  return `Filtre de la barre « ${libelle} »`
+export function figureTerritoireFiltreSegmentScopeLabel(libelle: string): string {
+  return `Filtre du segment « ${libelle} »`
 }
-export function figureTerritoireFiltreBarresLabel(libelles: readonly string[]): string {
-  return `Filtre des barres « ${libelles.join(' », « ')} »`
+export function figureTerritoireFiltreSegmentsScopeLabel(libelles: readonly string[]): string {
+  return `Filtres des segments « ${libelles.join(' », « ')} »`
 }
 export const FIGURE_TERRITOIRE_FILTRE_FIGURE_SCOPE_LABEL = 'Filtre de la figure'
 export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou une série pour régler son filtre de population.'
@@ -477,10 +477,10 @@ export const FIGURE_TERRITOIRE_FILTRE_VIDE_TEXT = 'Sélectionnez un segment ou u
 /* ------------------------------------------ Filtre de population (#1089) */
 
 export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
-/** La portée éditée dans l'onglet Filtre des Barres : figure entière ou barres choisies (#1453). */
+/** La portée éditée dans l'onglet Filtre des Barres : figure entière ou segments choisis (#1488). */
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
-export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez une barre pour filtrer cette barre ; « Figure entière » revient à la figure.'
+export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez un segment pour filtrer ce segment ; « Figure entière » revient à la figure.'
 export const FIGURE_FILTRE_AUCUN_TEXT = 'Aucun filtre'
 export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
 export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'

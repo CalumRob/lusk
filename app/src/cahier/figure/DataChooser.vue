@@ -55,10 +55,11 @@ import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
 import {
-  ajouterBarre, ajouterBarreDansGroupe, appliquerFiltreBarres, assurerIdsBarres, barresVides, empilerSegment,
+  ajouterBarre, ajouterBarreDansGroupe, appliquerFiltreSegments, assurerIdsBarres, barresVides, empilerSegment,
   raisonUniteDifferente, segmentDe, uniteIndicateur, uniteVerrouillee,
 } from './barres/brouillon'
-import { idBarre, sousBarres, type FigureTerritoryBinding } from './barres/types'
+import { cleCibleSegment, idBarre, parserCibleSegment, sousBarres, type FigureTerritoryBinding } from './barres/types'
+import { cibleModeleDepuisSegment, selectionModeleDepuisSegments } from './core/territoireOnglet'
 import { regionDeLaReference } from './barres/modele'
 import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe, raisonAxeDifferent,
@@ -110,44 +111,47 @@ const activeEncoding = ref<FigureEncoding | null>(null)
 function filtreVideBrouillon(): FiltreSpecData { return { conditions: {}, expression: '', auto: true } }
 const draftFiltre = ref<FiltreSpecData>(filtreVideBrouillon())
 /**
- * Portée du filtre aux Barres (#1453) : « Figure entière » (défaut) ou une ou
- * plusieurs sous-barres choisies sur la toile. `draftFiltre` est le brouillon
+ * Portée du filtre aux Barres (#1488) : « Figure entière » (défaut) ou un ou
+ * plusieurs SEGMENTS choisis sur la toile. `draftFiltre` est le brouillon
  * édité dans la portée courante ; `draftFiltreFigure` et
- * `brouillonsFiltreBarres` (un brouillon PAR barre, par son id stable) gardent
- * les éditions de la session du dialogue — rien n'entre dans la spec avant
- * « Valider ».
+ * `brouillonsFiltreSegments` (un brouillon PAR segment, par sa clé stable
+ * `barId::rang`) gardent les éditions de la session du dialogue — rien
+ * n'entre dans la spec avant « Valider ».
  */
 const draftFiltreFigure = ref<FiltreSpecData>(filtreVideBrouillon())
-const brouillonsFiltreBarres = ref<Record<string, FiltreSpecData>>({})
-/** Les barres dont le brouillon a été ÉDITÉ dans cette session (seules elles seront écrites au Valider). */
-const barresFiltreModifiees = ref<Record<string, true>>({})
+const brouillonsFiltreSegments = ref<Record<string, FiltreSpecData>>({})
+/** Les segments dont le brouillon a été ÉDITÉ dans cette session (seuls ils seront écrits au Valider). */
+const segmentsFiltreModifies = ref<Record<string, true>>({})
 /**
- * Geste multi-barres explicite : l'auteur sélectionne plusieurs barres PUIS
- * édite le brouillon courant — au Valider, ce brouillon est copié sur CHAQUE
- * barre sélectionnée. Sans édition en multi-sélection, chaque barre garde son
- * propre brouillon (barre par barre).
+ * Geste multi-segments explicite : l'auteur sélectionne plusieurs segments
+ * PUIS édite le brouillon courant — au Valider, ce brouillon est copié sur
+ * CHAQUE segment sélectionné. Sans édition en multi-sélection, chaque segment
+ * garde son propre brouillon (segment par segment).
  */
 const multiSelectionEditee = ref(false)
-const porteeFiltre = ref<'figure' | 'barres'>('figure')
-const barresFiltreChoisies = ref<string[]>([])
+const porteeFiltre = ref<'figure' | 'segments'>('figure')
+const segmentsFiltreChoisis = ref<string[]>([])
 function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
   return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData
 }
-function idsBarresDansLordre(ids: readonly string[]): string[] {
-  const choisis = new Set(ids)
-  return sousBarres(draftBars.value)
-    .map((sous) => idBarre(sous.barre, sous.indexPlat))
-    .filter((id) => choisis.has(id))
+function idsSegmentsDansLordre(cles: readonly string[]): string[] {
+  const choisis = new Set(cles)
+  return sousBarres(draftBars.value).flatMap((sous) => {
+    const barId = idBarre(sous.barre, sous.indexPlat)
+    return sous.barre.segments
+      .map((_, segmentIndex) => cleCibleSegment(barId, segmentIndex))
+      .filter((cle) => choisis.has(cle))
+  })
 }
-/** Les sous-barres choisies dans l'ORDRE ÉCRIT des barres (jamais l'ordre des clics, #1453). */
-function idsBarresChoisiesDansLordre(): string[] {
-  return idsBarresDansLordre(barresFiltreChoisies.value)
+/** Les segments choisis dans l'ORDRE ÉCRIT des barres puis des segments (jamais l'ordre des clics). */
+function idsSegmentsChoisisDansLordre(): string[] {
+  return idsSegmentsDansLordre(segmentsFiltreChoisis.value)
 }
-/** La clé du contexte d'édition courant : la figure, ou le PREMIER id de barre choisi (ordre écrit). */
+/** La clé du contexte d'édition courant : la figure, ou le PREMIER segment choisi (ordre écrit). */
 function clePorteeCourante(): string {
   if (porteeFiltre.value === 'figure') return 'figure'
-  const premier = idsBarresChoisiesDansLordre()[0]
-  return premier ? `barre:${premier}` : 'figure'
+  const premier = idsSegmentsChoisisDansLordre()[0]
+  return premier ? `segment:${premier}` : 'figure'
 }
 function rangerBrouillon(cle: string): void {
   const copie = copieFiltre(draftFiltre.value)
@@ -155,9 +159,9 @@ function rangerBrouillon(cle: string): void {
     draftFiltreFigure.value = copie
     return
   }
-  if (cle.startsWith('barre:')) {
-    const id = cle.slice('barre:'.length)
-    brouillonsFiltreBarres.value = { ...brouillonsFiltreBarres.value, [id]: copie }
+  if (cle.startsWith('segment:')) {
+    const id = cle.slice('segment:'.length)
+    brouillonsFiltreSegments.value = { ...brouillonsFiltreSegments.value, [id]: copie }
   }
 }
 function chargerBrouillon(cle: string): void {
@@ -165,18 +169,21 @@ function chargerBrouillon(cle: string): void {
     draftFiltre.value = copieFiltre(draftFiltreFigure.value)
     return
   }
-  const id = cle.slice('barre:'.length)
-  // Brouillon de CETTE barre conservé pour la session ; à sa première ouverture
+  const id = cle.slice('segment:'.length)
+  // Brouillon de CE segment conservé pour la session ; à sa première ouverture
   // il démarre de son filtre stocké.
-  const existant = brouillonsFiltreBarres.value[id]
+  const existant = brouillonsFiltreSegments.value[id]
   if (existant) {
     draftFiltre.value = copieFiltre(existant)
     return
   }
-  const sous = sousBarres(draftBars.value).find((s) => idBarre(s.barre, s.indexPlat) === id)
-  const stocke = sous?.barre.filtre
+  const cible = parserCibleSegment(id)
+  const sous = cible
+    ? sousBarres(draftBars.value).find((s) => idBarre(s.barre, s.indexPlat) === cible.barId)
+    : undefined
+  const stocke = cible ? sous?.barre.segments[cible.segmentIndex]?.filtre : undefined
   const initial = stocke ? copieFiltre(stocke) : filtreVideBrouillon()
-  brouillonsFiltreBarres.value = { ...brouillonsFiltreBarres.value, [id]: copieFiltre(initial) }
+  brouillonsFiltreSegments.value = { ...brouillonsFiltreSegments.value, [id]: copieFiltre(initial) }
   draftFiltre.value = copieFiltre(initial)
 }
 /** Range le brouillon du contexte quitté et charge celui du nouveau, s'ils diffèrent. */
@@ -187,78 +194,81 @@ function basculerContexteFiltre(cleAvant: string): void {
   chargerBrouillon(cleApres)
 }
 /**
- * Un geste multi-barres explicite (plusieurs barres choisies PUIS éditées)
- * vaut copie du brouillon courant sur les barres choisies : si la sélection
+ * Un geste multi-segments explicite (plusieurs segments choisis PUIS édités)
+ * vaut copie du brouillon courant sur les segments choisis : si la sélection
  * change avant « Valider », on scelle d'abord ce brouillon dans le brouillon
- * par barre de CHAQUE barre actuellement choisie, pour ne rien perdre.
+ * par segment de CHAQUE segment actuellement choisi, pour ne rien perdre.
  */
 function scellerMultiSelectionEditee(): void {
   if (!multiSelectionEditee.value) return
-  const choisies = idsBarresChoisiesDansLordre()
+  const choisies = idsSegmentsChoisisDansLordre()
   if (!choisies.length) { multiSelectionEditee.value = false; return }
-  const brouillons = { ...brouillonsFiltreBarres.value }
-  const modifiees = { ...barresFiltreModifiees.value }
+  const brouillons = { ...brouillonsFiltreSegments.value }
+  const modifiees = { ...segmentsFiltreModifies.value }
   for (const id of choisies) {
     brouillons[id] = copieFiltre(draftFiltre.value)
     modifiees[id] = true
   }
-  brouillonsFiltreBarres.value = brouillons
-  barresFiltreModifiees.value = modifiees
+  brouillonsFiltreSegments.value = brouillons
+  segmentsFiltreModifies.value = modifiees
   multiSelectionEditee.value = false
 }
 function surPorteeFigure(): void {
   const cleAvant = clePorteeCourante()
   scellerMultiSelectionEditee()
   porteeFiltre.value = 'figure'
-  barresFiltreChoisies.value = []
+  segmentsFiltreChoisis.value = []
   multiSelectionEditee.value = false
   basculerContexteFiltre(cleAvant)
 }
-/** Un clic sur une barre de la toile de portée bascule sa sélection (multi-barres). */
-function basculerBarreFiltre(barId: string): void {
+/** Un clic sur un segment de la toile de portée bascule sa sélection (multi-segments). */
+function basculerSegmentFiltre(cle: string): void {
   const cleAvant = clePorteeCourante()
-  // La sélection change : une édition multi-barres en attente est d'abord
-  // scellée sur les barres actuellement choisies, jamais jetée.
+  // La sélection change : une édition multi-segments en attente est d'abord
+  // scellée sur les segments actuellement choisis, jamais jetée.
   scellerMultiSelectionEditee()
-  const restants = new Set(barresFiltreChoisies.value)
-  if (restants.has(barId)) restants.delete(barId)
-  else restants.add(barId)
-  barresFiltreChoisies.value = sousBarres(draftBars.value)
-    .map((sous) => idBarre(sous.barre, sous.indexPlat))
-    .filter((id) => restants.has(id))
-  porteeFiltre.value = barresFiltreChoisies.value.length ? 'barres' : 'figure'
+  const restants = new Set(segmentsFiltreChoisis.value)
+  if (restants.has(cle)) restants.delete(cle)
+  else restants.add(cle)
+  segmentsFiltreChoisis.value = idsSegmentsDansLordre([...restants])
+  porteeFiltre.value = segmentsFiltreChoisis.value.length ? 'segments' : 'figure'
   // Toute nouvelle sélection repart d'un multi-sélection NON éditée : seule une
-  // édition ultérieure en multi-sélection active la copie sur les barres choisies.
+  // édition ultérieure en multi-sélection active la copie sur les segments choisis.
   multiSelectionEditee.value = false
   basculerContexteFiltre(cleAvant)
+}
+/** Un clic dans la toile de portée : un membre généré désigne le segment générateur parent (#1488). */
+function basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: number): void {
+  const cible = cibleModeleDepuisSegment(draftBars.value, modeleBrouillon.value?.bars, modelBarId, modelSegmentIndex)
+  if (cible) basculerSegmentFiltre(cible.key)
 }
 /**
  * Sélection dans l'onglet Territoire(s) : la portée du filtre suit les
- * sous-barres propriétaires des segments choisis (Barres) ou la figure
- * (Courbe, sélection vide). Même machinerie de brouillons que l'onglet Filtre :
- * le geste multi-barres en attente est scellé avant tout changement de portée,
- * puis le brouillon de la portée quittée est rangé et celui de la nouvelle chargée.
+ * SEGMENTS choisis (Barres) ou la figure (Courbe, sélection vide). Même
+ * machinerie de brouillons que l'onglet Filtre : le geste multi-segments en
+ * attente est scellé avant tout changement de portée, puis le brouillon de la
+ * portée quittée est rangé et celui de la nouvelle chargée.
  */
-function surSelectionTerritoireFiltre(barIds: readonly string[]): void {
-  const cible = estBarres.value ? idsBarresDansLordre(barIds) : []
-  const porteeCible: 'figure' | 'barres' = cible.length ? 'barres' : 'figure'
-  if (porteeFiltre.value === porteeCible && barresFiltreChoisies.value.join(',') === cible.join(',')) return
+function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
+  const cible = estBarres.value ? idsSegmentsDansLordre(clesSegments) : []
+  const porteeCible: 'figure' | 'segments' = cible.length ? 'segments' : 'figure'
+  if (porteeFiltre.value === porteeCible && segmentsFiltreChoisis.value.join(',') === cible.join(',')) return
   const cleAvant = clePorteeCourante()
   scellerMultiSelectionEditee()
-  barresFiltreChoisies.value = cible
+  segmentsFiltreChoisis.value = cible
   porteeFiltre.value = porteeCible
   multiSelectionEditee.value = false
   basculerContexteFiltre(cleAvant)
 }
-/** Édition par FiltreEditor : écrit le brouillon de la portée courante (barre par barre). */
+/** Édition par FiltreEditor : écrit le brouillon de la portée courante (segment par segment). */
 function surDraftFiltre(next: FiltreSpecData): void {
   draftFiltre.value = next
-  if (!estBarres.value || porteeFiltre.value !== 'barres') return
-  const premier = idsBarresChoisiesDansLordre()[0]
+  if (!estBarres.value || porteeFiltre.value !== 'segments') return
+  const premier = idsSegmentsChoisisDansLordre()[0]
   if (!premier) return
-  brouillonsFiltreBarres.value = { ...brouillonsFiltreBarres.value, [premier]: copieFiltre(next) }
-  barresFiltreModifiees.value = { ...barresFiltreModifiees.value, [premier]: true }
-  if (barresFiltreChoisies.value.length > 1) multiSelectionEditee.value = true
+  brouillonsFiltreSegments.value = { ...brouillonsFiltreSegments.value, [premier]: copieFiltre(next) }
+  segmentsFiltreModifies.value = { ...segmentsFiltreModifies.value, [premier]: true }
+  if (segmentsFiltreChoisis.value.length > 1) multiSelectionEditee.value = true
 }
 const onglet = ref<'donnees' | 'filtre' | 'territoire'>('donnees')
 /** Instantané du brouillon pour l'aperçu du filtre, rafraîchi avec un court délai (250 ms) : composer à chaque frappe coûterait cher. */
@@ -325,27 +335,27 @@ const axeLibelle = computed(() => {
   return res ? libelleAxe(res, axe) : axe
 })
 
-/** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée barres (#1453). */
+/** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée segments (#1488). */
 function filtreFigureBrouillon(): FiltreSpecData {
-  return estBarres.value && porteeFiltre.value === 'barres' ? draftFiltreFigure.value : draftFiltre.value
+  return estBarres.value && porteeFiltre.value === 'segments' ? draftFiltreFigure.value : draftFiltre.value
 }
 
-/** Les filtres de barres effectifs de la session : brouillons modifiés + geste multi-barres explicite. */
-function filtresBarresEffectifs(): Record<string, FiltreSpecData> {
+/** Les filtres de segments effectifs de la session : brouillons modifiés + geste multi-segments explicite. */
+function filtresSegmentsEffectifs(): Record<string, FiltreSpecData> {
   const effectifs: Record<string, FiltreSpecData> = {}
-  for (const id of Object.keys(barresFiltreModifiees.value)) {
-    const filtre = brouillonsFiltreBarres.value[id]
+  for (const id of Object.keys(segmentsFiltreModifies.value)) {
+    const filtre = brouillonsFiltreSegments.value[id]
     if (filtre) effectifs[id] = copieFiltre(filtre)
   }
-  if (estBarres.value && porteeFiltre.value === 'barres') {
-    const choisies = idsBarresChoisiesDansLordre()
+  if (estBarres.value && porteeFiltre.value === 'segments') {
+    const choisies = idsSegmentsChoisisDansLordre()
     if (choisies.length > 1 && multiSelectionEditee.value) {
       // Geste explicite : multi-sélection PUIS édition — le brouillon courant
-      // est copié sur CHAQUE barre sélectionnée (copies profondes distinctes).
+      // est copié sur CHAQUE segment sélectionné (copies profondes distinctes).
       for (const id of choisies) effectifs[id] = copieFiltre(draftFiltre.value)
     } else {
       const premier = choisies[0]
-      if (premier && barresFiltreModifiees.value[premier]) {
+      if (premier && segmentsFiltreModifies.value[premier]) {
         effectifs[premier] = copieFiltre(draftFiltre.value)
       }
     }
@@ -356,27 +366,30 @@ function filtresBarresEffectifs(): Record<string, FiltreSpecData> {
 /** Le brouillon du filtre de figure tel que l'onglet Territoire(s) doit le compter. */
 const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtreFigureBrouillon()))
 /**
- * Le filtre effectif de chaque sous-barre pour l'aperçu du dialogue Développer :
- * brouillon de la session s'il existe, sinon le filtre stocké de la barre.
+ * Le filtre effectif de chaque SEGMENT pour l'aperçu du dialogue Développer :
+ * brouillon de la session s'il existe, sinon le filtre stocké du segment.
  */
-const filtresBarresTerritoire = computed<Record<string, FiltreSpecData>>(() => {
-  const effectifs = filtresBarresEffectifs()
+const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() => {
+  const effectifs = filtresSegmentsEffectifs()
   const out: Record<string, FiltreSpecData> = {}
   for (const sous of sousBarres(draftBars.value)) {
-    const id = idBarre(sous.barre, sous.indexPlat)
-    const filtre = effectifs[id] ?? sous.barre.filtre
-    if (filtre) out[id] = copieFiltre(filtre)
+    const barId = idBarre(sous.barre, sous.indexPlat)
+    sous.barre.segments.forEach((segment, segmentIndex) => {
+      const cle = cleCibleSegment(barId, segmentIndex)
+      const filtre = effectifs[cle] ?? segment.filtre
+      if (filtre) out[cle] = copieFiltre(filtre)
+    })
   }
   return out
 })
 
 function specBrouillon(): CahierFigureSpec {
   const filtreFigure = filtreFigureBrouillon()
-  // Les filtres par barre de la session sont appliqués barre par barre (une
-  // copie profonde chacune) ; les barres non touchées gardent la toile telle quelle.
+  // Les filtres par segment de la session sont appliqués segment par segment
+  // (une copie profonde chacun) ; les segments non touchés gardent la toile telle quelle.
   let bars = draftBars.value
-  for (const [id, filtre] of Object.entries(filtresBarresEffectifs())) {
-    bars = appliquerFiltreBarres(bars, [id], filtre)
+  for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
+    bars = appliquerFiltreSegments(bars, [cle], filtre)
   }
   const base: CahierFigureSpec = {
     prereglage: prereglage.value.id,
@@ -463,14 +476,15 @@ const territoiresSegments = computed<Territoire[]>(() => {
     }
     return resolus
   }
-  const idsChoisis = porteeFiltre.value === 'barres' && barresFiltreChoisies.value.length
-    ? new Set(idsBarresChoisiesDansLordre())
+  const idsChoisis = porteeFiltre.value === 'segments' && segmentsFiltreChoisis.value.length
+    ? new Set(idsSegmentsChoisisDansLordre())
     : null
   for (const sous of sousBarres(draftBars.value)) {
-    if (idsChoisis && !idsChoisis.has(idBarre(sous.barre, sous.indexPlat))) continue
-    for (const segment of sous.barre.segments) {
+    const barId = idBarre(sous.barre, sous.indexPlat)
+    sous.barre.segments.forEach((segment, segmentIndex) => {
+      if (idsChoisis && !idsChoisis.has(cleCibleSegment(barId, segmentIndex))) return
       resolus.push(...territoiresDeBinding(segment.territory))
-    }
+    })
   }
   return resolus
 })
@@ -493,29 +507,39 @@ const modeleApercuFiltre = computed<FigureModel | null>(() => {
 })
 const apercuFiltreBrouillon = computed<string | null>(() => {
   const modele = modeleApercuFiltre.value
-  // Portée barres (#1453) : l'aperçu ne parle que des segments des barres
-  // choisies — même plomberie de segments, modèle restreint à ces barres-là.
-  if (estBarres.value && porteeFiltre.value === 'barres' && modele?.bars && barresFiltreChoisies.value.length) {
+  // Portée segments (#1488) : l'aperçu ne parle que des SEGMENTS choisis —
+  // même plomberie, modèle restreint à ces segments-là (jamais toute la barre).
+  if (estBarres.value && porteeFiltre.value === 'segments' && modele?.bars && segmentsFiltreChoisis.value.length) {
     // Erreur de figure d'abord (globale, lue sur le modèle composé)…
     if (modele.filterInfo?.erreur) return modele.filterInfo.erreur
-    const choisis = new Set(idsBarresChoisiesDansLordre())
-    // …puis l'erreur d'UNE barre choisie, lue sur la spec d'aperçu (#1453 revue :
+    const cibles = idsSegmentsChoisisDansLordre()
+      .map(parserCibleSegment)
+      .filter((cible): cible is NonNullable<typeof cible> => cible !== null)
+    // …puis l'erreur d'UN segment choisi, lue sur la spec d'aperçu (#1488 :
     // locale au segment dans le modèle, elle ne paraît que dans CETTE portée).
-    const specApercu = brouillonApercu.value?.bars
-    for (const sous of specApercu ? sousBarres(specApercu) : []) {
-      const id = idBarre(sous.barre, sous.indexPlat)
-      if (!choisis.has(id)) continue
-      const erreurBarre = resoudreFiltre(sous.barre.filtre).erreur
-      if (erreurBarre) return erreurBarre.message
+    const plats = brouillonApercu.value?.bars ? sousBarres(brouillonApercu.value.bars) : []
+    for (const cible of cibles) {
+      const segment = plats.find((s) => idBarre(s.barre, s.indexPlat) === cible.barId)
+        ?.barre.segments[cible.segmentIndex]
+      const erreur = resoudreFiltre(segment?.filtre).erreur
+      if (erreur) return erreur.message
     }
-    const barresChoises = modele.bars.bars.filter((barre) => choisis.has(barre.id))
+    const clesModele = new Set(selectionModeleDepuisSegments(draftBars.value, modele.bars, cibles))
+    const bars = modele.bars.bars
+      .map((barre) => {
+        const segments = barre.segments.filter((_, segmentIndex) =>
+          clesModele.has(cleCibleSegment(barre.id ?? barre.key, segmentIndex)))
+        return segments.length ? { ...barre, segments } : null
+      })
+      .filter((barre): barre is NonNullable<typeof barre> => barre !== null)
+    const parId = new Map(bars.map((barre) => [barre.id, barre]))
     return texteAppercuFiltre({
       ...modele,
       bars: {
         ...modele.bars,
-        bars: barresChoises,
+        bars,
         groupes: modele.bars.groupes
-          .map((g) => ({ ...g, barres: g.barres.filter((b) => choisis.has(b.id)) }))
+          .map((g) => ({ ...g, barres: g.barres.map((b) => parId.get(b.id)).filter((b): b is NonNullable<typeof b> => b !== undefined) }))
           .filter((g) => g.barres.length > 0),
       },
       filterInfo: modele.filterInfo ? { ...modele.filterInfo, erreur: null } : modele.filterInfo,
@@ -523,7 +547,7 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
   }
   return texteAppercuFiltre(modele)
 })
-/** Erreur d'expression qui empêcherait Valider : portée active, figure et barres modifiées de la session. */
+/** Erreur d'expression qui empêcherait Valider : portée active, figure et segments modifiés de la session. */
 const erreurFiltreBrouillon = computed(() => {
   const erreurDe = (filtre: FiltreSpecData | null | undefined) =>
     filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
@@ -531,8 +555,8 @@ const erreurFiltreBrouillon = computed(() => {
   if (active) return active
   const figure = erreurDe(draftFiltreFigure.value)
   if (figure) return figure
-  for (const id of Object.keys(barresFiltreModifiees.value)) {
-    const err = erreurDe(brouillonsFiltreBarres.value[id])
+  for (const id of Object.keys(segmentsFiltreModifies.value)) {
+    const err = erreurDe(brouillonsFiltreSegments.value[id])
     if (err) return err
   }
   return null
@@ -601,13 +625,14 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     label: FIGURE_SECTION_FILTRE_LABEL,
     choix: resumeFiltreBrouillon.value,
     actif: onglet.value === 'filtre',
-    // Rempli dès qu'un filtre de figure OU de barre (#1453) est en cours.
+    // Rempli dès qu'un filtre de figure OU de segment (#1488) est en cours.
     rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre)
       || Object.values(draftFiltreFigure.value.conditions).some((c) => !c.libre)
-      || Object.values(brouillonsFiltreBarres.value).some((filtre) =>
+      || Object.values(brouillonsFiltreSegments.value).some((filtre) =>
         Object.values(filtre.conditions).some((c) => !c.libre))
       || sousBarres(draftBars.value).some((sous) =>
-        sous.barre.filtre && Object.values(sous.barre.filtre.conditions).some((c) => !c.libre)),
+        sous.barre.segments.some((segment) =>
+          segment.filtre && Object.values(segment.filtre.conditions).some((c) => !c.libre))),
   },
 ])
 function surOngletNuage(id: string): void {
@@ -687,9 +712,9 @@ watch(
     JSON.stringify(draftBars.value), JSON.stringify(draftCourbe.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
       Object.entries(draftEncodings.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
     )), draftLevel.value, props.open,
-    // La portée et ses barres changent l'aperçu comme le brouillon lui-même (#1453).
-    porteeFiltre.value, barresFiltreChoisies.value.join(','), JSON.stringify(draftFiltreFigure.value),
-    JSON.stringify(brouillonsFiltreBarres.value), JSON.stringify(barresFiltreModifiees.value), multiSelectionEditee.value,
+    // La portée et ses segments changent l'aperçu comme le brouillon lui-même (#1488).
+    porteeFiltre.value, segmentsFiltreChoisis.value.join(','), JSON.stringify(draftFiltreFigure.value),
+    JSON.stringify(brouillonsFiltreSegments.value), JSON.stringify(segmentsFiltreModifies.value), multiSelectionEditee.value,
   ] as const,
   () => { if (props.open && props.mode === 'figure') programmerApercu() },
 )
@@ -878,11 +903,11 @@ function initFromProps(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
     draftFiltre.value = filtreVideBrouillon()
     draftFiltreFigure.value = filtreVideBrouillon()
-    brouillonsFiltreBarres.value = {}
-    barresFiltreModifiees.value = {}
+    brouillonsFiltreSegments.value = {}
+    segmentsFiltreModifies.value = {}
     multiSelectionEditee.value = false
     porteeFiltre.value = 'figure'
-    barresFiltreChoisies.value = []
+    segmentsFiltreChoisis.value = []
     onglet.value = 'donnees'
     cibleBarre.value = { kind: 'nouvelle' }
     activeEncoding.value = 'colour'
@@ -894,12 +919,12 @@ function initFromProps(): void {
     ? copieFiltre(props.spec.filtre)
     : filtreVideBrouillon()
   draftFiltre.value = copieFiltre(draftFiltreFigure.value)
-  brouillonsFiltreBarres.value = {}
-  barresFiltreModifiees.value = {}
+  brouillonsFiltreSegments.value = {}
+  segmentsFiltreModifies.value = {}
   multiSelectionEditee.value = false
-  // Portée par défaut : la figure entière, même si des barres portent un filtre (#1453).
+  // Portée par défaut : la figure entière, même si des segments portent un filtre (#1488).
   porteeFiltre.value = 'figure'
-  barresFiltreChoisies.value = []
+  segmentsFiltreChoisis.value = []
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   cibleBarre.value = { kind: 'nouvelle' }
   if (s) {
@@ -1431,15 +1456,15 @@ function onPrereglageChange(id: string): void {
   if (next.mark === 'bar' || next.mark === 'line') {
     // Ni les encodages ni le niveau du Nuage ne sont perdus : Valider ne commit que le type actif.
     if (avant.mark !== 'bar' && avant.mark !== 'line') niveauNuageConserve = draftLevel.value
-    // Entrer dans les Barres depuis une autre toile : la portée repart à la figure entière (#1453).
+    // Entrer dans les Barres depuis une autre toile : la portée repart à la figure entière (#1488).
     if (next.mark === 'bar') {
       if (avant.mark !== 'bar') {
         porteeFiltre.value = 'figure'
-        barresFiltreChoisies.value = []
+        segmentsFiltreChoisis.value = []
         multiSelectionEditee.value = false
         draftFiltre.value = copieFiltre(draftFiltreFigure.value)
       }
-    } else if (avant.mark === 'bar' && porteeFiltre.value === 'barres') {
+    } else if (avant.mark === 'bar' && porteeFiltre.value === 'segments') {
       surPorteeFigure()
     }
     // Bascule vers une toile sur une figure neuve ou d'un autre type : communes ; édition du même type : niveau conservé.
@@ -1455,9 +1480,9 @@ function onPrereglageChange(id: string): void {
   }
   if (onglet.value === 'territoire') onglet.value = 'donnees'
   if ((avant.mark === 'bar' || avant.mark === 'line') && niveauNuageConserve) draftLevel.value = niveauNuageConserve
-  // Quitter les Barres en portée barres : le brouillon des barres est rangé
-  // en session (#1453 revue), celui édité redevient celui de la figure.
-  if (avant.mark === 'bar' && porteeFiltre.value === 'barres') surPorteeFigure()
+  // Quitter les Barres en portée segments : le brouillon des segments est rangé
+  // en session (#1488), celui édité redevient celui de la figure.
+  if (avant.mark === 'bar' && porteeFiltre.value === 'segments') surPorteeFigure()
   // keep encodings that still apply
   const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
   for (const enc of next.encodings) {
@@ -1586,10 +1611,11 @@ function onLevelChange(next: FigureLevel): void {
             mode="lecteur"
             interactive
             selection-seule
+            selection-segments
             toile
             :loading="valeursChargement"
-            :selected-bars="barresFiltreChoisies"
-            @select-bar="basculerBarreFiltre"
+            :selected-segments="segmentsFiltreChoisis"
+            @select-segment="basculerSegmentModeleFiltre"
           />
         </div>
         <p class="choix-donnees__portee-aide">{{ FIGURE_FILTRE_PORTEE_AIDE_TEXT }}</p>
@@ -1623,7 +1649,7 @@ function onLevelChange(next: FigureLevel): void {
           :discovery="props.discovery"
           :cohorts="draftCohorts"
           :filtre-figure="filtreFigureTerritoire"
-          :filtres-barres="filtresBarresTerritoire"
+          :filtres-segments="filtresSegmentsTerritoire"
           :filtre-courant="draftFiltre"
           :filtre-resume="resumeFiltrePortee"
           :contexte-filtre="contexteFiltreTerritoire"
@@ -1647,6 +1673,7 @@ function onLevelChange(next: FigureLevel): void {
           :modele="modeleBrouillon?.bars ?? null"
           :reference="props.reference"
           :cahier="props.territoire"
+          :discovery="props.discovery"
           :unite="uniteBarres"
           :loading="valeursChargement"
           :cible="cibleBarre"

@@ -7,7 +7,8 @@
 
 import { isRecord } from '@/payload/semanticRows'
 
-import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
+import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, normaliserPartBarres, type FigureLevel, type FigureMark } from './figure/types'
+import type { FigureBarsSpecBrute } from './figure/barres/types'
 import { SOURCES_LABEL } from './content'
 import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
 import { attributReference } from './figure/referencesCouleur'
@@ -386,10 +387,25 @@ export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
   ]
 }
 
+/** Migre un ancien filtre de barre vers ses segments avant validation (#1488). */
+function upgradeFigureSpec(spec: unknown): unknown {
+  if (!isRecord(spec) || !isRecord(spec.bars) || !Array.isArray(spec.bars.bars)) return spec
+  try {
+    const brut = spec.bars as unknown as FigureBarsSpecBrute
+    const bars = normaliserPartBarres(brut)
+    return bars === brut ? spec : { ...spec, bars }
+  } catch { return spec }
+}
+
 function upgradeFigureNode(node: CahierNode): CahierNode {
   if (node.type !== 'figure') return node
   const attrs = isRecord(node.attrs) ? { ...(node.attrs as Record<string, unknown>) } : {}
   if (typeof attrs.id !== 'string' || !attrs.id) attrs.id = nextFigureId()
+  if ('spec' in attrs) {
+    const spec = attrs.spec
+    const migre = upgradeFigureSpec(spec)
+    if (migre !== spec) attrs.spec = migre
+  }
   // Already has content -> keep, but ensure id.
   if (Array.isArray(node.content) && node.content.length > 0) {
     return { ...node, attrs }
