@@ -152,8 +152,23 @@ Each feeds several Modèles; build once.
 - **Outcomes:** Sirene creations and transfers, Flores jobs, health professionals (the
   exemptions targeted them; ties to AEDAR health access).
 - **Expect:** national ZRR evaluations found little or no effect; a Breton null still reads.
-- **To verify:** whether the 2024 FRR rules add a commune-level criterion; EPCI 2017 density
-  and income values (to place Breton EPCIs relative to the medians).
+- **FRR rules (ministerial answer to Senate written question 04236, JO Sénat 29/05/2025;
+  CGI art. 44 quindecies A):**
+  - **commune population < 30,000** — the commune-level threshold (owner remembered one);
+  - member of an EPCI-FP with density ≤ 63.57 hab/km² and median disposable income ≤ 21,570 €;
+  - complementary route on the regional prefect's proposal: the same two criteria measured on
+    the commune's **bassin de vie** (2022 BV; thresholds 70.84 hab/km², 21,600 €) — so two
+    communes of one EPCI can differ (the Senate example: 15 of 20 communes of CC Aunis
+    Atlantique classified through their BV, none through the EPCI);
+  - **FRR+** (décret 2025-628, 9 July 2025): rural communes (INSEE density grid) with the
+    weakest synthetic index, as many as a quarter of FRR communes (~4,500) — a rank cut-off at
+    commune level;
+  - LFI 2025 art. 99: every former ZRR commune not classified on 1 July 2024 gets FRR effects.
+- **Designs this adds:** the 30,000 cap is probably irrelevant in Bretagne (communes that size
+  sit in dense EPCIs — to confirm); the **BV route** gives within-EPCI variation; the **FRR+
+  cut-off** is a commune-level discontinuity on the synthetic index, if the index is published.
+- **To verify:** the FRR / FRR+ commune lists and the synthetic index (not found on data.gouv
+  under ANCT; try the Observatoire des territoires); EPCI 2017 density and income values.
 
 ### Littoral et risques
 - **Question:** what is exposed, and is the risk priced?
