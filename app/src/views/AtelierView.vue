@@ -48,6 +48,7 @@ import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
 import { nextFigureId } from '@/cahier/document'
+import { commettreFigure, repereDe } from '@/cahier/figure/operations'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
@@ -395,9 +396,11 @@ function enregistrerFigure(spec: CahierFigureSpec) {
   if (editorRef.value && mode.value === 'modifier') {
     editorRef.value.insertFigure(spec)
   } else {
+    // Cohérence de figure au commit (#1519) : une figure filtrée démarre sous-titre actif.
+    const specFinale = commettreFigure(null, spec)
     const doc = JSON.parse(JSON.stringify(page.document))
     doc.content = Array.isArray(doc.content) ? doc.content : []
-    doc.content.push({ type: 'figure', attrs: { spec, id: nextFigureId() }, content: [
+    doc.content.push({ type: 'figure', attrs: { spec: specFinale, id: nextFigureId() }, content: [
       { type: 'figureTitle' },
       { type: 'figureSubtitle' },
       { type: 'figureAxisX' },
@@ -427,18 +430,15 @@ function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
 }
 const initialeVariableRepere = computed<FigureCell | null>(() => {
   const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
-  const slot = spec?.courbe
-    ? spec.courbe.reperes?.[variableRepereAxe.value]
-    : spec?.bars ? spec.bars.reperes?.[variableRepereAxe.value] : spec?.reperes?.[variableRepereAxe.value]
+  if (!spec) return null
+  const slot = repereDe(spec, variableRepereAxe.value)
   return slot && 'cellule' in slot ? slot.cellule : null
 })
 function appliquerVariableRepere(cellule: FigureCell) {
   const axe = variableRepereAxe.value
   variableRepereOuvert.value = false
   const courant = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
-  const slot = courant?.courbe
-    ? courant.courbe.reperes?.[axe]
-    : courant?.bars ? courant.bars.reperes?.[axe] : courant?.reperes?.[axe]
+  const slot = courant ? repereDe(courant, axe) : undefined
   editorRef.value?.toolbarActions.setFigureRepere(axe, {
     cellule,
     ...(slot?.label ? { label: slot.label } : {}),

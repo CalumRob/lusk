@@ -17,15 +17,18 @@ import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './edit
 import { setFigureAttrs } from './figureAttrs'
 import { dupliquerFigureJson } from './figureDuplication'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
-import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
-import { avecSousTitreActiveSiFiltreAjoute } from '@/cahier/figure/core/filtre'
-import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
-import { changerCourbe, type ChangementCourbe } from '@/cahier/figure/courbe/brouillon'
+import { categoriesFigure, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import {
+  changerPartieBarres, changerPartieCourbe, commettreFigure,
+  definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
+  definirRepere, retirerEncodage, retirerFiltre,
+  type ChangementBarres, type ChangementCourbe,
+} from '@/cahier/figure/operations'
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
-import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
@@ -606,7 +609,7 @@ function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
   if (!ed) return
   // Même commit que l'édition (#1089 revue) : une figure neuve filtrée démarre sous-titre actif.
-  const specFinale = avecSousTitreActiveSiFiltreAjoute(null, spec)
+  const specFinale = commettreFigure(null, spec)
   ;(ed.storage as any).figureTextAuto.suppress = true
   try {
     ed.chain().focus().insertContent({
@@ -663,6 +666,17 @@ const toolbarState = computed(() => ({
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
+/**
+ * L'unique écrivain de figure de l'éditeur (ADR-0058) : applique la
+ * Cohérence de figure puis synchronise les textes/entrées par défaut.
+ * Un seul commit = un seul pas d'annulation.
+ */
+function ecrireFigure(ed: Editor, pos: number, attrs: Record<string, unknown>, apres: CahierFigureSpec): void {
+  const avant = (attrs.spec as CahierFigureSpec | undefined) ?? null
+  setFigureAttrs(ed, pos, { ...attrs, spec: commettreFigure(avant, apres) })
+  syncFigureDefaults(ed)
+}
+
 const toolbarActions = {
   bold: () => chain()?.toggleBold().run(),
   italic: () => chain()?.toggleItalic().run(),
@@ -704,31 +718,16 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    const colours: FigureColours = { ...(spec.colours ?? {}) }
-    if (color) colours.mark = color
-    else delete colours.mark
-    if (Object.keys(colours).length === 0) delete spec.colours
-    else spec.colours = colours
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, found.pos, found.node.attrs, definirCouleurMarque(spec, color))
   },
   setFigureCategoryColor: (key: string, color: string | null) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    const colours: FigureColours = { ...(spec.colours ?? {}) }
-    const categories: Record<string, string> = { ...(colours.categories ?? {}) }
-    if (color) categories[key] = color
-    else delete categories[key]
-    if (Object.keys(categories).length === 0) delete colours.categories
-    else colours.categories = categories
-    if (Object.keys(colours).length === 0) delete spec.colours
-    else spec.colours = colours
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
-    // Les entrées de légende du document suivent les teintes courantes (#1369 r18).
-    syncFigureDefaults(ed)
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, found.pos, found.node.attrs, definirCouleurCategorie(spec, key, color))
   },
   setFigureColours: (change: { scale?: unknown | null; categories?: Record<string, string> | null }) => {
     const ed = editor.value
@@ -736,8 +735,7 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specAvecCouleurs(spec, change as any) })
-    syncFigureDefaults(ed)
+    ecrireFigure(ed, found.pos, found.node.attrs, definirCouleurs(spec, change as any))
   },
   /** Retire une variable : la Cellule et, pour Couleur, l'échelle qui la décrit. */
   removeFigureEncoding: (encoding: FigureEncoding) => {
@@ -746,19 +744,16 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
+    ecrireFigure(ed, found.pos, found.node.attrs, retirerEncodage(spec, encoding))
   },
-  /** Retire le filtre entier (#1089) : même chemin d'écriture que les encodages (undo identique) ; le drapeau du sous-titre est conservé tel quel. */
+  /** Retire le filtre entier (#1089) : un seul pas d'annulation ; le sous-titre reste tel quel. */
   removeFigureFilter: () => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    const suivant = { ...spec }
-    delete suivant.filtre
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: suivant })
-    syncFigureDefaults(ed)
+    ecrireFigure(ed, found.pos, found.node.attrs, retirerFiltre(spec))
   },
   editFigure: (encoding?: string) => {
     // The Figure under edition is remembered by id: the modal can outlive the
@@ -772,9 +767,8 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    spec.display = { ...spec.display, [key]: value }
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, found.pos, found.node.attrs, definirAffichage(spec, key, value))
   },
   /** Les options de Barres de la boîte à outils (#1369) : la part, jamais les Cellules. */
   setFigureBars: (change: ChangementBarres) => {
@@ -783,11 +777,9 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    if (!spec.bars) return
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, change) } })
-    // Les options de Barres changent les clés/libellés de légende : les
-    // entrées du document se resynchronisent comme les textes auto (#1369).
-    syncFigureDefaults(ed)
+    const apres = changerPartieBarres(spec, change)
+    if (apres === spec) return
+    ecrireFigure(ed, found.pos, found.node.attrs, apres)
   },
   /** Les options de la part Courbe (#1471) : la part, jamais les Cellules. */
   setFigureCourbe: (change: ChangementCourbe) => {
@@ -796,35 +788,18 @@ const toolbarActions = {
     const found = findFigureSelection(ed)
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
-    if (!spec.courbe) return
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, courbe: changerCourbe(spec.courbe, change) } })
-    // Les options de la Courbe changent les clés/libellés de légende : les
-    // entrées du document se resynchronisent comme les textes auto (#1471).
-    syncFigureDefaults(ed)
+    const apres = changerPartieCourbe(spec, change)
+    if (apres === spec) return
+    ecrireFigure(ed, found.pos, found.node.attrs, apres)
   },
-  /** Le repère d'un axe (#1369 r19) : Nuage → emplacement de la spec ; Barres → emplacement de la part Barres, jamais les encodages. */
-  setFigureRepere: (axe: 'x' | 'y', repere: FigureRepere | null) => {
+  /** Le repère d'un axe (#1369 r19) : le descripteur de marque choisit l'emplacement. */
+  setFigureRepere: (axe: FigureRepereAxis, repere: Parameters<typeof definirRepere>[2]) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    if (spec.bars) {
-      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, { reperes: { [axe]: repere } }) } })
-      syncFigureDefaults(ed)
-      return
-    }
-    if (spec.courbe) {
-      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, courbe: changerCourbe(spec.courbe, { reperes: { [axe]: repere } }) } })
-      syncFigureDefaults(ed)
-      return
-    }
-    const reperes: NonNullable<CahierFigureSpec['reperes']> = { ...(spec.reperes ?? {}) }
-    if (repere) reperes[axe] = repere
-    else delete reperes[axe]
-    if (Object.keys(reperes).length) spec.reperes = reperes
-    else delete spec.reperes
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    ecrireFigure(ed, found.pos, found.node.attrs, definirRepere(spec, axe, repere))
   },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
@@ -832,16 +807,8 @@ const toolbarActions = {
     const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
     figureEnEdition = null
     if (!found) return
-    // Une Couleur changée par le dialogue repart de son défaut : les couleurs
-    // héritées décrivaient l'ancienne variable (#1369 r15).
-    // Ajout d'un filtre : le sous-titre s'active au même commit (#1089 revue, lien dur).
-    const specFinal = avecSousTitreActiveSiFiltreAjoute(
-      found.node.attrs.spec as CahierFigureSpec,
-      specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec),
-    )
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specFinal })
+    ecrireFigure(ed, found.pos, found.node.attrs, spec)
     figureEditEncoding.value = null
-    syncFigureDefaults(ed)
   },
   removeFigure: () => {
     const ed = editor.value
