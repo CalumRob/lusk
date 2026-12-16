@@ -197,7 +197,6 @@ export function changerPartieCourbe(spec: CahierFigureSpec, changement: Changeme
   return { ...spec, courbe: changerCourbe(spec.courbe, changement) }
 }
 
-
 /** Pose une valeur d'encodage (Cellule ou référence) sur la figure. */
 export function definirEncodage(
   spec: CahierFigureSpec,

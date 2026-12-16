@@ -1,13 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { commettreFigure, definirEncodage, definirFiltreFigure, definirNiveau, changerPrereglage, reporterVersMarque } from '@/cahier/figure/operations'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
-
-beforeEach(() => {
-  // no-op (no window dependency)
-})
 
 const cellX: FigureCell = { resource: 'densite', coordinates: {} }
 const cellY: FigureCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }

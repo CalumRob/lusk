@@ -1408,7 +1408,7 @@ const validationReason = computed(() => {
 
 function validate(): void {
   // Mode variable (#1369 r18) : la sélection en cours s'applique, puis la
-  // Cellule choisie seule est rendue - jamais une Figure.
+  // Cellule choisie seule est rendue — jamais une Figure.
   if (props.mode === 'variable') {
     if (activeEncoding.value && selectedResource.value) {
       const res = selectedResource.value
@@ -1463,12 +1463,16 @@ function onPrereglageChange(id: string): void {
   const markApres = (next.mark === 'bar' || next.mark === 'line' || next.mark === 'point') ? next.mark : 'point'
 
   if (markApres !== markAvant) {
+    // Quitter la portee segment AVANT de toucher aux brouillons filtre :
+    // surPorteeFigure() range draftFiltre (brouillon du segment) au bon endroit.
+    if (markAvant === 'bar' && porteeFiltre.value === 'segments') {
+      surPorteeFigure()
+    }
     // Changement de marque (ADR-0058 décision 8) : report via opération nommée.
-    // Le filtre de figure est porté par le brouillon UI (source unique) ; on
-    // l'injecte dans la source du report (sans persister la source) pour que le
-    // brouillon cible reçoive le filtre courant, puis on le réapplique au Valider.
+    // Le brouillon UI du filtre de figure est le porteur unique (réappliqué au
+    // Valider) ; reporterVersMarque porte le filtre du brouillon source (ADR d8).
     const filtreCourant = filtreFigureBrouillon()
-    const source = definirFiltreFigure(brouillons.value[markAvant], filtreCourant)
+    const source = brouillons.value[markAvant]
     const cibleBase = brouillons.value[markApres]
     const cible = reporterVersMarque(cibleBase, source)
     brouillons.value = { ...brouillons.value, [markApres]: cible }
@@ -1478,14 +1482,10 @@ function onPrereglageChange(id: string): void {
 
     // UI (hors brouillon) : resets propres au type.
     if (markApres === 'bar' || markApres === 'line') {
-      if (markApres === 'bar') {
-        if (markAvant !== 'bar') {
-          porteeFiltre.value = 'figure'
-          segmentsFiltreChoisis.value = []
-          multiSelectionEditee.value = false
-        }
-      } else if (markAvant === 'bar' && porteeFiltre.value === 'segments') {
-        surPorteeFigure()
+      if (markApres === 'bar' && markAvant !== 'bar') {
+        porteeFiltre.value = 'figure'
+        segmentsFiltreChoisis.value = []
+        multiSelectionEditee.value = false
       }
       activeEncoding.value = null
       if (markApres === 'bar') cibleBarre.value = { kind: 'nouvelle' }
@@ -1499,7 +1499,6 @@ function onPrereglageChange(id: string): void {
 
     // Retour vers Nuage.
     if (onglet.value === 'territoire') onglet.value = 'donnees'
-    if (markAvant === 'bar' && porteeFiltre.value === 'segments') surPorteeFigure()
     const kept = brouillons.value.point.encodings
     const firstEmpty = next.encodings.find((e) => !celluleValide(kept[e])) ?? next.encodings[0] ?? null
     activeEncoding.value = firstEmpty
