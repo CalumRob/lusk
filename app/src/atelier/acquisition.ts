@@ -1,17 +1,13 @@
 /**
  * Figure-spec side of the Atelier acquisition: which Cellules a legacy
  * figure spec binds, and the Demand plan for a page. The reading itself is
- * the one shared Cellule acquisition (`@/cellules`), re-exported here for
- * the Atelier's existing callers (figures, data dialog, page).
+ * the one shared Cellule acquisition (`@/cellules`).
  */
 
 import { acquireCelluleRefs, planCelluleRefs } from '@/cellules'
 import type { AcquisitionOptions, CelluleRefRead } from '@/cellules'
 import type { AtelierState, CellRef, FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand } from './types'
-
-export { acquireCelluleRefs, planCelluleRefs }
-export type { AcquisitionOptions, CelluleRefRead }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

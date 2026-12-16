@@ -19,7 +19,7 @@ export { LINK_PARAM, decodeAtelierLink, defaultCodec, encodeAtelierLink } from '
 export type { Codec, DecodedAtelierLink } from './linkCodec'
 
 export { acquireCellules } from './acquisition'
-export type { AcquisitionOptions } from './acquisition'
+export type { AcquisitionOptions } from '@/cellules'
 
 export { joinFigures } from './join'
 export type {
