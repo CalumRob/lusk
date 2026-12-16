@@ -1,5 +1,5 @@
 # epci_geo_api -----------------------------------------------------------------
-# Le nom public d'un EPCI vient du champ `nom` de l'API Découpage administratif
+# Le nom public d'un EPCI vient du champ `nom` de l'API Géo
 # de geo.api.gouv.fr. La table est épinglée dans inst/extdata : le pipeline ne
 # dépend jamais d'un appel réseau pour construire un payload reproductible.
 

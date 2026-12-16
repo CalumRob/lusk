@@ -61,7 +61,7 @@ import {
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { cahierFigures, cahierMontreSources } from '@/cahier/cahier'
-import { sourceTexte } from '@/cahier/figure/sources'
+import LigneSource from '@/components/LigneSource.vue'
 
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
@@ -707,7 +707,9 @@ onBeforeRouteLeave(async () => { await flush() })
                   {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
                 </p>
                 <ul v-else class="atelier-sources__liste">
-                  <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">{{ sourceTexte(source) }}</li>
+                  <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">
+                    <LigneSource :source="source" />
+                  </li>
                 </ul>
                 <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
               </section>
@@ -804,7 +806,10 @@ onBeforeRouteLeave(async () => { await flush() })
   .atelier-toolbox-slot--desktop { display: none; }
 }
 .atelier-page-body { min-width: 0; }
-.atelier-dialog-figure { max-width: min(760px, calc(100vw - 2rem)); width: min(760px, calc(100vw - 2rem)); }
+/* La modale du choix de données porte la toile, le panneau Territoire(s) et
+   l'éditeur de filtre côte à côte : elle prend la largeur bureau disponible
+   (#1489 ronde 2) ; sous 760px elle reste pleine largeur (palier plus bas). */
+.atelier-dialog-figure { max-width: min(1120px, 96vw); width: min(1120px, 96vw); }
 /* Le dialogue de Figure borne sa hauteur : l'en-tête garde sa taille, la rangée
    du choix des données est `minmax(0, 1fr)` et peut donc rétrécir sous son
    contenu. Le pied reste hors du flux qui grandit (rangée auto du choix), et le

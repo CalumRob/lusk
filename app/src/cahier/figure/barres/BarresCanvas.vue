@@ -13,7 +13,7 @@ import type { Component } from 'vue'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, GripVertical } from 'lucide-vue-next'
 
 import {
-  FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_DEMI_TEINTE_LABEL,
+  FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL,
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
   FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL,
   FIGURE_BARRES_FILTRE_RETIRER_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
@@ -28,7 +28,7 @@ import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import {
-  appliquerGlisserBarre, definirDemiTeinte, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
+  appliquerGlisserBarre, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
   definirTerritoireBarres, degagerBarre, retirerFiltreSegment, retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
 import { cleCibleSegment, idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
@@ -292,11 +292,6 @@ function surRetirerFiltreSegment(barId: string, segmentIndex: number): void {
   emit('update:spec', retirerFiltreSegment(props.spec, cleCibleSegment(barId, segmentIndex)))
 }
 
-function surDemiTeinte(): void {
-  if (selectionUnique.value === null) return
-  emit('update:spec', definirDemiTeinte(props.spec, selectionUnique.value, !(barreChoisie.value?.demiTeinte ?? false)))
-}
-
 function surDegager(): void {
   if (selectionUnique.value === null) return
   emit('update:spec', degagerBarre(props.spec, selectionUnique.value))
@@ -556,13 +551,6 @@ const noteCible = computed(() => {
           data-degager-groupe
           @click="surDegager"
         >{{ FIGURE_BARRES_HORS_GROUPE_LABEL }}</button>
-        <button
-          type="button"
-          class="barres-canvas__action"
-          data-demi-teinte
-          :aria-pressed="barreChoisie?.demiTeinte ?? false"
-          @click="surDemiTeinte"
-        >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
       </div>
     </section>
     <p v-else class="barres-canvas__hint">Sélectionnez une barre du dessin pour régler ses Cellules.</p>

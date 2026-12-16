@@ -31,7 +31,7 @@ const descripteur: Descripteur = {
   target_set: 'tous_territoires',
   sources: [{
     source_id: 'aedar_aggregate_commune', vintage_id: '2026-v1', observation_date: null,
-    publication_date: '2026-09-30', license: 'odbl', attribution: null,
+    publication_date: '2026-09-30', license: 'odbl', attribution: null, url: null,
   }],
   source_sets: [[1]],
   reference_version: 'ref-v2',
@@ -247,6 +247,42 @@ describe('MapSidebar — le panneau de la carte v2', () => {
   it('affiche la ligne de sources formatée et l’omet quand elle est vide', () => {
     expect(montage().find('.carte-sidebar-source').text()).toBe('Source : 2026-v1')
     expect(montage({ sourcesLigne: '' }).find('.carte-sidebar-source').exists()).toBe(false)
+  })
+
+  it('rend l’attribution de chaque source comme un lien vers son URL publique, jamais son identifiant', () => {
+    const wrapper = montage({
+      ressource: {
+        ...ressourceAedar,
+        sources: [{
+          sourceId: 'src_interne',
+          name: 'INSEE, RP',
+          attribution: 'INSEE, RP',
+          vintageId: '2023',
+          version: '2023',
+          url: 'https://example.test/insee',
+        }],
+      },
+    })
+    const source = wrapper.find('.carte-sidebar-source')
+    expect(source.text()).toContain('Source : INSEE, RP (2023)')
+    expect(source.text()).not.toContain('src_interne')
+    const lien = source.find('a')
+    expect(lien.text()).toBe('INSEE, RP')
+    expect(lien.attributes('href')).toBe('https://example.test/insee')
+    expect(lien.attributes('target')).toBe('_blank')
+    expect(lien.attributes('rel')).toBe('noopener noreferrer')
+  })
+
+  it('affiche une source sans URL ni attribution par le formateur partagé, sans lien inventé', () => {
+    const wrapper = montage({
+      ressource: {
+        ...ressourceAedar,
+        sources: [{ sourceId: 'src_interne', name: '', vintageId: '2023', version: '2023' }],
+      },
+    })
+    const source = wrapper.find('.carte-sidebar-source')
+    expect(source.text()).toBe('Source : 2023')
+    expect(source.find('a').exists()).toBe(false)
   })
 
   it('se ferme et propose un bouton pour rouvrir', async () => {

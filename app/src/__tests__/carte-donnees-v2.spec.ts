@@ -25,6 +25,7 @@ const SOURCE_INSEE = {
   publication_date: '2026-06-30',
   license: null,
   attribution: 'INSEE - Recensement',
+  url: null,
 }
 
 const SOURCE_SANS_ATTRIBUTION = {
@@ -34,6 +35,7 @@ const SOURCE_SANS_ATTRIBUTION = {
   publication_date: '2026-11-17',
   license: 'lov2',
   attribution: null,
+  url: null,
 }
 
 const ressourcesFixture: RessourceV2Fixture[] = [
@@ -122,6 +124,14 @@ describe('carte v2 — modèles de ressources depuis le catalogue', () => {
     expect(prix.axes[0]?.cles.map((cle) => cle.libelle).join(' ')).not.toContain('pool')
     expect(passoires.sourcesLigne).toContain('INSEE - Recensement')
     expect(passoires.sourcesLigne).toContain('2023')
+    expect(passoires.sourcesLigne).not.toContain('insee_rp')
+    expect(passoires.sources[0]).toMatchObject({
+      sourceId: 'insee_rp',
+      name: 'INSEE - Recensement',
+      attribution: 'INSEE - Recensement',
+      url: 'https://example.test/insee-rp',
+    })
+    expect(passoires.sources[0]!.name).not.toContain('insee_rp')
     expect(prix.sourcesLigne).toBe('2026-11')
 
     // Les libellés BPE sont en casse de phrase pour l'affichage ; la table reste verbatim.

@@ -17,6 +17,7 @@ import {
   FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
+import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
 import {
@@ -311,11 +312,13 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       fill = spec.colours?.categories?.[legendKey]
         ?? palette[rangs.get(legendKey)! % Math.max(1, palette.length)]
         ?? 'currentColor'
-      // Demi-teinte (#1452) : même teinte à ~45 %, le motif color-mix des barres comparées d'AEDAR.
-      if (barre.demiTeinte) fill = `color-mix(in srgb, ${fill} 45%, transparent)`
+      // Alpha du SEGMENT (#1489) : même teinte éclaircie sur la couleur résolue, jamais une autre palette.
+      const alpha = alphaModele(segment.alpha)
+      fill = couleurAvecAlpha(fill, alpha)
       libelleLegendeParOccurrence.set(`${id}#${segments.length}`, label)
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
+        ...(alpha !== undefined ? { alpha } : {}),
         ...(passingMembers !== undefined ? { passingMembers, memberTotal } : {}),
         ...(memberLevel !== undefined ? { memberLevel } : {}),
         ...(membresRetenus !== undefined ? { membresRetenus, membresTotal } : {}),
@@ -332,7 +335,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
       groupeId: idGroupe(sous.groupe, sous.indexGroupe),
       ...(parentGenere ? { generatedBy: parentGenere } : {}),
-      demiTeinte: barre.demiTeinte ?? false,
     })
   }
   if (!segmentsGeneresAnalyses) {
@@ -482,20 +484,45 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
 
   // La légende suit l'ordre DESSINÉ des sous-barres (#1452) : une entrée par
-  // couleur ET par teinte — une sous-barre en demi-teinte a sa propre entrée
-  // (clé suffixée), la pleine couleur garde sa clé historique ; le rendu
-  // singleton sans demi-teinte reste identique à avant les groupes.
-  const legend: FigureBarLegendEntry[] = []
+  // couleur ET par valeur d'alpha (#1489) — une unité éclaircie a sa propre
+  // entrée (clé suffixée `#alpha-<valeur>`), la pleine couleur garde sa clé
+  // historique ; le rendu singleton sans alpha reste identique à avant.
+  let legend: FigureBarLegendEntry[] = []
   const legendeParCle = new Map<string, FigureBarLegendEntry>()
+  const generatricesVues = new Set<string>()
   for (const barre of triees) {
+    const parentGenere = barre.generatedBy
+    if (parentGenere && barsSpec.colourSource === 'cellule') {
+      // Légende Variable (cellule) : les membres générés partagent la variable.
+      // Une seule entrée par unité d'auteur (le parent), jamais les membres (#1489 ronde 5).
+      if (generatricesVues.has(parentGenere)) continue
+      generatricesVues.add(parentGenere)
+      const membres = triees.filter((b) => b.generatedBy === parentGenere)
+      const ecritParent = barsSpec.labels?.[parentGenere]?.trim()
+      barre.segments.forEach((segment, segmentIndex) => {
+        const cle = cleLegendeAlpha(segment.key, segment.alpha)
+        const label = ecritParent || (libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel)
+        legend.push({
+          key: cle,
+          categoryKey: segment.key,
+          ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
+          label,
+          color: segment.fill,
+          missing: membres.every((m) => m.segments[segmentIndex]?.value === null),
+        })
+      })
+      continue
+    }
+    // Territoire : chaque membre est un territoire distinct (couleur/identité propres).
+    // Non généré : comportement inchangé.
     barre.segments.forEach((segment, segmentIndex) => {
-      const cle = barre.demiTeinte ? `${segment.key}#demi-teinte` : segment.key
+      const cle = cleLegendeAlpha(segment.key, segment.alpha)
       const existante = legendeParCle.get(cle)
       if (!existante) {
         const entree: FigureBarLegendEntry = {
           key: cle,
           categoryKey: segment.key,
-          demiTeinte: barre.demiTeinte ?? false,
+          ...(segment.alpha !== undefined ? { alpha: segment.alpha } : {}),
           label: libelleLegendeParOccurrence.get(`${barre.id}#${segmentIndex}`) ?? segment.cellLabel,
           color: segment.fill,
           missing: segment.value === null,
@@ -509,11 +536,16 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   // Même règle pour la légende : la part qui distingue chaque entrée.
   if (barsSpec.colourSource === 'cellule') {
+    const labelsEcrits = new Set(Object.values(barsSpec.labels ?? {}).map((v) => v?.trim()).filter(Boolean) as string[])
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
     if (prefixeLegende) {
-      for (const entry of legend) entry.label = sansPrefixe(entry.label, prefixeLegende)
+      for (const entry of legend) {
+        if (!labelsEcrits.has(entry.label)) entry.label = sansPrefixe(entry.label, prefixeLegende)
+      }
     }
   }
+  // Filet de sécurité : déduplique les doublons explicites identiques (#1489 ronde 2).
+  legend = dedupliquerEntreesLegende(legend)
 
   const titre = titreFigure
   const nonTracees = triees.filter((barre) => barre.missing).map((barre) => ({

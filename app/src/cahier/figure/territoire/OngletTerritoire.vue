@@ -16,6 +16,10 @@ import type { AdmittedCohort } from '@/atelier/types'
 import {
   ANNULER_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER,
+  FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL,
+  FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL,
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_AVERTISSEMENT_CRENEAU_TEXT,
   FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT,
@@ -55,12 +59,15 @@ import {
 } from '@/cahier/content'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { resoudreFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { alphaEffectif, FIGURE_ALPHA_DEFAUT } from '@/cahier/figure/core/alpha'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
 import {
   compterMembresGenerateur, deployerBarres, libelleTerritoireBinding, memeSourceTerritoire, sourceDeBinding,
 } from '@/cahier/figure/core/generateur'
 import { nomBarreEcrite } from '@/cahier/figure/core/noms'
 import {
+  assignerAlphaSegments,
+  assignerAlphaSeries,
   assignerTerritoireSegments,
   assignerTerritoireSeries,
   cibleModeleDepuisSegment,
@@ -235,6 +242,72 @@ function assigner(binding: FigureTerritoryBinding): void {
   }
   const next = assignerTerritoireSeries(props.courbe, selection.value, binding)
   if (next !== props.courbe) emit('update:courbe', next)
+}
+
+/* --------------------------------------------------- alpha collectif (#1489) */
+
+/**
+ * L'alpha commun de la sélection : une valeur quand tous les choix partagent le
+ * même alpha effectif (absent = défaut), `null` quand ils diffèrent — l'état
+ * indéterminé ne montre jamais une valeur pleine inventée.
+ */
+const alphaSelection = computed<number | null>(() => {
+  const valeurs = ciblesChoisies.value.map((cible) => alphaEffectif(cible.alpha))
+  if (!valeurs.length) return FIGURE_ALPHA_DEFAUT
+  return valeurs.every((valeur) => valeur === valeurs[0]) ? valeurs[0]! : null
+})
+
+/** L'unique écriture collective d'alpha, partagée par le curseur et la saisie exacte (#1489). */
+function appliquerAlpha(valeur: number): void {
+  if (!selection.value.length) return
+  if (props.mode === 'barres') {
+    const next = assignerAlphaSegments(props.bars, ciblesSegmentsChoisies.value, valeur)
+    if (next !== props.bars) emit('update:bars', next)
+    return
+  }
+  const next = assignerAlphaSeries(props.courbe, selection.value, valeur)
+  if (next !== props.courbe) emit('update:courbe', next)
+}
+
+function surAlpha(event: Event): void {
+  const valeur = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(valeur)) return
+  appliquerAlpha(valeur)
+}
+
+/**
+ * La saisie exacte de l'alpha (%) à côté du curseur (#1489 ronde 2) : le texte
+ * suit la valeur commune de la sélection dans les deux sens (curseur compris),
+ * vide quand elle est mixte. Frapper ne commet rien ; `change` (perte de focus)
+ * ou Entrée commettent la valeur bornée 0–100 en une seule écriture collective,
+ * vide ou invalide = retour à la valeur stockée.
+ */
+const alphaSaisieTexte = ref('')
+watch(
+  alphaSelection,
+  (valeur) => { alphaSaisieTexte.value = valeur === null ? '' : String(valeur) },
+  { immediate: true },
+)
+
+function validerAlphaSaisie(event: Event): void {
+  const brut = (event.target as HTMLInputElement).value.trim()
+  const valeur = Number(brut)
+  if (brut === '' || !Number.isFinite(valeur)) {
+    alphaSaisieTexte.value = alphaSelection.value === null ? '' : String(alphaSelection.value)
+    return
+  }
+  const bornee = Math.max(0, Math.min(100, Math.round(valeur)))
+  if (bornee === alphaSelection.value) {
+    alphaSaisieTexte.value = String(bornee)
+    return
+  }
+  appliquerAlpha(bornee)
+}
+
+function surAlphaSaisieEntree(event: KeyboardEvent): void {
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  validerAlphaSaisie(event)
 }
 
 /* --------------------------------------------------- développer / replier */
@@ -598,6 +671,39 @@ function confirmerDialogue(): void {
           <span class="onglet-territoire__binding-valeur" data-binding>{{ libelleCible(cible) }}</span>
         </li>
       </ul>
+      <label class="onglet-territoire__alpha">
+        <span class="onglet-territoire__panneau-titre">{{ FIGURE_TERRITOIRE_ALPHA_LABEL }}</span>
+        <input
+          type="range"
+          class="onglet-territoire__alpha-plage"
+          :class="{ 'onglet-territoire__alpha-plage--indetermine': alphaSelection === null }"
+          min="0"
+          max="100"
+          step="1"
+          data-alpha-plage
+          :data-alpha-indetermine="alphaSelection === null ? '' : undefined"
+          :value="alphaSelection === null ? undefined : alphaSelection"
+          :aria-valuetext="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : undefined"
+          @input="surAlpha"
+        />
+        <span class="onglet-territoire__alpha-saisie-wrap">
+          <input
+            v-model="alphaSaisieTexte"
+            type="number"
+            class="onglet-territoire__alpha-saisie"
+            min="0"
+            max="100"
+            step="1"
+            data-alpha-saisie
+            :placeholder="alphaSelection === null ? FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER : undefined"
+            :aria-label="FIGURE_TERRITOIRE_ALPHA_LABEL"
+            :data-alpha-saisie-mixte="alphaSelection === null ? '' : undefined"
+            @change="validerAlphaSaisie"
+            @keydown.enter="surAlphaSaisieEntree"
+          />
+          <span class="onglet-territoire__alpha-unite" aria-hidden="true">{{ FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL }}</span>
+        </span>
+      </label>
       <div class="onglet-territoire__actions">
         <span class="onglet-territoire__territoire">
           <button
@@ -789,6 +895,15 @@ function confirmerDialogue(): void {
 .onglet-territoire__bindings li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 2px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
 .onglet-territoire__binding-nom { font: 400 0.82rem/1.3 var(--font-body); }
 .onglet-territoire__binding-valeur { color: var(--text-secondary); font: var(--type-figure-legend); }
+.onglet-territoire__alpha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.onglet-territoire__alpha-plage { flex: 1 1 10rem; min-width: 0; max-width: 100%; accent-color: var(--red, var(--accent-primary)); }
+.onglet-territoire__alpha-plage--indetermine::-webkit-slider-thumb { opacity: 0; }
+.onglet-territoire__alpha-plage--indetermine::-moz-range-thumb { opacity: 0; }
+.onglet-territoire__alpha-saisie-wrap { display: inline-flex; align-items: center; gap: 2px; min-height: 2rem; padding: 0.25rem 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; }
+.onglet-territoire__alpha-saisie { width: 5.5rem; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; text-align: right; }
+.onglet-territoire__alpha-saisie:focus { outline: none; }
+.onglet-territoire__alpha-saisie-wrap:focus-within { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 1px; }
+.onglet-territoire__alpha-unite { color: var(--text-secondary); font: 600 0.85rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; user-select: none; }
 .onglet-territoire__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .onglet-territoire__filtre { min-width: 0; display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 22%, transparent); }
 .onglet-territoire__filtre-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

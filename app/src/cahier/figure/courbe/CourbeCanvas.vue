@@ -5,13 +5,14 @@
  * Le dessin est le même composant que la Figure rendue (`CahierLineChart`), en
  * petit et interactif : cliquer une série (sur le dessin ou dans sa liste) la
  * sélectionne ; « + » au bout de l'axe prépare une série de plus. Le panneau
- * règle la série choisie : nom, territoire (menu partagé), demi-teinte,
- * changer l'indicateur (même axe, même unité), monter/descendre, retirer.
+ * règle la série choisie : nom, territoire (menu partagé), changer
+ * l'indicateur (même axe, même unité), monter/descendre, retirer. L'alpha
+ * vit dans l'onglet Territoire(s) (#1489).
  */
 import { computed, ref, watch } from 'vue'
 
 import {
-  FIGURE_BARRES_DEMI_TEINTE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_COURBE_AJOUTER_LABEL,
   FIGURE_COURBE_CHANGER_CELLULE_LABEL, FIGURE_COURBE_CIBLE_NOUVELLE_TEXT,
   FIGURE_COURBE_DESCENDRE_LABEL, FIGURE_COURBE_HINT_TEXT, FIGURE_COURBE_LABEL,
@@ -23,7 +24,7 @@ import type { Territoire } from '@/payload/types'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import {
-  definirDemiTeinte, definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
+  definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
 } from '@/cahier/figure/courbe/brouillon'
 import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
@@ -126,12 +127,6 @@ function surSelection(id: string): void {
 
 function surNom(id: string, libelle: string | null): void {
   emit('update:spec', definirLibelleSerie(props.spec, id, libelle))
-}
-
-function surDemiTeinte(): void {
-  if (selection.value === null) return
-  const active = serieChoisie.value?.demiTeinte ?? false
-  emit('update:spec', definirDemiTeinte(props.spec, selection.value, !active))
 }
 
 function surDeplacer(delta: -1 | 1): void {
@@ -261,13 +256,6 @@ const noteCible = computed(() => {
         <button type="button" class="courbe-canvas__action" data-changer-cellule @click="emit('changerCellule', selection)">
           {{ FIGURE_COURBE_CHANGER_CELLULE_LABEL }}
         </button>
-        <button
-          type="button"
-          class="courbe-canvas__action"
-          data-demi-teinte
-          :aria-pressed="serieChoisie.demiTeinte ?? false"
-          @click="surDemiTeinte"
-        >{{ FIGURE_BARRES_DEMI_TEINTE_LABEL }}</button>
         <button
           type="button"
           class="courbe-canvas__action"

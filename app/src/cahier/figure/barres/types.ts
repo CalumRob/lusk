@@ -10,6 +10,7 @@
 
 import type { FigureCell, FigureLevel } from '../types'
 import type { FiltreSpecData } from '../core/filtre'
+import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 
 /**
@@ -60,6 +61,8 @@ export interface FigureBarSegment {
   placement?: FigureBarPlacement
   /** Filtre de population du SEGMENT (#1488), cumulé avec celui de la figure ; absent = figure seule. */
   filtre?: FiltreSpecData
+  /** Alpha du SEGMENT (#1489) : éclaircissement en % (0–100) ; absent = 100 (pleine couleur). */
+  alpha?: number
 }
 
 /** Une barre : une Cellule, ou une pile de segments. */
@@ -71,11 +74,6 @@ export interface FigureBar {
    */
   id?: string
   segments: FigureBarSegment[]
-  /**
-   * Demi-teinte (#1452) : la sous-barre se dessine à ~45 % de sa couleur, jamais
-   * en automatique — un réglage manuel par sous-barre, absent = pleine couleur.
-   */
-  demiTeinte?: boolean
 }
 
 /**
@@ -178,7 +176,7 @@ export function sousBarres(spec: { bars: readonly (FigureBar | FigureBarGroup)[]
  * ressort à l'identique (mêmes objets quand rien ne manque).
  */
 export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec {
-  type BarreAvecFiltreAncien = FigureBar & { filtre?: FiltreSpecData }
+  type BarreAvecMigration = FigureBar & { filtre?: FiltreSpecData; demiTeinte?: boolean }
   const plats = sousBarres(spec)
   const pris = new Set<string>()
   const idParPlat = new Map<number, string>()
@@ -223,22 +221,28 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
     const barres = groupe.barres.map((barre) => {
       const indexPlat = plats.findIndex((s) => s.barre === barre)
       const idMat = idParPlat.get(indexPlat)!
-      const ancienne = barre as BarreAvecFiltreAncien
+      const ancienne = barre as BarreAvecMigration
       const filtreAncien = ancienne.filtre
+      const demiTeinteAncienne = ancienne.demiTeinte
       let suivante: FigureBar = barre
-      if (filtreAncien !== undefined) {
-        // Migration (#1488, décision propriétaire 2026-12-16) : copie du filtre
-        // de barre sur CHAQUE segment, copies indépendantes. Idempotente.
+      if (filtreAncien !== undefined || demiTeinteAncienne !== undefined) {
+        // Migrations (#1488, #1489) : le filtre de barre est copié sur CHAQUE
+        // segment (copies indépendantes) ; l'ancienne demi-teinte devient
+        // alpha 45 sur CHAQUE segment de la sous-barre. Idempotentes.
         groupeChange = true
         change = true
-        const { filtre: _ancien, ...sansFiltre } = ancienne
-        suivante = {
-          ...sansFiltre,
-          segments: barre.segments.map((segment) => ({
+        const { filtre: _ancien, demiTeinte: _ancienneTeinte, ...sansLegacy } = ancienne
+        let segments = barre.segments
+        if (filtreAncien !== undefined) {
+          segments = segments.map((segment) => ({
             ...segment,
             filtre: JSON.parse(JSON.stringify(segment.filtre ?? filtreAncien)) as FiltreSpecData,
-          })),
+          }))
         }
+        if (demiTeinteAncienne === true) {
+          segments = segments.map((segment) => ({ ...segment, alpha: FIGURE_ALPHA_DEMI_TEINTE_MIGRATION }))
+        }
+        suivante = { ...sansLegacy, segments }
       }
       if (idMat !== barre.id) {
         groupeChange = true
@@ -306,6 +310,8 @@ export interface FigureBarSegmentModel {
   reason: string | null
   unit: string | null
   fill: string
+  /** Alpha de l'unité (#1489) : absent quand la couleur est pleine (100). */
+  alpha?: number
   /** Part du total de la barre (0–1), pour dessiner la pile. */
   fraction: number
   /** Filtre de population (#1089) : membres réellement utilisés par le recalcul, quand il a lieu. */
@@ -338,8 +344,6 @@ export interface FigureBarModel {
   groupeId?: string
   /** L'id de la sous-barre parente quand cette sous-barre est générée (#1487). */
   generatedBy?: string
-  /** Demi-teinte de l'auteur (#1452) : les segments se dessinent à ~45 % de leur couleur. */
-  demiTeinte?: boolean
 }
 
 /**
@@ -366,8 +370,8 @@ export interface FigureBarLegendEntry {
   key: string
   /** La clé de couleur (Cellule ou territoire, selon la source) : celle des couleurs enregistrées. */
   categoryKey?: string
-  /** Demi-teinte de la sous-barre (#1452 revue) : la teinte fait partie de l'identité de l'entrée. */
-  demiTeinte?: boolean
+  /** Alpha de l'unité (#1489) : la valeur fait partie de l'identité de l'entrée ; absent = pleine couleur. */
+  alpha?: number
   label: string
   color: string
   missing: boolean

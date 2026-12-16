@@ -12,6 +12,7 @@ import { computed, ref } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalSearchBar from '@/components/GlobalSearchBar.vue'
+import LigneSource from '@/components/LigneSource.vue'
 import MapLegend from '@/components/carte/MapLegend.vue'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import { texteRangCarte, texteStatutCarte, texteValeurCarte } from '@/carte/affichageCarte'
@@ -84,6 +85,8 @@ const focalValeurTexte = computed(() => {
 })
 
 const focalRangTexte = computed(() => texteRangCarte(props.focal?.rang ?? null))
+
+const sourcesAffichees = computed(() => props.ressource?.sources ?? [])
 
 function ouvrir(): void { ouverte.value = true }
 function fermer(): void { ouverte.value = false }
@@ -243,8 +246,18 @@ function selectionnerTerritoire(territoire: Territoire): void {
         :statuts="statuts"
       />
 
-      <p v-if="sourcesLigne.trim()" class="carte-sidebar-source">
-        {{ CARTE_TEXTES.source }} : {{ sourcesLigne }}
+      <p v-if="sourcesAffichees.length > 0 || sourcesLigne.trim()" class="carte-sidebar-source">
+        {{ CARTE_TEXTES.source }} :
+        <template v-if="sourcesAffichees.length > 0">
+          <template
+            v-for="(source, index) in sourcesAffichees"
+            :key="`${source.sourceId}-${source.vintageId ?? ''}-${index}`"
+          >
+            <span v-if="index > 0"> · </span>
+            <LigneSource :source="source" />
+          </template>
+        </template>
+        <template v-else>{{ sourcesLigne }}</template>
       </p>
     </div>
   </aside>
@@ -505,6 +518,13 @@ function selectionnerTerritoire(territoire: Territoire): void {
   margin: 0;
   font: var(--text-caption);
   color: var(--text-tertiary);
+}
+
+.carte-sidebar-source a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
 .carte-sidebar-rouvrir {

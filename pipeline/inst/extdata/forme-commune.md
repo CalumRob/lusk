@@ -60,7 +60,10 @@ JSON, faits seuls :
 - `target_set` — l'Ensemble de cibles (identifiant du jeu) ;
 - `sources` — les versions de sources utilisées :
   `[{source_id, vintage_id, observation_date, publication_date, license,
-  attribution}]` ; `observation_date` peut être absent (`null`) ;
+  attribution, url}]` ; `observation_date` peut être absent (`null`) ;
+  `attribution` (mention approuvée de la source) et `url` (page publique de
+  la source, commençant par `https://`) sont requises non vides ; l'écrivain
+  refuse une source sans l'une ou l'autre ;
 - `source_sets` — la provenance est un **ensemble** de versions par cellule
   (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
   entrée est la liste triée des index dans `sources` d'un jeu utilisé ;
@@ -366,7 +369,7 @@ exactement les huit jeux requis : `tous_territoires`, `communes`, `epci`,
 des noms Geo-API, épingle de population RP2023, compositions communales
 INSEE AAV2020/UU2020/BV2022/ZE2020 au 01/01/2025), chacune
 `{source_id, vintage_id, observation_date, publication_date, license,
-attribution}` comme pour une ressource. Les sources documentent les faits
+attribution, url}` comme pour une ressource. Les sources documentent les faits
 dans le sidecar seul ; elles ne vivent pas en base.
 
 La version (`reference_version`, stockée dans `reference_info.version`) est

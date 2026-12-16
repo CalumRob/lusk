@@ -44,7 +44,8 @@ STATUSES = [(1, "measured"), (2, "suppressed"), (3, "not_available"),
 def source(source_id, vintage_id):
     return {"source_id": source_id, "vintage_id": vintage_id,
             "observation_date": "2024-01-01", "publication_date": None,
-            "license": None, "attribution": None}
+            "license": None, "attribution": None,
+            "url": f"https://example.test/{source_id}"}
 
 
 def descriptor(resource_id, *, composable=False, axes=(), target_set="tous_territoires",

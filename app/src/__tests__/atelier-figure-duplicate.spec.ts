@@ -97,7 +97,7 @@ const SPEC_COURBE = {
   courbe: {
     axe: 'horizon',
     series: [
-      { id: 'serie-alpha', cell: cell('acces'), territory: { kind: 'cahier' }, demiTeinte: true },
+      { id: 'serie-alpha', cell: cell('acces'), territory: { kind: 'cahier' }, alpha: 45 },
       { id: 'serie-beta', cell: cell('acces'), territory: { kind: 'fixed', type: 'region', id: '53' } },
     ],
     nameSource: 'cellule', colourSource: 'cellule',
@@ -465,7 +465,7 @@ describe('Dupliquer une figure Courbe (#1448, #1471)', () => {
     expect(specCopie.courbe.axe).toBe('horizon')
     expect(specCopie.courbe.inclineLabels).toBe(true)
     expect(specCopie.courbe.reperes.y).toEqual({ value: 42, axis: 'y', label: 'Repère courbe' })
-    expect(specCopie.courbe.series[0]!.demiTeinte).toBe(true)
+    expect(specCopie.courbe.series[0]!.alpha).toBe(45)
     expect(specCopie.filtre).toEqual(filtre)
     expect(specCopie.filtre).not.toBe(originale!.node.attrs.spec.filtre)
 

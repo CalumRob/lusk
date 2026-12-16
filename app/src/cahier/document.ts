@@ -138,6 +138,10 @@ const isColourReference = (value: unknown): boolean => {
 
 const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
 
+/** L'alpha d'une unité de Figure (#1489) : un pourcentage fini de 0 à 100. */
+const isFigureAlpha = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+
 const isTerritorySource = (value: unknown): boolean => {
   if (!isRecord(value)) return false
   if (value.kind === 'cahier') return hasOnlyKeys(value, ['kind'])
@@ -192,20 +196,19 @@ const validateReperesObject = (value: unknown, path: string): string | null => {
   return null
 }
 
-/** Une sous-barre stockée (#1452, filtre par segment #1488) : segments ordonnés, demi-teinte booléenne, filtres fermés ou absents. */
+/** Une sous-barre stockée (#1452, filtre par segment #1488, alpha par segment #1489) : segments ordonnés, filtres fermés ou absents. */
 const figureBarInvalidPath = (value: unknown, path: string): string | null => {
   if (!isRecord(value)) return path
   // Le filtre vit sur chaque SEGMENT (#1488) : une clé `filtre` sur la barre
   // est refusée en nommant son chemin (les anciens documents la migrent via
   // `normaliserPartBarres` avant validation).
   if ('filtre' in value) return `${path}.filtre`
-  if (!hasOnlyKeys(value, ['id', 'segments', 'demiTeinte'])) return path
+  if (!hasOnlyKeys(value, ['id', 'segments'])) return path
   if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return path
-  if (value.demiTeinte !== undefined && typeof value.demiTeinte !== 'boolean') return path
   if (!Array.isArray(value.segments) || value.segments.length === 0) return path
   for (const [segmentIndex, segment] of value.segments.entries()) {
     const segmentPath = `${path}.segments[${segmentIndex}]`
-    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory', 'placement', 'filtre'])) return path
+    if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory', 'placement', 'filtre', 'alpha'])) return path
     if (!isFigureCell(segment.cell)) return path
     if (!isTerritoryBinding(segment.territory)) return path
     if (segment.filtre !== undefined) {
@@ -213,6 +216,7 @@ const figureBarInvalidPath = (value: unknown, path: string): string | null => {
       const filtreErr = validateFiltreSpec(segment.filtre, `${segmentPath}.filtre`)
       if (filtreErr) return filtreErr
     }
+    if (segment.alpha !== undefined && !isFigureAlpha(segment.alpha)) return `${segmentPath}.alpha`
     if (segment.placement !== undefined) {
       // Le placement n'a de sens que sur un segment générateur (#1487).
       if (!(FIGURE_BAR_PLACEMENTS as readonly string[]).includes(segment.placement as string)) return path
@@ -301,14 +305,14 @@ const figureCourbeInvalidPath = (value: unknown): string | null => {
   for (let index = 0; index < value.series.length; index++) {
     const serie = value.series[index]
     const path = `courbe.series[${index}]`
-    if (!isRecord(serie) || !hasOnlyKeys(serie, ['id', 'cell', 'territory', 'demiTeinte'])) return path
+    if (!isRecord(serie) || !hasOnlyKeys(serie, ['id', 'cell', 'territory', 'alpha'])) return path
     if (serie.id !== undefined) {
       if (typeof serie.id !== 'string' || serie.id.trim() === '' || serie.id.length > 120) return `${path}.id`
       ids.push(serie.id)
     }
     if (!isFigureCell(serie.cell)) return `${path}.cell`
     if (!isTerritoryBinding(serie.territory)) return `${path}.territory`
-    if (serie.demiTeinte !== undefined && typeof serie.demiTeinte !== 'boolean') return `${path}.demiTeinte`
+    if (serie.alpha !== undefined && !isFigureAlpha(serie.alpha)) return `${path}.alpha`
   }
   if (new Set(ids).size !== ids.length) return 'courbe.series'
   // L'axe est un NOM de coordonnée déclarée, jamais une position.

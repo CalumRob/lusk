@@ -75,7 +75,9 @@ const RESSOURCES: RessourceV2Fixture[] = [
     },
     sources: [{
       source_id: 'aedar_bretagne', vintage_id: '2026-v1', observation_date: null,
-      publication_date: '2026-09-30', license: 'ODbL', attribution: null,
+      publication_date: '2026-09-30', license: 'ODbL',
+      attribution: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
+      url: 'https://example.test/aedar',
     }],
   },
   {

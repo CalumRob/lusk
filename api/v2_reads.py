@@ -145,7 +145,7 @@ class V2ConfigError(ValueError):
 _SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 _SLUG_RE = re.compile(r"^[a-z0-9_]+$")
 _SOURCE_FIELDS = {"source_id", "vintage_id", "observation_date",
-                  "publication_date", "license", "attribution"}
+                  "publication_date", "license", "attribution", "url"}
 
 
 @dataclass(frozen=True)
@@ -745,7 +745,7 @@ class V2Reader:
                 if not isinstance(entry[field], str) or not entry[field]:
                     fail(f"source {field} must be a non-empty string")
             for field in ("observation_date", "publication_date",
-                          "license", "attribution"):
+                          "license", "attribution", "url"):
                 if entry[field] is not None and not isinstance(entry[field], str):
                     fail(f"source {field} must be a string or null")
         source_sets = descriptor.get("source_sets")

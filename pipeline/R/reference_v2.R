@@ -206,11 +206,12 @@ champ_source_reference <- function(entrees, nom) {
 }
 
 # Les sources du descripteur : liste d'entrées {source_id, vintage_id,
-# observation_date, publication_date, license, attribution}. Une par
+# observation_date, publication_date, license, attribution, url}. Une par
 # version (paire unique, comme la Forme commune), triées (source_id,
 # vintage_id) en collation radix — l'ordre canonique en mémoire et au
-# fichier. Dates absentes = NA (null en JSON) ; licence/attribution vides
-# = NA. Champs inconnus refusés.
+# fichier. Dates absentes = NA (null en JSON) ; licence vide = NA.
+# Attribution et url (page publique https://) sont requises non vides, lues
+# dans l'unique table `sources_attributions()` (#1514). Champs inconnus refusés.
 #
 # Parité et différences INTENTIONNELLES avec `normaliser_sources_forme()`
 # (forme_commune.R) — même discipline, pas de fusion en PR1 :
@@ -220,7 +221,8 @@ champ_source_reference <- function(entrees, nom) {
 #     un tableau trié ;
 #   - observation_date nullable jusqu'à l'absence de clé (NA), alors que la
 #     Forme commune exige la colonne (valeurs NA admises) ;
-#   - licence/attribution vides normalisées en NA ici ;
+#   - licence vide normalisée en NA ici ; attribution et url requises
+#     non vides (lues depuis `sources_attributions()`, #1514) ;
 #   - CR/LF refusés dans source_id/vintage_id (parité avec la Forme
 #     commune, qui refuse CR).
 # L'extraction d'un normaliseur partagé est un suivi connu pour la
@@ -232,7 +234,7 @@ normaliser_sources_reference <- function(sources) {
                       "requise (une entrée par version)")
   }
   champs <- c("source_id", "vintage_id", "observation_date",
-              "publication_date", "license", "attribution")
+              "publication_date", "license", "attribution", "url")
   for (i in seq_along(sources)) {
     inconnus <- setdiff(names(sources[[i]]), champs)
     if (length(inconnus)) {
@@ -267,13 +269,24 @@ normaliser_sources_reference <- function(sources) {
   observation <- dates("observation_date")
   publication <- dates("publication_date")
   license <- opt("license")
-  attribution <- opt("attribution")
+  attribution <- champ_source_reference(sources, "attribution")
+  url <- champ_source_reference(sources, "url")
+  if (anyNA(attribution) || any(!nzchar(attribution))) {
+    fail_reference_v2("attribution non vide requise dans chaque source")
+  }
+  if (anyNA(url) || any(!nzchar(url))) {
+    fail_reference_v2("url non vide requise dans chaque source")
+  }
+  if (any(!grepl("^https://", url))) {
+    fail_reference_v2("url : https:// requis dans chaque source")
+  }
   o <- order(sid, vid, method = "radix")
   lapply(o, function(i) {
     list(source_id = sid[[i]], vintage_id = vid[[i]],
          observation_date = observation[[i]],
          publication_date = publication[[i]],
-         license = license[[i]], attribution = attribution[[i]])
+         license = license[[i]], attribution = attribution[[i]],
+         url = url[[i]])
   })
 }
 
@@ -672,8 +685,8 @@ valider_reference_v2 <- function(reference) {
 # quatre appartenances #1397) fournissent id/vintage/dates/licence ; le
 # snapshot Geo-API donne
 # sa date de récupération ; l'épingle de population communale donne son
-# année par son nom de fichier épinglé. Attribution : aucune constante ne
-# la déclare pour ces sources — NA honnête. L'épingle de population n'a ni
+# année par son nom de fichier épinglé. Attribution et url viennent de
+# la table `sources_attributions()` (#1514). L'épingle de population n'a ni
 # date ni licence déclarées dans le code : champs null (la Forme commune
 # admet une observation_date absente, #1356 Q3).
 
@@ -684,10 +697,12 @@ entree_source_manifest <- function(manifest, id) {
                       "son manifeste épinglé")
   }
   ligne <- lignes[1L, , drop = FALSE]
+  attrs <- sources_attributions(id)
   list(source_id = ligne$id, vintage_id = ligne$vintage,
        observation_date = date_seule_reference(ligne$date_reference),
        publication_date = date_seule_reference(ligne$date_publication),
-       license = ligne$licence, attribution = NA_character_)
+       license = ligne$licence, attribution = attrs$attribution,
+       url = attrs$url)
 }
 
 entree_source_epci_geo_api <- function() {
@@ -711,20 +726,26 @@ entree_source_epci_geo_api <- function() {
     fail_reference_v2("snapshot Geo-API invalide : retrieved_at absent ",
                       "ou mal formé")
   }
-  list(source_id = sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
+  id <- sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER)
+  attrs <- sources_attributions(id)
+  list(source_id = id,
        vintage_id = as.character(recuperee),
        observation_date = as.Date(as.character(recuperee)),
        publication_date = as.Date(NA_character_),
-       license = NA_character_, attribution = NA_character_)
+       license = NA_character_, attribution = attrs$attribution,
+       url = attrs$url)
 }
 
 entree_source_population_pin <- function() {
-  list(source_id = sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER),
+  id <- sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER)
+  attrs <- sources_attributions(id)
+  list(source_id = id,
        vintage_id = sub(".*_([0-9]{4})\\..*$", "\\1",
                         POPULATION_COMMUNES_FICHIER),
        observation_date = as.Date(NA_character_),
        publication_date = as.Date(NA_character_),
-       license = NA_character_, attribution = NA_character_)
+       license = NA_character_, attribution = attrs$attribution,
+       url = attrs$url)
 }
 
 # LA liste des neuf source_id requis — définie une seule fois, partagée par
@@ -861,7 +882,8 @@ descripteur_json_reference <- function(canon) {
            observation_date = date_ou_na(s$observation_date),
            publication_date = date_ou_na(s$publication_date),
            license = if (is.na(s$license)) NA else s$license,
-           attribution = if (is.na(s$attribution)) NA else s$attribution)
+           attribution = if (is.na(s$attribution)) NA else s$attribution,
+           url = if (is.na(s$url)) NA else s$url)
     })
   )
 }
@@ -949,7 +971,7 @@ verifier_structure_descripteur_reference <- function(desc) {
     }
   }
   champs_source <- c("source_id", "vintage_id", "observation_date",
-                     "publication_date", "license", "attribution")
+                     "publication_date", "license", "attribution", "url")
   for (i in seq_along(desc$sources)) {
     inconnus <- setdiff(names(desc$sources[[i]]), champs_source)
     if (length(inconnus)) {
@@ -996,7 +1018,8 @@ lire_reference_v2 <- function(chemin) {
     list(source_id = s$source_id, vintage_id = s$vintage_id,
          observation_date = s$observation_date,
          publication_date = s$publication_date,
-         license = s$license, attribution = s$attribution)
+         license = s$license, attribution = s$attribution,
+         url = s$url)
   })
   descripteur <- list(format_version = desc$format_version,
                       reference_version = desc$reference_version,

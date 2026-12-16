@@ -9,6 +9,8 @@ import { isRecord } from '@/payload/semanticRows'
 
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, normaliserPartBarres, type FigureLevel, type FigureMark } from './figure/types'
 import type { FigureBarsSpecBrute } from './figure/barres/types'
+import type { FigureCourbeSpecBrute } from './figure/courbe/types'
+import { normaliserPartCourbe } from './figure/courbe/types'
 import { SOURCES_LABEL } from './content'
 import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
 import { attributReference } from './figure/referencesCouleur'
@@ -387,14 +389,29 @@ export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
   ]
 }
 
-/** Migre un ancien filtre de barre vers ses segments avant validation (#1488). */
+/**
+ * Couture de montée de version des parts de Figure avant validation : filtre de
+ * barre vers ses segments et ancienne demi-teinte vers l'alpha par unité
+ * (#1488, #1489). Sans clé historique, la spec traverse inchangée.
+ */
 function upgradeFigureSpec(spec: unknown): unknown {
-  if (!isRecord(spec) || !isRecord(spec.bars) || !Array.isArray(spec.bars.bars)) return spec
-  try {
-    const brut = spec.bars as unknown as FigureBarsSpecBrute
-    const bars = normaliserPartBarres(brut)
-    return bars === brut ? spec : { ...spec, bars }
-  } catch { return spec }
+  if (!isRecord(spec)) return spec
+  let migre = spec
+  if (isRecord(spec.bars) && Array.isArray(spec.bars.bars)) {
+    try {
+      const brut = spec.bars as unknown as FigureBarsSpecBrute
+      const bars = normaliserPartBarres(brut)
+      if (bars !== brut) migre = { ...migre, bars }
+    } catch { /* laisse le validateur refuser la forme invalide */ }
+  }
+  if (isRecord(spec.courbe) && Array.isArray(spec.courbe.series)) {
+    try {
+      const brut = spec.courbe as unknown as FigureCourbeSpecBrute
+      const courbe = normaliserPartCourbe(brut)
+      if (courbe !== brut) migre = { ...migre, courbe }
+    } catch { /* laisse le validateur refuser la forme invalide */ }
+  }
+  return migre
 }
 
 function upgradeFigureNode(node: CahierNode): CahierNode {
