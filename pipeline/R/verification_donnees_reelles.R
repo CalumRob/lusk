@@ -1505,10 +1505,10 @@ verifier_membres_programmes_reel <- function(donnees, base_epci) {
 }
 
 # verifier_aedar_reel -----------------------------------------------------------
-# Verrou `aedar` (#1363 PR4, design §4.2, Q-A6) : l'invariant AEDAR admin sur
-# les données réelles, SANS reconstruire l'agrégat (les faits bruts validés
-# arrivent en `donnees` = brut_aedar_agregats — les pins SHA-256 et sha1 ont
-# été vérifiés à sa lecture) :
+# Verrou `aedar` (#1363 PR4, design §4.2, Q-A6 ; #1522) : l'invariant AEDAR
+# admin sur les données réelles, SANS reconstruire l'agrégat (les faits bruts
+# validés arrivent en `donnees` = brut_aedar_agregats — les pins SHA-256 et
+# sha1 ont été vérifiés à sa lecture) :
 #   - axe TYPEQU 235 du registre 2025 dense (235 lignes par territoire,
 #     libellés conformes) et couverture EXACTE des territoires admin de la
 #     référence publiée (lue dans `reference`, jamais une liste recopiée) ;
@@ -1516,15 +1516,17 @@ verifier_membres_programmes_reel <- function(donnees, base_epci) {
 #     (`covered` ssi > 0), `n_observed` fini dans [0, n_addresses] ;
 #   - territoire couvert => toutes les 312 mesures finies ; non couvert =>
 #     toutes NA ;
-#   - les trois FORMES publiées (`aedar_part`, `aedar_moyenne`,
-#     `aedar_distribution`) relues par `lire_forme_commune` sont comparées
-#     cellule par cellule aux faits bruts, indépendamment recomposés ici :
-#     parts = part × n_addresses / n_addresses, moyennes = moyenne ×
-#     n_addresses / n_addresses, distribution = valeur source, ensembles =
-#     n_addresses × somme des 235 parts/moyennes sous la loi de disponibilité
-#     (235 complets, couverts, n_addresses > 0 commun, n_observed valide,
-#     valeurs finies >= 0 et <= 1 pour un partage) ; les statuts et les
-#     quantités stockées séparément sont confrontés (tolérance relative 1e-9) ;
+#   - les cinq FORMES publiées (`aedar_part`, `aedar_moyenne`,
+#     `aedar_distribution`, `aedar_volume`, `aedar_diversite`) relues par
+#     `lire_forme_commune` sont comparées cellule par cellule aux faits bruts,
+#     indépendamment recomposés ici : parts = part × n_addresses /
+#     n_addresses, moyennes = moyenne × n_addresses / n_addresses,
+#     distribution = valeur source, volume = n_addresses × somme des 235
+#     moyennes, diversité = n_addresses × somme des 235 parts (sous la loi de
+#     disponibilité : 235 complets, couverts, n_addresses > 0 commun,
+#     n_observed valide, valeurs finies >= 0 et <= 1 pour un partage) ; les
+#     statuts et les quantités stockées séparément sont confrontés (tolérance
+#     relative 1e-9) ;
 #   - les slots zonage (types hors admin) restent `not_available` sans nombres.
 verifier_aedar_nombres <- function(publie, attendu, sujet, detail,
                                    tol = 1e-9) {
@@ -1564,7 +1566,8 @@ verifier_aedar_statuts <- function(publie, attendu, sujet, detail) {
 }
 
 verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
-                                forme_aedar_moyenne, forme_aedar_distribution) {
+                                forme_aedar_moyenne, forme_aedar_distribution,
+                                forme_aedar_volume, forme_aedar_diversite) {
   sujet <- "aedar"
   if (!is.list(donnees) || is.data.frame(donnees) ||
       !setequal(names(donnees), AEDAR_AGGREGATE_LEVELS)) {
@@ -1665,7 +1668,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     }
   }
 
-  # --- 2. Les trois formes publiées relues par le lecteur unique ----------
+  # --- 2. Les cinq formes publiées relues par le lecteur unique ----------
   formes <- list(
     aedar_part = lire_forme_commune(forme_aedar_part, jeu$ordre_cibles,
                                     jeu$types_cibles),
@@ -1673,7 +1676,12 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
                                        jeu$ordre_cibles, jeu$types_cibles),
     aedar_distribution = lire_forme_commune(forme_aedar_distribution,
                                             jeu$ordre_cibles,
-                                            jeu$types_cibles))
+                                            jeu$types_cibles),
+    aedar_volume = lire_forme_commune(forme_aedar_volume, jeu$ordre_cibles,
+                                      jeu$types_cibles),
+    aedar_diversite = lire_forme_commune(forme_aedar_diversite,
+                                         jeu$ordre_cibles,
+                                         jeu$types_cibles))
   for (id in names(formes)) {
     verifier_egale(formes[[id]]$descripteur$resource_id, id,
                    paste0(sujet, " - la forme publiée ", id))
@@ -1728,7 +1736,7 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
     matrix(v, nrow = length(info$adr), ncol = AEDAR_TYPEQU_REGISTRY_COUNT, byrow = TRUE)
   }
   # Une part/moyenne publiée = valeur source × n_addresses / n_addresses ;
-  # l'ensemble publié = n_addresses × somme des 235 valeurs sous la loi.
+  # l'axe typequ ne porte plus `ensemble` (#1522).
   verifier_composable <- function(id, colonne_suffixe) {
     f <- formes[[id]]
     combos <- f$combos
@@ -1753,11 +1761,14 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
           att_den[!dispo] <- NA_real_
           att_stat <- matrix("not_available", nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l)
           att_stat[dispo] <- "measured"
-          idx_hm <- groupes_hm[[paste(h, mode, sep = "\r")]]
-          est_ensemble <- as.character(combos$typequ[idx_hm]) ==
-            AEDAR_TYPEQU_ENSEMBLE
-          rows <- idx_hm[!est_ensemble]
-          rows_e <- idx_hm[est_ensemble]
+          rows <- groupes_hm[[paste(h, mode, sep = "\r")]]
+          if (length(rows) != AEDAR_TYPEQU_REGISTRY_COUNT ||
+              !identical(as.character(combos$typequ[rows]), typequ_axis)) {
+            stop(erreur_verrou_casse(paste0(
+              "Verrou « données réelles » cassé — ", sujet, " : ", id,
+              " : axe typequ non dense (", mode, ", h", h,
+              ") — plus d'ensemble attendu.")))
+          }
           detail <- paste0(id, " ", level, " ", mode, " h", h)
           verifier_aedar_nombres(
             f$numerateurs[rows, info$cols, drop = FALSE], att_num, sujet,
@@ -1768,37 +1779,6 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
           verifier_aedar_statuts(
             f$statuts[rows, info$cols, drop = FALSE], att_stat, sujet,
             paste0(detail, " statuts"))
-          if (mode %in% modes_ensemble) {
-            ok_val <- info$covered &
-              colSums(!is.finite(brut_t) | brut_t < 0, na.rm = TRUE) == 0L
-            if (identical(colonne_suffixe, "share")) {
-              ok_val <- ok_val &
-                colSums(brut_t > 1, na.rm = TRUE) == 0L
-            }
-            somme <- rep(NA_real_, n_l)
-            if (any(ok_val)) {
-              somme[ok_val] <- colSums(brut_t[, ok_val, drop = FALSE])
-            }
-            ens_num <- rep(NA_real_, n_l)
-            ens_num[ok_val] <- den_vec[ok_val] * somme[ok_val]
-            ens_den <- rep(NA_real_, n_l)
-            ens_den[ok_val] <- den_vec[ok_val]
-            ens_stat <- matrix(
-              ifelse(ok_val, "measured", "not_available"),
-              nrow = 1L, ncol = n_l)
-            detail_e <- paste0(detail, " ensemble")
-            verifier_aedar_nombres(
-              f$numerateurs[rows_e, info$cols, drop = FALSE],
-              matrix(ens_num, nrow = 1L), sujet,
-              paste0(detail_e, " numérateurs"))
-            verifier_aedar_nombres(
-              f$denominators[rows_e, info$cols, drop = FALSE],
-              matrix(ens_den, nrow = 1L), sujet,
-              paste0(detail_e, " dénominateurs"))
-            verifier_aedar_statuts(
-              f$statuts[rows_e, info$cols, drop = FALSE], ens_stat, sujet,
-              paste0(detail_e, " statuts"))
-          }
         }
       }
     }
@@ -1806,6 +1786,72 @@ verifier_aedar_reel <- function(donnees, reference, forme_aedar_part,
   }
   verifier_composable("aedar_part", "share")
   verifier_composable("aedar_moyenne", "mean")
+
+  # Volume / diversité : une ligne par (horizon, mode de synthèse), lectures
+  # d'ensemble recomposées depuis les faits bruts (n_addresses × somme des
+  # 235 parts ou moyennes) sous la loi de disponibilité.
+  verifier_resume <- function(id, famille) {
+    f <- formes[[id]]
+    combos <- f$combos
+    groupes_hm <- split(
+      seq_len(nrow(combos)),
+      paste(combos$horizon, combos$mode, sep = "\r"))
+    if (nrow(combos) != length(horizons) * length(modes_ensemble)) {
+      stop(erreur_verrou_casse(paste0(
+        "Verrou « données réelles » cassé — ", sujet, " : ", id,
+        " : grille horizon × mode de synthèse inattendue.")))
+    }
+    for (level in AEDAR_AGGREGATE_LEVELS) {
+      info <- grille[[level]]
+      if (!length(info$cols)) next
+      den_vec <- info$adr
+      n_l <- length(den_vec)
+      couv_t <- matrix(info$covered, nrow = AEDAR_TYPEQU_REGISTRY_COUNT, ncol = n_l, byrow = TRUE)
+      for (h in horizons) {
+        for (mode in modes_ensemble) {
+          colonne <- paste0("count_", h, "_", mode, "_", famille)
+          brut_t <- t(matrice_brute(info, colonne))
+          rows <- groupes_hm[[paste(h, mode, sep = "\r")]]
+          if (length(rows) != 1L) {
+            stop(erreur_verrou_casse(paste0(
+              "Verrou « données réelles » cassé — ", sujet, " : ", id,
+              " : ligne de synthèse introuvable (", mode, ", h", h, ").")))
+          }
+          ok_val <- info$covered &
+            colSums(!is.finite(brut_t) | brut_t < 0, na.rm = TRUE) == 0L
+          if (identical(famille, "share")) {
+            ok_val <- ok_val &
+              colSums(brut_t > 1, na.rm = TRUE) == 0L
+          }
+          somme <- rep(NA_real_, n_l)
+          if (any(ok_val)) {
+            somme[ok_val] <- colSums(brut_t[, ok_val, drop = FALSE])
+          }
+          num <- rep(NA_real_, n_l)
+          num[ok_val] <- den_vec[ok_val] * somme[ok_val]
+          den <- rep(NA_real_, n_l)
+          den[ok_val] <- den_vec[ok_val]
+          stat <- matrix(ifelse(ok_val, "measured", "not_available"),
+                         nrow = 1L, ncol = n_l)
+          detail <- paste0(id, " ", level, " ", mode, " h", h)
+          verifier_aedar_nombres(
+            f$numerateurs[rows, info$cols, drop = FALSE],
+            matrix(num, nrow = 1L), sujet,
+            paste0(detail, " numérateurs"))
+          verifier_aedar_nombres(
+            f$denominators[rows, info$cols, drop = FALSE],
+            matrix(den, nrow = 1L), sujet,
+            paste0(detail, " dénominateurs"))
+          verifier_aedar_statuts(
+            f$statuts[rows, info$cols, drop = FALSE], stat, sujet,
+            paste0(detail, " statuts"))
+        }
+      }
+    }
+    invisible(TRUE)
+  }
+  verifier_resume("aedar_volume", "mean")
+  verifier_resume("aedar_diversite", "share")
 
   # Distribution : valeur source copiée, statut = fini (non couvert => NA).
   f <- formes$aedar_distribution

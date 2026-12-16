@@ -3,9 +3,9 @@
 # manquant, et `publier_forme_v2` / `publier_ressource_v2` qui refusent avant
 # toute écriture ou connexion.
 
-test_that("la table des libellés v2 couvre les 44 ressources, axes et clés", {
+test_that("la table des libellés v2 couvre les 46 ressources, axes et clés", {
   libelles <- lire_libelles_v2()
-  expect_length(libelles, 44L)
+  expect_length(libelles, 46L)
   defauts <- character(0)
   for (rid in names(libelles)) {
     entree <- libelles[[rid]]
@@ -34,8 +34,22 @@ test_that("la table des libellés v2 couvre les 44 ressources, axes et clés", {
                    "15 à 24 ans")
   expect_identical(libelles$aedar_part$axes$typequ$cles[["A104"]],
                    "GENDARMERIE")
-  expect_true("ensemble" %in% names(libelles$aedar_moyenne$axes$typequ$cles))
+  expect_false("ensemble" %in%
+                 names(libelles$aedar_moyenne$axes$typequ$cles))
+  expect_false("ensemble" %in%
+                 names(libelles$aedar_part$axes$typequ$cles))
   expect_false("ensemble" %in% names(libelles$aedar_distribution$axes$typequ$cles))
+  # #1522 : les deux synthèses portent leurs libellés et axes horizon × mode.
+  expect_identical(libelles$aedar_volume$libelle,
+                   "Volume d’équipements accessibles")
+  expect_identical(libelles$aedar_diversite$libelle,
+                   "Diversité des équipements accessibles")
+  expect_identical(names(libelles$aedar_volume$axes), c("horizon", "mode"))
+  expect_identical(names(libelles$aedar_diversite$axes), c("horizon", "mode"))
+  expect_false("transit_gain" %in%
+                 names(libelles$aedar_volume$axes$mode$cles))
+  expect_false("transit_gain" %in%
+                 names(libelles$aedar_diversite$axes$mode$cles))
 })
 
 test_that("les libellés A17 reprennent le vocabulaire officiel INSEE", {

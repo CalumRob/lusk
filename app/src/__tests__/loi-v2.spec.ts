@@ -40,6 +40,7 @@ describe('échelle d’unité depuis le fichier unique unites-v2.json', () => {
     ['places / 1 000 hab', 1000],
     ['hab/km²', 1],
     ['€/m²', 1],
+    ['types d’équipements', 1],
   ])('%s -> ×%d', (unite, echelle) => {
     expect(echelleUnite(unite)).toBe(echelle)
   })

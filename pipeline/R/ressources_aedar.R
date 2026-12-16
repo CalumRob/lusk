@@ -1,22 +1,34 @@
 # ressources_aedar ----------------------------------------------------------------
-# Les trois définitions de ressources v2 de l'AEDAR (#1363 PR4, Q-A1 =
-# trois ressources, décision owner round 2) : la couche 2 tranche l'agrégat
-# `agregats_aedar` (admin seulement) en Cellules de Forme commune — ni
-# recalcul, ni seconde copie d'un fait, ni comparaison. Contrat d'entrée
-# uniforme : agregats, jeu_reference, vintages ; sortie list(cellules,
-# descripteur) où `cellules` est un tableau ALIGNÉ (matrices par combinaison ×
-# cible) — le chemin gros volume de l'écrivain unique, sans table longue par
-# cellule (la distribution AEDAR fait 62 040 combinaisons × 1 655 cibles).
+# Les cinq définitions de ressources v2 de l'AEDAR (#1363 PR4, Q-A1 = trois
+# ressources, décision owner round 2 ; #1522 sépare les statistiques de
+# synthèse en deux ressources propres, décision owner 2026-12-16) : la couche 2
+# tranche l'agrégat `agregats_aedar` (admin seulement) en Cellules de Forme
+# commune — ni recalcul, ni seconde copie d'un fait, ni comparaison. Contrat
+# d'entrée uniforme : agregats, jeu_reference, vintages ; sortie
+# list(cellules, descripteur) où `cellules` est un tableau ALIGNÉ (matrices par
+# combinaison × cible) — le chemin gros volume de l'écrivain unique, sans table
+# longue par cellule (la distribution AEDAR fait 62 040 combinaisons × 1 655
+# cibles).
 #
-#   - `aedar_part` : composable %, axes typequ (235 TYPEQU du registre 2025 +
-#     `ensemble`) × horizon (5/10/15/20) × mode (6 codes source). Composantes
-#     d'une part = (part × n_addresses) / n_addresses — la composition pondérée
-#     par les adresses de la loi unique de l'app. Blocs valides : 235 TYPEQU ×
-#     4 horizons × 6 modes ∪ ensemble × 4 horizons × 5 modes SANS transit_gain
-#     (les 40 lectures d'ensemble du producteur : 5 modes × 4 horizons × 2
-#     familles).
-#   - `aedar_moyenne` : composable `équipements / adresse`, mêmes axes et mêmes
-#     blocs ; Composantes (moyenne × n_addresses) / n_addresses.
+#   - `aedar_part` : composable %, axes typequ (235 TYPEQU du registre 2025,
+#     sans `ensemble`) × horizon (5/10/15/20) × mode (6 codes source).
+#     Composantes d'une part = (part × n_addresses) / n_addresses — la
+#     composition pondérée par les adresses de la loi unique de l'app. Grille
+#     complète (valid_combinations NULL).
+#   - `aedar_moyenne` : composable `équipements / adresse`, mêmes axes et
+#     grille complète ; Composantes (moyenne × n_addresses) / n_addresses.
+#   - `aedar_volume` : composable `équipements / adresse`, axes horizon × mode
+#     (5 modes de synthèse, sans transit_gain), sans typequ — le volume moyen
+#     d'équipements accessibles par adresse. Numérateur = n_addresses × Σ sur
+#     les 235 TYPEQU du `count_<h>_<mode>_mean` (le total d'équipements
+#     joignables depuis les adresses), dénominateur = n_addresses. Identique à
+#     l'ancienne cellule `typequ=ensemble` d'`aedar_moyenne`.
+#   - `aedar_diversite` : composable `types d’équipements`, mêmes axes
+#     horizon × mode ; numérateur = n_addresses × Σ sur les 235 TYPEQU du
+#     `count_<h>_<mode>_share` = Σ des adresses joignant chaque type,
+#     dénominateur = n_addresses. Identique au ratio stocké de l'ancienne
+#     cellule `typequ=ensemble` d'`aedar_part` (le ratio × 100 était lu à tort
+#     comme un %).
 #   - `aedar_distribution` : valeur `équipements`, axes typequ (235 TYPEQU
 #     réels seulement — pas d'ensemble), horizon, mode (6) × statistique (11 :
 #     min, max, decile1..decile9). valid_combinations NULL (produit complet).
@@ -109,9 +121,10 @@ aedar_sources_jeux <- function(jeu_reference, vintages) {
   list(sources = sources, jeux = jeux)
 }
 
-# Les deux ressources composables (part / moyenne) partagent la même
+# Les deux ressources composables par type (part / moyenne) partagent la même
 # construction ; seule la famille de mesure change (`share` / `mean`) et
-# l'unité.
+# l'unité. Leur axe typequ est les 235 TYPEQU du registre seulement (#1522 :
+# `ensemble` sort dans `aedar_volume` / `aedar_diversite`).
 aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
                                        jeu_reference, vintages) {
   jeu <- valider_jeu_reference(jeu_reference)
@@ -120,21 +133,16 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
   n <- al$n
   horizons <- aedar_horizons()
   modes <- aedar_modes()
-  modes_ensemble <- aedar_modes_ensemble()
   axes <- list(
-    list(name = "typequ", keys = c(reels, AEDAR_TYPEQU_ENSEMBLE)),
+    list(name = "typequ", keys = reels),
     list(name = "horizon", keys = horizons),
     list(name = "mode", keys = modes))
-  blocs <- list(
-    list(typequ = reels, horizon = horizons, mode = modes),
-    list(typequ = AEDAR_TYPEQU_ENSEMBLE, horizon = horizons,
-         mode = modes_ensemble))
   sources_jeux <- aedar_sources_jeux(jeu, vintages)
   derivation <- derivation_source(
     niveaux_calcules_agregats(agregats$territoires, jeu))
   desc <- descripteur_ressource(
     resource_id, unit, TRUE, axes, jeu, sources_jeux$sources,
-    sources_jeux$jeux$source_sets, derivation, valid_combinations = blocs)
+    sources_jeux$jeux$source_sets, derivation, valid_combinations = NULL)
   mesures <- character(0)
   for (h in horizons) {
     for (mode in modes) {
@@ -149,7 +157,6 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
   statuts <- matrix("not_available", nrow = ncombo, ncol = n)
   den <- as.numeric(al$territoires$n_addresses)
   den_bloc <- matrix(den, nrow = length(reels), ncol = n, byrow = TRUE)
-  famille_ensemble <- if (identical(famille, "share")) "part" else "moyenne"
   faits <- al$faits
   idx <- al$idx
   for (h in horizons) {
@@ -159,8 +166,7 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
       dim(val_tq) <- c(n, length(reels))
       tv <- t(val_tq)
       st <- statut_part(as.vector(tv * den_bloc), as.vector(den_bloc))
-      rows <- which(combos$typequ != AEDAR_TYPEQU_ENSEMBLE &
-                      combos$horizon == h & combos$mode == mode)
+      rows <- which(combos$horizon == h & combos$mode == mode)
       if (length(rows) != length(reels) ||
           !identical(as.character(combos$typequ[rows]), reels)) {
         fail_ressource_v2("« ", resource_id, " » : ordre des combinaisons ",
@@ -171,30 +177,80 @@ aedar_ressource_composable <- function(resource_id, unit, famille, agregats,
       denominateurs[rows, ] <- matrix(st$denominateur, nrow = length(reels),
                                       ncol = n)
       statuts[rows, ] <- matrix(st$statut, nrow = length(reels), ncol = n)
-      if (mode %in% modes_ensemble) {
-        rows_e <- which(combos$typequ == AEDAR_TYPEQU_ENSEMBLE &
-                          combos$horizon == h & combos$mode == mode)
-        if (length(rows_e) != 1L) {
-          fail_ressource_v2("« ", resource_id, " » : ligne d'ensemble ",
-                            "introuvable (mode ", mode, ", horizon ", h, ")")
-        }
-        num_ens <- as.numeric(al$territoires[[
-          paste0("ensemble_", famille_ensemble, "_", h, "_", mode,
-                 "_numerateur")]])
-        ok_ens <- as.logical(al$territoires[[
-          paste0("ensemble_", famille_ensemble, "_", h, "_", mode, "_ok")]])
-        if (any(ok_ens %in% TRUE &
-                  (!is.finite(num_ens) | !is.finite(den) | den <= 0))) {
-          fail_ressource_v2("« ", resource_id, " » : lecture d'ensemble ",
-                            "déclarée disponible sans preuve numérique ",
-                            "(mode ", mode, ", horizon ", h, ").")
-        }
-        num_ens[is.na(ok_ens) | !ok_ens] <- NA_real_
-        st_ens <- statut_part(num_ens, den)
-        numerateurs[rows_e, ] <- st_ens$numerateur
-        denominateurs[rows_e, ] <- st_ens$denominateur
-        statuts[rows_e, ] <- st_ens$statut
+    }
+  }
+  src_idx <- matrix(as.integer(sources_jeux$jeux$jeu), nrow = ncombo,
+                    ncol = n, byrow = TRUE)
+  cellules <- combos
+  cellules$numerateurs <- numerateurs
+  cellules$denominators <- denominateurs
+  cellules$statuts <- statuts
+  cellules$source_set_indexes <- src_idx
+  list(cellules = cellules, descripteur = desc)
+}
+
+# Les deux ressources de synthèse (volume / diversité, #1522) : axes horizon ×
+# mode (5 modes de synthèse, sans transit_gain), une ligne par (h, mode). Elles
+# copient les lectures d'ensemble calculées une seule fois en couche 1
+# (`ensemble_<famille>_<h>_<mode>_{numerateur,ok}`) — la formule publiée reste
+# numérateur = n_addresses × Σ_235 count, dénominateur = n_addresses, et les
+# Composantes stockées sont celles de l'ancienne cellule `typequ=ensemble`.
+aedar_ressource_resume <- function(resource_id, unit, famille_ensemble,
+                                   agregats, jeu_reference, vintages) {
+  jeu <- valider_jeu_reference(jeu_reference)
+  al <- aedar_aligner_agregats(agregats, jeu, resource_id)
+  n <- al$n
+  horizons <- aedar_horizons()
+  modes <- aedar_modes_ensemble()
+  axes <- list(
+    list(name = "horizon", keys = horizons),
+    list(name = "mode", keys = modes))
+  sources_jeux <- aedar_sources_jeux(jeu, vintages)
+  derivation <- derivation_source(
+    niveaux_calcules_agregats(agregats$territoires, jeu))
+  desc <- descripteur_ressource(
+    resource_id, unit, TRUE, axes, jeu, sources_jeux$sources,
+    sources_jeux$jeux$source_sets, derivation, valid_combinations = NULL)
+  colonnes <- character(0)
+  for (h in horizons) {
+    for (mode in modes) {
+      colonnes <- c(
+        colonnes,
+        paste0("ensemble_", famille_ensemble, "_", h, "_", mode,
+               "_numerateur"),
+        paste0("ensemble_", famille_ensemble, "_", h, "_", mode, "_ok"))
+    }
+  }
+  colonnes_requises(al$territoires, colonnes, resource_id)
+  combos <- combinaisons_forme(desc)
+  ncombo <- nrow(combos)
+  numerateurs <- matrix(NA_real_, nrow = ncombo, ncol = n)
+  denominateurs <- matrix(NA_real_, nrow = ncombo, ncol = n)
+  statuts <- matrix("not_available", nrow = ncombo, ncol = n)
+  den <- as.numeric(al$territoires$n_addresses)
+  for (h in horizons) {
+    for (mode in modes) {
+      rows <- which(combos$horizon == h & combos$mode == mode)
+      if (length(rows) != 1L) {
+        fail_ressource_v2("« ", resource_id, " » : ligne de synthèse ",
+                          "introuvable (mode ", mode, ", horizon ", h, ").")
       }
+      num <- as.numeric(al$territoires[[
+        paste0("ensemble_", famille_ensemble, "_", h, "_", mode,
+               "_numerateur")]])
+      ok <- as.logical(al$territoires[[
+        paste0("ensemble_", famille_ensemble, "_", h, "_", mode, "_ok")]])
+      if (any(ok %in% TRUE &
+                (!is.finite(num) | !is.finite(den) | den <= 0))) {
+        fail_ressource_v2("« ", resource_id, " » : lecture de synthèse ",
+                          "déclarée disponible sans preuve numérique ",
+                          "(mode ", mode, ", horizon ", h, ").")
+      }
+      num[is.na(ok) | !ok] <- NA_real_
+      st <- statut_part(num, den)
+      numerateurs[rows, ] <- matrix(st$numerateur, nrow = 1L, ncol = n)
+      denominateurs[rows, ] <- matrix(st$denominateur, nrow = 1L, ncol = n)
+      statuts[rows, ] <- matrix(st$statut, nrow = 1L, ncol = n)
     }
   }
   src_idx <- matrix(as.integer(sources_jeux$jeux$jeu), nrow = ncombo,
@@ -215,6 +271,18 @@ ressource_aedar_part <- function(agregats, jeu_reference, vintages) {
 ressource_aedar_moyenne <- function(agregats, jeu_reference, vintages) {
   aedar_ressource_composable(
     "aedar_moyenne", "équipements / adresse", "mean", agregats,
+    jeu_reference, vintages)
+}
+
+ressource_aedar_volume <- function(agregats, jeu_reference, vintages) {
+  aedar_ressource_resume(
+    "aedar_volume", "équipements / adresse", "moyenne", agregats,
+    jeu_reference, vintages)
+}
+
+ressource_aedar_diversite <- function(agregats, jeu_reference, vintages) {
+  aedar_ressource_resume(
+    "aedar_diversite", "types d’équipements", "part", agregats,
     jeu_reference, vintages)
 }
 

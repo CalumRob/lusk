@@ -55,8 +55,7 @@ JSON, faits seuls :
 - `valid_combinations` — `null` pour le produit cartésien complet des axes,
   sinon une liste de **blocs** : chaque bloc est une application axe → sous-
   ensemble de ses clés, et l'ensemble valide est l'union des produits
-  cartésiens des blocs (ex. AEDAR : TYPEQU réels × mesures, plus
-  `ensemble` × mesures de synthèse) ;
+  cartésiens des blocs ;
 - `target_set` — l'Ensemble de cibles (identifiant du jeu) ;
 - `sources` — les versions de sources utilisées :
   `[{source_id, vintage_id, observation_date, publication_date, license,
