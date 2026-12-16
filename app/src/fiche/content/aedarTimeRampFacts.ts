@@ -1,6 +1,6 @@
 import type { FactAvailability, FactProvenance } from './territoryFacts'
-import type { AedarFact } from './aedarApiClient'
-import type { AedarTerritorySummary } from './aedarApiClient'
+import type { AedarFact } from './aedarV2Contract'
+import type { AedarTerritorySummary } from './aedarV2Contract'
 import type { AedarEquipmentHorizon } from './aedarEquipmentBuckets'
 import type { AedarEquipmentQuantileStatistic, AedarRampMode, AedarTimeRampEvidence } from './themeContent'
 

@@ -2,9 +2,9 @@
  * Semantic assembly of AEDAR evidence for Mobilité. ThemeContent owns the
  * wording; the renderer lays sections out through the shared Cahier primitives.
  */
-import type { AedarFetchResult, AedarTerritorySummary } from './aedarApiClient'
-import { aedarAggregateComparisonCell, aedarComparisonRank } from './aedarComparisonClient'
-import type { AedarComparisonEvidence, AedarComparisonRequest } from './aedarComparisonClient'
+import type { AedarFetchResult, AedarTerritorySummary } from './aedarV2Contract'
+import { aedarAggregateComparisonCell, aedarComparisonRank } from './aedarV2Contract'
+import type { AedarComparisonEvidence, AedarComparisonRequest } from './aedarV2Contract'
 import { aedarTimeRampSummary, AEDAR_AGGREGATE_READING_MEASURES, AEDAR_EQUIPMENT_QUANTILE_STATISTICS } from './aedarTimeRampFacts'
 import { AEDAR_EQUIPMENT_BUCKET_THRESHOLD, classifyAedarEquipmentTypes } from './aedarEquipmentBuckets'
 import { AEDAR_TYPEQU_BPE_YEAR, AEDAR_TYPEQU_REGISTRY } from './aedarTypequRegistry'

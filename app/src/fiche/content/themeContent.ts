@@ -1,5 +1,5 @@
 import type { ThemeMetadata, TrajectoryMetadata } from '@/payload/types'
-import type { AedarFact } from './aedarApiClient'
+import type { AedarFact } from './aedarV2Contract'
 import type {
   ComparisonRank,
   ComparisonScope,
@@ -19,6 +19,10 @@ import {
   buildPartageSubtitle,
 } from './mobiliteSections'
 import { uniqueSources } from './sourceRegister'
+
+/** Messages lecteur des états AEDAR de la page 1 (#1505). */
+export const AEDAR_SECTIONS_UNAVAILABLE_TEXT = 'Les figures d’accès aux services (AEDAR) ne sont pas disponibles.'
+export const AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT = 'La comparaison de ce type d’équipement n’est pas disponible.'
 
 export interface ContentSource {
   id: string
@@ -210,8 +214,8 @@ export interface AedarEquipmentExplorerV2 {
 
 export interface AedarEquipmentExplorerEvidence {
   kind: 'aedar-equipment-explorer'
-  comparison?: import('./aedarComparisonClient').AedarComparisonEvidence | null
-  comparisonRequest?: import('./aedarComparisonClient').AedarComparisonRequest | null
+  comparison?: import('./aedarV2Contract').AedarComparisonEvidence | null
+  comparisonRequest?: import('./aedarV2Contract').AedarComparisonRequest | null
   reference?: import('./aedarAccessSection').AedarEquipmentReferenceTarget | null
   /** Présent sur le Cahier v2 : la lecture par TYPEQU passe par `donnees/` + la loi. */
   v2Aedar?: AedarEquipmentExplorerV2 | null

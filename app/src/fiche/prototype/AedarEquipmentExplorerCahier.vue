@@ -2,13 +2,11 @@
 import { computed, ref, watch } from 'vue'
 
 import { chargerDetailExplorateurV2 } from '@/fiche/mobilite/aedarMobiliteV2'
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
-import { fetchAedarAggregates } from '@/fiche/content/aedarApiClient'
-import { fetchAedarComparison } from '@/fiche/content/aedarComparisonClient'
-import type { AedarComparisonEvidence } from '@/fiche/content/aedarComparisonClient'
+import type { AedarFact, AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
 import { AEDAR_EQUIPMENT_BUCKET_HORIZONS } from '@/fiche/content/aedarEquipmentBuckets'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import { AEDAR_DEFAULT_VISIBLE_RAMP_MODES, AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, AEDAR_RAMP_MODE_LABELS, AEDAR_RAMP_MODES, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
+import { AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT } from '@/fiche/content/themeContent'
 import type { AedarRampMode } from '@/fiche/content/themeContent'
 import type { AedarEquipmentExplorerEvidence } from '@/fiche/content/themeContent'
 import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
@@ -27,6 +25,7 @@ import AedarEquipmentQuantileFigureCahier from './AedarEquipmentQuantileFigureCa
 import CahierActionButton from './CahierActionButton.vue'
 import { useCahierExportPublication } from './cahierExportVenue'
 import { useCahierNativeRender } from './cahierNativeRenderContext'
+import { clientsLegacyAedar } from './aedarLegacyClients'
 
 const props = withDefaults(defineProps<{
   evidence: AedarEquipmentExplorerEvidence
@@ -96,22 +95,26 @@ watch([comparisonIdentity, comparisonRetry, () => props.chapterActive !== false,
     const measures = [...AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, ...HORIZONS.flatMap((horizon) =>
       AEDAR_RAMP_MODES.map((mode) => `count_${horizon}_${mode}_mean`))]
     if (request) {
+      const clients = clientsLegacyAedar()
+      if (!clients) { if (!cancelled) comparisonStatus.value = 'idle'; return }
       try {
-        const result = await fetchAedarComparison(fact.territory_type, fact.territory_id, { ...request,
+        const result = await clients.fetchAedarComparison(fact.territory_type, fact.territory_id, { ...request,
           typequ: [selectedTypequ.value], measures, expectedContentVersion: props.evidence.contentVersion,
           expectedReferenceContentVersion: props.evidence.referenceContentVersion, signal: abort.signal, fresh })
         if (cancelled) return
         if (result.status === 'deferred') { comparisonStatus.value = 'idle'; return }
         comparisonStatus.value = result.status === 'ready' ? 'ready' : 'error'
         if (result.status === 'ready') detailComparison.value = result.evidence
-        else comparisonError.value = result.message
-      } catch (error) {
+        else comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
+      } catch {
         if (cancelled) return
         comparisonStatus.value = 'error'
-        comparisonError.value = error instanceof Error ? error.message : 'Lecture du groupe comparé impossible'
+        comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
       }
   } else if (reference) {
-    const result = await fetchAedarAggregates(reference.territory.type as AedarFact['territory_type'], reference.territory.id, {
+    const clients = clientsLegacyAedar()
+    if (!clients) { if (!cancelled) comparisonStatus.value = 'idle'; return }
+    const result = await clients.fetchAedarAggregates(reference.territory.type as AedarFact['territory_type'], reference.territory.id, {
       typequ: [selectedTypequ.value], measures: [...AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, ...HORIZONS.flatMap((horizon) =>
         AEDAR_RAMP_MODES.map((mode) => `count_${horizon}_${mode}_mean`))], expectedContentVersion: props.evidence.contentVersion,
       expectedReferenceContentVersion: props.evidence.referenceContentVersion, signal: abort.signal })
@@ -120,7 +123,7 @@ watch([comparisonIdentity, comparisonRetry, () => props.chapterActive !== false,
     if (result.status === 'ready') {
       referenceDetail.value = result.facts.find((candidate) => candidate.typequ === selectedTypequ.value) ?? null
     }
-    else comparisonError.value = result.error.message
+    else comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
   }
 }, { immediate: true })
 const activeComparison = computed(() => detailComparison.value ?? props.evidence.comparison ?? null)
@@ -175,7 +178,9 @@ watch([selectedTypequ, detailRetry, detailIdentity, () => props.chapterActive !=
   const requestedTerritory = { type: identity.territory_type, id: identity.territory_id }
   const requestedContentVersion = props.evidence.contentVersion
   const requestedReferenceVersion = props.evidence.referenceContentVersion
-  const result = await fetchAedarAggregates(requestedTerritory.type, requestedTerritory.id,
+  const clients = clientsLegacyAedar()
+  if (!clients) { detailStatus.value = 'idle'; return }
+  const result = await clients.fetchAedarAggregates(requestedTerritory.type, requestedTerritory.id,
     { typequ: [typequ], measures: AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, signal: abort.signal,
       expectedContentVersion: requestedContentVersion, expectedReferenceContentVersion: requestedReferenceVersion })
   if (!invalidated && request === detailRequest && detailIdentity.value === identityAtStart
@@ -233,7 +238,7 @@ watch([v2Meta, selectedTypequ, detailRetry, comparisonRetry, () => props.chapter
       if (cancelled || request !== detailRequest) return
       detailStatus.value = 'error'
       comparisonStatus.value = meta.group && meta.group.length > 0 ? 'error' : 'idle'
-      comparisonError.value = error instanceof Error ? error.message : 'Lecture du groupe comparé impossible'
+      comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
     }
   }, { immediate: true })
 const localHorizonMinutes = ref<AedarEquipmentHorizon>(props.evidence.initialHorizonMinutes)

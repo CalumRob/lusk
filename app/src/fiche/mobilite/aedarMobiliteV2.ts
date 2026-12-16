@@ -44,13 +44,13 @@ import { rangOrienteDeLigne } from '@/comparaison/rangOriente'
 import { comparisonScopeLabel } from '@/fiche/content/comparisonScopeLabel'
 import { libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
 import type { ComparisonRank, ComparisonScope, FactProvenance, TerritoryIdentity } from '@/fiche/content/territoryFacts'
-import type { AedarFact, AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
+import type { AedarFact, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type {
   AedarComparisonCell,
   AedarComparisonEvidence,
   AedarComparisonIntent,
   AedarComparisonRequest,
-} from '@/fiche/content/aedarComparisonClient'
+} from '@/fiche/content/aedarV2Contract'
 import {
   aedarPrototypeSections,
   type AedarAccessSectionOptions,
@@ -69,7 +69,7 @@ import { uniqueSources } from '@/fiche/content/sourceRegister'
 import { provenanceDeCellule, trouverLigne } from './donneesMobiliteV2'
 import type { ComparaisonMobiliteV2 } from './donneesMobiliteV2'
 
-type AedarReady = Extract<import('@/fiche/content/aedarApiClient').AedarFetchResult, { status: 'ready' }>
+type AedarReady = Extract<import('@/fiche/content/aedarV2Contract').AedarFetchResult, { status: 'ready' }>
 type AedarTerritoryType = AedarFact['territory_type']
 type SourceAedar = Pick<AedarFact,
   'source_id' | 'vintage_id' | 'source_url' | 'licence' | 'attribution' | 'reference_date' | 'publication_date'>

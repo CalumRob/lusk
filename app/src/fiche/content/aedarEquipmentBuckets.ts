@@ -1,4 +1,4 @@
-import type { AedarFact } from './aedarApiClient'
+import type { AedarFact } from './aedarV2Contract'
 
 export const AEDAR_EQUIPMENT_BUCKET_THRESHOLD = 0.25
 export const AEDAR_EQUIPMENT_BUCKET_HORIZONS = [5, 10, 15, 20] as const

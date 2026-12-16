@@ -21,8 +21,8 @@ import {
   contextesDepuisReference,
 } from '@/fiche/comparisonContext'
 import type { ComparisonScopeKind, FactAvailability, TerritoryIdentity } from '@/fiche/content/territoryFacts'
-import type { AedarComparisonEvidence } from '@/fiche/content/aedarComparisonClient'
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
+import type { AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import { AEDAR_RAMP_MODE_LABELS, AEDAR_RAMP_MODES } from '@/fiche/content/aedarTimeRampFacts'
 import type {

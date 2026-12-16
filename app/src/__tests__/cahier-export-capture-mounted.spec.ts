@@ -20,6 +20,7 @@ import { projeterRequeteExportFigures } from '@/fiche/prototype/cahierExportAdap
 import type { CahierFigureProjection } from '@/fiche/prototype/cahierExportAdapters'
 import CahierGroupedVerticalBarChart from '@/fiche/prototype/CahierGroupedVerticalBarChart.vue'
 import CahierMapPanel from '@/fiche/prototype/CahierMapPanel.vue'
+import { enregistrerClientsLegacyAedar } from '@/fiche/prototype/aedarLegacyClients'
 import ProductionMobiliteAedar from '@/fiche/mobilite/ProductionMobiliteAedar.vue'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import { territoiresFixture } from '@/payload/fixtures'
@@ -369,6 +370,7 @@ describe('Cahier export capture — mounted shared path (#1021)', () => {
       aggregatesFor(String(options?.typequ?.[0] ?? 'B207')) as never)
     vi.mocked(fetchAedarComparison).mockReset()
     vi.mocked(fetchAedarComparison).mockResolvedValue({ status: 'error', message: 'Lecture du groupe impossible' })
+    enregistrerClientsLegacyAedar({ fetchAedarAggregates, fetchAedarComparison })
   })
   afterEach(() => vi.unstubAllGlobals())
 

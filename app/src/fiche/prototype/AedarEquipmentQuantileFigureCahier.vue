@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
-import type { AedarComparisonEvidence } from '@/fiche/content/aedarComparisonClient'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
+import type { AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import type { AedarRampMode } from '@/fiche/content/themeContent'
 import type { AedarEquipmentExplorerEvidence } from '@/fiche/content/themeContent'

@@ -7,13 +7,13 @@
  * `classifyAedarEquipmentTypes` and the producer-served ranks — so a table can
  * never disagree with the tooltip or the accessible name.
  */
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 import {
   aedarComparisonCell,
   aedarComparisonRank,
   aedarGroupValue,
-} from '@/fiche/content/aedarComparisonClient'
-import type { AedarComparisonEvidence } from '@/fiche/content/aedarComparisonClient'
+} from '@/fiche/content/aedarV2Contract'
+import type { AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
 import {
   AEDAR_EQUIPMENT_BUCKET_HORIZONS,
   AEDAR_EQUIPMENT_MODES,

@@ -3,6 +3,8 @@ import { computed, inject, ref, shallowRef, watch } from 'vue'
 import { CONTROLE_COMPARAISON_KEY } from '../comparisonContext'
 import { aedarComparisonIntent, fetchAedarComparison } from '../content/aedarComparisonClient'
 import type { AedarComparisonEvidence, AedarComparisonRequest } from '../content/aedarComparisonClient'
+import { fetchAedarAggregates } from '../content/aedarApiClient'
+import { enregistrerClientsLegacyAedar } from '../prototype/aedarLegacyClients'
 import { AEDAR_AGGREGATE_READING_KEYS } from '../content/aedarTimeRampFacts'
 import VarianteCahierLibre from '../prototype/VarianteCahierLibre.vue'
 import { AEDAR_DETAIL_UNAVAILABLE_MESSAGE, AEDAR_SUMMARY_UNAVAILABLE_MESSAGE,
@@ -15,6 +17,9 @@ import { sourceIdentity } from '@/fiche/content/sourceRegister'
 import type { ChapitreDemandStatus } from '@/fiche/content/demandInventory'
 import type { CahierPagination } from '../prototype/cahierPagination'
 import type { CahierPdfGenerator } from '../prototype/cahierPdfExportController'
+
+// Chemin v1 encore laissé pour #1507 : enregistre ses lectures pour le Bac à sable.
+enregistrerClientsLegacyAedar({ fetchAedarAggregates, fetchAedarComparison })
 
 const props = withDefaults(defineProps<{
   content: ThemeContent
