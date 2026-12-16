@@ -422,7 +422,8 @@ export function grouperCiblesDialogue(
   const vus = new Set<string>()
   for (const cible of cibles) {
     const source = sourceDeBinding(cible.binding)
-    const segmentKey = mode === 'barres' ? cible.key : null
+    const cleFiltreParMode: Record<'barres' | 'courbe', string | null> = { barres: cible.key, courbe: null }
+    const segmentKey = cleFiltreParMode[mode]
     const filtreSegment = segmentKey ? filtresSegments[segmentKey] ?? null : null
     const cle = `${JSON.stringify(source)}|${JSON.stringify(filtreSegment)}`
     if (vus.has(cle)) continue

@@ -27,16 +27,37 @@ import { developperMembresNiveau } from '@/fiche/comparisonContext'
 import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
 
 import {
-  FIGURE_FILTRE_ABSENT_SENTENCE, FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT, FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT,
   FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
-  FIGURE_REASON_FILTRE_NON_CALCULABLE, FIGURE_REASON_PUBLICATION, figureFiltreRetenusLabel,
+  FIGURE_REASON_FILTRE_NON_CALCULABLE,
 } from '../../content'
 import { VALEUR_RELATIVE_TERRITOIRE, attributReference, categoriesReference } from '../referencesCouleur'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
-import { idBarre, sousBarres } from '../types'
+
 import { resolveCohortValue, type CohortIndexMap } from './cohortes'
 import type { FigureModel } from './types'
+import type { FigureMark } from '../types'
+
+import { resolveurCompositionFiltre } from './registreCompositionHook'
+
+const MODE_VERS_MARK: Record<'nuage' | 'barres' | 'courbe', FigureMark> = {
+  nuage: 'point',
+  barres: 'bar',
+  courbe: 'line',
+}
+function compositionPourMode(mode: 'nuage' | 'barres' | 'courbe') {
+  const fn = resolveurCompositionFiltre()
+  if (!fn) {
+    if (mode === 'nuage') return { effetPredicatHaut: 'inclusion' as const, exclutHorsFiltre: true }
+    return { effetPredicatHaut: 'aucun' as const, exclutHorsFiltre: false }
+  }
+  return fn(MODE_VERS_MARK[mode])
+}
+function compositionPourMark(mark: FigureMark) {
+  const fn = resolveurCompositionFiltre()
+  if (!fn) throw new Error('Resolveur de composition non enregistre.')
+  return fn(mark)
+}
 
 export { conditionTriFiltre }
 export type { FiltreCondition, ValeurFiltreCible, ValeurTriFiltre }
@@ -406,8 +427,7 @@ export function effetPredicatFiltre(
   const rang = rangNiveau(predicat.source.niveau)
   const cible = rangNiveau(niveauCible)
   if (rang < cible) return 'membres'
-  if (rang === cible) return mode === 'nuage' ? 'inclusion' : 'aucun'
-  return mode === 'nuage' ? 'inclusion' : 'aucun'
+  return compositionPourMode(mode).effetPredicatHaut
 }
 
 /* ------------------------------------------------------------ contexte territorial */
@@ -703,7 +723,7 @@ export function analyserFiltrePourCible(
   // Tout neutre = aucune relation résolue pour cette cible : sans effet, jamais une exclusion.
   if (evaluations.length && evaluations.every((evaluation) => evaluation === 'neutre')) return aucun
   const passants = candidats.filter((_, index) => evaluations[index] === 'oui')
-  const exclus = mode === 'nuage'
+  const exclus = compositionPourMode(mode).exclutHorsFiltre
     && evaluations.length > 0
     && evaluations.every((evaluation) => evaluation === 'non' || evaluation === 'inconnu')
   return {
@@ -851,82 +871,10 @@ export function recalculerValeurSurPassants(
  * recalée est absente faute de composantes servies, l'absence en phrase
  * séparée sur sa propre ligne. Aucun tiret de jonction.
  */
-function raisonExclusionFiltre(raison: string | null): raison is string {
-  return raison === FIGURE_REASON_FILTRE_AUCUN_MEMBRE || raison === FIGURE_REASON_FILTRE_NON_CALCULABLE
-}
-
-/**
- * Repli honnête quand aucun segment/point ne porte de compte membres (#1488) :
- * un générateur déployé dont tous les membres sont exclus n'a plus de membre
- * à porter les champs, mais son compte global est un effet réel ; une raison
- * d'exclusion de filtre est aussi un effet réel. Jamais « sans effet » alors
- * qu'un membre a été filtré ou qu'un segment a été exclu.
- */
-function resumeEffetSansParties(modele: FigureModel, raisons: ReadonlySet<string>): string | null {
-  const info = modele.filterInfo!
-  if (info.total > 0) {
-    return figureFiltreRetenusLabel(info.retenues, info.total, info.memberLevel ?? modele.level)
-  }
-  if (raisons.size) return [...raisons].join(' ; ')
-  return null
-}
-
 export function texteAppercuFiltre(modele: FigureModel | null): string | null {
   if (modele?.filterInfo?.erreur) return modele.filterInfo.erreur
   if (!modele?.filterInfo?.verbalisation) return null
-  if (modele.courbe) {
-    const parties: string[] = []
-    const raisonsExclusion = new Set<string>()
-    let absent = false
-    for (const serie of modele.courbe.series) {
-      for (const point of serie.points) {
-        if (raisonExclusionFiltre(point.reason)) raisonsExclusion.add(point.reason)
-        if (point.membresRetenus === undefined) continue
-        if ((point.membresTotal ?? 0) === 0) continue
-        parties.push(figureFiltreRetenusLabel(
-          point.membresRetenus, point.membresTotal ?? 0, point.memberLevel ?? 'commune',
-        ))
-        if (point.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
-          || point.reason === FIGURE_REASON_PUBLICATION) absent = true
-      }
-    }
-    if (!parties.length) {
-      return resumeEffetSansParties(modele, raisonsExclusion) ?? FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT
-    }
-    const texte = [...new Set(parties)].join(' · ')
-    return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
-  }
-  if (modele.bars) {
-    const parties: string[] = []
-    const raisonsExclusion = new Set<string>()
-    let absent = false
-    for (const barre of modele.bars.bars) {
-      for (const segment of barre.segments) {
-        if (raisonExclusionFiltre(segment.reason)) raisonsExclusion.add(segment.reason)
-        if (segment.membresRetenus === undefined) continue
-        // Compte 0/0 = placeholder d'une erreur locale de créneau (#1453 revue) :
-        // jamais « 0 retenue sur 0 » dans l'aperçu — sa raison reste au segment.
-        if ((segment.membresTotal ?? 0) === 0) continue
-        parties.push(figureFiltreRetenusLabel(
-          segment.membresRetenus, segment.membresTotal ?? 0, segment.memberLevel ?? 'commune',
-        ))
-        if (segment.reason === FIGURE_REASON_FILTRE_NON_CALCULABLE
-          || segment.reason === FIGURE_REASON_PUBLICATION) absent = true
-      }
-    }
-    // Aucun segment en effet membres (#1089 revue S6) : le filtre ne change
-    // aucune valeur de barre — dit en toutes lettres, jamais un blanc.
-    if (!parties.length) {
-      return resumeEffetSansParties(modele, raisonsExclusion) ?? FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT
-    }
-    const texte = [...new Set(parties)].join(' · ')
-    return absent ? `${texte}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : texte
-  }
-  const base = figureFiltreRetenusLabel(modele.filterInfo.retenues, modele.filterInfo.total, modele.level)
-  const absent = modele.nonTracees.rows.some((ligne) =>
-    ligne.reasons.some((raison) => raison.includes(FIGURE_REASON_FILTRE_NON_CALCULABLE)
-      || raison === FIGURE_REASON_PUBLICATION))
-  return absent ? `${base}.\n${FIGURE_FILTRE_ABSENT_SENTENCE}` : base
+  return compositionPourMark(modele.mark).texteAppercuFiltre(modele)
 }
 
 /* ------------------------------------------------------------ verbalisation */
@@ -1047,43 +995,8 @@ export function resolutionSousTitreFiltre(
   const parties: string[] = []
   const verbalisationFigure = verbaliserFiltre(spec.filtre, ctx)
   if (verbalisationFigure) parties.push(verbalisationFigure)
-  // Filtres de sous-barres (#1453 revue) : « <libellé de la barre> : <verbalisation> »,
-  // dans l'ordre écrit des barres, joints à la figure par « · ».
-  if (spec.bars) {
-    // Filtres par SEGMENT (#1488) : « <libellé de la barre> : <verbalisation> »,
-    // dans l'ordre écrit des barres puis de leurs segments, joints à la figure
-    // par « · ». Plusieurs segments filtrés d'une même barre restent distincts.
-    sousBarres(spec.bars).forEach((sous) => {
-      const barre = sous.barre
-      const verbalisations = barre.segments
-        .map((segment) => ({ segment, verbalisation: verbaliserFiltre(segment.filtre, ctx) }))
-        .filter((entree): entree is { segment: typeof barre.segments[number]; verbalisation: string } => entree.verbalisation !== null)
-      if (!verbalisations.length) return
-      const premiereCellule = barre.segments[0]?.cell
-      const libelleAuto = premiereCellule
-        ? celluleTexte(resourceForCell(ctx.discovery, premiereCellule.resource), premiereCellule)
-            || resourceForCell(ctx.discovery, premiereCellule.resource)?.label?.trim()
-        : ''
-      const barId = idBarre(barre, sous.indexPlat)
-      const libelle = libellesBarres?.get(barId)?.trim()
-        || spec.bars?.labels?.[barId]?.trim()
-        || libelleAuto?.trim()
-        || `Barre ${sous.indexPlat + 1}`
-      if (barre.segments.length === 1) {
-        parties.push(`${libelle} : ${verbalisations[0]!.verbalisation}`)
-        return
-      }
-      for (const { segment, verbalisation } of verbalisations) {
-        const cellule = segment.cell
-        const libelleCellule = celluleTexte(resourceForCell(ctx.discovery, cellule.resource), cellule)
-          || resourceForCell(ctx.discovery, cellule.resource)?.label?.trim()
-          || ''
-        parties.push(libelleCellule
-          ? `${libelle} — ${libelleCellule} : ${verbalisation}`
-          : `${libelle} : ${verbalisation}`)
-      }
-    })
-  }
+  // Filtres d'unites (segments de barres, etc.) : verbalises par la facette de composition.
+  parties.push(...compositionPourMark(spec.mark).verbaliserFiltresUnits(spec, ctx, libellesBarres))
   return { texte: parties.length ? parties.join(' · ') : null, visible }
 }
 
@@ -1100,9 +1013,7 @@ export function specAvecFiltreActif(
 ): boolean {
   if (!spec) return false
   if (filtreActif(spec.filtre)) return true
-  return spec.bars
-    ? sousBarres(spec.bars).some((sous) => sous.barre.segments.some((segment) => filtreActif(segment.filtre)))
-    : false
+  return compositionPourMark(spec.mark).filtresUnits(spec).some((filtre) => filtreActif(filtre))
 }
 
 /**
@@ -1120,3 +1031,6 @@ export function avecSousTitreActiveSiFiltreAjoute(
   if (apres.display.subtitle === true) return apres
   return { ...apres, display: { ...apres.display, subtitle: true } }
 }
+
+// Enregistre la facette de composition (effet de bord, cycle ESM intentionnel).
+import './registreCompositions'
