@@ -176,13 +176,13 @@ describe('persistance Figure : chemins d\'erreur inchangés', () => {
 
   it('rejette une part étrangère pour la marque avec le même chemin', () => {
     expect(documentInvalidPath(doc(baseNuage()))).toBeNull()
-    expect(documentInvalidPath(doc({ ...baseNuage(), bars: baseBarres().bars }))).toContain('figure.bars')
-    expect(documentInvalidPath(doc({ ...baseNuage(), courbe: baseCourbe().courbe }))).toContain('figure.courbe')
-    expect(documentInvalidPath(doc({ ...baseBarres(), courbe: baseCourbe().courbe }))).toMatch(/figure\.(bars|courbe)/)
+    expect(documentInvalidPath(doc({ ...baseNuage(), bars: baseBarres().bars }))).toBe('document.content[0].attrs.figure.bars')
+    expect(documentInvalidPath(doc({ ...baseNuage(), courbe: baseCourbe().courbe }))).toBe('document.content[0].attrs.figure.courbe')
+    expect(documentInvalidPath(doc({ ...baseBarres(), courbe: baseCourbe().courbe }))).toBe('document.content[0].attrs.figure.courbe')
   })
 
   it('rejette les repères au top-level sur Barres avec le même chemin', () => {
-    expect(documentInvalidPath(doc({ ...baseBarres(), reperes: { y: { value: 1 } } }))).toContain('figure.reperes')
+    expect(documentInvalidPath(doc({ ...baseBarres(), reperes: { y: { value: 1 } } }))).toBe('document.content[0].attrs.figure.reperes')
   })
 
   it('rejette une marque inconnue avec le même chemin', () => {
@@ -194,7 +194,7 @@ describe('persistance Figure : chemins d\'erreur inchangés', () => {
     expect(documentInvalidPath(doc(area))).toBeNull()
     expect(documentInvalidPath(doc({ ...area, reperes: { y: { value: 1 } } }))).toBeNull()
     // une part barres/courbe reste refusée pour une marque sans facette, comme avant
-    expect(documentInvalidPath(doc({ ...area, bars: baseBarres().bars }))).toContain('figure.bars')
-    expect(documentInvalidPath(doc({ ...area, courbe: baseCourbe().courbe }))).toContain('figure.courbe')
+    expect(documentInvalidPath(doc({ ...area, bars: baseBarres().bars }))).toBe('document.content[0].attrs.figure.bars')
+    expect(documentInvalidPath(doc({ ...area, courbe: baseCourbe().courbe }))).toBe('document.content[0].attrs.figure.courbe')
   })
 })

@@ -46,22 +46,10 @@ export interface DescripteurPersistanceMarque {
  * comportement nuage-like identique à l'existant (pas de part bars/courbe,
  * repères top-level autorisés).
  */
-const PERSISTANCE_DEFAUT: DescripteurPersistanceMarque = {
-  mark: 'point' as FigureMark,
-  validerSpec(value, _encodings, ctx) {
-    if (value.bars !== undefined) return 'figure.bars'
-    if (value.courbe !== undefined) return 'figure.courbe'
-    if (value.reperes !== undefined) {
-      const err = ctx.validateReperesObject(value.reperes, 'figure.reperes')
-      if (err) return err
-    }
-    return null
-  },
-  normaliserSpec(spec) {
-    return spec
-  },
-}
-
+/** Les marques sans facette (area, arc, cell, number, map) gardent le résultat exact
+ * d'aujourd'hui : même comportement que le Nuage (pas de part bars/courbe, repères
+ * top-level autorisés), sans dupliquer la logique.
+ */
 /** Registre des facettes de persistance, clé = mark. */
 export const REGISTRE_PERSISTANCE_MARQUES: Partial<Record<FigureMark, DescripteurPersistanceMarque>> = {
   point: persistanceNuage,
@@ -83,14 +71,14 @@ export function descripteurPersistance(mark: FigureMark): DescripteurPersistance
 
 /** Facette de persistance pour la validation : la facette de la marque, ou le défaut (comportement identique). */
 export function descripteurPersistancePourValidation(mark: FigureMark): DescripteurPersistanceMarque {
-  return descripteurPersistanceOptionnel(mark) ?? PERSISTANCE_DEFAUT
+  return descripteurPersistanceOptionnel(mark) ?? persistanceNuage
 }
 
 /**
  * Normalise/migre la spec à la lecture via les facettes enregistrées.
  * Toutes les facettes sont appliquées (pas seulement celle du mark) pour
  * préserver la normalisation des parts présentes même sur une spec invalide,
- * comme avant.
+ * comme avant. Chaque normaliserSpec de facette doit rester gardé par la présence de sa part et idempotent (il s'exécute sur toute spec).
  */
 export function normaliserSpecFigure(spec: Record<string, unknown>): Record<string, unknown> {
   let courant = spec

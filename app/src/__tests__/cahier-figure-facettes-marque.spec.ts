@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { REGISTRE_MARQUES } from '@/cahier/figure/operations/registreMarques'
-import { REGISTRE_PERSISTANCE_MARQUES } from '@/cahier/figure/persistanceMarque'
+import { REGISTRE_PERSISTANCE_MARQUES, descripteurPersistance } from '@/cahier/figure/persistanceMarque'
 
 const REGISTRES = [
   { nom: 'édition', registre: REGISTRE_MARQUES as Record<string, unknown> },
@@ -31,4 +31,10 @@ describe('facettes par marque (contrat)', () => {
       }
     })
   }
+
+  it('le lookup throwing de persistance résout chaque mark de Préréglage', () => {
+    for (const prereglage of FIGURE_PREREGLAGES) {
+      expect(descripteurPersistance(prereglage.mark).mark).toBe(prereglage.mark)
+    }
+  })
 })
