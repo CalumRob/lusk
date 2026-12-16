@@ -10,15 +10,16 @@
 import { describe, expect, it } from 'vitest'
 
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
-import { REGISTRE_MARQUES, descripteurMarque } from '@/cahier/figure/operations/registreMarques'
-import { REGISTRE_COMPOSITIONS, compositionMarque } from '@/cahier/figure/core/registreCompositions'
-import { REGISTRE_PERSISTANCE_MARQUES, descripteurPersistance } from '@/cahier/figure/persistanceMarque'
+import { descripteurMarque, descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
+import { compositionMarque, compositionMarqueOptionnelle } from '@/cahier/figure/core/registreCompositions'
+import { descripteurPersistance, descripteurPersistanceOptionnel } from '@/cahier/figure/persistanceMarque'
 import type { FigureMark } from '@/cahier/figure/types'
 
+/** Par couche : le lookup optionnel (production) et le lookup qui lève (contrat). */
 const REGISTRES = [
-  { nom: 'édition', registre: REGISTRE_MARQUES as Record<string, unknown>, resoudre: (m: FigureMark) => descripteurMarque(m) },
-  { nom: 'composition', registre: REGISTRE_COMPOSITIONS as Record<string, unknown>, resoudre: (m: FigureMark) => compositionMarque(m) },
-  { nom: 'persistance', registre: REGISTRE_PERSISTANCE_MARQUES as Record<string, unknown>, resoudre: (m: FigureMark) => descripteurPersistance(m) },
+  { nom: 'édition', optionnel: (m: FigureMark) => descripteurMarqueOptionnel(m), resoudre: (m: FigureMark) => descripteurMarque(m) },
+  { nom: 'composition', optionnel: (m: FigureMark) => compositionMarqueOptionnelle(m), resoudre: (m: FigureMark) => compositionMarque(m) },
+  { nom: 'persistance', optionnel: (m: FigureMark) => descripteurPersistanceOptionnel(m), resoudre: (m: FigureMark) => descripteurPersistance(m) },
 ] as const
 
 describe('facettes par marque (contrat)', () => {
@@ -28,10 +29,10 @@ describe('facettes par marque (contrat)', () => {
     }
   })
 
-  for (const { nom, registre, resoudre } of REGISTRES) {
+  for (const { nom, optionnel, resoudre } of REGISTRES) {
     it(`chaque mark de Préréglage a une facette ${nom}`, () => {
       for (const prereglage of FIGURE_PREREGLAGES) {
-        expect(registre[prereglage.mark], `${nom} : ${prereglage.id} (${prereglage.mark})`).toBeDefined()
+        expect(optionnel(prereglage.mark), `${nom} : ${prereglage.id} (${prereglage.mark})`).toBeDefined()
         expect(resoudre(prereglage.mark).mark).toBe(prereglage.mark)
       }
     })
