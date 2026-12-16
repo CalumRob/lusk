@@ -19,7 +19,7 @@ import { definirTerritoire, developperSegment, replierSegment } from '../barres/
 import type {
   FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
 } from '../barres/types'
-import { idBarre, sousBarres } from '../barres/types'
+import { FIGURE_BAR_PLACEMENT_DEFAUT, idBarre, sousBarres } from '../barres/types'
 import { definirTerritoireSerie, developperSerie, replierSerie } from '../courbe/brouillon'
 import type { FigureCourbeModel, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
@@ -28,7 +28,7 @@ import type { CohortIndexMap } from './cohortes'
 import type { FiltreExpression, FiltreSpecData } from './filtre'
 import { combinerFiltresEt, rangNiveau, resoudreFiltre } from './filtre'
 import {
-  compterMembresGenerateur, copierSource, resoudreTerritoire, sourceDeBinding,
+  compterMembresGenerateur, copierSource, idParentModele, resoudreTerritoire, sourceDeBinding,
 } from './generateur'
 
 /* --------------------------------------------------- éligibilité et niveaux */
@@ -75,6 +75,34 @@ export function niveauxSousSource(
     .sort((a, b) => rangNiveau(b) - rangNiveau(a))
 }
 
+/**
+ * Le niveau actuel commun des cibles quand toutes sont des générateurs du
+ * même niveau (redévelopper un générateur le présélectionne) ; sinon null.
+ */
+export function niveauCourantGenerateurs(cibles: readonly CibleTerritoire[]): FigureLevel | null {
+  if (!cibles.length) return null
+  const niveaux = new Set<FigureLevel>()
+  for (const cible of cibles) {
+    if (cible.binding.kind !== 'generator') return null
+    niveaux.add(cible.binding.level)
+  }
+  return niveaux.size === 1 ? [...niveaux][0]! : null
+}
+
+/**
+ * Le placement actuel commun des cibles génératrices de Barres ; sinon null.
+ * Un générateur sans placement explicite vit dans son créneau (défaut).
+ */
+export function placementCourantGenerateurs(cibles: readonly CibleTerritoire[]): FigureBarPlacement | null {
+  if (!cibles.length) return null
+  const placements = new Set<FigureBarPlacement>()
+  for (const cible of cibles) {
+    if (cible.binding.kind !== 'generator') return null
+    placements.add(cible.placement ?? FIGURE_BAR_PLACEMENT_DEFAUT)
+  }
+  return placements.size === 1 ? [...placements][0]! : null
+}
+
 /* --------------------------------------------------- sélection des unités */
 
 export interface CibleSegment {
@@ -87,6 +115,8 @@ export interface CibleTerritoire {
   key: string
   label: string
   binding: FigureTerritoryBinding
+  /** Placement d'un segment générateur de Barres (jamais porté par une série). */
+  placement?: FigureBarPlacement
 }
 
 export interface CibleSegmentAffichee extends CibleTerritoire, CibleSegment {}
@@ -120,6 +150,7 @@ export function listerCiblesSegments(
         key: cleCibleSegment(barId, segmentIndex),
         label: celluleTexte(resource, segment.cell),
         binding: segment.territory,
+        ...(segment.placement ? { placement: segment.placement } : {}),
       })
     })
   }
@@ -155,11 +186,10 @@ export function cibleModeleDepuisSegment(
   modelBarId: string,
   modelSegmentIndex: number,
 ): CibleSegment | null {
-  const barreModele = modele?.bars.find((barre) => barre.id === modelBarId)
-  const parentId = barreModele?.generatedBy ?? modelBarId
+  const parentId = idParentModele(modele?.bars, modelBarId)
   const sous = sousBarres(spec).find((entree) => idBarre(entree.barre, entree.indexPlat) === parentId)
   if (!sous) return null
-  if (barreModele?.generatedBy) {
+  if (parentId !== modelBarId) {
     const segmentIndex = sous.barre.segments.findIndex((segment) => segment.territory.kind === 'generator')
     if (segmentIndex < 0) return null
     return { barId: parentId, segmentIndex, key: cleCibleSegment(parentId, segmentIndex) }
@@ -209,9 +239,8 @@ export function cibleSerieDepuisModele(
   modele: FigureCourbeModel | null | undefined,
   modelSerieId: string,
 ): string | null {
-  const serie = modele?.series.find((candidate) => candidate.id === modelSerieId)
-  if (!serie) return null
-  return serie.generatedBy ?? modelSerieId
+  if (!modele?.series.some((candidate) => candidate.id === modelSerieId)) return null
+  return idParentModele(modele.series, modelSerieId)
 }
 
 /** Les ids de séries du modèle à surligner pour les séries écrites choisies. */
@@ -347,6 +376,44 @@ export function filtreEffectif(
     arbre: combinerFiltresEt(figure.arbre, barre.arbre),
     erreur: figure.erreur?.message ?? barre.erreur?.message ?? null,
   }
+}
+
+export interface GroupeDialogue {
+  key: string
+  source: FigureTerritorySource
+  /** Sous-barre propriétaire du filtre effectif (Barres), ou null pour la figure (Courbe). */
+  barId: string | null
+  filtre: FiltreEffectif
+}
+
+/**
+ * Regroupe les cibles du dialogue Développer par (source, portée du filtre
+ * effectif) : la sous-barre propriétaire pour Barres, la figure pour Courbe.
+ * Deux segments d'une même sous-barre et même source comptent une seule fois ;
+ * deux sous-barres gardent chacune leur propre compte, jamais un cumul.
+ */
+export function grouperCiblesDialogue(
+  cibles: readonly CibleTerritoire[],
+  mode: 'barres' | 'courbe',
+  filtreFigure: FiltreSpecData | null | undefined,
+  filtresBarres: Readonly<Record<string, FiltreSpecData>>,
+): GroupeDialogue[] {
+  const groupes: GroupeDialogue[] = []
+  const vus = new Set<string>()
+  for (const cible of cibles) {
+    const source = sourceDeBinding(cible.binding)
+    const barId = mode === 'barres' ? parserCibleSegment(cible.key)?.barId ?? null : null
+    const cle = `${JSON.stringify(source)}|${barId ?? ''}`
+    if (vus.has(cle)) continue
+    vus.add(cle)
+    groupes.push({
+      key: cle,
+      source,
+      barId,
+      filtre: filtreEffectif(filtreFigure, barId ? filtresBarres[barId] : null),
+    })
+  }
+  return groupes
 }
 
 export interface ComptesNiveauGenerateur {

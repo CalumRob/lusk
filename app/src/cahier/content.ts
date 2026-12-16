@@ -424,6 +424,19 @@ export const FIGURE_TERRITOIRE_PLACEMENT_DANS_GROUPE_LABEL = 'Dans le créneau'
 export const FIGURE_TERRITOIRE_PLACEMENT_NOUVEAUX_GROUPES_LABEL = 'Nouveaux créneaux'
 export const FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT = 'Aucun membre ne passe le filtre effectif : la confirmation est désactivée.'
 export const FIGURE_TERRITOIRE_CONFIRMER_LABEL = 'Confirmer'
+/** La portée du filtre effectif d'un groupe du dialogue Développer (#1488). */
+export const FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL = 'filtre de la figure'
+export function figureTerritoireFiltreSousBarreLabel(libelle: string): string {
+  return `filtre de la sous-barre « ${libelle} »`
+}
+/** Un compte du dialogue Développer : source nommée, portée du filtre, compte retenu/éligible. */
+export function figureTerritoireGroupeCompteLabel(source: string, porteeFiltre: string, compte: string): string {
+  return `${source} — ${porteeFiltre} : ${compte}`
+}
+/** Le motif de blocage nommé par son groupe : source, portée du filtre et raison. */
+export function figureTerritoireMotifBloqueLabel(source: string, porteeFiltre: string, motif: string): string {
+  return `${source} — ${porteeFiltre} : ${motif}`
+}
 
 /* ------------------------------------------ Filtre de population (#1089) */
 

@@ -9,19 +9,21 @@
  * Aucune écriture avant « Valider » : tout passe par les ops du brouillon ;
  * le dialogue ne charge rien et « Annuler » n'écrit rien.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import type { Territoire } from '@/payload/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import {
   ANNULER_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
+  FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_CANVAS_AIDE_TEXT,
   FIGURE_TERRITOIRE_CHOISIR_LABEL,
   FIGURE_TERRITOIRE_CONFIRMER_LABEL,
   FIGURE_TERRITOIRE_DEVELOPPER_INDISPONIBLE_TEXT,
   FIGURE_TERRITOIRE_DEVELOPPER_LABEL,
   FIGURE_TERRITOIRE_DIALOGUE_LABEL,
+  FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL,
   FIGURE_TERRITOIRE_LISTE_SEGMENTS_LABEL,
   FIGURE_TERRITOIRE_LISTE_SERIES_LABEL,
   FIGURE_TERRITOIRE_NIVEAU_LABEL,
@@ -33,6 +35,9 @@ import {
   FIGURE_TERRITOIRE_REPLIER_LABEL,
   PLURIELS_NIVEAUX,
   figureFiltreRetenusLabel,
+  figureTerritoireFiltreSousBarreLabel,
+  figureTerritoireGroupeCompteLabel,
+  figureTerritoireMotifBloqueLabel,
   figureTerritoireSelectionSegmentsLabel,
   figureTerritoireSelectionSeriesLabel,
   figureTerritoireSourceLabel,
@@ -50,11 +55,13 @@ import {
   compterNiveauGenerateur,
   developperSegments,
   developperSeries,
-  filtreEffectif,
+  grouperCiblesDialogue,
   listerCiblesSegments,
   listerCiblesSeries,
+  niveauCourantGenerateurs,
   nomTerritoireSource,
   parserCibleSegment,
+  placementCourantGenerateurs,
   replierSegments,
   replierSeries,
   selectionModeleDepuisSegments,
@@ -63,7 +70,6 @@ import {
   niveauxSousSource,
   type CibleSegment,
   type CibleTerritoire,
-  type FiltreEffectif,
 } from '@/cahier/figure/core/territoireOnglet'
 import type {
   FigureBarPlacement, FigureBarsModel, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
@@ -73,6 +79,7 @@ import type { FigureCourbeModel, FigureCourbeSpec } from '@/cahier/figure/courbe
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
 const props = defineProps<{
   mode: 'barres' | 'courbe'
@@ -179,6 +186,8 @@ const dialogueOuvert = ref(false)
 const ciblesDialogue = ref<CibleTerritoire[]>([])
 const niveauChoisi = ref<FigureLevel | null>(null)
 const placementChoisi = ref<FigureBarPlacement>('dans-groupe')
+const boutonDevelopper = ref<HTMLButtonElement | null>(null)
+const boutonAnnulerDialogue = ref<HTMLButtonElement | null>(null)
 
 watch(
   () => [props.mode, cibles.value.map((cible) => cible.key).join('|')] as const,
@@ -189,6 +198,18 @@ watch(
     if (dialogueOuvert.value && !ciblesDialogue.value.every((cible) => cles.has(cible.key))) fermerDialogue()
   },
   { immediate: true },
+)
+
+/** Focus du dialogue Développer : « Annuler » à l'ouverture, retour au déclencheur à la fermeture. */
+watch(
+  dialogueOuvert,
+  (ouvert) => {
+    void nextTick(() => {
+      if (ouvert) boutonAnnulerDialogue.value?.focus()
+      else boutonDevelopper.value?.focus()
+    })
+  },
+  { flush: 'post' },
 )
 
 function niveauxPourCibles(liste: readonly CibleTerritoire[]): FigureLevel[] {
@@ -203,8 +224,9 @@ function ouvrirDialogue(): void {
   ciblesDialogue.value = ciblesChoisies.value.map((cible) => ({ ...cible }))
   const niveaux = niveauxPourCibles(ciblesDialogue.value)
   if (!niveaux.length) { ciblesDialogue.value = []; return }
-  niveauChoisi.value = niveaux[0]!
-  placementChoisi.value = 'dans-groupe'
+  const niveauActuel = niveauCourantGenerateurs(ciblesDialogue.value)
+  niveauChoisi.value = niveauActuel !== null && niveaux.includes(niveauActuel) ? niveauActuel : niveaux[0]!
+  placementChoisi.value = placementCourantGenerateurs(ciblesDialogue.value) ?? 'dans-groupe'
   dialogueOuvert.value = true
 }
 
@@ -212,10 +234,6 @@ function fermerDialogue(): void {
   dialogueOuvert.value = false
   ciblesDialogue.value = []
   niveauChoisi.value = null
-}
-
-function annulerDialogue(): void {
-  fermerDialogue()
 }
 
 const niveauxDialogue = computed<FigureLevel[]>(() => niveauxPourCibles(ciblesDialogue.value))
@@ -229,30 +247,42 @@ const sourcesDialogue = computed<string[]>(() => {
   return noms
 })
 
-interface ComboComptage {
-  key: string
-  source: FigureTerritorySource
-  filtre: FiltreEffectif
+const groupesDialogue = computed(() => grouperCiblesDialogue(
+  ciblesDialogue.value,
+  props.mode,
+  props.filtreFigure,
+  props.filtresBarres,
+))
+
+function libelleSousBarre(barId: string): string {
+  const duModele = props.modeleBarres?.bars.find((barre) => barre.id === barId)?.name?.trim()
+  if (duModele) return duModele
+  const ecrit = props.bars.labels?.[barId]?.trim()
+  return ecrit || barId
 }
 
-const combosDialogue = computed<ComboComptage[]>(() => {
-  const combos: ComboComptage[] = []
-  const vus = new Set<string>()
-  for (const cible of ciblesDialogue.value) {
-    const source = sourceDeBinding(cible.binding)
-    const barId = props.mode === 'barres' ? parserCibleSegment(cible.key)?.barId : undefined
-    const filtre = filtreEffectif(props.filtreFigure, barId ? props.filtresBarres[barId] : null)
-    const cle = `${JSON.stringify(source)}|${JSON.stringify(filtre.arbre)}|${filtre.erreur ?? ''}`
-    if (vus.has(cle)) continue
-    vus.add(cle)
-    combos.push({ key: cle, source, filtre })
-  }
-  return combos
-})
+function nomSource(source: FigureTerritorySource): string {
+  return nomTerritoireSource(source, props.cahier, props.reference)
+    ?? (source.kind === 'fixed' ? source.id : FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL)
+}
 
-interface ComptesNiveau {
+function porteeFiltre(barId: string | null): string {
+  return barId === null
+    ? FIGURE_TERRITOIRE_FILTRE_FIGURE_LABEL
+    : figureTerritoireFiltreSousBarreLabel(libelleSousBarre(barId))
+}
+
+interface CompteGroupeDialogue {
+  key: string
+  source: string
+  portee: string
   retenus: number
   eligibles: number
+  motif: string | null
+}
+
+interface ComptesNiveau {
+  groupes: CompteGroupeDialogue[]
   motif: string | null
   confirmable: boolean
 }
@@ -261,22 +291,32 @@ const indexCohortes = computed(() => indexCohorts(props.cohorts))
 const comptesParNiveau = computed<Partial<Record<FigureLevel, ComptesNiveau>>>(() => {
   const out: Partial<Record<FigureLevel, ComptesNiveau>> = {}
   for (const niveau of niveauxDialogue.value) {
-    let retenus = 0
-    let eligibles = 0
-    let motif: string | null = null
-    let confirmable = combosDialogue.value.length > 0
-    for (const combo of combosDialogue.value) {
-      const comptes = compterNiveauGenerateur(combo.source, niveau, combo.filtre, props.reference, {
+    const groupes = groupesDialogue.value.map<CompteGroupeDialogue>((groupe) => {
+      const comptes = compterNiveauGenerateur(groupe.source, niveau, groupe.filtre, props.reference, {
         cahier: props.cahier,
         cohorts: indexCohortes.value,
         discovery: props.discovery,
       })
-      retenus += comptes.retenus
-      eligibles += comptes.eligibles
-      if (comptes.retenus === 0) confirmable = false
-      if (!motif && comptes.motif) motif = comptes.motif
-    }
-    out[niveau] = { retenus, eligibles, motif, confirmable }
+      return {
+        key: groupe.key,
+        source: nomSource(groupe.source),
+        portee: porteeFiltre(groupe.barId),
+        retenus: comptes.retenus,
+        eligibles: comptes.eligibles,
+        motif: comptes.motif,
+      }
+    })
+    const bloques = groupes.filter((groupe) => groupe.retenus === 0)
+    const motif = bloques.length
+      ? bloques
+        .map((groupe) => figureTerritoireMotifBloqueLabel(
+          groupe.source,
+          groupe.portee,
+          groupe.motif ?? FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
+        ))
+        .join(' ; ')
+      : null
+    out[niveau] = { groupes, motif, confirmable: groupes.length > 0 && bloques.length === 0 }
   }
   return out
 })
@@ -406,6 +446,7 @@ function confirmerDialogue(): void {
           />
         </span>
         <button
+          ref="boutonDevelopper"
           type="button"
           class="onglet-territoire__bouton"
           data-developper
@@ -424,16 +465,16 @@ function confirmerDialogue(): void {
     </section>
     <p v-else class="onglet-territoire__hint">{{ FIGURE_TERRITOIRE_PANNEAU_VIDE_TEXT }}</p>
 
-    <div
+    <CahierDialog
       v-if="dialogueOuvert"
-      class="onglet-territoire__dialogue-fond"
+      class="onglet-territoire__dialogue"
+      :open="dialogueOuvert"
+      :title="FIGURE_TERRITOIRE_DIALOGUE_LABEL"
+      labelled-by="territoire-developper-titre"
       data-dialogue-developper
-      role="dialog"
-      aria-modal="true"
-      :aria-label="FIGURE_TERRITOIRE_DIALOGUE_LABEL"
+      @close="fermerDialogue"
     >
-      <div class="onglet-territoire__dialogue">
-        <h3 class="onglet-territoire__dialogue-titre">{{ FIGURE_TERRITOIRE_DIALOGUE_LABEL }}</h3>
+      <div class="onglet-territoire__dialogue-contenu">
         <p v-if="sourcesDialogue.length === 1" class="onglet-territoire__source" data-dialogue-source>
           {{ figureTerritoireSourceLabel(sourcesDialogue[0]!) }}
         </p>
@@ -457,13 +498,20 @@ function confirmerDialogue(): void {
               @change="niveauChoisi = niveau"
             />
             <span class="onglet-territoire__choix-nom">{{ PLURIELS_NIVEAUX[niveau] }}</span>
-            <span class="onglet-territoire__choix-compte" data-niveau-compte>{{
-              figureFiltreRetenusLabel(
-                comptesParNiveau[niveau]?.retenus ?? 0,
-                comptesParNiveau[niveau]?.eligibles ?? 0,
-                niveau,
-              )
-            }}</span>
+            <span class="onglet-territoire__choix-comptes">
+              <span
+                v-for="groupe in comptesParNiveau[niveau]?.groupes ?? []"
+                :key="groupe.key"
+                class="onglet-territoire__choix-compte"
+                data-groupe-compte
+              >{{
+                figureTerritoireGroupeCompteLabel(
+                  groupe.source,
+                  groupe.portee,
+                  figureFiltreRetenusLabel(groupe.retenus, groupe.eligibles, niveau),
+                )
+              }}</span>
+            </span>
           </label>
         </fieldset>
 
@@ -496,9 +544,13 @@ function confirmerDialogue(): void {
         </p>
 
         <div class="onglet-territoire__dialogue-actions">
-          <button type="button" class="onglet-territoire__bouton" data-annuler-developper @click="annulerDialogue">
-            {{ ANNULER_LABEL }}
-          </button>
+          <button
+            ref="boutonAnnulerDialogue"
+            type="button"
+            class="onglet-territoire__bouton"
+            data-annuler-developper
+            @click="fermerDialogue"
+          >{{ ANNULER_LABEL }}</button>
           <button
             type="button"
             class="onglet-territoire__bouton onglet-territoire__bouton--principal"
@@ -508,7 +560,7 @@ function confirmerDialogue(): void {
           >{{ FIGURE_TERRITOIRE_CONFIRMER_LABEL }}</button>
         </div>
       </div>
-    </div>
+    </CahierDialog>
   </div>
 </template>
 
@@ -518,7 +570,8 @@ function confirmerDialogue(): void {
 .onglet-territoire__toile { min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
 .onglet-territoire__liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 180px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }
 .onglet-territoire__item { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; text-align: left; padding: 0.35rem 0.45rem; border: 1px solid transparent; border-bottom-color: var(--red-soft); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.onglet-territoire__item:hover, .onglet-territoire__item:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
+.onglet-territoire__item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.onglet-territoire__item:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 2px; }
 .onglet-territoire__item[aria-pressed="true"] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .onglet-territoire__item-nom { font: 500 0.88rem/1.3 var(--font-body); min-width: 0; }
 .onglet-territoire__item-binding { color: var(--text-secondary); font: var(--type-figure-legend); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -533,24 +586,36 @@ function confirmerDialogue(): void {
 .onglet-territoire__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 .onglet-territoire__bouton { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 500 0.82rem/1.2 var(--font-body); cursor: pointer; }
 .onglet-territoire__bouton:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+.onglet-territoire__bouton:focus-visible { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 2px; }
 .onglet-territoire__bouton:disabled { opacity: 0.45; cursor: not-allowed; }
-.onglet-territoire__bouton--principal { border-color: var(--red); color: var(--red); }
-.onglet-territoire__bouton--principal:hover:not(:disabled) { background: var(--red); color: var(--paper); }
+.onglet-territoire__bouton--principal { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.onglet-territoire__bouton--principal:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); background: var(--editorial-paper-deep, var(--paper-deep)); }
 .onglet-territoire__hint { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
-.onglet-territoire__dialogue-fond { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--space-3, 12px); background: color-mix(in srgb, var(--ink) 35%, transparent); }
-.onglet-territoire__dialogue { width: min(480px, 100%); max-height: calc(100vh - 2 * var(--space-3, 12px)); overflow: auto; display: grid; gap: var(--space-3, 12px); padding: var(--space-4, 16px); border: 1px solid var(--cahier-default); background: var(--paper); color: var(--editorial-ink, var(--ink)); box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 20%, transparent); }
-.onglet-territoire__dialogue-titre { margin: 0; font: 600 1rem/1.3 var(--font-body); }
+.onglet-territoire__dialogue { width: min(560px, calc(100vw - 2 * var(--space-3, 12px))); max-width: 560px; }
+/* Le dialogue vit dans la modale de Figure de l'Atelier : neutralise sa grille
+   pleine hauteur (sélecteur profond `atelier-dialog-figure`) pour que ce
+   dialogue de contenu court se dimensionne sur son contenu. */
+.onglet-territoire__dialogue.onglet-territoire__dialogue :deep(.cahier-dialog__content) {
+  grid-template-rows: none;
+  align-content: start;
+  height: auto;
+  max-height: min(88dvh, 900px);
+}
+.onglet-territoire__dialogue-contenu { align-self: start; align-content: start; display: grid; gap: var(--space-3, 12px); min-width: 0; min-height: 0; max-height: calc(min(88dvh, 900px) - 124px); overflow: auto; }
 .onglet-territoire__source { margin: 0; font: 500 0.88rem/1.35 var(--font-body); }
-.onglet-territoire__groupe { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.onglet-territoire__groupe { align-content: start; display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .onglet-territoire__groupe legend { padding: 0; margin-bottom: 4px; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
 .onglet-territoire__choix { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: 400 0.85rem/1.35 var(--font-body); cursor: pointer; }
 .onglet-territoire__choix-nom { font-weight: 600; }
+.onglet-territoire__choix-comptes { display: grid; flex-basis: 100%; gap: 2px; min-width: 0; padding-left: 22px; }
 .onglet-territoire__choix-compte { color: var(--text-secondary); font: var(--type-figure-legend); }
 .onglet-territoire__raison { margin: 0; color: var(--red); font: var(--type-figure-legend); }
-.onglet-territoire__dialogue-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.onglet-territoire__dialogue-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 @media (max-width: 760px) {
-  .onglet-territoire__dialogue-fond { padding: var(--space-2, 8px); }
-  .onglet-territoire__dialogue { padding: var(--space-3, 12px); }
   .onglet-territoire__item { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 520px) {
+  .onglet-territoire__dialogue.onglet-territoire__dialogue :deep(.cahier-dialog__content) { max-height: 94dvh; }
+  .onglet-territoire__dialogue-contenu { max-height: calc(94dvh - 124px); }
 }
 </style>

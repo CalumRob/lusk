@@ -179,6 +179,7 @@ async function attendreAcquisitions(): Promise<void> {
 const montages: Array<{ unmount: () => void }> = []
 function monterChoix(spec: CahierFigureSpec, props: Record<string, unknown> = {}) {
   const wrapper = mount(DataChooser, {
+    attachTo: document.body,
     props: {
       open: true, discovery, loading: false, error: null,
       level: 'commune', spec, targetEncoding: null,
@@ -475,11 +476,22 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-developper]').trigger('click')
     const dialogue = w.find('[data-dialogue-developper]')
     expect(dialogue.exists()).toBe(true)
-    expect(dialogue.attributes('aria-label')).toBe(FIGURE_TERRITOIRE_DIALOGUE_LABEL)
+    expect(dialogue.element.tagName).toBe('DIALOG')
+    expect(dialogue.attributes('aria-modal')).toBe('true')
+    const titreId = dialogue.attributes('aria-labelledby')
+    expect(titreId).toBeTruthy()
+    expect(w.find(`#${titreId}`).text()).toBe(FIGURE_TERRITOIRE_DIALOGUE_LABEL)
+    expect(dialogue.find('.cahier-dialog__close').attributes('aria-label')).toBe('Fermer la fenêtre')
     expect(dialogue.find('[data-dialogue-source]').text()).toContain('EPCI X')
     expect(dialogue.findAll('[data-niveau-option]').map((n) => n.attributes('data-niveau-option'))).toEqual(['commune'])
-    expect(dialogue.find('[data-niveau-option="commune"] [data-niveau-compte]').text()).toBe('0 commune retenue sur 2')
-    expect(dialogue.find('[data-raison-developper]').text()).toBe(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
+    const compte = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
+    expect(compte).toContain('EPCI X')
+    expect(compte).toContain('filtre de la sous-barre')
+    expect(compte).toContain('0 commune retenue sur 2')
+    const raison = dialogue.find('[data-raison-developper]').text()
+    expect(raison).toContain('EPCI X')
+    expect(raison).toContain('filtre de la sous-barre')
+    expect(raison).toContain(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
     expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeDefined()
 
     // Annuler n'écrit rien.
@@ -494,7 +506,9 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w2.find('[data-territoire-cible="b1::0"]').trigger('click')
     await w2.find('[data-developper]').trigger('click')
     const dialogue2 = w2.find('[data-dialogue-developper]')
-    expect(dialogue2.find('[data-niveau-compte]').text()).toBe('1 commune retenue sur 2')
+    const compte2 = dialogue2.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
+    expect(compte2).toContain('EPCI X')
+    expect(compte2).toContain('1 commune retenue sur 2')
     expect(dialogue2.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
     const radioCommune = dialogue2.find('[data-niveau-option="commune"] input')
     expect((radioCommune.element as HTMLInputElement).checked).toBe(true)
@@ -527,8 +541,10 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect((radioDepartement.element as HTMLInputElement).checked).toBe(true)
     // Filtre figure rural : au niveau commune, 2 communes retenues sur 4 sous Bretagne.
     await dialogue.find('[data-niveau-option="commune"] input').setValue(true)
-    expect(dialogue.find('[data-niveau-option="commune"] [data-niveau-compte]').text())
-      .toBe('2 communes retenues sur 4')
+    const compteCommune = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
+    expect(compteCommune).toContain('Bretagne')
+    expect(compteCommune).toContain('filtre de la figure')
+    expect(compteCommune).toContain('2 communes retenues sur 4')
     await dialogue.find('[data-confirmer-developper]').trigger('click')
     expect(w.find('[data-dialogue-developper]').exists()).toBe(false)
     await boutonTexte(w, 'Valider').trigger('click')
@@ -546,9 +562,14 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-developper]').trigger('click')
     const dialogue = w.find('[data-dialogue-developper]')
     await dialogue.find('[data-niveau-option="commune"] input').setValue(true)
-    expect(dialogue.find('[data-niveau-option="commune"] [data-niveau-compte]').text())
-      .toBe('0 commune retenue sur 4')
-    expect(dialogue.find('[data-raison-developper]').text()).toBe(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
+    const compteZero = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
+    expect(compteZero).toContain('Bretagne')
+    expect(compteZero).toContain('filtre de la figure')
+    expect(compteZero).toContain('0 commune retenue sur 4')
+    const raisonZero = dialogue.find('[data-raison-developper]').text()
+    expect(raisonZero).toContain('Bretagne')
+    expect(raisonZero).toContain('filtre de la figure')
+    expect(raisonZero).toContain(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
     expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeDefined()
     await dialogue.find('[data-annuler-developper]').trigger('click')
     expect(w.find('[data-territoire-cible="s1"] [data-binding]').text()).toBe('Bretagne')
@@ -570,8 +591,9 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     await w.find('[data-developper]').trigger('click')
     const dialogue = w.find('[data-dialogue-developper]')
     await dialogue.find('[data-niveau-option="commune"] input').setValue(true)
-    expect(dialogue.find('[data-niveau-option="commune"] [data-niveau-compte]').text())
-      .toBe('4 communes retenues sur 4')
+    const compte = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
+    expect(compte).toContain('filtre de la figure')
+    expect(compte).toContain('4 communes retenues sur 4')
   })
 
   it('Replier : un segment générateur revient à sa source unique, un segment non développé n’offre pas Replier', async () => {
@@ -667,5 +689,179 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-territoire-cible="s2"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-serie-id="s1"]').classes()).toContain('cahier-courbe__serie--choisie')
     expect(w.find('[data-serie-id="s2"]').classes()).toContain('cahier-courbe__serie--choisie')
+  })
+
+  it('Dialogue Développer : CahierDialog natif, focus initial sur Annuler, fermeture rendant le focus au déclencheur', async () => {
+    const spec = docBarres([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)])])])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    const dialogue = w.find('[data-dialogue-developper]')
+    expect(dialogue.element.tagName).toBe('DIALOG')
+    const annuler = dialogue.find('[data-annuler-developper]')
+    expect(document.activeElement).toBe(annuler.element)
+    // Échap (cancel natif du `<dialog>`) ferme et rend le focus au bouton Développer.
+    await dialogue.trigger('cancel')
+    await flushPromises()
+    await nextTick()
+    expect(w.find('[data-dialogue-developper]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-developper]').element)
+    // La croix de CahierDialog ferme aussi et rend le focus.
+    await w.find('[data-developper]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    await w.find('[data-dialogue-developper] .cahier-dialog__close').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(w.find('[data-dialogue-developper]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-developper]').element)
+  })
+
+  it('Développer Barres : même source dans deux sous-barres à filtres distincts — comptes par groupe, aucun cumul', async () => {
+    const base = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_EPCI_X)], { filtre: rural }),
+        barre('b2', [segment(CELL2, FIXED_EPCI_X)], { filtre: littoralC }),
+      ]),
+    ])
+    const spec: CahierFigureSpec = {
+      ...base,
+      bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre littorale' } },
+    }
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    const lignes = dialogue.findAll('[data-niveau-option="commune"] [data-groupe-compte]')
+    expect(lignes).toHaveLength(2)
+    expect(lignes[0]!.text()).toContain('EPCI X')
+    expect(lignes[0]!.text()).toContain('Barre rurale')
+    expect(lignes[0]!.text()).toContain('1 commune retenue sur 2')
+    expect(lignes[1]!.text()).toContain('EPCI X')
+    expect(lignes[1]!.text()).toContain('Barre littorale')
+    expect(lignes[1]!.text()).toContain('1 commune retenue sur 2')
+    expect(dialogue.text()).not.toContain('2 communes retenues sur 4')
+    expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('Développer Barres : 0 retenu dans un groupe bloque et le motif nomme source + portée du filtre', async () => {
+    const base = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_EPCI_X)], { filtre: rural }),
+        barre('b2', [segment(CELL2, FIXED_EPCI_X)], { filtre: aucun }),
+      ]),
+    ])
+    const spec: CahierFigureSpec = {
+      ...base,
+      bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre zéro' } },
+    }
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    const lignes = dialogue.findAll('[data-niveau-option="commune"] [data-groupe-compte]')
+    expect(lignes).toHaveLength(2)
+    expect(lignes[0]!.text()).toContain('1 commune retenue sur 2')
+    expect(lignes[1]!.text()).toContain('Barre zéro')
+    expect(lignes[1]!.text()).toContain('0 commune retenue sur 2')
+    expect(dialogue.find('[data-confirmer-developper]').attributes('disabled')).toBeDefined()
+    const motif = dialogue.find('[data-raison-developper]').text()
+    expect(motif).toContain('EPCI X')
+    expect(motif).toContain('Barre zéro')
+    expect(motif).not.toContain('Barre rurale')
+    expect(motif).toContain(FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT)
+  })
+
+  it('Redévelopper un générateur Barres : niveau et placement actuels présélectionnés, ne rien changer est sans effet', async () => {
+    const segmentGen = segment(
+      CELL,
+      { kind: 'generator', source: FIXED_REGION, level: 'commune' },
+      'nouveaux-groupes',
+    )
+    const spec = docBarres([groupe('g1', [barre('b1', [segmentGen])])])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    expect((dialogue.find('[data-niveau-option="commune"] input').element as HTMLInputElement).checked).toBe(true)
+    expect((dialogue.find('[data-placement-option="nouveaux-groupes"] input').element as HTMLInputElement).checked).toBe(true)
+    await dialogue.find('[data-confirmer-developper]').trigger('click')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.barres[0]!.segments[0]).toEqual(segmentGen)
+  })
+
+  it('Redévelopper un générateur Courbe : niveau actuel présélectionné, ne rien changer est sans effet', async () => {
+    const gen: FigureTerritoryBinding = { kind: 'generator', source: FIXED_REGION, level: 'commune' }
+    const spec = docCourbe([serie('s1', gen)])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="s1"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    expect((dialogue.find('[data-niveau-option="commune"] input').element as HTMLInputElement).checked).toBe(true)
+    await dialogue.find('[data-confirmer-developper]').trigger('click')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.courbe!.series[0]!.territory).toEqual(gen)
+  })
+
+  it('Développer collectif multi-sources : seuls les niveaux communs sont offerts et présélectionnés (Région + EPCI)', async () => {
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, FIXED_REGION)]),
+        barre('b2', [segment(CELL2, FIXED_EPCI_X)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    expect(dialogue.findAll('[data-niveau-option]').map((n) => n.attributes('data-niveau-option')))
+      .toEqual(['commune'])
+    expect((dialogue.find('[data-niveau-option="commune"] input').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('Replier collectif mixte : ne replie que les cibles génératrices, les autres restent intactes', async () => {
+    const gen: FigureTerritoryBinding = { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' }
+    const spec = docBarres([
+      groupe('g1', [
+        barre('b1', [segment(CELL, gen, 'nouveaux-groupes')]),
+        barre('b2', [segment(CELL2, FIXED_REGION)]),
+      ]),
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    await w.find('[data-onglet="territoire"]').trigger('click')
+    await w.find('[data-territoire-cible="b1::0"]').trigger('click')
+    await w.find('[data-territoire-cible="b2::0"]').trigger('click')
+    expect(w.find('[data-replier]').exists()).toBe(true)
+    await w.find('[data-replier]').trigger('click')
+    expect(w.find('[data-territoire-cible="b1::0"] [data-binding]').text()).toBe('EPCI X')
+    expect(w.find('[data-territoire-cible="b2::0"] [data-binding]').text()).toBe('Bretagne')
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    const segGen = saved.bars!.bars[0]!.barres[0]!.segments[0]!
+    const segFixe = saved.bars!.bars[0]!.barres[1]!.segments[0]!
+    expect(segGen.territory).toEqual(FIXED_EPCI_X)
+    expect(segGen.placement).toBeUndefined()
+    expect(segFixe.territory).toEqual(FIXED_REGION)
+    expect(segFixe.placement).toBeUndefined()
   })
 })
