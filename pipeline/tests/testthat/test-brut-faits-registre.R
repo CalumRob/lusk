@@ -71,12 +71,15 @@ test_that("aucun builder de brut n'atteint sources_registre() (#1462)", {
   }
 })
 
-# Socle PRÉEXISTANT (relevé avant #1467, hors périmètre de #1462 : ces builders
-# ne sont pas ceux que le PR câble) des lectures directes de fragments
-# MANIFEST_* sur un chemin de brut — aucune ne résout de source OCS-GE ni ne
-# passe par `sources_pour()` ; elles restent suivies séparément. Toute lecture
-# NOUVELLE (ou OCS-GE) échoue : le résolveur unique id->fichier est
-# `sources_pour()`, appelé à la construction par `faits_registre_brut()`.
+# Socle PRÉEXISTANT (relevé avant #1467, resserré par #1473) des lectures
+# directes de fragments MANIFEST_* sur un chemin de brut — aucune n'est une
+# résolution id->fichier : le résolveur unique est `sources_pour()`, appelé à
+# la construction par `faits_registre_brut()` (#1462). #1473 a fait passer
+# par ses faits `fichier_<id>` les quatre derniers bruts qui lisaient
+# `MANIFEST_X$fichier` : subventions, DPE et DVF sortent du socle ; SIRENE
+# n'y reste que pour son contrat de normalisation (champs ODS, source,
+# vintage, dates), jamais pour un chemin. Toute lecture NOUVELLE (ou de
+# chemin) échoue : l'égalité exacte est épinglée.
 manifestes_preexistants <- list(
   # message d'erreur de lire_communes_limites : URL du WFS
   construire_brut_communes_limites = "MANIFEST_COMMUNES_LIMITES",
@@ -84,14 +87,13 @@ manifestes_preexistants <- list(
   # métadonnées source_id/vintage des assembleurs (défauts des formals)
   construire_brut_flores = "MANIFEST_FLORES",
   construire_brut_rp_chomage = "MANIFEST_RP_CHOMAGE",
-  # fichier / manifeste lus par le défaut du builder (hors périmètre #1462)
-  construire_brut_subventions = "MANIFEST_SUBVENTIONS",
-  construire_dpe_processe = "MANIFEST_DPE",
-  construire_sirene_normalise = "MANIFEST_SIRENE",
-  construire_transactions_dvf = "MANIFEST_DVF"
+  # contrat de normalisation SIRENE (champs ODS, source, vintage, dates) :
+  # le chemin du fichier vient désormais du fait `fichier_sirene_snapshot`
+  # (#1473) — le fragment n'est plus lu pour résoudre un fichier
+  construire_sirene_normalise = "MANIFEST_SIRENE"
 )
 
-test_that("aucun builder de brut ne lit un fragment MANIFEST_* hors socle préexistant (#1462)", {
+test_that("aucun builder de brut ne lit un fragment MANIFEST_* hors socle préexistant (#1462/#1473)", {
   for (b in builders_bruts()) {
     attendus <- manifestes_preexistants[[b]]
     if (is.null(attendus)) attendus <- character(0)
@@ -230,6 +232,47 @@ test_that("les commandes de brut ne changent que sur une ligne qu'elles déclare
   })
   expect_identical(commandes_changees(reference, apres_ocsge),
                    c("brut_artificialisation", "brut_surface_routiere"))
+})
+
+test_that("les quatre bruts #1473 reçoivent leurs chemins en faits littéraux du registre", {
+  commandes <- grappes_brut_commandes()
+  propre <- function(nom) gsub("\\s+", "", commandes[[nom]])
+  attendu <- function(ids) {
+    vapply(ids, function(id) {
+      paste0("fichier_", suffixe_source_cible(id), "=\"",
+             file.path("data/raw", sources_pour(id)$fichier[[1L]]), "\"")
+    }, character(1))
+  }
+  cas <- list(
+    brut_subventions = registre_agregats()[["subventions"]]$sources,
+    brut_dpe = registre_agregats()[["dpe"]]$sources,
+    brut_sirene = registre_agregats()[["eco_activites"]]$sources,
+    brut_prix_dvf = registre_agregats()[["prix_dvf"]]$sources
+  )
+  for (nom in names(cas)) {
+    for (fait in attendu(cas[[nom]])) {
+      expect_true(grepl(fait, propre(nom), fixed = TRUE),
+                  info = paste(nom, fait))
+    }
+  }
+  # chaque ligne du registre que CES bruts déclarent ne déplace que SA
+  # commande — son chemin est un littéral figé à la construction
+  lignes_reelles <- sources_registre()
+  reference <- commandes
+  for (cas_ligne in list(
+    list(id = "dpe_35", brut = "brut_dpe"),
+    list(id = "subventions_scdl", brut = "brut_subventions"),
+    list(id = "sirene_snapshot", brut = "brut_sirene"),
+    list(id = "dvf_2025_dep56", brut = "brut_prix_dvf"))) {
+    modifiee <- lignes_reelles
+    modifiee$fichier[modifiee$id == cas_ligne$id] <-
+      paste0("autre-", cas_ligne$id, ".bin")
+    avec_registre_sources(modifiee, {
+      apres <- grappes_brut_commandes()
+    })
+    expect_identical(commandes_changees(reference, apres), cas_ligne$brut,
+                     info = cas_ligne$id)
+  }
 })
 
 test_that("un pin SHA-256 mal formé refuse à la construction des faits (#1462/#1467)", {

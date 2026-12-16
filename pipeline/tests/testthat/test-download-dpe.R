@@ -254,7 +254,7 @@ test_that("lire_dpe_caches combine les caches .rds du manifeste", {
     )
   }
 
-  res <- lire_dpe_caches(cache)
+  res <- lire_dpe_caches(file.path(cache, MANIFEST_DPE$fichier))
   expect_equal(nrow(res), 4)
   expect_setequal(res$code_departement_ban, c("22", "29", "35", "56"))
 })
@@ -266,7 +266,8 @@ test_that("lire_dpe_caches échoue si un cache département manque", {
 
   readr::write_rds(tibble::tibble(x = 1), file.path(cache, "dpe_22.rds"))
 
-  expect_error(lire_dpe_caches(cache), "Cache DPE absent")
+  expect_error(lire_dpe_caches(file.path(cache, MANIFEST_DPE$fichier)),
+               "Cache DPE absent")
 })
 
 test_that("construire_dpe_processe enchaîne download (faux pulls) et nettoyage", {
@@ -277,7 +278,17 @@ test_that("construire_dpe_processe enchaîne download (faux pulls) et nettoyage"
   tire <- new.env()
   download_sources(manifeste_dpe_factice(tire), cache)
 
-  processe <- construire_dpe_processe(cache)
+  # Issue #1473 : les quatre chemins sont les faits `fichier_dpe_<dd>` que le
+  # graphe fige (faits_registre_brut()) et passe au builder.
+  chemin <- function(id) {
+    file.path(cache, MANIFEST_DPE$fichier[MANIFEST_DPE$id == id])
+  }
+  processe <- construire_dpe_processe(
+    cache,
+    fichier_dpe_22 = chemin("dpe_22"),
+    fichier_dpe_29 = chemin("dpe_29"),
+    fichier_dpe_35 = chemin("dpe_35"),
+    fichier_dpe_56 = chemin("dpe_56"))
 
   # un DPE maison par département, actif : une ligne par département,
   # étiquette normalisée, code commune 5 chiffres porté

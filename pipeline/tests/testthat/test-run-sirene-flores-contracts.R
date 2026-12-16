@@ -145,7 +145,8 @@ executer_phase_sources <- function(cache, sortie) {
   download_sources(MANIFEST_FLORES, cache = cache, mode = "full")
 
   sirene <- construire_sirene_normalise(
-    cache = cache, sortie = file.path(sortie, "sirene_snapshot.rds")
+    cache = cache, sortie = file.path(sortie, "sirene_snapshot.rds"),
+    fichier_sirene_snapshot = file.path(cache, MANIFEST_SIRENE$fichier)
   )
   # #1450 PR2 : les cibles d'extraction du graphe tournent AVANT le brut —
   # le helper rejoue exactement leurs commandes (extracteur unique).

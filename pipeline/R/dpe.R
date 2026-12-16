@@ -190,22 +190,27 @@ MANIFEST_DPE <- tibble::tibble(
 )
 
 # lire_dpe_caches --------------------------------------------------------------
-# Lit les caches .rds du manifeste (un par département) et les combine en une
+# Lit les caches .rds départementaux aux chemins fournis (les faits
+# `fichier_dpe_<dd>` figés par le graphe, faits_registre_brut(), #1473 : le
+# lecteur ne résout plus les noms depuis MANIFEST_DPE) et les combine en une
 # seule table brute — l'entrée du nettoyage. Échoue fort si un cache manque :
 # une source manuelle jamais téléchargée doit être visible, pas silencieuse.
-lire_dpe_caches <- function(cache = "data/raw", manifest = MANIFEST_DPE) {
-  cibles <- file.path(cache, manifest$fichier)
-  manquants <- cibles[!file.exists(cibles)]
+lire_dpe_caches <- function(chemins) {
+  manquants <- chemins[!file.exists(chemins)]
   if (length(manquants) > 0) {
     stop("Cache DPE absent : ",
          paste(basename(manquants), collapse = ", "), ".", call. = FALSE)
   }
-  dplyr::bind_rows(lapply(cibles, readRDS))
+  dplyr::bind_rows(lapply(chemins, readRDS))
 }
 
 # construire_dpe_processe ------------------------------------------------------
 # Le brut DPE (`brut_dpe`, issue #1424 S7 P2) : lire les caches et nettoyer
 # en table DPE processée (une ligne par logement-équivalent, nettoyer_dpe.R).
-construire_dpe_processe <- function(cache = "data/raw") {
-  nettoyer_dpe(lire_dpe_caches(cache))
+# Les quatre chemins sont des faits du registre figés par le graphe (#1473).
+construire_dpe_processe <- function(cache = "data/raw",
+                                    fichier_dpe_22, fichier_dpe_29,
+                                    fichier_dpe_35, fichier_dpe_56) {
+  nettoyer_dpe(lire_dpe_caches(c(fichier_dpe_22, fichier_dpe_29,
+                                 fichier_dpe_35, fichier_dpe_56)))
 }

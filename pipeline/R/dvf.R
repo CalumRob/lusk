@@ -180,13 +180,36 @@ nettoyer_transactions_dvf <- function(transactions) {
 # dans le cache brut, assemble (bind_rows), nettoie, garde la Bretagne et
 # persiste la table des transactions traitée (data/processed). Idempotent par
 # construction : les fichiers du cache ne sont jamais relus tant qu'ils n'ont
-# pas changé (download_sources gère le cache). `manifest` est paramétrable pour
-# que les tests pointent un mini-manifeste sur des fixtures locales — jamais de
-# réseau dans la boucle de test.
-construire_transactions_dvf <- function(cache = "data/raw",
-                                        sortie = "data/processed/transactions_dvf.rds",
-                                        manifest = MANIFEST_DVF) {
-  tables <- lapply(file.path(cache, manifest$fichier), lire_transactions_dvf)
+# pas changé (download_sources gère le cache). Issue #1473 : les VINGT chemins
+# (millésime × département) sont des faits du registre figés par le graphe
+# (`fichier_dvf_<annee>_dep<dd>`, faits_registre_brut()) — le builder ne
+# résout plus les noms depuis MANIFEST_DVF.
+construire_transactions_dvf <- function(
+    cache = "data/raw",
+    sortie = "data/processed/transactions_dvf.rds",
+    fichier_dvf_2021_dep22, fichier_dvf_2021_dep29,
+    fichier_dvf_2021_dep35, fichier_dvf_2021_dep56,
+    fichier_dvf_2022_dep22, fichier_dvf_2022_dep29,
+    fichier_dvf_2022_dep35, fichier_dvf_2022_dep56,
+    fichier_dvf_2023_dep22, fichier_dvf_2023_dep29,
+    fichier_dvf_2023_dep35, fichier_dvf_2023_dep56,
+    fichier_dvf_2024_dep22, fichier_dvf_2024_dep29,
+    fichier_dvf_2024_dep35, fichier_dvf_2024_dep56,
+    fichier_dvf_2025_dep22, fichier_dvf_2025_dep29,
+    fichier_dvf_2025_dep35, fichier_dvf_2025_dep56) {
+  chemins <- c(
+    fichier_dvf_2021_dep22, fichier_dvf_2021_dep29,
+    fichier_dvf_2021_dep35, fichier_dvf_2021_dep56,
+    fichier_dvf_2022_dep22, fichier_dvf_2022_dep29,
+    fichier_dvf_2022_dep35, fichier_dvf_2022_dep56,
+    fichier_dvf_2023_dep22, fichier_dvf_2023_dep29,
+    fichier_dvf_2023_dep35, fichier_dvf_2023_dep56,
+    fichier_dvf_2024_dep22, fichier_dvf_2024_dep29,
+    fichier_dvf_2024_dep35, fichier_dvf_2024_dep56,
+    fichier_dvf_2025_dep22, fichier_dvf_2025_dep29,
+    fichier_dvf_2025_dep35, fichier_dvf_2025_dep56
+  )
+  tables <- lapply(chemins, lire_transactions_dvf)
   brut <- dplyr::bind_rows(tables)
 
   propres <- nettoyer_transactions_dvf(brut) %>%
