@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   catalogue,
   cleTerritoire,
+  ErreurReferencePerimee,
   etatSession,
   reference,
   ressource,
@@ -451,5 +452,86 @@ describe('couche de données v2 — lignes alignées des ressources', () => {
     expect(lue.referenceVersion).toBe(REF)
     expect(lue.contentHash).toBe(HASH_B)
     expect(etatSession().value.miseAJourRequise).toBe(false)
+  })
+})
+
+describe('couche de données v2 — session épinglée à la référence', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('refuse une réponse d’une autre référence, sans jamais la mélanger, et lève l’état de rechargement', async () => {
+    const fetchMock = installerFetch({
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite], { ref: 'ref-2026-2' })),
+    })
+    const etat = etatSession()
+
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'reference_divergente',
+      chemin: `${CHEMIN_VALEURS}/densite`,
+    })
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+
+    // Once latched, no later call may mix or return cached data.
+    await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    await expect(ressource('une_autre')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    await expect(catalogue()).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
+  })
+
+  it('refuse un catalogue d’une autre référence et invalide aussi une ressource déjà en cache', async () => {
+    const fetchMock = installerFetch({
+      catalogue: () => reponseJson({
+        reference_version: 'ref-2026-2',
+        resources: [entreeCatalogue('densite', { ref: 'ref-2026-2' })],
+      }),
+      valeurs: () => reponseJson(corpsValeurs('densite', [ligneDensite])),
+    })
+    const etat = etatSession()
+
+    const lue = await ressource('densite')
+    expect(lue.referenceVersion).toBe(REF)
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: false })
+
+    const echec = await catalogue().catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({ origine: 'reference_divergente', chemin: CHEMIN_CATALOGUE })
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+
+    await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    expect(urls(fetchMock)).toEqual([
+      CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`, CHEMIN_CATALOGUE,
+    ])
+  })
+
+  it('refuse un 409 du serveur (référence périmée) et lève le même état de rechargement', async () => {
+    const fetchMock = installerFetch({
+      valeurs: () => reponseJson({
+        detail: {
+          code: 'stale_reference',
+          message: 'resource is aligned to another reference',
+          resource_reference_version: 'ref-old',
+          reference_version: 'ref-new',
+        },
+      }, 409),
+    })
+    const etat = etatSession()
+
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({
+      code: 'reference_perimee',
+      origine: 'http_409',
+      statut: 409,
+      codeApi: 'stale_reference',
+      chemin: `${CHEMIN_VALEURS}/densite`,
+    })
+    expect(etat.value).toEqual({ referenceVersion: REF, miseAJourRequise: true })
+
+    await expect(ressource('densite')).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    await expect(reference()).rejects.toBeInstanceOf(ErreurReferencePerimee)
+    expect(urls(fetchMock)).toEqual([CHEMIN_REFERENCE, `${CHEMIN_VALEURS}/densite`])
   })
 })
