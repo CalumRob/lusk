@@ -259,4 +259,57 @@ describe('Atelier - ordre de chargement des pages (#1544)', () => {
     expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
     expect(wrapper.text()).not.toContain('boom perime')
   })
+
+  it("ignore un resultat perime resolu avec succes quand on revient d'une page en cache (A->B->A)", async () => {
+    const cahier: Cahier = {
+      ...CAHIER_TROIS_PAGES,
+      id: 'cahier-race-succes',
+      title: 'Race succes',
+      pages: [
+        pageAvecFigure('pb', 'Page B', 'p2x', 'p2y'),
+        pageAvecFigure('pa', 'Page A', 'p1x', 'p1y'),
+      ],
+    } as unknown as Cahier
+
+    const { fetchMock, enAttente, base } = apiDifferee()
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await monter(cahier)
+
+    // B chargee ; precharge de A en vol.
+    for (const attente of enAttente.splice(0)) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="pb"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
+    expect(enAttente.map(({ url }) => url).sort()).toEqual([
+      avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
+    ])
+    const lecturesPerimees = enAttente.splice(0)
+
+    // B -> A (rejoint la precharge en vol), puis A -> B (cache, pas de lecture).
+    const versA = wrapper.findAll('[data-sommaire-id="pa"] a')
+    await versA[versA.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    const versB = wrapper.findAll('[data-sommaire-id="pb"] a')
+    await versB[versB.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(enAttente).toHaveLength(0)
+
+    // La lecture perimee de A aboutit avec succes : elle ne doit pas s'appliquer sur B.
+    for (const attente of lecturesPerimees) attente.resoudre(await base(attente.url))
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="pb"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
+
+    // Nouvelle session (cache vide) : sans l'invalidation du chemin sans lecture,
+    // le handler perime aurait marque A "pret" et aucun nouveau read ne partirait.
+    const { fetchMock: fetchMock2, enAttente: enAttente2, base: base2 } = apiDifferee()
+    vi.stubGlobal('fetch', fetchMock2)
+
+    await versA[versA.length - 1]!.trigger('click')
+    await stabiliser(wrapper)
+    expect(enAttente2.map(({ url }) => url).sort()).toEqual([
+      avecVersion('/api/v2/values/p1x'), avecVersion('/api/v2/values/p1y'),
+    ])
+    for (const attente of enAttente2.splice(0)) attente.resoudre(await base2(attente.url))
+    await stabiliser(wrapper)
+    expect(wrapper.find('[data-page="pa"] .cahier-scatter-points').findAll('circle').length).toBeGreaterThan(0)
+  })
 })
