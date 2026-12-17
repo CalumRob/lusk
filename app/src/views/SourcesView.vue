@@ -75,6 +75,7 @@ const sources = computed(() => (catalogue.value ? sourcesDuCatalogue(catalogue.v
         :key="source.cle"
         class="source-record"
         :data-source-id="source.sourceId"
+        :data-vintage-id="source.vintageId"
       >
         <header class="source-record__header">
           <div>
