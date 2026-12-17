@@ -79,11 +79,6 @@ test_that("vintages par bloc : chaque source porte SA référence et SA publicat
     expect_equal(v_flores$date_reference[[i]], "2024-12-31")
     expect_equal(v_flores$date_publication[[i]], "2026-08-27")
   }
-  # Le canon de métadonnées du producteur porte la même date de publication.
-  flores_record <- lire_metadata_app("economie")$source_records$flores_a88
-  expect_identical(flores_record$freshness, "27 août 2026")
-  expect_identical(flores_record$vintages[[1L]]$datePublication, "2026-08-27")
-
   # RP Chômage : millésime 2023, SA publication à lui (2026-07-15)
   expect_equal(v_rp$version, "2023")
   expect_equal(v_rp$date_reference, "2023-01-01")

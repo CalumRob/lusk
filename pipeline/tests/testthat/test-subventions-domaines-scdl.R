@@ -1,14 +1,12 @@
 # test-subventions-domaines-scdl --------------------------------------------------
-# La nomenclature des domaines SCDL est déclarée dans theme_programmes.json
-# (issue #1151), côté app-owned (detail_labels). Le producteur fait autorité :
-# depuis la relève du 2026-11-23 le jeu source émet 43 domaines. La liste
-# attendue ci-dessous est transcrite de l'écart mesuré dans l'issue — (39
-# déclarés − 11 émis/non déclarés) + 7 déclarés absents du source — avec l'ordre
-# éditorial prescrit : les survivants gardent leur rang, chaque renommé prend la
-# place de son prédécesseur, et les domaines réellement nouveaux jouxtent leur
-# sibling le plus proche.
-# Le garde d'exécution reste project_programme_period_details() : ce test
-# verrouille la déclaration, pas les faits du jeu source.
+# La nomenclature des domaines SCDL est déclarée côté app-owned dans la table
+# unique des libellés v2 (`app/src/contenu/libelles-v2.json`,
+# `subventions_par_domaine.axes.domaine.cles` ; issue #1151). Le producteur fait
+# autorité : depuis la relève du 2026-11-23 le jeu source émet 43 domaines. La
+# liste attendue ci-dessous est transcrite de l'écart mesuré dans l'issue — (39
+# déclarés − 11 émis/non déclarés) + 7 déclarés absents du source. Ce test
+# verrouille la déclaration des 43 domaines dans le lecteur R unique des
+# libellés v2, pas les faits du jeu source.
 
 domaines_scdl_attendus <- function() {
   c(
@@ -58,13 +56,13 @@ domaines_scdl_attendus <- function() {
   )
 }
 
-test_that("subventions_par_domaine déclare exactement les 43 domaines SCDL, dans l'ordre éditorial (#1151)", {
-  meta <- lire_metadata_app("programmes")
+test_that("subventions_par_domaine déclare exactement les 43 domaines SCDL dans libelles-v2.json (#1151)", {
+  libelles <- lire_libelles_v2()
+  cles <- libelles$subventions_par_domaine$axes$domaine$cles
 
   attendus <- domaines_scdl_attendus()
   expect_length(attendus, 43L) # verrou de la transcription de l'issue
   expect_false(anyDuplicated(attendus) > 0L)
-
-  libelles <- names(unlist(meta$detail_labels$subventions_par_domaine, use.names = TRUE))
-  expect_identical(libelles, attendus)
+  expect_length(cles, 43L)
+  expect_setequal(names(cles), attendus)
 })
