@@ -22,6 +22,17 @@ export const compositionBarres: DescripteurCompositionMarque = {
     return spec.bars ? cellulesDesBarres(spec.bars) : []
   },
 
+  ciblesCouleur(spec) {
+    if (!spec.bars) return []
+    return sousBarres(spec.bars).flatMap((sous) =>
+      sous.barre.segments.map((segment, index) => ({
+        key: `${idBarre(sous.barre, sous.indexPlat)}#${index}`,
+        level: niveauLecteurBinding(segment.territory, spec.rows.level),
+        territory: segment.territory,
+        cell: segment.cell,
+      })))
+  },
+
   filtresUnits(spec) {
     if (!spec.bars) return []
     return sousBarres(spec.bars).flatMap((sous) => sous.barre.segments.map((segment) => segment.filtre))

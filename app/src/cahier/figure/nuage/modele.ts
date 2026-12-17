@@ -10,52 +10,29 @@
 
 import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
-import { celluleStatusReason } from '@/payload/celluleStatus'
 import type { Territoire } from '@/payload/types'
 
 import {
-  FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW,
-  FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
+  FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
-import { computeNumericColourScale } from '../core/echelleNumerique'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
+import { composerCouleur, type CibleCouleur } from '../core/couleurComposition'
 import {
   analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
-import type { CohortIndexMap } from '../core/cohortes'
+
 import type {
   ComposeFigureInput, FigureAxis, FigureColourLegend, FigureLegendEntry, FigureModel,
   FigureNonTracee, FigurePoint, FigureTerritory,
 } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
-import { ECHELLE_COULEUR_DEFAUT, paletteCategorielleParDefaut } from '../echellesCouleur'
-import { attributReference, categoriesReference, indexReference, type CategorieReference } from '../referencesCouleur'
+
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type { CahierFigureSpec, FigureLevel } from '../types'
 
-interface ColourResolution {
-  value: number | null
-  reason: string | null
-}
-
-function resolveColour(
-  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
-  level: FigureLevel,
-  territory: { territoire: string },
-  cohorts: CohortIndexMap,
-): ColourResolution {
-  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
-  if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
-  if (cohort.availability.status === 'publication_unavailable') return { value: null, reason: FIGURE_REASON_PUBLICATION }
-  if (cohort.availability.status === 'unsupported_shape') return { value: null, reason: FIGURE_REASON_SHAPE }
-  const row = cohort.rows.get(territory.territoire)
-  if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
-  if (row.value === null) return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
-  return { value: row.value, reason: null }
-}
 
 function resourceOf(
   discovery: readonly FigureDiscoveryResource[],
@@ -138,13 +115,8 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const index = indexCohorts(admitted)
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
-  const colourSource = spec.encodings.colour
-  const colourReference = colourSource && 'kind' in colourSource && colourSource.kind === 'reference' ? attributReference(colourSource.attribute) : undefined
-  const colourCell = colourSource && !('kind' in colourSource) ? colourSource : undefined
   const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
   const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined
-  const colourResource = colourCell ? resourceOf(discovery, colourCell.resource) : undefined
-  const colourUnit = colourCell ? celluleUnit(colourResource, colourCell) : null
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
   // Filtre de population (#1089) : le Nuage applique inclusion + membres. Une
@@ -153,19 +125,8 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: input.cahierTerritory ?? null }
   // Expression invalide (#1089 revue) : erreur honnête, jamais de données non filtrées.
   const filtreResolu = resoudreFiltre(spec.filtre)
-  const colourValuesByKey = new Map<string, number>()
-  // Couleur référence (#1369 r17) : catégorie résolue par territoire, sans lecture.
-  const referenceParId = colourReference ? indexReference(reference) : null
-  const colourCategoryByKey = new Map<string, CategorieReference>()
-  // Une échelle de couleur existe dès que Couleur est posée : l'échelle
-  // enregistrée, sinon le défaut (une palette catégorielle choisie l'emporte).
-  // Des catégories stockées ne peuvent viser que la variable courante : éditer
-  // la Couleur purge `colours` (#1369 r15, specApresEditionFigure).
-  const categories = spec.colours?.categories
-  const hasCategories = Boolean(categories && Object.keys(categories).length)
-  const colourScale = colourCell
-    ? (spec.colours?.scale ?? (hasCategories ? undefined : ECHELLE_COULEUR_DEFAUT))
-    : undefined
+  // Cibles couleur collectées pour les points tracés (loi unique #1539).
+  const ciblesCouleur: CibleCouleur[] = []
 
   for (const territory of rows) {
     const identity = territoryIdentity(territory)
@@ -176,7 +137,6 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
     const reasons: string[] = []
     let x: number | null = null
     let y: number | null = null
-    let colourValue: number | undefined
     if (recalculMembres && analyseFiltre.passants.length === 0) {
       reasons.push(FIGURE_REASON_FILTRE_AUCUN_MEMBRE)
     } else if (xCell) {
@@ -207,30 +167,10 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
         }
       }
     }
-    if (colourCell && colourScale) {
-      if (recalculMembres && analyseFiltre.passants.length > 0) {
-        const recalcule = recalculerValeurSurPassants(colourCell, analyseFiltre, contexteFiltre)
-        if (recalcule.valeur !== null && Number.isFinite(recalcule.valeur)) {
-          colourValue = recalcule.valeur
-        }
-      } else if (!recalculMembres) {
-        const resolved = resolveColour(colourCell, level, territory, index)
-        if (resolved.value !== null && Number.isFinite(resolved.value)) {
-          colourValue = resolved.value
-        }
-      }
-      // Missing/non-numeric colour value must not exclude a plotted x/y point (#1336).
-    }
     if (!reasons.length && x !== null && y !== null) {
-      if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(territory.territoire, colourValue)
-      if (colourReference && referenceParId) {
-        const categorie = colourReference.resolve(territory, referenceParId)
-        if (categorie) colourCategoryByKey.set(territory.territoire, categorie)
-      }
+      ciblesCouleur.push({ key: territory.territoire, territory, level, analyseFiltre })
       points.push({ key: territory.territoire, territory: identity, x, y,
-        isFocal: focusTerritoryId === territory.territoire,
-        ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}),
-        ...(colourCategoryByKey.has(territory.territoire) ? { colourKey: colourCategoryByKey.get(territory.territoire)!.key } : {}) })
+        isFocal: focusTerritoryId === territory.territoire })
     } else {
       nonTracees.push({ territory: identity, reasons })
     }
@@ -256,44 +196,17 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
       .flatMap((niveau) => cellulesDuNuage(spec).map((cell) => ({ cell, level: niveau }))),
   ], cohorts)
 
-  let colourLegend: FigureColourLegend | undefined
-  const legendEntries: FigureLegendEntry[] = []
-  if (colourScale && colourCell) {
-    const scaleTitle = celluleTitreAxe(colourResource, colourCell)
-    const computed = computeNumericColourScale(colourValuesByKey, colourScale, scaleTitle, colourUnit)
-    if (computed) {
-      for (const point of points) {
-        const color = computed.pointColors.get(point.key)
-        if (color) point.fill = color
-      }
-      colourLegend = computed.legend
-      for (const band of computed.legend.bands) {
-        legendEntries.push({ key: band.key, label: band.label, marker: 'dot', color: band.color })
-      }
-    }
-  }
-  if (colourReference && !colourLegend) {
-    // Une branche, un mécanisme (#1369 r17) : catégories présentes dans l'ordre
-    // du registre, palette catégorielle partagée par rang, couleurs choisies
-    // par clé quand l'auteur les a nommées. Sans attribut résolu : pas de remplissage.
-    const presentes = categoriesReference(colourReference, reference, level)
-      .filter((categorie) => [...colourCategoryByKey.values()].some((v) => v.key === categorie.key))
-    if (presentes.length) {
-      const palette = paletteCategorielleParDefaut().colors
-      const personnalisees = spec.colours?.categories ?? {}
-      const couleurDe = new Map(presentes.map((categorie, rang) => [
-        categorie.key,
-        personnalisees[categorie.key] ?? palette[rang % Math.max(1, palette.length)] ?? '',
-      ]))
-      for (const point of points) {
-        const categorie = colourCategoryByKey.get(point.key)
-        const couleur = categorie ? couleurDe.get(categorie.key) : undefined
-        if (couleur) point.fill = couleur
-      }
-      for (const categorie of presentes) {
-        legendEntries.push({ key: categorie.key, label: categorie.label, marker: 'dot', color: couleurDe.get(categorie.key) })
-      }
-    }
+  // Loi couleur unique (#1539) : référence (ordre registre), numérique (recalcul filtre), manquant jamais zéro.
+  const resultatCouleur = composerCouleur({ spec, reference, index, discovery, contexteFiltre, cibles: ciblesCouleur })
+  const colourLegend: FigureColourLegend | undefined = resultatCouleur.colourLegend
+  const legendEntries: FigureLegendEntry[] = [...resultatCouleur.legendEntries]
+  for (const point of points) {
+    const color = resultatCouleur.fillByKey.get(point.key)
+    if (color) point.fill = color
+    const colourValue = resultatCouleur.colourValueByKey.get(point.key)
+    if (colourValue !== undefined) point.colourValue = colourValue
+    const colourKey = resultatCouleur.colourKeyByKey.get(point.key)
+    if (colourKey) point.colourKey = colourKey
   }
   if (!legendEntries.length) {
     legendEntries.push({ key: 'series', label: legende, marker: 'dot' })

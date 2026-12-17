@@ -20,6 +20,16 @@ export const compositionCourbe: DescripteurCompositionMarque = {
     return spec.courbe ? cellulesDesCourbes(spec.courbe) : []
   },
 
+  ciblesCouleur(spec) {
+    if (!spec.courbe) return []
+    return spec.courbe.series.map((serie, index) => ({
+      key: `${serie.cell.resource}-${index}`,
+      level: niveauLecteurBinding(serie.territory, spec.rows.level),
+      territory: serie.territory,
+      cell: serie.cell,
+    }))
+  },
+
   filtresUnits() {
     return []
   },
