@@ -245,7 +245,8 @@ class InlineProfileContractTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            citations = run(citations_raw)
+            with patch("network.source_attributions_path", return_value=attribution_path):
+                citations = run(citations_raw)
             self.assertEqual({item["profile"]: item["decision"] for item in citations.outputs},
                 {"inspection": "rendered", "inline": "reused-output"})
 
@@ -258,7 +259,8 @@ class InlineProfileContractTests(unittest.TestCase):
             )
             unrelated_text += '"unconsumed-record","Not rendered","https://example.invalid/unconsumed"\n'
             unrelated_path.write_text(unrelated_text, encoding="utf-8")
-            unrelated = run(unrelated_raw)
+            with patch("network.source_attributions_path", return_value=unrelated_path):
+                unrelated = run(unrelated_raw)
             self.assertEqual({item["decision"] for item in unrelated.outputs}, {"reused-output"})
 
             ocs_raw = self._raw_variant(root / "ocsge", car_y=55, base=raw)
@@ -296,12 +298,14 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             inline_raw = self._raw_variant(root / "inline-no-inspection-inputs", car_y=55, base=raw)
-            (inline_raw.parent.parent / "inst" / "extdata" / "sources_attributions.csv").unlink()
             shutil.rmtree(inline_raw.parent / "extracted" / "ocsge")
             inline_only = run(inline_raw, profiles=("inline",), destination=output / "inline-only")
             self.assertEqual(len(inline_only.outputs), 1)
-            with self.assertRaises(FileNotFoundError):
-                run(inline_raw, profiles=("inspection",), destination=output / "missing-inspection")
+            missing_attributions = root / "missing-sources_attributions.csv"
+            with patch("network.source_attributions_path", return_value=missing_attributions):
+                with self.assertRaises(FileNotFoundError) as missing_error:
+                    run(inline_raw, profiles=("inspection",), destination=output / "missing-inspection")
+            self.assertIn(str(missing_attributions), str(missing_error.exception))
             changed_shape = run(inline_raw, profiles=("inline",), geometry_variant=True)
             self.assertEqual({item["decision"] for item in changed_shape.outputs}, {"rendered"})
             self.assertEqual(next(item["decision"] for item in changed_shape.qa["stage_report"]
@@ -665,7 +669,13 @@ class InlineProfileContractTests(unittest.TestCase):
         adapter = NetworkAdapter(raw, cache_root=root / "network-cache")
         adapter.family_config = {**adapter.family_config,
             "scope": {"analytical_departments": ["35"]}}
-        binding = build_full_map_set(raw, family_config=adapter.family_config)
+        territory_registry = root / "territory-registry.json"
+        territory_registry.write_text(json.dumps([
+            {"territoire": "35", "type": "departement", "nom": "Ille-et-Vilaine"},
+            {"territoire": "53", "type": "region", "nom": "Bretagne"},
+        ]), encoding="utf-8")
+        binding = build_full_map_set(raw, family_config=adapter.family_config,
+                                     territory_registry_path=territory_registry)
         recipe = network_recipe()
         renderer_identity = adapter.render_identity()
         output = root / "production-output"
