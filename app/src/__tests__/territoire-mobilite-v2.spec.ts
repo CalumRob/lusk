@@ -156,15 +156,13 @@ afterEach(() => {
 })
 
 describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => {
-  it('lit le Cahier v2, montre le lien Atelier et aucun onglet de thème v1', async () => {
+  it('lit le Cahier v2 et aucun onglet de thème v1', async () => {
     const fetchMock = installerFetch()
     const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite#p=partage-de-lespace-public')
 
     expect(wrapper.get('.fiche-en-tete h1').text()).toBe('Commune A')
     expect(wrapper.find('.theme-tabs').exists()).toBe(false)
-    const atelier = wrapper.get('.fiche-lien-atelier')
-    expect(atelier.text()).toBe('Ouvrir dans l’Atelier')
-    expect(atelier.attributes('href')).toBe('/atelier')
+    expect(wrapper.find('.fiche-lien-atelier').exists()).toBe(false)
     expect(wrapper.get('.echelle-territoriale').text()).toContain('EPCI X')
     expect(wrapper.find('.mobilite-comparison-bars').exists()).toBe(true)
 

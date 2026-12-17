@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * La page Territoire — depuis #1505, le Cahier Mobilité sur la couche v2,
- * plus « Ouvrir dans l'Atelier ».
+ * La page Territoire - depuis #1505, le Cahier Mobilité sur la couche v2.
  *
  * Les figures déclarent leurs Cellules et l'acquisition partagée (`@/cellules`)
  * lit la page visible d'abord ; les autres pages sont préchargées en arrière
@@ -609,11 +608,7 @@ function retryAcquisitionTheme(): void {
       :titre="nomTerritoire"
       :type-label="nomType"
       :echelons="echelons"
-    >
-      <template #actions>
-        <RouterLink class="fiche-lien-atelier" to="/atelier">Ouvrir dans l’Atelier</RouterLink>
-      </template>
-    </EnTeteEditorial>
+    />
     <EnTeteEditorial v-else :fil="filAriane">
       <div
         v-if="chargementFiche"
@@ -736,20 +731,4 @@ function retryAcquisitionTheme(): void {
   max-width: 1640px;
 }
 
-.fiche-lien-atelier {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-primary);
-  color: var(--text-primary);
-  font: var(--text-caption);
-  text-decoration: none;
-}
-
-.fiche-lien-atelier:hover {
-  background: var(--surface-tertiary);
-}
 </style>
