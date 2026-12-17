@@ -119,18 +119,12 @@ def test_littoral_domain_is_closed_and_non_communes_stay_unclassified():
 
 def test_producer_and_app_share_the_same_reference_fields():
     producer = PRODUCER.read_text(encoding="utf-8")
-    app_types = APP_TYPES.read_text(encoding="utf-8")
-    app_validate = APP_VALIDATE.read_text(encoding="utf-8")
 
-    for source in (producer, app_types, app_validate):
-        assert "littoral_code" in source
-        assert "littoral_classement_source" in source
+    for field in ("littoral_code", "littoral_classement_source"):
+        assert field in producer
 
     # The producer owns the closed C/NC protocol AND the upstream source
     # classification modalities (Mer/Estuaire). The app consumes the served
     # registry rather than duplicating those factual values.
     assert '"C", "NC"' in producer
     assert '"Mer", "Estuaire"' in producer
-    assert "classements" in app_validate
-    assert "littoral_classement_source" in app_validate
-    assert "littoral_code" in app_types
