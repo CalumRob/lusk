@@ -79,9 +79,14 @@ describe('bascule #410 — l’hygiène des liens internes', () => {
 
   it('enregistre les destinations de la nouvelle architecture', () => {
     const chemins = new Set<string>(routes.map((r) => r.path))
-    for (const chemin of ['/', '/sources', '/a-propos', '/indicateurs']) {
+    for (const chemin of ['/', '/sources', '/a-propos']) {
       expect(chemins.has(chemin), chemin).toBe(true)
+      expect(chemins.has('/methodologie')).toBe(false)
     }
-    expect(chemins.has('/methodologie')).toBe(false)
+    // Les surfaces retirées avec l'API v1 (#1507) ne sont plus des routes du
+    // site : le catch-all les rend en page introuvable, sans redirection.
+    expect(chemins.has('/indicateurs')).toBe(false)
+    expect(chemins.has('/indicateurs/:theme/:indicator')).toBe(false)
+    expect(chemins.has('/:pathMatch(.*)*')).toBe(true)
   })
 })

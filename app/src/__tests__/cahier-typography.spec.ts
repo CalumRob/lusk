@@ -82,8 +82,6 @@ const prototypeVueSources = readdirSync(prototypeDirectory)
  */
 const NATIVE_TITLE_ALLOWLIST = new Map<string, RegExp>([
   ['CahierRank.vue', /class="cahier-rank/u],
-  ['VarianteCahier.vue', /class="tuile-classement"/u],
-  ['VarianteFil.vue', /class="bandeau-rang"/u],
   ['VarianteCahierLibre.vue', /class="page-heading-territory"/u],
 ])
 const NATIVE_TAG_WITH_TITLE = /<([a-z][\w-]*)\b[^>]*?\s:?title=/gu

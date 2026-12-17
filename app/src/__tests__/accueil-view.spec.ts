@@ -74,12 +74,13 @@ describe('Accueil — direction approuvée #1027', () => {
     const panel = wrapper.get(`#${tabs[1].attributes('aria-controls')}`)
     expect(panel.findAll('a').map((a) => a.attributes('href'))).toEqual(['/communes', '/epcis', '/departements'])
     expect(panel.findAll('a').map((a) => a.text())).toEqual(['Communes', 'EPCI', 'Départements'])
+    expect(wrapper.find('a[href="/indicateurs"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/carte"]').exists()).toBe(false)
     for (const lien of panel.findAll('a')) {
       expect(lien.get('svg').attributes('aria-hidden')).toBe('true')
       expect(lien.findAll('button, [role="button"]')).toHaveLength(0)
     }
-    expect(panel.find('a[href="/indicateurs"]').exists()).toBe(false)
-    expect(wrapper.get('a[href="/indicateurs"]').isVisible()).toBe(true)
+    expect(wrapper.find('a[href="/indicateurs"]').exists()).toBe(false)
     await panel.get('a[href="/communes"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/communes')
@@ -119,15 +120,11 @@ describe('Accueil — direction approuvée #1027', () => {
     expect(wrapper.findAll('.carrousel-carte')).toHaveLength(0)
   })
 
-  it('offre directement la recherche et un simple lien vers le catalogue, sans cartes explicatives', async () => {
-    const { wrapper, router } = await monter()
+  it('offre directement la recherche territoire, sans lien vers le catalogue retiré ni cartes explicatives', async () => {
+    const { wrapper } = await monter()
     expect(wrapper.find('input[role="combobox"]').attributes('aria-label')).toBe('Rechercher un territoire par son nom ou son code administratif')
     expect(wrapper.findAll('.porte')).toHaveLength(0)
-    const lien = wrapper.find('a[href="/indicateurs"]')
-    expect(lien.text()).toBe('Explorer les indicateurs')
-    await lien.trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/indicateurs')
+    expect(wrapper.find('a[href="/indicateurs"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/carte"]').exists()).toBe(false)
   })
 
@@ -169,11 +166,11 @@ describe('Accueil — direction approuvée #1027', () => {
 })
 
 describe('Accueil — récupération préservée', () => {
-  it('rend l’introduction et le catalogue pendant le chargement', async () => {
+  it('rend la recherche pendant le chargement, sans lien vers le catalogue retiré', async () => {
     const { wrapper } = await monter(() => new Promise(() => {}))
     expect(wrapper.get('.accueil').attributes('aria-busy')).toBe('true')
     expect(wrapper.find('.global-search__spinner').exists()).toBe(true)
-    expect(wrapper.find('a[href="/indicateurs"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/indicateurs"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Données actualisées')
   })
 

@@ -195,7 +195,7 @@ describe('validerThemeMetadata — rejette la dérive, fort', () => {
   })
 
   it('preserves the producer-declared no-record contract when validating canonical Programmes metadata', () => {
-    const published = JSON.parse(readFileSync('../public/data/theme_programmes.json', 'utf8'))
+    const published = JSON.parse(readFileSync('src/payload/theme-metadata/theme_programmes.json', 'utf8'))
     const metadata = validerCatalogueNavigateur(published, 'theme_programmes.json')
 
     expect(metadata.indicator_pages?.subventions_annuelles).toMatchObject({

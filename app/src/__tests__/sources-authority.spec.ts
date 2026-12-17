@@ -141,11 +141,13 @@ describe('sourceRecords — la réconciliation navigation des consommateurs (#87
     themeMetadata: { mobilite: metadonneesMobiliteRaccordementFixture },
   }
 
-  it('ne marque comme indicateur que les Pages d’indicateur courantes du catalogue partagé', () => {
+  it('ne produit plus de consommateur « indicateur » : chaque déclaration reste en texte (#1507)', () => {
     const matrice = sourceRecords(payloadMobiliteSources).find((record) => record.id === 'raccordement_gtfs_national')!
-    const pages = matrice.consumers.filter((consumer) => consumer.kind === 'indicator')
-    expect(pages.map((consumer) => consumer.key)).toEqual(['raccordement_tc', 'raccordement_courbe'])
-    expect(pages.every((consumer) => consumer.theme === 'mobilite')).toBe(true)
+    const pages = matrice.consumers.filter((consumer) => (consumer.kind as string) === 'indicator')
+    expect(pages).toEqual([])
+    const declarations = matrice.consumers.filter((consumer) => consumer.kind === 'declaration')
+    expect(declarations.map((consumer) => consumer.key)).toEqual(['raccordement_tc', 'raccordement_courbe', 'raccordement_reference'])
+    expect(declarations.every((consumer) => consumer.theme === 'mobilite')).toBe(true)
   })
 
   it('la référence nommée sans page reste une déclaration représentée, jamais une URL de page fabriquée', () => {
@@ -173,8 +175,8 @@ describe('sourceRecords — la réconciliation navigation des consommateurs (#87
     ])
     const scdl = records.find((record) => record.id === 'subventions_scdl')!
     expect(scdl.consumers.map((consumer) => [consumer.key, consumer.kind])).toEqual([
-      ['subventions_annuelles', 'indicator'],
-      ['subventions_par_domaine', 'indicator'],
+      ['subventions_annuelles', 'declaration'],
+      ['subventions_par_domaine', 'declaration'],
     ])
   })
 
@@ -185,8 +187,8 @@ describe('sourceRecords — la réconciliation navigation des consommateurs (#87
     const payloadDemographie: Payload = { ...payload, themeMetadata: { demographie: metadonneesThemesFixtures.demographie } }
     const serie = sourceRecords(payloadDemographie).find((record) => record.id === 'serie_historique')!
     expect(serie.consumers.map((consumer) => [consumer.key, consumer.kind])).toEqual([
-      ['densite', 'indicator'],
-      ['evolution_1968', 'indicator'],
+      ['densite', 'declaration'],
+      ['evolution_1968', 'declaration'],
     ])
   })
 })

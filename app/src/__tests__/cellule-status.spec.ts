@@ -44,8 +44,7 @@ describe('Statut de Cellule - the one status set the app reads (#1229)', () => {
 
   it('keeps one status list in the app: no adapter re-declares the five words', () => {
     const root = join(__dirname, '..')
-    const adapters = ['payload/scalarCohort.ts', 'payload/profileAcquisition.ts', 'payload/orderedSeriesAdapter.ts',
-      'payload/themeFactsAdapter.ts', 'payload/seriesSemanticAcquisition.ts', 'atelier/acquisition.ts', 'atelier/join.ts']
+    const adapters = ['atelier/acquisition.ts', 'atelier/join.ts', 'donnees/couche.ts']
     for (const file of adapters) {
       const source = readFileSync(join(root, file), 'utf8')
       expect(source, file).not.toMatch(/'not_published'\s*,|,\s*'not_published'/)

@@ -1,7 +1,7 @@
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import publishedMobilite from '../../../../public/data/theme_mobilite.json'
+import publishedMobilite from '../../payload/theme-metadata/theme_mobilite.json'
 
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue'

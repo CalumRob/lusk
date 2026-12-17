@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { aedarCarAccessOverviewSection, aedarPrototypeSections } from '@/fiche/content/aedarAccessSection'
 import type { AedarReferenceEvidence } from '@/fiche/content/aedarAccessSection'
 import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampFacts'
-import type { AedarComparisonEvidence } from '@/fiche/content/aedarComparisonClient'
-import type { AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
+import type { AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
+import type { AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type { TerritoryIdentity } from '@/fiche/content/territoryFacts'
 
 const territory: TerritoryIdentity = {

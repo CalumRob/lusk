@@ -3,13 +3,16 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it } from 'vitest'
 
 import { routes } from '../router'
+import NotFoundView from '../views/NotFoundView.vue'
 
 /**
  * The route table is the app's skeleton (#410 — la bascule atomique) : les
- * fiches, les listes, le catalogue des Pages d'indicateur, Sources et À
- * propos. `/methodologie` est RETIRÉ (Méthodes vit désormais dans Sources et
- * À propos — #406) ; `/carte` reste routé mais SANS AUCUN LIEN face-utilisateur
- * (ruling produit 2026-08-26 : outil d'exploration personnel du PO).
+ * fiches, les listes, Sources, À propos et l'Atelier. `/methodologie` est
+ * RETIRÉ (Méthodes vit désormais dans Sources et À propos — #406) ; `/carte`
+ * reste routée mais SANS AUCUN LIEN face-utilisateur (ruling produit
+ * 2026-08-26). Les Pages d'indicateur et leur catalogue sont RETIRÉS avec
+ * l'API v1 (#1507) : leurs anciennes adresses répondent la page introuvable,
+ * sans redirection, et le catch-all ferme la table.
  */
 
 const CARTES_ATTENDUES = [
@@ -21,11 +24,10 @@ const CARTES_ATTENDUES = [
   '/territoire/:type/:id',
   '/sources',
   '/a-propos',
-  // Le catalogue (#409) — la route exacte AVANT sa sœur paramétrée.
-  '/indicateurs',
-  '/indicateurs/:theme/:indicator',
   // L'Atelier (#1080) — page d'exploration du lecteur, ouverte par la navigation.
   '/atelier',
+  // Les adresses retirées (#1507) — la page introuvable, sans redirection.
+  '/:pathMatch(.*)*',
 ]
 
 describe('router — route table', () => {
@@ -40,20 +42,32 @@ describe('router — route table', () => {
     expect(noms).not.toContain('methodologie')
   })
 
+  it('retires every indicator route — catalogue and indicator pages are gone (#1507)', () => {
+    const chemins: string[] = routes.map((r) => r.path)
+    const noms: string[] = routes.map((r) => String(r.name))
+    expect(chemins.filter((chemin) => chemin.startsWith('/indicateurs'))).toEqual([])
+    expect(noms.filter((nom) => nom.startsWith('indicateur'))).toEqual([])
+  })
+
+  it('closes the table with a named catch-all rendering the not-found page (#1507)', () => {
+    const catchAll = routes[routes.length - 1]
+    expect(catchAll.path).toBe('/:pathMatch(.*)*')
+    expect(catchAll.name).toBe('introuvable')
+    expect(catchAll.component).toBe(NotFoundView)
+    expect(catchAll.meta?.title).toBe('Page introuvable')
+  })
+
   it('keeps /carte routed — épargnée par ruling PO (2026-08-26), outil sans lien (#410)', () => {
     const carte = routes.find((r) => r.path === '/carte')
     expect(carte).toBeDefined()
     expect(carte?.name).toBe('carte')
   })
 
-  it('does not eagerly load indicator-page dependencies on a territory navigation', () => {
-    const territoire = routes.find((r) => r.path === '/territoire/:type/:id')
-    const indicateur = routes.find((r) => r.path === '/indicateurs/:theme/:indicator')
-
-    // The territory shell must not import the indicator page transitively:
-    // that page owns the MapExplorer/MapLibre dependency for its Carte view.
-    expect(typeof territoire?.component).toBe('object')
-    expect(typeof indicateur?.component).toBe('function')
+  it('lazy-loads the map and the Atelier', () => {
+    const carte = routes.find((r) => r.path === '/carte')
+    const atelier = routes.find((r) => r.path === '/atelier')
+    expect(typeof carte?.component).toBe('function')
+    expect(typeof atelier?.component).toBe('function')
   })
 
   it('gives each route a stable name', () => {
@@ -75,20 +89,18 @@ describe('router — route table', () => {
   })
 })
 
-describe('router — navigation resolves to the French placeholder views', () => {
+describe('router — navigation resolves to the French views', () => {
   it.each([
-    '/',
-    '/carte',
-    '/communes',
-    '/epcis',
-    '/departements',
-    '/territoire/commune/35000',
-    '/sources',
-    '/a-propos',
-    '/indicateurs',
-    '/indicateurs/demographie/densite',
-    '/atelier',
-  ])('resolves "%s" to a registered component', async (path) => {
+    ['/', 'accueil'],
+    ['/carte', 'carte'],
+    ['/communes', 'communes'],
+    ['/epcis', 'epcis'],
+    ['/departements', 'departements'],
+    ['/territoire/commune/35000', 'territoire'],
+    ['/sources', 'sources'],
+    ['/a-propos', 'a-propos'],
+    ['/atelier', 'atelier'],
+  ])('resolves "%s" to its registered component', async (path, name) => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(path)
     await router.isReady()
@@ -97,6 +109,22 @@ describe('router — navigation resolves to the French placeholder views', () =>
     expect(matched).toBeTruthy()
     expect(matched.components?.default).toBeTruthy()
     expect(router.currentRoute.value.fullPath).toBe(path)
-    expect(router.currentRoute.value.name).toBeTruthy()
+    expect(router.currentRoute.value.name).toBe(name)
+  })
+
+  it.each([
+    '/indicateurs',
+    '/indicateurs/demographie/densite',
+    '/indicateurs/mobilite/offre_cyclable',
+    '/methodologie',
+    '/une-route-inconnue',
+  ])('renders the not-found page for the removed/unknown path "%s" without redirecting', async (path) => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(path)
+    await router.isReady()
+
+    expect(router.currentRoute.value.fullPath).toBe(path)
+    expect(router.currentRoute.value.name).toBe('introuvable')
+    expect(router.currentRoute.value.matched[0]?.components?.default).toBe(NotFoundView)
   })
 })

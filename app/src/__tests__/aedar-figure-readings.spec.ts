@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
-import type { AedarComparisonCell } from '@/fiche/content/aedarComparisonClient'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
+import type { AedarComparisonCell } from '@/fiche/content/aedarV2Contract'
 import { AEDAR_EQUIPMENT_QUANTILE_STATISTICS } from '@/fiche/content/aedarTimeRampFacts'
 import type {
   AedarCarAccessOverviewScalar,

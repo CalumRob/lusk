@@ -9,7 +9,7 @@ import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampF
 import { AEDAR_TYPEQU_REGISTRY } from '@/fiche/content/aedarTypequRegistry'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import type { ThemeContent } from '@/fiche/content/themeContent'
-import type { AedarFetchResult, AedarSummaryFetchResult, AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
+import type { AedarFetchResult, AedarSummaryFetchResult, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import { territoryFactsFor } from '@/fiche/content/territoryFacts'
 import {
   histoiresMobiliteFixture,

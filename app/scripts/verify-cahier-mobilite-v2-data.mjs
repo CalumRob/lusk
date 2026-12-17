@@ -300,7 +300,7 @@ function attributionAfficheeAedar (source) {
     label: attribution.toUpperCase().includes('AEDAR') ? 'AEDAR' : attribution || 'Source',
     version: source.vintage_id ?? '',
     url: (source.url ?? '').trim(),
-    credit: attribution.match(/©\s*[^;—]+/u)?.[0]?.trim() ?? null,
+    credit: source.license ?? null,
     sourceId: source.source_id,
     licence: source.license ?? '',
     referenceDate: source.observation_date ?? null,
@@ -1333,12 +1333,12 @@ async function verifierAedarPage (ctx) {
     })
   }
   const diversiteRows = rawDiv.rows
-  verifierSourceFigureAedar('aperçu voiture — cartes et scalaires', overview.evidence.source, rawDiv, 0, focalPos)
+  verifierSourceFigureAedar('aperçu voiture — cartes et scalaires', overview.evidence.sources?.[0] ?? null, rawDiv, 0, focalPos)
   verifierSourceFigureAedar('perte de diversité — cartes', sections.find((section) =>
-    section.key === 'aedar-diversity-loss')?.evidence?.source ?? null, rawDiv, 0, focalPos)
-  verifierSourceFigureAedar('accès aux services — rampes', access.evidence.source, rawDiv, 0, focalPos)
-  verifierSourceFigureAedar('profil des équipements — gaufre', profile.evidence.source, rawPart, 0, 0)
-  verifierSourceFigureAedar('bac à sable — exploration TYPEQU', explorer.evidence.source, rawPart, 0, 0)
+    section.key === 'aedar-diversity-loss')?.evidence?.sources?.[0] ?? null, rawDiv, 0, focalPos)
+  verifierSourceFigureAedar('accès aux services — rampes', access.evidence.sources?.[0] ?? null, rawDiv, 0, focalPos)
+  verifierSourceFigureAedar('profil des équipements — gaufre', profile.evidence.sources?.[0] ?? null, rawPart, 0, 0)
+  verifierSourceFigureAedar('bac à sable — exploration TYPEQU', explorer.evidence.sources?.[0] ?? null, rawPart, 0, 0)
   verifier(diversiteRows.length > 0, tag, { kind: 'aedar_source_raw_rows_empty' })
 
   const introJson = JSON.stringify(units[0]?.introduction ?? [])
@@ -1351,17 +1351,18 @@ async function verifierAedarPage (ctx) {
   const sourceDiv = sourceDeCelluleBrute(rawDiv, rawDiv.rows[0], focalPos)
   const sourceVol = sourceDeCelluleBrute(rawVol, rawVol.rows[0], focalPos)
   const attributionAttendue = attributionAffichee(sourceDiv ?? sourceVol)
-  verifier(access.evidence.source?.label === attributionAttendue, tag, {
-    kind: 'aedar_source_label_mismatch', expected: attributionAttendue, actual: access.evidence.source?.label,
+  const sourceAcces = access.evidence.sources?.[0] ?? null
+  verifier(sourceAcces?.label === attributionAttendue, tag, {
+    kind: 'aedar_source_label_mismatch', expected: attributionAttendue, actual: sourceAcces?.label,
   })
-  verifier(access.evidence.source?.sourceId === (sourceDiv ?? sourceVol)?.source_id, tag, {
+  verifier(sourceAcces?.sourceId === (sourceDiv ?? sourceVol)?.source_id, tag, {
     kind: 'aedar_source_id_mismatch',
   })
-  verifier(access.evidence.source?.label !== access.evidence.source?.sourceId, tag, {
-    kind: 'aedar_source_raw_id_visible', label: access.evidence.source?.label,
+  verifier(sourceAcces?.label !== sourceAcces?.sourceId, tag, {
+    kind: 'aedar_source_raw_id_visible', label: sourceAcces?.label,
   })
-  verifier(access.evidence.source?.url === ((sourceDiv ?? sourceVol)?.url ?? '').trim(), tag, {
-    kind: 'aedar_source_url_mismatch', expected: (sourceDiv ?? sourceVol)?.url, actual: access.evidence.source?.url,
+  verifier(sourceAcces?.url === ((sourceDiv ?? sourceVol)?.url ?? '').trim(), tag, {
+    kind: 'aedar_source_url_mismatch', expected: (sourceDiv ?? sourceVol)?.url, actual: sourceAcces?.url,
   })
   verifier(partialSourceContents(sourceDiv, sourceVol).every((source) =>
     content.sourceRegister.some((entry) => entry.id === source.source_id &&
@@ -1471,10 +1472,11 @@ async function verifierAedarPage (ctx) {
   const faitsParTypequ = new Map(profile.evidence.facts.map((fact) => [fact.typequ, fact]))
   const echellePart = echelleUnite(partDescriptor.unit)
   const sourcePart = sourceDeCelluleBrute(rawPart, rawPart.rows[0], 0)
-  verifier(profile.evidence.source?.label === attributionAffichee(sourcePart), tag, {
-    kind: 'aedar_profile_source_label_mismatch', actual: profile.evidence.source?.label,
+  const sourceProfil = profile.evidence.sources?.[0] ?? null
+  verifier(sourceProfil?.label === attributionAffichee(sourcePart), tag, {
+    kind: 'aedar_profile_source_label_mismatch', actual: sourceProfil?.label,
   })
-  verifier(profile.evidence.source?.label !== profile.evidence.source?.sourceId, tag, {
+  verifier(sourceProfil?.label !== sourceProfil?.sourceId, tag, {
     kind: 'aedar_profile_source_raw_id_visible',
   })
   if (demande === undefined) {

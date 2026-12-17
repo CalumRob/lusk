@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { AEDAR_EQUIPMENT_BUCKET_THRESHOLD, AEDAR_EQUIPMENT_MODES, aedarEquipmentShareMeasureKey, classifyAedarEquipmentTypes } from '@/fiche/content/aedarEquipmentBuckets'
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 
 function fact(typequ: string, shares: Partial<Record<'walk' | 'transit' | 'bike_lts2' | 'bike_lts4' | 'car', number | null>>): AedarFact {
   const measures = Object.fromEntries(['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'].map((mode) => [

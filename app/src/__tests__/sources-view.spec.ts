@@ -87,7 +87,7 @@ describe('SourcesView — route dataset-centric', () => {
     })
 
     expect(wrapper.find('article.source-record').exists()).toBe(true)
-    expect(wrapper.find('a[href="/indicateurs/demographie/densite"]').exists()).toBe(true)
+    expect(wrapper.find('a[href^="/indicateurs/"]').exists()).toBe(false)
     expect(requested).toContain('vintages')
     expect(requested).toContain('territoires-metadata')
     expect(requested).toContain('theme_demographie')
@@ -104,7 +104,7 @@ describe('SourcesView — route dataset-centric', () => {
     expect(wrapper.find('[aria-label="Horloges de mise à jour"]').exists()).toBe(true)
     expect(wrapper.findAll('article.source-record').length).toBeGreaterThan(0)
     expect(wrapper.find('a[href^="https://"]').exists()).toBe(true)
-    expect(wrapper.find('a[href="/indicateurs/demographie/densite"]').exists()).toBe(true)
+    expect(wrapper.find('a[href^="/indicateurs/"]').exists()).toBe(false)
   })
 
   it('garde un état de chargement honnête', async () => {
@@ -159,22 +159,18 @@ describe('SourcesView — route dataset-centric', () => {
     expect(method.text()).toContain('26,70208 m²/place')
   })
 
-  it('ne lie que les pages courantes — une déclaration sans page ne fabrique jamais d’URL (#872)', async () => {
+  it('ne fabrique plus de lien vers une page d’indicateur retirée — toute déclaration reste en texte (#872, #1507)', async () => {
     const wrapper = await monter(chargerAvec(payloadSourcesNavigation()))
 
-    // Les Pages d'indicateur courantes du catalogue partagé restent liées,
-    // vers la route canonique de leur thème ressource.
-    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_tc"]').exists()).toBe(true)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_courbe"]').exists()).toBe(true)
-    expect(wrapper.find('a[href="/indicateurs/programmes/subventions_annuelles"]').exists()).toBe(true)
-
-    // Les déclarations d'accessibilité retirées ne deviennent pas des liens.
+    // Les Pages d'indicateur et leurs routes sont retirées avec l'API v1 :
+    // aucune déclaration ne devient un lien vers /indicateurs.
+    expect(wrapper.find('a[href^="/indicateurs/"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_tc"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_courbe"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/indicateurs/programmes/subventions_annuelles"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/indicateurs/mobilite/iso_alimentation"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/indicateurs/mobilite/share_food_t"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/indicateurs/mobilite/nb_buildings"]').exists()).toBe(false)
-
-    // La référence nommée sans page et la couverture programmatique du
-    // sixième thème restent des déclarations, pas des pages.
     expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_reference"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/indicateurs/programmes/couverture_programmes"]').exists()).toBe(false)
 
@@ -210,32 +206,27 @@ describe('SourcesView — route dataset-centric', () => {
     expect(referentiel.text()).toContain('Grille de densité 2025 — maille communale')
     expect(referentiel.text()).toContain('15 mai 2026')
 
-    // La liste des consommateurs distingue la page courante (lien) de la
-    // déclaration (texte) dans la même fiche.
+    // La liste des consommateurs ne porte plus aucun lien vers une page
+    // retirée : chaque déclaration reste en texte (#1507).
     const liens = matrice.findAll('a[href^="/indicateurs/"]')
-    expect(liens.map((lien) => lien.attributes('href'))).toEqual([
-      '/indicateurs/mobilite/raccordement_tc',
-      '/indicateurs/mobilite/raccordement_courbe',
-    ])
+    expect(liens.map((lien) => lien.attributes('href'))).toEqual([])
   })
 
-  it('marque visiblement les déclarations sans page courante, distinctes des pages liées (#872)', async () => {
+  it('marque visiblement chaque déclaration sans page courante, distincte du référentiel territorial (#872, #1507)', async () => {
     const wrapper = await monter(chargerAvec(payloadSourcesNavigation()))
     const matrice = wrapper.find('#source-raccordement-gtfs-national')
     const consommateurs = matrice.findAll('.source-record__consumers li')
     expect(consommateurs).toHaveLength(3)
 
-    // La référence nommée sans page : aucun lien, mais un cue VISIBLE qui la
-    // reconnaît comme déclaration de source sans page d'indicateur courante —
-    // jamais du texte nu indiscernable d'un consommateur de page.
-    const reference = consommateurs.find((item) => item.text().includes('Référence nommée — moyenne des courbes communales évaluées'))!
-    expect(reference.find('a').exists()).toBe(false)
-    expect(reference.text()).toContain('Déclaration sans page d’indicateur courante')
-
-    // Une page courante : le lien canonique, jamais le cue de déclaration.
-    const page = consommateurs.find((item) => item.text().includes('Population bretonne joignable en 90 minutes en TC'))!
-    expect(page.find('a[href="/indicateurs/mobilite/raccordement_tc"]').exists()).toBe(true)
-    expect(page.text()).not.toContain('Déclaration sans page')
+    // Chaque déclaration : aucun lien, mais un cue VISIBLE qui la reconnaît
+    // comme déclaration de source sans page d'indicateur courante — jamais du
+    // texte nu indiscernable d'un consommateur de page.
+    for (const item of consommateurs) {
+      expect(item.find('a').exists()).toBe(false)
+      expect(item.text()).toContain('Déclaration sans page d’indicateur courante')
+    }
+    const reference = consommateurs.find((item) => item.text().includes('Référence nommée'))!
+    expect(reference.text()).toContain('Référence nommée — moyenne des courbes communales évaluées')
 
     // #1048 slice 3 — la fiche du snapshot retiré n'existe plus : la couverture
     // du cue générique est portée ci-dessus par la référence nommée et, plus

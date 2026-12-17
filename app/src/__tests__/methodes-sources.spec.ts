@@ -26,9 +26,10 @@ function lireVintagesCommites(): Vintage[] {
 /** Les source_records des SIX descripteurs publiés (le snapshot commis). */
 function sourceRecordsPublies(): Record<string, unknown> {
   const unions: Record<string, unknown> = {}
+  const themeMetadataDir = join(process.cwd(), 'src', 'payload', 'theme-metadata')
   for (const theme of ['demographie', 'habitat', 'economie', 'mobilite', 'milieux', 'programmes']) {
     const meta = JSON.parse(
-      readFileSync(join(dataDir, `theme_${theme}.json`), 'utf-8'),
+      readFileSync(join(themeMetadataDir, `theme_${theme}.json`), 'utf-8'),
     ) as { source_records?: Record<string, unknown> }
     Object.assign(unions, meta.source_records ?? {})
   }

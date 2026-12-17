@@ -70,7 +70,7 @@ const PRODUCERS: Readonly<Record<string, readonly string[]>> = {
   '.cahier-section-footer': ['VarianteCahierLibre.vue'],
   '[role=tooltip]': [
     'CahierFigureTooltip.vue', 'CahierComparisonValue.vue', 'CahierFigureLegend.vue',
-    'ComparisonUnavailableCue.vue', 'ValeurComparaison.vue',
+    'ComparisonUnavailableCue.vue',
   ],
   '.cahier-rank': ['CahierRank.vue'],
   '.map-panel-number': ['CahierMapPanel.vue'],

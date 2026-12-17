@@ -228,7 +228,7 @@ describe('metadata de trajectoire raccordement', () => {
     const parsed = validerThemeMetadata(metadata, 'theme_mobilite.json')
     expect(parsed.indicator_pages?.raccordement_courbe?.family).toBe('trajectory')
     const fs = await import('node:fs')
-    const historic = JSON.parse(fs.readFileSync('../public/data/theme_mobilite.json', 'utf8'))
+    const historic = JSON.parse(fs.readFileSync('src/payload/theme-metadata/theme_mobilite.json', 'utf8'))
     expect(validerCatalogueNavigateur(historic, 'theme_mobilite.json').indicator_pages?.raccordement_courbe?.family).toBe('trajectory')
     const malformed = structuredClone(metadata)
     malformed.indicator_pages.raccordement_courbe.comparison.details[2] = malformed.indicator_pages.raccordement_courbe.comparison.details[1]

@@ -4,6 +4,7 @@ import { defineComponent, h } from 'vue'
 
 import { chargerAvec, indicateursDemographieFixture, metadonneesThemesFixtures, territoiresFixture, vintagesFixture } from '../payload/fixtures'
 import { creerMagasinPayload, usePayload } from '../payload/usePayload'
+import { metadonneesThemeCanoniques } from '../payload/themeMetadata'
 import { THEMES_CANONIQUES, type Payload } from '../payload/types'
 import type { Fichier } from '../payload/loader'
 
@@ -102,14 +103,15 @@ describe('magasin — production retained starts and injected metadata transitio
       expect(demandes).toContain('/data/territoires-metadata.json')
       expect(demandes).toContain('/data/run-report.json')
       expect(demandes).toContain('/data/vintages.json')
-      expect(demandes).toContain('/data/theme_demographie.json')
+      // #1507 : la métadonnée du thème est embarquée, plus demandée sur le réseau.
+      expect(demandes).not.toContain('/data/theme_demographie.json')
       expect(wrapper.vm.etat.erreur.value).toBeNull()
       expect(wrapper.vm.etat.chargement.value).toBe(false)
       expect(wrapper.vm.etat.payload.value.territoires).toEqual(territoiresFixture)
       expect(wrapper.vm.etat.payload.value.territoryMetadata).not.toBeNull()
       expect(wrapper.vm.etat.payload.value.runReport).toEqual(payload.runReport)
       expect(wrapper.vm.etat.payload.value.vintages).toEqual(vintagesFixture)
-      expect(wrapper.vm.etat.payload.value.themeMetadata?.demographie).toEqual(metadonneesThemesFixtures.demographie)
+      expect(wrapper.vm.etat.payload.value.themeMetadata?.demographie).toEqual(metadonneesThemeCanoniques('demographie'))
     } finally {
       wrapper.unmount()
       vi.unstubAllGlobals()
@@ -128,11 +130,11 @@ describe('magasin — production retained starts and injected metadata transitio
       await flushPromises()
 
       expect(demandes.filter((url) => /\/(indicateurs|histoires)_[^/]+\.json$/.test(url))).toEqual([])
-      expect(demandes).toContain('/data/theme_demographie.json')
+      expect(demandes).not.toContain('/data/theme_demographie.json')
       expect(magasin.etats.get('indicateurs_demographie')?.valeur).toBeNull()
       expect(magasin.etats.get('histoires_demographie')?.valeur).toBeNull()
       expect(magasin.etats.get('theme_demographie')?.erreur).toBeNull()
-      expect(magasin.payload.value.themeMetadata?.demographie).toEqual(metadonneesThemesFixtures.demographie)
+      expect(magasin.payload.value.themeMetadata?.demographie).toEqual(metadonneesThemeCanoniques('demographie'))
     } finally {
       vi.unstubAllGlobals()
     }
