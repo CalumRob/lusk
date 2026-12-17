@@ -341,8 +341,8 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
     // Même Cellule : une seule clé de couleur, donc une seule teinte.
     expect(memeCle.series[0]!.color).toBe(memeCle.series[1]!.color)
 
-    const parTerritoire = compose(specCourbe({}, {
-      colourSource: 'territoire',
+    // #1539: couleur par territoire via encodings.colour (plus courbe.colourSource).
+    const parTerritoire = compose(specCourbe({ encodings: { colour: { kind: 'source', par: 'territoire' } } }, {
       series: [
         serie(CELLULE_ACCES),
         serie(CELLULE_ACCES, { kind: 'fixed', type: 'region', id: '53' }),

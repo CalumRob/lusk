@@ -170,7 +170,7 @@ function groupe(id: string, barres: FigureBar | FigureBar[], extra: Partial<Figu
 function barsSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
-    nameSource: 'territoire', colourSource: 'territoire',
+    nameSource: 'territoire',
   }
 }
 
@@ -578,7 +578,7 @@ describe('brouillon — filtres de segment copiés profondément (#1488)', () =>
         ]),
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const cible = { kind: 'fixed' as const, type: 'region' as const, id: '53' }
     const next = definirTerritoireBarres(base, ['b1', 'b2', 'b3'], cible)
@@ -826,7 +826,7 @@ function specUI(over: { filtre?: FiltreSpecData; groupes: FigureBarGroup[] }): C
     ...(over.filtre ? { filtre: over.filtre } : {}),
     bars: {
       bars: over.groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'territoire', colourSource: 'territoire',
+      nameSource: 'territoire',
     },
   }
 }
@@ -1493,7 +1493,8 @@ function modelePour(spec: FigureBarsSpec): FigureBarsModel {
   return {
     orientation: spec.orientation, sort: spec.sort, sortSousBarres: spec.sortSousBarres ?? 'manuel',
     percentScale: spec.percentScale, inclineLabels: false,
-    barWidth: 'moyenne', repere: null, nameSource: spec.nameSource, colourSource: spec.colourSource,
+    // #1539: colourSource modèle dérivé; source stockée dans encodings.colour.
+    barWidth: 'moyenne', repere: null, nameSource: spec.nameSource, colourSource: 'cellule',
     sharedName: '', unit: 'hab.', minimum: 0, maximum: 100, ticks: [0, 50, 100],
     bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,
   }
@@ -1524,7 +1525,7 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
         { id: 'g2', barres: [{ id: 'c', segments: [{ cell: popCellule, territory: { kind: 'cahier' }, filtre: rural }] }] },
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const w = monterCanvas(spec)
     // Un clic sélectionne la sous-barre c (sélection simple).
@@ -1553,7 +1554,7 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
         }],
       }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const w = monterCanvas(spec)
     await w.find('[data-barre-id="a"]').trigger('click')
@@ -1573,7 +1574,7 @@ describe('toile — résumé et « Retirer le filtre » par segment (#1488)', ()
     const spec: FigureBarsSpec = {
       bars: [{ id: 'g1', barres: [{ id: 'a', segments: [{ cell: popCellule, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const w = monterCanvas(spec)
     await w.find('[data-barre-id="a"]').trigger('click')
@@ -1605,7 +1606,7 @@ describe('toile — sélection multiple et territoire collectif (#1453)', () => 
         },
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
   }
 

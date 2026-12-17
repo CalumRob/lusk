@@ -15,8 +15,9 @@ const specNuage = {
   encodings: { colour: { kind: 'threshold', value: { resource: 'r', coordinates: { a: 'x' } } } },
 } as unknown as CahierFigureSpec
 const specNuageSansCouleur = { mark: 'point', encodings: {} } as unknown as CahierFigureSpec
-const specBarres = { mark: 'bar', bars: { colourSource: 'cellule' } } as unknown as CahierFigureSpec
-const specCourbe = { mark: 'line', courbe: { colourSource: 'territoire' } } as unknown as CahierFigureSpec
+// #1539: source de couleur portée par encodings.colour.
+const specBarres = { mark: 'bar', encodings: { colour: { kind: 'source', par: 'cellule' } } } as unknown as CahierFigureSpec
+const specCourbe = { mark: 'line', encodings: { colour: { kind: 'source', par: 'territoire' } } } as unknown as CahierFigureSpec
 
 const modeleNuage = {
   mark: 'point',

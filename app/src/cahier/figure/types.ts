@@ -41,8 +41,19 @@ export interface FigureColourReference {
   attribute: string
 }
 
-/** La source de Couleur d'un Nuage : une Cellule, ou un attribut de référence. */
-export type FigureColourSource = FigureCell | FigureColourReference
+/** La source de Couleur : une Cellule, un attribut de référence, ou le choix
+ * par territoire / par indicateur (Barres, Courbe, #1539). */
+export type FigureColourSource = FigureCell | FigureColourReference | FigureColourSourceChoice
+
+/** La source de Couleur « par territoire / par indicateur » (#1539) : l'ancienne
+ * bascule `colourSource` des Barres/Courbe, portée désormais par l'encodage. */
+export const FIGURE_COULEUR_SOURCE_PARS = ['territoire', 'cellule'] as const
+export type FigureCouleurSourcePar = (typeof FIGURE_COULEUR_SOURCE_PARS)[number]
+
+export interface FigureColourSourceChoice {
+  kind: 'source'
+  par: FigureCouleurSourcePar
+}
 
 /** Les lignes d'une Figure : une cohorte de niveau. */
 export type FigureRows = { kind: 'level'; level: FigureLevel }

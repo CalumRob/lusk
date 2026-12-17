@@ -21,7 +21,6 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     barWidth: 'moyenne',
     repere: null,
     nameSource: 'cellule',
-    colourSource: 'cellule',
     sharedName: '',
     unit: '%',
     minimum: 0,

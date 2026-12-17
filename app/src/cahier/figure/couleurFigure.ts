@@ -96,13 +96,16 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
  * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
   const descripteur = spec ? descripteurMarqueOptionnel(spec.mark) : undefined
-  const toujoursCategoriel = descripteur?.natureCouleur === 'toujours-categorielle'
-  if (!spec || (!spec.encodings.colour && !toujoursCategoriel)) return null
-  // Une marque toujours catégorielle (Barres, Courbe) n'a que des catégories (#1369, #1471).
+  const natureCouleur = descripteur?.natureCouleur
+  const toujoursCategoriel = natureCouleur === 'toujours-categorielle'
+  if (!spec || (!spec.encodings.colour && !toujoursCategoriel && natureCouleur !== 'variable')) return null
   if (toujoursCategoriel) return 'categoriel'
-  // Une source référence est catégorielle par construction (#1369 r17).
+  // #1539: Barres/Courbe = variable. Sans encodage explicite, défaut = source cellule (catégoriel).
   const sourceCouleur = spec.encodings.colour
-  if (sourceCouleur && 'kind' in sourceCouleur) return 'categoriel'
+  if (!sourceCouleur) return natureCouleur === 'variable' ? 'categoriel' : null
+  // Une source référence ou un choix de source (territoire/indicateur) est catégoriel.
+  if ('kind' in sourceCouleur) return 'categoriel'
+  // Cellule : numérique si échelle/valeurs, sinon catégoriel si catégories, sinon numérique.
   if (spec.colours?.scale) return 'numerique'
   if (modele?.colourLegend) return 'numerique'
   if (categoriesFigure(spec, modele).length) return 'categoriel'

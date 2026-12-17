@@ -39,8 +39,7 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
     encodings: { x: cellX, y: cellY, colour: cellColour },
     display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
     texts: {},
-    ...overrides,
-  }
+    ...overrides }
 }
 
 function filtreA(): FiltreSpecData {
@@ -59,10 +58,8 @@ function mountChooser(props: Record<string, unknown> = {}) {
       prereglages: FIGURE_PREREGLAGES,
       reference: [],
       territoire: territoire as never,
-      ...props,
-    },
-    attachTo: document.body,
-  })
+      ...props },
+    attachTo: document.body })
   mounted.push(w)
   return w
 }
@@ -154,8 +151,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
       display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true, points: false },
       alignments: { title: 'centre' },
       colours: { mark: '#ff00aa' },
-      filtre: filtreA(),
-    })
+      filtre: filtreA() })
     const w = mountChooser({ spec: start, level: 'epci' })
 
     await cliquerPrereglage(w, 'barres')
@@ -182,8 +178,7 @@ describe('DataChooser brouillon nuage (#1537)', () => {
       texts: { title: 'Titre', subtitle: 'Sous' },
       display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true, points: false },
       alignments: { title: 'centre' },
-      colours: { mark: '#ff00aa' },
-    })
+      colours: { mark: '#ff00aa' } })
     const w = mountChooser({ spec: start, level: 'epci' })
 
     // Ajoute un filtre via le dialogue (B3)
@@ -235,7 +230,8 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     // Pas de Cellules/repères du Nuage, part barres présente
     expect(committed.encodings.x).toBeUndefined()
     expect(committed.encodings.y).toBeUndefined()
-    expect(committed.encodings.colour).toBeUndefined()
+    // #1539: Couleur unifiée — la barre reçoit son défaut (source cellule), jamais la cellule Couleur du Nuage.
+    expect(committed.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
     expect(committed.reperes).toBeUndefined()
     expect(committed.bars?.bars.length).toBeGreaterThan(0)
     expect(committed.mark).toBe('bar')

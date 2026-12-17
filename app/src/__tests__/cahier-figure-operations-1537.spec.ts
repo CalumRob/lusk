@@ -78,7 +78,7 @@ describe('operations nouvelles (#1537)', () => {
       encodings: { x: cellX, y: cellY, colour: cellColour },
       reperes: { x: { value: 1, label: 'r' } as unknown as NonNullable<CahierFigureSpec['reperes']>['x'] },
     })
-    const cible: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' } }
+    const cible: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' } }
     const res = reporterVersMarque(cible, source)
     expect(res.rows.level).toBe('epci')
     expect(res.filtre?.expression).toBe('A')

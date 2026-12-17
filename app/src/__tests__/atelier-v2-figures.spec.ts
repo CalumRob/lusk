@@ -127,7 +127,7 @@ function figureBarresFiltree(cell: CahierFigureSpec['encodings']['x']): CahierFi
         }],
       }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     },
   }
 }

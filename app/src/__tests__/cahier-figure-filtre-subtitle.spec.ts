@@ -53,7 +53,8 @@ const specBarres: CahierFigureSpec = {
   bars: {
     bars: [{ barres: [{ segments: [{ cell: voiture, territory: { kind: 'fixed', type: 'region', id: '53' } }] }] }],
     orientation: 'colonnes', sort: 'manuel', percentScale: false,
-    nameSource: 'territoire', colourSource: 'territoire',
+    // #1539: couleur portée par encodings.colour (plus bars.colourSource).
+    nameSource: 'territoire',
   },
 }
 

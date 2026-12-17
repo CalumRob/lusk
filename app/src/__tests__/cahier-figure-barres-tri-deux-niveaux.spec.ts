@@ -86,7 +86,7 @@ function groupe(id: string, ...barres: FigureBar[]): FigureBarGroup {
 function barsSpec(groupes: FigureBarGroup[], override: Partial<FigureBarsSpec> = {}): FigureBarsSpec {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
-    nameSource: 'cellule', colourSource: 'cellule', ...override,
+    nameSource: 'cellule', ...override,
   }
 }
 

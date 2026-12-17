@@ -43,7 +43,7 @@ function modele(series: FigureCourbeSerieModel[]): FigureCourbeModel {
   return {
     axe: 'horizon', axeLabel: 'Durée', axeUnit: 'minutes',
     axisValues: ['5', '10', '15', '20'], axisLabels: ['5 min', '10 min', '15 min', '20 min'],
-    inclineLabels: false, repere: null, nameSource: 'cellule', colourSource: 'cellule', points: false, sharedName: '%',
+    inclineLabels: false, repere: null, nameSource: 'cellule', points: false, sharedName: '%',
     unit: '%', minimum: 0, maximum: 100, ticks: [0, 50, 100], series, legend: [], emptyText: null,
     toutesIndisponibles: false,
   }
@@ -59,7 +59,6 @@ function specSimple(): FigureCourbeSpec {
       { id: 's2', cell: cellule('acces'), territory: { kind: 'fixed', type: 'region', id: '53' } },
     ],
     nameSource: 'cellule',
-    colourSource: 'cellule',
   }
 }
 

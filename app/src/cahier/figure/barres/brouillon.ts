@@ -78,7 +78,7 @@ export function changerBarres(spec: FigureBarsSpec, change: ChangementBarres): F
 export function barresVides(): FigureBarsSpec {
   return {
     bars: [], orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel',
-    percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    percentScale: false, nameSource: 'cellule',
   }
 }
 

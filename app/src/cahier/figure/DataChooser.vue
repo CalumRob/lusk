@@ -664,7 +664,7 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     id: 'toile',
     label: FIGURE_SECTION_BARRES_LABEL,
     choix: `${sousBarres(barsActives.value).length} barre${sousBarres(barsActives.value).length > 1 ? 's' : ''}`,
-    actif: onglet.value === 'donnees',
+    actif: onglet.value === 'donnees' && activeEncoding.value !== 'colour',
   },
   {
     id: 'territoire',
@@ -675,11 +675,19 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     actif: onglet.value === 'territoire',
   },
   {
+    id: 'colour',
+    label: FIGURE_ENCODING_COURT_LABELS.colour,
+    choix: encodingStateLabel('colour'),
+    actif: activeEncoding.value === 'colour' && onglet.value !== 'filtre',
+    requis: false,
+    rempli: Boolean(encodagesActifs.value.colour),
+    retirerLabel: encodagesActifs.value.colour != null ? FIGURE_RETIRER_VARIABLE_LABEL : null,
+  },
+  {
     id: 'filtre',
     label: FIGURE_SECTION_FILTRE_LABEL,
     choix: resumeFiltreBrouillon.value,
     actif: onglet.value === 'filtre',
-    // Rempli dès qu'un filtre de figure OU de segment (#1488) est en cours.
     rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre)
       || Object.values(draftFiltreFigure.value.conditions).some((c) => !c.libre)
       || Object.values(brouillonsFiltreSegments.value).some((filtre) =>
@@ -699,13 +707,22 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
     id: 'toile',
     label: FIGURE_SECTION_COURBE_LABEL,
     choix: String(courbeActive.value.series.length),
-    actif: onglet.value === 'donnees',
+    actif: onglet.value === 'donnees' && activeEncoding.value !== 'colour',
   },
   {
     id: 'territoire',
     label: FIGURE_SECTION_TERRITOIRE_LABEL,
     choix: figureCourbeSeriesCountLabel(courbeActive.value.series.length),
     actif: onglet.value === 'territoire',
+  },
+  {
+    id: 'colour',
+    label: FIGURE_ENCODING_COURT_LABELS.colour,
+    choix: encodingStateLabel('colour'),
+    actif: activeEncoding.value === 'colour' && onglet.value !== 'filtre',
+    requis: false,
+    rempli: Boolean(encodagesActifs.value.colour),
+    retirerLabel: encodagesActifs.value.colour != null ? FIGURE_RETIRER_VARIABLE_LABEL : null,
   },
   {
     id: 'filtre',
@@ -716,7 +733,17 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
   },
 ])
 function surOngletToile(id: string): void {
-  onglet.value = id === 'filtre' ? 'filtre' : id === 'territoire' ? 'territoire' : 'donnees'
+  if (id === 'colour') {
+    onglet.value = 'donnees'
+    activeEncoding.value = 'colour'
+    resetDetail()
+    loadEncodingIntoDetail('colour')
+    return
+  }
+  if (id === 'filtre') { onglet.value = 'filtre'; activeEncoding.value = null; return }
+  if (id === 'territoire') { onglet.value = 'territoire'; activeEncoding.value = null; return }
+  onglet.value = 'donnees'
+  activeEncoding.value = null
 }
 
 let controleurValeurs: AbortController | null = null
@@ -1060,7 +1087,7 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
 const referencesDisponibles = computed(() => attributsDisponibles(props.reference, niveauActif.value))
 const referenceChoisie = computed(() => {
   const cell = encodagesActifs.value.colour
-  return cell && 'kind' in cell ? cell.attribute : null
+  return cell && 'kind' in cell && cell.kind === 'reference' ? (cell as { attribute: string }).attribute : null
 })
 function choisirReference(attribute: string): void {
   appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', { kind: 'reference', attribute }))
@@ -1137,9 +1164,11 @@ function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
 
 function celluleValide(cell: FigureColourSource | null | undefined, niveau: FigureLevel = niveauActif.value): boolean {
   if (!cell) return false
+  // Choix par territoire / indicateur (#1539) : toujours valide.
+  if ('kind' in cell && (cell as { kind: string }).kind === 'source') return true
   // Une référence vaut par son attribut du registre, au niveau courant (#1369 r17).
   if ('kind' in cell) {
-    const attribut = attributReference(cell.attribute)
+    const attribut = attributReference((cell as { attribute?: string }).attribute ?? '')
     return Boolean(attribut && attribut.niveaux.includes(niveau))
   }
   const resource = props.discovery.find((r) => r.resource_id === cell.resource)
@@ -1550,7 +1579,8 @@ function onPrereglageChange(id: string): void {
 function encodingStateLabel(enc: FigureEncoding): string {
   const cell = encodagesActifs.value[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
-  if ('kind' in cell) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if ('kind' in cell && (cell as { kind: string }).kind === 'reference') return attributReference((cell as { attribute: string }).attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if ('kind' in cell) return FIGURE_CHOISIR_LABEL
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res) return FIGURE_CHOISIR_LABEL
   const lbl = celluleLabel(res, cell)
@@ -1708,7 +1738,7 @@ function onLevelChange(next: FigureLevel): void {
 
       <template v-else>
         <BarresCanvas
-          v-if="panelActif === 'barres'"
+          v-if="panelActif === 'barres' && activeEncoding !== 'colour'"
           class="choix-donnees__barres"
           :spec="barsActives"
           :modele="modeleBrouillon?.bars ?? null"
@@ -1724,7 +1754,7 @@ function onLevelChange(next: FigureLevel): void {
           @ajouter-dans-groupe="(groupeId: string) => (cibleBarre = { kind: 'groupe', groupeId })"
         />
         <CourbeCanvas
-          v-if="panelActif === 'courbe'"
+          v-if="panelActif === 'courbe' && activeEncoding !== 'colour'"
           class="choix-donnees__barres"
           :spec="courbeActive"
           :modele="modeleBrouillon?.courbe ?? null"
@@ -1739,7 +1769,7 @@ function onLevelChange(next: FigureLevel): void {
           @changer-cellule="(serieId: string) => (cibleCourbe = { kind: 'cellule', serieId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
-          <div v-if="panelActif !== 'barres' && mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
+          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
             <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
             <button
               v-for="attribut in referencesDisponibles"

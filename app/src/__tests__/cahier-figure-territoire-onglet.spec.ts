@@ -15,8 +15,7 @@ import {
   FIGURE_TERRITOIRE_AUCUN_RETENU_TEXT,
   FIGURE_TERRITOIRE_DIALOGUE_LABEL,
   FIGURE_TERRITOIRE_REPLIER_LABEL,
-  FIGURE_TERRITOIRE_DEVELOPPER_LABEL,
-} from '@/cahier/content'
+  FIGURE_TERRITOIRE_DEVELOPPER_LABEL } from '@/cahier/content'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { displayedByDefault } from '@/cahier/figure/types'
@@ -28,12 +27,10 @@ import {
   assignerTerritoireSegments, assignerTerritoireSeries, cibleModeleDepuisSegment, cibleSerieDepuisModele,
   compterNiveauGenerateur, developperSegments, developperSeries, filtreEffectif, niveauxSousSource,
   replierSegments, replierSeries, selectionModeleDepuisSegments, selectionModeleDepuisSeries,
-  sourceResolueAuDessusCommune,
-} from '@/cahier/figure/core/territoireOnglet'
+  sourceResolueAuDessusCommune } from '@/cahier/figure/core/territoireOnglet'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type {
-  FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding,
-} from '@/cahier/figure/barres/types'
+  FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import type { Territoire } from '@/payload/types'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
@@ -61,8 +58,7 @@ function referenceAvecEpci(nombreCommunes: number): Territoire[] {
   const epci = reference.find((t) => t.type === 'epci' && t.territoire === EPCI_VARIABLE)
   const communes: Territoire[] = Array.from({ length: nombreCommunes }, (_, index) => ({
     territoire: String(40001 + index), type: 'commune', nom: `Commune ${index + 1}`, epci: EPCI_VARIABLE,
-    departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC',
-  }))
+    departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' }))
   return [
     ...reference.filter((t) => t.territoire !== EPCI_VARIABLE),
     ...communes,
@@ -79,21 +75,17 @@ const discovery: FigureDiscoveryResource[] = [
   {
     resource_id: 'ind', label: 'Indicateur', unit: '%', theme_id: 'demographie',
     allowed_levels: ['commune', 'epci', 'departement', 'region'],
-    cellule: { coordinates: [], default_point: {} },
-  },
+    cellule: { coordinates: [], default_point: {} } },
   {
     resource_id: 'ind2', label: 'Autre indicateur', unit: '%', theme_id: 'demographie',
     allowed_levels: ['commune', 'epci', 'departement', 'region'],
-    cellule: { coordinates: [], default_point: {} },
-  },
+    cellule: { coordinates: [], default_point: {} } },
   {
     resource_id: 'acces', label: 'Accès', unit: '%', theme_id: 'mobilite',
     allowed_levels: ['commune', 'epci', 'departement', 'region'],
     cellule: {
       coordinates: [{ name: 'horizon', values: HORIZONS }],
-      default_point: { horizon: '5' },
-    },
-  },
+      default_point: { horizon: '5' } } },
 ]
 
 const CELL = { resource: 'ind', coordinates: {} }
@@ -109,48 +101,38 @@ const GEN_EPCI_X: FigureTerritoryBinding = { kind: 'generator', source: FIXED_EP
 
 const rural: FiltreSpecData = {
   conditions: {
-    A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } },
-  },
-  expression: 'A', auto: true,
-}
+    A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['7'] } } },
+  expression: 'A', auto: true }
 const littoralC: FiltreSpecData = {
   conditions: {
-    A: { source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } },
-  },
-  expression: 'A', auto: true,
-}
+    A: { source: { kind: 'reference', attribut: 'littoral', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['C'] } } },
+  expression: 'A', auto: true }
 const aucun: FiltreSpecData = {
   conditions: {
-    A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['99'] } },
-  },
-  expression: 'A', auto: true,
-}
+    A: { source: { kind: 'reference', attribut: 'classe-densite', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['99'] } } },
+  expression: 'A', auto: true }
 
 function barreSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
-    nameSource: 'cellule', colourSource: 'cellule',
-  }
+    nameSource: 'cellule' }
 }
 
 function docBarres(groupes: FigureBarGroup[], filtre?: FiltreSpecData): CahierFigureSpec {
   return {
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
-    encodings: {}, display: displayedByDefault(), texts: {},
+    encodings: { colour: { kind: 'source', par: 'cellule' } }, display: displayedByDefault(), texts: {},
     ...(filtre ? { filtre } : {}),
-    bars: barreSpec(groupes),
-  }
+    bars: barreSpec(groupes) }
 }
 
 function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): CahierFigureSpec {
   return {
     prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
-    encodings: {}, display: displayedByDefault(), texts: {},
+    encodings: { colour: { kind: 'source', par: 'cellule' } }, display: displayedByDefault(), texts: {},
     ...(filtre ? { filtre } : {}),
     courbe: {
-      series, axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
-    },
-  }
+      series, axe: 'horizon', nameSource: 'cellule' } }
 }
 
 function barre(
@@ -202,11 +184,8 @@ function fakeFetch(): FakeFetchV2 {
           region: rowsPour('region'),
           departement: rowsPour('departement'),
           epci: rowsPour('epci'),
-          commune: rowsPour('commune'),
-        },
-      },
-    ])),
-  })
+          commune: rowsPour('commune') } },
+    ])) })
 }
 
 async function attendreAcquisitions(): Promise<void> {
@@ -221,9 +200,7 @@ function monterChoix(spec: CahierFigureSpec, props: Record<string, unknown> = {}
       open: true, discovery, loading: false, error: null,
       level: 'commune', spec, targetEncoding: null,
       prereglages: FIGURE_PREREGLAGES, reference, territoire: CAHIER_REGION,
-      ...props,
-    },
-  })
+      ...props } })
   montages.push(wrapper)
   return wrapper
 }
@@ -295,12 +272,10 @@ describe('Territoire(s) - logique pure (#1488)', () => {
       { barId: 'b2', segmentIndex: 0, key: 'b2::0' },
     ], { level: 'commune', placement: 'nouveaux-groupes' })
     expect(developpe.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({
-      kind: 'generator', source: FIXED_EPCI_X, level: 'commune',
-    })
+      kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })
     expect(developpe.bars[0]!.barres[0]!.segments[0]!.placement).toBe('nouveaux-groupes')
     expect(developpe.bars[0]!.barres[1]!.segments[0]!.territory).toEqual({
-      kind: 'generator', source: FIXED_EPCI_X, level: 'commune',
-    })
+      kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })
     expect(developpe.bars[0]!.barres[1]!.segments[0]!.placement).toBe('nouveaux-groupes')
     expect(developpe.bars[0]!.barres[0]!.segments[1]!.territory).toEqual(FIXED_COMMUNE)
 
@@ -317,8 +292,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
   it('assigner/développer/replier collectif Courbe : seules les séries choisies changent', () => {
     const spec: FigureCourbeSpec = {
       series: [serie('s1', FIXED_EPCI_X), serie('s2', FIXED_EPCI_Y), serie('s3', FIXED_COMMUNE)],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
-    }
+      axe: 'horizon', nameSource: 'cellule' }
     const assigne = assignerTerritoireSeries(spec, ['s1', 's2'], FIXED_REGION)
     expect(assigne.series.map((s) => s.territory)).toEqual([FIXED_REGION, FIXED_REGION, FIXED_COMMUNE])
     const developpe = developperSeries(spec, ['s1', 's2'], { level: 'commune' })
@@ -345,8 +319,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
     expect(compterNiveauGenerateur(FIXED_EPCI_X, 'commune', filtreEffectif(aucun), reference, { cahier: CAHIER_REGION }).retenus).toBe(0)
 
     const invalide: FiltreSpecData = {
-      conditions: rural.conditions, expression: 'A ET (', auto: false,
-    }
+      conditions: rural.conditions, expression: 'A ET (', auto: false }
     const erreur = compterNiveauGenerateur(FIXED_EPCI_X, 'commune', filtreEffectif(invalide), reference, { cahier: CAHIER_REGION })
     expect(erreur.retenus).toBe(0)
     expect(erreur.motif).toBeTruthy()
@@ -362,8 +335,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
     ])
     const doc: CahierFigureSpec = {
       prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
-      encodings: {}, display: displayedByDefault(), texts: {}, bars: spec,
-    }
+      encodings: {}, display: displayedByDefault(), texts: {}, bars: spec }
     const modele = composeFigure({ spec: doc, reference, cohorts: [], discovery })
     const cibleOrdinaire = cibleModeleDepuisSegment(spec, modele.bars, 'b1', 1)
     expect(cibleOrdinaire).toMatchObject({ barId: 'b1', segmentIndex: 1 })
@@ -375,12 +347,10 @@ describe('Territoire(s) - logique pure (#1488)', () => {
 
     const courbeSpec: FigureCourbeSpec = {
       series: [serie('s1', { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
-    }
+      axe: 'horizon', nameSource: 'cellule' }
     const courbeDoc: CahierFigureSpec = {
       prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
-      encodings: {}, display: displayedByDefault(), texts: {}, courbe: courbeSpec,
-    }
+      encodings: {}, display: displayedByDefault(), texts: {}, courbe: courbeSpec }
     const courbeModele = composeFigure({ spec: courbeDoc, reference, cohorts: [], discovery })
     const serieGeneree = courbeModele.courbe!.series.find((s) => s.generatedBy === 's1')!
     expect(cibleSerieDepuisModele(courbeModele.courbe, serieGeneree.id)).toBe('s1')
@@ -455,8 +425,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
   it('Nuage : aucun onglet Territoire(s)', async () => {
     const spec: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-      encodings: {}, display: displayedByDefault(), texts: {},
-    }
+      encodings: {}, display: displayedByDefault(), texts: {} }
     const w = monterChoix(spec)
     expect(w.find('[data-onglet="territoire"]').exists()).toBe(false)
   })
@@ -647,8 +616,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     // Une série Cahier sur region, figure sans filtre : 4 communes retenues sur 4, même si un filtre « aucun » traîne sur une barre.
     const spec: CahierFigureSpec = {
       ...docCourbe([serie('s1', CAHIER)]),
-      bars: barreSpec([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)], { filtre: aucun })])]),
-    }
+      bars: barreSpec([groupe('g1', [barre('b1', [segment(CELL, FIXED_REGION)], { filtre: aucun })])]) }
     const w = monterChoix(spec, { territoire: CAHIER_REGION })
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -795,8 +763,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     ])
     const spec: CahierFigureSpec = {
       ...base,
-      bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre littorale' } },
-    }
+      bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre littorale' } } }
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -827,8 +794,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     ])
     const spec: CahierFigureSpec = {
       ...base,
-      bars: { ...base.bars!, labels: { b1: 'Barre mixte' } },
-    }
+      bars: { ...base.bars!, labels: { b1: 'Barre mixte' } } }
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -864,8 +830,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     ])
     const spec: CahierFigureSpec = {
       ...base,
-      bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre zéro' } },
-    }
+      bars: { ...base.bars!, labels: { b1: 'Barre rurale', b2: 'Barre zéro' } } }
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -977,8 +942,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     ])
     const spec: CahierFigureSpec = {
       ...base,
-      bars: { ...base.bars!, labels: { b1: 'Barre double' } },
-    }
+      bars: { ...base.bars!, labels: { b1: 'Barre double' } } }
     const w = monterChoix(spec, { reference: referenceAvecEpci(13) })
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -1075,8 +1039,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     ])
     const spec: CahierFigureSpec = {
       ...base,
-      bars: { ...base.bars!, labels: { b1: 'Barre A', b2: 'Barre B' } },
-    }
+      bars: { ...base.bars!, labels: { b1: 'Barre A', b2: 'Barre B' } } }
     const w = monterChoix(spec)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -1102,8 +1065,7 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     expect(w.find('[data-filtre-portee]').text()).not.toContain(idBrut)
     const avecNom: CahierFigureSpec = {
       ...spec,
-      bars: { ...spec.bars!, labels: { [idBrut]: 'Mon nom' } },
-    }
+      bars: { ...spec.bars!, labels: { [idBrut]: 'Mon nom' } } }
     const w2 = monterChoix(avecNom)
     await attendreAcquisitions()
     await w2.find('[data-onglet="territoire"]').trigger('click')
@@ -1246,8 +1208,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
 
     const courbe: FigureCourbeSpec = {
       series: [serie('s1', FIXED_REGION), serie('s2', FIXED_REGION)],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
-    }
+      axe: 'horizon', nameSource: 'cellule' }
     const apres = assignerAlphaSeries(courbe, ['s1'], 70)
     expect(apres.series[0]!.alpha).toBe(70)
     expect(apres.series[1]!.alpha).toBeUndefined()
@@ -1268,11 +1229,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
           ...spec.bars!.bars[0]!,
           barres: [{
             ...spec.bars!.bars[0]!.barres[0]!,
-            segments: spec.bars!.bars[0]!.barres[0]!.segments.map((s, i) => (i === 0 ? { ...s, alpha: 45 } : s)),
-          }],
-        }],
-      },
-    }
+            segments: spec.bars!.bars[0]!.barres[0]!.segments.map((s, i) => (i === 0 ? { ...s, alpha: 45 } : s)) }] }] } }
     const w = monterChoix(avecAlpha)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -1338,11 +1295,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
           ...spec.bars!.bars[0]!,
           barres: [{
             ...spec.bars!.bars[0]!.barres[0]!,
-            segments: [{ ...spec.bars!.bars[0]!.barres[0]!.segments[0]!, alpha: 45 }],
-          }, spec.bars!.bars[0]!.barres[1]!],
-        }],
-      },
-    }
+            segments: [{ ...spec.bars!.bars[0]!.barres[0]!.segments[0]!, alpha: 45 }] }, spec.bars!.bars[0]!.barres[1]!] }] } }
     const w = monterChoix(mixte)
     await attendreAcquisitions()
     await w.find('[data-onglet="territoire"]').trigger('click')
@@ -1382,11 +1335,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
           ...spec.bars!.bars[0]!,
           barres: spec.bars!.bars[0]!.barres.map((b) => ({
             ...b,
-            segments: b.segments.map((s) => ({ ...s, alpha: 70 })),
-          })),
-        }],
-      },
-    }
+            segments: b.segments.map((s) => ({ ...s, alpha: 70 })) })) }] } }
     const w70 = monterChoix(uniforme70)
     await attendreAcquisitions()
     await w70.find('[data-onglet="territoire"]').trigger('click')
@@ -1419,8 +1368,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
     const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.alpha).toBe(45)
     const modele = composeFigure({
-      spec: saved, reference, cohorts: [], discovery,
-    })
+      spec: saved, reference, cohorts: [], discovery })
     const membres = modele.bars!.bars.filter((b) => b.generatedBy === 'b1')
     expect(membres.length).toBeGreaterThan(0)
     expect(membres.every((b) => b.segments[0]!.alpha === 45)).toBe(true)

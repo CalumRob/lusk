@@ -32,7 +32,7 @@ function figureBarInvalidPath(value: unknown, path: string, ctx: ContexteValidat
 
 function figureBarsInvalidPath(value: unknown, ctx: ContexteValidationFigure): string | null {
   if (!ctx.isRecord(value) ||
-      !ctx.hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'sortSousBarres', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
+      !ctx.hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'sortSousBarres', 'percentScale', 'nameSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
   const idsBarres: string[] = []
   const idsGroupes: string[] = []
@@ -69,7 +69,6 @@ function figureBarsInvalidPath(value: unknown, ctx: ContexteValidationFigure): s
     && (typeof value.sortSousBarres !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sortSousBarres))) return 'bars.sortSousBarres'
   if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'
   if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
-  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
   if (value.reperes !== undefined) {
     const err = ctx.validateReperesObject(value.reperes, 'bars.reperes')
     if (err) return err
@@ -91,7 +90,9 @@ export const persistanceBarres: DescripteurPersistanceMarque = {
 
   validerSpec(value, encodings, ctx) {
     if (value.bars !== undefined) {
-      if (Object.keys(encodings).length > 0) return 'figure.bars'
+      // La Couleur vit dans encodings.colour (#1539) ; les autres encodages restent interdits.
+      const clesEncodages = Object.keys(encodings)
+      if (clesEncodages.some((k) => k !== 'colour')) return 'figure.bars'
       const barErr = figureBarsInvalidPath(value.bars, ctx)
       if (barErr) return `figure.${barErr}`
     }
@@ -106,16 +107,43 @@ export const persistanceBarres: DescripteurPersistanceMarque = {
   },
 
   normaliserSpec(spec) {
-    if (spec.bars !== undefined && typeof spec.bars === 'object' && spec.bars !== null) {
-      const bars = spec.bars as Record<string, unknown>
-      if (Array.isArray(bars.bars)) {
+    let courant = spec
+    if (courant.bars !== undefined && typeof courant.bars === 'object' && courant.bars !== null) {
+      const bars = courant.bars as Record<string, unknown>
+      // Migration #1539 : colourSource (part Barres) -> encodings.colour (spec),
+      // au seul chemin de normalisation, puis jamais réécrit.
+      if (typeof bars.colourSource === 'string' && (bars.colourSource === 'territoire' || bars.colourSource === 'cellule')) {
+        const encodings = (typeof courant.encodings === 'object' && courant.encodings !== null)
+          ? { ...(courant.encodings as Record<string, unknown>) }
+          : {}
+        if (encodings.colour === undefined) {
+          encodings.colour = { kind: 'source', par: bars.colourSource }
+        }
+        const { colourSource: _ancien, ...reste } = bars
+        courant = { ...courant, encodings, bars: reste }
+      }
+      // #1539 compat: absence d'encodage couleur sur une Figure Barres = défaut historique (source cellule).
+      {
+        const enc = (typeof courant.encodings === 'object' && courant.encodings !== null)
+          ? (courant.encodings as Record<string, unknown>) : null
+        if (!enc || enc.colour === undefined) {
+          courant = { ...courant, encodings: { ...(enc ?? {}), colour: { kind: 'source', par: 'cellule' } } }
+        }
+      }
+      // Retire toujours colourSource hérité (ne jamais réécrire).
+      if (courant.bars && typeof courant.bars === 'object' && 'colourSource' in (courant.bars as Record<string, unknown>)) {
+        const { colourSource: _ancien2, ...reste2 } = courant.bars as Record<string, unknown>
+        courant = { ...courant, bars: reste2 }
+      }
+      const barsCourant = courant.bars as Record<string, unknown>
+      if (Array.isArray(barsCourant.bars)) {
         try {
-          const brut = spec.bars as unknown as FigureBarsSpecBrute
+          const brut = courant.bars as unknown as FigureBarsSpecBrute
           const normalise = normaliserPartBarres(brut)
-          if (normalise !== brut) return { ...spec, bars: normalise }
+          if (normalise !== brut) courant = { ...courant, bars: normalise }
         } catch { /* laisse le validateur refuser la forme invalide */ }
       }
     }
-    return spec
+    return courant
   },
 }

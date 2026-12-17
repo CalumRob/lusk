@@ -39,7 +39,7 @@ export const renduCourbe: DescripteurRenduMarque = {
       entrees: modele.courbe.legend,
       formeGlyphe: 'line',
       repli: entreesLegendeCourbes(modele.courbe.legend),
-      sourceCouleur: modele.courbe.colourSource,
+      sourceCouleur: modele.courbe.colourSource ?? null,
     }
   },
 }

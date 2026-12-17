@@ -254,7 +254,8 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
     const saved = w.emitted('save')![0]![0] as CahierFigureSpec
     expect(saved.mark).toBe('bar')
-    expect(saved.encodings).toEqual({})
+    // #1539: Couleur unifiée — encodage par défaut (source cellule) explicite.
+    expect(saved.encodings).toEqual({ colour: { kind: 'source', par: 'cellule' } })
     expect(saved.bars!.bars).toHaveLength(1)
     expect(saved.bars!.bars[0]!.barres[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
     void texts
@@ -266,7 +267,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
         bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
-        orientation: 'lignes', sort: 'descendant', percentScale: false, nameSource: 'territoire', colourSource: 'territoire',
+        orientation: 'lignes', sort: 'descendant', percentScale: false, nameSource: 'territoire',
       },
     }
     const w = monter({ spec })
@@ -294,7 +295,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
             ],
           },
         ],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }
     const w = monter({ spec })
@@ -335,7 +336,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
         bars: [{ barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }
     const w = monter({ spec, discovery: decouverte })
@@ -371,7 +372,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
           { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] }] },
           { barres: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
         ],
-        orientation: 'colonnes', sort: 'descendant', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'descendant', percentScale: false, nameSource: 'cellule',
       },
     }
     const w = monter({ spec })

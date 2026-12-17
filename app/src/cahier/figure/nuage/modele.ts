@@ -139,7 +139,7 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
   const colourSource = spec.encodings.colour
-  const colourReference = colourSource && 'kind' in colourSource ? attributReference(colourSource.attribute) : undefined
+  const colourReference = colourSource && 'kind' in colourSource && colourSource.kind === 'reference' ? attributReference(colourSource.attribute) : undefined
   const colourCell = colourSource && !('kind' in colourSource) ? colourSource : undefined
   const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
   const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined

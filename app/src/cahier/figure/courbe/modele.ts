@@ -14,7 +14,7 @@
  * (ADR-0053) — absente honnêtement quand les composantes manquent.
  */
 
-import { celluleCoordinateLabel, celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleCoordinateLabel, celluleTexte, celluleTitreAxe, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 
@@ -24,6 +24,10 @@ import {
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
 import { alphaModele, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
+import { computeNumericColourScale } from '../core/echelleNumerique'
+import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
+import { ECHELLE_COULEUR_DEFAUT, paletteCategorielleParDefaut } from '../echellesCouleur'
+import { attributReference, indexReference } from '../referencesCouleur'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
 import {
@@ -101,6 +105,21 @@ export function sourcesDesCourbes(
     ...lectures.flatMap((lecture) =>
       niveauxMembresFiltre(spec.filtre, lecture.level).map((niveau) => ({ cell: lecture.cell, level: niveau }))),
   ]
+  // Variable de Couleur (#1539) : lue au territoire de chaque série.
+  // Lecture tolérante du legacy courbe.colourSource quand la normalisation n'a pas tourné.
+  const legacyColourSource = (courbe as unknown as { colourSource?: unknown }).colourSource
+  const couleur = spec.encodings.colour
+    ?? (legacyColourSource === 'territoire' || legacyColourSource === 'cellule'
+      ? { kind: 'source' as const, par: legacyColourSource }
+      : undefined)
+  const couleurCellule = couleur && !estChoixSourceCouleur(couleur) && !estReferenceCouleur(couleur) ? couleur : null
+  if (couleurCellule) {
+    for (const serie of courbe.series) {
+      const level = niveauLecteurBinding(serie.territory, spec.rows.level)
+      reads.push({ cell: couleurCellule, level })
+      reads.push(...niveauxMembresFiltre(spec.filtre, level).map((niveau) => ({ cell: couleurCellule, level: niveau })))
+    }
+  }
   return sourcesOfReads(reads, byKey)
 }
 
@@ -151,6 +170,23 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: cahier }
   const filtreResolu = resoudreFiltre(spec.filtre)
   const erreurFiltre = filtreResolu.erreur?.message ?? null
+  // Couleur (#1539) : encodage partagé (source par territoire/indicateur, référence, ou Cellule numérique).
+  // Lecture tolérante du legacy courbe.colourSource quand la normalisation n'a pas tourné.
+  const legacyColourSource = (courbe as unknown as { colourSource?: unknown }).colourSource
+  const sourceCouleur = spec.encodings.colour
+    ?? (legacyColourSource === 'territoire' || legacyColourSource === 'cellule'
+      ? { kind: 'source' as const, par: legacyColourSource }
+      : undefined)
+  const choixSource = estChoixSourceCouleur(sourceCouleur) ? sourceCouleur.par : null
+  const refCouleur = estReferenceCouleur(sourceCouleur) ? attributReference(sourceCouleur.attribute) : undefined
+  const celluleCouleurEnc = sourceCouleur && !estChoixSourceCouleur(sourceCouleur) && !estReferenceCouleur(sourceCouleur) ? sourceCouleur : undefined
+  const ressourceCouleur = celluleCouleurEnc ? resourceForCell(discovery, celluleCouleurEnc.resource) : undefined
+  const uniteCouleur = celluleCouleurEnc ? celluleUnit(ressourceCouleur, celluleCouleurEnc) : null
+  const refParId = refCouleur ? indexReference(reference) : null
+  const hasCategoriesCouleur = Boolean(spec.colours?.categories && Object.keys(spec.colours!.categories!).length)
+  const echelleCouleur = celluleCouleurEnc ? (spec.colours?.scale ?? (hasCategoriesCouleur ? undefined : ECHELLE_COULEUR_DEFAUT)) : undefined
+  const valeursCouleurParCle = new Map<string, number>()
+  const modeCouleurSource = choixSource ?? (celluleCouleurEnc || refCouleur ? null : 'cellule')
   // Générateurs (#1487) : séries déployées avant la composition ordinaire ;
   // sans générateur, la part traverse le déploiement inchangée.
   const {
@@ -270,18 +306,40 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         : reference.find((candidat) => candidat.territoire === resolu.territoire.territoire)?.nom ?? resolu.territoire.nom)
       : null
     const name = courbe.nameSource === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel)
-    const categoryKey = courbe.colourSource === 'cellule'
-      ? cellKey(serie.cell)
-      : (resolu?.territoire.territoire ?? cellKey(serie.cell))
-    const rangs = courbe.colourSource === 'cellule' ? couleurCellule : couleurTerritoire
-    if (!rangs.has(categoryKey)) rangs.set(categoryKey, rangs.size)
-    const palette = paletteCategorielleFigure()
-    let color = spec.colours?.categories?.[categoryKey]
-      ?? palette[rangs.get(categoryKey)! % Math.max(1, palette.length)]
-      ?? 'currentColor'
+    // Couleur (#1539) : variable lue au territoire de la série, référence, ou choix par territoire/indicateur.
+    let categoryKey: string
+    let color = 'currentColor'
+    let valeurCouleur: number | undefined
+    if (celluleCouleurEnc) {
+      categoryKey = cellKey(serie.cell)
+      if (resolu) {
+        const lectureCouleur = resolveCohortValue(celluleCouleurEnc, resolu.niveau, resolu.territoire.territoire, index)
+        if (lectureCouleur.value !== null && Number.isFinite(lectureCouleur.value)) valeurCouleur = lectureCouleur.value
+      }
+    } else if (refCouleur && refParId) {
+      const cat = resolu ? refCouleur.resolve(resolu.territoire as any, refParId) : null
+      categoryKey = cat?.key ?? (resolu?.territoire.territoire ?? cellKey(serie.cell))
+      if (!couleurTerritoire.has(categoryKey)) couleurTerritoire.set(categoryKey, couleurTerritoire.size)
+      const palette = paletteCategorielleParDefaut().colors
+      color = spec.colours?.categories?.[categoryKey]
+        ?? palette[couleurTerritoire.get(categoryKey)! % Math.max(1, palette.length)]
+        ?? 'currentColor'
+    } else {
+      const par = choixSource ?? 'cellule'
+      categoryKey = par === 'cellule'
+        ? cellKey(serie.cell)
+        : (resolu?.territoire.territoire ?? cellKey(serie.cell))
+      const rangs = par === 'cellule' ? couleurCellule : couleurTerritoire
+      if (!rangs.has(categoryKey)) rangs.set(categoryKey, rangs.size)
+      const palette = paletteCategorielleFigure()
+      color = spec.colours?.categories?.[categoryKey]
+        ?? palette[rangs.get(categoryKey)! % Math.max(1, palette.length)]
+        ?? 'currentColor'
+    }
     // Alpha de la série (#1489) : même teinte éclaircie sur la couleur résolue, jamais une autre palette.
     const alpha = alphaModele(serie.alpha)
     color = couleurAvecAlpha(color, alpha)
+    if (valeurCouleur !== undefined) valeursCouleurParCle.set(id, valeurCouleur)
     series.push({
       id,
       key: id,
@@ -366,6 +424,20 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const domaine = domaineIncluantZero(valeursTracees)
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
+  // Variable de Couleur numérique (#1539) : échelle partagée, comme le Nuage.
+  let colourLegend: FigureModel['colourLegend'] | undefined
+  if (celluleCouleurEnc && echelleCouleur) {
+    const titreEchelle = celluleTitreAxe(ressourceCouleur, celluleCouleurEnc)
+    const computed = computeNumericColourScale(valeursCouleurParCle, echelleCouleur, titreEchelle, uniteCouleur)
+    if (computed) {
+      for (const serie of series) {
+        const color = computed.pointColors.get(serie.id)
+        if (color) serie.color = couleurAvecAlpha(color, alphaModele(serie.alpha))
+      }
+      colourLegend = computed.legend
+    }
+  }
+
   let legend: FigureCourbeLegendEntry[] = []
   const seriesPourPrefixe: FigureCourbeSerieModel[] = []
   const generatricesVues = new Set<string>()
@@ -380,13 +452,15 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     })
     seriesPourPrefixe.push(serie)
   }
+  const parSource = choixSource ?? 'cellule'
+  if (!celluleCouleurEnc) {
   for (const serie of series) {
     if (!serie.generatedBy) {
       pousserLegendeCourbe(serie, serie.name)
       continue
     }
     const parentId = serie.generatedBy
-    if (courbe.colourSource === 'territoire') {
+    if (parSource === 'territoire' || refCouleur) {
       // Légende Territoire : chaque membre est un territoire distinct (couleur/identité propres).
       pousserLegendeCourbe(serie, serie.name)
       continue
@@ -424,7 +498,8 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     // Le préfixe commun ne doit pas rogner un nom écrit (verbatim).
     seriesPourPrefixe.push({ ...premier, customLabel: Boolean(ecrit) })
   }
-  const prefixeLegende = courbe.colourSource === 'cellule' ? prefixeCommun(legend.map((e) => e.label)) : ''
+  }
+  const prefixeLegende = (!celluleCouleurEnc && parSource === 'cellule' && !refCouleur) ? prefixeCommun(legend.map((e) => e.label)) : ''
   if (prefixeLegende) {
     // Un nom écrit reste verbatim dans la légende aussi (#1488) : seule la part
     // automatique en est retirée.
@@ -504,10 +579,13 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
       visible: spec.display.legend,
-      entries: legend.length
-        ? entreesLegendeCourbes(legend)
-        : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'line' as const }],
+      entries: colourLegend
+        ? colourLegend.bands.map((band) => ({ key: band.key, label: band.label, marker: 'dot' as const, color: band.color }))
+        : legend.length
+          ? entreesLegendeCourbes(legend)
+          : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'line' as const }],
     },
+    ...(colourLegend ? { colourLegend } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: texteVide,
     courbe: {
@@ -519,7 +597,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       inclineLabels: courbe.inclineLabels ?? false,
       repere,
       nameSource: courbe.nameSource,
-      colourSource: courbe.colourSource,
+      colourSource: modeCouleurSource,
       points: spec.display.points === true,
       sharedName: prefixeSeries,
       unit: unite,

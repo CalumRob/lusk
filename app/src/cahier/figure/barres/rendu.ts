@@ -42,7 +42,7 @@ export const renduBarres: DescripteurRenduMarque = {
       entrees: modele.bars.legend,
       formeGlyphe: 'square',
       repli: entreesLegendeBarres(modele.bars.legend),
-      sourceCouleur: modele.bars.colourSource,
+      sourceCouleur: modele.bars.colourSource ?? null,
     }
   },
 }

@@ -929,7 +929,7 @@ function specBarres(filtre?: ReturnType<typeof enSpec>, barsList?: NonNullable<B
         { barres: [{ segments: [{ cell: voiture, territory: { kind: 'cahier' } }] }] },
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'territoire', colourSource: 'territoire',
+      nameSource: 'territoire',
     },
   }
 }

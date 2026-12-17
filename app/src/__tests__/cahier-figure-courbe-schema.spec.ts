@@ -29,7 +29,6 @@ function spec(override: Record<string, unknown> = {}): CahierFigureSpec {
       series: [SERIE],
       axe: 'horizon',
       nameSource: 'cellule',
-      colourSource: 'cellule',
     },
     ...override,
   } as CahierFigureSpec
@@ -68,7 +67,6 @@ describe('schéma Figure Courbe (#1471)', () => {
           { id: 'serie-c', cell: CELL, territory: { kind: 'cahier' }, alpha: 45 },
         ],
         nameSource: 'territoire',
-        colourSource: 'cellule',
         labels: { 'serie-c': 'Nom écrit' },
         inclineLabels: true,
         reperes: { y: { value: 42, label: 'Cible', axis: 'y' } },
@@ -76,7 +74,7 @@ describe('schéma Figure Courbe (#1471)', () => {
     })))).toBeNull()
     // Une Courbe neuve, sans série ni axe, est un document valide.
     expect(documentInvalidPath(doc(spec({
-      courbe: { series: [], nameSource: 'cellule', colourSource: 'cellule' },
+      courbe: { series: [], nameSource: 'cellule' },
     })))).toBeNull()
     // Le repère variable (Cellule) est accepté sur y.
     expect(documentInvalidPath(doc(spec({
@@ -119,7 +117,7 @@ describe('schéma Figure Courbe (#1471)', () => {
     expect(avecCourbe({ ...base, series: [SERIE, SERIE] })).toContain('figure.courbe.series')
     expect(avecCourbe({ ...base, series: [{ ...SERIE, id: '  ' }] })).toContain('figure.courbe.series[0].id')
     expect(avecCourbe({ ...base, nameSource: 'couleur' })).toContain('figure.courbe.nameSource')
-    expect(avecCourbe({ ...base, colourSource: 'axe' })).toContain('figure.courbe.colourSource')
+    // #1539: colourSource migré vers encodings.colour (plus de champ courbe.colourSource).
     expect(avecCourbe({ ...base, inclineLabels: 'oui' })).toContain('figure.courbe.inclineLabels')
     expect(avecCourbe({ ...base, labels: { a: '   ' } })).toContain('figure.courbe.labels')
     expect(avecCourbe({ ...base, labels: { a: 'x'.repeat(121) } })).toContain('figure.courbe.labels')
@@ -138,7 +136,7 @@ describe('schéma Figure Courbe (#1471)', () => {
     const avecEncodage = documentInvalidPath(doc(spec({ encodings: { x: CELL } })))
     expect(avecEncodage).toContain('figure.courbe')
     const avecBarres = documentInvalidPath(doc(spec({
-      bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' },
+      bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     })))
     // La part Barres est refusée sous un mark « line » (chemin des Barres), et
     // jamais deux parts de type à la fois.
