@@ -23,7 +23,7 @@ import {
   FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
-import { alphaModele, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
+import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
@@ -418,14 +418,26 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     colourLegend = resultatCouleur.colourLegend
     if (!colourLegend) {
       // Référence : entrées en ordre du registre (trierCles), pas d'entrée fabriquée.
-      legend = resultatCouleur.legendEntries.map((e) => ({
-        key: e.key,
-        categoryKey: e.key,
-        label: e.label,
-        color: e.color ?? 'currentColor',
-        missing: series.some((serie) => serie.categoryKey === e.key)
-          && series.filter((serie) => serie.categoryKey === e.key).every((serie) => serie.missing),
-      }))
+      // L'alpha d'une série est porté par la légende comme pour le choix source (#1489, #1539 revue 2).
+      legend = []
+      for (const e of resultatCouleur.legendEntries) {
+        const matching = series.filter((serie) => serie.categoryKey === e.key)
+        const seen = new Set<string>()
+        for (const serie of matching) {
+          const cle = cleLegendeAlpha(e.key, serie.alpha)
+          if (seen.has(cle)) continue
+          seen.add(cle)
+          const variantes = matching.filter((s) => cleLegendeAlpha(e.key, s.alpha) === cle)
+          legend.push({
+            key: cle,
+            categoryKey: e.key,
+            ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
+            label: e.label,
+            color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(serie.alpha)),
+            missing: variantes.length > 0 && variantes.every((s) => s.missing),
+          })
+        }
+      }
     }
   }
   const pousserLegendeCourbe = (serie: FigureCourbeSerieModel, label: string, key = serie.id): void => {

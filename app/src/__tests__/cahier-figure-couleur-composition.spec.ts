@@ -322,4 +322,39 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     expect((barres.bars?.bars ?? []).every((b) => b.segments[0]?.fill && b.segments[0]!.fill !== 'currentColor')).toBe(true)
     expect((courbe.courbe?.series ?? []).every((s) => s.color && s.color !== 'currentColor')).toBe(true)
   })
+
+  it('référence + alpha 45 (Barres/Courbe) : la légende porte alpha et clé comme le choix source (#1489, #1539 revue 2)', () => {
+    const refAlpha: Territoire[] = [
+      { territoire: '35', type: 'departement', nom: 'Ille-et-Vilaine' } as unknown as Territoire,
+      { territoire: '35001', type: 'commune', nom: 'Rennes', departement: '35', region: '53' } as unknown as Territoire,
+    ]
+    const discAlpha: FigureDiscoveryResource[] = [{
+      resource_id: 'ind', label: 'Indicateur', payload_ref: 'ind',
+      cellule_ref: { action: 'indicator', indicateur: 'ind' } as any,
+      measures: [{ id: 'ind', label: 'Indicateur', unit: 'u' }], dimensions: [], schema: [],
+    } as any]
+    const cell = { resource: 'ind', coordinates: { indicateur: 'ind' } }
+    const cohortsAlpha = [cohort(cell as any, 'commune', [{ territoire: '35001', value: 20 }])]
+    const colour = { kind: 'reference', attribute: 'departement' } as any
+
+    const barres = composeFigureBarres({
+      spec: specBase({ mark: 'bar' as any, rows: { level: 'commune' } as any, encodings: { colour }, bars: { orientation: 'colonnes', groupBy: 'territory', bars: [
+        { segments: [{ cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35001' } as any, alpha: 45 }] },
+      ] } as any }),
+      reference: refAlpha, cohorts: cohortsAlpha, discovery: discAlpha, cahierTerritory: null,
+    } as any)
+    const barEntry = (barres.legend?.entries ?? [])[0] as any
+    expect(barEntry.key).toBe('35#alpha-45')
+    expect(String(barEntry.color)).toContain('45%')
+
+    const courbe = composeFigureCourbe({
+      spec: specBase({ mark: 'line' as any, rows: { level: 'commune' } as any, encodings: { colour }, courbe: { series: [
+        { cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35001' } as any, alpha: 45 },
+      ] } as any }),
+      reference: refAlpha, cohorts: cohortsAlpha, discovery: discAlpha, cahierTerritory: null,
+    } as any)
+    const courbeEntry = (courbe.legend?.entries ?? [])[0] as any
+    expect(courbeEntry.key).toBe('35#alpha-45')
+    expect(String(courbeEntry.color)).toContain('45%')
+  })
 })

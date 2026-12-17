@@ -541,14 +541,26 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     colourLegend = resultatCouleur.colourLegend
     if (!colourLegend) {
       // Référence : entrées en ordre du registre (trierCles), pas d'entrée fabriquée.
-      legend = resultatCouleur.legendEntries.map((e) => ({
-        key: e.key,
-        categoryKey: e.key,
-        label: e.label,
-        color: e.color ?? 'currentColor',
-        missing: triees.some((barre) => barre.segments.some((s) => s.key === e.key))
-          && triees.every((barre) => barre.segments.filter((s) => s.key === e.key).every((s) => s.value === null)),
-      }))
+      // L'alpha d'un segment est porté par la légende comme pour le choix source (#1489, #1539 revue 2).
+      legend = []
+      for (const e of resultatCouleur.legendEntries) {
+        const matching = triees.flatMap((barre) => barre.segments.filter((s) => s.key === e.key))
+        const seen = new Set<string>()
+        for (const seg of matching) {
+          const cle = cleLegendeAlpha(e.key, seg.alpha)
+          if (seen.has(cle)) continue
+          seen.add(cle)
+          const variantes = matching.filter((s) => cleLegendeAlpha(e.key, s.alpha) === cle)
+          legend.push({
+            key: cle,
+            categoryKey: e.key,
+            ...(seg.alpha !== undefined ? { alpha: seg.alpha } : {}),
+            label: e.label,
+            color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(seg.alpha)),
+            missing: variantes.length > 0 && variantes.every((s) => s.value === null),
+          })
+        }
+      }
     }
   }
   // Choix source (territoire/indicateur) : couleur gérée ici (hors loi variable).
