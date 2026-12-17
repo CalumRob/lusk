@@ -49,7 +49,3 @@
   letter-spacing: normal;
   text-align: center;
 }
-
-.cahier-mode-icon--foot { color: var(--cahier-mode-foot); }
-.cahier-mode-icon--bike { color: var(--cahier-mode-bike); }
-.cahier-mode-icon--car { color: var(--cahier-mode-car); }

@@ -194,7 +194,7 @@ can be supplied through the invoking process environment.
   read-model manifest gate — are removed at their proven final callers; the
   fiche and standalone map stopped reading the switch in #868/#627.
 - Every canonical `/indicateurs/:theme/:indicator` route first discovers its
-  producer-owned resource classification through `/api/resources`. A fresh
+  producer-owned resource classification through the v2 catalogue (`/api/v2/catalogue`). A fresh
   discovery outage is retryable for all indicator pages. Since #871 the
   read-model manifest is never consulted: unknown and owner-retired URLs render
   the honest unknown-indicator state with zero `/data/modeles-lecture/`

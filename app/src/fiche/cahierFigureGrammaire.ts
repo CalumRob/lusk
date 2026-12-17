@@ -312,40 +312,6 @@ export function graduationsPourDomaine(
   return etiquettesGraduationSansChevauchement(ticks, protectedPositions, options?.labels?.minimumGap)
 }
 
-export type CahierSummaryPlotLayout = {
-  readonly geometry: CahierFigureGeometry
-  readonly groupCenters: readonly number[]
-  readonly rowPitch: number
-  readonly barHeight: number
-}
-
-const SUMMARY_PLOT_BAR_HEIGHT = 22
-const SUMMARY_PLOT_ROW_PITCH = 30
-const SUMMARY_PLOT_GROUP_GAP = 32
-const SUMMARY_PLOT_OUTER_PADDING = 24
-
-/** Build an intrinsic summary-plot geometry from its group and row counts. */
-export function layoutCahierSummaryPlot(groupCount: number, rowCount: number): CahierSummaryPlotLayout {
-  const safeGroupCount = Math.max(1, Math.floor(groupCount))
-  const safeRowCount = Math.max(1, Math.floor(rowCount))
-  const { margin, width } = CAHIER_SUMMARY_PLOT_FRAME
-  const groupHeight = SUMMARY_PLOT_BAR_HEIGHT + (safeRowCount - 1) * SUMMARY_PLOT_ROW_PITCH
-  const contentHeight = SUMMARY_PLOT_OUTER_PADDING * 2 +
-    safeGroupCount * groupHeight + (safeGroupCount - 1) * SUMMARY_PLOT_GROUP_GAP
-  const height = margin.top + contentHeight + margin.bottom
-  const firstGroupTop = margin.top + SUMMARY_PLOT_OUTER_PADDING
-  const groupCenters = Array.from({ length: safeGroupCount }, (_, index) =>
-    firstGroupTop + groupHeight / 2 + index * (groupHeight + SUMMARY_PLOT_GROUP_GAP),
-  )
-
-  return {
-    geometry: { width, height, margin },
-    groupCenters,
-    rowPitch: SUMMARY_PLOT_ROW_PITCH,
-    barHeight: SUMMARY_PLOT_BAR_HEIGHT,
-  }
-}
-
 /** A semantic legend entry declared by evidence and rendered by a figure. */
 export type FigureLegendMarker = 'icon' | 'line' | 'dot' | 'dash' | 'square' | 'slash' | 'tick'
 

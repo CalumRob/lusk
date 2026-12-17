@@ -260,7 +260,6 @@
   --type-figure-tick-size: var(--text-cahier-min-size);
   /* Backwards-compatible alias for existing figure-column consumers. */
   --type-figure-column: var(--type-figure-label);
-  --type-figure-column-tracking: var(--type-figure-label-tracking);
   --type-figure-mode: 400 0.875rem/1.35 var(--font-figure-mode);
   --type-figure-value: 700 1rem/1 var(--font-figure-value);
   --type-figure-legend: 500 0.8125rem/1.35 var(--font-figure-legend);
@@ -290,11 +289,6 @@
 
   /* Grid & shell */
   --content-max-width: 1200px; /* page content max width */
-  --figure-compact-max-height: 200px;
-  --figure-compact-width-min: 180px;
-  --figure-compact-width-max: 200px;
-  --figure-compact-height: 180px;
-  --figure-rank-width: 1.5rem;
   --header-max-width: 1400px;  /* header / full-bleed max */
   --grid-columns: 12;
   --grid-gutter: 24px;

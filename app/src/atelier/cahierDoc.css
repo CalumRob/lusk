@@ -195,9 +195,6 @@
 .cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-y,
 .cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-text--legend,
 .cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure__colour-scale,
-.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-legend-area,
-.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-text--source,
-.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-sources-area { display: none !important; }
+.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-text--source { display: none !important; }
 
 .cahier-doc .cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }
-.cahier-doc .cahier-figure__source-derived { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }

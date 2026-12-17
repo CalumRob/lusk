@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   graduationsPourDomaine,
-  layoutCahierSummaryPlot,
   valeursGraduationPourDomaine,
 } from '@/fiche/cahierFigureGrammaire'
 
@@ -42,17 +41,6 @@ describe('grammaire des graduations du Cahier', () => {
 
     expect(labels).not.toContain('1 000')
     expect(labels).toContain('1 250')
-    expect(labels.at(-1)).toBe('1 468')
-  })
-
-  it('derives plot height from group and row counts while keeping the row pitch shared', () => {
-    const equipment = layoutCahierSummaryPlot(2, 3)
-    const types = layoutCahierSummaryPlot(2, 4)
-
-    expect(equipment.geometry.height).toBe(318)
-    expect(types.geometry.height).toBe(378)
-    expect(equipment.rowPitch).toBe(types.rowPitch)
-    expect(equipment.groupCenters[1]! - equipment.groupCenters[0]!).toBe(114)
-    expect(types.groupCenters[1]! - types.groupCenters[0]!).toBe(144)
+    expect(labels.at(-1)).toBe('1 468')
   })
 })

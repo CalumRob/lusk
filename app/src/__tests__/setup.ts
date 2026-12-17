@@ -11,31 +11,6 @@ beforeEach(() => {
 })
 
 /**
- * ECharts renders to canvas or SVG — happy-dom has no canvas 2D implementation.
- * The chart components guard init with try/catch, but a stub keeps
- * every spec that mounts the fiche block free of canvas noise; the chart's
- * data is asserted through its text (aria-label + legend), never the canvas.
- */
-vi.mock('echarts/core', () => ({
-  use: vi.fn(),
-  init: vi.fn(() => ({
-    setOption: vi.fn(),
-    dispose: vi.fn(),
-    resize: vi.fn(),
-    on: vi.fn(),
-    off: vi.fn(),
-  })),
-}))
-vi.mock('echarts/charts', () => ({ BarChart: {}, ScatterChart: {} }))
-vi.mock('echarts/components', () => ({
-  AxisPointerComponent: {},
-  GridComponent: {},
-  TooltipComponent: {},
-  MarkLineComponent: {},
-}))
-vi.mock('echarts/renderers', () => ({ CanvasRenderer: {}, SVGRenderer: {} }))
-
-/**
  * MapLibre — happy-dom has no WebGL. A structural fake records the map's
  * construction options, sources/layers/paints (the specs assert the map
  * contract: Etalab positron vector basemap, GeoJSON sources, theme-driven
