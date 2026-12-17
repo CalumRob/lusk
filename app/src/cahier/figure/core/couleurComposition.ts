@@ -119,7 +119,18 @@ export function composerCouleur(input: {
     // Une branche, un mécanisme (#1369 r17) : catégories présentes dans l'ordre
     // du registre, palette catégorielle partagée par rang, couleurs choisies
     // par clé quand l'auteur les a nommées. Sans attribut résolu : pas de remplissage.
-    const presentes = categoriesReference(colourReference, reference, cibles[0]?.level ?? (spec.rows.level))
+    // Union sur les niveaux distincts des cibles (une figure peut mêler des
+    // niveaux, ex. région fixe sur une figure commune) : le premier niveau seul
+    // perdait les catégories des autres (#1539 revue 2).
+    const niveaux = [...new Set(cibles.map((c) => c.level))]
+    const parCle = new Map<string, CategorieReference>()
+    for (const niveau of (niveaux.length ? niveaux : [spec.rows.level])) {
+      for (const cat of categoriesReference(colourReference, reference, niveau)) {
+        if (!parCle.has(cat.key)) parCle.set(cat.key, cat)
+      }
+    }
+    const cles = colourReference.trierCles ? colourReference.trierCles([...parCle.keys()]) : [...parCle.keys()]
+    const presentes = cles.map((cle) => parCle.get(cle)!).filter(Boolean)
       .filter((categorie) => [...colourCategoryByKey.values()].some((v) => v.key === categorie.key))
     if (presentes.length) {
       const palette = paletteCategorielleParDefaut().colors

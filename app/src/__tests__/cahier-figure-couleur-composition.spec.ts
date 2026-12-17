@@ -238,6 +238,61 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     expect(serie29001?.color === undefined || serie29001?.color === 'currentColor').toBe(true)
   })
 
+  it('référence niveaux mixtes (région fixe sur figure commune) : catégories = union des niveaux, région non colorée, légende présente (Barres/Courbe)', () => {
+    const refMixte: Territoire[] = [
+      { territoire: '53', type: 'region', nom: 'Bretagne' } as unknown as Territoire,
+      { territoire: '35', type: 'departement', nom: 'Ille-et-Vilaine' } as unknown as Territoire,
+      { territoire: '35001', type: 'commune', nom: 'Rennes', departement: '35', region: '53' } as unknown as Territoire,
+    ]
+    const discMixte: FigureDiscoveryResource[] = [{
+      resource_id: 'ind',
+      label: 'Indicateur',
+      payload_ref: 'ind',
+      cellule_ref: { action: 'indicator', indicateur: 'ind' } as any,
+      measures: [{ id: 'ind', label: 'Indicateur', unit: 'u' }],
+      dimensions: [],
+      schema: [],
+    } as any]
+    const cell = { resource: 'ind', coordinates: { indicateur: 'ind' } }
+    const cohortsMixte = [
+      cohort(cell as any, 'region', [{ territoire: '53', value: 10 }]),
+      cohort(cell as any, 'commune', [{ territoire: '35001', value: 20 }]),
+    ]
+    const colour = { kind: 'reference', attribute: 'departement' } as any
+
+    const barres = composeFigureBarres({
+      spec: specBase({ mark: 'bar' as any, rows: { level: 'commune' } as any, encodings: { colour }, bars: { orientation: 'colonnes', groupBy: 'territory', bars: [
+        { segments: [{ cell: cell as any, territory: { kind: 'fixed', type: 'region', id: '53' } as any }] },
+        { segments: [{ cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35001' } as any }] },
+      ] } as any }),
+      reference: refMixte, cohorts: cohortsMixte, discovery: discMixte, cahierTerritory: null,
+    } as any)
+    const barreRegion = (barres.bars?.bars ?? []).find((b) => b.territory?.id === '53')
+    const barreCommune = (barres.bars?.bars ?? []).find((b) => b.territory?.id === '35001')
+    expect(barreCommune?.segments[0]?.fill).toBeTruthy()
+    expect(barreCommune?.segments[0]?.fill).not.toBe('currentColor')
+    expect(barreRegion?.segments[0]?.fill === undefined || barreRegion?.segments[0]?.fill === 'currentColor').toBe(true)
+    expect((barres.legend?.entries ?? []).length).toBeGreaterThan(0)
+    expect((barres.legend?.entries ?? []).some((e) => e.key === '35')).toBe(true)
+    expect(barres.colourLegend).toBeUndefined()
+
+    const courbe = composeFigureCourbe({
+      spec: specBase({ mark: 'line' as any, rows: { level: 'commune' } as any, encodings: { colour }, courbe: { series: [
+        { cell: cell as any, territory: { kind: 'fixed', type: 'region', id: '53' } as any },
+        { cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35001' } as any },
+      ] } as any }),
+      reference: refMixte, cohorts: cohortsMixte, discovery: discMixte, cahierTerritory: null,
+    } as any)
+    const serieRegion = (courbe.courbe?.series ?? []).find((s) => s.territory?.id === '53')
+    const serieCommune = (courbe.courbe?.series ?? []).find((s) => s.territory?.id === '35001')
+    expect(serieCommune?.color).toBeTruthy()
+    expect(serieCommune?.color).not.toBe('currentColor')
+    expect(serieRegion?.color === undefined || serieRegion?.color === 'currentColor').toBe(true)
+    expect((courbe.legend?.entries ?? []).length).toBeGreaterThan(0)
+    expect((courbe.legend?.entries ?? []).some((e) => e.key === '35')).toBe(true)
+    expect(courbe.colourLegend).toBeUndefined()
+  })
+
   it('numérique : même échelle/couleurs que Nuage pour les mêmes territoires', () => {
     const colour = colourCell as any
     const nuage = composeFigureNuage({ spec: specBase({ encodings: { x: xCell as any, y: yCell as any, colour } }), reference: ref, cohorts, discovery: disc, cahierTerritory: null } as any)
