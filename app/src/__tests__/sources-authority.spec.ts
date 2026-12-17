@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { sourceRecords } from '../payload/selectors'
-import { histoiresDemographieFixture, indicateursDemographieFixture, metadonneesMobiliteRaccordementFixture, metadonneesThemesFixtures, territoiresFixture, vintagesFixture } from '../payload/fixtures'
+import { metadonneesMobiliteRaccordementFixture, metadonneesThemesFixtures, territoiresFixture, vintagesFixture } from '../payload/fixtures'
 import type { Payload } from '../payload/types'
 
 const payload: Payload = {
   territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
   runReport: null,
   vintages: vintagesFixture,
-  programmes: null,
 }
 
 describe('sourceRecords — autorité dataset-centric publiée', () => {
@@ -46,15 +43,16 @@ describe('sourceRecords — autorité dataset-centric publiée', () => {
     const serie = sourceRecords(payload).find((source) => source.id === 'serie_historique')!
     expect(serie.consumers.map((consumer) => consumer.key)).toEqual(['densite', 'evolution_1968'])
     expect(sourceRecords(payload).some((source) => source.consumers.some((consumer) => consumer.key === 'le-matin-la-commune-se-vide'))).toBe(false)
-    expect(sourceRecords(payload).find((source) => source.id === 'flores_a88')).toBeUndefined()
+    expect(sourceRecords(payload).find((source) => source.id === 'flores_a88')?.consumers.map((consumer) => consumer.key)).toEqual(['effectifs_salaries'])
   })
 
-  it('forme une union exacte des indicateurs publiés et conserve les horloges structurées', () => {
-    const records = sourceRecords(payload)
-    for (const line of payload.indicateurs) {
-      expect(records.some((record) => record.consumers.some((consumer) => consumer.theme === line.theme && consumer.key === line.key))).toBe(true)
+  it('forme une union exacte des consommateurs publiés et conserve les horloges structurées', () => {
+    const themeMetadata = { mobilite: metadonneesMobiliteRaccordementFixture }
+    const records = sourceRecords({ ...payload, themeMetadata })
+    for (const key of Object.keys(metadonneesMobiliteRaccordementFixture.sources)) {
+      expect(records.some((record) => record.consumers.some((consumer) => consumer.theme === 'mobilite' && consumer.key === key))).toBe(true)
     }
-    const raccordement = sourceRecords(payload, { includeUnpublished: true }).find((record) => record.id === 'raccordement_gtfs_national')
+    const raccordement = sourceRecords({ ...payload, themeMetadata }, { includeUnpublished: true }).find((record) => record.id === 'raccordement_gtfs_national')
     expect(raccordement?.clocks.some((clock) => clock.frequency && clock.reference && clock.trigger)).toBe(true)
   })
 
@@ -63,7 +61,6 @@ describe('sourceRecords — autorité dataset-centric publiée', () => {
       demographie: {
         sources: { densite: 'serie_historique', taille_menages: 'menages' },
         indicator_labels: { densite: 'Densité de population', taille_menages: 'Taille moyenne des ménages' },
-        indicator_pages: { densite: { sources: ['serie_historique', 'menages'] } },
         source_records: {
           serie_historique: {
             dataset: 'Canonique série', publisher: 'Canonique', url: 'https://canonique.example', licence: 'Canonique', vintage: 'V-custom', freshness: 'Fraîcheur custom',
@@ -86,7 +83,7 @@ describe('sourceRecords — autorité dataset-centric publiée', () => {
       title: 'Méthode canonique',
       factors: [{ key: 'surface', value: 25, unit: 'm²/place' }],
     })
-    expect(records.find((record) => record.id === 'menages')?.consumers.map((consumer) => consumer.key)).toEqual(['densite', 'taille_menages'])
+    expect(records.find((record) => record.id === 'menages')?.consumers.map((consumer) => consumer.key)).toEqual(['taille_menages'])
   })
 
   it('expose le référentiel territorial comme consommateur non-indicateur', () => {
@@ -141,11 +138,13 @@ describe('sourceRecords — la réconciliation navigation des consommateurs (#87
     themeMetadata: { mobilite: metadonneesMobiliteRaccordementFixture },
   }
 
-  it('ne marque comme indicateur que les Pages d’indicateur courantes du catalogue partagé', () => {
+  it('ne produit plus de consommateur « indicateur » : chaque déclaration reste en texte (#1507)', () => {
     const matrice = sourceRecords(payloadMobiliteSources).find((record) => record.id === 'raccordement_gtfs_national')!
-    const pages = matrice.consumers.filter((consumer) => consumer.kind === 'indicator')
-    expect(pages.map((consumer) => consumer.key)).toEqual(['raccordement_tc', 'raccordement_courbe'])
-    expect(pages.every((consumer) => consumer.theme === 'mobilite')).toBe(true)
+    const pages = matrice.consumers.filter((consumer) => (consumer.kind as string) === 'indicator')
+    expect(pages).toEqual([])
+    const declarations = matrice.consumers.filter((consumer) => consumer.kind === 'declaration')
+    expect(declarations.map((consumer) => consumer.key)).toEqual(['raccordement_tc', 'raccordement_courbe', 'raccordement_reference'])
+    expect(declarations.every((consumer) => consumer.theme === 'mobilite')).toBe(true)
   })
 
   it('la référence nommée sans page reste une déclaration représentée, jamais une URL de page fabriquée', () => {
@@ -173,8 +172,8 @@ describe('sourceRecords — la réconciliation navigation des consommateurs (#87
     ])
     const scdl = records.find((record) => record.id === 'subventions_scdl')!
     expect(scdl.consumers.map((consumer) => [consumer.key, consumer.kind])).toEqual([
-      ['subventions_annuelles', 'indicator'],
-      ['subventions_par_domaine', 'indicator'],
+      ['subventions_annuelles', 'declaration'],
+      ['subventions_par_domaine', 'declaration'],
     ])
   })
 
@@ -185,8 +184,8 @@ describe('sourceRecords — la réconciliation navigation des consommateurs (#87
     const payloadDemographie: Payload = { ...payload, themeMetadata: { demographie: metadonneesThemesFixtures.demographie } }
     const serie = sourceRecords(payloadDemographie).find((record) => record.id === 'serie_historique')!
     expect(serie.consumers.map((consumer) => [consumer.key, consumer.kind])).toEqual([
-      ['densite', 'indicator'],
-      ['evolution_1968', 'indicator'],
+      ['densite', 'declaration'],
+      ['evolution_1968', 'declaration'],
     ])
   })
 })

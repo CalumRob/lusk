@@ -122,7 +122,8 @@ def test_exact_code_is_separate_from_name_candidates():
 
 
 def test_all_published_static_names_are_retained_in_candidate_windows():
-    source = Path(__file__).parents[2] / "public" / "data" / "territoires.json"
+    # API v1 test, goes with #1367.
+    source = Path(__file__).parents[2] / "app" / "src" / "__tests__" / "fixtures" / "territory-reference-fixture.json"
     public_rows = json.loads(source.read_text(encoding="utf-8"))
     reference = [{"id": row["territoire"], "type": row["type"], "name": row["nom"]}
                  for row in public_rows]

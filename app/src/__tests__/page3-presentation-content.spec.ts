@@ -59,8 +59,19 @@ const territory = {
   epciName: 'Rennes Métropole',
 }
 
+const trajectoire = {
+  axisKind: 'duration_minute' as const,
+  axisValues: ['t0000', 't0090', 't0360'],
+  axisNumericValues: [0, 90, 360],
+  comparisonPoint: 't0090',
+  comparisonStatistic: 'mean' as const,
+  comparisonScope: 'selected_group' as const,
+}
+
 function factsWith(indicators: NumericFact[]): TerritoryFacts {
-  return { territory, theme: 'mobilite', mobility: { namedTrajectoryReferences: [], indicators } }
+  return {
+    territory, theme: 'mobilite', mobility: { namedTrajectoryReferences: [], indicators, trajectoryContract: trajectoire },
+  }
 }
 
 const metadata = {
@@ -74,18 +85,6 @@ const metadata = {
     raccordement_courbe: 'Courbe de population bretonne jointe selon le temps de trajet',
   },
   detail_labels: {},
-  indicator_pages: {
-    raccordement_courbe: {
-      family: 'trajectory',
-      trajectory: {
-        endpoints: ['t0000', 't0360'],
-        axis: 'numeric',
-        axisLabels: { x: 'Temps de trajet (minutes)', y: 'Population joignable (%)' },
-        ticks: [{ detail: 't0000', label: '0' }, { detail: 't0090', label: '1 h 30' }],
-        marker: { detail: 't0090', label: '1 h 30 (90 min)' },
-      },
-    },
-  },
   source_records: {
     raccordement_gtfs_national: {
       dataset: 'Matrice nationale GTFS',

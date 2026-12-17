@@ -60,7 +60,7 @@ describe('shared E editorial foundation', () => {
     expect(sharedSurface).toContain('background-color: transparent')
     expect(sharedSurface).not.toContain('background-color: var(--editorial-paper)')
     expect(sharedSurface).toContain('color: var(--editorial-ink)')
-    for (const path of ['src/fiche/prototype/VarianteCahierLibre.vue', 'src/components/fiche/OngletTheme.vue', 'src/views/IndicateurPage.vue']) {
+    for (const path of ['src/fiche/prototype/VarianteCahierLibre.vue']) {
       expect(read(path)).toMatch(/class="[^"]*presentation-editorial/)
     }
     // #1093 — the page surface and paper sheet moved to one shared owner; both
@@ -78,7 +78,6 @@ describe('shared E editorial foundation', () => {
     expect(css).not.toContain('.editorial-reading-surface')
     expect(css).not.toContain('--paper:')
     expect(css).not.toContain('--margin-line:')
-    expect(read('src/views/IndicateurPage.vue')).not.toMatch(/\.indicateur-page\s*\{[^}]*background:/)
     expect(read('src/styles/editorialPage.css')).toContain('--margin-line: var(--editorial-margin-offset)')
     expect(read('src/fiche/prototype/VarianteCahierLibre.vue')).not.toContain('--margin-line: var(--editorial-margin-offset)')
   })

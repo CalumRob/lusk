@@ -13,7 +13,8 @@ import { routes } from '../router'
 /**
  * L'en-tête partagé (#1285) est celui des pages de Territoire ; l'Atelier n'en
  * garde que le fil, le titre (éditable) et une ligne d'actions. Chaque partie
- * est facultative : ce contrat empêche une seconde copie de l'en-tête.
+ * est facultative : ce contrat empêche une seconde copie de l'en-tête. Les
+ * onglets de thème ont quitté l'en-tête avec la fiche v1 (#1507).
  */
 async function monter(props: Record<string, unknown>, slots: Record<string, string> = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -32,14 +33,12 @@ const fil: FilArianeEntree[] = [
 ]
 
 describe('EnTeteEditorial — parties facultatives', () => {
-  it('rend le fil, le titre, la puce, l’appartenance et les onglets quand la fiche les fournit', async () => {
+  it('rend le fil, le titre, la puce et l’appartenance quand la fiche les fournit', async () => {
     const wrapper = await monter({
       fil,
       titre: 'Commune C',
       typeLabel: 'Commune',
       echelons: [territoiresFixture[3]!, territoiresFixture[5]!],
-      themes: ['mobilite'],
-      selected: 'mobilite',
     })
 
     expect(wrapper.find('.fil-ariane').attributes('aria-label')).toBe('Fil d’ariane')
@@ -48,14 +47,10 @@ describe('EnTeteEditorial — parties facultatives', () => {
     expect(wrapper.find('.fiche-titre h1').text()).toBe('Commune C')
     expect(wrapper.find('.puce-type').text()).toBe('Commune')
     expect(wrapper.find('.fiche-actions .echelle-territoriale').exists()).toBe(true)
-    // L'échelle et les actions de l'Atelier partagent le rôle de lien de l'en-tête.
+    // L’échelle et les actions de l’Atelier partagent le rôle de lien de l’en-tête.
     expect(wrapper.find('.echelle-territoriale-lien').classes()).toContain('entete-lien')
     expect(wrapper.find('.echelle-territoriale [aria-current="page"]').classes())
       .toEqual(expect.arrayContaining(['entete-lien', 'entete-lien--actuel']))
-    expect(wrapper.findAll('[role="tab"]')).toHaveLength(1)
-    expect(wrapper.find('.theme-tabs').exists()).toBe(true)
-    // Un seul libellé par défaut, porté par ThemeTabs.
-    expect(wrapper.find('[role="tablist"]').attributes('aria-label')).toBe('Thèmes de la fiche')
   })
 
   it('n’ajoute aucune partie que l’appelant ne fournit pas', async () => {
@@ -66,6 +61,21 @@ describe('EnTeteEditorial — parties facultatives', () => {
     expect(wrapper.find('.echelle-territoriale').exists()).toBe(false)
     expect(wrapper.find('.fiche-actions').exists()).toBe(false)
     expect(wrapper.find('.theme-tabs').exists()).toBe(false)
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(0)
+  })
+
+  it('ne rend plus d’onglets de thème ni n’émet select-theme (#1507)', async () => {
+    const wrapper = await monter({
+      fil,
+      titre: 'Commune C',
+      themes: ['mobilite', 'demographie'],
+      selected: 'mobilite',
+    })
+
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(0)
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(wrapper.find('.theme-tabs').exists()).toBe(false)
+    expect(wrapper.emitted('select-theme')).toBeUndefined()
   })
 
   it('laisse le titre et la ligne d’actions venir de l’appelant', async () => {
@@ -80,18 +90,6 @@ describe('EnTeteEditorial — parties facultatives', () => {
     expect(wrapper.find('.fiche-titre .titre-editable').text()).toBe('Cahier sans titre')
     expect(wrapper.find('.fiche-actions .action-partage').text()).toBe('Partager')
     expect(wrapper.find('.fiche-titre h1').exists()).toBe(false)
-  })
-
-  it('remonte le thème choisi au propriétaire de l’URL', async () => {
-    const wrapper = await monter({
-      fil,
-      titre: 'Commune C',
-      themes: ['mobilite', 'demographie'],
-      selected: 'mobilite',
-    })
-
-    await wrapper.findAll('[role="tab"]')[1]!.trigger('click')
-    expect(wrapper.emitted('select-theme')?.[0]).toEqual(['demographie'])
   })
 
   it('porte le style de lien de l’en-tête une seule fois, pour l’échelle et l’Atelier', () => {

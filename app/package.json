@@ -6,11 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit -p tsconfig.app.json && vite build",
-    "verify:profile-pages": "node scripts/verify-profile-pages.mjs",
-    "verify:ordinary-scalar-pages": "node scripts/verify-ordinary-scalar-pages.mjs",
-    "verify:series-pages": "node scripts/verify-series-pages.mjs",
-    "verify:series-warm-503": "node scripts/verify-series-warm-503.mjs",
-    "verify:series-native-bridge": "node scripts/verify-series-native-bridge.mjs",
     "verify:mobile-cahier-overflow": "node scripts/verify-mobile-cahier-overflow.mjs",
     "verify:network-means": "node scripts/verify-network-means.mjs",
     "verify:aedar-layout-stability": "node scripts/verify-aedar-layout-stability.mjs",

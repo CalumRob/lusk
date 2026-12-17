@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from api import main
 from api.resource_catalogue import ResourceCatalogue, validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
-from api.tests.producer_paths import THEME_METADATA_DIR
+from api.tests.producer_paths import THEME_METADATA_DIR, load_theme_metadata
 from api.resource_requests import ResourceReadItem
 from api.semantic_resource_reader import SemanticResourceReader
 
@@ -32,7 +32,7 @@ def _public(resource_id):
 
 
 def _metadata(theme_id):
-    return json.loads((METADATA / f"theme_{theme_id}.json").read_text(encoding="utf-8"))
+    return load_theme_metadata(theme_id)
 
 
 def _page(resource_id):
@@ -100,7 +100,7 @@ def _producer_deferred():
     """The single source for withheld declarations: producer page declarations."""
     deferred = set()
     for path in METADATA.glob("theme_*.json"):
-        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata = load_theme_metadata(path.stem.removeprefix("theme_"))
         pages = metadata.get("indicator_pages") or {}
         deferred.update(
             resource_id for resource_id, page in pages.items()
@@ -190,7 +190,7 @@ def test_owned_series_coordinates_come_from_the_published_series_axis():
     """
     catalogue = default_resource_catalogue.__wrapped__()
     for path in METADATA.glob("theme_*.json"):
-        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata = load_theme_metadata(path.stem.removeprefix("theme_"))
         for resource_id in (metadata.get("owned_series_routes") or {}):
             page = metadata["indicator_pages"][resource_id]
             producer_cellule = page.get("cellule") or {}
@@ -224,10 +224,11 @@ def test_profile_category_units_never_inherit_the_indicator_scalar_unit():
 
 def test_detail_axis_never_inherits_the_scalar_unit_without_a_producer_declaration(tmp_path):
     """AC4: no detail_units and no comparison.unit means unit null, not scalar."""
-    for metadata in METADATA.glob("theme_*.json"):
-        (tmp_path / metadata.name).write_bytes(metadata.read_bytes())
+    for metadata_path in METADATA.glob("theme_*.json"):
+        theme = metadata_path.stem.removeprefix("theme_")
+        (tmp_path / metadata_path.name).write_text(json.dumps(load_theme_metadata(theme)), encoding="utf-8")
     path = tmp_path / "theme_demographie.json"
-    metadata = json.loads(path.read_text(encoding="utf-8"))
+    metadata = load_theme_metadata("demographie")
     metadata["indicator_pages"]["structure_age"]["comparison"].pop("unit", None)
     path.write_text(json.dumps(metadata), encoding="utf-8")
 
@@ -264,10 +265,11 @@ def test_valid_combinations_are_explicit_not_inferred():
 
 def _restricted_catalogue(tmp_path):
     """A producer declaration where only one age/sex combination exists."""
-    for metadata in METADATA.glob("theme_*.json"):
-        (tmp_path / metadata.name).write_bytes(metadata.read_bytes())
+    for metadata_path in METADATA.glob("theme_*.json"):
+        theme = metadata_path.stem.removeprefix("theme_")
+        (tmp_path / metadata_path.name).write_text(json.dumps(load_theme_metadata(theme)), encoding="utf-8")
     path = tmp_path / "theme_demographie.json"
-    metadata = json.loads(path.read_text(encoding="utf-8"))
+    metadata = load_theme_metadata("demographie")
     metadata["indicator_pages"]["structure_age"]["cellule"] = {
         "valid_combinations": [{"detail": "<15", "sex": "F"}],
     }

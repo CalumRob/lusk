@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import AppHeader from '../components/AppHeader.vue'
 import {
   chargerAvec,
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -17,7 +15,6 @@ import { PAYLOAD_CHARGER_KEY, type ChargerFichier } from '../payload/usePayload'
 import type { Payload } from '../payload/types'
 import { PayloadError } from '../payload/validate'
 import { routes } from '../router'
-import { nativeResources } from './helpers/semanticApiFixtures'
 
 /**
  * AppHeader (#410 — la bascule atomique): sticky 60px chrome, Lusk wordmark
@@ -37,11 +34,8 @@ import { nativeResources } from './helpers/semanticApiFixtures'
 
 const payload: Payload = {
   territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
   runReport: runReportFraisFixture,
   vintages: vintagesFixture,
-  programmes: null,
 }
 
 const charger = chargerAvec(payload)
@@ -73,7 +67,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const LIENS_NAV = ['Territoires', 'Indicateurs', 'Atelier', 'Sources', 'À propos']
+const LIENS_NAV = ['Territoires', 'Atelier', 'Sources', 'À propos']
 
 describe('AppHeader — le mot-clé et la navigation', () => {
   it('renders the locked brand lockup — ermine + outlined "lusk" — linking to /', async () => {
@@ -107,12 +101,12 @@ describe('AppHeader — le mot-clé et la navigation', () => {
   it('underlines the active nav item for the current route', async () => {
     const { router, wrapper } = await montage('/sources')
 
-    const sources = wrapper.findAll('.nav-lien')[3]
+    const sources = wrapper.findAll('.nav-lien')[2]
     expect(sources.classes()).toContain('nav-lien--actif')
 
     await router.push('/communes')
     await wrapper.vm.$nextTick()
-    expect(wrapper.findAll('.nav-lien')[3].classes()).not.toContain('nav-lien--actif')
+    expect(wrapper.findAll('.nav-lien')[2].classes()).not.toContain('nav-lien--actif')
     expect(wrapper.findAll('.nav-lien')[0].classes()).toContain('nav-lien--actif')
   })
 
@@ -125,32 +119,33 @@ describe('AppHeader — le mot-clé et la navigation', () => {
     expect(wrapper.findAll('.nav-lien')[0].classes()).toContain('nav-lien--actif')
   })
 
-  it('keeps Indicateurs active on the catalogue and its parameterized pages', async () => {
+  it('exposes no Indicateurs nav entry nor link to the retired catalogue (#1507)', async () => {
     const { router, wrapper } = await montage('/indicateurs')
-    expect(wrapper.findAll('.nav-lien')[1].classes()).toContain('nav-lien--actif')
-
-    await router.push('/indicateurs/demographie/densite')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.findAll('.nav-lien')[1].classes()).toContain('nav-lien--actif')
+    expect(wrapper.find('.nav-bureau').text()).not.toContain('Indicateurs')
+    expect(wrapper.find('.nav-bureau a[href="/indicateurs"]').exists()).toBe(false)
+    expect(wrapper.find('.nav-bureau a[href^="/indicateurs/"]').exists()).toBe(false)
+    // La route retirée tombe sur la page introuvable : aucun item n'est actif.
+    expect(router.currentRoute.value.name).toBe('introuvable')
+    expect(wrapper.findAll('.nav-lien').some((lien) => lien.classes().includes('nav-lien--actif'))).toBe(false)
   })
 
   it('keeps À propos active on its own route only', async () => {
     const { router, wrapper } = await montage('/a-propos')
-    expect(wrapper.findAll('.nav-lien')[4].classes()).toContain('nav-lien--actif')
+    expect(wrapper.findAll('.nav-lien')[3].classes()).toContain('nav-lien--actif')
 
     await router.push('/')
     await wrapper.vm.$nextTick()
-    expect(wrapper.findAll('.nav-lien')[4].classes()).not.toContain('nav-lien--actif')
+    expect(wrapper.findAll('.nav-lien')[3].classes()).not.toContain('nav-lien--actif')
   })
 
-  it('expose « Atelier » dans la navigation principale, entre Indicateurs et Sources (#1080)', async () => {
+  it('expose « Atelier » dans la navigation principale, entre Territoires et Sources (#1080)', async () => {
     const { wrapper } = await montage('/atelier')
 
     const atelier = wrapper.find('.nav-bureau a[href="/atelier"]')
     expect(atelier.exists()).toBe(true)
     expect(atelier.text()).toBe('Atelier')
     expect(routes.some((r) => r.path === '/atelier')).toBe(true)
-    expect(wrapper.findAll('.nav-lien')[2].classes()).toContain('nav-lien--actif')
+    expect(wrapper.findAll('.nav-lien')[1].classes()).toContain('nav-lien--actif')
   })
 
   it('exposes no link to /carte — épargnée mais sans lien (ruling PO, #410)', async () => {
@@ -192,11 +187,11 @@ describe('AppHeader — le mot-clé et la navigation', () => {
 })
 
 describe('AppHeader — les cibles de navigation résolvent', () => {
-  it('points Indicateurs, Sources and À propos at their registered routes (#410)', async () => {
+  it('points Atelier, Sources and À propos at their registered routes (#410, #1507)', async () => {
     const { wrapper } = await montage()
 
     for (const [chemin, libelle] of [
-      ['/indicateurs', 'Indicateurs'],
+      ['/atelier', 'Atelier'],
       ['/sources', 'Sources'],
       ['/a-propos', 'À propos'],
     ] as const) {
@@ -205,6 +200,8 @@ describe('AppHeader — les cibles de navigation résolvent', () => {
       expect(lien.text()).toBe(libelle)
       expect(routes.some((r) => r.path === chemin), chemin).toBe(true)
     }
+    expect(wrapper.find('.nav-bureau a[href="/indicateurs"]').exists()).toBe(false)
+    expect((routes as readonly { path: string }[]).some((r) => r.path === '/indicateurs')).toBe(false)
   })
 
   it('resolves every internal nav target against the route table', async () => {
@@ -323,7 +320,6 @@ describe('AppHeader — le tiroir mobile', () => {
       'Les communes',
       'Les EPCI',
       'Les départements',
-      'Indicateurs',
       'Atelier',
       'Sources',
       'À propos',
@@ -422,7 +418,7 @@ describe('AppHeader — la recherche globale (F3, #53 + #61)', () => {
 
     const input = panneau.find('input[role="combobox"]')
     expect(input.exists()).toBe(true)
-    expect(input.attributes('aria-label')).toBe('Rechercher un territoire ou un indicateur')
+    expect(input.attributes('aria-label')).toBe('Rechercher un territoire par son nom ou son code administratif')
     expect(panneau.element.contains(document.activeElement)).toBe(true)
   })
 
@@ -517,78 +513,17 @@ describe('AppHeader — la recherche globale (F3, #53 + #61)', () => {
   })
 })
 
-describe('AppHeader — le wait-set de la coquille (T3, #299)', () => {
-  /** Un chargeur qui ne résout QUE le wait-set de la coquille — tout le reste pend. */
+describe('AppHeader — le wait-set de la coquille (T3, #299, #1507)', () => {
+  /** Un chargeur qui ne résout QUE le wait-set de la coquille — le reste pend. */
   const chargerCoquilleSeule: ChargerFichier = (fichier) => {
     if (fichier === 'territoires') return Promise.resolve(territoiresFixture)
     if (fichier === 'run-report') return Promise.resolve(runReportFraisFixture)
     return new Promise<unknown>(() => {})
   }
 
-  it('cherche les pages découvertes nativement sans attendre les catalogues de thème', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      expect(String(input)).toBe('/api/resources')
-      return new Response(JSON.stringify({
-        contract: 'semantic-resource-catalogue-v1',
-        resources: nativeResources(),
-      }))
-    }))
-    const { router, wrapper } = await montage('/carte', {
-      provide: { [PAYLOAD_CHARGER_KEY]: chargerCoquilleSeule },
-    })
-    await flushPromises()
-
-    const input = wrapper.find('.bouton-recherche')
-    await input.trigger('click')
-    const champ = wrapper.find('.recherche-superposee input[role="combobox"]')
-    await champ.trigger('focus')
-    await champ.setValue('densité')
-    await new Promise((r) => setTimeout(r, 300))
-
-    const groupeIndicateurs = wrapper.find('[role="group"][aria-label="Indicateurs"]')
-    expect(groupeIndicateurs.exists()).toBe(true)
-    expect(groupeIndicateurs.text()).toContain('Densité de population')
-    expect(groupeIndicateurs.text()).not.toContain('densite')
-
-    await champ.trigger('keydown', { key: 'ArrowDown' })
-    expect(champ.attributes('aria-activedescendant')).toBe('gsb-option-0')
-    await champ.trigger('keydown', { key: 'Enter' })
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/indicateurs/demographie/densite')
-  })
-
-  it('utilise pour la recherche le libellé factuel modifié dans la découverte native', async () => {
-    const resources = nativeResources().map((resource) => resource.resource_id === 'offre_tc'
-      ? { ...resource, label: 'Part des bâtiments à moins de 350 m d’un arrêt' }
-      : resource)
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      expect(String(input)).toBe('/api/resources')
-      return new Response(JSON.stringify({ contract: 'semantic-resource-catalogue-v1', resources }))
-    }))
-    const { wrapper } = await montage('/carte', {
-      provide: { [PAYLOAD_CHARGER_KEY]: chargerCoquilleSeule },
-    })
-    await flushPromises()
-
-    await wrapper.find('.bouton-recherche').trigger('click')
-    const champ = wrapper.find('.recherche-superposee input[role="combobox"]')
-    await champ.trigger('focus')
-    await champ.setValue('350 m')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-
-    const groupeIndicateurs = wrapper.find('[role="group"][aria-label="Indicateurs"]')
-    expect(groupeIndicateurs.text()).toContain('Part des bâtiments à moins de 350 m d’un arrêt')
-    expect(groupeIndicateurs.text()).not.toContain('500 m')
-  })
-
-  it('annonce la découverte indicateurs en attente sans masquer les territoires, puis distingue le résultat vide confirmé', async () => {
-    const resources = nativeResources().map((resource) => resource.resource_id === 'offre_tc'
-      ? { ...resource, label: 'Part des bâtiments à moins de 350 m d’un arrêt' }
-      : resource)
-    let terminerDecouverte!: (response: Response) => void
-    const fetcher = vi.fn((input: RequestInfo | URL) => {
-      expect(String(input)).toBe('/api/resources')
-      return new Promise<Response>((resolve) => { terminerDecouverte = resolve })
+  it('la recherche territoire fonctionne sans aucune découverte /api/* (#1507)', async () => {
+    const fetcher = vi.fn(async () => {
+      throw new Error('aucune requête /api/* attendue')
     })
     vi.stubGlobal('fetch', fetcher)
     const { wrapper } = await montage('/carte', {
@@ -598,171 +533,46 @@ describe('AppHeader — le wait-set de la coquille (T3, #299)', () => {
 
     await wrapper.find('.bouton-recherche').trigger('click')
     const champ = wrapper.find('.recherche-superposee input[role="combobox"]')
-    expect(champ.attributes('aria-label')).toBe('Rechercher un territoire ou un indicateur')
     await champ.trigger('focus')
     await champ.setValue('epci')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-
-    expect(wrapper.find('[role="group"][aria-label="Territoires"]').exists()).toBe(true)
-    expect(wrapper.findAll('[role="option"]').some((option) => option.text().includes('EPCI'))).toBe(true)
-    expect(wrapper.find('[data-testid="search-indicators-pending"]').text())
-      .toContain('Chargement des indicateurs')
-    expect(wrapper.text()).not.toContain('Aucun résultat trouvé.')
-    expect(fetcher).toHaveBeenCalledTimes(1)
-
-    terminerDecouverte(new Response(JSON.stringify({
-      contract: 'semantic-resource-catalogue-v1', resources,
-    })))
-    await flushPromises()
-    expect(wrapper.find('[data-testid="search-indicators-status"]').exists()).toBe(false)
-
-    await champ.setValue('350 m')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(wrapper.find('[role="group"][aria-label="Indicateurs"]').text())
-      .toContain('Part des bâtiments à moins de 350 m d’un arrêt')
-    expect(wrapper.find('[role="group"][aria-label="Indicateurs"]').text()).not.toContain('500 m')
-
-    await champ.setValue('aucun-resultat-correspondant')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(wrapper.find('.global-search__etat').text()).toContain('Aucun résultat trouvé.')
-    expect(wrapper.find('[data-testid="search-indicators-error"]').exists()).toBe(false)
-    expect(fetcher).toHaveBeenCalledTimes(1)
-  })
-
-  it('annonce la récupération, garde la recherche et rend le focus au champ après un retry clavier', async () => {
-    const resources = nativeResources().map((resource) => resource.resource_id === 'offre_tc'
-      ? { ...resource, label: 'Raccordement des bâtiments à moins de 350 m d’un arrêt' }
-      : resource)
-    let terminerReessai!: (response: Response) => void
-    let attempts = 0
-    const fetcher = vi.fn((input: RequestInfo | URL) => {
-      expect(String(input)).toBe('/api/resources')
-      attempts += 1
-      if (attempts === 1) return Promise.reject(new Error('discovery unavailable'))
-      return new Promise<Response>((resolve) => { terminerReessai = resolve })
-    })
-    vi.stubGlobal('fetch', fetcher)
-    const { wrapper } = await montage('/carte', {
-      provide: { [PAYLOAD_CHARGER_KEY]: chargerCoquilleSeule },
-    })
-    await flushPromises()
-
-    await wrapper.find('.bouton-recherche').trigger('click')
-    const champ = wrapper.find('.recherche-superposee input[role="combobox"]')
-    await champ.trigger('focus')
-    await champ.setValue('r')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-
-    expect(wrapper.find('[role="group"][aria-label="Territoires"]').exists()).toBe(true)
-    expect(wrapper.findAll('[role="group"][aria-label="Territoires"] [role="option"]').length).toBeGreaterThan(0)
-    expect(wrapper.find('[data-testid="search-indicators-error"]').text())
-      .toContain('La recherche d’indicateurs est indisponible.')
-    expect(wrapper.text()).not.toContain('Aucun résultat trouvé.')
-    expect(wrapper.find('[data-testid="search-indicators-retry"]').exists()).toBe(true)
-    expect(fetcher).toHaveBeenCalledTimes(1)
-
-    const retry = wrapper.find('[data-testid="search-indicators-retry"]')
-    const retryButton = retry.element as HTMLButtonElement
-    retryButton.focus()
-    await retry.trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('[data-testid="search-indicators-retry"]').element).toBe(retryButton)
-    expect(retry.attributes('aria-disabled')).toBe('true')
-    expect(wrapper.find('[data-testid="search-indicators-pending"]').text())
-      .toContain('Chargement des indicateurs')
-    expect(wrapper.findAll('[role="group"][aria-label="Territoires"] [role="option"]').length).toBeGreaterThan(0)
-    expect(document.activeElement).toBe(retryButton)
-    await retry.trigger('click')
-    expect(fetcher).toHaveBeenCalledTimes(2)
-
-    terminerReessai(new Response(JSON.stringify({
-      contract: 'semantic-resource-catalogue-v1', resources,
-    })))
-    await flushPromises()
-    expect(wrapper.find('[data-testid="search-indicators-status"]').exists()).toBe(false)
-    const success = wrapper.find('[data-testid="search-indicators-success"]')
-    expect(success.attributes('role')).toBe('status')
-    expect(success.attributes('aria-live')).toBe('polite')
-    expect(document.activeElement).toBe(champ.element)
-    expect((champ.element as HTMLInputElement).value).toBe('r')
-    expect(wrapper.findAll('[role="group"][aria-label="Territoires"] [role="option"]').length).toBeGreaterThan(0)
-    expect(wrapper.find('[role="group"][aria-label="Indicateurs"]').text())
-      .toContain('Raccordement des bâtiments à moins de 350 m d’un arrêt')
-    expect(wrapper.find('[role="group"][aria-label="Indicateurs"]').text()).not.toContain('500 m')
-    expect(fetcher).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not steal focus moved away from the indicator retry before completion', async () => {
-    const resources = nativeResources()
-    let terminerReessai!: (response: Response) => void
-    let attempts = 0
-    const fetcher = vi.fn((input: RequestInfo | URL) => {
-      expect(String(input)).toBe('/api/resources')
-      attempts += 1
-      if (attempts === 1) return Promise.reject(new Error('discovery unavailable'))
-      return new Promise<Response>((resolve) => { terminerReessai = resolve })
-    })
-    vi.stubGlobal('fetch', fetcher)
-    const { wrapper } = await montage('/carte', {
-      provide: { [PAYLOAD_CHARGER_KEY]: chargerCoquilleSeule },
-    })
-    await flushPromises()
-
-    await wrapper.find('.bouton-recherche').trigger('click')
-    const champ = wrapper.find('.recherche-superposee input[role="combobox"]')
-    await champ.trigger('focus')
-    await champ.setValue('r')
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    const retry = wrapper.find('[data-testid="search-indicators-retry"]')
-    const retryButton = retry.element as HTMLButtonElement
-    retryButton.focus()
-    await retry.trigger('click')
-    await flushPromises()
-
-    const autreCommande = document.createElement('button')
-    autreCommande.textContent = 'Autre commande'
-    document.body.append(autreCommande)
-    autreCommande.focus()
-    terminerReessai(new Response(JSON.stringify({
-      contract: 'semantic-resource-catalogue-v1', resources,
-    })))
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="search-indicators-success"]').exists()).toBe(true)
-    expect(document.activeElement).toBe(autreCommande)
-    expect((champ.element as HTMLInputElement).value).toBe('r')
-    expect(fetcher).toHaveBeenCalledTimes(2)
-    autreCommande.remove()
-  })
-
-  it('rend la recherche vivante quand seuls territoires + run-report ont atterri — le reste coule en arrière-plan', async () => {
-    const { wrapper } = await montage('/carte', {
-      provide: { [PAYLOAD_CHARGER_KEY]: chargerCoquilleSeule },
-    })
-    await flushPromises()
-
-    await wrapper.find('.bouton-recherche').trigger('click')
-    await wrapper.vm.$nextTick()
-
-    const input = wrapper.find('.recherche-superposee input[role="combobox"]')
-    await input.trigger('focus')
-    await input.setValue('epci')
     await new Promise((r) => setTimeout(r, 300))
 
-    const options = wrapper.findAll('[role="option"]')
-    expect(options.length).toBeGreaterThan(0)
-    expect(options[0].text()).toContain('EPCI')
-    // Le wait-set territorial est réglé : territorial results remain usable;
-    // failed producer discovery is reported only for the indicator slice.
-    expect(wrapper.find('.recherche-superposee .global-search__spinner').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="search-indicators-error"]').exists()).toBe(true)
-    expect(wrapper.find('.recherche-superposee').text()).not.toContain('Impossible de charger les territoires.')
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(true)
+    expect(wrapper.findAll('[role="option"]').some((option) => option.text().includes('EPCI'))).toBe(true)
+    expect(wrapper.find('[role="group"][aria-label="Indicateurs"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="search-indicators-pending"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="search-indicators-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="search-indicators-retry"]').exists()).toBe(false)
+    expect(fetcher).not.toHaveBeenCalled()
   })
 
-  it('un échec d’arrière-plan (indicateurs_habitat) ne fait jamais passer la recherche en erreur — seul le wait-set compte', async () => {
+  it('ne rend plus de groupe Indicateurs quand la requête ne correspond à aucun territoire', async () => {
+    const fetcher = vi.fn(async () => {
+      throw new Error('aucune requête /api/* attendue')
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const { wrapper } = await montage('/carte', {
+      provide: { [PAYLOAD_CHARGER_KEY]: chargerCoquilleSeule },
+    })
+    await flushPromises()
+
+    await wrapper.find('.bouton-recherche').trigger('click')
+    const champ = wrapper.find('.recherche-superposee input[role="combobox"]')
+    await champ.trigger('focus')
+    await champ.setValue('densite')
+    await new Promise((r) => setTimeout(r, 300))
+
+    const groupeIndicateurs = wrapper.find('[role="group"][aria-label="Indicateurs"]')
+    expect(groupeIndicateurs.exists()).toBe(false)
+    expect(wrapper.findAll('[role="option"]').some((option) => option.text().includes('Densité de population'))).toBe(false)
+    expect(wrapper.text()).toContain('Aucun résultat trouvé.')
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('un échec d’arrière-plan (territoires-metadata) ne fait jamais passer la recherche en erreur — seul le wait-set compte', async () => {
     const chargerEchecArrierePlan: ChargerFichier = async (fichier) => {
-      if (fichier === 'indicateurs_habitat') {
-        throw new PayloadError('fetch', 'indicateurs_habitat.json', 'panne réseau')
+      if (fichier === 'territoires-metadata') {
+        throw new PayloadError('fetch', 'territoires-metadata.json', 'panne réseau')
       }
       return charger(fichier)
     }
@@ -791,7 +601,7 @@ describe('AppHeader — le wait-set de la coquille (T3, #299)', () => {
   it('un échec de wait-set (territoires) → l’erreur typée dans la recherche, jamais de résultats', async () => {
     const chargerEchecTerritoires: ChargerFichier = async (fichier) => {
       if (fichier === 'territoires') {
-        throw new PayloadError('fetch', 'territoires.json', 'panne réseau')
+        throw new PayloadError('fetch', 'reference-territoriale', 'panne réseau')
       }
       return charger(fichier)
     }

@@ -2,23 +2,23 @@
  * Fetch and validate one named JSON projection from the /data/ hosting.
  * Progressive route/store readers use this per-file boundary; no whole-payload
  * assembly path is provided here.
+ *
+ * The territory reference is not served here anymore (#1507): its one source
+ * is the v2 data layer (`@/donnees` `reference()`). Theme metadata is read
+ * from the app-owned bundle. This loader only serves the retained descriptive
+ * files: territoires-metadata, run-report and vintages.
  */
 
 import type {
   RunReport,
-  Territoire,
   Theme,
-  ThemeMetadata,
   TerritoryMetadata,
   Vintage,
 } from './types'
-import { THEMES_CANONIQUES } from './types'
 import {
   PayloadError,
   validerRapportRun,
-  validerTerritoires,
   validerTerritoiresMetadata,
-  validerCatalogueNavigateur,
   validerVintages,
 } from './validate'
 
@@ -39,39 +39,29 @@ export interface ChargerOptions {
 }
 
 /**
- * The per-file vocabulary of the loader — the wait-set vocabulary of the
- * progressive store (PRD #296), the bare file name without the .json suffix:
- * 'territoires', 'run-report', 'theme_demographie', … . The legacy numerical
- * names remain in this vocabulary for injected in-memory stores; the network
- * loader resolves them as absent because those JSON exports are retired.
+ * The per-file vocabulary of the store — the wait-set vocabulary of the
+ * progressive store (PRD #296), the bare file name without the .json suffix.
+ * `territoires` is the logical payload section now served by the v2 data layer
+ * (`reference()`), never fetched by this static /data/ loader; `theme_<theme>`
+ * metadata is read from the app-owned bundle, also never fetched here.
  */
 export type Fichier =
   | 'territoires'
   | 'territoires-metadata'
   | 'run-report'
   | 'vintages'
-  // #894/#903 — 'apercu' n'est plus un fichier : la projection apercu.json est
-  // retirée source-only (#894), l'artefact commité supprimé (#903) — jamais
-  // demandée ni validée
-  | `indicateurs_${Theme}`
-  | `histoires_${Theme}`
   | `theme_${Theme}`
 
-/** Les fichiers MANDATOIRES — un 404 dessus est une erreur de chargement, jamais une absence. */
-const FICHIERS_MANDATOIRES: ReadonlySet<Fichier> = new Set<Fichier>(['territoires'])
-
 /**
- * The fetch + « 404 = table absente » contract (ADR-0013) : optional files
- * return null on 404 (honest absence, never an error), mandatory files throw
- * the typed fetch error. The messages of the original obtenir() — byte for
- * byte.
+ * The fetch + « 404 = table absente » contract (ADR-0013): every file served
+ * by this loader is optional, so a 404 returns null (honest absence, never an
+ * error); other HTTP errors throw the typed fetch error.
  */
 async function obtenir(nom: Fichier, options: ChargerOptions): Promise<unknown | null> {
   const baseUrl = options.baseUrl ?? '/data/'
   const fetchImpl = options.fetchImpl ?? ((url: string) => fetch(url))
   const fichier = `${nom}.json`
   const url = `${baseUrl}${fichier}`
-  const optionnel = !FICHIERS_MANDATOIRES.has(nom)
 
   let reponse: ReponseFetch
   try {
@@ -84,7 +74,7 @@ async function obtenir(nom: Fichier, options: ChargerOptions): Promise<unknown |
     )
   }
   if (!reponse.ok) {
-    if (optionnel && reponse.status === 404) return null
+    if (reponse.status === 404) return null
     throw new PayloadError('fetch', fichier, `Réponse HTTP ${reponse.status} pour ${url}`)
   }
   try {
@@ -98,77 +88,33 @@ async function obtenir(nom: Fichier, options: ChargerOptions): Promise<unknown |
 type ValiderFichier = (brut: unknown, fichier: string) => unknown | null
 
 const VALIDER_PAR_FICHIER = new Map<Fichier, ValiderFichier>([
-  ['territoires', (brut, fichier) => validerTerritoires(brut, fichier)],
   ['territoires-metadata', (brut, fichier) => validerTerritoiresMetadata(brut, fichier)],
   ['run-report', (brut, fichier) => validerRapportRun(brut, fichier)],
   ['vintages', (brut, fichier) => validerVintages(brut, fichier)],
 ])
 
-// Les métadonnées de thème (ADR-0007) sont autonomes. Les anciennes
-// projections numériques restent validables par les API adapters via
-// `validerIndicateurs` / `validerHistoires`, jamais par une requête JSON ici.
-for (const theme of THEMES_CANONIQUES) {
-  // La métadonnée du thème (issue #309/#313) — le validateur est autonome
-  // (aucune table de référence) ; la règle de présence vit dans
-  // les routes et stores consommateurs, jamais ici. #868 : le fichier servi est la
-  // projection navigateur → point d'entrée 'navigateur' explicite.
-  VALIDER_PAR_FICHIER.set(`theme_${theme}`, (brut, fichier) =>
-    validerCatalogueNavigateur(brut, fichier),
-  )
-}
-
 /**
  * Fetch + validate ONE named file — the per-file seam of the progressive
  * store (issue #297). Returns the typed section, or null for an optional
  * file absent by 404 (the « 404 = table absente » contract, ADR-0013).
- * Retired numerical names resolve as absent without a request. Their validators
- * remain available to API adapters through the validation module.
+ * The territory reference comes from the v2 data layer and theme metadata
+ * from the app-owned bundle; neither is fetched by this loader.
  */
-export async function chargerFichier(nom: 'territoires', options?: ChargerOptions): Promise<Territoire[]>
 export async function chargerFichier(nom: 'territoires-metadata', options?: ChargerOptions): Promise<TerritoryMetadata | null>
 export async function chargerFichier(nom: 'run-report', options?: ChargerOptions): Promise<RunReport | null>
 export async function chargerFichier(nom: 'vintages', options?: ChargerOptions): Promise<Vintage[] | null>
-export async function chargerFichier(
-  nom: `indicateurs_${Theme}`,
-  options?: ChargerOptions,
-): Promise<null>
-export async function chargerFichier(
-  nom: `indicateurs_${Theme}`,
-  territoires: Territoire[],
-  options?: ChargerOptions,
-): Promise<null>
-export async function chargerFichier(
-  nom: `histoires_${Theme}`,
-  options?: ChargerOptions,
-): Promise<null>
-export async function chargerFichier(
-  nom: `histoires_${Theme}`,
-  territoires: Territoire[],
-  options?: ChargerOptions,
-): Promise<null>
-export async function chargerFichier(
-  nom: `theme_${Theme}`,
-  options?: ChargerOptions,
-): Promise<ThemeMetadata | null>
-export async function chargerFichier(
-  nom: Fichier,
-  territoiresOuOptions?: Territoire[] | ChargerOptions,
-  options?: ChargerOptions,
-): Promise<unknown> {
-  const opts: ChargerOptions = Array.isArray(territoiresOuOptions)
-    ? (options ?? {})
-    : (territoiresOuOptions ?? {})
-
-  // Both numerical projections are retired browser exports. Keep accepting
-  // their old names so callers fail closed: no network request and no fake
-  // metadata-presence signal from a 404.
-  if (nom.startsWith('indicateurs_') || nom.startsWith('histoires_')) return null
-
+export async function chargerFichier(nom: `theme_${Theme}`, options?: ChargerOptions): Promise<never>
+export async function chargerFichier(nom: Fichier, options?: ChargerOptions): Promise<unknown> {
+  const opts: ChargerOptions = options ?? {}
+  const valider = VALIDER_PAR_FICHIER.get(nom)
+  if (!valider) {
+    throw new PayloadError(
+      'validation',
+      `${nom}.json`,
+      `« ${nom}.json » n'est pas un fichier servi par le chargeur (référence territoriale v2 ou métadonnées de thème lues dans le bundle app).`,
+    )
+  }
   const brut = await obtenir(nom, opts)
-  // Le contournement du validateur n'existe que pour les fichiers OPTIONNELS :
-  // un corps null sur un fichier mandataire (territoires) est une dérive du
-  // contrat, pas une absence — il doit tomber dans son validateur et lever
-  // l'erreur typée (relecture #297), jamais devenir un null silencieux.
-  if (brut === null && !FICHIERS_MANDATOIRES.has(nom)) return null
-  return VALIDER_PAR_FICHIER.get(nom)!(brut, `${nom}.json`)
+  if (brut === null) return null
+  return valider(brut, `${nom}.json`)
 }

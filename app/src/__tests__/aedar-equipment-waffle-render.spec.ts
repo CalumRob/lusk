@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import AedarEquipmentWaffleCahier from '@/fiche/prototype/AedarEquipmentWaffleCahier.vue'
 import { aedarWaffleTitre } from '@/fiche/content/aedarAccessSection'
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 import type { AedarEquipmentProfileEvidence } from '@/fiche/content/themeContent'
 
 function evidence(): AedarEquipmentProfileEvidence {

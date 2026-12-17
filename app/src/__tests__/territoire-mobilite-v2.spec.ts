@@ -2,7 +2,7 @@
  * #1505 — la page Territoire = Cahier Mobilité v2 + « Ouvrir dans l'Atelier ».
  *
  * Le mock `fetch` ne sert que les trois routes v2 de la couche ; toute requête
- * `/api/resources`, `/api/theme` ou `/data/territoires.json` ferait échouer la
+ * `/api/resources`, `/api/theme` ou la référence statique retirée ferait échouer la
  * fixture et le test. La comparaison vient de `?comparaison=` résolu sur la
  * référence v2, et l'export PDF natif relit la capture gelée sans nouvelle
  * requête `/api/*`.
@@ -16,8 +16,6 @@ import TerritoireView from '@/views/TerritoireView.vue'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import {
   chargerAvec,
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -40,13 +38,8 @@ import {
 import type { Payload, Territoire } from '@/payload/types'
 
 const PAYLOAD_SHELL: Payload = {
-  territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
-  runReport: runReportFraisFixture,
-  vintages: vintagesFixture,
-  programmes: null,
-}
+  territoires: territoiresFixture,  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,}
 
 const TERRITOIRES: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001', classe_densite_code: '3' },

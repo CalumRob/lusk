@@ -41,7 +41,7 @@ describe('artefact apercu.json retiré des deux arbres suivis (#903)', () => {
     expect(gitLsFiles('public/data/apercu.json', 'app/dist/data/apercu.json')).toEqual([])
   })
 
-  it('une copie build normale depuis public/data ne recrée pas apercu.json, et recopie le parquet canonique + les entrées actives', async () => {
+  it('une copie build normale depuis public/data ne recrée pas apercu.json, et ne recopie plus les parquets ni thèmes retirés (#1507)', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'lusk-retirement-'))
     dirs.push(root)
     const output = path.join(root, 'out')
@@ -58,10 +58,10 @@ describe('artefact apercu.json retiré des deux arbres suivis (#903)', () => {
     expect(existsSync(copied)).toBe(true)
     // l'artefact JSON retiré n'est PAS recopié (la source public/ ne le porte plus)
     expect(existsSync(path.join(copied, 'apercu.json'))).toBe(false)
-    // les entrées actives restent copiées — dont le parquet canonique protégé
-    expect(existsSync(path.join(copied, 'apercu.parquet'))).toBe(true)
-    expect(existsSync(path.join(copied, 'territoires.json'))).toBe(true)
-    expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(true)
+    // #1507 : les parquets numériques et thèmes servis ont été retirés de public/data
+    expect(existsSync(path.join(copied, 'apercu.parquet'))).toBe(false)
+    expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(false)
+    // les entrées actives restent copiées — géométries, références et horloges
     expect(existsSync(path.join(copied, 'vintages.json'))).toBe(true)
     expect(existsSync(path.join(copied, 'run-report.json'))).toBe(true)
   })

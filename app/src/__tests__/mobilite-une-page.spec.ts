@@ -5,11 +5,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import { SOURCES_LABEL } from '@/cahier/content'
-import { territoryFactsFor } from '@/fiche/content/territoryFacts'
+import { territoryFactsFor } from './helpers/territoryFactsFixture'
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import { histoiresMobiliteFixture, indicateursMobiliteFixture, metadonneesThemesFixtures,
   territoiresFixture, vintagesFixture } from '@/payload/fixtures'
-import type { Payload } from '@/payload/types'
+import type { PayloadFixture as Payload } from '@/payload/fixtures'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import { cahierPaginationFor } from '@/fiche/prototype/cahierPagination'
 import { routes } from '@/router'

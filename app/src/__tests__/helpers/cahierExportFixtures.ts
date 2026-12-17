@@ -9,14 +9,13 @@ import type { ControleComparaison, SelectionComparaison } from '@/fiche/comparis
 import { contexteMembresSelectionnes, contextesDepuisReference } from '@/fiche/comparisonContext'
 import { aedarPrototypeSections } from '@/fiche/content/aedarAccessSection'
 import type { AedarReferenceEvidence } from '@/fiche/content/aedarAccessSection'
-import type { AedarComparisonRequest } from '@/fiche/content/aedarComparisonClient'
-import type { AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
+import type { AedarComparisonRequest, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type { AedarDiversityLossMapMetadata } from '@/fiche/content/aedarDiversityLossMaps'
 import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampFacts'
 import { buildMobiliteRaccordementSection, buildMobiliteShareSection } from '@/fiche/content/mobiliteSections'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import type { ContentSection, ThemeContent } from '@/fiche/content/themeContent'
-import { territoryFactsFor } from '@/fiche/content/territoryFacts'
+import { territoryFactsFor } from './territoryFactsFixture'
 import type { ComparisonScope } from '@/fiche/content/territoryFacts'
 import {
   histoiresMobiliteFixture,
@@ -27,7 +26,7 @@ import {
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
-import type { Payload } from '@/payload/types'
+import type { PayloadFixture as Payload } from '@/payload/fixtures'
 
 const basePayload: Payload = {
   territoires: territoiresFixture,

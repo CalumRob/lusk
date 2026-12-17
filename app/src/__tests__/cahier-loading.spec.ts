@@ -1,12 +1,8 @@
 import { effectScope, nextTick, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { AcquisitionDemandScheduler } from '@/payload/acquisitionDemand'
 import { useCahierLoading } from '@/fiche/useCahierLoading'
-import { acquireThemeFacts, ThemeAcquisitionCache } from '@/payload/themeAcquisition'
-import { nativeBatchResponse, nativeCatalogueResponse, nativeReadFixture } from './helpers/semanticApiFixtures'
-
-afterEach(() => vi.unstubAllGlobals())
 
 const chapters = [
   { key: 'population', prefetch: 'ordinary' as const },
@@ -93,55 +89,6 @@ describe('registered cahier loading (non-Mobility fixture, not numerical produce
     await flushPromises()
     expect(calls).toEqual(['population', 'population', 'households', 'households'])
     expect(applied).toEqual(['publication_unavailable'])
-    owner.stop()
-  })
-  it('joins an arriving reader to the live warm through the real theme cache and retains settled chapters', async () => {
-    const warm = deferred<void>()
-    const reads: string[] = []
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (url === '/api/resources') return nativeCatalogueResponse()
-      const { items } = JSON.parse(String(init?.body))
-      reads.push(...items.map((item: { resource: string }) => item.resource))
-      if (items.some((item: { resource: string }) => item.resource === 'taille_menages')) await warm.promise
-      return nativeBatchResponse(items, (item, resource) => nativeReadFixture(item, resource))
-    })
-    const cache = new ThemeAcquisitionCache((theme, key, demand) =>
-      acquireThemeFacts(key!.type, key!.id, theme, demand))
-    const demands: Record<string, string[]> = {
-      population: ['densite'], households: ['taille_menages'],
-      'address-explorer': ['structure_age'], history: ['evolution_1968'],
-    }
-    const current = ref('population')
-    const applied: string[][] = []
-    const owner = effectScope()
-    const loading = owner.run(() => useCahierLoading({
-      chapters: ref(chapters), current, scope: ref('35238'), scheduler: new AcquisitionDemandScheduler(),
-      read: (id, chapter, priority) => cache.get('commune', id, 'demographie', {
-        indicators: demands[chapter], selection: null, priority,
-      }),
-      apply: (entry) => { applied.push(entry.focal.resource_reads?.map((read) => read.resource) ?? []) },
-    }))!
-    await flushPromises()
-    expect(reads).toEqual(['densite', 'taille_menages'])
-    expect(applied).toEqual([['densite']])
-    current.value = 'households'
-    await flushPromises()
-    expect(loading.statuses.value.households).toBe('loading')
-    expect(applied).toEqual([['densite']])
-    warm.resolve()
-    await flushPromises()
-    expect(reads).toEqual(['densite', 'taille_menages'])
-    expect(applied.at(-1)).toEqual(['densite', 'taille_menages'])
-    current.value = 'address-explorer'
-    await flushPromises()
-    expect(reads).toEqual(['densite', 'taille_menages', 'structure_age', 'evolution_1968'])
-    expect(applied.at(-1)).not.toContain('evolution_1968')
-    current.value = 'history'
-    await flushPromises()
-    current.value = 'population'
-    await flushPromises()
-    expect(reads).toHaveLength(4)
-    expect(applied.at(-1)).toContain('structure_age')
     owner.stop()
   })
   it('does not start queued chapter warming after its owner is disposed', async () => {

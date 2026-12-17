@@ -60,8 +60,11 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
     stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
                     paste(theme, "indicateurs", sep = "/"))
   })
-  tables <- c(list(vintages=nanoparquet::read_parquet(
-    file.path(racine_public, "vintages.parquet"))), unlist(producteurs, recursive=FALSE))
+  # #1507: the v1 static parquet copies retired; the committed vintages table
+  # lives in the same JSON projection public/data/vintages.json.
+  tables <- c(list(vintages=jsonlite::fromJSON(
+    file.path(racine_public, "vintages.json"), simplifyDataFrame = TRUE)),
+    unlist(producteurs, recursive=FALSE))
 
   for (nom in names(tables)) {
     valeurs <- valeurs_sources(tables[[nom]])

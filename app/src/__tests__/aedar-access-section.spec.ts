@@ -4,7 +4,7 @@ import { aedarAccessSection, aedarPendingPrototypeSections, aedarPrototypeSectio
 import { aedarDiversityLossSection } from '@/fiche/content/aedarDiversityLossMaps'
 import { AEDAR_AGGREGATE_READING_MEASURES, AEDAR_RAMP_MODES } from '@/fiche/content/aedarTimeRampFacts'
 import { AEDAR_TYPEQU_REGISTRY } from '@/fiche/content/aedarTypequRegistry'
-import type { AedarFetchResult, AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
+import type { AedarFetchResult, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type { TerritoryIdentity } from '@/fiche/content/territoryFacts'
 
 const territory: TerritoryIdentity = {

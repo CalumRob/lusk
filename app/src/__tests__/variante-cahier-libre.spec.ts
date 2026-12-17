@@ -10,7 +10,7 @@ import CartographicBreakoutPrototype from '@/fiche/prototype/CartographicBreakou
 import { SOMMAIRE_LABEL } from '@/cahier/content'
 import { cahierPaginationFor } from '@/fiche/prototype/cahierPagination'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
-import { territoryFactsFor } from '@/fiche/content/territoryFacts'
+import { territoryFactsFor } from './helpers/territoryFactsFixture'
 import type { TerritoryFacts } from '@/fiche/content/territoryFacts'
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import {
@@ -21,7 +21,7 @@ import {
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
-import type { Payload } from '@/payload/types'
+import type { PayloadFixture as Payload } from '@/payload/fixtures'
 import { routes } from '@/router'
 
 const varianteCahierLibreStyles = readFileSync(
@@ -461,7 +461,9 @@ describe('Variante E — partage de l’espace public', () => {
     expect(wrapper.text()).not.toContain('Une piste ne suffit pas')
     expect(wrapper.text()).not.toContain('Trois longueurs, un horizon')
     expect(wrapper.findAll('.cahier-figure-lecture')).toHaveLength(0)
-    expect(wrapper.findAll('.cahier-section-exploration--unit-footer')).toHaveLength(4)
+    // #1507: les Pages d'indicateur et leurs routes sont retirées — plus de
+    // passarelle « En savoir plus » vers une page supprimée.
+    expect(wrapper.findAll('.cahier-section-exploration--unit-footer')).toHaveLength(0)
     expect(wrapper.findAll('.cahier-comparison-note')).toHaveLength(0)
   })
 

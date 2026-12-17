@@ -1,7 +1,7 @@
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import publishedMobilite from '../../../../public/data/theme_mobilite.json'
+import publishedMobilite from '../../payload/theme-metadata/theme_mobilite.json'
 
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue'
@@ -11,7 +11,7 @@ import CahierMobiliteComparisonBars from '@/fiche/prototype/CahierMobiliteCompar
 import type { CahierPagination } from '@/fiche/prototype/cahierPagination'
 import type { ContentFact, MobiliteBarsFigureEvidence, MobiliteRaccordementEvidence, ThemeContent } from '@/fiche/content/themeContent'
 import type { TimeRampFigureData } from '@/fiche/content/territoryFacts'
-import type { ThemeMetadata } from '@/payload/types'
+import type { TrajectoryMetadata } from '@/payload/types'
 import { routes } from '@/router'
 
 /** Return the rendered tick boxes that intersect a y-axis title lane. */
@@ -142,10 +142,18 @@ export async function mountSandboxGroupedBarFigure(container: Element) {
 
 /** Mounts the Mobilité raccordement curve, whose y ticks are HTML labels. */
 export async function mountCahierMobiliteRaccordementCurve(container: Element) {
-  const published = publishedMobilite as ThemeMetadata
-  const page = published.indicator_pages?.raccordement_courbe
-  if (page?.family !== 'trajectory') throw new Error('Published raccordement curve metadata missing')
-  const details = (page.comparison?.details ?? page.trajectory.ticks?.map((tick) => tick.detail) ?? []) as string[]
+  const publication = publishedMobilite as unknown as {
+    indicator_labels: Record<string, string>
+    detail_labels: Record<string, Record<string, string>>
+  }
+  const details = Object.keys(publication.detail_labels.raccordement_courbe ?? {})
+  if (details.length < 2) throw new Error('Published raccordement curve details missing')
+  const trajectory: TrajectoryMetadata = {
+    endpoints: [details[0]!, details[details.length - 1]!],
+    axis: 'numeric',
+    axisLabels: { x: 'Temps de trajet (minutes)', y: 'Population joignable (%)' },
+    marker: { detail: 't0090', label: '1 h 30 (90 min)' },
+  }
   const numeric = (detail: string) => Number(detail.replace(/^t/u, ''))
   const contentFact = (detail: string, value: number): ContentFact => ({
     label: detail,
@@ -165,7 +173,7 @@ export async function mountCahierMobiliteRaccordementCurve(container: Element) {
   const points = details.map((detail) => contentFact(detail, Math.min(1, 0.22 + numeric(detail) / 1200)))
   const evidence: MobiliteRaccordementEvidence = {
     kind: 'mobilite-raccordement',
-    figureTitle: page.label ?? 'Courbe de population bretonne jointe selon le temps de trajet',
+    figureTitle: publication.indicator_labels.raccordement_courbe ?? 'Courbe de population bretonne jointe selon le temps de trajet',
     xAxisTitle: 'Temps de trajet',
     territoryName: 'Rennes',
     level: 'commune',
@@ -179,13 +187,13 @@ export async function mountCahierMobiliteRaccordementCurve(container: Element) {
       points: points.map((point) => ({ ...point,
         fact: { ...point.fact, value: Math.min(1, (point.fact.value ?? 0) * 0.82) } })),
     },
-    trajectory: page.trajectory,
+    trajectory,
     axis: {
       values: points.map((point) => ({ detail: point.fact.detail!, numericValue: point.fact.axisValue! })),
       minimum: 0,
       maximum: Math.max(...points.map((point) => point.fact.axisValue ?? 0)),
     },
-    markerValue: contentFact(page.trajectory.marker!.detail, 0.38),
+    markerValue: contentFact('t0090', 0.38),
     comparisonLabel: 'Moyenne des communes de la classe de densité',
     prose: [],
     sources: [],

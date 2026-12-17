@@ -100,10 +100,6 @@ function naviguerOnglets(event: KeyboardEvent) {
                 </RouterLink>
               </div>
             </div>
-            <RouterLink to="/indicateurs" class="accueil-indicateurs">
-              Explorer les indicateurs
-              <AppIcon :icone="ArrowRight" :taille="16" aria-hidden="true" />
-            </RouterLink>
           </nav>
           <!-- #1027 owner experiment: no permanent empty reservation. A real
                error renders its content and may legitimately grow the page. -->
@@ -248,12 +244,6 @@ function naviguerOnglets(event: KeyboardEvent) {
 .accueil-listes a:focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;
-}
-.accueil-indicateurs {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font: var(--text-body);
 }
 .accueil-erreur {
   display: flex;

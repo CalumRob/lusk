@@ -2,8 +2,6 @@
 
 import { echelleContexte } from '../fiche/echelleContexte'
 import {
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -18,13 +16,8 @@ import type { Payload } from '../payload/types'
  */
 
 const payload: Payload = {
-  territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
-  runReport: runReportFraisFixture,
-  vintages: vintagesFixture,
-  programmes: null,
-}
+  territoires: territoiresFixture,  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,}
 
 describe('echelleContexte — the context-switcher ladder', () => {
   it('climbs a commune → son EPCI → son département → la région', () => {

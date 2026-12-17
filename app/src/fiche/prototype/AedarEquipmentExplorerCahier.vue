@@ -3,9 +3,8 @@ import { computed, ref, watch } from 'vue'
 
 import { chargerDetailExplorateurV2 } from '@/fiche/mobilite/aedarMobiliteV2'
 import type { AedarFact, AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
-import { AEDAR_EQUIPMENT_BUCKET_HORIZONS } from '@/fiche/content/aedarEquipmentBuckets'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
-import { AEDAR_DEFAULT_VISIBLE_RAMP_MODES, AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, AEDAR_RAMP_MODE_LABELS, AEDAR_RAMP_MODES, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
+import { AEDAR_DEFAULT_VISIBLE_RAMP_MODES, AEDAR_RAMP_MODE_LABELS, AEDAR_RAMP_MODES, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
 import { AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT } from '@/fiche/content/themeContent'
 import type { AedarRampMode } from '@/fiche/content/themeContent'
 import type { AedarEquipmentExplorerEvidence } from '@/fiche/content/themeContent'
@@ -25,7 +24,6 @@ import AedarEquipmentQuantileFigureCahier from './AedarEquipmentQuantileFigureCa
 import CahierActionButton from './CahierActionButton.vue'
 import { useCahierExportPublication } from './cahierExportVenue'
 import { useCahierNativeRender } from './cahierNativeRenderContext'
-import { clientsLegacyAedar } from './aedarLegacyClients'
 
 const props = withDefaults(defineProps<{
   evidence: AedarEquipmentExplorerEvidence
@@ -46,13 +44,11 @@ const emit = defineEmits<{
   'update:comparisonVisible': [visible: boolean]
 }>()
 
-const HORIZONS = AEDAR_EQUIPMENT_BUCKET_HORIZONS
-
 const nativeRender = useCahierNativeRender()
 const v2Meta = computed(() => props.evidence.v2Aedar ?? null)
 const selectedTypequ = ref(nativeRender?.typequ ?? props.evidence.initialTypequ)
 const selectedDetail = ref<AedarFact | null>(null)
-const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('loading')
+const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const detailRetry = ref(0)
 const retryDetail = () => { detailRetry.value += 1 }
 const comparisonRetry = ref(0)
@@ -63,69 +59,6 @@ const detailComparison = ref<AedarComparisonEvidence | null>(null)
 const referenceDetail = ref<AedarFact | null>(null)
 const comparisonStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const comparisonError = ref('')
-const comparisonIdentity = computed(() => JSON.stringify([selectedTypequ.value, props.evidence.contentVersion,
-  props.evidence.referenceContentVersion, props.evidence.comparisonRequest, props.evidence.reference?.territory]))
-let comparisonIdentitySeen: string | null = null
-let comparisonRetrySeen = 0
-watch([comparisonIdentity, comparisonRetry, () => props.chapterActive !== false, () => props.comparisonLayerSupported], async (_value, _old, cleanup) => {
-  if (v2Meta.value) return
-  const request = props.evidence.comparisonRequest
-  const reference = props.evidence.reference
-  const fact = selectedBaseFact.value
-  // Another equipment/territory/publication is another demand: release the
-  // previous evidence. A chapter visit alone keeps it.
-  if (comparisonIdentity.value !== comparisonIdentitySeen) {
-    comparisonIdentitySeen = comparisonIdentity.value
-    detailComparison.value = null
-    referenceDetail.value = null
-    comparisonStatus.value = 'idle'
-    comparisonError.value = ''
-  }
-  if (!props.comparisonLayerSupported || !fact || (!request && !reference)) return
-  // #1002 — the reader is not on the AEDAR chapter: no cell comparison starts
-  // (a running one keeps settling into the shared cache), and the settled
-  // evidence stays for the return.
-  if (props.chapterActive === false) return
-  const fresh = comparisonRetry.value !== comparisonRetrySeen
-  comparisonRetrySeen = comparisonRetry.value
-  let cancelled = false
-  const abort = new AbortController()
-  cleanup(() => { cancelled = true; abort.abort() })
-  comparisonStatus.value = 'loading'
-    const measures = [...AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, ...HORIZONS.flatMap((horizon) =>
-      AEDAR_RAMP_MODES.map((mode) => `count_${horizon}_${mode}_mean`))]
-    if (request) {
-      const clients = clientsLegacyAedar()
-      if (!clients) { if (!cancelled) comparisonStatus.value = 'idle'; return }
-      try {
-        const result = await clients.fetchAedarComparison(fact.territory_type, fact.territory_id, { ...request,
-          typequ: [selectedTypequ.value], measures, expectedContentVersion: props.evidence.contentVersion,
-          expectedReferenceContentVersion: props.evidence.referenceContentVersion, signal: abort.signal, fresh })
-        if (cancelled) return
-        if (result.status === 'deferred') { comparisonStatus.value = 'idle'; return }
-        comparisonStatus.value = result.status === 'ready' ? 'ready' : 'error'
-        if (result.status === 'ready') detailComparison.value = result.evidence
-        else comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
-      } catch {
-        if (cancelled) return
-        comparisonStatus.value = 'error'
-        comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
-      }
-  } else if (reference) {
-    const clients = clientsLegacyAedar()
-    if (!clients) { if (!cancelled) comparisonStatus.value = 'idle'; return }
-    const result = await clients.fetchAedarAggregates(reference.territory.type as AedarFact['territory_type'], reference.territory.id, {
-      typequ: [selectedTypequ.value], measures: [...AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, ...HORIZONS.flatMap((horizon) =>
-        AEDAR_RAMP_MODES.map((mode) => `count_${horizon}_${mode}_mean`))], expectedContentVersion: props.evidence.contentVersion,
-      expectedReferenceContentVersion: props.evidence.referenceContentVersion, signal: abort.signal })
-    if (cancelled) return
-    comparisonStatus.value = result.status === 'ready' ? 'ready' : 'error'
-    if (result.status === 'ready') {
-      referenceDetail.value = result.facts.find((candidate) => candidate.typequ === selectedTypequ.value) ?? null
-    }
-    else comparisonError.value = AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT
-  }
-}, { immediate: true })
 const activeComparison = computed(() => detailComparison.value ?? props.evidence.comparison ?? null)
 const comparisonLabel = computed(() => v2Meta.value
   ? v2Meta.value.comparisonLabel
@@ -145,63 +78,11 @@ const explorerReading = computed(() => ({
 }))
 
 
-const detailIdentity = computed(() => {
-  const fact = selectedBaseFact.value
-  return JSON.stringify([fact?.territory_type, fact?.territory_id, selectedTypequ.value,
-    props.evidence.contentVersion, props.evidence.referenceContentVersion,
-    fact?.source_id, fact?.vintage_id, fact?.source_url, fact?.licence, fact?.attribution,
-    fact?.reference_date, fact?.publication_date, fact?.identity])
-})
-let detailIdentitySeen: string | null = null
-watch([selectedTypequ, detailRetry, detailIdentity, () => props.chapterActive !== false],
-  async ([typequ, , identityAtStart], _old, onCleanup) => {
-  if (v2Meta.value) return
-  // Another equipment/territory/publication releases the previous detail; a
-  // chapter visit alone keeps it.
-  if (detailIdentity.value !== detailIdentitySeen) {
-    detailIdentitySeen = detailIdentity.value
-    selectedDetail.value = null
-    detailStatus.value = 'idle'
-  }
-  const identity = selectedBaseFact.value
-  if (!identity) { detailStatus.value = 'error'; return }
-  // #1002 — the reader is not on the AEDAR chapter: this detail read belongs to
-  // page 1, so nothing starts here and the settled values stay.
-  if (props.chapterActive === false) return
-  const request = ++detailRequest
-  let invalidated = false
-  // #1002 — a running read stops waiting when the chapter or the selection
-  // leaves; it never starts its remaining queued batches off-screen.
-  const abort = new AbortController()
-  onCleanup(() => { invalidated = true; abort.abort() })
-  detailStatus.value = 'loading'
-  const requestedTerritory = { type: identity.territory_type, id: identity.territory_id }
-  const requestedContentVersion = props.evidence.contentVersion
-  const requestedReferenceVersion = props.evidence.referenceContentVersion
-  const clients = clientsLegacyAedar()
-  if (!clients) { detailStatus.value = 'idle'; return }
-  const result = await clients.fetchAedarAggregates(requestedTerritory.type, requestedTerritory.id,
-    { typequ: [typequ], measures: AEDAR_EXPLORER_DETAIL_MEASURE_KEYS, signal: abort.signal,
-      expectedContentVersion: requestedContentVersion, expectedReferenceContentVersion: requestedReferenceVersion })
-  if (!invalidated && request === detailRequest && detailIdentity.value === identityAtStart
-    && selectedTypequ.value === typequ) {
-    if (result.status === 'ready' && result.facts[0]
-      && result.facts[0].territory_type === requestedTerritory.type
-      && result.facts[0].territory_id === requestedTerritory.id
-      && result.contentVersion === requestedContentVersion
-      && result.referenceContentVersion === requestedReferenceVersion) {
-      selectedDetail.value = result.facts[0]
-      detailStatus.value = 'ready'
-    }
-    else detailStatus.value = 'error'
-  }
-}, { immediate: true })
-
 /**
  * #1505 — le TYPEQU du Bac à sable sur la couche v2 et la loi : le détail et
  * sa comparaison viennent de `chargerDetailExplorateurV2` (cibles pour un seul
  * territoire, ressource filtrée en entier quand le groupe comparé est actif).
- * Aucun client sémantique v1 n'est appelé dans ce mode.
+ * La voie v1 et ses clients sont retirés avec l'API v1 (#1507).
  */
 let v2IdentitySeen: string | null = null
 watch([v2Meta, selectedTypequ, detailRetry, comparisonRetry, () => props.chapterActive !== false],

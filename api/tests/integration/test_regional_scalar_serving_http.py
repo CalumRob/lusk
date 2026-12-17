@@ -12,7 +12,7 @@ from api.tests.integration.resource_publication_fixtures import publish_indicato
 from api.tests.integration.test_publication_outcome_http import (
     outcome_db, _client, _close, _item, _v2,
 )
-from api.tests.producer_paths import THEME_METADATA_DIR
+from api.tests.producer_paths import THEME_METADATA_DIR, load_theme_metadata
 
 pytestmark = pytest.mark.integration
 
@@ -33,7 +33,7 @@ def regional_db(outcome_db):
     with psycopg.connect(outcome_db["publish_dsn"]) as publisher:
         for index, key in enumerate(CHANGED):
             resource = catalogue.resources_by_id[key]
-            metadata = json.loads((METADATA / f"theme_{resource.theme_id}.json").read_text(encoding="utf-8"))
+            metadata = load_theme_metadata(resource.theme_id)
             page = metadata["indicator_pages"][key]
             if key == "densite":
                 publisher.execute("""UPDATE scalar_descriptor SET allowed_levels=%s,label=%s,unit=%s,

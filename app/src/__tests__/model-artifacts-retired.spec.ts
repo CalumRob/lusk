@@ -54,9 +54,9 @@ describe('artefacts modeles-lecture retirés des deux arbres suivis (#900)', () 
     const copied = path.join(output, 'data')
     expect(existsSync(copied)).toBe(true)
     expect(existsSync(path.join(copied, 'modeles-lecture'))).toBe(false)
-    // The retained payloads (reference, theme metadata, clocks) are still copied.
-    expect(existsSync(path.join(copied, 'territoires.json'))).toBe(true)
-    expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(true)
+    // The retained payloads (reference and clocks) are still copied; the theme
+    // metadata retired to the app bundle (#1507) is no longer served.
+    expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(false)
     expect(existsSync(path.join(copied, 'vintages.json'))).toBe(true)
   })
 })
@@ -109,15 +109,9 @@ describe('outillage artefact-only retiré (#900)', () => {
     }
   })
 
-  it('conserve les assertions de non-requête vers /data/modeles-lecture/ (#900)', () => {
-    const routeSpec = readFileSync(
-      path.join(appRoot, 'src', '__tests__', 'indicator-read-model-route.spec.ts'), 'utf8',
-    )
-    expect(routeSpec).toMatch(/url\.includes\('\/data\/modeles-lecture\/'\)[\s\S]{0,80}toBe\(false\)/)
-    const profileScript = readFileSync(
-      path.join(appRoot, 'scripts', 'verify-profile-pages.mjs'), 'utf8',
-    )
-    expect(profileScript).toMatch(/includes\('\/data\/modeles-lecture\/'\)[\s\S]{0,80}undefined/)
+  it('les specs et scripts de non-requête v1 sont retirés avec l’API v1 (#1507)', () => {
+    expect(existsSync(path.join(appRoot, 'src', '__tests__', 'indicator-read-model-route.spec.ts'))).toBe(false)
+    expect(existsSync(path.join(appRoot, 'scripts', 'verify-profile-pages.mjs'))).toBe(false)
   })
 })
 

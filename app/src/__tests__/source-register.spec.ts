@@ -67,7 +67,7 @@ describe('sourceRegister — declared sources (#1305)', () => {
 
   it('every published Mobilité indicator source resolves in source_records', () => {
     const metadata = JSON.parse(
-      readFileSync(resolve(process.cwd(), '..', 'public', 'data', 'theme_mobilite.json'), 'utf8'),
+      readFileSync(resolve(process.cwd(), 'src', 'payload', 'theme-metadata', 'theme_mobilite.json'), 'utf8'),
     ) as ThemeMetadata
     for (const [indicator, sourceId] of Object.entries(metadata.sources)) {
       expect(metadata.source_records?.[sourceId], `${indicator} → ${sourceId}`).toBeDefined()

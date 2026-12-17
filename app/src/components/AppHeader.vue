@@ -2,9 +2,10 @@
 /**
  * AppHeader (DESIGN.md §5 + #410 — la bascule atomique): sticky 60px chrome,
  * Lusk wordmark (serif → /) — the sole home affordance (#61) — centered nav
- * **Territoires · Indicateurs · Atelier · Sources · À propos** with a 2px
+ * **Territoires · Atelier · Sources · À propos** with a 2px
  * underline on the active route, Contact → calumrobertson.fr (external).
- * Atelier (#1080) is the reader's exploration page. No locale toggle
+ * Atelier (#1080) is the reader's exploration page. « Indicateurs » left the
+ * main menu with the retired indicator pages (#1507). No locale toggle
  * (French-only v1).
  *
  * La bascule (#410) : Carte et Méthodes ont quitté la navigation — AUCUN lien
@@ -29,14 +30,12 @@
  * "burger doesn't work" bug). Sibling keeps it viewport-sized.
  */
 import { ChevronDown, ExternalLink, Menu, Search, X } from 'lucide-vue-next'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import GlobalSearchBar from '@/components/GlobalSearchBar.vue'
 import LuskBrand from '@/components/LuskBrand.vue'
-import { entreesRechercheIndicateurs, useEtatDecouverteIndicateurs } from '@/indicateurs/catalogue'
-import type { EntreeRechercheIndicateur } from '@/search/recherche'
 import { usePayload } from '@/payload/usePayload'
 import type { Territoire } from '@/payload/types'
 
@@ -47,22 +46,6 @@ const route = useRoute()
 const { payload, erreur, chargement } = usePayload({ attendre: ['territoires', 'run-report'] })
 
 const territoires = computed<Territoire[]>(() => payload.value?.territoires ?? [])
-
-/** Native discovery admits indicator routes and supplies fact-bearing labels. */
-const etatDecouverteIndicateurs = useEtatDecouverteIndicateurs()
-const ressourcesIndicateurs = computed(() => etatDecouverteIndicateurs.ressources.value ?? [])
-const etatIndicateurs = etatDecouverteIndicateurs.statut
-const chargementIndicateurs = etatDecouverteIndicateurs.chargement
-const entreesIndicateurs = computed<EntreeRechercheIndicateur[]>(() =>
-  entreesRechercheIndicateurs(ressourcesIndicateurs.value),
-)
-
-async function chargerIndicateursDecouverts(): Promise<void> {
-  try { await etatDecouverteIndicateurs.charger() }
-  catch { /* Keep territorial search available; never infer indicator routes or labels. */ }
-}
-
-onMounted(() => { void chargerIndicateursDecouverts() })
 
 const messageErreur = computed(() => (erreur.value ? 'Impossible de charger les territoires.' : null))
 
@@ -81,16 +64,14 @@ function correspond(prefixes: readonly string[], chemin: string): boolean {
 const territoiresActif = computed(() =>
   correspond(['/communes', '/epcis', '/departements', '/territoire'], route.path),
 )
-const indicateursActif = computed(() => correspond(['/indicateurs'], route.path))
 const atelierActif = computed(() => correspond(['/atelier'], route.path))
 const sourcesActif = computed(() => correspond(['/sources'], route.path))
 const aProposActif = computed(() => correspond(['/a-propos'], route.path))
 
 /* Les liens simples de la bascule (#410) — Territoires vit à part comme
-   menu déroulant (bureau) / étiquette de groupe (tiroir). L'Atelier s'insère
-   entre Indicateurs et Sources (#1080), sur bureau comme dans le tiroir. */
+   menu déroulant (bureau) / étiquette de groupe (tiroir). L'Atelier suit
+   Territoires, avant Sources (#1080, #1507), sur bureau comme dans le tiroir. */
 const liensSimples = computed(() => [
-  { label: 'Indicateurs', chemin: '/indicateurs', actif: indicateursActif.value },
   { label: 'Atelier', chemin: '/atelier', actif: atelierActif.value },
   { label: 'Sources', chemin: '/sources', actif: sourcesActif.value },
   { label: 'À propos', chemin: '/a-propos', actif: aProposActif.value },
@@ -325,14 +306,9 @@ onUnmounted(() => {
       <GlobalSearchBar
         class="recherche-superposee-barre"
         :territoires="territoires"
-        :indicateurs="entreesIndicateurs"
-        :etat-indicateurs="etatIndicateurs"
-        :reessai-indicateurs-en-cours="chargementIndicateurs"
         :chargement="chargement"
         :erreur="messageErreur"
-        @retry-indicateurs="chargerIndicateursDecouverts"
         @select="fermerRecherche(); fermer()"
-        @select-indicateur="fermerRecherche(); fermer()"
       />
     </div>
   </div>
@@ -365,14 +341,9 @@ onUnmounted(() => {
     <div class="tiroir-recherche">
       <GlobalSearchBar
         :territoires="territoires"
-        :indicateurs="entreesIndicateurs"
-        :etat-indicateurs="etatIndicateurs"
-        :reessai-indicateurs-en-cours="chargementIndicateurs"
         :chargement="chargement"
         :erreur="messageErreur"
-        @retry-indicateurs="chargerIndicateursDecouverts"
         @select="fermer()"
-        @select-indicateur="fermer()"
       />
     </div>
     <nav class="nav-tiroir" aria-label="Navigation principale">

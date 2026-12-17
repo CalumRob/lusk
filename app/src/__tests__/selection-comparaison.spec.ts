@@ -65,7 +65,7 @@ const avecDensite = (territoire: Territoire, code = '1'): Territoire => ({
 /** Commune A1 (22001, EPCI X) avec une classe de densité publiée. */
 const commune = avecDensite(territoiresFixture.find((t) => t.territoire === '22001')!)
 const communeSansEpci = avecDensite({ ...territoiresFixture.find((t) => t.territoire === '22001')!, epci: null })
-/** Référence où chaque commune porte une classe de densité (comme territoires.json). */
+/** Référence où chaque commune porte une classe de densité (comme la référence v2). */
 const territoiresAvecDensite: Territoire[] = territoiresFixture.map((t) =>
   t.type === 'commune' ? avecDensite(t, t.territoire === '22001' || t.territoire === '22002' ? '1' : '7') : t)
 const epci = territoiresFixture.find((t) => t.type === 'epci')!

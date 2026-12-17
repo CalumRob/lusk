@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { chargerFichier } from '../payload/loader'
+import { metadonneesThemeCanoniques } from '../payload/themeMetadata'
 import { THEMES_CANONIQUES } from '../payload/types'
-import type { RunReport, Territoire, Theme, ThemeMetadata, Vintage } from '../payload/types'
+import type { RunReport, TerritoryMetadata, Theme, ThemeMetadata, Vintage } from '../payload/types'
 
 const dataDir = join(process.cwd(), '..', 'public', 'data')
 const chargerDepuisPublic = { baseUrl: 'data/', fetchImpl: async (url: string) => {
@@ -20,39 +21,31 @@ const chargerDepuisPublic = { baseUrl: 'data/', fetchImpl: async (url: string) =
   }
 } }
 
-let territoires: Territoire[]
+let territoryMetadata: TerritoryMetadata | null
 let metadataParTheme: Partial<Record<Theme, ThemeMetadata>>
 let runReport: RunReport | null
 let vintages: Vintage[] | null
 
 beforeAll(async () => {
-  // Keep contract coverage for the compact reference and descriptive static
-  // artifacts. Numerical observations are acquired from the API, not loaded here.
-  territoires = await chargerFichier('territoires', chargerDepuisPublic)
+  // Keep contract coverage for the descriptive static artifacts. Numerical
+  // facts and the territory reference come from the v2 API, not loaded here.
+  territoryMetadata = await chargerFichier('territoires-metadata', chargerDepuisPublic)
   runReport = await chargerFichier('run-report', chargerDepuisPublic)
   vintages = await chargerFichier('vintages', chargerDepuisPublic)
   metadataParTheme = {}
   for (const theme of THEMES_CANONIQUES) {
-    const metadata = await chargerFichier(`theme_${theme}`, chargerDepuisPublic)
-    if (metadata === null) throw new Error(`Missing committed metadata for ${theme}`)
-    metadataParTheme[theme] = metadata
+    metadataParTheme[theme] = metadonneesThemeCanoniques(theme)
   }
 }, 30_000)
 
 describe('contrats des artefacts statiques descriptifs committés', () => {
-  it('validates the committed territory reference and its relationships', () => {
-    expect(territoires).toHaveLength(1268)
-    expect(territoires.filter((t) => t.type === 'commune')).toHaveLength(1202)
-    expect(territoires.filter((t) => t.type === 'epci')).toHaveLength(61)
-    expect(territoires.filter((t) => t.type === 'departement')).toHaveLength(4)
-    expect(territoires.filter((t) => t.type === 'region')).toHaveLength(1)
-    for (const id of ['22016', '29083', '29155']) {
-      expect(territoires.find((t) => t.territoire === id)).toMatchObject({ type: 'commune', epci: null })
-    }
-    expect(territoires.find((t) => t.territoire === '22001')?.nom).toBe('Allineuc')
-    expect(territoires.find((t) => t.territoire === '200067460')?.nom)
-      .toBe('CC Loudéac Communauté - Bretagne Centre')
-    expect(territoires.find((t) => t.territoire === '53')?.nom).toBe('Bretagne')
+  it('validates the committed territory reference metadata and its provenance', () => {
+    if (territoryMetadata === null) throw new Error('Committed territory metadata is required test evidence')
+    expect(territoryMetadata.schema_version).toBe('1')
+    expect(territoryMetadata.territory_reference_label.length).toBeGreaterThan(0)
+    expect(Object.keys(territoryMetadata.density_classes)).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+    expect(territoryMetadata.source_records.classe_densite_communale).toBeDefined()
+    expect(territoryMetadata.source_records.classe_littorale_communale?.classements).toEqual(['Mer', 'Estuaire'])
   })
 
   it('keeps every canonical theme metadata file independently loadable', () => {

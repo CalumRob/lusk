@@ -14,34 +14,27 @@ export interface FilArianeEntree {
  * Extrait de la fiche d'identité, il sert désormais les deux surfaces qui
  * portent le même en-tête : la fiche d'un Territoire et l'Atelier. Chaque
  * partie est facultative — fil d'Ariane, titre, puce de type, ligne
- * d'appartenance et onglets de thème — et n'apparaît que si l'appelant la
- * fournit. L'Atelier n'en garde que le fil, le titre (éditable) et une ligne
- * d'actions ; aucune copie du balisage n'existe ailleurs.
+ * d'appartenance — et n'apparaît que si l'appelant la fournit. L'Atelier n'en
+ * garde que le fil, le titre (éditable) et une ligne d'actions ; aucune copie
+ * du balisage n'existe ailleurs. Les onglets de thème ont quitté l'en-tête
+ * avec la fiche v1 (#1507).
  *
  * Les états de chargement, d'erreur et de territoire inconnu remplacent le
- * contenu par le slot par défaut ; la bande blanche et les onglets restent.
+ * contenu par le slot par défaut ; la bande blanche reste.
  */
 import { ChevronRight } from 'lucide-vue-next'
 
 import AppIcon from '@/components/AppIcon.vue'
-import ThemeTabs from '@/components/ThemeTabs.vue'
 import { FIL_ARIANE_LABEL } from '@/components/enTeteContent'
 import EchelleTerritoriale from '@/components/fiche/EchelleTerritoriale.vue'
-import type { SlugOnglet } from '@/fiche/onglets'
-import type { Territoire, Theme } from '@/payload/types'
+import type { Territoire } from '@/payload/types'
 
 defineProps<{
   fil?: readonly FilArianeEntree[]
   titre?: string
   typeLabel?: string
   echelons?: readonly Territoire[]
-  themes?: readonly Theme[]
-  selected?: SlugOnglet
-  /** Facultatif : sans valeur, `ThemeTabs` garde son unique libellé par défaut. */
-  ariaThemeLabel?: string
 }>()
-
-defineEmits<{ (e: 'select-theme', slug: SlugOnglet): void }>()
 </script>
 
 <template>
@@ -77,15 +70,6 @@ defineEmits<{ (e: 'select-theme', slug: SlugOnglet): void }>()
         </div>
       </slot>
     </div>
-
-    <ThemeTabs
-      v-if="themes?.length"
-      :themes="themes"
-      :selected="selected ?? null"
-      :aria-label="ariaThemeLabel"
-      masquer-onglet-initial
-      @select="$emit('select-theme', $event)"
-    />
   </div>
 </template>
 

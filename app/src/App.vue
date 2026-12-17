@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import { RouterView, useRoute } from 'vue-router'
-import { computed, provide } from 'vue'
+import { computed } from 'vue'
 
 import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
-import { creerEtatDecouverteIndicateurs, ETAT_DECOUVERTE_INDICATEURS_KEY } from '@/indicateurs/catalogue'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import { THEME_DEFAUT } from '@/fiche/onglets'
 import type { Theme } from '@/payload/types'
 
 const route = useRoute()
-provide(ETAT_DECOUVERTE_INDICATEURS_KEY, creerEtatDecouverteIndicateurs())
 
 /** Full-bleed tool pages (e.g. /carte — issue #67) own the viewport: no
     footer, so the page never scrolls as a whole. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
-import type { AedarFact } from '@/fiche/content/aedarApiClient'
+import type { AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
+import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 import { aedarTimeRampSummary, AEDAR_AGGREGATE_READING_MEASURES, AEDAR_EQUIPMENT_QUANTILE_STATISTICS,
   AEDAR_RAMP_MODES, AEDAR_RAMP_MODE_LABELS, readAedarCountMeasure, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
 import { nativeResources } from './helpers/semanticApiFixtures'

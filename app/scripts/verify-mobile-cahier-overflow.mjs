@@ -423,7 +423,7 @@ try {
     vintagesFixture,
     metadonneesThemesFixtures,
   } = await server.ssrLoadModule('/src/payload/fixtures.ts')
-  const { territoryFactsFor } = await server.ssrLoadModule('/src/fiche/content/territoryFacts.ts')
+  const { territoryFactsFor } = await server.ssrLoadModule('/src/__tests__/helpers/territoryFactsFixture.ts')
   const { resolveMobiliteThemeContent } = await server.ssrLoadModule('/src/fiche/content/themeContent.ts')
   const { cahierPaginationFor } = await server.ssrLoadModule('/src/fiche/prototype/cahierPagination.ts')
   // #868 : les faits du thème actif passent par /api/resources/read-batch (contrat sémantique),
@@ -460,11 +460,6 @@ try {
   assert(plainFacts, 'Native fixture payload must resolve Mobilité facts for the plain Cahier check')
   const plainContent = resolveMobiliteThemeContent(plainFacts, plainPayload.themeMetadata?.mobilite)
   const plainPagination = cahierPaginationFor(plainPayload, plainContent, true)
-  // Le scénario navigateur 35238 démarre avec le référentiel d’identités conservé,
-  // distinct des fixtures plain ci-dessus. Aucun modèle numérique retiré requis.
-  const territoryReference = JSON.parse(await readFile(
-    resolve(repoRoot, 'public/data/territoires.json'), 'utf8',
-  ))
   // Fixture read-batch pour les lectures non-AEDAR (thème Mobilité) : contrat sémantique,
   // jamais l'ancienne route theme-facts retirée.
   // #974 — the page-2 review captures use the same coherent live network

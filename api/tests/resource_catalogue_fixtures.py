@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 from api.resource_catalogue import ResourceCatalogue, project_resource_catalogue
+from api.tests.producer_paths import merge_indicator_pages
 
 
 def discover_indicator_resources(metadata_directory: str | Path,
@@ -20,7 +21,7 @@ def discover_indicator_resources(metadata_directory: str | Path,
         raise ValueError("No producer theme metadata files found")
     metadata_by_theme = {}
     for path in paths:
-        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata = merge_indicator_pages(json.loads(path.read_text(encoding="utf-8")))
         metadata_by_theme[metadata["theme"]] = metadata
     return project_resource_catalogue(metadata_by_theme, semantic_contract_path)
 

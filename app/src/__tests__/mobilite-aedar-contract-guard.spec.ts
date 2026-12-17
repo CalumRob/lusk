@@ -9,8 +9,8 @@ import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampF
 import { AEDAR_TYPEQU_REGISTRY } from '@/fiche/content/aedarTypequRegistry'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import type { ThemeContent } from '@/fiche/content/themeContent'
-import type { AedarFetchResult, AedarSummaryFetchResult, AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
-import { territoryFactsFor } from '@/fiche/content/territoryFacts'
+import type { AedarFetchResult, AedarSummaryFetchResult, AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
+import { territoryFactsFor } from './helpers/territoryFactsFixture'
 import {
   histoiresMobiliteFixture,
   indicateursMobiliteFixture,
@@ -18,7 +18,7 @@ import {
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
-import type { Payload } from '@/payload/types'
+import type { PayloadFixture as Payload } from '@/payload/fixtures'
 import { routes } from '@/router'
 
 const payload: Payload = {

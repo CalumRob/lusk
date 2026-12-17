@@ -5,10 +5,8 @@ import type { Territoire } from '../payload/types'
 import {
   libelleType,
   normaliserTexte,
-  rechercherIndicateurs,
   rechercherTerritoires,
 } from '../search/recherche'
-import type { EntreeRechercheIndicateur } from '../search/recherche'
 
 /**
  * The search scoring/matching logic — pure functions, locked in isolation
@@ -204,73 +202,17 @@ describe('libelleType — the French type chip label', () => {
 })
 
 /**
- * La recherche groupée (#409) : les entrées Indicateurs du catalogue partagent
- * la même mécanique d'appariement que les territoires — insensible aux
- * accents, préfixe avant sous-chaîne, borne de résultat.
+ * La recherche est territoire-only depuis #1507 : les Pages d'indicateur et
+ * leur catalogue ont retiré leurs entrées, aucune recherche ne peut cibler une
+ * surface retirée (/carte épargnée sans lien, /methodologie retirée, #410).
  */
-describe('rechercherIndicateurs — la moitié Indicateurs de la recherche groupée', () => {
-  const entrees: EntreeRechercheIndicateur[] = [
-    {
-      theme: 'demographie',
-      themeLabel: 'Démographie',
-      label: 'Densité de population',
-      href: '/indicateurs/demographie/densite',
-    },
-    {
-      theme: 'habitat',
-      themeLabel: 'Habitat',
-      label: 'Distribution des étiquettes DPE (A à G)',
-      href: '/indicateurs/habitat/distribution_dpe',
-    },
-    {
-      theme: 'mobilite',
-      themeLabel: 'Mobilité',
-      label: "L'offre cyclable",
-      href: '/indicateurs/mobilite/offre_cyclable',
-    },
-    {
-      theme: 'programmes',
-      themeLabel: 'Programmes et subventions',
-      label: 'Subventions régionales attribuées',
-      href: '/indicateurs/programmes/subventions_annuelles',
-    },
-  ]
-
-  it('trouve par libellé, insensible aux accents et à la casse', () => {
-    const resultats = rechercherIndicateurs(entrees, 'densite')
-    expect(resultats.map((entree) => entree.href)).toEqual(['/indicateurs/demographie/densite'])
-  })
-
-  it('apparie un fragment au milieu du libellé (« cycl » → L’offre cyclable)', () => {
-    const resultats = rechercherIndicateurs(entrees, 'cycl')
-    expect(resultats.map((entree) => entree.label)).toEqual(["L'offre cyclable"])
-  })
-
-  it('classe les correspondances par qualité et borne le résultat demandé', () => {
-    const resultats = rechercherIndicateurs(entrees, 'd')
-    expect(resultats.length).toBeLessThanOrEqual(4)
-    expect(resultats[0]!.label).toBe('Densité de population')
-  })
-
-  it('ne retourne rien pour une requête vide ou sans correspondance', () => {
-    expect(rechercherIndicateurs(entrees, '')).toEqual([])
-    expect(rechercherIndicateurs(entrees, '   ')).toEqual([])
-    expect(rechercherIndicateurs(entrees, 'zzzz')).toEqual([])
-  })
-
-  it('aucune entrée (territoire ni indicateur) ne cible une surface retirée — /carte épargnée sans lien, /methodologie retirée (#410)', () => {
-    // Les hrefs des indicateurs viennent du catalogue (contract-driven) ; les
-    // territoires mènent aux fiches. Le verrou : aucune entrée de recherche
-    // ne peut jamais mener à la carte standalone ni à Méthodes.
-    const toutes = [
-      ...entrees,
-      ...rechercherTerritoires(territoiresFixture, 'a').map((t) => ({
-        href: `/territoire/${t.type}/${t.territoire}`,
-      })),
-    ]
-    for (const entree of toutes) {
-      expect(entree.href.startsWith('/carte'), entree.href).toBe(false)
-      expect(entree.href.startsWith('/methodologie'), entree.href).toBe(false)
+describe('rechercherTerritoires — aucune cible retirée', () => {
+  it('aucun résultat territorial ne cible /carte, /methodologie ni /indicateurs', () => {
+    for (const territoire of rechercherTerritoires(territoiresBretons, 'e')) {
+      const href = `/territoire/${territoire.type}/${territoire.territoire}`
+      expect(href.startsWith('/carte')).toBe(false)
+      expect(href.startsWith('/methodologie')).toBe(false)
+      expect(href.startsWith('/indicateurs')).toBe(false)
     }
   })
 })

@@ -1,5 +1,12 @@
-import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
 import type { Theme } from '@/payload/types'
+
+/** The producer declaration fields this inventory reads — structural, no v1 client. */
+interface SemanticResourceDeclaration {
+  readonly theme_id: string
+  readonly indicator_id: string
+  readonly target_kinds: readonly string[]
+  readonly shapes: readonly string[]
+}
 
 import { CAHIER_SECTION_PREFIX, CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import { lireFragmentCahier, pageDAncre } from '@/cahier/pageFragment'

@@ -49,7 +49,9 @@ describe('figure de distribution Mobilité — retirée avec son snapshot (#1048
   })
 
   it('la fiche et le prototype ne branchent plus sur une figure distribution', () => {
-    expect(lire('components/fiche/OngletTheme.vue')).not.toContain("genre === 'distribution'")
-    expect(lire('fiche/prototype/LectureFigureProto.vue')).not.toContain("genre === 'distribution'")
+    // #1507: the v1 theme tab and its prototypes retired with the API v1
+    // consumers; nothing reintroduces the retired distribution branch.
+    expect(() => lire('components/fiche/OngletTheme.vue')).toThrow()
+    expect(() => lire('fiche/prototype/LectureFigureProto.vue')).toThrow()
   })
 })

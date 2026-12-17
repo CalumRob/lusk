@@ -6,7 +6,7 @@
  * "rennes" must find "Rennes" (normaliserTexte, NFKD decomposition).
  */
 
-import type { Territoire, TerritoireType, Theme } from '../payload/types'
+import type { Territoire, TerritoireType } from '../payload/types'
 
 /** The French label of a territoire type — the search result chip. */
 const LIBELLES_TYPE: Record<TerritoireType, string> = {
@@ -119,30 +119,4 @@ export function rechercherTerritoires(
 
 export function libelleType(type: TerritoireType): string {
   return LIBELLES_TYPE[type]
-}
-
-/**
- * Une entrée Indicateur de la recherche groupée (#409) — une Page
- * d'indicateur du catalogue app-owned, avec le libellé éditorial du thème.
- */
-export interface EntreeRechercheIndicateur {
-  theme: Theme
-  /** Le libellé éditorial du thème — jamais un slug brut. */
-  themeLabel: string
-  /** Le libellé public app-owned de la page. */
-  label: string
-  href: string
-}
-
-/**
- * Search the catalogue entries by public label — the SAME matching/scoring as
- * the territoires search (accent-insensitive, prefix before substring), a
- * smaller cap (the grouped dropdown's per-section size).
- */
-export function rechercherIndicateurs(
-  entrees: readonly EntreeRechercheIndicateur[],
-  requete: string,
-  limite = 4,
-): EntreeRechercheIndicateur[] {
-  return rechercherScorees(entrees, requete, (entree) => entree.label, limite)
 }
