@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { cadrageSousGroupeFiche, sousGroupeFiche } from '../fiche/content/ficheGrammar'
-import { validerCatalogueNavigateur } from '../payload/validate'
+import { validerThemeMetadata } from '../payload/validate'
 import type { ThemeMetadata } from '../payload/types'
 
 /**
@@ -14,7 +14,7 @@ import type { ThemeMetadata } from '../payload/types'
  */
 
 function publie(theme: 'mobilite' | 'programmes' | 'demographie' | 'habitat' | 'economie'): ThemeMetadata {
-  return validerCatalogueNavigateur(
+  return validerThemeMetadata(
     JSON.parse(readFileSync(join(process.cwd(), 'src', 'payload', 'theme-metadata', `theme_${theme}.json`), 'utf8')),
     `theme_${theme}.json`,
   )

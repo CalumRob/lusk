@@ -9,10 +9,10 @@ import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampF
 import type { AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import type { ThemeContent } from '@/fiche/content/themeContent'
-import { territoryFactsFor } from '@/fiche/content/territoryFacts'
+import { territoryFactsFor } from './helpers/territoryFactsFixture'
 import { histoiresMobiliteFixture, indicateursMobiliteFixture, metadonneesMobiliteRaccordementFixture,
   territoiresFixture, vintagesFixture } from '@/payload/fixtures'
-import type { Payload } from '@/payload/types'
+import type { PayloadFixture as Payload } from '@/payload/fixtures'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue'
 import AedarEquipmentWaffleCahier from '@/fiche/prototype/AedarEquipmentWaffleCahier.vue'

@@ -9,8 +9,6 @@ import DepartementsView from '../views/DepartementsView.vue'
 import EpcisView from '../views/EpcisView.vue'
 import {
   chargerAvec,
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -28,13 +26,8 @@ import { routes } from '../router'
  */
 
 const payloadDemographie: Payload = {
-  territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
-  runReport: runReportFraisFixture,
-  vintages: vintagesFixture,
-  programmes: null,
-}
+  territoires: territoiresFixture,  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,}
 
 /** The page d'abord proof charger: ONLY territoires resolves, rien d'autre. */
 const jamais = new Promise<unknown>(() => {})

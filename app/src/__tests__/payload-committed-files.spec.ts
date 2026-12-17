@@ -5,19 +5,16 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { chargerFichier } from '../payload/loader'
+import { metadonneesThemeCanoniques } from '../payload/themeMetadata'
 import { THEMES_CANONIQUES } from '../payload/types'
 import type { RunReport, Territoire, Theme, ThemeMetadata, Vintage } from '../payload/types'
 
 const dataDir = join(process.cwd(), '..', 'public', 'data')
-// #1507: les métadonnées canoniques des thèmes sont app-owned et embarquées
-// dans l'app (app/src/payload/theme-metadata/), plus servies sous public/data/.
-const themeMetadataDir = join(process.cwd(), 'src', 'payload', 'theme-metadata')
 const chargerDepuisPublic = { baseUrl: 'data/', fetchImpl: async (url: string) => {
   const nom = url.split('/').pop()
   if (nom === undefined) return { ok: false, status: 404, json: async () => null }
   try {
-    const sourceDir = nom.startsWith('theme_') ? themeMetadataDir : dataDir
-    const contenu = readFileSync(join(sourceDir, nom), 'utf8')
+    const contenu = readFileSync(join(dataDir, nom), 'utf8')
     return { ok: true, status: 200, json: async () => JSON.parse(contenu) }
   } catch {
     return { ok: false, status: 404, json: async () => null }
@@ -37,9 +34,7 @@ beforeAll(async () => {
   vintages = await chargerFichier('vintages', chargerDepuisPublic)
   metadataParTheme = {}
   for (const theme of THEMES_CANONIQUES) {
-    const metadata = await chargerFichier(`theme_${theme}`, chargerDepuisPublic)
-    if (metadata === null) throw new Error(`Missing committed metadata for ${theme}`)
-    metadataParTheme[theme] = metadata
+    metadataParTheme[theme] = metadonneesThemeCanoniques(theme)
   }
 }, 30_000)
 

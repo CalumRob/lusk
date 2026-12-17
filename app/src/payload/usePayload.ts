@@ -12,8 +12,7 @@
  * in the background (the published density classes gate); an explicit
  * `demarrer` is a deliberate narrower/wider seam. The production app shares
  * ONE store (one fetch per session, memory-cached); a test injecting a
- * charger gets a fresh store with the same demand-driven default (#873);
- * numerical fixture starts are explicit.
+ * charger gets a fresh store with the same demand-driven default (#873).
  *
  * `usePayload({ attendre: [...] })` starts and waits for that set, while the
  * no-argument form starts the retained references, metadata and run files. It
@@ -21,7 +20,7 @@
  * `{ payload, erreur, chargement, recharger }` shape, but:
  * - `payload` is always the live growing object — initialized to valid
  *   empty/null sections, populated section by section as each file's promise
- *   resolves (the `Payload` type itself is unchanged).
+ *   resolves.
  * - `chargement` is true until every file in the wait-set has settled
  *   (resolved or failed); anything already loaded is readable while it is
  *   still true.
@@ -45,8 +44,6 @@ import { chargerFichier } from './loader'
 import type { Fichier } from './loader'
 import { metadonneesThemeCanoniques } from './themeMetadata'
 import type {
-  Histoire,
-  Indicateur,
   Payload,
   RunReport,
   Territoire,
@@ -93,11 +90,8 @@ function payloadVide(): Payload {
   return {
     territoires: [],
     territoryMetadata: null,
-    indicateurs: [],
-    histoires: [],
     runReport: null,
     vintages: null,
-    programmes: null,
     themeMetadata: {},
   }
 }
@@ -109,7 +103,6 @@ function payloadVide(): Payload {
  * has to load the territory table or any numeric theme table.
  */
 const SANS_REFERENCE = new Set<Fichier>([
-  'territoires',
   'territoires-metadata',
   'run-report',
   'vintages',
@@ -149,7 +142,7 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
   const payload = ref<Payload>(payloadVide())
   const etats: Map<Fichier, EntreeFichier> = reactive(new Map())
 
-  /** The theme behind an `indicateurs_<theme>` / `histoires_<theme>` name. */
+  /** The theme behind a `theme_<theme>` name. */
   function themeDe(nom: Fichier): Theme {
     return nom.split('_').slice(1).join('_') as Theme
   }
@@ -171,14 +164,8 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
         p.vintages = valeur as Vintage[] | null
         break
       default:
-        // Un thème absent (null) ne contribue aucune ligne — l'état vide honnête.
-        if (nom.startsWith('indicateurs_') && Array.isArray(valeur)) {
-          // Ne passe pas le tableau entier comme arguments : les payloads de
-          // trajectoires peuvent dépasser la limite d'arguments de la VM.
-          for (const ligne of valeur as Indicateur[]) p.indicateurs.push(ligne)
-        } else if (nom.startsWith('histoires_') && Array.isArray(valeur)) {
-          for (const ligne of valeur as Histoire[]) p.histoires.push(ligne)
-        } else if (nom.startsWith('theme_') && valeur !== null) {
+        // Un thème absent (null) ne contribue aucune entrée.
+        if (nom.startsWith('theme_') && valeur !== null) {
           // Les métadonnées du thème (theme_<theme>.json, #313) — une entrée
           // par thème présent ; un thème absent ne contribue aucune entrée.
           p.themeMetadata ??= {}
@@ -221,9 +208,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
    * The promise for ONE file. Ordering constraint kept: files that validate
    * AGAINST the reference table chain off territoires' own entry (which is
    * always kicked first), so the reference settles before its dependents.
-   * histoires_<theme> additionally chains off its indicateurs pair in an
-   * injected in-memory store. Production no longer requests any retired
-   * numerical export.
    */
   // Le nom générique Fichier (union) ne satisfait pas les surcharges typées
   // du loader — on appelle la signature d'implémentation, dont le contrat est
@@ -234,12 +218,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
   ) => Promise<unknown>
 
   function construire(nom: Fichier): Promise<unknown> {
-    // Every numerical export is retired from browser networking. Injected
-    // in-memory stores can still exercise their legacy typed rows explicitly.
-    if (!chargerInjecte && (nom.startsWith('indicateurs_') || nom.startsWith('histoires_'))) {
-      return Promise.resolve(null)
-    }
-
     // Les métadonnées (theme_<theme>, #313) sont autoportantes (le validateur
     // ne prend aucune référence). Depuis #1507, la production lit la copie
     // canonique app-owned (app/src/payload/theme-metadata) sans requête : les
@@ -248,34 +226,9 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
     if (nom.startsWith('theme_')) {
       const theme = themeDe(nom)
       if (!chargerInjecte) return Promise.resolve(metadonneesThemeCanoniques(theme))
-      const fetchMeta = () => chargerInjecte(nom)
-
-      const indicateurs = etats.get(`indicateurs_${theme}`)
-      // A theme's metadata is self-contained: it may be loaded on its own
-      // (Sources) or after its indicators. Its own 404 is the honest absence
-      // of that metadata (the source-records reader simply skips it) — never
-      // a fabricated presence. A theme GENUINELY known present (its indicators
-      // landed) without its metadata remains the typed, theme-scoped drift.
-      const present = (meta: unknown) => {
-        if (meta === null) {
-          throw new PayloadError(
-            'validation',
-            `${nom}.json`,
-            `Le thème « ${theme} » publie des indicateurs sans métadonnées (${nom}.json introuvable)`,
-          )
-        }
-        return meta
-      }
-      // A theme known ABSENT (its indicators 404'd) contributes no orphan
-      // metadata in either arrival order: the metadata is not even fetched.
-      if (indicateurs && indicateurs.etat === 'succes' && indicateurs.valeur === null) return Promise.resolve(null)
-      if (!indicateurs) return fetchMeta()
-      return indicateurs.promesse.then((indicateursTheme) => {
-        if (indicateursTheme === null) return null // thème absent → métadonnées absentes
-        return fetchMeta().then(present)
-      })
+      return chargerInjecte(nom)
     }
-    if (SANS_REFERENCE.has(nom)) {
+    if (SANS_REFERENCE.has(nom) || nom === 'territoires') {
       return chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom)
     }
     const territoires = etats.get('territoires')
@@ -290,29 +243,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
     }
     const fetchant = (reference: unknown) =>
       chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom, reference as Territoire[])
-
-    if (nom.startsWith('histoires_')) {
-      const theme = themeDe(nom)
-      const indicateurs = etats.get(`indicateurs_${theme}`)
-      if (!indicateurs) {
-        return Promise.reject(
-          new PayloadError('validation', `${nom}.json`, `« ${nom}.json » doit suivre ses indicateurs.`),
-        )
-      }
-      return indicateurs.promesse.then((indicateursTheme) => {
-        if (indicateursTheme === null) return null // thème absent → histoires absentes
-        return territoires.promesse.then(fetchant).then((histoires) => {
-          if (histoires === null) {
-            throw new PayloadError(
-              'validation',
-              `${nom}.json`,
-              `Le thème « ${theme} » publie des indicateurs sans histoires (${nom}.json introuvable)`,
-            )
-          }
-          return histoires
-        })
-      })
-    }
     return territoires.promesse.then(fetchant)
   }
 
@@ -340,11 +270,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
         entree.valeur = valeur
         peupler(nom, valeur)
         if (nom === 'territoires' || nom === 'territoires-metadata') verifierReferenceTerritoriale()
-        // Reconcile injected legacy rows on EITHER settlement, regardless of
-        // whether metadata or its in-memory indicators land first.
-        if (chargerInjecte && (nom.startsWith('indicateurs_') || nom.startsWith('theme_'))) {
-          verifierPresenceMetadonnees(themeDe(nom))
-        }
       },
       (cause: unknown) => {
         entree.etat = 'echec'
@@ -357,42 +282,8 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
         if (entree.erreur.kind === 'validation') {
           console.error(entree.erreur)
         }
-        if (chargerInjecte && (nom.startsWith('indicateurs_') || nom.startsWith('theme_'))) {
-          verifierPresenceMetadonnees(themeDe(nom))
-        }
       },
     )
-  }
-
-  /**
-   * Cross-file presence check for injected legacy in-memory rows only. The
-   * production API owns numerical presence; retired JSON exports are no signal.
-   */
-  function verifierPresenceMetadonnees(theme: Theme): void {
-    if (!chargerInjecte) return
-    const indicateurs = etats.get(`indicateurs_${theme}`)
-    if (!indicateurs || indicateurs.etat !== 'succes') return
-    const nom = `theme_${theme}` as Fichier
-    const meta = etats.get(nom)
-    if (!meta) return
-    if (indicateurs.valeur === null) {
-      // Known-absent theme: its metadata is not a published fact.
-      if (meta.valeur !== null) {
-        meta.valeur = null
-        delete payload.value.themeMetadata?.[theme]
-      }
-      return
-    }
-    if (meta.etat !== 'succes' || meta.valeur !== null) return
-    const erreur = new PayloadError(
-      'validation',
-      `${nom}.json`,
-      `Le thème « ${theme} » publie des indicateurs sans métadonnées (${nom}.json introuvable)`,
-    )
-    meta.etat = 'echec'
-    meta.erreur = erreur
-    meta.valeur = null
-    console.error(erreur)
   }
 
   /** Start the requested files; no-argument starts use retained files only. */
@@ -413,12 +304,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
     // L'ordre d'origine est gardé : la référence repart avant ses dépendants.
     for (const nom of echoues) {
       lancer(nom)
-    }
-    // A metadata-only retry re-checks the theme's presence once its metadata
-    // settles: a theme whose indicators are genuinely present must not keep an
-    // absent metadata entry, and a theme known absent must not surface one.
-    for (const nom of echoues) {
-      if (chargerInjecte && nom.startsWith('theme_')) verifierPresenceMetadonnees(themeDe(nom))
     }
   }
 
@@ -450,8 +335,7 @@ export function usePayload({ attendre, demarrer: fichiersADemarrer }: OptionsUse
     ? creerMagasin(chargerInjecte)
     : (magasinPartage ??= creerMagasin(null))
   // Demand-driven for every consumer, including injected tests: `attendre` is
-  // the default start request. The no-argument default is retained files only;
-  // fixture tests that need legacy numerical rows request them explicitly.
+  // the default start request. The no-argument default is retained files only.
   const fichiersParDefaut: readonly Fichier[] = lireFichiers(attendre, FICHIERS_PAR_DEFAUT)
   const attendreEffectif = computed(() => lireFichiers(attendre, FICHIERS_PAR_DEFAUT))
   const demarrerEffectif = computed(() => {

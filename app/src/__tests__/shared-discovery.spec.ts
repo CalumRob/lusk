@@ -6,17 +6,13 @@ import App from '../App.vue'
 import AppHeader from '../components/AppHeader.vue'
 import { routes } from '../router'
 import { PAYLOAD_CHARGER_KEY } from '../payload/usePayload'
-import { chargerAvec, histoiresDemographieFixture, indicateursDemographieFixture,
-  runReportFraisFixture, territoiresFixture, vintagesFixture } from '../payload/fixtures'
+import { chargerAvec, runReportFraisFixture, territoiresFixture, vintagesFixture } from '../payload/fixtures'
 import type { Payload } from '../payload/types'
 
 const payload: Payload = {
   territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
   runReport: runReportFraisFixture,
   vintages: vintagesFixture,
-  programmes: null,
 }
 
 afterEach(() => {

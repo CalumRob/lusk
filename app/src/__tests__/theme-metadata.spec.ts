@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { metadonneesThemesFixtures } from '../payload/fixtures'
 import type { Theme, ThemeMetadata } from '../payload/types'
 import { GROUPES_PAR_STORY } from '../payload/types'
-import { PayloadError, validerCatalogueNavigateur, validerThemeMetadata } from '../payload/validate'
+import { PayloadError, validerThemeMetadata } from '../payload/validate'
 
 /**
  * Le contrat de métadonnées par thème (issue #309, parent #308) : le fichier
@@ -93,10 +93,6 @@ describe('validerThemeMetadata — accepte la forme du contrat', () => {
     expect(() => validerThemeMetadata(meta, 'theme_mobilite.json')).toThrow(/inconnue du contrat/)
 
     // Sans registre déclaré, la projection navigateur retombe sur le
-    // portefeuille du thème — désormais vide, comme le canon producteur.
-    const { story_keys: _retire, ...projection } = copieBrute('mobilite')
-    expect(() => validerCatalogueNavigateur(projection, 'theme_mobilite.json')).not.toThrow()
-    expect(() => validerThemeMetadata(projection, 'theme_mobilite.json')).toThrow(/story_keys/)
   })
 
   it('registre story_keys explicitement vide : aucune lecture non déclarée n’est autorisée (#868)', () => {
@@ -106,14 +102,12 @@ describe('validerThemeMetadata — accepte la forme du contrat', () => {
     expect(videAvecLecture.subgroups.some((g) => g.reading !== undefined)).toBe(true)
     videAvecLecture.story_keys = []
     expect(() => validerThemeMetadata(videAvecLecture, 'theme_demographie.json')).toThrow(/histoire|story_keys|orphelin/)
-    expect(() => validerCatalogueNavigateur(videAvecLecture, 'theme_demographie.json')).toThrow(/histoire|story_keys|orphelin/)
 
     // contrôle : registre vide et AUCUNE lecture déclarée = valide (Programmes, #408)
     const videSansLecture = copieBrute('programmes')
     expect(videSansLecture.subgroups.every((g) => g.reading === undefined)).toBe(true)
     videSansLecture.story_keys = []
     expect(() => validerThemeMetadata(videSansLecture, 'theme_programmes.json')).not.toThrow()
-    expect(() => validerCatalogueNavigateur(videSansLecture, 'theme_programmes.json')).not.toThrow()
   })
 
   it('accepte la méthodologie structurée portée par une source', () => {
@@ -194,23 +188,11 @@ describe('validerThemeMetadata — rejette la dérive, fort', () => {
     }
   })
 
-  it('preserves the producer-declared no-record contract when validating canonical Programmes metadata', () => {
+  it('validates canonical Programmes metadata from the app-owned bundle', () => {
     const published = JSON.parse(readFileSync('src/payload/theme-metadata/theme_programmes.json', 'utf8'))
-    const metadata = validerCatalogueNavigateur(published, 'theme_programmes.json')
-
-    expect(metadata.indicator_pages?.subventions_annuelles).toMatchObject({
-      completeness: 'may_be_missing', absence_semantics: 'no_record',
-    })
-
-    const unknownAbsence = structuredClone(published)
-    unknownAbsence.indicator_pages.subventions_annuelles.absence_semantics = 'unavailable'
-    expect(() => validerCatalogueNavigateur(unknownAbsence, 'theme_programmes.json'))
-      .toThrow(/absence_semantics.*invalide/)
-
-    const completeButNoRecord = structuredClone(published)
-    completeButNoRecord.indicator_pages.subventions_annuelles.completeness = 'dense_complete'
-    expect(() => validerCatalogueNavigateur(completeButNoRecord, 'theme_programmes.json'))
-      .toThrow(/absence_semantics.*requiert may_be_missing/)
+    const metadata = validerThemeMetadata(published, 'theme_programmes.json')
+    expect(metadata.theme).toBe('programmes')
+    expect(published).not.toHaveProperty('indicator_pages')
   })
 
   it('accepte une liste story_keys vide mais refuse une story déclarée hors du registre du thème (#408)', () => {
@@ -449,85 +431,6 @@ describe('validerThemeMetadata — la 4e carte, les libellés des classification
         expect(Object.keys(carte!).length).toBeGreaterThan(0)
         for (const libelle of Object.values(carte!)) expect(libelle.length).toBeGreaterThan(0)
       }
-    }
-  })
-})
-
-// La symétrie stricte de la facette comparison (issue #431) : une page AVEC
-// comparison suivie d'une SANS, dans les DEUX ordres. Le verdict ne dépend
-// jamais de l'ordre des pages.
-describe('validerThemeMetadata — la validation des pages ne dépend jamais de leur ordre (#431)', () => {
-  function pageBase(indicator: string): Record<string, unknown> {
-    return {
-      indicator,
-      detail: null,
-      label: 'Libellé',
-      definition: 'Définition',
-      unit: 'unité',
-      calculation: 'Calcul',
-      direction: 'high',
-      caveats: 'Réserve',
-      levels: ['commune', 'epci', 'departement'],
-      sources: ['serie_historique'],
-    }
-  }
-
-  function metaAvecPages(pages: Array<[string, unknown]>): ThemeMetadata {
-    const meta = copieBrute('demographie')
-    meta.indicator_pages = Object.fromEntries(pages) as ThemeMetadata['indicator_pages']
-    return meta
-  }
-
-  function verdictErreur(meta: ThemeMetadata): PayloadError {
-    let erreur: unknown
-    try { validerThemeMetadata(meta, 'theme_demographie.json') } catch (e) { erreur = e }
-    expect(erreur).toBeInstanceOf(PayloadError)
-    return erreur as PayloadError
-  }
-
-  it('rejette une pyramide sans comparison quel que soit l\u2019ordre des pages', () => {
-    const avec = () => ({
-      ...pageBase('evolution_1968'),
-      family: 'pyramid',
-      pyramid: { dimensions: ['detail', 'sex'] },
-      comparison: { details: ['<15', '15-24'], detail: '<15', sexes: ['F', 'M'], sex: 'F', unit: '%' },
-    })
-    const sans = () => ({
-      ...pageBase('densite'),
-      family: 'pyramid',
-      pyramid: { dimensions: ['detail', 'sex'] },
-    })
-    for (const [ordre, pages] of [
-      ['avec puis sans', [['evolution_1968', avec()], ['densite', sans()]]],
-      ['sans puis avec', [['densite', sans()], ['evolution_1968', avec()]]],
-    ] as Array<[string, Array<[string, unknown]>]>) {
-      const erreur = verdictErreur(metaAvecPages(pages))
-      expect(erreur.message, `ordre ${ordre}`).toMatch(/requis pour une pyramide/)
-    }
-  })
-
-  it('accepte une composition sans comparison quel que soit l\u2019ordre des pages', () => {
-    const avec = () => ({
-      ...pageBase('densite'),
-      family: 'composition',
-      composition: { parts: ['a', 'b'] },
-      comparison: { details: ['a', 'b'], detail: 'a', unit: 'u', labels: { a: 'A', b: 'B' } },
-    })
-    const sans = () => ({
-      ...pageBase('evolution_1968'),
-      family: 'composition',
-      composition: { parts: ['x', 'y'] },
-    })
-    for (const [ordre, pages] of [
-      ['avec puis sans', [['densite', avec()], ['evolution_1968', sans()]]],
-      ['sans puis avec', [['evolution_1968', sans()], ['densite', avec()]]],
-    ] as Array<[string, Array<[string, unknown]>]>) {
-      const meta = metaAvecPages(pages)
-      ;(meta.detail_labels as Record<string, unknown>).densite = { a: 'A', b: 'B' }
-      ;(meta.detail_labels as Record<string, unknown>).evolution_1968 = { x: 'X', y: 'Y' }
-      expect(
-        () => validerThemeMetadata(meta, `theme_demographie.json (${ordre})`),
-      ).not.toThrow()
     }
   })
 })

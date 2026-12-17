@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import AppHeader from '../components/AppHeader.vue'
 import {
   chargerAvec,
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -36,11 +34,8 @@ import { routes } from '../router'
 
 const payload: Payload = {
   territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
   runReport: runReportFraisFixture,
   vintages: vintagesFixture,
-  programmes: null,
 }
 
 const charger = chargerAvec(payload)
@@ -574,10 +569,10 @@ describe('AppHeader — le wait-set de la coquille (T3, #299, #1507)', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
-  it('un échec d’arrière-plan (indicateurs_habitat) ne fait jamais passer la recherche en erreur — seul le wait-set compte', async () => {
+  it('un échec d’arrière-plan (territoires-metadata) ne fait jamais passer la recherche en erreur — seul le wait-set compte', async () => {
     const chargerEchecArrierePlan: ChargerFichier = async (fichier) => {
-      if (fichier === 'indicateurs_habitat') {
-        throw new PayloadError('fetch', 'indicateurs_habitat.json', 'panne réseau')
+      if (fichier === 'territoires-metadata') {
+        throw new PayloadError('fetch', 'territoires-metadata.json', 'panne réseau')
       }
       return charger(fichier)
     }

@@ -17,19 +17,434 @@
 
 import type { Fichier } from './loader'
 import type {
-  Histoire,
-  IndicatorPageMetadata,
-  Indicateur,
-  MapMembershipProgramme,
-  MembreProgramme,
-  Payload,
+  RaisonSaillance,
   RunReport,
-  SubventionProgramme,
+  Sexe,
   Territoire,
+  TerritoireType,
   Theme,
   ThemeMetadata,
   Vintage,
 } from './types'
+import type { CelluleStatus } from './celluleStatus'
+
+// --- Test-only v1 payload fixture shapes (removed from payload/types.ts) ---
+
+/** Narrow factual descriptor copied from the validated native theme API read.
+ * It is deliberately not a ThemeMetadata projection: only the producer's
+ * resource label/shape/axes needed to bind already-validated rows are retained. */
+export interface NativeThemeFactAxis {
+  name: string
+  key: string
+  label?: string
+  order?: number
+  unit?: string | null
+}
+
+export interface NativeThemeFactContract {
+  label?: string
+  unit?: string
+  direction?: string
+  comparisonFacet?: string
+  allowedLevels?: string[]
+  shapes?: string[]
+  axes?: NativeThemeFactAxis[]
+  axisKind?: string
+  axisValues?: string[]
+  axisNumericValues?: Array<number | null>
+  completeness?: string
+  denominatorSemantics?: string
+  descriptorVersion?: string
+  contentVersion?: string
+  referenceContentVersion?: string
+  comparisonPoint?: { detail: string; sex: string | null; direction: string; unit: string } | null
+}
+
+/**
+ * The four vintage columns every dated row of the payload carries (indicateurs
+ * AND the Économie Stories — issue #120): source · version · the two ISO dates
+ * (the reference null for a rolling base, ADR-0009). A no-record ordered-series
+ * axis keeps descriptor identity but has no observation clock. The stamp
+ * pattern the fiche's freshness promise reads (formaterVintage, selectors.ts).
+ */
+export interface VintageStamp {
+  vintage_source: string
+  vintage_version: string
+  /**
+   * The reference date — null for a rolling base (DPE: ADR-0009, spec #12).
+   * #408: publication can be null too (the ORT rows' continuous-follow
+   * contract #175); both are null only when an ordered-series axis has no row.
+   */
+  vintage_date_reference: string | null
+  /** The publication date — null for a continuous-follow source (ORT, #175). */
+  vintage_date_publication: string | null
+  /** Complete source lineage for SQL-backed read-model facts. */
+  fact_sources?: Array<{ sourceId: string; source: string; version: string; vintageId?: string;
+    referenceDate: string | null; publicationDate: string | null; lineage?: Record<string, unknown> }>
+}
+
+/** One facts row per (territoire × key × detail × sex × dimension). */
+export interface Indicateur extends Omit<VintageStamp, 'vintage_version'> {
+  /** Null only for a legacy ordered-series axis with no observation row. */
+  vintage_version: string | null
+  territoire: string
+  type: TerritoireType
+  theme: Theme
+  key: string
+  detail: string | null
+  /** The sex dimension (issue #390) — carried by the sex-split indicators (structure_age). */
+  sex?: Sexe | null
+  /** Optional analytical dimension for multi-axis indicator facts. */
+  dimension?: string | null
+  /** The exact native API descriptor for this fact's resource, when acquired. */
+  nativeContract?: NativeThemeFactContract
+  /** Producer-declared numeric coordinate for an ordered-series observation. */
+  numericAxisValue?: number | null
+  value: number | null
+  unit: string
+  /** Contextual explanation for an unavailable value (pipeline-owned fact). */
+  rider?: string | null
+  /** Optional typed lineage carried by the ordered-series API adapter. */
+  observation_status?: 'measured' | 'missing'
+  /** Producer-owned availability state for semantic scalar observations. */
+  fact_status?: CelluleStatus
+  /** Producer-declared profile denominator semantics, when supplied by the API. */
+  denominator_semantics?: string | null
+  /** Producer-owned evidence counts for scalar facts; null means not declared. */
+  support_count?: number | null
+  denominator_count?: number | null
+  observation_period?: string | null
+  source_id?: string | null
+  vintage_id?: string | null
+  /** Raw flattened clocks for a legacy ordered-series point, including no-record axes. */
+  source_version?: string | null
+  source_reference_date?: string | null
+  source_publication_date?: string | null
+  /** Observation-specific immutable provenance components from the owned series API. */
+  provenance_revisions?: Array<{ revision_id: string; source_id: string; vintage_id: string;
+    name?: string; dataset_name: string; version: string; reference_date: string;
+    publication_date: string; revision_hash: string }>
+  native_series_comparison?: { statistic: 'median' | 'mean'; status: 'available' | 'unavailable';
+    value: number | null; min: number | null; max: number | null; eligible_count: number; missing_count: number }
+  /** Marks a factual point from the owned ordered-series adapter, even when its axis is not comparable. */
+  native_ordered_series_fact?: true
+  native_scalar_comparison?: { status: 'available' | 'unavailable'; statistic: 'median' | 'mean';
+    value: number | null; eligible_count: number; missing_count: number; rank: number | null;
+    rank_size: number | null; rank_ties: number | null }
+  /**
+   * The direction-aware ordinal position (ADR-0015): 1 = best, an integer ≥ 1,
+   * ties share the rank and the next rank skips (1, 1, 3). null = no
+   * comparison group at that level. Each rank carries its group size in the
+   * matching `rang_*_n` column.
+   *
+   * #892 — legacy fixed-scope columns: retained on the type because committed
+   * JSON still carries them (validation accepts both forms) and the
+   * ordered-series adapter still populates the producer-declared `rank_field`
+   * at its comparison coordinate only. They are NO LONGER a browser fallback:
+   * no chip is rendered from them, and future static JSON projections omit all
+   * six columns.
+   */
+  rang_epci: number | null
+  rang_dep: number | null
+  rang_reg: number | null
+  /** The group size of each rank column — the non-NA members of the group. */
+  rang_epci_n: number | null
+  rang_dep_n: number | null
+  rang_reg_n: number | null
+  /** Rank returned by the acquired comparison API with its declared exact scope. The ONLY rank the UI renders a chip from (#892). */
+  comparaisonApi?: { rang: number | null; taille: number | null; portee: string | null; direction?: 'high' | 'low';
+    /** Producer-served tie count at this rank, itself included; > 1 renders the « = » marker. */
+    ties?: number | null
+    reference?: { kind: 'median' | 'mean'; value: number; eligibleMembers?: readonly string[] } }
+}
+
+/**
+ * The Story row per territoire (schema name kept: histoires) — the RESOLVED
+ * reading per (territoire, groupe) (issue #312, parent #308): the pipeline
+ * selects the story and the salience; the payload carries ONE reading per
+ * fiche subgroup, never the candidate pool. Discriminated by `theme`.
+ */
+
+/**
+ * The identity columns every resolved reading carries (issue #312): the
+ * territory, its fiche subgroup (`groupe` — the explicit join the app never
+ * infers, US10), the SELECTED story key and the salience reason (`defaut` for
+ * the always-on reading, the declared reason when a salience candidate fired).
+ */
+export interface LectureResolueBase {
+  territoire: string
+  type: TerritoireType
+  theme: Theme
+  /** The fiche subgroup this reading belongs to — the (territoire, groupe) identity. */
+  groupe: string
+  story_key: string
+  /** Pourquoi cette lecture est choisie — « defaut » ou la raison de saillance déclarée. */
+  salience_reason: RaisonSaillance
+}
+
+export interface HistoireDemographie extends LectureResolueBase {
+  theme: 'demographie'
+  story_key: 'trajectoire-demographique'
+  solde_naturel: number
+  solde_migratoire: number
+  /** Annualized per-mille rates (ADR-0011) — the two forces the reading crosses. */
+  taux_solde_naturel: number
+  taux_solde_migratoire: number
+  classification: string
+  /**
+   * The inter-censal window the rates annualize ("2017-2023") — dates the
+   * story title. Null until the pipeline publishes it (issue #113): the
+   * undated title is the honest fallback, never an invented period.
+   */
+  periode: string | null
+}
+
+export interface HistoireHabitat extends LectureResolueBase {
+  theme: 'habitat'
+  story_key: 'etat-energetique-du-parc'
+  /** Classification + parts de justification null sous le seuil n < 30 (suppression, R contract). */
+  classification: string | null
+  part_passoires: number | null
+  part_abc: number | null
+  n_dpe: number
+}
+
+/**
+ * The Économie Story row (issue #120, RESOLVED by #312) — ONE row per
+ * (territoire, groupe), the top-5 folded into flat params (top1_*..top5_*:
+ * the reading content — the LQ for the specialisation reading; the rank is the
+ * index, never a column).
+ * A territory with fewer than five activities carries only its real ones (no
+ * padding — the columns beyond stay null). Discriminated by `story_key` :
+ * « ce que la commune abrite » (communes/EPCIs/départements, groupe
+ * sante-et-taille). The activity label comes ALWAYS from the payload, never
+ * hard-coded. Each row wears its vintage stamp (issue #74).
+ */
+export interface HistoireEconomie extends LectureResolueBase, VintageStamp {
+  theme: 'economie'
+  story_key: 'ce-que-la-commune-abrite'
+  /** La matière de la lecture — le top-5 replié (le rang est l'index). */
+  top1_activity_code: string | null
+  top1_activity_label: string | null
+  /** La spécialisation (LQ). */
+  top1_lq: number | null
+  top1_n: number | null
+  /** La part du parc breton — null pour la lecture de spécialisation. */
+  top1_part_parc: number | null
+  top2_activity_code: string | null
+  top2_activity_label: string | null
+  top2_lq: number | null
+  top2_n: number | null
+  top2_part_parc: number | null
+  top3_activity_code: string | null
+  top3_activity_label: string | null
+  top3_lq: number | null
+  top3_n: number | null
+  top3_part_parc: number | null
+  top4_activity_code: string | null
+  top4_activity_label: string | null
+  top4_lq: number | null
+  top4_n: number | null
+  top4_part_parc: number | null
+  top5_activity_code: string | null
+  top5_activity_label: string | null
+  top5_lq: number | null
+  top5_n: number | null
+  top5_part_parc: number | null
+}
+
+/**
+ * #1048 slice 3 — the Mobilité snapshot reading is RETIRED. There is no
+ * `HistoireMobilite` shape any more: the theme stays canonical but owns no
+ * resolved reading, so `Histoire` admits no Mobilité member. The retired
+ * fields (the two snapshot losses, the delta, the isolation depth and the 20-bin
+ * distribution signature, and the salience classification) and both retired story keys are gone from the
+ * app contract. A legacy row still served before the republish is ignored by
+ * the validator, never read as a figure (CONTEXT.md §Story — retired product
+ * concept; §Lecture).
+ */
+
+/**
+ * The Milieux Story row (issue #174, ADR-0014, re-keyed by spec #225) —
+ * « Se densifier, s'étaler, ou s'en aller », the single Story of the fifth
+ * theme: ONE row per territory, the reading by the SIGNS alone (threshold 0).
+ * The pivot (spec #225) replaces the CONSOENAF flow columns with the OCS-GE
+ * STATES (the stock of artificialized land at each millésime, IGN
+ * OCS-GE Artificialisation NG v2.0) — renaturation becomes measurable
+ * (artif_m3 < artif_m2) and the per-capita figure exists for every territory
+ * (no NA hole). The two forces: Δpopulation (from the Démographie série
+ * historique — the population-sourcing rule of ADR-0014) and the per-capita
+ * state trajectory `trajectoire_artif_par_habitant` (M3/M2 per-capita ratio).
+ * The two windows are named separately (the two-clocks discipline):
+ * `periode_pop` (the shared population window, the RP bracketing rule —
+ * 2017 initial, 2023 final) and `periode_artif` (the per-département OCS-GE
+ * state window; a span with per-dépt dates for cross-département EPCIs and
+ * the région). Invariant locked by the contract:
+ * sign(ratio − 1) = sign(delta) with delta = artif_m3_par_habitant −
+ * artif_m2_par_habitant — the classification and the graph can never
+ * disagree. The states and the trajectory are nullable in two honest cases
+ * (the pipeline's discovery #243): M2 = 0 (102 real communes, ~8 % — the
+ * ratio M3/0 is UNDEFINED, the trajectory and the classification are null,
+ * never an invented infinite ratio) and the absent-state hole (a territory
+ * whose data is missing — all states null, classification null). When the
+ * states are present and M2 per-capita > 0, everything is a number and the
+ * invariant holds. Classification null = incomplete window (never an
+ * invented reading).
+ */
+export interface HistoireMilieux extends LectureResolueBase {
+  theme: 'milieux'
+  story_key: 'se-densifier-setaler-ou-sen-aller'
+  /** La fenêtre partagée de la population (le bracket RP — "2017-2023"). */
+  periode_pop: string
+  /**
+   * La fenêtre des états OCS-GE (le span par département pour les agrégats
+   * multi-dépt). Null quand le territoire n'a AUCUNE donnée OCS-GE (le trou
+   * NA honnête — pas de fenêtre sans états) ; la fenêtre de population, elle,
+   * existe toujours.
+   */
+  periode_artif: string | null
+  delta_population: number
+  /**
+   * Le taux annuel de variation de la population (‰/an) — la force population
+   * du quadrant, annualisée et normalisée par la population moyenne du bracket
+   * INSEE ((pop_debut + pop_fin) / 2, la même convention que Démographie,
+   * ADR-0011). Null quand la population moyenne est nulle (le 0 réel des
+   * villages détruits — jamais une division par zéro, jamais un taux inventé).
+   * Le delta brut reste publié à côté (le prose le cite) ; la classification
+   * lit le signe seul du delta — identique pour le compte et pour le taux.
+   */
+  taux_variation_population: number | null
+  /** La surface artificialisée à l'état initial (M2), en ha — null si la donnée manque. */
+  artif_m2: number | null
+  /** La surface artificialisée à l'état final (M3), en ha — null si la donnée manque. */
+  artif_m3: number | null
+  /** La surface artificialisée par habitant à M2, en m²/hab — null si la donnée manque. */
+  artif_m2_par_habitant: number | null
+  /** La surface artificialisée par habitant à M3, en m²/hab — null si la donnée manque. */
+  artif_m3_par_habitant: number | null
+  /**
+   * Le ratio M3/M2 par habitant — la trajectoire, la seconde force de la
+   * lecture. Null quand M2 par habitant est nul (le ratio est indéfini —
+   * découverte #243) ou quand les états manquent ; non négatif sinon (0 = la
+   * renaturation complète, M3 nul).
+   */
+  trajectoire_artif_par_habitant: number | null
+  classification: string | null
+}
+
+export type Histoire = HistoireDemographie | HistoireHabitat | HistoireEconomie | HistoireMilieux
+
+/**
+ * The programme sigles of the payload contract (ADR-0013, the ANCT/DGALN
+ * sources declared in the source registry): the two commune labels (ACV,
+ * PVD), the two EPCI contracts (CRTE, Territoires d'industrie) and the ORT
+ * tool-badge (commune + EPCI rows). « Territoires d'industrie » is the sigle
+ * provisional — the programme is officially named without an acronym (PRD
+ * #162). The app's badge vocabulary (sigle → French nom) lives in the display
+ * layer (fiche/apercu.ts), never here.
+ */
+export const SIGLES_PROGRAMMES = [
+  'ACV',
+  'PVD',
+  'CRTE',
+  "Territoires d'industrie",
+  'ORT',
+] as const
+
+export type SigleProgramme = (typeof SIGLES_PROGRAMMES)[number]
+
+/**
+ * One membership row (ADR-0013) — a territoire × programme at the programme's
+ * ANCHOR level: ACV/PVD commune rows, CRTE/TI EPCI rows, ORT commune + EPCI
+ * rows. Since #893 this shape is only RE-DERIVED app-side by the fiche
+ * (programmesPourTerritoire) from the theme's `couverture_programmes` fact
+ * rows — it is no longer read from the retired programmes.json file. A
+ * labelled ACV/PVD commune carries the « convention valant ORT » rider on
+ * ITS label row (never a second ORT row). The ORT exception: freshness is the
+ * per-row « Dernière actualisation » (vintage_date_reference never null)
+ * while the publication source is null by contract (the stale page metadata
+ * is never cited — manifest #175).
+ */
+export interface MembreProgramme {
+  territoire: string
+  type: 'commune' | 'epci'
+  sigle: SigleProgramme
+  /** Le rider « convention valant ORT » — TRUE sur les seules lignes de label ACV/PVD. */
+  convention_valant_ort: boolean
+  vintage_source: string
+  vintage_version: string
+  /** Date ISO — l'actualisation PAR LIGNE pour les lignes ORT, jamais null. */
+  vintage_date_reference: string
+  /** Date ISO, ou null pour les lignes ORT (la publication source est NA par contrat). */
+  vintage_date_publication: string | null
+}
+
+/**
+ * One subvention aggregate row (ADR-0013, issue #176, contrat révisé #305) —
+ * precomputed by the pipeline and persisted as programmes_subventions.parquet
+ * (the canonical serving-recovery input). Since #893 the browser no longer
+ * reads the programmes.json projection of this table: the fiche/map consume
+ * the theme's API-admitted `subventions_*` fact rows. The shape remains as
+ * the in-memory mirror used to derive those fact rows in tests.
+ * Commune rows carry the annual FULL per-policy-area split (programme_libl +
+ * montant — every domaine, never a « autres » line), EPCI / département /
+ * région rows the single annual total (programme_libl null). Every row wears
+ * the SCDL weekly vintage stamp.
+ */
+export interface SubventionProgramme {
+  territoire: string
+  type: TerritoireType
+  annee: number
+  /** Le domaine (libellé) sur les lignes communales, null sur les lignes agrégat. */
+  programme_libl: string | null
+  montant: number
+  vintage_source: string
+  vintage_version: string
+  vintage_date_reference: string
+  vintage_date_publication: string
+}
+
+/**
+ * One native map membership entry (ADR-0013, #282) — acquired through the
+ * API's producer-declared `anchored_membership` read (mapSemanticAcquisition),
+ * never from a static file. `availability: 'no_record'` keeps a missing
+ * record distinct from `member: false` (the neutral no-data state, never a
+ * non-member invented).
+ */
+export interface MapMembershipProgramme {
+  territoire: string
+  type: 'commune' | 'epci'
+  sigle: SigleProgramme
+  availability: 'observed' | 'no_record'
+  member: boolean | null
+  rider: string | null
+  relationships?: Array<Record<string, unknown>>
+  summaries?: Array<Record<string, unknown>>
+}
+
+/**
+ * The programmes section of the assembled payload — the NATIVE API map cohort
+ * only (`mapMemberships`, plus `mapGrantFacts` on the payload root). The
+ * static programmes.json file contract (the { membres, subventions } object,
+ * issue #178/#179) is RETIRED (#893): no loader, validator or map fallback
+ * reads it anymore, and no fallback from API failure to the old JSON exists.
+ */
+export interface ProgrammesPayload {
+  mapMemberships?: MapMembershipProgramme[]
+}
+
+export interface PayloadFixture {
+  territoires: Territoire[]
+  territoryMetadata?: import('./types').TerritoryMetadata | null
+  indicateurs: Indicateur[]
+  histoires: Histoire[]
+  runReport: RunReport | null
+  vintages: Vintage[] | null
+  programmes: ProgrammesPayload | null
+  mapGrantFacts?: Indicateur[]
+  themeMetadata?: Partial<Record<Theme, ThemeMetadata>>
+}
+
 
 /** 9 territoires — codes, noms and EPCI/département ladder from the R fixture. */
 export const territoiresFixture: Territoire[] = [
@@ -1135,7 +1550,7 @@ export const territoiresLadderFixture: Territoire[] = [
  * demographie renders exactly one theme � the payload-driven tab bar
  * (ADR-0007) stays honest.
  */
-export function chargerAvec(payload: Payload): (fichier: Fichier) => Promise<unknown> {
+export function chargerAvec(payload: import('./types').Payload): (fichier: Fichier) => Promise<unknown> {
   return async (fichier: Fichier) => {
     switch (fichier) {
       case 'territoires':
@@ -1147,34 +1562,10 @@ export function chargerAvec(payload: Payload): (fichier: Fichier) => Promise<unk
       case 'vintages':
         return payload.vintages
       default:
-        if (fichier.startsWith('indicateurs_')) {
-          const theme = fichier.slice('indicateurs_'.length) as Theme
-          const lignes = payload.indicateurs.filter((l) => l.theme === theme)
-          return lignes.length > 0 ? lignes : null
-        }
-        if (fichier.startsWith('histoires_')) {
-          const theme = fichier.slice('histoires_'.length) as Theme
-          // Programmes has no reading rows; its in-memory legacy slot is absent.
-          if (theme === 'programmes') return null
-          const lignes = payload.histoires.filter((l) => l.theme === theme)
-          if (lignes.length > 0) return lignes
-          // Un thème PRÉSENT (ses faits sont dans le payload) publie sa table
-          // d'histoires, éventuellement vide; un thème absent reste null.
-          const presente = payload.indicateurs.some((l) => l.theme === theme)
-          return presente ? [] : null
-        }
-        const theme = fichier.slice('theme_'.length) as Theme
-        const declaree = payload.themeMetadata?.[theme]
-        if (declaree) return declaree
-        // La présence du thème (des faits) implique SES métadonnées — le
-        // contrat #313 : le fixture sert alors la métadonnée canonique,
-        // comme le loader l'exige d'un thème présent.
-        const presente = payload.indicateurs.some((l) => l.theme === theme)
-        return presente ? metadonneesThemesFixtures[theme] : null
+        return payload.themeMetadata?.[fichier.slice('theme_'.length) as Theme] ?? null
     }
   }
 }
-
 /**
  * Les fixtures VALIDES du contrat theme_<theme>.json (issue #309) sont
  * app-owned (#1374, les fixtures R miroir ont été supprimées avec le
@@ -1258,15 +1649,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
       'vide-meurt': 'se vide et se meurt',
       'vide-renouvelle': 'se vide, mais se renouvelle',
     },
-    indicator_pages: { densite: {
-      indicator: 'densite', detail: null, label: 'Densité de population',
-      family: 'scalar',
-      definition: 'Nombre d’habitants par kilomètre carré.', unit: 'hab./km²',
-      calculation: 'Population municipale divisée par la superficie.', direction: 'high',
-       caveats: 'La superficie est celle du territoire.',
-      levels: ['commune', 'epci', 'departement'],
-      sources: ['serie_historique'],
-    } },
     source_records: { serie_historique: { dataset: 'Série historique', publisher: 'INSEE', url: 'https://www.insee.fr', licence: 'Licence ouverte', vintage: 'RP 2023', freshness: 'Publication annuelle' } },
   },
   habitat: {
@@ -1686,23 +2068,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
       },
     },
     param_labels: {},
-    indicator_pages: {
-      subventions_annuelles: {
-        indicator: 'subventions_annuelles',
-        label: 'Subventions régionales attribuées',
-        definition:
-          'Total annuel des subventions attribuées par la Région Bretagne au territoire, toutes politiques confondues (données SCDL).',
-        unit: '€',
-        calculation:
-          'Somme des subventions attribuées au territoire pour son année de référence, calculée par le pipeline.',
-        direction: 'high',
-        caveats:
-          'Un montant attribué est un fait d’action publique, jamais une mesure de résultat ; l’absence de ligne signifie qu’aucune subvention n’est enregistrée pour ce territoire dans le jeu source.',
-        levels: ['commune', 'epci', 'departement'],
-        sources: ['subventions_scdl'],
-        family: 'scalar',
-      },
-    },
     source_records: {
       subventions_scdl: {
         dataset: 'Région Bretagne — subventions attribuées (SCDL)',
@@ -1722,76 +2087,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
       },
     },
   },
-}
-
-/**
- * Les descripteurs de Page d'indicateur du fixture habitat (#409) — le canon
- * `metadonneesThemesFixtures.habitat` n'en publie AUCUNE (seul le payload réel
- * en porte) : les specs du catalogue et de la passarelle les demandent à
- * L'UNITÉ via metadonneesHabitatAvecPagesFixture, chaque spec choisissant son
- * jeu exact. Trois familles exercées : la distribution (la figure COMPACTE du
- * sous-groupe état-energetique), la composition de grille (statut) et le
- * scalaire (prix_m2).
- */
-type ClePageHabitatFixture = 'distribution_dpe' | 'statut' | 'prix_m2'
-
-const DESCRIPTEURS_HABITAT_FIXTURE: Record<ClePageHabitatFixture, IndicatorPageMetadata> = {
-  distribution_dpe: {
-    indicator: 'distribution_dpe',
-    detail: null,
-    label: 'Distribution des étiquettes DPE (A à G)',
-    definition: 'Répartition des diagnostics par étiquette.',
-    unit: '%',
-    calculation: 'Part de chaque étiquette.',
-    direction: 'low',
-    caveats: 'Comparaison par la part de passoires.',
-    levels: ['commune', 'epci', 'departement'],
-    sources: ['dpe_22'],
-    family: 'distribution',
-    distribution: { signature: ['A', 'G'] },
-  },
-  statut: {
-    indicator: 'statut',
-    detail: null,
-    label: 'Statut d’occupation',
-    definition: 'Résidences principales par statut d’occupation.',
-    unit: '%',
-    calculation: 'Parts du parc.',
-    direction: 'high',
-    caveats: '',
-    levels: ['commune', 'epci', 'departement'],
-    sources: ['logements'],
-    family: 'composition',
-    composition: { parts: ['proprietaire'] },
-  },
-  prix_m2: {
-    indicator: 'prix_m2',
-    detail: null,
-    label: 'Médiane prix au m²',
-    definition: 'Prix médian déclaré au m².',
-    unit: '€/m²',
-    calculation: 'Médiane des ventes.',
-    direction: 'high',
-    caveats: 'Supprimée pour petites n.',
-    levels: ['commune', 'epci', 'departement'],
-    sources: ['dvf_2025_dep22'],
-    family: 'scalar',
-  },
-}
-
-/**
- * Le clone TYPÉ de la métadonnée habitat enrichi des SEULES pages demandées —
- * l'appelant contrôle son jeu exact (les assertions de comptage restent
- * stables), le reste du canon est intact.
- */
-export function metadonneesHabitatAvecPagesFixture(
-  cles: readonly ClePageHabitatFixture[],
-): ThemeMetadata {
-  const clone = structuredClone(metadonneesThemesFixtures.habitat)
-  clone.indicator_pages = Object.fromEntries(
-    cles.map((cle) => [cle, structuredClone(DESCRIPTEURS_HABITAT_FIXTURE[cle])]),
-  )
-  return clone
 }
 
 /** The promoted Mobilité metadata slice, including the raccordement subgroup. */
@@ -1863,56 +2158,6 @@ export const metadonneesMobiliteRaccordementFixture: ThemeMetadata = (() => {
     raccordement_tc: true,
     raccordement_courbe: false,
     raccordement_reference: false,
-  }
-  const pages = base.indicator_pages ?? {}
-  const pageBase = {
-    unit: '%',
-    direction: 'high' as const,
-    levels: ['commune', 'epci', 'departement'] as ('commune' | 'epci' | 'departement')[],
-    sources: ['raccordement_gtfs_national'],
-  }
-  const caveat = base.indicator_caveats?.raccordement_tc ?? 'La couverture réellement mesurée par le réseau est signalée.'
-  base.indicator_pages = {
-    ...pages,
-    raccordement_tc: {
-      ...pageBase,
-      indicator: 'raccordement_tc',
-      label: 'Population bretonne joignable en 90 minutes en TC',
-      definition: 'Part de la population bretonne vivant dans les communes atteintes depuis les arrêts de transports en commun de ce territoire en 90 minutes.',
-      calculation: 'Somme des populations des communes de destination atteintes depuis les arrêts du territoire, divisée par la population bretonne. Les agrégats sont les moyennes égales des courbes communales de leurs membres, zéros du modèle inclus.',
-      caveats: caveat,
-      family: 'scalar',
-    },
-    raccordement_courbe: {
-      ...pageBase,
-      indicator: 'raccordement_courbe',
-      label: 'Courbe de population bretonne jointe selon le temps de trajet',
-      definition: 'Part de la population bretonne vivant dans les communes atteintes depuis les arrêts du territoire, selon la durée du trajet planifié aller simple.',
-      calculation: 'Somme des populations des communes de destination atteintes en trajet planifié aller simple, divisée par la population bretonne. Les agrégats sont les moyennes égales des courbes communales de leurs membres, zéros du modèle inclus.',
-      caveats: caveat,
-      family: 'trajectory',
-      trajectory: {
-        endpoints: ['t0000', 't0360'],
-        axis: 'numeric',
-        axisLabels: { x: 'Temps de trajet (minutes)', y: 'Population joignable (%)' },
-        ticks: [
-          { detail: 't0000', label: '0', mobile: true },
-          { detail: 't0015', label: '15', mobile: false },
-          { detail: 't0030', label: '30', mobile: false },
-          { detail: 't0045', label: '45', mobile: true },
-          { detail: 't0060', label: '1 h', mobile: false },
-          { detail: 't0090', label: '1 h 30', mobile: true },
-          { detail: 't0120', label: '2 h', mobile: false },
-          { detail: 't0180', label: '3 h', mobile: true },
-          { detail: 't0240', label: '4 h', mobile: false },
-          { detail: 't0300', label: '5 h', mobile: false },
-          { detail: 't0360', label: '6 h', mobile: true },
-        ],
-        reference: { indicator: 'raccordement_reference', territoire: '53', label: 'Bretagne — moyenne des courbes communales évaluées' },
-          marker: { detail: 't0090', label: '1 h 30 (90 min)' },
-      },
-      comparison: { details: Object.keys(detailsCourbe), detail: 't0090', unit: '%' },
-    },
   }
   base.source_records = {
     ...(base.source_records ?? {}),

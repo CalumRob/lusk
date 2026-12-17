@@ -7,8 +7,6 @@ import { describe, expect, it } from 'vitest'
 import App from '../App.vue'
 import {
   chargerAvec,
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -24,13 +22,8 @@ import { routes } from '../router'
  */
 
 const payloadFixture: Payload = {
-  territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
-  runReport: runReportFraisFixture,
-  vintages: vintagesFixture,
-  programmes: null,
-}
+  territoires: territoiresFixture,  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,}
 
 async function mountApp(path: string) {
   const router = createRouter({ history: createMemoryHistory(), routes })

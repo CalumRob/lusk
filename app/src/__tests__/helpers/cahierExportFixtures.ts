@@ -15,7 +15,7 @@ import { AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampF
 import { buildMobiliteRaccordementSection, buildMobiliteShareSection } from '@/fiche/content/mobiliteSections'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import type { ContentSection, ThemeContent } from '@/fiche/content/themeContent'
-import { territoryFactsFor } from '@/fiche/content/territoryFacts'
+import { territoryFactsFor } from './territoryFactsFixture'
 import type { ComparisonScope } from '@/fiche/content/territoryFacts'
 import {
   histoiresMobiliteFixture,
@@ -26,7 +26,7 @@ import {
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
-import type { Payload } from '@/payload/types'
+import type { PayloadFixture as Payload } from '@/payload/fixtures'
 
 const basePayload: Payload = {
   territoires: territoiresFixture,

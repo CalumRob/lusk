@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { IndicatorPageMetadata, SourceMethodology, SourceRecord } from '../payload/types'
+import type { SourceMethodology, SourceRecord } from '../payload/types'
 import { validerThemeMetadata } from '../payload/validate'
 import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
@@ -18,12 +18,7 @@ const mobilite = validerThemeMetadata(readThemeMetadata('mobilite'), 'theme_mobi
 // écrits explicitement, jamais élargis en `any`.
 type ProducerMethodology = SourceMethodology & { publication_grid_minutes?: number[] }
 type ProducerSourceRecord = Omit<SourceRecord, 'methodology'> & { methodology?: ProducerMethodology }
-type ProducerPage = IndicatorPageMetadata & {
-  trajectory?: { marker?: { detail?: string } }
-}
-
 const sourceRecords = mobilite.source_records! as Record<string, ProducerSourceRecord>
-const pages = mobilite.indicator_pages! as Record<string, ProducerPage>
 
 describe('métadonnées Mobilité app-owned — contenu producteur porté de R', () => {
   it('la source OSM porte la méthodologie des places de stationnement', () => {
@@ -51,9 +46,7 @@ describe('métadonnées Mobilité app-owned — contenu producteur porté de R',
     expect(clock.dateReference).toBe('2026-10-10')
     expect(clock.datePublication).toBe('2026-10-10')
 
-    // Le contrat numérique de la courbe est intact : 73 pas de 5 min, seuil 90.
-    const page = pages.raccordement_courbe
-    expect(page.family).toBe('trajectory')
+    // La méthodologie porte la grille publiée et son seuil de 90 minutes.
     const grille = record.methodology!.publication_grid_minutes!.map(Number)
     expect(grille).toHaveLength(73)
     expect(grille[0]).toBe(0)
@@ -61,8 +54,5 @@ describe('métadonnées Mobilité app-owned — contenu producteur porté de R',
     const seuil = record.methodology!.factors.filter((facteur) => facteur.key === 'scalar_minute')
     expect(seuil).toHaveLength(1)
     expect(Number(seuil[0].value)).toBe(90)
-    expect(page.trajectory!.marker!.detail).toBe('t0090')
-    expect(page.comparison!.details).toEqual(
-      grille.map((minute) => `t${String(minute).padStart(4, '0')}`))
   })
 })

@@ -6,15 +6,15 @@ import { describe, expect, it } from 'vitest'
 
 import SourcesView from '../views/SourcesView.vue'
 import { MENTION_DECLARATION_SANS_PAGE } from '../methodes/sources'
-import { chargerAvec, histoiresHabitatFixture, histoiresMobiliteFixture, indicateursHabitatFixture, indicateursMobiliteFixture, metadonneesMobiliteRaccordementFixture, metadonneesThemesFixtures } from '../payload/fixtures'
+import { chargerAvec, metadonneesMobiliteRaccordementFixture, metadonneesThemesFixtures } from '../payload/fixtures'
 import type { ChargerFichier } from '../payload/usePayload'
 import type { Payload } from '../payload/types'
-import { histoiresDemographieFixture, indicateursDemographieFixture, territoiresFixture, vintagesFixture } from '../payload/fixtures'
+import { territoiresFixture, vintagesFixture } from '../payload/fixtures'
 import { routes } from '../router'
 import { PAYLOAD_CHARGER_KEY } from '../payload/usePayload'
 import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
-const payload: Payload = { territoires: territoiresFixture, indicateurs: indicateursDemographieFixture, histoires: histoiresDemographieFixture, runReport: null, vintages: vintagesFixture, programmes: null }
+const payload: Payload = { territoires: territoiresFixture, runReport: null, vintages: vintagesFixture }
 
 function payloadAvecFichesSources(): Payload {
   const demographie = structuredClone(metadonneesThemesFixtures.demographie)
@@ -116,8 +116,6 @@ describe('SourcesView — route dataset-centric', () => {
     const habitatMetadata = readThemeMetadata('habitat')
     const habitatPayload: Payload = {
       ...payload,
-      indicateurs: [...payload.indicateurs, ...indicateursHabitatFixture],
-      histoires: [...payload.histoires, ...histoiresHabitatFixture],
       themeMetadata: { ...metadonneesThemesFixtures, habitat: habitatMetadata },
     }
     const wrapper = await monter(chargerAvec(habitatPayload))
@@ -148,8 +146,6 @@ describe('SourcesView — route dataset-centric', () => {
     }
     const wrapper = await monter(chargerAvec({
       ...payload,
-      indicateurs: [...payload.indicateurs, ...indicateursMobiliteFixture],
-      histoires: [...payload.histoires, ...histoiresMobiliteFixture],
       themeMetadata: { ...metadonneesThemesFixtures, mobilite: mobiliteMetadata },
     }))
 

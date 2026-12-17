@@ -109,7 +109,14 @@ function factsWith(indicators: NumericFact[], comparisonStatistic?: 'mean' | 'me
   return {
     territory,
     theme: 'mobilite',
-    mobility: { namedTrajectoryReferences: [], indicators,
+    mobility: { namedTrajectoryReferences: [], indicators, trajectoryContract: {
+      axisKind: 'duration_minute',
+      axisValues: ['t0000', 't0090', 't0360'],
+      axisNumericValues: [0, 90, 360],
+      comparisonPoint: 't0090',
+      comparisonStatistic: 'mean',
+      comparisonScope: 'selected_group',
+    },
       ...(comparisonStatistic ? { comparisonStatistic } : {}) },
   }
 }
@@ -399,18 +406,6 @@ const page3Metadata = {
     offre_tc: 'Part des bâtiments près d’un arrêt (à 500 m)',
     raccordement_courbe: 'Courbe de population bretonne jointe selon le temps de trajet',
     raccordement_tc: 'Population bretonne jointe en 90 minutes en transports en commun',
-  },
-  indicator_pages: {
-    raccordement_courbe: {
-      family: 'trajectory',
-      trajectory: {
-        endpoints: ['t0000', 't0360'],
-        axis: 'numeric',
-        axisLabels: { x: 'Temps de trajet (minutes)', y: 'Population joignable (%)' },
-        ticks: [{ detail: 't0000', label: '0' }, { detail: 't0090', label: '1 h 30' }, { detail: 't0360', label: '6 h' }],
-        marker: { detail: 't0090', label: '1 h 30 (90 min)' },
-      },
-    },
   },
   source_records: {
     ...metadata.source_records,

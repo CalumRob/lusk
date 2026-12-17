@@ -7,7 +7,7 @@ import pytest
 
 from api.tests.integration.resource_publication_fixtures import publish_indicator
 from api.tests.integration.test_postgres_publication import canonical_db_env
-from api.tests.producer_paths import THEME_METADATA_DIR
+from api.tests.producer_paths import load_theme_metadata
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,7 +24,7 @@ def test_native_series_family_capture(canonical_db_env, tmp_path, theme, indicat
     from fastapi.testclient import TestClient
     from api import main
 
-    metadata = json.loads((THEME_METADATA_DIR / f'theme_{theme}.json').read_text(encoding='utf-8'))
+    metadata = load_theme_metadata(theme)
     page = metadata['indicator_pages'][indicator]
     route = metadata.get('owned_series_routes', {}).get(indicator, {})
     mean = route.get('comparison_contract', {}).get('statistic') == 'mean'

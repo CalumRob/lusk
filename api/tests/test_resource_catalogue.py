@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
-from api.tests.producer_paths import THEME_METADATA_DIR
+from api.tests.producer_paths import THEME_METADATA_DIR, load_theme_metadata
 from api.resource_requests import ResourceReadItem
 from api import main
 
@@ -53,7 +53,7 @@ SNAPSHOT_RETIRED = {
 def test_regional_scalar_facts_follow_serving_contract_not_indicator_page(indicator_id):
     catalogue = discover_indicator_resources(METADATA)
     resource = catalogue.resources_by_id[indicator_id]
-    metadata = json.loads((METADATA / f"theme_{resource.theme_id}.json").read_text(encoding="utf-8"))
+    metadata = load_theme_metadata(resource.theme_id)
     assert "region" not in metadata["indicator_pages"][indicator_id]["levels"]
     assert resource.allowed_levels == tuple(metadata["scalar_contracts"][indicator_id]["allowed_levels"])
     item = ResourceReadItem.model_validate({
@@ -67,7 +67,7 @@ def test_regional_scalar_facts_follow_serving_contract_not_indicator_page(indica
 def test_only_scalar_serving_levels_replace_page_admission_and_other_capabilities_stay_strict():
     catalogue = discover_indicator_resources(METADATA)
     for resource in catalogue.resources:
-        metadata = json.loads((METADATA / f"theme_{resource.theme_id}.json").read_text(encoding="utf-8"))
+        metadata = load_theme_metadata(resource.theme_id)
         page = metadata["indicator_pages"].get(resource.indicator_id)
         if not page:
             continue
@@ -88,7 +88,7 @@ def test_discovery_accounts_for_every_theme_indicator_and_excludes_legacy_source
     resources = {resource.resource_id: resource for resource in catalogue.resources}
 
     declared_pairs = {(metadata["theme"], key)
-                      for metadata in (json.loads(path.read_text(encoding="utf-8"))
+                      for metadata in (load_theme_metadata(path.stem.removeprefix("theme_"))
                                        for path in sorted(METADATA.glob("theme_*.json")))
                       for key in metadata["indicator_keys"]}
     declared_identities = {(declaration.theme_id, declaration.indicator_id)
@@ -124,7 +124,7 @@ def test_discovery_accounts_for_every_theme_indicator_and_excludes_legacy_source
     assert declared_ids.isdisjoint(retired_ids)
     # The receipts are still declared by the producer for audit — the
     # tolerance is not implemented by deleting the contract rows.
-    mobilite = json.loads((METADATA / "theme_mobilite.json").read_text(encoding="utf-8"))
+    mobilite = load_theme_metadata("mobilite")
     receipts = {
         key for key, contract in mobilite["scalar_contracts"].items()
         if contract.get("serving_disposition") == "excluded_legacy_accessibility"
@@ -139,7 +139,7 @@ def test_retirement_receipts_outside_the_roster_do_not_break_discovery():
     presence in `scalar_contracts` without advertising them as resources.
     """
     catalogue = discover_indicator_resources(METADATA)
-    metadata = json.loads((METADATA / "theme_mobilite.json").read_text(encoding="utf-8"))
+    metadata = load_theme_metadata("mobilite")
     receipts = [
         key for key, contract in metadata["scalar_contracts"].items()
         if contract.get("serving_disposition") == "excluded_legacy_accessibility"
@@ -215,7 +215,7 @@ def test_discovery_exposes_every_retained_profile_page_and_its_declared_axes():
     expected = {}
     families = Counter()
     for path in METADATA.glob("theme_*.json"):
-        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata = load_theme_metadata(path.stem.removeprefix("theme_"))
         profile_ids = set(metadata.get("profile_contracts", {}))
         profile_ids.update(
             indicator for indicator, page in (metadata.get("indicator_pages") or {}).items()
@@ -466,7 +466,7 @@ def test_aedar_cohort_alias_is_rejected_by_public_http_before_opening_a_connecti
 
 
 def test_discovery_fails_closed_on_unaccounted_producer_declaration(tmp_path):
-    source = json.loads((METADATA / "theme_demographie.json").read_text(encoding="utf-8"))
+    source = load_theme_metadata("demographie")
     source["indicator_keys"].append("new_unclassified_indicator")
     source["sources"]["new_unclassified_indicator"] = "new_source"
     source["indicator_pages"]["new_unclassified_indicator"] = {
@@ -474,9 +474,10 @@ def test_discovery_fails_closed_on_unaccounted_producer_declaration(tmp_path):
         "direction": "none", "levels": ["commune"], "sources": ["new_source"]
     }
     (tmp_path / "theme_demographie.json").write_text(json.dumps(source), encoding="utf-8")
-    for metadata in METADATA.glob("theme_*.json"):
-        if metadata.name != "theme_demographie.json":
-            (tmp_path / metadata.name).write_bytes(metadata.read_bytes())
+    for metadata_path in METADATA.glob("theme_*.json"):
+        theme = metadata_path.stem.removeprefix("theme_")
+        if metadata_path.name != "theme_demographie.json":
+            (tmp_path / metadata_path.name).write_text(json.dumps(load_theme_metadata(theme)), encoding="utf-8")
 
     with pytest.raises(ValueError, match="unclassified producer indicator"):
         discover_indicator_resources(tmp_path)
@@ -514,8 +515,9 @@ def test_legacy_public_discovery_override_is_producer_derived():
 
 
 def _copy_theme_metadata(destination):
-    for metadata in METADATA.glob("theme_*.json"):
-        (destination / metadata.name).write_bytes(metadata.read_bytes())
+    for metadata_path in METADATA.glob("theme_*.json"):
+        theme = metadata_path.stem.removeprefix("theme_")
+        (destination / metadata_path.name).write_text(json.dumps(load_theme_metadata(theme)), encoding="utf-8")
 
 
 def test_discovery_capabilities_follow_mutated_producer_declarations(tmp_path):
@@ -568,7 +570,7 @@ def test_discovery_rejects_unknown_or_malformed_capabilities(
         tmp_path, theme, capability, invalid_value, message):
     _copy_theme_metadata(tmp_path)
     path = tmp_path / f"theme_{theme}.json"
-    metadata = json.loads(path.read_text(encoding="utf-8"))
+    metadata = dict(json.loads(path.read_text(encoding="utf-8")))
     if capability == "unknown_map_layer":
         metadata["map_layers"]["unknown_indicator"] = invalid_value
     elif capability == "malformed_map_layer":

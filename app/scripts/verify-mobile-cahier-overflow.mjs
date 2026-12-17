@@ -423,7 +423,7 @@ try {
     vintagesFixture,
     metadonneesThemesFixtures,
   } = await server.ssrLoadModule('/src/payload/fixtures.ts')
-  const { territoryFactsFor } = await server.ssrLoadModule('/src/fiche/content/territoryFacts.ts')
+  const { territoryFactsFor } = await server.ssrLoadModule('/src/__tests__/helpers/territoryFactsFixture.ts')
   const { resolveMobiliteThemeContent } = await server.ssrLoadModule('/src/fiche/content/themeContent.ts')
   const { cahierPaginationFor } = await server.ssrLoadModule('/src/fiche/prototype/cahierPagination.ts')
   // #868 : les faits du thème actif passent par /api/resources/read-batch (contrat sémantique),

@@ -9,8 +9,6 @@ import type { ConfigListe } from '../listes/listes'
 import type { Fichier } from '../payload/loader'
 import {
   chargerAvec,
-  histoiresDemographieFixture,
-  indicateursDemographieFixture,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
@@ -44,13 +42,8 @@ const configCommunes: ConfigListe = {
 }
 
 const payloadDemographie: Payload = {
-  territoires: territoiresFixture,
-  indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture,
-  runReport: runReportFraisFixture,
-  vintages: vintagesFixture,
-  programmes: null,
-}
+  territoires: territoiresFixture,  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,}
 
 async function monter(chemin: string, charger: ChargerFichier, config = configCommunes) {
   const router = createRouter({ history: createMemoryHistory(), routes })

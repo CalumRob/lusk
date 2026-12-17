@@ -4,8 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import AccueilView from '../views/AccueilView.vue'
 import {
-  chargerAvec, histoiresDemographieFixture, indicateursDemographieFixture,
-  runReportFraisFixture, territoiresFixture, vintagesFixture,
+  chargerAvec, runReportFraisFixture, territoiresFixture, vintagesFixture,
 } from '../payload/fixtures'
 import { PAYLOAD_CHARGER_KEY } from '../payload/usePayload'
 import type { ChargerFichier } from '../payload/usePayload'
@@ -14,9 +13,9 @@ import { routes } from '../router'
 
 // #1027: public homepage seam; real search and router, injected file transport.
 const payload: Payload = {
-  territoires: territoiresFixture, indicateurs: indicateursDemographieFixture,
-  histoires: histoiresDemographieFixture, runReport: runReportFraisFixture,
-  vintages: vintagesFixture, programmes: null,
+  territoires: territoiresFixture,
+  runReport: runReportFraisFixture,
+  vintages: vintagesFixture,
 }
 
 async function monter(charger: ChargerFichier = chargerAvec(payload), attacher = false) {

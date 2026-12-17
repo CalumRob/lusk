@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from api.tests.integration.resource_publication_helper import publish_resource
-from api.tests.producer_paths import THEME_METADATA_DIR
+from api.tests.producer_paths import THEME_METADATA_DIR, merge_indicator_pages
 
 
 DEFAULT_METADATA = THEME_METADATA_DIR
@@ -20,7 +20,7 @@ def indicator_declaration(resource_id, metadata_directory=DEFAULT_METADATA):
     """Project one resource exactly as ``declaration_ressource_metadata`` does."""
     metadata_directory = Path(metadata_directory)
     for path in sorted(metadata_directory.glob("theme_*.json")):
-        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata = merge_indicator_pages(json.loads(path.read_text(encoding="utf-8")))
         if resource_id not in metadata.get("indicator_keys", ()):
             continue
         routes = metadata.get("owned_series_routes") or {}

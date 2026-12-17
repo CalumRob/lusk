@@ -991,11 +991,8 @@ function trajectoireDepuisContrat(facts: TerritoryFacts): TrajectoryMetadata | n
   }
 }
 
-function trajectoryMetadataFor(facts: TerritoryFacts, metadata?: ThemeMetadata): TrajectoryMetadata | null {
-  const fromContract = trajectoireDepuisContrat(facts)
-  if (fromContract) return fromContract
-  const page = metadata?.indicator_pages?.raccordement_courbe
-  return page?.family === 'trajectory' ? page.trajectory : null
+function trajectoryMetadataFor(facts: TerritoryFacts): TrajectoryMetadata | null {
+  return trajectoireDepuisContrat(facts)
 }
 
 function trajectoryComparisonLabel(
@@ -1072,7 +1069,7 @@ export function buildMobiliteRaccordementSection(
       points: selected.points.map((fact) => contentFact(fact, fact.detail ?? fact.key)),
     }
     : null
-  const trajectory = trajectoryMetadataFor(facts, metadata)
+  const trajectory = trajectoryMetadataFor(facts)
   const markerLabel = trajectory?.marker?.label ?? null
   const axis = trajectoryAxisFor(facts)
   const notes = figureResourceNotes(facts, ['raccordement_courbe', 'raccordement_tc'])
