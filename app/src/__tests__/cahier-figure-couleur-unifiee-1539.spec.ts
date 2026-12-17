@@ -24,9 +24,9 @@ const cellB: FigureCell = { resource: 'log', coordinates: { annee: '2020' } }
 const cellNum: FigureCell = { resource: 'densite', coordinates: {} }
 
 const discovery: DiscoveryResource[] = [
-  { resource_id: 'pop', label: 'Population', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Ann?e', values: [{ value: '2020', label: '2020' }], default: '2020' }] } } as any,
-  { resource_id: 'log', label: 'Logements', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Ann?e', values: [{ value: '2020', label: '2020' }], default: '2020' }] } } as any,
-  { resource_id: 'densite', label: 'Densit?', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [] } } as any,
+  { resource_id: 'pop', label: 'Population', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2020', label: '2020' }], default: '2020' }] } } as any,
+  { resource_id: 'log', label: 'Logements', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2020', label: '2020' }], default: '2020' }] } } as any,
+  { resource_id: 'densite', label: 'Densité', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [] } } as any,
 ]
 
 function row(value: number | null, territoireId = 'T1'): any {
@@ -136,12 +136,36 @@ describe('#1539 - Couleur unifiee', () => {
     expect(new Set(parTerritoire.courbe?.legend.map((e) => e.color)).size).toBe(2)
   })
 
-  it('definirEncodage pose la couleur sur Barres et Courbe (mecanisme partage)', () => {
+  it('definirEncodage pose la couleur sur Barres et Courbe (mécanisme partagé)', () => {
     const b = definirEncodage(specBarres({ kind: 'source', par: 'cellule' }), 'colour', cellNum)
     expect(b.encodings.colour).toEqual(cellNum)
     expect(typeCouleurFigure(b, null)).toBe('numerique')
     const c = definirEncodage(specCourbe({ kind: 'source', par: 'cellule' }), 'colour', { kind: 'reference', attribute: 'departement' })
     expect(c.encodings.colour).toEqual({ kind: 'reference', attribute: 'departement' })
+  })
+
+  it("une couleur {kind:'source'} est refusée sur un Nuage (uniquement Barres/Courbe)", () => {
+    const nuage = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cellNum, y: cellNum, colour: { kind: 'source', par: 'territoire' } },
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    } as unknown
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec: nuage, id: 'f1' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true } },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }],
+    }
+    expect(documentInvalidPath(doc)).toContain('figure.encodings.colour')
   })
 
   it("DataChooser expose l'onglet Couleur pour Barres (mecanisme partage) et le clic masque le canvas", async () => {

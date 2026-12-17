@@ -25,7 +25,9 @@ function doc(specValue: unknown) {
         { type: 'figureAxisY', attrs: { auto: true } },
         { type: 'figureLegend', attrs: { auto: true } },
         { type: 'figureSource', attrs: { auto: true } },
-      ] }] }
+      ],
+    }],
+  }
 }
 
 function normaliser(specValue: unknown): { spec: unknown; err: string | null } {
@@ -48,9 +50,13 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
         conditions: {
           A: {
             source: { kind: 'reference', attribut: 'departement', niveau: 'commune' },
-            condition: { kind: 'au-moins', valeur: 1000 } } },
+            condition: { kind: 'au-moins', valeur: 1000 },
+          },
+        },
         expression: 'A',
-        auto: true } }
+        auto: true,
+      },
+    }
     const { spec, err } = normaliser(nuage)
     expect(err).toBeNull()
     const attendu = '{"prereglage":"nuage","mark":"point","rows":{"kind":"level","level":"commune"},"encodings":{"x":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"y":{"resource":"autre","coordinates":{"x":"1"}}},"display":{"title":true,"subtitle":false,"axisTitles":true,"legend":true,"sources":true,"points":false},"texts":{},"reperes":{"x":{"value":10,"label":"Repere X"},"y":{"cellule":{"resource":"reseau_routier","coordinates":{"detail":"route"}}}},"filtre":{"conditions":{"A":{"source":{"kind":"reference","attribut":"departement","niveau":"commune"},"condition":{"kind":"au-moins","valeur":1000}}},"expression":"A","auto":true}}'
@@ -79,22 +85,28 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
                 id: 'b1',
                 filtre: {
                   conditions: {
-                    A: { source: { kind: 'reference', attribut: 'departement', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['@territoire'] } } },
+                    A: { source: { kind: 'reference', attribut: 'departement', niveau: 'commune' }, condition: { kind: 'dans', valeurs: ['@territoire'] } },
+                  },
                   expression: 'A',
-                  auto: true },
+                  auto: true,
+                },
                 demiTeinte: true,
                 segments: [
                   { cell: CELL, territory: { kind: 'cahier' } },
                   { cell: CELL2, territory: { kind: 'fixed', type: 'region', id: '53' } },
-                ] },
+                ],
+              },
               {
                 id: 'b2',
-                segments: [{ cell: CELL, territory: { kind: 'generator', source: { kind: 'cahier' }, level: 'commune' }, placement: 'nouveaux-groupes' }] },
-            ] },
+                segments: [{ cell: CELL, territory: { kind: 'generator', source: { kind: 'cahier' }, level: 'commune' }, placement: 'nouveaux-groupes' }],
+              },
+            ],
+          },
           {
             // forme plate legacy (pas de clé barres) -> groupe singleton
             id: 'legacy-flat',
-            segments: [{ cell: CELL2, territory: { kind: 'cahier' } }] },
+            segments: [{ cell: CELL2, territory: { kind: 'cahier' } }],
+          },
         ],
         orientation: 'colonnes',
         sort: 'descendant',
@@ -103,7 +115,9 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
         // Fixture legacy : colourSource (ancien champ) doit migrer vers encodings.colour.
         colourSource: 'cellule',
         inclineLabels: true,
-        barWidth: 'large' } }
+        barWidth: 'large',
+      },
+    }
     const { spec, err } = normaliser(barres)
     expect(err).toBeNull()
     const attendu = '{"prereglage":"barres","mark":"bar","rows":{"kind":"level","level":"region"},"encodings":{"colour":{"kind":"source","par":"cellule"}},"display":{"title":true,"subtitle":false,"axisTitles":true,"legend":true,"sources":true,"points":false},"texts":{},"bars":{"bars":[{"id":"g1","libelle":"Groupe 1","barres":[{"id":"b1","segments":[{"cell":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"territory":{"kind":"cahier"},"filtre":{"conditions":{"A":{"source":{"kind":"reference","attribut":"departement","niveau":"commune"},"condition":{"kind":"dans","valeurs":["@territoire"]}}},"expression":"A","auto":true},"alpha":45},{"cell":{"resource":"autre","coordinates":{"x":"1"}},"territory":{"kind":"fixed","type":"region","id":"53"},"filtre":{"conditions":{"A":{"source":{"kind":"reference","attribut":"departement","niveau":"commune"},"condition":{"kind":"dans","valeurs":["@territoire"]}}},"expression":"A","auto":true},"alpha":45}]},{"id":"b2","segments":[{"cell":{"resource":"reseau_routier","coordinates":{"detail":"route"}},"territory":{"kind":"generator","source":{"kind":"cahier"},"level":"commune"},"placement":"nouveaux-groupes"}]}]},{"barres":[{"id":"legacy-flat","segments":[{"cell":{"resource":"autre","coordinates":{"x":"1"}},"territory":{"kind":"cahier"}}]}],"id":"groupe-1"}],"orientation":"colonnes","sort":"descendant","percentScale":false,"nameSource":"territoire","inclineLabels":true,"barWidth":"large","sortSousBarres":"manuel"}}'
@@ -133,7 +147,9 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
         colourSource: 'cellule',
         labels: { s2: 'Nom ecrit' },
         inclineLabels: true,
-        reperes: { y: { value: 42, label: 'Cible' } } } }
+        reperes: { y: { value: 42, label: 'Cible' } },
+      },
+    }
     const { spec, err } = normaliser(courbe)
     expect(err).toBeNull()
     const attendu = '{"prereglage":"courbe","mark":"line","rows":{"kind":"level","level":"commune"},"encodings":{"colour":{"kind":"source","par":"cellule"}},"display":{"title":true,"subtitle":false,"axisTitles":true,"legend":true,"sources":true,"points":false},"texts":{},"courbe":{"series":[{"id":"s1","cell":{"resource":"acces_equipements","coordinates":{}},"territory":{"kind":"cahier"}},{"id":"s2","cell":{"resource":"acces_velo","coordinates":{}},"territory":{"kind":"fixed","type":"region","id":"53"},"alpha":45},{"id":"s3","cell":{"resource":"autre","coordinates":{}},"territory":{"kind":"cahier"},"alpha":45}],"axe":"horizon","nameSource":"territoire","labels":{"s2":"Nom ecrit"},"inclineLabels":true,"reperes":{"y":{"value":42,"label":"Cible"}}}}'
@@ -147,15 +163,18 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
 describe('persistance Figure : chemins d\'erreur inchangés', () => {
   const baseNuage = (): CahierFigureSpec => ({
     prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
-    encodings: { x: CELL, y: CELL2 }, display: displayedByDefault(), texts: {} })
+    encodings: { x: CELL, y: CELL2 }, display: displayedByDefault(), texts: {},
+  })
   const baseBarres = (): CahierFigureSpec => ({
     prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' },
     encodings: {}, display: displayedByDefault(), texts: {},
-    bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule'} })
+    bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+  })
   const baseCourbe = (): CahierFigureSpec => ({
     prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
     encodings: {}, display: displayedByDefault(), texts: {},
-    courbe: { series: [], nameSource: 'cellule'} })
+    courbe: { series: [], nameSource: 'cellule' },
+  })
 
   it('rejette une part étrangère pour la marque avec le même chemin', () => {
     expect(documentInvalidPath(doc(baseNuage()))).toBeNull()

@@ -42,6 +42,8 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
   if (estModelePropre) {
     // Marques à légende-modèle-propre (Barres, Courbe) : catégories = clés de
     // couleur de la source COURANTE, dans l'ordre de la légende du modèle.
+    // Une légende de couleur numérique (bandes d'échelle) n'est pas une liste de catégories.
+    if (modele?.colourLegend) return []
     const stored = spec.colours?.categories ?? {}
     const entrees = descripteur?.categoriesModele(spec, modele) ?? []
     const choisies = new Map<string, { key: string; categoryKey?: string; label: string; color: string; alpha?: number }>()

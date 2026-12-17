@@ -16,7 +16,8 @@ import type { AdmittedCohort } from '@/atelier/types'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import type {
-  FigureCourbeModel, FigureCourbePointModel, FigureCourbeSerieModel } from '@/cahier/figure/courbe/types'
+  FigureCourbeModel, FigureCourbePointModel, FigureCourbeSerieModel,
+} from '@/cahier/figure/courbe/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
@@ -39,7 +40,9 @@ const discovery: FigureDiscoveryResource[] = [
     unit: '%',
     cellule: {
       coordinates: [{ name: 'horizon', values: HORIZONS }],
-      default_point: { horizon: '15' } } },
+      default_point: { horizon: '15' },
+    },
+  },
 ]
 
 function points(valeurs: Array<number | null>, unit = '%'): FigureCourbePointModel[] {
@@ -49,7 +52,8 @@ function points(valeurs: Array<number | null>, unit = '%'): FigureCourbePointMod
     axisLabel: horizon.label,
     value: valeurs[index] ?? null,
     reason: (valeurs[index] ?? null) === null ? 'Absence de donnée.' : null,
-    unit }))
+    unit,
+  }))
 }
 
 function serieModele(
@@ -80,7 +84,8 @@ function serieModele(
     id, key: id, name, defaultName: name, categoryKey: id, cellLabel: name,
     territory: { id: '22001', type: 'commune', nom: 'Commune A' },
     color: '#111111', points: modelPoints, segments, isoles,
-    missing: disponibles.length === 0, sourceIndex: 0, ...extra }
+    missing: disponibles.length === 0, sourceIndex: 0, ...extra,
+  }
 }
 
 function modele(series: FigureCourbeSerieModel[], extra: Partial<FigureCourbeModel> = {}): FigureCourbeModel {
@@ -89,7 +94,8 @@ function modele(series: FigureCourbeSerieModel[], extra: Partial<FigureCourbeMod
     axisValues: HORIZONS.map((h) => h.value), axisLabels: HORIZONS.map((h) => h.label),
     inclineLabels: false, repere: null, nameSource: 'cellule', points: false,
     sharedName: 'Accès', unit: '%', minimum: 0, maximum: 100, ticks: [0, 25, 50, 75, 100],
-    series, legend: [], emptyText: null, toutesIndisponibles: false, ...extra }
+    series, legend: [], emptyText: null, toutesIndisponibles: false, ...extra,
+  }
 }
 
 const monter = (courbe: FigureCourbeModel, props: Record<string, unknown> = {}) =>
@@ -188,11 +194,13 @@ describe('CahierLineChart — traits, points et absences (#1471)', () => {
 
   it('le repère de mesure se dessine dans le tracé, libellé seulement s’il est écrit', () => {
     const avec = monter(modele([serieModele('s1', 'Accès', [10, 20, 30, 40])], {
-      repere: { value: 50, label: 'Cible', axis: 'y' } }))
+      repere: { value: 50, label: 'Cible', axis: 'y' },
+    }))
     expect(avec.find('[data-repere]').exists()).toBe(true)
     expect(avec.find('[data-repere]').text()).toBe('Cible')
     const sansLibelle = monter(modele([serieModele('s1', 'Accès', [10, 20, 30, 40])], {
-      repere: { value: 50, axis: 'y' } }))
+      repere: { value: 50, axis: 'y' },
+    }))
     expect(sansLibelle.find('[data-repere]').text()).toBe('')
   })
 
@@ -230,7 +238,9 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       values: values.map(([territory, value]) => ({
         territory, type: 'commune', nom: territory, value,
         status: value === null ? 'not_available' : 'measured',
-        sources: [{ sourceId: 'src', name: 'Source de test', vintageId: '2026-v1' }] })) } as AdmittedCohort
+        sources: [{ sourceId: 'src', name: 'Source de test', vintageId: '2026-v1' }],
+      })),
+    } as AdmittedCohort
   }
 
   const cohorts: AdmittedCohort[] = [
@@ -244,14 +254,15 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
     prereglage: 'courbe',
     mark: 'line',
     rows: { kind: 'level', level: 'commune' },
-    // #1539: couleur unifiée — encodage par défaut (source cellule) explicite.
     encodings: { colour: { kind: 'source', par: 'cellule' } },
     display: displayedByDefault(),
     texts: {},
     courbe: {
       ...courbeVide(),
       axe: 'horizon',
-      series: [{ id: 'serie-a', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }] } }
+      series: [{ id: 'serie-a', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }],
+    },
+  }
 
   const document = {
     type: 'doc',
@@ -265,7 +276,9 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
         { type: 'figureAxisY', attrs: { auto: true } },
         { type: 'figureLegend', attrs: { auto: true } },
         { type: 'figureSource', attrs: { auto: true } },
-      ] }] }
+      ],
+    }],
+  }
 
   it('trace la série au Cahier, avec ses entrées de légende par série', () => {
     const w = mount(DocumentRenderer, {
@@ -274,7 +287,9 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
         reference: atelierReferenceFixture,
         cohorts,
         discovery,
-        territoire: atelierReferenceFixture.find((t) => t.territoire === '22001')! } })
+        territoire: atelierReferenceFixture.find((t) => t.territoire === '22001')!,
+      },
+    })
     expect(w.find('.cahier-courbe').exists()).toBe(true)
     expect(w.find('[data-serie-id="serie-a"]').exists()).toBe(true)
     // Points masqués par défaut : le seul point isolé (5 min) reste marqué.
@@ -295,7 +310,8 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       reference: atelierReferenceFixture,
       cohorts,
       discovery,
-      cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '22001')! })
+      cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '22001')!,
+    })
     expect(modele.courbe!.series[0]!.segments).toEqual([[2, 3]])
     expect(modele.courbe!.series[0]!.isoles).toEqual([0])
   })
@@ -307,17 +323,22 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       discovery: ref(discovery),
       loading: ref(false),
       erreur: ref<string | null>(null),
-      editable: ref(true) }
+      editable: ref(true),
+    }
     const doc = ref(JSON.parse(JSON.stringify(document)))
     const Harness = defineComponent({
       components: { DocumentEditor },
       setup() { return { doc } },
-      template: '<DocumentEditor :model-value="doc" @update:modelValue="doc = $event" />' })
+      template: '<DocumentEditor :model-value="doc" @update:modelValue="doc = $event" />',
+    })
     const w = mount(Harness, {
       global: {
         provide: {
           cahierFigureContext: ctx,
-          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!) } } })
+          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
+        },
+      },
+    })
     for (let i = 0; i < 3; i++) await nextTick()
     await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -354,17 +375,22 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
       discovery: ref(discovery),
       loading: ref(false),
       erreur: ref<string | null>(null),
-      editable: ref(true) }
+      editable: ref(true),
+    }
     const doc = ref(JSON.parse(JSON.stringify(document)))
     const Harness = defineComponent({
       components: { DocumentEditor },
       setup() { return { doc } },
-      template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />' })
+      template: '<DocumentEditor :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+    })
     const w = mount(Harness, {
       global: {
         provide: {
           cahierFigureContext: ctx,
-          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!) } } })
+          cahierTerritoire: ref(atelierReferenceFixture.find((t) => t.territoire === '22001')!),
+        },
+      },
+    })
     for (let i = 0; i < 3; i++) await nextTick()
     await new Promise((resolve) => setTimeout(resolve, 0))
     // Par défaut cachés : seul le point isolé est marqué.
@@ -413,7 +439,8 @@ describe('CahierLineChart — ancre d’infobulle sous letterboxing (#1482)', ()
       const point = { x: Number(zone.attributes('cx')), y: Number(zone.attributes('cy')) }
       svg.dispatchEvent(Object.assign(new Event('click', { bubbles: true }), {
         clientX: 100 + margeX + point.x * echelle,
-        clientY: 50 + point.y * echelle }))
+        clientY: 50 + point.y * echelle,
+      }))
       await w.vm.$nextTick()
       return w.emitted('selectSerie')!.at(-1)
     }

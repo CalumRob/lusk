@@ -557,11 +557,17 @@ const figureColourType = computed(() => typeCouleurFigure(
 const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   if (!spec?.encodings?.colour) return null
-  const values = (selectedFigureModel()?.points ?? [])
+  const model = selectedFigureModel()
+  const values = (model?.points ?? [])
     .map((point) => point.colourValue)
     .filter((value): value is number => value !== undefined && Number.isFinite(value))
-  if (!values.length) return null
-  return { min: Math.min(...values), max: Math.max(...values) }
+  if (values.length) return { min: Math.min(...values), max: Math.max(...values) }
+  const bands = model?.colourLegend?.bands
+  if (bands?.length) {
+    const nums = bands.flatMap((band) => [band.from, band.to]).filter((value) => Number.isFinite(value))
+    if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
+  }
+  return null
 })
 
 /** L'étendue de l'axe des valeurs de la Figure de Barres sélectionnée. */

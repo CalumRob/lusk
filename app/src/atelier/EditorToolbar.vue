@@ -278,7 +278,7 @@ const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const echelleKind = computed(() => echelle.value.kind ?? 'sequentielle')
 /** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste (#1369, #1539). */
-const categoriel = computed(() => props.figureColourType !== 'numerique')
+const categoriel = computed(() => props.figureColourType === 'categoriel')
 const teintesPerso = computed(() => teintesDeLaChaine(echelle.value))
 /** L'arrêt dont la grille d'atomes est dépliée sous sa rangée (#1391). */
 const arretOuvert = ref<number | null>(null)
