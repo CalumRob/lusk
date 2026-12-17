@@ -189,11 +189,6 @@ def _metadata_path(raw_dir: Path) -> Path:
     return raw_dir.parent.parent / "inst" / "extdata" / "epci_geo_api.json"
 
 
-def theme_metadata_dir(raw_dir: Path) -> Path:
-    """The app-owned canonical theme declarations (#1374)."""
-    return raw_dir.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata"
-
-
 def _projected(geometry: QgsGeometry, source_crs, project: QgsProject) -> QgsGeometry:
     result = QgsGeometry(geometry)
     result.transform(QgsCoordinateTransform(source_crs, MAP_CRS, project.transformContext()))
@@ -1084,7 +1079,6 @@ class NetworkAdapter:
                 identity["content_sha256"] = sha256(path.read_bytes()).hexdigest()
             return identity
 
-        metadata_root = theme_metadata_dir(self.raw_dir)
         modes = getattr(self, "_requested_modes", set(NETWORK_MODES))
         sources = [record("analytical-commune-geometry", self.raw_dir / "communes_limites.geojson")]
         if modes & {"car", "walk"}:
@@ -1094,11 +1088,9 @@ class NetworkAdapter:
             sources.append(record("geovelo-network", self.raw_dir / "france-20260807.parquet",
                 preparation_version=GEOVELO_PREPARATION_VERSION))
         if "inspection" in getattr(self, "_requested_profiles", ("inspection", "inline")):
-            root = self.raw_dir.parent.parent.parent.resolve()
-            sources.extend((
-                record("mobility-citations", metadata_root / "theme_mobilite.json", hash_content=True, root=root),
-                record("land-citations", metadata_root / "theme_milieux.json", hash_content=True, root=root),
-            ))
+            from inspection_plate import source_attributions_path
+            sources.append(record("source-attributions",
+                source_attributions_path(source_root), hash_content=True))
             sources.extend(record(f"ocsge-{department}", path, layer=layer_name)
                 for department, path, layer_name in discover_ocsge_sources(self.raw_dir))
         return {"sources": sorted(sources, key=lambda item: item["name"])}
@@ -1194,8 +1186,6 @@ class NetworkAdapter:
             required.append(self.raw_dir / "france-20260807.parquet")
         if "inspection" in profiles:
             required += (
-                theme_metadata_dir(self.raw_dir) / "theme_mobilite.json",
-                theme_metadata_dir(self.raw_dir) / "theme_milieux.json",
                 Path(__file__).with_name("network-palette.json"),
                 Path(__file__).with_name("assets") / "north-arrow" / "NorthArrow_11.svg",
                 *(Path(__file__).with_name("assets") / "fonts" / f"{slug}-latin-wght-normal.woff2"
@@ -1415,9 +1405,11 @@ class NetworkAdapter:
                 "territory": f"{feature['territory']['kind']}/{feature['territory']['code']}",
                 "mode": feature["mode"], "decision": ocs_decision, "features": ocs_features,
                 "seconds": round(perf_counter() - ocs_started, 6)})
-            metadata = theme_metadata_dir(self.raw_dir)
-            from inspection_plate import _source_citation
-            digest.update(_source_citation(metadata, feature["mode"]).encode("utf-8"))
+            from inspection_plate import _source_citation, source_attributions_path
+            digest.update(_source_citation(
+                feature["mode"],
+                source_attributions_path(self.raw_dir.parent.parent),
+            ).encode("utf-8"))
         identity = digest.hexdigest()
         self._stage_events.append({"stage": "effective-content-fingerprint-total", "profile": profile.name,
             "territory": f"{feature['territory']['kind']}/{feature['territory']['code']}",
@@ -1690,15 +1682,19 @@ class NetworkAdapter:
             if profile.name != "inspection":
                 raise ValueError(f"Unsupported map profile: {profile.name}")
             mode_runs, content = _title_and_content(feature["mode"], self.family_config)
-            metadata = theme_metadata_dir(self.raw_dir)
+            from inspection_plate import _source_citation, source_attributions_path
+            citation = _source_citation(
+                feature["mode"],
+                source_attributions_path(self.raw_dir.parent.parent),
+            )
             inspection_settings = recipe.foundation.composition.get("inspection", {})
             desaturate_outside_land = (inspection_settings.get("desaturate_outside_land", True)
                 if isinstance(inspection_settings, Mapping) else True)
             image = compose_inspection(
                 prepared.ground, networks, prepared.boundaries, prepared.outside_land,
                 prepared.land_mask, prepared.extent, feature["territory"]["name"],
-                mode_runs, content, assets, metadata, _inspection_scale(prepared.extent),
-                desaturate_outside_land,
+                mode_runs, content, assets, _inspection_scale(prepared.extent),
+                desaturate_outside_land, citation_text=citation,
             )
         from uuid import uuid4
         from webp_encoding import encode_qimage

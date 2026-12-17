@@ -25,11 +25,7 @@ from qgis.PyQt.QtGui import QColor, QImage
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from network import NetworkAdapter, build_full_map_set, network_recipe, theme_metadata_dir  # noqa: E402
-
-
-def _theme_metadata_dir(racine):
-    return theme_metadata_dir(racine / "pipeline" / "data" / "raw")
+from network import NetworkAdapter, build_full_map_set, network_recipe  # noqa: E402
 from approval import approval_payload  # noqa: E402
 from mainland_context import acquire_context, load_context  # noqa: E402
 from runner import Binding, MapSet, PROFILES, run_production  # noqa: E402
@@ -54,9 +50,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = _theme_metadata_dir(root)
-        metadata.mkdir(parents=True)
-        self._write_source_metadata(metadata)
+        self._write_source_attributions(root)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
         (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({
             "labels": [{"code": "243500741", "nom": "CA Redon Agglomération"}]
@@ -110,7 +104,7 @@ class InlineProfileContractTests(unittest.TestCase):
         }
         self.assertTrue({
             "osm-network", "analytical-commune-geometry",
-            "mobility-citations", "land-citations", "ocsge-22", "ocsge-29",
+            "source-attributions", "ocsge-22", "ocsge-29",
             "ocsge-35", "ocsge-56",
         }.issubset(sources))
         self.assertEqual(sources["osm-network"]["layer"], "lines")
@@ -161,9 +155,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = _theme_metadata_dir(root)
-        metadata.mkdir(parents=True)
-        self._write_source_metadata(metadata)
+        self._write_source_attributions(root)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
         (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({"labels": []}), encoding="utf-8")
         self._write_osm(raw / "bretagne-latest.gpkg")
@@ -243,22 +235,29 @@ class InlineProfileContractTests(unittest.TestCase):
             self.assertNotEqual(changed.manifest["approval_identity"], outside.manifest["approval_identity"])
 
             citations_raw = self._raw_variant(root / "citations", car_y=55, base=raw)
-            metadata_path = theme_metadata_dir(citations_raw) / "theme_mobilite.json"
-            citation_payload = json.loads(metadata_path.read_text(encoding="utf-8"))
-            citation_payload["source_records"]["osm_reseaux"]["licence"] = "Données — ODbL modifiée"
-            metadata_path.write_text(json.dumps(citation_payload), encoding="utf-8")
+            attribution_path = citations_raw.parent.parent / "inst" / "extdata" / "sources_attributions.csv"
+            attribution_text = attribution_path.read_text(encoding="utf-8")
+            attribution_path.write_text(
+                attribution_text.replace(
+                    "© les contributeurs d’OpenStreetMap",
+                    "© les contributeurs d’OpenStreetMap modifiés",
+                    1,
+                ),
+                encoding="utf-8",
+            )
             citations = run(citations_raw)
             self.assertEqual({item["profile"]: item["decision"] for item in citations.outputs},
                 {"inspection": "rendered", "inline": "reused-output"})
 
             unrelated_raw = self._raw_variant(root / "unrelated-metadata", car_y=55, base=citations_raw)
-            unrelated_path = theme_metadata_dir(unrelated_raw) / "theme_mobilite.json"
-            unrelated_payload = json.loads(unrelated_path.read_text(encoding="utf-8"))
-            unrelated_payload["source_records"]["unconsumed-record"] = {"publisher": "Not rendered"}
-            unrelated_payload["source_records"]["amenagements_cyclables"] = {
-                "publisher": "Unused in car citation", "licence": "Never drawn"
-            }
-            unrelated_path.write_text(json.dumps(unrelated_payload), encoding="utf-8")
+            unrelated_path = unrelated_raw.parent.parent / "inst" / "extdata" / "sources_attributions.csv"
+            unrelated_text = unrelated_path.read_text(encoding="utf-8")
+            unrelated_text = unrelated_text.replace(
+                "Geovelo, © les contributeurs d’OpenStreetMap",
+                "Geovelo, © les contributeurs d’OpenStreetMap modifiés",
+            )
+            unrelated_text += '"unconsumed-record","Not rendered","https://example.invalid/unconsumed"\n'
+            unrelated_path.write_text(unrelated_text, encoding="utf-8")
             unrelated = run(unrelated_raw)
             self.assertEqual({item["decision"] for item in unrelated.outputs}, {"reused-output"})
 
@@ -297,7 +296,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             inline_raw = self._raw_variant(root / "inline-no-inspection-inputs", car_y=55, base=raw)
-            shutil.rmtree(theme_metadata_dir(inline_raw))
+            (inline_raw.parent.parent / "inst" / "extdata" / "sources_attributions.csv").unlink()
             shutil.rmtree(inline_raw.parent / "extracted" / "ocsge")
             inline_only = run(inline_raw, profiles=("inline",), destination=output / "inline-only")
             self.assertEqual(len(inline_only.outputs), 1)
@@ -328,9 +327,7 @@ class InlineProfileContractTests(unittest.TestCase):
             raw = root / name / "pipeline" / "data" / "raw"
             raw.mkdir(parents=True)
             self._write_communes(raw / "communes_limites.geojson")
-            metadata = _theme_metadata_dir(root / name)
-            metadata.mkdir(parents=True)
-            self._write_source_metadata(metadata)
+            self._write_source_attributions(root / name)
             layer = QgsVectorLayer(
                 "LineString?crs=EPSG:2154&field=highway:string&field=other_tags:string",
                 "stroke fixture", "memory",
@@ -505,9 +502,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = _theme_metadata_dir(root)
-        metadata.mkdir(parents=True)
-        self._write_source_metadata(metadata)
+        self._write_source_attributions(root)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
         (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({"labels": []}), encoding="utf-8")
         self._write_osm(raw / "bretagne-latest.gpkg")
@@ -619,12 +614,10 @@ class InlineProfileContractTests(unittest.TestCase):
         shutil.copy2(base / "france-20260807.parquet", directory / "france-20260807.parquet")
         shutil.copy2(base / "communes_limites.geojson", directory / "communes_limites.geojson")
         shutil.copytree(base.parent / "extracted", directory.parent / "extracted")
-        metadata = theme_metadata_dir(directory)
-        metadata.mkdir(parents=True)
-        original_metadata = base.parent.parent / "inst" / "extdata"
-        (directory.parent.parent / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(original_metadata / "epci_geo_api.json", directory.parent.parent / "inst" / "extdata" / "epci_geo_api.json")
-        shutil.copytree(theme_metadata_dir(base), metadata, dirs_exist_ok=True)
+        original_extdata = base.parent.parent / "inst" / "extdata"
+        destination_extdata = directory.parent.parent / "inst" / "extdata"
+        destination_extdata.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(original_extdata, destination_extdata, dirs_exist_ok=True)
         return directory
 
     def test_public_full_gate_uses_preacquired_output_context_and_rejects_changed_source(self):
@@ -632,9 +625,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = _theme_metadata_dir(root)
-        metadata.mkdir(parents=True)
-        self._write_source_metadata(metadata)
+        self._write_source_attributions(root)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
         (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({
             "labels": [{"code": "243500741", "nom": "CA Redon Agglomération"}]
@@ -661,9 +652,7 @@ class InlineProfileContractTests(unittest.TestCase):
 
         changed_raw = root / "changed" / "pipeline" / "data" / "raw"
         changed_raw.mkdir(parents=True)
-        changed_metadata = root / "changed" / "app" / "src" / "payload" / "theme-metadata"
-        changed_metadata.mkdir(parents=True)
-        self._write_source_metadata(changed_metadata)
+        self._write_source_attributions(root / "changed")
         (root / "changed" / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
         (root / "changed" / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({
             "labels": [{"code": "243500741", "nom": "CA Redon Agglomération"}]
@@ -777,18 +766,17 @@ class InlineProfileContractTests(unittest.TestCase):
             QgsProject.instance().clear()
             gc.collect()
 
-    def _write_source_metadata(self, directory):
-        (directory / "theme_mobilite.json").write_text(json.dumps({
-            "source_records": {
-                "osm_reseaux": {"publisher": "OpenStreetMap", "licence": "Données — ODbL"},
-                "amenagements_cyclables": {"publisher": "Geovelo", "licence": "Données — Licence Ouverte"},
-            }
-        }), encoding="utf-8")
-        (directory / "theme_milieux.json").write_text(json.dumps({
-            "source_records": {
-                "ocsge_artificialisation_fixture": {"publisher": "IGN", "licence": "Données — Licence Ouverte"}
-            }
-        }), encoding="utf-8")
+    def _write_source_attributions(self, root):
+        path = root / "pipeline" / "inst" / "extdata" / "sources_attributions.csv"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            '"source_id","attribution","url"\n'
+            '"osm_reseaux","© les contributeurs d’OpenStreetMap","https://example.invalid/osm"\n'
+            '"amenagements_cyclables","Geovelo, © les contributeurs d’OpenStreetMap","https://example.invalid/geovelo"\n'
+            '"ocsge_artificialisation_fixture","IGN, OCS GE","https://example.invalid/ocsge"\n',
+            encoding="utf-8",
+        )
+        return path
 
     def _write_osm(self, path, car_y=80, outside_extra=False, irrelevant_attributes=False):
         layer = QgsVectorLayer(
