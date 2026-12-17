@@ -16,12 +16,11 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_FILTRE_AUCUN_MEMBRE,
   FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
-import { paletteCategorielleFigure } from '../couleurFigure'
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { estChoixSourceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
-import { composerCouleur, type CibleCouleur } from '../core/couleurComposition'
+import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
 import {
   analyserFiltrePourCible, combinerFiltresEt, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
@@ -336,20 +335,16 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       } else {
         const par = choixSource ?? 'cellule'
         label = par === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel)
-        legendKey = par === 'cellule'
-          ? cellKey(segment.cell)
-          : (resolu?.territoire.territoire ?? cellKey(segment.cell))
-        // Même système de couleurs que le Nuage (#1369) : la couleur enregistrée
-        // pour cette clé de catégorie (#1336), sinon la palette catégorielle
-        // par défaut du Nuage, au rang de la clé — une clé personnalisée garde
-        // son rang, les autres ne bougent pas.
-        const rangs = par === 'cellule' ? couleurCellule : couleurTerritoire
-        if (!rangs.has(legendKey)) rangs.set(legendKey, rangs.size)
-        const palette = paletteCategorielleFigure()
-        fill = spec.colours?.categories?.[legendKey]
-          ?? palette[rangs.get(legendKey)! % Math.max(1, palette.length)]
-          ?? 'currentColor'
-        fill = couleurAvecAlpha(fill, alpha)
+        const source = couleurChoixSource({
+          par,
+          cell: segment.cell,
+          territoireId: resolu?.territoire.territoire,
+          rangs: par === 'cellule' ? couleurCellule : couleurTerritoire,
+          categories: spec.colours?.categories,
+          alpha,
+        })
+        legendKey = source.key
+        fill = source.fill
       }
       libelleLegendeParOccurrence.set(`${id}#${segments.length}`, label)
       segments.push({

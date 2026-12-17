@@ -20,9 +20,6 @@ export interface DescripteurCompositionMarque {
   /** Les Cellules de base liées par la spec (hors Cellules de filtre). */
   cellulesBase(spec: CahierFigureSpec): FigureCell[]
 
-  /** Les cibles de couleur déclarées par la spec (une par unité colorable, identité stable). */
-  ciblesCouleur(spec: CahierFigureSpec): readonly { key: string; level: FigureLevel; territory?: unknown; cell?: FigureCell }[]
-
   /** Les filtres portés par les unités de la spec (segments de barres, etc.), hors filtre de figure. */
   filtresUnits(spec: CahierFigureSpec): (FiltreSpecData | undefined)[]
 

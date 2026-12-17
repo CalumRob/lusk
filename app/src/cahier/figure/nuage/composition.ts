@@ -22,11 +22,6 @@ export const compositionNuage: DescripteurCompositionMarque = {
     return cellulesDuNuage(spec)
   },
 
-  ciblesCouleur(spec) {
-    // Les cibles réelles sont les territoires des lignes (connus à la composition). La spec déclare le niveau.
-    return [{ key: '__rows__', level: spec.rows.level, territory: undefined }]
-  },
-
   filtresUnits() {
     return []
   },

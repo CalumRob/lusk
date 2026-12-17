@@ -22,12 +22,11 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
   FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
-import { paletteCategorielleFigure } from '../couleurFigure'
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
-import { composerCouleur, type CibleCouleur } from '../core/couleurComposition'
+import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
 import {
   analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
@@ -308,16 +307,16 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       categoryKey = resolu?.territoire.territoire ?? cellKey(serie.cell)
     } else {
       const par = choixSource ?? 'cellule'
-      categoryKey = par === 'cellule'
-        ? cellKey(serie.cell)
-        : (resolu?.territoire.territoire ?? cellKey(serie.cell))
-      const rangs = par === 'cellule' ? couleurCellule : couleurTerritoire
-      if (!rangs.has(categoryKey)) rangs.set(categoryKey, rangs.size)
-      const palette = paletteCategorielleFigure()
-      color = spec.colours?.categories?.[categoryKey]
-        ?? palette[rangs.get(categoryKey)! % Math.max(1, palette.length)]
-        ?? 'currentColor'
-      color = couleurAvecAlpha(color, alpha)
+      const source = couleurChoixSource({
+        par,
+        cell: serie.cell,
+        territoireId: resolu?.territoire.territoire,
+        rangs: par === 'cellule' ? couleurCellule : couleurTerritoire,
+        categories: spec.colours?.categories,
+        alpha,
+      })
+      categoryKey = source.key
+      color = source.fill
     }
     series.push({
       id,

@@ -1,4 +1,10 @@
+/**
+ * Chaque marque construit ses cibles de couleur elle-même (territoires résolus,
+ * membres générés, filtres) : la LOI de composition est partagée ici, pas la
+ * construction des cibles (#1539 revue 2).
+ */
 import { celluleTitreAxe, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { cellKey } from '@/atelier/state'
 import type { Territoire } from '@/payload/types'
 
 import type { FigureDiscoveryResource } from '../discovery'
@@ -7,6 +13,7 @@ import { attributReference, categoriesReference, indexReference, type CategorieR
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import { resolveCohortValue } from './cohortes'
+import { couleurAvecAlpha } from './alpha'
 import { computeNumericColourScale } from './echelleNumerique'
 import { recalculerValeurSurPassants, type AnalyseFiltreCible, type ContexteFiltre } from './filtre'
 import { estChoixSourceCouleur, estReferenceCouleur } from './source'
@@ -30,6 +37,26 @@ export interface ResultatCouleur {
   colourKeyByKey: Map<string, string>
   colourLegend?: FigureColourLegend
   legendEntries: FigureLegendEntry[]
+}
+
+/** Couleur d'un choix source (par territoire / par indicateur), partagée Barres/Courbe. */
+export function couleurChoixSource(input: {
+  par: 'territoire' | 'cellule'
+  cell: FigureCell
+  territoireId: string | null | undefined
+  rangs: Map<string, number>
+  categories?: Record<string, string>
+  alpha: number | undefined
+}): { key: string; fill: string } {
+  const key = input.par === 'cellule'
+    ? cellKey(input.cell)
+    : (input.territoireId ?? cellKey(input.cell))
+  if (!input.rangs.has(key)) input.rangs.set(key, input.rangs.size)
+  const palette = paletteCategorielleParDefaut().colors
+  const base = input.categories?.[key]
+    ?? palette[input.rangs.get(key)! % Math.max(1, palette.length)]
+    ?? 'currentColor'
+  return { key, fill: couleurAvecAlpha(base, input.alpha) }
 }
 
 /**
