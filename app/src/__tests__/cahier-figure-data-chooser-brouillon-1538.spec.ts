@@ -28,7 +28,7 @@ const cell2: FigureCell = { resource: 'population', coordinates: {} }
 const cellB: FigureCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
 const discovery = [
   { resource_id: 'densite', theme_id: 'demographie', label: 'Densité', unit: 'hab/km2', allowed_levels: ['commune', 'epci'], cellule: { coordinates: [], default_point: {} as Record<string, string> } },
-  { resource_id: 'structure_age', theme_id: 'demographie', label: 'Structure par âge', unit: '%', allowed_levels: ['commune', 'epci'], cellule: { coordinates: [{ name: 'detail', values: ['65-79', '80+'] }, { name: 'sex', values: ['F', 'M'] }], default_point: { detail: '65-79', sex: 'F' } } },
+  { resource_id: 'structure_age', theme_id: 'demographie', label: 'Structure par âge', unit: '%', allowed_levels: ['commune', 'epci'], cellule: { coordinates: [{ name: 'detail', values: [{ value: '65-79' }, { value: '80+' }] }, { name: 'sex', values: [{ value: 'F' }, { value: 'M' }] }], default_point: { detail: '65-79', sex: 'F' } } },
 ] as unknown as FigureDiscoveryResource[]
 const territoire = { territoire: 'FR', type: 'pays', nom: 'France', departement: null, epci: null }
 
@@ -365,29 +365,59 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(w.emitted('save')).toBeFalsy()
   })
 
+
   it('raisonVide: Barres vide affiche le message vide', async () => {
     const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
     const w = mountChooser({ spec: vide, level: 'commune' })
-    expect(w.text()).toContain(FIGURE_BARRES_VIDE_TEXT)
+    expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_BARRES_VIDE_TEXT)
   })
 
   it('raisonVide: Courbe vide affiche le message vide', async () => {
     const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: courbeVide() }
     const w = mountChooser({ spec: vide, level: 'commune' })
-    expect(w.text()).toContain(FIGURE_COURBE_VIDE_TEXT)
+    expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_COURBE_VIDE_TEXT)
   })
 
-  it('raisonVide: sélection complète en attente sur Barres vide ne montre pas le message vide', async () => {
+  it('raisonVide: sélection complète en attente sur Barres vide ne montre pas le message vide et Valider émet la barre', async () => {
     const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
     const w = mountChooser({ spec: vide, level: 'commune' })
-    expect(w.text()).toContain(FIGURE_BARRES_VIDE_TEXT)
+    expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_BARRES_VIDE_TEXT)
     // Sélection complète en attente : ressource + coordonnées complètes.
+    const vm = w.vm as unknown as { $: { setupState: Record<string, unknown> } }
+    const state = vm.$.setupState
+    state['selectedResourceId'] = 'structure_age'
+    state['draftCoords'] = { detail: '65-79', sex: 'F' }
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(w.find('.choix-donnees__raison').exists()).toBe(false)
+    const validerBtn = w.findAll('button').find((b) => b.text().trim() === 'Valider')
+    expect(validerBtn, 'bouton Valider').toBeTruthy()
+    expect(validerBtn!.attributes('disabled')).toBeUndefined()
+    await validerBtn!.trigger('click')
+    await w.vm.$nextTick()
+    const saved = dernierSave(w)
+    expect((saved.bars?.bars.length ?? 0)).toBeGreaterThan(0)
+  })
+
+  it('raisonVide: sélection complète en attente sur Courbe vide ne montre pas le message vide et Valider émet la série', async () => {
+    const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: courbeVide() }
+    const w = mountChooser({ spec: vide, level: 'commune' })
+    expect(w.find('.choix-donnees__raison').text()).toContain(FIGURE_COURBE_VIDE_TEXT)
+    // Sélection complète en attente : ressource + axe + coordonnées non-axe complètes.
     const vm = w.vm as unknown as { $: { setupState: Record<string, any> } }
     const state = vm.$.setupState
-    state.selectedResourceId = 'structure_age'
-    state.draftCoords = { detail: '65-79', sex: 'F' }
+    state.chooseResource({ resource: discovery[1] })
+    await w.vm.$nextTick()
+    state.choisirAxeCourbe('detail')
     await w.vm.$nextTick()
     await w.vm.$nextTick()
-    expect(w.text()).not.toContain(FIGURE_BARRES_VIDE_TEXT)
+    expect(w.find('.choix-donnees__raison').exists()).toBe(false)
+    const validerBtn = w.findAll('button').find((b) => b.text().trim() === 'Valider')
+    expect(validerBtn, 'bouton Valider').toBeTruthy()
+    expect(validerBtn!.attributes('disabled')).toBeUndefined()
+    await validerBtn!.trigger('click')
+    await w.vm.$nextTick()
+    const saved = dernierSave(w)
+    expect((saved.courbe?.series.length ?? 0)).toBeGreaterThan(0)
   })
 })

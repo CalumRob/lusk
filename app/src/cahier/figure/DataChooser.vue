@@ -1398,16 +1398,24 @@ function effectiveCell(enc: FigureEncoding): FigureColourSource | null | undefin
 const missingRequired = computed<FigureEncoding[]>(() =>
   requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
+/** Sélection en attente complète : compte comme contenu (Barres/Courbe, même règle). */
+function selectionPendanteComplete(): boolean {
+  if ((descActif.value?.filtreParSegments ?? false)) return Boolean(selectedResource.value) && coordonneesCompletes()
+  if ((descActif.value?.multiSeries ?? false)) return Boolean(selectedResource.value) && coordonneesSerieCompletes()
+  return false
+}
+
 const canValidate = computed(() => {
   const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
   if ((descActif.value?.filtreParSegments ?? false)) {
-    return descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false
+    return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
+      || selectionPendanteComplete()
   }
   if ((descActif.value?.porteAxe ?? false)) {
     return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
-      || (Boolean(selectedResource.value) && coordonneesSerieCompletes())
+      || selectionPendanteComplete()
   }
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   return desc?.estComplet(specBrouillonActif(), { requis: requiredEncodings.value, estValide: (c) => celluleValide(c) }) ?? false
@@ -1419,11 +1427,7 @@ const validationReason = computed(() => {
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   const raisonVide = desc?.raisonVide(draft) ?? null
   if (raisonVide) {
-    const aSelectionPendanteComplete =
-      (descActif.value?.filtreParSegments ?? false) ? (Boolean(selectedResource.value) && coordonneesCompletes())
-      : (descActif.value?.multiSeries ?? false) ? (Boolean(selectedResource.value) && coordonneesSerieCompletes())
-      : false
-    if (!aSelectionPendanteComplete) return raisonVide
+    if (!selectionPendanteComplete()) return raisonVide
   }
   if ((descActif.value?.aTerritoire ?? false)) return erreurFiltreBrouillon.value?.message ?? null
   const m = missingRequired.value[0]
