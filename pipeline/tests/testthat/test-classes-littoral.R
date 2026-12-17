@@ -329,13 +329,15 @@ test_that("les métadonnées littorales portent la licence, le millésime, l'emp
   expect_match(sidecar$territory_reference_label, "classifications")
 })
 
-test_that("la référence servie par R est la fixture consommée par l'app", {
+test_that("le sidecar de métadonnées de la référence produit par R est celui servi par l'app", {
+  # #1507 : la référence territoriale statique v1 est retirée (la liste des
+  # territoires vient de la couche v2) ; le sidecar descriptif
+  # `public/data/territoires-metadata.json` reste servi et validé par l'app.
   fixture <- file.path(
-    pkgload::pkg_path(), "..", "app", "src", "__tests__", "fixtures",
-    "littoral-reference-served.json"
+    pkgload::pkg_path(), "..", "public", "data", "territoires-metadata.json"
   )
   expect_true(file.exists(fixture),
-              info = "la fixture R -> app doit être commise")
+              info = "le sidecar de métadonnées servi doit être commis")
   attendu <- jsonlite::fromJSON(fixture, simplifyVector = FALSE)
 
   territoires <- tibble::tibble(
@@ -360,8 +362,7 @@ test_that("la référence servie par R est la fixture consommée par l'app", {
   obtenu_chemin <- tempfile(fileext = ".json")
   on.exit(unlink(obtenu_chemin), add = TRUE)
   jsonlite::write_json(
-    list(territoires = territoires,
-         metadata = metadata_reference_territoriale(territoires)),
+    metadata_reference_territoriale(territoires),
     obtenu_chemin,
     dataframe = "rows", na = "null", digits = 17, pretty = TRUE,
     auto_unbox = TRUE

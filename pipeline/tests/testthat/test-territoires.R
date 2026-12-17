@@ -87,13 +87,20 @@ test_that("le canon Geo API épinglé porte les 61 EPCIs bretons", {
   expect_identical(unname(noms[["243500139"]]), "Rennes Métropole")
 })
 
-test_that("le canon Geo API couvre exactement les EPCIs du payload publié", {
+test_that("le canon Geo API couvre exactement les EPCIs de la référence territoriale publiée", {
   noms <- lire_noms_epci_geo_api()
-  territoires <- jsonlite::fromJSON(
-    file.path(pkgload::pkg_path(), "..", "public", "data", "territoires.json")
+  # #1507 : la référence territoriale statique v1 (public/data/territoires.json)
+  # est retirée ; le masque EPCI publié par le pipeline R (geometrie.R) reste
+  # l'artefact de référence vivant consommé par l'app.
+  reference <- jsonlite::fromJSON(
+    file.path(pkgload::pkg_path(), "..", "public", "data", "epcis.geojson"),
+    simplifyVector = FALSE
   )
-  codes_attendus <- territoires$territoire[territoires$type == "epci"]
+  codes_attendus <- vapply(reference$features, function(feature) {
+    as.character(feature$properties$territoire)
+  }, character(1))
 
+  expect_length(codes_attendus, 61L)
   expect_setequal(names(noms), codes_attendus)
 })
 
