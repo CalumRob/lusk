@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 import { aedarTimeRampSummary, AEDAR_AGGREGATE_READING_MEASURES, AEDAR_EQUIPMENT_QUANTILE_STATISTICS,
   AEDAR_RAMP_MODES, AEDAR_RAMP_MODE_LABELS, readAedarCountMeasure, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
+import { catalogue } from '@/donnees'
+import { ressourcesAedarFixture } from './helpers/aedarV2Fixture'
+import { creerApiV2Fixture } from './helpers/v2ApiFixture'
 
 const horizons = [5, 10, 15, 20]
 const source = { source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test',
@@ -59,6 +62,30 @@ describe('AEDAR time ramp summary adapter', () => {
     }
     expect(result[0]?.availability).toBe('complete')
     expect(result[0]?.provenance.sourceId).toBe('aedar_bretagne')
+  })
+
+  it('keeps the app ramp projection complete against the v2 published descriptors', async () => {
+    vi.stubGlobal('fetch', creerApiV2Fixture({ ressources: ressourcesAedarFixture() }))
+    try {
+      const lue = await catalogue()
+      const measures = new Set<string>()
+      for (const [resourceId, kind] of [
+        ['aedar_diversite', 'diversity'],
+        ['aedar_volume', 'volume'],
+      ] as const) {
+        const descripteur = lue.parId.get(resourceId)?.descripteur
+        expect(descripteur).toBeDefined()
+        const keys = (name: string) => descripteur!.axes.find((axis) => axis.name === name)?.keys ?? []
+        for (const horizon of keys('horizon')) {
+          for (const mode of keys('mode')) {
+            measures.add(`count_${horizon}_${mode}_${kind === 'diversity' ? 'share' : 'mean'}`)
+          }
+        }
+      }
+      expect([...measures].sort()).toEqual([...new Set(Object.values(AEDAR_AGGREGATE_READING_MEASURES))].sort())
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps a published zero distinct from unavailable null, per reading', () => {

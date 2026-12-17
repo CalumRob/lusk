@@ -7,7 +7,6 @@ import { CONTROLE_COMPARAISON_KEY } from '@/fiche/comparisonContext'
 import type { ControleComparaison, SelectionComparaison } from '@/fiche/comparisonContext'
 import { buildMobiliteShareSection } from '@/fiche/content/mobiliteSections'
 import type { FactProvenance, NumericFact, TerritoryFacts } from '@/fiche/content/territoryFacts'
-import type { ThemeMetadata } from '@/payload/types'
 
 /**
  * #1006 — the explicit « Aucune comparaison » identity is read from the
@@ -48,20 +47,8 @@ const facts: TerritoryFacts = {
   mobility: { namedTrajectoryReferences: [], indicators: [shareFact(99.57355031616097)] },
 }
 
-const metadata = {
-  theme: 'mobilite', label: 'Mobilité', subgroups: [], indicator_keys: [], sources: {},
-  indicator_labels: { offre_tc: 'Part des bâtiments près d’un arrêt (à 500 m)' },
-  detail_labels: {},
-  source_records: {
-    korrigo: {
-      dataset: 'Korrigo', publisher: 'Bretagne Mobilité', url: 'https://korrigo.example',
-      licence: 'ODbL', vintage: '2026-02', freshness: '28 février 2026',
-    },
-  },
-} as unknown as ThemeMetadata
-
 function section() {
-  return buildMobiliteShareSection(facts, metadata)
+  return buildMobiliteShareSection(facts)
 }
 
 function control(selection: SelectionComparaison): ControleComparaison {

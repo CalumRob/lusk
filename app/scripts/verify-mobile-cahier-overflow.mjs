@@ -421,7 +421,6 @@ try {
     indicateursMobiliteFixture,
     histoiresMobiliteFixture,
     vintagesFixture,
-    metadonneesThemesFixtures,
   } = await server.ssrLoadModule('/src/payload/fixtures.ts')
   const { territoryFactsFor } = await server.ssrLoadModule('/src/__tests__/helpers/territoryFactsFixture.ts')
   const { resolveMobiliteThemeContent } = await server.ssrLoadModule('/src/fiche/content/themeContent.ts')
@@ -454,11 +453,10 @@ try {
     runReport: null,
     vintages: vintagesFixture,
     programmes: null,
-    themeMetadata: { mobilite: metadonneesThemesFixtures.mobilite },
   }
   const plainFacts = territoryFactsFor(plainPayload, '22001')
   assert(plainFacts, 'Native fixture payload must resolve Mobilité facts for the plain Cahier check')
-  const plainContent = resolveMobiliteThemeContent(plainFacts, plainPayload.themeMetadata?.mobilite)
+  const plainContent = resolveMobiliteThemeContent(plainFacts)
   const plainPagination = cahierPaginationFor(plainPayload, plainContent, true)
   // Fixture read-batch pour les lectures non-AEDAR (thème Mobilité) : contrat sémantique,
   // jamais l'ancienne route theme-facts retirée.

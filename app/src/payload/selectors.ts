@@ -1,5 +1,5 @@
 /**
- * The payload selectors — pure functions, the only logic worth locking in
+ * The payload selectors — pure functions, the ONLY logic worth locking in
  * the payload layer. Raw payload in, French product strings out. No DOM, no
  * network, no fetch layer here.
  *

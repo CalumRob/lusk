@@ -247,7 +247,7 @@ let sequenceLegende = 0
 
 const contenuMobilite = computed<ThemeContent | null>(() => {
   if (!pagePrete.value || !faits.value) return null
-  const base = resolveMobiliteThemeContent(faits.value, undefined, { accesV2Indisponible: !donneesAedar.value })
+  const base = resolveMobiliteThemeContent(faits.value, { accesV2Indisponible: !donneesAedar.value })
   return donneesAedar.value
     ? appliquerSectionsAedarV2(base, donneesAedar.value, legendPerte.value)
     : base
@@ -287,7 +287,7 @@ function contenuDeBase(
   res: ResolutionMobiliteV2,
 ): { content: ThemeContent; pagination: ReturnType<typeof cahierPaginationFor> } {
   const facts = construireTerritoireFactsV2({ reference, catalogue, resolution: res, cohorts: [] })
-  const content = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: true })
+  const content = resolveMobiliteThemeContent(facts, { accesV2Indisponible: true })
   return { content, pagination: cahierPaginationFor({} as Payload, content, true) }
 }
 

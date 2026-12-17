@@ -1,7 +1,7 @@
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { metadonneesMobiliteRaccordementFixture } from '@/payload/fixtures'
+import { indicateursRaccordementFixture } from '@/payload/fixtures'
 
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue'
@@ -142,11 +142,10 @@ export async function mountSandboxGroupedBarFigure(container: Element) {
 
 /** Mounts the Mobilité raccordement curve, whose y ticks are HTML labels. */
 export async function mountCahierMobiliteRaccordementCurve(container: Element) {
-  const publication = metadonneesMobiliteRaccordementFixture as unknown as {
-    indicator_labels: Record<string, string>
-    detail_labels: Record<string, Record<string, string>>
-  }
-  const details = Object.keys(publication.detail_labels.raccordement_courbe ?? {})
+  const details = indicateursRaccordementFixture
+    .filter((row) => row.key === 'raccordement_courbe' && row.territoire === '22001')
+    .map((row) => row.detail)
+    .filter((detail): detail is string => detail !== null)
   if (details.length < 2) throw new Error('Published raccordement curve details missing')
   const trajectory: TrajectoryMetadata = {
     endpoints: [details[0]!, details[details.length - 1]!],
@@ -173,7 +172,7 @@ export async function mountCahierMobiliteRaccordementCurve(container: Element) {
   const points = details.map((detail) => contentFact(detail, Math.min(1, 0.22 + numeric(detail) / 1200)))
   const evidence: MobiliteRaccordementEvidence = {
     kind: 'mobilite-raccordement',
-    figureTitle: publication.indicator_labels.raccordement_courbe ?? 'Courbe de population bretonne jointe selon le temps de trajet',
+    figureTitle: 'Courbe de population bretonne jointe selon le temps de trajet',
     xAxisTitle: 'Temps de trajet',
     territoryName: 'Rennes',
     level: 'commune',
