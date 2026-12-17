@@ -64,11 +64,11 @@ function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string
   return {
     source_id: source.source_id,
     vintage_id: source.vintage_id ?? '2023',
-    observation_date: source.observation_date ?? '2023-01-01',
-    publication_date: source.publication_date ?? '2026-06-30',
-    license: source.license ?? null,
-    attribution: source.attribution ?? null,
-    url: source.url ?? SOURCE_DEFAUT.url,
+    observation_date: 'observation_date' in source ? source.observation_date ?? null : '2023-01-01',
+    publication_date: 'publication_date' in source ? source.publication_date ?? null : '2026-06-30',
+    license: 'license' in source ? source.license ?? null : null,
+    attribution: 'attribution' in source ? source.attribution ?? null : null,
+    url: 'url' in source ? source.url ?? null : SOURCE_DEFAUT.url,
   }
 }
 
