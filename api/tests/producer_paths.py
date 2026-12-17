@@ -10,6 +10,7 @@ THEME_METADATA_DIR = (
 )
 # Retired app-side page declarations still feed the producer resource catalogue
 # projection in API fixtures; they are not shipped in the app bundle (#1507).
+# Input of API v1 tests only; deleted with API v1 in #1367.
 INDICATOR_PAGES_PATH = (
     Path(__file__).resolve().parents[2] / "pipeline" / "inst" / "extdata" / "theme-indicator-pages.json"
 )
