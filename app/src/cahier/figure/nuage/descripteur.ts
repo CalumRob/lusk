@@ -11,10 +11,9 @@ export const descripteurNuage: DescripteurMarque = {
   panel: 'nuage',
   filtreParSegments: false,
   aTerritoire: false,
-  aEncodages: true,
-  aAxe: false,
   multiSeries: false,
-  labelVide: null,
+  utiliseEncodages: true,
+  porteAxe: false,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,
@@ -30,6 +29,12 @@ export const descripteurNuage: DescripteurMarque = {
       const cell = spec.encodings[enc]
       return cell != null && estValide(cell)
     })
+  },
+  raisonVide() {
+    return null
+  },
+  raisonRessourceIneligible() {
+    return null
   },
   repereDe(spec, axe) {
     return spec.reperes?.[axe]

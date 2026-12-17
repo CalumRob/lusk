@@ -1,5 +1,5 @@
 import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT } from '@/cahier/content'
-import { changerCourbe, courbeVide } from './brouillon'
+import { changerCourbe, courbeVide, raisonCourbeIneligible } from './brouillon'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 
@@ -9,10 +9,9 @@ export const descripteurCourbe: DescripteurMarque = {
   panel: 'courbe',
   filtreParSegments: false,
   aTerritoire: true,
-  aEncodages: false,
-  aAxe: true,
   multiSeries: true,
-  labelVide: FIGURE_COURBE_VIDE_TEXT,
+  utiliseEncodages: false,
+  porteAxe: true,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,
@@ -26,6 +25,12 @@ export const descripteurCourbe: DescripteurMarque = {
   },
   estComplet(spec, _options) {
     return (spec.courbe?.series.length ?? 0) > 0
+  },
+  raisonVide(spec) {
+    return (spec.courbe?.series.length ?? 0) === 0 ? FIGURE_COURBE_VIDE_TEXT : null
+  },
+  raisonRessourceIneligible(resource) {
+    return raisonCourbeIneligible(resource as never)
   },
   repereDe(spec, axe) {
     return spec.courbe?.reperes?.[axe]

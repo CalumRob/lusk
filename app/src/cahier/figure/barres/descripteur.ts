@@ -9,10 +9,9 @@ export const descripteurBarres: DescripteurMarque = {
   panel: 'barres',
   filtreParSegments: true,
   aTerritoire: true,
-  aEncodages: false,
-  aAxe: false,
   multiSeries: false,
-  labelVide: FIGURE_BARRES_VIDE_TEXT,
+  utiliseEncodages: false,
+  porteAxe: false,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,
@@ -26,6 +25,12 @@ export const descripteurBarres: DescripteurMarque = {
   },
   estComplet(spec, _options) {
     return (spec.bars?.bars.length ?? 0) > 0
+  },
+  raisonVide(spec) {
+    return (spec.bars?.bars.length ?? 0) === 0 ? FIGURE_BARRES_VIDE_TEXT : null
+  },
+  raisonRessourceIneligible() {
+    return null
   },
   repereDe(spec, axe) {
     return spec.bars?.reperes?.[axe]

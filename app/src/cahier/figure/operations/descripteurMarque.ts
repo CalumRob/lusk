@@ -37,20 +37,22 @@ export interface DescripteurMarque {
   readonly panel: 'nuage' | 'barres' | 'courbe'
   /** Le filtre de population peut porter sur des segments (Barres). */
   readonly filtreParSegments: boolean
-  /** La figure porte un onglet Territoire(s) et une part de marque éditable. */
+  /** La figure porte un onglet Territoire(s). */
   readonly aTerritoire: boolean
-  /** La figure expose des encodages (x/y/couleur/taille) au lieu d'une part barres/courbe. */
-  readonly aEncodages: boolean
-  /** La figure porte un axe de coordonnée (courbe). */
-  readonly aAxe: boolean
-  /** La saisie autorise plusieurs séries par coordonnée. */
+  /** La saisie autorise plusieurs séries par coordonnée (Courbe). */
   readonly multiSeries: boolean
-  /** Message quand la part de marque est vide (validation). */
-  readonly labelVide: string | null
+  /** La figure utilise des encodages x/y/couleur/taille (Nuage). */
+  readonly utiliseEncodages: boolean
+  /** La figure porte un axe de coordonnée (Courbe). */
+  readonly porteAxe: boolean
+  /** Raison de refuser une ressource à la sélection (null = sélectionnable). */
+  raisonRessourceIneligible(resource: { cellule?: { coordinates?: Array<{ name: string; values: string[] }> } | null }): string | null
   /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */
   brouillonVide(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec
   /** La figure est-elle complète pour « Valider » (option `requis` obligatoire). */
   estComplet(spec: CahierFigureSpec, options: OptionsCompletudeFigure): boolean
+  /** Message quand la part de marque est vide, sinon null. */
+  raisonVide(spec: CahierFigureSpec): string | null
   /** Lit le repère d'un axe. */
   repereDe(spec: CahierFigureSpec, axe: FigureRepereAxis): FigureRepere | undefined
   /** Pose ou retire le repère d'un axe (null = retrait). */

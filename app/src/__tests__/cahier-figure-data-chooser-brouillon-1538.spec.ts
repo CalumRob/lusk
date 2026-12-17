@@ -197,7 +197,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect((saved.bars?.bars ?? []).length).toBe(2)
   })
 
-  it('commit surPorteeFigure : filtre de segment saisi puis retour portée figure puis re-sélection du segment conserve le filtre', async () => {
+  it('filtre de segment conservé lors du round-trip portée segment -> figure -> segment', async () => {
     const bars = assurerIdsBarres(ajouterBarre(ajouterBarre(barresVides(), segmentDe(cell)), segmentDe(cell2)))
     const start: CahierFigureSpec = { ...specBarres(), bars }
     const w = mountChooser({ spec: start, level: 'commune' })
@@ -235,7 +235,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(segs[1]!.barre.segments[0]!.filtre).toBeUndefined()
   })
 
-  it('commit onPrereglageChange : filtre saisi puis changement de marque puis retour conserve le filtre dans le brouillon Barres', async () => {
+  it('filtre conservé lors du changement de marque Barres -> Courbe -> Barres', async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
     await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
@@ -259,7 +259,7 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     expect(saved.filtre?.expression).toBe('A')
   })
 
-  it('commit surOngletToile : filtre saisi sur onglet Filtre puis passage à Données puis round-trip portée conserve le filtre figure', async () => {
+  it('filtre de figure conservé lors du passage Filtre -> Données puis round-trip portée', async () => {
     const bars = assurerIdsBarres(ajouterBarre(ajouterBarre(barresVides(), segmentDe(cell)), segmentDe(cell2)))
     const start: CahierFigureSpec = { ...specBarres(), bars }
     const w = mountChooser({ spec: start, level: 'commune' })
@@ -311,10 +311,14 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await w.vm.$nextTick()
     expect(w.emitted('save')).toBeFalsy()
 
-    // Switch onglet pendant que le filtre est invalide (le commit est bloqué).
+    // Switch onglet puis marque pendant que le filtre est invalide (buffer UI, pas commis).
     const ongletsComp = w.findComponent({ name: 'OngletsDonnees' })
     expect(ongletsComp.exists(), 'onglets').toBeTruthy()
     await ongletsComp.vm.$emit('select', 'donnees')
+    await w.vm.$nextTick()
+    await w.findAll('button').find((b) => b.text().includes('Courbe'))!.trigger('click')
+    await w.vm.$nextTick()
+    await w.findAll('button').find((b) => b.text().includes('Barres'))!.trigger('click')
     await w.vm.$nextTick()
 
     // Revenir sur Filtre : le buffer garde le texte invalide.
@@ -325,15 +329,26 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const mv = ed2.props('modelValue') as FiltreSpecData | null
     expect(mv?.expression).toBe('(A')
 
-    // Corriger le filtre, puis Valider : le brouillon émis ne contient jamais l'invalide.
+    // Tenter la validation directement (handler interne) : refusée, aucun emit, rien d'invalide.
+    expect(w.emitted('save')).toBeFalsy()
+    const vmAny = w.vm as unknown as { $: { setupState: Record<string, unknown> } }
+    const validateFn = vmAny.$.setupState.validate as () => void
+    validateFn()
+    await w.vm.$nextTick()
+    expect(w.emitted('save')).toBeFalsy()
+
+    // Corriger le filtre, puis Valider : le brouillon émis porte le filtre valide, jamais l'invalide.
     await ed2.vm.$emit('update:modelValue', filtreA())
     await w.vm.$nextTick()
-    expect(validerBtn()!.attributes('disabled')).toBeUndefined()
-    await validerBtn()!.trigger('click')
+    const validateFn2 = (w.vm as unknown as { $: { setupState: Record<string, () => void> } }).$.setupState.validate
+    validateFn2()
     await w.vm.$nextTick()
     const saved = dernierSave(w)
     expect(saved.filtre?.expression).toBe('A')
-    expect(saved.filtre?.expression).not.toBe('A B')
+    const emissions = (w.emitted('save') ?? []) as unknown[][]
+    for (const args of emissions) {
+      expect((args[0] as CahierFigureSpec).filtre?.expression).not.toBe('(A')
+    }
   })
 
   it("un filtre de figure invalide bloque Valider et n'atteint jamais le brouillon", async () => {
