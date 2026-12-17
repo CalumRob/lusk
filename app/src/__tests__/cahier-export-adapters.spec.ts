@@ -205,7 +205,7 @@ function explorerEvidence(): AedarEquipmentExplorerEvidence {
     distributionValueUnit: 'établissement',
     distributionDescription: 'Les barres montrent les valeurs des seuils publiés.',
     distributionUnavailableDescription: 'Distribution indisponible.',
-    source: null,
+    sources: [],
   }
 }
 
@@ -721,12 +721,12 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
     const fixture = cahierExportFixture()
     const section = cloneSection(fixture, 'couverture-du-territoire', (entry) => {
       const share = entry.evidence as MobiliteShareEvidence
-      share.value.fact.value = 0.9957355031616097
+      share.value.fact.value = 99.57355031616097
       share.value.fact.availability = 'complete'
       share.value.fact.comparison = {
         direction: 'plus-est-mieux',
         scope: { kind: 'communes-densite', label: 'communes de la classe de densité' },
-        reference: { kind: 'median', value: 0.5 },
+        reference: { kind: 'median', value: 50 },
         rank: { position: 1, size: 1 },
       }
     })
@@ -737,7 +737,7 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
     if (projection.family !== 'mobilite-share') throw new Error('share expected')
     expect(projection.display).toBe('99,6 %')
     expect(projection.precise).toBe('99,5736 %')
-    expect(projection.comparisonValue).toBe(0.5)
+    expect(projection.comparisonValue).toBe(50)
     expect(projection.comparisonDisplay).toBe('50,0 %')
     expect(projection.comparisonRank).toBeNull()
     expect(projection.comparisonRankDisplay).toBeNull()
@@ -817,7 +817,7 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
       points: [
         point('t0000', 0, 0, '0'),
         point('t0015', 15, null, '15'),
-        point('t0090', 90, 0.9, '1 h 30'),
+        point('t0090', 90, 90, '1 h 30'),
       ],
       comparison: {
         statistic: 'mean',
@@ -826,9 +826,9 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
         eligibleCount: 2,
         modelZeroReasonCounts: {},
         points: [
-          point('t0000', 0, 0.1, '0'),
-          point('t0015', 15, 0.3, '15'),
-          point('t0090', 90, 0.8, '1 h 30'),
+          point('t0000', 0, 10, '0'),
+          point('t0015', 15, 30, '15'),
+          point('t0090', 90, 80, '1 h 30'),
         ],
       },
       trajectory: {
@@ -852,12 +852,12 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
       markerValue: {
         label: '90 minutes',
         fact: {
-          key: 'raccordement_courbe', detail: 't0090', axisValue: 90, value: 0.9, unit: '%',
+          key: 'raccordement_courbe', detail: 't0090', axisValue: 90, value: 90, unit: '%',
           availability: 'complete', provenance: null,
           comparison: {
             direction: 'plus-est-mieux',
             scope: { kind: 'communes-bretagne', label: 'communes bretonnes' },
-            reference: { kind: 'mean', value: 0.8 },
+            reference: { kind: 'mean', value: 80 },
             rank: { position: 2, size: 5 },
           },
           comparisonBasis: 'territory-mean', reason: null,
@@ -884,7 +884,7 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
       detail: 't0090',
       label: '90 minutes',
       axisValue: 90,
-      value: 0.9,
+      value: 90,
       display: '90',
       rank: { position: 2, size: 5 },
       rankDisplay: '2e/5',
@@ -936,7 +936,7 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
       },
       markerValue: {
         ...evidence.markerValue!,
-        fact: { ...evidence.markerValue!.fact, detail: 't0015', axisValue: 15, value: 0.3 },
+        fact: { ...evidence.markerValue!.fact, detail: 't0015', axisValue: 15, value: 30 },
       },
     }
     const sparseTicksSection = cloneSection(fixture, 'visiter-la-bretagne', (entry) => {
@@ -958,7 +958,7 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
     expect(sparseTicksProjection.marker).toMatchObject({
       detail: 't0015',
       axisValue: 15,
-      value: 0.3,
+      value: 30,
       display: '30',
     })
 
@@ -968,12 +968,12 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
       ...evidence,
       points: [
         point('t0000', 0, 0, '0'),
-        point('t0090', 90, 0.9, '1 h 30'),
+        point('t0090', 90, 90, '1 h 30'),
       ],
       comparison: evidence.comparison
         ? {
           ...evidence.comparison,
-          points: [point('t0000', 0, 0.1, '0'), point('t0090', 90, 0.8, '1 h 30')],
+          points: [point('t0000', 0, 10, '0'), point('t0090', 90, 80, '1 h 30')],
         }
         : null,
       trajectory: {
@@ -1018,7 +1018,7 @@ describe('Cahier export adapters — Mobilité families (#1022)', () => {
     // A point with no human source label must never expose the raw detail key.
     const rawLabelEvidence: MobiliteRaccordementEvidence = {
       ...evidence,
-      points: [point('t0000', 0, 0, '0'), point('t0045', 45, 0.4, 't0045', null)],
+      points: [point('t0000', 0, 0, '0'), point('t0045', 45, 40, 't0045', null)],
       comparison: null,
       trajectory: {
         ...evidence.trajectory!,

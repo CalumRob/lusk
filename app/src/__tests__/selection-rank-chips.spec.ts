@@ -11,10 +11,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 function fact(): NumericFact {
   return {
-    key: 'emprise', detail: null, value: .2, unit: '%', availability: 'complete', provenance: null,
+    key: 'emprise', detail: null, value: 20, unit: '%', availability: 'complete', provenance: null,
     comparisonBasis: 'territory-median', reason: null,
     comparison: { direction: 'moins-est-mieux', scope: { kind: 'communes-epci', label: 'communes de Rennes Métropole' },
-      rank: { position: 2, size: 41 }, reference: { kind: 'median', value: .3 } },
+      rank: { position: 2, size: 41 }, reference: { kind: 'median', value: 30 } },
   }
 }
 
@@ -169,7 +169,7 @@ describe('Rang de la sélection — valeur du Groupe comparé', () => {
     const wrapper = mount(CahierComparisonValue, { props: { fact: fact() } })
     const selected = fact()
     selected.comparison = { direction: 'plus-est-mieux', scope: { kind: 'communes-bretagne', label: 'territoires de la sélection' },
-      rank: { position: 1, size: 3 }, reference: { kind: 'median', value: .4 } }
+      rank: { position: 1, size: 3 }, reference: { kind: 'median', value: 40 } }
     await wrapper.setProps({ fact: selected })
     expect(wrapper.text()).toContain('1er/3')
     expect(wrapper.text()).not.toMatch(/[▲▼↑↓]/)

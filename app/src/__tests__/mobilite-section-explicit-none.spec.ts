@@ -32,7 +32,7 @@ function shareFact(value: number): NumericFact {
       direction: 'plus-est-mieux',
       scope: { kind: 'communes-densite', label: 'communes de la classe de densité' },
       rank: { position: 21, size: 43 },
-      reference: { kind: 'median', value: 0.34 },
+      reference: { kind: 'median', value: 34 },
     },
     comparisonBasis: 'territory-median',
     reason: null,
@@ -45,7 +45,7 @@ const facts: TerritoryFacts = {
     epci: '243500139', epciName: 'Rennes Métropole',
   },
   theme: 'mobilite',
-  mobility: { namedTrajectoryReferences: [], indicators: [shareFact(0.9957355031616097)] },
+  mobility: { namedTrajectoryReferences: [], indicators: [shareFact(99.57355031616097)] },
 }
 
 const metadata = {

@@ -20,6 +20,9 @@ export interface FactProvenance {
   publicationDate: string | null
   /** Original producer lineage, retained when the normalized consumer uses only source clocks. */
   lineage?: Record<string, unknown>
+  /** v2 descriptor source facts served verbatim (never an id as a reader name). */
+  licence?: string | null
+  url?: string | null
 }
 
 export type ComparisonScopeKind =
@@ -46,8 +49,39 @@ export interface ComparisonRank {
   ties?: number | null
 }
 
+export type StatistiqueReference = 'mean' | 'median'
+  | 'moyenne_poolee' | 'somme' | 'minimum' | 'maximum' | 'moyenne_des_valeurs'
+
+/** The app-owned wording of every comparison statistic (law's Combinaison or legacy mean/median). */
+export const LIBELLES_STATISTIQUE_REFERENCE: Readonly<Record<StatistiqueReference, string>> = {
+  mean: 'Moyenne',
+  median: 'Médiane',
+  moyenne_poolee: 'Moyenne poolée',
+  somme: 'Somme',
+  minimum: 'Minimum',
+  maximum: 'Maximum',
+  moyenne_des_valeurs: 'Moyenne des valeurs',
+}
+
+export function libelleStatistiqueReference(kind: StatistiqueReference | null | undefined): string {
+  return kind ? LIBELLES_STATISTIQUE_REFERENCE[kind] : 'Médiane'
+}
+
+const PREFIXE_STATISTIQUE = new RegExp(
+  `^(?:${Object.values(LIBELLES_STATISTIQUE_REFERENCE)
+    .sort((left, right) => right.length - left.length)
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('|')}) des `,
+  'u',
+)
+
+/** Retire le préfixe « <statistique> des » d'un libellé de comparaison, quel que soit son type. */
+export function comparaisonSansStatistique(label: string | null): string | null {
+  return label === null ? null : label.replace(PREFIXE_STATISTIQUE, '')
+}
+
 export interface ComparisonReference {
-  kind: 'mean' | 'median'
+  kind: StatistiqueReference
   value: number
   /**
    * API-owned contributing commune identities of an explicit equal-weight mean
@@ -93,6 +127,7 @@ export interface NumericFact {
   comparison: FactComparison | null
   /** Published aggregation semantics, including when the reference is unavailable. */
   comparisonBasis: 'territory-median' | 'territory-mean' | 'building-weighted-mean' | 'pooled-building-mean'
+    | 'groupe-moyenne-poolee' | 'groupe-somme' | 'groupe-minimum' | 'groupe-maximum' | 'groupe-moyenne-des-valeurs'
   reason: string | null
 }
 
@@ -208,7 +243,7 @@ export interface MobilityFacts {
   selectedTrajectoryComparison?: SelectedTrajectoryComparison | null
   trajectoryContract?: MobilityTrajectoryContract | null
   /** The statistic the active comparison actually requested (#997). */
-  comparisonStatistic?: 'mean' | 'median'
+  comparisonStatistic?: StatistiqueReference
 }
 
 /**

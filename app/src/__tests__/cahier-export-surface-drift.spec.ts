@@ -27,7 +27,8 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { babelParse, parse as parseSfc } from '@vue/compiler-sfc'
 import {
-  CAHIER_EXPORT_SURFACE, selectorList,
+  CAHIER_EXPORT_SURFACE, exclureHoteDesSelecteurs, mediaActifALaLargeur, reecrireUnitesViewport,
+  restreindreAuHote, selectorList,
 } from '@/fiche/prototype/cahierExportSurface'
 import { buildExportSurfaceStylesheet, exportSurfaceScope } from '@/fiche/prototype/cahierNativePdf'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
@@ -554,6 +555,19 @@ describe('export surface producer drift (#1025)', () => {
   })
 })
 
+describe('export host neutralises viewport media rules (#1505)', () => {
+  it('appends the host exclusion to each subject selector and keeps pseudo-elements last', () => {
+    const host = 'cahier-native-pdf-host'
+    expect(exclureHoteDesSelecteurs('.aedar-equipment-explorer-figures', host))
+      .toBe('.aedar-equipment-explorer-figures:not(.cahier-native-pdf-host, .cahier-native-pdf-host *)')
+    expect(exclureHoteDesSelecteurs('.plate .map-panel, .map-panel--dimmed', host))
+      .toBe('.plate .map-panel:not(.cahier-native-pdf-host, .cahier-native-pdf-host *), '
+        + '.map-panel--dimmed:not(.cahier-native-pdf-host, .cahier-native-pdf-host *)')
+    expect(exclureHoteDesSelecteurs('.tableau th::before', host))
+      .toBe('.tableau th:not(.cahier-native-pdf-host, .cahier-native-pdf-host *)::before')
+  })
+})
+
 describe('export surface stylesheet scoping (#1025)', () => {
   it('scopes EVERY selector of EVERY generated rule — no rule leaks to the live page', () => {
     for (const document of [true, false]) {
@@ -569,6 +583,47 @@ describe('export surface stylesheet scoping (#1025)', () => {
         }
       }
     }
+  })
+
+  it('n’émet pas de règle de composant recopiée à la main dans l’hôte (#1505)', () => {
+    for (const document of [true, false]) {
+      const scope = exportSurfaceScope(document)
+      const css = buildExportSurfaceStylesheet(scope, 531, 0.5258083073, document)
+      expect(css).not.toContain('.map-panel-label')
+      expect(css).toContain(`${scope} .concept-group {`)
+      expect(css).toContain(`${scope} .cahier-figure-frame {`)
+    }
+  })
+
+  it('évalue une media query de largeur à la largeur de l’hôte, pas au viewport', () => {
+    const jamais = (): boolean => false
+    expect(mediaActifALaLargeur('(max-width: 760px)', 1440, jamais)).toBe(false)
+    expect(mediaActifALaLargeur('(min-width: 761px)', 1440, jamais)).toBe(true)
+    expect(mediaActifALaLargeur('(min-width: 761px)', 760, jamais)).toBe(false)
+    expect(mediaActifALaLargeur('(max-width: 760px)', 760, jamais)).toBe(true)
+    expect(mediaActifALaLargeur('screen and (min-width: 761px)', 1440, jamais)).toBe(true)
+    expect(mediaActifALaLargeur('(min-width: 761px), (hover: none)', 1440, (query) => query === '(hover: none)'))
+      .toBe(true)
+  })
+
+  it('restreint un sélecteur de règle bureau à l’hôte seulement', () => {
+    const host = 'cahier-native-pdf-host'
+    expect(restreindreAuHote('.page-layout--sticky .page-heading', host))
+      .toBe(':where(.cahier-native-pdf-host) .page-layout--sticky .page-heading')
+    expect(restreindreAuHote('.plate .map-panel, .map-panel--dimmed', host))
+      .toBe(':where(.cahier-native-pdf-host) .plate .map-panel, :where(.cahier-native-pdf-host) .map-panel--dimmed')
+    expect(restreindreAuHote(':root', host)).toBe(':where(.cahier-native-pdf-host)')
+  })
+
+  it('résout les unités de viewport à la taille de l’hôte, jamais à celle de l’appareil', () => {
+    const viewport = { widthPx: 1440, heightPx: 900 }
+    expect(reecrireUnitesViewport('min(42vw, 24rem)', viewport)).toBe('min(604.8px, 24rem)')
+    expect(reecrireUnitesViewport('clamp(16px, 3vw, 32px)', viewport)).toBe('clamp(16px, 43.2px, 32px)')
+    expect(reecrireUnitesViewport('calc(100dvh - 2rem)', viewport)).toBe('calc(900px - 2rem)')
+    expect(reecrireUnitesViewport('min(5vmin, 10vmax)', viewport)).toBe('min(45px, 144px)')
+    expect(reecrireUnitesViewport('clamp(1.05rem, 1.4vw, 1.35rem)', viewport))
+      .toBe('clamp(1.05rem, 20.16px, 1.35rem)')
+    expect(reecrireUnitesViewport('1rem', viewport)).toBe('1rem')
   })
 
   it('emits one scoped rule per flattened contract selector', () => {

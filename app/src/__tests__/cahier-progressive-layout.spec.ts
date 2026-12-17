@@ -51,8 +51,8 @@ it('keeps honest source and requested comparison roles mounted before focal fact
   await flushPromises()
   expect(overview.findAllComponents(CahierComparisonValue)).toHaveLength(0)
   const provenance = { source_id: 'aedar_bretagne', vintage_id: '2026-v1',
-    source_url: 'https://example.test/served-source', licence: 'Fixture licence',
-    attribution: 'AEDAR · © Lusk 2026-10', reference_date: '2026-01-01', publication_date: '2026-10-22' }
+    source_url: 'https://example.test/served-source', licence: 'odbl',
+    attribution: "Lusk, d'après la BPE (INSEE), © les contributeurs d'OpenStreetMap", reference_date: '2026-01-01', publication_date: '2026-10-22' }
   const summary: AedarTerritorySummary = {
     territory: { territory_type: 'commune', territory_id: '22001' },
     summaryContentVersion: 'fixture-summary', aedarContentVersion: 'fixture-aedar', referenceContentVersion: 'fixture-territories',
@@ -64,7 +64,7 @@ it('keeps honest source and requested comparison roles mounted before focal fact
   await wrapper.setProps({ aedarSummaryData: { status: 'ready', summary }, aedarSummaryStatus: 'ready' })
   await flushPromises()
   expect(overview.findComponent(CahierEvidenceSource).get('a').attributes('href')).toBe(provenance.source_url)
-  expect(overview.findComponent(CahierEvidenceSource).text().replace(/\s+/gu, ' ')).toBe('AEDAR 2026-v1 · © Lusk 2026-10')
+  expect(overview.findComponent(CahierEvidenceSource).text().replace(/\s+/gu, ' ')).toBe("Lusk, d'après la BPE (INSEE), © les contributeurs d'OpenStreetMap 2026-v1 · odbl")
   expect(overview.findAll('.cahier-figure-scalar-value strong').map((value) => value.text())).toEqual(['12', '12'])
   expect(overview.findAllComponents(CahierComparisonValue)).toHaveLength(0)
   await wrapper.setProps({ aedarSummaryData: null })

@@ -82,6 +82,15 @@ function cleDemande(cell: CelluleRefRead['cell'], level: CelluleLevel, scope: Ce
   return `${cellKey(cell)}|${level}${clePortee(scope)}`
 }
 
+/** Clé stable d'une demande de Cellule : identité, niveau et portée. */
+export function cleDemandeCellule(
+  cell: CelluleRefRead['cell'],
+  level: CelluleLevel,
+  scope: CelluleScope = { kind: 'niveau' },
+): string {
+  return cleDemande(cell, level, scope)
+}
+
 /**
  * One demand per distinct (Cellule, level, scope). A Cellule bound twice at
  * the same level and scope is one demand; the same Cellule at another level or
@@ -345,6 +354,39 @@ export async function acquireCelluleRefs(
   const [referenceV2, catalogueV2] = await Promise.all([reference(), catalogue()])
   const memo = memoRessourcesFiltreesSession()
 
+  // Une portée `cibles` lit toute la ressource pour les cibles ; si tous les
+  // demandes d'un même lot sur cette ressource partagent la même clé sur un
+  // axe déclaré, on filtre la lecture sur cet axe — règle générique, jamais un
+  // nom d'axe (la gaufre lit le territoire focal + l'horizon choisi).
+  const cleLotCibles = (entry: CelluleDemand, cibles: readonly string[]): string =>
+    `${entry.cell.resource}\u0000${cibles.join(',')}`
+  const lotCibles = new Map<string, { resource: string; entries: CelluleDemand[] }>()
+  for (const entry of demand) {
+    if (entry.scope.kind !== 'cibles' || attributDeZonage(entry.level) !== null) continue
+    const cle = cleLotCibles(entry, entry.scope.cibles)
+    const lot = lotCibles.get(cle) ?? { resource: entry.cell.resource, entries: [] }
+    lot.entries.push(entry)
+    lotCibles.set(cle, lot)
+  }
+  const filtresCibles = new Map<string, FiltreRessource>()
+  for (const [cle, lot] of lotCibles) {
+    // Un lot d'une seule demande lit la ressource entière : filtrer tous ses
+    // axes fragmenterait la clé de cache selon la forme du lot. Seuls les axes
+    // communs à au moins deux demandes sont filtrés ; le 413 garde son retry
+    // filtré par `decisionFiltre`.
+    if (lot.entries.length < 2) continue
+    const descripteur = catalogueV2.parId.get(lot.resource)?.descripteur
+    if (!descripteur) continue
+    const filtre: Record<string, string> = {}
+    for (const axe of descripteur.axes) {
+      const premiere = lot.entries[0]!.cell.coordinates[axe.name]
+      if (typeof premiere !== 'string' || premiere.length === 0) continue
+      if (!lot.entries.every((entry) => entry.cell.coordinates[axe.name] === premiere)) continue
+      filtre[axe.name] = premiere
+    }
+    if (Object.keys(filtre).length > 0) filtresCibles.set(cle, filtre)
+  }
+
   const charges = new Map<string, Promise<ResultatChargement>>()
   const charger = (
     entree: EntreeCatalogue,
@@ -411,6 +453,9 @@ export async function acquireCelluleRefs(
     // reference: it needs the reference-aligned arrays, never a cible slice.
     const lectureCibles = cibles !== null && zonage === null ? cibles : null
     const ciblesZonage = cibles !== null && zonage !== null ? new Set(cibles) : null
+    const filtreCommun = entry.scope.kind === 'cibles' && zonage === null
+      ? filtresCibles.get(cleLotCibles(entry, entry.scope.cibles))
+      : undefined
 
     let resultat: ResultatChargement | ErreurReponseTropGrande
     if (memo.has(entree.id)) {
@@ -418,12 +463,13 @@ export async function acquireCelluleRefs(
       if (decision.kind !== 'filtre') {
         return { ...base, availability: { status: 'unsupported_shape', shape: shapeDeRefus(decision) } }
       }
-      resultat = await chargerEtClasser(entree, decision.filtre, lectureCibles)
+      const filtre = filtreCommun ? { ...filtreCommun, ...decision.filtre } : decision.filtre
+      resultat = await chargerEtClasser(entree, filtre, lectureCibles)
       if (resultat instanceof ErreurReponseTropGrande) {
         return { ...base, availability: { status: 'unsupported_shape', shape: 'lecture_trop_grande' } }
       }
     } else {
-      resultat = await chargerEtClasser(entree, undefined, lectureCibles)
+      resultat = await chargerEtClasser(entree, filtreCommun, lectureCibles)
       if (resultat instanceof ErreurReponseTropGrande) {
         // One refused whole request per resource per session: remember it
         // before retrying, even if this demand cannot name a filter axis.
@@ -432,7 +478,8 @@ export async function acquireCelluleRefs(
         if (decision.kind !== 'filtre') {
           return { ...base, availability: { status: 'unsupported_shape', shape: shapeDeRefus(decision) } }
         }
-        resultat = await chargerEtClasser(entree, decision.filtre, lectureCibles)
+        const filtre = filtreCommun ? { ...filtreCommun, ...decision.filtre } : decision.filtre
+        resultat = await chargerEtClasser(entree, filtre, lectureCibles)
         if (resultat instanceof ErreurReponseTropGrande) {
           return { ...base, availability: { status: 'unsupported_shape', shape: 'lecture_trop_grande' } }
         }

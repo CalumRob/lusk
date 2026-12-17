@@ -113,7 +113,7 @@ describe('aedarAccessSection', () => {
     expect(section.evidence?.kind).toBe('aedar-diversity-loss')
     if (section.evidence?.kind !== 'aedar-diversity-loss') return
     expect(section.evidence.introduction.flat().map((part) => part.value).join(' ')).toContain('Quelles mobilités douces remédient à cette perte ?')
-    expect(section.evidence.source).toBeNull()
+    expect(section.evidence.sources).toEqual([])
     expect(section.evidence.comparisonGroups[0]?.prompt.flat().map((part) => part.value).join(' ')).toContain('transport à la demande')
     expect(section.evidence.comparisonGroups[1]?.prompt.flat().map((part) => part.value).join(' ')).toContain('50 km/h')
     expect(section.evidence.comparisonGroups[1]?.prompt.flat().filter((part) => part.kind === 'mode-emphasis').map((part) => part.mode)).toEqual(['bike_lts2', 'bike_lts4'])
@@ -185,7 +185,15 @@ describe('aedarAccessSection', () => {
     expect(section.provenance).toEqual(['aedar_bretagne'])
     expect(section.evidence.diversityGap).toMatchObject({ value: 0, horizonMinutes: 15, territoryLead: 'à Test Commune' })
     expect(section.evidence.diversityGap.prose?.map((segment) => segment.value).join('')).toContain('à pied qu’en voiture dans la commune de Test Commune en 15 min')
-    expect(section.evidence.source).toMatchObject({ label: 'AEDAR', version: '2026-v1', url: 'https://example.com' })
+    // Same shared source line as every other cahier figure: attribution as written,
+    // edition, licence.
+    expect(section.evidence.sources[0]).toMatchObject({
+      label: 'AEDAR',
+      version: '2026-v1',
+      url: 'https://example.com',
+      credit: 'Licence Ouverte',
+    })
+    expect(section.evidence.sources).toHaveLength(1)
     expect(section.evidence.sectionProse.flat().map((segment) => segment.value).join(' ')).toContain('pour élucider l')
     expect(section.evidence.sectionProse.flat().map((segment) => segment.value).join(' ')).toContain('sélectionnable via la légende')
     expect(section.evidence.sectionProse.flat().map((segment) => segment.value).join(' ')).not.toContain('transit_gain')
@@ -283,17 +291,50 @@ describe('aedarAccessSection', () => {
     data.provenance.sources[0]!.attribution = ''
     const section = aedarAccessSection(data, territory)
     if (section.evidence?.kind !== 'aedar-access') throw new Error('aedar-access evidence expected')
-    expect(section.evidence.source?.label).toBe('Source')
-    expect(section.evidence.source?.label).not.toBe('aedar_bretagne')
-    expect(section.evidence.source?.credit).toBeNull()
+    expect(section.evidence.sources[0]?.label).toBe('Source')
+    expect(section.evidence.sources[0]?.label).not.toBe('aedar_bretagne')
+    // Credit is the licence (same shared source line as other cahier figures), not a regex extract.
+    expect(section.evidence.sources[0]?.credit).toBe('Licence Ouverte')
   })
 
-  it('keeps source attribution compact and metadata-derived', () => {
+  it('page-1 AEDAR stamp uses the shared source line (attribution as written, edition, licence) — once, never "AEDAR", no duplicated credit', () => {
     const data = aedarSummary('22001')
-    data.provenance.sources[0]!.attribution = '© OpenStreetMap contributors; données AEDAR - licence ODbL'
+    data.provenance.sources[0]!.attribution = "Lusk, d'après la BPE (INSEE), © les contributeurs d'OpenStreetMap"
+    data.provenance.sources[0]!.vintage_id = '2026-v1'
+    data.provenance.sources[0]!.licence = 'odbl'
     const section = aedarAccessSection(data, territory)
     if (section.evidence?.kind !== 'aedar-access') throw new Error('aedar-access evidence expected')
-    expect(section.evidence.source).toMatchObject({ label: 'AEDAR', version: '2026-v1', credit: '© OpenStreetMap contributors' })
+    const source = section.evidence.sources[0]!
+    // Exact reader-facing text: label + space + version + " · " + credit.
+    const rendered = `${source.label} ${source.version} · ${source.credit}`
+    expect(rendered).toBe("Lusk, d'après la BPE (INSEE), © les contributeurs d'OpenStreetMap 2026-v1 · odbl")
+    expect(rendered.match(/OpenStreetMap/gu)?.length).toBe(1)
+    expect(rendered).not.toContain('AEDAR')
+  })
+
+  it('credits every source of the cells read through the shared path (deduped): 4 identical -> 1, 2 different -> both credited', () => {
+    const four = aedarSummary('22001')
+    const base = { ...four.provenance.sources[0]! }
+    // Four identical per-level sources (same identity) -> production dedupe keeps one.
+    four.provenance.sources = [{ ...base }, { ...base }, { ...base }, { ...base }]
+    const dedupedSection = aedarAccessSection(four, territory)
+    if (dedupedSection.evidence?.kind !== 'aedar-access') throw new Error('aedar-access evidence expected')
+    expect(dedupedSection.evidence.sources).toHaveLength(1)
+    expect(dedupedSection.evidence.sources[0]?.label).toBe(base.attribution)
+
+    // Two DIFFERENT sources -> both credited (order preserved).
+    const two = aedarSummary('22001')
+    two.provenance.sources = [
+      { ...base, source_id: 'a', attribution: 'Source A', vintage_id: '2026-v1', licence: 'odbl' },
+      { ...base, source_id: 'b', attribution: 'Source B', vintage_id: '2025-v2', licence: 'lov2' },
+    ]
+    const bothSection = aedarAccessSection(two, territory)
+    if (bothSection.evidence?.kind !== 'aedar-access') throw new Error('aedar-access evidence expected')
+    expect(bothSection.evidence.sources).toHaveLength(2)
+    expect(bothSection.evidence.sources.map((s) => `${s.label} ${s.version} · ${s.credit}`)).toEqual([
+      'Source A 2026-v1 · odbl',
+      'Source B 2025-v2 · lov2',
+    ])
   })
 })
 
@@ -320,7 +361,7 @@ describe('aedarPendingPrototypeSections (#769 layout stability)', () => {
     expect(overview.evidence.meanDiversity).toBeNull()
     expect(overview.evidence.meanVolume).toBeNull()
     expect(overview.evidence.nAddresses).toBeNull()
-    expect(overview.evidence.source).toBeNull()
+    expect(overview.evidence.sources).toEqual([])
     expect(overview.evidence.comparisonLabel).toBeNull()
     expect(overview.evidence.scalars.map((scalar) => [scalar.key, scalar.value, scalar.reference])).toEqual([
       ['meanDiversity', null, null],

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { chromium } from 'playwright-core'
+import { createCanvas } from '@napi-rs/canvas'
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -150,17 +151,7 @@ try {
     const desktopPath = path.join(evidenceDir, `${key}-desktop.pdf`)
     await writeFile(desktopPath, new Uint8Array(desktop.bytes))
     const desktopAudit = await auditer(desktopPath)
-    report.push({
-      key,
-      host: 'desktop',
-      ms: Math.round(desktop.ms),
-      bytes: desktop.bytes.length,
-      heap: desktop.heap ?? null,
-      pages: desktopAudit.pages,
-      texteHash: desktopAudit.texteHash,
-      requestHash: desktop.requestHash,
-      fileName: desktop.fileName,
-    })
+    const desktopPage1 = await rasteriserPage1(desktopPath)
     await page.setViewportSize({ width: 390, height: 844 })
     const mobile = await page.evaluate((value) => window.genererCahierPdf(value), key)
     const mobilePath = path.join(evidenceDir, `${key}-mobile.pdf`)
@@ -169,6 +160,27 @@ try {
     if (mobileAudit.texteHash !== desktopAudit.texteHash || mobileAudit.pages !== desktopAudit.pages) {
       throw new Error(`Host width changed the document grammar: ${key}`)
     }
+    const mobilePage1 = await rasteriserPage1(mobilePath)
+    const page1Pixels = comparerPixels(desktopPage1, mobilePage1)
+    if (!page1Pixels.identical) {
+      throw new Error(`Host width changed page 1 pixels: ${key} ${JSON.stringify(page1Pixels)}`)
+    }
+    report.push({
+      key,
+      host: 'desktop',
+      ms: Math.round(desktop.ms),
+      bytes: desktop.bytes.length,
+      heap: desktop.heap ?? null,
+      pages: desktopAudit.pages,
+      texteHash: desktopAudit.texteHash,
+      page1Pixels: {
+        width: desktopPage1.width,
+        height: desktopPage1.height,
+        sha256: desktopPage1.sha256,
+      },
+      requestHash: desktop.requestHash,
+      fileName: desktop.fileName,
+    })
     report.push({
       key,
       host: 'mobile',
@@ -178,6 +190,7 @@ try {
       pages: mobileAudit.pages,
       texteHash: mobileAudit.texteHash,
       sameTextAsDesktop: mobileAudit.texteHash === desktopAudit.texteHash,
+      page1Pixels,
       requestHash: mobile.requestHash,
       fileName: mobile.fileName,
     })
@@ -207,26 +220,19 @@ try {
       return { name: error.name, code: error.code }
     }
   })
-  const decoded = await page.evaluate(() => window.__cahierDerniereImage ?? null)
-  const cancelDuringDecode = await page.evaluate(async () => {
-    try { await window.genererCahierPdfAnnulePendantDecodage(); return 'no-error' }
-    catch (error) { return { name: error.name, code: error.code } }
-  })
-  const cleanup = await page.evaluate(() => window.__cahierImages)
   if (assetFailure.code !== 'asset') {
-    throw new Error(`Map failure was not typed as asset: ${JSON.stringify(assetFailure)}`)
+    throw new Error(`Unfrozen capture map was not typed as asset: ${JSON.stringify(assetFailure)}`)
   }
-  if (cancel.name !== 'AbortError' || cancelDuringDecode.name !== 'AbortError') {
-    throw new Error(`Cancellation was not typed as AbortError: ${JSON.stringify({ cancel, cancelDuringDecode })}`)
+  if (cancel.name !== 'AbortError') {
+    throw new Error(`Cancellation was not typed as AbortError: ${JSON.stringify(cancel)}`)
   }
   if (badBytes.code !== 'asset') {
     throw new Error(`Bad image bytes were not typed as asset: ${JSON.stringify(badBytes)}`)
   }
-  if (!assetResponses.some((response) => response.status === 200)) {
-    throw new Error('The default image loader never fetched the served test asset.')
-  }
-  if (!decoded || decoded.width !== 2 || decoded.height !== 2 || cleanup.created !== cleanup.closed) {
-    throw new Error(`The default image decoder did not produce dimensions: ${JSON.stringify(decoded)}`)
+  // #1505 — the native reader consumes frozen bytes; a map never triggers a
+  // network fetch of an owner asset.
+  if (assetResponses.length) {
+    throw new Error(`Frozen map bytes fetched an owner asset: ${JSON.stringify(assetResponses)}`)
   }
   if (badResponses.length) {
     throw new Error(`Unexpected HTTP failures: ${JSON.stringify(badResponses)}`)
@@ -239,9 +245,6 @@ try {
     assetFailure,
     badBytes,
     cancel,
-    decoded,
-    cancelDuringDecode,
-    cleanup,
     sourceColours,
     strokeGrammar,
     lockupGap,
@@ -249,6 +252,55 @@ try {
   }, null, 2))
   if (errors.length) throw new Error(`Browser errors: ${errors.join(' | ')}`)
   console.log(`Generated ${report.length} browser PDFs in ${evidenceDir}`)
+
+async function rasteriserPage1(chemin) {
+  const data = new Uint8Array(await readFile(chemin))
+  const pdf = await getDocument({ data: Uint8Array.from(data) }).promise
+  const page = await pdf.getPage(1)
+  const viewport = page.getViewport({ scale: 1 })
+  const width = Math.ceil(viewport.width)
+  const height = Math.ceil(viewport.height)
+  const canvas = createCanvas(width, height)
+  const context = canvas.getContext('2d')
+  await page.render({ canvasContext: context, viewport, canvas }).promise
+  const pixels = context.getImageData(0, 0, width, height).data
+  const sha256 = createHash('sha256')
+    .update(Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength))
+    .digest('hex')
+  return { width, height, pixels: Uint8ClampedArray.from(pixels), sha256 }
+}
+
+function comparerPixels(desktop, mobile) {
+  const identicalSize = desktop.width === mobile.width && desktop.height === mobile.height
+  if (!identicalSize) {
+    return {
+      identical: false,
+      identicalSize,
+      desktop: { width: desktop.width, height: desktop.height, sha256: desktop.sha256 },
+      mobile: { width: mobile.width, height: mobile.height, sha256: mobile.sha256 },
+      differingPixels: null,
+    }
+  }
+  let differingPixels = 0
+  for (let index = 0; index < desktop.pixels.length; index += 4) {
+    if (desktop.pixels[index] !== mobile.pixels[index]
+      || desktop.pixels[index + 1] !== mobile.pixels[index + 1]
+      || desktop.pixels[index + 2] !== mobile.pixels[index + 2]
+      || desktop.pixels[index + 3] !== mobile.pixels[index + 3]) {
+      differingPixels += 1
+    }
+  }
+  return {
+    identical: differingPixels === 0,
+    identicalSize,
+    width: desktop.width,
+    height: desktop.height,
+    totalPixels: desktop.width * desktop.height,
+    differingPixels,
+    desktopSha256: desktop.sha256,
+    mobileSha256: mobile.sha256,
+  }
+}
 
 async function auditer(chemin) {
   const data = new Uint8Array(await readFile(chemin))

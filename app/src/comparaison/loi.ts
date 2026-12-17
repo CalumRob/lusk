@@ -482,6 +482,28 @@ export function valeursLigne(ressource: RessourceLue, ligneIndex: number): Valeu
   )
 }
 
+/**
+ * The positions of a group that carry an honest value in one row — the same
+ * eligibility predicate as `statistiqueGroupeRessource` / `rangsLigne`, for the
+ * one consumer that compares member populations across rows (the compared
+ * protected/shared partition). Never a second eligibility rule.
+ */
+export function positionsEligiblesGroupe(
+  ressource: RessourceLue,
+  ligneIndex: number,
+  groupe: Groupe,
+): readonly number[] {
+  const ligne = ligneDe(ressource, ligneIndex)
+  const taille = ligne.statuts.length
+  verifierGroupe(groupe, taille)
+  const retenues: number[] = []
+  for (const position of groupe) {
+    const resultat = resultatPropreDepuisLigne(ligne, position, echelleDeLaLigne(ressource))
+    if (resultat.valeur !== null) retenues.push(position)
+  }
+  return retenues
+}
+
 /** Competition ranks of a v2 resource row over a group; direction is not applied. */
 export function rangsLigne(ressource: RessourceLue, ligneIndex: number, groupe: Groupe): ClassementGroupe {
   return rangs(valeursLigne(ressource, ligneIndex), groupe)
@@ -856,6 +878,131 @@ export function statistiqueCohorteRessource(
 ): ResultatLoi {
   const groupe = resoudreCohorte(cohorte, contexte)
   return statistiqueGroupeRessource(ressource, ligneIndex, groupe, { reference: contexte.reference })
+}
+
+/* ------------------------------------------- Cellules acquises en cohortes */
+
+/** One member's value in an acquired Cellule (values and status already read by the law). */
+export interface ValeurCohorteLoi {
+  readonly type: string
+  readonly territory: string
+  readonly value: number | null
+  readonly status: CelluleStatus
+  readonly numerateur?: number
+  readonly denominateur?: number
+}
+
+/** An acquired Cellule at one level, read as a Cohorte row by the law. */
+export interface CohorteAlignee {
+  readonly level: TypeTerritoire
+  readonly values: readonly ValeurCohorteLoi[]
+  /** Unit scale for a composable row (Moyenne poolée); value rows are already scaled. */
+  readonly echelle?: number
+}
+
+/** A comparison cohorte row with the statistic its producer declares. */
+export interface CohorteLoi extends CohorteAlignee {
+  readonly kind: 'moyenne_poolee' | CombinaisonValeur
+}
+
+/** Result of the one law for a group over acquired cohortes. */
+export interface ResultatStatistiqueCohortes {
+  readonly kind: 'moyenne_poolee' | CombinaisonValeur
+  readonly valeur: number | null
+  readonly eligibles: number
+  readonly membresEligibles: readonly string[]
+  readonly officiel: boolean
+  readonly genre: GenreNombre
+  readonly raison: RaisonSansValeur | null
+  /** Indices in `cohorte.values` of the group members present in this row. */
+  readonly indicesGroupe: readonly number[]
+}
+
+/**
+ * The group statistic of acquired cohortes: the SAME one law as
+ * `statistiqueGroupeRessource` — an official territory (or a group equal to an
+ * EPCI / département / région) reads its own published Cellule, genre `propre`,
+ * never suppressed by the group's eligibility; otherwise Moyenne poolée × unit
+ * scale or the declared Combinaison. Eligibility is the one `aValeur`
+ * predicate: a member enters with a value-bearing status and a finite value.
+ */
+export function statistiqueCohortes(
+  cohorte: CohorteLoi,
+  cohortesOfficielles: readonly CohorteAlignee[],
+  reference: Reference,
+  groupe: Groupe,
+): ResultatStatistiqueCohortes {
+  const indexParCle = new Map(cohorte.values.map((value, index) => [`${value.type}:${value.territory}`, index]))
+  const indicesGroupe: number[] = []
+  const membresEligibles: string[] = []
+  for (const position of groupe) {
+    const membre = reference.membres[position]
+    if (!membre) {
+      throw new RangeError(`Position de groupe hors référence : ${position}.`)
+    }
+    const index = indexParCle.get(`${membre.type}:${membre.id}`)
+    if (index === undefined) continue
+    indicesGroupe.push(index)
+    const value = cohorte.values[index]!
+    if (aValeur(value.status, value.value)) membresEligibles.push(membre.id)
+  }
+  const eligibles = membresEligibles.length
+
+  const positionOfficielle = positionOfficielleDuGroupe(reference, groupe)
+  if (positionOfficielle !== null) {
+    const membreOfficiel = reference.membres[positionOfficielle]!
+    const cohorteOfficielle = [cohorte, ...cohortesOfficielles]
+      .find((candidate) => candidate.level === membreOfficiel.type)
+    const valeurOfficielle = cohorteOfficielle?.values
+      .find((value) => value.type === membreOfficiel.type && value.territory === membreOfficiel.id) ?? null
+    const servie = valeurOfficielle !== null && aValeur(valeurOfficielle.status, valeurOfficielle.value)
+    return {
+      kind: cohorte.kind,
+      valeur: servie ? valeurOfficielle.value : null,
+      eligibles,
+      membresEligibles,
+      officiel: true,
+      genre: 'propre',
+      raison: servie ? null : 'aucune-valeur',
+      indicesGroupe,
+    }
+  }
+
+  let statistique: StatistiqueGroupe
+  let genre: GenreNombre
+  if (cohorte.kind === 'moyenne_poolee') {
+    statistique = moyennePoolee(
+      {
+        numerateurs: cohorte.values.map((value) => value.numerateur ?? null),
+        denominateurs: cohorte.values.map((value) => value.denominateur ?? null),
+        statuts: cohorte.values.map((value) => value.status),
+      },
+      indicesGroupe,
+      cohorte.echelle ?? 1,
+    )
+    genre = 'groupe_exact'
+  } else {
+    statistique = combinerValeurs(
+      {
+        valeurs: cohorte.values.map((value) => (aValeur(value.status, value.value) ? value.value : null)),
+        statuts: cohorte.values.map((value) => value.status),
+      },
+      indicesGroupe,
+      cohorte.kind,
+      1,
+    )
+    genre = genreDeCombinaison(cohorte.kind)
+  }
+  return {
+    kind: cohorte.kind,
+    valeur: statistique.valeur,
+    eligibles,
+    membresEligibles,
+    officiel: false,
+    genre,
+    raison: statistique.raison,
+    indicesGroupe,
+  }
 }
 
 /**

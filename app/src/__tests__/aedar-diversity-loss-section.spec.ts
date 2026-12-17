@@ -177,4 +177,17 @@ describe('AEDAR diversity-loss map section', () => {
     expect(narrow).toMatch(/\.aedar-diversity-loss__comparison-row\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/su)
     expect(narrow).toMatch(/\.aedar-diversity-loss__comparison-copy\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/su)
   })
+
+  // Entre 561 et 760 px de conteneur, la légende occupe toute la largeur et
+  // `auto-fit` éclatait la rangée en pistes de ~1 px (Chrome) : les deux cartes
+  // doivent garder les deux pistes explicites, avec leur explication dessous.
+  it('garde deux pistes de cartes à 561–760 px de conteneur', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src', 'fiche', 'prototype', 'AedarDiversityLossMapsCahier.vue'), 'utf8')
+    const medium = source.slice(
+      source.indexOf('@container (max-width: 760px)'),
+      source.indexOf('@container (max-width: 560px)'),
+    )
+    expect(medium).toMatch(/\.aedar-diversity-loss__comparison-row\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/su)
+    expect(medium).toMatch(/\.aedar-diversity-loss__comparison-copy\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/su)
+  })
 })

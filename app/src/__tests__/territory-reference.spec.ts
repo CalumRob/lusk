@@ -2,12 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
-import TerritoireView from '../views/TerritoireView.vue'
-import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '../payload/themeCatalogue'
 import { TRANSPORT_DEADLINE_MS } from '../payload/transportDeadline'
 import {
   chargerReferenceTerritoires,
@@ -17,8 +14,6 @@ import {
 } from '../payload/territoryReference'
 import type { ChargerReferenceTerritoires } from '../payload/territoryReference'
 import { PayloadError, validerTerritoires } from '../payload/validate'
-import { routes } from '../router'
-import { nativeCatalogueResponse, nativeBatchResponse, nativeReadFixture } from './helpers/semanticApiFixtures'
 
 const referenceBrute = JSON.parse(readFileSync(
   resolve(process.cwd(), '../public/data/territoires.json'), 'utf8'))
@@ -225,118 +220,3 @@ describe('useTerritoryReference — identité de route, relecture, réponses tar
   })
 })
 
-describe('fiche montée — bootstrap référence sur la route (#868)', () => {
-  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
-
-  it('rend un échec de référence borné, jamais un chargement figé, puis réessaie la même requête', async () => {
-    vi.useFakeTimers()
-    try {
-      let referenceSuspendue = true
-      const fetchApi = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input)
-        if (url !== '/data/territoires.json') {
-          if (url === '/api/resources') return Promise.resolve(nativeCatalogueResponse())
-          if (url === '/api/resources/read-batch') {
-            const { items } = JSON.parse(String(init?.body)) as { items: Array<Record<string, any>> }
-            return Promise.resolve(nativeBatchResponse(items, (item, resource) =>
-              nativeReadFixture(item, resource, { syntheticProfileComparisons: true })))
-          }
-          if (url.startsWith('/data/theme_') && url.endsWith('.json')) {
-            return Promise.resolve(new Response(readFileSync(
-              resolve(process.cwd(), '../public/data', url.slice('/data/'.length)), 'utf8'), { status: 200 }))
-          }
-          return Promise.reject(new Error(`Requête interdite: ${url}`))
-        }
-        if (!referenceSuspendue) return Promise.resolve(reponseReference())
-        return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort',
-            () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
-        })
-      })
-      vi.stubGlobal('fetch', fetchApi)
-
-      const router = createRouter({ history: createMemoryHistory(), routes })
-      await router.push('/territoire/commune/22001?theme=programmes')
-      await router.isReady()
-      const wrapper = mount(TerritoireView, {
-        global: {
-          plugins: [router],
-          provide: { [THEME_METADATA_CHARGER_KEY]: chargerMetadonneesTheme },
-        },
-      })
-
-      await vi.advanceTimersByTimeAsync(TRANSPORT_DEADLINE_MS)
-      await wrapper.vm.$nextTick()
-      // The critical identity read is bounded: the existing typed page error is
-      // shown, so `chargementFiche` can never stay true forever.
-      expect(wrapper.get('.etat-erreur').text()).toContain('Impossible de charger les données de la fiche.')
-
-      referenceSuspendue = false
-      await wrapper.get('.etat-erreur button').trigger('click')
-      for (let turn = 0; turn < 40; turn += 1) await Promise.resolve()
-      await wrapper.vm.$nextTick()
-      expect(wrapper.find('.etat-erreur').exists()).toBe(false)
-      expect(wrapper.find('h1').text()).toBe('Allineuc')
-      expect(fetchApi.mock.calls.filter(([input]) => String(input) === '/data/territoires.json')).toHaveLength(2)
-      wrapper.unmount()
-    } finally { vi.useRealTimers() }
-  }, 60000)
-
-  it('une seule charge de référence pendant la navigation, aucun modèle ni table globale, portée scopée à la commune courante', async () => {
-    const requetes: string[] = []
-    const lots: Array<Array<Record<string, any>>> = []
-    const fetchApi = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      requetes.push(url)
-      if (url === '/data/territoires.json') return reponseReference()
-      if (url.startsWith('/data/theme_') && url.endsWith('.json')) {
-        return new Response(readFileSync(resolve(process.cwd(), '../public/data', url.slice('/data/'.length)), 'utf8'), { status: 200 })
-      }
-      if (url === '/api/resources') return nativeCatalogueResponse()
-      if (url === '/api/resources/read-batch') {
-        const { items } = JSON.parse(String(init?.body)) as { items: Array<Record<string, any>> }
-        lots.push(items)
-        return nativeBatchResponse(items, (item, resource) => nativeReadFixture(item, resource, { syntheticProfileComparisons: true }))
-      }
-      throw new Error(`Requête interdite: ${url}`)
-    })
-    vi.stubGlobal('fetch', fetchApi)
-
-    const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push('/territoire/commune/22001?theme=programmes')
-    await router.isReady()
-    const wrapper = mount(TerritoireView, {
-      global: {
-        plugins: [router],
-        provide: { [THEME_METADATA_CHARGER_KEY]: chargerMetadonneesTheme },
-      },
-    })
-    await flushPromises()
-    expect(wrapper.find('h1').text()).toBe('Allineuc')
-
-    // La portée EPCI suit la commune courante : la sélection typée vise SON EPCI
-    // (résolu depuis la référence), jamais celui de la commune précédente.
-    await router.push('/territoire/commune/22002?theme=programmes&comparaison=epci')
-    await flushPromises()
-    expect(wrapper.find('h1').text()).toBe('Andel')
-    const epci22002 = referenceValidee.find((t) => t.type === 'epci' &&
-      t.territoire === referenceValidee.find((c) => c.territoire === '22002')!.epci)!
-    const selections = lots.flat().filter((item) => item.intent.kind === 'selected_comparison')
-    expect(selections.length).toBeGreaterThan(0)
-    // #860 — la sélection typée vise la cohorte communale développée de SON EPCI
-    const epci22002Communes = referenceValidee
-      .filter((t) => t.type === 'commune' && t.epci === epci22002.territoire)
-      .map((t) => ({ type: 'commune' as const, id: t.territoire }))
-      .sort((a, b) => a.id.localeCompare(b.id))
-    expect(selections.at(-1)!.intent.members).toEqual(epci22002Communes)
-
-    // Une seule lecture de la référence pour toute la navigation ; jamais de
-    // modèle par territoire ni de tables numériques globales.
-    expect(requetes.filter((url) => url === '/data/territoires.json')).toHaveLength(1)
-    expect(requetes.some((url) => url.includes('modeles-lecture'))).toBe(false)
-    expect(requetes.some((url) => url.startsWith('/data/indicateurs_') || url.startsWith('/data/histoires_'))).toBe(false)
-    // Les lectures natives du thème actif ont bien eu lieu.
-    expect(lots.flat().some((item) => item.intent.kind === 'facts')).toBe(true)
-    wrapper.unmount()
-  }, 20000)
-})

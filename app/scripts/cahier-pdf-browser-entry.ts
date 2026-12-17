@@ -43,29 +43,6 @@ const capturesDenses: Record<string, ReturnType<typeof captureCourbeDense>> = {
 }
 
 const assetPath = '/cahier-pdf-fixture-map.png'
-const imageReceipt = { created: 0, closed: 0, width: 0, height: 0 }
-;(window as any).__cahierImages = imageReceipt
-let afterDecode: (() => void) | undefined
-
-// Record the production decoder result for the harness receipt; the loader
-// itself is untouched and still fetches the served asset.
-const createBitmap = globalThis.createImageBitmap
-if (typeof createBitmap === 'function') {
-  globalThis.createImageBitmap = (async (...args: Parameters<typeof createBitmap>) => {
-    const bitmap = await createBitmap(...args)
-    imageReceipt.created += 1
-    imageReceipt.width = bitmap.width
-    imageReceipt.height = bitmap.height
-    const close = bitmap.close.bind(bitmap)
-    bitmap.close = () => { imageReceipt.closed += 1; close() }
-    ;(window as unknown as { __cahierDerniereImage?: { width: number; height: number } }).__cahierDerniereImage = {
-      width: bitmap.width,
-      height: bitmap.height,
-    }
-    afterDecode?.()
-    return bitmap
-  }) as typeof createImageBitmap
-}
 
 function withServedMaps(capture: any, url = assetPath): any {
   const maps = capture?.capabilities?.maps
@@ -96,7 +73,6 @@ async function generer(
   captureOverride?: any,
   abort = false,
   served = true,
-  abortAfterDecode = false,
 ): Promise<ResultatPdf> {
   const memoire = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
   const source = captureOverride ?? capturesDenses[key] ?? capturePdfFixture(key as PdfFixtureSectionKey)
@@ -109,7 +85,6 @@ async function generer(
   const controller = new AbortController()
   if (abort) controller.abort()
   const debut = performance.now()
-  if (abortAfterDecode) afterDecode = () => controller.abort()
   const empreinte = async (): Promise<string> => {
     const digest = await crypto.subtle.digest(
       'SHA-256',
@@ -117,7 +92,6 @@ async function generer(
     )
     return [...new Uint8Array(digest)].map((octet) => octet.toString(16).padStart(2, '0')).join('')
   }
-  try {
   const artifact = await composerCahierPdf(projection.request, {
     signal: controller.signal,
     urlPublique: `https://lusk.test/territoire/commune/22001?theme=mobilite#section-${key}`,
@@ -129,9 +103,6 @@ async function generer(
     ms: performance.now() - debut,
     heap: memoire,
     requestHash: await empreinte(),
-  }
-  } finally {
-    afterDecode = undefined
   }
 }
 
@@ -147,11 +118,23 @@ async function generer(
 }).genererCahierPdfAvecCarte = async (url) => {
   const capture: any = capturePdfFixture('aedar-car-overview')
   const maps = capture.capabilities.maps
+  // #1505 — the native reader consumes frozen capture bytes and never fetches
+  // the owner URL: exercise the unfrozen capture and undecodable frozen bytes.
+  const bad = url.includes('bad-map')
   return generer('asset-failure', {
     ...capture,
     capabilities: {
       ...capture.capabilities,
-      maps: { ...maps, items: maps.items.map((item: any) => ({ ...item, inlineUrl: url })) },
+      maps: {
+        ...maps,
+        items: maps.items.map((item: any) => ({
+          ...item,
+          inlineUrl: url,
+          bytes: bad
+            ? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).buffer
+            : undefined,
+        })),
+      },
     },
   }, false, false)
 }
@@ -159,8 +142,6 @@ async function generer(
 ;(window as unknown as {
   genererCahierPdfAnnule: (key: string) => Promise<ResultatPdf>
 }).genererCahierPdfAnnule = (key) => generer(key, undefined, true)
-
-;(window as any).genererCahierPdfAnnulePendantDecodage = () => generer('aedar-car-overview', undefined, false, true, true)
 
 // Independent browser CSS engine, not the PDF resolver, owns the expected RGB.
 ;(window as any).auditerCahierCouleurs = () => {

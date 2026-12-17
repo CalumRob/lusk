@@ -2,9 +2,9 @@
  * Semantic assembly of AEDAR evidence for Mobilité. ThemeContent owns the
  * wording; the renderer lays sections out through the shared Cahier primitives.
  */
-import type { AedarFetchResult, AedarTerritorySummary } from './aedarApiClient'
-import { aedarAggregateComparisonCell, aedarComparisonRank } from './aedarComparisonClient'
-import type { AedarComparisonEvidence, AedarComparisonRequest } from './aedarComparisonClient'
+import type { AedarFetchResult, AedarTerritorySummary } from './aedarV2Contract'
+import { aedarAggregateComparisonCell, aedarComparisonRank } from './aedarV2Contract'
+import type { AedarComparisonEvidence, AedarComparisonRequest } from './aedarV2Contract'
 import { aedarTimeRampSummary, AEDAR_AGGREGATE_READING_MEASURES, AEDAR_EQUIPMENT_QUANTILE_STATISTICS } from './aedarTimeRampFacts'
 import { AEDAR_EQUIPMENT_BUCKET_THRESHOLD, classifyAedarEquipmentTypes } from './aedarEquipmentBuckets'
 import { AEDAR_TYPEQU_BPE_YEAR, AEDAR_TYPEQU_REGISTRY } from './aedarTypequRegistry'
@@ -13,6 +13,7 @@ import type { AedarDiversityLossMapMetadata } from './aedarDiversityLossMaps'
 import type { AedarTimeRampValues } from './aedarTimeRampFacts'
 import type { ComparisonRank, TerritoryIdentity } from './territoryFacts'
 import { emphasis, link, modeEmphasis, text, territoryLead, territoryTypeLabel } from './themeContent'
+import { uniqueSources } from './sourceRegister'
 import type { AedarAccessSection, AedarCarAccessOverviewSection, AedarDiversityLossSection, AedarEquipmentExplorerSection, AedarEquipmentProfileSection, AedarEvidenceSource, AedarRampMode, AedarTimeRampEvidence, TextBlock } from './themeContent'
 
 /** Blank map slots and the highlighted ramp horizon share the provisional AEDAR15 horizon. */
@@ -205,7 +206,7 @@ export function aedarAccessSection(
         value: diversityGapValue,
         prose: diversityGapProse,
       },
-      source: aedarEvidenceSource(data),
+      sources: aedarEvidenceSources(data),
       availability,
       provenance,
     },
@@ -215,23 +216,27 @@ export function aedarAccessSection(
   }
 }
 
-function aedarEvidenceSource(data: AedarReady | AedarTerritorySummary): AedarEvidenceSource | null {
-  const source = data.provenance.sources[0]
-  if (!source) return null
-  return {
-    label: source.attribution.toUpperCase().includes('AEDAR') ? 'AEDAR' : source.attribution || 'Source',
+function aedarEvidenceSources(data: AedarReady | AedarTerritorySummary): AedarEvidenceSource[] {
+  // Same shared source line as every other cahier figure: the descriptor's
+  // attribution as written, the vintage edition, licence and url. No second
+  // credit format and no internal code name. Credit EVERY source read, deduped
+  // through the same shared identity as other figures.
+  const contentVersion = 'facts' in data ? data.contentVersion : data.aedarContentVersion
+  const mapped = data.provenance.sources.map((source) => ({
+    label: source.attribution || 'Source',
     version: source.vintage_id,
     url: source.source_url,
-    credit: source.attribution.match(/©\s*[^;—]+/u)?.[0]?.trim() ?? null,
-    // #1021 — the native source-record identity, licence and clocks are carried
+    credit: source.licence ?? null,
+    // #1021 - the native source-record identity, licence and clocks are carried
     // additively; display copy above stays untouched.
     sourceId: source.source_id,
     licence: source.licence,
     referenceDate: source.reference_date,
     publicationDate: source.publication_date,
-    contentVersion: 'facts' in data ? data.contentVersion : data.aedarContentVersion,
+    contentVersion,
     referenceContentVersion: data.referenceContentVersion,
-  }
+  }))
+  return uniqueSources(mapped)
 }
 
 /** Read the producer-published 15-minute means; the app never rebuilds them from TYPEQU facts. */
@@ -244,18 +249,13 @@ function carAccessMeans(data: AedarTerritorySummary) {
       ? reading.value : null
   }
   const first = data.readings[0]
-  const source = data.provenance.sources[0]
-  const commonSource = Boolean(first && source && data.provenance.sources.length === 1 &&
-    data.readings.every((reading) => reading.source_id === source.source_id && reading.vintage_id === source.vintage_id &&
-      reading.source_url === source.source_url && reading.licence === source.licence &&
-      reading.attribution === source.attribution && reading.reference_date === source.reference_date &&
-      reading.publication_date === source.publication_date))
   return {
     meanDiversity: valueFor('count_15_car_share'),
     meanVolume: valueFor('count_15_car_mean'),
     nAddresses: first?.n_addresses !== null && first?.n_addresses !== undefined && first.n_addresses > 0
       ? first.n_addresses : null,
-    source: commonSource ? aedarEvidenceSource(data) : null,
+    // Credit every source of the cells read (deduped), same shared path as other figures.
+    sources: aedarEvidenceSources(data),
   }
 }
 
@@ -296,7 +296,7 @@ function carOverviewProse(horizonMinutes: number): readonly TextBlock[] {
   return [[
     text(`La diversité décrit le nombre de différents types d’équipements (catégories BPE) accessibles sur un total de ${AEDAR_TYPEQU_REGISTRY.length} catégories recensées. Ici, elle est définie sur la base de trajets de ${horizonMinutes} minutes. Les carreaux de la carte sont colorés en fonction de la diversité médiane des adresses qu’ils couvrent.`),
   ], [
-    text('Le nombre d’établissements ci-dessous décrit le volume de l’offre, y compris plusieurs établissements d’un même type. Ces moyennes incluent les adresses sans accès. Pour une sélection, la moyenne du groupe est pondérée par le nombre d’adresses résidentielles de chaque territoire ; les courbes suivent cette règle cellule par cellule. Le classement des moyennes d’ensemble n’est pas disponible.'),
+    text('Le nombre d’établissements ci-dessous décrit le volume de l’offre, y compris plusieurs établissements d’un même type. Ces moyennes incluent les adresses sans accès. Pour une sélection, la moyenne du groupe est pondérée par le nombre d’adresses résidentielles de chaque territoire ; les courbes suivent cette règle cellule par cellule.'),
   ]]
 }
 
@@ -373,7 +373,7 @@ export function aedarCarAccessOverviewSection(
       comparisonLabel: scalars.some((scalar) => scalar.reference !== null)
         ? comparison?.label ?? (reference ? `Moyenne de ${reference.label}` : null) : null,
       unitIntroduction: carOverviewUnitIntroduction(territory, nAddresses, source?.source_url ?? null),
-      availability, source: means.source,
+      availability, sources: means.sources,
       prose: carOverviewProse(horizonMinutes),
     },
   }
@@ -403,7 +403,7 @@ export function aedarPendingCarAccessOverviewSection(territory: TerritoryIdentit
       scalarFigureTitle: carOverviewScalarFigureTitle(horizonMinutes),
       comparisonLabel: null,
       unitIntroduction: carOverviewUnitIntroduction(territory, null, null),
-      availability: 'incomplete', source: null,
+      availability: 'incomplete', sources: [],
       prose: carOverviewProse(horizonMinutes),
     },
   }
@@ -425,7 +425,7 @@ export function aedarEquipmentProfileSection(data: AedarReady): AedarEquipmentPr
       threshold: AEDAR_EQUIPMENT_BUCKET_THRESHOLD,
       initialHorizonMinutes: AEDAR_PROTOTYPE_HORIZON_MINUTES,
       figureTitle: aedarWaffleTitre(),
-      source: aedarEvidenceSource(data),
+      sources: aedarEvidenceSources(data),
       prose: [[
         text('Chaque case représente un type BPE, classé une seule fois selon le mode le plus lent qui donne accès à au moins '),
         emphasis(`${Math.round(AEDAR_EQUIPMENT_BUCKET_THRESHOLD * 100)}%`, 'neutral'),
@@ -486,7 +486,7 @@ export function aedarEquipmentExplorerSection(data: AedarReady, options: AedarAc
       distributionValueUnit: 'établissement',
       distributionDescription: 'Les barres montrent les seuils publiés : minimum, déciles et maximum.',
       distributionUnavailableDescription: 'Distribution indisponible pour ce type d’équipement et cet horizon.',
-      source: aedarEvidenceSource(data),
+      sources: aedarEvidenceSources(data),
     },
     provenance: data.provenance.sources.map((source) => source.source_id),
     lecture: null,
@@ -532,7 +532,7 @@ export function aedarPrototypeSections(
   }
   if (options.lossMapMetadata) {
     return [carOverview, aedarDiversityLossSection(options.lossMapMetadata, territory,
-      summary ? aedarEvidenceSource(summary) : detail ? aedarEvidenceSource(detail) : null), access, equipmentProfile, equipmentExplorer]
+      summary ? aedarEvidenceSources(summary) : detail ? aedarEvidenceSources(detail) : []), access, equipmentProfile, equipmentExplorer]
   }
   return [carOverview, access, equipmentProfile, equipmentExplorer]
 }

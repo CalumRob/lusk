@@ -5,88 +5,30 @@ import { invalidateSemanticItems, invalidateSemanticReadsForTarget, publicationF
 import type { SemanticReadItem } from '@/payload/semanticResourceClient'
 import { PayloadError } from '@/payload/validate'
 import { isCelluleStatus } from '@/payload/celluleStatus'
+import type {
+  AedarApiResponse,
+  AedarFact,
+  AedarFetchOptions,
+  AedarFetchResult,
+  AedarProvenance,
+  AedarSummaryFetchResult,
+  AedarTerritoryIdentity,
+  AedarTerritorySummaryReading,
+  AedarTerritoryType,
+} from './aedarV2Contract'
 
-export type AedarTerritoryType = 'commune' | 'epci' | 'departement' | 'region'
-
-export interface AedarTerritoryIdentity {
-  territory_type: AedarTerritoryType
-  territory_id: string
-}
-
-export interface AedarFact {
-  territory_id: string
-  territory_type: AedarTerritoryType
-  typequ: string
-  typequ_label: string
-  identity: Record<string, string | null>
-  n_addresses: number
-  n_observed: number
-  coverage_status: string
-  measures: Record<string, number | null>
-  source_id: string
-  vintage_id: string
-  source_url: string
-  licence: string
-  attribution: string
-  reference_date: string | null
-  publication_date: string | null
-}
-
-export interface AedarApiResponse {
-  territory: AedarTerritoryIdentity
-  content_version: string
-  reference_content_version: string
-  limit: number
-  offset: number
-  facts: AedarFact[]
-}
-
-export interface AedarProvenance {
-  contentVersion: string
-  sources: Array<Pick<AedarFact, 'source_id' | 'vintage_id' | 'source_url' | 'licence' | 'attribution' | 'reference_date' | 'publication_date'>>
-}
-
-export type AedarFetchResult =
-  | { status: 'ready'; facts: AedarFact[]; contentVersion: string; referenceContentVersion: string; provenance: AedarProvenance }
-  | { status: 'error'; error: { code: 'unknown-territory' | 'publication-unavailable' | 'network' | 'invalid-response'; message: string } }
-
-export interface AedarTerritorySummaryReading extends Pick<AedarFact, 'source_id' | 'vintage_id' | 'source_url' | 'licence' | 'attribution' | 'reference_date' | 'publication_date'> {
-  measure: string
-  value: number | null
-  /** The reading's Statut de Cellule: a summary is either measured or not available. */
-  status: 'measured' | 'not_available'
-  n_typequ: number | null
-  n_addresses: number | null
-  n_observed: number | null
-  coverage_status: string | null
-  statistic: 'direct'
-}
-
-export interface AedarTerritorySummary {
-  territory: AedarTerritoryIdentity
-  summaryContentVersion: string
-  aedarContentVersion: string
-  referenceContentVersion: string
-  readings: readonly AedarTerritorySummaryReading[]
-  provenance: AedarProvenance
-}
-
-export type AedarSummaryFetchResult =
-  | { status: 'ready'; summary: AedarTerritorySummary }
-  | { status: 'error'; error: { code: 'unknown-territory' | 'publication-unavailable' | 'network' | 'invalid-response'; message: string } }
-
-export interface AedarFetchOptions {
-  typequ?: string[]
-  measures?: string[]
-  /** Local cache/compatibility guard; not an API request field. */
-  expectedContentVersion?: string
-  expectedReferenceContentVersion?: string
-  /**
-   * #1002 — caller-scoped demand lifetime. It never aborts the shared read, but
-   * a queued batch nobody waits on any more is not started off-screen.
-   */
-  signal?: AbortSignal
-}
+export type {
+  AedarApiResponse,
+  AedarFact,
+  AedarFetchOptions,
+  AedarFetchResult,
+  AedarProvenance,
+  AedarSummaryFetchResult,
+  AedarTerritoryIdentity,
+  AedarTerritorySummary,
+  AedarTerritorySummaryReading,
+  AedarTerritoryType,
+} from './aedarV2Contract'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

@@ -15,6 +15,7 @@ import { LIBELLES_DENSITE_V2 } from '@/contenu/territoireV2'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire, TerritoireType } from '@/payload/types'
 import type { CohortSource } from '@/cellules/types'
+import { uniqueSources } from '@/fiche/content/sourceRegister'
 import { avertirLibelleManquant } from './avertir'
 
 function libelleHumain(libelle: string | undefined, contexte: string): string {
@@ -44,15 +45,7 @@ export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource
 }
 
 function sourcesDeclareesDe(descripteur: Descripteur): CohortSource[] {
-  const vus = new Set<string>()
-  const sources: CohortSource[] = []
-  for (const source of descripteur.sources) {
-    const key = `${source.source_id}|${source.vintage_id}`
-    if (vus.has(key)) continue
-    vus.add(key)
-    sources.push(sourceDepuisDescripteur(source))
-  }
-  return sources
+  return uniqueSources(descripteur.sources.map(sourceDepuisDescripteur))
 }
 
 /** La déclaration Cellule d'un descripteur v2 : axes, clés et libellés de la table. */

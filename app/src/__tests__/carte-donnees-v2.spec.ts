@@ -109,6 +109,38 @@ function installer() {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('carte v2 — modèles de ressources depuis le catalogue', () => {
+  it('cite toutes les sources déclarées par le descripteur, jamais la seule première', async () => {
+    const deuxSources = ressourcesFixture.map((resource): RessourceV2Fixture =>
+      resource.id !== 'part_passoires'
+        ? resource
+        : {
+          ...resource,
+          sources: [
+            {
+              source_id: 'source_a', vintage_id: '2023', observation_date: '2023-01-01',
+              publication_date: '2026-01-01', license: 'lov2', attribution: 'Producteur A',
+              url: 'https://example.test/a',
+            },
+            {
+              source_id: 'source_b', vintage_id: '2024', observation_date: '2024-01-01',
+              publication_date: '2026-02-01', license: 'odbl', attribution: 'Producteur B',
+              url: 'https://example.test/b',
+            },
+          ],
+        })
+    vi.stubGlobal('fetch', creerApiV2Fixture({ reference: territoiresFixture, ressources: deuxSources }))
+    const [, catalogueLue] = await Promise.all([reference(), catalogue()])
+    const modele = modelesRessourcesCarte(catalogueLue).find((candidat) => candidat.id === 'part_passoires')!
+    expect(modele.sources.map((source) => source.name)).toEqual(['Producteur A', 'Producteur B'])
+    expect(modele.sources.map((source) => source.url)).toEqual([
+      'https://example.test/a', 'https://example.test/b',
+    ])
+    expect(modele.sourcesLigne).toContain('Producteur A 2023')
+    expect(modele.sourcesLigne).toContain('Producteur B 2024')
+    expect(modele.sourcesLigne).not.toContain('source_a')
+    expect(modele.sourcesLigne).not.toContain('source_b')
+  })
+
   it('porte les libellés de la table unique et la ligne de sources du formateur de l’Atelier', async () => {
     vi.stubGlobal('fetch', installer())
     const [referenceLue, catalogueLue] = await Promise.all([reference(), catalogue()])

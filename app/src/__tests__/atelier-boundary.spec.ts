@@ -105,6 +105,23 @@ describe('atelier — confinement de la valeur dérivée (ADR-0046)', () => {
     expect(Object.keys(rendue.nonTracees.territories[0]!).sort()).toEqual(['reasons', 'territory'])
   })
 
+  it('cite toutes les sources servies d’une cellule, jamais la seule première', () => {
+    const sources: CohortSource[] = [
+      { sourceId: 'insee_rp', name: 'INSEE — Recensement', vintageId: '2023' },
+      { sourceId: 'cog_passage', name: 'INSEE — COG', vintageId: '2025' },
+    ]
+    const base = cohortAvecValeur(10)
+    const cohort: AdmittedCohort = {
+      ...base,
+      values: base.values.map((value) => ({ ...value, sources })),
+    }
+    const rendue = joinFigures({
+      state: figureState({ cell: densiteCell }),
+      discovery: atelierDiscoveryFixture, reference: atelierReferenceFixture, cohorts: [cohort],
+    })[0]!
+    expect(rendue.sources).toEqual(sources)
+  })
+
   it('une valeur publiée traverse la jointure sans être recalculée', () => {
     const published = 0.30000000000000004
     const cohort = cohortAvecValeur(published)

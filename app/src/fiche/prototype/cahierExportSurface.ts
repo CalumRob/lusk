@@ -62,6 +62,102 @@ export function selectorList(value: string): string[] {
   return parts.filter(Boolean)
 }
 
+/**
+ * Neutralise a viewport media rule for the export host only: append a
+ * `:not(...)` guard to each selector's subject compound selector so the rule
+ * keeps styling the live page but no longer applies inside the fixed desktop
+ * sheet. Pseudo-elements stay at the end of their selector.
+ */
+export function exclureHoteDesSelecteurs(selectorText: string, hostClass: string): string {
+  const exclusion = `:not(.${hostClass}, .${hostClass} *)`
+  return selectorList(selectorText).map((selector) => {
+    const trimmed = selector.trim()
+    if (!trimmed) return trimmed
+    const pseudo = trimmed.match(/((?:::[A-Za-z-]+(?:\([^)]*\))?)+)$/u)
+    if (pseudo && pseudo.index && pseudo.index > 0) {
+      const base = trimmed.slice(0, pseudo.index)
+      return `${base}${exclusion}${pseudo[0]}`
+    }
+    return `${trimmed}${exclusion}`
+  }).join(', ')
+}
+
+/**
+ * Restreint un sélecteur à l'intérieur de l'hôte d'export (l'inverse de
+ * l'exclusion) : une règle média bureau inactive sur un téléphone est rejouée
+ * dans l'hôte seul, jamais sur la page vivante. Un sélecteur de racine vise
+ * l'hôte lui-même pour que ses variables CSS s'appliquent à ses descendants.
+ * `:where(...)` garde la spécificité d'origine de la règle.
+ */
+export function restreindreAuHote(selectorText: string, hostClass: string): string {
+  const hote = `:where(.${hostClass})`
+  return selectorList(selectorText).map((selector) => {
+    const trimmed = selector.trim()
+    if (!trimmed) return trimmed
+    if (/^(:root|html|body)(?=$|[\s.:#[>+~])/u.test(trimmed)) {
+      return trimmed.replace(/^(?::root|html|body)/u, hote)
+    }
+    return `${hote} ${trimmed}`
+  }).join(', ')
+}
+
+/**
+ * Réécrit les unités de viewport d'une valeur CSS à une taille de viewport de
+ * référence : l'hôte d'export est une feuille fixe, mais `vw`/`vh` suivent le
+ * viewport réel de l'appareil. Les règles concernées sont rejouées scopées sur
+ * l'hôte à la place de leurs unités, jamais recopiées à la main.
+ */
+export function reecrireUnitesViewport(
+  valeur: string,
+  viewport: { readonly widthPx: number; readonly heightPx: number },
+): string {
+  const petit = Math.min(viewport.widthPx, viewport.heightPx)
+  const grand = Math.max(viewport.widthPx, viewport.heightPx)
+  return valeur.replace(
+    /(?<![\w.-])(\d+(?:\.\d+)?|\.\d+)([sld]?v(?:w|h|min|max))\b/giu,
+    (_correspondance, nombre: string, unite: string) => {
+      const base = unite.toLowerCase().replace(/^[sld]/, '')
+      const facteur = base === 'vw' ? viewport.widthPx / 100
+        : base === 'vh' ? viewport.heightPx / 100
+          : base === 'vmin' ? petit / 100
+            : grand / 100
+      const px = Number((Number(nombre) * facteur).toFixed(6))
+      return `${px}px`
+    },
+  )
+}
+
+/**
+ * Évalue une media query comme pour un viewport de `largeurPx` CSS pixels, les
+ * autres caractéristiques (préférences, appareil) restant évaluées par
+ * `matchVue` sur le viewport réel. L'hôte d'export reproduit toujours la
+ * lecture bureau : une règle `max-width` est suspendue dans l'hôte, une règle
+ * `min-width` y est rejouée même sur téléphone.
+ */
+export function mediaActifALaLargeur(
+  media: string,
+  largeurPx: number,
+  matchVue: (query: string) => boolean,
+): boolean {
+  return selectorList(media).some((query) => {
+    const conditions = [...query.matchAll(/\(\s*(min|max)-width\s*:\s*([\d.]+)px\s*\)/giu)]
+    if (conditions.length === 0) return matchVue(query)
+    for (const [, sens, valeur] of conditions) {
+      const seuil = Number(valeur)
+      if (!Number.isFinite(seuil)) return false
+      if (sens!.toLowerCase() === 'min' && largeurPx < seuil) return false
+      if (sens!.toLowerCase() === 'max' && largeurPx > seuil) return false
+    }
+    const reste = query
+      .replace(/\(\s*(min|max)-width\s*:\s*[\d.]+px\s*\)/giu, '')
+      .replace(/\b(?:only\s+)?(?:screen|all)\b/giu, '')
+      .replace(/\band\b/giu, ' ')
+      .replace(/\(\s*\)/gu, ' ')
+      .trim()
+    return reste.length === 0 ? true : matchVue(reste)
+  })
+}
+
 /** The mount's hide list, built from the one owned prose list — never a second
  *  copy. The evidence-stamp role is applied only in the document route; the
  *  figure route keeps in-figure sources as before. */

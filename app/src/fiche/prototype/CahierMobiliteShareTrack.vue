@@ -75,7 +75,7 @@ const referenceLabel = computed(() => mobiliteShareVisibleLabel(reference.value,
 /** The published share's position, clamped to the bar frame, never re-based. */
 function percentPosition(candidate: number | null): number {
   if (candidate === null) return 0
-  return Math.max(0, Math.min(100, candidate * 100))
+  return Math.max(0, Math.min(100, candidate))
 }
 
 const fillPercent = computed(() => percentPosition(value.value))

@@ -55,6 +55,14 @@ describe('verify-mobile-cahier-overflow — fixture wiring (no browser)', () => 
     expect(script).toContain('makeApiHandlers')
   })
 
+  it('keeps the v2 overflow fixture hermetic by default (#1505)', () => {
+    expect(script).toContain('v2Fixture: v2FixtureRoute')
+    expect(script).toContain("process.env.LUSK_OVERFLOW_LOCAL_API === '1'")
+    expect(script).not.toContain("if (!process.env.LUSK_API_ORIGIN) process.env.LUSK_API_ORIGIN = 'http://127.0.0.1:18089'")
+    expect(script).toContain('/api/v2/targets/tous_territoires')
+    expect(script).toContain('/api/v2/catalogue')
+  })
+
   it('keeps the page-2 ratio anatomy under the strict mobile contract (#974)', () => {
     expect(script).toContain('.mobilite-ratio-scalar')
     expect(script).toContain("['bike', 'divide', 'car'], ['charging', 'divide', 'fuel']")

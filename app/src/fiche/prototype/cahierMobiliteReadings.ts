@@ -21,7 +21,7 @@ import type {
   MobiliteRaccordementEvidence,
   MobiliteShareEvidence,
 } from '@/fiche/content/themeContent'
-import type { ComparisonRank } from '@/fiche/content/territoryFacts'
+import { comparaisonSansStatistique, libelleStatistiqueReference, type ComparisonRank } from '@/fiche/content/territoryFacts'
 import { formatServedRank, formatServedRankAria, puceRangDirection } from '@/fiche/figureGrammaire'
 import { LIBELLES_DIRECTION } from '@/methodes/indicateurs'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
@@ -93,7 +93,7 @@ export function mobiliteBarReferenceValue(category: MobiliteBarCategoryEvidence)
 type FactComparison = NonNullable<ContentFact['fact']['comparison']>
 
 export function mobiliteComparisonStatistic(comparison: FactComparison | null | undefined): string {
-  return comparison?.reference?.kind === 'mean' ? 'moyenne' : 'médiane'
+  return libelleStatistiqueReference(comparison?.reference?.kind).toLocaleLowerCase('fr-FR')
 }
 
 export function mobiliteComparisonDirection(comparison: FactComparison | null | undefined): string | null {
@@ -101,7 +101,7 @@ export function mobiliteComparisonDirection(comparison: FactComparison | null | 
 }
 
 export function mobiliteComparisonScopeOnly(label: string | null): string | null {
-  return label?.replace(/^(?:Médiane|Moyenne) des /u, '') ?? null
+  return comparaisonSansStatistique(label)
 }
 
 export function mobiliteComparisonDescription(
@@ -540,10 +540,6 @@ export function mobiliteShareReference(options: {
   return fact.reference.value
 }
 
-function shareScaledValue(figure: CahierMobiliteShareInput, value: number): number {
-  return figure.unit.trim() === '%' ? value * 100 : value
-}
-
 /** The served unit, never an invented percentage. */
 export function mobiliteShareDisplayUnit(figure: CahierMobiliteShareInput): string {
   return figure.unit.trim() || '%'
@@ -554,7 +550,7 @@ export function mobiliteShareVisibleLabel(value: number | null, figure: CahierMo
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
     : `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-      .format(shareScaledValue(figure, value))} ${mobiliteShareDisplayUnit(figure)}`
+      .format(value)} ${mobiliteShareDisplayUnit(figure)}`
 }
 
 /** Accessible reading keeps the served value's actual precision. */
@@ -562,11 +558,11 @@ export function mobiliteSharePreciseLabel(value: number | null, figure: CahierMo
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
     : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
-      .format(shareScaledValue(figure, value))} ${mobiliteShareDisplayUnit(figure)}`
+      .format(value)} ${mobiliteShareDisplayUnit(figure)}`
 }
 
 export interface CahierMobiliteShareDetail {
-  readonly statistic: 'Moyenne' | 'Médiane'
+  readonly statistic: string
   readonly rank: string | null
   readonly direction: string | null
 }
@@ -577,7 +573,7 @@ export function mobiliteShareComparisonDetail(
   const comparison = figure.value.fact.comparison
   if (!comparison) return null
   return {
-    statistic: comparison.reference?.kind === 'mean' ? 'Moyenne' : 'Médiane',
+    statistic: libelleStatistiqueReference(comparison.reference?.kind),
     rank: formatServedRankAria(comparison.rank),
     direction: LIBELLES_DIRECTION[comparison.direction] ?? null,
   }
@@ -665,20 +661,16 @@ export function mobiliteShareStateMessage(options: {
  * Raccordement curve — declared grid, points and published marker
  * ------------------------------------------------------------------ */
 
-export function mobiliteCurvePercent(value: number): number {
-  return Math.max(0, Math.min(100, value * 100))
-}
-
 export function mobiliteCurveVisiblePercent(value: number | null): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(mobiliteCurvePercent(value))
+    : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
 }
 
 export function mobiliteCurveAriaPercent(value: number | null, unit: string): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(mobiliteCurvePercent(value))} ${unit}`
+    : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} ${unit}`
 }
 
 export function mobiliteCurveTickLabel(tick: { label: string }, axisValue: number): string {
@@ -886,7 +878,7 @@ export function mobiliteCurveReadings(options: {
 }
 
 export interface CahierCurveComparisonDetail {
-  readonly statistic: 'Moyenne' | 'Médiane'
+  readonly statistic: string
   readonly label: string
 }
 
@@ -895,10 +887,10 @@ export function mobiliteCurveComparisonDetail(
 ): CahierCurveComparisonDetail | null {
   if (!figure.comparison) return null
   const scope = figure.comparison.scope.label
-    ?? figure.comparisonLabel?.replace(/^(?:Moyenne|Médiane) des /u, '')
+    ?? comparaisonSansStatistique(figure.comparisonLabel)
     ?? 'groupe comparé'
   return {
-    statistic: figure.comparison.statistic === 'mean' ? 'Moyenne' : 'Médiane',
+    statistic: figure.comparison.statistic === 'mean' ? 'Moyenne des valeurs' : 'Médiane',
     label: scope,
   }
 }

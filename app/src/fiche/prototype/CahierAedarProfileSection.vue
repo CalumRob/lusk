@@ -13,7 +13,7 @@ const { selectedHorizon } = useAedarSectionContext()
     <AedarEquipmentWaffleCahier :evidence="evidence" :title="title" v-model:selected-horizon="selectedHorizon" />
   </div>
   <CahierProse class="argument-copy" data-aedar-profile-explanation :blocks="evidence.prose" />
-  <CahierEvidenceSource v-if="evidence.source" :source="evidence.source" />
+  <CahierEvidenceSource v-for="(source, i) in evidence.sources" :key="i" :source="source" />
 </template>
 
 <style scoped>

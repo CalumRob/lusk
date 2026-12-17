@@ -119,6 +119,10 @@ const props = withDefaults(defineProps<{
    * wires the composer; the shared action then stays inert and honest.
    */
   pdfGenerator?: CahierPdfGenerator | null
+  /** Acquires every page's Cellules before a PDF capture is frozen (#1544). */
+  ensureDocumentReady?: (() => Promise<void>) | null
+  /** Horizon AEDAR courant, détenu par l'acquisition de la page 1. */
+  horizonMinutes?: import('@/fiche/content/aedarEquipmentBuckets').AedarEquipmentHorizon | null
   /**
    * #1286 — one Page at a time: render ONLY the selected Page (a `Cahier` Page
    * chosen from the Sommaire, explicit in the URL `#p=…`, with previous/next at
@@ -126,8 +130,12 @@ const props = withDefaults(defineProps<{
    * continuous-scroll rendering.
    */
   pageUnique?: boolean
-}>(), { aedarChapterActive: true, pdfGenerator: null, pageUnique: false })
-const emit = defineEmits<{ 'chapitre-visible': [anchor: string]; 'chapitre-reessayer': [chapter: string] }>()
+}>(), { aedarChapterActive: true, pdfGenerator: null, ensureDocumentReady: null, horizonMinutes: null, pageUnique: false })
+const emit = defineEmits<{
+  'chapitre-visible': [anchor: string]
+  'chapitre-reessayer': [chapter: string]
+  'update:horizonMinutes': [horizon: import('@/fiche/content/aedarEquipmentBuckets').AedarEquipmentHorizon]
+}>()
 const route = useRoute()
 const router = useRouter()
 const nativeRender = useCahierNativeRender()
@@ -290,6 +298,13 @@ const aedarSection = provideAedarSectionContext(computed(() => props.content),
   computed(() => ({ status: props.comparisonStatus ?? 'idle', error: props.comparisonError, retry: props.retryComparison })),
 )
 const { comparisonEligible } = aedarSection
+if (props.horizonMinutes != null) aedarSection.selectedHorizon.value = props.horizonMinutes
+watch(() => props.horizonMinutes, (next) => {
+  if (next != null && aedarSection.selectedHorizon.value !== next) aedarSection.selectedHorizon.value = next
+})
+watch(() => aedarSection.selectedHorizon.value, (next) => {
+  if (next != null && next !== props.horizonMinutes) emit('update:horizonMinutes', next)
+})
 
 /**
  * #1021 — the public capture seam for every section on the shared path. The
@@ -762,6 +777,7 @@ onBeforeUnmount(() => {
                   :capture="() => exportVenue.captureSection(section.key)"
                   :availability="() => exportVenue.captureAvailability(section.key)"
                   :generator="props.pdfGenerator ?? null"
+                  :ensure-document-ready="props.ensureDocumentReady ?? null"
                 />
               </div>
 

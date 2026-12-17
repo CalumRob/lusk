@@ -1,7 +1,8 @@
 import type { ThemeMetadata, TrajectoryMetadata } from '@/payload/types'
-import type { AedarFact } from './aedarApiClient'
+import type { AedarFact } from './aedarV2Contract'
 import type {
   ComparisonRank,
+  ComparisonScope,
   FactAvailability,
   FactProvenance,
   NumericFact,
@@ -18,6 +19,10 @@ import {
   buildPartageSubtitle,
 } from './mobiliteSections'
 import { uniqueSources } from './sourceRegister'
+
+/** Messages lecteur des états AEDAR de la page 1 (#1505). */
+export const AEDAR_SECTIONS_UNAVAILABLE_TEXT = 'Les figures d’accès aux services (AEDAR) ne sont pas disponibles.'
+export const AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT = 'La comparaison de ce type d’équipement n’est pas disponible.'
 
 export interface ContentSource {
   id: string
@@ -94,7 +99,7 @@ export interface AedarAccessEvidence {
   comparisonLabel: string | null
   sectionProse: readonly TextBlock[]
   diversityGap: { value: number | null; horizonMinutes: number; territoryLead: string; prose: TextBlock | null }
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
   availability: FactAvailability
   provenance: readonly string[]
 }
@@ -132,7 +137,7 @@ export interface AedarCarAccessOverviewEvidence {
   /** Replaces the incumbent building/20-minute introduction in the opt-in unit. */
   unitIntroduction: readonly TextBlock[]
   prose: readonly TextBlock[]
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
   availability: FactAvailability
 }
 
@@ -163,7 +168,7 @@ export interface AedarDiversityLossComparisonGroup {
 export interface AedarDiversityLossEvidence {
   kind: 'aedar-diversity-loss'
   territory: { code: string; name: string }
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
   horizonMinutes: number
   mapModes: readonly AedarDiversityLossMapMode[]
   introduction: readonly TextBlock[]
@@ -183,7 +188,7 @@ export interface AedarEquipmentProfileEvidence {
   figureTitle: string
   /** Prose surrounding the first-mode classification, resolved by theme content. */
   prose: readonly TextBlock[]
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
 }
 
 export interface AedarEquipmentQuantileStatistic {
@@ -192,11 +197,28 @@ export interface AedarEquipmentQuantileStatistic {
   axisLabel: string
 }
 
+/**
+ * Lecture v2 du Bac à sable (#1505) : l'identité du territoire et le groupe
+ * comparé (positions de la référence vivante) voyagent avec l'évidence pour que
+ * la sélection d'un TYPEQU lise la couche v2 et la loi, sans client v1.
+ */
+export interface AedarEquipmentExplorerV2 {
+  readonly focal: { readonly type: string; readonly id: string }
+  readonly focalPosition: number
+  /** Positions du groupe comparé dans la référence, ou null pour une lecture focal seul. */
+  readonly group: readonly number[] | null
+  readonly scope: ComparisonScope | null
+  readonly comparisonLabel: string | null
+  readonly referenceVersion: string
+}
+
 export interface AedarEquipmentExplorerEvidence {
   kind: 'aedar-equipment-explorer'
-  comparison?: import('./aedarComparisonClient').AedarComparisonEvidence | null
-  comparisonRequest?: import('./aedarComparisonClient').AedarComparisonRequest | null
+  comparison?: import('./aedarV2Contract').AedarComparisonEvidence | null
+  comparisonRequest?: import('./aedarV2Contract').AedarComparisonRequest | null
   reference?: import('./aedarAccessSection').AedarEquipmentReferenceTarget | null
+  /** Présent sur le Cahier v2 : la lecture par TYPEQU passe par `donnees/` + la loi. */
+  v2Aedar?: AedarEquipmentExplorerV2 | null
   contentVersion: string
   referenceContentVersion: string
   facts: readonly AedarFact[]
@@ -213,7 +235,7 @@ export interface AedarEquipmentExplorerEvidence {
   distributionValueUnit: string
   distributionDescription: string
   distributionUnavailableDescription: string
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
 }
 
 export interface AedarEvidenceSource {
@@ -563,7 +585,11 @@ export function territoryTypeLabel(territory: TerritoryIdentity): string {
   const connector = /^[aeiouyàâäéèêëîïôöùûü]/iu.test(name) ? 'd’' : 'de '
   return `${designation} ${connector}${name}`
 }
-export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata: ThemeMetadata): ThemeContent {
+export function resolveMobiliteThemeContent(
+  facts: TerritoryFacts,
+  metadata?: ThemeMetadata,
+  options: { accesV2Indisponible?: boolean } = {},
+): ThemeContent {
   // #627 legacy accessibility retirement: the acces-aux-services unit keeps
   // only its structural identity (the pagination/AEDAR binding). The production
   // AEDAR evidence owns the surface and replaces this unit's content as soon as
@@ -590,7 +616,9 @@ export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata: The
   const accessUnit: AccesAuxServicesContentUnit = {
     key: 'acces-aux-services',
     label: subgroupLabel('acces-aux-services', 'Accès aux services'),
-    introduction: [],
+    introduction: options.accesV2Indisponible
+      ? [[text(AEDAR_SECTIONS_UNAVAILABLE_TEXT)]]
+      : [],
     rundown: [],
     sections: accessSections,
   }

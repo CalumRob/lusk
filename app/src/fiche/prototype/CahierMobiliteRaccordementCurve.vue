@@ -41,6 +41,7 @@ import {
 } from './cahierMobiliteReadings'
 import {
   CAHIER_FIGURE_STROKE,
+  CURVE_Y_TICKS,
   cahierFigureStrokeVars,
   curveGeometry,
   curveSeriesPath,
@@ -72,7 +73,6 @@ const BASE_FIGURE_GEOMETRY = {
   margin: { top: 22, right: 68, bottom: 62, left: 64 },
 } as const satisfies CahierFigureGeometry
 
-const Y_TICKS = [0, 0.25, 0.5, 0.75, 1] as const
 const UNAVAILABLE_LABEL = 'Indisponible'
 
 const comparisonVisible = ref(true)
@@ -98,7 +98,7 @@ function axisForFact(fact: NumericFact): number | null {
   return mobiliteCurveCoordinateForDetail(props.figure, fact.detail)
 }
 
-const yTickLabels = computed(() => Y_TICKS.map((value) => `${value * 100} %`))
+const yTickLabels = computed(() => CURVE_Y_TICKS.map((value) => `${value} %`))
 const geometry = useMeasuredCahierFigureGeometry(plotElement, yTickLabels, BASE_FIGURE_GEOMETRY)
 const nativeGeometry = computed(() => curveGeometry(props.figure, geometry.value))
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)

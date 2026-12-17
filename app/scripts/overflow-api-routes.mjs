@@ -20,6 +20,10 @@ export const API_ROUTE_TABLE = [
   // routes theme-facts retirées (#868) : jamais appelées par le navigateur
   { pattern: '**/api/territories/commune/35238/themes/mobilite/facts', kind: 'retired-599' },
   { pattern: '**/api/territories/commune/35238/themes/mobilite/comparison', kind: 'retired-599' },
+  // #1505 : la page Territoire lit la couche v2. Par défaut les réponses v2
+  // viennent de la fixture locale hermétique ; l'API v2 locale n'est relayée
+  // que derrière l'option explicite LUSK_OVERFLOW_LOCAL_API=1.
+  { pattern: '**/api/v2/**', kind: 'v2' },
 ]
 
 export function globToRegExp(pattern) {
@@ -116,6 +120,28 @@ export function makeApiHandlers(deps) {
     'retired-599': async (route) => {
       deps.readCalls.retiredThemeFactsRoutes += 1
       await route.fulfill({ status: 599, contentType: 'application/json', body: 'retired route' })
+    },
+    'v2': async (route) => {
+      const url = new URL(route.request().url())
+      deps.readCalls.v2Requests ??= []
+      deps.readCalls.v2Requests.push(`${url.pathname}${url.search}`)
+      if (deps.v2Passthrough) {
+        await route.continue()
+        return
+      }
+      if (!deps.v2Fixture) throw new Error('v2 fixture handler missing')
+      let response
+      try {
+        response = await deps.v2Fixture(url)
+      } catch (error) {
+        console.error('[v2 fixture]', `${url.pathname}${url.search}`, error?.message ?? error)
+        response = { status: 500, body: { detail: { code: 'fixture_error', message: String(error?.message ?? error) } } }
+      }
+      await route.fulfill({
+        status: response?.status ?? 404,
+        contentType: 'application/json',
+        body: JSON.stringify(response?.body ?? { detail: { code: 'not_found', message: 'Route v2 absente de la fixture.' } }),
+      })
     },
   }
 }

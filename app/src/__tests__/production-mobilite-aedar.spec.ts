@@ -654,7 +654,8 @@ describe('VarianteCahierLibre — AEDAR access', () => {
     expect(wrapper.find('.aedar-reading .cahier-prose').text()).not.toContain('transit_gain')
     expect(wrapper.find('.aedar-reading .cahier-evidence-source a').text()).toBe('AEDAR')
     expect(wrapper.find('.aedar-reading .cahier-evidence-source a').text()).not.toBe('aedar_bretagne')
-    expect(wrapper.find('.aedar-reading .cahier-evidence-source').text().replace(/\s+/gu, ' ').trim()).toBe('AEDAR 2026-v1')
+    // Same shared source line as every other cahier figure: attribution + vintage + licence.
+    expect(wrapper.find('.aedar-reading .cahier-evidence-source').text().replace(/\s+/gu, ' ').trim()).toBe('AEDAR 2026-v1 · Licence Ouverte')
     const prose = wrapper.get('.aedar-reading .argument-copy').element
     const source = wrapper.get('.aedar-reading .cahier-evidence-source').element
     const figures = wrapper.get('.aedar-analysis').element
@@ -820,7 +821,7 @@ describe('ProductionMobiliteAedar', () => {
       expect(pendingOverview.evidence.meanVolume).toBeNull()
       expect(pendingOverview.evidence.nAddresses).toBeNull()
       expect(pendingOverview.evidence.scalars.every((scalar) => scalar.value === null && scalar.reference === null)).toBe(true)
-      expect(pendingOverview.evidence.source).toBeNull()
+      expect(pendingOverview.evidence.sources).toEqual([])
     }
     // The published loss maps stay mounted at their final position (index 1).
     expect(firstUnit.sections[1].key).toBe('aedar-diversity-loss')

@@ -7,8 +7,6 @@
  * layer, an acquired explorer equipment. They are test observations, never a
  * production default.
  */
-import { deflateSync } from 'node:zlib'
-
 import type {
   CahierAedarCaptureState,
   CahierCaptureReadiness,
@@ -106,37 +104,85 @@ export function mapAvailability(
   return { slot: 'maps', state: { owner: 'map-availability', state: { maps, legend } } }
 }
 
-/** Labelled TEST-ONLY raster bytes frozen into fixture map items. */
-function fixturePng(size = 200): ArrayBuffer {
+/**
+ * Labelled TEST-ONLY raster bytes frozen into fixture map items.
+ *
+ * Browser-safe (no `node:zlib` / `Buffer`): the module is bundled into the
+ * `verify:cahier-pdf-browser` probe page (#1505), where a Node import breaks
+ * the build and `Buffer` is absent. The RGBA scanlines travel in stored
+ * DEFLATE blocks with a standard zlib wrapper and Adler-32 checksum.
+ */
+function fixturePng(size = 2): ArrayBuffer {
+  const writeU32 = (out: Uint8Array, offset: number, value: number): void => {
+    out[offset] = (value >>> 24) & 0xff
+    out[offset + 1] = (value >>> 16) & 0xff
+    out[offset + 2] = (value >>> 8) & 0xff
+    out[offset + 3] = value & 0xff
+  }
   const crcTable = new Uint32Array(256)
   for (let n = 0; n < 256; n += 1) {
     let value = n
     for (let k = 0; k < 8; k += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
     crcTable[n] = value >>> 0
   }
-  const chunk = (name: string, data: Buffer) => {
-    const head = Buffer.alloc(8)
-    head.writeUInt32BE(data.length, 0)
-    head.write(name, 4, 'ascii')
-    const body = Buffer.concat([Buffer.from(name, 'ascii'), data])
+  const chunk = (name: string, data: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(12 + data.length)
+    writeU32(out, 0, data.length)
+    for (let index = 0; index < 4; index += 1) out[4 + index] = name.charCodeAt(index)
+    out.set(data, 8)
     let crcValue = 0xffffffff
-    for (const byte of body) crcValue = crcTable[(crcValue ^ byte) & 0xff]! ^ (crcValue >>> 8)
-    const crc = Buffer.alloc(4)
-    crc.writeUInt32BE((crcValue ^ 0xffffffff) >>> 0, 0)
-    return Buffer.concat([head, data, crc])
+    for (let index = 4; index < 8 + data.length; index += 1) {
+      crcValue = crcTable[(crcValue ^ out[index]!) & 0xff]! ^ (crcValue >>> 8)
+    }
+    writeU32(out, 8 + data.length, (crcValue ^ 0xffffffff) >>> 0)
+    return out
   }
-  const ihdr = Buffer.alloc(13)
-  ihdr.writeUInt32BE(size, 0)
-  ihdr.writeUInt32BE(size, 4)
+  const ihdr = new Uint8Array(13)
+  writeU32(ihdr, 0, size)
+  writeU32(ihdr, 4, size)
   ihdr[8] = 8; ihdr[9] = 6
-  const row = Buffer.alloc(1 + size * 4)
+  const row = new Uint8Array(1 + size * 4)
   for (let x = 0; x < size; x += 1) {
     row[1 + x * 4] = 0x2f; row[2 + x * 4] = 0x5e; row[3 + x * 4] = 0x55; row[4 + x * 4] = 0xff
   }
-  const raw = Buffer.concat(Array.from({ length: size }, () => row))
-  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
-  return Uint8Array.from(png).buffer
+  const raw = new Uint8Array(size * row.length)
+  for (let y = 0; y < size; y += 1) raw.set(row, y * row.length)
+  const blocks: Uint8Array[] = []
+  for (let offset = 0; offset < raw.length;) {
+    const length = Math.min(65535, raw.length - offset)
+    const block = new Uint8Array(5 + length)
+    block[0] = offset + length >= raw.length ? 1 : 0
+    block[1] = length & 0xff
+    block[2] = (length >>> 8) & 0xff
+    block[3] = ~length & 0xff
+    block[4] = (~length >>> 8) & 0xff
+    block.set(raw.subarray(offset, offset + length), 5)
+    blocks.push(block)
+    offset += length
+  }
+  let adlerA = 1
+  let adlerB = 0
+  for (let index = 0; index < raw.length; index += 1) {
+    adlerA = (adlerA + raw[index]!) % 65521
+    adlerB = (adlerB + adlerA) % 65521
+  }
+  const zlib = new Uint8Array(2 + blocks.reduce((total, block) => total + block.length, 0) + 4)
+  zlib[0] = 0x78; zlib[1] = 0x01
+  let cursor = 2
+  for (const block of blocks) {
+    zlib.set(block, cursor)
+    cursor += block.length
+  }
+  writeU32(zlib, cursor, ((adlerB << 16) | adlerA) >>> 0)
+  const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const parts = [signature, chunk('IHDR', ihdr), chunk('IDAT', zlib), chunk('IEND', new Uint8Array(0))]
+  const png = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+  cursor = 0
+  for (const part of parts) {
+    png.set(part, cursor)
+    cursor += part.length
+  }
+  return png.buffer
 }
 
 export const PNG_FIXTURE_BYTES = fixturePng()
@@ -315,7 +361,7 @@ export function captureCourbeDense(): CahierExportCapture {
   const base = figure.model.points[0]
   const points = Array.from({ length: 73 }, (_, index) => ({
     ...base,
-    fact: { ...base.fact, detail: `t${String(index * 5).padStart(4, '0')}`, value: index / 72, unit: '%' },
+    fact: { ...base.fact, detail: `t${String(index * 5).padStart(4, '0')}`, value: (index / 72) * 100, unit: '%' },
   }))
   const ticks = points.map((point, index) => ({
     detail: point.fact.detail,
@@ -338,7 +384,7 @@ export function captureCourbeDense(): CahierExportCapture {
         // scene, one cohort, never a second scope chosen by the fixture.
         scope: { kind: groupe.scopeKind, label: groupe.label },
         rank: { position: 1, size: 2, ties: null },
-        reference: { kind: 'median', value: 0.8 },
+        reference: { kind: 'median', value: 80 },
       },
     },
     label: '1 h 30',
@@ -577,8 +623,10 @@ export function captureBarresStationnement(): CahierExportCapture {
 export function captureWaffleDense(): CahierExportCapture {
   const base = sectionOf(cahierExportFixture().content, 'aedar-equipment-profile')
   const evidence = base.evidence as unknown as { facts: readonly Record<string, unknown>[] }
+  // A full 235-category universe (47 × 5 desktop grid), like the production
+  // waffle; 12 rows stretched the 3-column grid to an unpageable figure.
   return capturePdfFixture('aedar-equipment-profile', {
-    evidencePatch: { facts: profilSynthetique(12, evidence.facts) },
+    evidencePatch: { facts: profilSynthetique(235, evidence.facts) },
   })
 }
 

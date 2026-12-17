@@ -20,7 +20,7 @@ function fakePage() {
       for (let i = registrations.length - 1; i >= 0; i--) {
         if (globToRegExp(registrations[i].pattern).test(url)) {
           const route = {
-            request: () => ({ postDataJSON: () => body }),
+            request: () => ({ postDataJSON: () => body, url: () => `http://127.0.0.1:5199${url}` }),
             fulfilled: null,
             async fulfill(response) { this.fulfilled = response },
           }
@@ -41,7 +41,8 @@ const deps = {
     : resource === 'aedar_territory_summary' ? 'aedar_territory_summary' : null,
   themeBatch: ({ items }) => ({ results: items.map((item) => ({ id: item.id, resource: item.resource, data: { fixture: 'theme-batch' } })) }),
   aedarBatch: ({ items }) => ({ results: items.map((item) => ({ id: item.id, resource: item.resource, data: { fixture: 'aedar-batch' } })) }),
-  readCalls: { retiredThemeFactsRoutes: 0, themeBatches: 0, aedarBatches: 0, aedarItems: [] },
+  v2Fixture: (url) => ({ status: 200, body: { fixture: 'v2-fixture', path: url.pathname, search: url.search } }),
+  readCalls: { retiredThemeFactsRoutes: 0, themeBatches: 0, aedarBatches: 0, aedarItems: [], v2Requests: [] },
 }
 
 const page = fakePage()
@@ -73,6 +74,14 @@ assert.equal(deps.readCalls.aedarBatches, 1)
 assert.equal(deps.readCalls.aedarSummaryBatches, 1)
 assert.equal(deps.readCalls.aedarComparisonBatches, 1)
 assert.equal(deps.readCalls.aedarItems.length, 1)
+
+// routes v2 -> fixture hermétique par défaut et journal des lectures
+const v2 = await page.fetch('/api/v2/values/aedar_part?cibles=commune%3A35238')
+assert.equal(v2.status, 200)
+assert.deepEqual(JSON.parse(v2.body), {
+  fixture: 'v2-fixture', path: '/api/v2/values/aedar_part', search: '?cibles=commune%3A35238',
+})
+assert.deepEqual(deps.readCalls.v2Requests, ['/api/v2/values/aedar_part?cibles=commune%3A35238'])
 
 // API inconnue -> 599 fail-closed
 assert.equal((await page.fetch('/api/anything/else')).status, 599)

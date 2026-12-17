@@ -42,7 +42,7 @@ const trajectory = {
 }
 
 function curveFigure(overrides: Partial<MobiliteRaccordementEvidence> = {}): MobiliteRaccordementEvidence {
-  const points = [point('t0000', 0, 0), point('t0090', 90, 0.4), point('t0360', 360, 0.82)]
+  const points = [point('t0000', 0, 0), point('t0090', 90, 40), point('t0360', 360, 82)]
   return {
     kind: 'mobilite-raccordement',
     figureTitle: 'Population bretonne joignable selon le temps de trajet',
@@ -67,10 +67,10 @@ function curveFigure(overrides: Partial<MobiliteRaccordementEvidence> = {}): Mob
     },
     markerValue: {
       label: 'Population bretonne jointe en 90 minutes',
-      fact: { ...point('t0090', 90, 0.4).fact, key: 'raccordement_tc',
+      fact: { ...point('t0090', 90, 40).fact, key: 'raccordement_tc',
         comparison: { direction: 'plus-est-mieux',
           scope: { kind: 'communes-densite', label: 'communes de la classe de densité' },
-          rank: { position: 2, size: 5 }, reference: { kind: 'mean', value: 0.32 } } },
+          rank: { position: 2, size: 5 }, reference: { kind: 'mean', value: 32 } } },
     },
     comparisonLabel: 'Moyenne des communes de la classe de densité',
     prose: [],
@@ -83,7 +83,7 @@ function curveFigure(overrides: Partial<MobiliteRaccordementEvidence> = {}): Mob
 function fullGrid(): ContentFact[] {
   return Array.from({ length: 73 }, (_, index) => {
     const minute = index * 5
-    return point(`t${String(minute).padStart(4, '0')}`, minute, Math.min(1, 0.2 + minute / 600))
+    return point(`t${String(minute).padStart(4, '0')}`, minute, Math.min(100, 20 + minute / 6))
   })
 }
 
@@ -174,7 +174,7 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
         ],
         marker: { detail: 'milieu', label: '1 h 30 (90 min)' },
       },
-      points: [point('depart', 0, 0), point('milieu', 90, 0.5), point('fin', 360, 0.8)],
+      points: [point('depart', 0, 0), point('milieu', 90, 50), point('fin', 360, 80)],
       axis: { values: [
         { detail: 'depart', numericValue: 0 },
         { detail: 'milieu', numericValue: 90 },
@@ -315,10 +315,10 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
       },
       points: [
         point('t0000', 0, 0),
-        point('t0045', 45, 0.2),
+        point('t0045', 45, 20),
         point('t0090', 90, null),
-        point('t0120', 120, 0.5),
-        point('t0360', 360, 0.8),
+        point('t0120', 120, 50),
+        point('t0360', 360, 80),
       ],
       axis: { values: [
         { detail: 't0000', numericValue: 0 },
@@ -341,7 +341,7 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
 
   it('keeps the 0 % and 100 % bounds inside the plot instead of clipping the axes', () => {
     const figure = curveFigure({
-      points: [point('t0000', 0, 0), point('t0090', 90, 0.5), point('t0360', 360, 1)],
+      points: [point('t0000', 0, 0), point('t0090', 90, 50), point('t0360', 360, 100)],
     })
     const wrapper = mount(CahierMobiliteRaccordementCurve, { props: { figure, comparison: ready } })
     const path = wrapper.get('.mobilite-raccordement-curve__territory').attributes('d')!
@@ -368,7 +368,7 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
 
   it('draws a marker declared only by metadata and the native axis, with no fabricated point', () => {
     const figure = curveFigure({
-      points: [point('t0000', 0, 0), point('t0360', 360, 0.8)],
+      points: [point('t0000', 0, 0), point('t0360', 360, 80)],
       comparison: null,
       trajectory: {
         ...trajectory,
@@ -405,7 +405,7 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
 
   it('never presents a supported point as unavailable when only its label is missing', () => {
     const figure = curveFigure({
-      points: [point('t0000', 0, 0), point('t0015', 15, 0.25), point('t0090', 90, 0.9)],
+      points: [point('t0000', 0, 0), point('t0015', 15, 25), point('t0090', 90, 90)],
       comparison: null,
       trajectory: {
         ...trajectory,

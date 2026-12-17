@@ -73,6 +73,17 @@ export const CAHIER_FIGURE_ROW = {
   desktopViewportPx: 1440,
 } as const
 
+/**
+ * Référence bureau de l'hôte d'export : sa largeur est celle de l'hôte fixe
+ * (`desktopViewportPx`) et sa hauteur est la fenêtre desktop approuvée. Les
+ * unités `vw`/`vh` des règles actives y sont résolues pour que le PDF soit
+ * indépendant du viewport réel de l'appareil.
+ */
+export const CAHIER_EXPORT_VIEWPORT = {
+  widthPx: CAHIER_FIGURE_ROW.desktopViewportPx,
+  heightPx: 900,
+} as const
+
 export interface FigureRowLayout {
   readonly columns: number
   readonly viewportPx: number
@@ -296,14 +307,19 @@ export function dashArrayMm(values: readonly number[]): string {
   return values.map(cssPxToMm).join(' ')
 }
 
-/** Native curve fixed percent axis, shared by screen and PDF. */
-export const CURVE_Y_TICKS = [0, 0.25, 0.5, 0.75, 1] as const
+/**
+ * Native curve fixed percentage axis, shared by screen and PDF. Values are
+ * the law's display values (`unite '%'` → 0..100, already ×100 once): the
+ * geometry never rescales or clamps them as fractions.
+ */
+export const CURVE_Y_TICKS = [0, 25, 50, 75, 100] as const
 
-export function curveScale(figure: CahierMobiliteCurveInput): CurveScale {
-  const axis = figure.axis
-  return axis
-    ? { minimum: axis.minimum, maximum: axis.maximum, ticks: [...CURVE_Y_TICKS] }
-    : { minimum: 0, maximum: 1, ticks: [...CURVE_Y_TICKS] }
+export function curveScale(_figure: CahierMobiliteCurveInput): CurveScale {
+  return {
+    minimum: CURVE_Y_TICKS[0],
+    maximum: CURVE_Y_TICKS[CURVE_Y_TICKS.length - 1]!,
+    ticks: [...CURVE_Y_TICKS],
+  }
 }
 
 export function curveGeometry(
@@ -311,13 +327,16 @@ export function curveGeometry(
   geometry: CahierFigureGeometry,
 ): CurveGeometry {
   const scale = curveScale(figure)
+  const axis = figure.axis
+  const xMinimum = axis?.minimum ?? 0
+  const xMaximum = axis?.maximum ?? 1
+  const xSpan = xMaximum - xMinimum || 1
   const { width, height, margin } = geometry
   const plotWidth = width - margin.left - margin.right
   const plotHeight = height - margin.top - margin.bottom
-  const x = (value: number) => margin.left
-    + ((value - scale.minimum) / (scale.maximum - scale.minimum)) * plotWidth
+  const x = (value: number) => margin.left + ((value - xMinimum) / xSpan) * plotWidth
   const y = (value: number) => margin.top
-    + (1 - Math.max(0, Math.min(1, value))) * plotHeight
+    + (1 - (value - scale.minimum) / (scale.maximum - scale.minimum)) * plotHeight
   return {
     scale,
     x,
@@ -329,7 +348,7 @@ export function curveGeometry(
     })),
     yTicks: CURVE_Y_TICKS.map((value) => ({
       key: value,
-      label: `${value * 100} %`,
+      label: `${value} %`,
       position: y(value),
     })),
   }
@@ -599,19 +618,10 @@ export function waffleGridPosition(index: number): { readonly row: number; reado
   return { row: index % 5, column: Math.floor(index / 5) }
 }
 
-/** Native share label/unit; the served fraction is never blindly ×100. */
+/** Native share label/unit; values are the law's display values, never blindly ×100. */
 export function shareVisibleLabel(
   value: number | null,
   figure: Parameters<typeof mobiliteShareVisibleLabel>[1],
 ): string {
   return mobiliteShareVisibleLabel(value, figure)
-}
-
-export function shareFillPercent(
-  value: number | null,
-  unit: string,
-): number {
-  if (value === null) return 0
-  const scaled = unit.trim() === '%' ? value * 100 : value
-  return Math.max(0, Math.min(100, scaled))
 }

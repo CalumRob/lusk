@@ -8,6 +8,7 @@ import { fetchAedarAggregates } from '@/fiche/content/aedarApiClient'
 import type { AedarFact, AedarFetchResult } from '@/fiche/content/aedarApiClient'
 import type { AedarEquipmentExplorerEvidence } from '@/fiche/content/themeContent'
 import { fetchAedarComparison } from '@/fiche/content/aedarComparisonClient'
+import { enregistrerClientsLegacyAedar } from '@/fiche/prototype/aedarLegacyClients'
 import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue'
 import AedarEquipmentQuantileFigureCahier from '@/fiche/prototype/AedarEquipmentQuantileFigureCahier.vue'
 
@@ -39,7 +40,7 @@ AedarEquipmentExplorerEvidence {
     distributionFigureTitle: 'Distribution', distributionStatistics: AEDAR_EQUIPMENT_QUANTILE_STATISTICS,
     distributionAxisTitle: 'Décile', distributionYAxisTitle: 'Établissements',
     distributionValueUnit: 'établissement',
-    distributionDescription: 'Distribution', distributionUnavailableDescription: 'Indisponible', source: null,
+    distributionDescription: 'Distribution', distributionUnavailableDescription: 'Indisponible', sources: [],
   }
 }
 
@@ -61,7 +62,11 @@ const selectedFact = (wrapper: ReturnType<typeof shallowMount>) =>
   ((wrapper.vm.$ as any).setupState as { selectedFact: AedarFact }).selectedFact
 
 describe('AEDAR selected TYPEQU hydration identity', () => {
-  beforeEach(() => { vi.mocked(fetchAedarAggregates).mockReset(); vi.mocked(fetchAedarComparison).mockReset() })
+  beforeEach(() => {
+    vi.mocked(fetchAedarAggregates).mockReset()
+    vi.mocked(fetchAedarComparison).mockReset()
+    enregistrerClientsLegacyAedar({ fetchAedarAggregates, fetchAedarComparison })
+  })
 
   it('applique la sélection au volume et aux quantiles du Bac à sable, puis efface le groupe désactivé', async () => {
     const first = deferred<Awaited<ReturnType<typeof fetchAedarComparison>>>()

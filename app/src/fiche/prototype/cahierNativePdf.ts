@@ -7,9 +7,18 @@ import type { CahierCaptureMapItem, CahierExportRequest } from './cahierExportCa
 import { evaluerDisponibiliteExportPdf } from './cahierPdfExport'
 import { chargerPolicePdf } from './cahierPdfFonts'
 import { LARGEUR_CORPS_PT, LARGEUR_FIGURE_STANDARD_PT, PAGE_APPROUVEE, ptDepuisCssPx } from './cahierPdfGrammaire'
-import { CAHIER_FIGURE_ROW } from './cahierFigureNativeGeometry'
+import { CAHIER_EXPORT_VIEWPORT, CAHIER_FIGURE_ROW } from './cahierFigureNativeGeometry'
 import { CAHIER_EXPORT_ROUTES } from './cahierExportRoutes'
-import { CAHIER_EXPORT_SURFACE, cahierExportHiddenSelectors, reflowVisibleFigureTracks, selectorList } from './cahierExportSurface'
+import {
+  CAHIER_EXPORT_SURFACE,
+  cahierExportHiddenSelectors,
+  exclureHoteDesSelecteurs,
+  mediaActifALaLargeur,
+  reecrireUnitesViewport,
+  reflowVisibleFigureTracks,
+  restreindreAuHote,
+  selectorList,
+} from './cahierExportSurface'
 import type { OptionsCompositionCahierPdf } from './cahierPdfComposer'
 
 export class CahierNativePdfError extends Error {
@@ -141,6 +150,201 @@ ${neutral}
 ${hidden}`
 }
 
+/**
+ * Neutralise les règles média de largeur dans l'hôte d'export seul (#1505).
+ *
+ * L'hôte est une feuille fixe de largeur bureau, mais les media queries CSS
+ * suivent le viewport de l'appareil. Chaque règle média de largeur est évaluée
+ * à la largeur de l'hôte :
+ * - une règle mobile active sur le viewport mais pas à la largeur de l'hôte
+ *   (`max-width`) est suspendue dans l'hôte par exclusion de sélecteur — et
+ *   ses variables `:root` sont neutralisées par la valeur bureau ;
+ * - une règle bureau inactive sur le viewport mais active à la largeur de
+ *   l'hôte (`min-width`) est rejouée dans un style scopé sur l'hôte, dérivé
+ *   de la règle de la feuille de styles (jamais recopiée à la main).
+ * La page vivante garde sa mise en page mobile et retrouve son état au retrait.
+ */
+function suspendreReglesMediaDansHote(host: HTMLElement): () => void {
+  const hostClass = CAHIER_EXPORT_SURFACE.hostClass
+  const largeurHote = CAHIER_FIGURE_ROW.desktopViewportPx
+  const viewportHote = CAHIER_EXPORT_VIEWPORT
+  const reecrireViewport = window.innerWidth !== viewportHote.widthPx
+    || window.innerHeight !== viewportHote.heightPx
+  const uniteViewport = /(?:\d+(?:\.\d+)?|\.\d+)[sld]?v(?:w|h|min|max)\b/iu
+  type ParentRegles = CSSStyleSheet | CSSGroupingRule
+  type ActionRegle = { anchor: number; css: string[] }
+  const actions = new Map<ParentRegles, ActionRegle[]>()
+  const suspendues: { rule: CSSStyleRule; selectorText: string }[] = []
+  const proprietesHote: Array<{ name: string; value: string; priority: string }> = []
+  const baseVariables = new Map<string, string>()
+  const matchVue = (query: string): boolean => window.matchMedia(query).matches
+  const estSelecteurRacine = (selectorText: string): boolean =>
+    selectorList(selectorText).some((selector) =>
+      /^(?::root|html|body)(?=$|[\s.:#[>+~])/u.test(selector.trim()))
+  const ajouterAction = (parent: ParentRegles, anchor: number, css: string[]): void => {
+    if (!css.length) return
+    const liste = actions.get(parent) ?? []
+    liste.push({ anchor, css })
+    actions.set(parent, liste)
+  }
+  const regleScopee = (inner: CSSStyleRule, declarations: string): string =>
+    `${selectorList(inner.selectorText).map((selector) => restreindreAuHote(selector, hostClass)).join(', ')} { ${declarations} }`
+
+  const collecterVariablesBase = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) continue
+      if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
+        if (!selectorList(rule.selectorText).some((selector) => selector.trim() === ':root')) continue
+        for (let index = 0; index < rule.style.length; index += 1) {
+          const name = rule.style[index]
+          if (name?.startsWith('--') && !baseVariables.has(name)) {
+            baseVariables.set(name, rule.style.getPropertyValue(name))
+          }
+        }
+      } else if ('cssRules' in rule) {
+        collecterVariablesBase((rule as CSSGroupingRule).cssRules)
+      }
+    }
+  }
+
+  const neutraliserVariablesRoot = (rule: CSSStyleRule): void => {
+    for (let index = 0; index < rule.style.length; index += 1) {
+      const name = rule.style[index]
+      if (!name?.startsWith('--')) continue
+      const base = baseVariables.get(name)
+      if (base === undefined || proprietesHote.some((propriete) => propriete.name === name)) continue
+      proprietesHote.push({
+        name,
+        value: host.style.getPropertyValue(name),
+        priority: host.style.getPropertyPriority(name),
+      })
+      host.style.setProperty(name, base)
+    }
+  }
+
+  const suspendre = (rules: CSSRuleList): void => {
+    for (const inner of Array.from(rules)) {
+      if (typeof CSSStyleRule !== 'undefined' && inner instanceof CSSStyleRule) {
+        const original = inner.selectorText
+        if (estSelecteurRacine(original)) {
+          neutraliserVariablesRoot(inner)
+          continue
+        }
+        try {
+          inner.selectorText = exclureHoteDesSelecteurs(original, hostClass)
+          suspendues.push({ rule: inner, selectorText: original })
+        } catch { /* a selector CSSOM refuses keeps its original rule */ }
+      } else if ('cssRules' in inner) {
+        suspendre((inner as CSSGroupingRule).cssRules)
+      }
+    }
+  }
+
+  /** Règles bureau rejouées dans l'hôte, unités de viewport résolues à l'hôte. */
+  const collecterActives = (rules: CSSRuleList, sortie: string[]): void => {
+    for (const inner of Array.from(rules)) {
+      if (typeof CSSStyleRule !== 'undefined' && inner instanceof CSSStyleRule) {
+        sortie.push(regleScopee(inner, reecrireUnitesViewport(inner.style.cssText, viewportHote)))
+      } else if ('cssRules' in inner) {
+        collecterActives((inner as CSSGroupingRule).cssRules, sortie)
+      }
+    }
+  }
+
+  const visiter = (rules: CSSRuleList, parent: ParentRegles, autoriserReecriture: boolean): void => {
+    const snapshot = Array.from(rules)
+    for (let index = 0; index < snapshot.length; index += 1) {
+      const rule = snapshot[index]!
+      if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
+        const media = rule.media.mediaText
+        if (/(?:min|max)-width\s*:/iu.test(media)) {
+          const actifHote = mediaActifALaLargeur(media, largeurHote, matchVue)
+          const actifVue = window.matchMedia(media).matches
+          if (actifHote && !actifVue) {
+            const css: string[] = []
+            collecterActives(rule.cssRules, css)
+            ajouterAction(parent, index, css)
+          } else if (!actifHote && actifVue) {
+            suspendre(rule.cssRules)
+          } else if (actifHote && autoriserReecriture) {
+            visiter(rule.cssRules, rule, true)
+          }
+        } else if (window.matchMedia(media).matches && autoriserReecriture) {
+          visiter(rule.cssRules, rule, true)
+        }
+      } else if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
+        if (autoriserReecriture && reecrireViewport) {
+          const declarations = rule.style.cssText
+          if (uniteViewport.test(declarations)) {
+            const reecrites = reecrireUnitesViewport(declarations, viewportHote)
+            if (reecrites !== declarations) ajouterAction(parent, index, [regleScopee(rule, reecrites)])
+          }
+        }
+      } else if ('cssRules' in rule) {
+        visiter((rule as CSSGroupingRule).cssRules, rule as CSSGroupingRule, autoriserReecriture)
+      }
+    }
+  }
+
+  const feuilles: { sheet: CSSStyleSheet; rules: CSSRuleList }[] = []
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList | null = null
+    try { rules = sheet.cssRules } catch { continue }
+    if (rules) feuilles.push({ sheet, rules })
+  }
+  for (const { rules } of feuilles) collecterVariablesBase(rules)
+  for (const { sheet, rules } of feuilles) visiter(rules, sheet, true)
+
+  // Insère chaque copie juste après sa règle d'origine (dans le même parent)
+  // pour conserver l'ordre de la cascade — jamais dans une feuille ajoutée en fin
+  // qui ferait gagner une règle bureau sur une règle de composant plus tardive.
+  const inserees: { parent: ParentRegles; start: number; count: number }[] = []
+  for (const [parent, groupes] of actions) {
+    groupes.sort((a, b) => a.anchor - b.anchor)
+    let decalage = 0
+    for (const groupe of groupes) {
+      const start = groupe.anchor + 1 + decalage
+      let count = 0
+      for (const css of groupe.css) {
+        try {
+          (parent as { insertRule(rule: string, index?: number): number }).insertRule(css, start + count)
+          count += 1
+        } catch { /* une règle que CSSOM refuse reste ignorée */ }
+      }
+      decalage += count
+      if (count) inserees.push({ parent, start, count })
+    }
+  }
+
+  return () => {
+    for (const { rule, selectorText } of suspendues) {
+      try { rule.selectorText = selectorText } catch { /* restored stylesheet is best effort */ }
+    }
+    for (const { name, value, priority } of proprietesHote) {
+      try {
+        if (value) host.style.setProperty(name, value, priority)
+        else host.style.removeProperty(name)
+      } catch { /* host restoration is best effort */ }
+    }
+    const parParent = new Map<ParentRegles, { start: number; count: number }[]>()
+    for (const entree of inserees) {
+      const liste = parParent.get(entree.parent) ?? []
+      liste.push(entree)
+      parParent.set(entree.parent, liste)
+    }
+    for (const [parent, records] of parParent) {
+      records.sort((a, b) => b.start - a.start)
+      for (const record of records) {
+        for (let index = 0; index < record.count; index += 1) {
+          try {
+            (parent as { deleteRule(index: number): void }).deleteRule(record.start)
+          } catch { /* restored stylesheet is best effort */ }
+        }
+      }
+    }
+  }
+}
+
 async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePdfOptions,
   layout: { readonly widthPt: number; readonly document: boolean; readonly maxHeightPt?: number },
   use: (bodies: readonly CorpsNatifMesure[]) => Promise<T>,
@@ -207,6 +411,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
   }) })
   const urls: string[] = []
   let assetObserver: MutationObserver | null = null
+  let restaurerMedias: (() => void) | null = null
   try {
     const maps = capture.capabilities.maps
     const readAsset = options.readAsset ?? readAssetParDefaut
@@ -239,6 +444,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
     app.use(router)
     signal.throwIfAborted()
     document.body.append(host)
+    restaurerMedias = suspendreReglesMediaDansHote(host)
     // Wire every declared map to its settled object URL, generically: sections
     // may reference their owner URL directly instead of the shared carMap prop.
     assetObserver = new MutationObserver(() => {
@@ -322,6 +528,7 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
     })
     return await use(bodies)
   } finally {
+    restaurerMedias?.()
     assetObserver?.disconnect()
     if (target.isConnected) app.unmount()
     host.remove()

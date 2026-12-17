@@ -16,6 +16,7 @@
     "verify:aedar-layout-stability": "node scripts/verify-aedar-layout-stability.mjs",
     "verify:aedar-demand": "node scripts/verify-aedar-demand.mjs",
     "verify:atelier-v2-data": "node scripts/verify-atelier-v2-data.mjs",
+    "verify:cahier-mobilite-v2-data": "node scripts/verify-cahier-mobilite-v2-data.mjs",
     "verify:carte-v2-data": "node scripts/verify-carte-v2-data.mjs",
     "verify:rank-circles": "node scripts/verify-rank-circles.mjs",
     "preview": "vite preview",

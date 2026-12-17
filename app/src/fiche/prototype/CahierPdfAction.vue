@@ -29,7 +29,9 @@ const props = withDefaults(defineProps<{
   /** Cheap reactive read for button state; generation still uses `capture`. */
   availability: () => CahierExportAvailability | null
   generator?: CahierPdfGenerator | null
-}>(), { generator: null })
+  /** Acquires every page's Cellules before the capture is frozen (#1544). */
+  ensureDocumentReady?: (() => Promise<void>) | null
+}>(), { generator: null, ensureDocumentReady: null })
 
 const controller = new CahierPdfExportController({
   capture: () => props.capture(),
@@ -80,7 +82,28 @@ const ariaLabel = computed(() => {
   return `${action} : ${props.sectionLabel}`
 })
 
-const disabled = computed(() => etat.value === 'preparing')
+const attenteDocument = ref(false)
+const disabled = computed(() => etat.value === 'preparing' || attenteDocument.value)
+
+async function activerAvecDocumentPret(): Promise<void> {
+  if (disabled.value) return
+  if (!props.ensureDocumentReady) {
+    controller.activer()
+    return
+  }
+  attenteDocument.value = true
+  try {
+    await props.ensureDocumentReady()
+    await nextTick()
+  } catch {
+    // L'acquisition garde ses erreurs typées à l'écran ; l'export ne part pas
+    // sur une capture incomplète.
+    return
+  } finally {
+    attenteDocument.value = false
+  }
+  controller.activer()
+}
 // Before the first post-mount readiness read the DOM must already advertise a
 // pending action with an honest reason; never show an enabled export on the
 // first paint and withdraw it after hydration settles.
@@ -141,11 +164,11 @@ watch(modaleOuverte, async (open) => {
       class="cahier-pdf-action__button"
       :aria-disabled="disabled || blocked ? 'true' : undefined"
       :aria-label="ariaLabel"
-      :aria-busy="etat === 'preparing' ? 'true' : undefined"
+      :aria-busy="etat === 'preparing' || attenteDocument ? 'true' : undefined"
       :aria-describedby="blockedReason ? reasonId : undefined"
       aria-live="polite"
       aria-atomic="true"
-      @click="controller.activer()"
+      @click="activerAvecDocumentPret()"
     >
       <span class="cahier-pdf-action__label">{{ label }}</span>
       <AppIcon

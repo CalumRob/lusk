@@ -118,7 +118,7 @@ function mapStateLabel(map: AedarDiversityLossMapEvidence): string {
 <template>
   <figure class="aedar-diversity-loss" :style="CAHIER_MAP_LAYOUT_STYLE">
     <CahierProse class="argument-copy aedar-diversity-loss__introduction" :blocks="props.evidence.introduction" />
-    <CahierEvidenceSource v-if="props.evidence.source" :source="props.evidence.source" />
+    <CahierEvidenceSource v-for="(source, i) in props.evidence.sources" :key="i" :source="source" />
     <figcaption class="cahier-figure-title cahier-baseline-anchor">
       <CahierProse :blocks="[props.evidence.mapFigureTitle]" />
     </figcaption>
@@ -226,6 +226,10 @@ function mapStateLabel(map: AedarDiversityLossMapEvidence): string {
   .aedar-diversity-loss__layout { --aedar-loss-columns: repeat(2, minmax(0, 1fr)); }
   .aedar-diversity-loss > .cahier-figure-title { width: 100%; }
   .aedar-diversity-loss__legend { grid-column: 1 / -1; }
+  /* Avec la légende pleine largeur, `repeat(auto-fit, minmax(0, 1fr))` éclate
+     la rangée en dizaines de pistes de ~1 px dans Chrome ; deux pistes
+     explicites gardent les deux cartes côte à côte sous leur texte. */
+  .aedar-diversity-loss__comparison-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .aedar-diversity-loss__comparison-copy { grid-column: 1 / -1; max-width: 72ch; }
 }
 @container (max-width: 560px) {

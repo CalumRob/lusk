@@ -115,10 +115,10 @@ function factsWith(indicators: NumericFact[], comparisonStatistic?: 'mean' | 'me
 }
 
 const sharingFacts = (): NumericFact[] => [
-  fact('voitures_menage', 0.05, '%', 'sans_voiture', 'rp_logement_princ'),
-  fact('voitures_menage', 0.45, '%', 'une_voiture', 'rp_logement_princ'),
-  fact('voitures_menage', 0.5, '%', 'deux_plus', 'rp_logement_princ'),
-  fact('surface_reseaux_routiers', 0.12, '%', null, 'ocsge_reseaux_routiers'),
+  fact('voitures_menage', 5, '%', 'sans_voiture', 'rp_logement_princ'),
+  fact('voitures_menage', 45, '%', 'une_voiture', 'rp_logement_princ'),
+  fact('voitures_menage', 50, '%', 'deux_plus', 'rp_logement_princ'),
+  fact('surface_reseaux_routiers', 12, '%', null, 'ocsge_reseaux_routiers'),
   fact('reseaux_par_habitant', 12, 'km / 1 000 hab.', 't_km_1000'),
   fact('reseaux_par_habitant', 8, 'km / 1 000 hab.', 'b_km_1000'),
   fact('reseaux_par_habitant', 80, 'km / 1 000 hab.', 'c_km_1000'),
@@ -168,8 +168,8 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
     const sans = valueOf('sans_voiture')!
     const une = valueOf('une_voiture')!
     const deux = valueOf('deux_plus')!
-    expect(une + deux).toBeCloseTo(1 - sans, 10)
-    expect(une + deux).toBeCloseTo(0.95, 10)
+    expect(une + deux).toBeCloseTo(100 - sans, 10)
+    expect(une + deux).toBeCloseTo(95, 10)
   })
 
   it('keeps each subtitle clause grammatical and silent in the incomplete states', () => {
@@ -426,13 +426,13 @@ function withTerritory(facts: TerritoryFacts, type: TerritoryFacts['territory'][
 describe('Couverture du territoire + Visiter la Bretagne — #955 content contract', () => {
   it('builds the share gauge from the published offre_tc fact and keeps zero as a valid share', () => {
     const complete = buildMobiliteShareSection(factsWith([
-      fact('offre_tc', 0.573, '%', null, 'korrigo'),
+      fact('offre_tc', 57.3, '%', null, 'korrigo'),
     ]), page3Metadata)
     expect(complete.key).toBe('couverture-du-territoire')
     expect(complete.label).toBe('Couverture du territoire')
     if (complete.evidence?.kind !== 'mobilite-share') throw new Error('Share evidence expected')
     expect(complete.evidence.figureTitle).toContain('500 m')
-    expect(complete.evidence.value.fact.value).toBe(0.573)
+    expect(complete.evidence.value.fact.value).toBe(57.3)
     expect(complete.evidence.comparisonLabel).toContain('Médiane des communes de EPCI X')
     expect(complete.evidence.sources[0]).toMatchObject({
       id: 'korrigo', source: 'Bretagne Mobilité', url: 'https://korrigo.example',
@@ -456,8 +456,8 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
 
   it('builds the cumulative curve from the active comparison and silences the missing marker sentence', () => {
     const facts = factsWith([
-      fact('raccordement_courbe', 0.2, '%', 't0090', 'raccordement_gtfs_national'),
-      fact('raccordement_tc', 0.2, '%', null, 'raccordement_gtfs_national'),
+      fact('raccordement_courbe', 20, '%', 't0090', 'raccordement_gtfs_national'),
+      fact('raccordement_tc', 20, '%', null, 'raccordement_gtfs_national'),
     ])
     const section = buildMobiliteRaccordementSection(facts, page3Metadata)
     expect(section.key).toBe('visiter-la-bretagne')
@@ -471,7 +471,7 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
     expect(section.evidence).not.toHaveProperty('namedReference')
 
     const missingMarker = buildMobiliteRaccordementSection(factsWith([
-      fact('raccordement_courbe', 0.2, '%', 't0090', 'raccordement_gtfs_national'),
+      fact('raccordement_courbe', 20, '%', 't0090', 'raccordement_gtfs_national'),
     ]), page3Metadata)
     if (missingMarker.evidence?.kind !== 'mobilite-raccordement') throw new Error('Curve without marker evidence expected')
     const silentProse = missingMarker.evidence.prose.flat().map((segment) => segment.value).join(' ')
@@ -492,7 +492,7 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
 
   it('keeps a missing source URL as a visible text stamp instead of dropping the source', () => {
     const section = buildMobiliteShareSection(factsWith([
-      fact('offre_tc', 0.4, '%', null, 'korrigo'),
+      fact('offre_tc', 40, '%', null, 'korrigo'),
     ]), page3Metadata)
     if (section.evidence?.kind !== 'mobilite-share') throw new Error('Share evidence expected')
     section.evidence.sources = section.evidence.sources.map((source) => ({ ...source, url: null }))
@@ -703,5 +703,17 @@ describe('comparisonLabelFor — la comparaison réellement servie, jamais le pr
       .toBe('Moyenne des communes de EPCI X')
     expect(labelOf(reseauFacts([unavailable(), { ...served(11.5, 'mean'), scope: bretagne }, served(84.5)])))
       .toBe('Moyenne des communes bretonnes')
+  })
+
+  it.each([
+    ['groupe-somme', 'Somme'],
+    ['groupe-minimum', 'Minimum'],
+    ['groupe-maximum', 'Maximum'],
+    ['groupe-moyenne-des-valeurs', 'Moyenne des valeurs'],
+    ['groupe-moyenne-poolee', 'Moyenne poolée'],
+  ] as const)('nomme la combinaison publiée %s sans référence servie', (basis, label) => {
+    const indicators = reseauFacts([unavailable(), unavailable(), unavailable()])
+      .map((candidate) => ({ ...candidate, comparisonBasis: basis }))
+    expect(labelOf(indicators)).toBe(`Comparaison indisponible — ${label} des communes de EPCI X`)
   })
 })

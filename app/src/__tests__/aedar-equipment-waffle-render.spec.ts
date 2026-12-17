@@ -44,7 +44,7 @@ function evidence(): AedarEquipmentProfileEvidence {
     kind: 'aedar-equipment-profile', facts, threshold: 0.25, initialHorizonMinutes: 15,
     figureTitle: 'Types d’équipements accessibles par premier mode',
     prose: [[{ kind: 'text', value: 'Classement au seuil de 25 %.' }]],
-    source: { label: 'AEDAR', version: '2026-v1', url: 'https://example.test/aedar', credit: '© OpenStreetMap contributors' },
+    sources: [{ label: 'AEDAR', version: '2026-v1', url: 'https://example.test/aedar', credit: '© OpenStreetMap contributors' }],
   }
 }
 
