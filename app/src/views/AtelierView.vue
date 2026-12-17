@@ -120,7 +120,6 @@ const entreeSuivante = computed(() => sommaire.value.suivante)
 
 function choisirPage(id: string): void {
   pageSelectionnee.value = id
-  void ecrireFragment()
   void nextTick(() => {
     const el = document.getElementById(id === CAHIER_SOURCES_ENTRY_ID ? 'atelier-sources-titre' : `page-titre-${id}`)
     ;(el as HTMLElement | null)?.focus?.()
@@ -372,7 +371,7 @@ async function assurerDonneesFigures(): Promise<void> {
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
 watch([signatureFigures, pageSelectionnee, territoireNiveau, () => territoire.value?.territoire], () => { void assurerDonneesFigures() })
 
-const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, {}))
+const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any))
 
 /* -------------------------------------------------------- figure builder */
 
@@ -436,10 +435,17 @@ function appliquerVariableRepere(cellule: FigureCell) {
 
 /* ----------------------------------------------------------- persistence */
 
+/**
+ * Un seul écrivain du fragment, et le plus récent l'emporte (#1548) : une
+ * écriture dépassée pendant sa compression ne remplace jamais le fragment.
+ */
+let sequenceFragment = 0
+
 async function ecrireFragment(): Promise<void> {
+  const sequence = ++sequenceFragment
   try {
     const hash = withCahierPage(await encodeCahierFragment(cahier.value), pageSelectionnee.value || null)
-    if (detruit) return
+    if (detruit || sequence !== sequenceFragment) return
     if (route.hash !== hash) await router.replace({ path: route.path, hash })
   } catch { /* ignore */ }
 }

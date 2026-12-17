@@ -16,8 +16,6 @@ import type { ThemeContent } from '@/fiche/content/themeContent'
 import {
   histoiresMobiliteFixture,
   indicateursMobiliteFixture,
-  metadonneesMobiliteRaccordementFixture,
-  metadonneesThemesFixtures,
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
@@ -89,7 +87,6 @@ const payload: Payload = {
   runReport: null,
   vintages: vintagesFixture,
   programmes: null,
-  themeMetadata: { mobilite: structuredClone(metadonneesThemesFixtures.mobilite) },
 }
 
 function factsForTarget(): TerritoryFacts {
@@ -134,7 +131,7 @@ async function render(content: ThemeContent, presentation: 'ruled' | 'plain' = '
 
 describe('sommaire téléphone partagé (#1286)', () => {
   it('uses the light shared Sommaire in the continuous mount, with spine anchors', async () => {
-    const content = resolveMobiliteThemeContent(factsForTarget(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsForTarget())
     const wrapper = await render(content)
     const details = wrapper.get('details.mobile-index')
     expect(details.classes()).not.toContain('mobile-index--quiet')
@@ -156,7 +153,7 @@ describe('figures des unités Mobilité ajoutées', () => {
           reference: { kind, value: 2 }, rank: null,
         }
       }
-      const content = resolveMobiliteThemeContent(facts, metadonneesMobiliteRaccordementFixture)
+      const content = resolveMobiliteThemeContent(facts)
       const router = createRouter({ history: createMemoryHistory(), routes })
       const wrapper = mount(VarianteCahierLibreE, {
         props: { content, pagination: paginationFor(content), nativeComparisonStatus: 'ready' },
@@ -196,7 +193,7 @@ describe('Variante D — le seam ThemeContent → Cahier', () => {
     expect(territoryFactsFor(payloadWithPublicName, '22001')?.territory.epciName).toBe(publicName)
   })
   it('renders the body content, pagination and honest empty access unit (#627)', async () => {
-    const content = resolveMobiliteThemeContent(factsForTarget(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsForTarget())
     const wrapper = await render(content)
 
     expect(wrapper.find('.cahier-cover').exists()).toBe(false)
@@ -215,7 +212,7 @@ describe('Variante D — le seam ThemeContent → Cahier', () => {
     expect(wrapper.find('.page-number').text()).toBe('page 01/13')
   })
   it('renders Variant E subgroups vertically at full width and in content order', async () => {
-    const content = resolveMobiliteThemeContent(factsForTarget(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsForTarget())
     const wrapper = await render(content, 'plain')
     const groups = wrapper.findAll('.concept-group')
 
@@ -347,7 +344,7 @@ describe('Variante E — partage de l’espace public', () => {
   })
 
   it('keeps the sticky page title separate from the right-margin metadata', async () => {
-    const content = resolveMobiliteThemeContent(factsForTarget(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsForTarget())
     const router = createRouter({ history: createMemoryHistory(), routes })
     const wrapper = mount(VarianteCahierLibreE, {
       props: { content, pagination: cahierPaginationFor(payload, content, true) },
@@ -376,8 +373,16 @@ describe('Variante E — partage de l’espace public', () => {
 
   it('lists only its own declared sources in each Page margin, before values arrive', async () => {
     const facts = factsForTarget()
-    const sansValeurs = { ...facts, mobility: { ...facts.mobility, indicators: [] } }
-    const content = resolveMobiliteThemeContent(sansValeurs, metadonneesMobiliteRaccordementFixture)
+    const sansValeurs = {
+      ...facts,
+      mobility: {
+        ...facts.mobility,
+        indicators: facts.mobility.indicators.map((indicator) => ({
+          ...indicator, value: null, availability: 'incomplete' as const,
+        })),
+      },
+    }
+    const content = resolveMobiliteThemeContent(sansValeurs)
     const router = createRouter({ history: createMemoryHistory(), routes })
     const wrapper = mount(VarianteCahierLibreE, {
       props: { content, pagination: cahierPaginationFor(payload, content, true) },
@@ -417,7 +422,7 @@ describe('Variante E — partage de l’espace public', () => {
         unit: 'places vélo / place voiture',
       },
     ]
-    const content = resolveMobiliteThemeContent(facts, metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(facts)
     const router = createRouter({ history: createMemoryHistory(), routes })
     const wrapper = mount(VarianteCahierLibreE, {
       props: { content, pagination: cahierPaginationFor(payload, content, true) },
@@ -468,7 +473,7 @@ describe('Variante E — partage de l’espace public', () => {
   })
 
   it('renders the cleaned map plate: maps and tooltips only, no helpers or bars', async () => {
-    const content = resolveMobiliteThemeContent(factsWithCoherentBike(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsWithCoherentBike())
     const sharing = content.units
       .find((unit) => unit.key === 'partage-de-lespace-public')
       ?.sections.find((section) => section.key === 'reseaux')
@@ -561,7 +566,7 @@ describe('Variante E — partage de l’espace public', () => {
   })
 
   it('keeps Andel’s inline bike map and omits zero-coverage inspection while opening car and walk', async () => {
-    const content = resolveMobiliteThemeContent(factsForTarget(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsForTarget())
     const sharing = content.units.find((unit) => unit.key === 'partage-de-lespace-public')?.sections.find((section) => section.key === 'reseaux')
     if (!sharing?.evidence || sharing.evidence.kind !== 'mobilite-networks') throw new Error('Expected mobilite-network evidence')
     const router = createRouter({ history: createMemoryHistory(), routes })
@@ -603,7 +608,7 @@ describe('Variante E — partage de l’espace public', () => {
   })
 
   it('delegates the Réseaux section to the mobilite renderer below the maps', async () => {
-    const content = resolveMobiliteThemeContent(factsForTarget(), metadonneesMobiliteRaccordementFixture)
+    const content = resolveMobiliteThemeContent(factsForTarget())
     const router = createRouter({ history: createMemoryHistory(), routes })
     const wrapper = mount(VarianteCahierLibre, {
       props: {

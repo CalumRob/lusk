@@ -1,4 +1,4 @@
-import type { ThemeMetadata, TrajectoryMetadata } from '@/payload/types'
+import type { TrajectoryMetadata } from '@/payload/types'
 import type { AedarFact } from './aedarV2Contract'
 import type {
   ComparisonRank,
@@ -587,7 +587,6 @@ export function territoryTypeLabel(territory: TerritoryIdentity): string {
 }
 export function resolveMobiliteThemeContent(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
   options: { accesV2Indisponible?: boolean } = {},
 ): ThemeContent {
   // #627 legacy accessibility retirement: the acces-aux-services unit keeps
@@ -596,14 +595,14 @@ export function resolveMobiliteThemeContent(
   // its evidence is ready.
   const accessSections: readonly MobiliteContentSection[] = []
   const sharingSections = [
-    buildMobiliteNetworksSection(facts, metadata),
-    buildMobiliteStationnementRavitaillementSection(facts, metadata),
+    buildMobiliteNetworksSection(facts),
+    buildMobiliteStationnementRavitaillementSection(facts),
   ] as const
   const subgroupLabel = (key: keyof typeof CONTENU_SOUS_GROUPES_FICHE.mobilite, fallback: string): string =>
     CONTENU_SOUS_GROUPES_FICHE.mobilite[key] ?? fallback
   const transitSections = [
-    buildMobiliteShareSection(facts, metadata),
-    buildMobiliteRaccordementSection(facts, metadata),
+    buildMobiliteShareSection(facts),
+    buildMobiliteRaccordementSection(facts),
   ] as const
   const transitLabel = subgroupLabel('offre-transports-commun', 'Offre de transports en commun')
   const transitUnit: OffreTransportsContentUnit = {

@@ -7,7 +7,7 @@
 import type { Territoire } from '@/payload/types'
 import type { AtelierLevel, CellRef } from '@/atelier/state'
 import type { DiscoveryResource } from '@/atelier/types'
-import { asReadEnvelope, readFactRow } from './semanticApiFixtures'
+import { asReadEnvelope, readFactRow } from './readEnvelopeFixture'
 
 export const atelierReferenceFixture: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001', classe_densite_code: 'D1', littoral_code: 'C' },

@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 from api.resource_catalogue import ResourceCatalogue, project_resource_catalogue
-from api.tests.producer_paths import merge_indicator_pages
+from api.tests.producer_paths import THEME_METADATA_DIR, merge_indicator_pages
 
 
 def discover_indicator_resources(metadata_directory: str | Path,
@@ -30,5 +30,5 @@ def discover_indicator_resources(metadata_directory: str | Path,
 def default_resource_catalogue() -> ResourceCatalogue:
     root = Path(__file__).resolve().parents[2]
     producer = Path(os.environ.get("LUSK_PRODUCER_METADATA_DIR", root / "pipeline" / "inst" / "extdata"))
-    return discover_indicator_resources(root / "app" / "src" / "payload" / "theme-metadata",
+    return discover_indicator_resources(THEME_METADATA_DIR,
                                         producer / "semantic-resource-contracts.json")

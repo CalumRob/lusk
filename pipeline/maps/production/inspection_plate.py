@@ -6,11 +6,11 @@ Network selection and map-ground construction remain outside this module.
 """
 from __future__ import annotations
 
-import json
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from functools import lru_cache
+from source_attributions import source_citation
 
 import numpy as np
 from fontTools.ttLib import TTFont
@@ -415,25 +415,6 @@ def _prepare_title(
     return prepared, title_family, wordmark_family
 
 
-def _source_citation(metadata_dir: Path, mode: str) -> str:
-    mobility = json.loads((metadata_dir / "theme_mobilite.json").read_text(encoding="utf-8"))["source_records"]
-    milieus = json.loads((metadata_dir / "theme_milieux.json").read_text(encoding="utf-8"))["source_records"]
-    osm = mobility["osm_reseaux"]
-    ocsge = next(record for key, record in milieus.items() if key.startswith("ocsge_artificialisation_"))
-
-    def credit(record: dict) -> str:
-        licence = str(record["licence"])
-        if "—" not in licence:
-            raise RuntimeError(f"Expected a source attribution in licence: {licence}")
-        return licence.split("—", 1)[1].strip()
-
-    ocsge_credit = f"{ocsge['publisher']} · OCS-GE"
-    if mode == "bike":
-        geovelo = mobility["amenagements_cyclables"]
-        return f"{geovelo['publisher']} · {credit(geovelo)} · {ocsge_credit}"
-    return f"{credit(osm)} · {ocsge_credit}"
-
-
 def _scale_bar_spec(extent: QgsRectangle) -> tuple[str, float]:
     target_step = extent.width() * 0.10
     if target_step >= 1000:
@@ -645,7 +626,6 @@ def compose_inspection(
     mode_runs: tuple[tuple[str, QColor, float, bool], ...],
     content: dict,
     assets: str | Path,
-    metadata_dir: str | Path,
     scale_spec: tuple[str, float],
     desaturate_outside_land: bool = True,
     citation_text: str | None = None,
@@ -667,7 +647,7 @@ def compose_inspection(
             scale_spec, assets, family_regular, QRect(), desaturate_outside_land,
             annotation_clearances, prepared_context,
         )
-        citation = citation_text or _source_citation(Path(metadata_dir), content["mode"])
+        citation = citation_text or source_citation(content["mode"])
         _draw_footer(image, content["mode"], family_regular, family_semibold, citation,
                      content.get("footer"))
     return image

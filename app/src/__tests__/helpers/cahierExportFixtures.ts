@@ -21,8 +21,6 @@ import {
   histoiresMobiliteFixture,
   indicateursMobiliteFixture,
   indicateursRaccordementFixture,
-  metadonneesMobiliteRaccordementFixture,
-  metadonneesThemesFixtures,
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
@@ -35,13 +33,11 @@ const basePayload: Payload = {
   runReport: null,
   vintages: vintagesFixture,
   programmes: null,
-  themeMetadata: { mobilite: metadonneesThemesFixtures.mobilite },
 }
 
 const page3Payload: Payload = {
   ...basePayload,
   indicateurs: indicateursRaccordementFixture,
-  themeMetadata: { mobilite: metadonneesMobiliteRaccordementFixture },
 }
 
 export interface AedarSourceFixture {
@@ -239,7 +235,7 @@ export function cahierExportFixture(options: {
   const selection = options.selection ?? { etat: 'defaut' }
   const facts = territoryFactsFor(basePayload, '22001')
   if (!facts) throw new Error('Mobilité fixture facts missing')
-  const content = resolveMobiliteThemeContent(facts, metadonneesThemesFixtures.mobilite)
+  const content = resolveMobiliteThemeContent(facts)
   const page3Facts = territoryFactsFor(page3Payload, '22001')
   if (!page3Facts) throw new Error('Page 3 fixture facts missing')
   // Fixture-only served comparison. Its scope and its counts are the ones the
@@ -272,8 +268,8 @@ export function cahierExportFixture(options: {
     comparisonScope: 'selected_group',
   }
   const page3 = [
-    buildMobiliteShareSection(page3Facts, metadonneesMobiliteRaccordementFixture),
-    buildMobiliteRaccordementSection(page3Facts, metadonneesMobiliteRaccordementFixture),
+    buildMobiliteShareSection(page3Facts),
+    buildMobiliteRaccordementSection(page3Facts),
   ] as const
   const units = [
     {
@@ -311,7 +307,7 @@ export function cahierExportFixture(options: {
 export function regionMobiliteContent(): ThemeContent {
   const facts = territoryFactsFor(basePayload, '53')
   if (!facts) throw new Error('Région fixture facts missing')
-  return resolveMobiliteThemeContent(facts, metadonneesThemesFixtures.mobilite)
+  return resolveMobiliteThemeContent(facts)
 }
 
 export function sectionOf(content: ThemeContent, key: ContentSection['key']): ContentSection {

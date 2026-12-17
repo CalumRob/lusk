@@ -2,287 +2,216 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SourcesView from '../views/SourcesView.vue'
-import { MENTION_DECLARATION_SANS_PAGE } from '../methodes/sources'
-import { chargerAvec, metadonneesMobiliteRaccordementFixture, metadonneesThemesFixtures } from '../payload/fixtures'
-import type { ChargerFichier } from '../payload/usePayload'
-import type { Payload } from '../payload/types'
-import { territoiresFixture, vintagesFixture } from '../payload/fixtures'
+import { MISE_A_JOUR_REQUISE_TEXT } from '../contenu/etatSession'
+import { SOURCES_PAGE } from '../contenu/sources'
+import { sourcesDuCatalogue } from '../contenu/sourcesCatalogue'
+import type { Catalogue } from '../donnees'
 import { routes } from '../router'
-import { PAYLOAD_CHARGER_KEY } from '../payload/usePayload'
-import { readThemeMetadata } from './helpers/producerThemeMetadata'
+import { creerApiV2Fixture, REFERENCE_V2_FIXTURE } from './helpers/v2ApiFixture'
 
-const payload: Payload = { territoires: territoiresFixture, runReport: null, vintages: vintagesFixture }
-
-function payloadAvecFichesSources(): Payload {
-  const demographie = structuredClone(metadonneesThemesFixtures.demographie)
-  demographie.source_records = {
-    serie_historique: {
-      dataset: 'Série historique', publisher: 'INSEE', url: null as unknown as string,
-      licence: 'Licence ouverte', vintage: 'RP 2023', freshness: 'Publication annuelle',
-      vintages: [{ id: 'serie_historique', label: 'Recensement', version: null, licence: null, dateReference: null, datePublication: null }],
-      clocks: [{ name: 'Recensement', frequency: 'quinquennale', reference: 'INSEE' }],
-    },
-  }
-  return { ...payload, themeMetadata: { ...metadonneesThemesFixtures, demographie } }
+const SOURCE_A = {
+  source_id: 'source_partagee',
+  vintage_id: '2023',
+  observation_date: '2023-01-01',
+  publication_date: '2026-06-30',
+  license: 'lov2',
+  attribution: 'Attribution unique 1555',
+  url: 'https://exemple.test/unique-1555',
 }
 
-/**
- * #872 — le payload de la réconciliation navigation : la déclaration
- * raccordement (pages courantes + référence nommée sans page), les
- * déclarations d'accessibilité retirées du snapshot, la couverture
- * programmatique du sixième thème et le référentiel territorial.
- */
-function payloadSourcesNavigation(): Payload {
-  return {
-    ...payloadAvecFichesSources(),
-    themeMetadata: { ...metadonneesThemesFixtures, mobilite: metadonneesMobiliteRaccordementFixture },
-    territoryMetadata: {
-      schema_version: '1',
-      territory_reference_label: 'Référentiel territorial — classes de densité communale',
-      source_records: {
-        classe_densite_communale: {
-          dataset: 'Grille de densité 2025 — maille communale',
-          publisher: 'INSEE',
-          url: 'https://www.insee.fr/fr/statistiques/fichier/8571524/fichier_diffusion_2026.xlsx',
-          licence: 'Licence Ouverte 2.0',
-          vintage: 'Classification 2025 · géographie communale au 01/01/2026 · RP 2021',
-          freshness: 'Publication INSEE du 15 mai 2026',
-          vintages: [{
-            id: 'classe_densite_communale',
-            label: 'Grille de densité communale 2025',
-            version: 'Classification 2025',
-            licence: 'Licence Ouverte 2.0',
-            dateReference: '2021-01-01',
-            datePublication: '2026-05-15',
-          }],
-        },
-      },
-      density_classes: Object.fromEntries(Array.from({ length: 7 }, (_, index) => [String(index + 1), {
-        code: String(index + 1),
-        libelle_insee: `Classe INSEE ${index + 1}`,
-        libelle_public: `Classe publique ${index + 1}`,
-      }])),
-    } as unknown as Payload['territoryMetadata'],
-  }
+const SOURCE_B = {
+  source_id: 'source_seconde',
+  vintage_id: '2026-11',
+  observation_date: null,
+  publication_date: '2026-05-15',
+  license: 'odbl',
+  attribution: 'Second éditeur 1555, © les contributeurs d’OpenStreetMap',
+  url: 'https://exemple.test/second-1555',
 }
 
-async function monter(charger: ChargerFichier) {
+const RESSOURCES = [
+  {
+    id: 'densite',
+    sources: [SOURCE_A],
+    valeurs: () => 12,
+  },
+  {
+    id: 'evolution_population',
+    sources: [SOURCE_A],
+    valeurs: () => 3,
+  },
+  {
+    id: 'prix_m2',
+    sources: [SOURCE_B],
+    valeurs: () => 3200,
+  },
+]
+
+function fixtureFetch() {
+  return creerApiV2Fixture({ reference: [], ressources: RESSOURCES })
+}
+
+async function monter(fetchImpl: typeof fetch) {
+  vi.stubGlobal('fetch', fetchImpl)
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/sources')
   await router.isReady()
-  const wrapper = mount(SourcesView, { global: { plugins: [router], provide: { [PAYLOAD_CHARGER_KEY]: charger } } })
+  const wrapper = mount(SourcesView, { global: { plugins: [router] } })
+  await flushPromises()
   await flushPromises()
   return wrapper
 }
 
-describe('SourcesView — route dataset-centric', () => {
-  it('charge seulement les références, les vintages et les fiches source, jamais les tables numériques', async () => {
-    const requested: string[] = []
-    const wrapper = await monter(async (fichier) => {
-      requested.push(fichier)
-      return chargerAvec(payloadAvecFichesSources())(fichier)
-    })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
-    expect(wrapper.find('article.source-record').exists()).toBe(true)
-    expect(wrapper.find('a[href^="/indicateurs/"]').exists()).toBe(false)
-    expect(requested).toContain('vintages')
-    expect(requested).toContain('territoires-metadata')
-    expect(requested).toContain('theme_demographie')
-    expect(requested).not.toContain('territoires')
-    expect(requested.some((fichier) => fichier.startsWith('indicateurs_'))).toBe(false)
-    expect(requested.some((fichier) => fichier.startsWith('histoires_'))).toBe(false)
-    expect(requested).not.toContain('apercu')
-    expect(requested).not.toContain('programmes')
+describe('SourcesView — la page Sources lit le catalogue v2 (#1555)', () => {
+  it('dédoublonne les sources par source + millésime et rend chaque fait depuis le catalogue', async () => {
+    const fetchImpl = fixtureFetch()
+    const wrapper = await monter(fetchImpl as unknown as typeof fetch)
+
+    const fiches = wrapper.findAll('article.source-record')
+    expect(fiches).toHaveLength(2)
+
+    const partagee = wrapper.find('[data-source-id="source_partagee"]')
+    expect(partagee.exists()).toBe(true)
+    expect(partagee.text()).toContain('Attribution unique 1555')
+    expect(partagee.text()).toContain(`Licence : Licence Ouverte 2.0`)
+    expect(partagee.text()).toContain('Millésime : 2023')
+    expect(partagee.find('time[datetime="2023-01-01"]').text()).toBe('1 janvier 2023')
+    expect(partagee.find('time[datetime="2026-06-30"]').text()).toBe('30 juin 2026')
+    expect(partagee.find('a').attributes('href')).toBe('https://exemple.test/unique-1555')
+    // Les libellés des ressources viennent de la table unique libelles-v2.json.
+    expect(partagee.findAll('.source-record__resources li').map((li) => li.text())).toEqual([
+      'Densité de population',
+      'Évolution de la population depuis 1968',
+    ])
+    // L'identifiant technique de la source n'est jamais un libellé lecteur.
+    expect(partagee.text()).not.toContain('source_partagee')
+
+    const seconde = wrapper.find('[data-source-id="source_seconde"]')
+    expect(seconde.exists()).toBe(true)
+    expect(seconde.text()).toContain('Second éditeur 1555, © les contributeurs d’OpenStreetMap')
+    expect(seconde.text()).toContain('Licence : ODbL — © les contributeurs d’OpenStreetMap')
+    expect(seconde.text()).toContain('Millésime : 2026-11')
+    expect(seconde.find('time[datetime="2026-05-15"]').text()).toBe('15 mai 2026')
+    expect(seconde.find('a').attributes('href')).toBe('https://exemple.test/second-1555')
+    expect(seconde.text()).toContain(SOURCES_PAGE.nonRenseigne)
+    expect(seconde.findAll('.source-record__resources li').map((li) => li.text())).toEqual(['Prix médian au m²'])
+
+    // La page ne lit que le catalogue : ni valeurs, ni référence.
+    expect(fetchImpl.mock.calls.map((appel) => String(appel[0]))).toEqual(['/api/v2/catalogue'])
   })
 
-  it('rend une fiche accessible, ses millésimes et les consommateurs canoniques', async () => {
-    const wrapper = await monter(chargerAvec(payloadAvecFichesSources()))
-    expect(wrapper.find('h1#sources-title').exists()).toBe(true)
-    expect(wrapper.find('[aria-label="Horloges de mise à jour"]').exists()).toBe(true)
-    expect(wrapper.findAll('article.source-record').length).toBeGreaterThan(0)
-    expect(wrapper.find('a[href^="https://"]').exists()).toBe(true)
-    expect(wrapper.find('a[href^="/indicateurs/"]').exists()).toBe(false)
+  it('garde la règle de dédoublonnage pure sur un catalogue brut', () => {
+    const catalogue: Catalogue = {
+      referenceVersion: REFERENCE_V2_FIXTURE,
+      ressources: [],
+      parId: new Map(),
+    }
+    expect(sourcesDuCatalogue(catalogue)).toEqual([])
+  })
+
+  it('n’embarque aucun fait de source en littéral dans le code de la page', () => {
+    const fichiers = [
+      ['src', 'views', 'SourcesView.vue'],
+      ['src', 'contenu', 'sources.ts'],
+      ['src', 'contenu', 'sourcesCatalogue.ts'],
+    ]
+    for (const chemin of fichiers) {
+      const source = readFileSync(join(process.cwd(), ...chemin), 'utf8')
+      expect(source, `${chemin.join('/')} : URL littérale`).not.toMatch(/https?:\/\//)
+      expect(source, `${chemin.join('/')} : attribution littérale`).not.toMatch(
+        /\b(INSEE|IGN|DGFiP|ADEME|Cerema|OpenStreetMap|Région Bretagne|ANCT)\b/,
+      )
+    }
+    const vue = readFileSync(join(process.cwd(), 'src', 'views', 'SourcesView.vue'), 'utf8')
+    expect(vue).not.toContain('payload/selectors')
+    expect(vue).not.toContain('theme-metadata')
+    expect(Object.values(SOURCES_PAGE).join(' ')).not.toMatch(/catalogue|descripteur|\bv2\b|source_id/i)
+  })
+
+  it('signale un libellé de ressource absent sans exposer son identifiant technique', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchImpl = creerApiV2Fixture({
+      reference: [],
+      ressources: [{
+        id: 'ressource_inconnue_1555',
+        sources: [SOURCE_A],
+        valeurs: () => 1,
+      }],
+    })
+    const wrapper = await monter(fetchImpl as unknown as typeof fetch)
+    expect(warn).toHaveBeenCalledWith('[libellé v2 manquant] ressource ressource_inconnue_1555')
+    expect(wrapper.text()).not.toContain('ressource_inconnue_1555')
+    expect(wrapper.find('[data-source-id="source_partagee"]').exists()).toBe(true)
+  })
+
+  it('signale une source sans attribution sans exposer son identifiant technique', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchImpl = creerApiV2Fixture({
+      reference: [],
+      ressources: [{
+        id: 'prix_m2',
+        sources: [{
+          source_id: 'source_sans_attribution_1555',
+          vintage_id: '2023',
+          attribution: null,
+        }],
+        valeurs: () => 1,
+      }],
+    })
+    const wrapper = await monter(fetchImpl as unknown as typeof fetch)
+    expect(warn).toHaveBeenCalledWith(
+      '[libellé v2 manquant] attribution source_sans_attribution_1555/2023',
+    )
+    expect(wrapper.text()).toContain(SOURCES_PAGE.attributionManquante)
+    expect(wrapper.text()).not.toContain('source_sans_attribution_1555')
   })
 
   it('garde un état de chargement honnête', async () => {
-    const wrapper = await monter(() => new Promise<Payload>(() => {}))
-    expect(wrapper.find('[role="status"]').text()).toContain('Chargement')
+    const wrapper = await monter(() => new Promise<Response>(() => {}))
+    expect(wrapper.find('[role="status"]').text()).toContain(SOURCES_PAGE.chargement)
   })
 
-  it('applique le repli ADR-0022 aux jeux à fraîcheur partagée, mais garde les lignes OCS-GE', async () => {
-    const habitatMetadata = readThemeMetadata('habitat')
-    const habitatPayload: Payload = {
-      ...payload,
-      themeMetadata: { ...metadonneesThemesFixtures, habitat: habitatMetadata },
-    }
-    const wrapper = await monter(chargerAvec(habitatPayload))
-    const dvf = wrapper.find('#source-dvf')
-    expect(dvf.exists()).toBe(true)
-    expect(dvf.findAll('.source-record__vintages li')).toHaveLength(0)
-    expect(dvf.text()).toContain('2021–2025')
+  it('rend l’erreur typée avec Réessayer, et le retry relit le catalogue', async () => {
+    const ok = fixtureFetch()
+    let essais = 0
+    const fetchImpl = (async (entree: string | URL | Request) => {
+      essais += 1
+      if (essais === 1) {
+        return new Response(JSON.stringify({ detail: { message: 'boom' } }), { status: 500 })
+      }
+      return ok(entree)
+    }) as unknown as typeof fetch
+
+    const wrapper = await monter(fetchImpl)
+    expect(wrapper.find('[role="alert"]').text()).toContain(SOURCES_PAGE.erreur)
+
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.findAll('article.source-record')).toHaveLength(2)
+    expect(essais).toBe(2)
   })
 
-  it('rend la méthodologie portée par la fiche source', async () => {
-    const mobiliteMetadata = structuredClone(metadonneesThemesFixtures.mobilite)
-    mobiliteMetadata.source_records = {
-      ...(mobiliteMetadata.source_records ?? {}),
-      osm_reseaux: {
-        dataset: 'OpenStreetMap',
-        publisher: 'OpenStreetMap',
-        url: 'https://www.openstreetmap.org',
-        licence: 'ODbL',
-        vintage: '2026-08',
-        freshness: 'snapshot',
-        methodology: {
-          title: 'Estimation des places',
-          summary: 'Une méthode portée par la source.',
-          factors: [{ key: 'surface', label: 'Parking de surface', value: 26.70208, unit: 'm²/place' }],
-          notes: ['Les places sont estimées.'],
-        },
-      },
-    }
-    const wrapper = await monter(chargerAvec({
-      ...payload,
-      themeMetadata: { ...metadonneesThemesFixtures, mobilite: mobiliteMetadata },
-    }))
+  it('affiche seulement le constat partagé de mise à jour sur un 409, sans Réessayer mort', async () => {
+    const fetch409 = (async () => new Response(
+      JSON.stringify({ detail: { code: 'stale_reference', message: 'Référence périmée.' } }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } },
+    )) as unknown as typeof fetch
 
-    const method = wrapper.find('.source-record__methodology')
-    expect(method.exists()).toBe(true)
-    expect(method.text()).toContain('Estimation des places')
-    expect(method.text()).toContain('26,70208 m²/place')
-  })
-
-  it('ne fabrique plus de lien vers une page d’indicateur retirée — toute déclaration reste en texte (#872, #1507)', async () => {
-    const wrapper = await monter(chargerAvec(payloadSourcesNavigation()))
-
-    // Les Pages d'indicateur et leurs routes sont retirées avec l'API v1 :
-    // aucune déclaration ne devient un lien vers /indicateurs.
-    expect(wrapper.find('a[href^="/indicateurs/"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_tc"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_courbe"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/programmes/subventions_annuelles"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/iso_alimentation"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/share_food_t"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/nb_buildings"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/mobilite/raccordement_reference"]').exists()).toBe(false)
-    expect(wrapper.find('a[href="/indicateurs/programmes/couverture_programmes"]').exists()).toBe(false)
-
-    // Les déclarations restent représentées en texte, avec leur libellé producteur.
-    const matrice = wrapper.find('#source-raccordement-gtfs-national')
-    expect(matrice.exists()).toBe(true)
-    expect(matrice.text()).toContain('Référence nommée — moyenne des courbes communales évaluées')
-    // #1048 slice 3 — la source du snapshot porté n'est plus documentée :
-    // aucune fiche Source ne la réintroduit.
-    const idSnapshot = ['mobilite', 'snapshot'].join('-')
-    expect(wrapper.find(`#source-${idSnapshot}`).exists()).toBe(false)
-    expect(wrapper.text()).toContain('Couverture programmatique')
-
-    // Le référentiel territorial reste un consommateur non-indicateur sans lien.
-    const referentiel = wrapper.find('#source-classe-densite-communale')
-    expect(referentiel.exists()).toBe(true)
-    expect(referentiel.text()).toContain('Référentiel territorial')
-    expect(referentiel.find('a[href^="/indicateurs/"]').exists()).toBe(false)
-  })
-
-  it('garde les ancres, l’identité de jeu et les horloges indépendantes des sources liées (#872)', async () => {
-    const wrapper = await monter(chargerAvec(payloadSourcesNavigation()))
-
-    // L'ancre de la fiche, l'identité de jeu, l'éditeur, le millésime et les
-    // horloges demeurent — la réconciliation ne retire que le lien mensonger.
-    const matrice = wrapper.find('#source-raccordement-gtfs-national')
-    expect(matrice.text()).toContain('Lusk — matrice nationale de trajets GTFS planifiés entre arrêts communaux')
-    expect(matrice.text()).toContain('Éditeur : Lusk')
-    expect(matrice.text()).toContain('national-gtfs-outbound-v1')
-    expect(matrice.text()).toContain('Horaires GTFS du raccordement')
-
-    const referentiel = wrapper.find('#source-classe-densite-communale')
-    expect(referentiel.text()).toContain('Grille de densité 2025 — maille communale')
-    expect(referentiel.text()).toContain('15 mai 2026')
-
-    // La liste des consommateurs ne porte plus aucun lien vers une page
-    // retirée : chaque déclaration reste en texte (#1507).
-    const liens = matrice.findAll('a[href^="/indicateurs/"]')
-    expect(liens.map((lien) => lien.attributes('href'))).toEqual([])
-  })
-
-  it('marque visiblement chaque déclaration sans page courante, distincte du référentiel territorial (#872, #1507)', async () => {
-    const wrapper = await monter(chargerAvec(payloadSourcesNavigation()))
-    const matrice = wrapper.find('#source-raccordement-gtfs-national')
-    const consommateurs = matrice.findAll('.source-record__consumers li')
-    expect(consommateurs).toHaveLength(3)
-
-    // Chaque déclaration : aucun lien, mais un cue VISIBLE qui la reconnaît
-    // comme déclaration de source sans page d'indicateur courante — jamais du
-    // texte nu indiscernable d'un consommateur de page.
-    for (const item of consommateurs) {
-      expect(item.find('a').exists()).toBe(false)
-      expect(item.text()).toContain('Déclaration sans page d’indicateur courante')
-    }
-    const reference = consommateurs.find((item) => item.text().includes('Référence nommée'))!
-    expect(reference.text()).toContain('Référence nommée — moyenne des courbes communales évaluées')
-
-    // #1048 slice 3 — la fiche du snapshot retiré n'existe plus : la couverture
-    // du cue générique est portée ci-dessus par la référence nommée et, plus
-    // bas, par la couverture programmatique, sans statut « retiré » inventé.
-
-    // La couverture programmatique du sixième thème : même cue générique.
-    const acv = wrapper.findAll('article.source-record').find((fiche) => fiche.text().includes('Couverture programmatique'))
-    expect(acv).toBeDefined()
-    const couverture = acv!.findAll('.source-record__consumers li').find((item) => item.text().includes('Couverture programmatique'))!
-    expect(couverture.find('a').exists()).toBe(false)
-    expect(couverture.text()).toContain('Déclaration sans page d’indicateur courante')
-
-    // Le référentiel territorial garde SON cue propre, jamais le cue de
-    // déclaration — il n'est ni page ni déclaration d'indicateur.
-    const referentiel = wrapper.find('#source-classe-densite-communale')
-    const itemReferentiel = referentiel.findAll('.source-record__consumers li')
-    expect(itemReferentiel).toHaveLength(1)
-    expect(itemReferentiel[0]!.text()).toContain('Référentiel territorial')
-    expect(itemReferentiel[0]!.text()).not.toContain('Déclaration sans page')
-  })
-
-  it('lie la mention de déclaration depuis le module éditorial Sources, jamais un littéral du renderer (#872)', async () => {
-    // La copie stable vit dans la couche contenu (methodes/sources.ts) ; le
-    // renderer ne porte que la liaison. Le source du composant importe la
-    // mention et n'embarque JAMAIS le libellé accepté en littéral.
-    const sourceVue = readFileSync(join(process.cwd(), 'src', 'views', 'SourcesView.vue'), 'utf8')
-    expect(sourceVue).toContain('MENTION_DECLARATION_SANS_PAGE')
-    expect(sourceVue).not.toContain('Déclaration sans page')
-
-    // La liaison rend le libellé EXACT du module éditorial, pas une copie.
-    const wrapper = await monter(chargerAvec(payloadSourcesNavigation()))
-    const matrice = wrapper.find('#source-raccordement-gtfs-national')
-    const reference = matrice.findAll('.source-record__consumers li')
-      .find((item) => item.text().includes('Référence nommée — moyenne des courbes communales évaluées'))!
-    expect(reference.text()).toContain(`· ${MENTION_DECLARATION_SANS_PAGE}`)
-  })
-
-  it('#1044 rend la source de classification littorale servi (éditeur, licence, millésime, réserve, Plouvien) dans la fiche existsante', async () => {
-    // Aucun nouveau framework de métadonnées : la fiche source est déjà portée
-    // par territoryMetadata.source_records et rendue par le seam Sources.
-    const servie = JSON.parse(readFileSync(join(process.cwd(), 'src', '__tests__', 'fixtures', 'littoral-reference-served.json'), 'utf8'))
-    const littoralPayload: Payload = {
-      ...payload,
-      territoryMetadata: servie.metadata as unknown as Payload['territoryMetadata'],
-    }
-    const wrapper = await monter(chargerAvec(littoralPayload))
-    const fiche = wrapper.find('#source-classe-littorale-communale')
-    expect(fiche.exists()).toBe(true)
-    const texte = fiche.text()
-    expect(texte).toContain('DREAL Bretagne')
-    expect(texte).toContain('Licence Ouverte 2.0 (lov2)')
-    expect(texte).toContain('2023-04-21')
-    expect(texte).toContain('Plouvien')
-    expect(texte).toContain('Communes définies par la loi Littoral de 1986') // definition
-    expect(texte).toContain('complément de l') // coverage / NC rule (fixture uses a straight apostrophe)
-    expect(texte).toContain('Valeurs sources : Mer, Estuaire') // served provenance, not a product category
-    expect(fiche.find('a[href*="geobretagne.fr"]').exists()).toBe(true) // acquisition endpoint
-    expect(texte.toLowerCase()).toMatch(/garantie juridique|instantan/)
-    // La fiche est un consommateur du référentiel, pas un artefact mort.
-    expect(texte).toContain('Référentiel territorial')
-    expect(fiche.find('a[href*="data.gouv.fr"]').exists()).toBe(true)
+    const wrapper = await monter(fetch409)
+    expect(wrapper.text().split(MISE_A_JOUR_REQUISE_TEXT).length - 1).toBe(1)
+    expect(wrapper.find('.sources-page__notice').attributes('role')).toBe('status')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('.source-record').exists()).toBe(false)
   })
 })

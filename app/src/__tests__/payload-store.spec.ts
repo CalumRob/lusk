@@ -3,13 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  metadonneesThemesFixtures,
   runReportFraisFixture,
   territoiresFixture,
   vintagesFixture,
 } from '../payload/fixtures'
 import { PAYLOAD_CHARGER_KEY, usePayload } from '../payload/usePayload'
-import { THEMES_CANONIQUES } from '../payload/types'
 import type { Fichier } from '../payload/loader'
 import type { Payload } from '../payload/types'
 import { PayloadError } from '../payload/validate'
@@ -26,7 +24,6 @@ const payload: Payload = {
   territoires: territoiresFixture,
   runReport: runReportFraisFixture,
   vintages: vintagesFixture,
-  themeMetadata: { demographie: metadonneesThemesFixtures.demographie },
 }
 
 function chargerDepuis(source: Payload): (fichier: Fichier) => Promise<unknown> {
@@ -35,10 +32,6 @@ function chargerDepuis(source: Payload): (fichier: Fichier) => Promise<unknown> 
     if (fichier === 'territoires-metadata') return source.territoryMetadata ?? null
     if (fichier === 'run-report') return source.runReport
     if (fichier === 'vintages') return source.vintages
-    if (fichier.startsWith('theme_')) {
-      const theme = fichier.slice('theme_'.length) as keyof typeof metadonneesThemesFixtures
-      return source.themeMetadata?.[theme] ?? null
-    }
     return null
   }
 }
@@ -83,31 +76,30 @@ describe('le store progressif — la gating par wait-set', () => {
     expect(p.value.territoires).toEqual(territoiresFixture)
     expect(p.value.runReport).toEqual(runReportFraisFixture)
     expect(p.value.vintages).toEqual(vintagesFixture)
-    expect(p.value.themeMetadata).toEqual({ demographie: metadonneesThemesFixtures.demographie })
   })
 
   it('attendre = gate de rendu : chargement false dès que le wait-set est réglé, même si le reste pend', async () => {
-    let resoudreHabitat: (v: unknown) => void = () => {}
+    let resoudreVintages: (v: unknown) => void = () => {}
     const enAttente = new Promise<unknown>((resoudre) => {
-      resoudreHabitat = resoudre
+      resoudreVintages = resoudre
     })
     const wrapper = await monter(
       async (fichier) => {
-        if (fichier === 'theme_habitat') return enAttente
+        if (fichier === 'vintages') return enAttente
         return chargerDepuis(payload)(fichier)
       },
       ['territoires', 'run-report'],
-      ['territoires', 'run-report', 'theme_habitat'],
+      ['territoires', 'run-report', 'vintages'],
     )
     const { payload: p, chargement } = wrapper.vm.etat
 
     expect(chargement.value).toBe(false)
     expect(p.value.territoires).toEqual(territoiresFixture)
-    expect(p.value.themeMetadata?.habitat).toBeUndefined()
+    expect(p.value.vintages).toBeNull()
 
-    resoudreHabitat(metadonneesThemesFixtures.habitat)
+    resoudreVintages(vintagesFixture)
     await flushPromises()
-    expect(p.value.themeMetadata?.habitat).toEqual(metadonneesThemesFixtures.habitat)
+    expect(p.value.vintages).toEqual(vintagesFixture)
   })
 
   it('étend dynamiquement le wait-set et démarre les fichiers découverts ensuite', async () => {
@@ -117,11 +109,11 @@ describe('le store progressif — la gating par wait-set', () => {
         const attendre = ref<Fichier[]>(['vintages'])
         const demarrer = ref<Fichier[]>(['vintages'])
         const etat = usePayload({ attendre, demarrer })
-        const chargerTheme = () => {
-          attendre.value = ['vintages', 'theme_demographie']
-          demarrer.value = ['vintages', 'theme_demographie']
+        const chargerRun = () => {
+          attendre.value = ['vintages', 'run-report']
+          demarrer.value = ['vintages', 'run-report']
         }
-        return { etat, chargerTheme }
+        return { etat, chargerRun }
       },
       render: () => h('div'),
     })
@@ -141,12 +133,12 @@ describe('le store progressif — la gating par wait-set', () => {
     expect(demandes).toEqual(['vintages'])
     expect(wrapper.vm.etat.chargement.value).toBe(false)
 
-    wrapper.vm.chargerTheme()
+    wrapper.vm.chargerRun()
     await flushPromises()
 
-    expect(demandes).toEqual(['vintages', 'theme_demographie'])
+    expect(demandes).toEqual(['vintages', 'run-report'])
     expect(wrapper.vm.etat.chargement.value).toBe(false)
-    expect(wrapper.vm.etat.payload.value.themeMetadata?.demographie).toEqual(metadonneesThemesFixtures.demographie)
+    expect(wrapper.vm.etat.payload.value.runReport).toEqual(runReportFraisFixture)
   })
 
   it('une section est lisible AVANT que le wait-set ne soit réglé (le payload grandit)', async () => {
@@ -213,7 +205,6 @@ describe('le store progressif — la gating par wait-set', () => {
       'territoires-metadata',
       'run-report',
       'vintages',
-      ...THEMES_CANONIQUES.map((theme) => `theme_${theme}` as Fichier),
     ])
     expect([...new Set(demandes)].sort()).toEqual([...attendues].sort())
   })
@@ -224,19 +215,19 @@ describe('le store progressif — échecs scopés (option C)', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = await monter(
       async (fichier) => {
-        if (fichier === 'theme_habitat') {
-          throw new PayloadError('validation', 'theme_habitat.json', 'drift')
+        if (fichier === 'vintages') {
+          throw new PayloadError('validation', 'vintages.json', 'drift')
         }
         return chargerDepuis(payload)(fichier)
       },
       ['territoires', 'run-report'],
-      ['territoires', 'run-report', 'theme_habitat'],
+      ['territoires', 'run-report', 'vintages'],
     )
     const { payload: p, erreur, chargement } = wrapper.vm.etat
 
     expect(erreur.value).toBeNull()
     expect(chargement.value).toBe(false)
-    expect(p.value.themeMetadata?.habitat).toBeUndefined()
+    expect(p.value.vintages).toBeNull()
     expect(consoleError).toHaveBeenCalled()
   })
 
@@ -244,67 +235,18 @@ describe('le store progressif — échecs scopés (option C)', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = await monter(
       async (fichier) => {
-        if (fichier === 'theme_habitat') {
-          throw new PayloadError('fetch', 'theme_habitat.json', 'réseau')
+        if (fichier === 'vintages') {
+          throw new PayloadError('fetch', 'vintages.json', 'réseau')
         }
         return chargerDepuis(payload)(fichier)
       },
       ['territoires'],
-      ['territoires', 'theme_habitat'],
+      ['territoires', 'vintages'],
     )
     const { erreur } = wrapper.vm.etat
 
     expect(erreur.value).toBeNull()
     expect(consoleError).not.toHaveBeenCalled()
-  })
-
-  it('une métadonnée 404 seule (consommateur Sources) reste une absence honnête, sans dérive', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const wrapper = await monter(
-      async (fichier) => {
-        if (fichier.startsWith('theme_')) return null
-        return chargerDepuis(payload)(fichier)
-      },
-      ['territoires-metadata', 'vintages', 'theme_demographie'],
-      ['territoires-metadata', 'vintages', 'theme_demographie'],
-    )
-    const { erreur, chargement, payload: p } = wrapper.vm.etat
-
-    expect(consoleError).not.toHaveBeenCalled()
-    expect(chargement.value).toBe(false)
-    expect(erreur.value).toBeNull()
-    expect(p.value.themeMetadata).toEqual({})
-  })
-
-  it('une métadonnée 404 seule se récupère par un retry scopé', async () => {
-    const demandes: Fichier[] = []
-    let metadataEchoue = true
-    const wrapper = await monter(
-      async (fichier) => {
-        demandes.push(fichier)
-        if (fichier === 'theme_demographie') {
-          if (metadataEchoue) {
-            metadataEchoue = false
-            throw new PayloadError('fetch', 'theme_demographie.json', 'boom')
-          }
-          return metadonneesThemesFixtures.demographie
-        }
-        return chargerDepuis(payload)(fichier)
-      },
-      ['territoires-metadata', 'vintages', 'theme_demographie'],
-    )
-    const { erreur, payload: p, recharger } = wrapper.vm.etat
-
-    expect(erreur.value).toMatchObject({ kind: 'fetch', file: 'theme_demographie.json' })
-    expect(p.value.themeMetadata).toEqual({})
-
-    const avant = demandes.length
-    recharger()
-    await flushPromises()
-
-    expect(demandes.slice(avant)).toEqual(['theme_demographie'])
-    expect(erreur.value).toBeNull()
-    expect(p.value.themeMetadata?.demographie).toEqual(metadonneesThemesFixtures.demographie)
   })
 
   it('recharger refetch UNIQUEMENT les fichiers échoués — jamais le full set', async () => {

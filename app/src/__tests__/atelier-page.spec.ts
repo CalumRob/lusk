@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createDeviceCahierStore } from '@/cahier/deviceStore'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '@/cahier/cahier'
+import { cahierFragmentPage } from '@/cahier/fragment'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 
@@ -43,6 +44,34 @@ async function monter(path = '/atelier') {
   const wrapper = mount(AtelierView, { global: { plugins: [router] } })
   await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
   return { wrapper, router }
+}
+
+/**
+ * Retient chaque compression du fragment jusqu'à sa libération : les écritures
+ * du fragment se chevauchent alors de façon déterministe (#1548).
+ */
+function retenirCompressionsFragment() {
+  const NativeCompressionStream = globalThis.CompressionStream
+  const portes: Array<() => void> = []
+  class CompressionStreamRetenue {
+    writable: WritableStream
+    readable: ReadableStream
+    constructor(format: CompressionFormat) {
+      const native = new NativeCompressionStream(format)
+      let ouvrir!: () => void
+      const porte = new Promise<void>((resolve) => { ouvrir = resolve })
+      portes.push(ouvrir)
+      this.writable = native.writable
+      this.readable = native.readable.pipeThrough(new TransformStream({
+        async transform(chunk, controller) { await porte; controller.enqueue(chunk) },
+      }))
+    }
+  }
+  vi.stubGlobal('CompressionStream', CompressionStreamRetenue)
+  return {
+    nombre: () => portes.length,
+    liberer: (index: number) => { portes[index]?.() },
+  }
 }
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
@@ -181,8 +210,11 @@ describe("atelier - Pages", () => {
     const lien = cible.find('a,button')
     await (lien.exists() ? lien : cible).trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
-    expect(router.currentRoute.value.hash).toContain('c=')
-    expect(router.currentRoute.value.hash).toContain('p2')
+    // la compression du fragment est asynchrone : attendre le fragment attendu
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.hash).toContain('c=')
+      expect(router.currentRoute.value.hash).toContain('p=p2')
+    }, { timeout: 5000 })
     // la Page 2 est la page ouverte (titre affiche dans le champ de page)
     const pageTitre = wrapper.find('.atelier-page-titre')
     expect(pageTitre.exists() ? pageTitre.text() : wrapper.text()).toContain('Deux')
@@ -331,6 +363,79 @@ describe("atelier - partage, fragment et ancien lien", () => {
     await flushPromises(); await wrapper.vm.$nextTick()
     expect(wrapper.text()).toContain('ancien lien')
     expect(router.currentRoute.value.query.c).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("ne lance qu'une ecriture du fragment par changement de Page", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const retenues = retenirCompressionsFragment()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/atelier')
+    await router.isReady()
+    const wrapper = mount(AtelierView, { global: { plugins: [router] } })
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    // la restauration a lance l'ecriture du fragment de p1
+    expect(retenues.nombre()).toBe(1)
+    const entries = wrapper.findAll('[data-sommaire-id="p2"]')
+    const cible = entries[entries.length - 1]!
+    const lien = cible.find('a,button')
+    await (lien.exists() ? lien : cible).trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    // une seule ecriture pour le choix : le veilleur de pageSelectionnee
+    expect(retenues.nombre()).toBe(2)
+    for (let i = 0; i < retenues.nombre(); i++) retenues.liberer(i)
+    wrapper.unmount()
+  })
+
+  it("ignore une compression depassee : le fragment d un etat anterieur n ecrase jamais le plus recent", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const retenues = retenirCompressionsFragment()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/atelier')
+    await router.isReady()
+    const wrapper = mount(AtelierView, { global: { plugins: [router] } })
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    // la restauration a lance l'ecriture du Cahier a deux Pages
+    expect(retenues.nombre()).toBe(1)
+    // le lecteur ajoute une Page : le Cahier change, une ecriture plus recente part
+    const ajouter = wrapper.find('.atelier-sommaire-ajouter').exists()
+      ? wrapper.find('.atelier-sommaire-ajouter')
+      : wrapper.findAll('button').find((b) => b.text().includes('Ajouter une page'))
+    await ajouter!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    const pageAjoutee = wrapper.find('.atelier-page').attributes('data-page')!
+    const total = retenues.nombre()
+    expect(total).toBeGreaterThanOrEqual(2)
+    // les compressions recentes se terminent d'abord
+    for (let i = 1; i < total; i++) retenues.liberer(i)
+    await vi.waitFor(() => {
+      expect(cahierFragmentPage(router.currentRoute.value.hash)).toBe(pageAjoutee)
+    }, { timeout: 5000 })
+    const hashRecent = router.currentRoute.value.hash
+    // la compression ancienne (Cahier a deux Pages) se termine en dernier : depassee
+    retenues.liberer(0)
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    expect(router.currentRoute.value.hash).toBe(hashRecent)
+    expect(cahierFragmentPage(router.currentRoute.value.hash)).toBe(pageAjoutee)
+    expect(wrapper.find('.atelier-page').attributes('data-page')).toBe(pageAjoutee)
+    wrapper.unmount()
+  })
+
+  it("honore un changement externe du fragment vers un hash deja ecrit (retour ou lien colle)", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const { wrapper, router } = await monter()
+    await vi.waitFor(() => expect(cahierFragmentPage(router.currentRoute.value.hash)).toBe('p1'), { timeout: 5000 })
+    const hashP1 = router.currentRoute.value.hash
+    const entries = wrapper.findAll('[data-sommaire-id="p2"]')
+    const cible = entries[entries.length - 1]!
+    const lien = cible.find('a,button')
+    await (lien.exists() ? lien : cible).trigger('click')
+    await vi.waitFor(() => expect(cahierFragmentPage(router.currentRoute.value.hash)).toBe('p2'), { timeout: 5000 })
+    // retour navigateur ou lien colle vers un fragment que la vue avait elle-meme ecrit
+    await router.push({ path: '/atelier', hash: hashP1 })
+    await vi.waitFor(() => expect(router.currentRoute.value.hash).toBe(hashP1), { timeout: 5000 })
+    await vi.waitFor(() => expect(wrapper.find('.atelier-page').attributes('data-page')).toBe('p1'), { timeout: 5000 })
+    expect(wrapper.find('.atelier-page-titre').text()).toContain('Une')
     wrapper.unmount()
   })
 

@@ -176,12 +176,8 @@ function comparisonOf(options: {
   }
 }
 
-function sourceIdForIndicator(payload: Payload, key: string): string | null {
-  return (
-    payload.themeMetadata?.mobilite?.sources[key] ??
-    THEMES_METHODES.mobilite.indicateurs[key]?.sourceId ??
-    null
-  )
+function sourceIdForIndicator(key: string): string | null {
+  return THEMES_METHODES.mobilite.indicateurs[key]?.sourceId ?? null
 }
 function directionForIndicator(key: string): DirectionRang | null {
   return THEMES_METHODES.mobilite.indicateurs[key]?.direction ?? null
@@ -261,15 +257,15 @@ function indicatorsOf(
     .filter((row) => row.theme === 'mobilite' && row.territoire === target.territoire)
     .map((row) => {
       const direction = directionForIndicator(row.key)
-      const sourceId = sourceIdForIndicator(payload, row.key)
+      const sourceId = sourceIdForIndicator(row.key)
       return factOf({
         key: row.key,
         detail: row.detail,
         sex: row.sex ?? null,
-        label: row.nativeContract?.label ?? payload.themeMetadata?.mobilite?.indicator_labels[row.key] ?? null,
+        label: row.nativeContract?.label ??
+          THEMES_METHODES.mobilite.indicateurs[row.key]?.label ?? null,
         detailLabel: row.detail === null ? null : row.nativeContract?.axes?.find((axis) =>
-          axis.name === 'detail' && axis.key === row.detail)?.label ??
-          payload.themeMetadata?.mobilite?.detail_labels[row.key]?.[row.detail] ?? null,
+          axis.name === 'detail' && axis.key === row.detail)?.label ?? null,
         value: row.value,
         unit: row.unit,
         present: true,

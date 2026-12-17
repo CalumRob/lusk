@@ -7,6 +7,51 @@
 # Décision owner (2026-12-16) : une seule table, une seule implémentation —
 # `sources_depuis_vintages()` et la référence v2 la lisent, jamais une seconde
 # liste dans un producteur.
+# Décision owner (2026-12-17) : la table vit dans le CSV unique
+# `inst/extdata/sources_attributions.csv` — le pipeline R et les cartes Python
+# (`pipeline/maps/production/inspection_plate.py`) lisent ce même fichier.
+
+SOURCES_ATTRIBUTIONS_FICHIER <- "sources_attributions.csv"
+
+# chemin_sources_attributions(chemin = NULL) ------------------------------------
+# Résout le CSV partagé : chemin explicite, puis ressource du package (lue à
+# l'appel, jamais au chargement), puis le chemin source du dépôt.
+chemin_sources_attributions <- function(chemin = NULL) {
+  if (!is.null(chemin)) return(chemin)
+  chemin_paquet <- system.file("extdata", SOURCES_ATTRIBUTIONS_FICHIER,
+                               package = "lusk")
+  if (!nzchar(chemin_paquet) || !file.exists(chemin_paquet)) {
+    chemin_paquet <- file.path("inst", "extdata", SOURCES_ATTRIBUTIONS_FICHIER)
+  }
+  chemin_paquet
+}
+
+# lire_sources_attributions(chemin = NULL) --------------------------------------
+# Lecture unique du CSV partagé (UTF-8) : les chaînes sont conservées telles
+# quelles, dans l'ordre du fichier.
+lire_sources_attributions <- function(chemin = NULL) {
+  chemin <- chemin_sources_attributions(chemin)
+  if (!file.exists(chemin)) {
+    stop("Table des attributions des sources introuvable : ", chemin, ".",
+         call. = FALSE)
+  }
+  table <- readr::read_csv(
+    chemin,
+    col_types = readr::cols(.default = readr::col_character()),
+    locale = readr::locale(encoding = "UTF-8"),
+    trim_ws = FALSE,
+    na = character(),
+    show_col_types = FALSE,
+    progress = FALSE
+  )
+  attendus <- c("source_id", "attribution", "url")
+  manquants <- setdiff(attendus, names(table))
+  if (length(manquants) > 0L) {
+    stop("Table des attributions des sources invalide : colonne(s) absente(s) : ",
+         paste(manquants, collapse = ", "), ".", call. = FALSE)
+  }
+  table[, attendus, drop = FALSE]
+}
 
 # sources_attributions(ids = NULL) -----------------------------------------------
 # Rend la table entière (ids NULL) ou le sous-ensemble exact, dans l'ordre de
@@ -14,169 +59,7 @@
 # approuvée ne se projette jamais dans un descripteur. Le contrat de la table
 # elle-même (id unique, attribution non vide, URL https) est rejoué à l'appel.
 sources_attributions <- function(ids = NULL) {
-  table <- tibble::tribble(
-    ~source_id, ~attribution, ~url,
-    "serie_historique", "INSEE, RP",
-    "https://www.data.gouv.fr/datasets/serie-historique-du-recensement-de-la-population",
-    "menages", "INSEE, RP",
-    "https://www.data.gouv.fr/datasets/menages-principaux-indicateurs-dossier-complet",
-    "age_detail", "INSEE, RP",
-    "https://www.data.gouv.fr/datasets/evolution-et-structure-de-la-population-principaux-indicateurs-dossier-complet-1",
-    "logements", "INSEE, RP",
-    "https://www.data.gouv.fr/datasets/logements-principaux-indicateurs-dossier-complet",
-    "rp_chomage", "INSEE, RP",
-    "https://www.insee.fr/fr/statistiques/9002680",
-    "population_raccordement", "INSEE, RP",
-    "https://www.insee.fr/fr/metadonnees/source/serie/s1321",
-    "epci", "INSEE",
-    "https://www.insee.fr/fr/information/2510634",
-    "flores_a38", "INSEE, Flores",
-    "https://www.insee.fr/fr/statistiques/8266010",
-    "flores_a88", "INSEE, Flores",
-    "https://www.insee.fr/fr/statistiques/8266010",
-    "bpe_b316", "INSEE, BPE",
-    "https://www.insee.fr/fr/metadonnees/source/serie/s1161",
-    "cog_passage", "INSEE, COG",
-    "https://www.insee.fr/fr/information/7671867",
-    "sirene_snapshot", "INSEE, Sirene",
-    "https://data.bretagne.bzh/explore/dataset/sirene-v3-consolidee/",
-    "consoenaf", "Cerema, consommation d’espaces",
-    "https://www.data.gouv.fr/datasets/consommation-despaces-naturels-agricoles-et-forestiers-du-1er-janvier-2011-au-1er-janvier-2025",
-    "dvf_2021_dep22", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2021_dep29", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2021_dep35", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2021_dep56", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2022_dep22", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2022_dep29", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2022_dep35", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2022_dep56", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2023_dep22", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2023_dep29", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2023_dep35", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2023_dep56", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2024_dep22", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2024_dep29", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2024_dep35", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2024_dep56", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2025_dep22", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2025_dep29", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2025_dep35", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dvf_2025_dep56", "DGFiP, DVF géolocalisées par Etalab",
-    "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees",
-    "dpe_22", "ADEME, DPE", "https://data.ademe.fr/datasets/dpe03existant",
-    "dpe_29", "ADEME, DPE", "https://data.ademe.fr/datasets/dpe03existant",
-    "dpe_35", "ADEME, DPE", "https://data.ademe.fr/datasets/dpe03existant",
-    "dpe_56", "ADEME, DPE", "https://data.ademe.fr/datasets/dpe03existant",
-    "ocsge_artificialisation_22_2021", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_22_2025", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_29_2021", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_29_2024", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_35_2020", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_35_2023", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_56_2022", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_artificialisation_56_2024", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_patch_correctif_22", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_patch_correctif_29", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_patch_correctif_56", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "ocsge_reseaux_routiers", "IGN, OCS GE",
-    "https://www.data.gouv.fr/datasets/ocs-ge",
-    "communes_limites", "IGN, Admin Express",
-    "https://www.data.gouv.fr/datasets/admin-express",
-    "osm_reseaux", "© les contributeurs d’OpenStreetMap",
-    "https://download.geofabrik.de/europe/france/bretagne/",
-    "amenagements_cyclables",
-    "Geovelo, © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/amenagements-cyclables-france-metropolitaine/",
-    "korrigo", "Bretagne Mobilité, Korrigo, © les contributeurs d’OpenStreetMap",
-    "https://data.bretagne.bzh/explore/dataset/korrigo/",
-    "bornes-recharges", "Etalab",
-    "https://www.data.gouv.fr/datasets/base-nationale-des-irve-data-gouv-infrastructures-de-recharge-pour-vehicules-electriques-donnees-statiques",
-    "stationnement-velo", "Ecolab, © les contributeurs d’OpenStreetMap",
-    "https://ecologie.data.gouv.fr/indicators/nombre-de-places-de-stationnement-velo-pour-1000-hab",
-    "sncf_voyageurs", "SNCF Voyageurs",
-    "https://transport.data.gouv.fr/datasets/horaires-sncf",
-    "dila_bdl", "DILA, base de données locales",
-    "https://www.data.gouv.fr/datasets/service-public-gouv-fr-annuaire-de-ladministration-base-de-donnees-locales",
-    "aedar_adresses",
-    "Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne",
-    "aedar_aggregate_commune",
-    "Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne",
-    "aedar_aggregate_epci",
-    "Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne",
-    "aedar_aggregate_departement",
-    "Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne",
-    "aedar_aggregate_region",
-    "Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne",
-    "aedar_bretagne",
-    "Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap",
-    "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne",
-    "raccordement_gtfs_national",
-    "Lusk, d’après Korrigo (Bretagne Mobilité) et SNCF Voyageurs, © les contributeurs d’OpenStreetMap",
-    "https://github.com/CalumRob/lusk",
-    "classe_densite_communale", "INSEE, grille de densité",
-    "https://www.insee.fr/fr/information/8571524",
-    "classe_littorale_communale", "DREAL Bretagne, communes littorales",
-    "https://www.data.gouv.fr/datasets/communes-littorales-en-bretagne-au-titre-de-la-loi",
-    "aav2020", "INSEE, aires d’attraction des villes",
-    "https://www.insee.fr/fr/information/4803954",
-    "uu2020", "INSEE, unités urbaines",
-    "https://www.insee.fr/fr/information/4802589",
-    "bv2022", "INSEE, bassins de vie",
-    "https://www.insee.fr/fr/information/6676988",
-    "ze2020", "INSEE, zones d’emploi",
-    "https://www.insee.fr/fr/information/4652957",
-    "acv", "ANCT",
-    "https://www.data.gouv.fr/fr/datasets/programme-action-coeur-de-ville/",
-    "pvd", "ANCT",
-    "https://www.data.gouv.fr/fr/datasets/programme-petites-villes-de-demain/",
-    "crte", "ANCT",
-    "https://www.data.gouv.fr/fr/datasets/contrats-de-relance-et-de-transition-ecologique-crte/",
-    "territoires_industrie", "ANCT / Banque des Territoires",
-    "https://www.data.gouv.fr/fr/datasets/territoires-dindustrie/",
-    "ort", "DGALN / ANCT",
-    "https://www.data.gouv.fr/datasets/liste-des-communes-couvertes-par-des-operations-de-revitalisation-de-territoire",
-    "subventions_scdl", "Région Bretagne",
-    "https://data.bretagne.bzh/explore/dataset/subventions-attribuees/",
-    "epci_geo_api", "Etalab, API Géo",
-    "https://geo.api.gouv.fr/decoupage-administratif",
-    "population_communes_2023", "INSEE, RP",
-    "https://www.insee.fr/fr/metadonnees/source/serie/s1321"
-  )
+  table <- lire_sources_attributions()
   if (anyDuplicated(table$source_id)) {
     stop("sources_attributions : id(s) en double dans la table : ",
          paste(unique(table$source_id[duplicated(table$source_id)]),

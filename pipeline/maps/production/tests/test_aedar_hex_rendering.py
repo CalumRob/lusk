@@ -291,7 +291,7 @@ class AedarHexRenderingTests(unittest.TestCase):
         for label, colour in (("Mode A", "#BC3278"), ("Mode B", "#2590A3")):
             args = (ground, marks, boundaries, outside, np.ones((2400, 2400), dtype=np.float32),
                     frame, "Fixture", ((label, QColor(colour), 1.0, True),),
-                    {"mode": "aedar"}, Path(__file__).parents[1] / "assets", Path(), _inspection_scale(frame))
+                    {"mode": "aedar"}, Path(__file__).parents[1] / "assets", _inspection_scale(frame))
             baseline = compose_inspection(*args, citation_text="Fixture")
             cached = compose_inspection(*args, citation_text="Fixture", prepared_context=prepared)
             self.assertTrue(np.array_equal(pixels(baseline), pixels(cached)), label)

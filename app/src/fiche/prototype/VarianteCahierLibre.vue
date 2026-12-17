@@ -32,6 +32,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { useRoute, useRouter } from 'vue-router'
 
 import { SOMMAIRE_LABEL, SOURCES_LABEL } from '@/cahier/content'
+import { formaterDateFrancaise } from '@/contenu/dates'
 import { CAHIER_SOURCES_ENTRY_ID, CAHIER_PAGE_ACCES_AUX_SERVICES, CAHIER_SECTION_PREFIX } from '@/cahier/keys'
 import { CAHIER_ANCRE_SOURCES, ancreDePage } from '@/cahier/pageFragment'
 import { construireSommaire, numeroPage } from '@/cahier/sommaire'
@@ -457,11 +458,7 @@ function pageAnchorFor(key: string): string {
 }
 
 function formatDate(value: string | null): string | null {
-  if (!value) return null
-  const date = new Date(`${value}T00:00:00`)
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(date)
+  return value ? formaterDateFrancaise(value) : null
 }
 
 function sectionExploration(section: ContentSection) {

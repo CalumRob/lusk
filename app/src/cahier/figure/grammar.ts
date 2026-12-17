@@ -13,8 +13,7 @@
  */
 
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
-import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
-import type { ThemeMetadata } from '@/payload/types'
+import { sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
 
 import { cellulesLieesDepuisComposition } from './core/cohortes'
 import { compositionMarquePourSpec } from './core/registreCompositions'
@@ -69,22 +68,13 @@ export function figureSources(
 export function declaredFigureSources(
   spec: CahierFigureSpec,
   discovery: readonly FigureDiscoveryResource[],
-  metadata: Readonly<Record<string, ThemeMetadata | undefined>>,
 ): CohortSource[] {
   const resources = new Map(discovery.map((resource) => [resource.resource_id, resource]))
   const sources: CohortSource[] = []
   for (const cell of cellulesLiees(spec)) {
     const resource = resources.get(cell.resource)
     if (!resource) continue
-    if (resource.sourcesDeclarees?.length) {
-      for (const source of resource.sourcesDeclarees) sources.push(source)
-      continue
-    }
-    const themeMetadata = resource.theme_id ? metadata[resource.theme_id] : undefined
-    for (const sourceId of resource.sources ?? []) {
-      const declared = declaredSourceFrom(sourceId, themeMetadata)
-      if (declared) sources.push(declared)
-    }
+    for (const source of resource.sourcesDeclarees ?? []) sources.push(source)
   }
   return uniqueSources(sources)
 }
@@ -98,7 +88,6 @@ export function cahierSources(
   specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
   discovery: readonly FigureDiscoveryResource[],
-  metadata: Readonly<Record<string, ThemeMetadata | undefined>>,
 ): CohortSource[] {
   const seen = new Set<string>()
   const sources: CohortSource[] = []
@@ -109,7 +98,7 @@ export function cahierSources(
     sources.push(source)
   }
   for (const spec of specs) {
-    const declared = declaredFigureSources(spec, discovery, metadata)
+    const declared = declaredFigureSources(spec, discovery)
     const declaredIds = new Set(declared.map((source) => source.sourceId))
     for (const source of declared) add(source)
     for (const source of figureSources(spec, cohorts, discovery)) {

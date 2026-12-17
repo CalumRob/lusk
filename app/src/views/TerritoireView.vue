@@ -270,7 +270,7 @@ const contenuMobilite = computed<ThemeContent | null>(() => {
   const facts = faits.value
   if (!reference || !catalogue || !res?.cible || !facts) return null
   const aedar = donneesAedar.value
-  const base = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: aedar === null })
+  const base = resolveMobiliteThemeContent(facts, { accesV2Indisponible: aedar === null })
   const avecAedar = aedar
     ? appliquerSectionsAedarV2(base, aedar, legendPerte.value)
     : appliquerSectionsAedarEnChargement(base, facts.territory, legendPerte.value)
@@ -333,7 +333,7 @@ function contenuDeBase(
   res: ResolutionMobiliteV2,
 ): { content: ThemeContent; pagination: ReturnType<typeof cahierPaginationFor> } {
   const facts = construireTerritoireFactsV2({ reference, catalogue, resolution: res, cohorts: [] })
-  const content = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: true })
+  const content = resolveMobiliteThemeContent(facts, { accesV2Indisponible: true })
   return { content, pagination: cahierPaginationFor({} as Payload, content, true) }
 }
 
