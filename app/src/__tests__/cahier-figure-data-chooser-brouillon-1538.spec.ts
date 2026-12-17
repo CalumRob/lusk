@@ -420,4 +420,53 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     const saved = dernierSave(w)
     expect((saved.courbe?.series.length ?? 0)).toBeGreaterThan(0)
   })
+
+  it('verrou unite Barres ne fuit pas vers Nuage (regression #1538)', async () => {
+    // Barres avec une barre de ressource densite (unite hab/km2).
+    const start = specBarres()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    // Passer sur Nuage.
+    const nuage = FIGURE_PREREGLAGES.find((p) => p.mark === 'point')!
+    await cliquerPrereglage(w, nuage.label)
+    await w.vm.$nextTick()
+    // structure_age a une unite differente (%) : ne doit PAS etre grisee/verrouillee sur Nuage.
+    const btnStructure = w.findAll('button').find((b) => b.text().includes('Structure'))
+    expect(btnStructure, 'bouton structure_age').toBeTruthy()
+    expect(btnStructure!.attributes('disabled')).toBeUndefined()
+    expect(btnStructure!.classes()).not.toContain('choix-donnees__item--grise')
+  })
+
+  it('verrous axe/unite Courbe ne fuient pas vers Nuage (regression #1538)', async () => {
+    const start = specCourbe()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    const nuage = FIGURE_PREREGLAGES.find((p) => p.mark === 'point')!
+    await cliquerPrereglage(w, nuage.label)
+    await w.vm.$nextTick()
+    const btnStructure = w.findAll('button').find((b) => b.text().includes('Structure'))
+    expect(btnStructure, 'bouton structure_age').toBeTruthy()
+    expect(btnStructure!.attributes('disabled')).toBeUndefined()
+    expect(btnStructure!.classes()).not.toContain('choix-donnees__item--grise')
+  })
+
+  it("verrou unite Barres ne fuit pas vers Courbe vide, et revient sur Barres (#1538)", async () => {
+    // Barres avec une barre densite (hab/km2).
+    const start = specBarres()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    const courbe = FIGURE_PREREGLAGES.find((p) => p.mark === 'line')!
+    const barres = FIGURE_PREREGLAGES.find((p) => p.mark === 'bar')!
+    // -> Courbe vide : pas de verrou unite Barres.
+    await cliquerPrereglage(w, courbe.label)
+    await w.vm.$nextTick()
+    const btnStructureCourbe = w.findAll('button').find((b) => b.text().includes('Structure'))
+    expect(btnStructureCourbe, 'bouton structure_age sur Courbe').toBeTruthy()
+    expect(btnStructureCourbe!.attributes('disabled')).toBeUndefined()
+    expect(btnStructureCourbe!.classes()).not.toContain('choix-donnees__item--grise')
+    // -> retour Barres : la part Barres est conservee, le verrou unite revient.
+    await cliquerPrereglage(w, barres.label)
+    await w.vm.$nextTick()
+    const btnStructureBarres = w.findAll('button').find((b) => b.text().includes('Structure'))
+    expect(btnStructureBarres, 'bouton structure_age sur Barres').toBeTruthy()
+    expect(btnStructureBarres!.attributes('disabled')).toBeDefined()
+    expect(btnStructureBarres!.classes()).toContain('choix-donnees__item--grise')
+  })
 })

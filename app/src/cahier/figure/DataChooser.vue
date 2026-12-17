@@ -448,6 +448,7 @@ const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtre
  * brouillon de la session s'il existe, sinon le filtre stocké du segment.
  */
 const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() => {
+  if (!(descActif.value?.filtreParSegments ?? false)) return {}
   const effectifs = filtresSegmentsEffectifs()
   const out: Record<string, FiltreSpecData> = {}
   for (const sous of sousBarres(barsActives.value)) {
@@ -540,6 +541,7 @@ const territoiresSegments = computed<Territoire[]>(() => {
     }
     return resolus
   }
+  if (!(descActif.value?.filtreParSegments ?? false)) return []
   const idsChoisis = porteeFiltre.value === 'segments' && segmentsFiltreChoisis.value.length
     ? new Set(idsSegmentsChoisisDansLordre())
     : null
@@ -796,7 +798,10 @@ function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string 
     if (raisonAxe) return raisonAxe
     return raisonUniteDifferente(uniteCourbe.value, unite, courbeActive.value.series.length === 0)
   }
-  return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(barsActives.value).length === 0)
+  if ((descActif.value?.filtreParSegments ?? false)) {
+    return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(barsActives.value).length === 0)
+  }
+  return null
 }
 
 /** Entre la Cellule choisie (coordonnées complètes) dans la toile. */
