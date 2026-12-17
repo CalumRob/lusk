@@ -438,22 +438,15 @@ function appliquerVariableRepere(cellule: FigureCell) {
 /**
  * Un seul écrivain du fragment, et le plus récent l'emporte (#1548) : une
  * écriture dépassée pendant sa compression ne remplace jamais le fragment.
- * Les fragments écrits par nous-mêmes sont mémorisés pour que l'écho d'une
- * écriture dépassée dans `route.hash` ne rétablisse pas l'ancienne Page.
  */
 let sequenceFragment = 0
-const fragmentsEcrits = new Set<string>()
 
 async function ecrireFragment(): Promise<void> {
   const sequence = ++sequenceFragment
   try {
     const hash = withCahierPage(await encodeCahierFragment(cahier.value), pageSelectionnee.value || null)
     if (detruit || sequence !== sequenceFragment) return
-    if (route.hash !== hash) {
-      fragmentsEcrits.add(hash)
-      const echec = await router.replace({ path: route.path, hash })
-      if (echec) fragmentsEcrits.delete(hash)
-    }
+    if (route.hash !== hash) await router.replace({ path: route.path, hash })
   } catch { /* ignore */ }
 }
 
@@ -474,8 +467,6 @@ watch(cahier, () => { if (!restauree.value) return; cahierPropre = false; planif
 watch(pageSelectionnee, () => { if (!restauree.value) return; void ecrireFragment() })
 
 watch(() => route.hash, (hash) => {
-  // L'écho de notre propre écriture ne choisit jamais la Page.
-  if (fragmentsEcrits.delete(hash)) return
   if (!restauree.value || !cahierFragmentToken(hash)) return
   const page = cahierFragmentPage(hash)
   if (!page || page === pageSelectionnee.value) return
