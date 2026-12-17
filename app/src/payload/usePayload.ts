@@ -44,17 +44,13 @@ import { reference } from '../donnees'
 import { territoiresDepuisReference } from '../contenu/decouverteV2'
 import { chargerFichier } from './loader'
 import type { Fichier } from './loader'
-import { metadonneesThemeCanoniques } from './themeMetadata'
 import type {
   Payload,
   RunReport,
   Territoire,
-  Theme,
-  ThemeMetadata,
   TerritoryMetadata,
   Vintage,
 } from './types'
-import { THEMES_CANONIQUES } from './types'
 import {
   PayloadError,
   verifierClassesDensite,
@@ -94,7 +90,6 @@ function payloadVide(): Payload {
     territoryMetadata: null,
     runReport: null,
     vintages: null,
-    themeMetadata: {},
   }
 }
 
@@ -105,7 +100,6 @@ const FICHIERS_PAR_DEFAUT: Fichier[] = [
   'territoires-metadata',
   'run-report',
   'vintages',
-  ...THEMES_CANONIQUES.map((theme) => `theme_${theme}` as Fichier),
 ]
 
 type EtatFichier = 'en-cours' | 'succes' | 'echec'
@@ -146,11 +140,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
   const payload = ref<Payload>(payloadVide())
   const etats: Map<Fichier, EntreeFichier> = reactive(new Map())
 
-  /** The theme behind a `theme_<theme>` name. */
-  function themeDe(nom: Fichier): Theme {
-    return nom.split('_').slice(1).join('_') as Theme
-  }
-
   /** Populate the growing payload section as a file resolves. */
   function peupler(nom: Fichier, valeur: unknown): void {
     const p = payload.value
@@ -167,14 +156,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
       case 'vintages':
         p.vintages = valeur as Vintage[] | null
         break
-      default:
-        // Un thème absent (null) ne contribue aucune entrée.
-        if (nom.startsWith('theme_') && valeur !== null) {
-          // Les métadonnées du thème (theme_<theme>.json, #313) — une entrée
-          // par thème présent ; un thème absent ne contribue aucune entrée.
-          p.themeMetadata ??= {}
-          p.themeMetadata[themeDe(nom)] = valeur as ThemeMetadata
-        }
     }
   }
 
@@ -217,15 +198,6 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
     // La référence territoriale vient de la couche de données v2 unique.
     if (nom === 'territoires') {
       return chargerInjecte ? chargerInjecte(nom) : chargerReferenceTerritoriale()
-    }
-    // Les métadonnées de thème sont autoportantes (le validateur ne prend
-    // aucune référence). La production lit la copie canonique app-owned
-    // (app/src/payload/theme-metadata) sans requête ; les stores injectés
-    // gardent la cohérence de leurs lignes en mémoire.
-    if (nom.startsWith('theme_')) {
-      const theme = themeDe(nom)
-      if (!chargerInjecte) return Promise.resolve(metadonneesThemeCanoniques(theme))
-      return chargerInjecte(nom)
     }
     return chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom)
   }

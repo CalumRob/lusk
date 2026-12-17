@@ -173,8 +173,9 @@ def test_declared_docker_payload_loads_grammar_without_theme_metadata(monkeypatc
     assert (image_payload / "aedar-typequ-universe.json").is_file()
     assert not (image_payload / "theme-metadata").exists()
     # #1374 : les métadonnées de thème ne sont plus cherchées sous
-    # LUSK_PRODUCER_METADATA_DIR (elles vivent dans app/src/payload/theme-metadata) ;
-    # la garde « aucun fichier de thème » se prouve sur un répertoire vide.
+    # LUSK_PRODUCER_METADATA_DIR ; les fixtures de test API v1 vivent dans
+    # api/tests/fixtures/theme-metadata ; la garde « aucun fichier de thème »
+    # se prouve sur un répertoire vide.
     with pytest.raises(ValueError, match="No producer theme metadata"):
         discover_indicator_resources(tmp_path)
 

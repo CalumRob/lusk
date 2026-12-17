@@ -7,8 +7,9 @@
 
 A new SCDL domain nomenclature (`programme_libl`) is a **metadata** change, not
 an app rebuild or a database migration. Before `--programme-publish`, align the
-closed domain declaration in
-`app/src/payload/theme-metadata/theme_programmes.json`:
+closed domain declaration in the v1 theme metadata (`theme_programmes.json`;
+its moved API v1 test fixture lives at
+`api/tests/fixtures/theme-metadata/theme_programmes.json`):
 `indicator_pages$subventions_par_domaine$list$categories` and
 `detail_labels$subventions_par_domaine` must carry exactly the source's domain
 set, together with the `comparison$details` axis and its `comparison$detail`

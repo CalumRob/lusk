@@ -13,8 +13,9 @@ const pagesFixture = JSON.parse(readFileSync(resolve(
  * The served projection under public/data stays frozen and untouched; tests
  * read this canonical copy instead of the former pipeline extdata mirror.
  */
+// API v1 test input only; deleted with API v1 in #1367.
 export const THEME_METADATA_DIR = resolve(
-  dirname(fileURLToPath(import.meta.url)), '../../payload/theme-metadata')
+  dirname(fileURLToPath(import.meta.url)), '../../../../api/tests/fixtures/theme-metadata')
 
 export function readThemeMetadata(theme: string): any {
   const metadata = JSON.parse(readFileSync(resolve(THEME_METADATA_DIR, `theme_${theme}.json`), 'utf8'))

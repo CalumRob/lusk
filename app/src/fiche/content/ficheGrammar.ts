@@ -1,4 +1,4 @@
-import type { FamilleFigure, NoeudTexteRiche, Theme, ThemeMetadata } from '@/payload/types'
+import type { FamilleFigure, NoeudTexteRiche, Theme } from '@/payload/types'
 import type { CahierChapter } from '@/fiche/useCahierLoading'
 
 /** Stable app labels for producer-declared axis kinds; unknown kinds stay neutral. */
@@ -28,11 +28,10 @@ export const CONTENU_SOUS_GROUPES_FICHE = {
 /**
  * App-owned editorial framing per subgroup, keyed by the producer subgroup
  * identity. Wording and organisation only: no unit, threshold, axis, status or
- * availability claim is derived from it. A subgroup whose wording carries
+ * availability claim is derived from it. A subgroup whose wording would carry
  * producer-owned facts (a measurement, observation boundary, category scope,
- * distance, duration or eligibility scope) keeps a
- * `null` here and resolves its clause from the verified producer subgroup
- * declaration instead — see `cadrageSousGroupeFiche`.
+ * distance, duration or eligibility scope) keeps `null` here and stays
+ * withheld — the app freezes no factual literal in its copy.
  */
 export const CADRAGES_SOUS_GROUPES_FICHE = {
   mobilite: {
@@ -87,9 +86,8 @@ export interface FicheSubgroupGrammar {
   readonly key: string
   readonly label: string
   /**
-   * App-owned editorial framing. `null` = the clause carries producer-owned
-   * facts and resolves from the verified producer subgroup declaration
-   * (`cadrageSousGroupeFiche`); without verified metadata it stays withheld.
+   * App-owned editorial framing. `null` = the clause would carry
+   * producer-owned facts and stays withheld (`cadrageSousGroupeFiche`).
    */
   readonly framing: string | null
   /** Producer resource identities and their display order, not availability. */
@@ -113,7 +111,6 @@ const sources: NoeudTexteRiche = {
 /**
  * Stable presentation grammar for the shared fiche consumers. Resource keys
  * bind to producer rows; they do not promise a row, a measurement or a reading.
- * Theme metadata remains available to its unrelated factual/page/map readers.
  */
 export const GRAMMAIRE_SOUS_GROUPES_FICHE = {
   mobilite: [
@@ -302,15 +299,10 @@ export function groupesCouchesCarte(theme: Theme): readonly GroupeCouchesCarte[]
 
 /**
  * Resolve a subgroup's framing. App-owned editorial framing is returned as is;
- * a `null` entry contains producer-owned measurement, observation, category or
- * eligibility facts and is read from the VERIFIED producer subgroup declaration
- * only — pending, unavailable or incompatible metadata withholds the explanation
- * instead of inventing or freezing a factual literal in app content.
+ * a `null` entry would carry producer-owned measurement, observation, category
+ * or eligibility facts and stays withheld instead of inventing or freezing a
+ * factual literal in app content.
  */
-export function cadrageSousGroupeFiche(
-  subgroup: FicheSubgroupGrammar,
-  metadata?: ThemeMetadata,
-): string | null {
-  if (subgroup.framing !== null) return subgroup.framing
-  return metadata?.subgroups.find((candidate) => candidate.key === subgroup.key)?.framing ?? null
+export function cadrageSousGroupeFiche(subgroup: FicheSubgroupGrammar): string | null {
+  return subgroup.framing
 }

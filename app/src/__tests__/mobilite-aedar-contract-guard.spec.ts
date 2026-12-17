@@ -14,7 +14,6 @@ import { territoryFactsFor } from './helpers/territoryFactsFixture'
 import {
   histoiresMobiliteFixture,
   indicateursMobiliteFixture,
-  metadonneesMobiliteRaccordementFixture,
   territoiresFixture,
   vintagesFixture,
 } from '@/payload/fixtures'
@@ -28,7 +27,6 @@ const payload: Payload = {
   runReport: null,
   vintages: vintagesFixture,
   programmes: null,
-  themeMetadata: { mobilite: metadonneesMobiliteRaccordementFixture },
 }
 
 function baseFacts() {
@@ -117,7 +115,7 @@ const summaryReady: Extract<AedarSummaryFetchResult, { status: 'ready' }> = {
 }
 
 function contentWithAedar(): ThemeContent {
-  const content = resolveMobiliteThemeContent(baseFacts(), metadonneesMobiliteRaccordementFixture)
+  const content = resolveMobiliteThemeContent(baseFacts())
   const sections = aedarPrototypeSections(summaryReady.summary, aedarReady, content.territory, {
     lossMapMetadata: {
       status: 'ready',

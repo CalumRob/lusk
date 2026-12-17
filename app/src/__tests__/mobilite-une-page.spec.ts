@@ -7,7 +7,7 @@ import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import { SOURCES_LABEL } from '@/cahier/content'
 import { territoryFactsFor } from './helpers/territoryFactsFixture'
 import type { ThemeContent } from '@/fiche/content/themeContent'
-import { histoiresMobiliteFixture, indicateursMobiliteFixture, metadonneesThemesFixtures,
+import { histoiresMobiliteFixture, indicateursMobiliteFixture,
   territoiresFixture, vintagesFixture } from '@/payload/fixtures'
 import type { PayloadFixture as Payload } from '@/payload/fixtures'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
@@ -20,12 +20,11 @@ import { routes } from '@/router'
  */
 
 const payload: Payload = { territoires: territoiresFixture, indicateurs: indicateursMobiliteFixture,
-  histoires: histoiresMobiliteFixture, runReport: null, vintages: vintagesFixture, programmes: null,
-  themeMetadata: { mobilite: metadonneesThemesFixtures.mobilite } }
+  histoires: histoiresMobiliteFixture, runReport: null, vintages: vintagesFixture, programmes: null }
 
 function productionContent(): ThemeContent {
   const facts = territoryFactsFor(payload, '22001')!
-  return resolveMobiliteThemeContent(facts, metadonneesThemesFixtures.mobilite)
+  return resolveMobiliteThemeContent(facts)
 }
 
 async function render(hash = '', content = productionContent()) {

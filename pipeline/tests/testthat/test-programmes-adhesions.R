@@ -537,8 +537,7 @@ test_that("Vintages par bloc (projection directe du registre, #1424 S7 P4) : cin
 test_that("payload_producteur_fixture : Programmes refuse bruyamment (payload v1 retiré, #1364 PR3)", {
   # Le seam v1 et ses Parquets retenus sont supprimés : un appel direct
   # reste un refus bruyant, jamais un trou silencieux — le motif habitat/
-  # démographie/économie/milieux. Les scans génériques excluent explicitement
-  # programmes (test-parite-libelles).
+  # démographie/économie/milieux/programmes.
   expect_error(payload_producteur_fixture("programmes"),
                "Programmes payload retired")
   expect_false(file.exists(file.path(

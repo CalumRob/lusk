@@ -1,9 +1,7 @@
-# Slow tier (#1172): scans every committed producer payload and vintages table to protect
-# Subject files: pipeline/R, app/src/payload/theme-metadata, pipeline/tests/testthat/helper-payload.R, public/data
-# the public source-label language contract (no pipeline artefact ids in published labels).
+# Slow tier (#1172): scans the committed vintages table to protect the public
+# Subject files: public/data
+# source-label language contract (no pipeline artefact ids in published labels).
 # Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-contract-vintages-langue.R', package='lusk')"
-
-for (helper in list.files(file.path(pkgload::pkg_path(), "tests", "testthat"), pattern = "^helper.*\\.R$", full.names = TRUE)) source(helper)
 
 # test-contract-vintages-langue -------------------------------------------------
 # Le contrat de langue publique sur les labels de source des faits producteurs (issue #365) :
@@ -50,21 +48,12 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
   expect_true(dir.exists(racine_public),
               info = "public/data absent — la racine du dépôt est introuvable")
 
-  # #1361 PR3 : Habitat n'a plus de payload producteur v1 à scanner (ses
-  # faits sont des formes communes v2, descripteur fermé) — exclusion
-  # explicite, jamais un trou silencieux dans le scan. #1359 PR3 : même
-  # exclusion pour Démographie ; #1360 PR3 : même exclusion pour Économie.
-  # #1362 PR3 : même exclusion pour Milieux (dernier payload classique retiré).
-  # #1364 PR3 : même exclusion pour Programmes (seam `publier` retiré).
-  producteurs <- lapply(setdiff(slugs_themes_app(), c("habitat", "demographie", "economie", "milieux", "programmes", "mobilite")), function(theme) {
-    stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
-                    paste(theme, "indicateurs", sep = "/"))
-  })
   # #1507: the v1 static parquet copies retired; the committed vintages table
-  # lives in the same JSON projection public/data/vintages.json.
-  tables <- c(list(vintages=jsonlite::fromJSON(
-    file.path(racine_public, "vintages.json"), simplifyDataFrame = TRUE)),
-    unlist(producteurs, recursive=FALSE))
+  # lives in the same JSON projection public/data/vintages.json. Tous les
+  # payloads producteurs v1 sont retirés (v2 formes) : la table des vintages
+  # est le seul artefact producteur committé qui survit au scan.
+  tables <- list(vintages=jsonlite::fromJSON(
+    file.path(racine_public, "vintages.json"), simplifyDataFrame = TRUE))
 
   for (nom in names(tables)) {
     valeurs <- valeurs_sources(tables[[nom]])

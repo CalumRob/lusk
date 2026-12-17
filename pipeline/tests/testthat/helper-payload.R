@@ -53,8 +53,6 @@ payload_producteur_fixture <- function(
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
   if (!is.character(theme) || length(theme) != 1L || is.na(theme) || !nzchar(theme))
     stop("Producer fixture theme is required", call.=FALSE)
-  if (!theme %in% slugs_themes_app())
-    stop("Unknown producer fixture theme: ", theme, call.=FALSE)
 
   switch(theme,
     # #1359 PR3 : Démographie n'a plus de payload v1 (trait `forme_commune_v2`,
@@ -93,7 +91,8 @@ payload_producteur_fixture <- function(
     # explicitement programmes ; un appel direct reste un refus bruyant,
     # jamais un trou silencieux.
     programmes = stop("Programmes payload retired (#1364 PR3): v2 formes only",
-                       call. = FALSE)
+                       call. = FALSE),
+    stop("Unknown producer fixture theme: ", theme, call.=FALSE)
   )
 }
 

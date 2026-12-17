@@ -616,7 +616,7 @@ try {
         echec(tag, { kind: 'aedar_acquisition_error', message: String(erreur?.message ?? erreur) })
       }
       verifier(aedar !== null, tag, { kind: 'aedar_acquisition_missing' })
-      const contentBase = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: aedar === null })
+      const contentBase = resolveMobiliteThemeContent(facts, { accesV2Indisponible: aedar === null })
       const contentCahier = aedar
         ? appliquerSectionsAedarV2(contentBase, aedar, { status: 'ready', legend: null })
         : contentBase

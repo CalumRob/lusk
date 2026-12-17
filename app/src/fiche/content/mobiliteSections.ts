@@ -11,8 +11,8 @@ import type {
   TerritoryFacts,
   TerritoryIdentity,
 } from './territoryFacts'
-import type { ThemeMetadata, TrajectoryMetadata } from '@/payload/types'
-import { declaredSourcesFor, uniqueSources } from './sourceRegister'
+import type { TrajectoryMetadata } from '@/payload/types'
+import { uniqueSources } from './sourceRegister'
 import type {
   ContentFact,
   ContentIndicator,
@@ -40,7 +40,7 @@ import type {
  *
  * The builders own the section anatomy and editorial copy. Every plotted value,
  * comparison reference, unit, producer identity and millésime still comes from
- * the published facts and the producer metadata; nothing numeric is copied here.
+ * the published facts; nothing numeric is copied here.
  */
 
 const SOURCE_LABELS: Readonly<Record<string, string>> = {
@@ -64,6 +64,8 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
   'reseaux:c_longueur': 'Longueur brute — en voiture',
   'offre_cyclable:protege_km_1000': 'Protégé',
   'offre_cyclable:partage_km_1000': 'Partagé',
+  'offre_cyclable:protege_longueur': 'Longueur protégée',
+  'offre_cyclable:partage_longueur': 'Longueur partagée',
 }
 
 /**
@@ -131,7 +133,6 @@ function detailFactFor(
   key: string,
   detail: string,
   unit: string,
-  metadata?: ThemeMetadata,
 ): NumericFact {
   const fact = facts.mobility.indicators.find(
     (candidate) => candidate.key === key && candidate.detail === detail,
@@ -141,7 +142,6 @@ function detailFactFor(
     ...fact,
     detailLabel:
       fact.detailLabel
-      ?? metadata?.detail_labels?.[key]?.[detail]
       ?? DETAIL_LABELS[`${key}:${detail}`]
       ?? detail,
   }
@@ -156,9 +156,8 @@ function contentDetailFact(
   key: string,
   detail: string,
   unit: string,
-  metadata?: ThemeMetadata,
 ): ContentFact {
-  const fact = detailFactFor(facts, key, detail, unit, metadata)
+  const fact = detailFactFor(facts, key, detail, unit)
   return {
     fact,
     label: fact.detailLabel ?? fact.label ?? DETAIL_LABELS[`${key}:${detail}`] ?? detail,
@@ -170,28 +169,26 @@ function contentIndicatorFact(
   key: string,
   unit: string,
   label: string,
-  metadata?: ThemeMetadata,
 ): ContentFact {
   const fact = indicatorFor(facts, key) ?? absentFact(key, unit)
   return contentFact(
-    { ...fact, label: fact.label ?? metadata?.indicator_labels?.[key] ?? label },
+    { ...fact, label: fact.label ?? label },
     label,
   )
 }
 
-function sourceFrom(provenance: FactProvenance | null, metadata?: ThemeMetadata): ContentSource | null {
+function sourceFrom(provenance: FactProvenance | null): ContentSource | null {
   if (!provenance) return null
-  const record = provenance.sourceId ? metadata?.source_records?.[provenance.sourceId] : undefined
   const displayVersion = compactStampVersion(provenance.version, provenance.referenceDate)
   return {
     id: provenance.sourceId ?? '',
-    source: record?.publisher ?? provenance.source,
+    source: provenance.source,
     version: provenance.version,
     referenceDate: provenance.referenceDate,
     publicationDate: provenance.publicationDate,
     ...(displayVersion === provenance.version ? {} : { displayVersion }),
-    url: record?.url ?? provenance.url ?? null,
-    licence: record?.licence ?? provenance.licence ?? null,
+    url: provenance.url ?? null,
+    licence: provenance.licence ?? null,
   }
 }
 
@@ -221,11 +218,11 @@ function provenancesDeFact(
   return fact.provenance ? [fact.provenance] : []
 }
 
-function sourcesFor(values: readonly ContentFact[], metadata?: ThemeMetadata): ContentSource[] {
+function sourcesFor(values: readonly ContentFact[]): ContentSource[] {
   const sources: ContentSource[] = []
   for (const value of values) {
     for (const provenance of provenancesDeFact(value.fact)) {
-      const source = sourceFrom(provenance, metadata)
+      const source = sourceFrom(provenance)
       if (source) sources.push(source)
     }
   }
@@ -233,16 +230,13 @@ function sourcesFor(values: readonly ContentFact[], metadata?: ThemeMetadata): C
 }
 
 /**
- * v2 declared sources: when the producer theme metadata is gone (#1507), the
- * facts of the declared resources carry their descriptor source sets. They
- * are listed before/without any value arriving.
+ * v2 declared sources (#1507): the facts of the declared resources carry their
+ * descriptor source sets. They are listed before/without any value arriving.
  */
 function declaredSourcesOrFacts(
   keys: readonly string[],
-  metadata: ThemeMetadata | undefined,
   facts: TerritoryFacts,
 ): ContentSource[] {
-  if (metadata) return declaredSourcesFor(keys, metadata)
   const wanted = new Set(keys)
   return sourcesFor(
     facts.mobility.indicators
@@ -575,7 +569,6 @@ function figureResourceNotes(
 
 export function buildMobiliteNetworksSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
 ): MobiliteNetworksSection {
   const networkModes = [
     { mode: 'walkTransit' as const, tone: 't' as const, density: 't_km_1000', raw: 't_longueur', axis: 'à pied' },
@@ -589,14 +582,14 @@ export function buildMobiliteNetworksSection(
       // networks in full, so the producer's short tooltip label stays a tooltip
       // label and the total bike key never appears beside them (#974).
       legendLabel: 'Réseau cyclable protégé',
-      value: contentDetailFact(facts, 'offre_cyclable', 'protege_km_1000', 'km / 1 000 hab.', metadata),
-      rawValue: contentDetailFact(facts, 'offre_cyclable', 'protege_longueur', 'km', metadata),
+      value: contentDetailFact(facts, 'offre_cyclable', 'protege_km_1000', 'km / 1 000 hab.'),
+      rawValue: contentDetailFact(facts, 'offre_cyclable', 'protege_longueur', 'km'),
     },
     {
       key: 'partage_km_1000',
       legendLabel: 'Réseau cyclable partagé',
-      value: contentDetailFact(facts, 'offre_cyclable', 'partage_km_1000', 'km / 1 000 hab.', metadata),
-      rawValue: contentDetailFact(facts, 'offre_cyclable', 'partage_longueur', 'km', metadata),
+      value: contentDetailFact(facts, 'offre_cyclable', 'partage_km_1000', 'km / 1 000 hab.'),
+      rawValue: contentDetailFact(facts, 'offre_cyclable', 'partage_longueur', 'km'),
     },
   ] as const
   const categories: MobiliteBarCategoryEvidence[] = networkModes.map((definition) => {
@@ -605,9 +598,8 @@ export function buildMobiliteNetworksSection(
       'reseaux_par_habitant',
       definition.density,
       'km / 1 000 hab.',
-      metadata,
     )
-    const rawFact = contentDetailFact(facts, 'reseaux', definition.raw, 'km', metadata)
+    const rawFact = contentDetailFact(facts, 'reseaux', definition.raw, 'km')
     // App-owned raw row wording: the new page says walking only, so a stale
     // producer alias ("à pied ou en transports en commun") never leaks out.
     const rawValue: ContentFact = { ...rawFact, label: `Longueur brute — ${definition.axis}` }
@@ -669,7 +661,7 @@ export function buildMobiliteNetworksSection(
         ...figureResourceNotes(facts, allFacts.map((value) => value.fact.key)),
       },
       prose: networkProse(),
-      sources: sourcesFor(allFacts, metadata),
+      sources: sourcesFor(allFacts),
     }
     : null
   return {
@@ -679,34 +671,31 @@ export function buildMobiliteNetworksSection(
     indicators: indicatorsFor(facts, NETWORKS_INDICATOR_KEYS),
     evidence,
     provenance: sourceIdsFor(allFacts),
-    declaredSources: declaredSourcesOrFacts(NETWORKS_INDICATOR_KEYS, metadata, facts),
+    declaredSources: declaredSourcesOrFacts(NETWORKS_INDICATOR_KEYS, facts),
     // The AEDAR section contract deliberately carries no Marelle (`lecture`).
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }
 }
 
-function stationnementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): MobilitePairedColumnEvidence {
+function stationnementColumn(facts: TerritoryFacts): MobilitePairedColumnEvidence {
   const bikeSpaces = contentIndicatorFact(
     facts,
     'places_stationnement_velo_1000',
     'places / 1 000 hab',
     SOURCE_LABELS.places_stationnement_velo_1000,
-    metadata,
   )
   const carSpaces = contentIndicatorFact(
     facts,
     'places_stationnement_voiture_1000',
     'places / 1 000 hab',
     SOURCE_LABELS.places_stationnement_voiture_1000,
-    metadata,
   )
   const ratioFact = contentIndicatorFact(
     facts,
     'stationnement_velo_par_voiture',
     'places vélo / place voiture',
     SOURCE_LABELS.stationnement_velo_par_voiture,
-    metadata,
   )
   const allFacts = [bikeSpaces, carSpaces, ratioFact]
   const ratio: MobiliteRatioEvidence = {
@@ -720,7 +709,7 @@ function stationnementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): M
   return {
     key: 'stationnement',
     prose: stationnementProse(),
-    sources: sourcesFor(allFacts, metadata),
+    sources: sourcesFor(allFacts),
     bars: {
       figureTitle: 'Stationnement vélo et voiture',
       unit: commonUnit([bikeSpaces, carSpaces], 'places / 1 000 hab.'),
@@ -755,41 +744,36 @@ function stationnementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): M
   }
 }
 
-function ravitaillementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): MobilitePairedColumnEvidence {
+function ravitaillementColumn(facts: TerritoryFacts): MobilitePairedColumnEvidence {
   const bornes = contentIndicatorFact(
     facts,
     'bornes_recharge_1000',
     'bornes / 1 000 hab',
     SOURCE_LABELS.bornes_recharge_1000,
-    metadata,
   )
   const stations = contentIndicatorFact(
     facts,
     'stations_service_1000',
     'stations / 1 000 hab',
     SOURCE_LABELS.stations_service_1000,
-    metadata,
   )
   const bornesRaw = contentIndicatorFact(
     facts,
     'bornes_recharge',
     'bornes',
     SOURCE_LABELS.bornes_recharge,
-    metadata,
   )
   const stationsRaw = contentIndicatorFact(
     facts,
     'stations_service',
     'stations',
     SOURCE_LABELS.stations_service,
-    metadata,
   )
   const ratioFact = contentIndicatorFact(
     facts,
     'bornes_ev_par_station_service',
     'bornes / station',
     SOURCE_LABELS.bornes_ev_par_station_service,
-    metadata,
   )
   const allFacts = [bornes, stations, bornesRaw, stationsRaw, ratioFact]
   const ratio: MobiliteRatioEvidence = {
@@ -801,7 +785,7 @@ function ravitaillementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): 
   return {
     key: 'ravitaillement',
     prose: ravitaillementProse(),
-    sources: sourcesFor(allFacts, metadata),
+    sources: sourcesFor(allFacts),
     bars: {
       figureTitle: 'Bornes de recharge et station-services',
       // The two facts keep their native numerators (bornes / stations); the
@@ -847,11 +831,10 @@ function ravitaillementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): 
 
 export function buildMobiliteStationnementRavitaillementSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
 ): MobiliteStationnementRavitaillementSection {
   const columns = [
-    stationnementColumn(facts, metadata),
-    ravitaillementColumn(facts, metadata),
+    stationnementColumn(facts),
+    ravitaillementColumn(facts),
   ] as const
   const allFacts = columns.flatMap((column) => [
     ...column.bars.categories.map((category) => category.value),
@@ -866,7 +849,7 @@ export function buildMobiliteStationnementRavitaillementSection(
     indicators: indicatorsFor(facts, STATIONNEMENT_RAVITAILLEMENT_INDICATOR_KEYS),
     evidence: hasAny ? { kind: 'mobilite-stationnement-ravitaillement', columns } : null,
     provenance: sourceIdsFor(allFacts),
-    declaredSources: declaredSourcesOrFacts(STATIONNEMENT_RAVITAILLEMENT_INDICATOR_KEYS, metadata, facts),
+    declaredSources: declaredSourcesOrFacts(STATIONNEMENT_RAVITAILLEMENT_INDICATOR_KEYS, facts),
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }
@@ -1006,14 +989,12 @@ function trajectoryComparisonLabel(
 
 export function buildMobiliteShareSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
 ): MobiliteShareSection {
   const value = contentIndicatorFact(
     facts,
     'offre_tc',
     '%',
     'Part des bâtiments près d’un arrêt',
-    metadata,
   )
   const allFacts = [value]
   const notes = figureResourceNotes(facts, ['offre_tc'])
@@ -1028,7 +1009,7 @@ export function buildMobiliteShareSection(
       unit: value.fact.unit,
       comparisonLabel: comparisonLabelFor(allFacts, facts.territory),
       prose: shareProse(),
-      sources: sourcesFor(allFacts, metadata),
+      sources: sourcesFor(allFacts),
       ...notes,
     }
   return {
@@ -1038,7 +1019,7 @@ export function buildMobiliteShareSection(
     indicators: indicatorsFor(facts, SHARE_INDICATOR_KEYS),
     evidence,
     provenance: sourceIdsFor(allFacts),
-    declaredSources: declaredSourcesOrFacts(SHARE_INDICATOR_KEYS, metadata, facts),
+    declaredSources: declaredSourcesOrFacts(SHARE_INDICATOR_KEYS, facts),
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }
@@ -1046,7 +1027,6 @@ export function buildMobiliteShareSection(
 
 export function buildMobiliteRaccordementSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
 ): MobiliteRaccordementSection {
   const points = facts.mobility.indicators
     .filter((fact) => fact.key === 'raccordement_courbe')
@@ -1054,8 +1034,8 @@ export function buildMobiliteRaccordementSection(
   const markerFact = indicatorFor(facts, 'raccordement_tc')
   const markerValue = markerFact
     ? contentFact(
-      { ...markerFact, label: markerFact.label ?? metadata?.indicator_labels?.raccordement_tc ?? null },
-      markerFact.label ?? metadata?.indicator_labels?.raccordement_tc ?? 'Population bretonne jointe en 90 minutes en transports en commun',
+      markerFact,
+      markerFact.label ?? 'Population bretonne jointe en 90 minutes en transports en commun',
     )
     : null
   const selected = facts.mobility.selectedTrajectoryComparison ?? null
@@ -1092,7 +1072,7 @@ export function buildMobiliteRaccordementSection(
       markerValue,
       comparisonLabel: trajectoryComparisonLabel(selected, facts.territory),
       prose: raccordementProse(facts, markerValue, markerLabel, comparison !== null),
-      sources: sourcesFor(allFacts, metadata),
+      sources: sourcesFor(allFacts),
       ...notes,
     }
     : null
@@ -1103,7 +1083,7 @@ export function buildMobiliteRaccordementSection(
     indicators: indicatorsFor(facts, RACCORDEMENT_INDICATOR_KEYS),
     evidence,
     provenance: sourceIdsFor(allFacts),
-    declaredSources: declaredSourcesOrFacts(RACCORDEMENT_INDICATOR_KEYS, metadata, facts),
+    declaredSources: declaredSourcesOrFacts(RACCORDEMENT_INDICATOR_KEYS, facts),
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }

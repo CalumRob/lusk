@@ -318,7 +318,7 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
     const { facts } = await acquerirMobiliteV2({
       type: 'commune', id: '22001', demandeComparaison: 'densite',
     })
-    const content = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: true })
+    const content = resolveMobiliteThemeContent(facts, { accesV2Indisponible: true })
     expect(content.units.map((unit) => unit.key)).toEqual([
       'acces-aux-services', 'partage-de-lespace-public', 'offre-transports-commun',
     ])
@@ -382,7 +382,7 @@ describe('acquerirMobiliteV2 — couche v2 + loi (#1505)', () => {
     })
     vi.stubGlobal('fetch', creerApiV2Fixture({ reference: TERRITOIRES, ressources: resources }))
     const { facts } = await acquerirMobiliteV2({ type: 'commune', id: '22001' })
-    const content = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: true })
+    const content = resolveMobiliteThemeContent(facts, { accesV2Indisponible: true })
     const couverture = content.units[2]!.sections.find((section) => section.key === 'couverture-du-territoire')!
     if (couverture.evidence?.kind !== 'mobilite-share') throw new Error('Couverture attendue')
     expect(couverture.evidence.sources.map((source) => ({

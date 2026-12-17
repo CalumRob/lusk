@@ -17,7 +17,6 @@ import {
   buildMobiliteRaccordementSection,
   buildMobiliteShareSection,
 } from '@/fiche/content/mobiliteSections'
-import type { ThemeMetadata } from '@/payload/types'
 import liveNetworks from './fixtures/rennes-network-live.json'
 
 const provenance = (sourceId: string): FactProvenance => ({
@@ -62,39 +61,6 @@ function fact(
     reason: null,
   }
 }
-
-const metadata = {
-  theme: 'mobilite',
-  label: 'Mobilité',
-  subgroups: [],
-  indicator_keys: [],
-  sources: {},
-  indicator_labels: {},
-  detail_labels: {
-    reseaux_par_habitant: {
-      t_km_1000: 'Longueur — à pied',
-      b_km_1000: 'Longueur — à vélo',
-      c_km_1000: 'Longueur — en voiture',
-    },
-    reseaux: {
-      t_longueur: 'Longueur — à pied ou en transports en commun',
-      b_longueur: 'Longueur — à vélo',
-      c_longueur: 'Longueur — en voiture',
-    },
-    offre_cyclable: {
-      protege_km_1000: 'Protégé',
-      partage_km_1000: 'Partagé',
-    },
-  },
-  param_labels: {},
-  source_records: {
-    osm_reseaux: { dataset: 'Réseaux OSM', publisher: 'OpenStreetMap', url: 'https://osm.example/reseaux', licence: 'ODbL', vintage: '2026-08', freshness: '' },
-    amenagements_cyclables: { dataset: 'Aménagements cyclables', publisher: 'Geovelo', url: 'https://geovelo.example', licence: 'ODbL', vintage: '2026-08', freshness: '' },
-    'stationnement-velo': { dataset: 'Stationnement vélo', publisher: 'Ecolab', url: 'https://ecolab.example', licence: 'ODbL', vintage: '2022-2025', freshness: '' },
-    'bornes-recharges': { dataset: 'IRVE', publisher: 'Etalab', url: 'https://etalab.example', licence: 'Licence Ouverte 2.0', vintage: '2026-07', freshness: '' },
-    bpe_b316: { dataset: 'BPE B316', publisher: 'INSEE', url: 'https://insee.example', licence: 'Licence Ouverte 2.0', vintage: '2025', freshness: '' },
-  },
-} as unknown as ThemeMetadata
 
 const territory = {
   code: '22001',
@@ -148,7 +114,7 @@ const sharingFacts = (): NumericFact[] => [
 
 describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   it('publishes three units in order and removes the motorisation unit', () => {
-    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()))
     expect(content.units.map((unit) => [unit.key, unit.label])).toEqual([
       ['acces-aux-services', 'L’accès aux services'],
       ['partage-de-lespace-public', 'Le partage de l’espace public'],
@@ -163,7 +129,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
     expect(subtitle).toBe(
       '95 % des ménages ont au moins une voiture. 50 % en ont deux ou plus. L’emprise routière couvre 12 % de la surface du territoire.',
     )
-    const unit = resolveMobiliteThemeContent(factsWith(sharingFacts()), metadata).units[1]
+    const unit = resolveMobiliteThemeContent(factsWith(sharingFacts())).units[1]
     expect(unit.introduction.flat().map((segment) => segment.value).join('')).toBe(subtitle)
     expect(unit.rundown).toBeUndefined()
     expect(unit).not.toHaveProperty('rundown')
@@ -200,7 +166,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   })
 
   it('resolves the Réseaux section with published densities, bike segments and raw tooltip facts', () => {
-    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()))
     const section = content.units[1].sections[0]
 
     expect([section.key, section.label]).toEqual(['reseaux', 'Réseaux'])
@@ -244,8 +210,8 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
     expect(car!.rawValue?.label).toBe('Longueur brute — en voiture')
 
     expect(evidence.sources.map((source) => [source.id, source.source, source.url, source.licence])).toEqual([
-      ['osm_reseaux', 'OpenStreetMap', 'https://osm.example/reseaux', 'ODbL'],
-      ['amenagements_cyclables', 'Geovelo', 'https://geovelo.example', 'ODbL'],
+      ['osm_reseaux', 'Source osm_reseaux', null, null],
+      ['amenagements_cyclables', 'Source amenagements_cyclables', null, null],
     ])
     expect(evidence.prose.flat().map((segment) => segment.value).join(' '))
       .toContain('vraisemblablement praticables à pied')
@@ -255,7 +221,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   })
 
   it('resolves the paired parking/refuelling section with its two ratio lines', () => {
-    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()))
     const section = content.units[1].sections[1]
 
     expect([section.key, section.label]).toEqual(['stationnement-ravitaillement', 'Se garer et se ravitailler'])
@@ -273,7 +239,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
     ])
     expect(parking!.ratio.value.fact).toMatchObject({ key: 'stationnement_velo_par_voiture', value: 0.2 })
     expect(parking!.ratio.note).toBeNull()
-    expect(parking!.sources.map((source) => source.source)).toEqual(['Ecolab', 'OpenStreetMap'])
+    expect(parking!.sources.map((source) => source.source)).toEqual(['Source stationnement-velo', 'Source osm_reseaux'])
 
     expect(refuelling!.key).toBe('ravitaillement')
     expect(refuelling!.bars.figureTitle).toBe('Bornes de recharge et station-services')
@@ -283,7 +249,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
       ['Stations-service', 0.1, 2],
     ])
     expect(refuelling!.ratio.value.fact).toMatchObject({ key: 'bornes_ev_par_station_service', value: 3.5 })
-    expect(refuelling!.sources.map((source) => source.source)).toEqual(['Etalab', 'INSEE'])
+    expect(refuelling!.sources.map((source) => source.source)).toEqual(['Source bornes-recharges', 'Source bpe_b316'])
     expect(refuelling!.prose.flat().map((segment) => segment.value).join(' ')).toContain('aucune station n’est recensée')
   })
 
@@ -292,7 +258,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   // existing car ink its fuel meaning already carries. Neither category
   // identity changes.
   it('gives the charging bar the brand tone and the fuel-station bar the car tone', () => {
-    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()))
     const section = content.units[1].sections[1]
     if (section.evidence?.kind !== 'mobilite-stationnement-ravitaillement') throw new Error('Paired evidence expected')
     const refuelling = section.evidence.columns[1]!
@@ -315,7 +281,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   // #974 — the ratio captions are app presentation, and the value keeps the
   // producer's own scale: the owner's `%VALUE%` placeholder is this raw number.
   it('captions the two ratios without re-basing their producer scale', () => {
-    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(sharingFacts()))
     const section = content.units[1].sections[1]
     if (section.evidence?.kind !== 'mobilite-stationnement-ravitaillement') throw new Error('Paired evidence expected')
     const [parking, refuelling] = section.evidence.columns
@@ -336,7 +302,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
       if (candidate.key === 'bornes_ev_par_station_service') return { ...candidate, value: null, availability: 'incomplete' as const }
       return candidate
     })
-    const content = resolveMobiliteThemeContent(factsWith(indicators), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(indicators))
     const section = content.units[1].sections[1]
     if (section.evidence?.kind !== 'mobilite-stationnement-ravitaillement') throw new Error('Paired evidence expected')
     const [parking, refuelling] = section.evidence.columns
@@ -356,7 +322,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
       const value = capture && candidate.detail ? capture[candidate.detail as keyof typeof capture] : null
       return typeof value === 'number' ? { ...candidate, value, availability: 'complete' as const } : candidate
     })
-    const content = resolveMobiliteThemeContent(factsWith(indicators), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(indicators))
     const section = content.units[1].sections[0]
     if (section.evidence?.kind !== 'mobilite-networks') throw new Error('Réseaux evidence expected')
     const bike = section.evidence.figure.categories.find((category) => category.key === 'bike')!
@@ -379,7 +345,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
       if (candidate.key === 'offre_cyclable' && candidate.detail === 'partage_longueur') return { ...candidate, value: 0.03 }
       return candidate
     })
-    const content = resolveMobiliteThemeContent(factsWith(indicators), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(indicators))
     const section = content.units[1].sections[0]
     if (section.evidence?.kind !== 'mobilite-networks') throw new Error('Réseaux evidence expected')
     const bike = section.evidence.figure.categories.find((category) => category.key === 'bike')!
@@ -389,7 +355,7 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   })
 
   it('keeps the sections honest when their facts are absent', () => {
-    const content = resolveMobiliteThemeContent(factsWith([]), metadata)
+    const content = resolveMobiliteThemeContent(factsWith([]))
     const unit = content.units[1]
     expect(unit.sections.map((section) => [section.key, section.availability, section.evidence]))
       .toEqual([
@@ -399,21 +365,6 @@ describe('resolveMobiliteThemeContent — #954 page 2 contract', () => {
   })
 })
 
-const page3Metadata = {
-  ...metadata,
-  indicator_labels: {
-    ...metadata.indicator_labels,
-    offre_tc: 'Part des bâtiments près d’un arrêt (à 500 m)',
-    raccordement_courbe: 'Courbe de population bretonne jointe selon le temps de trajet',
-    raccordement_tc: 'Population bretonne jointe en 90 minutes en transports en commun',
-  },
-  source_records: {
-    ...metadata.source_records,
-    korrigo: { dataset: 'Korrigo', publisher: 'Bretagne Mobilité', url: 'https://korrigo.example', licence: 'ODbL', vintage: '2026-02', freshness: '' },
-    raccordement_gtfs_national: { dataset: 'GTFS national', publisher: 'Lusk', url: 'https://github.com/CalumRob/lusk', licence: 'ODbL', vintage: '2026-10', freshness: '' },
-  },
-} as unknown as ThemeMetadata
-
 function withTerritory(facts: TerritoryFacts, type: TerritoryFacts['territory']['type']): TerritoryFacts {
   return { ...facts, territory: { ...facts.territory, type } }
 }
@@ -422,29 +373,29 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
   it('builds the share gauge from the published offre_tc fact and keeps zero as a valid share', () => {
     const complete = buildMobiliteShareSection(factsWith([
       fact('offre_tc', 57.3, '%', null, 'korrigo'),
-    ]), page3Metadata)
+    ]))
     expect(complete.key).toBe('couverture-du-territoire')
     expect(complete.label).toBe('Couverture du territoire')
     if (complete.evidence?.kind !== 'mobilite-share') throw new Error('Share evidence expected')
-    expect(complete.evidence.figureTitle).toContain('500 m')
+    expect(complete.evidence.figureTitle).toBe('Part des bâtiments près d’un arrêt')
     expect(complete.evidence.value.fact.value).toBe(57.3)
     expect(complete.evidence.comparisonLabel).toContain('Médiane des communes de EPCI X')
     expect(complete.evidence.sources[0]).toMatchObject({
-      id: 'korrigo', source: 'Bretagne Mobilité', url: 'https://korrigo.example',
+      id: 'korrigo', source: 'Source korrigo', url: null,
     })
     expect(complete.availability).toBe('complete')
 
-    const zero = buildMobiliteShareSection(factsWith([fact('offre_tc', 0, '%', null, 'korrigo')]), page3Metadata)
+    const zero = buildMobiliteShareSection(factsWith([fact('offre_tc', 0, '%', null, 'korrigo')]))
     expect(zero.availability).toBe('complete')
     if (zero.evidence?.kind !== 'mobilite-share') throw new Error('Zero share evidence expected')
     expect(zero.evidence.value.fact.value).toBe(0)
 
-    const incomplete = buildMobiliteShareSection(factsWith([fact('offre_tc', null, '%', null, 'korrigo')]), page3Metadata)
+    const incomplete = buildMobiliteShareSection(factsWith([fact('offre_tc', null, '%', null, 'korrigo')]))
     expect(incomplete.availability).toBe('incomplete')
     if (incomplete.evidence?.kind !== 'mobilite-share') throw new Error('Incomplete share evidence expected')
     expect(incomplete.evidence.value.fact.value).toBeNull()
 
-    const absent = buildMobiliteShareSection(factsWith([]), page3Metadata)
+    const absent = buildMobiliteShareSection(factsWith([]))
     expect(absent.availability).toBe('absent')
     expect(absent.evidence).toBeNull()
   })
@@ -454,7 +405,7 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
       fact('raccordement_courbe', 20, '%', 't0090', 'raccordement_gtfs_national'),
       fact('raccordement_tc', 20, '%', null, 'raccordement_gtfs_national'),
     ])
-    const section = buildMobiliteRaccordementSection(facts, page3Metadata)
+    const section = buildMobiliteRaccordementSection(facts)
     expect(section.key).toBe('visiter-la-bretagne')
     expect(section.label).toBe('Visiter la Bretagne')
     if (section.evidence?.kind !== 'mobilite-raccordement') throw new Error('Curve evidence expected')
@@ -467,7 +418,7 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
 
     const missingMarker = buildMobiliteRaccordementSection(factsWith([
       fact('raccordement_courbe', 20, '%', 't0090', 'raccordement_gtfs_national'),
-    ]), page3Metadata)
+    ]))
     if (missingMarker.evidence?.kind !== 'mobilite-raccordement') throw new Error('Curve without marker evidence expected')
     const silentProse = missingMarker.evidence.prose.flat().map((segment) => segment.value).join(' ')
     expect(missingMarker.evidence.markerValue).toBeNull()
@@ -475,12 +426,12 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
     expect(silentProse).not.toMatch(/undefined|NaN/u)
     expect(silentProse).toContain('Les parts portent sur toute la population bretonne')
 
-    const aggregate = buildMobiliteRaccordementSection(withTerritory(facts, 'epci'), page3Metadata)
+    const aggregate = buildMobiliteRaccordementSection(withTerritory(facts, 'epci'))
     if (aggregate.evidence?.kind !== 'mobilite-raccordement') throw new Error('Aggregate curve evidence expected')
     expect(aggregate.evidence.prose.flat().map((segment) => segment.value).join(' '))
       .toContain('les communes du territoire permettent de rejoindre en moyenne 20 % de la population bretonne')
 
-    const absent = buildMobiliteRaccordementSection(factsWith([]), page3Metadata)
+    const absent = buildMobiliteRaccordementSection(factsWith([]))
     expect(absent.availability).toBe('absent')
     expect(absent.evidence).toBeNull()
   })
@@ -488,7 +439,7 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
   it('keeps a missing source URL as a visible text stamp instead of dropping the source', () => {
     const section = buildMobiliteShareSection(factsWith([
       fact('offre_tc', 40, '%', null, 'korrigo'),
-    ]), page3Metadata)
+    ]))
     if (section.evidence?.kind !== 'mobilite-share') throw new Error('Share evidence expected')
     section.evidence.sources = section.evidence.sources.map((source) => ({ ...source, url: null }))
     const wrapper = mount(CahierMobiliteSection, {
@@ -498,7 +449,7 @@ describe('Couverture du territoire + Visiter la Bretagne — #955 content contra
         comparison: { status: 'ready' },
       },
     })
-    expect(wrapper.text()).toContain('Bretagne Mobilité')
+    expect(wrapper.text()).toContain('Source korrigo')
     expect(wrapper.find('[data-source-url-missing]').exists()).toBe(true)
     expect(wrapper.find('.cahier-evidence-source a').exists()).toBe(false)
     wrapper.unmount()
@@ -545,7 +496,7 @@ describe('compared protected/shared means — #997', () => {
     ]
   }
   function bike(indicators: NumericFact[], comparisonStatistic: 'mean' | 'median' = 'mean') {
-    const content = resolveMobiliteThemeContent(factsWith(indicators, comparisonStatistic), metadata)
+    const content = resolveMobiliteThemeContent(factsWith(indicators, comparisonStatistic))
     const section = content.units.find((unit) => unit.key === 'partage-de-lespace-public')!
       .sections.find((candidate) => candidate.key === 'reseaux')!
     if (section.evidence?.kind !== 'mobilite-networks') throw new Error('Réseaux evidence expected')
@@ -671,7 +622,7 @@ describe('comparisonLabelFor — la comparaison réellement servie, jamais le pr
   }
 
   function labelOf(indicators: NumericFact[]): string | null {
-    const section = buildMobiliteNetworksSection(factsWith(indicators), metadata)
+    const section = buildMobiliteNetworksSection(factsWith(indicators))
     if (section.evidence?.kind !== 'mobilite-networks') throw new Error('Réseaux evidence expected')
     return section.evidence.figure.comparisonLabel
   }

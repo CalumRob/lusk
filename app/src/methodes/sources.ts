@@ -24,7 +24,6 @@
  * docs/research/*.md). Une URL introuvable resterait null — jamais inventée.
  */
 
-import { slugifierAncre } from '@/ancres'
 import type { Theme } from '@/payload/types'
 
 /** Les faits éditoriaux d'une source — la moitié « auteur » du registre. */
@@ -48,15 +47,6 @@ export interface SourceEditoriale {
 }
 
 /**
- * L'ancrage stable d'une source dans la table (#source-<slug>). L'id de la
- * ligne vintages est déjà un slug stable (dvf_2021_dep22) ; on le préfixe pour
- * ne jamais entrer en collision avec l'ancrage de section (#sources).
- */
-export function ancreSource(id: string): string {
-  return slugifierAncre('source', id)
-}
-
-/**
  * L'id du jeu d'une entrée du registre — la clé de groupement de la table à
  * granularité jeu de données (source.dataset ?? id, ADR-0022). C'est CETTE clé
  * que portent les en-têtes de la table (sourcesMethodes) : la jointure inverse
@@ -69,28 +59,6 @@ export function datasetDeSource(id: string): string {
 /** Stable editorial source descriptions keyed by producer/API source identity. */
 export const DESCRIPTIONS_SOURCES: Readonly<Record<string, string>> = {
   subventions_scdl: 'Région Bretagne',
-}
-
-/**
- * #872 — La mention de présentation d'une déclaration de source sans Page
- * d'indicateur courante, rendue avec chaque consommateur « declaration » de
- * la page Sources. Copie éditoriale stable app-ownée de la couche
- * contenu/config (AGENTS.md — jamais un littéral de renderer), liée par
- * SourcesView. Générique par construction : elle énonce l'absence de page
- * courante, jamais un statut gardé/historique (une classification
- * retained/historical inventée re-étiquetterait la référence nommée et la
- * couverture catégorielle) ni une disponibilité factuelle de l'API.
- */
-export const MENTION_DECLARATION_SANS_PAGE = 'Déclaration sans page d’indicateur courante'
-
-/**
- * L'ancre de l'en-tête du jeu d'une source — le lien « Source » des blocs
- * d'indicateurs pointe l'en-tête du jeu (#source-dvf), jamais une ligne
- * vintage (la matrice #336 : les deux directions s'ancrent sur les mêmes
- * en-têtes).
- */
-export function ancreDuJeu(id: string): string {
-  return ancreSource(datasetDeSource(id))
 }
 
 /** La fenêtre glissante des millésimes DVF — l'expansion du manifeste (dvf.R). */

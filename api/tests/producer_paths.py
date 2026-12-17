@@ -4,10 +4,8 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
-# api/tests/producer_paths.py -> parents[2] is the repository root.
-THEME_METADATA_DIR = (
-    Path(__file__).resolve().parents[2] / "app" / "src" / "payload" / "theme-metadata"
-)
+# API v1 test input only; deleted with API v1 in #1367.
+THEME_METADATA_DIR = Path(__file__).resolve().parent / "fixtures" / "theme-metadata"
 # Retired app-side page declarations still feed the producer resource catalogue
 # projection in API fixtures; they are not shipped in the app bundle (#1507).
 # Input of API v1 tests only; deleted with API v1 in #1367.

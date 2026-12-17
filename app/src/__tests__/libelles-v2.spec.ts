@@ -53,8 +53,6 @@ const RESSOURCES_ATTENDUES = [
   'voitures_menage',
 ]
 
-const typo = (texte: string): string => texte.replaceAll("'", '’')
-
 function csvTypequ(): Map<string, string> {
   const path = resolve(process.cwd(), '../pipeline/inst/extdata/aedar-typequ-2025.csv')
   const [header, ...lines] = readFileSync(path, 'utf8').trim().split(/\r?\n/)
@@ -66,21 +64,6 @@ function csvTypequ(): Map<string, string> {
     registry.set(match[1]!, match[2]!.replaceAll('""', '"'))
   }
   return registry
-}
-
-function lireJson<T>(chemin: string): T {
-  return JSON.parse(readFileSync(resolve(process.cwd(), chemin), 'utf8')) as T
-}
-
-function formaterDuree(cle: string): string {
-  const match = /^t(\d{4})$/.exec(cle)
-  if (!match) throw new Error(`Clé de durée invalide : ${cle}`)
-  const minutes = Number(match[1])
-  if (minutes < 60) return String(minutes)
-  const heures = Math.floor(minutes / 60)
-  const reste = minutes % 60
-  const resteTexte = String(reste).padStart(2, '0')
-  return reste === 0 ? `${heures} h` : `${heures} h ${resteTexte}`
 }
 
 describe('table des libellés v2 (#1502)', () => {
@@ -142,28 +125,6 @@ describe('table des libellés v2 (#1502)', () => {
         bike_lts4: 'Vélo (LTS4)',
         car: 'Voiture',
       })
-    }
-  })
-
-  it('reprend les domaines SCDL et les durées de raccordement de leurs sources', () => {
-    const programmes = lireJson<{ detail_labels: { subventions_par_domaine: Record<string, string> } }>(
-      'src/payload/theme-metadata/theme_programmes.json',
-    )
-    const domainesSource = programmes.detail_labels.subventions_par_domaine
-    const domaines = LIBELLES_V2.ressources.subventions_par_domaine!.axes.domaine!.cles
-    expect(Object.keys(domaines).sort()).toEqual(Object.keys(domainesSource).sort())
-    for (const [cle, libelle] of Object.entries(domaines)) {
-      expect(libelle, cle).toBe(typo(domainesSource[cle]!))
-    }
-
-    const mobilite = lireJson<{ detail_labels: { raccordement_courbe: Record<string, string> } }>(
-      'src/payload/theme-metadata/theme_mobilite.json',
-    )
-    const dureesSource = mobilite.detail_labels.raccordement_courbe
-    const durees = LIBELLES_V2.ressources.raccordement_courbe!.axes.duree!.cles
-    expect(Object.keys(durees).sort()).toEqual(Object.keys(dureesSource).sort())
-    for (const cle of Object.keys(durees)) {
-      expect(durees[cle], cle).toBe(formaterDuree(cle))
     }
   })
 

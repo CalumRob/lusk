@@ -114,7 +114,6 @@ export interface Vintage {
 }
 
 /** The assembled payload — everything the app renders, parsed and validated. */
-/** The assembled payload — everything the app renders, parsed and validated. */
 export interface Payload {
   territoires: Territoire[]
   /** Shared territorial-reference metadata; absent in legacy payloads. */
@@ -122,27 +121,7 @@ export interface Payload {
   runReport: RunReport | null
   /** The shared vintage table (vintages.json) — optional, like run-report. */
   vintages: Vintage[] | null
-  /**
-   * The producer per-theme metadata files (theme_<theme>.json, issue #309,
-   * wired by #313) — keyed by theme, present themes only. These retain factual
-   * labels and page contracts consumed outside shared fiche presentation.
-   */
-  themeMetadata?: Partial<Record<Theme, ThemeMetadata>>
 }
-
-/**
- * The per-theme metadata file (theme_<theme>.json, parent #308, issue #309) —
- * the payload-declared fiche grammar: subgroup order, labels/framing, figure
- * families, typed rich text, the resolved-histoire linkage and the
- * source-reference policy. The app renders labels, order and figures from
- * this file; it never keeps a second vocabulary. Since #408, Programmes et
- * subventions IS a theme — the sixth — and publishes its own
- * theme_programmes.json; its story registry is empty (a theme may hold
- * categorical and numeric indicators and no lecture).
- *
- * The TypeScript validator is the only implementation since #1374 (the R
- * mirror and its parity test were deleted).
- */
 
 /** The eight figure families of the shared figure grammar (ADR-0023, #370). */
 export const FAMILLES_FIGURE = [
@@ -283,117 +262,6 @@ export interface LectureSousGroupe {
   params: string[]
   template: NoeudTexteRiche[]
   figure?: FigureSousGroupe
-}
-
-/**
- * Producer subgroup declaration retained in theme metadata for validation,
- * non-shared-fiche consumers and the two fact-bearing framing clauses whose
- * typed factual context is not available at the shared fiche seam.
- */
-export interface SousGroupeMetadata {
-  key: string
-  label: string
-  framing: string
-  indicators: string[]
-  /**
-   * Producer contract (extdata) : required. #868 : the served browser projection
-   * (projection_navigateur) no longer ships it — figure presentation is app-owned
-   * (fiche/content/ficheGrammar.ts) — so it is optional in the navigateur context.
-   */
-  figure?: FigureSousGroupe
-  /** Absent for an honest indicator-only subgroup (e.g. structure-verte). */
-  reading?: LectureSousGroupe
-}
-
-/**
- * The producer theme_<theme>.json contract, retained for factual vocabularies,
- * page contracts, validation, two fact-bearing framing clauses and consumers
- * outside the shared fiche subgroup presentation. The shared fiche's subgroup
- * ordering, headings, editorial framing, indicator order, figures and reading
- * copy live in app-owned ficheGrammar.ts, except the explicitly marked
- * producer-sourced factual framing clauses.
- * Validation rules (both sides):
- * - `theme` ∈ THEMES_CANONIQUES (the six, Programmes et subventions included
- *   since #408);
- * - `indicator_keys` / `story_keys` are the theme's registries; each subgroup
- *   indicator ∈ indicator_keys and each reading.story_key ∈ story_keys, and
- *   the bijection holds — every registry entry lives in EXACTLY one subgroup
- *   (nothing orphaned, nothing shared: the unique (territoire × groupe)
- *   identity of the parent #308). `story_keys` MAY BE EMPTY (#408): a theme
- *   may hold categorical and numeric indicators and no lecture — none is
- *   invented; any story that IS declared obeys the same rules as elsewhere;
- * - story keys must be owned by the theme (CLES_HISTOIRES_PAR_THEME — no
- *   cross-theme reference, ADR-0020);
- * - `sources` declares EXACTLY indicator_keys, each to a non-empty source id
- *   (the source-reference policy; the pipeline cross-checks ids against the
- *   vintages table at run time);
- * - the three label maps (issue #318 — the payload-owned vocabulary, the
- *   ONLY labels the fiche and the carte render, never a raw internal key):
- *   `indicator_labels` declares EXACTLY indicator_keys (a French label per
- *   registered indicator), `detail_labels` declares the detail labels of the
- *   multi-detail keys (each declared key ∈ indicator_keys, each label a
- *   non-empty string), `param_labels` declares EXACTLY the union of the
- *   subgroups' reading.params (the story-scalar labels the carte reads). The
- *   bidirectional parity against the published facts — every (key, detail)
- *   row of the payload has its label, no declared label is dead — is the
- *   guard verifierPariteLibelles (validate.ts), run at load.
- * - the fourth map (issue #362 — the reading-VALUE labels):
- *   `classification_labels` maps the classification VALUES of the reading
- *   templates (the pipeline's quadrants/lectures — attire-meurt,
- *   parc-intermediaire…) to their French prose, so a reading never renders a
- *   raw key. Optional for a theme whose templates never reference
- *   `classification` (plus aucun thème depuis la retraite du snapshot Mobilité); REQUIRED (non-empty object of non-empty
- *   strings) once a reading.params references it. The one-directional
- *   parity — every published non-null classification value has its label —
- *   is verifierPariteLibelles.
- */
-export interface ThemeMetadata {
-  theme: Theme
-  subgroups: SousGroupeMetadata[]
-  indicator_keys: string[]
-  /**
-   * Registre des histoires — présent dans le canon producteur (extdata) ;
-   * la projection navigateur servie (#868) ne le shippe plus (les lectures
-   * déclarées des sous-groupes le remplacent). Optionnel côté app.
-   */
-  story_keys?: string[]
-  sources: Record<string, string>
-  /**
-   * The indicator labels — EXACTLY indicator_keys, key → French label
-   * (the fiche's figures and the carte's indicator layers read it).
-   */
-  indicator_labels: Record<string, string>
-  /**
-   * The detail labels of the multi-detail keys — key → (detail → French
-   * label). Keys are a subset of indicator_keys; the parity guard proves
-   * every published detail value has its label.
-   */
-  detail_labels: Record<string, Record<string, string>>
-  /**
-   * The reading-param labels — EXACTLY the union of subgroups[].reading.params
-   * (first-declaration order), param → French label. The carte reads it for
-   * the story-scalar layers; a raw histoire field name is never a label.
-   */
-  param_labels: Record<string, string>
-  /**
-   * The classification-VALUE labels (issue #362 — the 4th map, the reading
-   * values): classification key → French prose (attire-meurt → « attire, mais
-   * se meurt »). The reading templates resolve the `classification` param
-   * through it — a value absent from the map makes the reading unavailable,
-   * never a raw key. Optional for themes that never reference `classification`
-   * (plus aucun thème) ; REQUIRED once a reading.params references it (non-empty
-   * object of non-empty strings). The published-value parity is the
-   * verifierPariteLibelles load guard.
-   */
-  classification_labels?: Record<string, string>
-  /** Reusable provenance records. */
-  source_records?: Record<string, SourceRecord>
-  /** Caveats for published facts; optional producer-declared caveat fallbacks. */
-  indicator_caveats?: Record<string, string>
-  /** Optional map-layer eligibility, keyed by indicator; omitted entries stay eligible. */
-  map_layers?: Record<string, boolean>
-  /** Producer-owned eligibility for scalar cohort serving; absent means incumbent static facts. */
-  scalar_contracts?: unknown
 }
 
 export interface SourceRecord {
