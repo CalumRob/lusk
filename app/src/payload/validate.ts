@@ -555,10 +555,8 @@ export function validerThemeMetadata(
 
   // 4ter. les libellés de détail (issue #318) — la carte détail → libellé des
   //      clés multi-détails : chaque clé déclarée appartient au registre
-  //      indicator_keys, chaque libellé est une chaîne non vide. La COUVERTURE
-  //      bidirectionnelle contre les faits publiés est la garde
-  //      verifierPariteLibelles (le loader) — le fichier, lui, reste
-  //      auto-contenu comme sources.
+  //      indicator_keys, chaque libellé est une chaîne non vide. Le fichier
+  //      reste auto-contenu comme sources.
   const detailLabelsBrut = meta['detail_labels']
   exiger(
     estObjet(detailLabelsBrut),
@@ -771,8 +769,7 @@ export function validerThemeMetadata(
   //      rendrait la clé brute (attire-meurt) dans le texte français — rejetée.
   //      Présente, la carte doit être NON VIDE de chaînes non vides (la
   //      discipline #318). L'ensemble des clés est piloté par les données (les
-  //      valeurs publiées) — la parité complète est la garde de chargement
-  //      verifierPariteLibelles, jamais une contrainte de bijection ici.
+  //      valeurs publiées) — jamais une contrainte de bijection ici.
   const referenceClassification = paramsUniques.includes('classification')
   const classificationLabelsBrut = meta['classification_labels']
   if (referenceClassification) {
