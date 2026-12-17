@@ -812,12 +812,14 @@ function captureGeneration(evidence: ContentEvidence | null): CahierCaptureGener
     }
   }
   // Other AEDAR evidence carries the producer publication clock with its
-  // section source; Mobilit? evidence has no content-version token, so its
+  // section source; Mobilité evidence has no content-version token, so its
   // generation stays explicitly absent rather than invented.
-  if (evidence && 'source' in evidence && evidence.source) {
+  if (evidence?.kind === 'aedar-car-overview' || evidence?.kind === 'aedar-diversity-loss'
+    || evidence?.kind === 'aedar-access' || evidence?.kind === 'aedar-equipment-profile') {
+    const source = evidence.sources[0]
     return {
-      contentVersion: evidence.source.contentVersion ?? null,
-      referenceContentVersion: evidence.source.referenceContentVersion ?? null,
+      contentVersion: source?.contentVersion ?? null,
+      referenceContentVersion: source?.referenceContentVersion ?? null,
     }
   }
   return { contentVersion: null, referenceContentVersion: null }
@@ -1134,7 +1136,7 @@ function captureSources(evidence: ContentEvidence | null): readonly CahierCaptur
     case 'aedar-access':
     case 'aedar-equipment-profile':
     case 'aedar-equipment-explorer':
-      addAedar(evidence.source)
+      for (const source of evidence.sources) addAedar(source)
       break
     case 'mobilite-networks':
     case 'mobilite-share':

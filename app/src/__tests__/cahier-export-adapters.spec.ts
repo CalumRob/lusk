@@ -205,7 +205,7 @@ function explorerEvidence(): AedarEquipmentExplorerEvidence {
     distributionValueUnit: 'établissement',
     distributionDescription: 'Les barres montrent les valeurs des seuils publiés.',
     distributionUnavailableDescription: 'Distribution indisponible.',
-    source: null,
+    sources: [],
   }
 }
 
