@@ -251,11 +251,12 @@ function scellerMultiSelectionEditee(): void {
 function surPorteeFigure(): void {
   const cleAvant = clePorteeCourante()
   scellerMultiSelectionEditee()
+  // Commit le buffer courant dans le brouillon AVANT de changer de contexte.
+  commettreBufferFiltreDansBrouillon()
   porteeFiltre.value = 'figure'
   segmentsFiltreChoisis.value = []
   multiSelectionEditee.value = false
   basculerContexteFiltre(cleAvant)
-  commettreBufferFiltreDansBrouillon()
 }
 /** Un clic sur un segment de la toile de portée bascule sa sélection (multi-segments). */
 function basculerSegmentFiltre(cle: string): void {
@@ -263,6 +264,8 @@ function basculerSegmentFiltre(cle: string): void {
   // La sélection change : une édition multi-segments en attente est d'abord
   // scellée sur les segments actuellement choisis, jamais jetée.
   scellerMultiSelectionEditee()
+  // Commit le buffer courant dans le brouillon AVANT de changer de contexte.
+  commettreBufferFiltreDansBrouillon()
   const restants = new Set(segmentsFiltreChoisis.value)
   if (restants.has(cle)) restants.delete(cle)
   else restants.add(cle)
@@ -272,7 +275,6 @@ function basculerSegmentFiltre(cle: string): void {
   // édition ultérieure en multi-sélection active la copie sur les segments choisis.
   multiSelectionEditee.value = false
   basculerContexteFiltre(cleAvant)
-  commettreBufferFiltreDansBrouillon()
 }
 /** Un clic dans la toile de portée : un membre généré désigne le segment générateur parent (#1488). */
 function basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: number): void {
@@ -292,6 +294,8 @@ function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
   if (porteeFiltre.value === porteeCible && segmentsFiltreChoisis.value.join(',') === cible.join(',')) return
   const cleAvant = clePorteeCourante()
   scellerMultiSelectionEditee()
+  // Commit le buffer courant dans le brouillon AVANT de changer de contexte.
+  commettreBufferFiltreDansBrouillon()
   segmentsFiltreChoisis.value = cible
   porteeFiltre.value = porteeCible
   multiSelectionEditee.value = false
@@ -697,7 +701,8 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
   },
 ])
 function surOngletNuage(id: string): void {
-  if (id === 'filtre') { commettreBufferFiltreDansBrouillon(); onglet.value = 'filtre' }
+  commettreBufferFiltreDansBrouillon()
+  if (id === 'filtre') onglet.value = 'filtre'
   else selectEncoding(id as FigureEncoding)
 }
 
@@ -1501,9 +1506,9 @@ function onPrereglageChange(id: string): void {
     if (markAvant === 'bar' && porteeFiltre.value === 'segments') {
       surPorteeFigure()
     }
+    // Commit le buffer de filtre dans le brouillon source avant le report (source unique).
+    commettreBufferFiltreDansBrouillon()
     // Changement de marque (ADR-0058 décision 8) : report via opération nommée.
-    // Le brouillon UI du filtre de figure est le porteur unique (réappliqué au
-    // Valider) ; reporterVersMarque porte le filtre du brouillon source (ADR d8).
     const filtreCourant = filtreFigureBrouillon()
     const source = brouillons.value[markAvant]
     const cibleBase = brouillons.value[markApres]
