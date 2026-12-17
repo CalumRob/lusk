@@ -12,13 +12,8 @@
  * opens it, Escape closes, Tab exits to the page (WAI-ARIA combobox pattern).
  *
  * Props: territoires (the reference table, from the host's loaded payload),
- * indicateurs (OPTIONAL — the catalogue entries, #409: when provided the
- * results are GROUPED « Territoires » + « Indicateurs » with one flat
- * keyboard list across both sections; absent — home hero and carte — the
- * search stays territory-only), chargement + erreur (optional host-driven
- * payload states). Emits: select with the opened Territoire, and
- * select-indicateur (#409) when a catalogue entry is activated (the host hook
- * closes the overlay/drawer). sansNavigation (#283): the carte's search — the
+ * chargement + erreur (optional host-driven payload states). Emits: select
+ * with the opened Territoire. sansNavigation (#283): the carte's search — the
  * results are rows (buttons, not RouterLinks) and selecting emits select
  * WITHOUT navigating to the fiche; the host (CarteView) zooms the map on the
  * territory instead.
@@ -29,19 +24,11 @@ import { CircleAlert, Loader2, Search, SearchX, X } from 'lucide-vue-next'
 
 import type { Territoire } from '../payload/types'
 import GlobalSearchOptionRecherche from './GlobalSearchOptionRecherche.vue'
-import {
-  rechercherIndicateurs,
-  rechercherTerritoires,
-} from '../search/recherche'
-import type { EntreeRechercheIndicateur } from '../search/recherche'
+import { rechercherTerritoires } from '../search/recherche'
 
 const props = withDefaults(
   defineProps<{
     territoires: Territoire[]
-    /** Les entrées du catalogue (#409) — présentes ⇒ résultats groupés. */
-    indicateurs?: EntreeRechercheIndicateur[]
-    etatIndicateurs?: 'loading' | 'error' | 'ready'
-    reessaiIndicateursEnCours?: boolean
     chargement?: boolean
     erreur?: string | null
     /** Mode sans navigation (#283) : les résultats émettent select sans
@@ -52,16 +39,11 @@ const props = withDefaults(
     chargement: false,
     erreur: null,
     sansNavigation: false,
-    indicateurs: undefined,
-    etatIndicateurs: 'ready',
-    reessaiIndicateursEnCours: false,
   },
 )
 
 const emit = defineEmits<{
   select: [territoire: Territoire]
-  'select-indicateur': [entree: EntreeRechercheIndicateur]
-  'retry-indicateurs': []
 }>()
 
 const router = useRouter()
@@ -73,66 +55,20 @@ const debouncee = ref('')
 const enAttente = ref(false)
 const focusDansChamp = ref(false)
 const actif = ref(-1)
-const champRecherche = ref<HTMLInputElement | null>(null)
-const boutonReessaiIndicateurs = ref<HTMLButtonElement | null>(null)
-const reessaiIndicateursReussi = ref(false)
-let focusRechercheApresReessai = false
 
 let minuteur: ReturnType<typeof setTimeout> | null = null
 
 const resultatsTerritoires = computed(() => rechercherTerritoires(props.territoires, debouncee.value))
-const resultatsIndicateurs = computed(() =>
-  props.indicateurs ? rechercherIndicateurs(props.indicateurs, debouncee.value) : [],
-)
-/** Le mode groupé (#409) : la prop indique que l'hôte veut les deux groupes. */
-const groupee = computed(() => props.indicateurs !== undefined)
-/** La liste PLATE des options — le clavier traverse les deux groupes. */
-type Option =
-  | { genre: 'territoire'; territoire: Territoire }
-  | { genre: 'indicateur'; entree: EntreeRechercheIndicateur }
-const resultats = computed<Option[]>(() => [
-  ...resultatsTerritoires.value.map((territoire): Option => ({ genre: 'territoire', territoire })),
-  ...resultatsIndicateurs.value.map((entree): Option => ({ genre: 'indicateur', entree })),
-])
-/** L'index global de la première option Indicateurs — la couture du clavier. */
-const decalageIndicateurs = computed(() => resultatsTerritoires.value.length)
 const chargementVisuel = computed(() => enAttente.value || props.chargement)
 const ouvert = computed(
   () => focusDansChamp.value && (debouncee.value.trim() !== '' || props.erreur !== null),
 )
-// #1028: the territory hint names both supported keys. The grouped hint stays
-// territory-or-indicator; it never claims the territory half is name-only.
-const libelleRecherche = computed(() => groupee.value
-  ? 'Rechercher un territoire ou un indicateur'
-  : 'Rechercher un territoire par son nom ou son code administratif')
-const placeholderRecherche = computed(() => groupee.value
-  ? 'Rechercher un territoire ou un indicateur…'
-  : 'Nom ou code du territoire…')
-
-watch(
-  () => [props.etatIndicateurs, props.reessaiIndicateursEnCours] as const,
-  async ([etat, reessaiEnCours], [, ancienReessaiEnCours]) => {
-    if (!ancienReessaiEnCours || reessaiEnCours) return
-    if (etat !== 'ready') {
-      focusRechercheApresReessai = false
-      return
-    }
-
-    const retryOwnedFocus = focusRechercheApresReessai
-    focusRechercheApresReessai = false
-    reessaiIndicateursReussi.value = true
-    await nextTick()
-    if (retryOwnedFocus &&
-        (document.activeElement === document.body || document.activeElement === document.documentElement)) {
-      champRecherche.value?.focus()
-    }
-  },
-)
+const libelleRecherche = 'Rechercher un territoire par son nom ou son code administratif'
+const placeholderRecherche = 'Nom ou code du territoire…'
 
 watch(requete, (nouvelle) => {
   if (minuteur) clearTimeout(minuteur)
   actif.value = -1
-  reessaiIndicateursReussi.value = false
   if (nouvelle === '') {
     enAttente.value = false
     debouncee.value = ''
@@ -150,17 +86,17 @@ onBeforeUnmount(() => {
 })
 
 function descendre() {
-  if (resultats.value.length === 0) return
-  actif.value = (actif.value + 1) % resultats.value.length
+  if (resultatsTerritoires.value.length === 0) return
+  actif.value = (actif.value + 1) % resultatsTerritoires.value.length
   faireDefiler(actif.value)
 }
 
 function monter() {
-  if (resultats.value.length === 0) return
+  if (resultatsTerritoires.value.length === 0) return
   if (actif.value < 0) {
-    actif.value = resultats.value.length - 1
+    actif.value = resultatsTerritoires.value.length - 1
   } else {
-    actif.value = (actif.value - 1 + resultats.value.length) % resultats.value.length
+    actif.value = (actif.value - 1 + resultatsTerritoires.value.length) % resultatsTerritoires.value.length
   }
   faireDefiler(actif.value)
 }
@@ -196,34 +132,17 @@ function surKeydown(e: KeyboardEvent) {
 }
 
 function ouvrirActif() {
-  if (resultats.value.length === 0) return
-  const cible = actif.value >= 0 ? resultats.value[actif.value]! : resultats.value[0]!
-  if (cible.genre === 'territoire') {
-    activer(cible.territoire)
-  } else {
-    // Une entrée Indicateur (#409) : navigation vers SA page, l'hôte ferme
-    // son overlay via select-indicateur.
-    emit('select-indicateur', cible.entree)
-    reinitialiser()
-    if (!props.sansNavigation) {
-      void router.push(cible.entree.href)
-    }
-  }
+  if (resultatsTerritoires.value.length === 0) return
+  const cible = actif.value >= 0
+    ? resultatsTerritoires.value[actif.value]!
+    : resultatsTerritoires.value[0]!
+  activer(cible)
 }
 
 function surSelection(t: Territoire) {
   // RouterLink carries the navigation; the row action just hooks the host.
   emit('select', t)
   reinitialiser()
-}
-
-/** L'activation d'une entrée Indicateur (#409) — l'hôte ferme son overlay. */
-function surSelectionIndicateur(entree: EntreeRechercheIndicateur) {
-  emit('select-indicateur', entree)
-  reinitialiser()
-  if (!props.sansNavigation) {
-    void router.push(entree.href)
-  }
 }
 
 function activer(t: Territoire) {
@@ -251,13 +170,6 @@ function effacer() {
 function fermer() {
   focusDansChamp.value = false
   actif.value = -1
-}
-
-function demanderReessaiIndicateurs(): void {
-  if (props.etatIndicateurs !== 'error' || props.reessaiIndicateursEnCours) return
-  focusRechercheApresReessai = document.activeElement === boutonReessaiIndicateurs.value
-  reessaiIndicateursReussi.value = false
-  emit('retry-indicateurs')
 }
 
 function surFocusout(e: FocusEvent) {
@@ -305,63 +217,21 @@ function surFocusout(e: FocusEvent) {
       @mousedown.prevent
     >
       <div
-        v-if="resultats.length > 0"
+        v-if="resultatsTerritoires.length > 0"
         id="gsb-resultats"
         class="global-search__resultats"
         role="listbox"
         aria-label="Résultats"
       >
-        <!-- Le mode groupé (#409) : « Territoires » puis « Indicateurs » — les
-             ids d'options restent la LISTE PLATE (gsb-option-N) pour que le
-             clavier traverse les deux groupes sans couture. -->
-        <template v-if="groupee">
-          <div
-            v-if="resultatsTerritoires.length > 0"
-            role="group"
-            aria-label="Territoires"
-          >
-            <GlobalSearchOptionRecherche
-              v-for="(resultat, i) in resultatsTerritoires"
-              :id="`gsb-option-${i}`"
-              :key="resultat.territoire"
-              genre="territoire"
-              :resultat="resultat"
-              :actif="actif === i"
-              :sans-navigation="props.sansNavigation"
-              @click="surSelection(resultat)"
-            />
-          </div>
-          <div
-            v-if="resultatsIndicateurs.length > 0"
-            role="group"
-            aria-label="Indicateurs"
-          >
-            <GlobalSearchOptionRecherche
-              v-for="(entree, j) in resultatsIndicateurs"
-              :id="`gsb-option-${decalageIndicateurs + j}`"
-              :key="entree.href"
-              genre="indicateur"
-              :entree="entree"
-              :actif="actif === decalageIndicateurs + j"
-              @click="surSelectionIndicateur(entree)"
-            />
-          </div>
-        </template>
-
-        <!-- Le mode territoire-only (héros de l'accueil, recherche de la
-             carte #283) — le comportement historique, inchangé. -->
-        <template v-else>
-          <GlobalSearchOptionRecherche
-            v-for="(resultat, i) in resultatsTerritoires"
-            :id="`gsb-option-${i}`"
-            :key="resultat.territoire"
-            genre="territoire"
-            :resultat="resultat"
-            :actif="actif === i"
-            :sans-navigation="props.sansNavigation"
-            @click="surSelection(resultat)"
-          />
-        </template>
+        <GlobalSearchOptionRecherche
+          v-for="(resultat, i) in resultatsTerritoires"
+          :id="`gsb-option-${i}`"
+          :key="resultat.territoire"
+          :resultat="resultat"
+          :actif="actif === i"
+          :sans-navigation="props.sansNavigation"
+          @click="surSelection(resultat)"
+        />
       </div>
       <p v-else-if="props.erreur" class="global-search__etat global-search__etat--erreur">
         <CircleAlert aria-hidden="true" />
@@ -370,53 +240,11 @@ function surFocusout(e: FocusEvent) {
       <p v-else-if="props.chargement" class="global-search__etat global-search__etat--contraste" role="status">
         Chargement des territoires…
       </p>
-      <p v-else-if="groupee && props.etatIndicateurs !== 'ready'" class="global-search__etat global-search__etat--contraste">
-        Aucun territoire correspondant.
-      </p>
       <p v-else class="global-search__etat">
         <SearchX aria-hidden="true" />
         <span>Aucun résultat trouvé.</span>
       </p>
-      <div
-        v-if="groupee && props.etatIndicateurs !== 'ready'"
-        class="global-search__etat-indicateurs"
-        data-testid="search-indicators-status"
-        :aria-busy="props.etatIndicateurs === 'loading' || props.reessaiIndicateursEnCours ? 'true' : 'false'"
-      >
-        <p
-          v-if="props.etatIndicateurs === 'loading' || props.reessaiIndicateursEnCours"
-          class="global-search__etat global-search__etat--contraste"
-          role="status"
-          aria-live="polite"
-          data-testid="search-indicators-pending"
-        >
-          Chargement des indicateurs…
-        </p>
-        <p v-else class="global-search__etat global-search__etat--erreur" role="alert" data-testid="search-indicators-error">
-          La recherche d’indicateurs est indisponible.
-        </p>
-        <button
-          v-if="props.etatIndicateurs === 'error'"
-          ref="boutonReessaiIndicateurs"
-          type="button"
-          class="global-search__retry"
-          :aria-disabled="props.reessaiIndicateursEnCours ? 'true' : 'false'"
-          data-testid="search-indicators-retry"
-          @click="demanderReessaiIndicateurs"
-        >
-          Réessayer les indicateurs
-        </button>
-      </div>
     </div>
-    <p
-      v-if="reessaiIndicateursReussi"
-      class="global-search__etat global-search__etat--succes"
-      role="status"
-      aria-live="polite"
-      data-testid="search-indicators-success"
-    >
-      Les indicateurs sont disponibles.
-    </p>
   </div>
 </template>
 
@@ -557,8 +385,7 @@ function surFocusout(e: FocusEvent) {
   color: var(--status-error);
 }
 
-.global-search__etat--contraste,
-.global-search__etat--succes {
+.global-search__etat--contraste {
   color: var(--text-primary);
 }
 
@@ -566,27 +393,5 @@ function surFocusout(e: FocusEvent) {
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
-}
-
-.global-search__etat-indicateurs {
-  border-top: 1px solid var(--border-subtle);
-}
-
-.global-search__retry {
-  min-height: 36px;
-  margin: 0 var(--space-4) var(--space-3);
-  padding: var(--space-2) 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-primary);
-  font: var(--text-body-sm);
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.global-search__retry:focus-visible {
-  outline: 2px solid var(--brand-500);
-  outline-offset: 2px;
 }
 </style>

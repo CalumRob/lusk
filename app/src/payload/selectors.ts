@@ -26,7 +26,6 @@ import type {
 import { SOURCES_METHODES, datasetDeSource } from '@/methodes/sources'
 import { THEMES_CONSTRUITS, THEMES_METHODES } from '@/methodes/indicateurs'
 import type { ThemeConstruit } from '@/methodes/indicateurs'
-import { CONTENU_CATALOGUE_INDICATEURS } from '@/indicateurs/catalogueContent'
 import { LIBELLES_INDICATEURS_APP } from '@/fiche/content/libellesAffichage'
 import { RANK_DISPLAY_MIN_SIZE, formatServedRank, formatServedRankAria } from '@/fiche/figureGrammaire'
 
@@ -654,7 +653,7 @@ export interface SourceConsumerRecord {
    * La présence d'une déclaration n'est pas l'existence d'une page ; la
    * présentation d'une page n'est pas la disponibilité factuelle de l'API.
    */
-  kind: 'indicator' | 'declaration' | 'territory-reference'
+  kind: 'declaration' | 'territory-reference'
 }
 
 export interface SourceDatasetRecord {
@@ -681,23 +680,6 @@ export interface SourceDatasetRecord {
   replie: boolean
   themes: Theme[]
 }
-
-/**
- * #872 — Les Pages d'indicateur COURANTES, dérivées du catalogue partagé de
- * l'app (CONTENU_CATALOGUE_INDICATEURS — la même organisation stable que
- * /indicateurs et la recherche groupée, jamais une seconde liste de slugs
- * conservés/retirés). La présence d'une déclaration de source n'est pas
- * l'existence d'une page : seules ces identités ressources reçoivent un lien
- * de Page d'indicateur ; la présentation d'une page n'est pas la
- * disponibilité factuelle de l'API.
- */
-const PAGES_INDICATEUR_COURANTES = new Set(
-  CONTENU_CATALOGUE_INDICATEURS.flatMap((groupe) =>
-    groupe.sousGroupes.flatMap((sousGroupe) =>
-      sousGroupe.pages.map(({ resourceKey }) => `${groupe.theme}/${resourceKey}`),
-    ),
-  ),
-)
 
 function clocksPourThemes(themes: readonly Theme[]): SourceClock[] {
   const clocks: SourceClock[] = []
@@ -880,11 +862,8 @@ export function sourceRecords(payload: Payload, options: { includeUnpublished?: 
       const consumerId = `${consumer.theme}:${consumer.key}`
       if (seenConsumers.has(consumerId)) continue
       seenConsumers.add(consumerId)
-      // #872 : la disposition de navigation se réconcilie avec le catalogue
-      // partagé des pages courantes — une déclaration sans page courante
-      // (référence nommée, clef retirée) reste un consommateur publié de la
-      // source, mais ne fabrique jamais une URL de Page d'indicateur.
-      const pageCourante = PAGES_INDICATEUR_COURANTES.has(`${consumer.theme}/${consumer.key}`)
+      // Les Pages d'indicateur sont retirées (#1507) : toute déclaration reste
+      // un consommateur publié, rendu en texte, jamais une URL de page.
       record.consumers.push({
         key: consumer.key,
         label: LIBELLES_INDICATEURS_APP[consumer.theme]?.[consumer.key] ??
@@ -892,7 +871,7 @@ export function sourceRecords(payload: Payload, options: { includeUnpublished?: 
           THEMES_METHODES[consumer.theme as keyof typeof THEMES_METHODES]?.indicateurs[consumer.key]?.label ?? consumer.key,
         theme: consumer.theme,
         caveat: page?.caveats ?? metadata?.indicator_caveats?.[consumer.key] ?? THEMES_METHODES[consumer.theme as keyof typeof THEMES_METHODES]?.indicateurs[consumer.key]?.caveat ?? null,
-        kind: pageCourante ? 'indicator' : 'declaration',
+        kind: 'declaration',
       })
       if (!record.themes.includes(consumer.theme)) record.themes.push(consumer.theme)
     }

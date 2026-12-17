@@ -112,8 +112,7 @@ const formaterFacteur = (value: number) => new Intl.NumberFormat('fr-FR', { maxi
              politique factuelle. -->
         <ul v-if="source.consumers.length" class="source-record__consumers">
           <li v-for="consumer in source.consumers" :key="`${consumer.theme}-${consumer.key}`">
-            <RouterLink v-if="consumer.kind === 'indicator'" :to="{ name: 'indicateur', params: { theme: consumer.theme, indicator: consumer.key } }">{{ consumer.label }}</RouterLink>
-            <span v-else>{{ consumer.label }}</span>
+            <span>{{ consumer.label }}</span>
             <span v-if="consumer.kind === 'territory-reference'"> · Référentiel territorial</span>
             <span v-else> · {{ consumer.theme }}</span>
             <span v-if="consumer.kind === 'declaration'"> · {{ MENTION_DECLARATION_SANS_PAGE }}</span>

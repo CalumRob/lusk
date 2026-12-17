@@ -1,19 +1,14 @@
 /**
- * The fiche's tab vocabulary (ADR-0007 + ui-elements.md §ThemeTabs).
+ * The fiche's shared tab/type vocabulary.
  *
- * ThemeTabs renders « Aperçu first, then the themes present in the payload »
- * — Aperçu is the default and runs on the general brand ramp; each theme tab
- * wears its own ramp. This module is the single source for the French labels,
- * the tab icons and the stable a11y ids shared between the tab bar and the
- * active panel (the shell's contract with C2/C3).
+ * The theme tabs and their icons retired with the v1 theme pages (#1507).
+ * The theme labels remain app-owned presentation used by the Cahier/Atelier
+ * groupings; the kept tab colours and icons live in `contenu/themes/`.
  */
-
-import { Building2, Home, Landmark, LayoutDashboard, Route, Trees, Users } from 'lucide-vue-next'
-import type { Component } from 'vue'
 
 import type { TerritoireType, Theme } from '@/payload/types'
 
-/** The theme tabs' French labels (canonical order lives in the payload types).
+/** The theme labels (canonical order lives in the payload types).
  *  #408 : « Programmes et subventions » est le sixième thème — le libellé
  *  officiel du jeu de données, jamais « Programmes & financements ».
  *  #827 : ces libellés sont du contenu d'affichage app-owned ; le producteur
@@ -27,43 +22,8 @@ export const NOMS_THEMES: Record<Theme, string> = {
   programmes: 'Programmes et subventions',
 }
 
-/** One lucide icon per theme tab (ui-elements.md: « lucide icon + label »). */
 /** The fiche's default tab when no theme is requested (theme= omitted). */
 export const THEME_DEFAUT: Theme = 'programmes'
-
-export const ICONES_THEMES: Record<Theme, Component> = {
-  mobilite: Route,
-  demographie: Users,
-  habitat: Home,
-  economie: Building2,
-  milieux: Trees,
-  // le même vocabulaire d'icône que l'onglet dédié de Méthodes (#332)
-  programmes: Landmark,
-}
-
-/** The Aperçu tab's icon — the cross-theme default, on the brand ramp. */
-export const ICONE_APERCU: Component = LayoutDashboard
-
-/** A tab slug: a Theme, null for the fiche's Aperçu, 'programmes' for the
- *  carte's renamed first tab (ADR-0019, #282 — ?onglet=programmes), the
- *  Méthodes onglets 'sources' / 'methodes' (issue #332 — ?onglet=), or the
- *  Méthodes inner sections 'apropos' / 'programmes' (?section=). The inner
- *  « À propos » tab of Méthodes is the default — idOnglet('apropos') reads
- *  onglet-apropos there. */
-export type SlugOnglet = Theme | null | 'programmes' | 'sources' | 'methodes' | 'apropos'
-
-/** Stable ids shared by the tab (aria-controls) and its panel (the view).
- *  'programmes' keeps its own slug — the carte's first tab ids read
- *  onglet-programmes / panneau-programmes (ADR-0019, #282); the Méthodes
- *  onglets read onglet-sources / onglet-methodes and its inner sections
- *  onglet-apropos / onglet-programmes (#332). */
-export function idOnglet(slug: SlugOnglet): string {
-  return `onglet-${slug ?? 'apercu'}`
-}
-
-export function idPanneau(slug: SlugOnglet): string {
-  return `panneau-${slug ?? 'apercu'}`
-}
 
 /** The territory types' French labels (the fiche's type chip). */
 export const NOMS_TYPES: Record<TerritoireType, string> = {

@@ -387,8 +387,6 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
   // inert here (no navigation), but must exist so a render cannot throw.
   const inert = { render: () => null }
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    { path: CAHIER_EXPORT_ROUTES.indicateurs, name: 'indicateurs', component: inert },
-    { path: CAHIER_EXPORT_ROUTES.indicateur, name: 'indicateur', component: inert },
     { path: CAHIER_EXPORT_ROUTES.territoire, name: 'territoire', component: inert },
     { path: '/:pathMatch(.*)*', component: inert },
   ] })

@@ -43,6 +43,7 @@ import type { InjectionKey, Ref } from 'vue'
 
 import { chargerFichier } from './loader'
 import type { Fichier } from './loader'
+import { metadonneesThemeCanoniques } from './themeMetadata'
 import type {
   Histoire,
   Indicateur,
@@ -239,15 +240,15 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
       return Promise.resolve(null)
     }
 
-    // Les métadonnées (theme_<theme>.json, #313) sont autoportantes (le
-    // validateur ne prend aucune référence) : leur fetch ne lit jamais la
-    // table territoriale. En production, elles sont indépendantes des exports
-    // numériques retirés ; les stores injectés gardent la cohérence de leurs
-    // lignes en mémoire.
+    // Les métadonnées (theme_<theme>, #313) sont autoportantes (le validateur
+    // ne prend aucune référence). Depuis #1507, la production lit la copie
+    // canonique app-owned (app/src/payload/theme-metadata) sans requête : les
+    // fichiers servis public/data/theme_*.json sont retirés. Les stores
+    // injectés gardent la cohérence de leurs lignes en mémoire.
     if (nom.startsWith('theme_')) {
       const theme = themeDe(nom)
-      const fetchMeta = () => (chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom))
-      if (!chargerInjecte) return fetchMeta()
+      if (!chargerInjecte) return Promise.resolve(metadonneesThemeCanoniques(theme))
+      const fetchMeta = () => chargerInjecte(nom)
 
       const indicateurs = etats.get(`indicateurs_${theme}`)
       // A theme's metadata is self-contained: it may be loaded on its own

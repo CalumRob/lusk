@@ -48,14 +48,9 @@ import {
 import type {
   ContentSection,
   ContentSource,
-  ExplorationTarget,
 } from '@/fiche/content/themeContent'
 import { declaredSourcesOf } from '@/fiche/content/themeContent'
 import { uniqueSources } from '@/fiche/content/sourceRegister'
-import {
-  routePourCibleExploration,
-  routePourSectionExploration,
-} from '@/fiche/explorationHandoff'
 import type { ChapitreDemandStatus } from '@/fiche/content/demandInventory'
 import type { CahierPagination } from './cahierPagination'
 import { fragmentPageCanonique, resoudreSelectionPage } from './cahierPagination'
@@ -467,22 +462,9 @@ function formatDate(value: string | null): string | null {
     : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(date)
 }
 
-function explorationLinks(section: ContentSection): readonly {
-  target: ExplorationTarget
-  to: NonNullable<ReturnType<typeof routePourCibleExploration>>
-}[] {
-  return section.explorationTargets.flatMap((target) => {
-    const to = routePourCibleExploration(target)
-    return to ? [{ target, to }] : []
-  })
-}
-
 function sectionExploration(section: ContentSection) {
-  const destination = explorationLinks(section)[0]?.to ?? routePourSectionExploration(section, {
-    territoire: props.content.territory.code,
-    type: props.content.territory.type,
-  })
-  if (destination) return destination
+  // #1507: the indicator pages and their routes are retired; only the
+  // equipment profile/explorer sections keep an in-page sources jump.
   if (aedarEquipmentProfileEvidenceFor(section) || aedarEquipmentExplorerEvidenceFor(section)) {
     return {
       path: route.path,
@@ -799,9 +781,9 @@ onBeforeUnmount(() => {
                     <CahierProse v-if="section.lecture?.prose.length" class="argument-copy" :blocks="section.lecture?.prose ?? []" />
                   </template>
                   <div
-                    v-if="props.presentation !== 'plain' && section.explorationTargets.length > 0 && sectionExploration(section)"
+                    v-if="props.presentation !== 'plain' && sectionExploration(section)"
                     class="cahier-section-exploration"
-                    aria-label="Explorer les indicateurs de cette section"
+                    aria-label="Consulter les sources de cette section"
                   >
                     <PassarelleExploration
                       :to="sectionExploration(section)!"
@@ -833,7 +815,7 @@ onBeforeUnmount(() => {
                 <div
                   v-if="props.presentation === 'plain' && (sectionExploration(section) || aedarCarAccessOverviewEvidenceFor(section) || aedarAccessEvidenceFor(section))"
                   class="cahier-section-exploration cahier-section-exploration--unit-footer"
-                  :aria-label="aedarEquipmentProfileEvidenceFor(section) ? 'Consulter les sources de cette section' : 'Explorer les indicateurs de cette section'"
+                  :aria-label="'Consulter les sources de cette section'"
                 >
                   <PassarelleExploration
                     :to="sectionExploration(section)"

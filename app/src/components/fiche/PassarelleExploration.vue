@@ -21,7 +21,6 @@ import { ArrowRight } from 'lucide-vue-next'
 import { RouterLink } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
-import { LIBELLE_HANDOFF } from '@/fiche/explorationHandoff'
 import type { RouteLocationRaw } from 'vue-router'
 
 const props = withDefaults(defineProps<{
@@ -41,7 +40,7 @@ const props = withDefaults(defineProps<{
     :target="props.nouvelOnglet ? '_blank' : undefined"
     :rel="props.nouvelOnglet ? 'noopener noreferrer' : undefined"
   >
-    {{ props.libelle ?? LIBELLE_HANDOFF }}
+    {{ props.libelle ?? 'Explorer' }}
     <AppIcon :icone="ArrowRight" :taille="12" aria-hidden="true" />
   </RouterLink>
   <button
@@ -51,7 +50,7 @@ const props = withDefaults(defineProps<{
     class="passarelle-exploration"
     :class="{ 'passarelle-exploration--plain': props.sansSoulignement }"
   >
-    {{ props.libelle ?? LIBELLE_HANDOFF }}
+    {{ props.libelle ?? 'Explorer' }}
     <AppIcon :icone="ArrowRight" :taille="12" aria-hidden="true" />
   </button>
 </template>

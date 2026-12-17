@@ -1,10 +1,8 @@
 <script setup lang="ts">
 /**
- * Une ligne de résultat de la recherche (#409) — le fragment PARTAGÉ des trois
- * sites d'appel de la barre globale : le groupe « Territoires » du mode groupé,
- * le groupe « Indicateurs », et la liste plate du mode territoire-only (héros,
- * carte #283). Une entrée Territoire mène à la fiche (ou zoome la carte en
- * mode sans navigation) ; une entrée Indicateur mène à SA Page d'indicateur.
+ * Une ligne de résultat de la recherche globale — le fragment partagé des
+ * sites d'appel de la barre (héros de l'accueil, en-tête, carte). Une entrée
+ * Territoire mène à sa fiche (ou zoome la carte en mode sans navigation).
  *
  * La ligne est purement présentationnelle : l'id plat (gsb-option-N — la liste
  * que le clavier traverse) et l'action de clic sont portés par HÉRITAGE
@@ -15,15 +13,9 @@ import { useRoute } from 'vue-router'
 
 import type { Territoire } from '../payload/types'
 import { libelleType } from '../search/recherche'
-import type { EntreeRechercheIndicateur } from '../search/recherche'
 
 const props = defineProps<{
-  /** La moitié de la liste plate que la ligne rend. */
-  genre: 'territoire' | 'indicateur'
-  /** Le résultat Territoire — requis quand genre='territoire'. */
-  resultat?: Territoire
-  /** L'entrée du catalogue — requise quand genre='indicateur'. */
-  entree?: EntreeRechercheIndicateur
+  resultat: Territoire
   /** L'état actif du clavier (aria-selected + la classe is-actif). */
   actif: boolean
   /** Mode sans navigation (#283) : les territoires deviennent des boutons. */
@@ -32,24 +24,18 @@ const props = defineProps<{
 const route = useRoute()
 
 /** La racine : un bouton pour le zoom carte, un lien sinon. */
-const racine = computed(() =>
-  props.genre === 'territoire' && props.sansNavigation ? 'button' : 'router-link',
-)
+const racine = computed(() => (props.sansNavigation ? 'button' : 'router-link'))
 
-/** La cible du lien — jamais défini sous un bouton (l'attribut to ne se rend pas). */
-const cible = computed(() => {
-  if (props.genre === 'indicateur') return props.entree?.href
-  return props.sansNavigation
-    ? undefined
-    : props.resultat && {
-        name: 'territoire',
-        params: { type: props.resultat.type, id: props.resultat.territoire },
-        query: {
-          ...(route.query.theme === 'mobilite' ? { theme: 'mobilite' } : {}),
-          ...(route.query.comparaison !== undefined ? { comparaison: route.query.comparaison } : {}),
-        },
-      }
-})
+const cible = computed(() => props.sansNavigation
+  ? undefined
+  : {
+      name: 'territoire',
+      params: { type: props.resultat.type, id: props.resultat.territoire },
+      query: {
+        ...(route.query.theme === 'mobilite' ? { theme: 'mobilite' } : {}),
+        ...(route.query.comparaison !== undefined ? { comparaison: route.query.comparaison } : {}),
+      },
+    })
 </script>
 
 <template>
@@ -58,31 +44,21 @@ const cible = computed(() => {
     role="option"
     :aria-selected="actif ? 'true' : 'false'"
     class="global-search__option"
-    :class="{
-      'is-actif': actif,
-      'global-search__option--indicateur': genre === 'indicateur',
-    }"
+    :class="{ 'is-actif': actif }"
     :type="racine === 'button' ? 'button' : undefined"
     :to="cible"
   >
-    <template v-if="genre === 'territoire' && resultat">
-      <span class="global-search__nom">{{ resultat.nom }}</span>
-      <span class="global-search__chip">{{ libelleType(resultat.type) }}</span>
-      <span class="global-search__action">
-        {{ sansNavigation ? 'Sur la carte' : 'Voir la page' }}
-      </span>
-    </template>
-    <template v-else-if="entree">
-      <span class="global-search__nom">{{ entree.label }}</span>
-      <span class="global-search__chip">{{ entree.themeLabel }}</span>
-      <span class="global-search__action">Voir l’indicateur</span>
-    </template>
+    <span class="global-search__nom">{{ resultat.nom }}</span>
+    <span class="global-search__chip">{{ libelleType(resultat.type) }}</span>
+    <span class="global-search__action">
+      {{ sansNavigation ? 'Sur la carte' : 'Voir la page' }}
+    </span>
   </component>
 </template>
 
 <style scoped>
-/* Les styles des lignes voyagent AVEC le fragment — les trois sites d'appel
-   les partagent, le parent n'en garde aucune copie. */
+/* Les styles des lignes voyagent AVEC le fragment — les sites d'appel les
+   partagent, le parent n'en garde aucune copie. */
 .global-search__option {
   display: flex;
   align-items: center;

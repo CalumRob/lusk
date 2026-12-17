@@ -1,7 +1,7 @@
 /**
  * Le pont Référence / Catalogue v2 -> modèles de l'Atelier (#1504).
  *
- * L'Atelier ne lit plus `/api/resources` : la découverte se construit depuis
+ * L'Atelier ne lit plus l'ancien catalogue v1 : la découverte se construit depuis
  * le catalogue v2 et la table unique des libellés (`contenu/libellesV2.ts`) ;
  * la référence territoriale vient de `targets/tous_territoires` et garde ses
  * appartenances AAV/UU/BV et codes de catégorie (champs optionnels de

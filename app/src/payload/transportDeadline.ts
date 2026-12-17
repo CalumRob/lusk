@@ -3,9 +3,8 @@
  *
  * The fiche's requested chapter, its comparisons and AEDAR all read through the
  * shared semantic batch client; its identity bootstrap (`/data/territoires.json`)
- * and its producer discovery (`/api/resources`) are plain critical GETs awaited
- * by every theme acquisition. Without a bound, a stalled response left the page
- * loading forever. The deadline starts when the request is DISPATCHED, covers
+ * and its producer discovery are plain critical GETs awaited by every theme
+ * acquisition. Without a bound, a stalled response left the page loading forever. The deadline starts when the request is DISPATCHED, covers
  * the body read as well as the headers, aborts the stalled socket and clears its
  * timer in `finally`. A timeout is a failed request — never a settled absence and
  * never an automatic retry; the caller's explicit retry is the one recovery.
