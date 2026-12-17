@@ -47,7 +47,17 @@ const scalarServedRank = aedarOverviewScalarServedRank
   <aside class="argument-side aedar-car-overview-reading">
     <div class="aedar-car-overview-copy">
       <CahierProse class="argument-copy" :blocks="evidence.prose" />
-      <CahierEvidenceSource v-if="evidence.source || evidence.sourcePending" :source="evidence.source" :pending="evidence.sourcePending" />
+      <CahierEvidenceSource
+        v-for="(source, i) in evidence.sources"
+        :key="i"
+        :source="source"
+        :pending="evidence.sourcePending"
+      />
+      <CahierEvidenceSource
+        v-if="evidence.sources.length === 0 && evidence.sourcePending"
+        :source="null"
+        :pending="true"
+      />
     </div>
     <figure class="aedar-car-overview-scalars">
       <figcaption class="cahier-figure-title">{{ evidence.scalarFigureTitle }}</figcaption>

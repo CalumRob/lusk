@@ -821,7 +821,7 @@ describe('ProductionMobiliteAedar', () => {
       expect(pendingOverview.evidence.meanVolume).toBeNull()
       expect(pendingOverview.evidence.nAddresses).toBeNull()
       expect(pendingOverview.evidence.scalars.every((scalar) => scalar.value === null && scalar.reference === null)).toBe(true)
-      expect(pendingOverview.evidence.source).toBeNull()
+      expect(pendingOverview.evidence.sources).toEqual([])
     }
     // The published loss maps stay mounted at their final position (index 1).
     expect(firstUnit.sections[1].key).toBe('aedar-diversity-loss')

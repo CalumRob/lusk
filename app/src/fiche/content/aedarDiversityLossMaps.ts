@@ -84,7 +84,7 @@ export async function fetchAedarDiversityLossMapLegend(
 export function aedarDiversityLossSection(
   metadata: AedarDiversityLossMapMetadata,
   territory: TerritoryIdentity,
-  source: AedarEvidenceSource | null = null,
+  sources: AedarEvidenceSource[] = [],
 ): AedarDiversityLossSection {
   const maps = AEDAR_DIVERSITY_LOSS_MAP_MODES.map((mode) => ({
     mode,
@@ -110,7 +110,7 @@ export function aedarDiversityLossSection(
     evidence: {
       kind: 'aedar-diversity-loss',
       territory: { code: territory.code, name: territory.name },
-      source,
+      sources,
       horizonMinutes: AEDAR_CAR_MAP_HORIZON_MINUTES,
       mapModes: AEDAR_DIVERSITY_LOSS_MAP_MODES,
       introduction: [[text(`Qui perd le plus sans voiture ? Quelles mobilités douces remédient à cette perte ? Cet ensemble de cartes présente le nombre de types d’équipements auxquels les adresses avaient accès en voiture en ${AEDAR_CAR_MAP_HORIZON_MINUTES} minutes, mais auxquels elles perdent l’accès en adoptant différents modes de transport.`)]],

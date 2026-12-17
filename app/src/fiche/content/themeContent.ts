@@ -99,7 +99,7 @@ export interface AedarAccessEvidence {
   comparisonLabel: string | null
   sectionProse: readonly TextBlock[]
   diversityGap: { value: number | null; horizonMinutes: number; territoryLead: string; prose: TextBlock | null }
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
   availability: FactAvailability
   provenance: readonly string[]
 }
@@ -137,7 +137,7 @@ export interface AedarCarAccessOverviewEvidence {
   /** Replaces the incumbent building/20-minute introduction in the opt-in unit. */
   unitIntroduction: readonly TextBlock[]
   prose: readonly TextBlock[]
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
   availability: FactAvailability
 }
 
@@ -168,7 +168,7 @@ export interface AedarDiversityLossComparisonGroup {
 export interface AedarDiversityLossEvidence {
   kind: 'aedar-diversity-loss'
   territory: { code: string; name: string }
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
   horizonMinutes: number
   mapModes: readonly AedarDiversityLossMapMode[]
   introduction: readonly TextBlock[]
@@ -188,7 +188,7 @@ export interface AedarEquipmentProfileEvidence {
   figureTitle: string
   /** Prose surrounding the first-mode classification, resolved by theme content. */
   prose: readonly TextBlock[]
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
 }
 
 export interface AedarEquipmentQuantileStatistic {
@@ -235,7 +235,7 @@ export interface AedarEquipmentExplorerEvidence {
   distributionValueUnit: string
   distributionDescription: string
   distributionUnavailableDescription: string
-  source: AedarEvidenceSource | null
+  sources: AedarEvidenceSource[]
 }
 
 export interface AedarEvidenceSource {

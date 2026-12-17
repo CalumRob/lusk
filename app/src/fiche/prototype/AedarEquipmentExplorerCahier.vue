@@ -340,7 +340,7 @@ function chooseType(fact: AedarFact): void {
 <template>
   <div class="aedar-equipment-explorer">
     <CahierProse class="argument-copy aedar-equipment-explorer-introduction" :blocks="evidence.introduction" />
-    <CahierEvidenceSource v-if="evidence.source" :source="evidence.source" />
+    <CahierEvidenceSource v-for="(source, i) in evidence.sources" :key="i" :source="source" />
 
     <div class="aedar-equipment-explorer-selection">
       <div class="aedar-equipment-explorer-type-selection">

@@ -118,7 +118,7 @@ function mapStateLabel(map: AedarDiversityLossMapEvidence): string {
 <template>
   <figure class="aedar-diversity-loss" :style="CAHIER_MAP_LAYOUT_STYLE">
     <CahierProse class="argument-copy aedar-diversity-loss__introduction" :blocks="props.evidence.introduction" />
-    <CahierEvidenceSource v-if="props.evidence.source" :source="props.evidence.source" />
+    <CahierEvidenceSource v-for="(source, i) in props.evidence.sources" :key="i" :source="source" />
     <figcaption class="cahier-figure-title cahier-baseline-anchor">
       <CahierProse :blocks="[props.evidence.mapFigureTitle]" />
     </figcaption>

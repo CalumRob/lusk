@@ -55,7 +55,7 @@ function toggleMode(key: string): void {
   <div class="evidence-side evidence-figure aedar-access-evidence" data-cahier-export-layout="spread">
     <aside class="aedar-reading">
       <CahierProse class="argument-copy" :blocks="evidence.sectionProse" />
-      <CahierEvidenceSource v-if="evidence.source" :source="evidence.source" />
+      <CahierEvidenceSource v-for="(source, i) in evidence.sources" :key="i" :source="source" />
     </aside>
     <div class="aedar-analysis">
       <figure v-for="ramp in evidence.ramps" :key="ramp.rampKey" class="aedar-ramp">

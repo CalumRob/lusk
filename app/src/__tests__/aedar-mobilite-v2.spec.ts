@@ -192,14 +192,14 @@ describe('page 1 AEDAR — couche v2, loi et lecture par cibles (#1505)', () => 
     expect(access.evidence.ramps[0]!.referenceRanks!.car[2]).toMatchObject({ position: 1, size: 3 })
     expect(aedar.comparison?.label).toBe('Moyenne poolée des communes de EPCI X')
     expect(aedar.comparison?.cells[0]?.statistic).toBe('moyenne_poolee')
-    expect(access.evidence.source).toMatchObject({
+    expect(access.evidence.sources[0]).toMatchObject({
       label: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
       version: '2026-v1',
       url: 'https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne',
       licence: 'odbl',
       sourceId: 'aedar_aggregate_commune',
     })
-    expect(access.evidence.source?.label).not.toBe(access.evidence.source?.sourceId)
+    expect(access.evidence.sources[0]?.label).not.toBe(access.evidence.sources[0]?.sourceId)
   })
 
   it('construit la gaufre du profil depuis les faits par cibles : parts fractionnaires et libellés v2', async () => {
