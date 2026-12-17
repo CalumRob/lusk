@@ -26,9 +26,9 @@ const SOURCE_B = {
   source_id: 'source_seconde',
   vintage_id: '2026-11',
   observation_date: null,
-  publication_date: '2026-05-01',
+  publication_date: '2026-05-15',
   license: 'odbl',
-  attribution: 'Second éditeur 1555',
+  attribution: 'Second éditeur 1555, © les contributeurs d’OpenStreetMap',
   url: 'https://exemple.test/second-1555',
 }
 
@@ -67,6 +67,7 @@ async function monter(fetchImpl: typeof fetch) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('SourcesView — la page Sources lit le catalogue v2 (#1555)', () => {
@@ -82,8 +83,8 @@ describe('SourcesView — la page Sources lit le catalogue v2 (#1555)', () => {
     expect(partagee.text()).toContain('Attribution unique 1555')
     expect(partagee.text()).toContain(`Licence : Licence Ouverte 2.0`)
     expect(partagee.text()).toContain('Millésime : 2023')
-    expect(partagee.find('time[datetime="2023-01-01"]').text()).toBe('2023-01-01')
-    expect(partagee.find('time[datetime="2026-06-30"]').text()).toBe('2026-06-30')
+    expect(partagee.find('time[datetime="2023-01-01"]').text()).toBe('1 janvier 2023')
+    expect(partagee.find('time[datetime="2026-06-30"]').text()).toBe('30 juin 2026')
     expect(partagee.find('a').attributes('href')).toBe('https://exemple.test/unique-1555')
     // Les libellés des ressources viennent de la table unique libelles-v2.json.
     expect(partagee.findAll('.source-record__resources li').map((li) => li.text())).toEqual([
@@ -95,9 +96,10 @@ describe('SourcesView — la page Sources lit le catalogue v2 (#1555)', () => {
 
     const seconde = wrapper.find('[data-source-id="source_seconde"]')
     expect(seconde.exists()).toBe(true)
-    expect(seconde.text()).toContain('Second éditeur 1555')
-    expect(seconde.text()).toContain('Licence : ODbL')
+    expect(seconde.text()).toContain('Second éditeur 1555, © les contributeurs d’OpenStreetMap')
+    expect(seconde.text()).toContain('Licence : ODbL — © les contributeurs d’OpenStreetMap')
     expect(seconde.text()).toContain('Millésime : 2026-11')
+    expect(seconde.find('time[datetime="2026-05-15"]').text()).toBe('15 mai 2026')
     expect(seconde.find('a').attributes('href')).toBe('https://exemple.test/second-1555')
     expect(seconde.text()).toContain(SOURCES_PAGE.nonRenseigne)
     expect(seconde.findAll('.source-record__resources li').map((li) => li.text())).toEqual(['Prix médian au m²'])
@@ -131,6 +133,45 @@ describe('SourcesView — la page Sources lit le catalogue v2 (#1555)', () => {
     const vue = readFileSync(join(process.cwd(), 'src', 'views', 'SourcesView.vue'), 'utf8')
     expect(vue).not.toContain('payload/selectors')
     expect(vue).not.toContain('theme-metadata')
+    expect(Object.values(SOURCES_PAGE).join(' ')).not.toMatch(/catalogue|descripteur|\bv2\b|source_id/i)
+  })
+
+  it('signale un libellé de ressource absent sans exposer son identifiant technique', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchImpl = creerApiV2Fixture({
+      reference: [],
+      ressources: [{
+        id: 'ressource_inconnue_1555',
+        sources: [SOURCE_A],
+        valeurs: () => 1,
+      }],
+    })
+    const wrapper = await monter(fetchImpl as unknown as typeof fetch)
+    expect(warn).toHaveBeenCalledWith('[libellé v2 manquant] ressource ressource_inconnue_1555')
+    expect(wrapper.text()).not.toContain('ressource_inconnue_1555')
+    expect(wrapper.find('[data-source-id="source_partagee"]').exists()).toBe(true)
+  })
+
+  it('signale une source sans attribution sans exposer son identifiant technique', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchImpl = creerApiV2Fixture({
+      reference: [],
+      ressources: [{
+        id: 'prix_m2',
+        sources: [{
+          source_id: 'source_sans_attribution_1555',
+          vintage_id: '2023',
+          attribution: null,
+        }],
+        valeurs: () => 1,
+      }],
+    })
+    const wrapper = await monter(fetchImpl as unknown as typeof fetch)
+    expect(warn).toHaveBeenCalledWith(
+      '[libellé v2 manquant] attribution source_sans_attribution_1555/2023',
+    )
+    expect(wrapper.text()).toContain(SOURCES_PAGE.attributionManquante)
+    expect(wrapper.text()).not.toContain('source_sans_attribution_1555')
   })
 
   it('garde un état de chargement honnête', async () => {
@@ -160,15 +201,17 @@ describe('SourcesView — la page Sources lit le catalogue v2 (#1555)', () => {
     expect(essais).toBe(2)
   })
 
-  it('affiche l’état de mise à jour de session sur un 409 (MISE_A_JOUR_REQUISE_TEXT)', async () => {
+  it('affiche seulement le constat partagé de mise à jour sur un 409, sans Réessayer mort', async () => {
     const fetch409 = (async () => new Response(
       JSON.stringify({ detail: { code: 'stale_reference', message: 'Référence périmée.' } }),
       { status: 409, headers: { 'Content-Type': 'application/json' } },
     )) as unknown as typeof fetch
 
     const wrapper = await monter(fetch409)
-    expect(wrapper.text()).toContain(MISE_A_JOUR_REQUISE_TEXT)
+    expect(wrapper.text().split(MISE_A_JOUR_REQUISE_TEXT).length - 1).toBe(1)
     expect(wrapper.find('.sources-page__notice').attributes('role')).toBe('status')
-    expect(wrapper.find('[role="alert"]').text()).toContain(MISE_A_JOUR_REQUISE_TEXT)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('.source-record').exists()).toBe(false)
   })
 })

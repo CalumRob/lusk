@@ -9,6 +9,7 @@
 import type { Catalogue, SourceDescripteur } from '@/donnees'
 import { slugifierAncre } from '@/ancres'
 
+import { avertirLibelleManquant } from './avertir'
 import { libelleRessourceV2 } from './libellesV2'
 
 export interface RessourceSourceCatalogue {
@@ -29,6 +30,20 @@ export interface SourceCatalogue {
   readonly ressources: readonly RessourceSourceCatalogue[]
 }
 
+function libelleHumain(id: string): string {
+  const libelle = libelleRessourceV2(id)?.trim()
+  if (libelle) return libelle
+  avertirLibelleManquant(`ressource ${id}`)
+  return ''
+}
+
+function attributionHumaine(source: SourceDescripteur): string | null {
+  const attribution = source.attribution?.trim()
+  if (attribution) return attribution
+  avertirLibelleManquant(`attribution ${source.source_id}/${source.vintage_id}`)
+  return null
+}
+
 /** Les sources publiées du catalogue, dédoublonnées par (source_id, vintage_id). */
 export function sourcesDuCatalogue(catalogue: Catalogue): SourceCatalogue[] {
   const parCle = new Map<
@@ -37,7 +52,7 @@ export function sourcesDuCatalogue(catalogue: Catalogue): SourceCatalogue[] {
   >()
   for (const entree of catalogue.ressources) {
     const id = entree.descripteur.resource_id
-    const libelle = libelleRessourceV2(id) ?? id
+    const libelle = libelleHumain(id)
     for (const source of entree.descripteur.sources) {
       const cle = `${source.source_id}\u0000${source.vintage_id}`
       let groupe = parCle.get(cle)
@@ -45,7 +60,7 @@ export function sourcesDuCatalogue(catalogue: Catalogue): SourceCatalogue[] {
         groupe = { source, ressources: new Map() }
         parCle.set(cle, groupe)
       }
-      groupe.ressources.set(id, { id, libelle })
+      if (libelle) groupe.ressources.set(id, { id, libelle })
     }
   }
   return [...parCle.entries()]
@@ -54,7 +69,7 @@ export function sourcesDuCatalogue(catalogue: Catalogue): SourceCatalogue[] {
       ancre: slugifierAncre('source', `${source.source_id}-${source.vintage_id}`),
       sourceId: source.source_id,
       vintageId: source.vintage_id,
-      attribution: source.attribution,
+      attribution: attributionHumaine(source),
       url: source.url,
       licence: source.license,
       dateObservation: source.observation_date,
@@ -62,7 +77,7 @@ export function sourcesDuCatalogue(catalogue: Catalogue): SourceCatalogue[] {
       ressources: [...ressources.values()],
     }))
     .sort((a, b) =>
-      (a.attribution ?? a.sourceId).localeCompare(b.attribution ?? b.sourceId, 'fr')
+      (a.attribution ?? '').localeCompare(b.attribution ?? '', 'fr')
       || a.vintageId.localeCompare(b.vintageId, 'fr')
       || a.sourceId.localeCompare(b.sourceId, 'fr'))
 }

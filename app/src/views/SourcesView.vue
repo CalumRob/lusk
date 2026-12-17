@@ -11,6 +11,7 @@ import { AlertCircle } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
+import { formaterDateFrancaise } from '@/contenu/dates'
 import { MISE_A_JOUR_REQUISE_TEXT } from '@/contenu/etatSession'
 import { SOURCES_PAGE, formaterLicenceSource } from '@/contenu/sources'
 import { sourcesDuCatalogue } from '@/contenu/sourcesCatalogue'
@@ -40,9 +41,9 @@ async function chargerSources(): Promise<void> {
     catalogue.value = lu
   } catch (cause) {
     if (courante !== sequence) return
-    erreur.value = cause instanceof ErreurReferencePerimee
-      ? MISE_A_JOUR_REQUISE_TEXT
-      : SOURCES_PAGE.erreur
+    // Une session invalidée n'a pas d'erreur propre : le seul message est le
+    // constat partagé de mise à jour, sans bouton « Réessayer » mort.
+    erreur.value = cause instanceof ErreurReferencePerimee ? null : SOURCES_PAGE.erreur
   } finally {
     if (courante === sequence) chargement.value = false
   }
@@ -68,7 +69,7 @@ const sources = computed(() => (catalogue.value ? sourcesDuCatalogue(catalogue.v
       <span>{{ erreur }}</span>
       <button type="button" @click="reessayer">{{ SOURCES_PAGE.reessayer }}</button>
     </div>
-    <div v-else class="source-records">
+    <div v-else-if="!miseAJourRequise" class="source-records">
       <article
         v-for="source in sources"
         :id="source.ancre"
@@ -80,9 +81,9 @@ const sources = computed(() => (catalogue.value ? sourcesDuCatalogue(catalogue.v
         <header class="source-record__header">
           <div>
             <p class="source-record__eyebrow">{{ SOURCES_PAGE.eyebrow }}</p>
-            <h2>{{ source.attribution ?? source.sourceId }}</h2>
+            <h2>{{ source.attribution ?? SOURCES_PAGE.attributionManquante }}</h2>
             <p class="source-record__meta">
-              {{ SOURCES_PAGE.licence }} : {{ formaterLicenceSource(source.licence) }}
+              {{ SOURCES_PAGE.licence }} : {{ formaterLicenceSource(source.licence, source.attribution) }}
               · {{ SOURCES_PAGE.millesime }} : {{ source.vintageId }}
             </p>
           </div>
@@ -94,24 +95,27 @@ const sources = computed(() => (catalogue.value ? sourcesDuCatalogue(catalogue.v
           <div>
             <dt>{{ SOURCES_PAGE.dateObservation }}</dt>
             <dd>
-              <time v-if="source.dateObservation" :datetime="source.dateObservation">{{ source.dateObservation }}</time>
+              <time v-if="source.dateObservation" :datetime="source.dateObservation">
+                {{ formaterDateFrancaise(source.dateObservation) }}
+              </time>
               <template v-else>{{ SOURCES_PAGE.nonRenseigne }}</template>
             </dd>
           </div>
           <div>
             <dt>{{ SOURCES_PAGE.datePublication }}</dt>
             <dd>
-              <time v-if="source.datePublication" :datetime="source.datePublication">{{ source.datePublication }}</time>
+              <time v-if="source.datePublication" :datetime="source.datePublication">
+                {{ formaterDateFrancaise(source.datePublication) }}
+              </time>
               <template v-else>{{ SOURCES_PAGE.nonRenseigne }}</template>
             </dd>
           </div>
         </dl>
         <section class="source-record__resources" :aria-label="SOURCES_PAGE.ressources">
           <h3>{{ SOURCES_PAGE.ressources }}</h3>
-          <ul v-if="source.ressources.length">
+          <ul>
             <li v-for="ressource in source.ressources" :key="ressource.id">{{ ressource.libelle }}</li>
           </ul>
-          <p v-else class="source-record__meta">{{ SOURCES_PAGE.aucuneRessource }}</p>
         </section>
       </article>
     </div>
