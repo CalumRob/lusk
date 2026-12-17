@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import DataChooser from '@/cahier/figure/DataChooser.vue'
+import OngletTerritoire from '@/cahier/figure/territoire/OngletTerritoire.vue'
 import { commettreFigure, definirFiltreFigure, definirPartieBarres, definirPartieCourbe } from '@/cahier/figure/operations'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { barresVides, ajouterBarre, segmentDe, assurerIdsBarres, appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
@@ -21,6 +22,7 @@ afterEach(() => {
 })
 
 const cell: FigureCell = { resource: 'densite', coordinates: {} }
+const cell2: FigureCell = { resource: 'population', coordinates: {} }
 const cellB: FigureCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
 const discovery = [
   { resource_id: 'densite', theme_id: 'demographie', label: 'Densité', unit: 'hab/km2', allowed_levels: ['commune', 'epci'], cellule: { coordinates: [], default_point: {} as Record<string, string> } },
@@ -79,95 +81,270 @@ async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, label: strin
 }
 
 function dernierSave(wrapper: ReturnType<typeof mount>): CahierFigureSpec {
-  const events = wrapper.emitted('save')
-  expect(events?.length).toBeTruthy()
-  return (events![events!.length - 1] as [CahierFigureSpec])[0]
+  const emits = wrapper.emitted('save') as unknown[][] | undefined
+  expect(emits?.length ?? 0, 'au moins un save').toBeGreaterThan(0)
+  return emits![emits!.length - 1]![0] as CahierFigureSpec
 }
 
 describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
-  it('équivalence (option Barres) : changement de part Barres via dialogue == opération sur le brouillon puis commit', async () => {
+  it("équivalence (option Barres) : changement de part Barres via dialogue == opération puis commit", async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
-    const barsAvecDeux = assurerIdsBarres(ajouterBarre(start.bars!, segmentDe(cellB)))
-    // Chemin dialogue : la toile émet une spec Barres modifiée (routée par l'opération).
-    const canvas = w.findComponent({ name: 'BarresCanvas' })
-    expect(canvas.exists()).toBe(true)
-    await canvas.vm.$emit('update:spec', barsAvecDeux)
+    const barChart = w.findComponent({ name: 'BarresCanvas' })
+    expect(barChart.exists()).toBe(true)
+    const bars2 = ajouterBarre(start.bars!, segmentDe(cellB))
+    await barChart.vm.$emit('update:spec', bars2)
     await w.vm.$nextTick()
     await valider(w)
-    const viaDialogue = commettreFigure(start, dernierSave(w))
-    const viaToolbox = commettreFigure(start, definirPartieBarres(start, barsAvecDeux))
+    const saved = dernierSave(w)
+    const viaDialogue = commettreFigure(start, saved)
+    const viaToolbox = commettreFigure(start, definirPartieBarres(start, bars2))
     expect(viaDialogue).toEqual(viaToolbox)
   })
 
-  it('équivalence (option Courbe) : changement de part Courbe via dialogue == opération sur le brouillon puis commit', async () => {
+  it("équivalence (option Courbe) : changement de part Courbe via dialogue == opération puis commit", async () => {
     const start = specCourbe()
     const w = mountChooser({ spec: start, level: 'commune' })
-    const courbeModifiee = { ...start.courbe!, series: [...(start.courbe?.series ?? []), { id: 's2', cell: cellB, territory: { kind: 'cahier' as const } }] }
-    const canvas = w.findComponent({ name: 'CourbeCanvas' })
-    expect(canvas.exists()).toBe(true)
-    await canvas.vm.$emit('update:spec', courbeModifiee)
+    const courbeChart = w.findComponent({ name: 'CourbeCanvas' })
+    expect(courbeChart.exists()).toBe(true)
+    const courbe2 = {
+      ...start.courbe!,
+      series: [...(start.courbe?.series ?? []), { id: 's2', cell: cellB, territory: { kind: 'cahier' as const } }],
+    }
+    await courbeChart.vm.$emit('update:spec', courbe2)
     await w.vm.$nextTick()
     await valider(w)
-    const viaDialogue = commettreFigure(start, dernierSave(w))
-    const viaToolbox = commettreFigure(start, definirPartieCourbe(start, courbeModifiee))
+    const saved = dernierSave(w)
+    const viaDialogue = commettreFigure(start, saved)
+    const viaToolbox = commettreFigure(start, definirPartieCourbe(start, courbe2))
     expect(viaDialogue).toEqual(viaToolbox)
   })
 
-  it('équivalence (filtre de figure ajouté) : chemin dialogue == opération filtre puis commit', async () => {
+  it("équivalence (filtre de figure ajouté) : chemin dialogue == opération filtre figure puis commit", async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
     const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
     expect(ongletFiltre).toBeTruthy()
     await ongletFiltre!.trigger('click')
+    await w.vm.$nextTick()
     const editor = w.findComponent({ name: 'FiltreEditor' })
     expect(editor.exists()).toBe(true)
     await editor.vm.$emit('update:modelValue', filtreA())
     await w.vm.$nextTick()
     await valider(w)
-    const viaDialogue = commettreFigure(start, dernierSave(w))
+    const saved = dernierSave(w)
+    const viaDialogue = commettreFigure(start, saved)
     const viaToolbox = commettreFigure(start, definirFiltreFigure(start, filtreA()))
     expect(viaDialogue).toEqual(viaToolbox)
   })
 
-  it('équivalence (filtre de segment posé) : brouillon porte le filtre segment, Valider émet le brouillon == opération puis commit', async () => {
-    const start = specBarres()
-    // Le filtre de segment est commis dans le brouillon (comme le fait appliquerFiltreSegmentsBarres / le chemin dialogue).
-    const bars = start.bars!
-    const plat = sousBarres(bars)[0]!
-    const cle = cleCibleSegment(idBarre(plat.barre, plat.indexPlat), 0)
-    const barsAvecFiltre = appliquerFiltreSegments(bars, [cle], filtreA())
-    const avecFiltreSegment: CahierFigureSpec = { ...start, bars: barsAvecFiltre }
-    const w = mountChooser({ spec: avecFiltreSegment, level: 'commune' })
+  it("équivalence (filtre de segment posé) : sélection d'un segment via Territoire, saisie filtre, Valider == opération puis commit", async () => {
+    // 2 segments pour prouver que seul le segment ciblé reçoit le filtre.
+    const bars = assurerIdsBarres(ajouterBarre(ajouterBarre(barresVides(), segmentDe(cell)), segmentDe(cell2)))
+    const start: CahierFigureSpec = { ...specBarres(), bars }
+    const w = mountChooser({ spec: start, level: 'commune' })
+    // Sélectionner UN segment (portée segments) via l'onglet Territoire (chemin dialogue).
+    const ongletTerritoire = w.findAll('button').find((b) => b.text().includes('Territoire'))
+    expect(ongletTerritoire, 'onglet Territoire').toBeTruthy()
+    await ongletTerritoire!.trigger('click')
+    await w.vm.$nextTick()
+    const territoireTab = w.findComponent(OngletTerritoire)
+    expect(territoireTab.exists()).toBe(true)
+    // clé réelle du premier segment (depuis le brouillon rendu)
+    const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
+    const sous = sousBarres(barsRendus)
+    const barId = idBarre(sous[0]!.barre, sous[0]!.indexPlat)
+    const cle = cleCibleSegment(barId, 0)
+    // chemin dialogue : sélection d'un segment via l'onglet Territoire
+    await territoireTab.vm.$emit('maj-portee-filtre', [cle])
+    await w.vm.$nextTick()
+    // Saisir le filtre via le FiltreEditor.
+    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
+    await ongletFiltre!.trigger('click')
+    await w.vm.$nextTick()
+    const editor = w.findComponent({ name: 'FiltreEditor' })
+    expect(editor.exists()).toBe(true)
+    await editor.vm.$emit('update:modelValue', filtreA())
+    await w.vm.$nextTick()
     await valider(w)
     const saved = dernierSave(w)
-    const viaDialogue = commettreFigure(avecFiltreSegment, saved)
-    const viaToolbox = commettreFigure(avecFiltreSegment, avecFiltreSegment)
+    const viaDialogue = commettreFigure(start, saved)
+    const barsAttendu = appliquerFiltreSegments(start.bars!, [cle], filtreA())
+    const viaToolbox = commettreFigure(start, { ...start, bars: barsAttendu })
     expect(viaDialogue).toEqual(viaToolbox)
-    const seg = sousBarres(saved.bars!)[0]!.barre.segments[0]!
-    expect(seg.filtre?.expression).toBe('A')
+    const segs = sousBarres(saved.bars!)
+    expect(segs[0]!.barre.segments[0]!.filtre?.expression).toBe('A')
+    // l'autre segment n'a pas reçu le filtre
+    expect(segs[1]!.barre.segments[0]!.filtre).toBeUndefined()
   })
 
-  it('Barres -> Courbe -> Barres garde la part Barres (brouillon par marque)', async () => {
+  it('Barres -> Courbe -> Barres conserve la part Barres (brouillon par marque)', async () => {
     const start = specBarres()
     const w = mountChooser({ spec: start, level: 'commune' })
+    const bars2 = ajouterBarre(start.bars!, segmentDe(cellB))
+    const barChart = w.findComponent({ name: 'BarresCanvas' })
+    await barChart.vm.$emit('update:spec', bars2)
+    await w.vm.$nextTick()
+
     await cliquerPrereglage(w, 'Courbe')
+    await w.vm.$nextTick()
     await cliquerPrereglage(w, 'Barres')
+    await w.vm.$nextTick()
+
     await valider(w)
     const saved = dernierSave(w)
     expect(saved.mark).toBe('bar')
-    expect(saved.bars?.bars.length).toBe(1)
-    expect(saved.bars).toEqual(start.bars)
+    expect((saved.bars?.bars ?? []).length).toBe(2)
+  })
+
+  it('commit surPorteeFigure : filtre de segment saisi puis retour portée figure puis re-sélection du segment conserve le filtre', async () => {
+    const bars = assurerIdsBarres(ajouterBarre(ajouterBarre(barresVides(), segmentDe(cell)), segmentDe(cell2)))
+    const start: CahierFigureSpec = { ...specBarres(), bars }
+    const w = mountChooser({ spec: start, level: 'commune' })
+    // Sélectionner UN segment via Territoire.
+    await w.findAll('button').find((b) => b.text().includes('Territoire'))!.trigger('click')
+    await w.vm.$nextTick()
+    const territoireTab = w.findComponent(OngletTerritoire)
+    const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
+    const sous = sousBarres(barsRendus)
+    const barId = idBarre(sous[0]!.barre, sous[0]!.indexPlat)
+    const cle = cleCibleSegment(barId, 0)
+    await territoireTab.vm.$emit('maj-portee-filtre', [cle])
+    await w.vm.$nextTick()
+    // Saisir le filtre de segment.
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.vm.$nextTick()
+    const editor = w.findComponent({ name: 'FiltreEditor' })
+    await editor.vm.$emit('update:modelValue', filtreA())
+    await w.vm.$nextTick()
+    // Revenir à la portée figure (commit le buffer segment dans le brouillon).
+    await w.findAll('button').find((b) => b.text().includes('Figure enti'))!.trigger('click')
+    await w.vm.$nextTick()
+    // Re-sélectionner le segment : le brouillon doit avoir conservé le filtre.
+    await w.findAll('button').find((b) => b.text().includes('Territoire'))!.trigger('click')
+    await w.vm.$nextTick()
+    const territoireTab2 = w.findComponent(OngletTerritoire)
+    await territoireTab2.vm.$emit('maj-portee-filtre', [cle])
+    await w.vm.$nextTick()
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.vm.$nextTick()
+    await valider(w)
+    const saved = dernierSave(w)
+    const segs = sousBarres(saved.bars!)
+    expect(segs[0]!.barre.segments[0]!.filtre?.expression).toBe('A')
+    expect(segs[1]!.barre.segments[0]!.filtre).toBeUndefined()
+  })
+
+  it('commit onPrereglageChange : filtre saisi puis changement de marque puis retour conserve le filtre dans le brouillon Barres', async () => {
+    const start = specBarres()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.vm.$nextTick()
+    const editor = w.findComponent({ name: 'FiltreEditor' })
+    await editor.vm.$emit('update:modelValue', filtreA())
+    await w.vm.$nextTick()
+    // Changer de marque vers Courbe (doit commettre le buffer dans le brouillon Barres).
+    const btnCourbe = w.findAll('button').find((b) => b.text().includes('Courbe'))
+    expect(btnCourbe, 'bouton Courbe').toBeTruthy()
+    await btnCourbe!.trigger('click')
+    await w.vm.$nextTick()
+    // Revenir sur Barres.
+    const btnBarres = w.findAll('button').find((b) => b.text().includes('Barres'))
+    expect(btnBarres, 'bouton Barres').toBeTruthy()
+    await btnBarres!.trigger('click')
+    await w.vm.$nextTick()
+    await valider(w)
+    const saved = dernierSave(w)
+    expect(saved.mark).toBe('bar')
+    expect(saved.filtre?.expression).toBe('A')
+  })
+
+  it('commit surOngletToile : filtre saisi sur onglet Filtre puis passage à Données puis round-trip portée conserve le filtre figure', async () => {
+    const bars = assurerIdsBarres(ajouterBarre(ajouterBarre(barresVides(), segmentDe(cell)), segmentDe(cell2)))
+    const start: CahierFigureSpec = { ...specBarres(), bars }
+    const w = mountChooser({ spec: start, level: 'commune' })
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.vm.$nextTick()
+    const editor = w.findComponent({ name: 'FiltreEditor' })
+    await editor.vm.$emit('update:modelValue', filtreA())
+    await w.vm.$nextTick()
+    // Passer à Données (surOngletToile doit commettre le buffer).
+    const ongletsComp = w.findComponent({ name: 'OngletsDonnees' })
+    expect(ongletsComp.exists(), 'onglets').toBeTruthy()
+    await ongletsComp.vm.$emit('select', 'donnees')
+    await w.vm.$nextTick()
+    // Round-trip portée : sélectionne un segment puis revient figure (lit le brouillon).
+    await ongletsComp.vm.$emit('select', 'territoire')
+    await w.vm.$nextTick()
+    const territoireTab = w.findComponent(OngletTerritoire)
+    const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
+    const sous = sousBarres(barsRendus)
+    const barId = idBarre(sous[0]!.barre, sous[0]!.indexPlat)
+    const cle = cleCibleSegment(barId, 0)
+    await territoireTab.vm.$emit('maj-portee-filtre', [cle])
+    await w.vm.$nextTick()
+    // revenir sur Filtre puis repasser en portée figure
+    await ongletsComp.vm.$emit('select', 'filtre')
+    await w.vm.$nextTick()
+    await w.findAll('button').find((b) => b.text().includes('Figure enti'))!.trigger('click')
+    await w.vm.$nextTick()
+    await valider(w)
+    const saved = dernierSave(w)
+    expect(saved.filtre?.expression).toBe('A')
+  })
+
+  it("filtre invalide saisi : Valider désactivé, switch tab+marque ne commet jamais l'invalide, le buffer garde le texte", async () => {
+    const start = specBarres()
+    const w = mountChooser({ spec: start, level: 'commune' })
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.vm.$nextTick()
+    const editor = () => w.findComponent({ name: 'FiltreEditor' })
+    expect(editor().exists()).toBe(true)
+    // Saisir un filtre invalide via le FiltreEditor.
+    await editor().vm.$emit('update:modelValue', filtreInvalide())
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    // Valider est désactivé / commit bloqué.
+    const validerBtn = () => w.findAll('button').find((b) => b.text().includes('Valider'))
+    expect(validerBtn()!.attributes('disabled')).toBeDefined()
+    await validerBtn()!.trigger('click')
+    await w.vm.$nextTick()
+    expect(w.emitted('save')).toBeFalsy()
+
+    // Switch onglet pendant que le filtre est invalide (le commit est bloqué).
+    const ongletsComp = w.findComponent({ name: 'OngletsDonnees' })
+    expect(ongletsComp.exists(), 'onglets').toBeTruthy()
+    await ongletsComp.vm.$emit('select', 'donnees')
+    await w.vm.$nextTick()
+
+    // Revenir sur Filtre : le buffer garde le texte invalide.
+    await w.findAll('button').find((b) => b.text().includes('Filtre'))!.trigger('click')
+    await w.vm.$nextTick()
+    const ed2 = w.findComponent({ name: 'FiltreEditor' })
+    expect(ed2.exists()).toBe(true)
+    const mv = ed2.props('modelValue') as FiltreSpecData | null
+    expect(mv?.expression).toBe('(A')
+
+    // Corriger le filtre, puis Valider : le brouillon émis ne contient jamais l'invalide.
+    await ed2.vm.$emit('update:modelValue', filtreA())
+    await w.vm.$nextTick()
+    expect(validerBtn()!.attributes('disabled')).toBeUndefined()
+    await validerBtn()!.trigger('click')
+    await w.vm.$nextTick()
+    const saved = dernierSave(w)
+    expect(saved.filtre?.expression).toBe('A')
+    expect(saved.filtre?.expression).not.toBe('A B')
   })
 
   it("un filtre de figure invalide bloque Valider et n'atteint jamais le brouillon", async () => {
     const start = specBarres()
-    const invalide = { ...start, filtre: filtreInvalide() }
+    const invalide: CahierFigureSpec = { ...start, filtre: filtreInvalide() }
     const w = mountChooser({ spec: invalide, level: 'commune' })
-    const btn = w.findAll('button').find((b) => b.text().trim() === 'Valider')
-    expect(btn).toBeTruthy()
-    // Valider doit être bloqué par l'erreur d'expression
-    expect(btn!.attributes('disabled')).toBeDefined()
+    const validerBtn = w.findAll('button').find((b) => b.text().includes('Valider'))
+    expect(validerBtn).toBeTruthy()
+    expect(validerBtn!.attributes('disabled')).toBeDefined()
+    await validerBtn!.trigger('click')
+    await w.vm.$nextTick()
     expect(w.emitted('save')).toBeFalsy()
   })
 })

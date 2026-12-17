@@ -33,8 +33,14 @@ describe('opérations de part au niveau spec (#1538)', () => {
     expect(base.bars?.bars).toHaveLength(0)
   })
 
-  it('definirPartieBarres est no-op si la marque n\'est pas bar', () => {
+  it("definirPartieBarres est no-op si la marque n'est pas bar", () => {
     const base = specNuage()
+    const r = definirPartieBarres(base, ajouterBarre(barresVides(), segmentDe(cell)))
+    expect(r).toBe(base)
+  })
+
+  it('definirPartieBarres est no-op sur une spec Courbe (cross-mark)', () => {
+    const base = specCourbe()
     const r = definirPartieBarres(base, ajouterBarre(barresVides(), segmentDe(cell)))
     expect(r).toBe(base)
   })
@@ -53,6 +59,12 @@ describe('opérations de part au niveau spec (#1538)', () => {
     expect(r).toBe(base)
   })
 
+  it('definirPartieCourbe est no-op sur une spec Barres (cross-mark)', () => {
+    const base = specBarres()
+    const r = definirPartieCourbe(base, courbeVide())
+    expect(r).toBe(base)
+  })
+
   it('appliquerFiltreSegmentsBarres applique le filtre aux segments ciblés (spec-level)', () => {
     const bars = assurerIdsBarres(ajouterBarre(barresVides(), segmentDe(cell)))
     const base: CahierFigureSpec = { ...specBarres(), bars }
@@ -67,6 +79,12 @@ describe('opérations de part au niveau spec (#1538)', () => {
 
   it('appliquerFiltreSegmentsBarres est no-op sans part barres', () => {
     const base = specNuage()
+    const r = appliquerFiltreSegmentsBarres(base, ['x::0'], filtreA())
+    expect(r).toBe(base)
+  })
+
+  it('appliquerFiltreSegmentsBarres est no-op sur une spec Courbe (cross-mark)', () => {
+    const base = { ...specCourbe(), courbe: courbeVide() } as CahierFigureSpec
     const r = appliquerFiltreSegmentsBarres(base, ['x::0'], filtreA())
     expect(r).toBe(base)
   })

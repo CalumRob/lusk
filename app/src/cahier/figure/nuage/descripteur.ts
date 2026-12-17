@@ -11,6 +11,10 @@ export const descripteurNuage: DescripteurMarque = {
   panel: 'nuage',
   filtreParSegments: false,
   aTerritoire: false,
+  aEncodages: true,
+  aAxe: false,
+  multiSeries: false,
+  labelVide: null,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

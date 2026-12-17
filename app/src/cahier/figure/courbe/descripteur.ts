@@ -1,4 +1,4 @@
-import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT } from '@/cahier/content'
 import { changerCourbe, courbeVide } from './brouillon'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
@@ -9,6 +9,10 @@ export const descripteurCourbe: DescripteurMarque = {
   panel: 'courbe',
   filtreParSegments: false,
   aTerritoire: true,
+  aEncodages: false,
+  aAxe: true,
+  multiSeries: true,
+  labelVide: FIGURE_COURBE_VIDE_TEXT,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

@@ -1,4 +1,4 @@
-import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_VIDE_TEXT } from '@/cahier/content'
 import { barresVides, changerBarres } from './brouillon'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
@@ -9,6 +9,10 @@ export const descripteurBarres: DescripteurMarque = {
   panel: 'barres',
   filtreParSegments: true,
   aTerritoire: true,
+  aEncodages: false,
+  aAxe: false,
+  multiSeries: false,
+  labelVide: FIGURE_BARRES_VIDE_TEXT,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

@@ -202,13 +202,13 @@ export function changerPartieCourbe(spec: CahierFigureSpec, changement: Changeme
 
 /** Remplace la part Barres de la spec (no-op si pas une barre). */
 export function definirPartieBarres(spec: CahierFigureSpec, bars: FigureBarsSpec): CahierFigureSpec {
-  if (spec.mark !== 'bar') return spec
+  if (spec.mark !== 'bar' || !spec.bars) return spec
   return { ...spec, bars }
 }
 
 /** Remplace la part Courbe de la spec (no-op si pas une courbe). */
 export function definirPartieCourbe(spec: CahierFigureSpec, courbe: FigureCourbeSpec): CahierFigureSpec {
-  if (spec.mark !== 'line') return spec
+  if (spec.mark !== 'line' || !spec.courbe) return spec
   return { ...spec, courbe }
 }
 
@@ -221,7 +221,7 @@ export function appliquerFiltreSegmentsBarres(
   cles: readonly string[],
   filtre: FiltreSpecData,
 ): CahierFigureSpec {
-  if (!spec.bars) return spec
+  if (spec.mark !== 'bar' || !spec.bars) return spec
   return { ...spec, bars: appliquerFiltreSegments(spec.bars, cles, filtre) }
 }
 

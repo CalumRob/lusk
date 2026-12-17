@@ -39,6 +39,14 @@ export interface DescripteurMarque {
   readonly filtreParSegments: boolean
   /** La figure porte un onglet Territoire(s) et une part de marque éditable. */
   readonly aTerritoire: boolean
+  /** La figure expose des encodages (x/y/couleur/taille) au lieu d'une part barres/courbe. */
+  readonly aEncodages: boolean
+  /** La figure porte un axe de coordonnée (courbe). */
+  readonly aAxe: boolean
+  /** La saisie autorise plusieurs séries par coordonnée. */
+  readonly multiSeries: boolean
+  /** Message quand la part de marque est vide (validation). */
+  readonly labelVide: string | null
   /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */
   brouillonVide(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec
   /** La figure est-elle complète pour « Valider » (option `requis` obligatoire). */
