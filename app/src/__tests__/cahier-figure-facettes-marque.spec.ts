@@ -13,6 +13,7 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { descripteurMarque } from '@/cahier/figure/operations/registreMarques'
 import { compositionMarque } from '@/cahier/figure/core/registreCompositions'
 import { descripteurPersistance } from '@/cahier/figure/persistanceMarque'
+import { descripteurRendu } from '@/cahier/figure/renduMarque'
 import type { FigureMark } from '@/cahier/figure/types'
 
 /** Par couche : le lookup qui lève, avec son erreur nommée, quand une facette manque. */
@@ -20,6 +21,7 @@ const REGISTRES = [
   { nom: 'édition', resoudre: (m: FigureMark) => descripteurMarque(m) },
   { nom: 'composition', resoudre: (m: FigureMark) => compositionMarque(m) },
   { nom: 'persistance', resoudre: (m: FigureMark) => descripteurPersistance(m) },
+  { nom: 'rendu', resoudre: (m: FigureMark) => descripteurRendu(m) },
 ] as const
 
 describe('facettes par marque (contrat)', () => {

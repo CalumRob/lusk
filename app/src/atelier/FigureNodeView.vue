@@ -13,13 +13,12 @@ import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/
 import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
-import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
+import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
+import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -239,23 +238,14 @@ const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-them
  */
 const markStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = { '--cahier-figure-mark-color': markColor.value }
-  modele.value?.bars?.legend.forEach((entree, i) => {
-    style[`--figure-legend-entry-${i}`] = entree.color
-  })
-  modele.value?.courbe?.legend.forEach((entree, i) => {
-    style[`--figure-legend-entry-${i}`] = entree.color
-  })
-  // Nuage en couleur référence (#1369 r17) : mêmes variables, entrées du modèle.
-  if (!modele.value?.bars && !modele.value?.courbe && spec.value?.encodings.colour && 'kind' in spec.value.encodings.colour) {
-    modele.value?.legend.entries
-      .filter((entree) => entree.key !== 'series')
-      .forEach((entree, i) => {
-        if (entree.color) style[`--figure-legend-entry-${i}`] = entree.color
-      })
+  const s = spec.value
+  const m = modele.value
+  if (s && m) {
+    const cats = descripteurMarqueOptionnel(s.mark)?.categoriesModele(s, m)
+    cats?.forEach((entree, i) => { if (entree.color) style[`--figure-legend-entry-${i}`] = entree.color })
   }
   return style
 })
-const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
   key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
 })))
@@ -273,7 +263,37 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 
-function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
+const rendu = computed(() => {
+  const m = modele.value
+  if (!m) return null
+  const d = descripteurRenduOptionnel(m.mark)
+  if (!d || !d.peutRendre(m)) return null
+  return d
+})
+
+const propsRendu = computed<Record<string, unknown> | null>(() => {
+  const d = rendu.value
+  const s = spec.value
+  const m = modele.value
+  if (!d || !s || !m) return null
+  return d.propsEditeur({
+    uid: uid.value,
+    spec: s,
+    modele: m,
+    axisYText: axisYText.value,
+    height: height.value,
+    plotLabel: plotLabel.value,
+    loading: Boolean(ctx?.loading.value),
+    erreur: ctx?.erreur.value ?? null,
+    editable: Boolean(ctx?.editable.value),
+    domainKey: domainKey.value,
+    scatterPoints: scatterPoints.value,
+    describe,
+    onGeometry,
+    onEditBarLabel,
+    onEditGroupLabel,
+  })
+})
 
 function childText(type: string): string {
   for (let i = 0; i < props.node.childCount; i += 1) {
@@ -346,65 +366,15 @@ const layoutStyle = computed<Record<string, string>>(() => ({
       <!-- Zone objet non éditable (#1452 revue) : aucun caret ni sélection de texte ne naît du graphique ;
            les seuls lieux de caret de la Figure sont les textes de .cahier-figure-texts. -->
       <div class="cahier-figure-chart-area" contenteditable="false">
-        <CahierScatterCloud
-          v-if="modele && modele.mark === 'point'"
-          class="cahier-figure__nuage"
-          contenteditable="false"
-          :points="scatterPoints"
-          title=""
-          x-title=""
-          :y-title="axisYText"
-          :describe="describe"
-          :domain-values="EMPTY_DOMAIN"
-          :x-minimum="axe('x')?.minimum"
-          :x-maximum="axe('x')?.maximum"
-          :y-minimum="axe('y')?.minimum"
-          :y-maximum="axe('y')?.maximum"
-          :domain-key="domainKey"
-          :region-id="`${uid}-nuage`"
-          :uid="uid"
-          :plot-height="CAHIER_SCATTER_HEIGHTS[height]"
-          :plot-label="plotLabel"
-          :empty-text="modele?.emptyText ?? ''"
-          :loading="Boolean(ctx?.loading.value) && scatterPoints.length === 0"
-          :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
-          :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
-          :controls-label="FIGURE_COMMANDES_LABEL"
-          :reperes="modele?.reperes ?? null"
-          :focal-text="modele?.points.find((point) => point.isFocal)?.territory.nom ?? null"
-          @geometry="onGeometry"
+        <component
+          :is="rendu.composant"
+          v-if="rendu && propsRendu"
+          v-bind="propsRendu"
         >
           <!-- The rotated title is the editable text node; the frame reserves
                its rail from `y-title` but draws no second copy. -->
-          <template #y-title />
-        </CahierScatterCloud>
-        <CahierBarChart
-          v-else-if="modele && modele.bars"
-          class="cahier-figure__barres"
-          contenteditable="false"
-          :bars="modele.bars"
-          :title="modele.title"
-          :height="height"
-          mode="modele"
-          :editable-labels="Boolean(ctx?.editable.value)"
-          :loading="Boolean(ctx?.loading.value)"
-          :y-title="axisYText"
-          @geometry="onGeometry"
-          @edit-bar-label="onEditBarLabel"
-          @edit-group-label="onEditGroupLabel"
-        />
-        <CahierLineChart
-          v-else-if="modele && modele.courbe"
-          class="cahier-figure__courbe"
-          contenteditable="false"
-          :courbe="modele.courbe"
-          :title="modele.title"
-          :height="height"
-          mode="modele"
-          :loading="Boolean(ctx?.loading.value)"
-          :y-title="axisYText"
-          @geometry="onGeometry"
-        />
+          <template v-if="rendu.slotTitreY" #y-title />
+        </component>
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
