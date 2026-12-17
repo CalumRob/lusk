@@ -8,7 +8,7 @@
  * dispatcher par type de Figure.
  */
 
-import { celluleTexte, celluleTitreAxe, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleTexte, celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 
@@ -18,15 +18,14 @@ import {
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
-import { computeNumericColourScale } from '../core/echelleNumerique'
-import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
-import { ECHELLE_COULEUR_DEFAUT, paletteCategorielleParDefaut } from '../echellesCouleur'
-import { attributReference, indexReference } from '../referencesCouleur'
+import { estChoixSourceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
+import { composerCouleur, type CibleCouleur } from '../core/couleurComposition'
 import {
   analyserFiltrePourCible, combinerFiltresEt, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
+  type AnalyseFiltreCible,
 } from '../core/filtre'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
@@ -196,18 +195,13 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   // Expression invalide (#1089 revue) : erreur honnête, jamais les valeurs publiées.
   const filtreResolu = resoudreFiltre(spec.filtre)
   const erreurFiltreGlobale = filtreResolu.erreur
-  // Couleur (#1539) : encodage partagé (source par territoire/indicateur, référence, ou Cellule numérique).
+  // Couleur (#1539) : le choix source (territoire/indicateur) est géré ici ;
+  // la Cellule numérique et la référence passent par la loi unique `composerCouleur`.
   const sourceCouleur = spec.encodings.colour ?? { kind: 'source' as const, par: 'cellule' as const }
   const choixSource = estChoixSourceCouleur(sourceCouleur) ? sourceCouleur.par : null
-  const refCouleur = estReferenceCouleur(sourceCouleur) ? attributReference(sourceCouleur.attribute) : undefined
-  const celluleCouleurEnc = sourceCouleur && !estChoixSourceCouleur(sourceCouleur) && !estReferenceCouleur(sourceCouleur) ? sourceCouleur : undefined
-  const ressourceCouleur = celluleCouleurEnc ? resourceForCell(discovery, celluleCouleurEnc.resource) : undefined
-  const uniteCouleur = celluleCouleurEnc ? celluleUnit(ressourceCouleur, celluleCouleurEnc) : null
-  const refParId = refCouleur ? indexReference(reference) : null
-  const hasCategoriesCouleur = Boolean(spec.colours?.categories && Object.keys(spec.colours!.categories!).length)
-  const echelleCouleur = celluleCouleurEnc ? (spec.colours?.scale ?? (hasCategoriesCouleur ? undefined : ECHELLE_COULEUR_DEFAUT)) : undefined
-  const valeursCouleurParCle = new Map<string, number>()
-  const modeCouleurSource = choixSource ?? (celluleCouleurEnc || refCouleur ? null : 'cellule')
+  const couleurEstLoi = !choixSource // Cellule numérique ou référence => composerCouleur
+  const modeCouleurSource = choixSource ?? (couleurEstLoi ? null : 'cellule')
+  const ciblesCouleur: CibleCouleur[] = []
   // Générateurs (#1487) : déployés avant la composition ordinaire ; sans
   // générateur, la part traverse le déploiement inchangée.
   const {
@@ -262,6 +256,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       let memberLevel: FigureLevel | undefined = compteGenere?.level
       let membresRetenus: number | undefined = compteGenere?.retenus
       let membresTotal: number | undefined = compteGenere?.total
+      let analyseFiltreCouleur: AnalyseFiltreCible | null = null
       if (!resolu) {
         reason = FIGURE_REASON_MISSING_ROW
       } else {
@@ -272,6 +267,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         const erreurEffective = filtreResolu.erreur ?? filtreSegmentResolu.erreur
         const arbreEffectif = combinerFiltresEt(filtreResolu.arbre, filtreSegmentResolu.arbre)
         const analyseFiltre = analyserFiltrePourCible(arbreEffectif, resolu.territoire, 'barres', contexteFiltre)
+        analyseFiltreCouleur = analyseFiltre
         if (erreurEffective) {
           passingMembers = 0
           memberTotal = 0
@@ -318,27 +314,25 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       const nomTerritoire = resolu && resolu.territoire.nom !== resolu.territoire.territoire
         ? resolu.territoire.nom
         : reference.find((candidat) => candidat.territoire === resolu?.territoire.territoire)?.nom ?? resolu?.territoire.nom
-      // Couleur (#1539) : variable lue au territoire du segment, référence, ou choix par territoire/indicateur.
+      // Couleur (#1539) : le choix source (territoire/indicateur) est géré ici ;
+      // Cellule numérique et référence passent par la loi unique `composerCouleur`.
+      const cleSegment = `${id}::${segments.length}`
       let label: string
       let legendKey: string
       let fill = 'currentColor'
-      let valeurCouleur: number | undefined
-      if (celluleCouleurEnc) {
-        label = cellLabel
-        legendKey = cellKey(segment.cell)
-        if (resolu) {
-          const lectureCouleur = resolveCohortValue(celluleCouleurEnc, resolu.niveau, resolu.territoire.territoire, index)
-          if (lectureCouleur.value !== null && Number.isFinite(lectureCouleur.value)) valeurCouleur = lectureCouleur.value
-        }
-      } else if (refCouleur && refParId) {
-        const cat = resolu ? refCouleur.resolve(resolu.territoire as any, refParId) : null
-        label = cat?.label ?? (nomTerritoire ?? cellLabel)
-        legendKey = cat?.key ?? (resolu?.territoire.territoire ?? cellKey(segment.cell))
-        if (!couleurTerritoire.has(legendKey)) couleurTerritoire.set(legendKey, couleurTerritoire.size)
-        const palette = paletteCategorielleParDefaut().colors
-        fill = spec.colours?.categories?.[legendKey]
-          ?? palette[couleurTerritoire.get(legendKey)! % Math.max(1, palette.length)]
-          ?? 'currentColor'
+      const alpha = alphaModele(segment.alpha)
+      if (couleurEstLoi) {
+        // Cible pour la loi unique : territoire du segment + son analyse de filtre
+        // (recalcul des membres comme la valeur du segment elle-même).
+        ciblesCouleur.push({
+          key: cleSegment,
+          territory: resolu?.territoire ?? null,
+          level: resolu?.niveau ?? spec.rows.level,
+          analyseFiltre: analyseFiltreCouleur,
+        })
+        // Label/clé provisoires (remplacés par la loi si référence résolue).
+        label = nomTerritoire ?? cellLabel
+        legendKey = resolu?.territoire.territoire ?? cellKey(segment.cell)
       } else {
         const par = choixSource ?? 'cellule'
         label = par === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel)
@@ -355,12 +349,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         fill = spec.colours?.categories?.[legendKey]
           ?? palette[rangs.get(legendKey)! % Math.max(1, palette.length)]
           ?? 'currentColor'
+        fill = couleurAvecAlpha(fill, alpha)
       }
-      // Alpha du SEGMENT (#1489) : même teinte éclaircie sur la couleur résolue, jamais une autre palette.
-      const alpha = alphaModele(segment.alpha)
-      fill = couleurAvecAlpha(fill, alpha)
-      const cleSegment = `${id}::${segments.length}`
-      if (valeurCouleur !== undefined) valeursCouleurParCle.set(cleSegment, valeurCouleur)
       libelleLegendeParOccurrence.set(`${id}#${segments.length}`, label)
       segments.push({
         key: legendKey, cellLabel, value, reason, unit: uniteCellule, fill, fraction: 0,
@@ -529,36 +519,46 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     }
   }
 
-  // Variable de Couleur numérique (#1539) : échelle partagée, comme le Nuage.
+  // Variable de Couleur (#1539) : loi unique pour Cellule numérique / référence.
   let colourLegend: FigureModel['colourLegend'] | undefined
-  if (celluleCouleurEnc && echelleCouleur) {
-    const titreEchelle = celluleTitreAxe(ressourceCouleur, celluleCouleurEnc)
-    const computed = computeNumericColourScale(valeursCouleurParCle, echelleCouleur, titreEchelle, uniteCouleur)
-    if (computed) {
-      for (const barre of barres) {
-        for (let si = 0; si < barre.segments.length; si++) {
-          const seg = barre.segments[si]!
-          const cleSegment = `${barre.id}::${si}`
-          const color = computed.pointColors.get(cleSegment)
-          if (color) seg.fill = couleurAvecAlpha(color, alphaModele(seg.alpha))
+  let legend: FigureBarLegendEntry[] = []
+  if (couleurEstLoi) {
+    const resultatCouleur = composerCouleur({ spec, reference, index, discovery, contexteFiltre, cibles: ciblesCouleur })
+    for (const barre of barres) {
+      for (let si = 0; si < barre.segments.length; si++) {
+        const seg = barre.segments[si]!
+        const cleSegment = `${barre.id}::${si}`
+        const color = resultatCouleur.fillByKey.get(cleSegment)
+        if (color) seg.fill = couleurAvecAlpha(color, alphaModele(seg.alpha))
+        const colourKey = resultatCouleur.colourKeyByKey.get(cleSegment)
+        if (colourKey) {
+          seg.key = colourKey
+          const entry = resultatCouleur.legendEntries.find((e) => e.key === colourKey)
+          if (entry) libelleLegendeParOccurrence.set(`${barre.id}#${si}`, entry.label)
         }
       }
-      colourLegend = computed.legend
+    }
+    colourLegend = resultatCouleur.colourLegend
+    if (!colourLegend) {
+      // Référence : entrées en ordre du registre (trierCles), pas d'entrée fabriquée.
+      legend = resultatCouleur.legendEntries.map((e) => ({
+        key: e.key,
+        categoryKey: e.key,
+        label: e.label,
+        color: e.color ?? 'currentColor',
+        missing: triees.some((barre) => barre.segments.some((s) => s.key === e.key))
+          && triees.every((barre) => barre.segments.filter((s) => s.key === e.key).every((s) => s.value === null)),
+      }))
     }
   }
-
-  // La légende suit l'ordre DESSINÉ des sous-barres (#1452) : une entrée par
-  // couleur ET par valeur d'alpha (#1489) — une unité éclaircie a sa propre
-  // entrée (clé suffixée `#alpha-<valeur>`), la pleine couleur garde sa clé
-  // historique ; le rendu singleton sans alpha reste identique à avant.
-  let legend: FigureBarLegendEntry[] = []
+  // Choix source (territoire/indicateur) : couleur gérée ici (hors loi variable).
+  const parSource = choixSource ?? 'cellule'
   const legendeParCle = new Map<string, FigureBarLegendEntry>()
   const generatricesVues = new Set<string>()
-  const parSource = choixSource ?? 'cellule'
-  if (!celluleCouleurEnc) {
+  if (!couleurEstLoi) {
   for (const barre of triees) {
     const parentGenere = barre.generatedBy
-    if (parentGenere && (parSource === 'cellule' && !refCouleur)) {
+    if (parentGenere && parSource === 'cellule') {
       // Légende Variable (cellule) : les membres générés partagent la variable.
       // Une seule entrée par unité d'auteur (le parent), jamais les membres (#1489 ronde 5).
       if (generatricesVues.has(parentGenere)) continue
@@ -602,7 +602,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   }
   // Même règle pour la légende : la part qui distingue chaque entrée.
-  if (!celluleCouleurEnc && parSource === 'cellule' && !refCouleur) {
+  if (!couleurEstLoi && parSource === 'cellule') {
     const labelsEcrits = new Set(Object.values(barsSpec.labels ?? {}).map((v) => v?.trim()).filter(Boolean) as string[])
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
     if (prefixeLegende) {

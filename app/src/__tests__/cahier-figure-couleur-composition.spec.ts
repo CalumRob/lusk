@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { composerCouleur } from '@/cahier/figure/core/couleurComposition'
 import { indexCohorts } from '@/cahier/figure/core/cohortes'
+import { composeFigureNuage } from '@/cahier/figure/nuage/modele'
+import { composeFigureBarres } from '@/cahier/figure/barres/modele'
+import { composeFigureCourbe } from '@/cahier/figure/courbe/modele'
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -13,7 +16,7 @@ function territoire(code: string, nom: string, extra: Partial<Territoire> = {}):
 }
 
 function cohort(cell: { resource: string; coordinates: Record<string, string> }, level: string, rows: Array<{ territoire: string; value: number | null; status?: string }>): AdmittedCohort {
-  const values = rows.map((r) => ({ territory: r.territoire, value: r.value, status: (r.status ?? (r.value === null ? 'missing' : 'ok')) as any }))
+  const values = rows.map((r) => ({ territory: r.territoire, value: r.value, status: (r.status ?? (r.value === null ? 'missing' : 'ok')) as any, sources: [] }))
   return {
     key: `${cellKey(cell as any)}|${level}`,
     cell,
@@ -37,6 +40,8 @@ function specBase(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   return {
     version: 1, mark: 'point', rows: { level: 'commune' },
     encodings: {},
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
     ...overrides,
   } as CahierFigureSpec
 }
@@ -80,5 +85,186 @@ describe('loi couleur unique (#1539 revue)', () => {
     })
     expect(result.fillByKey.has('35001')).toBe(false)
     expect(result.colourValueByKey.has('35001')).toBe(false)
+  })
+
+  it('référence : ordre du registre (trierCles), catégorie non résolue non colorée et sans entrée de légende', () => {
+    // ordre de rencontre : 2 puis 1 puis non résolu ; trierCles(classe-densite) => ordre numérique 1,2
+    const ref = [
+      { territoire: '22002', type: 'commune', nom: 'Commune B', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs' } as unknown as Territoire,
+      { territoire: '22001', type: 'commune', nom: 'Commune A', classe_densite_code: '1', classe_densite_libelle_public: 'Grand' } as unknown as Territoire,
+      { territoire: '29001', type: 'commune', nom: 'Commune C' } as unknown as Territoire,
+    ]
+    const spec = specBase({ encodings: { colour: { kind: 'reference', attribute: 'classe-densite' } as any } })
+    const result = composerCouleur({
+      spec,
+      reference: ref,
+      index: indexCohorts([]),
+      discovery,
+      contexteFiltre: { reference: ref, cohorts: indexCohorts([]), discovery, territoireFocal: null } as any,
+      cibles: [
+        { key: 'k-22002', territory: ref[0]!, level: 'commune' },
+        { key: 'k-22001', territory: ref[1]!, level: 'commune' },
+        { key: 'k-29001', territory: ref[2]!, level: 'commune' },
+      ],
+    })
+    // ordre du registre (1 puis 2), pas ordre de rencontre (2 puis 1)
+    expect(result.legendEntries.map((e) => e.key)).toEqual(['1', '2'])
+    expect(result.legendEntries.map((e) => e.label)).toEqual(['Grand', 'Bourgs'])
+    expect(result.fillByKey.has('k-22001')).toBe(true)
+    expect(result.fillByKey.has('k-22002')).toBe(true)
+    // non résolue : pas de fill, pas de clé couleur, pas d'entrée fabriquée
+    expect(result.fillByKey.has('k-29001')).toBe(false)
+    expect(result.colourKeyByKey.has('k-29001')).toBe(false)
+    expect(result.legendEntries.some((e) => e.key === '29001' || e.label === 'Commune C')).toBe(false)
+  })
+
+  it('numérique: valeur recalculée sur les passants du filtre (membres), pas la valeur directe', () => {
+    const ref = [
+      { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' } as unknown as Territoire,
+      { territoire: '200000002', type: 'epci', nom: 'EPCI Y', epci: null, departement: '29' } as unknown as Territoire,
+      { territoire: '22001', type: 'commune', nom: 'A', epci: '200000001', departement: '22' } as unknown as Territoire,
+      { territoire: '22002', type: 'commune', nom: 'B', epci: '200000001', departement: '22' } as unknown as Territoire,
+      { territoire: '29001', type: 'commune', nom: 'C', epci: '200000002', departement: '29' } as unknown as Territoire,
+      { territoire: '22', type: 'departement', nom: 'D22', epci: null, departement: null } as unknown as Territoire,
+      { territoire: '29', type: 'departement', nom: 'D29', epci: null, departement: null } as unknown as Territoire,
+    ]
+    const colourCell = { resource: 'densite', coordinates: { indicateur: 'densite' } }
+    // valeur directe EPCI (serait lue sans recalcul) — volontairement différente
+    const colourEpci = cohort(colourCell, 'epci', [{ territoire: '200000001', value: 999 }, { territoire: '200000002', value: 999 }])
+    // valeurs membres (communes) : la moyenne des passants vaut 10
+    const colourCommune = {
+      key: `${cellKey(colourCell as any)}|commune`,
+      cell: colourCell,
+      level: 'commune' as any,
+      availability: { status: 'available' } as any,
+      combinaison: 'moyenne_des_valeurs',
+      values: [
+        { territory: '22001', value: 10, status: 'measured', sources: [] },
+        { territory: '22002', value: 10, status: 'measured', sources: [] },
+        { territory: '29001', value: 100, status: 'measured', sources: [] },
+      ],
+    } as unknown as AdmittedCohort
+    const index = indexCohorts([colourEpci, colourCommune])
+    const contexteFiltre = { reference: ref, cohorts: index, discovery, territoireFocal: null } as any
+    // filtre membre: seules les communes du dep 22 passent => EPCI 1 garde 22001/22002, EPCI 2 aucun passant
+    const analyse1 = { effet: 'membres' as const, exprElaguee: {} as any, niveauCandidats: 'commune' as any, candidats: [ref[2]!, ref[3]!], passants: [ref[2]!, ref[3]!], exclus: false }
+    const analyse2 = { effet: 'membres' as const, exprElaguee: {} as any, niveauCandidats: 'commune' as any, candidats: [ref[4]!], passants: [], exclus: true }
+    const spec = specBase({ rows: { level: 'epci' } as any, encodings: { colour: colourCell as any } })
+    const result = composerCouleur({
+      spec,
+      reference: ref,
+      index,
+      discovery,
+      contexteFiltre,
+      cibles: [
+        { key: '200000001', territory: ref[0]!, level: 'epci', analyseFiltre: analyse1 },
+        { key: '200000002', territory: ref[1]!, level: 'epci', analyseFiltre: analyse2 },
+      ],
+    })
+    expect(result.colourValueByKey.get('200000001')).toBe(10)
+    expect(result.colourValueByKey.get('200000001')).not.toBe(999)
+    expect(result.fillByKey.has('200000002')).toBe(false)
+  })
+})
+
+
+describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)', () => {
+  const ref = [
+    { territoire: '22002', type: 'commune', nom: 'Commune B', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs' } as unknown as Territoire,
+    { territoire: '22001', type: 'commune', nom: 'Commune A', classe_densite_code: '1', classe_densite_libelle_public: 'Grand' } as unknown as Territoire,
+    { territoire: '29001', type: 'commune', nom: 'Commune C' } as unknown as Territoire,
+  ]
+  const xCell = { resource: 'densite', coordinates: { indicateur: 'x' } }
+  const yCell = { resource: 'densite', coordinates: { indicateur: 'y' } }
+  const colourCell = { resource: 'densite', coordinates: { indicateur: 'densite' } }
+  const disc: FigureDiscoveryResource[] = [{
+    resource_id: 'densite', label: 'Densité', payload_ref: 'densite',
+    cellule_ref: { action: 'indicator', indicateur: 'densite' } as any,
+    measures: [
+      { id: 'x', label: 'X', unit: 'u' },
+      { id: 'y', label: 'Y', unit: 'u' },
+      { id: 'densite', label: 'Densité', unit: 'hab/km2' },
+    ],
+    dimensions: [], schema: [],
+  } as any]
+  const xC = cohort(xCell, 'commune', [{ territoire: '22001', value: 1 }, { territoire: '22002', value: 2 }, { territoire: '29001', value: 3 }])
+  const yC = cohort(yCell, 'commune', [{ territoire: '22001', value: 1 }, { territoire: '22002', value: 2 }, { territoire: '29001', value: 3 }])
+  const colourC = cohort(colourCell, 'commune', [{ territoire: '22001', value: 10 }, { territoire: '22002', value: 20 }, { territoire: '29001', value: 30 }])
+  const cohorts = [xC, yC, colourC]
+
+  it('référence : même ordre de catégories (trierCles) que Nuage, aucune entrée fabriquée', () => {
+    const colour = { kind: 'reference', attribute: 'classe-densite' } as any
+    const nuage = composeFigureNuage({ spec: specBase({ encodings: { x: xCell as any, y: yCell as any, colour } }), reference: ref, cohorts, discovery: disc, cahierTerritory: null } as any)
+    const barres = composeFigureBarres({
+      spec: specBase({ mark: 'bar' as any, encodings: { colour }, bars: { orientation: 'colonnes', groupBy: 'territory', bars: [
+        { segments: [{ cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22002' } as any }] },
+        { segments: [{ cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22001' } as any }] },
+        { segments: [{ cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '29001' } as any }] },
+      ] } as any }),
+      reference: ref, cohorts, discovery: disc, cahierTerritory: null,
+    } as any)
+    const courbe = composeFigureCourbe({
+      spec: specBase({ mark: 'line' as any, encodings: { colour }, courbe: { series: [
+        { cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22002' } as any },
+        { cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22001' } as any },
+        { cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '29001' } as any },
+      ] } as any }),
+      reference: ref, cohorts, discovery: disc, cahierTerritory: null,
+    } as any)
+
+    const nuageKeys = (nuage.legend?.entries ?? []).map((e) => e.key)
+    const nuageLabels = (nuage.legend?.entries ?? []).map((e) => e.label)
+    expect(nuageKeys).toEqual(['1', '2'])
+    expect(nuageLabels).toEqual(['Grand', 'Bourgs'])
+
+    const barresKeys = (barres.legend?.entries ?? []).map((e) => e.key)
+    const barresLabels = (barres.legend?.entries ?? []).map((e) => e.label)
+    expect(barresKeys).toEqual(nuageKeys)
+    expect(barresLabels).toEqual(nuageLabels)
+    expect(barresKeys).not.toContain('29001')
+    expect(barresLabels).not.toContain('Commune C')
+
+    const courbeKeys = (courbe.legend?.entries ?? []).map((e) => e.key)
+    const courbeLabels = (courbe.legend?.entries ?? []).map((e) => e.label)
+    expect(courbeKeys).toEqual(nuageKeys)
+    // même catégories (ordre registre) ; libellé peut porter le suffixe de disponibilité propre à Courbe
+    expect(courbeLabels.map((l) => l.replace(/ \(non disponible\)$/, ''))).toEqual(nuageLabels)
+    expect(courbeKeys).not.toContain('29001')
+
+    const barre29001 = (barres.bars?.bars ?? []).find((b) => b.territory?.id === '29001')
+    expect(barre29001?.segments[0]?.fill === undefined || barre29001?.segments[0]?.fill === 'currentColor').toBe(true)
+
+    const serie29001 = (courbe.courbe?.series ?? []).find((s) => s.territory?.id === '29001')
+    expect(serie29001?.color === undefined || serie29001?.color === 'currentColor').toBe(true)
+  })
+
+  it('numérique : même échelle/couleurs que Nuage pour les mêmes territoires', () => {
+    const colour = colourCell as any
+    const nuage = composeFigureNuage({ spec: specBase({ encodings: { x: xCell as any, y: yCell as any, colour } }), reference: ref, cohorts, discovery: disc, cahierTerritory: null } as any)
+    const barres = composeFigureBarres({
+      spec: specBase({ mark: 'bar' as any, encodings: { colour }, bars: { orientation: 'colonnes', groupBy: 'territory', bars: [
+        { segments: [{ cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22001' } as any }] },
+        { segments: [{ cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22002' } as any }] },
+        { segments: [{ cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '29001' } as any }] },
+      ] } as any }),
+      reference: ref, cohorts, discovery: disc, cahierTerritory: null,
+    } as any)
+    const courbe = composeFigureCourbe({
+      spec: specBase({ mark: 'line' as any, encodings: { colour }, courbe: { series: [
+        { cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22001' } as any },
+        { cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '22002' } as any },
+        { cell: xCell as any, territory: { kind: 'fixed', type: 'commune', id: '29001' } as any },
+      ] } as any }),
+      reference: ref, cohorts, discovery: disc, cahierTerritory: null,
+    } as any)
+
+    expect(nuage.colourLegend).toBeTruthy()
+    expect(barres.colourLegend?.title).toBe(nuage.colourLegend?.title)
+    expect(barres.colourLegend?.bands.map((b) => b.label)).toEqual(nuage.colourLegend?.bands.map((b) => b.label))
+    expect(courbe.colourLegend?.title).toBe(nuage.colourLegend?.title)
+    expect(courbe.colourLegend?.bands.map((b) => b.label)).toEqual(nuage.colourLegend?.bands.map((b) => b.label))
+
+    expect((barres.bars?.bars ?? []).every((b) => b.segments[0]?.fill && b.segments[0]!.fill !== 'currentColor')).toBe(true)
+    expect((courbe.courbe?.series ?? []).every((s) => s.color && s.color !== 'currentColor')).toBe(true)
   })
 })
