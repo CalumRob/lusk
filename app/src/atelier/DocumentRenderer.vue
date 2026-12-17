@@ -9,18 +9,14 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
-import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
-import { entreesLegendeBarres } from '@/cahier/figure/barres/modele'
-import { entreesLegendeCourbes } from '@/cahier/figure/courbe/modele'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
@@ -191,6 +187,8 @@ const CahierDocNodes = defineComponent({
           const yAuto = ((yChild?.attrs as { auto?: boolean } | undefined)?.auto !== false)
           const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
+          const rendu = descripteurRenduOptionnel(spec.mark)
+          const legendeDoc = rendu?.legendeDocumentaire(spec, model) ?? null
           const textChildren = children.map((c, j) => {
             if (!c) return null
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
@@ -198,13 +196,13 @@ const CahierDocNodes = defineComponent({
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
             const tag = c.type === 'figureSource' ? 'div' : 'p'
             const dataAttrs: Record<string, string> = { 'data-figure-text': c.type }
-            if (c.type === 'figureLegend' && (model.bars || model.courbe || (spec.encodings.colour && 'kind' in spec.encodings.colour))) {
+            if (c.type === 'figureLegend' && legendeDoc) {
               // Les entrées sont les nœuds du document (#1369) : glyphe carré
               // de la teinte de la clé, texte édité tel quel. Sans nœud encore
               // synchronisé, les entrées du modèle servent de repli. Pour un
               // Nuage en couleur référence (#1369 r17), mêmes nœuds, entrées du
               // modèle de grammaire.
-              const entreesModele = model.bars ? model.bars.legend : model.courbe ? model.courbe.legend : model.legend.entries.filter((entree) => entree.key !== 'series')
+              const entreesModele = legendeDoc.entrees
               const parCle = new Map(entreesModele.map((entree) => [entree.key, entree]))
               const docEntries = ((c.content ?? []) as CahierNode[]).filter((n) => n.type === 'figureLegendEntry')
               const spanEntree = (key: string, contenu: unknown, rang: number) => h(
@@ -212,7 +210,7 @@ const CahierDocNodes = defineComponent({
                 { key: `le-${rang}`, class: 'cahier-figure-legend-entry', 'data-legend-key': key },
                 [
                   h('span', {
-                    class: `cahier-figure-legend-mark ${model.courbe ? 'cahier-figure-legend-mark--line' : 'cahier-figure-legend-mark--square'}`,
+                    class: `cahier-figure-legend-mark ${legendeDoc.formeGlyphe === 'line' ? 'cahier-figure-legend-mark--line' : 'cahier-figure-legend-mark--square'}`,
                     style: { backgroundColor: parCle.get(key)?.color ?? 'var(--cahier-figure-mark-color)' },
                   }),
                   h('span', { class: 'cahier-figure-legend-entry-text' }, contenu as never),
@@ -224,12 +222,7 @@ const CahierDocNodes = defineComponent({
                   inline(entry.content as CahierNode[]),
                   rang,
                 ))
-                : (model.bars
-                  ? entreesLegendeBarres(model.bars.legend)
-                  : model.courbe
-                    ? entreesLegendeCourbes(model.courbe.legend)
-                    : model.legend.entries.filter((entree) => entree.key !== 'series'))
-                  .map((entree, rang) => spanEntree(entree.key, entree.label, rang))
+                : legendeDoc.repli.map((entree, rang) => spanEntree(entree.key, entree.label, rang))
               // Titre de la légende de couleur (#1369 r17) : le texte propre du
               // nœud, avant les entrées ; repli = défaut selon la source courante.
               let titreDoc = ''
@@ -238,7 +231,7 @@ const CahierDocNodes = defineComponent({
                 if (enfant.type === 'figureLegendEntry') vuEntree = true
                 else if (!vuEntree && enfant.type === 'text') titreDoc += String(enfant.text ?? '')
               }
-              const sourceCouleurToile = model.bars?.colourSource ?? model.courbe?.colourSource
+              const sourceCouleurToile = legendeDoc.sourceCouleur
               const titreDefaut = sourceCouleurToile === 'territoire'
                 ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
                 : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
@@ -285,56 +278,26 @@ const CahierDocNodes = defineComponent({
             h('div', { class: 'cahier-figure-grid' }, [
               h('div', { class: 'cahier-figure-texts', style: { display: 'contents' } }, textChildren),
               h('div', { class: 'cahier-figure-chart-area' }, [
-                model.mark === 'point'
-                  ? h(CahierScatterCloud, {
-                      class: 'cahier-figure__nuage',
-                      points,
-                      title: '',
-                      xTitle: '',
-                      yTitle: axisYText,
-                      describe,
-                      domainValues: [],
-                      xMinimum: model.axes.x?.minimum,
-                      xMaximum: model.axes.x?.maximum,
-                      yMinimum: model.axes.y?.minimum,
-                      yMaximum: model.axes.y?.maximum,
-                      domainKey: JSON.stringify(spec.encodings ?? {}),
-                      regionId: uid + '-nuage',
-                      uid,
-                      plotHeight: CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'],
-                      plotLabel: figurePlotLabel(model.points.length, model.title),
-                      emptyText: model.emptyText ?? '',
-                      loading: Boolean(props.loading),
-                      loadingText: FIGURE_VALEURS_CHARGEMENT_TEXT,
-                      errorText: props.erreur ?? '',
-                      controlsLabel: FIGURE_COMMANDES_LABEL,
-                      reperes: model.reperes ?? null,
-                      focalText: model.points.find((pt: FigurePoint) => pt.isFocal)?.territory.nom ?? null,
-                      onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
-                    }, { 'y-title': () => null })
-                  : model.bars
-                    ? h(CahierBarChart, {
-                        class: 'cahier-figure__barres',
-                        bars: model.bars,
-                        title: model.title,
-                        height: figureAttrs.height ?? 'normal',
-                        mode: 'lecteur',
+                (rendu && rendu.peutRendre(model))
+                  ? h(
+                      rendu.composant,
+                      rendu.propsLecteur({
+                        uid,
+                        spec,
+                        modele: model,
+                        axisYText,
+                        height: (figureAttrs.height as HauteurFigure | undefined) ?? 'normal',
+                        plotLabel: figurePlotLabel(model.points.length, model.title),
                         loading: Boolean(props.loading),
-                        yTitle: axisYText,
+                        erreur: props.erreur ?? null,
+                        domainKey: JSON.stringify(spec.encodings ?? {}),
+                        scatterPoints: points,
+                        describe,
                         onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
-                      })
-                    : model.courbe
-                      ? h(CahierLineChart, {
-                          class: 'cahier-figure__courbe',
-                          courbe: model.courbe,
-                          title: model.title,
-                          height: figureAttrs.height ?? 'normal',
-                          mode: 'lecteur',
-                          loading: Boolean(props.loading),
-                          yTitle: axisYText,
-                          onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
-                        })
-                      : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
+                      }),
+                      rendu.slotTitreY ? { 'y-title': () => null } : undefined,
+                    )
+                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
               (show.legend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })

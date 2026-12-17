@@ -1,0 +1,45 @@
+import CahierLineChart from '../marks/CahierLineChart.vue'
+import type { DescripteurRenduMarque } from '../renduMarque'
+import { entreesLegendeCourbes } from './modele'
+
+/** Facette de rendu de la Courbe (mark line). */
+export const renduCourbe: DescripteurRenduMarque = {
+  mark: 'line',
+  composant: CahierLineChart,
+  peutRendre: (modele) => Boolean(modele.courbe),
+  slotTitreY: false,
+  propsEditeur(ctx) {
+    return {
+      class: 'cahier-figure__courbe',
+      contenteditable: 'false',
+      courbe: ctx.modele.courbe,
+      title: ctx.modele.title,
+      height: ctx.height,
+      mode: 'modele',
+      loading: ctx.loading,
+      yTitle: ctx.axisYText,
+      onGeometry: ctx.onGeometry,
+    }
+  },
+  propsLecteur(ctx) {
+    return {
+      class: 'cahier-figure__courbe',
+      courbe: ctx.modele.courbe,
+      title: ctx.modele.title,
+      height: ctx.height,
+      mode: 'lecteur',
+      loading: ctx.loading,
+      yTitle: ctx.axisYText,
+      onGeometry: ctx.onGeometry,
+    }
+  },
+  legendeDocumentaire(_spec, modele) {
+    if (!modele.courbe) return null
+    return {
+      entrees: modele.courbe.legend,
+      formeGlyphe: 'line',
+      repli: entreesLegendeCourbes(modele.courbe.legend),
+      sourceCouleur: modele.courbe.colourSource,
+    }
+  },
+}

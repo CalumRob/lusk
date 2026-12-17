@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest'
+
+import { renduNuage } from '@/cahier/figure/nuage/rendu'
+import { renduBarres } from '@/cahier/figure/barres/rendu'
+import { renduCourbe } from '@/cahier/figure/courbe/rendu'
+import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import { styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
+import type { FigureModel } from '@/cahier/figure/core/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+
+const specNuage = {
+  mark: 'point',
+  encodings: { colour: { kind: 'threshold', value: { resource: 'r', coordinates: { a: 'x' } } } },
+} as unknown as CahierFigureSpec
+const specNuageSansCouleur = { mark: 'point', encodings: {} } as unknown as CahierFigureSpec
+const specBarres = { mark: 'bar', bars: { colourSource: 'cellule' } } as unknown as CahierFigureSpec
+const specCourbe = { mark: 'line', courbe: { colourSource: 'territoire' } } as unknown as CahierFigureSpec
+
+const modeleNuage = {
+  mark: 'point',
+  title: 'Nuage',
+  axes: { x: { minimum: 0, maximum: 10 }, y: { minimum: 1, maximum: 2 } },
+  legend: { entries: [{ key: 'series', label: 's', marker: 'dot' }, { key: 'a', label: 'A', marker: 'square', color: '#111' }] },
+  points: [{ key: 'p1', isFocal: true, territory: { nom: 'Rennes' } }],
+  emptyText: '',
+  reperes: { x: { value: 1, axis: 'x' } },
+} as unknown as FigureModel
+
+const modeleBarres = {
+  mark: 'bar',
+  title: 'Barres',
+  bars: {
+    colourSource: 'cellule',
+    legend: [{ key: 'b1', label: 'B1', color: '#f00', categoryKey: 'c1', missing: false }],
+  },
+} as unknown as FigureModel
+
+const modeleCourbe = {
+  mark: 'line',
+  title: 'Courbe',
+  courbe: {
+    colourSource: 'territoire',
+    legend: [{ key: 's1', label: 'S1', color: '#0f0', categoryKey: 'c1', missing: false }],
+  },
+} as unknown as FigureModel
+
+const ctxEditeurNuage = {
+  uid: 'u1',
+  spec: specNuage,
+  modele: modeleNuage,
+  axisYText: 'Axe Y',
+  height: 'normal',
+  plotLabel: 'plot',
+  loading: false,
+  erreur: null,
+  editable: true,
+  domainKey: 'dk',
+  scatterPoints: [{ key: 'p1', x: 1, y: 2, isFocal: true, fill: '#000' }],
+  describe: () => ({ title: 't', rows: [] }),
+  onGeometry: () => undefined,
+  onEditBarLabel: () => undefined,
+  onEditGroupLabel: () => undefined,
+} as any
+
+const ctxLecteurNuage = {
+  uid: 'u1',
+  spec: specNuage,
+  modele: modeleNuage,
+  axisYText: 'Axe Y',
+  height: 'normal',
+  plotLabel: 'plot',
+  loading: true,
+  erreur: 'oups',
+  domainKey: 'dk',
+  scatterPoints: [{ key: 'p1', x: 1, y: 2, isFocal: true, fill: '#000' }],
+  describe: () => ({ title: 't', rows: [] }),
+  onGeometry: () => undefined,
+} as any
+
+describe('facette de rendu — Nuage (point)', () => {
+  it('expose la marque et le composant', () => {
+    expect(renduNuage.mark).toBe('point')
+    expect(renduNuage.composant).toBe(CahierScatterCloud)
+    expect(renduNuage.slotTitreY).toBe(true)
+  })
+
+  it('peutRendre reflète la marque point', () => {
+    expect(renduNuage.peutRendre(modeleNuage)).toBe(true)
+    expect(renduNuage.peutRendre({ ...modeleNuage, mark: 'bar' } as unknown as FigureModel)).toBe(false)
+  })
+
+  it('propsEditeur fournit les props du nuage', () => {
+    const props = renduNuage.propsEditeur(ctxEditeurNuage)
+    expect(props.class).toBe('cahier-figure__nuage')
+    expect(props.yTitle).toBe('Axe Y')
+    expect(props.uid).toBe('u1')
+    expect(props.regionId).toBe('u1-nuage')
+    expect(props.plotLabel).toBe('plot')
+    expect(props.focalText).toBe('Rennes')
+    expect(props.reperes).toEqual({ x: { value: 1, axis: 'x' } })
+  })
+
+  it('propsLecteur fournit les props du nuage en lecture', () => {
+    const props = renduNuage.propsLecteur(ctxLecteurNuage)
+    expect(props.class).toBe('cahier-figure__nuage')
+    expect(props.loading).toBe(true)
+    expect(props.errorText).toBe('oups')
+    expect(props.yTitle).toBe('Axe Y')
+  })
+
+  it('legendeDocumentaire retourne les entrées couleur (hors série) ou null', () => {
+    expect(renduNuage.legendeDocumentaire(specNuageSansCouleur, modeleNuage)).toBeNull()
+    const legende = renduNuage.legendeDocumentaire(specNuage, modeleNuage)
+    expect(legende?.formeGlyphe).toBe('square')
+    expect(legende?.sourceCouleur).toBeNull()
+    expect(legende?.entrees.map((e) => e.key)).toEqual(['a'])
+    expect(legende?.repli.map((e) => e.key)).toEqual(['a'])
+  })
+})
+
+describe('facette de rendu — Barres (bar)', () => {
+  it('expose la marque et le composant', () => {
+    expect(renduBarres.mark).toBe('bar')
+    expect(renduBarres.composant).toBe(CahierBarChart)
+    expect(renduBarres.slotTitreY).toBe(false)
+  })
+
+  it('peutRendre reflète la présence des barres', () => {
+    expect(renduBarres.peutRendre(modeleBarres)).toBe(true)
+    expect(renduBarres.peutRendre(modeleNuage)).toBe(false)
+  })
+
+  it('propsEditeur fournit les props des barres', () => {
+    const onEditBarLabel = () => undefined
+    const onEditGroupLabel = () => undefined
+    const props = renduBarres.propsEditeur({ ...ctxEditeurNuage, spec: specBarres, modele: modeleBarres, editable: true, onEditBarLabel, onEditGroupLabel })
+    expect(props.class).toBe('cahier-figure__barres')
+    expect(props.bars).toBe((modeleBarres as any).bars)
+    expect(props.mode).toBe('modele')
+    expect(props.editableLabels).toBe(true)
+    expect(props.yTitle).toBe('Axe Y')
+    expect(props.onEditBarLabel).toBe(onEditBarLabel)
+    expect(props.onEditGroupLabel).toBe(onEditGroupLabel)
+  })
+
+  it('propsLecteur fournit les props des barres en lecture', () => {
+    const props = renduBarres.propsLecteur({ ...ctxLecteurNuage, spec: specBarres, modele: modeleBarres })
+    expect(props.class).toBe('cahier-figure__barres')
+    expect(props.mode).toBe('lecteur')
+    expect(props.bars).toBe((modeleBarres as any).bars)
+  })
+
+  it('legendeDocumentaire retourne les entrées et la source de couleur', () => {
+    expect(renduBarres.legendeDocumentaire(specBarres, modeleNuage)).toBeNull()
+    const legende = renduBarres.legendeDocumentaire(specBarres, modeleBarres)
+    expect(legende?.formeGlyphe).toBe('square')
+    expect(legende?.sourceCouleur).toBe('cellule')
+    expect(legende?.entrees[0]).toMatchObject({ key: 'b1', color: '#f00' })
+    expect(legende?.repli[0]).toMatchObject({ key: 'b1' })
+  })
+})
+
+describe('facette de rendu — Courbe (line)', () => {
+  it('expose la marque et le composant', () => {
+    expect(renduCourbe.mark).toBe('line')
+    expect(renduCourbe.composant).toBe(CahierLineChart)
+    expect(renduCourbe.slotTitreY).toBe(false)
+  })
+
+  it('peutRendre reflète la présence de la courbe', () => {
+    expect(renduCourbe.peutRendre(modeleCourbe)).toBe(true)
+    expect(renduCourbe.peutRendre(modeleNuage)).toBe(false)
+  })
+
+  it('propsEditeur fournit les props de la courbe', () => {
+    const props = renduCourbe.propsEditeur({ ...ctxEditeurNuage, spec: specCourbe, modele: modeleCourbe })
+    expect(props.class).toBe('cahier-figure__courbe')
+    expect(props.courbe).toBe((modeleCourbe as any).courbe)
+    expect(props.mode).toBe('modele')
+    expect(props.yTitle).toBe('Axe Y')
+  })
+
+  it('propsLecteur fournit les props de la courbe en lecture', () => {
+    const props = renduCourbe.propsLecteur({ ...ctxLecteurNuage, spec: specCourbe, modele: modeleCourbe })
+    expect(props.class).toBe('cahier-figure__courbe')
+    expect(props.mode).toBe('lecteur')
+    expect(props.courbe).toBe((modeleCourbe as any).courbe)
+  })
+
+  it('legendeDocumentaire retourne les entrées et la source de couleur', () => {
+    expect(renduCourbe.legendeDocumentaire(specCourbe, modeleNuage)).toBeNull()
+    const legende = renduCourbe.legendeDocumentaire(specCourbe, modeleCourbe)
+    expect(legende?.formeGlyphe).toBe('line')
+    expect(legende?.sourceCouleur).toBe('territoire')
+    expect(legende?.entrees[0]).toMatchObject({ key: 's1', color: '#0f0' })
+    expect(legende?.repli[0]).toMatchObject({ key: 's1' })
+  })
+})
+
+describe('légende documentaire — couleur numérique (Nuage)', () => {
+  const specNuageCouleurNumerique = { mark: 'point', encodings: { colour: { resource: 'r', coordinates: { a: 'x' } } } } as unknown as CahierFigureSpec
+  const modeleNuageCouleurNumerique = {
+    mark: 'point',
+    title: 'Nuage',
+    axes: {},
+    legend: {
+      entries: [
+        { key: 'series', label: 's', marker: 'dot' },
+        { key: 'band-0', label: '0-10', marker: 'square', color: '#aaa' },
+        { key: 'band-1', label: '10-20', marker: 'square', color: '#bbb' },
+      ],
+    },
+    points: [],
+  } as unknown as FigureModel
+
+  it('la facette de rendu ne traite pas une couleur numérique comme légende documentaire', () => {
+    expect(renduNuage.legendeDocumentaire(specNuageCouleurNumerique, modeleNuageCouleurNumerique)).toBeNull()
+  })
+
+  it('les variables CSS de glyphe ne sont pas posées pour une couleur numérique, et restent inchangées pour les autres cas', () => {
+    expect(styleVariablesGlyphesLegende(specNuageCouleurNumerique, modeleNuageCouleurNumerique)).toEqual({})
+
+    expect(styleVariablesGlyphesLegende(specNuage, modeleNuage)).toEqual({ '--figure-legend-entry-0': '#111' })
+    expect(styleVariablesGlyphesLegende(specBarres, modeleBarres)).toEqual({ '--figure-legend-entry-0': '#f00' })
+    expect(styleVariablesGlyphesLegende(specCourbe, modeleCourbe)).toEqual({ '--figure-legend-entry-0': '#0f0' })
+  })
+})
