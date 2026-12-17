@@ -1388,9 +1388,8 @@ function setCoord(name: string, value: string): void {
   draftCoords.value = { ...draftCoords.value, [name]: value }
 }
 
-function sourceCouleurDefaut(mark: CahierFigureSpec['mark']): FigureColourSource {
-  // Défaut historique par marque (#1539) : par indicateur pour Barres comme pour Courbe.
-  if (mark === 'line') return { kind: 'source', par: 'cellule' }
+function sourceCouleurDefaut(_mark: CahierFigureSpec['mark']): FigureColourSource {
+  // Défaut historique (#1539) : par indicateur pour Barres comme pour Courbe.
   return { kind: 'source', par: 'cellule' }
 }
 

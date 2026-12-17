@@ -292,7 +292,6 @@ export const FIGURE_REFERENCE_RELATIF_EPCI_LABEL = 'Même EPCI que le territoire
 export const FIGURE_REFERENCE_RELATIF_DEPARTEMENT_LABEL = 'Même département que le territoire'
 export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
 export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
-export const FIGURE_BARRES_COULEUR_SOURCE_LABEL = 'Couleur des barres'
 export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
 export const FIGURE_COULEUR_PAR_TERRITOIRE_LABEL = 'Par territoire'
@@ -354,7 +353,6 @@ export const FIGURE_COURBE_SANS_AXE_TEXT = 'L’axe se choisit avec la première
 export const FIGURE_SECTION_COURBE_LABEL = 'Courbes'
 export const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
 export const FIGURE_COURBE_NOM_SOURCE_LABEL = 'Nom des séries'
-export const FIGURE_COURBE_COULEUR_SOURCE_LABEL = 'Couleur des séries'
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
   return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`

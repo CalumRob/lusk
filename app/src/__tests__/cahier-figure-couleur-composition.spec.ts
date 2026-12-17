@@ -357,4 +357,24 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     expect(courbeEntry.key).toBe('35#alpha-45')
     expect(String(courbeEntry.color)).toContain('45%')
   })
+
+  it('continu : la légende a des ticks (pas de bandes), domaine lisible (#1539 revue 2)', () => {
+    const refC = [territoire('35001', 'Rennes'), territoire('35002', 'Bruz')]
+    const cell = { resource: 'densite', coordinates: { indicateur: 'densite' } }
+    const c = cohort(cell, 'commune', [{ territoire: '35001', value: 10 }, { territoire: '35002', value: 20 }])
+    const spec = specBase({ encodings: { colour: cell as any }, colours: { scale: { kind: 'sequentielle', mode: 'continu', colors: ['#ffffff', '#000000'] } as any } })
+    const result = composerCouleur({
+      spec,
+      reference: refC,
+      index: indexCohorts([c]),
+      discovery,
+      contexteFiltre: { reference: refC, cohorts: indexCohorts([c]), discovery, territoireFocal: null } as any,
+      cibles: [
+        { key: '35001', territory: refC[0]!, level: 'commune' },
+        { key: '35002', territory: refC[1]!, level: 'commune' },
+      ],
+    })
+    expect(result.colourLegend?.bands ?? []).toEqual([])
+    expect((result.colourLegend?.ticks?.length ?? 0)).toBeGreaterThan(0)
+  })
 })

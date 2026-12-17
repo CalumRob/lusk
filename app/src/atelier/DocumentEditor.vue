@@ -562,9 +562,15 @@ const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
     .map((point) => point.colourValue)
     .filter((value): value is number => value !== undefined && Number.isFinite(value))
   if (values.length) return { min: Math.min(...values), max: Math.max(...values) }
-  const bands = model?.colourLegend?.bands
+  const legend = model?.colourLegend
+  const bands = legend?.bands
   if (bands?.length) {
     const nums = bands.flatMap((band) => [band.from, band.to]).filter((value) => Number.isFinite(value))
+    if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
+  }
+  const ticks = legend?.ticks
+  if (ticks?.length) {
+    const nums = ticks.filter((value): value is number => Number.isFinite(value))
     if (nums.length) return { min: Math.min(...nums), max: Math.max(...nums) }
   }
   return null

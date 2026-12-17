@@ -14,8 +14,8 @@ const cellB: FigureCell = { resource: 'log', coordinates: { annee: '2020' } }
 const cellNum: FigureCell = { resource: 'densite', coordinates: {} }
 
 const discovery: DiscoveryResource[] = [
-  { resource_id: 'pop', label: 'Population', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Annee', values: [{ value: '2020', label: '2020' }] }], default_point: { annee: '2020' } } } as any,
-  { resource_id: 'log', label: 'Logements', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Annee', values: [{ value: '2020', label: '2020' }] }], default_point: { annee: '2020' } } } as any,
+  { resource_id: 'pop', label: 'Population', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2020', label: '2020' }] }], default_point: { annee: '2020' } } } as any,
+  { resource_id: 'log', label: 'Logements', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2020', label: '2020' }] }], default_point: { annee: '2020' } } } as any,
   { resource_id: 'densite', label: 'Densite', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [] } } as any,
 ]
 
