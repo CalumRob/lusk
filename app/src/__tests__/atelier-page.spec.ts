@@ -45,6 +45,34 @@ async function monter(path = '/atelier') {
   return { wrapper, router }
 }
 
+/**
+ * Retient chaque compression du fragment jusqu'à sa libération : les écritures
+ * du fragment se chevauchent alors de façon déterministe (#1548).
+ */
+function retenirCompressionsFragment() {
+  const NativeCompressionStream = globalThis.CompressionStream
+  const portes: Array<() => void> = []
+  class CompressionStreamRetenue {
+    writable: WritableStream
+    readable: ReadableStream
+    constructor(format: CompressionFormat) {
+      const native = new NativeCompressionStream(format)
+      let ouvrir!: () => void
+      const porte = new Promise<void>((resolve) => { ouvrir = resolve })
+      portes.push(ouvrir)
+      this.writable = native.writable
+      this.readable = native.readable.pipeThrough(new TransformStream({
+        async transform(chunk, controller) { await porte; controller.enqueue(chunk) },
+      }))
+    }
+  }
+  vi.stubGlobal('CompressionStream', CompressionStreamRetenue)
+  return {
+    nombre: () => portes.length,
+    liberer: (index: number) => { portes[index]?.() },
+  }
+}
+
 beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
 afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear() })
 
@@ -181,11 +209,17 @@ describe("atelier - Pages", () => {
     const lien = cible.find('a,button')
     await (lien.exists() ? lien : cible).trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
-    expect(router.currentRoute.value.hash).toContain('c=')
-    expect(router.currentRoute.value.hash).toContain('p2')
+    // la compression du fragment est asynchrone : attendre le fragment attendu
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.hash).toContain('c=')
+      expect(router.currentRoute.value.hash).toContain('p=p2')
+    })
     // la Page 2 est la page ouverte (titre affiche dans le champ de page)
     const pageTitre = wrapper.find('.atelier-page-titre')
     expect(pageTitre.exists() ? pageTitre.text() : wrapper.text()).toContain('Deux')
+    // le fragment ne revient pas sur une écriture plus ancienne
+    await new Promise((r) => setTimeout(r, 50))
+    expect(router.currentRoute.value.hash).toContain('p=p2')
     wrapper.unmount()
   })
   it("reordonne une Page par glisser-deposer dans le sommaire", async () => {
@@ -331,6 +365,72 @@ describe("atelier - partage, fragment et ancien lien", () => {
     await flushPromises(); await wrapper.vm.$nextTick()
     expect(wrapper.text()).toContain('ancien lien')
     expect(router.currentRoute.value.query.c).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("sequence les ecritures du fragment : une compression depassee ne retablit pas l ancienne Page", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const retenues = retenirCompressionsFragment()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/atelier')
+    await router.isReady()
+    const wrapper = mount(AtelierView, { global: { plugins: [router] } })
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    // la restauration a lance l'ecriture du fragment de p1
+    expect(retenues.nombre()).toBe(1)
+    const entries = wrapper.findAll('[data-sommaire-id="p2"]')
+    const cible = entries[entries.length - 1]!
+    const lien = cible.find('a,button')
+    await (lien.exists() ? lien : cible).trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    // le choix n'a qu'un ecrivain : le veilleur de pageSelectionnee
+    expect(retenues.nombre()).toBe(2)
+    retenues.liberer(1)
+    await vi.waitFor(() => expect(router.currentRoute.value.hash).toContain('p=p2'))
+    // la compression de p1 se termine apres celle de p2 : elle est depassee
+    retenues.liberer(0)
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    expect(router.currentRoute.value.hash).toContain('p=p2')
+    wrapper.unmount()
+  })
+
+  it("garde la Page choisie quand la navigation retardee du fragment de restauration arrive pendant sa compression", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const retenues = retenirCompressionsFragment()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/atelier')
+    await router.isReady()
+    // Retient la navigation du fragment de restauration, comme le fait la
+    // garde asynchrone onBeforeRouteLeave de l'Atelier en vrai.
+    let libererNavigation!: () => void
+    const navigationRetenue = new Promise<void>((resolve) => { libererNavigation = resolve })
+    let navigationTenue = false
+    router.beforeEach(async (to) => {
+      if (!navigationTenue && to.hash.includes('p=p1')) {
+        navigationTenue = true
+        await navigationRetenue
+      }
+    })
+    const wrapper = mount(AtelierView, { global: { plugins: [router] } })
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    expect(retenues.nombre()).toBe(1)
+    retenues.liberer(0)
+    await vi.waitFor(() => expect(navigationTenue).toBe(true))
+    // le lecteur choisit p2 pendant que la navigation de p1 est encore en attente
+    const entries = wrapper.findAll('[data-sommaire-id="p2"]')
+    const cible = entries[entries.length - 1]!
+    const lien = cible.find('a,button')
+    await (lien.exists() ? lien : cible).trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+    // l'echo retarde de p1 arrive pendant la compression du choix de p2
+    libererNavigation()
+    await vi.waitFor(() => expect(router.currentRoute.value.hash).toContain('p=p1'))
+    retenues.liberer(1)
+    await vi.waitFor(() => expect(router.currentRoute.value.hash).toContain('p=p2'))
+    const pageTitre = wrapper.find('.atelier-page-titre')
+    expect(pageTitre.exists() ? pageTitre.text() : wrapper.text()).toContain('Deux')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(router.currentRoute.value.hash).toContain('p=p2')
     wrapper.unmount()
   })
 
