@@ -8,29 +8,11 @@ racine_metadata_app <- function() {
   file.path(pkgload::pkg_path(), "..", "app", "src", "payload", "theme-metadata")
 }
 
-# Les pages producteur retirees du bundle app (#1507) restent lues par les
-# contrats producteur API/pipeline depuis l extdata pipeline.
-pages_metadata <- local({
-  cache <- NULL
-  function() {
-    if (is.null(cache)) {
-      path <- file.path(pkgload::pkg_path(), "inst", "extdata", "theme-indicator-pages.json")
-      cache <<- jsonlite::fromJSON(path, simplifyVector = FALSE)
-    }
-    cache
-  }
-})
-
 lire_metadata_app <- function(theme) {
-  metadata <- jsonlite::fromJSON(
+  jsonlite::fromJSON(
     file.path(racine_metadata_app(), paste0("theme_", theme, ".json")),
     simplifyVector = FALSE
   )
-  if (is.null(metadata$indicator_pages)) {
-    pages <- pages_metadata()[[theme]]
-    if (!is.null(pages)) metadata$indicator_pages <- pages
-  }
-  metadata
 }
 
 slugs_themes_app <- function() {
