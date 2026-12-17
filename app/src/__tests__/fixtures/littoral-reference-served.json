@@ -9,8 +9,7 @@
       "classe_densite_code": "7",
       "classe_densite_libelle_insee": "Rural à habitat très dispersé",
       "classe_densite_libelle_public": "communes rurales à habitat très dispersé en Bretagne",
-      "littoral_code": "C",
-      "littoral_classement_source": "Mer"
+      "littoral_code": "C"
     },
     {
       "territoire": "29084",
@@ -21,8 +20,7 @@
       "classe_densite_code": "7",
       "classe_densite_libelle_insee": "Rural à habitat très dispersé",
       "classe_densite_libelle_public": "communes rurales à habitat très dispersé en Bretagne",
-      "littoral_code": "C",
-      "littoral_classement_source": "Mer"
+      "littoral_code": "C"
     },
     {
       "territoire": "29209",
@@ -33,8 +31,7 @@
       "classe_densite_code": "5",
       "classe_densite_libelle_insee": "Bourgs ruraux",
       "classe_densite_libelle_public": "bourgs ruraux bretons",
-      "littoral_code": "NC",
-      "littoral_classement_source": null
+      "littoral_code": "NC"
     },
     {
       "territoire": "22",
@@ -45,8 +42,7 @@
       "classe_densite_code": null,
       "classe_densite_libelle_insee": null,
       "classe_densite_libelle_public": null,
-      "littoral_code": null,
-      "littoral_classement_source": null
+      "littoral_code": null
     }
   ],
   "metadata": {

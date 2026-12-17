@@ -18,16 +18,21 @@ try {
     const assetFailures = []
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('response', (response) => {
-      if (response.status() >= 400 && response.url() !== `${base}/data/territoires.json`) {
+      if (response.status() >= 400) {
         assetFailures.push(`${response.status()} ${response.url()}`)
       }
     })
     await page.goto(base)
     await page.locator('.accueil[aria-busy="false"]').waitFor()
     await page.evaluate(() => document.fonts.ready)
-    const referenceResponse = await page.request.get(`${base}/data/territoires.json`)
+    const catalogueResponse = await page.request.get(`${base}/api/v2/catalogue`)
+    assert.equal(catalogueResponse.status(), 200)
+    const catalogue = await catalogueResponse.json()
+    const referenceResponse = await page.request.get(
+      `${base}/api/v2/targets/tous_territoires?version=${encodeURIComponent(catalogue.reference_version)}`)
     assert.equal(referenceResponse.status(), 200)
-    const territories = await referenceResponse.json()
+    const reference = await referenceResponse.json()
+    const territories = reference.members.map((member) => ({ nom: member.name }))
     assert(territories.length > 1000, 'real territory assets, not an HTML fallback')
     const longest = [...territories].sort((a, b) => b.nom.length - a.nom.length)[0]
     const input = page.locator('.accueil input[role="combobox"]')
@@ -331,7 +336,7 @@ try {
     // Hold the real territory read, then fail it once and retry over real HTTP.
     let release
     const held = new Promise((resolve) => { release = resolve })
-    await page.route('**/data/territoires.json', async (route) => {
+    await page.route('**/api/v2/targets/tous_territoires*', async (route) => {
       await held
       await route.fulfill({ status: 503, body: 'Temporarily unavailable' })
     }, { times: 1 })

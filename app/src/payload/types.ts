@@ -2,11 +2,11 @@
  * The fiche payload — the TS mirror of the pipeline contract
  * (docs/architecture.md §The fiche payload, R-side test-contract-payload.R).
  *
- * These interfaces match the JSON projections published to public/data/
- * (indicateurs_<theme>.json, histoires_<theme>.json, territoires.json,
- * run-report.json) field for field. They are the app's half of
- * validate_payload(): drift on the pipeline side must surface here as a
- * loud type/validation error, never as silent wrong figures.
+ * These interfaces model the retained payload projections shared with the
+ * pipeline contract; the territory reference itself now comes from the v2
+ * data layer (`@/donnees` `reference()`), never from a static /data/ file.
+ * Drift on the pipeline side must surface here as a loud type/validation
+ * error, never as silent wrong figures.
  * #894: apercu.json is RETIRED source-only — no browser type, loader or
  * validator references it anymore (the committed artifact is deleted with #903);
  * the R-side in-memory `apercu` table and apercu.parquet remain the producer
@@ -74,8 +74,6 @@ export interface Territoire {
   classe_densite_libelle_public?: string | null
   /** Producer-owned littoral classification (#1041): C / NC, null elsewhere. */
   littoral_code?: 'C' | 'NC' | null
-  /** The DREAL source's own classement (Mer / Estuaire), provenance for C. */
-  littoral_classement_source?: string | null
   /** Appartenances géographiques de la Référence territoriale vivante v2 (#1397). */
   aav?: string | null
   uu?: string | null

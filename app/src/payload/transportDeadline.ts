@@ -2,7 +2,7 @@
  * #1012 — the one bounded transport deadline for the app's own reads.
  *
  * The fiche's requested chapter, its comparisons and AEDAR all read through the
- * shared semantic batch client; its identity bootstrap (`/data/territoires.json`)
+ * shared semantic batch client; its identity bootstrap (the v2 territorial reference)
  * and its producer discovery are plain critical GETs awaited by every theme
  * acquisition. Without a bound, a stalled response left the page loading forever. The deadline starts when the request is DISPATCHED, covers
  * the body read as well as the headers, aborts the stalled socket and clears its

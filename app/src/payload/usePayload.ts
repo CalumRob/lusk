@@ -40,6 +40,8 @@
 import { computed, inject, isRef, reactive, ref, watch } from 'vue'
 import type { InjectionKey, Ref } from 'vue'
 
+import { reference } from '../donnees'
+import { territoiresDepuisReference } from '../contenu/decouverteV2'
 import { chargerFichier } from './loader'
 import type { Fichier } from './loader'
 import { metadonneesThemeCanoniques } from './themeMetadata'
@@ -96,18 +98,6 @@ function payloadVide(): Payload {
   }
 }
 
-/**
- * The files that validate WITHOUT the reference table — fired immediately.
- * `theme_<theme>` metadata is self-contained (validerThemeMetadata takes no
- * reference), so a consumer that only needs source metadata (Sources) never
- * has to load the territory table or any numeric theme table.
- */
-const SANS_REFERENCE = new Set<Fichier>([
-  'territoires-metadata',
-  'run-report',
-  'vintages',
-  ...THEMES_CANONIQUES.map((theme) => `theme_${theme}` as Fichier),
-])
 
 /** Default network start set: retained references, metadata and run files. */
 const FICHIERS_PAR_DEFAUT: Fichier[] = [
@@ -133,6 +123,20 @@ interface Magasin {
   demarrer: (fichiers?: readonly Fichier[]) => void
   recharger: () => void
 }
+/**
+ * La référence territoriale unique de l’app (#1507) : la référence v2
+ * vivante, épinglée et empreintée par la couche de données (`reference()`),
+ * puis projetée sur le modèle `Territoire` conservé par la fiche.
+ */
+async function chargerReferenceTerritoriale(): Promise<Territoire[]> {
+  try {
+    return territoiresDepuisReference(await reference())
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    throw new PayloadError('fetch', 'reference-territoriale', `Impossible de charger la référence territoriale : ${message}`)
+  }
+}
+
 /**
  * One magasin = one store instance. The production app shares ONE module-level
  * magasin (one fetch per session); an injected charger gets a fresh magasin
@@ -204,20 +208,16 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
     }
   }
 
-  /**
-   * The promise for ONE file. Ordering constraint kept: files that validate
-   * AGAINST the reference table chain off territoires' own entry (which is
-   * always kicked first), so the reference settles before its dependents.
-   */
   // Le nom générique Fichier (union) ne satisfait pas les surcharges typées
-  // du loader — on appelle la signature d'implémentation, dont le contrat est
+  // du loader — on appelle la signature d’implémentation, dont le contrat est
   // le même.
-  const chargerFichierElargi = chargerFichier as (
-    nom: Fichier,
-    territoires?: Territoire[],
-  ) => Promise<unknown>
+  const chargerFichierElargi = chargerFichier as (nom: Fichier) => Promise<unknown>
 
   function construire(nom: Fichier): Promise<unknown> {
+    // La référence territoriale vient de la couche de données v2 unique.
+    if (nom === 'territoires') {
+      return chargerInjecte ? chargerInjecte(nom) : chargerReferenceTerritoriale()
+    }
     // Les métadonnées (theme_<theme>, #313) sont autoportantes (le validateur
     // ne prend aucune référence). Depuis #1507, la production lit la copie
     // canonique app-owned (app/src/payload/theme-metadata) sans requête : les
@@ -228,22 +228,7 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
       if (!chargerInjecte) return Promise.resolve(metadonneesThemeCanoniques(theme))
       return chargerInjecte(nom)
     }
-    if (SANS_REFERENCE.has(nom) || nom === 'territoires') {
-      return chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom)
-    }
-    const territoires = etats.get('territoires')
-    if (!territoires) {
-      return Promise.reject(
-        new PayloadError(
-          'validation',
-          `${nom}.json`,
-          `« ${nom}.json » doit suivre la table de référence (l'ordre du loader).`,
-        ),
-      )
-    }
-    const fetchant = (reference: unknown) =>
-      chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom, reference as Territoire[])
-    return territoires.promesse.then(fetchant)
+    return chargerInjecte ? chargerInjecte(nom) : chargerFichierElargi(nom)
   }
 
   /**

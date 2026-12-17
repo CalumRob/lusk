@@ -80,7 +80,7 @@ describe('ListeTerritoires — chargement, erreur, vide', () => {
       if (fichier !== 'territoires') return chargerAvec(payloadDemographie)(fichier)
       if (territoiresEchoue) {
         territoiresEchoue = false
-        throw new Error('Impossible de charger /data/territoires.json')
+        throw new Error('Impossible de charger la référence territoriale')
       }
       return chargerAvec(payloadDemographie)(fichier)
     }
@@ -88,7 +88,7 @@ describe('ListeTerritoires — chargement, erreur, vide', () => {
 
     expect(wrapper.find('.etat-erreur').exists()).toBe(true)
     expect(wrapper.text()).toContain('Impossible de charger les données')
-    expect(wrapper.text()).not.toContain('/data/territoires.json')
+    expect(wrapper.text()).not.toContain('la référence territoriale')
 
     await wrapper.find('.bouton-reessayer').trigger('click')
     await flushPromises()

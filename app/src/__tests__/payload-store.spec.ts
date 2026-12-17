@@ -172,7 +172,7 @@ describe('le store progressif — la gating par wait-set', () => {
   it('un échec de wait-set → l’erreur typée, kind préservé', async () => {
     const wrapper = await monter(
       async (fichier) => {
-        if (fichier === 'territoires') throw new PayloadError('fetch', 'territoires.json', 'boom')
+        if (fichier === 'territoires') throw new PayloadError('fetch', 'reference-territoriale', 'boom')
         return chargerDepuis(payload)(fichier)
       },
       ['territoires'],
@@ -181,7 +181,7 @@ describe('le store progressif — la gating par wait-set', () => {
 
     expect(chargement.value).toBe(false)
     expect(erreur.value).toBeInstanceOf(PayloadError)
-    expect(erreur.value).toMatchObject({ kind: 'fetch', file: 'territoires.json' })
+    expect(erreur.value).toMatchObject({ kind: 'fetch', file: 'reference-territoriale' })
   })
 
   it('un chargeur injecté ne change pas le défaut demand-driven de production (#873)', async () => {
@@ -341,7 +341,7 @@ describe('le store progressif — échecs scopés (option C)', () => {
       async (fichier) => {
         if (fichier === 'territoires' && territoiresEchoue) {
           territoiresEchoue = false
-          throw new PayloadError('fetch', 'territoires.json', 'boom')
+          throw new PayloadError('fetch', 'reference-territoriale', 'boom')
         }
         return chargerDepuis(payload)(fichier)
       },

@@ -56,7 +56,6 @@ describe('artefacts modeles-lecture retirés des deux arbres suivis (#900)', () 
     expect(existsSync(path.join(copied, 'modeles-lecture'))).toBe(false)
     // The retained payloads (reference and clocks) are still copied; the theme
     // metadata retired to the app bundle (#1507) is no longer served.
-    expect(existsSync(path.join(copied, 'territoires.json'))).toBe(true)
     expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(false)
     expect(existsSync(path.join(copied, 'vintages.json'))).toBe(true)
   })

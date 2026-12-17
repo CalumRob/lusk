@@ -62,7 +62,6 @@ describe('artefact apercu.json retiré des deux arbres suivis (#903)', () => {
     expect(existsSync(path.join(copied, 'apercu.parquet'))).toBe(false)
     expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(false)
     // les entrées actives restent copiées — géométries, références et horloges
-    expect(existsSync(path.join(copied, 'territoires.json'))).toBe(true)
     expect(existsSync(path.join(copied, 'vintages.json'))).toBe(true)
     expect(existsSync(path.join(copied, 'run-report.json'))).toBe(true)
   })

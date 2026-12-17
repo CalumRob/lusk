@@ -601,7 +601,7 @@ describe('AppHeader — le wait-set de la coquille (T3, #299, #1507)', () => {
   it('un échec de wait-set (territoires) → l’erreur typée dans la recherche, jamais de résultats', async () => {
     const chargerEchecTerritoires: ChargerFichier = async (fichier) => {
       if (fichier === 'territoires') {
-        throw new PayloadError('fetch', 'territoires.json', 'panne réseau')
+        throw new PayloadError('fetch', 'reference-territoriale', 'panne réseau')
       }
       return charger(fichier)
     }

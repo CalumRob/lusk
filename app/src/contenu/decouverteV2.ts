@@ -105,14 +105,12 @@ export function territoiresDepuisReference(reference: Reference): Territoire[] {
       nom: membre.nom,
       departement: membre.departementId ?? (type === 'departement' ? membre.id : null),
       epci: type === 'commune' ? membre.epciId : null,
-      ...(membre.classeDensiteCode ? { classe_densite_code: membre.classeDensiteCode } : {}),
-      ...(densite ? {
-        classe_densite_libelle_insee: densite.insee,
-        classe_densite_libelle_public: densite.public,
-      } : {}),
-      ...(membre.littoralCode === 'C' || membre.littoralCode === 'NC'
-        ? { littoral_code: membre.littoralCode }
-        : {}),
+      classe_densite_code: membre.classeDensiteCode,
+      classe_densite_libelle_insee: densite?.insee ?? null,
+      classe_densite_libelle_public: densite?.public ?? null,
+      littoral_code: membre.littoralCode === 'C' || membre.littoralCode === 'NC'
+        ? membre.littoralCode
+        : null,
       aav: membre.aavId,
       aav_categorie_code: membre.aavCategorieCode,
       uu: membre.uuId,

@@ -90,7 +90,7 @@ assert.equal((await page.fetch('/api/territories/commune/35238/themes/mobilite/f
 assert.equal((await page.fetch('/api/territories/commune/35238/themes/mobilite/comparison')).status, 599)
 assert.equal(deps.readCalls.retiredThemeFactsRoutes, 2)
 // /data n'est pas une route API interceptée
-assert.equal(await page.fetch('/data/territoires.json'), null)
+assert.equal(await page.fetch('/data/run-report.json'), null)
 
 // SENSIBILITÉ : inverser la boucle d'installation réelle doit être détecté
 // (le catch-all passerait alors en dernier -> /api/resources retomberait en 599)

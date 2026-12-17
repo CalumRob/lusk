@@ -31,7 +31,6 @@ import type {
   RunReport,
   StatutRun,
   Territoire,
-  TerritoireType,
   Theme,
   ThemeMetadata,
   FamilleFigure,
@@ -64,13 +63,6 @@ export class PayloadError extends Error {
 }
 
 type LigneBrute = Record<string, unknown>
-
-const TYPES_TERRITOIRE: readonly TerritoireType[] = [
-  'commune',
-  'epci',
-  'departement',
-  'region',
-]
 
 const STATUTS_SOURCE: readonly StatutRun['status'][] = [
   'frais',
@@ -172,129 +164,6 @@ function lireChaine(ligne: LigneBrute, champ: string, fichier: string, i: number
   return valeur
 }
 
-function lireType(ligne: LigneBrute, fichier: string, i: number): TerritoireType {
-  const valeur = ligne['type']
-  exiger(
-    estUneDe(valeur, TYPES_TERRITOIRE),
-    fichier,
-    i,
-    `« type » doit être commune | epci | departement | region, reçu « ${String(valeur)} »`,
-  )
-  return valeur
-}
-
-export function validerTerritoires(brut: unknown, fichier: string): Territoire[] {
-  exiger(Array.isArray(brut), fichier, 0, 'la table de référence doit être un tableau')
-  const lignes = brut as unknown[]
-  const vus = new Set<string>()
-  const porteClasseDensite = lignes.some(
-    (ligne) => estObjet(ligne) && (
-      ligne['classe_densite_code'] !== undefined ||
-      ligne['classe_densite_libelle_insee'] !== undefined ||
-      ligne['classe_densite_libelle_public'] !== undefined
-    ),
-  )
-  // #1041 — transition explicite : une référence qui ne porte pas le littoral
-  // garde exactement sa forme historique. Dès qu'UNE ligne le porte, toutes
-  // les communes doivent être classées C/NC (aucun NC implicite).
-  const porteLittoral = lignes.some(
-    (ligne) => estObjet(ligne) && (
-      ligne['littoral_code'] !== undefined ||
-      ligne['littoral_classement_source'] !== undefined
-    ),
-  )
-
-  const territoires = lignes.map((ligne, i) => {
-    const ligneIndexee = i + 1
-    exiger(estObjet(ligne), fichier, ligneIndexee, 'chaque ligne doit être un objet')
-
-    const territoire = lireChaine(ligne, 'territoire', fichier, ligneIndexee)
-    exiger(!vus.has(territoire), fichier, ligneIndexee, `territoire en double « ${territoire} »`)
-    vus.add(territoire)
-
-    const type = lireType(ligne, fichier, ligneIndexee)
-    const nom = lireChaine(ligne, 'nom', fichier, ligneIndexee)
-    exiger(nom.length > 0, fichier, ligneIndexee, 'un territoire sans nom')
-
-    const departement = ligne['departement']
-    exiger(
-      departement === null || estChaine(departement),
-      fichier,
-      ligneIndexee,
-      '« departement » doit être une chaîne ou null',
-    )
-
-    const epci = ligne['epci']
-    exiger(epci === null || estChaine(epci), fichier, ligneIndexee, '« epci » doit être une chaîne ou null')
-
-    // La colonne epci est le miroir de departement : une commune porte son
-    // EPCI (SIREN) — sauf les trois îles sans EPCI (22016, 29083, 29155, fix
-    // « Sans objet », issue #131) — et les EPCIs / départements / région
-    // portent null. L'intégrité référentielle de l'échelle reste verrouillée
-    // plus bas : un SIREN porté doit être un territoire EPCI de la référence.
-    if (type !== 'commune') {
-      exiger(epci === null, fichier, ligneIndexee, `« ${territoire} » (${type}) porte un EPCI`)
-    }
-
-    const parse: Territoire = { territoire, type, nom, departement, epci }
-
-    if (porteClasseDensite) {
-      const classeCode = ligne['classe_densite_code']
-      const classeInsee = ligne['classe_densite_libelle_insee']
-      const classePublic = ligne['classe_densite_libelle_public']
-      if (type === 'commune') {
-        exiger(estChaineNonVide(classeCode), fichier, ligneIndexee, '« classe_densite_code » doit être renseigné pour une commune')
-        exiger(estChaineNonVide(classeInsee), fichier, ligneIndexee, '« classe_densite_libelle_insee » doit être renseigné pour une commune')
-        exiger(estChaineNonVide(classePublic), fichier, ligneIndexee, '« classe_densite_libelle_public » doit être renseigné pour une commune')
-      } else {
-        exiger(classeCode === null, fichier, ligneIndexee, `« ${territoire} » (${type}) porte une classe de densité`)
-        exiger(classeInsee === null, fichier, ligneIndexee, `« ${territoire} » (${type}) porte un libellé INSEE de densité`)
-        exiger(classePublic === null, fichier, ligneIndexee, `« ${territoire} » (${type}) porte un libellé public de densité`)
-      }
-      parse.classe_densite_code = classeCode as string | null | undefined
-      parse.classe_densite_libelle_insee = classeInsee as string | null | undefined
-      parse.classe_densite_libelle_public = classePublic as string | null | undefined
-    }
-
-    if (porteLittoral) {
-      const littoral = ligne['littoral_code']
-      const classement = ligne['littoral_classement_source']
-      if (type === 'commune') {
-        exiger(littoral === 'C' || littoral === 'NC', fichier, ligneIndexee, '« littoral_code » doit être C ou NC pour une commune')
-        if (littoral === 'C') {
-          // Le domaine source (Mer/Estuaire, ou toute modalité future) est
-          // porté par le registre SERVI ; la ligne exige seulement une valeur
-          // non vide, l'appartenance est vérifiée contre ce registre.
-          exiger(estChaineNonVide(classement), fichier, ligneIndexee, '« littoral_classement_source » doit être renseigné pour une commune littorale')
-        } else {
-          exiger(classement === null, fichier, ligneIndexee, `« ${territoire} » (commune non littorale) porte un classement source`)
-        }
-      } else {
-        exiger(littoral === null, fichier, ligneIndexee, `« ${territoire} » (${type}) porte une classification littorale`)
-        exiger(classement === null, fichier, ligneIndexee, `« ${territoire} » (${type}) porte un classement littoral`)
-      }
-      parse.littoral_code = littoral as 'C' | 'NC' | null | undefined
-      parse.littoral_classement_source = classement as string | null | undefined
-    }
-
-    return parse
-  })
-
-  // Intégrité référentielle de l'échelle (compute.R 5bis) : chaque EPCI porté
-  // par une commune est un territoire EPCI de la référence — sinon le
-  // contexte switcher (commune → EPCI → département → région) casse.
-  const epcis = new Set(
-    territoires.filter((t) => t.type === 'epci').map((t) => t.territoire),
-  )
-  for (const t of territoires) {
-    if (t.type === 'commune' && t.epci !== null && !epcis.has(t.epci)) {
-      throw erreur(fichier, 0, `l'EPCI « ${t.epci} » de la commune « ${t.territoire} » est inconnu de la référence`)
-    }
-  }
-
-  return territoires
-}
-
 /** Validate the shared territorial-reference registry and its provenance. */
 export function validerTerritoiresMetadata(brut: unknown, fichier: string): TerritoryMetadata {
   exiger(estObjet(brut), fichier, 0, 'les métadonnées territoriales doivent être un objet')
@@ -367,7 +236,7 @@ export function validerTerritoiresMetadata(brut: unknown, fichier: string): Terr
 export function verifierClassesDensite(
   territoires: Territoire[],
   metadata: TerritoryMetadata | null | undefined,
-  fichier = 'territoires.json',
+  fichier = 'reference-territoriale',
 ): void {
   const communes = territoires.filter((territoire) => territoire.type === 'commune')
   const publie = communes.some((territoire) => territoire.classe_densite_code !== undefined)
@@ -395,7 +264,7 @@ export function verifierClassesDensite(
 export function verifierClassificationLittorale(
   territoires: Territoire[],
   metadata: TerritoryMetadata | null | undefined,
-  fichier = 'territoires.json',
+  fichier = 'reference-territoriale',
 ): void {
   const publie = territoires.some(
     (territoire) => territoire.littoral_code !== undefined,
@@ -418,7 +287,6 @@ export function verifierClassificationLittorale(
     0,
     'le registre des classements littoraux servis doit être une liste non vide de modalités uniques',
   )
-  const classements = new Set(registre as string[])
   for (const territoire of territoires) {
     if (territoire.type === 'commune') {
       exiger(
@@ -427,21 +295,6 @@ export function verifierClassificationLittorale(
         0,
         `classification littorale manquante ou inconnue pour « ${territoire.territoire} »`,
       )
-      if (territoire.littoral_code === 'C') {
-        exiger(
-          classements.has(territoire.littoral_classement_source as string),
-          fichier,
-          0,
-          `classement littoral source incohérent pour « ${territoire.territoire} »`,
-        )
-      } else {
-        exiger(
-          territoire.littoral_classement_source === null,
-          fichier,
-          0,
-          `la commune non littorale « ${territoire.territoire} » porte un classement source`,
-        )
-      }
     } else {
       exiger(
         territoire.littoral_code === null,

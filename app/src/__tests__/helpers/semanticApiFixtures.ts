@@ -89,7 +89,7 @@ export function nativePublicationFamily(resourceId: string): string {
   return 'scalar'
 }
 
-const territories = JSON.parse(readFileSync(resolve(process.cwd(), '../public/data/territoires.json'), 'utf8')) as Array<Record<string, any>>
+const territories = JSON.parse(readFileSync(resolve(process.cwd(), 'src/__tests__/fixtures/territory-reference-fixture.json'), 'utf8')) as Array<Record<string, any>>
 const vintages = JSON.parse(readFileSync(resolve(process.cwd(), '../public/data/vintages.json'), 'utf8')) as Vintage[]
 const mobiliteProducer = readThemeMetadata('mobilite')
 const raccordementRoute = mobiliteProducer.owned_series_routes.raccordement_courbe

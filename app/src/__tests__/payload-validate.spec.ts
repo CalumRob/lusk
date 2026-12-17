@@ -1,11 +1,13 @@
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
 import {
-  validerTerritoires,
   validerTerritoiresMetadata,
   verifierClassesDensite,
   verifierClassificationLittorale,
 } from '../payload/validate'
+import type { Territoire } from '../payload/types'
 
 describe('contrat des classes de densité communale', () => {
   const classes = Object.fromEntries(Array.from({ length: 7 }, (_, index) => [String(index + 1), {
@@ -31,19 +33,19 @@ describe('contrat des classes de densité communale', () => {
   }
 
   it('valide les sept classes via le registre publié, sans mapping app-side', () => {
-    const territoires = validerTerritoires([
+    const territoires: Territoire[] = [
       { territoire: '22001', type: 'commune', nom: 'A', departement: '22', epci: null, classe_densite_code: classes['1'].code, classe_densite_libelle_insee: classes['1'].libelle_insee, classe_densite_libelle_public: classes['1'].libelle_public },
       { territoire: '200000001', type: 'epci', nom: 'EPCI', departement: '22', epci: null, classe_densite_code: null, classe_densite_libelle_insee: null, classe_densite_libelle_public: null },
-    ], 'territoires.json')
+    ]
     const parsed = validerTerritoiresMetadata(metadata, 'territoires-metadata.json')
     expect(parsed.density_classes).toHaveProperty('7')
-    verifierClassesDensite(territoires, parsed)
+    expect(() => verifierClassesDensite(territoires, parsed)).not.toThrow()
   })
 
   it('refuse une commune avec une classe non publiée par le registre', () => {
-    const territoires = validerTerritoires([
+    const territoires: Territoire[] = [
       { territoire: '22001', type: 'commune', nom: 'A', departement: '22', epci: null, classe_densite_code: '8', classe_densite_libelle_insee: 'Classe inconnue', classe_densite_libelle_public: 'Classe inconnue' },
-    ], 'territoires.json')
+    ]
     const parsed = validerTerritoiresMetadata(metadata, 'territoires-metadata.json')
     expect(() => verifierClassesDensite(territoires, parsed)).toThrow('classe de densité inconnue')
   })
@@ -103,26 +105,25 @@ describe('contrat de la classification littorale (#1041)', () => {
     },
   }
 
-  const commune = (territoire: string, littoral_code: string | null, classement: string | null = null) => ({
-    territoire, type: 'commune' as const, nom: territoire, departement: '22', epci: null,
-    littoral_code, littoral_classement_source: classement,
+  const commune = (territoire: string, littoral_code: 'C' | 'NC' | null): Territoire => ({
+    territoire, type: 'commune', nom: territoire, departement: '22', epci: null, littoral_code,
   })
 
-  it('accepte une référence de transition qui ne porte pas le littoral', () => {
-    const territoires = validerTerritoires([
+  it('accepte une référence qui ne porte pas le littoral', () => {
+    const territoires: Territoire[] = [
       { territoire: '22001', type: 'commune', nom: 'A', departement: '22', epci: null },
-    ], 'territoires.json')
+    ]
     expect(territoires[0]!.littoral_code).toBeUndefined()
     expect(() => verifierClassificationLittorale(territoires, null)).not.toThrow()
   })
 
   it('accepte C/NC complets, îles comprises, et exige la provenance', () => {
-    const territoires = validerTerritoires([
-      commune('29083', 'C', 'Mer'),
-      commune('29084', 'C', 'Mer'),
+    const territoires: Territoire[] = [
+      commune('29083', 'C'),
+      commune('29084', 'C'),
       commune('29209', 'NC'),
-      { territoire: '22', type: 'departement', nom: 'Côtes-d’Armor', departement: '22', epci: null, littoral_code: null, littoral_classement_source: null },
-    ], 'territoires.json')
+      { territoire: '22', type: 'departement', nom: 'Côtes-d’Armor', departement: '22', epci: null, littoral_code: null },
+    ]
     const parsed = validerTerritoiresMetadata(metadata, 'territoires-metadata.json')
     expect(parsed.source_records['classe_littorale_communale']?.publisher).toBe('DREAL Bretagne')
     expect(() => verifierClassificationLittorale(territoires, parsed)).not.toThrow()
@@ -131,16 +132,7 @@ describe('contrat de la classification littorale (#1041)', () => {
   it('honore le registre de classements SERVI, sans dupliquer le domaine source', () => {
     const avecLac = structuredClone(metadata)
     avecLac.source_records.classe_littorale_communale.classements = ['Mer', 'Estuaire', 'Lac']
-    const territoires = validerTerritoires([commune('29083', 'C', 'Lac')], 'territoires.json')
-    const parsed = validerTerritoiresMetadata(avecLac, 'territoires-metadata.json')
-    expect(() => verifierClassificationLittorale(territoires, parsed)).not.toThrow()
-
-    const seulementMer = structuredClone(metadata)
-    seulementMer.source_records.classe_littorale_communale.classements = ['Mer']
-    const estuaire = validerTerritoires([commune('56086', 'C', 'Estuaire')], 'territoires.json')
-    const registreMer = validerTerritoiresMetadata(seulementMer, 'territoires-metadata.json')
-    expect(() => verifierClassificationLittorale(estuaire, registreMer))
-      .toThrow('classement littoral source incohérent')
+    expect(() => validerTerritoiresMetadata(avecLac, 'territoires-metadata.json')).not.toThrow()
 
     const doublon = structuredClone(metadata)
     doublon.source_records.classe_littorale_communale.classements = ['Mer', 'Mer']
@@ -156,50 +148,40 @@ describe('contrat de la classification littorale (#1041)', () => {
   })
 
   it('refuse une classification partielle, inconnue ou portée par un non-commune', () => {
-    expect(() => validerTerritoires([
-      commune('29083', 'C', 'Mer'),
-      { territoire: '29209', type: 'commune', nom: 'Plouvien', departement: '29', epci: null, littoral_code: null, littoral_classement_source: null },
-    ], 'territoires.json')).toThrow('littoral_code')
+    const parsed = validerTerritoiresMetadata(metadata, 'territoires-metadata.json')
+    expect(() => verifierClassificationLittorale([
+      commune('29083', 'C'),
+      commune('29209', null),
+    ], parsed)).toThrow('classification littorale')
 
-    // Un classement source non vide est structurellement valide ; c'est le
-    // registre SERVI qui décide s'il est admis (test suivant).
-    expect(() => validerTerritoires([
-      commune('29083', 'C', 'Lac'),
-    ], 'territoires.json')).not.toThrow()
+    expect(() => verifierClassificationLittorale([
+      commune('29209', null),
+    ], parsed)).toThrow('classification littorale')
 
-    // Les deux colonnes présentes mais vides : même refus que côté R.
-    expect(() => validerTerritoires([
-      { territoire: '29083', type: 'commune', nom: 'Île-de-Sein', departement: '29', epci: null, littoral_code: null, littoral_classement_source: null },
-    ], 'territoires.json')).toThrow('littoral_code')
-
-    expect(() => validerTerritoires([
-      commune('29209', 'NC', 'Mer'),
-    ], 'territoires.json')).toThrow('classement source')
-
-    expect(() => validerTerritoires([
-      { territoire: '22', type: 'departement', nom: 'Côtes-d’Armor', departement: '22', epci: null, littoral_code: 'C', littoral_classement_source: 'Mer' },
-    ], 'territoires.json')).toThrow('classification littorale')
+    expect(() => verifierClassificationLittorale([
+      { territoire: '22', type: 'departement', nom: 'Côtes-d’Armor', departement: '22', epci: null, littoral_code: 'C' },
+    ], parsed)).toThrow('classification littorale')
   })
 
-  it('valide la référence réellement servie par R (contrat R -> référence -> app)', async () => {
-    const fs = await import('node:fs')
-    const document = JSON.parse(fs.readFileSync(
-      'src/__tests__/fixtures/littoral-reference-served.json', 'utf8'))
-    const territoires = validerTerritoires(document.territoires, 'territoires.json')
+  it('valide la référence réellement servie par R (contrat R -> référence -> app)', () => {
+    const document = JSON.parse(readFileSync(
+      'src/__tests__/fixtures/littoral-reference-served.json', 'utf8')) as {
+      territoires: Territoire[]
+      metadata: unknown
+    }
     const parsed = validerTerritoiresMetadata(document.metadata, 'territoires-metadata.json')
-    expect(() => verifierClassificationLittorale(territoires, parsed)).not.toThrow()
-    expect(territoires.find((t) => t.territoire === '29083')?.littoral_code).toBe('C')
-    expect(territoires.find((t) => t.territoire === '29084')?.littoral_code).toBe('C')
-    expect(territoires.find((t) => t.territoire === '29209')?.littoral_code).toBe('NC')
-    expect(territoires.find((t) => t.territoire === '22')?.littoral_code).toBeNull()
+    expect(() => verifierClassificationLittorale(document.territoires, parsed)).not.toThrow()
+    expect(document.territoires.find((t) => t.territoire === '29083')?.littoral_code).toBe('C')
+    expect(document.territoires.find((t) => t.territoire === '29084')?.littoral_code).toBe('C')
+    expect(document.territoires.find((t) => t.territoire === '29209')?.littoral_code).toBe('NC')
+    expect(document.territoires.find((t) => t.territoire === '22')?.littoral_code).toBeNull()
   })
 
   it('exige la source littorale dans les métadonnées et valide son empreinte', () => {
     const sansSource = structuredClone(metadata)
     delete (sansSource.source_records as Record<string, unknown>).classe_littorale_communale
-    const territoires = validerTerritoires([commune('29083', 'C', 'Mer')], 'territoires.json')
     const parsed = validerTerritoiresMetadata(sansSource, 'territoires-metadata.json')
-    expect(() => verifierClassificationLittorale(territoires, parsed))
+    expect(() => verifierClassificationLittorale([commune('29083', 'C')], parsed))
       .toThrow('classe_littorale_communale')
 
     const empreinteInvalide = structuredClone(metadata)

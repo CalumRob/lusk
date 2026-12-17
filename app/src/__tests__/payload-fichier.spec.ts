@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { runReportFraisFixture, territoiresFixture, vintagesFixture } from '../payload/fixtures'
+import { runReportFraisFixture, vintagesFixture } from '../payload/fixtures'
 import { chargerFichier, type ChargerOptions, type Fichier, type ReponseFetch } from '../payload/loader'
 import { PayloadError } from '../payload/validate'
 
 /**
  * The per-file seam of the loader (issue #297): one named file in, its typed
  * section out. Same fetchImpl injection, same per-file validators, same
- * « 404 = table absente » contract (ADR-0013). The reference-table dependency
- * holds for the dependent files: the caller passes the VALIDATED territoires.
+ * « 404 = table absente » contract (ADR-0013). The territory reference is
+ * served by the v2 data layer and theme metadata by the app-owned bundle;
+ * neither is fetched here (#1507).
  */
 
 function stubFetch(fichiers: Record<string, unknown>): (url: string) => Promise<ReponseFetch> {
@@ -49,7 +50,6 @@ const territoireMetadata = {
 }
 
 const fichiers = {
-  'territoires.json': territoiresFixture,
   'territoires-metadata.json': territoireMetadata,
   'run-report.json': runReportFraisFixture,
   'vintages.json': vintagesFixture,
@@ -58,9 +58,6 @@ const fichiers = {
 describe('chargerFichier — the retained per-file seam', () => {
   it('fetches and validates retained named files, returning their typed sections', async () => {
     const options = optionsPour(fichiers)
-
-    const territoires = await chargerFichier('territoires', options)
-    expect(territoires).toHaveLength(9)
 
     const metadata = await chargerFichier('territoires-metadata', options)
     expect(metadata?.density_classes).toHaveProperty('7')
@@ -85,7 +82,7 @@ describe('chargerFichier — the retained per-file seam', () => {
   })
 
   it('treats a 404 on an optional file as absent — the « 404 = table absente » contract (ADR-0013)', async () => {
-    const options = optionsPour({ 'territoires.json': territoiresFixture })
+    const options = optionsPour({})
 
     await expect(chargerFichier('territoires-metadata', options)).resolves.toBeNull()
     await expect(chargerFichier('run-report', options)).resolves.toBeNull()
@@ -105,21 +102,22 @@ describe('chargerFichier — the retained per-file seam', () => {
     expect(demandes).toEqual([])
   })
 
-  it('raises a typed fetch error on a missing mandatory file (territoires.json)', async () => {
-    await expect(
-      chargerFichier('territoires', optionsPour({})),
-    ).rejects.toMatchObject({ kind: 'fetch', file: 'territoires.json' })
-  })
-
-  it('raises a typed VALIDATION error on a null body for the MANDATORY file — jamais un null silencieux (relecture #297)', async () => {
-    const options = optionsPour({ 'territoires.json': null })
-    const erreur = await chargerFichier('territoires', options).catch((cause: unknown) => cause)
-    expect(erreur).toBeInstanceOf(PayloadError)
-    expect(erreur).toMatchObject({ kind: 'validation', file: 'territoires.json' })
+  it('refuses to fetch the territory reference: it comes from the v2 data layer (#1507)', async () => {
+    const demandes: string[] = []
+    const options: ChargerOptions = {
+      baseUrl: 'data/',
+      fetchImpl: async (url) => {
+        demandes.push(url)
+        return { ok: false, status: 404, json: async () => null }
+      },
+    }
+    const charger = chargerFichier as (nom: Fichier, options?: ChargerOptions) => Promise<unknown>
+    await expect(charger('territoires', options)).rejects.toBeInstanceOf(PayloadError)
+    expect(demandes).toEqual([])
   })
 
   it('treats a null body on an optional file as absent — l’absence honnête, jamais une erreur (relecture #297)', async () => {
-    const options = optionsPour({ 'territoires.json': territoiresFixture, 'run-report.json': null })
+    const options = optionsPour({ 'run-report.json': null, 'vintages.json': null })
 
     await expect(chargerFichier('run-report', options)).resolves.toBeNull()
     await expect(chargerFichier('vintages', options)).resolves.toBeNull()
@@ -131,7 +129,7 @@ describe('chargerFichier — the retained per-file seam', () => {
     }
 
     await expect(
-      chargerFichier('territoires', { baseUrl: 'data/', fetchImpl }),
+      chargerFichier('run-report', { baseUrl: 'data/', fetchImpl }),
     ).rejects.toMatchObject({ kind: 'fetch' })
   })
 
@@ -164,8 +162,8 @@ describe('chargerFichier — the retained per-file seam', () => {
       return { ok: false, status: 404, json: async () => ({}) }
     }
 
-    await chargerFichier('territoires', { fetchImpl }).catch(() => {})
+    await chargerFichier('run-report', { fetchImpl }).catch(() => {})
 
-    expect(demandees[0]).toBe('/data/territoires.json')
+    expect(demandees[0]).toBe('/data/run-report.json')
   })
 })
