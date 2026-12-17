@@ -5,8 +5,9 @@
  * Le noyau commun (types du modèle, index des cohortes, échelle numérique,
  * recoloration, sources servies) vit sous `core/` ; chaque type de Figure
  * compose dans son module (`nuage/`, `barres/`). Ce fichier ne fait qu'aiguiller
- * vers le bon compositeur — aucune règle propre à un type n'y vit — et
- * ré-exporte le noyau pour que les imports existants continuent de fonctionner.
+ * vers la facette de composition de la marque — un seul point de dispatch,
+ * aucune règle propre à un type n'y vit — et ré-exporte le noyau pour que les
+ * imports existants continuent de fonctionner.
  * Fonction pure, testée depuis ses entrées : aucun fait n'est inventé ici, une
  * valeur absente ou masquée est comptée « non tracée », jamais tracée comme zéro.
  */
@@ -15,16 +16,13 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
 import type { ThemeMetadata } from '@/payload/types'
 
-import { composeFigureBarres, sourcesDesBarres } from './barres/modele'
-import { cellulesLiees, sourcesOfReads } from './core/cohortes'
-import { lecturesFiltre, niveauxMembresFiltre } from './core/filtre'
+import { cellulesLieesDepuisComposition } from './core/cohortes'
+import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { ComposeFigureInput, FigureModel } from './core/types'
-import { composeFigureCourbe, sourcesDesCourbes } from './courbe/modele'
 import type { FigureDiscoveryResource } from './discovery'
-import { composeFigureNuage } from './nuage/modele'
 import type { CahierFigureSpec } from './types'
 
-export { cellulesLiees, indexCohorts } from './core/cohortes'
+export { indexCohorts } from './core/cohortes'
 export type { CohortIndexMap } from './core/cohortes'
 export type {
   ComposeFigureInput, FigureAxis, FigureColourBand, FigureColourLegend, FigureLegendEntry,
@@ -38,18 +36,20 @@ export { recolourFigure } from './core/recolour'
 export { lignesInfobulleNuage } from './nuage/infobulle'
 export type { LigneInfobulleNuage } from './nuage/infobulle'
 
+/** Toutes les Cellules liées d'une Figure (dispatch par facette de composition). */
+export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+  const composition = compositionMarquePourSpec(spec)
+  return cellulesLieesDepuisComposition(spec, composition.cellulesBase(spec), composition.filtresUnits(spec))
+}
+
 /**
  * Compose le modèle d'une Figure. Le Préréglage n'est pas lu : seuls les
  * `mark` et `encodings` décident du rendu, ce qui garde les Préréglages en
  * données au-dessus de la grammaire.
+ * Un seul point de dispatch : la facette de composition de la marque.
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
-  // Un seul point de dispatch par type de Figure : la composition Barres vit
-  // dans son module (#1369), celle du Nuage dans le sien (#1375), celle de la
-  // Courbe dans `courbe/` (#1471).
-  if (input.spec.mark === 'bar' && input.spec.bars) return composeFigureBarres(input)
-  if (input.spec.mark === 'line' && input.spec.courbe) return composeFigureCourbe(input)
-  return composeFigureNuage(input)
+  return compositionMarquePourSpec(input.spec).composer(input)
 }
 
 /** Les sources servies d'une Figure seule, pour la page Sources du Cahier. */
@@ -58,17 +58,7 @@ export function figureSources(
   cohorts: readonly AdmittedCohort[],
   discovery: readonly FigureDiscoveryResource[] = [],
 ): CohortSource[] {
-  if (spec.bars) return sourcesDesBarres(spec, cohorts)
-  if (spec.courbe) return sourcesDesCourbes(spec, cohorts, discovery)
-  const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  // Filtre de population (#1089) : prédicats et recalculs se lisent à leurs niveaux.
-  const reads = [
-    ...cellulesLiees(spec).map((cell) => ({ cell, level: spec.rows.level })),
-    ...lecturesFiltre(spec.filtre),
-    ...niveauxMembresFiltre(spec.filtre, spec.rows.level)
-      .flatMap((niveau) => cellulesLiees(spec).map((cell) => ({ cell, level: niveau }))),
-  ]
-  return sourcesOfReads(reads, byKey)
+  return compositionMarquePourSpec(spec).sourcesServies(spec, cohorts, discovery)
 }
 
 /**

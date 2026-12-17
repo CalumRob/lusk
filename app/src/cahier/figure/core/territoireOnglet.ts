@@ -30,6 +30,7 @@ import type { FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
 import type { FiltreExpression, FiltreSpecData } from './filtre'
 import { combinerFiltresEt, rangNiveau, resoudreFiltre } from './filtre'
+import { compositionMarqueOuNuage, markPourModeFiltre } from './registreCompositions'
 import {
   compterMembresGenerateur, copierSource, idParentModele, resoudreTerritoire, sourceDeBinding,
 } from './generateur'
@@ -422,7 +423,7 @@ export function grouperCiblesDialogue(
   const vus = new Set<string>()
   for (const cible of cibles) {
     const source = sourceDeBinding(cible.binding)
-    const segmentKey = mode === 'barres' ? cible.key : null
+    const segmentKey = compositionMarqueOuNuage(markPourModeFiltre(mode)).cleFiltreSegmentDialogue(cible.key)
     const filtreSegment = segmentKey ? filtresSegments[segmentKey] ?? null : null
     const cle = `${JSON.stringify(source)}|${JSON.stringify(filtreSegment)}`
     if (vus.has(cle)) continue

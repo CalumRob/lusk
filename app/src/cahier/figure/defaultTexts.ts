@@ -8,6 +8,7 @@ import type { CohortSource } from '@/atelier/types'
 import {
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL,
 } from '../content'
+import { compositionMarqueOuNuage } from './core/registreCompositions'
 import type { FigureModel } from './core/types'
 import { sourcesLigne } from './sources'
 
@@ -65,9 +66,7 @@ export function textesParDefautDeFigure(
     // légende est rendue entrée par entrée (glyphe + libellé éditable), comme
     // celle du Nuage. Le nœud reste dans le document, sans contenu par défaut.
     figureLegend: ecrit.legend ? ''
-      : modele?.bars || modele?.courbe ? ''
-        : modele?.colourLegend ? modele.colourLegend.title
-          : (modele?.legend?.entries?.[0]?.label ?? ''),
+      : (modele ? (compositionMarqueOuNuage(modele.mark).texteLegendeDefaut(modele) ?? '') : ''),
     figureSource: source,
   }
 }

@@ -23,7 +23,7 @@ import {
   parserCibleSegment, sousBarres,
 } from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
-import type { FiltreSpecData } from '../core/filtre'
+import type { FiltreSpecData } from '../core/filtreNotions'
 import { copierSource, sourceDeBinding } from '../core/generateur'
 import { alphaStockee } from '../core/alpha'
 import type { FigureCell, FigureLevel } from '../types'

@@ -26,8 +26,8 @@ import type { FigureCourbeSerie, FigureCourbeSpec } from '../courbe/types'
 import { idSerie } from '../courbe/types'
 import type { FigureLevel } from '../types'
 import type { CohortIndexMap } from './cohortes'
-import type { ContexteFiltre, FiltreExpression, FiltreSpecData } from './filtre'
-import { combinerFiltresEt, membresAuNiveau, rangNiveau, resoudreFiltre } from './filtre'
+import type { ContexteFiltre, FiltreExpression, FiltreSpecData } from './filtreNotions'
+import { combinerFiltresEt, membresAuNiveau, rangNiveau, resoudreFiltre } from './filtreNotions'
 import type { FigureDiscoveryResource } from '../discovery'
 
 /** Le territoire que la référence porte : sa région, jamais un identifiant ou un nom écrit ici. */
