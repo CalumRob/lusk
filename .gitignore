@@ -75,6 +75,7 @@
 # The Modèle idea-board: exploration notes taken one Modèle at a time (#1484).
 !/docs/modeles/
 !/docs/modeles/idea-board.md
+!/docs/modeles/inspirations.md
 # Le prototype #499 (jetable) : son dossier de revue — README + captures —
 # est l'artefact de décision versionné, comme les rapports d'audit des
 # PRs #451/#452/#455/#491.
