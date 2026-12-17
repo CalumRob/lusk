@@ -1,4 +1,5 @@
 import { comparisonScopeLabel } from './comparisonScopeLabel'
+import { formatNombreFr } from './nombreFr'
 import { LIBELLES_STATISTIQUE_REFERENCE, MOBILITE_RESEAU_MODE_LABELS, libelleStatistiqueReference } from './territoryFacts'
 import type {
   ComparisonReference,
@@ -90,7 +91,7 @@ function text(value: string): TextSegment {
 }
 
 function formatNumber(value: number, maximumFractionDigits = 1): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits }).format(value)
+  return formatNombreFr(value, maximumFractionDigits)
 }
 
 function numericValue(fact: NumericFact): number | null {

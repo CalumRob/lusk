@@ -245,7 +245,12 @@ function verifierAlignement(colonnes: readonly { readonly length: number }[]): v
   }
 }
 
+const groupesValides = new WeakMap<Groupe, number>()
+
 function verifierGroupe(groupe: Groupe, taille: number): void {
+  // A group is validated once per array and size (#1561): comparison and rank
+  // calls reuse the same group across every figure of a render.
+  if (groupesValides.get(groupe) === taille) return
   const vus = new Set<number>()
   for (const index of groupe) {
     if (!Number.isInteger(index) || index < 0 || index >= taille) {
@@ -254,6 +259,7 @@ function verifierGroupe(groupe: Groupe, taille: number): void {
     if (vus.has(index)) throw new RangeError(`Index de groupe répété : ${index}`)
     vus.add(index)
   }
+  groupesValides.set(groupe, taille)
 }
 
 /**
@@ -516,8 +522,15 @@ interface IndexOfficiels {
 
 const indexOfficielsParReference = new WeakMap<Reference, IndexOfficiels>()
 
-const cleIndicesGroupe = (groupe: Groupe): string =>
-  [...groupe].sort((a, b) => a - b).join(',')
+const clesIndicesGroupeMemoisees = new WeakMap<Groupe, string>()
+
+const cleIndicesGroupe = (groupe: Groupe): string => {
+  const existante = clesIndicesGroupeMemoisees.get(groupe)
+  if (existante !== undefined) return existante
+  const cle = [...groupe].sort((a, b) => a - b).join(',')
+  clesIndicesGroupeMemoisees.set(groupe, cle)
+  return cle
+}
 
 function indexOfficiels(reference: Reference): IndexOfficiels {
   const existant = indexOfficielsParReference.get(reference)
@@ -905,6 +918,74 @@ export interface CohorteLoi extends CohorteAlignee {
   readonly kind: 'moyenne_poolee' | CombinaisonValeur
 }
 
+interface VueCohorteMemoisee {
+  readonly valeurs: (number | null)[]
+  readonly numerateurs: (number | null)[]
+  readonly denominateurs: (number | null)[]
+  readonly statuts: readonly CelluleStatus[]
+}
+
+const vuesCohortesMemoisees = new WeakMap<readonly ValeurCohorteLoi[], VueCohorteMemoisee>()
+const indexParCleCohortes = new WeakMap<readonly ValeurCohorteLoi[], ReadonlyMap<string, number>>()
+
+/** Deterministic per-cellule projections, derived once per acquired cohort array. */
+function vueCohorte(values: readonly ValeurCohorteLoi[]): VueCohorteMemoisee {
+  const existante = vuesCohortesMemoisees.get(values)
+  if (existante) return existante
+  const vue: VueCohorteMemoisee = {
+    valeurs: values.map((value) => (aValeur(value.status, value.value) ? value.value : null)),
+    numerateurs: values.map((value) => value.numerateur ?? null),
+    denominateurs: values.map((value) => value.denominateur ?? null),
+    statuts: values.map((value) => value.status),
+  }
+  vuesCohortesMemoisees.set(values, vue)
+  return vue
+}
+
+function indexParCleCohorte(values: readonly ValeurCohorteLoi[]): ReadonlyMap<string, number> {
+  const existant = indexParCleCohortes.get(values)
+  if (existant) return existant
+  const index = new Map<string, number>()
+  values.forEach((value, position) => index.set(`${value.type}:${value.territory}`, position))
+  indexParCleCohortes.set(values, index)
+  return index
+}
+
+interface IndexNiveauReference {
+  readonly count: number
+  readonly parPosition: Int32Array
+  readonly premierId: string
+  readonly dernierId: string
+}
+
+const indexNiveauxParReference = new WeakMap<Reference, Map<TypeTerritoire, IndexNiveauReference>>()
+
+/** Reference position -> index among the level's members, in reference order. */
+function indexNiveau(reference: Reference, level: TypeTerritoire): IndexNiveauReference {
+  let parNiveau = indexNiveauxParReference.get(reference)
+  if (parNiveau === undefined) {
+    parNiveau = new Map()
+    indexNiveauxParReference.set(reference, parNiveau)
+  }
+  const existant = parNiveau.get(level)
+  if (existant) return existant
+  const parPosition = new Int32Array(reference.membres.length)
+  parPosition.fill(-1)
+  let count = 0
+  let premierId = ''
+  let dernierId = ''
+  reference.membres.forEach((membre, position) => {
+    if (membre.type !== level) return
+    if (count === 0) premierId = membre.id
+    dernierId = membre.id
+    parPosition[position] = count
+    count += 1
+  })
+  const index: IndexNiveauReference = { count, parPosition, premierId, dernierId }
+  parNiveau.set(level, index)
+  return index
+}
+
 /** Result of the one law for a group over acquired cohortes. */
 export interface ResultatStatistiqueCohortes {
   readonly kind: 'moyenne_poolee' | CombinaisonValeur
@@ -932,7 +1013,18 @@ export function statistiqueCohortes(
   reference: Reference,
   groupe: Groupe,
 ): ResultatStatistiqueCohortes {
-  const indexParCle = new Map(cohorte.values.map((value, index) => [`${value.type}:${value.territory}`, index]))
+  const values = cohorte.values
+  const niveau = indexNiveau(reference, cohorte.level)
+  const aligneNiveau = values.length === niveau.count && niveau.count > 0
+    && (niveau.count === 1 || (values[0]!.territory === niveau.premierId
+      && values[values.length - 1]!.territory === niveau.dernierId))
+  const indexDe = (position: number, membre: MembreReference): number | undefined => {
+    if (aligneNiveau) {
+      const index = niveau.parPosition[position] ?? -1
+      return index >= 0 ? index : undefined
+    }
+    return indexParCleCohorte(values).get(`${membre.type}:${membre.id}`)
+  }
   const indicesGroupe: number[] = []
   const membresEligibles: string[] = []
   for (const position of groupe) {
@@ -940,10 +1032,10 @@ export function statistiqueCohortes(
     if (!membre) {
       throw new RangeError(`Position de groupe hors référence : ${position}.`)
     }
-    const index = indexParCle.get(`${membre.type}:${membre.id}`)
+    const index = indexDe(position, membre)
     if (index === undefined) continue
     indicesGroupe.push(index)
-    const value = cohorte.values[index]!
+    const value = values[index]!
     if (aValeur(value.status, value.value)) membresEligibles.push(membre.id)
   }
   const eligibles = membresEligibles.length
@@ -968,14 +1060,15 @@ export function statistiqueCohortes(
     }
   }
 
+  const vue = vueCohorte(values)
   let statistique: StatistiqueGroupe
   let genre: GenreNombre
   if (cohorte.kind === 'moyenne_poolee') {
     statistique = moyennePoolee(
       {
-        numerateurs: cohorte.values.map((value) => value.numerateur ?? null),
-        denominateurs: cohorte.values.map((value) => value.denominateur ?? null),
-        statuts: cohorte.values.map((value) => value.status),
+        numerateurs: vue.numerateurs,
+        denominateurs: vue.denominateurs,
+        statuts: vue.statuts,
       },
       indicesGroupe,
       cohorte.echelle ?? 1,
@@ -984,8 +1077,8 @@ export function statistiqueCohortes(
   } else {
     statistique = combinerValeurs(
       {
-        valeurs: cohorte.values.map((value) => (aValeur(value.status, value.value) ? value.value : null)),
-        statuts: cohorte.values.map((value) => value.status),
+        valeurs: vue.valeurs,
+        statuts: vue.statuts,
       },
       indicesGroupe,
       cohorte.kind,
@@ -1090,26 +1183,61 @@ export interface ClassementGroupe {
 export function rangs(valeurs: ValeursAlignees, groupe: Groupe): ClassementGroupe {
   verifierAlignement([valeurs.valeurs, valeurs.statuts])
   verifierGroupe(groupe, valeurs.valeurs.length)
-  const retenues: number[] = []
-  const parMembre = groupe.map((index) => {
+  const parValeurMembre: (number | null)[] = new Array(groupe.length)
+  const frequences = new Map<number, number>()
+  let eligibles = 0
+  for (let i = 0; i < groupe.length; i += 1) {
+    const index = groupe[i]!
     const valeur = valeurs.valeurs[index]
-    if (!aValeur(valeurs.statuts[index], valeur)) return null
-    retenues.push(valeur)
-    return valeur
-  })
-  const ordonnees = [...retenues].sort((a, b) => b - a)
+    if (!aValeur(valeurs.statuts[index], valeur)) {
+      parValeurMembre[i] = null
+      continue
+    }
+    parValeurMembre[i] = valeur
+    frequences.set(valeur, (frequences.get(valeur) ?? 0) + 1)
+    eligibles += 1
+  }
+  const uniques = [...frequences.keys()].sort((a, b) => b - a)
   const parValeur = new Map<number, { position: number; exAequo: number }>()
-  ordonnees.forEach((valeur, index) => {
-    const existant = parValeur.get(valeur)
-    if (existant) existant.exAequo += 1
-    else parValeur.set(valeur, { position: index + 1, exAequo: 1 })
-  })
+  let position = 1
+  for (const valeur of uniques) {
+    const exAequo = frequences.get(valeur)!
+    parValeur.set(valeur, { position, exAequo })
+    position += exAequo
+  }
   return {
     // A fresh object per member: tied members never share one mutable record.
-    rangs: parMembre.map((valeur) => valeur === null
+    rangs: parValeurMembre.map((valeur) => valeur === null
       ? { position: null, exAequo: null }
       : { ...parValeur.get(valeur)! }),
-    eligibles: retenues.length,
-    manquants: groupe.length - retenues.length,
+    eligibles,
+    manquants: groupe.length - eligibles,
   }
+}
+
+/**
+ * Rangs de compétition d'un seul membre d'un groupe (même loi que `rangs` :
+ * 1 = valeur la plus haute, ex æquo comptés) sans classer tous les membres :
+ * le focal d'un groupe de 1 200 communes ne paie ni tri ni objet par membre.
+ */
+export function rangMembre(
+  valeurs: ValeursAlignees,
+  groupe: Groupe,
+  indexMembre: number,
+): { position: number; exAequo: number; eligibles: number } | null {
+  verifierAlignement([valeurs.valeurs, valeurs.statuts])
+  verifierGroupe(groupe, valeurs.valeurs.length)
+  const focal = valeurs.valeurs[indexMembre]
+  if (!aValeur(valeurs.statuts[indexMembre], focal)) return null
+  let meilleurs = 0
+  let egaux = 0
+  let eligibles = 0
+  for (const index of groupe) {
+    const valeur = valeurs.valeurs[index]
+    if (!aValeur(valeurs.statuts[index], valeur)) continue
+    eligibles += 1
+    if (valeur > focal) meilleurs += 1
+    else if (valeur === focal) egaux += 1
+  }
+  return { position: meilleurs + 1, exAequo: egaux, eligibles }
 }

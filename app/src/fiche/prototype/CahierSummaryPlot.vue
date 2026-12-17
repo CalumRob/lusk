@@ -14,6 +14,7 @@ import type {
 import type { ContentFact } from '@/fiche/content/themeContent'
 import type { MobiliteAccessMode } from '@/fiche/content/territoryFacts'
 import { MOBILITE_INACCESSIBLE_LABEL, MOBILITE_MODE_LABELS } from '@/fiche/content/territoryFacts'
+import { formatNombreFr } from '@/fiche/content/nombreFr'
 import CahierFigureAxes from './CahierFigureAxes.vue'
 import CahierFigureAxisLabels from './CahierFigureAxisLabels.vue'
 import CahierFigureTooltip from './CahierFigureTooltip.vue'
@@ -58,7 +59,7 @@ const inaccessiblePatternId = `summary-inaccessible-${props.metric}`
 const modeLabels = computed(() => props.modeLabels ?? MOBILITE_MODE_LABELS)
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
+  return formatNombreFr(value)
 }
 
 function comparisonValue(mode: MobiliteAccessMode): number | null {

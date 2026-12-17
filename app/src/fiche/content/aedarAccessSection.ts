@@ -134,10 +134,60 @@ function rampEvidence(
  * Fails closed: an error result never reaches this seam (the wrapper keeps the
  * production content and shows the honest unavailable state instead).
  */
+const cacheSectionsAedar = new WeakMap<object, Map<string, unknown>>()
+
+function memoSection<T>(owner: object, cle: string, construire: () => T): T {
+  let parCle = cacheSectionsAedar.get(owner)
+  if (parCle === undefined) {
+    parCle = new Map()
+    cacheSectionsAedar.set(owner, parCle)
+  }
+  if (parCle.has(cle)) return parCle.get(cle) as T
+  const section = construire()
+  parCle.set(cle, section)
+  return section
+}
+
+const idsObjets = new WeakMap<object, number>()
+let prochainIdObjet = 1
+
+function idObjet(valeur: object | null | undefined): string {
+  if (valeur === null || valeur === undefined) return '-'
+  let id = idsObjets.get(valeur)
+  if (id === undefined) {
+    id = prochainIdObjet
+    prochainIdObjet += 1
+    idsObjets.set(valeur, id)
+  }
+  return String(id)
+}
+
+function cleOptionsAedar(
+  territory: Pick<TerritoryIdentity, 'type' | 'code' | 'name'>,
+  options: AedarAccessSectionOptions,
+): string {
+  return [
+    territory.type, territory.code, territory.name,
+    options.reference?.label ?? '', options.reference?.territory.type ?? '', options.reference?.territory.id ?? '',
+    idObjet(options.reference?.data), idObjet(options.comparison), idObjet(options.comparisonRequest),
+    options.comparisonRequest?.intent.kind ?? '', options.comparisonRequest?.label ?? '',
+    options.comparisonPending ? '1' : '0', options.comparisonAccessibleLabel ?? '',
+  ].join('|')
+}
+
 export function aedarAccessSection(
   data: AedarTerritorySummary,
   territory: TerritoryIdentity,
   options: AedarAccessSectionOptions = {},
+): AedarAccessSection {
+  return memoSection(data, `access|${cleOptionsAedar(territory, options)}`, () =>
+    construireAedarAccessSection(data, territory, options))
+}
+
+function construireAedarAccessSection(
+  data: AedarTerritorySummary,
+  territory: TerritoryIdentity,
+  options: AedarAccessSectionOptions,
 ): AedarAccessSection {
   const values = aedarTimeRampSummary(data)
   const candidate = options.reference
@@ -216,7 +266,11 @@ export function aedarAccessSection(
   }
 }
 
+const cacheSourcesEvidence = new WeakMap<object, AedarEvidenceSource[]>()
+
 function aedarEvidenceSources(data: AedarReady | AedarTerritorySummary): AedarEvidenceSource[] {
+  const existantes = cacheSourcesEvidence.get(data)
+  if (existantes) return existantes
   // Same shared source line as every other cahier figure: the descriptor's
   // attribution as written, the vintage edition, licence and url. No second
   // credit format and no internal code name. Credit EVERY source read, deduped
@@ -236,7 +290,9 @@ function aedarEvidenceSources(data: AedarReady | AedarTerritorySummary): AedarEv
     contentVersion,
     referenceContentVersion: data.referenceContentVersion,
   }))
-  return uniqueSources(mapped)
+  const uniques = uniqueSources(mapped)
+  cacheSourcesEvidence.set(data, uniques)
+  return uniques
 }
 
 /** Read the producer-published 15-minute means; the app never rebuilds them from TYPEQU facts. */
@@ -314,6 +370,15 @@ export function aedarCarAccessOverviewSection(
   data: AedarTerritorySummary,
   territory: TerritoryIdentity,
   options: AedarAccessSectionOptions = {},
+): AedarCarAccessOverviewSection {
+  return memoSection(data, `overview|${cleOptionsAedar(territory, options)}`, () =>
+    construireAedarCarAccessOverviewSection(data, territory, options))
+}
+
+function construireAedarCarAccessOverviewSection(
+  data: AedarTerritorySummary,
+  territory: TerritoryIdentity,
+  options: AedarAccessSectionOptions,
 ): AedarCarAccessOverviewSection {
   const horizonMinutes = AEDAR_PROTOTYPE_HORIZON_MINUTES
   const means = carAccessMeans(data)
@@ -411,6 +476,10 @@ export function aedarPendingCarAccessOverviewSection(territory: TerritoryIdentit
 
 /** The ordered access profile is a distinct section, not another figure in the access/ramp section. */
 export function aedarEquipmentProfileSection(data: AedarReady): AedarEquipmentProfileSection {
+  return memoSection(data, 'profile', () => construireAedarEquipmentProfileSection(data))
+}
+
+function construireAedarEquipmentProfileSection(data: AedarReady): AedarEquipmentProfileSection {
   const availability = classifyAedarEquipmentTypes(data.facts, {
     horizonMinutes: AEDAR_PROTOTYPE_HORIZON_MINUTES,
   }).status
@@ -447,6 +516,20 @@ export function aedarEquipmentProfileSection(data: AedarReady): AedarEquipmentPr
 }
 
 export function aedarEquipmentExplorerSection(data: AedarReady, options: AedarAccessSectionOptions = {}): AedarEquipmentExplorerSection {
+  const cle = [
+    'explorer', options.reference?.label ?? '', options.reference?.territory.type ?? '',
+    options.reference?.territory.id ?? '', idObjet(options.reference?.data),
+    idObjet(options.comparison), idObjet(options.comparisonRequest),
+    options.comparisonRequest?.intent.kind ?? '',
+    options.comparisonRequest?.label ?? '', options.comparisonPending ? '1' : '0',
+  ].join('|')
+  return memoSection(data, cle, () => construireAedarEquipmentExplorerSection(data, options))
+}
+
+function construireAedarEquipmentExplorerSection(
+  data: AedarReady,
+  options: AedarAccessSectionOptions,
+): AedarEquipmentExplorerSection {
   const source = data.provenance.sources[0]
   const summarySource = options.reference?.data.provenance.sources[0]
   const reference = options.reference && data.contentVersion === options.reference.data.aedarContentVersion
@@ -494,6 +577,26 @@ export function aedarEquipmentExplorerSection(data: AedarReady, options: AedarAc
   }
 }
 
+const cacheDiversityLoss = new WeakMap<object, WeakMap<object, AedarDiversityLossSection>>()
+
+function diversityLossMemoisee(
+  metadata: AedarDiversityLossMapMetadata,
+  owner: object,
+  territory: TerritoryIdentity,
+  sources: AedarEvidenceSource[],
+): AedarDiversityLossSection {
+  let parProprietaire = cacheDiversityLoss.get(metadata)
+  if (parProprietaire === undefined) {
+    parProprietaire = new WeakMap()
+    cacheDiversityLoss.set(metadata, parProprietaire)
+  }
+  const existante = parProprietaire.get(owner)
+  if (existante !== undefined) return existante
+  const section = aedarDiversityLossSection(metadata, territory, sources)
+  parProprietaire.set(owner, section)
+  return section
+}
+
 type AedarPrototypeSectionsWithoutLoss = [AedarCarAccessOverviewSection, AedarAccessSection, AedarEquipmentProfileSection, AedarEquipmentExplorerSection]
 type AedarPrototypeSectionsWithLoss = [AedarCarAccessOverviewSection, AedarDiversityLossSection, AedarAccessSection, AedarEquipmentProfileSection, AedarEquipmentExplorerSection]
 
@@ -531,8 +634,13 @@ export function aedarPrototypeSections(
     indicators: [], evidence: null, provenance: [], lecture: null, explorationTargets: [],
   }
   if (options.lossMapMetadata) {
-    return [carOverview, aedarDiversityLossSection(options.lossMapMetadata, territory,
-      summary ? aedarEvidenceSources(summary) : detail ? aedarEvidenceSources(detail) : []), access, equipmentProfile, equipmentExplorer]
+    const diversity = diversityLossMemoisee(
+      options.lossMapMetadata,
+      summary ?? detail ?? territory,
+      territory,
+      summary ? aedarEvidenceSources(summary) : detail ? aedarEvidenceSources(detail) : [],
+    )
+    return [carOverview, diversity, access, equipmentProfile, equipmentExplorer]
   }
   return [carOverview, access, equipmentProfile, equipmentExplorer]
 }

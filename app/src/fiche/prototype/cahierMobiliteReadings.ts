@@ -25,6 +25,7 @@ import { comparaisonSansStatistique, libelleStatistiqueReference, type Compariso
 import { formatServedRank, formatServedRankAria, puceRangDirection } from '@/fiche/figureGrammaire'
 import { LIBELLES_DIRECTION } from '@/methodes/indicateurs'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
+import { formatNombreFr } from '@/fiche/content/nombreFr'
 
 /**
  * Narrow native inputs: the readings consume exactly the fields the screen
@@ -57,7 +58,7 @@ export const MOBILITE_UNAVAILABLE_LABEL = 'Indisponible'
 export const MOBILITE_MISSING_LABEL = 'Libellé indisponible'
 
 export function formatMobiliteBarValue(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value)
+  return formatNombreFr(value, 2)
 }
 
 export function mobiliteFiniteValue(value: number | null | undefined): number | null {
@@ -141,7 +142,7 @@ export function mobiliteComparisonAria(
 
 /** The scalar's own number formatter; the row label and unit stay separate. */
 export function mobiliteRatioNumber(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
+  return formatNombreFr(value)
 }
 
 /** The producer's own scale, never re-based: the scalar placeholder `%VALUE%` is this number. */
@@ -557,8 +558,7 @@ export function mobiliteShareVisibleLabel(value: number | null, figure: CahierMo
 export function mobiliteSharePreciseLabel(value: number | null, figure: CahierMobiliteShareInput): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
-      .format(value)} ${mobiliteShareDisplayUnit(figure)}`
+    : `${formatNombreFr(value, 4)} ${mobiliteShareDisplayUnit(figure)}`
 }
 
 export interface CahierMobiliteShareDetail {
@@ -664,18 +664,18 @@ export function mobiliteShareStateMessage(options: {
 export function mobiliteCurveVisiblePercent(value: number | null): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
+    : formatNombreFr(value)
 }
 
 export function mobiliteCurveAriaPercent(value: number | null, unit: string): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
-    : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} ${unit}`
+    : `${formatNombreFr(value)} ${unit}`
 }
 
 export function mobiliteCurveTickLabel(tick: { label: string }, axisValue: number): string {
   if (axisValue > 0 && axisValue < 60 && !/min/iu.test(tick.label)) {
-    return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(axisValue)} min`
+    return `${formatNombreFr(axisValue, 0)} min`
   }
   return tick.label
 }

@@ -33,14 +33,18 @@ import { readonly, ref, type Ref } from 'vue'
 
 import { TRANSPORT_DEADLINE_MS, withTransportDeadline } from '../payload/transportDeadline'
 import {
+  attacherLectureRessource,
   decoderCatalogue,
   decoderReference,
   decoderRessourceLue,
   type Catalogue,
   type FiltreRessource,
+  type OptionsDecoderRessource,
   type Reference,
   type RessourceLue,
+  type RessourceLueDonnees,
 } from './contrat'
+import type { ReponseDecodage, RequeteDecodage } from './decodage.worker'
 import {
   ErreurContrat,
   ErreurDelaiDepasse,
@@ -220,6 +224,127 @@ async function lireJson(
   return brut
 }
 
+/**
+ * Same bounded GET as `lireJson`, returning the raw body text so the Worker
+ * can parse it off the main thread (#1561). Typed errors and the session
+ * revalidation stay identical.
+ */
+async function lireTexte(session: SessionDonnees, chemin: string): Promise<string> {
+  verifierSession(session, chemin)
+  const fetchImpl = session.fetchImpl
+  const texte = await withTransportDeadline(
+    async (signal) => {
+      let reponse: Response
+      try {
+        reponse = await fetchImpl(chemin, { signal })
+      } catch (cause) {
+        throw new ErreurReseau(
+          chemin,
+          `La lecture v2 est impossible : ${cause instanceof Error ? cause.message : String(cause)}.`,
+        )
+      }
+      if (!reponse.ok) {
+        const detail = await lireDetailErreur(reponse)
+        const erreur = erreurPourReponse(chemin, reponse.status, detail)
+        if (reponse.status === 409) marquerMiseAJour(session)
+        throw erreur
+      }
+      try {
+        return await reponse.text()
+      } catch {
+        throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
+      }
+    },
+    () => new ErreurDelaiDepasse(
+      chemin,
+      `Aucune réponse v2 après ${Math.round(TRANSPORT_DEADLINE_MS / 1000)} s.`,
+    ),
+  )
+  verifierSession(session, chemin)
+  return texte
+}
+
+interface EtatDecodeur {
+  readonly worker: Worker
+  readonly attente: Map<number, { resolve: (reponse: ReponseDecodage) => void; reject: (error: Error) => void }>
+  prochainId: number
+}
+
+let etatDecodeur: EtatDecodeur | null | undefined
+
+function decodageHorsThreadDisponible(): boolean {
+  return typeof Worker !== 'undefined' && import.meta.env.MODE !== 'test'
+}
+
+function obtenirDecodeur(): EtatDecodeur | null {
+  if (etatDecodeur !== undefined) return etatDecodeur
+  try {
+    const worker = new Worker(new URL('./decodage.worker.ts', import.meta.url), { type: 'module' })
+    const etat: EtatDecodeur = { worker, attente: new Map(), prochainId: 1 }
+    worker.addEventListener('message', (event: MessageEvent<ReponseDecodage>) => {
+      const reponse = event.data
+      const pending = etat.attente.get(reponse.id)
+      if (!pending) return
+      etat.attente.delete(reponse.id)
+      pending.resolve(reponse)
+    })
+    worker.addEventListener('error', () => {
+      for (const pending of etat.attente.values()) {
+        pending.reject(new Error('Décodage en arrière-plan interrompu.'))
+      }
+      etat.attente.clear()
+      worker.terminate()
+      if (etatDecodeur === etat) etatDecodeur = null
+    })
+    etatDecodeur = etat
+    return etat
+  } catch {
+    etatDecodeur = null
+    return null
+  }
+}
+
+function decoderSurMain(
+  texte: string,
+  options: OptionsDecoderRessource,
+  chemin: string,
+): { version: string; donnees: RessourceLueDonnees } {
+  let brut: unknown
+  try {
+    brut = JSON.parse(texte)
+  } catch {
+    throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
+  }
+  const version = lireVersionBrute(brut, chemin)
+  const { lecture: _lecture, ...donnees } = decoderRessourceLue(brut, options)
+  return { version, donnees }
+}
+
+async function decoderTexteRessource(
+  texte: string,
+  options: OptionsDecoderRessource,
+  chemin: string,
+): Promise<{ version: string; donnees: RessourceLueDonnees }> {
+  const etat = obtenirDecodeur()
+  if (etat !== null) {
+    const id = etat.prochainId
+    etat.prochainId += 1
+    try {
+      const reponse = await new Promise<ReponseDecodage>((resolve, reject) => {
+        etat.attente.set(id, { resolve, reject })
+        etat.worker.postMessage({ id, texte, options } satisfies RequeteDecodage)
+      })
+      if (!reponse.ok) throw new ErreurContrat(chemin, reponse.message)
+      return { version: reponse.version, donnees: reponse.donnees }
+    } catch (error) {
+      etat.attente.delete(id)
+      if (error instanceof ErreurContrat) throw error
+      // The Worker failed after start: decode on the main thread rather than fail the read.
+    }
+  }
+  return decoderSurMain(texte, options, chemin)
+}
+
 function lireVersionBrute(brut: unknown, chemin: string): string {
   if (!estObjet(brut)) throw new ErreurContrat(chemin, 'Réponse v2 inattendue : objet attendu.')
   const version = brut['reference_version']
@@ -372,15 +497,23 @@ async function chargerRessource(
   const entree = catalogueSession.parId.get(id)
   const chemin = cheminValeurs(id, cibles, filtres, entree?.contentHash)
   verifierSession(session, chemin)
-  const brut = await lireJson(session, chemin)
-  verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
-  const lue = decoderRessourceLue(brut, {
+  const options: OptionsDecoderRessource = {
     id,
     chemin,
     referenceSet: referenceSession.set,
     tailleReference: referenceSession.membres.length,
     ...(cibles === null ? {} : { cibles }),
-  })
+  }
+  if (decodageHorsThreadDisponible()) {
+    const texte = await lireTexte(session, chemin)
+    const decode = await decoderTexteRessource(texte, options, chemin)
+    verifierVersion(session, decode.version, chemin)
+    verifierSession(session, chemin)
+    return attacherLectureRessource(decode.donnees)
+  }
+  const brut = await lireJson(session, chemin)
+  verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
+  const lue = decoderRessourceLue(brut, options)
   verifierSession(session, chemin)
   return lue
 }

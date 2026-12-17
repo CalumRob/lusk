@@ -652,7 +652,7 @@ export function decoderRessourceLue(
     }
   })
 
-  return {
+  return attacherLectureRessource({
     id: resourceId,
     contentHash,
     referenceVersion,
@@ -660,6 +660,21 @@ export function decoderRessourceLue(
     descripteur,
     cibles,
     lignes,
+  })
+}
+
+/** The decoded value fields of a resource read (everything but its read helper). */
+export type RessourceLueDonnees = Omit<RessourceLue, 'lecture'>
+
+/**
+ * Re-attaches the layer's read helper to decoded resource data: the decoder
+ * calls it too, and a payload decoded off the main thread (#1561) arrives
+ * without functions and is completed here.
+ */
+export function attacherLectureRessource(lue: RessourceLueDonnees): RessourceLue {
+  const { id: resourceId, lignes } = lue
+  return {
+    ...lue,
     lecture(ligneIndex: number, position: number): LectureCellule {
       const ligne = lignes[ligneIndex]
       if (ligne === undefined) {

@@ -8,6 +8,7 @@
  * never disagree with the tooltip or the accessible name.
  */
 import type { AedarFact } from '@/fiche/content/aedarV2Contract'
+import { formatNombreFr } from '@/fiche/content/nombreFr'
 import {
   aedarComparisonCell,
   aedarComparisonRank,
@@ -73,7 +74,7 @@ export function aedarRampToTimeRampFigureData(
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
+  return formatNombreFr(value)
 }
 
 /* ------------------------------------------------------------------ *
