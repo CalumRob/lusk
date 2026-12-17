@@ -106,12 +106,8 @@ export function sourcesDesCourbes(
       niveauxMembresFiltre(spec.filtre, lecture.level).map((niveau) => ({ cell: lecture.cell, level: niveau }))),
   ]
   // Variable de Couleur (#1539) : lue au territoire de chaque série.
-  // Lecture tolérante du legacy courbe.colourSource quand la normalisation n'a pas tourné.
-  const legacyColourSource = (courbe as unknown as { colourSource?: unknown }).colourSource
-  const couleur = spec.encodings.colour
-    ?? (legacyColourSource === 'territoire' || legacyColourSource === 'cellule'
-      ? { kind: 'source' as const, par: legacyColourSource }
-      : undefined)
+  // Couleur (#1539) : encodage partagé (source par territoire/indicateur, référence, ou Cellule numérique).
+  const couleur = spec.encodings.colour ?? { kind: 'source' as const, par: 'cellule' as const }
   const couleurCellule = couleur && !estChoixSourceCouleur(couleur) && !estReferenceCouleur(couleur) ? couleur : null
   if (couleurCellule) {
     for (const serie of courbe.series) {
@@ -171,12 +167,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const filtreResolu = resoudreFiltre(spec.filtre)
   const erreurFiltre = filtreResolu.erreur?.message ?? null
   // Couleur (#1539) : encodage partagé (source par territoire/indicateur, référence, ou Cellule numérique).
-  // Lecture tolérante du legacy courbe.colourSource quand la normalisation n'a pas tourné.
-  const legacyColourSource = (courbe as unknown as { colourSource?: unknown }).colourSource
-  const sourceCouleur = spec.encodings.colour
-    ?? (legacyColourSource === 'territoire' || legacyColourSource === 'cellule'
-      ? { kind: 'source' as const, par: legacyColourSource }
-      : undefined)
+  const sourceCouleur = spec.encodings.colour ?? { kind: 'source' as const, par: 'cellule' as const }
   const choixSource = estChoixSourceCouleur(sourceCouleur) ? sourceCouleur.par : null
   const refCouleur = estReferenceCouleur(sourceCouleur) ? attributReference(sourceCouleur.attribute) : undefined
   const celluleCouleurEnc = sourceCouleur && !estChoixSourceCouleur(sourceCouleur) && !estReferenceCouleur(sourceCouleur) ? sourceCouleur : undefined

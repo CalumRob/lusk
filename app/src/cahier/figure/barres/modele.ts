@@ -197,12 +197,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const filtreResolu = resoudreFiltre(spec.filtre)
   const erreurFiltreGlobale = filtreResolu.erreur
   // Couleur (#1539) : encodage partagé (source par territoire/indicateur, référence, ou Cellule numérique).
-  // Lecture tolérante du legacy bars.colourSource quand la normalisation n'a pas tourné (spec brute en mémoire).
-  const legacyColourSource = (barsSpec as unknown as { colourSource?: unknown }).colourSource
-  const sourceCouleur = spec.encodings.colour
-    ?? (legacyColourSource === 'territoire' || legacyColourSource === 'cellule'
-      ? { kind: 'source' as const, par: legacyColourSource }
-      : undefined)
+  const sourceCouleur = spec.encodings.colour ?? { kind: 'source' as const, par: 'cellule' as const }
   const choixSource = estChoixSourceCouleur(sourceCouleur) ? sourceCouleur.par : null
   const refCouleur = estReferenceCouleur(sourceCouleur) ? attributReference(sourceCouleur.attribute) : undefined
   const celluleCouleurEnc = sourceCouleur && !estChoixSourceCouleur(sourceCouleur) && !estReferenceCouleur(sourceCouleur) ? sourceCouleur : undefined
