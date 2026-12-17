@@ -130,6 +130,30 @@ function installerFetchAvecPanne(predicat: (url: string) => boolean): FakeFetchV
   return fetchMock
 }
 
+/** Fixture whose selected URLs stay pending until the test releases them (#1561). */
+function installerFetchAvecAttente(doitAttendre: (url: string) => boolean): {
+  fetchMock: FakeFetchV2
+  libererTout: () => void
+} {
+  const fixture = creerApiV2Fixture({ reference: TERRITOIRES, ressources: ressources() })
+  const attentes: Array<() => void> = []
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.startsWith('/api/') && doitAttendre(url)) {
+      await new Promise<void>((resolve) => { attentes.push(resolve) })
+    }
+    if (url.startsWith('/api/')) return fixture(input as string)
+    return new Response('', { status: 404 })
+  }) as unknown as FakeFetchV2
+  vi.stubGlobal('fetch', fetchMock)
+  return {
+    fetchMock,
+    libererTout: () => {
+      while (attentes.length > 0) attentes.shift()!()
+    },
+  }
+}
+
 async function monter(chemin: string) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(chemin)
@@ -576,6 +600,87 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     expect(wrapper.find('.bouton-comparaison').exists()).toBe(false)
     // Le paramètre est retiré : la Région n'a pas de comparaison.
     expect(router.currentRoute.value.query.comparaison).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('dessine la structure et les chargements AEDAR avant les Cellules, sans « indisponible » (#1561)', async () => {
+    const { libererTout } = installerFetchAvecAttente((url) =>
+      url.startsWith('/api/v2/values/aedar_diversite?') || url.startsWith('/api/v2/values/aedar_part?'))
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    expect(wrapper.find('.cahier-page').exists()).toBe(true)
+    expect(wrapper.find('.fiche-chargement-contenu').exists()).toBe(false)
+    const placeholders = wrapper.findAll('.evidence-placeholder')
+    expect(placeholders.length).toBeGreaterThan(0)
+    expect(placeholders.every((placeholder) => /Chargement des données/i.test(placeholder.text()))).toBe(true)
+    expect(placeholders.some((placeholder) => /indisponible/i.test(placeholder.text()))).toBe(false)
+    expect(wrapper.find('.aedar-waffle-grid').exists()).toBe(false)
+
+    libererTout()
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.aedar-waffle-grid').exists() && wrapper.find('.summary-metrics').exists()) break
+    }
+    expect(wrapper.find('.aedar-waffle-grid').exists()).toBe(true)
+    expect(wrapper.find('.summary-metrics').exists()).toBe(true)
+    expect(wrapper.get('.cahier-page').text()).not.toContain(AEDAR_SECTIONS_UNAVAILABLE_TEXT)
+    wrapper.unmount()
+  })
+
+  it('marque la gaufre en chargement au changement d’horizon, jamais « indisponible » (#1561)', async () => {
+    const { libererTout } = installerFetchAvecAttente((url) =>
+      url.startsWith('/api/v2/values/aedar_part?') && url.includes('horizon=20'))
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.aedar-waffle-grid').exists()) break
+    }
+    expect(wrapper.find('.aedar-waffle-grid').exists()).toBe(true)
+    await wrapper.get('.aedar-travel-time-selector button[aria-label="20 minutes"]').trigger('click')
+    for (let tour = 0; tour < 10; tour += 1) await flushPromises()
+    const choix = wrapper.get('.aedar-travel-time-selector button[aria-label="20 minutes"]')
+    expect(choix.attributes('aria-pressed')).toBe('true')
+    const etat = wrapper.find('.aedar-waffle-state')
+    expect(etat.exists()).toBe(true)
+    expect(etat.text()).toMatch(/Chargement de la répartition pour 20 minutes/i)
+    expect(etat.text()).not.toMatch(/indisponible/i)
+    expect(wrapper.find('.aedar-waffle-grid').exists()).toBe(false)
+
+    libererTout()
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.aedar-waffle-grid').exists()) break
+    }
+    expect(wrapper.find('.aedar-waffle-state').exists()).toBe(false)
+    const grille = wrapper.get('.aedar-waffle-grid')
+    expect(grille.attributes('aria-label')).toMatch(/20 minutes/i)
+    wrapper.unmount()
+  })
+
+  it('passe la comparaison en chargement sans bloquer la structure ni afficher « indisponible » (#1561)', async () => {
+    installerFetch()
+    const { router, wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.summary-metrics').exists() && wrapper.find('.aedar-waffle-grid').exists()) break
+    }
+    expect(wrapper.find('.summary-metrics').exists()).toBe(true)
+    await router.replace({ query: { theme: 'mobilite', comparaison: 'densite' } })
+    // The watcher marks the comparison figures loading and yields a paint
+    // before recomputing: the Cahier structure stays, with a loading state.
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.cahier-page').exists()).toBe(true)
+    const etats = wrapper.findAll('.evidence-placeholder, .cahier-section-state')
+    expect(etats.some((etat) => /Chargement des données/i.test(etat.text()))).toBe(true)
+    expect(etats.some((etat) => /indisponible/i.test(etat.text()))).toBe(false)
+
+    for (let tour = 0; tour < 100; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.summary-metrics').exists()
+        && wrapper.findAll('.evidence-placeholder').length === 0) break
+    }
+    expect(wrapper.find('.summary-metrics').exists()).toBe(true)
+    expect(wrapper.findAll('.evidence-placeholder').length).toBe(0)
+    expect(wrapper.get('.cahier-page').text()).not.toContain(AEDAR_SECTIONS_UNAVAILABLE_TEXT)
     wrapper.unmount()
   })
 
