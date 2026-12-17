@@ -118,6 +118,8 @@ const props = withDefaults(defineProps<{
   ensureDocumentReady?: (() => Promise<void>) | null
   /** Horizon AEDAR courant, détenu par l'acquisition de la page 1. */
   horizonMinutes?: import('@/fiche/content/aedarEquipmentBuckets').AedarEquipmentHorizon | null
+  /** Sections whose Cellules are still being acquired: loading state, never « indisponible ». */
+  sectionsChargement?: readonly string[]
   /**
    * #1286 — one Page at a time: render ONLY the selected Page (a `Cahier` Page
    * chosen from the Sommaire, explicit in the URL `#p=…`, with previous/next at
@@ -125,7 +127,7 @@ const props = withDefaults(defineProps<{
    * continuous-scroll rendering.
    */
   pageUnique?: boolean
-}>(), { aedarChapterActive: true, pdfGenerator: null, ensureDocumentReady: null, horizonMinutes: null, pageUnique: false })
+}>(), { aedarChapterActive: true, pdfGenerator: null, ensureDocumentReady: null, horizonMinutes: null, sectionsChargement: () => [], pageUnique: false })
 const emit = defineEmits<{
   'chapitre-visible': [anchor: string]
   'chapitre-reessayer': [chapter: string]
@@ -516,8 +518,11 @@ interface CahierSectionPresentation {
  * export capture, so readiness can never diverge from what the shell shows.
  */
 function sectionPresentation(section: ContentSection, unitKey: string): CahierSectionPresentation {
-  if (sectionIsLoading(unitKey)) {
-    return { kind: 'loading', message: 'Chargement des données AEDAR…', role: 'status' }
+  if (sectionIsLoading(unitKey) || props.sectionsChargement?.includes(section.key) === true) {
+    const message = unitKey === 'acces-aux-services' || section.key.startsWith('aedar-')
+      ? 'Chargement des données AEDAR…'
+      : 'Chargement des données…'
+    return { kind: 'loading', message, role: 'status' }
   }
   if (unitKey !== 'acces-aux-services' && props.chapitresStatut?.[unitKey] === 'error') {
     return { kind: 'chapter-error', message: 'Lecture indisponible avec les données disponibles.', role: 'note' }

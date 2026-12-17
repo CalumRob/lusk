@@ -22,7 +22,8 @@ withDefaults(defineProps<{
   retryNativeComparison?: () => void
   ensureDocumentReady?: (() => Promise<void>) | null
   horizonMinutes?: import('../content/aedarEquipmentBuckets').AedarEquipmentHorizon | null
-}>(), { ensureDocumentReady: null, horizonMinutes: null })
+  sectionsChargement?: readonly string[]
+}>(), { ensureDocumentReady: null, horizonMinutes: null, sectionsChargement: () => [] })
 const emit = defineEmits<{
   'chapitre-visible': [anchor: string]
   'update:horizonMinutes': [horizon: import('../content/aedarEquipmentBuckets').AedarEquipmentHorizon]
@@ -43,6 +44,7 @@ const pdfGenerator = shallowRef<CahierPdfGenerator | null>((request, options) =>
     :pdf-generator="pdfGenerator"
     :ensure-document-ready="ensureDocumentReady"
     :horizon-minutes="horizonMinutes"
+    :sections-chargement="sectionsChargement"
     @chapitre-visible="emit('chapitre-visible', $event)"
     @update:horizon-minutes="emit('update:horizonMinutes', $event)"
     show-all-units

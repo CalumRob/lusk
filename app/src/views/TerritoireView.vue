@@ -25,8 +25,8 @@ import {
   type ResolutionMobiliteV2,
 } from '@/fiche/mobilite/donneesMobiliteV2'
 import {
-  appliquerSectionsAedarV2, construireDonneesAedarV2, declarationsPage1Aedar,
-  type DonneesAedarV2,
+  appliquerSectionsAedarEnChargement, appliquerSectionsAedarV2, construireDonneesAedarV2,
+  declarationsPage1AedarGroupes, type DeclarationsPage1Groupes, type DonneesAedarV2,
 } from '@/fiche/mobilite/aedarMobiliteV2'
 import { acquireCelluleRefs, prefetchCelluleRefs } from '@/cellules'
 import type { AdmittedCohort, CelluleRefRead } from '@/cellules'
@@ -39,6 +39,7 @@ import {
   etatSession,
   reference as chargerReferenceV2,
   type Catalogue,
+  type MembreReference,
   type Reference,
   type TypeTerritoire,
 } from '@/donnees'
@@ -57,7 +58,7 @@ import {
   type SelectionComparaison,
 } from '@/fiche/comparisonContext'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
-import type { ThemeContent } from '@/fiche/content/themeContent'
+import type { ContentSection, ThemeContent } from '@/fiche/content/themeContent'
 import type { TerritoryFacts } from '@/fiche/content/territoryFacts'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import { echelleContexte } from '@/fiche/echelleContexte'
@@ -186,7 +187,10 @@ watch(resolutionSelection, (resolutionActive) => {
 
 const horizonAedar = ref<AedarEquipmentHorizon>(HORIZON_AEDAR_DEFAUT)
 const cohortsParPage = shallowRef<Partial<Record<PageCahier, readonly AdmittedCohort[]>>>({})
-const aedarEtat = shallowRef<{ cohorts: readonly AdmittedCohort[]; horizon: AedarEquipmentHorizon } | null>(null)
+/** Page 1 AEDAR : summaries/ramps and waffle shares arrive independently (#1561). */
+const cohortesSyntheses = shallowRef<readonly AdmittedCohort[] | null>(null)
+const cohortesPart = shallowRef<readonly AdmittedCohort[] | null>(null)
+const horizonPart = ref<AedarEquipmentHorizon>(HORIZON_AEDAR_DEFAUT)
 /** Pages dont le rechargement en arrière-plan a échoué : elles ne comptent pas comme chargées. */
 const pagesEnEchec = new Set<PageCahier>()
 const pagePrete = ref(false)
@@ -225,9 +229,9 @@ const donneesAedar = computed<DonneesAedarV2 | null>(() => {
   const catalogue = catalogueV2.value
   const res = resolution.value
   const membre = cibleMembre.value
-  const etat = aedarEtat.value
   const facts = faits.value
-  if (!reference || !catalogue || !res || !membre || !etat || !facts) return null
+  if (!reference || !catalogue || !res || !membre || !facts) return null
+  if (cohortesSyntheses.value === null && cohortesPart.value === null) return null
   const focalPos = reference.positionParCle.get(cleTerritoire(membre.type, membre.id))
   if (focalPos === undefined) return null
   return construireDonneesAedarV2({
@@ -237,20 +241,44 @@ const donneesAedar = computed<DonneesAedarV2 | null>(() => {
     focalPos,
     comparaison: res.comparaison,
     territory: facts.territory,
-    cohorts: etat.cohorts,
-    horizon: etat.horizon,
+    cohorts: [...(cohortesSyntheses.value ?? []), ...(cohortesPart.value ?? [])],
+    cohortsSyntheses: cohortesSyntheses.value,
+    cohortsPart: cohortesPart.value,
+    horizon: horizonPart.value,
   })
 })
 
-const legendPerte = ref<AedarDiversityLossMapMetadata>({ status: 'loading', legend: null })
+const legendPerte = shallowRef<AedarDiversityLossMapMetadata>({ status: 'loading', legend: null })
 let sequenceLegende = 0
 
+/** Page 2/3 sections are drawn with the same anchors while their Cellules load. */
+function sectionsEnChargementPage(sections: readonly ContentSection[]): readonly ContentSection[] {
+  return sections.map((section) => ({
+    ...section,
+    availability: 'incomplete' as const,
+    indicators: [],
+    evidence: null,
+    provenance: [],
+    lecture: null,
+  }))
+}
+
 const contenuMobilite = computed<ThemeContent | null>(() => {
-  if (!pagePrete.value || !faits.value) return null
-  const base = resolveMobiliteThemeContent(faits.value, undefined, { accesV2Indisponible: !donneesAedar.value })
-  return donneesAedar.value
-    ? appliquerSectionsAedarV2(base, donneesAedar.value, legendPerte.value)
-    : base
+  const reference = referenceV2.value
+  const catalogue = catalogueV2.value
+  const res = resolution.value
+  const facts = faits.value
+  if (!reference || !catalogue || !res?.cible || !facts) return null
+  const aedar = donneesAedar.value
+  const base = resolveMobiliteThemeContent(facts, undefined, { accesV2Indisponible: aedar === null })
+  const avecAedar = aedar
+    ? appliquerSectionsAedarV2(base, aedar, legendPerte.value)
+    : appliquerSectionsAedarEnChargement(base, facts.territory, legendPerte.value)
+  const units = avecAedar.units.map((unit) => {
+    if (unit.key === PAGE_ACCES || pageChargee(unit.key)) return unit
+    return { ...unit, sections: sectionsEnChargementPage(unit.sections) }
+  }) as ThemeContent['units']
+  return { ...avecAedar, units }
 })
 const paginationCahier = computed(() =>
   contenuMobilite.value
@@ -258,19 +286,37 @@ const paginationCahier = computed(() =>
     : null,
 )
 
+/** Per-figure loading flags: a null evidence frame is loading, never « indisponible ». */
+const sectionsChargement = computed<readonly string[]>(() => {
+  const catalogue = catalogueV2.value
+  const reference = referenceV2.value
+  const res = resolution.value
+  if (!reference || !catalogue || !res?.cible) return []
+  const aedarPresent = ['aedar_diversite', 'aedar_volume', 'aedar_part'].some((id) => catalogue.parId.has(id))
+  const list: string[] = []
+  if (aedarPresent) {
+    if (cohortesSyntheses.value === null) list.push('aedar-car-overview', 'aedar-access')
+    if (cohortesPart.value === null) list.push('aedar-equipment-profile', 'aedar-equipment-explorer')
+  }
+  if (!pageChargee(PAGE_PARTAGE)) list.push('reseaux', 'stationnement-ravitaillement')
+  if (!pageChargee(PAGE_TRANSIT)) list.push('couverture-du-territoire', 'visiter-la-bretagne')
+  return list
+})
+
 // Les légendes des cartes de perte AEDAR sont des actifs statiques (sidecars
-// JSON des images publiées), chargés seulement quand la page 1 est construite.
-watch([faits, donneesAedar, retryFaits], async ([territoire, aedar], _old, onCleanup) => {
+// JSON des images publiées), chargées dès que le territoire est connu : la
+// section des cartes les attend sans bloquer le reste de la page.
+watch([() => faits.value?.territory ?? null, retryFaits], async ([territoire], _old, onCleanup) => {
   const sequence = ++sequenceLegende
   let cancelled = false
   onCleanup(() => { cancelled = true })
-  if (!territoire || !aedar) {
+  if (!territoire) {
     legendPerte.value = { status: 'loading', legend: null }
     return
   }
   legendPerte.value = { status: 'loading', legend: null }
   try {
-    const legend = await fetchAedarDiversityLossMapLegend(territoire.territory)
+    const legend = await fetchAedarDiversityLossMapLegend(territoire)
     if (!cancelled && sequence === sequenceLegende) {
       legendPerte.value = { status: 'ready', legend }
     }
@@ -300,24 +346,38 @@ function pageDepuisUrl(reference: Reference, catalogue: Catalogue, res: Resoluti
     : PAGES_CAHIER[0]!
 }
 
+function membreDe(reference: Reference, res: ResolutionMobiliteV2): MembreReference | null {
+  return res.cible
+    ? reference.parCle.get(cleTerritoire(res.cible.type as TypeTerritoire, res.cible.territoire)) ?? null
+    : null
+}
+
+function groupesDeclarationPage1(
+  reference: Reference,
+  catalogue: Catalogue,
+  res: ResolutionMobiliteV2,
+  horizon: AedarEquipmentHorizon = horizonAedar.value,
+): DeclarationsPage1Groupes {
+  const membre = membreDe(reference, res)
+  if (!membre) return { syntheses: [], part: [], detail: [] }
+  return declarationsPage1AedarGroupes({
+    reference,
+    catalogue,
+    cible: membre,
+    comparaison: res.comparaison,
+    horizon,
+  })
+}
+
 function declarationsPourPage(
   page: PageCahier,
   reference: Reference,
   catalogue: Catalogue,
   res: ResolutionMobiliteV2,
 ): CelluleRefRead[] {
-  const membre = res.cible
-    ? reference.parCle.get(cleTerritoire(res.cible.type as TypeTerritoire, res.cible.territoire))
-    : null
-  if (!membre) return []
   if (page === PAGE_ACCES) {
-    return declarationsPage1Aedar({
-      reference,
-      catalogue,
-      cible: membre,
-      comparaison: res.comparaison,
-      horizon: horizonAedar.value,
-    })
+    const groupes = groupesDeclarationPage1(reference, catalogue, res)
+    return [...groupes.syntheses, ...groupes.part, ...groupes.detail]
   }
   const declarations = declarationsMobiliteV2({ reference, catalogue, resolution: res })
   return page === PAGE_PARTAGE ? [...declarations.partage] : [...declarations.transit]
@@ -325,28 +385,13 @@ function declarationsPourPage(
 
 function pageChargee(page: PageCahier): boolean {
   if (pagesEnEchec.has(page)) return false
-  if (page === PAGE_ACCES) return aedarEtat.value !== null
+  if (page === PAGE_ACCES) return cohortesSyntheses.value !== null && cohortesPart.value !== null
   return cohortsParPage.value[page] !== undefined
 }
 
-function invaliderPage(page: PageCahier): void {
-  if (page === PAGE_ACCES) {
-    aedarEtat.value = null
-    return
-  }
-  if (cohortsParPage.value[page] === undefined) return
-  const suivant = { ...cohortsParPage.value }
-  delete suivant[page]
-  cohortsParPage.value = suivant
-}
-
-function poserCohorts(page: PageCahier, cohorts: readonly AdmittedCohort[], horizon = horizonAedar.value): void {
+function poserCohorts(page: PageCahier, cohorts: readonly AdmittedCohort[]): void {
   pagesEnEchec.delete(page)
-  if (page === PAGE_ACCES) {
-    aedarEtat.value = { cohorts, horizon }
-  } else {
-    cohortsParPage.value = { ...cohortsParPage.value, [page]: cohorts }
-  }
+  if (page !== PAGE_ACCES) cohortsParPage.value = { ...cohortsParPage.value, [page]: cohorts }
 }
 
 function prefetcherAutresPages(
@@ -363,6 +408,17 @@ function prefetcherAutresPages(
   if (lectures.length > 0) void prefetchCelluleRefs(lectures)
 }
 
+/** Lets the browser paint the closed menu / pressed choice / loading state first. */
+function laisserPeindre(): Promise<void> {
+  if (import.meta.env.MODE === 'test') return nextTick().then(() => undefined)
+  return new Promise((resolve) => {
+    const raf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0)
+    raf(() => setTimeout(resolve, 0))
+  })
+}
+
 async function acquerirPage(
   page: PageCahier,
   reference: Reference,
@@ -371,10 +427,80 @@ async function acquerirPage(
   options: { readonly initiale?: boolean; readonly visible?: boolean; readonly horizon?: AedarEquipmentHorizon } = {},
 ): Promise<void> {
   const sequence = sequenceContexte
+  let visibleSequence: number | null = null
+  const marquerVisible = (): void => {
+    pageCourante = page
+    visibleSequence = ++sequenceVisible
+  }
+  const obsolete = (): boolean =>
+    sequence !== sequenceContexte || (visibleSequence !== null && visibleSequence !== sequenceVisible)
+
+  if (page === PAGE_ACCES) {
+    if (!options.initiale && pageChargee(PAGE_ACCES)) {
+      if (options.visible) {
+        pageCourante = PAGE_ACCES
+        pagePrete.value = true
+        erreurFaits.value = null
+        statutFaits.value = 'ready'
+      }
+      return
+    }
+    if (options.visible) marquerVisible()
+    const horizonChoisi = options.horizon ?? horizonAedar.value
+    const groupes = groupesDeclarationPage1(reference, catalogue, res, horizonChoisi)
+    statutFaits.value = 'loading'
+    erreurFaits.value = null
+    // The explorer's own detail read uses the same session cache; warming it
+    // here never delays the page structure or the summary frame.
+    if (groupes.detail.length > 0) void prefetchCelluleRefs(groupes.detail)
+    let echec: unknown = null
+    const synthesesChargees = cohortesSyntheses.value
+    const partChargee = cohortesPart.value !== null && horizonPart.value === horizonChoisi
+      ? cohortesPart.value
+      : null
+    const pSyntheses = groupes.syntheses.length === 0
+      ? Promise.resolve<readonly AdmittedCohort[]>([])
+      : synthesesChargees !== null
+        ? Promise.resolve(synthesesChargees)
+        : acquireCelluleRefs(groupes.syntheses)
+    const pPart = groupes.part.length === 0
+      ? Promise.resolve<readonly AdmittedCohort[]>([])
+      : partChargee !== null
+        ? Promise.resolve(partChargee)
+        : acquireCelluleRefs(groupes.part)
+    const attendre = (promesse: Promise<readonly AdmittedCohort[]>, appliquer: (cohorts: readonly AdmittedCohort[]) => void): Promise<void> =>
+      promesse.then(
+        (cohorts) => { if (!obsolete()) appliquer(cohorts) },
+        (error: unknown) => { if (!obsolete() && echec === null) echec = error },
+      )
+    await Promise.all([
+      attendre(pSyntheses, (cohorts) => { cohortesSyntheses.value = cohorts }),
+      attendre(pPart, (cohorts) => { cohortesPart.value = cohorts; horizonPart.value = horizonChoisi }),
+    ])
+    if (obsolete()) return
+    if (echec !== null) {
+      // La session est invalidée par la couche ; l'utilisateur voit la notice
+      // partagée et l'état d'erreur typé, jamais un HTTP brut.
+      cohortesSyntheses.value = null
+      cohortesPart.value = null
+      erreurFaits.value = TERRITOIRE_TEXTES.erreurDonnees
+      statutFaits.value = 'error'
+      return
+    }
+    if (options.visible || options.initiale) {
+      pagePrete.value = true
+      pageCourante = PAGE_ACCES
+    }
+    statutFaits.value = 'ready'
+    await nextTick()
+    if (obsolete()) return
+    if (options.initiale || options.visible) prefetcherAutresPages(PAGE_ACCES, reference, catalogue, res, sequence)
+    return
+  }
+
   const lectures = declarationsPourPage(page, reference, catalogue, res)
   if (!options.initiale && pageChargee(page)) {
     if (options.visible) {
-      ++sequenceVisible
       pageCourante = page
       pagePrete.value = true
       erreurFaits.value = null
@@ -382,20 +508,13 @@ async function acquerirPage(
     }
     return
   }
-  let visibleSequence: number | null = null
-  if (options.visible) {
-    pageCourante = page
-    visibleSequence = ++sequenceVisible
-  }
-  const obsolete = (): boolean =>
-    sequence !== sequenceContexte || (visibleSequence !== null && visibleSequence !== sequenceVisible)
+  if (options.visible) marquerVisible()
   statutFaits.value = 'loading'
   erreurFaits.value = null
   try {
     const cohorts = lectures.length > 0 ? await acquireCelluleRefs(lectures) : []
     if (obsolete()) return
-    if (page === PAGE_ACCES && options.horizon !== undefined && horizonAedar.value !== options.horizon) return
-    poserCohorts(page, cohorts, options.horizon ?? horizonAedar.value)
+    poserCohorts(page, cohorts)
     if (options.visible || options.initiale) {
       pagePrete.value = true
       pageCourante = page
@@ -429,22 +548,53 @@ function rechargerAutresPagesApresComparaison(
   signature: string,
 ): void {
   const autres = PAGES_CAHIER.filter((page) => page !== visible)
-  void Promise.all(autres.map(async (page) => {
+  type ResultatAutre =
+    | { kind: 'acces'; syntheses: readonly AdmittedCohort[] | null; part: readonly AdmittedCohort[] | null }
+    | { kind: 'page'; page: PageCahier; cohorts: readonly AdmittedCohort[] | null }
+  void Promise.all(autres.map(async (page): Promise<ResultatAutre> => {
+    if (page === PAGE_ACCES) {
+      const groupes = groupesDeclarationPage1(reference, catalogue, res)
+      const [syntheses, part] = await Promise.all([
+        groupes.syntheses.length > 0 ? acquireCelluleRefs(groupes.syntheses).catch(() => null) : Promise.resolve([]),
+        groupes.part.length > 0 ? acquireCelluleRefs(groupes.part).catch(() => null) : Promise.resolve([]),
+      ])
+      return { kind: 'acces', syntheses, part }
+    }
     const lectures = declarationsPourPage(page, reference, catalogue, res)
     const cohorts = lectures.length > 0
       ? await acquireCelluleRefs(lectures).catch(() => null)
       : []
+    return { kind: 'page', page, cohorts }
+  })).then((resultats) => {
     if (sequence !== sequenceContexte || signature !== signatureDeclarationContexte) return
-    if (cohorts === null) {
-      // Le rechargement en arrière-plan a échoué : la page n'est pas chargée
-      // sous la nouvelle signature, la visiter la réacquiert et montre l'état
-      // typé (Réessayer) au lieu de garder un silence définitif.
-      invaliderPage(page)
-      pagesEnEchec.add(page)
-      return
+    let prochainesPages = { ...cohortsParPage.value }
+    for (const resultat of resultats) {
+      if (resultat.kind === 'acces') {
+        if (resultat.syntheses === null || resultat.part === null) {
+          cohortesSyntheses.value = null
+          cohortesPart.value = null
+          pagesEnEchec.add(PAGE_ACCES)
+        } else {
+          pagesEnEchec.delete(PAGE_ACCES)
+          cohortesSyntheses.value = resultat.syntheses
+          cohortesPart.value = resultat.part
+          horizonPart.value = horizonAedar.value
+        }
+        continue
+      }
+      if (resultat.cohorts === null) {
+        // Le rechargement en arrière-plan a échoué : la page n'est pas chargée
+        // sous la nouvelle signature, la visiter la réacquiert et montre l'état
+        // typé (Réessayer) au lieu de garder un silence définitif.
+        delete prochainesPages[resultat.page]
+        pagesEnEchec.add(resultat.page)
+      } else {
+        pagesEnEchec.delete(resultat.page)
+        prochainesPages = { ...prochainesPages, [resultat.page]: resultat.cohorts }
+      }
     }
-    poserCohorts(page, cohorts, horizonAedar.value)
-  }))
+    cohortsParPage.value = prochainesPages
+  })
 }
 
 watch([
@@ -463,23 +613,27 @@ watch([
   const res = resolution.value
   const identite = `${typeRoute.value}/${idRoute.value}`
   const identiteChangee = identite !== identiteContexte
+  const dejaAffiche = statutFaits.value !== 'idle' || pagePrete.value
   if (identiteChangee) {
     identiteContexte = identite
     signatureDeclarationContexte = ''
     cohortsParPage.value = {}
-    aedarEtat.value = null
+    cohortesSyntheses.value = null
+    cohortesPart.value = null
     pagesEnEchec.clear()
     pagePrete.value = false
     horizonAedar.value = HORIZON_AEDAR_DEFAUT
+    horizonPart.value = HORIZON_AEDAR_DEFAUT
   }
   const signature = signatureDeclarations(reference, res)
   const comparaisonChangee = !identiteChangee && signatureDeclarationContexte !== ''
     && signature !== signatureDeclarationContexte
   if (comparaisonChangee) {
-    // Invalide immédiatement les cohortes de l'ancienne comparaison : la page
-    // visible est relue d'abord, les autres pages suivent hors du chemin critique.
+    // Invalide immédiatement les données dépendant de la comparaison : la
+    // structure et les figures inchangées restent, les autres passent en
+    // chargement. La page visible est relue d'abord.
     cohortsParPage.value = {}
-    aedarEtat.value = null
+    cohortesSyntheses.value = null
     pagesEnEchec.clear()
   }
   signatureDeclarationContexte = signature
@@ -488,6 +642,10 @@ watch([
   pageCourante = pageInitiale
   statutFaits.value = 'loading'
   erreurFaits.value = null
+  // A comparison change or retry responds at once: paint the closed menu,
+  // the chosen scope and the loading states before any heavy recompute.
+  if (dejaAffiche || comparaisonChangee) await laisserPeindre()
+  if (sequence !== sequenceContexte) return
   await acquerirPage(pageInitiale, reference, catalogue, res, { initiale: true, visible: true })
   if (sequence !== sequenceContexte) return
   if (comparaisonChangee) {
@@ -512,14 +670,22 @@ watch(horizonAedar, async (horizon) => {
   const reference = referenceV2.value
   const catalogue = catalogueV2.value
   const res = resolution.value
-  if (!reference || !catalogue || !res?.cible || !aedarEtat.value) return
+  if (!reference || !catalogue || !res?.cible || !pagePrete.value) return
   const sequence = sequenceContexte
   const horizonSequence = ++sequenceHorizon
-  const lectures = declarationsPourPage(PAGE_ACCES, reference, catalogue, res)
+  const groupe = groupesDeclarationPage1(reference, catalogue, res, horizon)
+  // Keep the previous share Cellules mounted while the new horizon loads: the
+  // waffle and explorer recognise the horizon mismatch and show a loading
+  // state with the chosen option still visible (#1561). Only this horizon's
+  // Cellules are read.
+  erreurFaits.value = null
+  await laisserPeindre()
+  if (sequence !== sequenceContexte || horizonSequence !== sequenceHorizon || horizonAedar.value !== horizon) return
   try {
-    const cohorts = await acquireCelluleRefs(lectures)
+    const cohorts = groupe.part.length > 0 ? await acquireCelluleRefs(groupe.part) : []
     if (sequence !== sequenceContexte || horizonSequence !== sequenceHorizon || horizonAedar.value !== horizon) return
-    poserCohorts(PAGE_ACCES, cohorts, horizon)
+    cohortesPart.value = cohorts
+    horizonPart.value = horizon
     if (pageCourante === PAGE_ACCES) statutFaits.value = 'ready'
   } catch (error) {
     if (sequence !== sequenceContexte || horizonSequence !== sequenceHorizon) return
@@ -539,14 +705,25 @@ async function assurerToutesPages(): Promise<void> {
   if (!reference || !catalogue || !res?.cible) return
   const sequence = sequenceContexte
   for (const page of PAGES_CAHIER) {
-    const lectures = declarationsPourPage(page, reference, catalogue, res)
-    if (lectures.length === 0) {
-      if (page === PAGE_ACCES) poserCohorts(page, [], horizonAedar.value)
+    if (page === PAGE_ACCES) {
+      const groupes = groupesDeclarationPage1(reference, catalogue, res, horizonAedar.value)
+      const [syntheses, part] = await Promise.all([
+        groupes.syntheses.length > 0 ? acquireCelluleRefs(groupes.syntheses) : Promise.resolve([]),
+        groupes.part.length > 0 ? acquireCelluleRefs(groupes.part) : Promise.resolve([]),
+        groupes.detail.length > 0 ? acquireCelluleRefs(groupes.detail) : Promise.resolve([]),
+      ])
+      if (sequence !== sequenceContexte) return
+      pagesEnEchec.delete(PAGE_ACCES)
+      cohortesSyntheses.value = syntheses
+      cohortesPart.value = part
+      horizonPart.value = horizonAedar.value
       continue
     }
+    const lectures = declarationsPourPage(page, reference, catalogue, res)
+    if (lectures.length === 0) continue
     const cohorts = await acquireCelluleRefs(lectures)
     if (sequence !== sequenceContexte) return
-    poserCohorts(page, cohorts, horizonAedar.value)
+    poserCohorts(page, cohorts)
   }
   pagePrete.value = true
   statutFaits.value = 'ready'
@@ -687,6 +864,7 @@ function retryAcquisitionTheme(): void {
               :retry-native-comparison="rechargerFaitsMobilite"
               :ensure-document-ready="assurerToutesPages"
               :horizon-minutes="horizonAedar"
+              :sections-chargement="sectionsChargement"
               @update:horizon-minutes="horizonAedar = $event"
               @chapitre-visible="surChapitreVisible"
             />
