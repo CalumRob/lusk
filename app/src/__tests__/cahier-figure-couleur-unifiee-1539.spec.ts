@@ -5,7 +5,7 @@ import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { normaliserSpecFigure } from '@/cahier/figure/persistanceMarque'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
-import { definirEncodage } from '@/cahier/figure/operations'
+import { commettreFigure, definirEncodage } from '@/cahier/figure/operations'
 import { typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { DiscoveryResource } from '@/atelier/types'
@@ -173,50 +173,163 @@ describe('#1539 - Couleur unifiee', () => {
     expect(plan.missing.some((r: any) => r.cell.resource === 'densite' && r.level === 'commune')).toBe(true)
   })
 
-  it("equivalence dialog == definirEncodage pour un changement de Couleur sur Barres (mont?, dialogue r?el)", async () => {
-    // mutation: si le dialogue n'applique pas definirEncodage (ou applique sur le mauvais encodage),
-    // le spec ?mis n'aura pas la r?f?rence choisie.
-    const base = specBarres({ kind: 'source', par: 'cellule' })
+  it("équivalence dialogue ≡ opération de la boîte à outils pour un changement de Couleur sur Barres (réel, attribut de référence)", async () => {
+    // La boîte à outils ne change plus la variable de Couleur (le sélecteur source a été retiré, #1539) ;
+    // elle ne change que l'échelle/catégories/couleur de repère via definirCouleurs/definirCouleurCategorie/definirCouleurMarque.
+    // On compare donc le vrai dialogue (choix de variable) avec l'opération definirEncodage que ce chemin utilise,
+    // les deux aboutissant par commettreFigure (Cohérence appliquée).
+    // Mutation : si le dialogue écrit encodings.colour en ligne (spread) sans passer par definirEncodage, le résultat reste
+    // identique fonctionnellement ; la mutation signifiante est « sauter commettreFigure (Cohérence) » -> l'échelle/catégories
+    // obsolètes ne seraient pas retirées et l'assertion ci-dessous échoue.
+    const echelle = { preset: 'test', kind: 'sequentielle' as const, mode: 'classes' as const, classes: 5 as const, colors: ['#f0f0f0', '#000000'] }
+    const base = normaliserSpecFigure({
+      ...specBarres({ kind: 'source', par: 'cellule' }),
+      colours: { scale: echelle, categories: { D1: '#111111', D2: '#222222' }, mark: '#aa0000' },
+    } as any) as any
     const wrapper = mount(DataChooser, {
       props: { open: true, loading: false, spec: base, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference } as any,
       global: { stubs: { teleport: true } },
     })
-    const colourTab = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
-    expect(colourTab).toBeTruthy()
-    await colourTab!.trigger('click')
-    // choisir un attribut de r?f?rence via le vrai dialogue
-    const all = wrapper.findAll('button').map((b)=>b.text().trim()).filter(Boolean)
-    const refBtn = wrapper.findAll('button').find((b) => /d?partement|departement|r?gion|region|epci/i.test(b.text()))
-    expect(refBtn, 'bouton reference parmi: '+JSON.stringify(all)).toBeTruthy()
+    const ongletCouleur = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
+    expect(ongletCouleur).toBeTruthy()
+    await ongletCouleur!.trigger('click')
+    const boutons = wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean)
+    const refBtn = wrapper.findAll('button').find((b) => /département|departement/i.test(b.text()))
+    expect(refBtn, 'bouton référence parmi : ' + JSON.stringify(boutons)).toBeTruthy()
     await refBtn!.trigger('click')
-    // valider le dialogue r?el
     const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')
     expect(valider, 'bouton Valider').toBeTruthy()
     await valider!.trigger('click')
-    const saves = wrapper.emitted('save') ?? []
-    const dernier = saves[saves.length - 1]?.[0] as any
-    const attendu = definirEncodage(base, 'colour', { kind: 'reference', attribute: 'departement' })
-    expect(dernier.encodings.colour).toEqual(attendu.encodings.colour)
+    const enregistre = (wrapper.emitted('save') ?? []).at(-1)?.[0] as any
+    const viaDialogue = commettreFigure(base, enregistre)
+    const viaOperation = commettreFigure(base, definirEncodage(base, 'colour', { kind: 'reference', attribute: 'departement' }))
+    expect(viaDialogue).toEqual(viaOperation)
+    // Cohérence : la variable de Couleur a changé -> échelle et catégories retirées, couleur du repère conservée.
+    expect(viaDialogue.colours?.scale).toBeUndefined()
+    expect(viaDialogue.colours?.categories).toBeUndefined()
+    expect(viaDialogue.colours?.mark).toBe('#aa0000')
     wrapper.unmount()
   })
 
-  it('Barres avec couleur -> Nuage -> rien ne fuit (mont?, style #1538)', async () => {
+  it("équivalence dialogue ≡ opération pour un changement de Couleur sur Barres (réel, choix par territoire puis par indicateur)", async () => {
+    // Couvre le choix de source (par territoire / par indicateur). Les deux chemins passent par
+    // definirEncodage + commettreFigure ; la Cohérence retire l'échelle/catégories quand la variable change.
+    const echelle = { preset: 'test', kind: 'sequentielle' as const, mode: 'classes' as const, classes: 5 as const, colors: ['#f0f0f0', '#000000'] }
+    const base = normaliserSpecFigure({
+      ...specBarres(cellNum),
+      colours: { scale: echelle, categories: { T1: '#111111' }, mark: '#00aa00' },
+    } as any) as any
     const wrapper = mount(DataChooser, {
-      props: { open: true, loading: false, spec: specBarres(cellNum), prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }, { id: 'nuage', label: 'Nuage', mark: 'point', encodings: ['x','y'] }], level: 'commune', discovery, reference } as any,
+      props: { open: true, loading: false, spec: base, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference } as any,
       global: { stubs: { teleport: true } },
     })
-    // passe sur Nuage
+    const ongletCouleur = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
+    expect(ongletCouleur).toBeTruthy()
+    await ongletCouleur!.trigger('click')
+
+    // Choix par territoire.
+    const parTerritoire = wrapper.findAll('button').find((b) => b.text().trim() === 'Par territoire')
+    expect(parTerritoire, 'bouton Par territoire parmi : ' + JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean))).toBeTruthy()
+    await parTerritoire!.trigger('click')
+    const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')
+    expect(valider).toBeTruthy()
+    await valider!.trigger('click')
+    const enregistreTerritoire = (wrapper.emitted('save') ?? []).at(-1)?.[0] as any
+    const viaDialogueTerritoire = commettreFigure(base, enregistreTerritoire)
+    const viaOperationTerritoire = commettreFigure(base, definirEncodage(base, 'colour', { kind: 'source', par: 'territoire' }))
+    expect(viaDialogueTerritoire).toEqual(viaOperationTerritoire)
+    expect(viaDialogueTerritoire.colours?.scale).toBeUndefined()
+    expect(viaDialogueTerritoire.colours?.categories).toBeUndefined()
+    expect(viaDialogueTerritoire.colours?.mark).toBe('#00aa00')
+    wrapper.unmount()
+
+    // Choix par indicateur (source) depuis une spec dont la couleur était une Cellule.
+    const wrapper2 = mount(DataChooser, {
+      props: { open: true, loading: false, spec: base, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference } as any,
+      global: { stubs: { teleport: true } },
+    })
+    const ongletCouleur2 = wrapper2.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
+    await ongletCouleur2!.trigger('click')
+    const parIndicateur = wrapper2.findAll('button').find((b) => b.text().trim() === 'Par indicateur')
+    expect(parIndicateur).toBeTruthy()
+    await parIndicateur!.trigger('click')
+    const valider2 = wrapper2.findAll('button').find((b) => b.text().trim() === 'Valider')
+    await valider2!.trigger('click')
+    const enregistreIndicateur = (wrapper2.emitted('save') ?? []).at(-1)?.[0] as any
+    const viaDialogueIndicateur = commettreFigure(base, enregistreIndicateur)
+    const viaOperationIndicateur = commettreFigure(base, definirEncodage(base, 'colour', { kind: 'source', par: 'cellule' }))
+    expect(viaDialogueIndicateur).toEqual(viaOperationIndicateur)
+    expect(viaDialogueIndicateur.colours?.scale).toBeUndefined()
+    expect(viaDialogueIndicateur.colours?.categories).toBeUndefined()
+    expect(viaDialogueIndicateur.colours?.mark).toBe('#00aa00')
+    wrapper2.unmount()
+  })
+
+  it('Barres avec couleur -> Nuage : aucune fuite de Couleur ni de couleurs de catégories, puis retour Barres conserve la couleur', async () => {
+    // Mutation à signaler : dans onPrereglageChange, copier source.encodings.colour dans la cible
+    // (`if (source.encodings.colour) cible.encodings = { ...cible.encodings, colour: source.encodings.colour }`)
+    // -> la Couleur des Barres fuit dans le Nuage et, comme la source de Couleur ne change plus au commit,
+    // la Cohérence conserve aussi les catégories : ce test échoue. (Restaurer après vérification.)
+    const base = {
+      ...specBarres(cellNum),
+      colours: { categories: { T1: '#111111', T2: '#222222' }, mark: '#aa0000' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: {
+        open: true,
+        loading: false,
+        spec: base,
+        prereglages: [
+          { id: 'barres', label: 'Barres', mark: 'bar', encodings: [] },
+          { id: 'nuage', label: 'Nuage', mark: 'point', encodings: [] },
+        ],
+        level: 'commune',
+        discovery,
+        reference,
+      } as any,
+      global: { stubs: { teleport: true } },
+    })
+
+    // Passe sur Nuage.
     const nuageBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Nuage')
-    expect(nuageBtn).toBeTruthy()
+    expect(nuageBtn, 'bouton Nuage').toBeTruthy()
     await nuageBtn!.trigger('click')
-    // pas de crash, pas de canvas barres
     expect(wrapper.find('.choix-donnees__barres').exists()).toBe(false)
-    // revient sur Barres : le brouillon conserve la couleur (pas de fuite/oubli)
+
+    // La liste d'indicateurs du Nuage n'a aucun élément grisé à cause d'une fuite de Couleur.
+    const grises = wrapper.findAll('.choix-donnees__item--grise')
+    expect(grises.length, 'aucun indicateur grisé par une fuite de Couleur').toBe(0)
+
+    // L'étiquette de l'encodage Couleur montre l'état propre du Nuage (pas la Cellule Densité des Barres).
+    const ongletCouleurNuage = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
+    expect(ongletCouleurNuage, 'onglet Couleur du Nuage').toBeTruthy()
+    expect(ongletCouleurNuage!.text()).not.toContain('Densité')
+
+    // Le brouillon/enregistrement du Nuage ne porte ni la Couleur des Barres ni ses couleurs de catégories.
+    const validerNuage = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')
+    expect(validerNuage, 'bouton Valider (Nuage)').toBeTruthy()
+    await validerNuage!.trigger('click')
+    const saveNuage = (wrapper.emitted('save') ?? []).at(-1)?.[0] as any
+    const nuageCommise = commettreFigure(base, saveNuage)
+    expect(nuageCommise.encodings.colour).toBeUndefined()
+    expect(nuageCommise.colours?.categories).toBeUndefined()
+    // La couleur de repère reste (Cohérence) — ce n'est pas une fuite de la Couleur de données.
+    expect(nuageCommise.colours?.mark).toBe('#aa0000')
+
+    // Revient sur Barres : la couleur est conservée.
     const barBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Barres')
-    expect(barBtn).toBeTruthy()
+    expect(barBtn, 'bouton Barres').toBeTruthy()
     await barBtn!.trigger('click')
-    const colourTab = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
-    expect(colourTab).toBeTruthy()
+    const ongletCouleurBarres = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur'))
+    expect(ongletCouleurBarres, 'onglet Couleur des Barres').toBeTruthy()
+    await ongletCouleurBarres!.trigger('click')
+    const validerBarres = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')
+    expect(validerBarres, 'bouton Valider (Barres)').toBeTruthy()
+    await validerBarres!.trigger('click')
+    const saveBarres = (wrapper.emitted('save') ?? []).at(-1)?.[0] as any
+    const barresCommise = commettreFigure(base, saveBarres)
+    expect(barresCommise.encodings.colour).toEqual(cellNum)
+    expect(barresCommise.colours?.categories).toEqual({ T1: '#111111', T2: '#222222' })
     wrapper.unmount()
   })
 })
