@@ -26,9 +26,9 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
-  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
+  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL,
   FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
-  FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
+  FIGURE_COURBE_REMPLACER_LABEL,
   figureCourbeAjouterSeriesLabel, figureCourbeAxeLabel, figureCourbeSeriesCountLabel,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_PORTEE_AIDE_TEXT,
   FIGURE_FILTRE_PORTEE_FIGURE_LABEL, FIGURE_FILTRE_PORTEE_LABEL, FIGURE_SECTION_BARRES_LABEL,
@@ -781,7 +781,7 @@ watch(
 function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
   const unite = uniteIndicateur(hit.resource, hit.resource.resource_id, hit.resource.cellule?.default_point)
   // Une ressource que la marque ne peut pas porter (ex. Courbe : sans axe) est grisée.
-  const raisonIneligible = descActif.value?.raisonRessourceIneligible(hit.resource as never) ?? null
+  const raisonIneligible = descActif.value?.raisonRessourceIneligible(hit.resource) ?? null
   if (raisonIneligible) return raisonIneligible
   if ((descActif.value?.porteAxe ?? false)) {
     // L'axe candidat de la première série compte comme un verrou pour la liste
@@ -835,7 +835,7 @@ function axeCourantCourbe(): string | null {
 function coordonneesSerieCompletes(): boolean {
   const res = selectedResource.value
   const axe = axeCourantCourbe()
-  if (!res || !axe || (descActif.value?.raisonRessourceIneligible(res as never) ?? null)) return false
+  if (!res || !axe || (descActif.value?.raisonRessourceIneligible(res) ?? null)) return false
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return false
   return coords.every((c) => c.name === axe || valeursChoisies(c.name).length > 0)
@@ -843,12 +843,12 @@ function coordonneesSerieCompletes(): boolean {
 
 /** Courbe : une nouvelle série peut cocher plusieurs valeurs d'une même coordonnée. */
 function estMultiCourbe(): boolean {
-  return (descActif.value?.porteAxe ?? false) && cibleCourbe.value.kind === 'nouvelle'
+  return (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
 }
 
 /** Les valeurs choisies pour une coordonnée : simples hors Courbe, cochées pour la Courbe. */
 function valeursChoisies(coordName: string): string[] {
-  if (!(descActif.value?.porteAxe ?? false)) {
+  if (!(descActif.value?.multiSeries ?? false)) {
     const valeur = draftCoords.value[coordName]
     return valeur ? [valeur] : []
   }
@@ -857,7 +857,7 @@ function valeursChoisies(coordName: string): string[] {
 
 /** Un bouton-valeur est-il pressé : appartenance en Courbe multi, égalité ailleurs. */
 function estValeurChoisie(coordName: string, value: string): boolean {
-  if ((descActif.value?.porteAxe ?? false) && estMultiCourbe()) return valeursChoisies(coordName).includes(value)
+  if (estMultiCourbe()) return valeursChoisies(coordName).includes(value)
   return draftCoords.value[coordName] === value
 }
 
@@ -870,7 +870,7 @@ function estValeurChoisie(coordName: string, value: string): boolean {
 function cellulesSeriesEnCours(): FigureCell[] {
   const res = selectedResource.value
   const axe = axeCourantCourbe()
-  if (!res || !axe || (descActif.value?.raisonRessourceIneligible(res as never) ?? null)) return []
+  if (!res || !axe || (descActif.value?.raisonRessourceIneligible(res) ?? null)) return []
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return []
   let combinaisons: Array<Record<string, string>> = [{}]
@@ -931,7 +931,7 @@ function coordonneesSerie(coordNames: readonly string[]): string[] {
 
 /** Une coordonnée non-axe offre-t-elle plusieurs valeurs à cocher (#1471) ? */
 const aDesValeursMultiplesCourbe = computed(() => {
-  if (!(descActif.value?.porteAxe ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
+  if (!(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
   const res = selectedResource.value
   const axe = axeSaisie.value
   if (!res || !axe) return false
@@ -1215,7 +1215,7 @@ const filteredGroups = computed(() => {
 
 function chooseResource(hit: ResourceHit): void {
   const r = hit.resource
-  if (descActif.value?.raisonRessourceIneligible(r as never)) return
+  if (descActif.value?.raisonRessourceIneligible(r)) return
   selectedResourceId.value = r.resource_id
   // Courbe : l'axe candidat d'une ressource précédente ne suit pas si celle-ci
   // ne le déclare pas — l'auteur désigne celui de la nouvelle ressource.
@@ -1313,7 +1313,7 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
-  if ((descActif.value?.porteAxe ?? false)) {
+  if ((descActif.value?.multiSeries ?? false)) {
     if (cibleCourbe.value.kind === 'cellule') {
       // Remplacement d'une série : un seul choix, comme aujourd'hui.
       draftCoords.value = { ...draftCoords.value, [name]: value }
@@ -1415,15 +1415,17 @@ const canValidate = computed(() => {
 
 const validationReason = computed(() => {
   if (props.mode === 'variable') return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
-  if ((descActif.value?.filtreParSegments ?? false)) {
-    if (!barsActives.value.bars.length) return FIGURE_BARRES_VIDE_TEXT
-    return erreurFiltreBrouillon.value?.message ?? null
+  const draft = specBrouillonActif()
+  const desc = descripteurMarqueOptionnel(marqueActive.value)
+  const raisonVide = desc?.raisonVide(draft) ?? null
+  if (raisonVide) {
+    const aSelectionPendanteComplete =
+      (descActif.value?.filtreParSegments ?? false) ? (Boolean(selectedResource.value) && coordonneesCompletes())
+      : (descActif.value?.multiSeries ?? false) ? (Boolean(selectedResource.value) && coordonneesSerieCompletes())
+      : false
+    if (!aSelectionPendanteComplete) return raisonVide
   }
-  if ((descActif.value?.porteAxe ?? false)) {
-    if (!courbeActive.value.series.length
-      && !(selectedResource.value && coordonneesSerieCompletes())) return FIGURE_COURBE_VIDE_TEXT
-    return erreurFiltreBrouillon.value?.message ?? null
-  }
+  if ((descActif.value?.aTerritoire ?? false)) return erreurFiltreBrouillon.value?.message ?? null
   const m = missingRequired.value[0]
   if (m) return figureManqueLabel(m)
   return erreurFiltreBrouillon.value?.message ?? null

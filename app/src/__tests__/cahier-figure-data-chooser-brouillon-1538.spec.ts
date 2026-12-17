@@ -6,10 +6,12 @@ import OngletTerritoire from '@/cahier/figure/territoire/OngletTerritoire.vue'
 import { commettreFigure, definirFiltreFigure, definirPartieBarres, definirPartieCourbe } from '@/cahier/figure/operations'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { barresVides, ajouterBarre, segmentDe, assurerIdsBarres, appliquerFiltreSegments } from '@/cahier/figure/barres/brouillon'
+import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import { idBarre, sousBarres, cleCibleSegment } from '@/cahier/figure/barres/types'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FiltreSpecData, FiltreConditionEntree } from '@/cahier/figure/core/filtre'
+import { FIGURE_BARRES_VIDE_TEXT, FIGURE_COURBE_VIDE_TEXT } from '@/cahier/content'
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
@@ -361,5 +363,31 @@ describe('DataChooser brouillon Barres/Courbe/filtres (#1538)', () => {
     await validerBtn!.trigger('click')
     await w.vm.$nextTick()
     expect(w.emitted('save')).toBeFalsy()
+  })
+
+  it('raisonVide: Barres vide affiche le message vide', async () => {
+    const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
+    const w = mountChooser({ spec: vide, level: 'commune' })
+    expect(w.text()).toContain(FIGURE_BARRES_VIDE_TEXT)
+  })
+
+  it('raisonVide: Courbe vide affiche le message vide', async () => {
+    const vide: CahierFigureSpec = { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: courbeVide() }
+    const w = mountChooser({ spec: vide, level: 'commune' })
+    expect(w.text()).toContain(FIGURE_COURBE_VIDE_TEXT)
+  })
+
+  it('raisonVide: sélection complète en attente sur Barres vide ne montre pas le message vide', async () => {
+    const vide: CahierFigureSpec = { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars: barresVides() }
+    const w = mountChooser({ spec: vide, level: 'commune' })
+    expect(w.text()).toContain(FIGURE_BARRES_VIDE_TEXT)
+    // Sélection complète en attente : ressource + coordonnées complètes.
+    const vm = w.vm as unknown as { $: { setupState: Record<string, any> } }
+    const state = vm.$.setupState
+    state.selectedResourceId = 'structure_age'
+    state.draftCoords = { detail: '65-79', sex: 'F' }
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(w.text()).not.toContain(FIGURE_BARRES_VIDE_TEXT)
   })
 })

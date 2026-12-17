@@ -1,3 +1,4 @@
+import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureModel } from '../grammar'
 import type { FigurePrereglage } from '../prereglages'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
@@ -46,7 +47,7 @@ export interface DescripteurMarque {
   /** La figure porte un axe de coordonnée (Courbe). */
   readonly porteAxe: boolean
   /** Raison de refuser une ressource à la sélection (null = sélectionnable). */
-  raisonRessourceIneligible(resource: { cellule?: { coordinates?: Array<{ name: string; values: string[] }> } | null }): string | null
+  raisonRessourceIneligible(resource: FigureDiscoveryResource | undefined): string | null
   /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */
   brouillonVide(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec
   /** La figure est-elle complète pour « Valider » (option `requis` obligatoire). */

@@ -30,7 +30,7 @@ export const descripteurCourbe: DescripteurMarque = {
     return (spec.courbe?.series.length ?? 0) === 0 ? FIGURE_COURBE_VIDE_TEXT : null
   },
   raisonRessourceIneligible(resource) {
-    return raisonCourbeIneligible(resource as never)
+    return raisonCourbeIneligible(resource)
   },
   repereDe(spec, axe) {
     return spec.courbe?.reperes?.[axe]
