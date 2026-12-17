@@ -1,7 +1,7 @@
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import publishedMobilite from '../../payload/theme-metadata/theme_mobilite.json'
+import { metadonneesMobiliteRaccordementFixture } from '@/payload/fixtures'
 
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue'
@@ -142,7 +142,7 @@ export async function mountSandboxGroupedBarFigure(container: Element) {
 
 /** Mounts the Mobilité raccordement curve, whose y ticks are HTML labels. */
 export async function mountCahierMobiliteRaccordementCurve(container: Element) {
-  const publication = publishedMobilite as unknown as {
+  const publication = metadonneesMobiliteRaccordementFixture as unknown as {
     indicator_labels: Record<string, string>
     detail_labels: Record<string, Record<string, string>>
   }

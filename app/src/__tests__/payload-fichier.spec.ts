@@ -8,8 +8,7 @@ import { PayloadError } from '../payload/validate'
  * The per-file seam of the loader (issue #297): one named file in, its typed
  * section out. Same fetchImpl injection, same per-file validators, same
  * « 404 = table absente » contract (ADR-0013). The territory reference is
- * served by the v2 data layer and theme metadata by the app-owned bundle;
- * neither is fetched here (#1507).
+ * served by the v2 data layer; it is not fetched here (#1507).
  */
 
 function stubFetch(fichiers: Record<string, unknown>): (url: string) => Promise<ReponseFetch> {
@@ -89,7 +88,7 @@ describe('chargerFichier — the retained per-file seam', () => {
     await expect(chargerFichier('vintages', options)).resolves.toBeNull()
   })
 
-  it('refuses to fetch theme metadata files: they live in the app-owned bundle', async () => {
+  it('refuses an unknown file name instead of fetching it', async () => {
     const demandes: string[] = []
     const options: ChargerOptions = {
       baseUrl: 'data/',
@@ -98,7 +97,8 @@ describe('chargerFichier — the retained per-file seam', () => {
         return { ok: false, status: 404, json: async () => null }
       },
     }
-    await expect(chargerFichier('theme_demographie', options)).rejects.toBeInstanceOf(PayloadError)
+    const charger = chargerFichier as (nom: string, options?: ChargerOptions) => Promise<unknown>
+    await expect(charger('theme_demographie', options)).rejects.toBeInstanceOf(PayloadError)
     expect(demandes).toEqual([])
   })
 

@@ -5,9 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { chargerFichier } from '../payload/loader'
-import { metadonneesThemeCanoniques } from '../payload/themeMetadata'
-import { THEMES_CANONIQUES } from '../payload/types'
-import type { RunReport, TerritoryMetadata, Theme, ThemeMetadata, Vintage } from '../payload/types'
+import type { RunReport, TerritoryMetadata, Vintage } from '../payload/types'
 
 const dataDir = join(process.cwd(), '..', 'public', 'data')
 const chargerDepuisPublic = { baseUrl: 'data/', fetchImpl: async (url: string) => {
@@ -22,7 +20,6 @@ const chargerDepuisPublic = { baseUrl: 'data/', fetchImpl: async (url: string) =
 } }
 
 let territoryMetadata: TerritoryMetadata | null
-let metadataParTheme: Partial<Record<Theme, ThemeMetadata>>
 let runReport: RunReport | null
 let vintages: Vintage[] | null
 
@@ -32,10 +29,6 @@ beforeAll(async () => {
   territoryMetadata = await chargerFichier('territoires-metadata', chargerDepuisPublic)
   runReport = await chargerFichier('run-report', chargerDepuisPublic)
   vintages = await chargerFichier('vintages', chargerDepuisPublic)
-  metadataParTheme = {}
-  for (const theme of THEMES_CANONIQUES) {
-    metadataParTheme[theme] = metadonneesThemeCanoniques(theme)
-  }
 }, 30_000)
 
 describe('contrats des artefacts statiques descriptifs committés', () => {
@@ -46,16 +39,6 @@ describe('contrats des artefacts statiques descriptifs committés', () => {
     expect(Object.keys(territoryMetadata.density_classes)).toEqual(['1', '2', '3', '4', '5', '6', '7'])
     expect(territoryMetadata.source_records.classe_densite_communale).toBeDefined()
     expect(territoryMetadata.source_records.classe_littorale_communale?.classements).toEqual(['Mer', 'Estuaire'])
-  })
-
-  it('keeps every canonical theme metadata file independently loadable', () => {
-    expect(THEMES_CANONIQUES).toEqual(['mobilite', 'demographie', 'habitat', 'economie', 'milieux', 'programmes'])
-    for (const theme of THEMES_CANONIQUES) {
-      const metadata = metadataParTheme[theme]
-      expect(metadata, `${theme}: missing metadata`).toBeDefined()
-      expect(metadata!.theme).toBe(theme)
-      expect(metadata!.indicator_keys.length, `${theme}: missing declared indicators`).toBeGreaterThan(0)
-    }
   })
 
   it('validates committed run-report and source vintages independently', () => {

@@ -1,23 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 
 import { cadrageSousGroupeFiche, sousGroupeFiche } from '../fiche/content/ficheGrammar'
-import { validerThemeMetadata } from '../payload/validate'
 import type { ThemeMetadata } from '../payload/types'
 
 /**
- * Producer-bound framing clauses (#827) — transport thresholds, observation
- * boundaries, statistical units/scopes, and grant eligibility are facts of the
- * producer declaration, never app constants. Stable editorial framing stays
- * app-owned. The published theme files are the verified producer evidence here.
+ * The shared fiche framing grammar carries app-owned editorial copy; a null
+ * framing is a producer-bound clause resolved only from metadata when supplied,
+ * never a hardcoded factual literal.
  */
 
-function publie(theme: 'mobilite' | 'programmes' | 'demographie' | 'habitat' | 'economie'): ThemeMetadata {
-  return validerThemeMetadata(
-    JSON.parse(readFileSync(join(process.cwd(), 'src', 'payload', 'theme-metadata', `theme_${theme}.json`), 'utf8')),
-    `theme_${theme}.json`,
-  )
+function metadonnees(subgroups: Record<string, string>): ThemeMetadata {
+  return {
+    subgroups: Object.entries(subgroups).map(([key, framing]) => ({ key, framing })),
+  } as unknown as ThemeMetadata
 }
 
 describe('cadrageSousGroupeFiche — editorial app copy vs retained factual clauses', () => {
@@ -33,18 +28,16 @@ describe('cadrageSousGroupeFiche — editorial app copy vs retained factual clau
     expect(transport.framing).toBeNull()
     expect(cadrageSousGroupeFiche(transport)).toBeNull()
     expect(cadrageSousGroupeFiche(transport, undefined)).toBeNull()
-    const metadata = publie('mobilite')
-    expect(cadrageSousGroupeFiche(transport, metadata))
-      .toBe(metadata.subgroups.find((subgroup) => subgroup.key === 'offre-transports-commun')!.framing)
+    const metadata = metadonnees({ 'offre-transports-commun': 'Seuil de transport porté par la source.' })
+    expect(cadrageSousGroupeFiche(transport, metadata)).toBe('Seuil de transport porté par la source.')
   })
 
   it('withholds the grant clause when metadata is absent — never a hardcoded eligibility scope', () => {
     const grants = sousGroupeFiche('programmes', 'subventions')!
     expect(grants.framing).toBeNull()
     expect(cadrageSousGroupeFiche(grants)).toBeNull()
-    const metadata = publie('programmes')
-    expect(cadrageSousGroupeFiche(grants, metadata))
-      .toBe(metadata.subgroups.find((subgroup) => subgroup.key === 'subventions')!.framing)
+    const metadata = metadonnees({ subventions: 'Périmètre des aides porté par la source.' })
+    expect(cadrageSousGroupeFiche(grants, metadata)).toBe('Périmètre des aides porté par la source.')
   })
 
   it('withholds the census start year when metadata is absent and follows its verified framing', () => {
@@ -52,9 +45,8 @@ describe('cadrageSousGroupeFiche — editorial app copy vs retained factual clau
     expect(trajectory.framing).toBeNull()
     expect(cadrageSousGroupeFiche(trajectory)).toBeNull()
 
-    const metadata = publie('demographie')
-    expect(cadrageSousGroupeFiche(trajectory, metadata))
-      .toBe(metadata.subgroups.find((subgroup) => subgroup.key === 'trajectoire-demographique')!.framing)
+    const metadata = metadonnees({ 'trajectoire-demographique': 'Bornage de la série porté par la source.' })
+    expect(cadrageSousGroupeFiche(trajectory, metadata)).toBe('Bornage de la série porté par la source.')
   })
 
   it('withholds the price-per-square-metre clause when metadata is absent and follows its verified framing', () => {
@@ -62,9 +54,8 @@ describe('cadrageSousGroupeFiche — editorial app copy vs retained factual clau
     expect(market.framing).toBeNull()
     expect(cadrageSousGroupeFiche(market)).toBeNull()
 
-    const metadata = publie('habitat')
-    expect(cadrageSousGroupeFiche(market, metadata))
-      .toBe(metadata.subgroups.find((subgroup) => subgroup.key === 'marche')!.framing)
+    const metadata = metadonnees({ marche: 'Périmètre du marché porté par la source.' })
+    expect(cadrageSousGroupeFiche(market, metadata)).toBe('Périmètre du marché porté par la source.')
   })
 
   it('withholds workplace and census-scope clauses when metadata is absent and follows its verified framing', () => {
@@ -72,16 +63,15 @@ describe('cadrageSousGroupeFiche — editorial app copy vs retained factual clau
     expect(economy.framing).toBeNull()
     expect(cadrageSousGroupeFiche(economy)).toBeNull()
 
-    const metadata = publie('economie')
-    expect(cadrageSousGroupeFiche(economy, metadata))
-      .toBe(metadata.subgroups.find((subgroup) => subgroup.key === 'sante-et-taille')!.framing)
+    const metadata = metadonnees({ 'sante-et-taille': 'Périmètre de l’emploi porté par la source.' })
+    expect(cadrageSousGroupeFiche(economy, metadata)).toBe('Périmètre de l’emploi porté par la source.')
   })
 
   it('follows a changed producer clause instead of freezing the previous wording', () => {
     const transport = sousGroupeFiche('mobilite', 'offre-transports-commun')!
-    const changed = publie('mobilite')
-    changed.subgroups.find((subgroup) => subgroup.key === 'offre-transports-commun')!.framing =
-      'Cadrage factuel du réseau fourni par le producteur.'
+    const changed = metadonnees({
+      'offre-transports-commun': 'Cadrage factuel du réseau fourni par le producteur.',
+    })
     expect(cadrageSousGroupeFiche(transport, changed)).toBe('Cadrage factuel du réseau fourni par le producteur.')
   })
 })

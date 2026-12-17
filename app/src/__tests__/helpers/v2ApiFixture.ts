@@ -68,7 +68,7 @@ function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string
     publication_date: 'publication_date' in source ? source.publication_date ?? null : '2026-06-30',
     license: 'license' in source ? source.license ?? null : null,
     attribution: 'attribution' in source ? source.attribution ?? null : null,
-    url: 'url' in source ? source.url ?? null : SOURCE_DEFAUT.url,
+    url: source.url ?? SOURCE_DEFAUT.url,
   }
 }
 

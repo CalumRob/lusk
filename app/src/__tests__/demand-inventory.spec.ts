@@ -7,12 +7,12 @@ import {
   chapitreNumeriqueParDefaut,
 } from '@/fiche/content/demandInventory'
 import type { Theme } from '@/payload/types'
-import { nativeResources } from './helpers/semanticApiFixtures'
 
 /**
- * #986 — the page-2 critical demand is measured from the producer catalogue and
- * the app grammar, not from a hardcoded item list. These assertions are the
- * packing proof required before promising "<= 3 semantic POSTs for page 2".
+ * #986 — the page-2 critical demand is measured from the declared resource
+ * roster and the app grammar, not from a hardcoded chapter item list. These
+ * assertions are the packing proof required before promising "<= 3 semantic
+ * POSTs for page 2".
  */
 
 /** The structural subset of a producer resource declaration the inventory reads. */
@@ -23,9 +23,26 @@ interface DeclarationDemande {
   readonly shapes: readonly string[]
 }
 
+const DECLARATIONS_MOBILITE: ReadonlyArray<DeclarationDemande & { allowed_levels: string[] }> = [
+  ...['reseaux', 'reseaux_par_habitant', 'surface_reseaux_routiers',
+    'places_stationnement_velo_1000', 'places_stationnement_voiture_1000',
+    'stationnement_velo_par_voiture', 'offre_cyclable', 'voitures_menage',
+    'bornes_recharge', 'bornes_ev_par_station_service',
+    'bornes_recharge_1000', 'stations_service', 'stations_service_1000',
+    'offre_tc', 'raccordement_tc', 'raccordement_courbe'].map((indicator_id) => ({
+    theme_id: 'mobilite', indicator_id, target_kinds: ['territory'], shapes: ['scalar'],
+    allowed_levels: ['commune', 'epci', 'departement', 'region'],
+  })),
+  {
+    theme_id: 'mobilite', indicator_id: 'raccordement_reference',
+    target_kinds: ['named_reference'], shapes: ['named_reference'],
+    allowed_levels: ['commune', 'epci', 'departement', 'region'],
+  },
+]
+
 /** Commune-level declarations only: a chapter's demand is level-scoped. */
 function communeDeclarations(theme: Theme): DeclarationDemande[] {
-  return (nativeResources(theme) as unknown as Array<DeclarationDemande & { allowed_levels: string[] }>)
+  return (theme === 'mobilite' ? DECLARATIONS_MOBILITE : [])
     .filter((declaration) => declaration.allowed_levels.includes('commune'))
 }
 

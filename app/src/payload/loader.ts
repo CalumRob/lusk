@@ -4,14 +4,13 @@
  * assembly path is provided here.
  *
  * The territory reference is not served here anymore (#1507): its one source
- * is the v2 data layer (`@/donnees` `reference()`). Theme metadata is read
- * from the app-owned bundle. This loader only serves the retained descriptive
- * files: territoires-metadata, run-report and vintages.
+ * is the v2 data layer (`@/donnees` `reference()`). This loader only serves
+ * the retained descriptive files: territoires-metadata, run-report and
+ * vintages.
  */
 
 import type {
   RunReport,
-  Theme,
   TerritoryMetadata,
   Vintage,
 } from './types'
@@ -42,15 +41,13 @@ export interface ChargerOptions {
  * The per-file vocabulary of the store — the wait-set vocabulary of the
  * progressive store (PRD #296), the bare file name without the .json suffix.
  * `territoires` is the logical payload section now served by the v2 data layer
- * (`reference()`), never fetched by this static /data/ loader; `theme_<theme>`
- * metadata is read from the app-owned bundle, also never fetched here.
+ * (`reference()`), never fetched by this static /data/ loader.
  */
 export type Fichier =
   | 'territoires'
   | 'territoires-metadata'
   | 'run-report'
   | 'vintages'
-  | `theme_${Theme}`
 
 /**
  * The fetch + « 404 = table absente » contract (ADR-0013): every file served
@@ -97,13 +94,12 @@ const VALIDER_PAR_FICHIER = new Map<Fichier, ValiderFichier>([
  * Fetch + validate ONE named file — the per-file seam of the progressive
  * store (issue #297). Returns the typed section, or null for an optional
  * file absent by 404 (the « 404 = table absente » contract, ADR-0013).
- * The territory reference comes from the v2 data layer and theme metadata
- * from the app-owned bundle; neither is fetched by this loader.
+ * The territory reference comes from the v2 data layer; it is not fetched by
+ * this loader.
  */
 export async function chargerFichier(nom: 'territoires-metadata', options?: ChargerOptions): Promise<TerritoryMetadata | null>
 export async function chargerFichier(nom: 'run-report', options?: ChargerOptions): Promise<RunReport | null>
 export async function chargerFichier(nom: 'vintages', options?: ChargerOptions): Promise<Vintage[] | null>
-export async function chargerFichier(nom: `theme_${Theme}`, options?: ChargerOptions): Promise<never>
 export async function chargerFichier(nom: Fichier, options?: ChargerOptions): Promise<unknown> {
   const opts: ChargerOptions = options ?? {}
   const valider = VALIDER_PAR_FICHIER.get(nom)
@@ -111,7 +107,7 @@ export async function chargerFichier(nom: Fichier, options?: ChargerOptions): Pr
     throw new PayloadError(
       'validation',
       `${nom}.json`,
-      `« ${nom}.json » n'est pas un fichier servi par le chargeur (référence territoriale v2 ou métadonnées de thème lues dans le bundle app).`,
+      `« ${nom}.json » n'est pas un fichier servi par le chargeur (référence territoriale v2 ou fichier inconnu).`,
     )
   }
   const brut = await obtenir(nom, opts)

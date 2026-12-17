@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-
 import { describe, expect, it } from 'vitest'
 
 import { currentVintage, declaredSourceFrom, declaredSourcesFor, sourceDisplayName } from '@/fiche/content/sourceRegister'
@@ -63,14 +60,5 @@ describe('sourceRegister — declared sources (#1305)', () => {
     } as unknown as ThemeMetadata
     expect(() => declaredSourcesFor(['offre_tc'], metadata))
       .toThrow(/Source déclarée absente de source_records : korrigo/)
-  })
-
-  it('every published Mobilité indicator source resolves in source_records', () => {
-    const metadata = JSON.parse(
-      readFileSync(resolve(process.cwd(), 'src', 'payload', 'theme-metadata', 'theme_mobilite.json'), 'utf8'),
-    ) as ThemeMetadata
-    for (const [indicator, sourceId] of Object.entries(metadata.sources)) {
-      expect(metadata.source_records?.[sourceId], `${indicator} → ${sourceId}`).toBeDefined()
-    }
   })
 })

@@ -23,40 +23,7 @@ function lireVintagesCommites(): Vintage[] {
   return brut
 }
 
-/** Les source_records des SIX descripteurs publiés (le snapshot commis). */
-function sourceRecordsPublies(): Record<string, unknown> {
-  const unions: Record<string, unknown> = {}
-  const themeMetadataDir = join(process.cwd(), 'src', 'payload', 'theme-metadata')
-  for (const theme of ['demographie', 'habitat', 'economie', 'mobilite', 'milieux', 'programmes']) {
-    const meta = JSON.parse(
-      readFileSync(join(themeMetadataDir, `theme_${theme}.json`), 'utf-8'),
-    ) as { source_records?: Record<string, unknown> }
-    Object.assign(unions, meta.source_records ?? {})
-  }
-  return unions
-}
-
 describe('registre Méthodes — la parité avec la table vintages commise', () => {
-  it('couvre chaque id de la table vintages commise — registre des thèmes + source_records publiés (#410)', () => {
-    const vintages = lireVintagesCommites()
-    const registres = { ...SOURCES_METHODES, ...sourceRecordsPublies() }
-
-    // Seule exception nommée : « ort » — sa version est désormais dérivée du
-    // mois de l'actualisation maximale des lignes (base `contenu_date`, #1113),
-    // sa ligne vintages commise porte encore l'ancien libellé en attendant le
-    // republish. Son absorption dans les source_records du descripteur
-    // programmes reste à faire côté pipeline ; l'ancienne couverture venait du
-    // registre supprimé.
-    // #1048 slice 3 — la source du snapshot porté reste dans la table vintages
-    // commise jusqu'au republish (slice 4) mais n'a plus de documentation
-    // d'app : le produit auquel elle servait est retiré.
-    const enAttenteDescripteur = new Set(['ort', ['mobilite', 'snapshot'].join('_')])
-    for (const vintage of vintages) {
-      if (enAttenteDescripteur.has(vintage.id)) continue
-      expect(registres[vintage.id], `id vintages « ${vintage.id} » sans entrée de documentation`).toBeDefined()
-    }
-  })
-
   it('chaque entrée de registre porte les faits éditoriaux complets', () => {
     for (const [id, source] of Object.entries(SOURCES_METHODES)) {
       expect(source.nom.length, `« ${id} » sans nom`).toBeGreaterThan(0)

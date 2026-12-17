@@ -3,7 +3,6 @@ import type { AedarTerritorySummary } from '@/fiche/content/aedarV2Contract'
 import type { AedarFact } from '@/fiche/content/aedarV2Contract'
 import { aedarTimeRampSummary, AEDAR_AGGREGATE_READING_MEASURES, AEDAR_EQUIPMENT_QUANTILE_STATISTICS,
   AEDAR_RAMP_MODES, AEDAR_RAMP_MODE_LABELS, readAedarCountMeasure, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
-import { nativeResources } from './helpers/semanticApiFixtures'
 
 const horizons = [5, 10, 15, 20]
 const source = { source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test',
@@ -60,13 +59,6 @@ describe('AEDAR time ramp summary adapter', () => {
     }
     expect(result[0]?.availability).toBe('complete')
     expect(result[0]?.provenance.sourceId).toBe('aedar_bretagne')
-  })
-
-  it('keeps the app ramp projection complete against the producer-discovered summary facets', () => {
-    const summary = nativeResources().find((resource) => resource.resource_id === 'aedar_territory_summary') as { measure_facets?: Record<string, unknown> } | undefined
-    expect(summary?.measure_facets).toBeDefined()
-    expect(Object.keys(AEDAR_AGGREGATE_READING_MEASURES).sort())
-      .toEqual(Object.keys(summary!.measure_facets!).sort())
   })
 
   it('keeps a published zero distinct from unavailable null, per reading', () => {

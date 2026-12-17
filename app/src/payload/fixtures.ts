@@ -1561,8 +1561,6 @@ export function chargerAvec(payload: import('./types').Payload): (fichier: Fichi
         return payload.runReport
       case 'vintages':
         return payload.vintages
-      default:
-        return payload.themeMetadata?.[fichier.slice('theme_'.length) as Theme] ?? null
     }
   }
 }
