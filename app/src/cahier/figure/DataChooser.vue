@@ -26,9 +26,9 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
-  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
+  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL,
   FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
-  FIGURE_COURBE_REMPLACER_LABEL, FIGURE_COURBE_VIDE_TEXT,
+  FIGURE_COURBE_REMPLACER_LABEL,
   figureCourbeAjouterSeriesLabel, figureCourbeAxeLabel, figureCourbeSeriesCountLabel,
   FIGURE_FILTRE_AUCUN_LABEL, FIGURE_FILTRE_EXPRESSION_MAX_LENGTH, FIGURE_FILTRE_PORTEE_AIDE_TEXT,
   FIGURE_FILTRE_PORTEE_FIGURE_LABEL, FIGURE_FILTRE_PORTEE_LABEL, FIGURE_SECTION_BARRES_LABEL,
@@ -42,10 +42,10 @@ import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
-import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
+import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { attributReference, attributsDisponibles } from './referencesCouleur'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
-import { changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
+import { appliquerFiltreSegmentsBarres, changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, definirPartieBarres, definirPartieCourbe, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
 import BarresCanvas from './barres/BarresCanvas.vue'
 import CourbeCanvas from './courbe/CourbeCanvas.vue'
@@ -57,7 +57,7 @@ import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
 import {
-  ajouterBarre, ajouterBarreDansGroupe, appliquerFiltreSegments, assurerIdsBarres, barresVides, empilerSegment,
+  ajouterBarre, ajouterBarreDansGroupe, assurerIdsBarres, barresVides, empilerSegment,
   raisonUniteDifferente, segmentDe, uniteIndicateur, uniteVerrouillee,
 } from './barres/brouillon'
 import { cleCibleSegment, idBarre, parserCibleSegment, sousBarres, type FigureTerritoryBinding } from './barres/types'
@@ -65,7 +65,7 @@ import { cibleModeleDepuisSegment, selectionModeleDepuisSegments } from './core/
 import { regionDeLaReference } from './barres/modele'
 import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe, raisonAxeDifferent,
-  raisonCourbeIneligible, serieDe, uniteCourbeVerrouillee,
+  serieDe, uniteCourbeVerrouillee,
 } from './courbe/brouillon'
 import type { FigureCourbeSpec } from './courbe/types'
 
@@ -110,14 +110,10 @@ type MarqueBrouillon = 'point' | 'bar' | 'line'
 function brouillonVidePour(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec {
   const d = descripteurMarqueOptionnel(prereglage.mark)
   if (d) return d.brouillonVide(prereglage, level)
-  return {
-    prereglage: prereglage.id,
-    mark: prereglage.mark,
-    rows: { kind: 'level', level },
-    encodings: {},
-    display: displayedByDefault(),
-    texts: {},
-  }
+  // Marque inconnue : délègue au descripteur point (jamais de literal de spec).
+  const point = descripteurMarqueOptionnel('point')
+  if (point) return point.brouillonVide(prereglage, level)
+  throw new Error('registre des marques vide')
 }
 
 const prereglagePoint = FIGURE_PREREGLAGES.find((p) => p.mark === 'point') ?? FIGURE_PREREGLAGES[0]!
@@ -136,6 +132,15 @@ const brouillonActif = computed(() => brouillons.value[marqueActive.value])
 function appliquerAuBrouillonActif(operation: (spec: CahierFigureSpec) => CahierFigureSpec): void {
   const marque = marqueActive.value
   brouillons.value = { ...brouillons.value, [marque]: operation(brouillons.value[marque]) }
+}
+
+/** Remplace la part Barres du brouillon actif (opération nommée). */
+function surBars(bars: FigureBarsSpec): void {
+  appliquerAuBrouillonActif((spec) => definirPartieBarres(spec, bars))
+}
+/** Remplace la part Courbe du brouillon actif (opération nommée). */
+function surCourbe(courbe: FigureCourbeSpec): void {
+  appliquerAuBrouillonActif((spec) => definirPartieCourbe(spec, courbe))
 }
 
 const activeEncoding = ref<FigureEncoding | null>(null)
@@ -168,7 +173,7 @@ function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
 }
 function idsSegmentsDansLordre(cles: readonly string[]): string[] {
   const choisis = new Set(cles)
-  return sousBarres(draftBars.value).flatMap((sous) => {
+  return sousBarres(barsActives.value).flatMap((sous) => {
     const barId = idBarre(sous.barre, sous.indexPlat)
     return sous.barre.segments
       .map((_, segmentIndex) => cleCibleSegment(barId, segmentIndex))
@@ -211,7 +216,7 @@ function chargerBrouillon(cle: string): void {
   }
   const cible = parserCibleSegment(id)
   const sous = cible
-    ? sousBarres(draftBars.value).find((s) => idBarre(s.barre, s.indexPlat) === cible.barId)
+    ? sousBarres(barsActives.value).find((s) => idBarre(s.barre, s.indexPlat) === cible.barId)
     : undefined
   const stocke = cible ? sous?.barre.segments[cible.segmentIndex]?.filtre : undefined
   const initial = stocke ? copieFiltre(stocke) : filtreVideBrouillon()
@@ -271,7 +276,7 @@ function basculerSegmentFiltre(cle: string): void {
 }
 /** Un clic dans la toile de portée : un membre généré désigne le segment générateur parent (#1488). */
 function basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: number): void {
-  const cible = cibleModeleDepuisSegment(draftBars.value, modeleBrouillon.value?.bars, modelBarId, modelSegmentIndex)
+  const cible = cibleModeleDepuisSegment(barsActives.value, modeleBrouillon.value?.bars, modelBarId, modelSegmentIndex)
   if (cible) basculerSegmentFiltre(cible.key)
 }
 /**
@@ -282,7 +287,7 @@ function basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: numb
  * portée quittée est rangé et celui de la nouvelle chargée.
  */
 function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
-  const cible = estBarres.value ? idsSegmentsDansLordre(clesSegments) : []
+  const cible = (descActif.value?.filtreParSegments ?? false) ? idsSegmentsDansLordre(clesSegments) : []
   const porteeCible: 'figure' | 'segments' = cible.length ? 'segments' : 'figure'
   if (porteeFiltre.value === porteeCible && segmentsFiltreChoisis.value.join(',') === cible.join(',')) return
   const cleAvant = clePorteeCourante()
@@ -295,7 +300,7 @@ function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
 /** Édition par FiltreEditor : écrit le brouillon de la portée courante (segment par segment). */
 function surDraftFiltre(next: FiltreSpecData): void {
   draftFiltre.value = next
-  if (!estBarres.value || porteeFiltre.value !== 'segments') return
+  if (!(descActif.value?.filtreParSegments ?? false) || porteeFiltre.value !== 'segments') return
   const premier = idsSegmentsChoisisDansLordre()[0]
   if (!premier) return
   brouillonsFiltreSegments.value = { ...brouillonsFiltreSegments.value, [premier]: copieFiltre(next) }
@@ -338,28 +343,32 @@ const encodagesActifs = computed(() => brouillonActif.value.encodings)
 
 /* ---------------------------------------------- barres : toile et valeurs */
 
-const estBarres = computed(() => prereglage.value.mark === 'bar')
-const estCourbe = computed(() => prereglage.value.mark === 'line')
-const draftBars = ref<FigureBarsSpec>(barresVides())
+const descActif = computed(() => descripteurMarqueOptionnel(marqueActive.value))
+const panelActif = computed(() => descActif.value?.panel ?? 'nuage')
 /** Ce que le prochain choix de Cellule remplira : un nouveau groupe, une pile, ou une sous-barre dans un groupe (#1452). */
 const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }>({ kind: 'nouvelle' })
-const draftCourbe = ref<FigureCourbeSpec>(courbeVide())
 /** L'axe que l'auteur désigne pour la PREMIÈRE série (avant verrouillage) : le nom de sa coordonnée. */
 const draftAxeCourbe = ref<string | null>(null)
 /** Ce que le prochain choix de Cellule remplira : une nouvelle série, ou la Cellule d'une série existante. */
 const cibleCourbe = ref<{ kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }>({ kind: 'nouvelle' })
 const draftCohorts = ref<AdmittedCohort[]>([])
 const valeursChargement = ref(false)
+
+/** La part Barres du brouillon actif (source unique). */
+const barsActives = computed<FigureBarsSpec>(() => brouillons.value.bar.bars ?? barresVides())
+/** La part Courbe du brouillon actif (source unique). */
+const courbeActive = computed<FigureCourbeSpec>(() => brouillons.value.line.courbe ?? courbeVide())
+
 /** L'unité de la première barre : toute autre unité est grisée, avec la raison. */
-const uniteBarres = computed(() => uniteVerrouillee(draftBars.value, props.discovery))
+const uniteBarres = computed(() => uniteVerrouillee(barsActives.value, props.discovery))
 /** L'unité verrouillée de la Courbe : celle de sa première série. */
-const uniteCourbe = computed(() => uniteCourbeVerrouillee(draftCourbe.value, props.discovery))
+const uniteCourbe = computed(() => uniteCourbeVerrouillee(courbeActive.value, props.discovery))
 /** L'axe verrouillé de la Courbe (stocké dans la spec dès la première série). */
-const axeCourbe = computed(() => axeVerrouille(draftCourbe.value, props.discovery))
+const axeCourbe = computed(() => axeVerrouille(courbeActive.value, props.discovery))
 /** L'axe opérant de la saisie : le verrou, ou la coordonnée que l'auteur désigne pour la première série. */
-const axeSaisie = computed(() => axeCourbe.value ?? (estCourbe.value ? draftAxeCourbe.value : null))
+const axeSaisie = computed(() => axeCourbe.value ?? (descActif.value?.porteAxe ? draftAxeCourbe.value : null))
 const premierResourceSerie = computed(() => {
-  const premiere = draftCourbe.value.series[0]
+  const premiere = courbeActive.value.series[0]
   if (premiere) return props.discovery.find((r) => r.resource_id === premiere.cell.resource)
   return selectedResourceId.value ? props.discovery.find((r) => r.resource_id === selectedResourceId.value) : undefined
 })
@@ -372,7 +381,7 @@ const axeLibelle = computed(() => {
 
 /** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée segments (#1488). */
 function filtreFigureBrouillon(): FiltreSpecData {
-  return estBarres.value && porteeFiltre.value === 'segments' ? draftFiltreFigure.value : draftFiltre.value
+  return (descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments' ? draftFiltreFigure.value : draftFiltre.value
 }
 
 /** Les filtres de segments effectifs de la session : brouillons modifiés + geste multi-segments explicite. */
@@ -382,7 +391,7 @@ function filtresSegmentsEffectifs(): Record<string, FiltreSpecData> {
     const filtre = brouillonsFiltreSegments.value[id]
     if (filtre) effectifs[id] = copieFiltre(filtre)
   }
-  if (estBarres.value && porteeFiltre.value === 'segments') {
+  if ((descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments') {
     const choisies = idsSegmentsChoisisDansLordre()
     if (choisies.length > 1 && multiSelectionEditee.value) {
       // Geste explicite : multi-sélection PUIS édition — le brouillon courant
@@ -398,6 +407,40 @@ function filtresSegmentsEffectifs(): Record<string, FiltreSpecData> {
   return effectifs
 }
 
+/** Erreur d'expression de filtre (buffer UI) : un filtre invalide ne doit jamais être commis. */
+function erreurExpressionFiltre(): { message: string } | null {
+  const erreurDe = (filtre: FiltreSpecData | null | undefined) =>
+    filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
+  const active = erreurDe(draftFiltre.value)
+  if (active) return active
+  // En portée segment, le brouillon figure est rangé séparément et sera commis aussi.
+  if ((descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments') {
+    const figure = erreurDe(draftFiltreFigure.value)
+    if (figure) return figure
+  }
+  for (const id of Object.keys(segmentsFiltreModifies.value)) {
+    const err = erreurDe(brouillonsFiltreSegments.value[id])
+    if (err) return err
+  }
+  return null
+}
+
+/** Commit le buffer de filtre dans le brouillon actif (figure, puis segments modifiés). */
+function commettreBufferFiltreDansBrouillon(): void {
+  // Un filtre invalide ne doit jamais atteindre le brouillon (ADR-0058 / #1538).
+  if (erreurExpressionFiltre()) return
+  const filtreFigure = filtreFigureBrouillon()
+  appliquerAuBrouillonActif((spec) => {
+    let next = definirFiltreFigure(spec, filtreFigure)
+    if (descActif.value?.filtreParSegments) {
+      for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
+        next = appliquerFiltreSegmentsBarres(next, [cle], filtre)
+      }
+    }
+    return next
+  })
+}
+
 /** Le brouillon du filtre de figure tel que l'onglet Territoire(s) doit le compter. */
 const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtreFigureBrouillon()))
 /**
@@ -405,9 +448,10 @@ const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtre
  * brouillon de la session s'il existe, sinon le filtre stocké du segment.
  */
 const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() => {
+  if (!(descActif.value?.filtreParSegments ?? false)) return {}
   const effectifs = filtresSegmentsEffectifs()
   const out: Record<string, FiltreSpecData> = {}
-  for (const sous of sousBarres(draftBars.value)) {
+  for (const sous of sousBarres(barsActives.value)) {
     const barId = idBarre(sous.barre, sous.indexPlat)
     sous.barre.segments.forEach((segment, segmentIndex) => {
       const cle = cleCibleSegment(barId, segmentIndex)
@@ -418,34 +462,18 @@ const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() =>
   return out
 })
 
-function specBrouillonBarresCourbe(): CahierFigureSpec {
-  const filtreFigure = filtreFigureBrouillon()
-  // Les filtres par segment de la session sont appliqués segment par segment
-  // (une copie profonde chacun) ; les segments non touchés gardent la toile telle quelle.
-  let bars = draftBars.value
-  for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
-    bars = appliquerFiltreSegments(bars, [cle], filtre)
+/** Spécule un brouillon pour l'aperçu : brouillon actif + buffer de filtre (jamais commis). */
+function specApercu(): CahierFigureSpec {
+  let spec = brouillonActif.value
+  // Overlay du buffer de filtre (UI) pour l'aperçu live, sans commettre dans le brouillon.
+  spec = definirFiltreFigure(spec, filtreFigureBrouillon())
+  if (descActif.value?.filtreParSegments) {
+    for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
+      spec = appliquerFiltreSegmentsBarres(spec, [cle], filtre)
+    }
   }
-  const mark = estCourbe.value ? 'line' : 'bar'
-  const base = brouillons.value[mark]
-  // Le brouillon actif porte les champs reportés (niveau/filtre/textes/display/alignments/colours).
-  // La part de marque reste locale (assemblage hors scope S2c).
-  if (estCourbe.value) {
-    return definirFiltreFigure({ ...base, courbe: { ...draftCourbe.value } }, filtreFigure)
-  }
-  return definirFiltreFigure({ ...base, bars }, filtreFigure)
-}
-
-function specNuageBrouillon(): CahierFigureSpec {
-  return definirFiltreFigure(brouillons.value.point, filtreFigureBrouillon())
-}
-
-/** Le brouillon complet du type actif (Nuage = brouillon point ; Barres/Courbe = assemblage existant, hors scope). */
-function specBrouillonActif(): CahierFigureSpec {
-  if (estBarres.value || estCourbe.value) return specBrouillonBarresCourbe()
-  // Applique la sélection en cours complète comme encodage (sans littéral) pour l'aperçu/validation.
-  let spec = specNuageBrouillon()
-  if (activeEncoding.value && selectedResource.value) {
+  // Nuage : applique la sélection en cours complète comme encodage (aperçu).
+  if ((descActif.value?.utiliseEncodages ?? false) && activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
     const coords = res.cellule?.coordinates ?? []
     if (coords.every((c) => !!draftCoords.value[c.name])) {
@@ -453,6 +481,11 @@ function specBrouillonActif(): CahierFigureSpec {
     }
   }
   return spec
+}
+
+/** Le brouillon actif (source unique). */
+function specBrouillonActif(): CahierFigureSpec {
+  return specApercu()
 }
 
 /** Le modèle rendu du brouillon : la toile montre de vraies valeurs, triées, jamais un zéro. */
@@ -502,16 +535,17 @@ const territoiresSegments = computed<Territoire[]>(() => {
   const resolus: Territoire[] = []
   // Courbe (#1471) : les candidats du filtre sont les territoires des séries,
   // exactement la résolution de la composition — jamais le niveau de lignes.
-  if (estCourbe.value) {
-    for (const serie of draftCourbe.value.series) {
+  if ((descActif.value?.porteAxe ?? false)) {
+    for (const serie of courbeActive.value.series) {
       resolus.push(...territoiresDeBinding(serie.territory))
     }
     return resolus
   }
+  if (!(descActif.value?.filtreParSegments ?? false)) return []
   const idsChoisis = porteeFiltre.value === 'segments' && segmentsFiltreChoisis.value.length
     ? new Set(idsSegmentsChoisisDansLordre())
     : null
-  for (const sous of sousBarres(draftBars.value)) {
+  for (const sous of sousBarres(barsActives.value)) {
     const barId = idBarre(sous.barre, sous.indexPlat)
     sous.barre.segments.forEach((segment, segmentIndex) => {
       if (idsChoisis && !idsChoisis.has(cleCibleSegment(barId, segmentIndex))) return
@@ -541,7 +575,7 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
   const modele = modeleApercuFiltre.value
   // Portée segments (#1488) : l'aperçu ne parle que des SEGMENTS choisis —
   // même plomberie, modèle restreint à ces segments-là (jamais toute la barre).
-  if (estBarres.value && porteeFiltre.value === 'segments' && modele?.bars && segmentsFiltreChoisis.value.length) {
+  if ((descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments' && modele?.bars && segmentsFiltreChoisis.value.length) {
     // Erreur de figure d'abord (globale, lue sur le modèle composé)…
     if (modele.filterInfo?.erreur) return modele.filterInfo.erreur
     const cibles = idsSegmentsChoisisDansLordre()
@@ -556,7 +590,7 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
       const erreur = resoudreFiltre(segment?.filtre).erreur
       if (erreur) return erreur.message
     }
-    const clesModele = new Set(selectionModeleDepuisSegments(draftBars.value, modele.bars, cibles))
+    const clesModele = new Set(selectionModeleDepuisSegments(barsActives.value, modele.bars, cibles))
     const bars = modele.bars.bars
       .map((barre) => {
         const segments = barre.segments.filter((_, segmentIndex) =>
@@ -580,19 +614,7 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
   return texteAppercuFiltre(modele)
 })
 /** Erreur d'expression qui empêcherait Valider : portée active, figure et segments modifiés de la session. */
-const erreurFiltreBrouillon = computed(() => {
-  const erreurDe = (filtre: FiltreSpecData | null | undefined) =>
-    filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
-  const active = erreurDe(draftFiltre.value)
-  if (active) return active
-  const figure = erreurDe(draftFiltreFigure.value)
-  if (figure) return figure
-  for (const id of Object.keys(segmentsFiltreModifies.value)) {
-    const err = erreurDe(brouillonsFiltreSegments.value[id])
-    if (err) return err
-  }
-  return null
-})
+const erreurFiltreBrouillon = computed(() => erreurExpressionFiltre())
 /** Verbalisation du filtre actif de la portée courante, ou null s'il n'y a aucune condition active. */
 const resumeFiltrePortee = computed<string | null>(() => {
   const actives = Object.values(draftFiltre.value.conditions).filter((c) => !c.libre)
@@ -607,7 +629,7 @@ const contexteFiltreTerritoire = computed(() => ({
   niveauLignes: niveauActif.value,
   niveauSegment: niveauSegmentBarres.value,
   territoiresSegments: territoiresSegments.value,
-  mode: estBarres.value ? 'barres' as const : estCourbe.value ? 'courbe' as const : 'nuage' as const,
+  mode: descActif.value?.panel ?? 'nuage',
   discovery: props.discovery,
   reference: props.reference,
   cohorts: draftCohorts.value,
@@ -641,14 +663,14 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
   {
     id: 'toile',
     label: FIGURE_SECTION_BARRES_LABEL,
-    choix: `${sousBarres(draftBars.value).length} barre${sousBarres(draftBars.value).length > 1 ? 's' : ''}`,
+    choix: `${sousBarres(barsActives.value).length} barre${sousBarres(barsActives.value).length > 1 ? 's' : ''}`,
     actif: onglet.value === 'donnees',
   },
   {
     id: 'territoire',
     label: FIGURE_SECTION_TERRITOIRE_LABEL,
     choix: figureTerritoireSegmentsCountLabel(
-      sousBarres(draftBars.value).reduce((nombre, sous) => nombre + sous.barre.segments.length, 0),
+      sousBarres(barsActives.value).reduce((nombre, sous) => nombre + sous.barre.segments.length, 0),
     ),
     actif: onglet.value === 'territoire',
   },
@@ -662,7 +684,7 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
       || Object.values(draftFiltreFigure.value.conditions).some((c) => !c.libre)
       || Object.values(brouillonsFiltreSegments.value).some((filtre) =>
         Object.values(filtre.conditions).some((c) => !c.libre))
-      || sousBarres(draftBars.value).some((sous) =>
+      || sousBarres(barsActives.value).some((sous) =>
         sous.barre.segments.some((segment) =>
           segment.filtre && Object.values(segment.filtre.conditions).some((c) => !c.libre))),
   },
@@ -676,13 +698,13 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
   {
     id: 'toile',
     label: FIGURE_SECTION_COURBE_LABEL,
-    choix: String(draftCourbe.value.series.length),
+    choix: String(courbeActive.value.series.length),
     actif: onglet.value === 'donnees',
   },
   {
     id: 'territoire',
     label: FIGURE_SECTION_TERRITOIRE_LABEL,
-    choix: figureCourbeSeriesCountLabel(draftCourbe.value.series.length),
+    choix: figureCourbeSeriesCountLabel(courbeActive.value.series.length),
     actif: onglet.value === 'territoire',
   },
   {
@@ -741,7 +763,7 @@ watch(
 /** L'aperçu du filtre suit le brouillon avec 250 ms de délai : les cases de l'histogramme sont en cache, la composition non. */
 watch(
   () => [
-    JSON.stringify(draftBars.value), JSON.stringify(draftCourbe.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
+    JSON.stringify(barsActives.value), JSON.stringify(courbeActive.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
       Object.entries(encodagesActifs.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
     )), niveauActif.value, props.open,
     // La portée et ses segments changent l'aperçu comme le brouillon lui-même (#1488).
@@ -760,12 +782,10 @@ watch(
  */
 function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
   const unite = uniteIndicateur(hit.resource, hit.resource.resource_id, hit.resource.cellule?.default_point)
-  if (estCourbe.value) {
-    // Une ressource sans coordonnée, ou dont une coordonnée ne déclare aucune
-    // valeur, ne peut pas entrer dans une figure Courbes : elle est grisée
-    // avant les verrous, dans les flux simple comme multi-sélection.
-    const raisonIneligible = raisonCourbeIneligible(hit.resource)
-    if (raisonIneligible) return raisonIneligible
+  // Une ressource que la marque ne peut pas porter (ex. Courbe : sans axe) est grisée.
+  const raisonIneligible = descActif.value?.raisonRessourceIneligible(hit.resource) ?? null
+  if (raisonIneligible) return raisonIneligible
+  if ((descActif.value?.porteAxe ?? false)) {
     // L'axe candidat de la première série compte comme un verrou pour la liste
     // : une ressource qui ne le déclare pas est déjà grisée, avec sa raison.
     // Le verrou d'UNITÉ, lui, ne s'active qu'une fois une série commitée
@@ -773,12 +793,15 @@ function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string 
     // axe candidat ne doit jamais griser une autre unité — l'auteur peut
     // encore changer son premier choix.
     const axe = axeCourbe.value ?? draftAxeCourbe.value
-    const figureVide = draftCourbe.value.series.length === 0 && !draftAxeCourbe.value
+    const figureVide = courbeActive.value.series.length === 0 && !draftAxeCourbe.value
     const raisonAxe = raisonAxeDifferent(axe, axeLibelle.value, hit.resource, figureVide)
     if (raisonAxe) return raisonAxe
-    return raisonUniteDifferente(uniteCourbe.value, unite, draftCourbe.value.series.length === 0)
+    return raisonUniteDifferente(uniteCourbe.value, unite, courbeActive.value.series.length === 0)
   }
-  return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(draftBars.value).length === 0)
+  if ((descActif.value?.filtreParSegments ?? false)) {
+    return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(barsActives.value).length === 0)
+  }
+  return null
 }
 
 /** Entre la Cellule choisie (coordonnées complètes) dans la toile. */
@@ -788,11 +811,15 @@ function commettreSegment(): boolean {
   const coords = res.cellule?.coordinates ?? []
   if (!coords.every((c) => !!draftCoords.value[c.name])) return false
   const segment = segmentDe({ resource: res.resource_id, coordinates: { ...draftCoords.value } })
-  draftBars.value = cibleBarre.value.kind === 'nouvelle'
-    ? ajouterBarre(draftBars.value, segment)
-    : cibleBarre.value.kind === 'groupe'
-      ? ajouterBarreDansGroupe(draftBars.value, cibleBarre.value.groupeId, segment)
-      : empilerSegment(draftBars.value, cibleBarre.value.barId, segment)
+  appliquerAuBrouillonActif((spec) => {
+    const bars = spec.bars ?? barresVides()
+    const nextBars = cibleBarre.value.kind === 'nouvelle'
+      ? ajouterBarre(bars, segment)
+      : cibleBarre.value.kind === 'groupe'
+        ? ajouterBarreDansGroupe(bars, cibleBarre.value.groupeId, segment)
+        : empilerSegment(bars, cibleBarre.value.barId, segment)
+    return definirPartieBarres(spec, nextBars)
+  })
   cibleBarre.value = { kind: 'nouvelle' }
   resetDetail()
   return true
@@ -813,7 +840,7 @@ function axeCourantCourbe(): string | null {
 function coordonneesSerieCompletes(): boolean {
   const res = selectedResource.value
   const axe = axeCourantCourbe()
-  if (!res || !axe || raisonCourbeIneligible(res)) return false
+  if (!res || !axe || (descActif.value?.raisonRessourceIneligible(res) ?? null)) return false
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return false
   return coords.every((c) => c.name === axe || valeursChoisies(c.name).length > 0)
@@ -821,12 +848,12 @@ function coordonneesSerieCompletes(): boolean {
 
 /** Courbe : une nouvelle série peut cocher plusieurs valeurs d'une même coordonnée. */
 function estMultiCourbe(): boolean {
-  return estCourbe.value && cibleCourbe.value.kind === 'nouvelle'
+  return (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
 }
 
 /** Les valeurs choisies pour une coordonnée : simples hors Courbe, cochées pour la Courbe. */
 function valeursChoisies(coordName: string): string[] {
-  if (!estCourbe.value) {
+  if (!(descActif.value?.multiSeries ?? false)) {
     const valeur = draftCoords.value[coordName]
     return valeur ? [valeur] : []
   }
@@ -835,7 +862,7 @@ function valeursChoisies(coordName: string): string[] {
 
 /** Un bouton-valeur est-il pressé : appartenance en Courbe multi, égalité ailleurs. */
 function estValeurChoisie(coordName: string, value: string): boolean {
-  if (estCourbe.value && estMultiCourbe()) return valeursChoisies(coordName).includes(value)
+  if (estMultiCourbe()) return valeursChoisies(coordName).includes(value)
   return draftCoords.value[coordName] === value
 }
 
@@ -848,7 +875,7 @@ function estValeurChoisie(coordName: string, value: string): boolean {
 function cellulesSeriesEnCours(): FigureCell[] {
   const res = selectedResource.value
   const axe = axeCourantCourbe()
-  if (!res || !axe || raisonCourbeIneligible(res)) return []
+  if (!res || !axe || (descActif.value?.raisonRessourceIneligible(res) ?? null)) return []
   const coords = res.cellule?.coordinates ?? []
   if (!coords.some((c) => c.name === axe)) return []
   let combinaisons: Array<Record<string, string>> = [{}]
@@ -871,13 +898,16 @@ function commettreSerie(): boolean {
   const cells = cellulesSeriesEnCours()
   const axe = axeCourantCourbe()
   if (!cells.length || !axe) return false
-  if (cibleCourbe.value.kind === 'cellule') {
-    draftCourbe.value = definirCelluleSerie(draftCourbe.value, cibleCourbe.value.serieId, cells[0]!)
-  } else {
-    let next = draftCourbe.value
-    for (const cell of cells) next = ajouterSerie(next, serieDe(cell), axe)
-    draftCourbe.value = next
-  }
+  appliquerAuBrouillonActif((spec) => {
+    const courbe = spec.courbe ?? courbeVide()
+    let nextCourbe = courbe
+    if (cibleCourbe.value.kind === 'cellule') {
+      nextCourbe = definirCelluleSerie(courbe, cibleCourbe.value.serieId, cells[0]!)
+    } else {
+      for (const cell of cells) nextCourbe = ajouterSerie(nextCourbe, serieDe(cell), axe)
+    }
+    return definirPartieCourbe(spec, nextCourbe)
+  })
   draftAxeCourbe.value = null
   cibleCourbe.value = { kind: 'nouvelle' }
   resetDetail()
@@ -906,7 +936,7 @@ function coordonneesSerie(coordNames: readonly string[]): string[] {
 
 /** Une coordonnée non-axe offre-t-elle plusieurs valeurs à cocher (#1471) ? */
 const aDesValeursMultiplesCourbe = computed(() => {
-  if (!estCourbe.value || cibleCourbe.value.kind !== 'nouvelle') return false
+  if (!(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
   const res = selectedResource.value
   const axe = axeSaisie.value
   if (!res || !axe) return false
@@ -923,7 +953,11 @@ function resetDetail(): void {
 }
 
 function brouillonDepuisSpec(spec: CahierFigureSpec): CahierFigureSpec {
-  return JSON.parse(JSON.stringify(spec)) as CahierFigureSpec
+  const copie = JSON.parse(JSON.stringify(spec)) as CahierFigureSpec
+  // Restaure les ids stables des parts Barres/Courbe (parité main / S2c).
+  if (copie.bars) copie.bars = assurerIdsBarres(copie.bars)
+  if (copie.courbe) copie.courbe = assurerIdsCourbe(copie.courbe)
+  return copie
 }
 
 function initFromProps(): void {
@@ -943,8 +977,6 @@ function initFromProps(): void {
     if (props.initiale) draftPoint = definirEncodage(draftPoint, 'colour', props.initiale)
     brouillons.value = { ...brouillons.value, point: draftPoint }
     marqueActive.value = 'point'
-    draftBars.value = barresVides()
-    draftCourbe.value = courbeVide()
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
     draftFiltre.value = filtreVideBrouillon()
@@ -978,11 +1010,9 @@ function initFromProps(): void {
     const mark = (s.mark === 'bar' || s.mark === 'line' || s.mark === 'point') ? s.mark : 'point'
     marqueActive.value = mark
     brouillons.value = { ...brouillons.value, [mark]: brouillonDepuisSpec(s) }
-    draftBars.value = s.bars ? assurerIdsBarres(s.bars) : barresVides()
-    draftCourbe.value = s.courbe ? assurerIdsCourbe(s.courbe) : courbeVide()
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
-    if (estBarres.value || estCourbe.value) {
+    if ((descActif.value?.aTerritoire ?? false)) {
       activeEncoding.value = null
     } else {
       const target = props.targetEncoding === 'filtre' ? null : props.targetEncoding
@@ -994,8 +1024,6 @@ function initFromProps(): void {
     const mark = (first.mark === 'bar' || first.mark === 'line' || first.mark === 'point') ? first.mark : 'point'
     marqueActive.value = mark
     brouillons.value = { ...brouillons.value, [mark]: brouillonVidePour(first, (first.mark === 'bar' || first.mark === 'line') ? 'commune' : niveauInitial) }
-    draftBars.value = barresVides()
-    draftCourbe.value = courbeVide()
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
     if (first.mark === 'bar' || first.mark === 'line') {
@@ -1008,7 +1036,7 @@ function initFromProps(): void {
   }
   resetDetail()
   // if editing, load the active encoding's current cell into detail
-  if (s && !estBarres.value && !estCourbe.value) loadEncodingIntoDetail(activeEncoding.value)
+  if (s && !(descActif.value?.aTerritoire ?? false)) loadEncodingIntoDetail(activeEncoding.value)
   // Différé d'un tick : le watcher d'ouverture immédiat tourne avant les déclarations du bas du setup.
   void nextTick(() => {
     brouillonApercu.value = JSON.parse(JSON.stringify(specBrouillonActif())) as CahierFigureSpec
@@ -1174,7 +1202,7 @@ const filteredGroups = computed(() => {
   }
   const autres = byTheme.get('__autres__')
   if (autres?.length) groups.push({ id: '__autres__', label: FIGURE_THEME_AUTRES_LABEL, items: autres })
-  if (!estBarres.value && !estCourbe.value) return groups
+  if (!(descActif.value?.aTerritoire ?? false)) return groups
   // Barres et Courbes : les Cellules utilisables (même unité que la première
   // barre/série, ou toutes quand la Figure est vide, et pour la Courbe le même
   // axe verrouillé) d'abord, dans leur ordre de parcours habituel ; les
@@ -1192,11 +1220,11 @@ const filteredGroups = computed(() => {
 
 function chooseResource(hit: ResourceHit): void {
   const r = hit.resource
-  if (estCourbe.value && raisonCourbeIneligible(r)) return
+  if (descActif.value?.raisonRessourceIneligible(r)) return
   selectedResourceId.value = r.resource_id
   // Courbe : l'axe candidat d'une ressource précédente ne suit pas si celle-ci
   // ne le déclare pas — l'auteur désigne celui de la nouvelle ressource.
-  if (estCourbe.value && draftAxeCourbe.value
+  if ((descActif.value?.porteAxe ?? false) && draftAxeCourbe.value
     && !(r.cellule?.coordinates ?? []).some((coord) => coord.name === draftAxeCourbe.value)) {
     draftAxeCourbe.value = null
   }
@@ -1214,12 +1242,12 @@ function chooseResource(hit: ResourceHit): void {
   // Indicators with details: stay and show details (declared defaults preselected).
   // Indicators without details: apply and move on at once.
   const hasDetails = (r.cellule?.coordinates ?? []).length > 0
-  if (estBarres.value) {
+  if ((descActif.value?.filtreParSegments ?? false)) {
     if (!hasDetails) commettreSegment()
     else if (isPhone()) mobileStep.value = 'details'
     return
   }
-  if (estCourbe.value) {
+  if ((descActif.value?.porteAxe ?? false)) {
     // Courbe : les coordonnées AUTRES que l'axe sont les détails à choisir ;
     // l'axe verrouillé n'est jamais une valeur par série.
     const aChoisir = coordonneesSerie(r.cellule?.coordinates.map((c) => c.name) ?? [])
@@ -1258,13 +1286,13 @@ const selectedLabel = computed(() => {
 const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (props.mode === 'variable') return FIGURE_VALIDER_LABEL
-  if (estBarres.value) {
+  if ((descActif.value?.filtreParSegments ?? false)) {
     if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
     return cibleBarre.value.kind === 'nouvelle'
       ? FIGURE_AJOUTER_LABEL
       : cibleBarre.value.kind === 'groupe' ? FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL : FIGURE_BARRES_EMPILER_LABEL
   }
-  if (estCourbe.value) {
+  if ((descActif.value?.porteAxe ?? false)) {
     if (!selectedResource.value || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
     return cibleCourbe.value.kind === 'nouvelle'
       ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
@@ -1290,7 +1318,7 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
-  if (estCourbe.value) {
+  if ((descActif.value?.multiSeries ?? false)) {
     if (cibleCourbe.value.kind === 'cellule') {
       // Remplacement d'une série : un seul choix, comme aujourd'hui.
       draftCoords.value = { ...draftCoords.value, [name]: value }
@@ -1347,8 +1375,8 @@ function applyCurrentToEncoding(): boolean {
 }
 
 function confirmEncoding(): void {
-  if (estBarres.value) { commettreSegment(); return }
-  if (estCourbe.value) { commettreSerie(); return }
+  if ((descActif.value?.filtreParSegments ?? false)) { commettreSegment(); return }
+  if ((descActif.value?.porteAxe ?? false)) { commettreSerie(); return }
   if (!applyCurrentToEncoding()) return
   const next = nextEncoding(activeEncoding.value)
   if (next) {
@@ -1375,16 +1403,24 @@ function effectiveCell(enc: FigureEncoding): FigureColourSource | null | undefin
 const missingRequired = computed<FigureEncoding[]>(() =>
   requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
+/** Sélection en attente complète : compte comme contenu (Barres/Courbe, même règle). */
+function selectionPendanteComplete(): boolean {
+  if ((descActif.value?.filtreParSegments ?? false)) return Boolean(selectedResource.value) && coordonneesCompletes()
+  if ((descActif.value?.multiSeries ?? false)) return Boolean(selectedResource.value) && coordonneesSerieCompletes()
+  return false
+}
+
 const canValidate = computed(() => {
   const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
-  if (estBarres.value) {
-    return descripteurMarqueOptionnel(marqueActive.value)?.estComplet(specBrouillonBarresCourbe(), { requis: [], estValide: (c) => celluleValide(c) }) ?? false
+  if ((descActif.value?.filtreParSegments ?? false)) {
+    return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
+      || selectionPendanteComplete()
   }
-  if (estCourbe.value) {
-    return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(specBrouillonBarresCourbe(), { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
-      || (Boolean(selectedResource.value) && coordonneesSerieCompletes())
+  if ((descActif.value?.porteAxe ?? false)) {
+    return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
+      || selectionPendanteComplete()
   }
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   return desc?.estComplet(specBrouillonActif(), { requis: requiredEncodings.value, estValide: (c) => celluleValide(c) }) ?? false
@@ -1392,15 +1428,13 @@ const canValidate = computed(() => {
 
 const validationReason = computed(() => {
   if (props.mode === 'variable') return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
-  if (estBarres.value) {
-    if (!draftBars.value.bars.length) return FIGURE_BARRES_VIDE_TEXT
-    return erreurFiltreBrouillon.value?.message ?? null
+  const draft = specBrouillonActif()
+  const desc = descripteurMarqueOptionnel(marqueActive.value)
+  const raisonVide = desc?.raisonVide(draft) ?? null
+  if (raisonVide) {
+    if (!selectionPendanteComplete()) return raisonVide
   }
-  if (estCourbe.value) {
-    if (!draftCourbe.value.series.length
-      && !(selectedResource.value && coordonneesSerieCompletes())) return FIGURE_COURBE_VIDE_TEXT
-    return erreurFiltreBrouillon.value?.message ?? null
-  }
+  if ((descActif.value?.aTerritoire ?? false)) return erreurFiltreBrouillon.value?.message ?? null
   const m = missingRequired.value[0]
   if (m) return figureManqueLabel(m)
   return erreurFiltreBrouillon.value?.message ?? null
@@ -1422,24 +1456,13 @@ function validate(): void {
     emit('choisirVariable', cell)
     return
   }
-  if (estBarres.value) {
+  // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
+  if (erreurExpressionFiltre()) return
+  if ((descActif.value?.filtreParSegments ?? false)) {
     if (selectedResource.value && coordonneesCompletes()) commettreSegment()
-    const draft = specBrouillonBarresCourbe()
-    const desc = descripteurMarqueOptionnel(marqueActive.value)
-    if (!desc?.estComplet(draft, { requis: [], estValide: (c) => celluleValide(c) })) return
-    emit('save', draft)
-    return
-  }
-  if (estCourbe.value) {
+  } else if ((descActif.value?.porteAxe ?? false)) {
     if (selectedResource.value && coordonneesSerieCompletes()) commettreSerie()
-    const draft = specBrouillonBarresCourbe()
-    const desc = descripteurMarqueOptionnel(marqueActive.value)
-    if (!desc?.estComplet(draft, { requis: [], estValide: (c) => celluleValide(c) })) return
-    emit('save', draft)
-    return
-  }
-  // Nuage : la sélection en cours complète devient un encodage via l'opération nommée.
-  if (activeEncoding.value && selectedResource.value) {
+  } else if (activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
     const coords = res.cellule?.coordinates ?? []
     const complete = coords.every((c) => !!draftCoords.value[c.name])
@@ -1447,11 +1470,11 @@ function validate(): void {
       appliquerAuBrouillonActif((spec) => definirEncodage(spec, activeEncoding.value!, { resource: res.resource_id, coordinates: { ...draftCoords.value } }))
     }
   }
-  // Porte le filtre de figure (éditeur hors scope) dans le brouillon via opération nommée.
-  appliquerAuBrouillonActif((spec) => definirFiltreFigure(spec, filtreFigureBrouillon()))
+  commettreBufferFiltreDansBrouillon()
   const draft = brouillons.value[marqueActive.value]
   const desc = descripteurMarqueOptionnel(marqueActive.value)
-  if (!desc?.estComplet(draft, { requis: requiredEncodings.value, estValide: (c) => celluleValide(c) })) return
+  const requis = (descActif.value?.utiliseEncodages ?? false) ? requiredEncodings.value : []
+  if (!desc?.estComplet(draft, { requis, estValide: (c) => celluleValide(c) })) return
   emit('save', draft)
 }
 
@@ -1469,8 +1492,6 @@ function onPrereglageChange(id: string): void {
       surPorteeFigure()
     }
     // Changement de marque (ADR-0058 décision 8) : report via opération nommée.
-    // Le brouillon UI du filtre de figure est le porteur unique (réappliqué au
-    // Valider) ; reporterVersMarque porte le filtre du brouillon source (ADR d8).
     const filtreCourant = filtreFigureBrouillon()
     const source = brouillons.value[markAvant]
     const cibleBase = brouillons.value[markApres]
@@ -1542,7 +1563,7 @@ function startInsert(): void {
   selectEncoding(first)
 }
 
-const isInsertStart = computed(() => !props.spec && activeEncoding.value === null && !estBarres.value && !estCourbe.value)
+const isInsertStart = computed(() => !props.spec && activeEncoding.value === null && !(descActif.value?.aTerritoire ?? false))
 
 function onLevelChange(next: FigureLevel): void {
   appliquerAuBrouillonActif((spec) => {
@@ -1576,7 +1597,7 @@ function onLevelChange(next: FigureLevel): void {
       </div>
 
       <OngletsDonnees
-        v-if="!estBarres && !estCourbe && mode !== 'variable'"
+        v-if="panelActif === 'nuage' && mode !== 'variable'"
         :onglets="ongletsNuage"
         :aria-label="FIGURE_SECTION_DONNEES_LABEL"
         @select="surOngletNuage"
@@ -1584,18 +1605,18 @@ function onLevelChange(next: FigureLevel): void {
       />
 
       <OngletsDonnees
-        v-if="estBarres && mode !== 'variable'"
+        v-if="panelActif === 'barres' && mode !== 'variable'"
         :onglets="ongletsBarres"
         @select="surOngletToile"
       />
 
       <OngletsDonnees
-        v-if="estCourbe && mode !== 'variable'"
+        v-if="panelActif === 'courbe' && mode !== 'variable'"
         :onglets="ongletsCourbe"
         @select="surOngletToile"
       />
 
-      <label v-if="!estBarres && !estCourbe && mode !== 'variable'" class="choix-donnees__niveau">
+      <label v-if="panelActif === 'nuage' && mode !== 'variable'" class="choix-donnees__niveau">
         <span>{{ FIGURE_NIVEAU_LABEL }}</span>
         <select :value="niveauActif" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
           <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
@@ -1611,7 +1632,7 @@ function onLevelChange(next: FigureLevel): void {
 
     <div v-else class="choix-donnees__corps">
       <template v-if="onglet === 'filtre' && mode === 'figure'">
-      <section v-if="estBarres" class="choix-donnees__portee" :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
+      <section v-if="panelActif === 'barres'" class="choix-donnees__portee" :aria-label="FIGURE_FILTRE_PORTEE_LABEL">
         <div class="choix-donnees__portee-entete">
           <span class="choix-donnees__label">{{ FIGURE_FILTRE_PORTEE_LABEL }}</span>
           <button
@@ -1647,7 +1668,7 @@ function onLevelChange(next: FigureLevel): void {
         :niveau-lignes="niveauActif"
         :niveau-segment="niveauSegmentBarres"
         :territoires-segments="territoiresSegments"
-        :mode="estBarres ? 'barres' : estCourbe ? 'courbe' : 'nuage'"
+        :mode="panelActif"
         :discovery="props.discovery"
         :reference="props.reference"
         :cohorts="draftCohorts"
@@ -1656,12 +1677,12 @@ function onLevelChange(next: FigureLevel): void {
         :territoire="props.territoire"
       />
       </template>
-      <template v-else-if="onglet === 'territoire' && mode === 'figure' && (estBarres || estCourbe)">
+      <template v-else-if="onglet === 'territoire' && mode === 'figure' && (descActif?.aTerritoire ?? false)">
         <OngletTerritoire
           class="choix-donnees__territoire"
-          :mode="estBarres ? 'barres' : 'courbe'"
-          :bars="draftBars"
-          :courbe="draftCourbe"
+          :mode="panelActif === 'barres' ? 'barres' : 'courbe'"
+          :bars="barsActives"
+          :courbe="courbeActive"
           :modele-barres="modeleBrouillon?.bars ?? null"
           :modele-courbe="modeleBrouillon?.courbe ?? null"
           :reference="props.reference"
@@ -1674,8 +1695,8 @@ function onLevelChange(next: FigureLevel): void {
           :filtre-resume="resumeFiltrePortee"
           :contexte-filtre="contexteFiltreTerritoire"
           :loading="valeursChargement"
-          @update:bars="draftBars = $event"
-          @update:courbe="draftCourbe = $event"
+          @update:bars="surBars($event)"
+          @update:courbe="surCourbe($event)"
           @maj-filtre="surDraftFiltre"
           @maj-portee-filtre="surSelectionTerritoireFiltre"
         />
@@ -1687,9 +1708,9 @@ function onLevelChange(next: FigureLevel): void {
 
       <template v-else>
         <BarresCanvas
-          v-if="estBarres"
+          v-if="panelActif === 'barres'"
           class="choix-donnees__barres"
-          :spec="draftBars"
+          :spec="barsActives"
           :modele="modeleBrouillon?.bars ?? null"
           :reference="props.reference"
           :cahier="props.territoire"
@@ -1697,15 +1718,15 @@ function onLevelChange(next: FigureLevel): void {
           :unite="uniteBarres"
           :loading="valeursChargement"
           :cible="cibleBarre"
-          @update:spec="draftBars = $event"
+          @update:spec="surBars($event)"
           @ajouter="cibleBarre = { kind: 'nouvelle' }"
           @empiler="(barId: string) => (cibleBarre = { kind: 'segment', barId })"
           @ajouter-dans-groupe="(groupeId: string) => (cibleBarre = { kind: 'groupe', groupeId })"
         />
         <CourbeCanvas
-          v-if="estCourbe"
+          v-if="panelActif === 'courbe'"
           class="choix-donnees__barres"
-          :spec="draftCourbe"
+          :spec="courbeActive"
           :modele="modeleBrouillon?.courbe ?? null"
           :reference="props.reference"
           :cahier="props.territoire"
@@ -1713,12 +1734,12 @@ function onLevelChange(next: FigureLevel): void {
           :axe-libelle="axeLibelle"
           :loading="valeursChargement"
           :cible="cibleCourbe"
-          @update:spec="draftCourbe = $event"
+          @update:spec="surCourbe($event)"
           @ajouter="cibleCourbe = { kind: 'nouvelle' }"
           @changer-cellule="(serieId: string) => (cibleCourbe = { kind: 'cellule', serieId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
-          <div v-if="!estBarres && mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
+          <div v-if="panelActif !== 'barres' && mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
             <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
             <button
               v-for="attribut in referencesDisponibles"
@@ -1788,13 +1809,13 @@ function onLevelChange(next: FigureLevel): void {
 
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
-              <p v-if="estCourbe && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
+              <p v-if="panelActif === 'courbe' && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
               <p v-if="aDesValeursMultiplesCourbe" class="choix-donnees__axe-aide" data-aide-multi>{{ FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT }}</p>
               <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
-                <label v-if="!(estCourbe && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
+                <label v-if="!(panelActif === 'courbe' && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
                 <!-- Courbe (#1471) : la coordonnée d'axe est celle de la FIGURE, jamais une valeur par série. -->
-                <template v-if="estCourbe && coord.name === axeSaisie">
+                <template v-if="panelActif === 'courbe' && coord.name === axeSaisie">
                   <p class="choix-donnees__axe" data-axe-serie>{{ figureCourbeAxeLabel(celluleCoordinateName(selectedResource, coord.name) || coord.name) }}</p>
                 </template>
                 <template v-else>
@@ -1818,7 +1839,7 @@ function onLevelChange(next: FigureLevel): void {
                   </ul>
                   </template>
                 <button
-                  v-if="estCourbe && !axeCourbe && coord.name !== draftAxeCourbe"
+                  v-if="panelActif === 'courbe' && !axeCourbe && coord.name !== draftAxeCourbe"
                   type="button"
                   class="choix-donnees__valeur choix-donnees__valeur--axe"
                   :data-choisir-axe="coord.name"

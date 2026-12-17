@@ -1,4 +1,4 @@
-import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_VIDE_TEXT } from '@/cahier/content'
 import { barresVides, changerBarres } from './brouillon'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
@@ -6,6 +6,12 @@ import type { DescripteurMarque } from '../operations/descripteurMarque'
 /** Descripteur de la marque bar (Barres). */
 export const descripteurBarres: DescripteurMarque = {
   mark: 'bar',
+  panel: 'barres',
+  filtreParSegments: true,
+  aTerritoire: true,
+  multiSeries: false,
+  utiliseEncodages: false,
+  porteAxe: false,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,
@@ -19,6 +25,12 @@ export const descripteurBarres: DescripteurMarque = {
   },
   estComplet(spec, _options) {
     return (spec.bars?.bars.length ?? 0) > 0
+  },
+  raisonVide(spec) {
+    return (spec.bars?.bars.length ?? 0) === 0 ? FIGURE_BARRES_VIDE_TEXT : null
+  },
+  raisonRessourceIneligible() {
+    return null
   },
   repereDe(spec, axe) {
     return spec.bars?.reperes?.[axe]
