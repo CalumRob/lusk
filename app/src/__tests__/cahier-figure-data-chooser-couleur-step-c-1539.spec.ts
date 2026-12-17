@@ -229,4 +229,22 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     expect(saved.encodings.colour).toEqual({ resource: 'pop_annee', coordinates: { annee: '2020' } })
     wrapper.unmount()
   })
+
+  it('Barres: quitter Couleur remet le détail à zéro (un choix Couleur ne devient pas une barre)', async () => {
+    const base = {
+      ...specBarres(),
+      encodings: { colour: { kind: 'source', par: 'territoire' } },
+      bars: { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mountChooser(base, 'bar')
+    await clickTab(wrapper, 'Couleur')
+    await clickResource(wrapper, 'Population') // coords complètes (default_point), non confirmé
+    await clickTab(wrapper, 'Barres')
+
+    const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!
+    expect(valider.attributes('disabled')).toBeDefined()
+    await valider.trigger('click')
+    expect(wrapper.emitted('save') ?? []).toHaveLength(0)
+    wrapper.unmount()
+  })
 })

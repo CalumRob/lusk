@@ -345,6 +345,7 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     } as any)
     const barEntry = (barres.legend?.entries ?? [])[0] as any
     expect(barEntry.key).toBe('35#alpha-45')
+    expect(barEntry.alpha).toBe(45)
     expect(String(barEntry.color)).toContain('45%')
 
     const courbe = composeFigureCourbe({
@@ -355,6 +356,7 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     } as any)
     const courbeEntry = (courbe.legend?.entries ?? [])[0] as any
     expect(courbeEntry.key).toBe('35#alpha-45')
+    expect(courbeEntry.alpha).toBe(45)
     expect(String(courbeEntry.color)).toContain('45%')
   })
 
@@ -376,5 +378,39 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     })
     expect(result.colourLegend?.bands ?? []).toEqual([])
     expect((result.colourLegend?.ticks?.length ?? 0)).toBeGreaterThan(0)
+  })
+
+  it('référence : missing si un membre de la catégorie manque (any missing) (#1539 revue 3)', () => {
+    const ref = [
+      { territoire: '35', type: 'departement', nom: 'Ille-et-Vilaine' } as unknown as Territoire,
+      { territoire: '35001', type: 'commune', nom: 'Rennes', departement: '35', region: '53' } as unknown as Territoire,
+      { territoire: '35002', type: 'commune', nom: 'Bruz', departement: '35', region: '53' } as unknown as Territoire,
+    ]
+    const disc: FigureDiscoveryResource[] = [{
+      resource_id: 'ind', label: 'Indicateur', payload_ref: 'ind',
+      cellule_ref: { action: 'indicator', indicateur: 'ind' } as any,
+      measures: [{ id: 'ind', label: 'Indicateur', unit: 'u' }], dimensions: [], schema: [],
+    } as any]
+    const cell = { resource: 'ind', coordinates: { indicateur: 'ind' } }
+    const cohorts = [cohort(cell as any, 'commune', [{ territoire: '35001', value: 20 }])] // 35002 manquant
+    const colour = { kind: 'reference', attribute: 'departement' } as any
+
+    const barres = composeFigureBarres({
+      spec: specBase({ mark: 'bar' as any, rows: { level: 'commune' } as any, encodings: { colour }, bars: { orientation: 'colonnes', groupBy: 'territory', bars: [
+        { segments: [{ cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35001' } as any }] },
+        { segments: [{ cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35002' } as any }] },
+      ] } as any }),
+      reference: ref, cohorts, discovery: disc, cahierTerritory: null,
+    } as any)
+    expect(((barres.legend?.entries ?? [])[0] as any)?.label).toContain('(non disponible)')
+
+    const courbe = composeFigureCourbe({
+      spec: specBase({ mark: 'line' as any, rows: { level: 'commune' } as any, encodings: { colour }, courbe: { series: [
+        { cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35001' } as any },
+        { cell: cell as any, territory: { kind: 'fixed', type: 'commune', id: '35002' } as any },
+      ] } as any }),
+      reference: ref, cohorts, discovery: disc, cahierTerritory: null,
+    } as any)
+    expect(((courbe.legend?.entries ?? [])[0] as any)?.label).toContain('(non disponible)')
   })
 })

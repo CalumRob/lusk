@@ -144,6 +144,7 @@ export function entreesLegendeCourbes(legend: readonly FigureCourbeLegendEntry[]
     label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
     marker: 'line' as const,
     color: entree.color,
+    ...(entree.alpha !== undefined ? { alpha: entree.alpha } : {}),
   }))
 }
 
@@ -433,7 +434,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
             ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
             label: e.label,
             color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(serie.alpha)),
-            missing: variantes.length > 0 && variantes.every((s) => s.missing),
+            missing: variantes.some((s) => s.missing),
           })
         }
       }

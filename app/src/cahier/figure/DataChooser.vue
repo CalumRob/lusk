@@ -735,6 +735,7 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
   },
 ])
 function surOngletToile(id: string): void {
+  const quitteCouleur = activeEncoding.value === 'colour' && id !== 'colour'
   if (id === 'colour') {
     onglet.value = 'donnees'
     activeEncoding.value = 'colour'
@@ -742,6 +743,7 @@ function surOngletToile(id: string): void {
     loadEncodingIntoDetail('colour')
     return
   }
+  if (quitteCouleur) resetDetail()
   if (id === 'filtre') { onglet.value = 'filtre'; activeEncoding.value = null; return }
   if (id === 'territoire') { onglet.value = 'territoire'; activeEncoding.value = null; return }
   onglet.value = 'donnees'

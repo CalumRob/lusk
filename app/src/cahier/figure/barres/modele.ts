@@ -113,6 +113,7 @@ export function entreesLegendeBarres(legend: readonly FigureBarLegendEntry[]): F
     key: entree.key,
     label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
     marker: 'square' as const,
+    ...(entree.alpha !== undefined ? { alpha: entree.alpha } : {}),
   }))
 }
 
@@ -552,7 +553,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
             ...(seg.alpha !== undefined ? { alpha: seg.alpha } : {}),
             label: e.label,
             color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(seg.alpha)),
-            missing: variantes.length > 0 && variantes.every((s) => s.value === null),
+            missing: variantes.some((s) => s.value === null),
           })
         }
       }
