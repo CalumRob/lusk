@@ -1,8 +1,8 @@
 /**
  * The app-owned canonical theme metadata (#1374), validated through the one
- * TypeScript validator and bundled into the app. The former served
- * `public/data/theme_*.json` copies retired with the v1 static payload
- * (#1507); Sources and any surviving metadata reader consume this copy.
+ * TypeScript validator and bundled into the app. The retired static theme
+ * files (#1507) are no longer served; Sources and any surviving metadata
+ * reader consume this copy.
  */
 import demographie from './theme-metadata/theme_demographie.json?raw'
 import economie from './theme-metadata/theme_economie.json?raw'

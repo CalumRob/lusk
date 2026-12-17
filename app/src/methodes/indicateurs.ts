@@ -4,7 +4,7 @@
  * par thème construit (demographie · habitat · economie), la documentation
  * éditoriale de chaque indicateur — ce qu'il mesure, son unité, sa source —
  * puis de chaque Story — ce qu'elle lit, ses lectures. Les clés d'indicateurs
- * sont les clés EXACTES de la payload (public/data/indicateurs_<theme>.json) :
+ * sont les clés EXACTES du registre producteur du thème :
  * l'union est le contrat. Les unités et les sources sont le ground truth de la
  * payload ; le sourceId, quand il existe, pointe vers l'entrée du registre des
  * sources (sources.ts) — l'ancre de la table. La langue est publique : jamais

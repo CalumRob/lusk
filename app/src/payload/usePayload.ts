@@ -218,11 +218,10 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
     if (nom === 'territoires') {
       return chargerInjecte ? chargerInjecte(nom) : chargerReferenceTerritoriale()
     }
-    // Les métadonnées (theme_<theme>, #313) sont autoportantes (le validateur
-    // ne prend aucune référence). Depuis #1507, la production lit la copie
-    // canonique app-owned (app/src/payload/theme-metadata) sans requête : les
-    // fichiers servis public/data/theme_*.json sont retirés. Les stores
-    // injectés gardent la cohérence de leurs lignes en mémoire.
+    // Les métadonnées de thème sont autoportantes (le validateur ne prend
+    // aucune référence). La production lit la copie canonique app-owned
+    // (app/src/payload/theme-metadata) sans requête ; les stores injectés
+    // gardent la cohérence de leurs lignes en mémoire.
     if (nom.startsWith('theme_')) {
       const theme = themeDe(nom)
       if (!chargerInjecte) return Promise.resolve(metadonneesThemeCanoniques(theme))

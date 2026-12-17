@@ -638,7 +638,7 @@ export const vintagesFixture: Vintage[] = [
 ]
 
 /** A second theme (habitat) — for the payload-driven tab bar (ADR-0007).
- *  Keyed on the REAL habitat payload (public/data/indicateurs_habitat.json):
+ *  Keyed on the real habitat payload (fixture contract scenario):
  *  the seven registered keys, the 22001 commune carrying the full detail set
  *  (mix_logements 3, statut 4 — HLM comprise —, age_du_bati 6, type 2,
  *  prix_m2 pooled + 5 vintages, part_passoires, distribution_dpe A–G — every
@@ -775,8 +775,8 @@ export const histoiresHabitatFixture: Histoire[] = [
 
 /**
  * Économie fixture — the three indicator keys and the two Story keys, VALUES
- * extracted from the REAL reshaped payload (public/data/indicateurs_economie.json,
- * histoires_economie.json, run 2026-08-06, issue #131): one commune (22001), one
+ * extracted from the real reshaped payload (fixture contract scenario,
+ * run 2026-08-06, issue #131): one commune (22001), one
  * EPCI (the real 200027027 rows, remapped to the fixture's 200000001), the
  * département 22 and the région 53. Nothing invented — every label, value and
  * vintage is copied from the committed payload.
@@ -877,7 +877,7 @@ export const histoiresEconomieFixture: Histoire[] = [
 
 /**
  * Mobilité fixture (issue #142) — VALUES extracted from the REAL committed payload
- * (public/data/indicateurs_mobilite.json, histoires_mobilite.json, run 2026-08-06,
+ * (fixture contract scenario, run 2026-08-06,
  * issues #139/#140/#141) : la commune 22001, l'EPCI 200027027 (remappé sur le
  * 200000001 du fixture), le département 22 et la région 53 — plus la commune 22002
  * (les lignes réelles de la commune saillante 22055, remappées) pour exercer la
@@ -1061,7 +1061,7 @@ const DETAILS_COURBE_RACCORDEMENT_FIXTURE = [
   't0120', 't0180', 't0240', 't0300', 't0360',
 ] as const
 
-/** A literal raccordement slice copied from public/data after artefact promotion (#487). */
+/** A literal raccordement fixture slice copied after artefact promotion (#487). */
 export const territoiresRaccordementFixture: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Allineuc', departement: '22', epci: '200067460' },
   { territoire: '200027027', type: 'epci', nom: 'CC Arc Sud Bretagne', departement: '56', epci: null },

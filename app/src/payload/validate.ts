@@ -1,28 +1,20 @@
 /**
- * The app's half of validate_payload() — the pipeline's guard (compute.R)
- * mirrored in TypeScript. Raw JSON shapes in, typed structures out; contract
- * drift is a loud, typed error (PayloadError), never silent wrong figures.
+ * The app's half of the retained payload contract: raw JSON shapes in, typed
+ * structures out; drift is a loud typed PayloadError, never silent wrong
+ * figures.
  *
- * What the app validates (the shape contract, docs/architecture.md):
- * - territoires: unique, one row per territoire, real names, the EPCI ladder
- *   (commune → EPCI → département → région) — a commune carries its EPCI
- *   (SIREN), non-communes carry null
- * - indicateurs: ranks live in [0,1] or null (NA = no comparison group),
- *   value number|null (NA = non calculable), two ISO vintage dates, theme in
- *   the canonical set, no duplicate (territoire × key × detail) rows
- * - histoires: the story row per territoire, soldes numbers
+ * What the app validates:
+ * - territoires-metadata: the shared reference provenance registry (density
+ *   class labels and source records); the territory reference itself comes
+ *   from the v2 data layer (`@/donnees`), never a static /data/ file.
  * - run-report: mode + ISO timestamp + per-source statuts
- * (#894: no apercu document anymore — the apercu.json projection is retired
- * source-only, the committed artifact deleted with #903, and the R-side
- * in-memory `apercu` table + apercu.parquet remain the producer contract)
  * - vintages: the shared source table, one row per dataset — two ISO dates or
- *   null (base roulante / pas encore mise en ligne), like vintage_date_*
- * - referential integrity: facts only cite known territoires, and their
- *   `type` matches the reference
+ *   null (base roulante / pas encore mise en ligne)
+ * - theme metadata: the six canonical theme declarations (subgroups, reading
+ *   grammar, source-reference policy and provenance records).
  *
- * What the app does NOT validate (the pipeline's job, compute.R): key
- * multiplicity against the INDICATEURS_<theme> table and stamp equality
- * against the vintages table — the pipeline fails those before publishing.
+ * What the app does NOT validate: key multiplicity and producer stamp
+ * equality — those remain the pipeline contract before publishing.
  */
 
 import type {
@@ -471,30 +463,16 @@ export function validerVintages(brut: unknown, fichier: string): Vintage[] | nul
 }
 
 /**
- * The theme metadata file (theme_<theme>.json, issue #309) - the app's own
- * validator (the only one since #1374): subgroup order,
- * labels/framing, figure families, typed rich text, the resolved-histoire
- * linkage and the source-reference policy. Raw JSON in, typed ThemeMetadata
- * out; drift is a loud, typed PayloadError — never silent wrong figures.
- * Since #408, « programmes » is a canonical theme (the sixth): it publishes
- * its own theme_programmes.json with an EMPTY story registry — a theme may
- * hold categorical and numeric indicators and no lecture, none invented.
+ * The app-owned canonical theme metadata (the one app copy under
+ * app/src/payload/theme-metadata, #1374/#1507): subgroup order, labels/framing,
+ * figure families, typed rich text and the source-reference policy. Raw JSON
+ * in, typed ThemeMetadata out; drift is a loud typed PayloadError. Since #408
+ * « programmes » is a canonical theme whose story registry is empty.
  */
 export function validerThemeMetadata(
   brut: unknown,
   fichier: string,
-  contexte: 'producteur' | 'navigateur' = 'producteur',
 ): ThemeMetadata {
-  // #868 : deux contextes EXPLICITES, jamais d'inférence par champ absent.
-  //  - 'producteur' (défaut) : canon producteur / artefact de récupération — STRICT :
-  //    story_keys et la figure de sous-groupe sont requis, contrôle d'orphelins complet.
-  //  - 'navigateur' : la projection servie (public/data/theme_*.json) — story_keys
-  //    absent accepté (repli sur le portefeuille du thème pour l'appartenance) et
-  //    figure absente acceptée (présentation app-owned, ficheGrammar.ts).
-  //    Le reste (libellés d'indicateur et de sous-groupe, sources,
-  //    source_records, pages, cadrages) reste requis ; le libellé du thème
-  //    n'est pas requis — l'app ne le lit pas (NOMS_THEMES, #1292).
-  const navigateur = contexte === 'navigateur'
   exiger(estObjet(brut), fichier, 0, 'le fichier theme_<theme>.json doit être un objet JSON, jamais un tableau')
   const meta = brut as LigneBrute
 
@@ -514,26 +492,12 @@ export function validerThemeMetadata(
 
   // 3. les story_keys — le registre des histoires, avec la règle
   //    d'herméticité (ADR-0020) : un thème ne peut lier que SES histoires.
-  //    #408 : la liste peut être VIDE — Programmes et subventions porte des
-  //    indicateurs catégoriels et numériques et AUCUNE lecture ; jamais une
-  //    lecture inventée pour remplir le registre. Une story DÉCLARÉE, elle,
-  //    obéit aux mêmes règles que partout ailleurs.
-  //    #868 : contexte producteur — le registre story_keys est OBLIGATOIRE (un canon
-  //    sans registre est une dérive, jamais un « mode navigateur » deviné). Contexte
-  //    navigateur — la projection servie ne le porte plus : repli sur le portefeuille
-  //    du thème pour la règle d'appartenance ; le contrôle d'orphelins ne porte que
-  //    sur le registre déclaré.
-  const storyPresent = meta['story_keys'] !== undefined
-  if (!storyPresent && !navigateur) {
-    throw erreur(fichier, 0, '« story_keys » : la liste des histoires est absente')
-  }
-  const story_declarees = !storyPresent
-    ? []
-    : lireTableauChaines(meta, 'story_keys', fichier, 0)
-  // #868 : distinguer ABSENT (projection navigateur : repli portefeuille pour la règle
-  // d'appartenance) et VIDE EXPLICITE [] — un registre vide déclaré ne s'étend JAMAIS au
-  // portefeuille : toute lecture encore déclarée est alors orpheline et refusée.
-  const story_keys = !storyPresent && navigateur ? [...CLES_HISTOIRES_PAR_THEME[theme]] : story_declarees
+  //    Le registre est OBLIGATOIRE, éventuellement VIDE explicitement (#408) :
+  //    un thème peut porter des indicateurs catégoriels et numériques sans
+  //    aucune lecture — toute lecture déclarée reste vérifiée contre le
+  //    registre du thème.
+  const story_keys = lireTableauChaines(meta, 'story_keys', fichier, 0)
+  const story_declarees = story_keys
   const portees = CLES_HISTOIRES_PAR_THEME[theme]
   const autres = new Set(
     (Object.keys(CLES_HISTOIRES_PAR_THEME) as Theme[])
@@ -675,35 +639,24 @@ export function validerThemeMetadata(
 
     // la figure — une famille du contrat, un indicateur que le sous-groupe
     // possède (la figure rend la matière du sous-groupe, jamais une autre).
-    // #868 : requise dans le canon producteur ; la projection navigateur ne la
-    // porte plus (présentation app-owned, ficheGrammar.ts).
     const figureBrut = groupe['figure']
-    let family: string | undefined
-    let indicateurFigure: string | undefined
-    if (navigateur && figureBrut === undefined) {
-      family = undefined
-      indicateurFigure = undefined
-    } else {
-      exiger(estObjet(figureBrut), fichier, ligneIndexee, `« ${cle} » : la figure est absente ou non-objet`)
-      const figure = figureBrut as LigneBrute
-      family = lireChaine(figure, 'family', fichier, ligneIndexee)
-      exiger(
-        estUneDe(family, FAMILLES_FIGURE),
-        fichier,
-        ligneIndexee,
-        `« ${cle} » : la famille de figure « ${family} » est hors contrat — attendue l'une de ${FAMILLES_FIGURE.join(' | ')}`,
-      )
-      indicateurFigure = lireChaine(figure, 'indicator', fichier, ligneIndexee)
-      exiger(
-        indicators.includes(indicateurFigure),
-        fichier,
-        ligneIndexee,
-        `« ${cle} » : la figure doit rendre un indicateur que le sous-groupe possède`,
-      )
-    }
-    const figureValeur = family !== undefined && indicateurFigure !== undefined
-      ? { family, indicator: indicateurFigure }
-      : undefined
+    exiger(estObjet(figureBrut), fichier, ligneIndexee, `« ${cle} » : la figure est absente ou non-objet`)
+    const figure = figureBrut as LigneBrute
+    const family = lireChaine(figure, 'family', fichier, ligneIndexee)
+    exiger(
+      estUneDe(family, FAMILLES_FIGURE),
+      fichier,
+      ligneIndexee,
+      `« ${cle} » : la famille de figure « ${family} » est hors contrat — attendue l'une de ${FAMILLES_FIGURE.join(' | ')}`,
+    )
+    const indicateurFigure = lireChaine(figure, 'indicator', fichier, ligneIndexee)
+    exiger(
+      indicators.includes(indicateurFigure),
+      fichier,
+      ligneIndexee,
+      `« ${cle} » : la figure doit rendre un indicateur que le sous-groupe possède`,
+    )
+    const figureValeur = { family, indicator: indicateurFigure }
 
     // la lecture résolue — le lien explicite vers l'histoire du sous-groupe
     // (parent #308 : l'app n'infère jamais la relation depuis les noms). Un
@@ -778,8 +731,7 @@ export function validerThemeMetadata(
   )
   const partagesInd = [...indicateursGroupes.entries()].filter(([, n]) => n > 1).map(([cle]) => cle)
   exiger(partagesInd.length === 0, fichier, 0, `indicateur(s) dans plusieurs sous-groupes : ${partagesInd.join(', ')}`)
-  // #868 : le contrôle d'orphelins ne porte que sur le registre explicitement
-  // déclaré (story_declarees) — absent de la projection navigateur, il est vide.
+  // Toute story déclarée sans sous-groupe qui la lit est orpheline.
   const nonLiees = story_declarees.filter((cle) => !histoiresGroupes.has(cle))
   const illegitimes = nonLiees.filter((cle) => {
     const groupe = GROUPES_PAR_STORY[theme]?.[cle]
