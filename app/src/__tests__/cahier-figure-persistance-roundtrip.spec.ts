@@ -100,6 +100,8 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
         sort: 'descendant',
         percentScale: false,
         nameSource: 'territoire',
+        // Fixture legacy : colourSource (ancien champ) doit migrer vers encodings.colour.
+        colourSource: 'cellule',
         inclineLabels: true,
         barWidth: 'large' } }
     const { spec, err } = normaliser(barres)
@@ -127,6 +129,8 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
         ],
         axe: 'horizon',
         nameSource: 'territoire',
+        // Fixture legacy : colourSource (ancien champ) doit migrer vers encodings.colour.
+        colourSource: 'cellule',
         labels: { s2: 'Nom ecrit' },
         inclineLabels: true,
         reperes: { y: { value: 42, label: 'Cible' } } } }

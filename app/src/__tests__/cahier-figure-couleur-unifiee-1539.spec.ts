@@ -10,6 +10,8 @@ import { typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { DiscoveryResource } from '@/atelier/types'
 import { cellKey } from '@/atelier/state'
+import { documentInvalidPath } from '@/cahier/document'
+import { upgradeV3FigureNodes } from '@/cahier/conversion'
 
 const territoire = { territoire: 'T1', type: 'commune', nom: 'Commune A', departement: 'D1', region: 'R1' } as any
 const territoire2 = { territoire: 'T2', type: 'commune', nom: 'Commune B', departement: 'D2', region: 'R1' } as any
@@ -331,5 +333,145 @@ describe('#1539 - Couleur unifiee', () => {
     expect(barresCommise.encodings.colour).toEqual(cellNum)
     expect(barresCommise.colours?.categories).toEqual({ T1: '#111111', T2: '#222222' })
     wrapper.unmount()
+  })
+})
+
+describe('#1539 - Migration Couleur ancrée sur origin/main (document réel)', () => {
+  const territoire1 = { territoire: 'COM_001', type: 'commune', nom: 'Alpha', departement: 'DEP_01', region: 'REG_01' } as any
+  const territoire2 = { territoire: 'COM_002', type: 'commune', nom: 'Bêta', departement: 'DEP_02', region: 'REG_01' } as any
+  const referenceMig = [territoire1, territoire2] as any[]
+  const cellA: FigureCell = { resource: 'pop', coordinates: { annee: '2020' } }
+  const cellB: FigureCell = { resource: 'log', coordinates: { annee: '2020' } }
+  const discoveryMig = [
+    { resource_id: 'pop', label: 'Population', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2020', label: '2020' }], default: '2020' }] } } as any,
+    { resource_id: 'log', label: 'Logements', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2020', label: '2020' }], default: '2020' }] } } as any,
+  ]
+  function rowMig(value: number | null, territoireId: string): any {
+    return { territory: territoireId, target_id: territoireId, value, numeric_value: value, status: value === null ? 'missing' : 'ok', unit: 'u', observation_date: null, vintage: 2020, comparability: 'direct', sources: [{ sourceId: 'src', vintageId: 'v1' }] }
+  }
+  function cohortMig(cell: FigureCell, values: Array<{ value: number | null; territoireId: string }>) {
+    return { key: `${cellKey(cell)}|commune`, cell, level: 'commune', availability: { status: 'available', reason: null }, values: values.map((v) => rowMig(v.value, v.territoireId)) } as any
+  }
+  const cohortsMig = [
+    cohortMig(cellA, [{ value: 10, territoireId: 'COM_001' }, { value: 30, territoireId: 'COM_002' }]),
+    cohortMig(cellB, [{ value: 20, territoireId: 'COM_001' }, { value: 40, territoireId: 'COM_002' }]),
+  ] as any
+  const coloursMig = { categories: { [cellKey(cellA)]: '#111111', [cellKey(cellB)]: '#222222', COM_001: '#aa0000', COM_002: '#00bb00' } }
+
+  function docMig(spec: unknown) {
+    return {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec, id: 'f-couleur-1539' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true } },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }],
+    }
+  }
+
+  function lireEtComposer(specLegacy: unknown) {
+    // Chemin de lecture réel (cahier.ts ~121) : upgradeV3FigureNodes puis documentInvalidPath.
+    const migre = upgradeV3FigureNodes(JSON.parse(JSON.stringify(docMig(specLegacy))) as any)
+    expect(documentInvalidPath(migre as any)).toBeNull()
+    const spec = ((migre as any).content[0].attrs.spec) as any
+    const modele = composeFigure({ spec, reference: referenceMig, cohorts: cohortsMig, discovery: discoveryMig as any })
+    return { migre, spec, modele }
+  }
+
+  function assertSerialiseSansColourSource(migre: unknown, par: 'territoire' | 'cellule') {
+    const texte = JSON.stringify(migre)
+    expect(texte).not.toContain('colourSource')
+    const spec = ((migre as any).content[0].attrs.spec) as any
+    expect(spec.encodings.colour).toEqual({ kind: 'source', par })
+    // Idempotent : la re-lecture ne change rien (écriture stable).
+    const relu = upgradeV3FigureNodes(JSON.parse(JSON.stringify(migre)) as any)
+    expect(JSON.stringify(relu)).toBe(texte)
+  }
+
+  it('Barres × cellule : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
+    const legacy = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      colours: coloursMig,
+      bars: { bars: [
+        { id: 'b1', segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } }] },
+        { id: 'b2', segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'COM_002' } }] },
+      ], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' },
+    }
+    const { migre, modele } = lireEtComposer(legacy)
+    // Valeurs épinglées depuis origin/main (git archive origin/main app → composeFigure) le 2026-12-17.
+    expect(modele.bars?.bars.map((b) => b.segments.map((s) => s.fill))).toEqual([['#111111'], ['#222222']])
+    expect(modele.bars?.legend.map((e) => ({ key: e.key, color: e.color, label: e.label }))).toEqual([
+      { key: '["pop",[["annee","2020"]]]', color: '#111111', label: 'Population · 2020' },
+      { key: '["log",[["annee","2020"]]]', color: '#222222', label: 'Logements · 2020' },
+    ])
+    assertSerialiseSansColourSource(migre, 'cellule')
+  })
+
+  it('Barres × territoire : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
+    const legacy = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      colours: coloursMig,
+      bars: { bars: [
+        { id: 'b1', segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } }] },
+        { id: 'b2', segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'COM_002' } }] },
+      ], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'territoire', colourSource: 'territoire' },
+    }
+    const { migre, modele } = lireEtComposer(legacy)
+    // Valeurs épinglées depuis origin/main (git archive origin/main app → composeFigure) le 2026-12-17.
+    expect(modele.bars?.bars.map((b) => b.segments.map((s) => s.fill))).toEqual([['#aa0000'], ['#00bb00']])
+    expect(modele.bars?.legend.map((e) => ({ key: e.key, color: e.color, label: e.label }))).toEqual([
+      { key: 'COM_001', color: '#aa0000', label: 'Alpha' },
+      { key: 'COM_002', color: '#00bb00', label: 'Bêta' },
+    ])
+    assertSerialiseSansColourSource(migre, 'territoire')
+  })
+
+  it('Courbe × cellule : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
+    const legacy = {
+      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      colours: coloursMig,
+      courbe: { series: [
+        { id: 's1', cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } },
+        { id: 's2', cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'COM_002' } },
+      ], axe: 'annee', nameSource: 'cellule', colourSource: 'cellule' },
+    }
+    const { migre, modele } = lireEtComposer(legacy)
+    // Valeurs épinglées depuis origin/main (git archive origin/main app → composeFigure) le 2026-12-17.
+    expect(modele.courbe?.series.map((s) => s.color)).toEqual(['#111111', '#222222'])
+    expect(modele.courbe?.legend.map((e) => ({ key: e.key, color: e.color, label: e.label }))).toEqual([
+      { key: 's1', color: '#111111', label: 'Population · 2020' },
+      { key: 's2', color: '#222222', label: 'Logements · 2020' },
+    ])
+    assertSerialiseSansColourSource(migre, 'cellule')
+  })
+
+  it('Courbe × territoire : fixture legacy (colourSource) → mêmes couleurs que origin/main, puis écrit encodings.colour uniquement', () => {
+    const legacy = {
+      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {},
+      colours: coloursMig,
+      courbe: { series: [
+        { id: 's1', cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'COM_001' } },
+        { id: 's2', cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'COM_002' } },
+      ], axe: 'annee', nameSource: 'territoire', colourSource: 'territoire' },
+    }
+    const { migre, modele } = lireEtComposer(legacy)
+    // Valeurs épinglées depuis origin/main (git archive origin/main app → composeFigure) le 2026-12-17.
+    expect(modele.courbe?.series.map((s) => s.color)).toEqual(['#aa0000', '#00bb00'])
+    expect(modele.courbe?.legend.map((e) => ({ key: e.key, color: e.color, label: e.label }))).toEqual([
+      { key: 's1', color: '#aa0000', label: 'Alpha' },
+      { key: 's2', color: '#00bb00', label: 'Bêta' },
+    ])
+    assertSerialiseSansColourSource(migre, 'territoire')
   })
 })
