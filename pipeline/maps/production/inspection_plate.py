@@ -6,11 +6,11 @@ Network selection and map-ground construction remain outside this module.
 """
 from __future__ import annotations
 
-import csv
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from functools import lru_cache
+from source_attributions import source_citation
 
 import numpy as np
 from fontTools.ttLib import TTFont
@@ -76,34 +76,6 @@ NORTH_ARROW_RIGHT_INSET = _pixel(96)
 FURNITURE_GAP = _pixel(32)
 FURNITURE_SAFE_PADDING_X = _pixel(26)
 FURNITURE_SAFE_PADDING_Y = _pixel(20)
-SOURCES_ATTRIBUTIONS_RELATIVE = Path("inst") / "extdata" / "sources_attributions.csv"
-_SOURCES_ATTRIBUTIONS_PATH = Path(__file__).resolve().parents[2] / SOURCES_ATTRIBUTIONS_RELATIVE
-
-
-def source_attributions_path(pipeline_root: str | Path) -> Path:
-    """The shared #1514 attribution CSV inside a pipeline checkout root."""
-    return Path(pipeline_root) / SOURCES_ATTRIBUTIONS_RELATIVE
-
-
-def _load_source_attributions(path: str | Path | None = None) -> dict[str, str]:
-    """Read the one owner-approved attribution table shared with the R pipeline."""
-    source = Path(path) if path is not None else _SOURCES_ATTRIBUTIONS_PATH
-    if not source.is_file():
-        raise FileNotFoundError(f"Missing source attributions table: {source}")
-    with source.open("r", encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None or not {"source_id", "attribution", "url"} <= set(reader.fieldnames):
-            raise RuntimeError(f"Source attributions table lacks source_id/attribution/url columns: {source}")
-        attributions: dict[str, str] = {}
-        for row in reader:
-            source_id = row.get("source_id") or ""
-            attribution = row.get("attribution") or ""
-            if not source_id or not attribution:
-                raise RuntimeError(f"Invalid source attribution row in {source}: {row}")
-            if source_id in attributions:
-                raise RuntimeError(f"Duplicate source_id in {source}: {source_id}")
-            attributions[source_id] = attribution
-    return attributions
 
 
 @dataclass(frozen=True)
@@ -443,25 +415,6 @@ def _prepare_title(
     return prepared, title_family, wordmark_family
 
 
-def _source_citation(mode: str, path: str | Path | None = None) -> str:
-    attributions = _load_source_attributions(path)
-
-    def approved(source_id: str) -> str:
-        try:
-            return attributions[source_id]
-        except KeyError:
-            raise RuntimeError(f"Missing approved attribution for source: {source_id}") from None
-
-    ocsge_id = next((source_id for source_id in attributions
-                     if source_id.startswith("ocsge_artificialisation_")), None)
-    if ocsge_id is None:
-        raise RuntimeError("Missing approved attribution for an ocsge_artificialisation_* source")
-    ocsge = approved(ocsge_id)
-    if mode == "bike":
-        return f"{approved('amenagements_cyclables')} · {ocsge}"
-    return f"{approved('osm_reseaux')} · {ocsge}"
-
-
 def _scale_bar_spec(extent: QgsRectangle) -> tuple[str, float]:
     target_step = extent.width() * 0.10
     if target_step >= 1000:
@@ -694,7 +647,7 @@ def compose_inspection(
             scale_spec, assets, family_regular, QRect(), desaturate_outside_land,
             annotation_clearances, prepared_context,
         )
-        citation = citation_text or _source_citation(content["mode"])
+        citation = citation_text or source_citation(content["mode"])
         _draw_footer(image, content["mode"], family_regular, family_semibold, citation,
                      content.get("footer"))
     return image

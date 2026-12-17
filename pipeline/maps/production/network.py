@@ -48,6 +48,7 @@ from map_ground import (
     discover_ocsge_sources,
 )
 from runner import Binding, Foundation, MapSet, Recipe
+from source_attributions import source_attributions_path, source_citation
 
 
 NETWORK_MODES = ("car", "walk", "bike")
@@ -1088,9 +1089,10 @@ class NetworkAdapter:
             sources.append(record("geovelo-network", self.raw_dir / "france-20260807.parquet",
                 preparation_version=GEOVELO_PREPARATION_VERSION))
         if "inspection" in getattr(self, "_requested_profiles", ("inspection", "inline")):
-            from inspection_plate import source_attributions_path
+            attributions_path = source_attributions_path()
             sources.append(record("source-attributions",
-                source_attributions_path(source_root), hash_content=True))
+                attributions_path, hash_content=True,
+                root=attributions_path.parents[2]))
             sources.extend(record(f"ocsge-{department}", path, layer=layer_name)
                 for department, path, layer_name in discover_ocsge_sources(self.raw_dir))
         return {"sources": sorted(sources, key=lambda item: item["name"])}
@@ -1186,6 +1188,7 @@ class NetworkAdapter:
             required.append(self.raw_dir / "france-20260807.parquet")
         if "inspection" in profiles:
             required += (
+                source_attributions_path(),
                 Path(__file__).with_name("network-palette.json"),
                 Path(__file__).with_name("assets") / "north-arrow" / "NorthArrow_11.svg",
                 *(Path(__file__).with_name("assets") / "fonts" / f"{slug}-latin-wght-normal.woff2"
@@ -1405,11 +1408,8 @@ class NetworkAdapter:
                 "territory": f"{feature['territory']['kind']}/{feature['territory']['code']}",
                 "mode": feature["mode"], "decision": ocs_decision, "features": ocs_features,
                 "seconds": round(perf_counter() - ocs_started, 6)})
-            from inspection_plate import _source_citation, source_attributions_path
-            digest.update(_source_citation(
-                feature["mode"],
-                source_attributions_path(self.raw_dir.parent.parent),
-            ).encode("utf-8"))
+            digest.update(source_citation(
+                feature["mode"], source_attributions_path()).encode("utf-8"))
         identity = digest.hexdigest()
         self._stage_events.append({"stage": "effective-content-fingerprint-total", "profile": profile.name,
             "territory": f"{feature['territory']['kind']}/{feature['territory']['code']}",
@@ -1682,11 +1682,7 @@ class NetworkAdapter:
             if profile.name != "inspection":
                 raise ValueError(f"Unsupported map profile: {profile.name}")
             mode_runs, content = _title_and_content(feature["mode"], self.family_config)
-            from inspection_plate import _source_citation, source_attributions_path
-            citation = _source_citation(
-                feature["mode"],
-                source_attributions_path(self.raw_dir.parent.parent),
-            )
+            citation = source_citation(feature["mode"], source_attributions_path())
             inspection_settings = recipe.foundation.composition.get("inspection", {})
             desaturate_outside_land = (inspection_settings.get("desaturate_outside_land", True)
                 if isinstance(inspection_settings, Mapping) else True)
