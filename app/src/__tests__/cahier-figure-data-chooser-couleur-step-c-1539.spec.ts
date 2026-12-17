@@ -142,4 +142,91 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     expect(saved.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
     wrapper.unmount()
   })
+
+  it('Courbe: Couleur avec coordonnée = axe (annee), sans défaut -> sélection simple, Valider bloqué tant qu’incomplet puis enregistre', async () => {
+    const base = specCourbe()
+    const discoveryAnnee: DiscoveryResource[] = [
+      ...discovery,
+      {
+        resource_id: 'pop_annee',
+        label: 'Population par année',
+        kind: 'indicator',
+        source_ids: ['src'],
+        cellule: {
+          coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2019', label: '2019' }, { value: '2020', label: '2020' }] }],
+          default_point: null,
+        },
+      } as any,
+    ]
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, spec: base, prereglages: [{ id: 'courbe', label: 'Courbe', mark: 'line', encodings: [] }], level: 'commune', discovery: discoveryAnnee, reference } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    await clickResource(wrapper, 'Population par année')
+
+    // La coordonnée "annee" est l'axe de la courbe, mais en mode Couleur elle doit être choisissable (pas "Axe des courbes").
+    expect(wrapper.text()).not.toContain('Axe des courbes')
+    const btn2019 = wrapper.findAll('button').find((b) => b.text().trim() === '2019')
+    const btn2020 = wrapper.findAll('button').find((b) => b.text().trim() === '2020')
+    expect(btn2019, `boutons: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean).slice(0, 60))}`).toBeTruthy()
+    expect(btn2020).toBeTruthy()
+
+    // Incomplet : Valider désactivé + raison, jamais un enregistrement silencieux.
+    const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!
+    expect(valider.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('coordonnée')
+    await valider.trigger('click')
+    expect(wrapper.emitted('save') ?? []).toHaveLength(0)
+
+    // Sélection simple (pas multi-séries) : cliquer 2019 puis 2020 ne coche que 2020.
+    await btn2019!.trigger('click')
+    expect(btn2019!.attributes('aria-pressed')).toBe('true')
+    await btn2020!.trigger('click')
+    expect(btn2020!.attributes('aria-pressed')).toBe('true')
+    expect(btn2019!.attributes('aria-pressed')).toBe('false')
+    expect(valider.attributes('disabled')).toBeUndefined()
+
+    await valider.trigger('click')
+    const saved = (wrapper.emitted('save')?.at(-1)?.[0] as any)
+    expect(saved.encodings.colour).toEqual({ resource: 'pop_annee', coordinates: { annee: '2020' } })
+    wrapper.unmount()
+  })
+
+  it('Barres: sélection Couleur incomplète (sans défaut) bloque Valider avec raison', async () => {
+    const base = specBarres()
+    const discoveryAnnee: DiscoveryResource[] = [
+      ...discovery,
+      {
+        resource_id: 'pop_annee',
+        label: 'Population par année',
+        kind: 'indicator',
+        source_ids: ['src'],
+        cellule: {
+          coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2019', label: '2019' }, { value: '2020', label: '2020' }] }],
+          default_point: null,
+        },
+      } as any,
+    ]
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, spec: base, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery: discoveryAnnee, reference } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    await clickResource(wrapper, 'Population par année')
+
+    const valider = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!
+    expect(valider.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('coordonnée')
+    await valider.trigger('click')
+    expect(wrapper.emitted('save') ?? []).toHaveLength(0)
+
+    const btn2020 = wrapper.findAll('button').find((b) => b.text().trim() === '2020')!
+    await btn2020.trigger('click')
+    expect(valider.attributes('disabled')).toBeUndefined()
+    await valider.trigger('click')
+    const saved = (wrapper.emitted('save')?.at(-1)?.[0] as any)
+    expect(saved.encodings.colour).toEqual({ resource: 'pop_annee', coordinates: { annee: '2020' } })
+    wrapper.unmount()
+  })
 })

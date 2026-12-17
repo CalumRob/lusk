@@ -23,6 +23,7 @@ import {
   FIGURE_CHARGEMENT_COURT_TEXT,
 
   FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
@@ -877,12 +878,12 @@ function coordonneesSerieCompletes(): boolean {
 
 /** Courbe : une nouvelle série peut cocher plusieurs valeurs d'une même coordonnée. */
 function estMultiCourbe(): boolean {
-  return (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
+  return activeEncoding.value !== 'colour' && (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
 }
 
 /** Les valeurs choisies pour une coordonnée : simples hors Courbe, cochées pour la Courbe. */
 function valeursChoisies(coordName: string): string[] {
-  if (!(descActif.value?.multiSeries ?? false)) {
+  if (activeEncoding.value === 'colour' || !(descActif.value?.multiSeries ?? false)) {
     const valeur = draftCoords.value[coordName]
     return valeur ? [valeur] : []
   }
@@ -965,7 +966,7 @@ function coordonneesSerie(coordNames: readonly string[]): string[] {
 
 /** Une coordonnée non-axe offre-t-elle plusieurs valeurs à cocher (#1471) ? */
 const aDesValeursMultiplesCourbe = computed(() => {
-  if (!(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
+  if (activeEncoding.value === 'colour' || !(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
   const res = selectedResource.value
   const axe = axeSaisie.value
   if (!res || !axe) return false
@@ -1363,7 +1364,7 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
-  if ((descActif.value?.multiSeries ?? false)) {
+  if (activeEncoding.value !== 'colour' && (descActif.value?.multiSeries ?? false)) {
     if (cibleCourbe.value.kind === 'cellule') {
       // Remplacement d'une série : un seul choix, comme aujourd'hui.
       draftCoords.value = { ...draftCoords.value, [name]: value }
@@ -1469,9 +1470,16 @@ function selectionPendanteComplete(): boolean {
   return false
 }
 
+/** Couleur : une ressource est choisie mais ses coordonnées ne sont pas toutes fixées. */
+const selectionCouleurIncomplet = computed(() => {
+  if (activeEncoding.value !== 'colour' || !selectedResource.value) return false
+  return !(selectedResource.value.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
+})
+
 const canValidate = computed(() => {
   const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
+  if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
   if ((descActif.value?.filtreParSegments ?? false)) {
     return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
@@ -1486,7 +1494,11 @@ const canValidate = computed(() => {
 })
 
 const validationReason = computed(() => {
-  if (props.mode === 'variable') return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
+  if (props.mode === 'variable') {
+    if (selectionCouleurIncomplet.value) return FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL
+    return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
+  }
+  if (selectionCouleurIncomplet.value) return FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL
   const draft = specBrouillonActif()
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   const raisonVide = desc?.raisonVide(draft) ?? null
@@ -1501,8 +1513,9 @@ const validationReason = computed(() => {
 
 function validate(): void {
   // Mode variable (#1369 r18) : la sélection en cours s'applique, puis la
-  // Cellule choisie seule est rendue — jamais une Figure.
+  // Cellule choisie seule est rendue - jamais une Figure.
   if (props.mode === 'variable') {
+    if (selectionCouleurIncomplet.value) return
     if (activeEncoding.value && selectedResource.value) {
       const res = selectedResource.value
       const coords = res.cellule?.coordinates ?? []
@@ -1517,6 +1530,7 @@ function validate(): void {
   }
   // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
   if (erreurExpressionFiltre()) return
+  if (selectionCouleurIncomplet.value) return
   if (activeEncoding.value !== 'colour' && (descActif.value?.filtreParSegments ?? false)) {
     if (selectedResource.value && coordonneesCompletes()) commettreSegment()
   } else if (activeEncoding.value !== 'colour' && (descActif.value?.porteAxe ?? false)) {
@@ -1895,13 +1909,13 @@ function onLevelChange(next: FigureLevel): void {
 
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
-              <p v-if="panelActif === 'courbe' && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
+              <p v-if="activeEncoding !== 'colour' && panelActif === 'courbe' && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
               <p v-if="aDesValeursMultiplesCourbe" class="choix-donnees__axe-aide" data-aide-multi>{{ FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT }}</p>
               <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
-                <label v-if="!(panelActif === 'courbe' && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
+                <label v-if="!(activeEncoding !== 'colour' && panelActif === 'courbe' && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
                 <!-- Courbe (#1471) : la coordonnée d'axe est celle de la FIGURE, jamais une valeur par série. -->
-                <template v-if="panelActif === 'courbe' && coord.name === axeSaisie">
+                <template v-if="activeEncoding !== 'colour' && panelActif === 'courbe' && coord.name === axeSaisie">
                   <p class="choix-donnees__axe" data-axe-serie>{{ figureCourbeAxeLabel(celluleCoordinateName(selectedResource, coord.name) || coord.name) }}</p>
                 </template>
                 <template v-else>
@@ -1925,7 +1939,7 @@ function onLevelChange(next: FigureLevel): void {
                   </ul>
                   </template>
                 <button
-                  v-if="panelActif === 'courbe' && !axeCourbe && coord.name !== draftAxeCourbe"
+                  v-if="activeEncoding !== 'colour' && panelActif === 'courbe' && !axeCourbe && coord.name !== draftAxeCourbe"
                   type="button"
                   class="choix-donnees__valeur choix-donnees__valeur--axe"
                   :data-choisir-axe="coord.name"
