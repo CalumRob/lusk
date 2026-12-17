@@ -294,6 +294,8 @@ export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
 export const FIGURE_BARRES_COULEUR_SOURCE_LABEL = 'Couleur des barres'
 export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
+export const FIGURE_COULEUR_PAR_TERRITOIRE_LABEL = 'Par territoire'
+export const FIGURE_COULEUR_PAR_INDICATEUR_LABEL = 'Par indicateur'
 export const FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL = 'Variable'
 export const FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL = 'Territoire du Cahier'
 /** Libellé d'un rattachement générateur (#1487) : source lisible + niveau membre. */

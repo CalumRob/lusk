@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+
+import DataChooser from '@/cahier/figure/DataChooser.vue'
+import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
+import type { DiscoveryResource } from '@/atelier/types'
+
+const territoire = { territoire: 'T1', type: 'commune', nom: 'Commune A', departement: 'D1', region: 'R1' } as any
+const territoire2 = { territoire: 'T2', type: 'commune', nom: 'Commune B', departement: 'D2', region: 'R1' } as any
+const reference = [territoire, territoire2] as any[]
+
+const cellA: FigureCell = { resource: 'pop', coordinates: { annee: '2020' } }
+const cellB: FigureCell = { resource: 'log', coordinates: { annee: '2020' } }
+const cellNum: FigureCell = { resource: 'densite', coordinates: {} }
+
+const discovery: DiscoveryResource[] = [
+  { resource_id: 'pop', label: 'Population', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Annee', values: [{ value: '2020', label: '2020' }] }], default_point: { annee: '2020' } } } as any,
+  { resource_id: 'log', label: 'Logements', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [{ name: 'annee', label: 'Annee', values: [{ value: '2020', label: '2020' }] }], default_point: { annee: '2020' } } } as any,
+  { resource_id: 'densite', label: 'Densite', kind: 'indicator', source_ids: ['src'], cellule: { coordinates: [] } } as any,
+]
+
+function specBarres(): CahierFigureSpec {
+  return {
+    prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+    encodings: { colour: { kind: 'source', par: 'cellule' } },
+    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    texts: {},
+    bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }] }, { segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+  } as any
+}
+
+function specCourbe(): CahierFigureSpec {
+  return {
+    prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+    encodings: { colour: { kind: 'source', par: 'cellule' } },
+    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    texts: {},
+    courbe: { series: [{ cell: cellA, territory: { kind: 'fixed', type: 'commune', id: 'T1' } }, { cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'T2' } }], axe: 'annee', nameSource: 'cellule' },
+  } as any
+}
+
+function mountChooser(spec: CahierFigureSpec, mark: 'bar' | 'line') {
+  const prereglage = mark === 'bar'
+    ? { id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }
+    : { id: 'courbe', label: 'Courbe', mark: 'line', encodings: [] }
+  return mount(DataChooser, {
+    props: { open: true, loading: false, spec, prereglages: [prereglage], level: 'commune', discovery, reference } as any,
+    global: { stubs: { teleport: true } },
+  })
+}
+
+async function clickButtonByText(wrapper: ReturnType<typeof mount>, text: string) {
+  const btn = wrapper.findAll('button').find((b) => b.text().trim() === text)
+  expect(btn, `bouton "${text}" parmi: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean))}`).toBeTruthy()
+  await btn!.trigger('click')
+  return btn!
+}
+
+async function clickTab(wrapper: ReturnType<typeof mount>, name: string) {
+  const btn = wrapper.findAll('button').find((b) => b.text().trim() === name || b.text().trim().startsWith(name))
+  expect(btn, `onglet "${name}" parmi: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean))}`).toBeTruthy()
+  await btn!.trigger('click')
+  return btn!
+}
+
+async function clickResource(wrapper: ReturnType<typeof mount>, label: string) {
+  const btn = wrapper.findAll('.choix-donnees__item').find((b) => b.text().trim().includes(label))
+  expect(btn, `ressource "${label}" parmi: ${JSON.stringify(wrapper.findAll('.choix-donnees__item').map((b) => b.text().trim()).filter(Boolean).slice(0, 40))}`).toBeTruthy()
+  await btn!.trigger('click')
+  return btn!
+}
+
+function cellulesBarres(spec: any): Array<{ resource: string; territory: string }> {
+  const bars = spec?.bars?.bars ?? []
+  return bars.flatMap((b: any) => {
+    const segments = Array.isArray(b.segments) ? b.segments : (b.barres ?? []).flatMap((bb: any) => bb.segments ?? [])
+    return segments.map((s: any) => ({ resource: s.cell.resource, territory: s.territory?.id ?? s.territory?.territoire }))
+  })
+}
+
+function cellulesSeries(spec: any): Array<{ resource: string; territory: string }> {
+  return (spec?.courbe?.series ?? []).map((s: any) => ({ resource: s.cell.resource, territory: s.territory?.id ?? s.territory?.territoire }))
+}
+
+describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
+  it.each([
+    ['Barres', 'bar', () => specBarres()] as const,
+    ['Courbe', 'line', () => specCourbe()] as const,
+  ])('%s: Couleur tab -> choisir une Cellule -> Valider : encodings.colour = Cellule, barres/series inchangees', async (_name, mark, makeSpec) => {
+    const base = makeSpec()
+    const wrapper = mountChooser(base, mark)
+    await clickTab(wrapper, 'Couleur')
+    await clickResource(wrapper, 'Population')
+    await clickButtonByText(wrapper, 'Valider')
+    const saves = wrapper.emitted('save') ?? []
+    expect(saves.length).toBeGreaterThan(0)
+    const saved = saves[saves.length - 1]![0] as any
+    expect(saved.encodings.colour).toEqual(cellA)
+    if (mark === 'bar') {
+      expect(cellulesBarres(saved)).toEqual(cellulesBarres(base))
+    } else {
+      expect(cellulesSeries(saved)).toEqual(cellulesSeries(base))
+    }
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['Barres', 'bar', () => specBarres()] as const,
+    ['Courbe', 'line', () => specCourbe()] as const,
+  ])('%s: par territoire puis par indicateur -> encodings.colour et libelle', async (_name, mark, makeSpec) => {
+    const wrapper = mountChooser(makeSpec(), mark)
+    await clickTab(wrapper, 'Couleur')
+
+    await clickButtonByText(wrapper, 'Par territoire')
+    expect(wrapper.text()).toContain('Par territoire')
+    const tabCouleur = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur') && b.text().includes('Par territoire'))
+    expect(tabCouleur, `onglet couleur avec libelle: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean))}`).toBeTruthy()
+
+    await clickButtonByText(wrapper, 'Par indicateur')
+    const tabCouleur2 = wrapper.findAll('button').find((b) => b.text().toLowerCase().includes('couleur') && b.text().includes('Par indicateur'))
+    expect(tabCouleur2).toBeTruthy()
+
+    await clickButtonByText(wrapper, 'Valider')
+    const saved = (wrapper.emitted('save')?.at(-1)?.[0] as any)
+    expect(saved.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['Barres', 'bar', () => specBarres()] as const,
+    ['Courbe', 'line', () => specCourbe()] as const,
+  ])('%s: Retirer la variable -> source par defaut', async (_name, mark, makeSpec) => {
+    const base = makeSpec()
+    base.encodings.colour = cellNum
+    const wrapper = mountChooser(base, mark)
+    await clickTab(wrapper, 'Couleur')
+    const retirer = wrapper.findAll('button').find((b) => b.text().trim().includes('Retirer'))
+    expect(retirer, `boutons: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean))}`).toBeTruthy()
+    await retirer!.trigger('click')
+    await clickButtonByText(wrapper, 'Valider')
+    const saved = (wrapper.emitted('save')?.at(-1)?.[0] as any)
+    expect(saved.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
+    wrapper.unmount()
+  })
+})
