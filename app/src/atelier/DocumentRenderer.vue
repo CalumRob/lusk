@@ -280,7 +280,7 @@ const CahierDocNodes = defineComponent({
               h('div', { class: 'cahier-figure-chart-area' }, [
                 (rendu && rendu.peutRendre(model))
                   ? h(
-                      rendu.composant as any,
+                      rendu.composant,
                       rendu.propsLecteur({
                         uid,
                         spec,

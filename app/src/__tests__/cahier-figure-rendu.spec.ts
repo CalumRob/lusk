@@ -6,6 +6,7 @@ import { renduCourbe } from '@/cahier/figure/courbe/rendu'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
+import { styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 import type { FigureModel } from '@/cahier/figure/core/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
@@ -195,5 +196,34 @@ describe('facette de rendu — Courbe (line)', () => {
     expect(legende?.sourceCouleur).toBe('territoire')
     expect(legende?.entrees[0]).toMatchObject({ key: 's1', color: '#0f0' })
     expect(legende?.repli[0]).toMatchObject({ key: 's1' })
+  })
+})
+
+describe('légende documentaire — couleur numérique (Nuage)', () => {
+  const specNuageCouleurNumerique = { mark: 'point', encodings: { colour: { resource: 'r', coordinates: { a: 'x' } } } } as unknown as CahierFigureSpec
+  const modeleNuageCouleurNumerique = {
+    mark: 'point',
+    title: 'Nuage',
+    axes: {},
+    legend: {
+      entries: [
+        { key: 'series', label: 's', marker: 'dot' },
+        { key: 'band-0', label: '0-10', marker: 'square', color: '#aaa' },
+        { key: 'band-1', label: '10-20', marker: 'square', color: '#bbb' },
+      ],
+    },
+    points: [],
+  } as unknown as FigureModel
+
+  it('la facette de rendu ne traite pas une couleur numérique comme légende documentaire', () => {
+    expect(renduNuage.legendeDocumentaire(specNuageCouleurNumerique, modeleNuageCouleurNumerique)).toBeNull()
+  })
+
+  it('les variables CSS de glyphe ne sont pas posées pour une couleur numérique, et restent inchangées pour les autres cas', () => {
+    expect(styleVariablesGlyphesLegende(specNuageCouleurNumerique, modeleNuageCouleurNumerique)).toEqual({})
+
+    expect(styleVariablesGlyphesLegende(specNuage, modeleNuage)).toEqual({ '--figure-legend-entry-0': '#111' })
+    expect(styleVariablesGlyphesLegende(specBarres, modeleBarres)).toEqual({ '--figure-legend-entry-0': '#f00' })
+    expect(styleVariablesGlyphesLegende(specCourbe, modeleCourbe)).toEqual({ '--figure-legend-entry-0': '#0f0' })
   })
 })

@@ -17,8 +17,7 @@ import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
-import { descripteurMarqueOptionnel } from '@/cahier/figure/operations/registreMarques'
-import { descripteurRenduOptionnel } from '@/cahier/figure/renduMarque'
+import { descripteurRenduOptionnel, styleVariablesGlyphesLegende } from '@/cahier/figure/renduMarque'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -240,10 +239,7 @@ const markStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = { '--cahier-figure-mark-color': markColor.value }
   const s = spec.value
   const m = modele.value
-  if (s && m) {
-    const cats = descripteurMarqueOptionnel(s.mark)?.categoriesModele(s, m)
-    cats?.forEach((entree, i) => { if (entree.color) style[`--figure-legend-entry-${i}`] = entree.color })
-  }
+  if (s && m) Object.assign(style, styleVariablesGlyphesLegende(s, m))
   return style
 })
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({

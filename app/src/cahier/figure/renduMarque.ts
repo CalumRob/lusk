@@ -97,3 +97,13 @@ export function descripteurRendu(mark: FigureMark): DescripteurRenduMarque {
   if (!d) throw new Error(`Aucun descripteur de rendu pour la marque « ${mark} ».`)
   return d
 }
+
+/** Variables CSS des glyphes d'entrée de légende (--figure-legend-entry-N), pilotées par la facette de rendu. */
+export function styleVariablesGlyphesLegende(spec: CahierFigureSpec, modele: FigureModel): Record<string, string> {
+  const style: Record<string, string> = {}
+  const entrees = descripteurRenduOptionnel(spec.mark)?.legendeDocumentaire(spec, modele)?.entrees ?? []
+  entrees.forEach((entree, i) => {
+    if (entree.color) style[`--figure-legend-entry-${i}`] = entree.color
+  })
+  return style
+}
