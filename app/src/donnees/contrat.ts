@@ -496,7 +496,7 @@ function decoderStatuts(
   })
 }
 
-interface OptionsDecoderRessource {
+export interface OptionsDecoderRessource {
   readonly id: string
   readonly chemin: string
   /** The session reference's target set and size, to pin the alignment order. */
