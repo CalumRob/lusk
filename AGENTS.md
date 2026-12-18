@@ -98,10 +98,10 @@ UNTRACKED — the whitelist `.gitignore` keeps them out of the repo; never commi
 Layers, cheapest first:
 
 1. **Always-on, zero tokens.** `npm --prefix app run verify:detector` (~1 s warm), which pins
-   `npx --yes impeccable@4.9.2 detect app/src`. With that pinned engine a scan is clean only when
-   it reports **0 findings**; any finding blocks. Pinning matters: `4.10.0` retired the `[side-tab]`
-   regex rule and reports 0 regardless, so a raw zero from an unpinned (or `4.10.x`)
-   `npx impeccable detect` proves the wrong engine ran, not a clean result.
+   `npx --yes impeccable@4.9.2 detect app/src`. Clean means the command exits 0 and prints only its
+   scan header (no finding count line); any finding prints `N anti-patterns found.` and exits
+   non-zero, which blocks. Pinning matters: `4.10.0` prints the same header and also exits 0, but it
+   retired the `[side-tab]` regex rule, so only the version pin guarantees the right engine ran.
    Workers get this as a dispatch-brief line; reviewers run it scoped to the diff. It parses `.vue`
    SFCs natively.
 2. **Design standards + review.** Root `DESIGN.md` is the single source of truth for visual
@@ -133,12 +133,13 @@ can cite them; method depth stays in the skills. No intent personas/subagents.
 
 **Known baseline:** 0 detector findings on current code (#1557 deleted the last two,
 `.carte-figure--accent-fort/faible` in `base.css`). **Reproduce with
-`npm --prefix app run verify:detector`** (`npx --yes impeccable@4.9.2 detect app/src`): it must
-report 0 anti-patterns; any finding blocks. The `4.9.x` line (4.9.0/4.9.1/4.9.2) enforces the rule;
-`4.10.0` retired the `[side-tab]` regex rule and reports 0 regardless, so it is NOT the baseline
-engine and must not be used for this gate — the pin is what proves the rule set actually ran. The
-default engine pass scans `.css`/`.mjs`/`.ts`/`.vue` with regex rules only (rendered/element rules
-are not exercised by that pass).
+`npm --prefix app run verify:detector`** (pinned `npx --yes impeccable@4.9.2 detect app/src`): clean
+means exit 0 with only the scan header (no finding count line); any finding prints
+`N anti-patterns found.` and exits non-zero. The `4.9.x` line (4.9.0/4.9.1/4.9.2) enforces the rule;
+`4.10.0` prints the same header and also exits 0 but retired the `[side-tab]` regex rule, so the
+version pin — not the output — is what proves the right engine ran. The default engine pass scans
+`.css`/`.mjs`/`.ts`/`.vue` with regex rules only (rendered/element rules are not exercised by that
+pass).
 
 ### Publication rebuild (ADR-0053, owner decision 2026-12-09) — READ BEFORE ANY DATA/API WORK
 
