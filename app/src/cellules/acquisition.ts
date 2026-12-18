@@ -164,17 +164,22 @@ function shapeDeRefus(decision: Exclude<DecisionFiltre, { kind: 'filtre' }>): st
 
 /* ---------------------------------------------------------- reading helpers */
 
-function sourcesDePositions(
-  descripteur: Descripteur,
-  ligne: LigneRessource,
-  positions: readonly number[],
-): CohortSource[] {
-  const vus = new Set<string>()
+const sourcesParJeu = new WeakMap<Descripteur, Map<number, CohortSource[]>>()
+
+/** Sources of one declared source set, resolved once per descriptor and set. */
+function sourcesDeJeu(descripteur: Descripteur, indexJeu: number): CohortSource[] {
+  if (!Number.isInteger(indexJeu) || indexJeu < 1) return []
+  let parJeu = sourcesParJeu.get(descripteur)
+  if (parJeu === undefined) {
+    parJeu = new Map()
+    sourcesParJeu.set(descripteur, parJeu)
+  }
+  const existantes = parJeu.get(indexJeu)
+  if (existantes !== undefined) return existantes
+  const jeu = descripteur.source_sets[indexJeu - 1]
   const sources: CohortSource[] = []
-  for (const position of positions) {
-    const indexJeu = ligne.indexJeuxSources[position]
-    const jeu = indexJeu === undefined ? undefined : descripteur.source_sets[indexJeu - 1]
-    if (!jeu) continue
+  if (jeu !== undefined) {
+    const vus = new Set<string>()
     for (const indexSource of jeu) {
       const source = descripteur.sources[indexSource - 1]
       if (!source) continue
@@ -184,13 +189,61 @@ function sourcesDePositions(
       sources.push(sourceDepuisDescripteur(source))
     }
   }
+  parJeu.set(indexJeu, sources)
   return sources
 }
 
-function lignePour(ressourceLue: RessourceLue, coordinates: Readonly<Record<string, string>>): number {
+function sourcesDePositions(
+  descripteur: Descripteur,
+  ligne: LigneRessource,
+  positions: readonly number[],
+): CohortSource[] {
+  const vus = new Set<string>()
+  const sources: CohortSource[] = []
+  for (const position of positions) {
+    const indexJeu = ligne.indexJeuxSources[position]
+    if (indexJeu === undefined) continue
+    for (const source of sourcesDeJeu(descripteur, indexJeu)) {
+      const key = `${source.sourceId}|${source.vintageId}|${source.referenceDate ?? ''}|${source.publicationDate ?? ''}`
+      if (vus.has(key)) continue
+      vus.add(key)
+      sources.push(source)
+    }
+  }
+  return sources
+}
+
+const indexLignesParRessource = new WeakMap<RessourceLue, ReadonlyMap<string, number>>()
+
+function cleLigne(
+  axes: readonly { readonly name: string }[],
+  coordinates: Readonly<Record<string, string>>,
+): string {
+  let cle = ''
+  for (const axe of axes) cle += `${coordinates[axe.name] ?? ''}\u0001`
+  return cle
+}
+
+/**
+ * Row lookup by declared coordinates, indexed once per decoded resource read
+ * (#1561): a multi-demand acquisition (waffle shares, horizons) no longer scans
+ * every line per demand on each comparison or horizon change.
+ */
+function indexLignes(ressourceLue: RessourceLue): ReadonlyMap<string, number> {
+  const existant = indexLignesParRessource.get(ressourceLue)
+  if (existant !== undefined) return existant
   const axes = ressourceLue.descripteur.axes
-  return ressourceLue.lignes.findIndex((ligne) =>
-    axes.every((axe) => ligne.coordonnees[axe.name] === coordinates[axe.name]))
+  const index = new Map<string, number>()
+  ressourceLue.lignes.forEach((ligne, position) => {
+    const cle = cleLigne(axes, ligne.coordonnees)
+    if (!index.has(cle)) index.set(cle, position)
+  })
+  indexLignesParRessource.set(ressourceLue, index)
+  return index
+}
+
+function lignePour(ressourceLue: RessourceLue, coordinates: Readonly<Record<string, string>>): number {
+  return indexLignes(ressourceLue).get(cleLigne(ressourceLue.descripteur.axes, coordinates)) ?? -1
 }
 
 function attributDeZonage(level: CelluleLevel): 'aav' | 'uu' | 'bv' | null {
@@ -203,6 +256,15 @@ interface LectureCohorte {
   /** The demand's named targets for a zoning Cohort, filtered in reference order. */
   readonly ciblesZonage: ReadonlySet<string> | null
 }
+
+/**
+ * Decoded rows carry the whole living reference; building the per-member
+ * CohortValues/sources for every requested Cellule is pure and deterministic.
+ * Memoised by resource read + reference version + demand + row, and built only
+ * when a consumer reads `values`, so a comparison or horizon change never
+ * rebuilds unchanged values and an unused prefetch costs no cohort loop.
+ */
+const cacheValeursCohort = new WeakMap<RessourceLue, Map<string, CohortValue[]>>()
 
 function construireCohort(
   demand: CelluleDemand,
@@ -218,86 +280,111 @@ function construireCohort(
     combinaison = combinaisonLigne(descripteur, ligne.coordonnees)
   }
   const zonage = attributDeZonage(demand.level)
-  const values: CohortValue[] = []
-
-  const ajouterZonage = (membre: MembreReference): void => {
-    // AAV/UU/BV are Cohortes selected and composed by the one law from published communes.
-    const groupe = resoudreCohorte(
-      {
-        niveau: 'commune',
-        criteres: [{ kind: 'appartenance', attribut: zonage!, valeurs: [membre.id] }],
-      },
-      { reference: referenceV2 },
-    )
-    const resultat = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference: referenceV2 })
-    const contributing = groupe.filter((communePosition) => ligne.statuts[communePosition] === 'measured')
-    const statut = resultat.valeur === null ? 'not_available' : 'measured'
-    values.push({
-      territory: membre.id,
-      type: membre.type,
-      nom: membre.nom,
-      value: resultat.valeur,
-      status: statut,
-      sources: sourcesDePositions(descripteur, ligne, contributing),
-    })
+  const cleCache = `${referenceV2.version}|${demand.key}|${ligneIndex}`
+  let cacheRessource = cacheValeursCohort.get(ressourceLue)
+  if (cacheRessource === undefined) {
+    cacheRessource = new Map()
+    cacheValeursCohort.set(ressourceLue, cacheRessource)
   }
+  const construireValeurs = (): CohortValue[] => {
+    const deja = cacheRessource.get(cleCache)
+    if (deja !== undefined) return deja
+    const values: CohortValue[] = []
 
-  const ajouterPropre = (membre: MembreReference, position: number): void => {
-    const resultat = lireValeurPropre(ressourceLue, ligneIndex, position)
-    const statut = ligne.statuts[position]!
-    const composante = ligne.type === 'composantes' && statut === 'measured'
-      ? {
-          ...(typeof ligne.numerateurs[position] === 'number'
-            ? { numerateur: ligne.numerateurs[position] as number }
-            : {}),
-          ...(typeof ligne.denominateurs[position] === 'number'
-            ? { denominateur: ligne.denominateurs[position] as number }
-            : {}),
+    const ajouterZonage = (membre: MembreReference): void => {
+      // AAV/UU/BV are Cohortes selected and composed by the one law from published communes.
+      const groupe = resoudreCohorte(
+        {
+          niveau: 'commune',
+          criteres: [{ kind: 'appartenance', attribut: zonage!, valeurs: [membre.id] }],
+        },
+        { reference: referenceV2 },
+      )
+      const resultat = statistiqueGroupeRessource(ressourceLue, ligneIndex, groupe, { reference: referenceV2 })
+      const contributing = groupe.filter((communePosition) => ligne.statuts[communePosition] === 'measured')
+      const statut = resultat.valeur === null ? 'not_available' : 'measured'
+      values.push({
+        territory: membre.id,
+        type: membre.type,
+        nom: membre.nom,
+        value: resultat.valeur,
+        status: statut,
+        sources: sourcesDePositions(descripteur, ligne, contributing),
+      })
+    }
+
+    const ajouterPropre = (membre: MembreReference, position: number): void => {
+      const resultat = lireValeurPropre(ressourceLue, ligneIndex, position)
+      const statut = ligne.statuts[position]!
+      const composante = ligne.type === 'composantes' && statut === 'measured'
+        ? {
+            ...(typeof ligne.numerateurs[position] === 'number'
+              ? { numerateur: ligne.numerateurs[position] as number }
+              : {}),
+            ...(typeof ligne.denominateurs[position] === 'number'
+              ? { denominateur: ligne.denominateurs[position] as number }
+              : {}),
+          }
+        : {}
+      const indexJeu = ligne.indexJeuxSources[position]
+      values.push({
+        territory: membre.id,
+        type: membre.type,
+        nom: membre.nom,
+        value: resultat.valeur,
+        status: statut,
+        sources: indexJeu === undefined ? [] : sourcesDeJeu(descripteur, indexJeu),
+        ...composante,
+      })
+    }
+
+    if (lecture.cibles !== null) {
+      // A `ressourcePourCibles` read aligns its arrays to the ordered cibles,
+      // never to the reference: index = position in the cible list.
+      lecture.cibles.forEach((cible, index) => {
+        const membre = referenceV2.parCle.get(cible)
+        if (!membre) return
+        ajouterPropre(membre, index)
+      })
+    } else {
+      referenceV2.membres.forEach((membre, position) => {
+        if (membre.type !== demand.level) return
+        if (lecture.ciblesZonage !== null
+          && !lecture.ciblesZonage.has(cleTerritoire(membre.type, membre.id))) return
+        if (zonage !== null) {
+          ajouterZonage(membre)
+          return
         }
-      : {}
-    values.push({
-      territory: membre.id,
-      type: membre.type,
-      nom: membre.nom,
-      value: resultat.valeur,
-      status: statut,
-      sources: sourcesDePositions(descripteur, ligne, [position]),
-      ...composante,
-    })
+        ajouterPropre(membre, position)
+      })
+    }
+    cacheRessource.set(cleCache, values)
+    return values
   }
 
-  if (lecture.cibles !== null) {
-    // A `ressourcePourCibles` read aligns its arrays to the ordered cibles,
-    // never to the reference: index = position in the cible list.
-    lecture.cibles.forEach((cible, index) => {
-      const membre = referenceV2.parCle.get(cible)
-      if (!membre) return
-      ajouterPropre(membre, index)
-    })
-  } else {
-    referenceV2.membres.forEach((membre, position) => {
-      if (membre.type !== demand.level) return
-      if (lecture.ciblesZonage !== null
-        && !lecture.ciblesZonage.has(cleTerritoire(membre.type, membre.id))) return
-      if (zonage !== null) {
-        ajouterZonage(membre)
-        return
-      }
-      ajouterPropre(membre, position)
-    })
-  }
-
-  return {
+  const cohorte: AdmittedCohort = {
     key: demand.key,
     cell: demand.cell,
     level: demand.level,
     availability: { status: 'available' },
-    values,
+    values: [],
     // Les valeurs d'une ressource valeur sont déjà à l'échelle (lues par la
     // loi) ; seules les Composantes portent l'échelle pour la Moyenne poolée.
     ...(descripteur.composable ? { echelle: echelleUnite(descripteur.unit) } : {}),
     ...(combinaison ? { combinaison } : {}),
   }
+  Object.defineProperty(cohorte, 'values', {
+    enumerable: true,
+    configurable: true,
+    get(): CohortValue[] {
+      const values = construireValeurs()
+      Object.defineProperty(cohorte, 'values', {
+        value: values, enumerable: true, configurable: true, writable: true,
+      })
+      return values
+    },
+  })
+  return cohorte
 }
 
 interface RessourceChargee {

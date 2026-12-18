@@ -19,10 +19,12 @@ const filtrables = computed(() => {
   return query ? eligible.value.filter((item) =>
     normaliser(item.nom).includes(query) || item.territoire.toLocaleLowerCase('fr').includes(query)) : eligible.value
 })
+const clesMembres = computed(() => new Set(props.membres.map((member) =>
+  `${member.territory_type}\u0000${member.territory_id}`)))
 const dedans = computed(() => filtrables.value.filter((item) =>
-  props.membres.some((member) => member.territory_type === item.type && member.territory_id === item.territoire)))
+  clesMembres.value.has(`${item.type}\u0000${item.territoire}`)))
 const dehors = computed(() => filtrables.value.filter((item) =>
-  !props.membres.some((member) => member.territory_type === item.type && member.territory_id === item.territoire)))
+  !clesMembres.value.has(`${item.type}\u0000${item.territoire}`)))
 function basculer(territoire: Territoire, action: 'ajouter' | 'retirer') {
   emit('choisir', modifierMembres(props.membres, membreTerritoire(territoire), action))
 }

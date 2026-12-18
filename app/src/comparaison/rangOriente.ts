@@ -10,7 +10,7 @@
  */
 import type { DirectionRang } from '@/methodes/indicateurs'
 import type { ComparisonRank } from '@/fiche/content/territoryFacts'
-import { rangs, rangsLigne, type ClassementGroupe, type ValeursAlignees } from './loi'
+import { rangMembre, rangsLigne, type ClassementGroupe, type Groupe, type RangMembre, type ValeursAlignees } from './loi'
 
 /**
  * Oriente le rang d'un focal dans un classement de la loi : la direction
@@ -26,13 +26,23 @@ export function orienterRang(
   direction: DirectionRang,
 ): ComparisonRank | null {
   const rang = classement.rangs[indexFocal]
-  if (!rang || rang.position === null || rang.exAequo === null) return null
-  const taille = classement.eligibles - (focalDansGroupe ? 0 : 1)
+  if (!rang) return null
+  return orienterRangUnique(rang, classement.eligibles, focalDansGroupe, direction)
+}
+
+function orienterRangUnique(
+  rang: RangMembre,
+  eligibles: number,
+  focalDansGroupe: boolean,
+  direction: DirectionRang,
+): ComparisonRank | null {
+  if (rang.position === null || rang.exAequo === null) return null
+  const taille = eligibles - (focalDansGroupe ? 0 : 1)
   if (taille < 1) return null
   const exAequo = rang.exAequo - (focalDansGroupe ? 0 : 1)
   const position = direction === 'plus-est-mieux'
     ? rang.position
-    : classement.eligibles - rang.position - rang.exAequo + 2
+    : eligibles - rang.position - rang.exAequo + 2
   return {
     position,
     size: taille,
@@ -62,7 +72,8 @@ export function rangOrienteDeValeurs(
   direction: DirectionRang = 'plus-est-mieux',
 ): ComparisonRank | null {
   const focalDansGroupe = positions.includes(indexFocal)
-  const classees = focalDansGroupe ? [...positions] : [...positions, indexFocal]
-  const classement = rangs(valeurs, classees)
-  return orienterRang(classement, classees.indexOf(indexFocal), focalDansGroupe, direction)
+  const classees: Groupe = focalDansGroupe ? positions : [...positions, indexFocal]
+  const rang = rangMembre(valeurs, classees, indexFocal)
+  if (!rang) return null
+  return orienterRangUnique({ position: rang.position, exAequo: rang.exAequo }, rang.eligibles, focalDansGroupe, direction)
 }

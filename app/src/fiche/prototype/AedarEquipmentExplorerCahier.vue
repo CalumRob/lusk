@@ -3,7 +3,12 @@ import { computed, ref, watch } from 'vue'
 
 import { chargerDetailExplorateurV2 } from '@/fiche/mobilite/aedarMobiliteV2'
 import type { AedarFact, AedarComparisonEvidence } from '@/fiche/content/aedarV2Contract'
-import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
+import {
+  AEDAR_EQUIPMENT_BUCKET_HORIZONS,
+  AEDAR_EQUIPMENT_MODES,
+  aedarEquipmentShareMeasureKey,
+  type AedarEquipmentHorizon,
+} from '@/fiche/content/aedarEquipmentBuckets'
 import { AEDAR_DEFAULT_VISIBLE_RAMP_MODES, AEDAR_RAMP_MODE_LABELS, AEDAR_RAMP_MODES, toggleAedarRampModeSelection } from '@/fiche/content/aedarTimeRampFacts'
 import { AEDAR_EXPLORER_COMPARISON_UNAVAILABLE_TEXT } from '@/fiche/content/themeContent'
 import type { AedarRampMode } from '@/fiche/content/themeContent'
@@ -124,6 +129,24 @@ watch([v2Meta, selectedTypequ, detailRetry, comparisonRetry, () => props.chapter
   }, { immediate: true })
 const localHorizonMinutes = ref<AedarEquipmentHorizon>(props.evidence.initialHorizonMinutes)
 const horizonMinutes = computed(() => props.selectedHorizon ?? localHorizonMinutes.value)
+
+function aDesMesuresPour(horizon: AedarEquipmentHorizon): boolean {
+  return props.evidence.facts.some((fact) => AEDAR_EQUIPMENT_MODES.some((mode) =>
+    typeof fact.measures[aedarEquipmentShareMeasureKey(horizon, mode.key)] === 'number'))
+}
+/** Horizon carried by the base share facts, or null before any exists. */
+const horizonDesFaits = computed<AedarEquipmentHorizon | null>(() => {
+  if (aDesMesuresPour(horizonMinutes.value)) return horizonMinutes.value
+  for (const horizon of AEDAR_EQUIPMENT_BUCKET_HORIZONS) {
+    if (aDesMesuresPour(horizon)) return horizon
+  }
+  return null
+})
+/** The chosen horizon's Cellules are still arriving: loading, never unavailable. */
+const chargementHorizon = computed(() => {
+  const disponible = horizonDesFaits.value
+  return disponible !== null && disponible !== horizonMinutes.value
+})
 const localSelectedModes = ref<AedarRampMode[]>([...AEDAR_DEFAULT_VISIBLE_RAMP_MODES])
 const selectedModes = computed(() => props.selectedModes ?? localSelectedModes.value)
 const localComparisonVisible = ref(true)
@@ -244,7 +267,10 @@ function chooseType(fact: AedarFact): void {
     <p v-else-if="detailStatus === 'error'" class="aedar-equipment-explorer-load-state" role="alert">
       Valeurs indisponibles pour ce type d’équipement. <button type="button" @click="retryDetail">Réessayer</button>
     </p>
-    <div class="aedar-equipment-explorer-figures">
+    <p v-if="chargementHorizon" class="aedar-equipment-explorer-load-state" role="status">
+      Chargement des valeurs pour {{ horizonMinutes }} minutes.
+    </p>
+    <div v-if="!chargementHorizon" class="aedar-equipment-explorer-figures">
       <figure class="aedar-equipment-explorer-figure">
         <figcaption class="cahier-figure-title cahier-baseline-anchor">
           <span>{{ evidence.volumeFigureTitle }}</span>
@@ -281,6 +307,7 @@ function chooseType(fact: AedarFact): void {
     </div>
 
     <CahierFigureLegend
+      v-if="!chargementHorizon"
       class="aedar-equipment-explorer-modes"
       :entries="modeEntries"
       :mark-colors="modeColors"
@@ -294,6 +321,7 @@ function chooseType(fact: AedarFact): void {
     <button v-if="comparisonLayerSupported && comparisonStatus === 'error'" class="aedar-equipment-explorer-retry" type="button" @click="retryComparison">Réessayer les comparaisons</button>
 
     <CahierDialog
+      v-memo="[pickerOpen, pickerOpen ? filteredFacts : null, pickerOpen ? search : null, pickerOpen ? selectedTypequ : null]"
       :open="pickerOpen"
       title="Choisir un type d’équipement"
       labelled-by="aedar-equipment-explorer-picker-title"
