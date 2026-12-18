@@ -107,12 +107,13 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await ouvrirSection(barres, 'Ligne de repère')
     expect(expandues(barres)).toEqual(['Données', 'Barres', 'Ligne de repère'])
   })
-  it('montre les options de barres et cache les rangées d’encodages', async () => {
+  it('montre les options de barres et cache les rangées d’encodages ; plus de bouton « Modifier » texte (#1578)', async () => {
     const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
-    expect(w.find('[data-barres-modifier]').text()).toBe('Modifier')
+    expect(w.find('[data-barres-modifier]').exists()).toBe(false)
+    expect(w.find('[data-courbe-modifier]').exists()).toBe(false)
     expect(w.text()).not.toContain('Modifier les barres')
     expect(w.text()).not.toContain('Trier par valeur')
     expect(w.text()).toContain('Ligne de repère')
@@ -121,6 +122,35 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).not.toContain('Couleur des barres')
     expect(w.text()).not.toContain('X :')
     expect(w.text()).toContain('Échelle 0–100 %')
+  })
+
+  it('un seul bouton de figure : insérer sans figure sélectionnée, modifier la figure sélectionnée (#1578)', async () => {
+    const sansFigure = monter(specBarres(), { isFigure: false, figureAttrs: null })
+    const boutonInsertion = sansFigure.find('[data-figure-bouton]')
+    expect(boutonInsertion.attributes('title')).toBe('Insérer une figure')
+    expect(boutonInsertion.attributes('aria-label')).toBe('Insérer une figure')
+    await boutonInsertion.trigger('click')
+    expect(sansFigure.emitted('insertFigure')).toHaveLength(1)
+    expect(sansFigure.emitted('editFigure')).toBeUndefined()
+
+    for (const [nom, spec] of [
+      ['Barres', specBarres()],
+      ['Nuage', {
+        prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+        encodings: { x: cell, y: cell, colour: cell }, display: displayedByDefault(), texts: {},
+      }],
+    ] as const) {
+      const w = monter(spec)
+      const bouton = w.find('[data-figure-bouton]')
+      expect(bouton.attributes('title'), `${nom} : infobulle`).toBe('Modifier la figure')
+      expect(bouton.attributes('aria-label'), `${nom} : nom accessible`).toBe('Modifier la figure')
+      await ouvrirSection(w, 'Données')
+      expect(w.find('[data-barres-modifier]').exists(), `${nom} : pas de bouton texte Barres`).toBe(false)
+      expect(w.find('[data-courbe-modifier]').exists(), `${nom} : pas de bouton texte Courbe`).toBe(false)
+      await bouton.trigger('click')
+      expect(w.emitted('editFigure'), `${nom} : ouvre la modification`).toHaveLength(1)
+      expect(w.emitted('insertFigure')).toBeUndefined()
+    }
   })
 
   it('bascule Lignes / Colonnes par boutons d’icônes nommés, sans aucun tri dans la boîte à outils (#1490)', async () => {

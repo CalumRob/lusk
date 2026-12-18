@@ -39,7 +39,9 @@ import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territ
 import {
   dispositionSousBarres, indexSousBarreDepuisPosition, type DispositionSousBarres,
 } from '@/cahier/figure/barres/geometrieSousBarres'
-import type { FigureBarDropGesture, FigureBarsModel, FigureBarGroupModel } from '@/cahier/figure/barres/types'
+import type {
+  FigureBarDropGesture, FigureBarGroupModel, FigureBarModel, FigureBarsModel, FigureBarSegmentModel,
+} from '@/cahier/figure/barres/types'
 import type { HauteurFigure } from '@/cahier/document'
 import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
 import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
@@ -88,6 +90,8 @@ const props = withDefaults(defineProps<{
    * La page (Modifier, lecteur) garde l'infobulle comme avant.
    */
   toile?: boolean
+  /** Les segments sont des éléments de sélection focusables au clavier (#1578). */
+  segmentsSelectionnables?: boolean
 }>(), {
   title: '',
   height: 'normal',
@@ -102,12 +106,15 @@ const props = withDefaults(defineProps<{
   selectionSegments: false,
   selectedSegments: null,
   toile: false,
+  segmentsSelectionnables: false,
 })
 
 const emit = defineEmits<{
   selectBar: [barId: string]
-  /** Un segment cliqué dans une pile (#1488), désigné par son id de barre et son rang. */
-  selectSegment: [barId: string, segmentIndex: number]
+  /** Un segment cliqué dans une pile (#1488, #1578), désigné par son id de barre et son rang. */
+  selectSegment: [barId: string, segmentIndex: number, modifs?: { ctrl: boolean; shift: boolean }]
+  /** Une touche de sélection sur un segment focusé (#1578). */
+  toucheSegment: [barId: string, segmentIndex: number, touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown', modifs: { shift: boolean }]
   /** Un glisser déposé (#1452) : la géométrie du geste, la composition se décide dans le brouillon. */
   dropBar: [geste: FigureBarDropGesture]
   addBar: []
@@ -471,6 +478,41 @@ function valeurAvecUnite(valeur: number): string {
   return props.bars.unit ? `${format(valeur)} ${props.bars.unit}` : format(valeur)
 }
 
+/** Le libellé lecteur d'un segment de modèle, avec sa valeur ou sa raison d'absence (#1578). */
+function libelleSegment(segment: FigureBarSegmentModel): string {
+  const valeur = segment.value === null
+    ? `${FIGURE_BARRES_NON_DISPONIBLE_LABEL}${segment.reason ? ` : ${segment.reason}` : ''}`
+    : valeurAvecUnite(segment.value)
+  return `${segment.cellLabel} : ${valeur}`
+}
+function libelleSegmentDe(barre: FigureBarModel, index: number): string {
+  const segment = barre.segments[index]
+  return segment ? libelleSegment(segment) : `${FIGURE_BARRES_NON_DISPONIBLE_LABEL}`
+}
+/** Le nom accessible d'une barre : son nom et la raison des segments absents (#1578). */
+function libelleBarreAccessible(barre: FigureBarModel): string {
+  const base = `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}`
+  if (barre.missing) return base
+  const absents = barre.segments
+    .filter((segment) => segment.value === null)
+    .map((segment) => libelleSegment(segment))
+  return absents.length ? `${base} · ${absents.join(' · ')}` : base
+}
+function surToucheSegment(
+  e: KeyboardEvent,
+  barre: { id?: string; key?: string },
+  segmentIndex: number,
+): void {
+  if (!props.segmentsSelectionnables) return
+  const touche = e.key === 'Spacebar' ? ' ' : e.key
+  if (touche !== ' ' && touche !== 'Enter' && !(e.shiftKey && (touche === 'ArrowUp' || touche === 'ArrowDown'))) {
+    return
+  }
+  e.preventDefault()
+  e.stopPropagation()
+  emit('toucheSegment', barre.id ?? barre.key ?? '', segmentIndex, touche, { shift: e.shiftKey })
+}
+
 function pos(valeur: number): number {
   const t = Math.max(0, Math.min(1, (valeur - minimum.value) / (maximum.value - minimum.value)))
   return horizontale.value
@@ -816,9 +858,9 @@ function cleDeSegmentDessine(cle: string): boolean {
     return barre.segments.some((_, segmentIndex) => cleCibleSegment(id, segmentIndex) === cle)
   })
 }
-/** Le segment est-il choisi dans la toile Territoire(s) (#1488) : clé `barre::rang`. */
+/** Le segment est-il choisi (toile Territoire(s) #1488, ou sélection de la toile #1578) : clé `barre::rang`. */
 function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentIndex: number): boolean {
-  if (!props.selectionSegments || !props.selectedSegments) return false
+  if (!props.selectedSegments) return false
   const id = barre.id ?? barre.key ?? ''
   if (props.selectedSegments.includes(cleCibleSegment(id, segmentIndex))) return true
   // Un segment généré appartient à sa barre écrite parente (#1488) : la clé
@@ -833,10 +875,25 @@ function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentInde
     return !cleDeSegmentDessine(cle)
   })
 }
-/** Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre. */
-function selectionnerSegment(barre: { id?: string; key?: string }, segmentIndex: number): void {
-  if (!props.interactive || !props.selectionSegments) return
-  emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex)
+/**
+ * Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre.
+ * En toile Territoire(s) (#1488) le clic bascule ; en toile d'édition (#1578)
+ * les modificateurs (Ctrl/Cmd, Maj) remontent au modèle de sélection des parties.
+ */
+function selectionnerSegment(
+  barre: { id?: string; key?: string },
+  segmentIndex: number,
+  e?: MouseEvent,
+): void {
+  if (!props.interactive) return
+  if (props.selectionSegments) {
+    emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex)
+    return
+  }
+  emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex, {
+    ctrl: Boolean(e?.ctrlKey || e?.metaKey),
+    shift: Boolean(e?.shiftKey),
+  })
 }
 function survol(index: number | null): void {
   if (glissee.value === null) actif.value = index
@@ -1078,7 +1135,7 @@ const description = computed(() => {
                 :data-indisponible="barre.missing ? '' : undefined"
                 :tabindex="interactive ? 0 : undefined"
                 :role="interactive ? 'button' : undefined"
-                :aria-label="`${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}`"
+                :aria-label="libelleBarreAccessible(barre)"
                 :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
@@ -1116,7 +1173,12 @@ const description = computed(() => {
                     :data-alpha="rect.alpha !== undefined ? String(rect.alpha) : undefined"
                     :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
                     :fill="rect.fill"
-                    @click.stop="selectionnerSegment(barre, rect.segmentIndex)"
+                    :tabindex="segmentsSelectionnables ? 0 : undefined"
+                    :role="segmentsSelectionnables ? 'button' : undefined"
+                    :aria-label="segmentsSelectionnables ? libelleSegmentDe(barre, rect.segmentIndex) : undefined"
+                    :aria-pressed="segmentsSelectionnables ? estSegmentSelectionne(barre, rect.segmentIndex) : undefined"
+                    @click.stop="selectionnerSegment(barre, rect.segmentIndex, $event)"
+                    @keydown="surToucheSegment($event, barre, rect.segmentIndex)"
                   />
                 </template>
                 <text

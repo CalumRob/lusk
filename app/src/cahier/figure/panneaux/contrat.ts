@@ -9,6 +9,7 @@ import type { FiltreSpecData } from '../core/filtre'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { OngletDonnee } from '../OngletsDonnees.vue'
+import type { ModifsSelection, ToucheSelection } from './selection'
 import type {
   CahierFigureSpec, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
 } from '../types'
@@ -41,6 +42,8 @@ export interface SelectionMultiplePanneau {
   readonly choix: readonly ChoixRessource[]
   /** Les Cellules résolues des choix sélectionnés, dans l'ordre de sélection (jamais recalculées). */
   readonly cellules: readonly FigureCell[]
+  /** La clé de l'ancre (dernier élément cliqué), ou null (#1578). */
+  readonly ancre: string | null
   /** Une Cellule sélectionnée appartient-elle à la ressource de ce choix ? */
   estSelectionne(hit: ChoixRessource): boolean
   /** Ce choix peut-il entrer dans la sélection (Cellule complète et éligible) ? */
@@ -51,8 +54,29 @@ export interface SelectionMultiplePanneau {
    * la retirer).
    */
   raisonNonSelectionnable(hit: ChoixRessource): string | null
-  /** Ajoute un choix (sa Cellule résolue) ou retire toutes les Cellules de sa ressource. */
+  /** Clic simple : ce choix seul (sans ajout au brouillon) (#1578). */
+  cliquer(hit: ChoixRessource): void
+  /** Ajoute un choix (sa Cellule résolue) ou retire toutes les Cellules de sa ressource (tick, Ctrl+clic, Espace). */
   basculer(hit: ChoixRessource): void
+  /** Maj + clic : remplit de l'ancre à ce choix dans `ordre`, en sautant les inéligibles. */
+  etendre(hit: ChoixRessource, ordre: readonly ChoixRessource[]): void
+  /** Clic complet selon ses modificateurs (Ctrl/Cmd, Maj) (#1578). */
+  clic(hit: ChoixRessource, modifs: Partial<ModifsSelection>, ordre: readonly ChoixRessource[]): void
+  /** Clic sur le vide, hors de tout choix : vide la sélection. */
+  clicAilleurs(): void
+  /** Double-clic : ce choix seul s'il ne l'est pas, puis commet la sélection. */
+  doubleClic(hit: ChoixRessource): boolean
+  /** Le prochain choix éligible dans `ordre`, ou null (#1578). */
+  voisin(hit: ChoixRessource, direction: 'ArrowUp' | 'ArrowDown', ordre: readonly ChoixRessource[]): ChoixRessource | null
+  /** Remplace les Cellules retenues d'un choix déjà sélectionné (détail édité, #1578). */
+  actualiserCellules(hit: ChoixRessource, cellules: readonly FigureCell[]): void
+  /** Touche clavier de la liste : Espace bascule, Maj+Haut/Bas étend, Entrée commet. */
+  touche(
+    hit: ChoixRessource | null,
+    touche: ToucheSelection,
+    ordre: readonly ChoixRessource[],
+    modifs?: Partial<ModifsSelection>,
+  ): boolean
   /** Vide la sélection sans toucher au brouillon. */
   vider(): void
   /** Le libellé de l'action « Ajouter » pour la sélection courante. */
@@ -142,6 +166,29 @@ export interface ControleurPanneau {
   libelleAction?(): string | undefined
   surCoord(name: string, value: string): void
   valeursChoisies(coordName: string): string[]
+
+  /** Éligibilité d'un choix contre la figure seule, sans la sélection en attente (#1578). */
+  raisonIndisponibleHorsSelection?(resource: FigureDiscoveryResource): string | null
+  /** Les Cellules que le détail ouvert produirait maintenant (même loi que son ajout). */
+  cellulesDetailEnCours?(): readonly FigureCell[]
+
+  /* Capacité sélection de liste des valeurs d'une coordonnée (#1578). */
+  clicValeur?(coordName: string, valeur: string, modifs: ModifsSelection, ordre: readonly string[]): void
+  doubleClicValeur?(coordName: string, valeur: string): void
+  voisinValeur?(
+    coordName: string,
+    valeur: string,
+    direction: 'ArrowUp' | 'ArrowDown',
+    ordre: readonly string[],
+  ): string | null
+  toucheValeur?(
+    coordName: string,
+    valeur: string | null,
+    touche: ToucheSelection,
+    ordre: readonly string[],
+    modifs?: Partial<ModifsSelection>,
+  ): boolean
+  clicValeursAilleurs?(coordName?: string): void
 
   /* Capacité axe (Courbe). */
   aideAxe?(): string | null

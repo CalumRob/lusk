@@ -35,10 +35,10 @@ import {
 import { descripteurBarres } from './descripteur'
 import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
-  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerSelectionMultiple,
-  creerValeursDetailMulti, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, territoiresDeBinding,
-  verrouUniteEffectif,
+  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
+  creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
+  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  territoiresDeBinding, verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
 } from '../panneaux'
@@ -76,8 +76,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   const multiSelectionEdiee = ref(false)
   const porteeFiltre = ref<'figure' | 'segments'>('figure')
   const segmentsFiltreChoisis = ref<string[]>([])
-  /** Les valeurs retenues par coordonnée du détail (état partagé, #1574). */
-  const valeursDetail = creerValeursDetailMulti()
+  /** Les valeurs retenues par coordonnée du détail (état partagé, #1574/#1578). */
+  const valeursDetail = creerValeursDetailMulti({ commettre: () => commettreSegment() })
+  const commandesValeurs = creerCommandesValeursDetail(env, valeursDetail)
 
   function barsActives(): FigureBarsSpec { return env.brouillonActif().bars ?? barresVides() }
 
@@ -383,13 +384,14 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
    * Le verrou d'unité inclut la sélection multiple en cours (#1574) : sur une
    * figure vide, la première Cellule retenue pose le verrou de la sélection,
    * comme le ferait son ajout, et les suivantes sont jugées dans l'ordre.
+   * `ignorerSelection` juge la figure seule (clic simple qui remplace, #1578).
    */
-  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+  function raisonIndisponibleAvec(resource: FigureDiscoveryResource, ignorerSelection: boolean): string | null {
     const raisonIneligible = descripteurBarres.raisonRessourceIneligible(resource) ?? null
     if (raisonIneligible) return raisonIneligible
     const bars = barsActives()
     const aDesBarres = sousBarres(bars).length > 0
-    const premiereSelection = selection.cellules[0]
+    const premiereSelection = ignorerSelection ? undefined : selection.cellules[0]
     const ressourcePremiere = premiereSelection
       ? env.discovery().find((r) => r.resource_id === premiereSelection.resource)
       : undefined
@@ -399,11 +401,17 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     const { verrou, figureVide } = verrouUniteEffectif({
       aDesElementsFigure: aDesBarres,
       uniteFigure: aDesBarres ? uniteVerrouillee(bars, env.discovery()) : null,
-      aUneSelection: selection.nombre > 0,
+      aUneSelection: !ignorerSelection && selection.nombre > 0,
       uniteSelection,
     })
     const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
     return raisonUniteDifferente(verrou, unite, figureVide)
+  }
+  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, false)
+  }
+  function raisonIndisponibleHorsSelection(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, true)
   }
 
   /** Le libellé compté de l'ajout de Barres, pour le détail comme la sélection multiple (#1574). */
@@ -486,8 +494,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     const aDetails = aDesDetails(r)
     if (env.activeEncoding() !== 'colour') {
       valeursDetail.initialiser(r, coords)
-      if (!aDetails) commettreSegment()
-      else if (env.isPhone()) env.setMobileStep('details')
+      // Un clic ne saute jamais dans le brouillon (#1578) : la sélection reste
+      // en attente d'« Ajouter », d'Entrée ou d'un double-clic.
+      if (!aDetails || env.isPhone()) env.setMobileStep('details')
       return
     }
     if (appliquerEncodageSansDetails(env, hit, coords)) return
@@ -588,21 +597,20 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     selectionPendanteComplete,
     estCompletPourValider,
     raisonIndisponible,
+    raisonIndisponibleHorsSelection,
+    cellulesDetailEnCours: () => cellulesBarresEnCours(),
     libelleAction,
     surCoord(name: string, value: string): void {
       if (env.activeEncoding() !== 'colour') {
         const res = env.selectedResource()
         const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values ?? []
         valeursDetail.basculer(name, value, declarees)
-        const ordonnees = valeursDetail.valeursChoisies(name)
-        const nextCoords = { ...env.draftCoords() }
-        if (ordonnees.length) nextCoords[name] = ordonnees[0]!
-        else delete nextCoords[name]
-        env.setDraftCoords(nextCoords)
+        synchroniserDraftCoordonnee(env, name, valeursDetail.valeursChoisies(name))
         return
       }
       env.setDraftCoords({ ...env.draftCoords(), [name]: value })
     },
+    ...commandesValeurs,
     valeursChoisies,
     aideMulti(): string | null {
       if (env.activeEncoding() === 'colour') return null

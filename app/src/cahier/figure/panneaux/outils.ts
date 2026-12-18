@@ -1,11 +1,14 @@
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 
 import { compterMembresGenerateur, regionDeLaReference, sourceDeBinding } from '../core/generateur'
 import { estChoixSourceCouleur } from '../core/source'
 import { resoudreFiltre, type FiltreSpecData } from '../core/filtre'
 import type { FigureTerritoryBinding } from '../barres/types'
 import type { Territoire } from '@/payload/types'
-import type { ChoixRessource, EnvironnementPanneau, SelectionMultiplePanneau } from './contrat'
+import type { ChoixRessource, ControleurPanneau, EnvironnementPanneau, SelectionMultiplePanneau } from './contrat'
+import {
+  creerModeleSelection, type ModifsSelection, type ModeleSelectionListe, type ToucheSelection,
+} from './selection'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCell, FigureCouleurSourcePar, FigureEncoding } from '../types'
 import { definirEncodage, retirerEncodage as retirerEncodageSpec } from '../operations'
@@ -197,10 +200,13 @@ export function cellulesCombinees(
 }
 
 /**
- * L'état de sélection multiple des valeurs d'une coordonnée au détail (#1574),
+ * L'état de sélection des valeurs d'une coordonnée au détail (#1574, #1578),
  * partagé par les panneaux Barres et Courbe : une seule implémentation de
  * l'initialisation depuis le point présélectionné/défaut, de la bascule en
- * ordre déclaré et du retrait d'une coordonnée (ex. devenue l'axe).
+ * ordre déclaré et du retrait d'une coordonnée (ex. devenue l'axe). Chaque
+ * liste de valeurs d'une coordonnée est un modèle de sélection de liste
+ * partagé (`creerModeleSelection`, selection.ts) : clic simple seul, Ctrl/Cmd
+ * bascule, Maj étend dans l'ordre fourni, Espace bascule, Entrée commet.
  */
 export interface ValeursDetailMulti {
   /** Les valeurs retenues d'une coordonnée, dans l'ordre déclaré de la ressource. */
@@ -217,6 +223,39 @@ export interface ValeursDetailMulti {
   ): void
   /** Bascule une valeur d'une coordonnée déclarée (l'ordre déclaré est conservé). */
   basculer(coordName: string, valeur: string, declarees: readonly { value: string }[]): void
+  /** Clic simple / Ctrl / Maj sur une valeur (#1578). `ordre` est l'ordre affiché. */
+  clic(
+    coordName: string,
+    valeur: string,
+    modifs: Partial<ModifsSelection>,
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+  ): void
+  /** Double-clic sur une valeur : sélectionne seul puis commet le détail. */
+  doubleClic(
+    coordName: string,
+    valeur: string,
+    declarees: readonly { value: string }[],
+  ): boolean
+  /** Le prochain voisin éligible d'une valeur dans `ordre` (#1578). */
+  voisin(
+    coordName: string,
+    valeur: string,
+    direction: 'ArrowUp' | 'ArrowDown',
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+  ): string | null
+  /** Touche clavier sur une valeur : Espace bascule, Maj+Haut/Bas étend, Entrée commet. */
+  touche(
+    coordName: string,
+    valeur: string | null,
+    touche: ToucheSelection,
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+    modifs?: Partial<ModifsSelection>,
+  ): boolean
+  /** Vide la sélection d'une coordonnée (ou de toutes) sans commettre. */
+  viderSelection(coordName?: string): void
   /** Fixe les valeurs retenues d'une coordonnée (ex. remplacement d'une série, choix unique). */
   definir(coordName: string, valeurs: readonly string[]): void
   /** Retire une coordonnée de l'état (ex. devenue l'axe d'une Courbe). */
@@ -225,13 +264,58 @@ export interface ValeursDetailMulti {
   vider(): void
 }
 
-export function creerValeursDetailMulti(): ValeursDetailMulti {
-  const parCoord = ref<Record<string, readonly string[]>>({})
+export interface OptionsValeursDetail {
+  /** Commet les valeurs retenues du détail en UN changement ; true si appliqué. */
+  commettre?: () => boolean
+}
 
-  function valeursChoisies(coordName: string): string[] {
-    return [...(parCoord.value[coordName] ?? [])]
+export function creerValeursDetailMulti(options?: OptionsValeursDetail): ValeursDetailMulti {
+  const parCoord = shallowRef<Record<string, ModeleSelectionListe<string, string>>>({})
+  const declareesParCoord = shallowRef<Record<string, readonly string[]>>({})
+
+  function creerModeleCoord(): ModeleSelectionListe<string, string> {
+    return creerModeleSelection<string, string>({
+      cleCandidat: (valeur) => valeur,
+      cleRetenu: (valeur) => valeur,
+      raisonNonSelectionnable: () => null,
+      retenir: (valeur) => valeur,
+      commettre: () => (options?.commettre ? options.commettre() : false),
+    })
   }
-  function choisies(): Readonly<Record<string, readonly string[]>> { return parCoord.value }
+  function memoriserDeclarees(coordName: string, declarees: readonly { value: string }[]): void {
+    const noms = declarees.map((v) => v.value)
+    const anciennes = declareesParCoord.value[coordName]
+    if (anciennes && anciennes.length === noms.length && anciennes.every((valeur, i) => valeur === noms[i])) {
+      return
+    }
+    declareesParCoord.value = { ...declareesParCoord.value, [coordName]: noms }
+  }
+  function modelePour(
+    coordName: string,
+    declarees?: readonly { value: string }[],
+  ): ModeleSelectionListe<string, string> {
+    if (declarees) memoriserDeclarees(coordName, declarees)
+    const existant = parCoord.value[coordName]
+    if (existant) return existant
+    const modele = creerModeleCoord()
+    parCoord.value = { ...parCoord.value, [coordName]: modele }
+    return modele
+  }
+  function ordonner(coordName: string, valeurs: readonly string[]): string[] {
+    const declarees = declareesParCoord.value[coordName]
+    if (!declarees) return [...valeurs]
+    const rang = new Map(declarees.map((valeur, index) => [valeur, index]))
+    return [...valeurs].sort((a, b) => (rang.get(a) ?? Number.MAX_SAFE_INTEGER) - (rang.get(b) ?? Number.MAX_SAFE_INTEGER))
+  }
+  function valeursChoisies(coordName: string): string[] {
+    const modele = parCoord.value[coordName]
+    return modele ? ordonner(coordName, modele.retenus) : []
+  }
+  function choisies(): Readonly<Record<string, readonly string[]>> {
+    const out: Record<string, readonly string[]> = {}
+    for (const coordName of Object.keys(parCoord.value)) out[coordName] = valeursChoisies(coordName)
+    return out
+  }
   function definie(coordName: string): boolean {
     return Object.prototype.hasOwnProperty.call(parCoord.value, coordName)
   }
@@ -240,33 +324,158 @@ export function creerValeursDetailMulti(): ValeursDetailMulti {
     coords: Record<string, string>,
     excepter?: (coordName: string) => boolean,
   ): void {
-    const next: Record<string, string[]> = {}
+    const modeles: Record<string, ModeleSelectionListe<string, string>> = {}
+    const declarees: Record<string, readonly string[]> = {}
     for (const coord of resource.cellule?.coordinates ?? []) {
+      declarees[coord.name] = coord.values.map((v) => v.value)
       if (excepter?.(coord.name)) continue
       const choisi = coords[coord.name]
-      next[coord.name] = choisi ? [choisi] : []
+      const modele = creerModeleCoord()
+      modele.definir(choisi ? [choisi] : [])
+      modeles[coord.name] = modele
     }
-    parCoord.value = next
+    parCoord.value = modeles
+    declareesParCoord.value = declarees
   }
   function basculer(coordName: string, valeur: string, declarees: readonly { value: string }[]): void {
-    parCoord.value = {
-      ...parCoord.value,
-      [coordName]: basculerValeurDeclaree(valeursChoisies(coordName), declarees, valeur),
+    modelePour(coordName, declarees).basculer(valeur)
+  }
+  function ordreOuDeclarees(
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+  ): readonly string[] {
+    return ordre ?? declarees.map((v) => v.value)
+  }
+  function clic(
+    coordName: string,
+    valeur: string,
+    modifs: Partial<ModifsSelection>,
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+  ): void {
+    const modele = modelePour(coordName, declarees)
+    modele.clic(valeur, modifs, ordreOuDeclarees(declarees, ordre))
+  }
+  function doubleClic(
+    coordName: string,
+    valeur: string,
+    declarees: readonly { value: string }[],
+  ): boolean {
+    return modelePour(coordName, declarees).doubleClic(valeur)
+  }
+  function voisin(
+    coordName: string,
+    valeur: string,
+    direction: 'ArrowUp' | 'ArrowDown',
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+  ): string | null {
+    const modele = modelePour(coordName, declarees)
+    return modele.voisin(valeur, direction, ordreOuDeclarees(declarees, ordre))
+  }
+  function touche(
+    coordName: string,
+    valeur: string | null,
+    toucheDemandee: ToucheSelection,
+    declarees: readonly { value: string }[],
+    ordre?: readonly string[],
+    modifs?: Partial<ModifsSelection>,
+  ): boolean {
+    const modele = modelePour(coordName, declarees)
+    return modele.touche(valeur, toucheDemandee, ordreOuDeclarees(declarees, ordre), modifs)
+  }
+  function viderSelection(coordName?: string): void {
+    if (coordName !== undefined) {
+      parCoord.value[coordName]?.vider()
+      return
     }
+    for (const modele of Object.values(parCoord.value)) modele.vider()
   }
   function definir(coordName: string, valeurs: readonly string[]): void {
-    parCoord.value = { ...parCoord.value, [coordName]: [...valeurs] }
+    modelePour(coordName).definir(valeurs)
   }
   function retirer(coordName: string): void {
     if (!definie(coordName)) return
     const next = { ...parCoord.value }
+    const declarees = { ...declareesParCoord.value }
     delete next[coordName]
+    delete declarees[coordName]
     parCoord.value = next
+    declareesParCoord.value = declarees
   }
   function vider(): void {
     if (Object.keys(parCoord.value).length) parCoord.value = {}
+    if (Object.keys(declareesParCoord.value).length) declareesParCoord.value = {}
   }
-  return { valeursChoisies, choisies, definie, initialiser, basculer, definir, retirer, vider }
+  return {
+    valeursChoisies, choisies, definie, initialiser, basculer, clic, doubleClic, voisin, touche,
+    viderSelection, definir, retirer, vider,
+  }
+}
+
+/** Les valeurs déclarées d'une coordonnée de la ressource ouverte au détail. */
+export function coordonneesDeclareesPour(
+  env: EnvironnementPanneau,
+  coordName: string,
+): readonly { value: string }[] {
+  const resource = env.selectedResource()
+  return resource?.cellule?.coordinates.find((coord) => coord.name === coordName)?.values ?? []
+}
+
+/** Reporter les valeurs retenues d'une coordonnée dans les coordonnées en cours du détail. */
+export function synchroniserDraftCoordonnee(
+  env: EnvironnementPanneau,
+  coordName: string,
+  valeurs: readonly string[],
+): void {
+  const next = { ...env.draftCoords() }
+  if (valeurs.length) next[coordName] = valeurs[0]!
+  else delete next[coordName]
+  env.setDraftCoords(next)
+}
+
+export type CommandesValeursDetail = Required<Pick<
+  ControleurPanneau, 'clicValeur' | 'doubleClicValeur' | 'voisinValeur' | 'toucheValeur' | 'clicValeursAilleurs'
+>>
+
+/** Les commandes de la liste des valeurs d'une coordonnée, partagées par Barres et Courbe (#1578). */
+export function creerCommandesValeursDetail(
+  env: EnvironnementPanneau,
+  valeursDetail: ValeursDetailMulti,
+): CommandesValeursDetail {
+  function synchroniser(coordName: string): void {
+    synchroniserDraftCoordonnee(env, coordName, valeursDetail.valeursChoisies(coordName))
+  }
+  function nomsCoordonnees(): string[] {
+    return (env.selectedResource()?.cellule?.coordinates ?? []).map((coord) => coord.name)
+  }
+  return {
+    clicValeur(coordName, valeur, modifs, ordre) {
+      valeursDetail.clic(coordName, valeur, modifs, coordonneesDeclareesPour(env, coordName), ordre)
+      synchroniser(coordName)
+    },
+    doubleClicValeur(coordName, valeur) {
+      valeursDetail.doubleClic(coordName, valeur, coordonneesDeclareesPour(env, coordName))
+      synchroniser(coordName)
+    },
+    voisinValeur(coordName, valeur, direction, ordre) {
+      return valeursDetail.voisin(
+        coordName, valeur, direction, coordonneesDeclareesPour(env, coordName), ordre,
+      )
+    },
+    toucheValeur(coordName, valeur, toucheDemandee, ordre, modifs) {
+      const traite = valeursDetail.touche(
+        coordName, valeur, toucheDemandee, coordonneesDeclareesPour(env, coordName), ordre, modifs,
+      )
+      synchroniser(coordName)
+      return traite
+    },
+    clicValeursAilleurs(coordName) {
+      const noms = coordName !== undefined ? [coordName] : nomsCoordonnees()
+      valeursDetail.viderSelection(coordName)
+      for (const nom of noms) synchroniser(nom)
+    },
+  }
 }
 
 /** Les règles propres à une marque pour la sélection multiple partagée du catalogue (#1574). */
@@ -311,72 +520,76 @@ export interface ReglesSelectionMultiple {
 export function creerSelectionMultiple(regles: ReglesSelectionMultiple): SelectionMultiplePanneau {
   interface ChoixResolu {
     readonly hit: ChoixRessource
-    readonly cellule: FigureCell
+    readonly cellules: readonly FigureCell[]
   }
-  const choix = ref<readonly ChoixResolu[]>([])
-
-  function estSelectionne(hit: ChoixRessource): boolean {
-    return choix.value.some((choix) => choix.cellule.resource === hit.resource.resource_id)
-  }
-  /** Résout une Cellule candidate une seule fois : la cellule ou la raison de son refus. */
-  function resolution(hit: ChoixRessource): { cellule: FigureCell | null; raison: string | null } {
-    const raisonLigne = regles.raisonIndisponible(hit)
-    if (raisonLigne) return { cellule: null, raison: raisonLigne }
-    const cellule = regles.cellule(hit)
-    if (cellule === null) {
-      return { cellule: null, raison: regles.raisonCellule?.(hit) ?? FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT }
-    }
-    return { cellule, raison: null }
-  }
-  /**
-   * La raison pour laquelle la bascule de ce choix est indisponible : la ligne
-   * grisée (unité, axe, éligibilité) ou la Cellule non résoluble d'un clic
-   * multiple (détail incomplet, axe à désigner) — jamais un grisage muet. Null
-   * quand le choix est basculable (y compris déjà sélectionné, pour le retirer).
-   */
-  function raisonNonSelectionnable(hit: ChoixRessource): string | null {
-    if (estSelectionne(hit)) return null
-    return resolution(hit).raison
-  }
-  function estSelectionnable(hit: ChoixRessource): boolean {
-    return raisonNonSelectionnable(hit) === null
-  }
-  function basculer(hit: ChoixRessource): void {
-    const resourceId = hit.resource.resource_id
-    if (estSelectionne(hit)) {
-      choix.value = choix.value.filter((choix) => choix.cellule.resource !== resourceId)
-      return
-    }
-    const { cellule } = resolution(hit)
-    if (!cellule) return
-    choix.value = [...choix.value, {
-      hit,
-      cellule: { resource: cellule.resource, coordinates: { ...cellule.coordinates } },
-    }]
-  }
-  function vider(): void {
-    if (choix.value.length) choix.value = []
-  }
+  const modele = creerModeleSelection<ChoixRessource, ChoixResolu>({
+    cleCandidat: (hit) => hit.resource.resource_id,
+    cleRetenu: (choix) => choix.hit.resource.resource_id,
+    raisonNonSelectionnable: (hit) => regles.raisonIndisponible(hit),
+    retenir: (hit) => {
+      const cellule = regles.cellule(hit)
+      if (cellule === null) return null
+      return { hit, cellules: [{ resource: cellule.resource, coordinates: { ...cellule.coordinates } }] }
+    },
+    raisonNonResoluble: (hit) => regles.raisonCellule?.(hit) ?? FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT,
+    commettre: (choix) => regles.ajouter(choix.flatMap((entree) =>
+      entree.cellules.map((cellule) => ({ resource: cellule.resource, coordinates: { ...cellule.coordinates } })))),
+  })
   function cellules(): FigureCell[] {
-    return choix.value.map((choix) => choix.cellule)
+    return modele.retenus.flatMap((choix) => choix.cellules)
   }
-  function ajouter(): boolean {
-    const cells = cellules()
-    if (!cells.length) return false
-    const applique = regles.ajouter(cells)
-    if (applique) vider()
-    return applique
-  }
+  const {
+    estSelectionne, estSelectionnable, raisonNonSelectionnable, cliquer, basculer, etendre,
+    clic, clicAilleurs, doubleClic, voisin, touche, vider, commettre,
+  } = modele
   return {
-    get nombre() { return choix.value.length },
-    get choix() { return choix.value.map((choix) => choix.hit) },
+    get nombre() { return modele.nombre },
+    get choix() { return modele.retenus.map((choix) => choix.hit) },
     get cellules() { return cellules() },
+    get ancre() { return modele.ancre },
     estSelectionne,
     estSelectionnable,
     raisonNonSelectionnable,
+    cliquer,
     basculer,
+    etendre,
+    clic,
+    clicAilleurs,
+    doubleClic,
+    voisin,
+    touche,
     vider,
-    libelleAjouter: () => regles.libelle(choix.value.length),
-    ajouter,
+    actualiserCellules(hit, nouvelles) {
+      const existant = modele.retenus.find((choix) => choix.hit.resource.resource_id === hit.resource.resource_id)
+      if (!existant) return
+      const cellulesClonees = nouvelles.map((cellule) => ({
+        resource: cellule.resource,
+        coordinates: { ...cellule.coordinates },
+      }))
+      modele.remplacer(hit, cellulesClonees.length
+        ? [{ hit: existant.hit, cellules: cellulesClonees }]
+        : [])
+    },
+    libelleAjouter: () => regles.libelle(cellules().length),
+    ajouter: commettre,
   }
+}
+
+/**
+ * Le modèle de sélection d'une liste de clés (toile d'une marque faite partie
+ * par partie : segments de Barres aujourd'hui, parties d'un Anneau à venir
+ * #1575). C'est le même modèle que le catalogue et les valeurs d'une
+ * coordonnée, avec une identité de clé et une éligibilité fournies par
+ * l'appelant.
+ */
+export function creerSelectionCles(
+  raisonNonSelectionnable: (cle: string) => string | null,
+): ModeleSelectionListe<string, string> {
+  return creerModeleSelection<string, string>({
+    cleCandidat: (cle) => cle,
+    cleRetenu: (cle) => cle,
+    raisonNonSelectionnable,
+    retenir: (cle) => (raisonNonSelectionnable(cle) === null ? cle : null),
+    raisonNonResoluble: (cle) => raisonNonSelectionnable(cle) ?? '',
+  })
 }

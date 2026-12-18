@@ -10,7 +10,7 @@
  * recherche partagée du catalogue. Le choix n'entre dans le document qu'au
  * « Valider ».
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Check, Plus } from 'lucide-vue-next'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
@@ -62,7 +62,7 @@ import {
   copieFiltre, erreurExpressionDeFiltre, filtreVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
-import type { ControleurPanneau, EnvironnementPanneau, SelectionMultiplePanneau } from './panneaux'
+import { SANS_MODIFS, type ControleurPanneau, type EnvironnementPanneau, type SelectionMultiplePanneau } from './panneaux'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -191,6 +191,7 @@ const selectedLabel = computed(() => {
 })
 
 function resetDetail(): void {
+  annulerClicDiffere()
   selectedResourceId.value = null
   draftCoords.value = {}
   searchQuery.value = ''
@@ -386,28 +387,26 @@ const filteredGroups = computed(() => {
   if (!(descActif.value?.aTerritoire ?? false)) return groups
   // Barres et Courbes : les Cellules utilisables d'abord, dans leur ordre de
   // parcours habituel ; les grisées suivent dessous, avec leur raison.
+  // L'éligibilité du clic simple se juge contre la figure seule, sans la
+  // sélection en attente (#1578) : une autre unité reste cliquable pour la
+  // remplacer.
   const utilisables: typeof groups = []
   const grisees: typeof groups = []
   for (const group of groups) {
-    const ok = group.items.filter((hit) => !raisonIndisponible(hit))
-    const non = group.items.filter((hit) => raisonIndisponible(hit))
+    const ok = group.items.filter((hit) => !raisonLigne(hit))
+    const non = group.items.filter((hit) => raisonLigne(hit))
     if (ok.length) utilisables.push({ ...group, items: ok })
     if (non.length) grisees.push({ ...group, id: `${group.id}__grisees`, items: non })
   }
   return [...utilisables, ...grisees]
 })
 
-/** La raison de griser un indicateur de la liste, ou null quand il convient (règle du panneau actif). */
-function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
+/** La raison de griser un indicateur de la liste (figure seule, sans la sélection en attente). */
+function raisonLigne(hit: { resource: FigureDiscoveryResource }): string | null {
   if (activeEncoding.value === 'colour') return null
-  return controleurActif.value.raisonIndisponible?.(hit.resource) ?? null
-}
-
-function chooseResource(hit: ResourceHit): void {
-  const r = hit.resource
-  if (activeEncoding.value !== 'colour' && (descActif.value?.raisonRessourceIneligible(r) ?? null)) return
-  detailFilters.value = {}
-  controleurActif.value.choisirRessource(hit)
+  const controleur = controleurActif.value
+  if (controleur.raisonIndisponibleHorsSelection) return controleur.raisonIndisponibleHorsSelection(hit.resource)
+  return controleur.raisonIndisponible?.(hit.resource) ?? null
 }
 
 /**
@@ -419,6 +418,28 @@ const selectionMultiple = computed<SelectionMultiplePanneau | null>(() => {
   if (props.mode === 'variable' || activeEncoding.value === 'colour') return null
   return controleurActif.value.selectionMultiple ?? null
 })
+
+/**
+ * Fenêtre de double-clic (#1578) : cliquer un membre déjà sélectionné d'une
+ * sélection multiple attend cette fenêtre avant de réduire la sélection à lui
+ * (et d'ouvrir son détail), pour qu'un vrai double-clic (clic, clic, dblclick)
+ * commette la sélection entière ; le dblclick annule la réduction.
+ */
+const DELAI_DOUBLE_CLIC_MS = 500
+let minuteurClicDiffere: ReturnType<typeof setTimeout> | undefined
+function annulerClicDiffere(): void {
+  if (minuteurClicDiffere === undefined) return
+  clearTimeout(minuteurClicDiffere)
+  minuteurClicDiffere = undefined
+}
+function différerApresDoubleClic(action: () => void): void {
+  annulerClicDiffere()
+  minuteurClicDiffere = setTimeout(() => {
+    minuteurClicDiffere = undefined
+    if (props.open) action()
+  }, DELAI_DOUBLE_CLIC_MS)
+}
+onBeforeUnmount(annulerClicDiffere)
 
 /** Le nom lecteur d'un choix catalogue : le libellé de la Cellule à ses valeurs par défaut. */
 function libelleHit(hit: ResourceHit): string {
@@ -468,19 +489,192 @@ const groupesAffiches = computed(() => filteredGroups.value.map((group) => ({
   label: group.label,
   items: group.items.map((hit): LigneCatalogue => {
     const selection = selectionMultiple.value
-    const raisonLigne = raisonIndisponible(hit)
-    const celluleSelectionnee = selection?.cellules.find((cell) => cell.resource === hit.resource.resource_id) ?? null
-    const selectionne = celluleSelectionnee !== null
+    const raison = raisonLigne(hit)
+    const cellulesSelectionnees = selection?.cellules
+      .filter((cell) => cell.resource === hit.resource.resource_id) ?? []
+    const selectionne = cellulesSelectionnees.length > 0
     const raisonBascule = selection ? selection.raisonNonSelectionnable(hit) : null
-    const libelleBascule = selectionne && celluleSelectionnee
-      ? figureDeselectionnerLabel(libelleCelluleSelectionnee(celluleSelectionnee))
+    const libelleBascule = selectionne
+      ? figureDeselectionnerLabel(cellulesSelectionnees.map((cell) => libelleCelluleSelectionnee(cell)).join(' ; '))
       : figureSelectionnerLabel(libelleHit(hit))
-    return { hit, raisonLigne, raisonBascule, selectionne, libelleBascule }
+    return { hit, raisonLigne: raison, raisonBascule, selectionne, libelleBascule }
   }),
 })))
 
 function ajouterSelection(): void {
+  annulerClicDiffere()
   selectionMultiple.value?.ajouter()
+}
+function viderSelection(): void {
+  annulerClicDiffere()
+  selectionMultiple.value?.vider()
+}
+function basculerLigne(hit: ResourceHit): void {
+  annulerClicDiffere()
+  selectionMultiple.value?.basculer(hit)
+}
+
+/**
+ * Le clic simple d'une ligne de la liste : sélectionne seul dans le modèle
+ * partagé (#1578) si le panneau en a un, puis ouvre le détail. La garde
+ * d'éligibilité est celle du panneau (figure seule) ou du descripteur.
+ */
+function chooseResource(hit: ResourceHit): void {
+  const selection = selectionMultiple.value
+  if (selection) {
+    if (raisonLigne(hit)) return
+    selection.clic(hit, SANS_MODIFS, ordreCatalogue.value)
+  } else if (activeEncoding.value !== 'colour' && (descActif.value?.raisonRessourceIneligible(hit.resource) ?? null)) {
+    return
+  }
+  detailFilters.value = {}
+  controleurActif.value.choisirRessource(hit)
+}
+
+/** L'ordre affiché du catalogue (groupes et lignes tels que dessinés) pour les plages Maj (#1578). */
+const ordreCatalogue = computed<ResourceHit[]>(() =>
+  groupesAffiches.value.flatMap((group) => group.items.map((ligne) => ligne.hit)))
+
+const listeCatalogue = ref<HTMLElement | null>(null)
+function focusLigneCatalogue(cle: string): void {
+  const elements = listeCatalogue.value?.querySelectorAll<HTMLElement>('[data-ligne-cle]') ?? []
+  for (const element of elements) {
+    if (element.dataset.ligneCle === cle) { element.focus(); return }
+  }
+}
+function surClicLigne(hit: ResourceHit, event: MouseEvent): void {
+  const selection = selectionMultiple.value
+  annulerClicDiffere()
+  if (!selection) {
+    chooseResource(hit)
+    return
+  }
+  const modifs = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey }
+  if (modifs.ctrl || modifs.shift) {
+    selection.clic(hit, modifs, ordreCatalogue.value)
+    return
+  }
+  // Un clic simple sur un membre d'une sélection multiple la réduit à lui et
+  // ouvre son détail ; s'il fait partie d'un double-clic réel, la réduction
+  // attend la fenêtre de double-clic, que dblclick annule (#1578).
+  if (selection.estSelectionne(hit) && selection.nombre > 1) {
+    différerApresDoubleClic(() => chooseResource(hit))
+    return
+  }
+  chooseResource(hit)
+}
+function surDoubleClicLigne(hit: ResourceHit): void {
+  annulerClicDiffere()
+  selectionMultiple.value?.doubleClic(hit)
+}
+function surToucheLigne(hit: ResourceHit, event: KeyboardEvent): void {
+  annulerClicDiffere()
+  const selection = selectionMultiple.value
+  if (!selection) return
+  if (event.key === ' ' || event.key === 'Spacebar') {
+    event.preventDefault()
+    selection.touche(hit, ' ', ordreCatalogue.value)
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    selection.touche(hit, 'Enter', ordreCatalogue.value)
+    return
+  }
+  if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault()
+    const ordre = ordreCatalogue.value
+    const voisin = selection.voisin(hit, event.key, ordre)
+    if (!voisin) return
+    selection.touche(hit, event.key, ordre, { shift: true })
+    focusLigneCatalogue(voisin.resource.resource_id)
+  }
+}
+function surToucheTick(hit: ResourceHit, event: KeyboardEvent): void {
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  annulerClicDiffere()
+  selectionMultiple.value?.touche(hit, 'Enter', ordreCatalogue.value)
+}
+/** La Cellule retenue d'une ligne sélectionnée suit les valeurs choisies au détail (#1578). */
+function synchroniserSelectionDepuisDetail(): void {
+  const selection = selectionMultiple.value
+  const res = selectedResource.value
+  if (!selection || !res) return
+  selection.actualiserCellules({ resource: res }, controleurActif.value.cellulesDetailEnCours?.() ?? [])
+}
+function surClicAilleurs(): void {
+  annulerClicDiffere()
+  selectionMultiple.value?.clicAilleurs()
+  controleurActif.value.clicValeursAilleurs?.()
+}
+function surClicAilleursValeurs(coordName: string): void {
+  annulerClicDiffere()
+  if (!selectionMultiple.value) return
+  controleurActif.value.clicValeursAilleurs?.(coordName)
+  synchroniserSelectionDepuisDetail()
+}
+function ordreValeurs(coordName: string): string[] {
+  return detailValues(coordName).map((v) => v.value)
+}
+function appliquerClicValeur(
+  coordName: string,
+  valeur: string,
+  modifs: { ctrl: boolean; shift: boolean },
+  ordre: readonly string[],
+): void {
+  controleurActif.value.clicValeur?.(coordName, valeur, modifs, ordre)
+  synchroniserSelectionDepuisDetail()
+}
+function surClicValeur(coordName: string, valeur: string, event: MouseEvent): void {
+  annulerClicDiffere()
+  if (!selectionMultiple.value) { setCoord(coordName, valeur); return }
+  const modifs = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey }
+  if (!modifs.ctrl && !modifs.shift) {
+    const choisies = controleurActif.value.valeursChoisies(coordName)
+    if (choisies.includes(valeur) && choisies.length > 1) {
+      différerApresDoubleClic(() => appliquerClicValeur(
+        coordName, valeur, modifs, ordreValeurs(coordName),
+      ))
+      return
+    }
+  }
+  appliquerClicValeur(coordName, valeur, modifs, ordreValeurs(coordName))
+}
+function surDoubleClicValeur(coordName: string, valeur: string): void {
+  annulerClicDiffere()
+  if (!selectionMultiple.value) return
+  controleurActif.value.doubleClicValeur?.(coordName, valeur)
+  synchroniserSelectionDepuisDetail()
+}
+function surToucheValeur(coordName: string, valeur: string, event: KeyboardEvent): void {
+  annulerClicDiffere()
+  if (!selectionMultiple.value) return
+  const ordre = ordreValeurs(coordName)
+  if (event.key === ' ' || event.key === 'Spacebar') {
+    event.preventDefault()
+    controleurActif.value.toucheValeur?.(coordName, valeur, ' ', ordre)
+    synchroniserSelectionDepuisDetail()
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    controleurActif.value.toucheValeur?.(coordName, valeur, 'Enter', ordre)
+    synchroniserSelectionDepuisDetail()
+    return
+  }
+  if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault()
+    const voisin = controleurActif.value.voisinValeur?.(coordName, valeur, event.key, ordre) ?? null
+    const tete = event.currentTarget as HTMLElement | null
+    controleurActif.value.toucheValeur?.(coordName, valeur, event.key, ordre, { shift: true })
+    synchroniserSelectionDepuisDetail()
+    if (voisin === null) return
+    const boutons = tete?.closest('ul')?.querySelectorAll<HTMLElement>('.choix-donnees__valeur') ?? []
+    for (const bouton of boutons) {
+      if (bouton.dataset.valeurCle === voisin) { bouton.focus(); return }
+    }
+  }
 }
 
 /* ---------------------------------------------- encodages (onglets Données) */
@@ -617,7 +811,9 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
+  annulerClicDiffere()
   controleurActif.value.surCoord(name, value)
+  synchroniserSelectionDepuisDetail()
 }
 
 function estValeurChoisie(coordName: string, value: string): boolean {
@@ -630,7 +826,11 @@ function estCoordAxe(coordName: string): boolean { return controleurActif.value.
 function texteCoordAxe(coordName: string): string | null { return controleurActif.value.texteCoordAxe?.(coordName) ?? null }
 function peutChoisirAxe(coordName: string): boolean { return controleurActif.value.peutChoisirAxe?.(coordName) ?? false }
 const libelleChoisirAxe = computed<string | null>(() => controleurActif.value.libelleChoisirAxe?.() ?? null)
-function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?.(nom) }
+function choisirAxeCourbe(nom: string): void {
+  annulerClicDiffere()
+  controleurActif.value.choisirAxe?.(nom)
+  synchroniserSelectionDepuisDetail()
+}
 
 function encodingStateLabel(enc: FigureEncoding): string {
   const cell = encodagesActifs.value[enc]
@@ -1008,11 +1208,24 @@ watch(
   () => { if (props.open && props.mode === 'figure') programmerApercu() },
 )
 
-watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: true })
+watch(() => props.open, (open) => {
+  if (open) initFromProps()
+  else annulerClicDiffere()
+}, { immediate: true })
 </script>
 
 <template>
-  <div v-if="open" class="choix-donnees" role="dialog" aria-modal="true" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+  <div
+    v-if="open"
+    class="choix-donnees"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="FIGURE_SECTION_DONNEES_LABEL"
+    @click.capture="annulerClicDiffere"
+    @input.capture="annulerClicDiffere"
+    @keydown.capture="annulerClicDiffere"
+    @click.self="surClicAilleurs"
+  >
     <div class="choix-donnees__entete">
       <div v-if="mode !== 'variable'" class="choix-donnees__type">
         <span class="choix-donnees__label">{{ FIGURE_TYPE_LABEL }}</span>
@@ -1050,7 +1263,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
       <button type="button" class="choix-donnees__retry" @click="emit('retry')">{{ FIGURE_RETENTER_LABEL }}</button>
     </div>
 
-    <div v-else class="choix-donnees__corps">
+    <div v-else class="choix-donnees__corps" @click.self="surClicAilleurs">
       <component
         :is="panneauComposantActif"
         :controleur="controleurActif"
@@ -1111,7 +1324,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
       </div>
 
       <template v-else>
-        <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
+        <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }" @click.self="surClicAilleurs">
           <div v-if="mode !== 'variable' && activeEncoding === 'colour' && sourcesCouleur.length" class="choix-donnees__references" data-couleur-source-choix>
             <button
               v-for="source in sourcesCouleur"
@@ -1171,7 +1384,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                 type="button"
                 class="choix-donnees__btn choix-donnees__btn--secondaire"
                 data-selection-vider
-                @click="selectionMultiple.vider()"
+                @click="viderSelection"
               >{{ FIGURE_SELECTION_VIDER_LABEL }}</button>
               <button
                 type="button"
@@ -1182,7 +1395,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
             </div>
           </div>
 
-          <div class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL">
+          <div ref="listeCatalogue" class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL" @click.self="surClicAilleurs">
             <button
               v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)"
               type="button"
@@ -1193,16 +1406,19 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
             </button>
             <div v-for="group in groupesAffiches" :key="group.id" class="choix-donnees__groupe">
               <p class="choix-donnees__theme">{{ group.label }}</p>
-              <ul class="choix-donnees__items">
+              <ul class="choix-donnees__items" @click.self="surClicAilleurs">
                 <li v-for="ligne in group.items" :key="ligne.hit.resource.resource_id" class="choix-donnees__ligne">
                   <button
                     type="button"
                     class="choix-donnees__item"
                     :class="{ 'choix-donnees__item--grise': Boolean(ligne.raisonLigne) }"
-                    :aria-pressed="selectedResourceId === ligne.hit.resource.resource_id"
+                    :aria-pressed="selectionMultiple ? ligne.selectionne : selectedResourceId === ligne.hit.resource.resource_id"
                     :disabled="Boolean(ligne.raisonLigne)"
                     :title="ligne.raisonLigne ?? undefined"
-                    @click="chooseResource(ligne.hit)"
+                    :data-ligne-cle="ligne.hit.resource.resource_id"
+                    @click="surClicLigne(ligne.hit, $event)"
+                    @dblclick="surDoubleClicLigne(ligne.hit)"
+                    @keydown="surToucheLigne(ligne.hit, $event)"
                   >
                     <span class="choix-donnees__item-label">{{ libelleHit(ligne.hit) }}</span>
                     <span v-if="ligne.hit.matchedDetail" class="choix-donnees__item-detail">{{ ligne.hit.matchedDetail }}</span>
@@ -1222,7 +1438,8 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                     :aria-label="ligne.libelleBascule"
                     :title="ligne.raisonBascule ?? undefined"
                     :disabled="ligne.raisonBascule !== null"
-                    @click="selectionMultiple.basculer(ligne.hit)"
+                    @click.stop="basculerLigne(ligne.hit)"
+                    @keydown="surToucheTick(ligne.hit, $event)"
                   >
                     <Check v-if="ligne.selectionne" :size="14" aria-hidden="true" />
                     <Plus v-else :size="14" aria-hidden="true" />
@@ -1234,7 +1451,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
           </div>
         </div>
 
-        <div class="choix-donnees__droite" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'list' }">
+        <div class="choix-donnees__droite" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'list' }" @click.self="surClicAilleurs">
           <button v-if="isPhone()" type="button" class="choix-donnees__back" @click="mobileStep = 'list'">← {{ FIGURE_INDICATEUR_LABEL }}</button>
           <template v-if="selectedResource">
             <div class="choix-donnees__resultat">
@@ -1244,7 +1461,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
               <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? FIGURE_SANS_UNITE_TEXT }}</p>
             </div>
 
-            <div class="choix-donnees__details">
+            <div class="choix-donnees__details" @click.self="surClicAilleurs">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
               <p v-if="aideAxe" class="choix-donnees__axe-aide" data-aide-axe>{{ aideAxe }}</p>
               <p v-if="aideMulti" class="choix-donnees__axe-aide" data-aide-multi>{{ aideMulti }}</p>
@@ -1264,14 +1481,34 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                     autocomplete="off"
                     :placeholder="celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL"
                   />
-                  <ul class="choix-donnees__valeurs">
-                    <li v-for="v in detailValues(coord.name)" :key="v.value">
+                  <ul class="choix-donnees__valeurs" @click.self="surClicAilleursValeurs(coord.name)">
+                    <li v-for="v in detailValues(coord.name)" :key="v.value" class="choix-donnees__ligne-valeur">
                       <button
                         type="button"
                         class="choix-donnees__valeur"
                         :aria-pressed="estValeurChoisie(coord.name, v.value)"
-                        @click="setCoord(coord.name, v.value)"
+                        :data-valeur-cle="v.value"
+                        @click="surClicValeur(coord.name, v.value, $event)"
+                        @dblclick="surDoubleClicValeur(coord.name, v.value)"
+                        @keydown="surToucheValeur(coord.name, v.value, $event)"
                       >{{ celluleCoordinateLabel(selectedResource, coord.name, v.value) }}</button>
+                      <button
+                        v-if="selectionMultiple"
+                        type="button"
+                        class="choix-donnees__bascule"
+                        data-selection-valeur
+                        :aria-pressed="estValeurChoisie(coord.name, v.value)"
+                        :aria-label="estValeurChoisie(coord.name, v.value)
+                          ? figureDeselectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))
+                          : figureSelectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))"
+                        :title="estValeurChoisie(coord.name, v.value)
+                          ? figureDeselectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))
+                          : figureSelectionnerLabel(celluleCoordinateLabel(selectedResource, coord.name, v.value))"
+                        @click.stop="setCoord(coord.name, v.value)"
+                      >
+                        <Check v-if="estValeurChoisie(coord.name, v.value)" :size="14" aria-hidden="true" />
+                        <Plus v-else :size="14" aria-hidden="true" />
+                      </button>
                     </li>
                   </ul>
                   </template>
@@ -1355,6 +1592,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
 .choix-donnees__detail { display: grid; gap: 4px; }
 .choix-donnees__detail-label { font: 600 0.82rem/1.3 var(--font-body); }
 .choix-donnees__valeurs { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 160px; overflow: auto; border: 1px solid color-mix(in srgb, var(--cahier-default) 12%, transparent); }
+.choix-donnees__ligne-valeur { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
 .choix-donnees__valeur { width: 100%; text-align: left; padding: 0.25rem 0.4rem; border: 0; background: transparent; color: inherit; font: 400 0.85rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__valeur:hover, .choix-donnees__valeur:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
 .choix-donnees__valeur[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 10%, transparent); font-weight: 600; }

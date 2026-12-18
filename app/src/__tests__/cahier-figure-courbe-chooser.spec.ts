@@ -158,20 +158,28 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
   })
 
-  it('désigner un axe candidat ne grise pas une autre unité avant la première série ; le verrou s’active après', async () => {
+  it('désigner un axe candidat laisse une autre unité cliquable pour remplacer ; le verrou s’active après la série', async () => {
     const w = monter()
     await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
     await flushPromises()
     await w.find('[data-choisir-axe="horizon"]').trigger('click')
-    // Avant la première série, une ressource du même axe mais d'une autre
-    // unité reste sélectionnable : l'auteur peut changer son premier choix.
+    // La ligne cliquée est la sélection en cours (#1578), mais son éligibilité au
+    // clic simple se juge contre la figure seule : l'autre unité reste cliquable
+    // pour la remplacer ; sa bascule tactile est refusée avec sa raison.
     const autreUnite = itemParTexte(w, 'Âge moyen')!
     expect(autreUnite.attributes('disabled')).toBeUndefined()
+    expect(autreUnite.text()).toContain('Unité différente')
+    const ligneAge = w.findAll('li.choix-donnees__ligne').find((row) => row.text().includes('Âge moyen'))!
+    expect(ligneAge.find('[data-selection-multiple]').attributes('disabled')).toBeDefined()
     // Seule une ressource sans l'axe est déjà grisée par le verrou d'axe.
     expect(itemParTexte(w, 'Densité de population')!.attributes('disabled')).toBeDefined()
 
-    // Son unique coordonnée est l'axe déjà désigné : elle entre d'un clic, unité « ans ».
+    // Son unique coordonnée est l'axe déjà désigné : le clic simple la
+    // sélectionne seule (remplacement), « Ajouter une série » la commet, unité « ans ».
     await autreUnite.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(0)
+    await w.find('[data-selection-ajouter]').trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(1)
     expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
@@ -184,7 +192,7 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(pourcent.text()).toContain('ans')
   })
 
-  it('une seconde série du même axe entre en un clic, et la Figure garde son axe', async () => {
+  it('une seconde série du même axe entre par « Ajouter », et la Figure garde son axe', async () => {
     const w = monter()
     await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
     await flushPromises()
@@ -192,6 +200,10 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await actionDetail(w, 'Ajouter une série')!.trigger('click')
     await flushPromises()
     await itemParTexte(w, 'Accès à vélo')!.trigger('click')
+    await flushPromises()
+    // Un clic seul ne saute plus dans le brouillon (#1578).
+    expect(w.findAll('[data-serie-item]')).toHaveLength(1)
+    await w.find('[data-selection-ajouter]').trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(2)
     expect(w.find('[data-axe]').text()).toBe('Axe des courbes : Durée')
@@ -249,10 +261,10 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await itemParTexte(w, 'Accès par mode détaillé')!.trigger('click')
     await flushPromises()
     const boutonMode = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
-    // Les valeurs d'une même coordonnée se cochent ensemble (ordre déclaré).
+    // Le clic simple sélectionne seul ; Ctrl+clic ajoute à la sélection (#1578).
     await boutonMode('Marche').trigger('click')
-    await boutonMode('Voiture').trigger('click')
-    await boutonMode('Vélo').trigger('click')
+    await boutonMode('Voiture').trigger('click', { ctrlKey: true })
+    await boutonMode('Vélo').trigger('click', { ctrlKey: true })
     expect(boutonMode('Voiture').attributes('aria-pressed')).toBe('true')
     expect(boutonMode('Vélo').attributes('aria-pressed')).toBe('true')
     expect(boutonMode('Marche').attributes('aria-pressed')).toBe('true')
@@ -298,7 +310,7 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await w.find('[data-choisir-axe="horizon"]').trigger('click')
     const boutonValeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
     await boutonValeur('Voiture').trigger('click')
-    await boutonValeur('Vélo').trigger('click')
+    await boutonValeur('Vélo').trigger('click', { ctrlKey: true })
     await actionDetail(w, 'Ajouter 2 séries')!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(2)
@@ -372,7 +384,7 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await flushPromises()
     const boutonValeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
     await boutonValeur('Voiture').trigger('click')
-    await boutonValeur('Vélo').trigger('click')
+    await boutonValeur('Vélo').trigger('click', { ctrlKey: true })
     await w.find('[data-choisir-axe="horizon"]').trigger('click')
     await actionDetail(w, 'Ajouter 2 séries')!.trigger('click')
     await flushPromises()
@@ -402,9 +414,13 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     await flushPromises()
     await w.find('[data-changer-cellule]').trigger('click')
     expect(w.find('.choix-donnees__item--grise')).toBeTruthy()
-    // Une Cellule sans autre coordonnée remplace d'un clic ; elle n'a pas le
-    // droit de changer l'axe ni l'unité de la Figure.
+    // Une Cellule sans autre coordonnée se sélectionne au clic puis remplace
+    // par « Remplacer l’indicateur » (#1578) ; elle n'a pas le droit de changer
+    // l'axe ni l'unité de la Figure.
     await itemParTexte(w, 'Accès à vélo')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-serie-item]')).toHaveLength(1)
+    await actionDetail(w, 'Remplacer l’indicateur')!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(1)
     expect(w.find('[data-liste-series]').text()).toContain('Accès à vélo')

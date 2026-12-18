@@ -88,9 +88,13 @@ async function bouton(wrapper: ReturnType<typeof mount>, texte: string) {
  * FiltreEditor. Retourne le bouton Valider (bloqué tant que Barres est active).
  */
 async function poserFiltreSegmentInvalide(wrapper: ReturnType<typeof mount>) {
-  // Ajoute une barre (ressource sans coordonnées : auto-commit au clic).
+  // Ajoute une barre : le clic sélectionne la ligne, « Ajouter » la commet (#1578).
   const res = wrapper.findAll('.choix-donnees__item').find((b) => b.text().includes('Densité'))!
   await res.trigger('click')
+  await wrapper.vm.$nextTick()
+  const ajouter = wrapper.find('[data-selection-multiple-barre] [data-selection-ajouter]')
+  expect(ajouter.exists(), 'bouton Ajouter de la sélection').toBe(true)
+  await ajouter.trigger('click')
   await wrapper.vm.$nextTick()
   // Sélectionne le segment par l'onglet Territoire(s) (même portée que la toile).
   const ongletTerritoire = (await bouton(wrapper, 'Territoire'))!

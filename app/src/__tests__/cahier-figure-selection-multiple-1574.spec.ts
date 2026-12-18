@@ -191,6 +191,7 @@ describe('Barres : ajout multiple partagé (#1574)', () => {
     const w = monter('barres')
     await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     const empiler = w.findAll('[data-panneau] button').find((b) => b.text() === 'Empiler')!
     await empiler.trigger('click')
     await flushPromises()
@@ -221,13 +222,14 @@ describe('Barres : ajout multiple partagé (#1574)', () => {
     expect(sousBarres(viaSelection.bars!)[0]!.barre.segments).toEqual(sousBarres(viaClic.bars!)[0]!.barre.segments)
   })
 
-  it('une Cellule d’une autre unité reste grisée avec sa raison et ne peut pas être sélectionnée', async () => {
+  it('une Cellule d’une autre unité montre sa raison et sa bascule est refusée, sans bloquer le clic simple qui remplace (#1578)', async () => {
     const w = monter('barres')
     await basculer(w, 'Alpha')
     const autre = ligne(w, 'Autre unité')
     const principal = autre.find('.choix-donnees__item')
-    expect(principal.classes()).toContain('choix-donnees__item--grise')
-    expect(principal.attributes('disabled')).toBeDefined()
+    // L'éligibilité du clic simple se juge contre la figure seule : la ligne
+    // reste cliquable pour remplacer la sélection, en montrant sa raison.
+    expect(principal.attributes('disabled')).toBeUndefined()
     expect(principal.text()).toContain('Unité différente')
     const toggle = autre.find('[data-selection-multiple]')
     expect(toggle.attributes('disabled')).toBeDefined()
@@ -286,17 +288,15 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     expect(spec.courbe?.series.every((s) => s.territory.kind === 'cahier')).toBe(true)
   })
 
-  it('grise les autres unités et les ressources sans l’axe, avec leur raison, et les refuse', async () => {
+  it('montre les raisons des autres unités et des ressources sans l’axe et refuse leur bascule (#1578)', async () => {
     const w = monter('courbe')
     await basculer(w, 'Accès aux équipements')
 
     const autreUnite = ligne(w, 'Âge moyen')
-    expect(autreUnite.find('.choix-donnees__item').attributes('disabled')).toBeDefined()
     expect(autreUnite.find('.choix-donnees__item').text()).toContain('Unité différente')
     expect(autreUnite.find('[data-selection-multiple]').attributes('disabled')).toBeDefined()
 
     const sansAxe = ligne(w, 'Sans axe')
-    expect(sansAxe.find('.choix-donnees__item').attributes('disabled')).toBeDefined()
     expect(sansAxe.find('.choix-donnees__item').text()).toContain('Axe différent')
     expect(sansAxe.find('.choix-donnees__item').text()).toContain('Durée')
     expect(sansAxe.find('.choix-donnees__item').text()).not.toContain('horizon')
@@ -480,12 +480,13 @@ describe('Valeurs d’une coordonnée en multi-sélection (#1574)', () => {
     await flushPromises()
     expect(w.find('[data-aide-multi]').text()).toContain('chacune devient un segment')
 
-    // La valeur par défaut (15 min) est déjà cochée ; les trois autres la rejoignent.
+    // La valeur par défaut (15 min) est déjà sélectionnée ; Ctrl+clic ajoute
+    // les trois autres à la sélection (#1578).
     const valeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
     expect(valeur('15 min').attributes('aria-pressed')).toBe('true')
     for (const texte of ['5 min', '10 min', '20 min']) {
       expect(valeur(texte).attributes('aria-pressed')).toBe('false')
-      await valeur(texte).trigger('click')
+      await valeur(texte).trigger('click', { ctrlKey: true })
     }
     for (const texte of ['5 min', '10 min', '15 min', '20 min']) {
       expect(valeur(texte).attributes('aria-pressed')).toBe('true')

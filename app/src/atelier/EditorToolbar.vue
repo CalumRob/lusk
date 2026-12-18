@@ -38,8 +38,9 @@ import {
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL, FIGURE_FILTRE_AUCUN_LABEL,
   FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
+  FIGURE_INSERER_LABEL, FIGURE_MODIFIER_FIGURE_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
-  FIGURE_BARRES_AFFICHER_NOMS_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_AFFICHER_NOMS_LABEL, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
@@ -251,6 +252,13 @@ function basculerRepere(axe: 'x' | 'y'): void {
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
 function changerCourbe(change: ChangementCourbe): void { emit('setFigureCourbe', change) }
+
+/** Un bouton de figure, un sens par état (#1578) : insérer sans figure, modifier la figure sélectionnée. */
+const libelleBoutonFigure = computed(() => (props.isFigure ? FIGURE_MODIFIER_FIGURE_LABEL : FIGURE_INSERER_LABEL))
+function surBoutonFigure(): void {
+  if (props.isFigure) emit('editFigure')
+  else emit('insertFigure')
+}
 
 const figureDisplay = computed(() => {
   const spec = figureSpec.value
@@ -547,7 +555,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
       </div>
 
       <div class="ed-group">
-        <button type="button" class="ed-btn" title="Insérer une figure" aria-label="Insérer une figure" @mousedown.prevent @click="emit('insertFigure')"><ChartScatter :size="16" /></button>
+        <button
+          type="button"
+          class="ed-btn"
+          data-figure-bouton
+          :title="libelleBoutonFigure"
+          :aria-label="libelleBoutonFigure"
+          @mousedown.prevent
+          @click="surBoutonFigure"
+        ><ChartScatter :size="16" /></button>
         <button type="button" class="ed-btn" title="Insérer une image" aria-label="Insérer une image" @mousedown.prevent @click="emit('insertImage')"><ImageIcon :size="16" /></button>
         <button type="button" class="ed-btn" :disabled="inTable" :aria-pressed="ouvert === 'table'" title="Insérer un tableau" aria-label="Insérer un tableau" data-popover @mousedown.prevent @click="basculer('table')"><TableIcon :size="16" /></button>
       </div>
@@ -576,9 +592,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
               <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
-              <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text ed-btn--bloc" data-barres-modifier @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
-              <button v-else-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text ed-btn--bloc" data-courbe-modifier @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
-              <template v-else>
+              <template v-if="!estFigureBarres && !estFigureCourbe">
               <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="ed-figure-row-wrap">
                 <button
                   type="button"
