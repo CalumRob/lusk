@@ -9,11 +9,10 @@ import { installApiRoutes, makeApiHandlers } from './overflow-api-routes.mjs'
 
 // Real-browser, populated contract check for Cahier mobile overflow and the
 // shared y-axis rail regression in issue #841 and W3 labels in issue #829.
-// #868 : the fiche bootstraps from the territory reference and reads the active
-// theme through the semantic API (GET /api/resources + POST /api/resources/read-batch)
-// — both intercepted here with the same fixture builders/contracts used by the app
-// tests; any other API traffic fails closed (HTTP 599), so nothing reaches Vite's
-// public API proxy. The retired per-theme facts routes are likewise fail-closed.
+// #1505 : the territory page reads the v2 data layer (/api/v2/catalogue,
+// /api/v2/targets/... and /api/v2/values/<ressource>), intercepted here by the
+// hermetic fixture or, on explicit request, the local v2 API; any other API
+// traffic fails closed (HTTP 599), so nothing reaches Vite's public API proxy.
 // #900 : the committed read-model artifacts are retired — the static plain-Cahier
 // content check is built from the suite's current native fixtures
 // (src/payload/fixtures.ts), never from a published model file.
@@ -425,18 +424,6 @@ try {
   const { territoryFactsFor } = await server.ssrLoadModule('/src/__tests__/helpers/territoryFactsFixture.ts')
   const { resolveMobiliteThemeContent } = await server.ssrLoadModule('/src/fiche/content/themeContent.ts')
   const { cahierPaginationFor } = await server.ssrLoadModule('/src/fiche/prototype/cahierPagination.ts')
-  // #868 : les faits du thème actif passent par /api/resources/read-batch (contrat sémantique),
-  // servis ici par les fixtures natives du suite (semanticApiFixtures).
-  const { nativeBatchResponse, nativeReadFixture, nativeCatalogueResponse, nativePublicationFamily } =
-    await server.ssrLoadModule('/src/__tests__/helpers/semanticApiFixtures.ts')
-  const cataloguePayload = await (await nativeCatalogueResponse()).json()
-  const catalogueResources = cataloguePayload.resources
-  const resourceKind = (resourceId) =>
-    catalogueResources.find((resource) => resource.resource_id === resourceId)?.resource_kind ?? null
-  const { AEDAR_CORE_MEASURE_KEYS, AEDAR_EXPLORER_DETAIL_MEASURE_KEYS } =
-    await server.ssrLoadModule('/src/fiche/content/aedarTimeRampFacts.ts')
-  const { AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU } =
-    await server.ssrLoadModule('/src/fiche/content/aedarAccessSection.ts')
   const { AEDAR_TYPEQU_REGISTRY } = await server.ssrLoadModule('/src/fiche/content/aedarTypequRegistry.ts')
   const semanticContracts = JSON.parse(await readFile(
     resolve(repoRoot, 'pipeline/inst/extdata/semantic-resource-contracts.json'), 'utf8',
@@ -458,48 +445,12 @@ try {
   assert(plainFacts, 'Native fixture payload must resolve Mobilité facts for the plain Cahier check')
   const plainContent = resolveMobiliteThemeContent(plainFacts)
   const plainPagination = cahierPaginationFor(plainPayload, plainContent, true)
-  // Fixture read-batch pour les lectures non-AEDAR (thème Mobilité) : contrat sémantique,
-  // jamais l'ancienne route theme-facts retirée.
   // #974 — the page-2 review captures use the same coherent live network
   // capture as the production page-2 spec, so the segmented cycling bar and its
   // four-entry legend are drawn from a real partition rather than a synthetic one.
   const liveNetworksModule = await server.ssrLoadModule(
     '/src/__tests__/fixtures/rennes-network-live.json')
   const liveNetworks = liveNetworksModule.default ?? liveNetworksModule
-  const liveNetworkCapture = {
-    reseaux_par_habitant: liveNetworks.reseauxParHabitant,
-    reseaux: liveNetworks.reseaux,
-    offre_cyclable: liveNetworks.offreCyclable,
-  }
-  function themeBatchResponse(request) {
-    return nativeBatchResponse(request.items, (item, resource) => {
-      const data = nativeReadFixture(item, resource, { syntheticProfileComparisons: true })
-      if (item.intent?.kind === 'facts' && item.resource === 'offre_tc') {
-        // Exercise the high-coverage fill-aware label legibility at both widths.
-        data.value = 0.9957355031616097
-        data.status = 'measured'
-      }
-      const capture = liveNetworkCapture[item.resource]
-      if (item.intent?.kind === 'facts' && capture && Array.isArray(data.observations)) {
-        for (const observation of data.observations) {
-          const value = capture[observation.detail]
-          if (typeof value === 'number') observation.value = value
-        }
-      }
-      return data
-    })
-  }
-  const fixtureAttribution = 'Synthetic browser fixture; not published AEDAR facts'
-  const aedarAggregateDeclaration = catalogueResources
-    .find((resource) => resource.resource_id === 'aedar_territorial_aggregate')
-  assert(aedarAggregateDeclaration?.measure_facets, 'AEDAR aggregate declaration must publish measure facets')
-  const aedarSummaryDeclaration = catalogueResources
-    .find((resource) => resource.resource_id === 'aedar_territory_summary')
-  assert(aedarSummaryDeclaration?.measure_facets, 'AEDAR summary declaration must publish measure facets')
-  const aedarMeasureKeys = Object.keys(aedarSummaryDeclaration.measure_facets)
-  const aedarContentVersion = 'fixture-955-aedar-v2'
-  const aedarReferenceVersion = 'fixture-823-territories-v1'
-  const aedarSummaryVersion = 'fixture-955-aedar-summary-v1'
   // #1505 — fixture v2 hermétique : la page Territoire lit /api/v2/* sans API
   // locale par défaut. Les réponses sont dérivées des fixtures du suite et de
   // la capture réseau Rennes ; LUSK_OVERFLOW_LOCAL_API=1 seule opte pour l'API
@@ -762,169 +713,15 @@ try {
   }
   await mkdir(evidenceDir, { recursive: true })
 
-  function aedarSummaryReading(measure) {
-    return {
-      measure,
-      value: 0.5,
-      status: 'available',
-      n_typequ: 235,
-      n_addresses: 100,
-      n_observed: 100,
-      coverage_status: 'covered',
-      statistic: 'direct',
-      source_id: aedarContract.source_id,
-      vintage_id: '2026-v1',
-      source_url: 'https://example.test/aedar-fixture',
-      licence: 'Licence Ouverte 2.0',
-      attribution: fixtureAttribution,
-      reference_date: '2026-01-01',
-      publication_date: '2026-10-22',
-    }
-  }
-
-  function aedarAggregateComparison(item) {
-    const selected = item.intent.kind === 'selected_comparison'
-    const members = selected
-      ? item.intent.members.map((member) => ({ type: member.type, id: member.id }))
-      : null
-    const rows = item.coordinates.measure.map((measure) => ({
-      typequ: null,
-      measure,
-      comparison_context: selected ? 'selected_comparison' : item.intent.context,
-      statistic: selected ? 'pooled' : 'direct',
-      group_value: 0.5,
-      group_n_addresses: 100,
-      group_n_observed: 100,
-      group_coverage_status: 'covered',
-      direction: aedarAggregateDeclaration.measure_facets[measure].direction,
-      source_id: aedarContract.source_id,
-      vintage_id: '2026-v1',
-      reference_date: '2026-01-01',
-      publication_date: '2026-10-22',
-      rank: null,
-      rank_size: null,
-      rank_ties: null,
-    }))
-    return {
-      resource: item.resource,
-      target: item.target,
-      content_version: aedarContentVersion,
-      aedar_content_version: aedarContentVersion,
-      reference_content_version: aedarReferenceVersion,
-      summary_content_version: aedarSummaryVersion,
-      ...(selected
-        ? {
-          comparisons: rows,
-          scope: { kind: 'explicit_selection', member_count: members.length },
-          selection: members,
-        }
-        : { comparison: rows[0] }),
-    }
-  }
-
-  function aedarBatchResponse(request) {
-    if (!Array.isArray(request.items)) {
-      return { contract: 'semantic-read-batch-v2', results: [] }
-    }
-    return {
-      contract: 'semantic-read-batch-v2',
-      results: request.items.map((item) => {
-        if (item.resource === 'aedar_territory_summary') {
-          return {
-            id: item.id,
-            data: {
-              resource: item.resource,
-              target: item.target,
-              territory: { territory_type: item.target.type, territory_id: item.target.id },
-              summary_content_version: aedarSummaryVersion,
-              aedar_content_version: aedarContentVersion,
-              reference_content_version: aedarReferenceVersion,
-              readings: aedarMeasureKeys.map(aedarSummaryReading),
-            },
-          }
-        }
-        if (item.resource === 'aedar_territorial_aggregate' &&
-            Array.isArray(item.coordinates?.measure) && !Array.isArray(item.coordinates?.typequ)) {
-          return { id: item.id, data: aedarAggregateComparison(item) }
-        }
-        return {
-          id: item.id,
-          data: {
-            resource: item.resource,
-            target: item.target,
-            territory: { territory_type: item.target.type, territory_id: item.target.id },
-            content_version: aedarContentVersion,
-            reference_content_version: aedarReferenceVersion,
-            limit: 100,
-            offset: 0,
-            facts: item.coordinates.typequ.map((code, typeIndex) => {
-              const equipment = AEDAR_TYPEQU_REGISTRY.find(({ code: candidate }) => candidate === code)
-              assert(equipment, `TYPEQU ${code} absent du registre producteur`)
-              const measures = {}
-              const selectedMeasures = item.fields?.map((field) => field.replace(/^measures\./u, ''))
-              for (const [horizonIndex, horizon] of [5, 10, 15, 20].entries()) {
-                for (const [modeIndex, mode] of ['walk', 'transit', 'transit_gain', 'bike_lts2', 'bike_lts4', 'car'].entries()) {
-                  const minimum = 1 + horizonIndex + modeIndex / 10 + (typeIndex % 4) / 10
-                  const projection = {
-                    [`count_${horizon}_${mode}_share`]: Math.min(0.95, 0.35 + horizonIndex * 0.12 + modeIndex * 0.03 + (typeIndex % 7) * 0.01),
-                    [`count_${horizon}_${mode}_min`]: minimum,
-                    [`count_${horizon}_${mode}_max`]: minimum + 8,
-                  }
-                  for (let decile = 1; decile <= 9; decile += 1) {
-                    projection[`count_${horizon}_${mode}_decile${decile}`] = minimum + decile * 0.8
-                  }
-                  projection[`count_${horizon}_${mode}_mean`] = minimum + 4
-                  const distribution = [minimum, ...Array.from({ length: 9 }, (_, index) => minimum + (index + 1) * 0.8), minimum + 8]
-                  assert(distribution.every((value, index) => index === 0 || distribution[index - 1] <= value))
-                  assert(distribution[0] <= projection[`count_${horizon}_${mode}_mean`] &&
-                    projection[`count_${horizon}_${mode}_mean`] <= distribution.at(-1))
-                  for (const [key, value] of Object.entries(projection)) {
-                    if (!selectedMeasures || selectedMeasures.includes(key)) measures[key] = value
-                  }
-                }
-              }
-              return {
-                territory_id: item.target.id,
-                territory_type: item.target.type,
-                typequ: code,
-                typequ_label: equipment.label,
-                identity: {},
-                n_addresses: 100,
-                n_observed: 100,
-                coverage_status: 'covered',
-                measures,
-                source_id: aedarContract.source_id,
-                vintage_id: '2026-v1',
-                source_url: 'https://example.test/aedar-fixture',
-                licence: 'Licence Ouverte 2.0',
-                attribution: fixtureAttribution,
-                reference_date: '2026-01-01',
-                publication_date: '2026-10-22',
-              }
-            }),
-          },
-        }
-      }),
-    }
-  }
-
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
   const reports = []
   for (const width of [320, 360, 390, 601, 760, 761, 1440, 1800]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 1 })
-    const readCalls = { retiredThemeFactsRoutes: 0, themeBatches: 0, aedarBatches: 0,
-      aedarSummaryBatches: 0, aedarSummaryTargets: [], aedarComparisonBatches: 0, aedarItems: [],
-      v2Requests: [] }
+    const readCalls = { v2Requests: [] }
     page.on('pageerror', (error) => console.error(`[browser pageerror ${width}px]`, error))
-    // #868 : câblage RÉEL partagé avec le contrôle sans navigateur — installApiRoutes
-    // enregistre la table DANS L'ORDRE (catch-all fail-closed 599 en premier,
-    // Playwright dernier-enregistré-gagne) via makeApiHandlers. verify-overflow-api-routes.mjs
-    // pilote ces mêmes handlers installés sur un faux page.
+    // installApiRoutes enregistre la table DANS L'ORDRE (catch-all fail-closed
+    // 599 en premier, Playwright dernier-enregistré-gagne) via makeApiHandlers.
     await installApiRoutes(page, makeApiHandlers({
-      catalogue: () => nativeCatalogueResponse(),
-      resourceKind,
-      themeBatch: themeBatchResponse,
-      aedarBatch: aedarBatchResponse,
       v2Fixture: v2FixtureRoute,
       v2Passthrough: useLocalV2Api,
       readCalls,
@@ -1789,12 +1586,6 @@ try {
       mobileIndexInteraction = { control: 'Sommaire du cahier', opened: true, closedAgain: true }
     }
 
-    assert.equal(readCalls.retiredThemeFactsRoutes, 0,
-      `Retired theme-facts route hit at ${width}px (${readCalls.retiredThemeFactsRoutes}); the browser must never call it anymore.`)
-    assert.equal(readCalls.themeBatches, 0,
-      `The v2 territory page must not call the v1 semantic read-batch at ${width}px; got ${readCalls.themeBatches}.`)
-    assert.equal(readCalls.aedarBatches, 0,
-      `The v2 territory page must not call the v1 AEDAR read-batch at ${width}px; got ${readCalls.aedarBatches}.`)
     // #1505 — toutes les lectures passent par la couche v2 (fixture hermétique
     // /api/v2/* par défaut, API v2 locale seulement derrière
     // LUSK_OVERFLOW_LOCAL_API=1) : synthèses entières, part par cibles à
@@ -2529,16 +2320,13 @@ try {
       plainMarginLayout,
       oversizedMutationDetected,
       readCalls: {
-        retiredThemeFactsRoutes: readCalls.retiredThemeFactsRoutes,
-        themeBatches: readCalls.themeBatches,
-        aedarBatches: readCalls.aedarBatches,
         v2Requests: landingV2Requests,
       },
     })
     await page.close()
   }
   console.log(JSON.stringify({
-    fixture: 'Rennes 35238 on the v2 data layer (#1505): /api/v2/targets, catalogue and values served by the hermetic suite fixture by default (local v2 API only with LUSK_OVERFLOW_LOCAL_API=1), never published v1 semantic fixtures; the synthetic browser fixture mounts cover the retained figure geometry',
+    fixture: 'Rennes 35238 on the v2 data layer (#1505): /api/v2/targets, catalogue and values served by the hermetic suite fixture by default (local v2 API only with LUSK_OVERFLOW_LOCAL_API=1), the synthetic browser fixture mounts cover the retained figure geometry',
     evidenceDir,
     reports,
   }, null, 2))
