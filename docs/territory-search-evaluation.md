@@ -1,5 +1,9 @@
 # Territory search API seam and measurement gate (#582)
 
+> **Historical (v1 era).** This note records the v1 API territory-search seam
+> (`GET /api/territories/search`, `api/main.py`). API v1 and its infrastructure were removed on
+> 2026-12-18 (#1367); the current API is v2 (`api/README.md`). Kept as a dated record.
+
 ## Implemented backend contract (not a browser migration)
 
 `GET /api/territories/search?q=...&limit=...` reads the existing R-published

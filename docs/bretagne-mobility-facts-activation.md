@@ -1,5 +1,9 @@
 # Bretagne factual serving: code and activation boundary (#1032)
 
+> **Historical (v1 era).** Records the v1 API activation boundary and its guarded database
+> `lusk_it_contract`. API v1 and its infrastructure were removed on 2026-12-18 (#1367); the
+> current API is v2 (`api/README.md`). Kept as a dated record.
+
 Related: #1017, #1020, ADR-0038, ADR-0040, ADR-0042 and ADR-0044.
 Implementation baseline: `0a8701ea629e9c16471e864bde89e816d5050d1a`.
 

@@ -16,47 +16,53 @@ Single-context layout: `CONTEXT.md` at the repo root, ADRs in `docs/adr/`. See `
 
 ### PostgreSQL integration tests
 
-**Since ADR-0053 this section governs v1 only** (API v1 until it is dropped). v2's database tests
-run on the owner's PC's local PostgreSQL, never on the Pi; see « Publication rebuild » below.
+v2's database tests run on the owner's PC's local PostgreSQL, never on the Pi; see
+« Publication rebuild » below. API v1 and its guarded suite were removed with the v1 drop
+(#1367); `api/tests/integration/README.md` now covers only the opt-in tier-B proof
+`test_v2_roundtrip.py`.
 
-Before running database-backed API tests, read `api/tests/integration/README.md` for the guarded
-test-only database, dedicated roles, and private passfile setup. The persistent target is
-`lusk_it_contract`; per-run random schemas are disposable. Never point tests at the serving
-database `lusk` or copy credentials into the repository.
+Before running database-backed API tests, read `api/tests/integration/README.md` for the
+local test target (`lusk_it_v2`) and passfile setup. Never point tests at the serving
+database `lusk_v2` or copy credentials into the repository.
 
-**No volume runs on the Pi's PostgreSQL (owner, 2026-12-01).** `lusk_it_contract`, `lusk_rehearsal`
-and the serving `lusk` live in ONE PostgreSQL server: a crash in any database restarts all of them,
-production included (a 1.47 M-row single-transaction test did exactly that on 2026-12-01). Guarded
-tests stay on small fixtures; agents never load a full real artefact, run a volume or performance
-experiment, or open a bulk transaction there. Volume measurements run on a PostgreSQL off the Pi
-(e.g. a local one on the owner's PC), with the owner's go, through the one supported entry
-point: `pipeline/scripts/run-volume.ps1` (`-SelfCheck`, or `-Script <a .R/.py file under pipeline/, api/ or
+**No volume runs on the Pi's PostgreSQL (owner, 2026-12-01).** The serving `lusk_v2` and
+any other database live in ONE PostgreSQL server: a crash in any database restarts all of
+them, production included (a 1.47 M-row single-transaction test did exactly that on
+2026-12-01). Agents never load a full real artefact, run a volume or performance
+experiment, or open a bulk transaction there. Volume measurements run on a PostgreSQL off
+the Pi (e.g. a local one on the owner's PC), with the owner's go, through the one supported
+entry point: `pipeline/scripts/run-volume.ps1` (`-SelfCheck`, or `-Script <a .R/.py file under pipeline/, api/ or
 E:\Temp\opencode\volume-probe\> [-ScriptArgs ...]` — an experiment is a file, never a command string). It
 is hard-wired to the local `lusk_it_volume` database, one `vol_*` schema dropped in a `finally`, and
 it deletes no files; receipts go to `E:\Temp\opencode\volume-receipts`.
 
 **Nothing heavy on the Pi at all, owner operations included (owner, 2026-12-02, #1269).** The Pi has
-3.8 GB of RAM shared with ~15 containers. On 2026-12-02 a `pg_restore` of the live dump into
-`lusk_rehearsal` made the shared server restart every process and cut production for ~3.5 min.
-Dump restore tests and rehearsals (restore, migrations, `apply`/switch-over rehearsals, before/after
-sweeps and body diffs) therefore run on the owner's PC's local PostgreSQL 18: copy the dump to the
-PC, restore it into a local `lusk_it_*` database (e.g. `lusk_it_backup_check`, via
+3.8 GB of RAM shared with ~15 containers. On 2026-12-02 a `pg_restore` of the live dump into a
+rehearsal database made the shared server restart every process and cut production for ~3.5 min.
+Dump restore tests and rehearsals (restore, rehearsals, before/after sweeps and body diffs)
+therefore run on the owner's PC's local PostgreSQL 18: copy the dump to the PC, restore it into
+a local `lusk_it_*` database (e.g. `lusk_it_backup_check`, via
 `scripts/backup-live.ps1 -RestoreTest`), and point the local APIs at it. Only what the live run
 strictly needs touches the Pi: `pg_dump` (a read, streamed to the PC by `scripts/backup-live.ps1`),
-the migration or `apply` itself, the API rebuild, and one health sweep with `--concurrency 1`. No
+the publication itself, the API rebuild, and one health sweep with `--concurrency 1`. No
 `pg_restore`, no rehearsal database and no comparison sweeps run on the Pi.
 
+**Backups.** `scripts/backup-live.ps1` backs up `lusk_v2` through the Pi's forced `pg_dump`
+command (the Pi's `authorized_keys` forced command names `-d lusk_v2`; owner-run change); the
+restore test runs on the PC into `lusk_it_backup_check`, never on the Pi.
+
 **Two passfiles on the owner's PC (since 2026-11-25).** The libpq default
-`%APPDATA%\PostgreSQL\pgpass.conf` holds **only** test entries (`lusk_it_*`: the two
-`lusk_it_contract` test roles on the Pi and the local `lusk_it_volume` role on `127.0.0.1`), so a
-connection that forgets to set `PGPASSFILE`, or names the wrong database, can never authenticate to
-`lusk`. The serving credential (`lusk:lusk_publisher`) lives alone in
-`%APPDATA%\PostgreSQL\pgpass-prod.conf`. Only the owner points `PGPASSFILE` at it, process-scoped, in
-the window doing owner-only work (migrations, publication, `adopt`, rollout). Agents never set
-`PGPASSFILE` to `pgpass-prod.conf`, never read it, and never add a `lusk` line to the default file.
-Never persist `PGPASSFILE` as a user or machine variable. On the server the test roles
-have no `CONNECT` on `lusk` (`REVOKE CONNECT ON DATABASE lusk FROM PUBLIC`, explicit grants to the
-serving roles). Details: `api/tests/integration/README.md` § "Passfiles and server access".
+`%APPDATA%\PostgreSQL\pgpass.conf` holds **only** test entries (`lusk_it_*`: the local
+`lusk_it_v2` and `lusk_it_volume` roles on `127.0.0.1`), so a connection that forgets to set
+`PGPASSFILE`, or names the wrong database, can never authenticate to `lusk_v2`. The serving
+credential(s) for `lusk_v2` only live alone in `%APPDATA%\PostgreSQL\pgpass-prod.conf` (the v1
+`lusk:lusk_publisher` line may remain in it: it is inert since database `lusk` and role
+`lusk_publisher` were dropped on 2026-12-18; the serving credential in use is `lusk_v2`'s). Only the owner points
+`PGPASSFILE` at it, process-scoped, in the window doing owner-only work (publication, Pi
+operations). Agents never set `PGPASSFILE` to `pgpass-prod.conf`, never read it, and never add a
+`lusk_v2` line to the default file. Never persist `PGPASSFILE` as a user or machine variable.
+On the server the test roles have no `CONNECT` on `lusk_v2`. Details:
+`api/tests/integration/README.md`.
 
 ### Orchestrator duties before merging a worker PR — Pocock orchestrator only, NOT workers
 
@@ -67,24 +73,28 @@ dispatches and reviews) does what the worker could not:
    `pipeline/`, run `Rscript scripts/run-slow-tests.R --for <files changed by the PR…>` (all slow tests
    when `--for` is omitted); each slow-test header declares its subject files. Also run the whole tier at
    every periodic cold-build audit and before an E release (ADR-0049 decision 4).
-2. **Guarded DB tests — owner policy (2026-11-26).**
-   - Guarded DB tests are NOT part of the work loop. A PR runs them only if it touches database-facing code: R publishers/adapters/adopt/apply/serving writers, `api/schema.sql`, `api/migrations/`, or API code that issues SQL (readers, gates, catalogue). Other PRs (app UI, docs, pure pipeline computation, non-DB tests) run none.
-   - While iterating on a DB-touching PR: at most the single guarded file covering the code being changed, only when needed.
-   - At handoff of a DB-touching PR: ONE full run of the guarded suite of each touched layer (for v2 R code the opt-in tier-2 file `test-publication-v2-db.R` with `LUSK_V2_TEST_DB=1` on local `lusk_it_v2`, see « Publication rebuild »; `python -m pytest api/tests/integration` for API/schema changes), producing the receipt.
-   - **Retirement rule (owner, 2026-12-01).** A migration's own tests are retired once that migration is applied live; every migration up to and including 049 is applied on `lusk`. Current behaviour keeps its coverage against `api/schema.sql`; only proofs about past states (replaying a migration, rebuilding an old schema) go. Migrations not yet applied live (050 onward) keep their tests. When a rehearsal also carries a current-behaviour or not-yet-live check (for example the #1239 050 additions in the 046/049/adopt files), keep that check.
-   - **One template schema per guarded run (since #1240).** Each layer builds the current `api/schema.sql` once into a private `lusk_tpl_<epoch>_<hex>` schema and clones it per test (catalog-driven `schema_clone.sql`; `CREATE DATABASE ... TEMPLATE` is unavailable on the shared two-role `lusk_it_contract`). The template is dropped at session exit, so `Leftover schemas: none` still holds; only templates older than 12 hours are swept as abandoned, never a concurrent live one. The clone's exact object scope and its loud unsupported-kind guard are documented in `api/tests/integration/README.md`.
-   - Orchestrator before merge: verify the receipt against the PR head + clean tree, and compare with a baseline of the same suite on `origin/main` (rerun the baseline only when main changed in DB-facing files since the last baseline); any test green on main and red on the PR blocks the merge. Rerun the PR suite only when in doubt.
-   - No scheduled/nightly guarded runs (owner decision 2026-11-26).
-   - Slow tier: orchestrator once before merge, `--for` changed files (unchanged).
-
-   Receipts: the guarded R runner (`run-guarded-r.ps1`) was deleted with the v1
-   R publication code (#1354); `heavy-test-lock.*` stays for the slow, budget and
-   volume runners. The Python guarded tests require `PGPASSFILE` set explicitly
-   to the default test passfile (`%APPDATA%\PostgreSQL\pgpass.conf`), never
-   `pgpass-prod.conf`.
+2. **DB-touching PRs (v2) — owner policy.** DB-backed tests are NOT part of the work loop.
+   A PR runs them only if it touches database-facing code: R publishers/readers,
+   `pipeline/inst/extdata/v2-schema.sql`, or API code that issues SQL (`api/v2_reads.py`).
+   Other PRs (app UI, docs, pure pipeline computation, non-DB tests) run none.
+   - While iterating on a DB-touching PR: at most the single DB-tier test covering the code
+     being changed, only when needed.
+   - At handoff of a DB-touching PR: ONE full run of the DB suite of each touched layer,
+     producing the receipt:
+     - R tier-2: `pipeline/tests/testthat/test-publication-v2-db.R` with `LUSK_V2_TEST_DB=1`
+       on local `lusk_it_v2`, never the Pi (see « Publication rebuild »);
+     - Python: `python -m pytest api/tests/integration/test_v2_roundtrip.py -m integration`
+       with `LUSK_V2_TEST_DB=1` on local `lusk_it_v2`.
+   - Orchestrator before merge: verify the receipt against the PR head + clean tree, and
+     compare with a baseline of the same suite on `origin/main` (rerun the baseline only when
+     main changed in DB-facing files since the last baseline); any test green on main and red
+     on the PR blocks the merge. Rerun the PR suite only when in doubt.
+   The Python tier-B test uses the default test passfile only (`%APPDATA%\PostgreSQL\pgpass.conf`,
+   `lusk_it_*` entries; leave `PGPASSFILE` unset) — its gate refuses `pgpass-prod.conf`.
+   `heavy-test-lock.*` stays for the slow, budget and volume runners.
 3. **Two-axis review** (Standards + Spec, `code-review` skill) on every PR; the owner's standing rule is
    no two implementations of the same operation — check new code against existing writers/readers.
-4. **Concurrent PRs** touching the same shared structures (`api/schema.sql`, migrations): merge one, make the other rebase; migration numbers are assigned at implementation time, never reserved in specs.
+4. **Concurrent PRs** touching the same shared structures (`pipeline/inst/extdata/v2-schema.sql`): merge one, make the other rebase.
 5. Edit GitHub issue bodies through UTF-8 files (`--body-file`) written by a UTF-8-safe tool; piping
    `gh` output through Windows PowerShell 5 corrupts accents and dashes.
 
@@ -143,15 +153,26 @@ pass).
 
 ### Publication rebuild (ADR-0053, owner decision 2026-12-09) — READ BEFORE ANY DATA/API WORK
 
-Publication is rebuilt beside the current one. **Old code is a question, never a constraint:**
-do not adapt, polish or extend v1 to make new work fit; if v1 seems to require it, stop and ask.
+Publication is v2 only. **Old code is a question, never a constraint:** do not adapt, polish
+or extend v1 to make new work fit; the v1 R publication code is deleted (#1354, tag
+`v1-publication-final` for an emergency checkout) and API v1, its tests and its guarded-test
+infrastructure were deleted (#1367). If a v1 artefact seems to require something, stop and ask.
+
+**v1 drop, done live by the owner on 2026-12-18 (#1367):** the v1 API container is removed;
+the Pi's nginx config (`/srv/lusk/nginx.conf`, an untracked host file mounted as
+`conf.d/default.conf`) no longer has `/api` and `/api/` (only `/api/v2/`); databases `lusk`
+and `lusk_it_contract` were dropped (`lusk_rehearsal` did not exist); roles `lusk_reader`,
+`lusk_publisher`, `lusk_it_contract_read`, `lusk_it_contract_pub` were dropped. Remaining on
+the Pi: `lusk_v2` (owner `lusk_v2_publisher`), roles `lusk_v2_publisher`, `lusk_v2_reader`,
+`postgres`; health check 200 on `/api/v2/catalogue` and `/`. The final v1 backup is kept on
+the owner's PC at `E:\Backups\lusk\lusk-20261207-1733.dump`. The v1 `lusk:lusk_publisher` line
+may remain in `pgpass-prod.conf` (owner-only file — never read it): it is inert since `lusk` and
+role `lusk_publisher` were dropped, and the serving credential in use is `lusk_v2`'s.
 
 **Adding a source, resource or indicator:** follow [`docs/adding-a-resource.md`](docs/adding-a-resource.md) — the v2 path step by step, with the file to touch and the test that catches a mistake at each step.
 
-- **v1 (database `lusk`, API v1, the five shapes, Blocs, artefacts, plan/apply/adopt) is frozen
-  and no longer fed.** Its R publication code is deleted (tag `v1-publication-final` for an
-  emergency checkout). API v1 and its tests stay only until the app has moved to v2; then
-  `DROP DATABASE lusk`, API v1 and its tests go. No new work targets v1.
+- **v1** (the five shapes, Blocs, artefacts, plan/apply/adopt) is gone: its R publication code
+  (#1354), its API, tests and database `lusk` (#1367). No new work targets v1.
 - **v2:** database `lusk_v2`. Producers write one **Forme commune** file per resource
   (Composantes or a value, a Statut de Cellule, source + vintage + observation date per target
   and coordinate; a descriptor of facts only). `publish <resource>` replaces that resource in
@@ -176,10 +197,7 @@ do not adapt, polish or extend v1 to make new work fit; if v1 seems to require i
   are dropped and their absence asserted). The code never sets `PGPASSFILE`: libpq uses the
   owner's default test passfile (`%APPDATA%\PostgreSQL\pgpass.conf`, local `lusk_it_*` entries
   only); agents never point `PGPASSFILE` at `pgpass-prod.conf`. Real-size proofs go through
-  `pipeline/scripts/run-volume.ps1` (AEDAR). The deleted guarded R runner (`run-guarded-r.ps1`)
-  is not used for new v2 work.
-- The sections below on guarded DB tests, receipts and the slow tier apply to **v1 code only**
-  (API v1 until it is dropped).
+  `pipeline/scripts/run-volume.ps1` (AEDAR).
 
 ### General implementation rule — derive facts from contracts; own presentation in the app
 
@@ -259,8 +277,8 @@ $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pi
 ```
 
 renv then resolves the project library to the main checkout's (`E:\Lusk\pipeline` →
-`pipeline-fc1859c3`). Guarded Python tests that spawn the R publisher also need `R_LIBS_USER` set to
-that library's `windows\R-4.4\x86_64-w64-mingw32` subfolder. Setting these variables is the only
+`pipeline-fc1859c3`). The opt-in tier-B Python test (`test_v2_roundtrip.py`), which spawns the R
+publisher, also needs `R_LIBS_USER` set to that library's `windows\R-4.4\x86_64-w64-mingw32` subfolder. Setting these variables is the only
 contact with the renv cache allowed: the library is shared, so it is **read-only** from a worktree
 (nothing installs, updates or removes packages there). Never persist either variable as a user or
 machine variable. One exception: a branch that changes `renv.lock` needs its own library — the
@@ -275,7 +293,7 @@ resolve from the main checkout's library (via `RENV_PATHS_LIBRARY`) + the user l
 commands from `pipeline/` (never activate renv yourself); the runners below inherit the variable. Keep three verification loops distinct:
 
 ```
-# During iteration: only the affected default/guarded test files (the value is a regex).
+# During iteration: only the affected default (or opt-in tier-2) test files (the value is a regex).
 # Filtered runs stay lock-free; do not run the whole default suite each round.
 Rscript -e "testthat::test_local(filter = 'distribution-acces-batiments|modeles-lecture', stop_on_failure = TRUE)"
 

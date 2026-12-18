@@ -1,13 +1,17 @@
 # Backup the live Lusk database to the PC (#1267).
 #
-# Run at the END of every live operation (apply, adopt, migration, manual fix).
-# The live database changes only then, so a backup is a photograph of the live
-# state, not a timer.
+# Since the v1 drop of 2026-12-18 (#1367) the live serving database on the Pi
+# is lusk_v2 (the v1 database lusk was dropped). The forced pg_dump command
+# and the restore-test core tables below target lusk_v2 (v2-schema.sql).
+#
+# Run at the END of every live operation (publication, manual fix). The live
+# database changes only then, so a backup is a photograph of the live state,
+# not a timer.
 #
 # How it works:
 #   * ssh reaches the Pi with the dedicated key $HOME\.ssh\lusk_backup. The
 #     matching authorized_keys entry forces exactly
-#     `sudo /usr/bin/docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk`
+#     `sudo /usr/bin/docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk_v2`
 #     (use the Pi's `command -v docker` path in both the forced command and
 #     sudoers), so ssh never opens a shell on the Pi and the key cannot do
 #     anything else.
@@ -83,7 +87,7 @@ function Assert-PiTarget {
 function Assert-IdentityFile {
   param([Parameter(Mandatory = $true)][string]$Path)
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-    throw "Refusing: dedicated backup key not found at $Path. Run the one-time lusk_backup key setup (see the docs pass of #1367)."
+    throw "Refusing: dedicated backup key not found at $Path. Run the one-time lusk_backup key setup described in this script's header."
   }
 }
 
@@ -171,10 +175,14 @@ function Get-ArchiveTables {
 
 function Get-CoreTables {
   param([object[]]$Tables)
+  # v2-schema.sql core tables that must be non-empty in a real publication:
+  # the living reference (reference_info, territory), the published resources
+  # (resource) and their aligned Cellules (cell).
   @($Tables | Where-Object {
-    $_.Name -eq 'resource_publication' -or
-    $_.Name -eq 'territory_reference' -or
-    $_.Name -like 'cellule_*'
+    $_.Name -eq 'reference_info' -or
+    $_.Name -eq 'territory' -or
+    $_.Name -eq 'resource' -or
+    $_.Name -eq 'cell'
   })
 }
 
@@ -193,17 +201,15 @@ function Test-DumpToc {
   $tables = @(Get-ArchiveTables -Lines $list)
   $names = @($tables | ForEach-Object { $_.Name })
   $missing = @()
-  foreach ($required in @('resource_publication', 'territory_reference')) {
+  foreach ($required in @('reference_info', 'territory', 'resource', 'cell')) {
     if ($names -notcontains $required) { $missing += $required }
   }
   if ($missing.Count -gt 0) {
     throw ("pg_restore --list succeeded but the dump is missing core table(s): {0}. The dump is kept for inspection." -f
       ($missing -join ', '))
   }
-  $cellules = @($tables | Where-Object { $_.Name -like 'cellule_*' } | ForEach-Object { $_.Name } | Sort-Object -Unique)
   [pscustomobject]@{
     Tables    = $tables
-    Cellules  = $cellules
     RawOutput = $list
   }
 }
@@ -412,12 +418,7 @@ if ($RestoreTest -and -not $DumpSource) {
   }
   $toc = Test-DumpToc -DumpPath $finalPath
   Write-Output "pg_restore --list: exit 0 for $finalPath"
-  Write-Output 'Core tables present: resource_publication, territory_reference'
-  if ($toc.Cellules.Count -gt 0) {
-    Write-Output ("Cellule store tables present: {0}" -f ($toc.Cellules -join ', '))
-  } else {
-    Write-Output 'Cellule store tables present: none (pre-050 dump)'
-  }
+  Write-Output 'Core tables present: reference_info, territory, resource, cell'
   Write-BackupReport
   $core = @(Get-CoreTables -Tables $toc.Tables)
   Invoke-RestoreTest -DumpPath $finalPath -CoreTables $core
@@ -447,12 +448,7 @@ Write-DumpLog -DumpPath $finalPath -Hash $hash -Bytes $bytes -Source $source
 
 $toc = Test-DumpToc -DumpPath $finalPath
 Write-Output "pg_restore --list: exit 0 for $finalPath"
-Write-Output 'Core tables present: resource_publication, territory_reference'
-if ($toc.Cellules.Count -gt 0) {
-  Write-Output ("Cellule store tables present: {0}" -f ($toc.Cellules -join ', '))
-} else {
-  Write-Output 'Cellule store tables present: none (pre-050 dump)'
-}
+Write-Output 'Core tables present: reference_info, territory, resource, cell'
 
 Write-BackupReport
 

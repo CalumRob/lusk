@@ -1,5 +1,10 @@
 # #627 execution batch: economy scalar publication
 
+> **Historical (v1 era).** Records the v1 publication batch and its guarded database
+> `lusk_it_contract`. API v1, the database `lusk` and their infrastructure were removed on
+> 2026-12-18 (#1367); v2 publication is described in
+> [`docs/adding-a-resource.md`](adding-a-resource.md). Kept as a dated record.
+
 This batch composes the existing registered scalar projections into the one
 existing `scalar_observation` table snapshot. It does not add schema, markers,
 or a second publisher. `publish_service_share_scalars()` still uses

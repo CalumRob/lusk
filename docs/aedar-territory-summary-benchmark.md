@@ -5,6 +5,9 @@ production storage, deployment approval, or acceptance of a live publication.
 PR #939 remains draft. The owner-approved product and publication contract is
 in [ADR-0039](adr/0039-published-comparison-aggregates.md); this note records
 the measured fixture evidence and the operator gates, not a new domain decision.
+**Historical (v1 era):** the paths and database names it cites (`lusk_it_contract`,
+`api/migrations/...`, `api/schema.sql`, v1 API modules) belong to API v1, removed on
+2026-12-18 (#1367); kept as a dated record.
 
 ## Historical measured fixture
 
