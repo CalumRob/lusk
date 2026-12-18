@@ -1888,12 +1888,61 @@ try {
     // réseau). On attend le signal de chargement de l'app : les cinq sections
     // AEDAR rendues, sans coquille de chargement, avant de mesurer.
     await page.locator('.cahier-page').waitFor({ state: 'visible', timeout: 10000 })
+    // Sanity: the negative loading-shell check is only meaningful if these
+    // selectors still exist in the DOM vocabulary. At structure-first-paint the
+    // page is either showing a loading shell (selectors present) or already fully
+    // populated (fast fixture). If neither is true, the class names drifted and
+    // the negative check below would pass vacuously.
+    const paintState = await page.evaluate(() => {
+      const pageRoot = document.querySelector('.cahier-page')
+      if (!pageRoot) return { page: false, placeholders: 0, populated: false }
+      const placeholders = pageRoot.querySelectorAll('.evidence-placeholder, .cahier-section-state').length
+      const hasText = (selector) => [...pageRoot.querySelectorAll(selector)]
+        .some((node) => (node.textContent ?? '').trim().length > 0)
+      const hasDrawnPath = (selector) => [...pageRoot.querySelectorAll(selector)]
+        .some((node) => {
+          const d = node.getAttribute('d') ?? ''
+          return d.startsWith('M') && d.length > 10
+        })
+      const populated = ['aedar-car-overview', 'aedar-diversity-loss', 'aedar-access', 'aedar-equipment-profile',
+        'aedar-equipment-explorer'].every((key) => pageRoot.querySelector(`#section-${key}`) !== null) &&
+        hasText('#section-aedar-car-overview .cahier-figure-scalar-value strong') &&
+        hasText('#section-aedar-diversity-loss .aedar-diversity-loss-map-label') &&
+        hasDrawnPath('#section-aedar-access svg path.access-ramp-line--territory') &&
+        pageRoot.querySelector('#section-aedar-equipment-profile .aedar-waffle-tile') !== null &&
+        hasText('#section-aedar-equipment-explorer .aedar-equipment-explorer-selected') &&
+        hasDrawnPath('#section-aedar-equipment-explorer svg path.access-ramp-line--territory') &&
+        pageRoot.querySelector('#section-aedar-equipment-explorer .aedar-equipment-explorer-load-state') === null
+      return { page: true, placeholders, populated }
+    })
+    assert(paintState.placeholders > 0 || paintState.populated,
+      `Loading-shell selectors matched nothing before population (${JSON.stringify(paintState)}); ` +
+      'the negative check would be vacuous if .evidence-placeholder/.cahier-section-state were renamed')
     await page.waitForFunction(() => {
-      const page = document.querySelector('.cahier-page')
-      if (!page) return false
-      if (page.querySelector('.evidence-placeholder, .cahier-section-state') !== null) return false
-      return ['aedar-car-overview', 'aedar-diversity-loss', 'aedar-access', 'aedar-equipment-profile',
-        'aedar-equipment-explorer'].every((key) => page.querySelector(`#section-${key}`) !== null)
+      const pageRoot = document.querySelector('.cahier-page')
+      if (!pageRoot) return false
+      // Negative: no generic loading/error shell (kept) and no section-specific
+      // loading shell that uses a different class.
+      if (pageRoot.querySelector('.evidence-placeholder, .cahier-section-state') !== null) return false
+      if (pageRoot.querySelector('#section-aedar-equipment-explorer .aedar-equipment-explorer-load-state') !== null) return false
+      const sectionIds = ['aedar-car-overview', 'aedar-diversity-loss', 'aedar-access', 'aedar-equipment-profile',
+        'aedar-equipment-explorer']
+      if (!sectionIds.every((key) => pageRoot.querySelector(`#section-${key}`) !== null)) return false
+      const hasText = (selector, min = 1) => [...pageRoot.querySelectorAll(selector)]
+        .filter((node) => (node.textContent ?? '').trim().length > 0).length >= min
+      const hasDrawnPath = (selector, min = 1) => [...pageRoot.querySelectorAll(selector)]
+        .filter((node) => {
+          const d = node.getAttribute('d') ?? ''
+          return d.startsWith('M') && d.length > 10
+        }).length >= min
+      // Positive per section: rendered content proving data arrived (not just structure).
+      const carOverview = hasText('#section-aedar-car-overview .cahier-figure-scalar-value strong', 2)
+      const diversityLoss = hasText('#section-aedar-diversity-loss .aedar-diversity-loss-map-label', 4)
+      const access = hasDrawnPath('#section-aedar-access svg path.access-ramp-line--territory', 1)
+      const profile = pageRoot.querySelectorAll('#section-aedar-equipment-profile .aedar-waffle-tile').length >= 1
+      const explorer = hasText('#section-aedar-equipment-explorer .aedar-equipment-explorer-selected', 1) &&
+        hasDrawnPath('#section-aedar-equipment-explorer svg path.access-ramp-line--territory', 1)
+      return carOverview && diversityLoss && access && profile && explorer
     }, null, { timeout: 20000 })
     // Les cartes et légendes AEDAR sont des actifs publiés (images WebP et
     // sidecars JSON) : attendre leur résolution avant de mesurer l'état au repos.
