@@ -28,11 +28,15 @@ export function prefixeCommun(labels: readonly string[]): string {
   return n ? premier.slice(0, n).join(' ').replace(/[\s·—–,:-]+$/, '') : ''
 }
 
+/** Le libellé sans son préfixe partagé, séparateurs de tête retirés (vide si tout était partagé). */
+function resteSansPrefixe(label: string, prefixe: string): string {
+  if (!prefixe || !label.startsWith(prefixe)) return label
+  return label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
+}
+
 /** Le libellé sans son préfixe partagé, séparateurs de tête retirés. */
 export function sansPrefixe(label: string, prefixe: string): string {
-  if (!prefixe || !label.startsWith(prefixe)) return label
-  const reste = label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
-  return reste || label
+  return resteSansPrefixe(label, prefixe) || label
 }
 
 interface EntreeNom {
@@ -56,7 +60,20 @@ export function resoudreNoms(
   const noms = entrees.map((entree) => entree.nom)
   const prefixe = nameSource === 'cellule' ? prefixeCommun(noms) : ''
   if (prefixe) {
-    for (let i = 0; i < noms.length; i += 1) noms[i] = sansPrefixe(noms[i]!, prefixe)
+    const restes = noms.map((nom) => resteSansPrefixe(nom, prefixe))
+    // Quand TOUS les noms se réduisent à la part commune (même indicateur et
+    // mêmes coordonnées), ce qui distingue les barres est leur territoire :
+    // la part commune reste au titre, jamais répétée devant chaque territoire.
+    const tousPartages = restes.every((reste) => reste.length === 0)
+    for (let i = 0; i < noms.length; i += 1) {
+      const reste = restes[i]!
+      if (reste) {
+        noms[i] = reste
+      } else if (tousPartages) {
+        const territoire = entrees[i]?.territoire?.trim()
+        if (territoire) noms[i] = territoire
+      }
+    }
   }
   const occurrences = new Map<string, number>()
   for (const nom of noms) occurrences.set(nom, (occurrences.get(nom) ?? 0) + 1)
@@ -64,7 +81,7 @@ export function resoudreNoms(
     const entree = entrees[i]!
     const nom = noms[i]!
     const territoire = entree.territoire?.trim()
-    if ((occurrences.get(nom) ?? 0) > 1 && territoire
+    if ((occurrences.get(nom) ?? 0) > 1 && territoire && nom !== territoire
       && (nameSource === 'cellule' || entree.etiquetteHeritee)) {
       noms[i] = `${nom} · ${territoire}`
     }

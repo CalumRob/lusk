@@ -409,6 +409,30 @@ describe('Figure de Barres — échelle, repère et options', () => {
 })
 
 describe('Figure de Barres — noms partagés', () => {
+  it('quand tous les bars partagent la même Cellule, le nom généré ne garde que le territoire', () => {
+    const model = compose(spec({ bars: bars({ bars: [
+      barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+      barre(voiture, { kind: 'fixed', type: 'commune', id: '22002' }),
+    ] }) })).bars!
+    const commun = 'Accès en voiture · Voiture'
+    expect(model.sharedName).toBe(commun)
+    expect(model.bars.map((b) => b.name)).toEqual(['Bretagne', 'Commune B'])
+    expect(model.bars.map((b) => b.defaultName)).toEqual(['Bretagne', 'Commune B'])
+  })
+
+  it('un nom écrit par l’auteur reste verbatim quand les noms générés tombent à la partie commune', () => {
+    const model = compose(spec({ bars: bars({
+      bars: [
+        barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+        barre(voiture, { kind: 'fixed', type: 'commune', id: '22002' }),
+      ],
+      labels: { 'barre-0': 'Mon nom à moi' },
+    }) })).bars!
+    expect(model.bars[0]!.name).toBe('Mon nom à moi')
+    expect(model.bars[0]!.customLabel).toBe(true)
+    expect(model.bars[1]!.name).toBe('Commune B')
+  })
+
   it('le préfixe commun se calcule mot à mot, jamais au caractère près', () => {
     expect(prefixeCommun([
       'Réseaux à pied / vélo / voiture · Longueur — à pied ou en transports en commun',
