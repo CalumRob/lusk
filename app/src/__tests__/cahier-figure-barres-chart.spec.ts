@@ -30,6 +30,28 @@ async function avecLargeur<T>(largeur: number, fn: () => Promise<T> | T): Promis
   }
 }
 
+/** `nombre` barres dont le nom fait exactement `longueur` caractères (plafond affiché). */
+function barresEnNombre(nombre: number, longueur = LONGUEUR_MAX_LIBELLE): FigureBarModel[] {
+  return Array.from({ length: nombre }, (_, i) => ({
+    ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i,
+    name: `Territoire ${String(i).padStart(2, '0')} ${'é'.repeat(longueur)}`.slice(0, longueur),
+  }))
+}
+
+async function monterBarres(bars: readonly FigureBarModel[], largeur: number, heightPx?: number) {
+  return avecLargeur(largeur, async () => {
+    const w = mount(CahierBarChart, {
+      props: {
+        bars: modele({ bars: [...bars] }),
+        height: 'normal',
+        ...(heightPx === undefined ? {} : { heightPx }),
+      },
+    })
+    await nextTick()
+    return w
+  })
+}
+
 function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
   const fusionne: FigureBarsModel = {
     orientation: 'colonnes',
@@ -558,6 +580,60 @@ describe('CahierBarChart', () => {
       expect(wrapper.findAll('[data-barre]')).toHaveLength(61)
       expect(wrapper.find('[data-groupe]').attributes('aria-label')).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
       wrapper.unmount()
+    }
+  })
+
+  it('rotation automatique : 44 à 61 barres de 30 caractères dessinent tous les noms, contenus, en 996 et 1010 px (#1564)', async () => {
+    const cas = [
+      { largeur: 996, hauteur: 170, heightPx: 170 },
+      { largeur: 1010, hauteur: 340, heightPx: undefined },
+    ] as const
+    for (const { largeur, hauteur, heightPx } of cas) {
+      for (const nombre of [44, 45, 46, 48, 50, 51, 61]) {
+        const barres = barresEnNombre(nombre)
+        expect(barres[0]!.name).toHaveLength(LONGUEUR_MAX_LIBELLE)
+        const wrapper = await monterBarres(barres, largeur, heightPx)
+        const etiquettes = wrapper.findAll('.cahier-barres__nom')
+        // La rotation choisie est celle qui tient réellement : aucun éclaircissement.
+        expect(etiquettes, `${nombre} barres à ${largeur}px`).toHaveLength(nombre)
+        expect(wrapper.findAll('[data-groupe]')).toHaveLength(nombre)
+        for (const etiquette of etiquettes) {
+          const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+          expect(texte.length).toBeGreaterThan(0)
+          expect(texte.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+          const x = Number(etiquette.attributes('x'))
+          const y = Number(etiquette.attributes('y'))
+          const transform = etiquette.attributes('transform') ?? ''
+          if (transform.includes('rotate(-90')) {
+            expect(x - 11).toBeGreaterThanOrEqual(0)
+            expect(y + texte.length * 7.4).toBeLessThanOrEqual(hauteur)
+          } else {
+            expect(transform).toContain('rotate(-45')
+            const longueur = texte.length * 7.4 * Math.SQRT1_2
+            expect(x - longueur).toBeGreaterThanOrEqual(-0.5)
+            expect(y + longueur).toBeLessThanOrEqual(hauteur + 0.5)
+          }
+        }
+        wrapper.unmount()
+      }
+    }
+  })
+
+  it('invariant : en Colonnes automatiques, aucun nom n’est éclairci tant que le créneau vertical tient la hauteur de ligne (#1564)', async () => {
+    const tailles = [30, 40, 44, 45, 46, 48, 50, 51, 55, 61, 68, 69, 70, 71]
+    for (const [largeur, hauteur] of [[996, 170], [1010, 340]] as const) {
+      for (const nombre of tailles) {
+        const wrapper = await monterBarres(barresEnNombre(nombre), largeur, hauteur === 170 ? 170 : undefined)
+        const etiquettes = wrapper.findAll('.cahier-barres__nom')
+        // Créneau vertical réalisé = largeur utile (marge gauche de base 64, droite 26) / emplacements.
+        const creneauVertical = (largeur - 64 - 26) / nombre
+        if (creneauVertical >= 13) {
+          expect(etiquettes, `${nombre} barres à ${largeur}px`).toHaveLength(nombre)
+        } else {
+          expect(etiquettes.length, `${nombre} barres à ${largeur}px`).toBeLessThan(nombre)
+        }
+        wrapper.unmount()
+      }
     }
   })
 

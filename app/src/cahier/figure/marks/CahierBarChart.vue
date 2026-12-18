@@ -196,16 +196,39 @@ const titreTourne = computed(() => wrapRotatedAxisTitle(
 /** La part gauche des noms (Lignes) : de quoi enrouler, jamais une ellipse. */
 const zoneNoms = computed(() => Math.min(180, Math.max(104, Math.round(largeur.value * 0.34))))
 
-const creneauColonnes = computed(() => {
-  const gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
-  return Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
-})
+/** Marge gauche d'un créneau de Colonnes : la base, ou celle qui accueille les noms inclinés à 45°. */
+function margeGaucheColonnes(inclinee: boolean): number {
+  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
+  if (!inclinee) return gauche
+  // La première étiquette inclinée file vers la gauche : sa marge lui laisse
+  // la place de s'étendre dans la Figure.
+  const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
+  for (let passe = 0; passe < 2; passe++) {
+    const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
+    gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
+  }
+  return gauche
+}
+
+/** Le créneau de Colonnes à marge gauche de base (sans l'élargissement des noms inclinés). */
+const creneauColonnes = computed(() => Math.max(
+  1,
+  largeur.value - margeGaucheColonnes(false) - MARGE.right,
+) / emplacements.value)
+
+/** Le créneau qu'aurait le même dessin avec des noms inclinés à 45°, marge élargie comprise. */
+const creneauColonnesIncline = computed(() => Math.max(
+  1,
+  largeur.value - margeGaucheColonnes(true) - MARGE.right,
+) / emplacements.value)
+
 /**
  * Comment les noms de Colonnes sont posés : enroulés, inclinés à 45° ou
  * verticaux. En densité automatique, les étiquettes inclinées ne sont gardées
- * que si leur espacement perpendiculaire suffit (≥ hauteur d'une ligne) ; sans
- * cela elles passent verticales, où tout l'espace horizontal du créneau sépare
- * les lignes : aucune étiquette n'est éclaircie silencieusement (#1564).
+ * que si l'espacement perpendiculaire qu'elles auront VRAIMENT — marge gauche
+ * élargie comprise — suffit (≥ hauteur d'une ligne) ; sans cela elles passent
+ * verticales, où tout l'espace horizontal du créneau sépare les lignes : aucune
+ * étiquette n'est éclaircie silencieusement (#1564).
  */
 type RotationNoms = 'aucune' | 'inclinee' | 'verticale'
 const rotationColonnes = computed<RotationNoms>(() => {
@@ -213,7 +236,7 @@ const rotationColonnes = computed<RotationNoms>(() => {
   // Choix explicite de l'auteur : inclinées à 45°, jamais retournées.
   if (props.bars.inclineLabels) return 'inclinee'
   if (creneauColonnes.value >= 52) return 'aucune'
-  return creneauColonnes.value >= INTERLIGNE * Math.SQRT2 ? 'inclinee' : 'verticale'
+  return creneauColonnesIncline.value >= INTERLIGNE * Math.SQRT2 ? 'inclinee' : 'verticale'
 })
 /** Les noms sont tournés (inclinés ou verticaux), pas enroulés horizontalement. */
 const tourner = computed(() => rotationColonnes.value !== 'aucune')
@@ -323,21 +346,11 @@ const marges = computed<CahierFigureGeometry['margin']>(() => {
     const rail = rotatedAxisTitleRail(titreTourne.value, 0)
     return { top: HAUT, right: MARGE.right, bottom: MARGE.bottom, left: zoneNoms.value + rail }
   }
-  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
-  if (inclinees.value) {
-    // La première étiquette inclinée file vers la gauche : sa marge lui laisse
-    // la place de s'étendre dans la Figure.
-    const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
-    for (let passe = 0; passe < 2; passe++) {
-      const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
-      gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
-    }
-  }
   return {
     top: HAUT,
     right: MARGE.right,
     bottom: basNoms.value,
-    left: gauche,
+    left: margeGaucheColonnes(inclinees.value),
   }
 })
 const geometrie = computed<CahierFigureGeometry>(() => ({
