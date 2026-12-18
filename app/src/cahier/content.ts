@@ -309,7 +309,7 @@ export const FIGURE_BARRES_LARGEUR_LARGE_LABEL = 'Larges'
 export const FIGURE_BARRES_MODIFIER_NOM_LABEL = 'Modifier le nom de la barre'
 export const FIGURE_BARRES_NOM_AUTO_LABEL = 'Automatique'
 /** Afficher ou masquer tous les noms de barres sur le dessin (#1564). */
-export const FIGURE_BARRES_NOMS_LABEL = 'Noms des barres'
+export const FIGURE_BARRES_AFFICHER_NOMS_LABEL = 'Afficher les noms des barres'
 /** Afficher ou masquer le nom de la barre choisie (#1564). */
 export const FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL = 'Afficher le nom de la barre'
 /** Afficher ou masquer le libellé du créneau choisi (#1564). */
