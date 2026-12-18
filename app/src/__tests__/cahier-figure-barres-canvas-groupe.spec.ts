@@ -201,19 +201,25 @@ describe('toile de Barres groupées (#1452)', () => {
     const membre = (
       id: string, territoire: string, valeurs: [number | null, number | null], missing = false,
     ): FigureBarModel => ({
-      id, key: id, name: `Indicateur · ${territoire}`, defaultName: `Indicateur · ${territoire}`,
+      id, key: id, name: territoire, defaultName: territoire,
       territory: { id, type: 'commune', nom: territoire },
       total: valeurs.every((v) => v === null) ? null : valeurs.reduce<number>((somme, v) => somme + (v ?? 0), 0),
       missing, sourceIndex: 0, groupeId: 'g1', generatedBy: 'b1',
       segments: [segmentModele('a', valeurs[0]), segmentModele('b', valeurs[1])],
     })
-    const wrapper = monter(spec, modele([groupeModele('g1', [
-      membre('b1::22001', 'Commune A', [50, 60]),
-      membre('b1::22002', 'Commune B', [null, null], true),
-    ])]))
+    const modeleGen = {
+      ...modele([groupeModele('g1', [
+        membre('b1::22001', 'Commune A', [50, 60]),
+        membre('b1::22002', 'Commune B', [null, null], true),
+      ])]),
+      sharedName: 'Indicateur',
+    }
+    const wrapper = monter(spec, modeleGen)
     await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
     const panneau = wrapper.find('[data-panneau]')
     expect(panneau.find('.barres-canvas__panneau-titre').text()).toBe('Indicateur')
+    expect((panneau.find('[data-libelle-barre]').element as HTMLInputElement).value).toBe('Indicateur')
+    expect(panneau.find('[data-libelle-barre]').attributes('placeholder')).toBe('Indicateur')
     expect(panneau.find('[data-total]').text()).toBe('2 communes · 1 sans valeur')
     expect(panneau.find('[data-total]').text()).not.toContain('non disponible')
     const valeurs = panneau.findAll('[data-valeur]').map((n) => n.text())
@@ -222,15 +228,45 @@ describe('toile de Barres groupées (#1452)', () => {
     // Le nom écrit sur la sous-barre parente reste le titre du panneau, sans suffixe de membre.
     const avecNom = monter(
       { ...spec, labels: { b1: 'Mon nom' } },
-      modele([groupeModele('g1', [
-        { ...membre('b1::22001', 'Commune A', [50, 60]), name: 'Mon nom' },
-        { ...membre('b1::22002', 'Commune B', [null, null], true), name: 'Mon nom' },
-      ])]),
+      {
+        ...modele([groupeModele('g1', [
+          { ...membre('b1::22001', 'Commune A', [50, 60]), name: 'Mon nom' },
+          { ...membre('b1::22002', 'Commune B', [null, null], true), name: 'Mon nom' },
+        ])]),
+        sharedName: 'Indicateur',
+      },
     )
     await avecNom.find('[data-barre-id="b1::22001"]').trigger('click')
     expect(avecNom.find('[data-panneau] .barres-canvas__panneau-titre').text()).toBe('Mon nom')
     expect((avecNom.find('[data-libelle-barre]').element as HTMLInputElement).value).toBe('Mon nom')
     expect(avecNom.find('[data-libelle-barre]').attributes('placeholder')).toBe('Indicateur')
+  })
+
+  it('générateur : masquer puis réafficher son nom depuis le panneau, état lu sur la spec écrite (#1564)', async () => {
+    const generateur = {
+      kind: 'generator' as const,
+      source: { kind: 'fixed' as const, type: 'epci' as const, id: '200000001' },
+      level: 'commune' as const,
+    }
+    const spec: FigureBarsSpec = {
+      bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: cellule('a'), territory: generateur, placement: 'dans-groupe' }] }] }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+    }
+    const membre = { ...sousBarreModele('b1::22001', 50, 'g1'), name: 'Commune A', defaultName: 'Commune A', generatedBy: 'b1' }
+    const wrapper = monter(spec, { ...modele([groupeModele('g1', [membre])]), sharedName: 'Indicateur' })
+    await wrapper.find('[data-barre-id="b1::22001"]').trigger('click')
+    const bouton = () => wrapper.find('[data-afficher-nom-barre]')
+    expect(bouton().attributes('aria-pressed')).toBe('true')
+    await bouton().trigger('click')
+    const masque = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(masque.bars[0]!.barres[0]!.showName).toBe(false)
+    await wrapper.setProps({ spec: masque })
+    expect(bouton().attributes('aria-pressed')).toBe('false')
+    await bouton().trigger('click')
+    const visible = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(visible.bars[0]!.barres[0]!.showName).toBe(true)
+    await wrapper.setProps({ spec: visible })
+    expect(bouton().attributes('aria-pressed')).toBe('true')
   })
 
   it('le panneau règle l’affichage du nom de la barre et du libellé du créneau (#1564)', async () => {
@@ -251,10 +287,25 @@ describe('toile de Barres groupées (#1452)', () => {
     }
     const groupe = monter(spec, modele([groupeModele('ga', [sousBarreModele('a', 50, 'ga'), sousBarreModele('b', 20, 'ga')])]))
     await groupe.find('[data-barre-id="a"]').trigger('click')
+    // Dans un créneau multiple, le dessin trace le libellé du créneau : pas de bascule par barre.
+    expect(groupe.find('[data-afficher-nom-barre]').exists()).toBe(false)
     expect(groupe.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('true')
     await groupe.find('[data-afficher-nom-groupe]').trigger('click')
     const apresGroupe = groupe.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
     expect(apresGroupe.bars[0]!.showName).toBe(false)
+    // La surcharge du créneau prime sur celle de ses barres.
+    const avecPrecedence: FigureBarsSpec = {
+      ...spec,
+      bars: [{ id: 'ga', showName: false, barres: [
+        { id: 'a', showName: true, segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+        { id: 'b', showName: true, segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+      ] }],
+    }
+    const precedent = monter(avecPrecedence, modele([groupeModele('ga', [sousBarreModele('a', 50, 'ga'), sousBarreModele('b', 20, 'ga')])]))
+    await precedent.find('[data-barre-id="a"]').trigger('click')
+    expect(precedent.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('false')
+    await precedent.find('[data-afficher-nom-groupe]').trigger('click')
+    expect((precedent.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec).bars[0]!.showName).toBe(true)
   })
 
   it('le panneau de Barres et celui de Courbe ont le même squelette : nom sous l’en-tête, actions dans leur rangée (#1488)', async () => {
