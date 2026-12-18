@@ -146,6 +146,8 @@ pass).
 Publication is rebuilt beside the current one. **Old code is a question, never a constraint:**
 do not adapt, polish or extend v1 to make new work fit; if v1 seems to require it, stop and ask.
 
+**Adding a source, resource or indicator:** follow [`docs/adding-a-resource.md`](docs/adding-a-resource.md) — the v2 path step by step, with the file to touch and the test that catches a mistake at each step.
+
 - **v1 (database `lusk`, API v1, the five shapes, Blocs, artefacts, plan/apply/adopt) is frozen
   and no longer fed.** Its R publication code is deleted (tag `v1-publication-final` for an
   emergency checkout). API v1 and its tests stay only until the app has moved to v2; then
