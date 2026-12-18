@@ -151,6 +151,12 @@ version pin — not the output — is what proves the right engine ran. The defa
 `.css`/`.mjs`/`.ts`/`.vue` with regex rules only (rendered/element rules are not exercised by that
 pass).
 
+### Atelier figures — adding a mark
+
+Read `app/src/cahier/figure/README.md` (« Ajouter une marque ») first: one folder per mark, one
+facet per registry, one dialog panel. `app/src/__tests__/cahier-figure-facettes-marque.spec.ts` and
+`app/src/__tests__/cahier-figure-panneaux-1556.spec.ts` enforce it.
+
 ### Publication rebuild (ADR-0053, owner decision 2026-12-09) — READ BEFORE ANY DATA/API WORK
 
 Publication is v2 only. **Old code is a question, never a constraint:** do not adapt, polish
