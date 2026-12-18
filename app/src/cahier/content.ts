@@ -684,6 +684,8 @@ export const FIGURE_AJOUTER_LABEL = 'Ajouter'
 /** Sélection multiple du catalogue (#1574) : compte visible avant « Ajouter », bascule et vidage. */
 export const FIGURE_SELECTION_MULTIPLE_LABEL = 'Sélection multiple'
 export const FIGURE_SELECTION_VIDER_LABEL = 'Tout désélectionner'
+/** Raison montrée quand un choix catalogue n'a pas de Cellule résoluble d'un clic multiple (#1574). */
+export const FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT = 'Choisissez une valeur pour chaque coordonnée dans le détail.'
 export function figureSelectionNombreLabel(nombre: number): string {
   return `${nombre} indicateur${nombre > 1 ? 's' : ''} sélectionné${nombre > 1 ? 's' : ''}`
 }

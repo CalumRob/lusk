@@ -9,11 +9,11 @@
 import { ref } from 'vue'
 
 import {
-  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL,
   FIGURE_BARRES_MULTI_VALEURS_AIDE_TEXT, FIGURE_ENCODING_COURT_LABELS,
   FIGURE_FILTRE_PORTEE_AIDE_TEXT, FIGURE_FILTRE_PORTEE_FIGURE_LABEL,
   FIGURE_FILTRE_PORTEE_LABEL, FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_SECTION_BARRES_LABEL,
-  FIGURE_SECTION_FILTRE_LABEL, FIGURE_SECTION_TERRITOIRE_LABEL, FIGURE_VALIDER_LABEL,
+  FIGURE_SECTION_FILTRE_LABEL, FIGURE_SECTION_TERRITOIRE_LABEL,
+  FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT, FIGURE_VALIDER_LABEL,
   figureBarresAjouterDansGroupeSegmentsLabel, figureBarresAjouterSegmentsLabel,
   figureBarresEmpilerSegmentsLabel, figureTerritoireSegmentsCountLabel,
 } from '@/cahier/content'
@@ -34,9 +34,11 @@ import {
 } from './types'
 import { descripteurBarres } from './descripteur'
 import {
-  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, basculerValeurDeclaree, cellulesCombinees,
-  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerSelectionMultiple, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, territoiresDeBinding, uniteDeCellule,
+  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
+  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerSelectionMultiple,
+  creerValeursDetailMulti, effacerEncodageToile,
+  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, territoiresDeBinding,
+  verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
 } from '../panneaux'
@@ -74,8 +76,8 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   const multiSelectionEdiee = ref(false)
   const porteeFiltre = ref<'figure' | 'segments'>('figure')
   const segmentsFiltreChoisis = ref<string[]>([])
-  /** Les valeurs retenues par coordonnée du détail (multi-sélection, #1574). */
-  const draftMultiBarres = ref<Record<string, string[]>>({})
+  /** Les valeurs retenues par coordonnée du détail (état partagé, #1574). */
+  const valeursDetail = creerValeursDetailMulti()
 
   function barsActives(): FigureBarsSpec { return env.brouillonActif().bars ?? barresVides() }
 
@@ -303,8 +305,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       const valeur = env.draftCoords()[coordName]
       return valeur ? [valeur] : []
     }
-    const retenues = draftMultiBarres.value[coordName]
-    if (retenues !== undefined) return retenues
+    if (valeursDetail.definie(coordName)) return valeursDetail.valeursChoisies(coordName)
     // Repli sur la valeur en cours quand le détail n'a pas encore été ouvert par le panneau.
     const valeur = env.draftCoords()[coordName]
     return valeur ? [valeur] : []
@@ -330,14 +331,12 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   }
 
   /**
-   * Ajoute au brouillon les Cellules de la sélection en cours, en UN
-   * changement : un segment par Cellule, ensemble sur la barre neuve (« + »),
-   * la sous-barre du groupe ou la barre empilée, dans l'ordre de sélection.
+   * Ajoute au brouillon les Cellules en UN changement, quelle que soit leur
+   * provenance (détail ou sélection multiple du catalogue) : un segment par
+   * Cellule, ensemble sur la barre neuve (« + »), la sous-barre du groupe ou
+   * la barre empilée, dans l'ordre reçu. Vide la sélection et le détail.
    */
-  function commettreSegment(): boolean {
-    const res = env.selectedResource()
-    if (!res || !coordonneesBarresCompletes(res)) return false
-    const cells = cellulesBarresEnCours()
+  function ajouterCellules(cells: readonly FigureCell[]): boolean {
     if (!cells.length) return false
     const cible = cibleBarre.value
     env.appliquerAuBrouillon((spec) => {
@@ -351,9 +350,17 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       return definirPartieBarres(spec, nextBars)
     })
     cibleBarre.value = { kind: 'nouvelle' }
+    valeursDetail.vider()
     selection.vider()
     env.resetDetail()
     return true
+  }
+
+  /** L'ajout du détail : une Cellule par combinaison des valeurs retenues. */
+  function commettreSegment(): boolean {
+    const res = env.selectedResource()
+    if (!res || !coordonneesBarresCompletes(res)) return false
+    return ajouterCellules(cellulesBarresEnCours())
   }
 
   /**
@@ -368,6 +375,10 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     return { resource: hit.resource.resource_id, coordinates: coords }
   }
 
+  function raisonCellule(hit: ChoixRessource): string | null {
+    return cellulePourChoix(hit) ? null : FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT
+  }
+
   /**
    * Le verrou d'unité inclut la sélection multiple en cours (#1574) : sur une
    * figure vide, la première Cellule retenue pose le verrou de la sélection,
@@ -379,18 +390,32 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     const bars = barsActives()
     const aDesBarres = sousBarres(bars).length > 0
     const premiereSelection = selection.cellules[0]
-    const uniteVerrou = aDesBarres
-      ? uniteVerrouillee(bars, env.discovery())
-      : premiereSelection ? uniteDeCellule(premiereSelection, env.discovery()) : null
-    const figureVide = !aDesBarres && !premiereSelection
+    const premierChoix = selection.choix[0]
+    const ressourcePremiere = premiereSelection
+      ? env.discovery().find((r) => r.resource_id === premiereSelection.resource)
+      : undefined
+    const uniteSelection = premiereSelection
+      ? uniteIndicateur(ressourcePremiere, premiereSelection.resource, premiereSelection.coordinates)
+      : premierChoix
+        ? uniteIndicateur(premierChoix.resource, premierChoix.resource.resource_id, coordonneesInitiales(premierChoix))
+        : null
+    const { verrou, figureVide } = verrouUniteEffectif({
+      aDesElementsFigure: aDesBarres,
+      uniteFigure: aDesBarres ? uniteVerrouillee(bars, env.discovery()) : null,
+      aUneSelection: selection.nombre > 0,
+      uniteSelection,
+    })
     const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
-    return raisonUniteDifferente(uniteVerrou, unite, figureVide)
+    return raisonUniteDifferente(verrou, unite, figureVide)
   }
 
-  function libelleAjoutSelection(): string {
+  /** Le libellé compté de l'ajout de Barres, pour le détail comme la sélection multiple (#1574). */
+  function libelleAjout(nombre: number): string {
     return cibleBarre.value.kind === 'nouvelle'
-      ? FIGURE_AJOUTER_LABEL
-      : cibleBarre.value.kind === 'groupe' ? FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL : FIGURE_BARRES_EMPILER_LABEL
+      ? figureBarresAjouterSegmentsLabel(nombre)
+      : cibleBarre.value.kind === 'groupe'
+        ? figureBarresAjouterDansGroupeSegmentsLabel(nombre)
+        : figureBarresEmpilerSegmentsLabel(nombre)
   }
 
   /**
@@ -402,24 +427,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   const selection: SelectionMultiplePanneau = creerSelectionMultiple({
     cellule: cellulePourChoix,
     raisonIndisponible: (hit) => raisonIndisponible(hit.resource),
-    ajouter: (cells) => {
-      if (!cells.length) return false
-      const cible = cibleBarre.value
-      env.appliquerAuBrouillon((spec) => {
-        const bars = spec.bars ?? barresVides()
-        const segments = cells.map((cell) => segmentDe(cell))
-        const nextBars = cible.kind === 'nouvelle'
-          ? ajouterBarreSegments(bars, segments)
-          : cible.kind === 'groupe'
-            ? ajouterBarreSegmentsDansGroupe(bars, cible.groupeId, segments)
-            : empilerSegments(bars, cible.barId, segments)
-        return definirPartieBarres(spec, nextBars)
-      })
-      cibleBarre.value = { kind: 'nouvelle' }
-      env.resetDetail()
-      return true
-    },
-    libelle: () => libelleAjoutSelection(),
+    raisonCellule,
+    ajouter: ajouterCellules,
+    libelle: libelleAjout,
   })
 
   function onglets(): readonly OngletDonnee[] {
@@ -478,12 +488,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     env.setDraftCoords(coords)
     const aDetails = aDesDetails(r)
     if (env.activeEncoding() !== 'colour') {
-      const multi: Record<string, string[]> = {}
-      for (const coord of r.cellule?.coordinates ?? []) {
-        const choisi = coords[coord.name]
-        multi[coord.name] = choisi ? [choisi] : []
-      }
-      draftMultiBarres.value = multi
+      valeursDetail.initialiser(r, coords)
       if (!aDetails) commettreSegment()
       else if (env.isPhone()) env.setMobileStep('details')
       return
@@ -515,12 +520,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     if (env.activeEncoding() === 'colour') return undefined
     const res = env.selectedResource()
     if (!res || !coordonneesBarresCompletes(res)) return FIGURE_VALIDER_LABEL
-    const nombre = cellulesBarresEnCours().length
-    return cibleBarre.value.kind === 'nouvelle'
-      ? figureBarresAjouterSegmentsLabel(nombre)
-      : cibleBarre.value.kind === 'groupe'
-        ? figureBarresAjouterDansGroupeSegmentsLabel(nombre)
-        : figureBarresEmpilerSegmentsLabel(nombre)
+    return libelleAjout(cellulesBarresEnCours().length)
   }
 
   function reinitialiser(): void {
@@ -531,7 +531,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     multiSelectionEdiee.value = false
     porteeFiltre.value = 'figure'
     segmentsFiltreChoisis.value = []
-    draftMultiBarres.value = {}
+    valeursDetail.vider()
     selection.vider()
   }
 
@@ -540,8 +540,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     segmentsFiltreChoisis.value = []
     multiSelectionEdiee.value = false
     cibleBarre.value = { kind: 'nouvelle' }
-    draftMultiBarres.value = {}
-    selection.vider()
+    valeursDetail.vider()
     env.setActiveEncoding(null)
     env.resetDetail()
   }
@@ -565,7 +564,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     surPorteeFigure,
     basculerSegmentModeleFiltre,
     reinitialiser,
-    reinitialiserDetail(): void { draftMultiBarres.value = {}; selection.vider() },
+    reinitialiserDetail(): void { valeursDetail.vider() },
     normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
       return spec.bars ? { ...spec, bars: assurerIdsBarres(spec.bars) } : spec
     },
@@ -597,12 +596,12 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       if (env.activeEncoding() !== 'colour') {
         const res = env.selectedResource()
         const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values ?? []
-        const ordonnees = basculerValeurDeclaree(valeursChoisies(name), declarees, value)
+        valeursDetail.basculer(name, value, declarees)
+        const ordonnees = valeursDetail.valeursChoisies(name)
         const nextCoords = { ...env.draftCoords() }
         if (ordonnees.length) nextCoords[name] = ordonnees[0]!
         else delete nextCoords[name]
         env.setDraftCoords(nextCoords)
-        draftMultiBarres.value = { ...draftMultiBarres.value, [name]: ordonnees }
         return
       }
       env.setDraftCoords({ ...env.draftCoords(), [name]: value })

@@ -23,9 +23,10 @@ export type OngletPanneau = 'donnees' | 'filtre' | 'territoire'
 
 /**
  * La sélection multiple du catalogue de Cellules (#1574) : une capacité
- * partagée par les panneaux qui ajoutent plusieurs Cellules d'un coup (Barres,
- * Courbe, Anneau). L'hôte ne connaît que ce contrat et affiche la bascule de
- * chaque choix, le compte et l'action « Ajouter » ; chaque panneau la construit
+ * partagée par les panneaux qui ajoutent plusieurs Cellules d'un coup (Barres
+ * et Courbe ; l'Anneau #1575 la réutilisera). L'hôte ne connaît que ce contrat
+ * et affiche la bascule de chaque choix, le compte et l'action « Ajouter » ;
+ * chaque panneau la construit
  * avec `creerSelectionMultiple` (outils.ts) en fournissant sa conversion en
  * Cellule et son unique ajout au brouillon.
  *
@@ -43,6 +44,8 @@ export interface SelectionMultiplePanneau {
   estSelectionne(hit: ChoixRessource): boolean
   /** Ce choix peut-il entrer dans la sélection (Cellule complète et éligible) ? */
   estSelectionnable(hit: ChoixRessource): boolean
+  /** Pourquoi la bascule de ce choix est indisponible (ligne grisée ou Cellule non résoluble), ou null. */
+  raisonNonSelectionnable(hit: ChoixRessource): string | null
   /** Ajoute ou retire un choix de la sélection (dans l'ordre des sélections). */
   basculer(hit: ChoixRessource): void
   /** Vide la sélection sans toucher au brouillon. */

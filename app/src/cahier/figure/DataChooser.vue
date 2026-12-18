@@ -436,6 +436,18 @@ function libelleBascule(hit: ResourceHit): string {
     : figureSelectionnerLabel(label)
 }
 
+/**
+ * La raison pour laquelle la bascule de ce choix est indisponible (#1574) :
+ * ligne grisée (unité, axe, éligibilité) ou Cellule non résoluble d'un clic
+ * multiple (détail incomplet, axe à désigner). Jamais un grisage muet.
+ */
+function raisonBascule(hit: ResourceHit): string | null {
+  const selection = selectionMultiple.value
+  if (!selection || selection.estSelectionne(hit)) return null
+  if (selection.estSelectionnable(hit)) return null
+  return selection.raisonNonSelectionnable(hit) ?? raisonIndisponible(hit)
+}
+
 function ajouterSelection(): void {
   selectionMultiple.value?.ajouter()
 }
@@ -1160,6 +1172,11 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                     <span class="choix-donnees__item-label">{{ libelleHit(hit) }}</span>
                     <span v-if="hit.matchedDetail" class="choix-donnees__item-detail">{{ hit.matchedDetail }}</span>
                     <span v-if="raisonIndisponible(hit)" class="choix-donnees__item-raison">{{ raisonIndisponible(hit) }}</span>
+                    <span
+                      v-else-if="raisonBascule(hit)"
+                      class="choix-donnees__item-raison"
+                      data-raison-bascule
+                    >{{ raisonBascule(hit) }}</span>
                   </button>
                   <button
                     v-if="selectionMultiple"
@@ -1168,6 +1185,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                     data-selection-multiple
                     :aria-pressed="selectionMultiple.estSelectionne(hit)"
                     :aria-label="libelleBascule(hit)"
+                    :title="raisonBascule(hit) ?? undefined"
                     :disabled="!selectionMultiple.estSelectionnable(hit)"
                     @click="selectionMultiple.basculer(hit)"
                   >

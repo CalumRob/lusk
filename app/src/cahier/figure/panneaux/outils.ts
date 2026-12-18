@@ -1,6 +1,5 @@
 import { ref } from 'vue'
 
-import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import { compterMembresGenerateur, regionDeLaReference, sourceDeBinding } from '../core/generateur'
 import { estChoixSourceCouleur } from '../core/source'
 import { resoudreFiltre, type FiltreSpecData } from '../core/filtre'
@@ -12,7 +11,7 @@ import type { FigureCell, FigureCouleurSourcePar, FigureEncoding } from '../type
 import { definirEncodage, retirerEncodage as retirerEncodageSpec } from '../operations'
 import { barresVides } from '../barres/brouillon'
 import { courbeVide } from '../courbe/brouillon'
-import { FIGURE_COULEUR_PAR_INDICATEUR_LABEL, FIGURE_COULEUR_PAR_TERRITOIRE_LABEL } from '@/cahier/content'
+import { FIGURE_COULEUR_PAR_INDICATEUR_LABEL, FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT } from '@/cahier/content'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 
@@ -136,12 +135,19 @@ export function territoiresDeBinding(binding: FigureTerritoryBinding, lecture: L
 }
 
 /**
- * L'unité d'une Cellule publiée, lue dans la découverte (#1574) : celle de sa
- * valeur de détail déclarée, sinon celle de sa ressource — le même owner que
- * le verrou d'unité d'une addition simple (`uniteIndicateur`).
+ * Le verrou d'unité effectif d'une part de figure : celui de ses éléments,
+ * sinon celui de la première Cellule de la sélection multiple en cours (#1574),
+ * jugée dans l'ordre d'ajout. Une figure vide et sans sélection accepte tout.
  */
-export function uniteDeCellule(cell: FigureCell, discovery: readonly FigureDiscoveryResource[]): string | null {
-  return celluleUnit(resourceForCell(discovery, cell.resource), cell)
+export function verrouUniteEffectif(options: {
+  aDesElementsFigure: boolean
+  uniteFigure: string | null
+  aUneSelection: boolean
+  uniteSelection: string | null
+}): { readonly verrou: string | null; readonly figureVide: boolean } {
+  if (options.aDesElementsFigure) return { verrou: options.uniteFigure, figureVide: false }
+  if (options.aUneSelection) return { verrou: options.uniteSelection, figureVide: false }
+  return { verrou: null, figureVide: true }
 }
 
 /** Une coordonnée déclarée minimale pour les choix de valeurs par coordonnée (#1574). */
@@ -153,7 +159,7 @@ export interface CoordonneeValeurs {
 /**
  * Bascule une valeur dans les valeurs retenues d'une coordonnée (#1574) :
  * l'ordre retenu est l'ordre DÉCLARÉ par la ressource, jamais l'ordre des
- * clics (la loi de la Courbe depuis #1471, partagée avec Barres et Anneau).
+ * clics (la loi de la Courbe depuis #1471, partagée par les panneaux).
  */
 export function basculerValeurDeclaree(
   choisies: readonly string[],
@@ -190,6 +196,79 @@ export function cellulesCombinees(
   return combinaisons.map((coordinates) => ({ resource, coordinates }))
 }
 
+/**
+ * L'état de sélection multiple des valeurs d'une coordonnée au détail (#1574),
+ * partagé par les panneaux Barres et Courbe : une seule implémentation de
+ * l'initialisation depuis le point présélectionné/défaut, de la bascule en
+ * ordre déclaré et du retrait d'une coordonnée (ex. devenue l'axe).
+ */
+export interface ValeursDetailMulti {
+  /** Les valeurs retenues d'une coordonnée, dans l'ordre déclaré de la ressource. */
+  valeursChoisies(coordName: string): string[]
+  /** Toutes les valeurs retenues par coordonnée. */
+  choisies(): Readonly<Record<string, readonly string[]>>
+  /** Vrai quand cette coordonnée a un état retenu (même vide) pour la ressource courante. */
+  definie(coordName: string): boolean
+  /** Initialise les valeurs retenues depuis les coordonnées initiales d'un choix (présélection/défaut). */
+  initialiser(
+    resource: FigureDiscoveryResource,
+    coords: Record<string, string>,
+    excepter?: (coordName: string) => boolean,
+  ): void
+  /** Bascule une valeur d'une coordonnée déclarée (l'ordre déclaré est conservé). */
+  basculer(coordName: string, valeur: string, declarees: readonly { value: string }[]): void
+  /** Fixe les valeurs retenues d'une coordonnée (ex. remplacement d'une série, choix unique). */
+  definir(coordName: string, valeurs: readonly string[]): void
+  /** Retire une coordonnée de l'état (ex. devenue l'axe d'une Courbe). */
+  retirer(coordName: string): void
+  /** Réinitialise l'état du détail. */
+  vider(): void
+}
+
+export function creerValeursDetailMulti(): ValeursDetailMulti {
+  const parCoord = ref<Record<string, readonly string[]>>({})
+
+  function valeursChoisies(coordName: string): string[] {
+    return [...(parCoord.value[coordName] ?? [])]
+  }
+  function choisies(): Readonly<Record<string, readonly string[]>> { return parCoord.value }
+  function definie(coordName: string): boolean {
+    return Object.prototype.hasOwnProperty.call(parCoord.value, coordName)
+  }
+  function initialiser(
+    resource: FigureDiscoveryResource,
+    coords: Record<string, string>,
+    excepter?: (coordName: string) => boolean,
+  ): void {
+    const next: Record<string, string[]> = {}
+    for (const coord of resource.cellule?.coordinates ?? []) {
+      if (excepter?.(coord.name)) continue
+      const choisi = coords[coord.name]
+      next[coord.name] = choisi ? [choisi] : []
+    }
+    parCoord.value = next
+  }
+  function basculer(coordName: string, valeur: string, declarees: readonly { value: string }[]): void {
+    parCoord.value = {
+      ...parCoord.value,
+      [coordName]: basculerValeurDeclaree(valeursChoisies(coordName), declarees, valeur),
+    }
+  }
+  function definir(coordName: string, valeurs: readonly string[]): void {
+    parCoord.value = { ...parCoord.value, [coordName]: [...valeurs] }
+  }
+  function retirer(coordName: string): void {
+    if (!definie(coordName)) return
+    const next = { ...parCoord.value }
+    delete next[coordName]
+    parCoord.value = next
+  }
+  function vider(): void {
+    if (Object.keys(parCoord.value).length) parCoord.value = {}
+  }
+  return { valeursChoisies, choisies, definie, initialiser, basculer, definir, retirer, vider }
+}
+
 /** Les règles propres à une marque pour la sélection multiple partagée du catalogue (#1574). */
 export interface ReglesSelectionMultiple {
   /**
@@ -202,16 +281,33 @@ export interface ReglesSelectionMultiple {
    * d'unité, jugés sur le brouillon et la sélection en cours (ordre d'ajout).
    */
   raisonIndisponible(hit: ChoixRessource): string | null
+  /**
+   * La raison pour laquelle la Cellule de ce choix n'est pas résoluble d'un
+   * clic multiple (détail incomplet, axe à désigner), quand la ligne reste
+   * disponible pour l'addition simple (#1574). Null seulement si une Cellule
+   * existe.
+   */
+  raisonCellule?(hit: ChoixRessource): string | null
   /** Ajoute les Cellules au brouillon en UN changement (une opération de figure) ; true si appliqué. */
   ajouter(cells: readonly FigureCell[]): boolean
   /** Le libellé de l'action d'ajout pour n Cellules sélectionnées. */
   libelle(nombre: number): string
 }
 
-/** La clé d'identité d'un choix catalogue : la ressource et sa valeur recherchée, jamais sa place. */
+/**
+ * La clé d'identité d'un choix catalogue : sa Cellule de référence (ressource
+ * et coordonnées du point par défaut déclaré), jamais le texte de la recherche
+ * ni une présélection (#1574). Deux recherches différentes sur la même ligne
+ * désignent le même choix ; vider la recherche le laisse sélectionné.
+ */
 function cleChoix(hit: ChoixRessource): string {
-  const preselect = hit.preselect ? `${hit.preselect.coordinate}\u0000${hit.preselect.value}` : ''
-  return `${hit.resource.resource_id}\u0000${preselect}`
+  const point = hit.resource.cellule?.default_point ?? {}
+  const entrees = (hit.resource.cellule?.coordinates ?? [])
+    .map((coord) => coord.name)
+    .filter((name) => typeof point[name] === 'string')
+    .sort()
+    .map((name) => `${name}=${point[name]}`)
+  return `${hit.resource.resource_id}\u0000${entrees.join('\u0001')}`
 }
 
 /**
@@ -236,6 +332,19 @@ export function creerSelectionMultiple(regles: ReglesSelectionMultiple): Selecti
     if (estSelectionne(hit)) return true
     if (regles.raisonIndisponible(hit)) return false
     return regles.cellule(hit) !== null
+  }
+  /**
+   * La raison pour laquelle la bascule de ce choix est indisponible : la ligne
+   * grisée (unité, axe, éligibilité) ou la Cellule non résoluble d'un clic
+   * multiple (détail incomplet, axe à désigner) — jamais un grisage muet (#1574).
+   */
+  function raisonNonSelectionnable(hit: ChoixRessource): string | null {
+    const raisonLigne = regles.raisonIndisponible(hit)
+    if (raisonLigne) return raisonLigne
+    if (regles.cellule(hit) === null) {
+      return regles.raisonCellule?.(hit) ?? FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT
+    }
+    return null
   }
   function basculer(hit: ChoixRessource): void {
     const index = indexDe(hit)
@@ -267,6 +376,7 @@ export function creerSelectionMultiple(regles: ReglesSelectionMultiple): Selecti
     get cellules() { return cellules() },
     estSelectionne,
     estSelectionnable,
+    raisonNonSelectionnable,
     basculer,
     vider,
     libelleAjouter: () => regles.libelle(choix.value.length),
