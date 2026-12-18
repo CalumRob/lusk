@@ -12,6 +12,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import { entreesLegendeBarres, prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
+import { LONGUEUR_MAX_LIBELLE, tronquerLibelle } from '../cahier/figure/core/noms'
 import { paletteCategorielleFigure } from '../cahier/figure/couleurFigure'
 import { categoriesFigure } from '../cahier/figure/couleurFigure'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
@@ -431,6 +432,15 @@ describe('Figure de Barres — noms partagés', () => {
     expect(model.bars[0]!.name).toBe('Mon nom à moi')
     expect(model.bars[0]!.customLabel).toBe(true)
     expect(model.bars[1]!.name).toBe('Commune B')
+  })
+
+  it('tronque un libellé trop long avec une ellipse, sous la longueur maximale', () => {
+    expect(tronquerLibelle('Court')).toBe('Court')
+    const long = 'a'.repeat(LONGUEUR_MAX_LIBELLE + 10)
+    const coupe = tronquerLibelle(long)
+    expect(coupe.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+    expect(coupe.endsWith('…')).toBe(true)
+    expect(tronquerLibelle(long, 8)).toBe('aaaaaaa…')
   })
 
   it('le préfixe commun se calcule mot à mot, jamais au caractère près', () => {

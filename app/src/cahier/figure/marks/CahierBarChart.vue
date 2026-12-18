@@ -33,7 +33,7 @@ import {
   FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_MODIFIER_NOM_LABEL, FIGURE_BARRES_NOM_AUTO_LABEL,
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
-import { sansPrefixe } from '@/cahier/figure/barres/modele'
+import { LONGUEUR_MAX_LIBELLE, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
@@ -206,42 +206,57 @@ const maxLignes = computed(() => (horizontale.value
   ? Math.max(6, Math.floor((zoneNoms.value - 16) / LARGEUR_CARACTERE))
   : Math.max(4, Math.floor((creneauColonnes.value - 12) / LARGEUR_CARACTERE))))
 
-function couper(texte: string, max: number): string {
-  if (texte.length <= max) return texte
-  return `${texte.slice(0, Math.max(1, max - 1)).trimEnd()}…`
-}
-
 /** Enroule un nom ; au-delà du maximum, la dernière ligne est coupée. */
 function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[] {
+  const borne = Math.max(1, maxChars)
   const mots = texte.split(/\s+/).filter(Boolean)
+  // Un mot plus long que la ligne est découpé pour ne jamais déborder du cadre.
+  const morceaux: string[] = []
+  for (const mot of mots) {
+    if (mot.length <= borne) { morceaux.push(mot); continue }
+    for (let i = 0; i < mot.length; i += borne) morceaux.push(mot.slice(i, i + borne))
+  }
   const lignes: string[] = []
   let courant = ''
-  for (const mot of mots) {
+  for (const mot of morceaux) {
     const essai = courant ? `${courant} ${mot}` : mot
-    if (essai.length <= maxChars || !courant) { courant = essai; continue }
+    if (essai.length <= borne || !courant) { courant = essai; continue }
     lignes.push(courant)
     courant = mot
   }
   if (courant) lignes.push(courant)
+  if (!lignes.length) return ['']
   if (lignes.length <= maxLignesNom) return lignes
   const garde = lignes.slice(0, maxLignesNom - 1)
-  garde.push(couper(lignes.slice(maxLignesNom - 1).join(' '), maxChars))
+  garde.push(tronquerLibelle(lignes.slice(maxLignesNom - 1).join(' '), borne))
   return garde
 }
 
 /**
- * Inclinées à 45°, les étiquettes se montrent ENTIÈRES (#1369) : ni ellipse ni
- * coupe — la marge du bas (et celle de gauche pour la première barre) grandit
- * de la projection du plus long libellé, dans la Figure.
+ * La place d'une étiquette inclinée à 45° : la marge du bas (et celle de
+ * gauche) grandit de la projection du plus long libellé, dans la limite de la
+ * Figure ; au-delà, l'étiquette est tronquée pour rester dans son cadre.
  */
-const plusLongNom = computed(() => groupesDessines.value.reduce((maximum, groupe) => Math.max(maximum, groupe.name.length), 0))
+const plusLongNom = computed(() => groupesDessines.value.reduce(
+  (maximum, groupe) => Math.max(maximum, Math.min(groupe.name.length, LONGUEUR_MAX_LIBELLE)), 0,
+))
 const debordementIncline = computed(() => plusLongNom.value * LARGEUR_CARACTERE * Math.SQRT1_2)
+
+/** Longueur maximale d'une étiquette inclinée qui reste dans la boîte de la Figure. */
+function longueurMaxIncline(indexGroupe: number): number {
+  const y = marges.value.top + zone.value.hauteur + 18
+  const x = xNom(indexGroupe)
+  const parBas = Math.max(0, hauteurTotale.value - y - 2)
+  const parGauche = Math.max(0, x - 2)
+  const caracteres = Math.floor(Math.min(parBas, parGauche) / (LARGEUR_CARACTERE * Math.SQRT1_2))
+  return Math.max(1, Math.min(LONGUEUR_MAX_LIBELLE, caracteres))
+}
 
 function lignesNom(indexGroupe: number): string[] {
   const nom = groupesDessines.value[indexGroupe]?.name ?? ''
-  if (horizontale.value) return envelopper(nom, maxLignes.value, 3)
-  if (tourner.value) return [nom]
-  return envelopper(nom, maxLignes.value, 3)
+  if (horizontale.value) return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
+  if (tourner.value) return [tronquerLibelle(nom, longueurMaxIncline(indexGroupe))]
+  return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
 }
 
 const basNoms = computed(() => {

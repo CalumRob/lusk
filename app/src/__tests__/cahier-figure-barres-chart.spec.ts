@@ -342,6 +342,51 @@ describe('CahierBarChart', () => {
     expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
   })
 
+  it('un nom très long est tronqué avec une ellipse, et son nom complet reste dans l’infobulle et le titre SVG', async () => {
+    const long = 'Résidences principales dans la commune et ses alentours immédiats'
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: [{ ...modele().bars[0]!, name: long }, modele().bars[1]!] }) },
+    })
+    const etiquette = wrapper.find('[data-nom-barre="b1"]')
+    const texteAffiche = etiquette.findAll('tspan').map((tspan) => tspan.text()).join(' ')
+    expect(texteAffiche).toContain('…')
+    expect(texteAffiche.length).toBeLessThan(long.length)
+    expect(etiquette.find('title').text()).toBe(long)
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain(long)
+  })
+
+  it('avec 61 barres dans un aperçu bas, les étiquettes inclinées restent dans la boîte de la figure', () => {
+    const long = 'CA de la Presqu’île de Guérande'
+    const barres = Array.from({ length: 61 }, (_, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `${long} ${i}`,
+    }))
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: barres, inclineLabels: true }), height: 'normal', heightPx: 170 },
+    })
+    const viewBox = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number)
+    const largeur = viewBox[2]!
+    const hauteur = viewBox[3]!
+    const etiquettes = wrapper.findAll('.cahier-barres__nom')
+    expect(etiquettes).toHaveLength(61)
+    let tronquee = false
+    for (const etiquette of etiquettes) {
+      const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+      if (texte.includes('…')) tronquee = true
+      const x = Number(etiquette.attributes('x'))
+      const y = Number(etiquette.attributes('y'))
+      const transform = etiquette.attributes('transform') ?? ''
+      if (transform.includes('rotate(-45')) {
+        const longeurPx = texte.length * 7.4 * Math.SQRT1_2
+        expect(x - longeurPx).toBeGreaterThanOrEqual(0)
+        expect(y + longeurPx).toBeLessThanOrEqual(hauteur)
+      }
+      expect(x).toBeLessThanOrEqual(largeur)
+      expect(etiquette.find('title').text()).toContain(long)
+    }
+    expect(tronquee).toBe(true)
+  })
+
   it('inclinée, une étiquette longue se montre entière : la marge du bas grandit, jamais d’ellipse', () => {
     const long = 'Résidences principales dans la commune'
     const incline = mount(CahierBarChart, {

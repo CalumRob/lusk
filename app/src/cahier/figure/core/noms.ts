@@ -39,6 +39,20 @@ export function sansPrefixe(label: string, prefixe: string): string {
   return resteSansPrefixe(label, prefixe) || label
 }
 
+/** Longueur maximale d'un nom de barre ou de série affiché sur le dessin. */
+export const LONGUEUR_MAX_LIBELLE = 40
+
+/**
+ * Tronque un libellé affiché à `max` caractères, ellipse comprise. Le nom
+ * complet reste porté par le modèle (infobulle, légende, lecture).
+ */
+export function tronquerLibelle(texte: string, max: number = LONGUEUR_MAX_LIBELLE): string {
+  if (max <= 0) return ''
+  if (texte.length <= max) return texte
+  if (max === 1) return '…'
+  return `${texte.slice(0, max - 1).trimEnd()}…`
+}
+
 interface EntreeNom {
   nom: string
   territoire?: string | null
