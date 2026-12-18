@@ -59,7 +59,7 @@ export const LIBELLES_DIRECTION: Record<DirectionRang, string> = {
 }
 
 /** La documentation éditoriale d'un indicateur — la moitié « ce que ça mesure » du registre. */
-export interface IndicateurMethodes {
+interface IndicateurMethodes {
   /** Le label d'affichage (les termes de CONTEXT.md). */
   label: string
   /** Ce que l'indicateur mesure, son concept — en français public. */
@@ -80,7 +80,7 @@ export interface IndicateurMethodes {
 }
 
 /** Une lecture d'une Story — une classification publiée et son explication factuelle. */
-export interface LectureStory {
+interface LectureStory {
   /** La classification de la payload (ground truth) que cette lecture documente. */
   clef: string
   /** Le nom d'affichage de la lecture, en français public. */
@@ -90,10 +90,10 @@ export interface LectureStory {
 }
 
 /** L'état de publication d'une Story — publiée, ou en pause (note Méthodes, non publiée). */
-export type StatutStory = 'publiee' | 'en-pause'
+type StatutStory = 'publiee' | 'en-pause'
 
 /** La documentation éditoriale d'une Story — un indicateur approfondi. */
-export interface StoryMethodes {
+interface StoryMethodes {
   /** La clé de la Story (le story_key cible du modèle — payload en migration). */
   clef: string
   /** Le titre d'affichage (les termes de CONTEXT.md). */
@@ -107,7 +107,7 @@ export interface StoryMethodes {
 }
 
 /** La documentation d'un thème construit : ses indicateurs + ses Stories. */
-export interface ThemeMethodes {
+interface ThemeMethodes {
   indicateurs: Record<string, IndicateurMethodes>
   stories: StoryMethodes[]
   /**
@@ -127,7 +127,7 @@ export interface ThemeMethodes {
 }
 
 /** Une entrée de l'horloge lente — une donnée que l'instantané consomme. */
-export interface EntreeHorlogeLente {
+interface EntreeHorlogeLente {
   /** La donnée consommée, en français public (jamais un nom d'artefact). */
   donnee: string
   /** À quelle fréquence la donnée bouge chez son producteur. */
@@ -137,7 +137,7 @@ export interface EntreeHorlogeLente {
 }
 
 /** L'horloge lente d'un thème — le fait de première classe de l'instantané. */
-export interface HorlogeLenteMethodes {
+interface HorlogeLenteMethodes {
   /** Ce que le flagship consomme, en une phrase. */
   consommation: string
   /** Les entrées de l'instantané — à quelle fréquence chacune bouge. */
@@ -152,7 +152,7 @@ export interface HorlogeLenteMethodes {
  * horloges différentes, le thème le dit. La même forme que l'horloge lente
  * (consommation, entrées, déclencheur) — une entrée par horloge.
  */
-export interface DeuxHorlogesMethodes {
+interface DeuxHorlogesMethodes {
   /** Ce que les deux horloges du thème sont, en une phrase. */
   consommation: string
   /** Les horloges — ce qui bouge sur chacune, à quelle fréquence, la référence. */
@@ -172,7 +172,7 @@ export function ancreIndicateur(clef: string): string {
 }
 
 /** Un indicateur qui consomme un jeu — la ligne de la matrice (issue #336). */
-export interface IndicateurConsommateur {
+interface IndicateurConsommateur {
   /** La clé de payload — l'ancre #indicateur-<clef> du bloc de documentation. */
   clef: string
   /** Le label d'affichage (le même que le bloc). */

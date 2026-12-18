@@ -7,7 +7,7 @@ import type { Territoire } from '@/payload/types'
  * cohort, ranks, statistics and availability stay producer-owned in the
  * reference and comparison contracts. Never infer a coastline here.
  */
-export const LITTORAL_SCOPE_LABELS: Readonly<Record<'C' | 'NC', string>> = {
+const LITTORAL_SCOPE_LABELS: Readonly<Record<'C' | 'NC', string>> = {
   C: 'communes littorales bretonnes',
   NC: 'communes non littorales bretonnes',
 }

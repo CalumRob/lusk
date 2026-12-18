@@ -17,7 +17,7 @@ import {
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { cellulesFiltre, lecturesFiltre, niveauxMembresFiltre, type FiltreSpecData } from './filtreNotions'
 
-export interface CoucheFiltreLecture {
+interface CoucheFiltreLecture {
   filtre: FiltreSpecData | undefined
   cellulesRecalcul: Array<{ cell: FigureCell; niveauCible: FigureLevel }>
 }
@@ -47,7 +47,7 @@ export function ajouteLecturesFiltre(
 }
 
 /** La résolution d'une Cellule : sa valeur, ou la raison de son absence. */
-export interface Resolution {
+interface Resolution {
   value: number | null
   reason: string | null
 }

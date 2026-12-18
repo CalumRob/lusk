@@ -31,7 +31,7 @@ export function kindStatistiqueCohorte(cohorte: AdmittedCohort): KindStatistique
   return cohorte.combinaison ?? null
 }
 
-export interface EntreeComparaisonCohorte {
+interface EntreeComparaisonCohorte {
   /** Cohorte de niveau entier au niveau du focal (valeurs et statuts de la loi). */
   readonly cohorte: AdmittedCohort
   /** Cohortes des autres niveaux officiels, pour le raccourci EPCI/département/région. */
@@ -43,7 +43,7 @@ export interface EntreeComparaisonCohorte {
   readonly direction?: DirectionRang
 }
 
-export interface StatistiqueComparee {
+interface StatistiqueComparee {
   readonly kind: KindStatistiqueCohorte
   readonly valeur: number | null
   readonly eligibles: number
@@ -52,7 +52,7 @@ export interface StatistiqueComparee {
   readonly genre: GenreNombre | null
 }
 
-export interface ResultatComparaisonCohorte {
+interface ResultatComparaisonCohorte {
   readonly focal: {
     readonly value: number | null
     readonly status: CelluleStatus | null

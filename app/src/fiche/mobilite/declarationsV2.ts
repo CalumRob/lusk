@@ -7,7 +7,7 @@
 import { cleDemandeCellule, type CelluleLevel, type CelluleRefRead, type CelluleScope } from '@/cellules'
 import type { Catalogue } from '@/donnees'
 
-export interface CollecteurDeclarations {
+interface CollecteurDeclarations {
   readonly reads: readonly CelluleRefRead[]
   ajouter(
     resource: string,

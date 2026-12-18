@@ -42,14 +42,14 @@ export interface DescripteurPersistanceMarque {
 }
 
 /** Registre des facettes de persistance, clé = mark. */
-export const REGISTRE_PERSISTANCE_MARQUES: Partial<Record<FigureMark, DescripteurPersistanceMarque>> = {
+const REGISTRE_PERSISTANCE_MARQUES: Partial<Record<FigureMark, DescripteurPersistanceMarque>> = {
   point: persistanceNuage,
   bar: persistanceBarres,
   line: persistanceCourbe,
 }
 
 /** Facette de persistance d'une marque, ou undefined si la marque n'en a pas. */
-export function descripteurPersistanceOptionnel(mark: FigureMark): DescripteurPersistanceMarque | undefined {
+function descripteurPersistanceOptionnel(mark: FigureMark): DescripteurPersistanceMarque | undefined {
   return REGISTRE_PERSISTANCE_MARQUES[mark]
 }
 

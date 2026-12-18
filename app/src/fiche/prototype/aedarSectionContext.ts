@@ -13,7 +13,7 @@ import type { CahierComparisonState } from './cahierSectionRenderers'
  * Equipment identity stays with the explorer (its only consumer). All section
  * compositions share these refs; replacing evidence never creates new controls.
  */
-export interface AedarSectionContext {
+interface AedarSectionContext {
   selectedModes: Ref<AedarRampMode[]>
   comparisonVisible: Ref<boolean>
   comparisonEligible: Readonly<Ref<boolean>>

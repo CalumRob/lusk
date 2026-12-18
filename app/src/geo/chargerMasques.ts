@@ -15,23 +15,23 @@ import { PayloadError } from '../payload/validate'
 import type { CollectionMasque, Masques } from './types'
 
 /** The minimal Response surface the loader needs (fetch() satisfies it). */
-export interface ReponseFetch {
+interface ReponseFetch {
   ok: boolean
   status: number
   json(): Promise<unknown>
 }
 
-export type FetchImpl = (url: string) => Promise<ReponseFetch>
+type FetchImpl = (url: string) => Promise<ReponseFetch>
 
-export interface ChargerMasquesOptions {
+interface ChargerMasquesOptions {
   /** Base of the /data/ hosting — defaults to '/data/' (nginx alias). */
   baseUrl?: string
   /** Injected for tests; defaults to the real fetch. */
   fetchImpl?: FetchImpl
 }
 
-export const FICHIERS_MASQUES = ['communes', 'epcis', 'departements'] as const
-export type NomFichierMasque = (typeof FICHIERS_MASQUES)[number]
+const FICHIERS_MASQUES = ['communes', 'epcis', 'departements'] as const
+type NomFichierMasque = (typeof FICHIERS_MASQUES)[number]
 
 function estObjet(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x)

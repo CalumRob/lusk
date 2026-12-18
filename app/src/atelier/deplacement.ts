@@ -11,7 +11,7 @@
 
 import { ref, type Ref } from 'vue'
 
-export interface GlisserDeposer {
+interface GlisserDeposer {
   /** L'identité en cours de glissement, ou null. */
   readonly glissee: Ref<string | null>
   commencer(id: string, event: Event): void

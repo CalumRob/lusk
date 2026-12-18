@@ -16,7 +16,7 @@ import type {
 } from './cahierExportCapture'
 import type { CahierExportAvailability } from './cahierPdfExport'
 
-export interface CahierExportVenue {
+interface CahierExportVenue {
   /** Capture the current effective state of one mounted section, or null when absent. */
   captureSection(sectionKey: string): CahierExportCapture | null
   /** Cheap reactive availability read for one section, without cloning its evidence. */
@@ -41,12 +41,12 @@ const CAHIER_EXPORT_SECTION_KEY: InjectionKey<string> =
 const CAHIER_EXPORT_SLOT_KEY: InjectionKey<string> =
   Symbol('Cahier export capture slot')
 
-export type CahierExportCaptureBuilder = (
+type CahierExportCaptureBuilder = (
   sectionKey: string,
   publications: readonly CahierExportPublication[],
 ) => CahierExportCapture | null
 
-export type CahierExportAvailabilityBuilder = (
+type CahierExportAvailabilityBuilder = (
   sectionKey: string,
   publications: readonly CahierExportPublication[],
 ) => CahierExportAvailability | null
@@ -77,9 +77,6 @@ export function provideCahierExportVenue(
 }
 
 /** Consume the public capture seam from the same shared path (PDF controller). */
-export function useCahierExportVenue(): CahierExportVenue | null {
-  return inject(CAHIER_EXPORT_CAPTURE_KEY, null)
-}
 
 /** Called by the renderless section scope, one per rendered section. */
 export function useCahierExportSectionRegistration(sectionKey: string): void {
@@ -95,7 +92,7 @@ export function useCahierExportSectionRegistration(sectionKey: string): void {
   })
 }
 
-export interface CahierExportSlotContext {
+interface CahierExportSlotContext {
   readonly sectionKey: string
   readonly slotPath: string
 }

@@ -22,12 +22,12 @@ export const FILIGRANE_LARGEUR = {
   maxPx: 680,
 } as const
 
-export interface BornesLargeur {
+interface BornesLargeur {
   min: number
   max: number
 }
 
-export interface ZoneFiligrane {
+interface ZoneFiligrane {
   largeur: number
   hauteur: number
 }

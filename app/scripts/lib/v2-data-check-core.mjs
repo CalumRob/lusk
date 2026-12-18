@@ -56,7 +56,7 @@ export function analyserRequete (chemin, origin = 'http://127.0.0.1') {
   }
 }
 
-export function cheminValeurs (id, typequ) {
+function cheminValeurs (id, typequ) {
   const base = `/api/v2/values/${encodeURIComponent(id)}`
   return typequ ? `${base}?typequ=${encodeURIComponent(typequ)}` : base
 }
@@ -101,7 +101,7 @@ export function installerFetchV2 (origin, layerRequests) {
 
 /* --------------------------------------------------------------- independent geometry and statistics */
 
-export function memesCoordonnees (a = {}, b = {}) {
+function memesCoordonnees (a = {}, b = {}) {
   const ka = Object.keys(a)
   const kb = Object.keys(b)
   return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k])
@@ -117,7 +117,7 @@ export function approxEgal (attendu, observe) {
   return Math.abs(attendu - observe) <= 1e-9 * Math.max(1, Math.abs(attendu))
 }
 
-export function combinaisonIndependante (descripteur, coordonnees) {
+function combinaisonIndependante (descripteur, coordonnees) {
   const declaration = descripteur.combinaison
   if (typeof declaration === 'string') return declaration
   if (declaration && typeof declaration === 'object' && !Array.isArray(declaration)) {
@@ -135,7 +135,7 @@ export function combinaisonIndependante (descripteur, coordonnees) {
   throw new Error(`combinaison absente pour ${descripteur.resource_id}`)
 }
 
-export function membresEligiblesComposante (rawRow, indices) {
+function membresEligiblesComposante (rawRow, indices) {
   const retenus = []
   for (const index of indices) {
     if (rawRow.statuses[index] !== 'measured') continue
@@ -148,7 +148,7 @@ export function membresEligiblesComposante (rawRow, indices) {
   return retenus
 }
 
-export function membresEligiblesValeur (rawRow, indices) {
+function membresEligiblesValeur (rawRow, indices) {
   const retenus = []
   for (const index of indices) {
     if (rawRow.statuses[index] !== 'measured') continue

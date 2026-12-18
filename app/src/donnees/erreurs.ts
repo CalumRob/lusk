@@ -8,7 +8,7 @@
  * silent empty result.
  */
 
-export type CodeErreurDonnees =
+type CodeErreurDonnees =
   | 'introuvable'
   | 'reponse_trop_grande'
   | 'reference_perimee'
@@ -18,7 +18,7 @@ export type CodeErreurDonnees =
   | 'http'
   | 'filtre_invalide'
 
-export interface DetailsErreurDonnees {
+interface DetailsErreurDonnees {
   readonly statut?: number
   readonly chemin?: string
   readonly codeApi?: string
@@ -60,7 +60,7 @@ export class ErreurReponseTropGrande extends ErreurDonnees {
   }
 }
 
-export type OrigineReferencePerimee = 'http_409' | 'reference_divergente' | 'session_invalidee'
+type OrigineReferencePerimee = 'http_409' | 'reference_divergente' | 'session_invalidee'
 
 /**
  * A 409, a response aligned to another reference than the session's, or any

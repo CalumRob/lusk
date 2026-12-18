@@ -1,4 +1,4 @@
-export interface PoliceDeclaree {
+interface PoliceDeclaree {
   id: string
   label: string
   cssValue: string
@@ -12,7 +12,6 @@ export const POLICES_DECLAREES: readonly PoliceDeclaree[] = [
   { id: 'mozilla-headline', label: 'Mozilla Headline', cssValue: 'var(--font-mozilla-headline)', token: '--font-mozilla-headline' },
 ]
 
-export const POLICE_PAR_DEFAUT = 'var(--font-mozilla-text)'
 
 function clePolice(valeur: string): string {
   let v = valeur.trim()

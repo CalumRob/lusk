@@ -23,21 +23,14 @@ import type {
 } from './cahierExportAdapters'
 import type { MesureTexte } from './cahierPdfMesure'
 import { plierTexte, tronquerParMesure } from './cahierPdfMesure'
-import { PALETTE_PDF, couleurPdf } from './cahierPdfPalette'
+import { couleurPdf } from './cahierPdfPalette'
 import { ROLE_PDF, mmDepuisCssPx } from './cahierPdfGrammaire'
 
-export const TAILLE_TABLEAU = {
-  titre: ROLE_PDF.titreTableau.taille,
-  entete: ROLE_PDF.enteteTableauSous.taille,
-  enteteMode: ROLE_PDF.enteteTableauMode.taille,
-  cellule: ROLE_PDF.valeurTableau.taille,
-  libelle: ROLE_PDF.libelleTableau.taille,
-} as const
 
-export const INDISPONIBLE = 'Indisponible'
-export const INDISPONIBLE_ABREGEE = 'Indisp.'
+const INDISPONIBLE = 'Indisponible'
+const INDISPONIBLE_ABREGEE = 'Indisp.'
 export const EXPLICATION_INDISPONIBLE = 'Indisp. : valeur indisponible.'
-export const RANG_ABSENT = '—'
+const RANG_ABSENT = '—'
 
 /**
  * One owned box model for the table caption/header, consumed by the composer's
@@ -79,7 +72,7 @@ export const ESPACE_TABLEAU = {
   remplissageLigneMm: 1.8,
 } as const
 
-export type RoleColonneTableauPdf = 'valeur' | 'rang'
+type RoleColonneTableauPdf = 'valeur' | 'rang'
 
 export interface ColonneTableauPdf {
   /** Stable key: the source column key, or `${source}:rang`. */
@@ -146,7 +139,7 @@ export interface GroupeEnteteTableauPdf {
   readonly labelLines: readonly string[]
 }
 
-export interface OptionsTableauPdf {
+interface OptionsTableauPdf {
   readonly mesure: MesureTexte
   readonly largeurDisponible: number
   /** The focal territory's exact public name; only that header may ellipsize. */
@@ -762,9 +755,3 @@ export function hauteurEnteteTableau(
     + (continued ? ESPACE_TABLEAU.suiteMm : 0)
 }
 
-export const COULEURS_TABLEAU_PDF = {
-  ink: PALETTE_PDF.ink,
-  muted: PALETTE_PDF.muted,
-  rule: PALETTE_PDF.borderLight,
-  groupRule: PALETTE_PDF.muted,
-} as const

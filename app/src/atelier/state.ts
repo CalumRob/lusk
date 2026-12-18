@@ -80,7 +80,7 @@ export interface AtelierState {
 }
 
 export const STATE_VERSION = 1 as const
-export const DEFAULT_TITLE = 'Atelier'
+const DEFAULT_TITLE = 'Atelier'
 
 export function emptyAtelierState(): AtelierState {
   return { v: STATE_VERSION, title: DEFAULT_TITLE, blocks: [] }

@@ -7,8 +7,5 @@
 export {
   acquireCelluleRefs, cleDemandeCellule, planCelluleRefs, prefetchCelluleRefs, type AcquisitionOptions,
 } from './acquisition'
-export { cellKey, type CellRef } from './identite'
-export type {
-  AdmittedCohort, CelluleDemand, CelluleLevel, CelluleRefRead, CelluleScope,
-  CohortAvailability, CohortSource, CohortValue,
-} from './types'
+export { cellKey } from './identite'
+export type { AdmittedCohort, CelluleLevel, CelluleRefRead, CelluleScope, CohortValue } from './types'

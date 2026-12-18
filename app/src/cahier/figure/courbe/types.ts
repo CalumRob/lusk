@@ -85,19 +85,8 @@ export function normaliserPartCourbe(spec: FigureCourbeSpecBrute): FigureCourbeS
 }
 
 /** Une valeur de l'axe telle que la découverte la déclare : sa clé et son libellé. */
-export interface FigureCourbeAxeValeur {
-  value: string
-  label: string
-  unit: string | null
-}
 
 /** La coordonnée d'axe résolue : son nom, son intitulé lecteur, ses valeurs ordonnées. */
-export interface FigureCourbeAxe {
-  name: string
-  label: string
-  unit: string | null
-  values: readonly FigureCourbeAxeValeur[]
-}
 
 /** Un point rendu : sa valeur publiée, ou sa raison d'absence — jamais un zéro inventé. */
 export interface FigureCourbePointModel {

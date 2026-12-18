@@ -48,9 +48,9 @@ export function celluleStatusReason(status: CelluleStatus): string | null {
  * `missing` (the default) says the value is missing, never zero; `no` says a
  * closed membership list, where an absent member is a declared « non ».
  */
-export type AbsenceRule = 'missing' | 'no'
+type AbsenceRule = 'missing' | 'no'
 
-export function isAbsenceRule(value: unknown): value is AbsenceRule {
+function isAbsenceRule(value: unknown): value is AbsenceRule {
   return value === 'missing' || value === 'no'
 }
 

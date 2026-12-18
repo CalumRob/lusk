@@ -26,12 +26,10 @@ export function aedarWaffleTitre(horizonMinutes: number = AEDAR_PROTOTYPE_HORIZO
 export const AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU = 'B207'
 
 /** Section labels are stable editorial content, shared by the ready and pending skeletons (#769). */
-export const AEDAR_CAR_OVERVIEW_SECTION_LABEL = 'L’offre accessible en voiture'
-export const AEDAR_ACCESS_SECTION_LABEL = 'La ville du 1/12, du 1/6, du 1/4 et du 1/3 d’heure'
-export const AEDAR_EQUIPMENT_PROFILE_SECTION_LABEL = 'Au moins un quart des adresses'
-export const AEDAR_EQUIPMENT_EXPLORER_SECTION_LABEL = 'Bac à sable'
-export const AEDAR_SUMMARY_UNAVAILABLE_MESSAGE = 'Les données AEDAR ne sont pas disponibles.'
-export const AEDAR_DETAIL_UNAVAILABLE_MESSAGE = 'Les détails AEDAR ne sont pas disponibles.'
+const AEDAR_CAR_OVERVIEW_SECTION_LABEL = 'L’offre accessible en voiture'
+const AEDAR_ACCESS_SECTION_LABEL = 'La ville du 1/12, du 1/6, du 1/4 et du 1/3 d’heure'
+const AEDAR_EQUIPMENT_PROFILE_SECTION_LABEL = 'Au moins un quart des adresses'
+const AEDAR_EQUIPMENT_EXPLORER_SECTION_LABEL = 'Bac à sable'
 
 /**
  * App-owned presentation descriptors (key/label/unit) of the two car-overview
@@ -61,6 +59,7 @@ export interface AedarReferenceEvidence {
   label: string
 }
 
+/** A producer-declared reference target behind the comparison lines. */
 export interface AedarEquipmentReferenceTarget {
   territory: { type: string; id: string }
   label: string
@@ -384,7 +383,7 @@ export function aedarCarAccessOverviewSection(
  * map slot (fixed geometry). Pending roles reserve their own presentation, but
  * every numeric reading and provenance stays unknown. Never a fabricated fact.
  */
-export function aedarPendingCarAccessOverviewSection(territory: TerritoryIdentity,
+function aedarPendingCarAccessOverviewSection(territory: TerritoryIdentity,
   options: { sourcePending?: boolean; comparisonPending?: boolean } = {},
 ): AedarCarAccessOverviewSection {
   const horizonMinutes = AEDAR_PROTOTYPE_HORIZON_MINUTES
@@ -410,7 +409,7 @@ export function aedarPendingCarAccessOverviewSection(territory: TerritoryIdentit
 }
 
 /** The ordered access profile is a distinct section, not another figure in the access/ramp section. */
-export function aedarEquipmentProfileSection(data: AedarReady): AedarEquipmentProfileSection {
+function aedarEquipmentProfileSection(data: AedarReady): AedarEquipmentProfileSection {
   const availability = classifyAedarEquipmentTypes(data.facts, {
     horizonMinutes: AEDAR_PROTOTYPE_HORIZON_MINUTES,
   }).status

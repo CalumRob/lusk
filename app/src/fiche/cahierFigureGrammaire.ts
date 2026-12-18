@@ -92,7 +92,6 @@ export function cahierFigureStyle(geometry: CahierFigureGeometry): Record<string
 }
 
 /** Variables CSS du cadre — les adaptateurs n'ont pas à recopier le viewBox. */
-export const CAHIER_FIGURE_STYLE = cahierFigureStyle(CAHIER_FIGURE_GEOMETRY)
 
 /** Shared map-panel geometry used by the map breakout and blank map slots. */
 export const CAHIER_MAP_LAYOUT_STYLE = {
@@ -129,7 +128,7 @@ export const CAHIER_FIGURE_AXIS = {
   yLabelBaseline: 4,
 } as const
 
-export interface CahierIntegerYAxisScale {
+interface CahierIntegerYAxisScale {
   readonly minimum: number
   readonly maximum: number
   readonly ticks: readonly number[]
@@ -209,7 +208,7 @@ export interface CahierGroupedVerticalBarFigureData {
   formatAxisTick?: (value: number) => string
 }
 
-export interface CahierFigureTickOptions {
+interface CahierFigureTickOptions {
   grading?:
     | { kind: 'adaptive'; targetCount?: number }
     | { kind: 'fixed'; step: number; maximumGap?: number }
@@ -261,7 +260,7 @@ function approximateLabelWidth(label: string): number {
 }
 
 /** Suppress only labels whose occupied box collides with protected positions. */
-export function etiquettesGraduationSansChevauchement(
+function etiquettesGraduationSansChevauchement(
   ticks: readonly CahierFigureAxisTick[],
   protectedPositions: readonly number[],
   minimumGap = 8,

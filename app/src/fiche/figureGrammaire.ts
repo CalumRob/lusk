@@ -19,7 +19,7 @@ import type { DirectionRang } from '@/methodes/indicateurs'
 import type { Theme } from '@/payload/types'
 
 /** Le glyphe de direction — ▲ = plus la valeur est haute, meilleur est le rang ; ▼ = l'inverse. */
-export type GlypheDirection = '▲' | '▼'
+type GlypheDirection = '▲' | '▼'
 
 /** Le glyphe d'une direction — jamais rendu sans son texte accessible. */
 export function glypheDirection(direction: DirectionRang): GlypheDirection {
@@ -27,7 +27,7 @@ export function glypheDirection(direction: DirectionRang): GlypheDirection {
 }
 
 /** La puce de rang directionnelle — le glyphe visuel et les deux formes du rang. */
-export interface PuceRangDirection {
+interface PuceRangDirection {
   /** Le glyphe de direction (« ▲ » / « ▼ »), purement décoratif. */
   glyphe: GlypheDirection
   /** Le rang visible (« =1er/41 · communes de l'EPCI ») — le « = » marque un rang partagé. */
@@ -68,7 +68,7 @@ export function puceRangDirection(
 /** L'accent discret de position du rang scalaire (issue #371) : le tiers
  *  supérieur du groupe de comparaison lit « fort », le tiers médian « faible »,
  *  le tiers inférieur reste muet. Encre neutre, aucune couleur de statut. */
-export type AccentPositionRang = 'fort' | 'faible' | null
+type AccentPositionRang = 'fort' | 'faible' | null
 
 /** A rank is only displayable against a comparison population of at least
  *  two: a served `1/1` is real evidence but has no position to show, so every

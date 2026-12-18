@@ -14,11 +14,11 @@ import type { Masques } from './types'
 import { PayloadError } from '../payload/validate'
 
 /** The geometry charger — injectable so component tests stub the fetch seam. */
-export type ChargerGeometrie = () => Promise<Masques>
+type ChargerGeometrie = () => Promise<Masques>
 
 export const GEOMETRIE_CHARGER_KEY: InjectionKey<ChargerGeometrie> = Symbol('geometrie-charger')
 
-export interface EtatGeometrie {
+interface EtatGeometrie {
   masques: Ref<Masques | null>
   erreur: Ref<PayloadError | null>
   chargement: Ref<boolean>

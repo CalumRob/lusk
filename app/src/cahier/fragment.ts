@@ -20,7 +20,7 @@ export const CAHIER_FRAGMENT_KEY = CAHIER_URL_KEY
 const INVALID_NOTICE = 'Ce cahier est illisible : un nouveau cahier a été ouvert.'
 const VERSION_NOTICE = 'Ce cahier provient d’une version inconnue : un nouveau cahier a été ouvert.'
 
-export interface DecodedCahierFragment {
+interface DecodedCahierFragment {
   cahier: Cahier
   notice?: string
 }

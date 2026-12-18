@@ -84,7 +84,7 @@ export type TextSegment =
 
 export type TextBlock = readonly TextSegment[]
 
-export interface Lecture {
+interface Lecture {
   marelle: string
   prose: readonly TextBlock[]
 }
@@ -476,7 +476,7 @@ export type MobiliteContentSection =
 
 export type ContentSection = MobiliteContentSection
 
-export interface AccesAuxServicesContentUnit {
+interface AccesAuxServicesContentUnit {
   key: 'acces-aux-services'
   label: string
   introduction: readonly TextBlock[]
@@ -485,7 +485,7 @@ export interface AccesAuxServicesContentUnit {
   sections: readonly MobiliteContentSection[]
 }
 
-export interface PartageEspacePublicContentUnit {
+interface PartageEspacePublicContentUnit {
   key: 'partage-de-lespace-public'
   label: string
   introduction: readonly TextBlock[]
@@ -495,7 +495,7 @@ export interface PartageEspacePublicContentUnit {
   sections: readonly [MobiliteNetworksSection, MobiliteStationnementRavitaillementSection]
 }
 
-export interface OffreTransportsContentUnit { key: 'offre-transports-commun'; label: string; introduction: readonly TextBlock[]; rundown: readonly TextBlock[]; sections: readonly [MobiliteShareSection, MobiliteRaccordementSection] }
+interface OffreTransportsContentUnit { key: 'offre-transports-commun'; label: string; introduction: readonly TextBlock[]; rundown: readonly TextBlock[]; sections: readonly [MobiliteShareSection, MobiliteRaccordementSection] }
 
 export type MobiliteContentUnit = AccesAuxServicesContentUnit | PartageEspacePublicContentUnit | OffreTransportsContentUnit
 export type ContentUnit = MobiliteContentUnit
@@ -509,11 +509,8 @@ export interface ThemeContent {
 }
 
 /** Content shape consumed by one isolated Cahier unit (for prototype variants). */
-export type SingleUnitThemeContent = Omit<ThemeContent, 'units'> & {
-  units: readonly [ContentUnit]
-}
 /** The declared register of a Cahier: each section's declared sources, in page order. */
-export function declaredSourceRegister(sections: readonly ContentSection[]): ContentSource[] {
+function declaredSourceRegister(sections: readonly ContentSection[]): ContentSource[] {
   return uniqueSources(sections.flatMap((section) => declaredSourcesOf(section)))
 }
 

@@ -41,6 +41,6 @@ describe('grammaire des graduations du Cahier', () => {
 
     expect(labels).not.toContain('1 000')
     expect(labels).toContain('1 250')
-    expect(labels.at(-1)).toBe('1 468')
+    expect(labels.at(-1)).toBe('1 468')
   })
 })

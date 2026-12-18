@@ -4,7 +4,7 @@ import type { FigurePrereglage } from '../prereglages'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { CahierFigureSpec, FigureEncoding, FigureLevel, FigureMark } from '../types'
 
-export interface EntreeLegendeDocument {
+interface EntreeLegendeDocument {
   key: string
   categoryKey?: string
   label: string

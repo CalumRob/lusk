@@ -125,7 +125,7 @@ export interface CibleTerritoire {
   alpha?: number
 }
 
-export interface CibleSegmentAffichee extends CibleTerritoire, CibleSegment {}
+interface CibleSegmentAffichee extends CibleTerritoire, CibleSegment {}
 
 /** Les segments écrits des Barres, dans l'ordre d'écriture. */
 export function listerCiblesSegments(
@@ -282,7 +282,7 @@ export function assignerTerritoireSegments(
   return next
 }
 
-export interface OptionsDevelopperSegments {
+interface OptionsDevelopperSegments {
   level: FigureLevel
   placement?: FigureBarPlacement
 }
@@ -381,7 +381,7 @@ export function replierSeries(
 
 /* --------------------------------------------------- filtre effectif et comptes */
 
-export interface FiltreEffectif {
+interface FiltreEffectif {
   arbre: FiltreExpression | null
   erreur: string | null
 }
@@ -399,7 +399,7 @@ export function filtreEffectif(
   }
 }
 
-export interface GroupeDialogue {
+interface GroupeDialogue {
   key: string
   source: FigureTerritorySource
   /** Segment propriétaire du filtre effectif (Barres, clé `barId::rang`), ou null pour la figure (Courbe). */
@@ -438,7 +438,7 @@ export function grouperCiblesDialogue(
   return groupes
 }
 
-export interface ComptesNiveauGenerateur {
+interface ComptesNiveauGenerateur {
   retenus: number
   eligibles: number
   motif: string | null

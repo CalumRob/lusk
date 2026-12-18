@@ -26,18 +26,18 @@ import type { Theme } from '@/payload/types'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
 
 /** Le papier du cahier, base du niveau pâle (`--editorial-paper`). */
-export const PAPIER_CAHIER = '#f5f2eb'
+const PAPIER_CAHIER = '#f5f2eb'
 /** Le fondé des rampes, base du niveau forte (DESIGN.md §2). */
-export const FONCE_ATOMES = '#0C1B19'
+const FONCE_ATOMES = '#0C1B19'
 /** Le centre par défaut d'une divergente (#1387 round 2) : encre 17 % sur papier. */
 export const COULEUR_CENTRE_DEFAUT = '#cdccc7'
 /** Le neutre clair à zéro historique des cartes divergentes. */
 export const COULEUR_ZERO_CLAIR = '#F2F5F4'
 
 /** Part de l'ancre dans le niveau pâle (variante plate 28 % du round 1). */
-export const PART_ATOME_PALE = 0.28
+const PART_ATOME_PALE = 0.28
 /** Part de l'ancre dans le niveau forte (la recette `strong` actuelle). */
-export const PART_ATOME_FORTE = 0.62
+const PART_ATOME_FORTE = 0.62
 
 /* ------------------------------------------------------------ mélange OKLab */
 
@@ -152,15 +152,15 @@ export const ANCRE_MARQUE = '#57726F'
 /** L'ancre corail / voiture (`--mode-car`). */
 export const ANCRE_CORAIL_VOITURE = '#A94562'
 /** L'ancre transit (`--mode-transit`). */
-export const ANCRE_TRANSIT = '#448FA6'
+const ANCRE_TRANSIT = '#448FA6'
 /** L'ancre vélo (`--mode-bike`). */
-export const ANCRE_VELO = '#2E6171'
+const ANCRE_VELO = '#2E6171'
 /** L'ancre de la marge éditoriale (`--editorial-margin`). */
-export const ANCRE_MARGE = '#a44f51'
+const ANCRE_MARGE = '#a44f51'
 
-export type NiveauAtome = 'pale' | 'moyenne' | 'forte' | 'neutre'
+type NiveauAtome = 'pale' | 'moyenne' | 'forte' | 'neutre'
 
-export interface AtomeCouleur {
+interface AtomeCouleur {
   id: string
   familleId: string
   niveau: NiveauAtome
@@ -169,7 +169,7 @@ export interface AtomeCouleur {
   value: string
 }
 
-export interface FamilleAtomes {
+interface FamilleAtomes {
   id: string
   label: string
   atomes: readonly AtomeCouleur[]
@@ -243,10 +243,6 @@ export const FAMILLES_ATOMES: readonly FamilleAtomes[] = [
 export const ATOMES: readonly AtomeCouleur[] = FAMILLES_ATOMES.flatMap((f) => f.atomes)
 
 /** L'atome accepté portant cette valeur (insensible à la casse), ou rien. */
-export function atomePourValeur(valeur: string): AtomeCouleur | undefined {
-  const cherchee = valeur.trim().toLowerCase()
-  return ATOMES.find((a) => a.value.toLowerCase() === cherchee)
-}
 
 /** La valeur d'un atome nommé par famille et niveau, ou rien hors registre. */
 export function valeurAtome(familleId: string, niveau: Exclude<NiveauAtome, 'neutre'>): string | undefined {
@@ -256,7 +252,7 @@ export function valeurAtome(familleId: string, niveau: Exclude<NiveauAtome, 'neu
 /* --------------------------------------------------- ensembles catégoriels */
 
 /** Un ensemble catégoriel accepté (#1387 §3) : hexadécimaux et ordre décidés. */
-export interface EnsembleCategoriel {
+interface EnsembleCategoriel {
   id: string
   /** Le libellé technique du sélecteur, porté en `aria-label` (« Pâle alterné, 10 couleurs »). */
   ariaLabel: string

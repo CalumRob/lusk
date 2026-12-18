@@ -30,7 +30,7 @@ import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
  * Narrow native inputs: the readings consume exactly the fields the screen
  * draws, so an incomplete export capture is never cast to a full section model.
  */
-export type CahierMobiliteShareInput = Pick<MobiliteShareEvidence,
+type CahierMobiliteShareInput = Pick<MobiliteShareEvidence,
   | 'figureTitle'
   | 'territoryName'
   | 'value'
@@ -52,9 +52,9 @@ export type CahierMobiliteCurveInput = Pick<MobiliteRaccordementEvidence,
   | 'unavailableResources'
   | 'unavailableComparisons'>
 
-export const MOBILITE_UNAVAILABLE_LABEL = 'Indisponible'
+const MOBILITE_UNAVAILABLE_LABEL = 'Indisponible'
 /** A missing LABEL is not a missing value; the point's numeric reading stays. */
-export const MOBILITE_MISSING_LABEL = 'Libellé indisponible'
+const MOBILITE_MISSING_LABEL = 'Libellé indisponible'
 
 export function formatMobiliteBarValue(value: number): string {
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value)
@@ -92,19 +92,19 @@ export function mobiliteBarReferenceValue(category: MobiliteBarCategoryEvidence)
 
 type FactComparison = NonNullable<ContentFact['fact']['comparison']>
 
-export function mobiliteComparisonStatistic(comparison: FactComparison | null | undefined): string {
+function mobiliteComparisonStatistic(comparison: FactComparison | null | undefined): string {
   return libelleStatistiqueReference(comparison?.reference?.kind).toLocaleLowerCase('fr-FR')
 }
 
-export function mobiliteComparisonDirection(comparison: FactComparison | null | undefined): string | null {
+function mobiliteComparisonDirection(comparison: FactComparison | null | undefined): string | null {
   return comparison?.direction ? LIBELLES_DIRECTION[comparison.direction] : null
 }
 
-export function mobiliteComparisonScopeOnly(label: string | null): string | null {
+function mobiliteComparisonScopeOnly(label: string | null): string | null {
   return comparaisonSansStatistique(label)
 }
 
-export function mobiliteComparisonDescription(
+function mobiliteComparisonDescription(
   comparison: FactComparison | null | undefined,
   scope: string | null,
   unsplitTotal = false,
@@ -117,7 +117,7 @@ export function mobiliteComparisonDescription(
   return scope ?? statistic
 }
 
-export function mobiliteRankPhrase(comparison: FactComparison | null | undefined): string | null {
+function mobiliteRankPhrase(comparison: FactComparison | null | undefined): string | null {
   if (!comparison) return null
   return puceRangDirection(comparison.rank, comparison.direction)?.phraseAria
     ?? formatServedRankAria(comparison.rank)
@@ -205,7 +205,7 @@ export function mobiliteRatioAriaLabel(options: {
   return parts.join('. ')
 }
 
-export interface CahierMobiliteComparisonReading {
+interface CahierMobiliteComparisonReading {
   readonly value: number | null
   readonly display: string
   readonly unit: string
@@ -215,14 +215,14 @@ export interface CahierMobiliteComparisonReading {
   readonly ariaLabel: string
 }
 
-export type CahierMobiliteBarReadingKind =
+type CahierMobiliteBarReadingKind =
   | 'total'
   | 'segment'
   | 'raw'
   | 'split-note'
   | 'comparison-split-note'
 
-export interface CahierMobiliteBarReading {
+interface CahierMobiliteBarReading {
   /** Stable identity inside the category, never an array index. */
   readonly key: string
   readonly kind: CahierMobiliteBarReadingKind
@@ -561,13 +561,13 @@ export function mobiliteSharePreciseLabel(value: number | null, figure: CahierMo
       .format(value)} ${mobiliteShareDisplayUnit(figure)}`
 }
 
-export interface CahierMobiliteShareDetail {
+interface CahierMobiliteShareDetail {
   readonly statistic: string
   readonly rank: string | null
   readonly direction: string | null
 }
 
-export function mobiliteShareComparisonDetail(
+function mobiliteShareComparisonDetail(
   figure: CahierMobiliteShareInput,
 ): CahierMobiliteShareDetail | null {
   const comparison = figure.value.fact.comparison
@@ -592,7 +592,7 @@ export function mobiliteSharePublicationNotes(options: {
   ]
 }
 
-export const MOBILITE_SHARE_REMAINDER_READING =
+const MOBILITE_SHARE_REMAINDER_READING =
   'Barre de 0 à 100 % ; le reste de la barre est le complément de la part publiée.'
 
 export function mobiliteShareTerritoryAria(figure: CahierMobiliteShareInput): string {
@@ -667,20 +667,20 @@ export function mobiliteCurveVisiblePercent(value: number | null): string {
     : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
 }
 
-export function mobiliteCurveAriaPercent(value: number | null, unit: string): string {
+function mobiliteCurveAriaPercent(value: number | null, unit: string): string {
   return value === null
     ? MOBILITE_UNAVAILABLE_LABEL
     : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} ${unit}`
 }
 
-export function mobiliteCurveTickLabel(tick: { label: string }, axisValue: number): string {
+function mobiliteCurveTickLabel(tick: { label: string }, axisValue: number): string {
   if (axisValue > 0 && axisValue < 60 && !/min/iu.test(tick.label)) {
     return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(axisValue)} min`
   }
   return tick.label
 }
 
-export function mobiliteCurveAxisForDetail(
+function mobiliteCurveAxisForDetail(
   figure: CahierMobiliteCurveInput,
   detail: string | null,
 ): number | null {
@@ -689,7 +689,7 @@ export function mobiliteCurveAxisForDetail(
   return declared !== undefined && Number.isFinite(declared) ? declared : null
 }
 
-export interface CahierCurveGridPoint {
+interface CahierCurveGridPoint {
   readonly detail: string
   readonly axisValue: number
   readonly label: string
@@ -797,7 +797,7 @@ export function mobiliteCurveCurvesCoincide(figure: CahierMobiliteCurveInput): b
   return figure.points.every((point) => values.get(point.fact.detail) === point.fact.value)
 }
 
-export interface CahierCurveReading {
+interface CahierCurveReading {
   readonly detail: string
   readonly axisValue: number
   readonly label: string
@@ -877,12 +877,12 @@ export function mobiliteCurveReadings(options: {
   })
 }
 
-export interface CahierCurveComparisonDetail {
+interface CahierCurveComparisonDetail {
   readonly statistic: string
   readonly label: string
 }
 
-export function mobiliteCurveComparisonDetail(
+function mobiliteCurveComparisonDetail(
   figure: CahierMobiliteCurveInput,
 ): CahierCurveComparisonDetail | null {
   if (!figure.comparison) return null
@@ -915,7 +915,7 @@ export function mobiliteCurveComparisonStateText(options: {
   return null
 }
 
-export interface MobiliteUnavailableNote {
+interface MobiliteUnavailableNote {
   readonly kind: 'resource' | 'comparison'
   readonly message: string
 }
@@ -989,7 +989,7 @@ export function mobiliteCurveAccessibleLabel(options: {
     `Territoire : ${territoryReadings}.${comparisonReading}${coincidence}${markerReading}${notesText ? ` ${notesText}` : ''}`
 }
 
-export function mobiliteCurveComparisonTooltip(options: {
+function mobiliteCurveComparisonTooltip(options: {
   figure: CahierMobiliteCurveInput
   reading: CahierCurveReading
 }): CahierTooltipComparison | undefined {

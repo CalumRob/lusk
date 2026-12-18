@@ -122,7 +122,7 @@ export function conditionTriFiltre(condition: FiltreCondition, observe: unknown)
 }
 
 /** Loud refusals of the one law: no default scale, no default Combinaison. */
-export type CodeErreurLoi = 'unite_inconnue' | 'combinaison_absente' | 'combinaison_invalide'
+type CodeErreurLoi = 'unite_inconnue' | 'combinaison_absente' | 'combinaison_invalide'
 
 export class ErreurLoi extends Error {
   readonly code: CodeErreurLoi
@@ -141,7 +141,7 @@ export class ErreurLoi extends Error {
  * unit text, never in a separate field; an unknown unit is refused by
  * `echelleUnite`, never treated as scale 1.
  */
-export const ECHELLES_UNITES: Readonly<Record<string, number>> = Object.freeze({ ...unitesV2 })
+const ECHELLES_UNITES: Readonly<Record<string, number>> = Object.freeze({ ...unitesV2 })
 
 /** The one scale reader of the law: published unit text -> closed-list multiplier. */
 export function echelleUnite(unite: string): number {
@@ -220,14 +220,14 @@ export function valeursDesComposantes(
 }
 
 /** Why a group statistic has no value. */
-export type RaisonSansValeur =
+type RaisonSansValeur =
   /** No member entered the statistic (empty group, or every member without a value). */
   | 'aucune-valeur'
   /** The sums or the ratio overflowed to ±Infinity / NaN. */
   | 'valeur-non-finie'
 
 /** The group read as one territory: its statistic and its member counts. */
-export interface StatistiqueGroupe {
+interface StatistiqueGroupe {
   /** The group's statistic; null when no honest value exists (see `raison`). */
   readonly valeur: number | null
   /** Members that entered the statistic. */
@@ -265,7 +265,7 @@ function verifierGroupe(groupe: Groupe, taille: number): void {
 export const COMBINAISONS_VALEUR = ['somme', 'minimum', 'maximum', 'moyenne_des_valeurs'] as const
 export type CombinaisonValeur = (typeof COMBINAISONS_VALEUR)[number]
 
-export function estCombinaisonValeur(valeur: unknown): valeur is CombinaisonValeur {
+function estCombinaisonValeur(valeur: unknown): valeur is CombinaisonValeur {
   return typeof valeur === 'string' && (COMBINAISONS_VALEUR as readonly string[]).includes(valeur)
 }
 
@@ -396,7 +396,7 @@ export function combinerValeurs(
 }
 
 /** One result of the law on the v2 layer: statistic + the kind of its number (Q5). */
-export interface ResultatLoi extends StatistiqueGroupe {
+interface ResultatLoi extends StatistiqueGroupe {
   /** `propre` for a territory's own published value; exact/approximate group otherwise. */
   readonly genre: GenreNombre
 }
@@ -488,21 +488,6 @@ export function valeursLigne(ressource: RessourceLue, ligneIndex: number): Valeu
  * one consumer that compares member populations across rows (the compared
  * protected/shared partition). Never a second eligibility rule.
  */
-export function positionsEligiblesGroupe(
-  ressource: RessourceLue,
-  ligneIndex: number,
-  groupe: Groupe,
-): readonly number[] {
-  const ligne = ligneDe(ressource, ligneIndex)
-  const taille = ligne.statuts.length
-  verifierGroupe(groupe, taille)
-  const retenues: number[] = []
-  for (const position of groupe) {
-    const resultat = resultatPropreDepuisLigne(ligne, position, echelleDeLaLigne(ressource))
-    if (resultat.valeur !== null) retenues.push(position)
-  }
-  return retenues
-}
 
 /** Competition ranks of a v2 resource row over a group; direction is not applied. */
 export function rangsLigne(ressource: RessourceLue, ligneIndex: number, groupe: Groupe): ClassementGroupe {
@@ -570,7 +555,7 @@ export function positionOfficielleDuGroupe(reference: Reference, groupe: Groupe)
   return indexOfficiels(reference).parCommunes.get(cleIndicesGroupe(groupe)) ?? null
 }
 
-export interface OptionsStatistiqueGroupe {
+interface OptionsStatistiqueGroupe {
   /** The session reference: enables the official-level shortcut for matching groups. */
   readonly reference?: Reference
   /** Explicit reference position of the official territory whose own value is read. */
@@ -640,12 +625,12 @@ export function statistiqueGroupeRessource(
 /* --------------------------------------- Cohortes et Filtre de population (v2) */
 
 /** A published Cellule identity on the v2 layer: resource id + all its declared coordinates. */
-export interface CelluleRessource {
+interface CelluleRessource {
   readonly resource: string
   readonly coordinates: Readonly<Record<string, string>>
 }
 
-export type SourcePredicatPopulation =
+type SourcePredicatPopulation =
   | { readonly kind: 'cellule'; readonly cellule: CelluleRessource; readonly niveau: TypeTerritoire }
   | { readonly kind: 'reference'; readonly attribut: string; readonly niveau: TypeTerritoire }
 
@@ -660,14 +645,13 @@ export interface PredicatPopulation extends PredicatKleeneBase {
 /** A Filtre de population expression evaluated by the shared Kleene core. */
 export type FiltrePopulation = ExpressionKleene<PredicatPopulation>
 
-export type AttributAppartenance = 'departement' | 'epci' | 'aav' | 'uu' | 'bv' | 'ze'
-export type AttributCategorie =
+type AttributAppartenance = 'departement' | 'epci' | 'aav' | 'uu' | 'bv' | 'ze'
+type AttributCategorie =
   | 'classe-densite'
   | 'littoral'
   | 'categorie-aav'
   | 'categorie-uu'
   | 'categorie-bv'
-export type AttributReferenceV2 = AttributAppartenance | AttributCategorie
 
 export interface CritereAppartenance {
   readonly kind: 'appartenance'
@@ -901,12 +885,12 @@ export interface CohorteAlignee {
 }
 
 /** A comparison cohorte row with the statistic its producer declares. */
-export interface CohorteLoi extends CohorteAlignee {
+interface CohorteLoi extends CohorteAlignee {
   readonly kind: 'moyenne_poolee' | CombinaisonValeur
 }
 
 /** Result of the one law for a group over acquired cohortes. */
-export interface ResultatStatistiqueCohortes {
+interface ResultatStatistiqueCohortes {
   readonly kind: 'moyenne_poolee' | CombinaisonValeur
   readonly valeur: number | null
   readonly eligibles: number

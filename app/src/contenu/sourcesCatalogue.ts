@@ -12,12 +12,12 @@ import { slugifierAncre } from '@/ancres'
 import { avertirLibelleManquant } from './avertir'
 import { libelleRessourceV2 } from './libellesV2'
 
-export interface RessourceSourceCatalogue {
+interface RessourceSourceCatalogue {
   readonly id: string
   readonly libelle: string
 }
 
-export interface SourceCatalogue {
+interface SourceCatalogue {
   readonly cle: string
   readonly ancre: string
   readonly sourceId: string

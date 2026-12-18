@@ -5,7 +5,7 @@ export function membreTerritoire(territoire: Territoire): MembreSelection {
   return { territory_type: territoire.type, territory_id: territoire.territoire }
 }
 
-export function memeMembre(a: MembreSelection, b: MembreSelection): boolean {
+function memeMembre(a: MembreSelection, b: MembreSelection): boolean {
   return a.territory_type === b.territory_type && a.territory_id === b.territory_id
 }
 
@@ -28,16 +28,6 @@ export function membresConstructeur(
 }
 
 /** Recherche locale sur la référence validée, pas de nouvelle source d'identités. */
-export function rechercherMembres(
-  demande: string, focal: Territoire, reference: readonly Territoire[], membres: readonly MembreSelection[],
-): Territoire[] {
-  const normaliser = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr').trim()
-  const recherche = normaliser(demande)
-  if (!recherche) return []
-  return reference.filter((item) => item.type === focal.type &&
-    !membres.some((membre) => memeMembre(membre, membreTerritoire(item))) &&
-    (normaliser(item.nom).includes(recherche) || item.territoire.includes(recherche)))
-}
 
 export function modifierMembres(
   membres: readonly MembreSelection[], membre: MembreSelection, action: 'ajouter' | 'retirer',

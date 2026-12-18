@@ -27,20 +27,14 @@ import {
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
-import {
-  deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs,
-  type TerritoireResolu,
-} from '../core/generateur'
+import { deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
-import type {
-  FigureBar, FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
-  FigureBarsSpec, FigureTerritoryBinding,
-} from './types'
+import type { FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory, FigureBarsSpec } from './types'
 import { groupesDesBarres, idBarre, idGroupe, sortSousBarresDe, sousBarres } from './types'
 import type { FigureBarSort } from './types'
 
 export { regionDeLaReference, resoudreTerritoire }
-export type { TerritoireResolu }
+
 export { prefixeCommun, sansPrefixe }
 
 /**
@@ -49,7 +43,7 @@ export { prefixeCommun, sansPrefixe }
  * interne ; absente = toujours en dernier) ; en « manuel », l'ordre écrit des
  * groupes. Les sous-barres gardent l'ordre qu'on leur donne.
  */
-export function trierGroupes<T extends { barres: FigureBarModel[]; sourceIndex: number }>(
+function trierGroupes<T extends { barres: FigureBarModel[]; sourceIndex: number }>(
   groupes: readonly T[],
   sort: FigureBarsSpec['sort'],
 ): T[] {
@@ -73,7 +67,7 @@ export function trierGroupes<T extends { barres: FigureBarModel[]; sourceIndex: 
  * dès qu'UN segment manque (jamais zéro inventé) — distincte du total dessiné,
  * qui somme les seuls segments disponibles.
  */
-export function cleSousBarre(barre: Pick<FigureBarModel, 'segments'>): number | null {
+function cleSousBarre(barre: Pick<FigureBarModel, 'segments'>): number | null {
   if (!barre.segments.length) return null
   let total = 0
   for (const segment of barre.segments) {
@@ -87,7 +81,7 @@ export function cleSousBarre(barre: Pick<FigureBarModel, 'segments'>): number | 
  * L'ordre montré des SOUS-BARRES dans un créneau (#1490) : tri sur le total de
  * la sous-barre, nulls derniers dans les deux sens, égalités dans l'ordre écrit.
  */
-export function trierSousBarres(barres: readonly FigureBarModel[], sort: FigureBarSort): FigureBarModel[] {
+function trierSousBarres(barres: readonly FigureBarModel[], sort: FigureBarSort): FigureBarModel[] {
   if (sort === 'manuel') return [...barres]
   const direction = sort === 'descendant' ? -1 : 1
   return barres
@@ -615,6 +609,3 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
 }
 
 /** Une barre ajoutée par l'auteur : un segment complet, jamais une valeur. */
-export function barreDe(cell: FigureCell, territory: FigureTerritoryBinding): FigureBar {
-  return { segments: [{ cell, territory }] }
-}

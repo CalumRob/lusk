@@ -9,7 +9,7 @@
  */
 import { vi } from 'vitest'
 
-import { TYPES_TERRITOIRE, type MembreReference, type SourceDescripteur, type TypeTerritoire } from '@/donnees'
+import { type MembreReference, type SourceDescripteur, type TypeTerritoire } from '@/donnees'
 import type { CelluleStatus } from '@/payload/celluleStatus'
 import type { Territoire } from '@/payload/types'
 
@@ -73,7 +73,7 @@ function sourceComplete(source: Partial<SourceDescripteur> & { source_id: string
 }
 
 /** Une unité v2 valide (table fermée) gardant l'échelle de l'ancienne unité de fixture. */
-export function uniteV2DepuisFixture(unite: string | undefined): string {
+function uniteV2DepuisFixture(unite: string | undefined): string {
   const texte = (unite ?? '').trim()
   if (texte === '') return 'stations'
   if (texte === '%') return '%'
@@ -91,7 +91,7 @@ export function uniteV2DepuisFixture(unite: string | undefined): string {
   return 'stations'
 }
 
-export function membreDepuisTerritoire(t: Territoire): MembreReference {
+function membreDepuisTerritoire(t: Territoire): MembreReference {
   const type = t.type as TypeTerritoire
   return {
     type,
@@ -249,7 +249,7 @@ function reponseJson(corps: unknown, statut = 200): Response {
   })
 }
 
-export interface OptionsApiV2Fixture {
+interface OptionsApiV2Fixture {
   readonly reference?: readonly Territoire[]
   /** Référence complète, y compris les niveaux AAV/UU/BV quand la spec en a besoin. */
   readonly membres?: readonly MembreReference[]
@@ -396,7 +396,7 @@ export function creerApiV2Fixture(options: OptionsApiV2Fixture): FakeFetchV2 {
 }
 
 /** Une définition de ressource synthétique à partir d'une ressource de découverte. */
-export function ressourcesDepuisDecouverte(
+function ressourcesDepuisDecouverte(
   decouverte: ReadonlyArray<{
     readonly resource_id: string
     readonly unit?: string
@@ -445,4 +445,3 @@ export function apiV2DepuisDecouverte(options: {
   return creerApiV2Fixture({ reference: options.reference, ressources: Object.values(definitions) })
 }
 
-export const TYPES_V2: readonly TypeTerritoire[] = TYPES_TERRITOIRE

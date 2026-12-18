@@ -4,7 +4,7 @@
  * Forme partagée v1/v2 : l'Atelier construit la sienne depuis le descripteur
  * v2 (`decouverteV2`) et le graphique n'importe aucun client sémantique v1.
  */
-export interface CelluleCoordinateValue {
+interface CelluleCoordinateValue {
   value: string
   label: string
   unit?: string | null

@@ -21,13 +21,13 @@ import { AEDAR_TIME_MODE_ICONS } from './aedarTimeModeIcons'
 export const CAHIER_UNAVAILABLE_LABEL = 'Indisponible'
 
 /** The one visible-value formatter of the grouped-bar family. */
-export function groupedBarValue(figure: CahierGroupedVerticalBarFigureData, value: number): string {
+function groupedBarValue(figure: CahierGroupedVerticalBarFigureData, value: number): string {
   return figure.formatValue?.(value)
     ?? new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)
 }
 
 /** The accessible reading of the same value: the unit lives here, not in the row. */
-export function groupedBarAriaValue(figure: CahierGroupedVerticalBarFigureData, value: number): string {
+function groupedBarAriaValue(figure: CahierGroupedVerticalBarFigureData, value: number): string {
   return figure.formatAriaValue?.(value) ?? groupedBarValue(figure, value)
 }
 
@@ -47,7 +47,7 @@ export function visibleGroupedBarSeries(
 }
 
 /** One owner-resolved category row, shared by the live tooltip and the PDF table. */
-export interface CahierGroupedBarReading extends CahierTooltipRow {
+interface CahierGroupedBarReading extends CahierTooltipRow {
   readonly categoryKey: string
   readonly seriesKey: string
   /** Exact native value; null stays absent, never zero. */
@@ -161,7 +161,7 @@ export function formatTimeRampNumber(value: number): string {
     .format(value).replace(/\u202f|\u00a0/gu, ' ')
 }
 
-export interface CahierTimeRampReading extends CahierTooltipRow {
+interface CahierTimeRampReading extends CahierTooltipRow {
   readonly seriesKey: string
   readonly cutKey: number
   readonly numericValue: number | null

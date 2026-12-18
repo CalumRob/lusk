@@ -64,7 +64,7 @@ import {
   type TableauPdfPart,
 } from './cahierPdfTableau'
 
-export class CahierPdfCompositionError extends Error {
+class CahierPdfCompositionError extends Error {
   readonly code:
     | 'incomplete-capture'
     | 'inconsistent-capture'
@@ -81,7 +81,7 @@ export class CahierPdfCompositionError extends Error {
 }
 
 /** The same callable shape the #1023 controller already injects. */
-export type GenerateurCahierPdf = CahierPdfGenerator
+type GenerateurCahierPdf = CahierPdfGenerator
 
 export interface OptionsCompositionCahierPdf {
   readonly signal: AbortSignal
@@ -376,7 +376,7 @@ function validerCapture(capture: CahierExportCapture): void {
 }
 
 /** Staged browser layout, already measured at the fixed figure reading scale. */
-export type CorpsNatifPdf = import('./cahierNativePdf').CorpsNatifMesure
+type CorpsNatifPdf = import('./cahierNativePdf').CorpsNatifMesure
 
 interface NativeFigureBloc {
   readonly kind: 'native-figure'
@@ -941,7 +941,7 @@ function construirePages(
  * the face's line-box baseline. The painter consumes the owner's derivation —
  * it no longer carries a copied PDF-only offset.
  */
-export function sommetErminePt(baseMotPt: number, taillePt: number): number {
+function sommetErminePt(baseMotPt: number, taillePt: number): number {
   return baseMotPt - sommetErmineEm() * taillePt
 }
 

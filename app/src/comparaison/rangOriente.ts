@@ -19,7 +19,7 @@ import { rangs, rangsLigne, type ClassementGroupe, type ValeursAlignees } from '
  * comptée dans le classement de la loi mais est retirée de la taille et des
  * ex æquo affichés.
  */
-export function orienterRang(
+function orienterRang(
   classement: ClassementGroupe,
   indexFocal: number,
   focalDansGroupe: boolean,

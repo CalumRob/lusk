@@ -59,7 +59,7 @@ const CHEMIN_VALEURS = '/api/v2/values'
 
 const MESSAGE_MISE_A_JOUR = 'Les données ont été mises à jour — recharger.'
 
-export interface EtatSession {
+interface EtatSession {
   /** The reference version the session is pinned to; null before the reference read. */
   readonly referenceVersion: string | null
   /** True once the UI must show the one reload state. */

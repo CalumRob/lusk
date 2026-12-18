@@ -14,14 +14,14 @@ import type {
 import type { TerritoryIdentity } from '@/fiche/content/territoryFacts'
 import type { MesureTexte } from './cahierPdfMesure'
 
-export const PREFIXE_GROUPE_COMPARE = 'Groupe comparé :'
+const PREFIXE_GROUPE_COMPARE = 'Groupe comparé :'
 
 /**
  * The prefix run the approved mockup actually paints (`comparisonHeadingMockup.js:34`):
  * its trailing space belongs to the prefix span's own face/size, so the visible
  * gap is a real glyph advance, not a measured allowance invented by the PDF.
  */
-export const PREFIXE_GROUPE_COMPARE_ESPACE = `${PREFIXE_GROUPE_COMPARE} `
+const PREFIXE_GROUPE_COMPARE_ESPACE = `${PREFIXE_GROUPE_COMPARE} `
 
 export type StrategieSousTitreComparaison =
   | 'preset-epci'
@@ -43,7 +43,7 @@ export interface SousTitreComparaison {
   readonly texte: string
 }
 
-export interface OptionsMesureSousTitre {
+interface OptionsMesureSousTitre {
   readonly mesure: MesureTexte
   /** Width available to the complete subtitle block. */
   readonly largeur: number
@@ -61,7 +61,7 @@ function niveau(type: TerritoryIdentity['type'] | null): 'commune' | 'epci' | 'd
 }
 
 /** Exact approved Bretagne preset wording; no per-section copy. */
-export function libellePresetBretagne(type: TerritoryIdentity['type'] | null): string {
+function libellePresetBretagne(type: TerritoryIdentity['type'] | null): string {
   switch (niveau(type)) {
     case 'commune': return 'COMMUNES BRETONNES'
     case 'epci': return 'EPCI BRETONS'
@@ -86,12 +86,12 @@ function upper(value: string): string {
  * `capable` flag is not proof; the owner-observed display state and at least
  * one drawn layer are.
  */
-export function comparaisonAffichee(comparison: CahierCaptureComparison): boolean {
+function comparaisonAffichee(comparison: CahierCaptureComparison): boolean {
   return comparison.display.state === 'displayed'
     && comparison.display.layers.some((layer) => layer.displayed)
 }
 
-export interface NomsGroupeCompare {
+interface NomsGroupeCompare {
   readonly mode: 'preset' | 'custom'
   readonly preset: 'epci' | 'bretagne' | null
   readonly level: TerritoryIdentity['type'] | null
@@ -103,7 +103,7 @@ export interface NomsGroupeCompare {
  * The names the subtitle may show, from the source group only. A custom group's
  * total is the actual selected membership count (never eligible contributors).
  */
-export function nomsGroupeCompare(
+function nomsGroupeCompare(
   comparison: CahierCaptureComparison,
 ): NomsGroupeCompare | null {
   const group: CahierCaptureComparisonGroup | null = comparison.group
@@ -297,20 +297,3 @@ export function texteSousTitre(sousTitre: SousTitreComparaison): string {
 }
 
 /** Measured height of the laid-out subtitle. */
-export function hauteurSousTitre(sousTitre: SousTitreComparaison, options: {
-  readonly mesure: MesureTexte
-  readonly police: string
-  readonly taillePt: number
-  readonly policePrefixe: string
-  readonly taillePrefixePt: number
-}): number {
-  return sousTitre.lignes.reduce((total, ligne) => {
-    const hauteur = ligne.reduce((max, run) => Math.max(
-      max,
-      run.kind === 'prefix'
-        ? options.mesure.hauteurLigne(options.policePrefixe, options.taillePrefixePt)
-        : options.mesure.hauteurLigne(options.police, options.taillePt),
-    ), 0)
-    return total + hauteur * 1.18
-  }, 0)
-}

@@ -8,10 +8,7 @@
 
 import type { CelluleDeclaration } from '@/donnees'
 
-export type {
-  AdmittedCohort, CelluleDemand, CelluleLevel, CelluleRefRead, CelluleScope,
-  CohortAvailability, CohortSource, CohortValue,
-} from '@/cellules/types'
+export type { AdmittedCohort, CelluleDemand, CohortSource, CohortValue } from '@/cellules/types'
 
 /** Structural subset of a discovery resource the Atelier consumes. */
 export interface DiscoveryResource {

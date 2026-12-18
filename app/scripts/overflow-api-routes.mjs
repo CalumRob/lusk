@@ -10,7 +10,7 @@
 // (`/api/resources`, `/api/resources/read-batch`) ne sont plus servies : le
 // catch-all fail-closed les refuse comme toute autre route inattendue.
 
-export const API_ROUTE_TABLE = [
+const API_ROUTE_TABLE = [
   // fail-closed en premier : aucune requête API hors fixtures n'atteint le proxy public
   { pattern: '**/api/**', kind: 'fail-closed-599' },
   // #1505 : la page Territoire lit la couche v2. Par défaut les réponses v2

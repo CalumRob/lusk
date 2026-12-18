@@ -671,7 +671,7 @@ export function queryTerritoireAvecComparaison(query: LocationQuery, theme: stri
     : { theme }
 }
 
-export interface TerritoireReferenceComparaison {
+interface TerritoireReferenceComparaison {
   type: TerritoireType
   id: string
   nom: string

@@ -20,16 +20,16 @@ import { LIBELLES_SEXE } from '@/payload/types'
 import { avertirLibelleManquant } from '@/contenu/avertir'
 import { sentenceCaseLabel } from '@/contenu/libellesV2'
 
-export { sentenceCaseLabel } from '@/contenu/libellesV2'
+
 import type { DiscoveryResource } from './types'
 import { FIGURE_DETAIL_FALLBACK_LABEL, LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
 
-export interface CelluleReference {
+interface CelluleReference {
   resource: string
   coordinates: Record<string, string>
 }
 
-export interface CelluleLabelParts {
+interface CelluleLabelParts {
   /** Vide quand le producteur ne déclare aucun libellé lecteur. */
   resourceLabel: string
   coordinateLabels: readonly string[]

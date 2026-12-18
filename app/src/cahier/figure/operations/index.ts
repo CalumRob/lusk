@@ -21,7 +21,7 @@ import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
-export { memeSourceFigure }
+
 
 /** Changement d'échelle / catégories de la Couleur (partagé avec specAvecCouleurs). */
 export type ChangementCouleurs = {
@@ -29,7 +29,7 @@ export type ChangementCouleurs = {
   categories?: Record<string, string> | null
 }
 
-export function estFiltreVide(filtre: CahierFigureSpec['filtre'] | null | undefined): boolean {
+function estFiltreVide(filtre: CahierFigureSpec['filtre'] | null | undefined): boolean {
   return !filtre || Object.keys(filtre.conditions ?? {}).length === 0
 }
 

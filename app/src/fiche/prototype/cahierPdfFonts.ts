@@ -74,7 +74,6 @@ export const POLICE_PDF = {
   wordmark: 'newsreader-600-italic',
 } as const
 
-export type PdfFontId = (typeof POLICE_PDF)[keyof typeof POLICE_PDF]
 
 /** Loads the raw bytes of one embedded face; injectable for tests/SSR. */
 export type ChargeurPolicePdf = (
@@ -102,18 +101,4 @@ export const chargerPolicePdf: ChargeurPolicePdf = async (face, { signal }) => {
 }
 
 /** Test/SSR helper: reads the exact same bundled bytes from disk. */
-export function chargeurPoliceDepuisDisque(
-  lire: (face: PdfFontFace) => ArrayBuffer,
-): ChargeurPolicePdf {
-  return async (face) => {
-    const bytes = lire(face)
-    verifierTaille(face, bytes)
-    return bytes
-  }
-}
 
-export function policeParId(id: string): PdfFontFace {
-  const face = POLICES_PDF.find((candidate) => candidate.id === id)
-  if (!face) throw new Error(`Police PDF inconnue : ${id}`)
-  return face
-}

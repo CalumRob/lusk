@@ -7,7 +7,7 @@
  * bytes always come from the produced PDF — never from the derivation script.
  */
 
-export interface PoliceTtf {
+interface PoliceTtf {
   readonly unitsPerEm: number
   /** `hhea` ascender in font units (the face's typographic ascent). */
   readonly ascender: number

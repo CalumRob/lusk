@@ -17,9 +17,9 @@ export interface FigurePrereglage {
   encodings: readonly FigureEncoding[]
 }
 
-export const PREREGLAGE_NUAGE = 'nuage'
-export const PREREGLAGE_BARRES = 'barres'
-export const PREREGLAGE_COURBE = 'courbe'
+const PREREGLAGE_NUAGE = 'nuage'
+const PREREGLAGE_BARRES = 'barres'
+const PREREGLAGE_COURBE = 'courbe'
 
 export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   {
@@ -45,7 +45,7 @@ export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   },
 ]
 
-export function prereglageParId(id: string): FigurePrereglage | undefined {
+function prereglageParId(id: string): FigurePrereglage | undefined {
   return FIGURE_PREREGLAGES.find((prereglage) => prereglage.id === id)
 }
 

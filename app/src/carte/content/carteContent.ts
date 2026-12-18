@@ -15,7 +15,7 @@ import type { NiveauMasque } from '@/geo/types'
 /** L'ancrage sobre de la rampe choroplèthe quand la carte n'a plus de thème. */
 export const CARTE_ANCRAGE_COULEUR: string = ANCRE_MARQUE
 
-export interface DefautsCarte {
+interface DefautsCarte {
   /** La ressource ouverte au premier rendu (identifiant catalogue, jamais affiché). */
   readonly ressource: string
   /** Le niveau de carte demandé au premier rendu s'il est publié. */

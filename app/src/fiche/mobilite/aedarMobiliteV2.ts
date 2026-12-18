@@ -174,7 +174,7 @@ function sourcesPourRegistre(sources: readonly SourceAedar[]): readonly ContentS
 
 /* --------------------------------------------------------- déclarations */
 
-export interface ContexteDeclarationAedar {
+interface ContexteDeclarationAedar {
   readonly reference: Reference
   readonly catalogue: Catalogue
   readonly cible: MembreReference
@@ -240,7 +240,7 @@ export function declarationsPage1Aedar(contexte: ContexteDeclarationAedar): Cell
 }
 
 /** Déclare les Cellules du TYPEQU choisi dans le Bac à sable. */
-export function declarationsDetailExplorateur(
+function declarationsDetailExplorateur(
   reference: Reference,
   catalogue: Catalogue,
   meta: AedarEquipmentExplorerV2,
@@ -571,7 +571,7 @@ function construireFaitsPart(
 
 /* ----------------------------------------------------- détail TYPEQU (Bac à sable) */
 
-export interface DetailExplorateurV2 {
+interface DetailExplorateurV2 {
   readonly fact: AedarFact
   readonly comparison: AedarComparisonEvidence | null
   readonly contentVersion: string
@@ -709,7 +709,7 @@ export interface DonneesAedarV2 {
   readonly sources: readonly ContentSource[]
 }
 
-export interface OptionsConstructionAedarV2 {
+interface OptionsConstructionAedarV2 {
   readonly reference: Reference
   readonly catalogue: Catalogue
   readonly cible: MembreReference
@@ -785,7 +785,7 @@ export function construireDonneesAedarV2(options: OptionsConstructionAedarV2): D
   }
 }
 
-export interface OptionsAcquisitionAedarV2 {
+interface OptionsAcquisitionAedarV2 {
   readonly reference: Reference
   readonly catalogue: Catalogue
   readonly cible: MembreReference
@@ -812,7 +812,7 @@ export async function acquerirAedarV2(options: OptionsAcquisitionAedarV2): Promi
 }
 
 /** Vrai si le catalogue v2 déclare au moins une ressource AEDAR (`aedar_*`). */
-export function cataloguePorteAedarV2(catalogue: Catalogue): boolean {
+function cataloguePorteAedarV2(catalogue: Catalogue): boolean {
   return RESSOURCES_AEDAR_V2.some((id) => catalogue.parId.has(id))
 }
 

@@ -13,7 +13,7 @@ import type { FigureModel } from './core/types'
 import { sourcesLigne } from './sources'
 
 /** Les rôles éditables, dans l'ordre des nœuds du document. */
-export const RÔLES_TEXTE_FIGURE = ['title', 'subtitle', 'x', 'y', 'legend', 'source'] as const
+const RÔLES_TEXTE_FIGURE = ['title', 'subtitle', 'x', 'y', 'legend', 'source'] as const
 export type RôleTexteFigure = (typeof RÔLES_TEXTE_FIGURE)[number]
 
 export type NomNoeudTexteFigure =
@@ -29,7 +29,7 @@ export const RÔLE_PAR_NOEUD: Record<NomNoeudTexteFigure, RôleTexteFigure> = {
   figureSource: 'source',
 }
 
-export type TextesParDefautDeFigure = Record<NomNoeudTexteFigure, string>
+type TextesParDefautDeFigure = Record<NomNoeudTexteFigure, string>
 
 export interface EtatTextesFigure {
   loading: boolean

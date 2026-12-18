@@ -7,7 +7,7 @@
 
 import { CAHIER_FIGURE_GEOMETRY, type CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
 
-export type CahierScatterGeometry = CahierFigureGeometry
+type CahierScatterGeometry = CahierFigureGeometry
 
 /** One plotted point. `fill` and `ring` are CSS colours chosen by the caller. */
 export interface CahierScatterPoint {
@@ -42,7 +42,7 @@ export interface CahierScatterTooltipContent {
   }[]
 }
 
-export interface CahierScatterTooltipAnchor {
+interface CahierScatterTooltipAnchor {
   readonly x: string
   readonly y: string
   readonly above: boolean
@@ -54,7 +54,6 @@ const TOOLTIP_POINT_GAP = 10
 
 /** Plot geometry for a rendered width: the height steps down on narrow plots. */
 export const CAHIER_SCATTER_HEIGHTS = { compact: 240, normal: 340, tall: 480 } as const
-export type CahierScatterHeight = keyof typeof CAHIER_SCATTER_HEIGHTS
 
 export function scatterGeometry(renderedWidth: number, heightOverride?: number): CahierScatterGeometry {
   return {
@@ -77,13 +76,13 @@ export interface CahierPointerBox {
   readonly height: number
 }
 
-export interface CahierViewBoxSize {
+interface CahierViewBoxSize {
   readonly width: number
   readonly height: number
 }
 
 /** Passage affine des unités utilisateur du viewBox aux pixels CSS de l'élément. */
-export interface CahierViewBoxTransform {
+interface CahierViewBoxTransform {
   readonly scaleX: number
   readonly scaleY: number
   readonly offsetX: number
@@ -184,7 +183,7 @@ export function nearestScatterPoint<T extends { x: number; y: number }>(
 }
 
 /** Boîte rendue du SVG pour l'ancrage de l'infobulle (letterboxing, #1482). */
-export interface CahierTooltipRenderedBox {
+interface CahierTooltipRenderedBox {
   /** Largeur réelle de la boîte en CSS px ; par défaut celle du viewBox. */
   readonly width?: number
   /** Hauteur réelle de la boîte en CSS px ; par défaut celle du viewBox. */

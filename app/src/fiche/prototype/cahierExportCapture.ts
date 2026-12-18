@@ -116,7 +116,7 @@ export interface CahierCaptureSource {
   readonly credit: string | null
 }
 
-export interface CahierCaptureComparisonMember {
+interface CahierCaptureComparisonMember {
   readonly type: MembreSelection['territory_type']
   readonly id: string
   /** Exact public name from the validated reference; null when unresolved. */
@@ -159,7 +159,7 @@ export interface CahierCaptureComparisonGroup {
 }
 
 /** One owner-observed comparative layer (figure-level truth, never a default). */
-export interface CahierCaptureComparisonLayer {
+interface CahierCaptureComparisonLayer {
   /** Stable slot inside the section (figure column, plate, composition layer). */
   readonly slot: string
   /** The reader's raw toggle where the figure exposes one; null when it has none. */
@@ -172,13 +172,13 @@ export interface CahierCaptureComparisonLayer {
   readonly displayed: boolean
 }
 
-export type CahierComparisonDisplayState =
+type CahierComparisonDisplayState =
   | 'displayed'
   | 'not-displayed'
   | 'unobserved'
   | 'not-applicable'
 
-export type CahierComparisonDisplayReason =
+type CahierComparisonDisplayReason =
   | 'shown'
   | 'capability-absent'
   | 'unpublished'
@@ -577,7 +577,7 @@ export interface CahierExportRequest {
   readonly modeIds: readonly string[]
 }
 
-export type CahierExportProjection =
+type CahierExportProjection =
   | { readonly status: 'ready'; readonly request: CahierExportRequest }
   | {
       readonly status: 'invalid'

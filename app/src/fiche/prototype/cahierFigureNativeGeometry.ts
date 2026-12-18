@@ -7,30 +7,17 @@
  * paints the mounted DOM through the native seam and does not import this
  * module. No PDF-only bound/rounding/colour policy is allowed here.
  */
-import {
-  cahierIntegerYAxisScale,
-  deriveCahierFigureGeometry,
-  valeursGraduationPourDomaine,
-} from '@/fiche/cahierFigureGrammaire'
+import { cahierIntegerYAxisScale, valeursGraduationPourDomaine } from '@/fiche/cahierFigureGrammaire'
 import type { CahierFigureGeometry, CahierFigureAxisTick, CahierGroupedVerticalBarFigureData } from '@/fiche/cahierFigureGrammaire'
 import type {
   MobiliteBarCategoryEvidence,
   MobiliteBarsFigureEvidence,
 } from '@/fiche/content/themeContent'
 import type { NumericFact, TimeRampFigureData, TimeRampPoint } from '@/fiche/content/territoryFacts'
-import {
-  mobiliteBarReferenceValue,
-  mobiliteBarSegmentColor,
-  mobiliteBarToneColor,
-  mobiliteCurveCoordinateForDetail,
-  mobiliteCurveGrid,
-  mobiliteFiniteValue,
-  mobiliteShareVisibleLabel,
-  type CahierMobiliteCurveInput,
-} from './cahierMobiliteReadings'
+import { mobiliteBarReferenceValue, mobiliteBarSegmentColor, mobiliteCurveCoordinateForDetail, mobiliteCurveGrid, mobiliteFiniteValue, type CahierMobiliteCurveInput } from './cahierMobiliteReadings'
 import { formatTimeRampNumber } from './cahierFigureReadings'
 
-export interface RampScale {
+interface RampScale {
   readonly minimum: number
   readonly maximum: number
   readonly ticks: readonly number[]
@@ -84,7 +71,7 @@ export const CAHIER_EXPORT_VIEWPORT = {
   heightPx: 900,
 } as const
 
-export interface FigureRowLayout {
+interface FigureRowLayout {
   readonly columns: number
   readonly viewportPx: number
   /** The source clamp resolved at `viewportPx`, in screen CSS pixels. */
@@ -109,26 +96,19 @@ export function figureRowLayout(viewportPx: number = CAHIER_FIGURE_ROW.desktopVi
  * `longestLabelWidth` are measured in the same unit; the returned left margin
  * is in native user units, exactly like the mounted figures.
  */
-export function deriveAedarFigureGeometry(
-  base: CahierFigureGeometry,
-  renderedWidth: number,
-  longestLabelWidth: number,
-): CahierFigureGeometry {
-  return deriveCahierFigureGeometry(base, renderedWidth, longestLabelWidth)
-}
 
-export interface CurveScale {
+interface CurveScale {
   readonly minimum: number
   readonly maximum: number
   readonly ticks: readonly number[]
 }
 
-export interface BarScale {
+interface BarScale {
   readonly maximum: number
   readonly ticks: readonly number[]
 }
 
-export interface BarGeometry {
+interface BarGeometry {
   readonly groupWidth: number
   readonly slotCount: number
   readonly barWidth: number
@@ -136,7 +116,7 @@ export interface BarGeometry {
   readonly height: (value: number) => number
 }
 
-export interface GroupedBarGeometry {
+interface GroupedBarGeometry {
   readonly groupWidth: number
   readonly seriesCount: number
   readonly barWidth: number
@@ -144,7 +124,7 @@ export interface GroupedBarGeometry {
   readonly height: (value: number) => number
 }
 
-export interface RampGeometry {
+interface RampGeometry {
   readonly yAxis: RampScale
   readonly x: (value: number) => number
   readonly y: (value: number) => number
@@ -152,7 +132,7 @@ export interface RampGeometry {
   readonly yTicks: readonly CahierFigureAxisTick[]
 }
 
-export interface CurveGeometry {
+interface CurveGeometry {
   readonly scale: CurveScale
   readonly x: (value: number) => number
   readonly y: (value: number) => number
@@ -160,7 +140,7 @@ export interface CurveGeometry {
   readonly yTicks: readonly CahierFigureAxisTick[]
 }
 
-export interface StackedSegment {
+interface StackedSegment {
   readonly key: string
   readonly label: string
   readonly x: number
@@ -236,7 +216,6 @@ export function rampPaths(
 }
 
 /** One CSS pixel in millimetres, for print reproduction of the screen metrics. */
-export const CSS_PX_EN_MM = 25.4 / 96
 
 /**
  * Native figure stroke grammar, in screen CSS pixels. The mounted figures
@@ -244,7 +223,7 @@ export const CSS_PX_EN_MM = 25.4 / 96
  * screen-grammar mechanism as `EDITORIAL_PAGE_ROLES`); the PDF painter converts
  * the identical object instead of carrying parallel millimetre literals.
  */
-export interface CahierFigureStroke {
+interface CahierFigureStroke {
   readonly widthPx: number
   readonly comparisonWidthPx: number
   readonly comparisonDashPx: readonly number[]
@@ -299,13 +278,7 @@ export function cahierFigureStrokeVars(
 }
 
 /** CSS pixels to millimetres, rounded to a stable six-decimal value. */
-export function cssPxToMm(px: number): number {
-  return Number((px * CSS_PX_EN_MM).toFixed(6))
-}
 
-export function dashArrayMm(values: readonly number[]): string {
-  return values.map(cssPxToMm).join(' ')
-}
 
 /**
  * Native curve fixed percentage axis, shared by screen and PDF. Values are
@@ -314,7 +287,7 @@ export function dashArrayMm(values: readonly number[]): string {
  */
 export const CURVE_Y_TICKS = [0, 25, 50, 75, 100] as const
 
-export function curveScale(_figure: CahierMobiliteCurveInput): CurveScale {
+function curveScale(_figure: CahierMobiliteCurveInput): CurveScale {
   return {
     minimum: CURVE_Y_TICKS[0],
     maximum: CURVE_Y_TICKS[CURVE_Y_TICKS.length - 1]!,
@@ -539,9 +512,6 @@ export function mobiliteBarComparisonSegments(
   })
 }
 
-export function mobiliteBarTone(category: MobiliteBarCategoryEvidence): string {
-  return mobiliteBarToneColor(category.tone)
-}
 
 /** Native grouped-bar domain and geometry (AEDAR distribution). */
 export function groupedBarScale(
@@ -619,9 +589,3 @@ export function waffleGridPosition(index: number): { readonly row: number; reado
 }
 
 /** Native share label/unit; values are the law's display values, never blindly ×100. */
-export function shareVisibleLabel(
-  value: number | null,
-  figure: Parameters<typeof mobiliteShareVisibleLabel>[1],
-): string {
-  return mobiliteShareVisibleLabel(value, figure)
-}

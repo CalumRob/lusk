@@ -67,7 +67,7 @@ export const READY_AEDAR: CahierAedarCaptureState = {
   chapterActive: true,
 }
 
-export type LayerOwner =
+type LayerOwner =
   | 'aedar-comparison-layer'
   | 'mobilite-comparison-bars'
   | 'mobilite-raccordement-curve'
@@ -268,7 +268,7 @@ export function readyPublications(key: PdfFixtureSectionKey): CahierExportPublic
   }
 }
 
-export interface PdfCaptureOptions {
+interface PdfCaptureOptions {
   readonly selection?: CahierExportFixture['control']['selection']
   readonly control?: ControleComparaison | null
   readonly readiness?: CahierCaptureReadiness
@@ -518,23 +518,6 @@ export function captureBarresDense(): CahierExportCapture {
  * page and encoded the old one-page layout; these extra producer-shaped
  * categories make the fixture a faithful stand-in without touching the audit.
  */
-export function captureBarresContinuation(): CahierExportCapture {
-  const capture: any = structuredClone(capturePdfFixture('reseaux'))
-  const figure = capture.figures.find((candidate: any) => candidate.family === 'mobilite-bars')
-  if (!figure) throw new Error('Fixture PDF : la famille mobilite-bars est requise.')
-  const categories = figure.model.figure.categories as any[]
-  const template = categories[0]!
-  for (const [suffix, value] of [['pieton-longueur', 12.4], ['velo-longueur', 8.6], ['voiture-longueur', 21.3]] as const) {
-    categories.push({
-      ...structuredClone(template),
-      key: suffix,
-      label: `Réseau ${suffix} (valeur brute)`,
-      value: { ...structuredClone(template.value), fact: { ...template.value.fact, value } },
-      rawValue: null,
-    })
-  }
-  return capture as CahierExportCapture
-}
 
 /**
  * A coherent synthetic equipment profile. The 40 (or N) rows are explicitly
@@ -765,14 +748,3 @@ export function captureExplorerRangs(): CahierExportCapture {
  * or extra domain categories. Synthetic like every fixture here, never
  * production data.
  */
-export function captureProfilRangsDense(): CahierExportCapture {
-  const capture: any = structuredClone(captureWaffleDense())
-  const figure = capture.figures.find((candidate: any) => candidate.family === 'aedar-equipment-profile')
-  const base = figure.model.facts as readonly Record<string, unknown>[]
-  figure.model.facts = profilSynthetique(40, base)
-  // The native mount reads the frozen snapshot, not `figures`: keep both in
-  // sync so the waffle really has 40 small tiles in the export.
-  const frozen = capture.nativeRender?.content.units[0]?.sections[0]?.evidence as any
-  if (frozen) frozen.facts = figure.model.facts
-  return capture as CahierExportCapture
-}

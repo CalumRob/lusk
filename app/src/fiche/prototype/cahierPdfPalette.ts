@@ -69,25 +69,10 @@ export const PALETTE_PDF = {
   shareTrackEmptyBorder: couleurPdf(CAHIER_SHARE_COLOUR.filetVide),
 } as const
 
-export type PdfPaletteKey = keyof typeof PALETTE_PDF
 
 /** Mode colours used by the native AEDAR figures, resolved for PDF fills. */
-export const COULEURS_MODES_PDF: Readonly<Record<string, string>> = {
-  car: PALETTE_PDF.modeCar,
-  bike_lts2: PALETTE_PDF.modeBikeLts2,
-  bike_lts4: PALETTE_PDF.modeBike,
-  transit: PALETTE_PDF.modeFoot,
-  walk: PALETTE_PDF.modeWalk,
-}
 
 /** Native Mobilité tone inks for compared category bars. */
-export const COULEURS_TONS_PDF: Readonly<Record<string, string>> = {
-  t: PALETTE_PDF.modeFoot,
-  b: PALETTE_PDF.modeBike,
-  c: PALETTE_PDF.modeCar,
-  neutral: PALETTE_PDF.muted,
-  brand: PALETTE_PDF.brand500,
-}
 
 function melange(percent: number, a: string, b: string): string {
   const [r1, g1, b1] = hexVersRgb(a)

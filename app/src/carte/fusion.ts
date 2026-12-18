@@ -9,7 +9,7 @@ import type { ExpressionSpecification } from 'maplibre-gl'
 import { COULEUR_NEUTRE } from './couleurs'
 
 /** The MapLibre paint expression for a choropleth fill (step + null guard). */
-export type ExpressionCouleurs = ExpressionSpecification
+type ExpressionCouleurs = ExpressionSpecification
 
 /**
  * The choropleth fill expression: `step` over the feature's `valeur`, with a
