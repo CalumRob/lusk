@@ -344,6 +344,8 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     expect(wrapper.find('.etat-erreur').text()).toContain(TERRITOIRE_TEXTES.erreurDonnees)
     expect(wrapper.find('.etat-erreur button').exists()).toBe(true)
     expect(wrapper.find('.mobilite-raccordement-curve').exists()).toBe(false)
+    // #1561 — une page en échec montre son erreur, jamais « Chargement des données… ».
+    expect(wrapper.text()).not.toContain('Chargement des données')
 
     panneOffreTc = false
     await wrapper.get('.etat-erreur button').trigger('click')
