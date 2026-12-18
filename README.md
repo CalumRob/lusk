@@ -28,6 +28,7 @@ lusk/
 - **`pipeline/`** - an R pipeline that downloads the source datasets (INSEE, data.gouv.fr, data.bretagne.bzh, data.ademe.fr), filters to Bretagne, computes the fiche indicators and ranks, resolves the subgroup Story readings and records each dataset's vintage (reference **and** publication dates). The v1 publication code is deleted (#1354): the pipeline now produces facts and their real-data locks, and the targets graph is the producer entry. Idempotent (re-runs never duplicate; corrupt downloads are re-fetched) with a testthat suite. All five themes are built and run end-to-end.
 - **`app/`** — a Vue application that renders the payload: territory pages (the fiches), the Pages d'indicateur catalogue and its pages, search, lists, and the Sources page. The app renders; the pipeline computes. Navigation: Territoires · Indicateurs · Sources · À propos; the standalone `/carte` remains routed but carries no link (PO ruling 2026-08-26).
 - **Automation** - the weekly cron is disabled and no publication runs since #1354; the committed data under `public/data` is frozen. A vintage table is the seam that makes the freshness promise honest.
+- **Adding data** - [`docs/adding-a-resource.md`](docs/adding-a-resource.md): the step-by-step path for adding a source, resource or indicator in v2 (ADR-0053).
 
 The data is **open**: the bulk under Licence Ouverte, with OSM-derived layers under ODbL (attribution "© OpenStreetMap contributors"). The code is **public**; there are **no accounts**.
 
