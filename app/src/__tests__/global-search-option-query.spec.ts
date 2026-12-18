@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import GlobalSearchOptionRecherche from '../components/GlobalSearchOptionRecherche.vue'
 
 describe('navigation depuis la recherche globale', () => {
-  it('conserve le thème et la comparaison explicite', async () => {
+  it("conserve la comparaison explicite sans propager le thème inerte", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/territoire/:type/:id', name: 'territoire', component: { template: '<div />' } }, { path: '/', component: { template: '<div />' } }] })
     await router.push('/?theme=mobilite&aedar-proto=1&comparaison=epci')
     const wrapper = mount(GlobalSearchOptionRecherche, {
@@ -13,6 +13,9 @@ describe('navigation depuis la recherche globale', () => {
       global: { plugins: [router] },
     })
     const target = wrapper.findComponent({ name: 'RouterLink' }).props('to')
-    expect(router.resolve(target).query).toEqual({ theme: 'mobilite', comparaison: 'epci' })
+    const resolved = router.resolve(target)
+    expect(resolved.name).toBe('territoire')
+    expect(resolved.params).toEqual({ type: 'commune', id: '35238' })
+    expect(resolved.query).toEqual({ comparaison: 'epci' })
   })
 })

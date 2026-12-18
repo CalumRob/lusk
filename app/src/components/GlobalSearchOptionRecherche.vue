@@ -32,7 +32,6 @@ const cible = computed(() => props.sansNavigation
       name: 'territoire',
       params: { type: props.resultat.type, id: props.resultat.territoire },
       query: {
-        ...(route.query.theme === 'mobilite' ? { theme: 'mobilite' } : {}),
         ...(route.query.comparaison !== undefined ? { comparaison: route.query.comparaison } : {}),
       },
     })
