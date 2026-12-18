@@ -1,5 +1,11 @@
 # Structured product-data consumer inventory (#587 / #627)
 
+> **Historical (v1 era).** This inventory describes the v1 API (`/api/resources`,
+> `api/ENDPOINTS.md`) and the v1 publication model. API v1, the database `lusk` and their
+> infrastructure were removed on 2026-12-18 (#1367); v2 publication is described in
+> [`docs/adding-a-resource.md`](adding-a-resource.md) and `AGENTS.md` « Publication rebuild ».
+> Kept as a dated record of its time.
+
 **Numerical export retirement (2026-11-06):** the six `indicateurs_<theme>.json`
 and five remaining `histoires_<theme>.json` browser projections are retired,
 including their `public/data` and committed `app/dist/data` copies and producer

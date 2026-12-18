@@ -1,5 +1,10 @@
 # #627 — current numeric-consumer reconciliation
 
+> **Historical (v1 era).** Dated reconciliation of the v1 API and its browser consumers
+> (`/api/resources`, `api/ENDPOINTS.md`, `api/schema.sql`, `lusk_it_contract`). API v1 and its
+> infrastructure were removed on 2026-12-18 (#1367); the current API is v2 (`api/README.md`).
+> Kept as a dated record of its time.
+
 **Numerical export retirement (2026-11-06):** all remaining committed
 `indicateurs_*.json` / `histoires_*.json` browser projections and their numerical
 writers are retired. Producer in-memory facts/readings and canonical/serving

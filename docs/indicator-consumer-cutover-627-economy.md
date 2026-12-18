@@ -1,5 +1,9 @@
 # #627 — Economy scalar page cohort consumer
 
+> **Historical (v1 era).** This note describes a v1 API route
+> (`/api/territories/.../indicator-cohorts/...`). API v1 and its infrastructure were removed on
+> 2026-12-18 (#1367); the current API is v2 (`api/README.md`). Kept as a dated record.
+
 This batch switches the existing Economy `IndicateurPage.vue` facts seam for producer-registered scalar pages to one bounded cohort read. Repères and the page's existing Carte view consume the same snapshot. The browser continues to use the current exploration/read-model helpers for presentation and does not recompute source indicators.
 
 ## API contract and fallback

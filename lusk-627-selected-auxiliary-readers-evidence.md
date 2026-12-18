@@ -1,5 +1,9 @@
 # #627 selected auxiliary readers evidence
 
+> **Historical (v1 era).** Evidence gathered from the v1 API's guarded tests (database
+> `lusk_it_contract`, since dropped). API v1 and its infrastructure were removed on 2026-12-18
+> (#1367); the current API is v2 (`api/README.md`). Kept as a dated record.
+
 ## Scope
 
 Completed SQL-backed proof for selected essential-service and initial
