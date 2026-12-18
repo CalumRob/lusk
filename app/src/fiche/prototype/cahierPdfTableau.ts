@@ -754,4 +754,3 @@ export function hauteurEnteteTableau(
   return hauteurTitre + part.headerHeight + ESPACE_TABLEAU.apresTitreMm
     + (continued ? ESPACE_TABLEAU.suiteMm : 0)
 }
-

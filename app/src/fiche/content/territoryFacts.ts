@@ -156,10 +156,7 @@ export interface MobilityTrajectoryContract {
   comparisonScope: 'selected_group'
 }
 
-
 type MobiliteAccessMode = 'car' | 'bike' | 'walkTransit'
-
-/** Canonical labels for the three mobility modes used throughout the fiche. */
 
 /** Network labels are narrower than access labels: the OSM t network is
  * pedestrian and the b network is cycling; neither carries transit data. */

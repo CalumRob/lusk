@@ -35,7 +35,18 @@ import { THEMES_METHODES, type DirectionRang } from '@/methodes/indicateurs'
 import { uniqueSources } from '@/fiche/content/sourceRegister'
 import { provenancesDepuisCohorte } from '@/fiche/content/sourcesV2'
 import { clesAxe, creerCollecteurDeclarations } from './declarationsV2'
-import type { ComparisonReference, ComparisonScope, FactComparison, FactProvenance, MobilityTrajectoryContract, NumericFact, SelectedTrajectoryComparison, StatistiqueReference, TerritoryFacts, TerritoryIdentity } from '../content/territoryFacts'
+import type {
+  ComparisonReference,
+  ComparisonScope,
+  FactComparison,
+  FactProvenance,
+  MobilityTrajectoryContract,
+  NumericFact,
+  SelectedTrajectoryComparison,
+  StatistiqueReference,
+  TerritoryFacts,
+  TerritoryIdentity,
+} from '../content/territoryFacts'
 import {
   contextesDepuisReference,
   developperMembresCommunes,
@@ -575,5 +586,3 @@ export async function acquerirMobiliteV2(
   const facts = construireTerritoireFactsV2({ reference: referenceV2, catalogue: catalogueV2, resolution, cohorts })
   return { facts, resolution, cible, focalPos, cohorts }
 }
-
-

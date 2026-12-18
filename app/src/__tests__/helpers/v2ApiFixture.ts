@@ -444,4 +444,3 @@ export function apiV2DepuisDecouverte(options: {
   for (const extra of options.ressourcesSupplementaires ?? []) definitions[extra.id] = extra
   return creerApiV2Fixture({ reference: options.reference, ressources: Object.values(definitions) })
 }
-

@@ -99,4 +99,3 @@ export const chargerPolicePdf: ChargeurPolicePdf = async (face, { signal }) => {
   verifierTaille(face, bytes)
   return bytes
 }
-
