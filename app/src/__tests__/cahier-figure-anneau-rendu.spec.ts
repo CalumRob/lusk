@@ -257,7 +257,7 @@ describe('CahierAnneauChart — modèle composé rendu et états honnêtes (#157
     expect(tooltip.text()).toContain('Département')
   })
 
-  it('part absente contre un tour fixe : les parts connues sont dessinées, l’absente nommée', () => {
+  it('part absente contre un tour fixe : les parts connues sont dessinées, l’absente nommée', async () => {
     const { w } = monterAnneau(specAnneau({
       rings: [ring('r1', [
         part(cellA),
@@ -267,6 +267,10 @@ describe('CahierAnneauChart — modèle composé rendu et états honnêtes (#157
     expect(w.findAll('[data-donut-arc]')).toHaveLength(1)
     expect(w.text()).toContain('Produit B')
     expect(w.findAll('.cahier-anneau__notes')).toHaveLength(1)
+    await w.find('[data-donut-arc]').trigger('focus')
+    const tooltip = w.find('[role="tooltip"]')
+    expect(tooltip.text()).toContain('Produit B')
+    expect(tooltip.text()).toContain('Reste (dont parts sans valeur)')
   })
 
   it('dépassement et total indisponible : raison lisible, aucun arc de l’anneau fautif', () => {
