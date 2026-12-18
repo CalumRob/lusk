@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ressource } from '../donnees'
+import { ErreurReferencePerimee, ressource } from '../donnees'
 import {
   traiterRequeteDecodage,
   type ReponseDecodage,
   type RequeteDecodage,
 } from '../donnees/decodage.worker'
 import type { Territoire } from '@/payload/types'
-import { creerApiV2Fixture } from './helpers/v2ApiFixture'
+import { creerApiV2Fixture, REFERENCE_V2_FIXTURE } from './helpers/v2ApiFixture'
 
 const TERRITOIRE: Territoire = {
   territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22',
@@ -88,6 +88,7 @@ describe('décodage des ressources hors thread (#1561)', () => {
     expect(resultat.ok).toBe(true)
     if (!resultat.ok) return
     expect(resultat.id).toBe(7)
+    if (resultat.donnees === null) throw new Error('Données décodées attendues')
     expect(resultat.donnees.id).toBe('densite')
     expect(resultat.donnees.lignes[0]).toMatchObject({ type: 'valeur', valeurs: [43], statuts: ['measured'] })
 
@@ -97,6 +98,14 @@ describe('décodage des ressources hors thread (#1561)', () => {
       options: { id: 'densite', chemin: '/api/v2/values/densite', referenceSet: 'tous_territoires', tailleReference: 1 },
     })
     expect(illisible).toEqual({ id: 8, ok: false, message: 'Réponse JSON v2 illisible.' })
+
+    const divergence = traiterRequeteDecodage({
+      id: 9,
+      texte: JSON.stringify({ reference_version: 'ref-autre', resource_id: 'densite' }),
+      options: { id: 'densite', chemin: '/api/v2/values/densite', referenceSet: 'tous_territoires', tailleReference: 1 },
+      versionAttendue: REFERENCE_V2_FIXTURE,
+    })
+    expect(divergence).toEqual({ id: 9, ok: true, version: 'ref-autre', donnees: null })
   })
 
   it('décode via le Worker et rattache la lecture au résultat', async () => {
@@ -145,6 +154,25 @@ describe('décodage des ressources hors thread (#1561)', () => {
     expect(WorkerFactice.instances).toHaveLength(1)
     expect(WorkerFactice.instances[0]!.terminee).toBe(false)
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('refuse une version divergente avant toute erreur de contrat (Worker actif)', async () => {
+    const base = fixture()
+    const fetchMock = vi.fn(async (entree: string | URL | Request) => {
+      const url = String(entree)
+      if (url.startsWith('/api/v2/values/')) {
+        return new Response(JSON.stringify({ reference_version: 'ref-autre', resource_id: 'densite' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return base(entree)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    installerWorker('repond')
+    const echec = await ressource('densite').catch((cause: unknown) => cause)
+    expect(echec).toBeInstanceOf(ErreurReferencePerimee)
+    expect(echec).toMatchObject({ code: 'reference_perimee', origine: 'reference_divergente' })
   })
 
   it('surface la même erreur typée quand le repli décode un JSON illisible', async () => {

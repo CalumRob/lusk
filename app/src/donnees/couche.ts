@@ -346,7 +346,7 @@ async function decoderTexteRessource(
   texte: string,
   options: OptionsDecoderRessource,
   chemin: string,
-): Promise<{ version: string; donnees: RessourceLueDonnees } | null> {
+): Promise<{ version: string; donnees: RessourceLueDonnees | null } | null> {
   const etat = obtenirDecodeur(session)
   if (etat === null) return null
   const id = etat.prochainId
@@ -359,7 +359,12 @@ async function decoderTexteRessource(
       }, DELAI_DECODAGE_MS)
       etat.attente.set(id, { resolve, reject, minuteur })
       try {
-        etat.worker.postMessage({ id, texte, options } satisfies RequeteDecodage)
+        etat.worker.postMessage({
+          id,
+          texte,
+          options,
+          versionAttendue: session.versionReference,
+        } satisfies RequeteDecodage)
       } catch (error) {
         clearTimeout(minuteur)
         etat.attente.delete(id)
@@ -529,8 +534,13 @@ async function chargerRessource(
     const texte = await lireTexte(session, chemin)
     const decode = await decoderTexteRessource(session, texte, options, chemin)
     if (decode !== null) {
+      // Version first, as in the plain path: a divergent reference is a
+      // reload state, never a contract error from decoding (#1561).
       verifierVersion(session, decode.version, chemin)
       verifierSession(session, chemin)
+      if (decode.donnees === null) {
+        throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
+      }
       return attacherLectureRessource(decode.donnees)
     }
     return decoderDepuisTexteSurMain(session, texte, options, chemin)

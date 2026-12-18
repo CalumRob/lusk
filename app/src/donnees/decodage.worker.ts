@@ -17,6 +17,12 @@ export interface RequeteDecodage {
   readonly id: number
   readonly texte: string
   readonly options: OptionsDecoderRessource
+  /**
+   * The session's pinned reference version. A response on another version is
+   * refused before decoding so the layer raises `ErreurReferencePerimee`
+   * first (#1561, old precedence).
+   */
+  readonly versionAttendue?: string | null
 }
 
 export type ReponseDecodage =
@@ -24,7 +30,7 @@ export type ReponseDecodage =
     readonly id: number
     readonly ok: true
     readonly version: string
-    readonly donnees: RessourceLueDonnees
+    readonly donnees: RessourceLueDonnees | null
   }
   | {
     readonly id: number
@@ -43,6 +49,10 @@ export function traiterRequeteDecodage(requete: RequeteDecodage): ReponseDecodag
   }
   try {
     const version = lireVersionBrute(brut, options.chemin)
+    if (requete.versionAttendue !== undefined && requete.versionAttendue !== null
+      && version !== requete.versionAttendue) {
+      return { id, ok: true, version, donnees: null }
+    }
     const lue = decoderRessourceLue(brut, options)
     const { lecture: _lecture, ...donnees } = lue
     return { id, ok: true, version, donnees }
