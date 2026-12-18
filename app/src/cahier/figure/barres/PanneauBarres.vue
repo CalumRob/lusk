@@ -390,15 +390,12 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     const bars = barsActives()
     const aDesBarres = sousBarres(bars).length > 0
     const premiereSelection = selection.cellules[0]
-    const premierChoix = selection.choix[0]
     const ressourcePremiere = premiereSelection
       ? env.discovery().find((r) => r.resource_id === premiereSelection.resource)
       : undefined
     const uniteSelection = premiereSelection
       ? uniteIndicateur(ressourcePremiere, premiereSelection.resource, premiereSelection.coordinates)
-      : premierChoix
-        ? uniteIndicateur(premierChoix.resource, premierChoix.resource.resource_id, coordonneesInitiales(premierChoix))
-        : null
+      : null
     const { verrou, figureVide } = verrouUniteEffectif({
       aDesElementsFigure: aDesBarres,
       uniteFigure: aDesBarres ? uniteVerrouillee(bars, env.discovery()) : null,

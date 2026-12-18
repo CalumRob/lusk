@@ -119,11 +119,17 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
    * Ajoute au brouillon les Cellules de Courbe en UN changement, quelle que
    * soit leur provenance (détail ou sélection multiple du catalogue) : une
    * nouvelle série par Cellule, dans l'ordre reçu, ou le remplacement de la
-   * série ciblée. Vide la sélection, le détail et l'axe désigné.
+   * série ciblée. Une série ne porte qu'une Cellule : plus d'une Cellule pour
+   * un remplacement est une erreur de programmation, jamais une troncature
+   * silencieuse. Vide la sélection, le détail et l'axe désigné.
    */
   function ajouterCellules(cells: readonly FigureCell[], axe: string | null): boolean {
-    if (!cells.length || !axe) return false
+    if (!cells.length) return false
     const cible = cibleCourbe.value
+    if (cible.kind === 'cellule' && cells.length > 1) {
+      throw new Error('Une série de Courbe ne remplace qu’une seule Cellule')
+    }
+    if (!axe) return false
     env.appliquerAuBrouillon((spec) => {
       let nextCourbe = spec.courbe ?? courbeVide()
       if (cible.kind === 'cellule') {
@@ -301,12 +307,8 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     if (premiereSelection) {
       uniteSelection = uniteSerie(serieDe(premiereSelection), env.discovery(), axe)
     } else if (premierChoix) {
-      const initiales = coordonneesInitiales(premierChoix)
-      const sansAxe: Record<string, string> = {}
-      for (const coord of premierChoix.resource.cellule?.coordinates ?? []) {
-        if (coord.name !== axe && initiales[coord.name]) sansAxe[coord.name] = initiales[coord.name]!
-      }
-      uniteSelection = uniteSerie(serieDe({ resource: premierChoix.resource.resource_id, coordinates: sansAxe }), env.discovery(), axe)
+      const cellule = cellulePourChoix(premierChoix)
+      if (cellule) uniteSelection = uniteSerie(serieDe(cellule), env.discovery(), axe)
     }
     const { verrou, figureVide } = verrouUniteEffectif({
       aDesElementsFigure: aDesSeries,
@@ -386,7 +388,12 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     get partieCourbe() { return courbeActive() },
     get sourcesCouleur() { return sourcesCouleurToile(env) },
     get couleurEstDefaut() { return couleurToileEstDefaut(env) },
-    get selectionMultiple() { return selection },
+    // Une série ne prend qu'une Cellule : le mode remplacement garde son choix
+    // simple (pas de bascules, ni compte, ni ajout multiple), mais la sélection
+    // en attente reste intacte pour réapparaître en sortant du remplacement.
+    get selectionMultiple() {
+      return cibleCourbe.value.kind === 'cellule' ? undefined : selection
+    },
     get cibleCourbe() { return cibleCourbe.value },
     definirCibleCourbe(cible: CibleCourbe): void {
       cibleCourbe.value = cible

@@ -295,73 +295,70 @@ export interface ReglesSelectionMultiple {
 }
 
 /**
- * La clé d'identité d'un choix catalogue : sa Cellule de référence (ressource
- * et coordonnées du point par défaut déclaré), jamais le texte de la recherche
- * ni une présélection (#1574). Deux recherches différentes sur la même ligne
- * désignent le même choix ; vider la recherche le laisse sélectionné.
- */
-function cleChoix(hit: ChoixRessource): string {
-  const point = hit.resource.cellule?.default_point ?? {}
-  const entrees = (hit.resource.cellule?.coordinates ?? [])
-    .map((coord) => coord.name)
-    .filter((name) => typeof point[name] === 'string')
-    .sort()
-    .map((name) => `${name}=${point[name]}`)
-  return `${hit.resource.resource_id}\u0000${entrees.join('\u0001')}`
-}
-
-/**
  * La capacité partagée de sélection multiple du catalogue (#1574). L'état
- * (les choix retenus, dans l'ordre où ils ont été désignés) et les règles de
- * bascule vivent ici, une seule fois pour toutes les marques qui ajoutent
- * plusieurs Cellules ; le panneau ne fournit que sa conversion en Cellule,
- * son éligibilité et son unique ajout au brouillon.
+ * (les Cellules retenues, dans l'ordre où elles ont été désignées) et les
+ * règles de bascule vivent ici, une seule fois pour toutes les marques qui
+ * ajoutent plusieurs Cellules ; le panneau ne fournit que sa conversion en
+ * Cellule, son éligibilité et son unique ajout au brouillon.
+ *
+ * La sélection retient la Cellule RÉSOLUE au moment de la bascule (la
+ * présélection de la recherche comprise) : c'est cette Cellule qui sera
+ * ajoutée, jamais une résolution refaite plus tard. Une ligne est cochée dès
+ * qu'une Cellule retenue appartient à sa ressource, quelle que soit la
+ * recherche courante ; la basculer à nouveau retire toutes les Cellules
+ * retenues de cette ressource.
  */
 export function creerSelectionMultiple(regles: ReglesSelectionMultiple): SelectionMultiplePanneau {
-  const choix = ref<readonly ChoixRessource[]>([])
+  interface ChoixResolu {
+    readonly hit: ChoixRessource
+    readonly cellule: FigureCell
+  }
+  const choix = ref<readonly ChoixResolu[]>([])
 
-  function indexDe(hit: ChoixRessource): number {
-    const cle = cleChoix(hit)
-    return choix.value.findIndex((candidat) => cleChoix(candidat) === cle)
-  }
   function estSelectionne(hit: ChoixRessource): boolean {
-    return indexDe(hit) >= 0
+    return choix.value.some((choix) => choix.cellule.resource === hit.resource.resource_id)
   }
-  function estSelectionnable(hit: ChoixRessource): boolean {
-    // Un choix déjà retenu reste basculable (pour le retirer) même si la figure a changé.
-    if (estSelectionne(hit)) return true
-    if (regles.raisonIndisponible(hit)) return false
-    return regles.cellule(hit) !== null
+  /** Résout une Cellule candidate une seule fois : la cellule ou la raison de son refus. */
+  function resolution(hit: ChoixRessource): { cellule: FigureCell | null; raison: string | null } {
+    const raisonLigne = regles.raisonIndisponible(hit)
+    if (raisonLigne) return { cellule: null, raison: raisonLigne }
+    const cellule = regles.cellule(hit)
+    if (cellule === null) {
+      return { cellule: null, raison: regles.raisonCellule?.(hit) ?? FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT }
+    }
+    return { cellule, raison: null }
   }
   /**
    * La raison pour laquelle la bascule de ce choix est indisponible : la ligne
    * grisée (unité, axe, éligibilité) ou la Cellule non résoluble d'un clic
-   * multiple (détail incomplet, axe à désigner) — jamais un grisage muet (#1574).
+   * multiple (détail incomplet, axe à désigner) — jamais un grisage muet. Null
+   * quand le choix est basculable (y compris déjà sélectionné, pour le retirer).
    */
   function raisonNonSelectionnable(hit: ChoixRessource): string | null {
-    const raisonLigne = regles.raisonIndisponible(hit)
-    if (raisonLigne) return raisonLigne
-    if (regles.cellule(hit) === null) {
-      return regles.raisonCellule?.(hit) ?? FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT
-    }
-    return null
+    if (estSelectionne(hit)) return null
+    return resolution(hit).raison
+  }
+  function estSelectionnable(hit: ChoixRessource): boolean {
+    return raisonNonSelectionnable(hit) === null
   }
   function basculer(hit: ChoixRessource): void {
-    const index = indexDe(hit)
-    if (index >= 0) {
-      choix.value = choix.value.filter((_, i) => i !== index)
+    const resourceId = hit.resource.resource_id
+    if (estSelectionne(hit)) {
+      choix.value = choix.value.filter((choix) => choix.cellule.resource !== resourceId)
       return
     }
-    if (!estSelectionnable(hit)) return
-    choix.value = [...choix.value, hit]
+    const { cellule } = resolution(hit)
+    if (!cellule) return
+    choix.value = [...choix.value, {
+      hit,
+      cellule: { resource: cellule.resource, coordinates: { ...cellule.coordinates } },
+    }]
   }
   function vider(): void {
     if (choix.value.length) choix.value = []
   }
   function cellules(): FigureCell[] {
-    return choix.value
-      .map((hit) => regles.cellule(hit))
-      .filter((cell): cell is FigureCell => cell !== null)
+    return choix.value.map((choix) => choix.cellule)
   }
   function ajouter(): boolean {
     const cells = cellules()
@@ -372,7 +369,7 @@ export function creerSelectionMultiple(regles: ReglesSelectionMultiple): Selecti
   }
   return {
     get nombre() { return choix.value.length },
-    get choix() { return choix.value },
+    get choix() { return choix.value.map((choix) => choix.hit) },
     get cellules() { return cellules() },
     estSelectionne,
     estSelectionnable,

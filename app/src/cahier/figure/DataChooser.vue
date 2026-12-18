@@ -13,7 +13,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Check, Plus } from 'lucide-vue-next'
 
-import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
+import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/cellules'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -429,24 +429,55 @@ function libelleHit(hit: ResourceHit): string {
   return lbl.resourceLabel || lbl.coordinateLabels.join(' · ')
 }
 
-function libelleBascule(hit: ResourceHit): string {
-  const label = libelleHit(hit)
-  return selectionMultiple.value?.estSelectionne(hit)
-    ? figureDeselectionnerLabel(label)
-    : figureSelectionnerLabel(label)
+/** Le nom lecteur d'une Cellule retenue : ses valeurs comprises (jamais le seul nom de la ressource). */
+function libelleCelluleSelectionnee(cell: FigureCell): string {
+  const resource = props.discovery.find((r) => r.resource_id === cell.resource)
+  return celluleTexte(resource, cell) || resource?.label || cell.resource
 }
 
-/**
- * La raison pour laquelle la bascule de ce choix est indisponible (#1574) :
- * ligne grisée (unité, axe, éligibilité) ou Cellule non résoluble d'un clic
- * multiple (détail incomplet, axe à désigner). Jamais un grisage muet.
- */
-function raisonBascule(hit: ResourceHit): string | null {
-  const selection = selectionMultiple.value
-  if (!selection || selection.estSelectionne(hit)) return null
-  if (selection.estSelectionnable(hit)) return null
-  return selection.raisonNonSelectionnable(hit) ?? raisonIndisponible(hit)
+/** Vrai quand la Cellule est exactement au point par défaut déclaré de sa ressource. */
+function celluleEstParDefaut(cell: FigureCell): boolean {
+  const resource = props.discovery.find((r) => r.resource_id === cell.resource)
+  const point = resource?.cellule?.default_point
+  if (!point) return false
+  return (resource?.cellule?.coordinates ?? []).every((coord) => point[coord.name] === cell.coordinates[coord.name])
 }
+
+/** L'infobulle de la barre de compte : toutes les Cellules retenues, nommées par leur valeur. */
+const libelleSelection = computed(() => (selectionMultiple.value?.cellules ?? [])
+  .map((cell) => libelleCelluleSelectionnee(cell))
+  .join(' ; '))
+
+/** Les Cellules retenues hors du point par défaut, nommées dans la barre de compte. */
+const libelleSelectionHorsDefaut = computed(() => (selectionMultiple.value?.cellules ?? [])
+  .filter((cell) => !celluleEstParDefaut(cell))
+  .map((cell) => libelleCelluleSelectionnee(cell))
+  .join(' ; '))
+
+interface LigneCatalogue {
+  readonly hit: ResourceHit
+  readonly raisonLigne: string | null
+  readonly raisonBascule: string | null
+  readonly selectionne: boolean
+  readonly libelleBascule: string
+}
+
+/** Une seule évaluation par ligne : raisons, état coché et libellé de bascule. */
+const groupesAffiches = computed(() => filteredGroups.value.map((group) => ({
+  id: group.id,
+  label: group.label,
+  items: group.items.map((hit): LigneCatalogue => {
+    const selection = selectionMultiple.value
+    const raisonLigne = raisonIndisponible(hit)
+    const celluleSelectionnee = selection?.cellules.find((cell) => cell.resource === hit.resource.resource_id) ?? null
+    const selectionne = celluleSelectionnee !== null
+    const raisonBascule = selection ? selection.raisonNonSelectionnable(hit) : null
+    const libelleBascule = selectionne && celluleSelectionnee
+      ? figureDeselectionnerLabel(libelleCelluleSelectionnee(celluleSelectionnee))
+      : figureSelectionnerLabel(libelleHit(hit))
+    return { hit, raisonLigne, raisonBascule, selectionne, libelleBascule }
+  }),
+})))
 
 function ajouterSelection(): void {
   selectionMultiple.value?.ajouter()
@@ -1128,9 +1159,13 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
             class="choix-donnees__selection"
             role="group"
             :aria-label="FIGURE_SELECTION_MULTIPLE_LABEL"
+            :title="libelleSelection || undefined"
             data-selection-multiple-barre
           >
-            <p class="choix-donnees__selection-compte" role="status">{{ figureSelectionNombreLabel(selectionMultiple.nombre) }}</p>
+            <p class="choix-donnees__selection-compte" role="status">
+              {{ figureSelectionNombreLabel(selectionMultiple.nombre) }}
+              <span v-if="libelleSelectionHorsDefaut" class="choix-donnees__selection-noms">{{ libelleSelectionHorsDefaut }}</span>
+            </p>
             <div class="choix-donnees__selection-actions">
               <button
                 type="button"
@@ -1156,46 +1191,46 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
             >
               <span class="choix-donnees__item-label">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</span>
             </button>
-            <div v-for="group in filteredGroups" :key="group.id" class="choix-donnees__groupe">
+            <div v-for="group in groupesAffiches" :key="group.id" class="choix-donnees__groupe">
               <p class="choix-donnees__theme">{{ group.label }}</p>
               <ul class="choix-donnees__items">
-                <li v-for="hit in group.items" :key="hit.resource.resource_id" class="choix-donnees__ligne">
+                <li v-for="ligne in group.items" :key="ligne.hit.resource.resource_id" class="choix-donnees__ligne">
                   <button
                     type="button"
                     class="choix-donnees__item"
-                    :class="{ 'choix-donnees__item--grise': Boolean(raisonIndisponible(hit)) }"
-                    :aria-pressed="selectedResourceId === hit.resource.resource_id"
-                    :disabled="Boolean(raisonIndisponible(hit))"
-                    :title="raisonIndisponible(hit) ?? undefined"
-                    @click="chooseResource(hit)"
+                    :class="{ 'choix-donnees__item--grise': Boolean(ligne.raisonLigne) }"
+                    :aria-pressed="selectedResourceId === ligne.hit.resource.resource_id"
+                    :disabled="Boolean(ligne.raisonLigne)"
+                    :title="ligne.raisonLigne ?? undefined"
+                    @click="chooseResource(ligne.hit)"
                   >
-                    <span class="choix-donnees__item-label">{{ libelleHit(hit) }}</span>
-                    <span v-if="hit.matchedDetail" class="choix-donnees__item-detail">{{ hit.matchedDetail }}</span>
-                    <span v-if="raisonIndisponible(hit)" class="choix-donnees__item-raison">{{ raisonIndisponible(hit) }}</span>
+                    <span class="choix-donnees__item-label">{{ libelleHit(ligne.hit) }}</span>
+                    <span v-if="ligne.hit.matchedDetail" class="choix-donnees__item-detail">{{ ligne.hit.matchedDetail }}</span>
+                    <span v-if="ligne.raisonLigne" class="choix-donnees__item-raison">{{ ligne.raisonLigne }}</span>
                     <span
-                      v-else-if="raisonBascule(hit)"
+                      v-else-if="ligne.raisonBascule"
                       class="choix-donnees__item-raison"
                       data-raison-bascule
-                    >{{ raisonBascule(hit) }}</span>
+                    >{{ ligne.raisonBascule }}</span>
                   </button>
                   <button
                     v-if="selectionMultiple"
                     type="button"
                     class="choix-donnees__bascule"
                     data-selection-multiple
-                    :aria-pressed="selectionMultiple.estSelectionne(hit)"
-                    :aria-label="libelleBascule(hit)"
-                    :title="raisonBascule(hit) ?? undefined"
-                    :disabled="!selectionMultiple.estSelectionnable(hit)"
-                    @click="selectionMultiple.basculer(hit)"
+                    :aria-pressed="ligne.selectionne"
+                    :aria-label="ligne.libelleBascule"
+                    :title="ligne.raisonBascule ?? undefined"
+                    :disabled="ligne.raisonBascule !== null"
+                    @click="selectionMultiple.basculer(ligne.hit)"
                   >
-                    <Check v-if="selectionMultiple.estSelectionne(hit)" :size="14" aria-hidden="true" />
+                    <Check v-if="ligne.selectionne" :size="14" aria-hidden="true" />
                     <Plus v-else :size="14" aria-hidden="true" />
                   </button>
                 </li>
               </ul>
             </div>
-            <p v-if="!filteredGroups.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
+            <p v-if="!groupesAffiches.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
           </div>
         </div>
 
@@ -1295,6 +1330,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
 .choix-donnees__liste { max-height: 360px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }
 .choix-donnees__selection { display: grid; gap: 6px; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); min-width: 0; }
 .choix-donnees__selection-compte { margin: 0; font: 600 0.85rem/1.3 var(--font-body); }
+.choix-donnees__selection-noms { display: block; margin-top: 2px; color: var(--text-secondary); font: var(--type-figure-legend); }
 .choix-donnees__selection-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .choix-donnees__ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
 .choix-donnees__bascule { width: 2.2rem; min-height: 2rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }

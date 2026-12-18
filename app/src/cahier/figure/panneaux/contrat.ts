@@ -30,23 +30,28 @@ export type OngletPanneau = 'donnees' | 'filtre' | 'territoire'
  * avec `creerSelectionMultiple` (outils.ts) en fournissant sa conversion en
  * Cellule et son unique ajout au brouillon.
  *
- * La sélection est un état de session : elle n'entre dans le Brouillon de
- * figure qu'au seul `ajouter()`, en un changement de la part de la marque.
+ * La sélection est un état de session : elle retient la Cellule résolue au
+ * moment de la bascule (présélection comprise) et c'est cette Cellule qui est
+ * ajoutée par `ajouter()`, en un changement de la part de la marque.
  */
 export interface SelectionMultiplePanneau {
   /** Le nombre de Cellules sélectionnées, dans l'ordre de sélection. */
   readonly nombre: number
   /** Les choix catalogue sélectionnés, dans leur ordre de sélection. */
   readonly choix: readonly ChoixRessource[]
-  /** Les Cellules dérivées des choix sélectionnés, dans l'ordre de sélection. */
+  /** Les Cellules résolues des choix sélectionnés, dans l'ordre de sélection (jamais recalculées). */
   readonly cellules: readonly FigureCell[]
-  /** Ce choix catalogue est-il sélectionné ? */
+  /** Une Cellule sélectionnée appartient-elle à la ressource de ce choix ? */
   estSelectionne(hit: ChoixRessource): boolean
   /** Ce choix peut-il entrer dans la sélection (Cellule complète et éligible) ? */
   estSelectionnable(hit: ChoixRessource): boolean
-  /** Pourquoi la bascule de ce choix est indisponible (ligne grisée ou Cellule non résoluble), ou null. */
+  /**
+   * Pourquoi la bascule de ce choix est indisponible (ligne grisée ou Cellule
+   * non résoluble), ou null quand elle est basculable (y compris cochée, pour
+   * la retirer).
+   */
   raisonNonSelectionnable(hit: ChoixRessource): string | null
-  /** Ajoute ou retire un choix de la sélection (dans l'ordre des sélections). */
+  /** Ajoute un choix (sa Cellule résolue) ou retire toutes les Cellules de sa ressource. */
   basculer(hit: ChoixRessource): void
   /** Vide la sélection sans toucher au brouillon. */
   vider(): void
