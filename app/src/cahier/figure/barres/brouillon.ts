@@ -10,7 +10,7 @@
  * préservés.
  */
 
-import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
+import { celluleUnit } from '@/atelier/celluleLabels'
 import type { DiscoveryResource } from '@/atelier/types'
 
 import { figureSansUniteLabel, figureUniteDifferenteLabel, figureUniteDifferenteSansUniteLabel } from '../../content'
@@ -24,8 +24,9 @@ import {
 } from './types'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FiltreSpecData } from '../core/filtreNotions'
-import { copierSource, sourceDeBinding } from '../core/generateur'
+import { copieBinding, copierSource, memeTerritoireBinding, segmentDe as segmentPartage, sourceDeBinding } from '../core/segment'
 import { alphaStockee } from '../core/alpha'
+import { unitePremierSegment } from '../core/unite'
 import type { FigureCell, FigureLevel } from '../types'
 
 /** Un changement de la part Barres depuis la boîte à outils ; un emplacement `null` retire SON repère. */
@@ -82,9 +83,9 @@ export function barresVides(): FigureBarsSpec {
   }
 }
 
-/** Le segment par défaut d'une Cellule : le territoire du Cahier. */
+/** Le segment par défaut d'une Cellule : le territoire du Cahier (partagé avec l'Anneau, #1575). */
 export function segmentDe(cell: FigureCell): FigureBarSegment {
-  return { cell, territory: { kind: 'cahier' } }
+  return segmentPartage(cell)
 }
 
 /** Tous les id écrits d'une part normalisée (groupes et sous-barres). */
@@ -640,25 +641,6 @@ export function definirTerritoire(
   }
 }
 
-function memeSource(a: FigureTerritorySource, b: FigureTerritorySource): boolean {
-  if (a.kind !== b.kind) return false
-  if (a.kind === 'cahier') return true
-  return b.kind === 'fixed' && a.type === b.type && a.id === b.id
-}
-
-function memeTerritoire(a: FigureTerritoryBinding, b: FigureTerritoryBinding): boolean {
-  if (a.kind === 'generator' || b.kind === 'generator') {
-    return a.kind === 'generator' && b.kind === 'generator' && a.level === b.level && memeSource(a.source, b.source)
-  }
-  return memeSource(a, b)
-}
-
-function copieBinding(territory: FigureTerritoryBinding): FigureTerritoryBinding {
-  return territory.kind === 'generator'
-    ? { kind: 'generator', source: copierSource(territory.source), level: territory.level }
-    : copierSource(territory)
-}
-
 interface OptionsDevelopperSegment {
   level: FigureLevel
   placement?: FigureBarPlacement
@@ -747,7 +729,7 @@ export function definirTerritoireBarres(
       if (!choisis.has(id)) return barre
       let barreChange = false
       const segments = barre.segments.map((segment) => {
-        if (memeTerritoire(segment.territory, territory)) return segment
+        if (memeTerritoireBinding(segment.territory, territory)) return segment
         barreChange = true
         return segmentAvecTerritoire(segment, copieBinding(territory))
       })
@@ -768,8 +750,7 @@ export function uniteVerrouillee(
 ): string | null {
   if (!spec) return null
   const premier = groupesDesBarres(spec)[0]?.barres[0]?.segments[0]
-  if (!premier) return null
-  return celluleUnit(resourceForCell(discovery, premier.cell.resource), premier.cell)
+  return unitePremierSegment(premier ? [premier] : undefined, discovery)
 }
 
 /**

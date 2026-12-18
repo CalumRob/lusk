@@ -16,9 +16,10 @@ import {
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, figureTerritoireDeveloppeLabel,
 } from '../../content'
 import type {
-  FigureBar, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding,
-  FigureTerritorySource,
+  FigureBar, FigureBarGroup, FigureBarPlacement, FigureBarSegment, FigureBarsSpec,
 } from '../barres/types'
+import type { FigureTerritoryBinding, FigureTerritorySource } from './segment'
+import { memeSourceTerritoire } from './segment'
 import {
   FIGURE_BAR_PLACEMENT_DEFAUT, groupesDesBarres, idBarre, idGroupe, sousBarres,
 } from '../barres/types'
@@ -59,17 +60,8 @@ export function resoudreTerritoire(
   return { territoire: defaut, niveau: defaut.type }
 }
 
-/** Deux sources désignent-elles le même territoire (Cahier, ou même type et même id) ? */
-export function memeSourceTerritoire(a: FigureTerritorySource, b: FigureTerritorySource): boolean {
-  if (a.kind !== b.kind) return false
-  if (a.kind === 'cahier') return true
-  return b.kind === 'fixed' && a.type === b.type && a.id === b.id
-}
-
-/** La source d'un binding : celle du générateur, ou le binding lui-même. */
-export function sourceDeBinding(binding: FigureTerritoryBinding): FigureTerritorySource {
-  return binding.kind === 'generator' ? binding.source : binding
-}
+/* Les helpers de rattachement (source, copie, comparaison) vivent dans `segment.ts` (#1575). */
+export { copierSource, memeSourceTerritoire, sourceDeBinding } from './segment'
 
 /**
  * L'id de l'unité écrite que désigne un membre du modèle (#1487) : son parent
@@ -80,13 +72,6 @@ export function idParentModele(
   id: string,
 ): string {
   return membres?.find((membre) => membre.id === id)?.generatedBy ?? id
-}
-
-/** Copie défensive d'une source de rattachement (jamais partagée entre deux écritures). */
-export function copierSource(source: FigureTerritorySource): FigureTerritorySource {
-  return source.kind === 'cahier'
-    ? { kind: 'cahier' }
-    : { kind: 'fixed', type: source.type, id: source.id }
 }
 
 /** Le libellé d'affichage d'un rattachement territorial (#1487), partagé par les toiles. */
