@@ -77,13 +77,16 @@ async function ouvrirSection(w: ReturnType<typeof monter>, nom: string): Promise
 }
 
 describe('EditorToolbar — Figure Courbe (#1471)', () => {
-  it('la section Données ouvre le dialogue, jamais des rangées d’encodages', async () => {
+  it('la section Données ouvre le dialogue par le bouton de figure, jamais des rangées d’encodages (#1578)', async () => {
     const w = monter(specCourbe())
     await ouvrirSection(w, 'Données')
-    expect(w.find('[data-courbe-modifier]').text()).toBe('Modifier')
+    expect(w.find('[data-courbe-modifier]').exists()).toBe(false)
     expect(w.find('[data-barres-modifier]').exists()).toBe(false)
     expect(w.text()).not.toContain('X :')
-    await w.find('[data-courbe-modifier]').trigger('click')
+    const boutonFigure = w.find('[data-figure-bouton]')
+    expect(boutonFigure.attributes('title')).toBe('Modifier la figure')
+    expect(boutonFigure.attributes('aria-label')).toBe('Modifier la figure')
+    await boutonFigure.trigger('click')
     expect(w.emitted('editFigure')).toHaveLength(1)
   })
 

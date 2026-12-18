@@ -297,7 +297,6 @@ export function figureTerritoireDeveloppeLabel(source: string, niveau: FigureLev
   return `${FIGURE_TERRITOIRE_DEVELOPPE_LABEL} — ${source} · ${PLURIELS_NIVEAUX[niveau].toLocaleLowerCase('fr-FR')}`
 }
 export const FIGURE_BARRES_NON_DISPONIBLE_LABEL = 'non disponible'
-export const FIGURE_BARRES_MODIFIER_LABEL = 'Modifier'
 export const FIGURE_BARRES_TOTAL_LABEL = 'Total'
 export const FIGURE_SECTION_BARRES_LABEL = 'Barres'
 export const FIGURE_BARRES_ORIENTATION_LABEL = 'Orientation'
@@ -698,6 +697,10 @@ export function figureDeselectionnerLabel(indicateur: string): string {
 export const FIGURE_AUCUNE_LABEL = 'Aucune'
 export const FIGURE_VALIDER_LABEL = 'Valider'
 export const FIGURE_SUIVANT_LABEL = 'Suivant'
+
+/** Le bouton de figure de la boîte à outils (#1578) : un sens par état, sans bouton « Modifier » à part. */
+export const FIGURE_INSERER_LABEL = 'Insérer une figure'
+export const FIGURE_MODIFIER_FIGURE_LABEL = 'Modifier la figure'
 
 /* ----------------------------------------- Libellés Cellules (app, provisoire #1337) */
 
