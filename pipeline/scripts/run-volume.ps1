@@ -121,14 +121,39 @@ $python = (Get-Command python -CommandType Application -ErrorAction SilentlyCont
   Select-Object -First 1)
 $schemaHelper = Join-Path $PSScriptRoot 'volume-schema.py'
 
-function Invoke-VolumeSchema {
-  param([Parameter(Mandatory = $true)][string[]]$Arguments)
+function Test-RenvLockChanged {
+  # AGENTS.md renv exception: a branch that changes renv.lock runs WITHOUT
+  # RENV_PATHS_LIBRARY (its own copied worktree library is used).
+  param([Parameter(Mandatory = $true)][string]$Repository)
   try {
     $ErrorActionPreference = 'Continue'
-    $output = & $python.Source $schemaHelper @Arguments 2>&1
+    $changed = @(& git -C $Repository diff --name-only origin/main -- pipeline/renv.lock 2>$null)
     $code = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = 'Stop'
+  }
+  return ($code -eq 0 -and @($changed | Where-Object { $_ -and $_.Trim() }).Count -gt 0)
+}
+
+function Invoke-VolumeSchema {
+  param([Parameter(Mandatory = $true)][string[]]$Arguments)
+  # Scope RENV_PATHS_LIBRARY to this helper call only (the Python helper runs
+  # Rscript scripts/publication_v2.R install-schema for `build`): restored after.
+  $previousRenv = $env:RENV_PATHS_LIBRARY
+  if ($Arguments.Count -gt 0 -and $Arguments[0] -eq 'build' -and
+      -not $previousRenv -and -not (Test-RenvLockChanged -Repository $repo)) {
+    $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+  }
+  try {
+    try {
+      $ErrorActionPreference = 'Continue'
+      $output = & $python.Source $schemaHelper @Arguments 2>&1
+      $code = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = 'Stop'
+    }
+  } finally {
+    [Environment]::SetEnvironmentVariable('RENV_PATHS_LIBRARY', $previousRenv, 'Process')
   }
   $text = (@($output) | ForEach-Object { "$_" }) -join "`n"
   if ($code -ne 0) { throw "volume schema helper failed: $text" }
@@ -153,11 +178,6 @@ Assert-VolumeTarget
 Clear-VolumeEnvironment
 Set-VolumePassfile
 $env:PYTHONDONTWRITEBYTECODE = '1'
-# The schema helper invokes Rscript for the v2 install-schema applier; from a
-# worktree R resolves the main checkout's shared library (AGENTS.md renv rule).
-if (-not $env:RENV_PATHS_LIBRARY) {
-  $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
-}
 
 if (-not $python) {
   throw 'Refusing: python (with psycopg) is required on PATH for volume experiments.'
@@ -266,8 +286,9 @@ try {
     Write-Output ('Running: {0} {1} {2}' -f $runtime, $volumeScript, ($ScriptArgs -join ' ')).TrimEnd()
     if ($runtime -eq 'Rscript') {
       # R runs from pipeline/ so the project .Rprofile activates renv; the
-      # library resolves to the main checkout's per AGENTS.md.
-      if (-not $env:RENV_PATHS_LIBRARY) {
+      # library resolves to the main checkout's per AGENTS.md (a branch that
+      # changes renv.lock runs WITHOUT this override).
+      if (-not $env:RENV_PATHS_LIBRARY -and -not (Test-RenvLockChanged -Repository $repo)) {
         $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
       }
       Push-Location (Join-Path $repo 'pipeline')
