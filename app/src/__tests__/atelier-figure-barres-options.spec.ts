@@ -345,7 +345,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     await champ2.trigger('keydown', { key: 'Enter' })
     await settle()
     expect(libelleDe()).toBeUndefined()
-    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Indicateur A')
+    // La part commune (l'indicateur) monte au titre : le nom auto du créneau ne garde que le territoire (#1564).
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Bretagne')
     wrapper.unmount()
   })
 

@@ -406,6 +406,27 @@ describe('CahierBarChart', () => {
     expect(tronquee).toBe(true)
   })
 
+  it('en Lignes avec 61 barres, les noms restent dans la boîte de la figure', () => {
+    const long = 'CA de la Presqu’île de Guérande et alentours'
+    const barres = Array.from({ length: 61 }, (_, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `${long} ${i}`,
+    }))
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: barres, orientation: 'lignes' }), height: 'normal', heightPx: 170 },
+    })
+    const [, , , hauteur] = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number) as [number, number, number, number]
+    const etiquettes = wrapper.findAll('.cahier-barres__nom')
+    expect(etiquettes).toHaveLength(61)
+    for (const etiquette of etiquettes) {
+      const x = Number(etiquette.attributes('x'))
+      const y = Number(etiquette.attributes('y'))
+      const lignes = etiquette.findAll('tspan')
+      const plusLongue = Math.max(...lignes.map((ligne) => ligne.text().length))
+      expect(x - plusLongue * 7.4).toBeGreaterThanOrEqual(0)
+      expect(y + (lignes.length - 1) * 13).toBeLessThanOrEqual(hauteur)
+    }
+  })
+
   it('inclinée, une étiquette longue se montre entière : la marge du bas grandit, jamais d’ellipse', () => {
     const long = 'Résidences principales dans la commune'
     const incline = mount(CahierBarChart, {
