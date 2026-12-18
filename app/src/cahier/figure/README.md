@@ -48,8 +48,15 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   initiales, navigation d'onglets de toile, territoires d'un rattachement,
   sélection multiple du catalogue `creerSelectionMultiple` — bascules, compte,
   ordre de sélection et ajout en un changement — que l'hôte affiche pour tout
-  panneau exposant `selectionMultiple`, et l'état multi-valeurs du détail
-  `creerValeursDetailMulti` partagé par Barres et Courbe).
+  panneau exposant `selectionMultiple`, l'état des valeurs du détail
+  `creerValeursDetailMulti` partagé par Barres et Courbe, et `creerSelectionCles`
+  pour la sélection des segments de la toile de Barres) ;
+- `panneaux/selection.ts` porte le modèle de sélection de liste « façon bureau »
+  (`creerModeleSelection`, #1578), appelé une seule fois par le catalogue, les
+  valeurs d'une coordonnée et la toile : clic simple seul, Ctrl/Cmd bascule,
+  Maj étend selon l'ordre fourni en sautant les inéligibles, clic ailleurs
+  vide, Espace bascule, Maj+Haut/Bas étend, Entrée ou double-clic commet en un
+  changement du brouillon. Les ticks de #1574 restent le geste tactile.
 
 ## Contenus et libellés
 

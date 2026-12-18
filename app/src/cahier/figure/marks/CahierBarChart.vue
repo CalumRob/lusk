@@ -106,8 +106,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   selectBar: [barId: string]
-  /** Un segment cliqué dans une pile (#1488), désigné par son id de barre et son rang. */
-  selectSegment: [barId: string, segmentIndex: number]
+  /** Un segment cliqué dans une pile (#1488, #1578), désigné par son id de barre et son rang. */
+  selectSegment: [barId: string, segmentIndex: number, modifs?: { ctrl: boolean; shift: boolean }]
   /** Un glisser déposé (#1452) : la géométrie du geste, la composition se décide dans le brouillon. */
   dropBar: [geste: FigureBarDropGesture]
   addBar: []
@@ -816,9 +816,9 @@ function cleDeSegmentDessine(cle: string): boolean {
     return barre.segments.some((_, segmentIndex) => cleCibleSegment(id, segmentIndex) === cle)
   })
 }
-/** Le segment est-il choisi dans la toile Territoire(s) (#1488) : clé `barre::rang`. */
+/** Le segment est-il choisi (toile Territoire(s) #1488, ou sélection de la toile #1578) : clé `barre::rang`. */
 function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentIndex: number): boolean {
-  if (!props.selectionSegments || !props.selectedSegments) return false
+  if (!props.selectedSegments) return false
   const id = barre.id ?? barre.key ?? ''
   if (props.selectedSegments.includes(cleCibleSegment(id, segmentIndex))) return true
   // Un segment généré appartient à sa barre écrite parente (#1488) : la clé
@@ -833,10 +833,25 @@ function estSegmentSelectionne(barre: { id?: string; key?: string }, segmentInde
     return !cleDeSegmentDessine(cle)
   })
 }
-/** Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre. */
-function selectionnerSegment(barre: { id?: string; key?: string }, segmentIndex: number): void {
-  if (!props.interactive || !props.selectionSegments) return
-  emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex)
+/**
+ * Un clic sur le rectangle d'un segment désigne CE segment, jamais la barre.
+ * En toile Territoire(s) (#1488) le clic bascule ; en toile d'édition (#1578)
+ * les modificateurs (Ctrl/Cmd, Maj) remontent au modèle de sélection des parties.
+ */
+function selectionnerSegment(
+  barre: { id?: string; key?: string },
+  segmentIndex: number,
+  e?: MouseEvent,
+): void {
+  if (!props.interactive) return
+  if (props.selectionSegments) {
+    emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex)
+    return
+  }
+  emit('selectSegment', barre.id ?? barre.key ?? '', segmentIndex, {
+    ctrl: Boolean(e?.ctrlKey || e?.metaKey),
+    shift: Boolean(e?.shiftKey),
+  })
 }
 function survol(index: number | null): void {
   if (glissee.value === null) actif.value = index
@@ -1116,7 +1131,7 @@ const description = computed(() => {
                     :data-alpha="rect.alpha !== undefined ? String(rect.alpha) : undefined"
                     :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
                     :fill="rect.fill"
-                    @click.stop="selectionnerSegment(barre, rect.segmentIndex)"
+                    @click.stop="selectionnerSegment(barre, rect.segmentIndex, $event)"
                   />
                 </template>
                 <text

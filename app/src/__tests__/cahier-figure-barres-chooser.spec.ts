@@ -91,6 +91,14 @@ function itemParTexte(w: ReturnType<typeof monter>, texte: string) {
   return w.findAll('.choix-donnees__item').find((b) => b.text().includes(texte))
 }
 
+/** Le clic seul ne saute plus dans le brouillon (#1578) : « Ajouter » commet la sélection. */
+async function ajouterSelection(w: ReturnType<typeof monter>) {
+  const bouton = w.find('[data-selection-multiple-barre] [data-selection-ajouter]')
+  expect(bouton.exists(), 'bouton Ajouter de la sélection').toBe(true)
+  await bouton.trigger('click')
+  await flushPromises()
+}
+
 beforeEach(() => {
   ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 })
@@ -108,10 +116,13 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
   })
 
-  it('ajoute une barre depuis la liste usuelle et montre sa vraie valeur', async () => {
+  it('ajoute une barre depuis la liste par « Ajouter » et montre sa vraie valeur (#1578)', async () => {
     const w = monter()
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
+    // Un clic seul sélectionne la ligne, sans l'ajouter au brouillon (#1578).
+    expect(w.findAll('[data-barre]')).toHaveLength(0)
+    await ajouterSelection(w)
     expect(w.findAll('[data-barre]')).toHaveLength(1)
     expect(w.find('[data-panneau]').text()).toContain('Densité de population')
     expect(w.find('[data-panneau] [data-valeur]').text()).toBe('200 hab/km²')
@@ -123,6 +134,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter()
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     const age = itemParTexte(w, 'Structure par âge')!
     expect(age.attributes('disabled')).toBeDefined()
     expect(age.text()).toContain('Unité différente')
@@ -131,6 +143,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await empiler.trigger('click')
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     expect(w.findAll('[data-panneau] [data-segment]')).toHaveLength(2)
   })
 
@@ -154,6 +167,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(itemParTexte(w, 'Indicateur libre A')!.attributes('disabled')).toBeUndefined()
     await itemParTexte(w, 'Indicateur libre A')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     expect(w.find('[data-unite]').text()).toBe('Unité : Sans unité')
     // Une unité déclarée est maintenant refusée, avec la raison du sans-unité.
     const densite = itemParTexte(w, 'Densité de population')!
@@ -163,6 +177,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(itemParTexte(w, 'Indicateur libre B')!.attributes('disabled')).toBeUndefined()
     await itemParTexte(w, 'Indicateur libre B')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     expect(w.findAll('[data-barre]')).toHaveLength(2)
     w.unmount()
   })
@@ -171,6 +186,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter()
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     const declencheur = w.find('[data-segment="0-0"] [data-territoire-declencheur]')
     expect(declencheur.text()).toBe('Territoire du Cahier')
     await declencheur.trigger('click')
@@ -230,6 +246,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter()
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     expect(w.find('[data-segment="0-0"] select').exists()).toBe(false)
     await w.find('[data-segment="0-0"] [data-territoire-declencheur]').trigger('click')
     // Le menu se téléporte à la racine du dialogue : il vit hors du corps qui défile.
@@ -251,6 +268,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter({ spec: null })
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
     const saved = w.emitted('save')![0]![0] as CahierFigureSpec
     expect(saved.mark).toBe('bar')

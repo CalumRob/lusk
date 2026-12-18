@@ -277,13 +277,18 @@ describe('PanneauNuage monté seul (#1556)', () => {
 })
 
 describe('PanneauBarres monté seul (#1556)', () => {
-  it('choisit une ressource sans détails : la barre entre dans le brouillon', () => {
+  it('choisit une ressource sans détails : rien n’entre avant « Ajouter » (#1578)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
     const controleur = creerPanneauBarres(env) as ControleurPanneauBarres
     const w = monterPanneau(PanneauBarres, controleur, etat)
     expect(w.find('[data-barres-canvas]').exists()).toBe(true)
 
     controleur.choisirRessource({ resource: ressource('simple') })
+    // Le clic ouvre la ressource sans l'ajouter : un seul clic n'ajoute jamais (#1578).
+    expect(sousBarres(etat.spec.bars!)).toHaveLength(0)
+    expect(etat.selectedResourceId).toBe('simple')
+    // La confirmation du détail reste le point d'ajout explicite.
+    expect(controleur.confirmer()).toBe('handled')
     const sous = sousBarres(etat.spec.bars!)
     expect(sous).toHaveLength(1)
     expect(sous[0]!.barre.segments[0]!.cell.resource).toBe('simple')
@@ -322,6 +327,7 @@ describe('PanneauBarres monté seul (#1556)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
     const controleur = creerPanneauBarres(env)
     controleur.choisirRessource({ resource: ressource('simple') })
+    controleur.confirmer()
     expect(controleur.raisonIndisponible(ressource('autre_unite'))).toContain('Unité différente')
     expect(controleur.raisonIndisponible(ressource('detail'))).toBeNull()
     void etat
@@ -331,6 +337,7 @@ describe('PanneauBarres monté seul (#1556)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
     const controleur = creerPanneauBarres(env)
     controleur.choisirRessource({ resource: ressource('simple') })
+    controleur.confirmer()
     const sous = sousBarres(etat.spec.bars!)[0]!
     const cle = cleCibleSegment(idBarre(sous.barre, sous.indexPlat), 0)
     // Sélectionner le segment ouvre sa portée et charge son brouillon.
@@ -355,7 +362,7 @@ describe('PanneauBarres monté seul (#1556)', () => {
 })
 
 describe('PanneauCourbe monté seul (#1556)', () => {
-  it('choisit un axe puis une ressource qui ne déclare que l’axe : une série entre dans le brouillon', () => {
+  it('choisit un axe puis une ressource qui ne déclare que l’axe : une série entre à la confirmation (#1578)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!)
     const controleur = creerPanneauCourbe(env) as ControleurPanneauCourbe
     const w = monterPanneau(PanneauCourbe, controleur, etat)
@@ -363,6 +370,9 @@ describe('PanneauCourbe monté seul (#1556)', () => {
 
     controleur.choisirAxe!('horizon')
     controleur.choisirRessource({ resource: ressource('acces') })
+    // Un clic seul n'ajoute jamais au brouillon (#1578) : la confirmation l'ajoute.
+    expect(etat.spec.courbe?.series).toHaveLength(0)
+    expect(controleur.confirmer()).toBe('handled')
     expect(etat.spec.courbe?.series).toHaveLength(1)
     expect(etat.spec.courbe?.axe).toBe('horizon')
     expect(etat.spec.courbe?.series[0]?.cell.resource).toBe('acces')
@@ -403,6 +413,7 @@ describe('PanneauCourbe monté seul (#1556)', () => {
     expect(controleur.raisonIndisponible(ressource('sans_axe'))).toContain('Axe différent')
     expect(controleur.raisonIndisponible(ressource('acces_velo'))).toBeNull()
     controleur.choisirRessource({ resource: ressource('acces') })
+    controleur.confirmer()
     expect(controleur.raisonIndisponible(ressource('age_moyen'))).toContain('Unité différente')
     expect(controleur.raisonIndisponible(ressource('acces_velo'))).toBeNull()
     void etat

@@ -459,6 +459,9 @@ describe('niveau par défaut des figures neuves (#1089 revue J)', () => {
     const itemPop = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Population'))!
     await itemPop.trigger('click')
     await attendreAcquisitions()
+    // Un clic seul ne saute plus dans le brouillon (#1578).
+    await w.find('[data-selection-multiple-barre] [data-selection-ajouter]').trigger('click')
+    await attendreAcquisitions()
     await w.findAll('button').find((b) => b.text() === 'Nuage de points')!.trigger('click')
     await attendreAcquisitions()
     expect(w.find('[data-onglet="x"]').text()).toContain('Indicateur X')

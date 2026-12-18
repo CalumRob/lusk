@@ -191,6 +191,7 @@ describe('Barres : ajout multiple partagé (#1574)', () => {
     const w = monter('barres')
     await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
     await flushPromises()
+    await ajouterSelection(w)
     const empiler = w.findAll('[data-panneau] button').find((b) => b.text() === 'Empiler')!
     await empiler.trigger('click')
     await flushPromises()
@@ -480,12 +481,13 @@ describe('Valeurs d’une coordonnée en multi-sélection (#1574)', () => {
     await flushPromises()
     expect(w.find('[data-aide-multi]').text()).toContain('chacune devient un segment')
 
-    // La valeur par défaut (15 min) est déjà cochée ; les trois autres la rejoignent.
+    // La valeur par défaut (15 min) est déjà sélectionnée ; Ctrl+clic ajoute
+    // les trois autres à la sélection (#1578).
     const valeur = (texte: string) => w.findAll('.choix-donnees__valeur').find((b) => b.text() === texte)!
     expect(valeur('15 min').attributes('aria-pressed')).toBe('true')
     for (const texte of ['5 min', '10 min', '20 min']) {
       expect(valeur(texte).attributes('aria-pressed')).toBe('false')
-      await valeur(texte).trigger('click')
+      await valeur(texte).trigger('click', { ctrlKey: true })
     }
     for (const texte of ['5 min', '10 min', '15 min', '20 min']) {
       expect(valeur(texte).attributes('aria-pressed')).toBe('true')

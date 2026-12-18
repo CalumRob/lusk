@@ -35,10 +35,10 @@ import {
 import { descripteurBarres } from './descripteur'
 import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
-  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerSelectionMultiple,
-  creerValeursDetailMulti, effacerEncodageToile,
-  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, territoiresDeBinding,
-  verrouUniteEffectif,
+  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
+  creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
+  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  territoiresDeBinding, verrouUniteEffectif,
   type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
   type SelectionMultiplePanneau,
 } from '../panneaux'
@@ -76,8 +76,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
   const multiSelectionEdiee = ref(false)
   const porteeFiltre = ref<'figure' | 'segments'>('figure')
   const segmentsFiltreChoisis = ref<string[]>([])
-  /** Les valeurs retenues par coordonnée du détail (état partagé, #1574). */
-  const valeursDetail = creerValeursDetailMulti()
+  /** Les valeurs retenues par coordonnée du détail (état partagé, #1574/#1578). */
+  const valeursDetail = creerValeursDetailMulti({ commettre: () => commettreSegment() })
+  const commandesValeurs = creerCommandesValeursDetail(env, valeursDetail)
 
   function barsActives(): FigureBarsSpec { return env.brouillonActif().bars ?? barresVides() }
 
@@ -486,8 +487,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     const aDetails = aDesDetails(r)
     if (env.activeEncoding() !== 'colour') {
       valeursDetail.initialiser(r, coords)
-      if (!aDetails) commettreSegment()
-      else if (env.isPhone()) env.setMobileStep('details')
+      // Un clic ne saute jamais dans le brouillon (#1578) : la sélection reste
+      // en attente d'« Ajouter », d'Entrée ou d'un double-clic.
+      if (!aDetails || env.isPhone()) env.setMobileStep('details')
       return
     }
     if (appliquerEncodageSansDetails(env, hit, coords)) return
@@ -594,15 +596,12 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
         const res = env.selectedResource()
         const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values ?? []
         valeursDetail.basculer(name, value, declarees)
-        const ordonnees = valeursDetail.valeursChoisies(name)
-        const nextCoords = { ...env.draftCoords() }
-        if (ordonnees.length) nextCoords[name] = ordonnees[0]!
-        else delete nextCoords[name]
-        env.setDraftCoords(nextCoords)
+        synchroniserDraftCoordonnee(env, name, valeursDetail.valeursChoisies(name))
         return
       }
       env.setDraftCoords({ ...env.draftCoords(), [name]: value })
     },
+    ...commandesValeurs,
     valeursChoisies,
     aideMulti(): string | null {
       if (env.activeEncoding() === 'colour') return null

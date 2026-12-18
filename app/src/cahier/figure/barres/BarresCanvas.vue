@@ -33,7 +33,7 @@ import {
   definirNomVisibleGroupe, definirTerritoire, definirTerritoireBarres, degagerBarre, retirerFiltreSegment,
   retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
-import { cleCibleSegment, idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
+import { cleCibleSegment, idBarre, idGroupe, parserCibleSegment, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
 import type {
   FigureBarDropGesture, FigureBarModel, FigureBarSegmentModel, FigureBarSort, FigureBarsModel,
   FigureTerritoryBinding,
@@ -45,6 +45,7 @@ import {
   nomBarreEcrite, nomGroupeAffiche as nomGroupeAfficheLoi, nomUniteAffiche,
 } from '@/cahier/figure/core/noms'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
+import { creerSelectionCles } from '@/cahier/figure/panneaux'
 
 const props = defineProps<{
   spec: FigureBarsSpec
@@ -113,6 +114,43 @@ function surSelectionBar(barId: string): void {
 }
 
 const modeleAffiche = computed<FigureBarsModel>(() => props.modele ?? MODELE_VIDE)
+
+/* ------------------------------------------------ sélection des segments (#1578) */
+const barresDessineesToile = computed(() => (
+  modeleAffiche.value.bars.length
+    ? modeleAffiche.value.bars
+    : modeleAffiche.value.groupes.flatMap((groupe) => groupe.barres)
+))
+function raisonSegment(cle: string): string | null {
+  const cible = parserCibleSegment(cle)
+  if (!cible) return FIGURE_BARRES_NON_DISPONIBLE_LABEL
+  const barre = barresDessineesToile.value.find((candidate) => (candidate.id ?? candidate.key) === cible.barId)
+  const segment = barre?.segments[cible.segmentIndex]
+  if (!barre || !segment || barre.missing || segment.value === null) return FIGURE_BARRES_NON_DISPONIBLE_LABEL
+  return null
+}
+/** Le modèle de sélection partagé (#1578) sur les segments dessinés, dans l'ordre du dessin. */
+const selectionSegments = creerSelectionCles(raisonSegment)
+const clesSegmentsOrdonnees = computed(() => barresDessineesToile.value.flatMap((barre) => {
+  const id = barre.id ?? barre.key
+  return barre.segments.map((_, index) => cleCibleSegment(id, index))
+}))
+watch(clesSegmentsOrdonnees, (cles) => selectionSegments.synchroniser(cles), { immediate: true })
+function selectionnerBarreSeule(barId: string): void {
+  const cible = idParentModele(props.modele?.bars, barId)
+  if (idsDesBarres().includes(cible)) selection.value = [cible]
+}
+function surSelectionSegment(barId: string, segmentIndex: number, modifs?: { ctrl?: boolean; shift?: boolean }): void {
+  const m = { ctrl: Boolean(modifs?.ctrl), shift: Boolean(modifs?.shift) }
+  selectionSegments.clic(cleCibleSegment(barId, segmentIndex), m, clesSegmentsOrdonnees.value)
+  if (!m.ctrl && !m.shift) selectionnerBarreSeule(barId)
+}
+function surClicDessin(e: MouseEvent): void {
+  const cible = e.target as Element | null
+  if (cible?.closest?.('.cahier-barres__segment')) return
+  selectionSegments.clicAilleurs()
+}
+
 const plats = computed(() => sousBarres(props.spec))
 const selectionUnique = computed(() => (selection.value.length === 1 ? selection.value[0]! : null))
 const selectionMultiple = computed(() => selection.value.length > 1)
@@ -437,7 +475,7 @@ const noteCible = computed(() => {
     </div>
 
     <!-- Même frontière que la page (#1452 revue) : le dessin est un objet, jamais un lieu de caret. -->
-    <div class="barres-canvas__dessin" data-dessin contenteditable="false">
+    <div class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
       <CahierBarChart
         :bars="modeleAffiche"
         height="normal"
@@ -447,7 +485,9 @@ const noteCible = computed(() => {
         toile
         :loading="loading"
         :selected-bars="selection"
+        :selected-segments="selectionSegments.cles"
         @select-bar="surSelectionBar"
+        @select-segment="surSelectionSegment"
         @drop-bar="surGlisser"
         @edit-bar-label="surNomBarre"
         @edit-group-label="surNomGroupe"
