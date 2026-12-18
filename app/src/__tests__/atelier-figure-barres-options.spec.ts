@@ -123,6 +123,18 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('« Noms des barres » (display.names) recompose la figure montée : les noms disparaissent puis reviennent (#1564)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(2)
+    vm.toolbarActions.setFigureDisplay('names', false)
+    await settle()
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(0)
+    vm.toolbarActions.setFigureDisplay('names', true)
+    await settle()
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
   it('les repères du Nuage branchés sur la page se dessinent par axe, indépendamment (#1369 r15)', async () => {
     const { wrapper, vm } = await monter([figureNuage])
     expect(wrapper.find('[data-repere]').exists()).toBe(false)
