@@ -721,6 +721,7 @@ function onPrereglageChange(id: string): void {
     brouillons.value = { ...brouillons.value, [markApres]: cible }
     marqueActive.value = markApres
     draftFiltre.value = copieFiltre(filtreCourant)
+    for (const c of Object.values(controleurs)) c.synchroniserFiltreFigure(copieFiltre(filtreCourant))
     // Entrée dans la marque : resets d'UI et encodage initial appartiennent au panneau.
     controleurActif.value.entrerMarque(next)
     return
@@ -829,6 +830,7 @@ function initFromProps(): void {
   }
 
   draftFiltre.value = props.spec?.filtre ? copieFiltre(props.spec.filtre) : filtreVide()
+  for (const c of Object.values(controleurs)) c.synchroniserFiltreFigure(copieFiltre(draftFiltre.value))
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   if (s) {
     const mark = (s.mark === 'bar' || s.mark === 'line' || s.mark === 'point') ? s.mark : 'point'

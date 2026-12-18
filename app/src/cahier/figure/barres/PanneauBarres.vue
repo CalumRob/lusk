@@ -496,6 +496,9 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     libelleChoisirAxe(): string | null { return null },
     surOnglet,
     filtreFigure,
+    synchroniserFiltreFigure(filtre: FiltreSpecData): void {
+      draftFiltreFigure.value = copieFiltre(filtre)
+    },
     surDraftFiltre,
     erreurFiltreSupplementaire,
     appliquerApercu(spec: CahierFigureSpec): CahierFigureSpec {

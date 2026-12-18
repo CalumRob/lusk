@@ -354,6 +354,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       basculerOngletToile(env, id)
     },
     filtreFigure() { return env.draftFiltre() },
+    synchroniserFiltreFigure(): void {},
     surDraftFiltre(): void {},
     erreurFiltreSupplementaire(): { message: string } | null { return null },
     appliquerApercu(spec) { return spec },

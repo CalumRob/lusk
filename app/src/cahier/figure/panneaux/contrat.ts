@@ -112,6 +112,7 @@ export interface ControleurPanneau {
   surOnglet(id: string): void
 
   filtreFigure(): FiltreSpecData
+  synchroniserFiltreFigure(filtre: FiltreSpecData): void
   surDraftFiltre(next: FiltreSpecData): void
   erreurFiltreSupplementaire(): { message: string } | null
   appliquerApercu(spec: CahierFigureSpec): CahierFigureSpec
