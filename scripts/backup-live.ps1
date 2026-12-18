@@ -83,7 +83,7 @@ function Assert-PiTarget {
 function Assert-IdentityFile {
   param([Parameter(Mandatory = $true)][string]$Path)
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-    throw "Refusing: dedicated backup key not found at $Path. Run the one-time setup in api/migrations/README.md."
+    throw "Refusing: dedicated backup key not found at $Path. Run the one-time lusk_backup key setup."
   }
 }
 
@@ -307,8 +307,7 @@ function Invoke-RestoreTest {
     if ($checkCode -ne 0) {
       throw ("Refusing: local database $($script:CheckDatabase) does not exist or is not reachable. " +
         'Create it ONCE as postgres, owned by lusk_it_volume, and add its lusk_it_* ' +
-        'passfile line; the exact commands are in api/migrations/README.md section ' +
-        '"Live database backup to the PC (#1267)". ' +
+        'passfile line. ' +
         (($checkOut | ForEach-Object { "$_" }) -join ' '))
     }
     $current = @($checkOut | Where-Object { "$_" -match '\S' } | ForEach-Object { "$_".Trim() })

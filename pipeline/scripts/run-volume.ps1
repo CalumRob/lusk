@@ -153,6 +153,11 @@ Assert-VolumeTarget
 Clear-VolumeEnvironment
 Set-VolumePassfile
 $env:PYTHONDONTWRITEBYTECODE = '1'
+# The schema helper invokes Rscript for the v2 install-schema applier; from a
+# worktree R resolves the main checkout's shared library (AGENTS.md renv rule).
+if (-not $env:RENV_PATHS_LIBRARY) {
+  $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+}
 
 if (-not $python) {
   throw 'Refusing: python (with psycopg) is required on PATH for volume experiments.'
@@ -262,7 +267,9 @@ try {
     if ($runtime -eq 'Rscript') {
       # R runs from pipeline/ so the project .Rprofile activates renv; the
       # library resolves to the main checkout's per AGENTS.md.
-      $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+      if (-not $env:RENV_PATHS_LIBRARY) {
+        $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+      }
       Push-Location (Join-Path $repo 'pipeline')
       try {
         try {

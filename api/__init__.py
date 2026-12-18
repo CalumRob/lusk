@@ -1,1 +1,1 @@
-"""Lusk's read-only data-serving spike."""
+"""Lusk's read-only v2 data-serving API."""

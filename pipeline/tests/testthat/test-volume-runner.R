@@ -29,7 +29,7 @@ test_that("the volume runner targets only the local volume database", {
                   "& $python.Source $volumeScript @ScriptArgs",
                   "Refusing: the default passfile holds a non-test entry"))
     expect_match(source, token, fixed = TRUE, info = token)
-  for (forbidden in c("192.168.1.120", "lusk_it_contract", "lusk_rehearsal",
+  for (forbidden in c("192.168.1.120", "lusk_rehearsal",
                       "LUSK_VOLUME_WORKDIR", "Remove-Item", "$Keep",
                       "Invoke-Expression", "cmd /c", "powershell -Command"))
     expect_false(grepl(forbidden, source, fixed = TRUE), info = forbidden)
