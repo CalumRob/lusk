@@ -326,7 +326,7 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     expect(viaSelection.courbe?.series.map((s) => s.territory)).toEqual(viaDetail.courbe?.series.map((s) => s.territory))
   })
 
-  it('le remplacement d’une série change la cible sans vider la sélection en attente (#1574)', () => {
+  it('le remplacement d’une série (« Changer l’indicateur ») garde son choix simple', () => {
     const spec = specVide('line')
     spec.courbe!.axe = 'horizon'
     spec.courbe!.series = [{ id: 's1', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }]
@@ -334,12 +334,53 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     const env = envSimule(etat, { appels: 0 })
     const controleur = creerPanneauCourbe(env)
     expect(controleur.selectionMultiple).toBeDefined()
-    controleur.selectionMultiple!.basculer(hit('acces_velo'))
     controleur.definirCibleCourbe({ kind: 'cellule', serieId: 's1' })
-    expect(controleur.selectionMultiple).toBeDefined()
-    expect(controleur.selectionMultiple!.nombre).toBe(1)
-    expect(controleur.selectionMultiple!.libelleAjouter()).toBe('Remplacer l’indicateur')
+    expect(controleur.selectionMultiple).toBeUndefined()
     expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
+  })
+
+  it('la sélection multiple en attente survit à l’entrée et à la sortie du mode remplacement', () => {
+    const spec = specVide('line')
+    spec.courbe!.axe = 'horizon'
+    spec.courbe!.series = [{ id: 's1', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }]
+    const etat = { spec }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauCourbe(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer(hit('acces_velo'))
+    selection.basculer(hit('acces_mode'))
+    expect(selection.nombre).toBe(2)
+
+    controleur.definirCibleCourbe({ kind: 'cellule', serieId: 's1' })
+    expect(controleur.selectionMultiple).toBeUndefined()
+    expect(selection.nombre).toBe(2)
+
+    controleur.definirCibleCourbe({ kind: 'nouvelle' })
+    expect(controleur.selectionMultiple).toBe(selection)
+    expect(controleur.selectionMultiple!.nombre).toBe(2)
+    expect(controleur.selectionMultiple!.cellules).toEqual([
+      { resource: 'acces_velo', coordinates: {} },
+      { resource: 'acces_mode', coordinates: { mode: 'voiture' } },
+    ])
+  })
+
+  it('le remplacement d’une série refuse plus d’une Cellule au lieu de tronquer', () => {
+    const spec = specVide('line')
+    spec.courbe!.axe = 'horizon'
+    spec.courbe!.series = [{ id: 's1', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }]
+    const etat = { spec }
+    const compteur = { appels: 0 }
+    const env = envSimule(etat, compteur)
+    const controleur = creerPanneauCourbe(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer(hit('acces_velo'))
+    selection.basculer(hit('acces_mode'))
+    controleur.definirCibleCourbe({ kind: 'cellule', serieId: 's1' })
+    expect(() => selection.ajouter()).toThrow(/ne remplace qu’une seule Cellule/)
+    expect(compteur.appels).toBe(0)
+    expect(etat.spec.courbe?.series).toHaveLength(1)
+    expect(etat.spec.courbe?.series[0]?.cell.resource).toBe('acces')
+    expect(selection.nombre).toBe(2)
   })
 })
 
@@ -721,6 +762,78 @@ describe('C4 : l’identité de sélection est la Cellule, jamais la recherche (
     expect(sous[0]!.barre.segments.map((s) => s.cell)).toEqual([
       { resource: 'acces_mode', coordinates: { mode: 'voiture', horizon: '15' } },
     ])
+  })
+
+  it('la Cellule résolue à la bascule (présélection non par défaut) est celle ajoutée, nommée avec sa valeur', async () => {
+    const w = monter('barres')
+    const recherche = w.find('.choix-donnees__recherche input')
+    await recherche.setValue('20 min')
+    await flushPromises()
+    const row = ligne(w, 'Accès par mode')
+    await row.find('[data-selection-multiple]').trigger('click')
+    await flushPromises()
+
+    // Le compte et l'infobulle nomment la Cellule retenue avec sa valeur, pas seulement la ressource.
+    const barre = w.find('[data-selection-multiple-barre]')
+    expect(barre.text()).toContain('1 indicateur sélectionné')
+    expect(barre.text()).toContain('20 min')
+    expect(barre.attributes('title')).toContain('Accès par mode')
+    expect(barre.attributes('title')).toContain('20 min')
+    expect(ligne(w, 'Accès par mode').find('[data-selection-multiple]').attributes('aria-label')).toContain('20 min')
+
+    await recherche.setValue('')
+    await flushPromises()
+    const rowApres = ligne(w, 'Accès par mode')
+    const toggleApres = rowApres.find('[data-selection-multiple]')
+    expect(toggleApres.attributes('aria-pressed')).toBe('true')
+    expect(toggleApres.attributes('aria-label')).toContain('20 min')
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('1 indicateur sélectionné')
+
+    await ajouterSelection(w)
+    const spec = await valider(w)
+    const sous = sousBarres(spec.bars!)
+    expect(sous).toHaveLength(1)
+    expect(sous[0]!.barre.segments.map((s) => s.cell)).toEqual([
+      { resource: 'acces_mode', coordinates: { mode: 'voiture', horizon: '20' } },
+    ])
+  })
+
+  it('la Cellule retenue est figée à la bascule ; décocher la ligne retire la Cellule de sa ressource', async () => {
+    const w = monter('barres')
+    const recherche = w.find('.choix-donnees__recherche input')
+    await recherche.setValue('20 min')
+    await flushPromises()
+    await ligne(w, 'Accès par mode').find('[data-selection-multiple]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').exists()).toBe(true)
+
+    await recherche.setValue('')
+    await flushPromises()
+    const toggle = ligne(w, 'Accès par mode').find('[data-selection-multiple]')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').exists()).toBe(false)
+    expect(ligne(w, 'Accès par mode').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('un choix déjà retenu se décoche par sa ressource, même depuis une autre présélection', () => {
+    const etat = { spec: specVide('bar') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    const preselect20 = { resource: ressource('acces_mode'), preselect: { coordinate: 'horizon', value: '20' } }
+    const preselect10 = { resource: ressource('acces_mode'), preselect: { coordinate: 'horizon', value: '10' } }
+    selection.basculer(preselect20)
+    expect(selection.cellules).toEqual([
+      { resource: 'acces_mode', coordinates: { mode: 'voiture', horizon: '20' } },
+    ])
+    expect(selection.estSelectionne(preselect10)).toBe(true)
+    expect(selection.cellules).toEqual([
+      { resource: 'acces_mode', coordinates: { mode: 'voiture', horizon: '20' } },
+    ])
+    selection.basculer(preselect10)
+    expect(selection.nombre).toBe(0)
   })
 })
 
