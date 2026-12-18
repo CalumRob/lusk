@@ -35,6 +35,7 @@ import type {
   FigureBar, FigureBarGroup, FigureBarsSpec, FigureTerritoryBinding,
 } from '@/cahier/figure/barres/types'
 import type { FigureCourbeSerie, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
+import type { FigureAnneauPart, FigureAnneauRing, FigureAnneauSpec } from '@/cahier/figure/anneau/types'
 import type { Territoire } from '@/payload/types'
 import { apiV2DepuisDecouverte, type FakeFetchV2 } from './helpers/v2ApiFixture'
 
@@ -151,6 +152,21 @@ function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): Cahier
       series, axe: 'horizon', nameSource: 'cellule',
     },
   }
+}
+
+function docAnneau(rings: FigureAnneauRing[]): CahierFigureSpec {
+  const specAnneau: FigureAnneauSpec = {
+    rings, disposition: 'concentriques', echelle: 'chacun-le-sien', tri: 'manuel',
+  }
+  return {
+    prereglage: 'anneau', mark: 'arc', rows: { kind: 'level', level: 'region' },
+    encodings: { colour: { kind: 'source', par: 'cellule' } }, display: displayedByDefault(), texts: {},
+    anneau: specAnneau,
+  }
+}
+
+function partAnneau(cell: FigureAnneauPart['cell'], territory: FigureTerritoryBinding): FigureAnneauPart {
+  return { cell, territory }
 }
 
 function barre(
@@ -659,6 +675,51 @@ describe('Territoire(s) - onglet dans le dialogue (#1488)', () => {
     const compte = dialogue.find('[data-niveau-option="commune"] [data-groupe-compte]').text()
     expect(compte).toContain('filtre de la figure')
     expect(compte).toContain('4 communes retenues sur 4')
+  })
+
+  it('Anneau : l’onglet Territoire(s) montre les parts et le générateur s’écrit par Développer puis Valider', async () => {
+    const spec = docAnneau([
+      { id: 'r1', parts: [partAnneau(CELL, FIXED_REGION), partAnneau(CELL2, CAHIER)], tourComplet: { kind: 'somme' } },
+    ])
+    const w = monterChoix(spec)
+    await attendreAcquisitions()
+    const onglet = w.find('[data-onglet="territoire"]')
+    expect(onglet.exists()).toBe(true)
+    await onglet.trigger('click')
+    expect(w.find('[data-onglet-territoire][data-mode="anneau"]').exists()).toBe(true)
+    expect(w.find('[data-territoire-canvas] [data-donut-arc]').exists()).toBe(true)
+    expect(w.find('[data-territoire-cible="r1::0"] [data-binding]').text()).toBe('Bretagne')
+    expect(w.find('[data-territoire-cible="r1::1"] [data-binding]').text()).toBe('Territoire du Cahier')
+
+    await w.find('[data-territoire-cible="r1::0"]').trigger('click')
+    expect(w.find('[data-panneau-territoire]').text()).toContain('1 part sélectionnée')
+    expect(w.find('[data-developper]').attributes('disabled')).toBeUndefined()
+    await w.find('[data-developper]').trigger('click')
+    const dialogue = w.find('[data-dialogue-developper]')
+    expect(dialogue.exists()).toBe(true)
+    expect(dialogue.find('[data-dialogue-source]').text()).toContain('Bretagne')
+    expect(dialogue.findAll('[data-niveau-option]').map((n) => n.attributes('data-niveau-option')))
+      .toEqual(['departement', 'epci', 'commune'])
+    expect(dialogue.find('[data-placement-option]').exists()).toBe(false)
+    await dialogue.find('[data-confirmer-developper]').trigger('click')
+    expect(w.find('[data-dialogue-developper]').exists()).toBe(false)
+    expect(w.find('[data-territoire-cible="r1::0"] [data-binding]').text()).toBe('Développé — Bretagne · départements')
+    expect(w.find('[data-replier]').exists()).toBe(true)
+
+    // Replier : le générateur revient à sa source unique.
+    await w.find('[data-replier]').trigger('click')
+    expect(w.find('[data-territoire-cible="r1::0"] [data-binding]').text()).toBe('Bretagne')
+
+    // Assignation collective : la part choisie prend le territoire du Cahier en une écriture.
+    await w.find('[data-territoire-collectif]').trigger('click')
+    await new DOMWrapper(document.body).find('[data-option-cahier]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-territoire-cible="r1::0"] [data-binding]').text()).toBe('Territoire du Cahier')
+    expect(w.find('[data-territoire-cible="r1::1"] [data-binding]').text()).toBe('Territoire du Cahier')
+
+    await boutonTexte(w, 'Valider').trigger('click')
+    const saved = w.emitted('save')!.at(-1)![0] as CahierFigureSpec
+    expect(saved.anneau!.rings[0]!.parts[0]!.territory).toEqual(CAHIER)
   })
 
   it('Replier : un segment générateur revient à sa source unique, un segment non développé n’offre pas Replier', async () => {

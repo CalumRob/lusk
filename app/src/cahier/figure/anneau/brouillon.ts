@@ -7,13 +7,13 @@
 import { alphaStockee } from '../core/alpha'
 import type { FiltreSpecData } from '../core/filtreNotions'
 import {
-  copieBinding, memeTerritoireBinding, segmentDe as segmentPartage,
+  copieBinding, copierSource, memeTerritoireBinding, segmentDe as segmentPartage, sourceDeBinding,
   type FigureSegment, type FigureTerritoryBinding,
 } from '../core/segment'
-import { unitePremierSegment } from '../core/unite'
+import { unitePremierSegment, uniteSegment } from '../core/unite'
 import type { DiscoveryResource } from '@/atelier/types'
-import type { FigureBarSort } from '../barres/types'
-import type { FigureCell } from '../types'
+import type { FigureSort } from '../core/tri'
+import type { FigureCell, FigureLevel } from '../types'
 import {
   FIGURE_ANNEAU_DISPOSITION_DEFAUT, FIGURE_ANNEAU_ECHELLE_DEFAUT,
   type FigureAnneauDisposition, type FigureAnneauEchelle, type FigureAnneauPart,
@@ -54,6 +54,19 @@ export function parserClePartAnneau(cle: string): { anneauId: string; partIndex:
   const index = Number(cle.slice(separateur + 2))
   if (!anneauId || !Number.isInteger(index) || index < 0) return null
   return { anneauId, partIndex: index, key: clePartAnneau(anneauId, index) }
+}
+
+/**
+ * Le tour complet effectif d'un anneau : « 100 % » n'a de sens que sur une
+ * unité en pourcentage ; un `pour-cent` resté sur une autre unité retombe sur
+ * la somme des parts (règle honnête, jamais un 100 inventé).
+ */
+export function tourCompletEffectif(
+  tour: FigureAnneauTourComplet,
+  unite: string | null,
+): FigureAnneauTourComplet {
+  if (tour.kind === 'pour-cent' && unite !== '%') return { kind: 'somme' }
+  return tour
 }
 
 /**
@@ -133,23 +146,27 @@ export function ajouterAnneauParts(
   spec: FigureAnneauSpec,
   cible: CibleAnneau,
   parts: readonly FigureAnneauPart[],
+  discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
   if (!parts.length) return spec
   const base = assurerIdsAnneau(spec)
   const copies = parts.map(copiePart)
+  let resultat: FigureAnneauSpec
   if (cible.kind === 'nouvelle') {
     const id = nouvelIdAnneau(base)
-    return {
+    resultat = {
       ...base,
       rings: [...base.rings, { id, parts: copies, tourComplet: { kind: 'somme' } }],
     }
+  } else {
+    const index = indexAnneau(base, cible.anneauId)
+    if (index < 0) return spec
+    resultat = {
+      ...base,
+      rings: base.rings.map((anneau, i) => (i === index ? { ...anneau, parts: [...anneau.parts, ...copies] } : anneau)),
+    }
   }
-  const index = indexAnneau(base, cible.anneauId)
-  if (index < 0) return spec
-  return {
-    ...base,
-    rings: base.rings.map((anneau, i) => (i === index ? { ...anneau, parts: [...anneau.parts, ...copies] } : anneau)),
-  }
+  return coherencerAnneau(resultat, discovery)
 }
 
 /** Ajoute une seule part à l'anneau visé (ou crée un anneau neuf). */
@@ -157,12 +174,18 @@ export function ajouterAnneauPart(
   spec: FigureAnneauSpec,
   cible: CibleAnneau,
   part: FigureAnneauPart,
+  discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
-  return ajouterAnneauParts(spec, cible, [part])
+  return ajouterAnneauParts(spec, cible, [part], discovery)
 }
 
 /** Retire une part d'un anneau ; un anneau qui perd sa dernière part part avec elle. */
-export function retirerPartAnneau(spec: FigureAnneauSpec, anneauId: string, partIndex: number): FigureAnneauSpec {
+export function retirerPartAnneau(
+  spec: FigureAnneauSpec,
+  anneauId: string,
+  partIndex: number,
+  discovery: readonly DiscoveryResource[],
+): FigureAnneauSpec {
   const base = assurerIdsAnneau(spec)
   const index = indexAnneau(base, anneauId)
   if (index < 0) return spec
@@ -172,24 +195,79 @@ export function retirerPartAnneau(spec: FigureAnneauSpec, anneauId: string, part
   const rings = parts.length
     ? base.rings.map((courant, i) => (i === index ? { ...courant, parts } : courant))
     : base.rings.filter((_, i) => i !== index)
-  return { ...base, rings }
+  const resultat = { ...base, rings }
+  return coherencerAnneau(resultat, discovery)
 }
 
 /** Retire un anneau entier (ses parts restent hors du document avec lui). */
-export function retirerAnneau(spec: FigureAnneauSpec, anneauId: string): FigureAnneauSpec {
+export function retirerAnneau(
+  spec: FigureAnneauSpec,
+  anneauId: string,
+  discovery: readonly DiscoveryResource[],
+): FigureAnneauSpec {
   const base = assurerIdsAnneau(spec)
   const index = indexAnneau(base, anneauId)
   if (index < 0) return spec
-  return { ...base, rings: base.rings.filter((_, i) => i !== index) }
+  const resultat = { ...base, rings: base.rings.filter((_, i) => i !== index) }
+  return coherencerAnneau(resultat, discovery)
 }
 
-/** Fixe le tour complet d'un anneau (somme, 100 %, tout un indicateur, nombre). */
+/** Développe une part en générateur de son territoire source au niveau demandé. */
+export function developperPartAnneau(
+  spec: FigureAnneauSpec,
+  anneauId: string,
+  partIndex: number,
+  level: FigureLevel,
+): FigureAnneauSpec {
+  return avecAnneau(spec, anneauId, (anneau) => {
+    const part = anneau.parts[partIndex]
+    if (!part) return anneau
+    const territory: FigureTerritoryBinding = {
+      kind: 'generator',
+      source: copierSource(sourceDeBinding(part.territory)),
+      level,
+    }
+    return {
+      ...anneau,
+      parts: anneau.parts.map((courante, i) => (i === partIndex ? { ...courante, territory } : courante)),
+    }
+  })
+}
+
+/** Replie une part génératrice sur son rattachement source unique. */
+export function replierPartAnneau(
+  spec: FigureAnneauSpec,
+  anneauId: string,
+  partIndex: number,
+): FigureAnneauSpec {
+  return avecAnneau(spec, anneauId, (anneau) => {
+    const part = anneau.parts[partIndex]
+    if (!part || part.territory.kind !== 'generator') return anneau
+    const suivant: FigureAnneauPart = { ...part, territory: copieBinding(part.territory.source) }
+    return {
+      ...anneau,
+      parts: anneau.parts.map((courante, i) => (i === partIndex ? suivant : courante)),
+    }
+  })
+}
+
+/**
+ * Fixe le tour complet d'un anneau (somme, 100 %, tout un indicateur, nombre).
+ * « 100 % » n'est écrit que sur une unité en pourcentage ; sur toute autre
+ * unité, l'opération retombe sur la somme des parts.
+ */
 export function definirTourComplet(
   spec: FigureAnneauSpec,
   anneauId: string,
   tourComplet: FigureAnneauTourComplet,
+  discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
-  return avecAnneau(spec, anneauId, (anneau) => ({ ...anneau, tourComplet }))
+  return avecAnneau(spec, anneauId, (anneau) => {
+    const unit = unitePremierSegment(anneau.parts, discovery)
+    const effectif = tourCompletEffectif(tourComplet, unit)
+    if (JSON.stringify(anneau.tourComplet) === JSON.stringify(effectif)) return anneau
+    return { ...anneau, tourComplet: effectif }
+  })
 }
 
 /** Fixe le territoire d'une part (Cahier, fixe ou générateur). */
@@ -198,8 +276,9 @@ export function definirTerritoirePart(
   anneauId: string,
   partIndex: number,
   territory: FigureTerritoryBinding,
+  discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
-  return avecAnneau(spec, anneauId, (anneau) => {
+  const base = avecAnneau(spec, anneauId, (anneau) => {
     const part = anneau.parts[partIndex]
     if (!part || memeTerritoireBinding(part.territory, territory)) return anneau
     return {
@@ -207,6 +286,7 @@ export function definirTerritoirePart(
       parts: anneau.parts.map((courante, i) => (i === partIndex ? { ...courante, territory: copieBinding(territory) } : courante)),
     }
   })
+  return base !== spec ? coherencerAnneau(base, discovery) : base
 }
 
 /** Écrit l'alpha (%) d'une part ; 100 s'écrit absent (pleine couleur), comme aux Barres. */
@@ -305,13 +385,60 @@ export function definirDispositionAnneau(
 export function definirEchelleAnneau(
   spec: FigureAnneauSpec,
   echelle: FigureAnneauEchelle,
+  discovery: readonly DiscoveryResource[],
 ): FigureAnneauSpec {
+  if (echelle === 'commun' && !unitesPartageesAnneau(spec, discovery).partage) {
+    // Refus d'une échelle commune sans unité partagée ; une échelle commune
+    // déjà stockée en dépit de l'invariant est éteinte (jamais silencieuse).
+    return spec.echelle === 'commun' ? { ...spec, echelle: 'chacun-le-sien' } : spec
+  }
   if (spec.echelle === echelle) return spec
   return { ...spec, echelle }
 }
 
+/**
+ * Cohérence des tours complets de l'Anneau : chaque `pour-cent` n'existe que
+ * sur une unité en pourcentage ; ailleurs il retombe sur la somme des parts.
+ */
+export function coherencerToursAnneau(
+  spec: FigureAnneauSpec,
+  discovery: readonly DiscoveryResource[],
+): FigureAnneauSpec {
+  let change = false
+  const rings = spec.rings.map((anneau) => {
+    const tour = tourCompletEffectif(anneau.tourComplet, unitePremierSegment(anneau.parts, discovery))
+    if (tour === anneau.tourComplet) return anneau
+    change = true
+    return { ...anneau, tourComplet: tour }
+  })
+  return change ? { ...spec, rings } : spec
+}
+
+/**
+ * Cohérence de figure de l'Anneau (S4) : en échelle « commun », toutes les
+ * parts de tous les anneaux partagent une unité. Une opération qui laisse des
+ * unités mélangées éteint l'échelle commune, pour que l'échelle rapportée soit
+ * toujours celle qui est dessinée.
+ */
+export function coherencerEchelleAnneau(
+  spec: FigureAnneauSpec,
+  discovery: readonly DiscoveryResource[],
+): FigureAnneauSpec {
+  if (spec.echelle !== 'commun') return spec
+  if (!spec.rings.some((anneau) => anneau.parts.length > 0)) return spec
+  return unitesPartageesAnneau(spec, discovery).partage ? spec : { ...spec, echelle: 'chacun-le-sien' }
+}
+
+/** La cohérence complète d'une écriture Anneau : tours complets puis échelle. */
+export function coherencerAnneau(
+  spec: FigureAnneauSpec,
+  discovery: readonly DiscoveryResource[],
+): FigureAnneauSpec {
+  return coherencerEchelleAnneau(coherencerToursAnneau(spec, discovery), discovery)
+}
+
 /** Fixe l'ordre affiché des parts dans les anneaux. */
-export function definirTriAnneau(spec: FigureAnneauSpec, tri: FigureBarSort): FigureAnneauSpec {
+export function definirTriAnneau(spec: FigureAnneauSpec, tri: FigureSort): FigureAnneauSpec {
   if (spec.tri === tri) return spec
   return { ...spec, tri }
 }
@@ -344,30 +471,25 @@ export function uniteVerrouilleeAnneau(
   return unitePremierSegment(spec.rings[index]!.parts, discovery)
 }
 
-/**
- * Les unités des anneaux qui portent au moins une part, une par anneau, dans
- * l'ordre écrit. Une figure vide n'a aucune unité.
- */
-export function unitesAnneaux(
+/** Toutes les unités des parts écrites de la figure, dans l'ordre écrit. */
+function unitesAnneau(
   spec: FigureAnneauSpec | null | undefined,
   discovery: readonly DiscoveryResource[],
 ): Array<string | null> {
   if (!spec) return []
-  return spec.rings
-    .filter((anneau) => anneau.parts.length > 0)
-    .map((anneau) => unitePremierSegment(anneau.parts, discovery))
+  return spec.rings.flatMap((anneau) => anneau.parts.map((part) => uniteSegment(part, discovery)))
 }
 
 /**
- * Les anneaux partagent-ils une seule unité ? Vrai seulement quand au moins un
- * anneau porte une part et que tous les anneaux en portent ont la même unité
- * (« sans unité » comprise comme sa propre classe, comme aux Barres).
+ * Toutes les parts de tous les anneaux partagent-elles une seule unité ? Vrai
+ * seulement quand au moins une part existe et que chaque part porte la même
+ * unité (« sans unité » comprise comme sa propre classe, comme aux Barres).
  */
 export function unitesPartageesAnneau(
   spec: FigureAnneauSpec | null | undefined,
   discovery: readonly DiscoveryResource[],
 ): { partage: boolean; unite: string | null } {
-  const unites = unitesAnneaux(spec, discovery)
+  const unites = unitesAnneau(spec, discovery)
   if (!unites.length) return { partage: false, unite: null }
   const premier = unites[0]!
   return { partage: unites.every((unite) => unite === premier), unite: premier }
@@ -387,23 +509,6 @@ export function uniteEffectiveAnneau(
     return partage.partage ? partage.unite : null
   }
   return cible.kind === 'anneau' ? uniteVerrouilleeAnneau(spec, cible.anneauId, discovery) : null
-}
-
-/** Toutes les parts écrites de la figure, avec leur clé d'occurrence, dans l'ordre écrit. */
-export function partsEcritesAnneau(
-  spec: FigureAnneauSpec,
-): Array<{ anneau: FigureAnneauRing; anneauId: string; part: FigureAnneauPart; partIndex: number; key: string }> {
-  return spec.rings.flatMap((anneau, index) => {
-    const anneauId = idAnneau(anneau, index)
-    return anneau.parts.map((part, partIndex) => ({
-      anneau, anneauId, part, partIndex, key: clePartAnneau(anneauId, partIndex),
-    }))
-  })
-}
-
-/** Copie profonde d'une part pour les aperçus qui ne doivent pas partager les objets du brouillon. */
-export function copiePartAnneau(part: FigureAnneauPart): FigureAnneauPart {
-  return copiePart(part)
 }
 
 export type { FigureSegment }

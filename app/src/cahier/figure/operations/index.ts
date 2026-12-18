@@ -15,6 +15,7 @@ import {
   type ChangementBarres,
 } from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
+import { appliquerFiltrePartsAnneau } from '../anneau/brouillon'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { FigureAnneauSpec } from '../anneau/types'
@@ -22,6 +23,7 @@ import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
 import type { CahierFigureSpec, FigureColours, FigureColourSource, FigureDisplay, FigureEncoding, FigureLevel } from '../types'
+import { compositionMarqueOptionnelle } from '../core/registreCompositions'
 import { descripteurMarqueOptionnel } from './registreMarques'
 
 export type { ChangementBarres, ChangementCourbe }
@@ -48,22 +50,23 @@ function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
   return next
 }
 
+const PARTS_MARQUE = ['bars', 'courbe', 'anneau'] as const
+
 /**
  * Une figure ne porte que la part de sa marque (ADR-0058 amendement 2026-12-16) :
- * `bars` seulement pour `bar`, `courbe` seulement pour `line`.
+ * la part gardée vient du descripteur de composition de la marque, jamais
+ * d'une liste `mark` dupliquée ici.
  */
 function sansPartEtrangere(spec: CahierFigureSpec): CahierFigureSpec {
-  const gardeBars = spec.mark === 'bar'
-  const gardeCourbe = spec.mark === 'line'
-  const gardeAnneau = spec.mark === 'arc'
-  const gardeReperes = spec.mark === 'point'
-  if ((gardeBars || !spec.bars) && (gardeCourbe || !spec.courbe) && (gardeAnneau || !spec.anneau)
-    && (gardeReperes || !spec.reperes)) return spec
+  const partGardee = compositionMarqueOptionnelle(spec.mark)?.part
+  const aPartEtrangere = PARTS_MARQUE.some((part) => part !== partGardee && spec[part] !== undefined)
+  const aReperesEtrangers = spec.mark !== 'point' && spec.reperes !== undefined
+  if (!aPartEtrangere && !aReperesEtrangers) return spec
   const next: CahierFigureSpec = { ...spec }
-  if (!gardeBars) delete next.bars
-  if (!gardeCourbe) delete next.courbe
-  if (!gardeAnneau) delete next.anneau
-  if (!gardeReperes) delete next.reperes
+  for (const part of PARTS_MARQUE) {
+    if (part !== partGardee) delete next[part]
+  }
+  if (spec.mark !== 'point') delete next.reperes
   return next
 }
 
@@ -263,6 +266,22 @@ export function appliquerFiltreSegmentsBarres(
 ): CahierFigureSpec {
   if (spec.mark !== 'bar' || !spec.bars) return spec
   return { ...spec, bars: appliquerFiltreSegments(spec.bars, cles, filtre) }
+}
+
+/**
+ * Applique des brouillons de filtre aux parts Anneau désignées par leur clé
+ * `anneauId::rang` (opération nommée, comme aux Barres).
+ */
+export function appliquerFiltresPartsAnneau(
+  spec: CahierFigureSpec,
+  filtres: Readonly<Record<string, FiltreSpecData>>,
+): CahierFigureSpec {
+  if (spec.mark !== 'arc' || !spec.anneau) return spec
+  let anneau = spec.anneau
+  for (const [sourceKey, filtre] of Object.entries(filtres)) {
+    anneau = appliquerFiltrePartsAnneau(anneau, [sourceKey], filtre)
+  }
+  return anneau === spec.anneau ? spec : { ...spec, anneau }
 }
 
 /** Pose une valeur d'encodage (Cellule ou référence) sur la figure. */

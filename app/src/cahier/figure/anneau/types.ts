@@ -8,7 +8,7 @@
  * anneau dont les parts portent un autre territoire ou un filtre, avec alpha.
  */
 import type { FigureSegment, FigureTerritoryBinding } from '../core/segment'
-import type { FigureBarSort } from '../barres/types'
+import type { FigureSort } from '../core/tri'
 import type { FigureCell, FigureLevel } from '../types'
 
 export type FigureAnneauPart = FigureSegment
@@ -56,7 +56,7 @@ export interface FigureAnneauSpec {
   disposition: FigureAnneauDisposition
   echelle: FigureAnneauEchelle
   /** L'ordre affiché des parts dans chaque anneau (même loi que le tri des sous-barres). */
-  tri: FigureBarSort
+  tri: FigureSort
 }
 
 /* ------------------------------------------------------------ modèle rendu */
@@ -131,7 +131,7 @@ export interface FigureAnneauRingLegendEntry {
 export interface FigureAnneauModel {
   disposition: FigureAnneauDisposition
   echelle: FigureAnneauEchelle
-  tri: FigureBarSort
+  tri: FigureSort
   /** L'unité de la figure (commune à tous les anneaux) quand elle existe. */
   unit: string | null
   /** Source de la Couleur : par indicateur/territoire, ou null quand une variable pilote la couleur. */

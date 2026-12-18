@@ -4,13 +4,15 @@
  * échelle, tri) et sa normalisation à la lecture. Un document Anneau ne porte
  * jamais `bars` ni `courbe`.
  */
-import { FIGURE_BAR_SORTS } from '../barres/types'
-import type { ContexteValidationFigure, DescripteurPersistanceMarque } from '../persistanceMarque'
-import { assurerIdsAnneau } from './brouillon'
+import { FIGURE_SORTS } from '../core/tri'
+import type { FigureDiscoveryResource } from '../discovery'
+import type { ContexteNormalisationFigure, ContexteValidationFigure, DescripteurPersistanceMarque } from '../persistanceMarque'
+import { assurerIdsAnneau, coherencerAnneau } from './brouillon'
 import {
   FIGURE_ANNEAU_DISPOSITIONS, FIGURE_ANNEAU_ECHELLES, FIGURE_ANNEAU_TOURS,
   type FigureAnneauSpec,
 } from './types'
+import type { CahierFigureSpec } from '../types'
 
 function tourCompletInvalidPath(value: unknown, path: string, ctx: ContexteValidationFigure): string | null {
   if (!ctx.isRecord(value)) return path
@@ -66,7 +68,7 @@ function anneauInvalidPath(value: unknown, ctx: ContexteValidationFigure): strin
     || !(FIGURE_ANNEAU_DISPOSITIONS as readonly string[]).includes(value.disposition)) return 'anneau.disposition'
   if (typeof value.echelle !== 'string'
     || !(FIGURE_ANNEAU_ECHELLES as readonly string[]).includes(value.echelle)) return 'anneau.echelle'
-  if (typeof value.tri !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.tri)) return 'anneau.tri'
+  if (typeof value.tri !== 'string' || !(FIGURE_SORTS as readonly string[]).includes(value.tri)) return 'anneau.tri'
   return null
 }
 
@@ -91,7 +93,7 @@ export const persistanceAnneau: DescripteurPersistanceMarque = {
     return null
   },
 
-  normaliserSpec(spec) {
+  normaliserSpec(spec, contexte: ContexteNormalisationFigure = {}) {
     let courant = spec
     if (courant.anneau !== undefined && typeof courant.anneau === 'object' && courant.anneau !== null) {
       // Compatibilité #1539 : sans encodage couleur, défaut historique (source cellule).
@@ -104,11 +106,27 @@ export const persistanceAnneau: DescripteurPersistanceMarque = {
       if (Array.isArray(anneauCourant.rings)) {
         try {
           const brut = courant.anneau as unknown as FigureAnneauSpec
-          const normalise = assurerIdsAnneau(brut)
+          let normalise = assurerIdsAnneau(brut)
+          if (contexte.discovery) normalise = coherencerAnneau(normalise, contexte.discovery)
           if (normalise !== brut) courant = { ...courant, anneau: normalise }
         } catch { /* laisse le validateur refuser la forme invalide */ }
       }
     }
     return courant
   },
+}
+
+/**
+ * Normalisation typée de la part Anneau via la facette de persistance (#1575) :
+ * identifiants stables, encodage Couleur par défaut, tours complets cohérents
+ * avec l'unité (100 % seulement sur « % ») et échelle commune cohérente.
+ */
+export function normaliserPartieAnneau(
+  spec: CahierFigureSpec,
+  discovery?: readonly FigureDiscoveryResource[],
+): CahierFigureSpec {
+  return persistanceAnneau.normaliserSpec(
+    spec as unknown as Record<string, unknown>,
+    { ...(discovery ? { discovery } : {}) },
+  ) as unknown as CahierFigureSpec
 }

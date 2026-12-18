@@ -17,6 +17,7 @@ import { FIGURE_FILTRE_BARRES_SANS_EFFET_TEXT } from '../../content'
 
 export const compositionBarres: DescripteurCompositionMarque = {
   mark: 'bar',
+  part: 'bars',
 
   cellulesBase(spec) {
     return spec.bars ? cellulesDesBarres(spec.bars) : []

@@ -13,6 +13,7 @@ import type { FiltreSpecData } from '../core/filtreNotions'
 import { FIGURE_ALPHA_DEMI_TEINTE_MIGRATION } from '../core/alpha'
 import type { FigureSegment } from '../core/segment'
 import type { FigureRepereAxis, FigureReperes } from '../repere/types'
+import { FIGURE_SORTS, type FigureSort } from '../core/tri'
 
 // Le rattachement et le segment sont partagés avec l'Anneau (#1575) : une seule
 // définition, jamais deux.
@@ -26,8 +27,8 @@ export const FIGURE_BAR_PLACEMENT_DEFAUT: FigureBarPlacement = 'dans-groupe'
 export const FIGURE_BAR_ORIENTATIONS = ['colonnes', 'lignes'] as const
 export type FigureBarOrientation = (typeof FIGURE_BAR_ORIENTATIONS)[number]
 
-export const FIGURE_BAR_SORTS = ['manuel', 'descendant', 'ascendant'] as const
-export type FigureBarSort = (typeof FIGURE_BAR_SORTS)[number]
+export const FIGURE_BAR_SORTS = FIGURE_SORTS
+export type FigureBarSort = FigureSort
 
 /** La largeur des barres dans leur créneau (#1369) : fine, moyenne (défaut), large. */
 export const FIGURE_BAR_WIDTHS = ['fine', 'moyenne', 'large'] as const

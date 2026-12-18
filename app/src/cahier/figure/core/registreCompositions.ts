@@ -46,10 +46,10 @@ export function markPourModeFiltre(mode: 'nuage' | 'barres' | 'courbe' | 'anneau
  * absente. C'est le seul point qui connaît ce repli.
  */
 export function compositionMarquePourSpec(spec: CahierFigureSpec): DescripteurCompositionMarque {
-  if (spec.mark === 'bar' && !spec.bars) return compositionMarque('point')
-  if (spec.mark === 'line' && !spec.courbe) return compositionMarque('point')
-  if (spec.mark === 'arc' && !spec.anneau) return compositionMarque('point')
-  return compositionMarqueOuNuage(spec.mark)
+  const composition = compositionMarqueOuNuage(spec.mark)
+  const part = composition.part
+  if (part && !spec[part]) return compositionMarque('point')
+  return composition
 }
 
 /** Repli non-throwing sur la composition Nuage (production / défaut sûr). */

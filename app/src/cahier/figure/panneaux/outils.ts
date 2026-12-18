@@ -17,11 +17,15 @@ import { courbeVide } from '../courbe/brouillon'
 import { FIGURE_COULEUR_PAR_INDICATEUR_LABEL, FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT } from '@/cahier/content'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
+import type { FigureAnneauSpec } from '../anneau/types'
+import { anneauVide } from '../anneau/brouillon'
 
 /** Partie Barres neutre (vide) pour l'hôte quand le panneau actif n'en porte pas. */
 export function partieBarsVide(): FigureBarsSpec { return barresVides() }
 /** Partie Courbe neutre (vide) pour l'hôte quand le panneau actif n'en porte pas. */
 export function partieCourbeVide(): FigureCourbeSpec { return courbeVide() }
+/** Partie Anneau neutre (vide) pour l'hôte quand le panneau actif n'en porte pas. */
+export function partieAnneauVide(): FigureAnneauSpec { return anneauVide() }
 
 /** Copie profonde d'un brouillon de filtre (jamais partagé entre portées). */
 export function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {

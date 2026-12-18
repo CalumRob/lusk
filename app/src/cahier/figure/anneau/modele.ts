@@ -13,19 +13,20 @@ import { cellKey } from '@/atelier/state'
 import { celluleTexte } from '@/atelier/celluleLabels'
 
 import {
-  FIGURE_ANNEAU_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_TITRE_VIDE,
-  figureAnneauDepassementLabel, figureAnneauLabel, figureAnneauPartSansValeurLabel,
-  figureAnneauTotalIndisponibleLabel,
+  FIGURE_ANNEAU_TOUR_NUL_TEXT, FIGURE_ANNEAU_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
+  FIGURE_TITRE_VIDE, figureAnneauDepassementLabel, figureAnneauLabel, figureAnneauPartSansValeurLabel,
+  figureAnneauTotalIndisponibleLabel, figureLegendeNonDisponibleLabel,
 } from '../../content'
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
-import { indexCohorts, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
+import { indexCohorts } from '../core/cohortes'
 import { estChoixSourceCouleur } from '../core/source'
-import { compterMembresGenerateur, niveauLecteurBinding } from '../core/generateur'
-import { combinerFiltresEt, lecturesFiltre, niveauxMembresFiltre, resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre } from '../core/filtre'
+import { compterMembresGenerateur } from '../core/generateur'
+import { combinerFiltresEt, resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre } from '../core/filtre'
 import { prefixeCommun } from '../core/noms'
 import { segmentDe } from '../core/segment'
 import { evaluerSegmentFigure, type ContexteEvaluationSegment } from '../core/segmentEvaluation'
+import { collecterSourcesSegments, type UniteSourceFigure } from '../core/sourcesFigure'
 import { trierParValeur } from '../core/tri'
 import { unitePremierSegment } from '../core/unite'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
@@ -34,9 +35,9 @@ import type { FigureModel } from '../core/types'
 import type { FigureCell, FigureLevel } from '../types'
 import type { FigureSegment } from '../core/segment'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
-import { assurerIdsAnneau, idAnneau } from './brouillon'
+import { assurerIdsAnneau, clePartAnneau, idAnneau, tourCompletEffectif, unitesPartageesAnneau } from './brouillon'
 import {
-  type FigureAnneauLegendEntry, type FigureAnneauPartModel,
+  type FigureAnneauEchelle, type FigureAnneauLegendEntry, type FigureAnneauPartModel,
   type FigureAnneauRing, type FigureAnneauRingModel, type FigureAnneauSpec, type FigureAnneauTourComplet,
 } from './types'
 
@@ -52,7 +53,7 @@ export function cellulesDesAnneaux(spec: FigureAnneauSpec): FigureCell[] {
   const out: FigureCell[] = []
   const seen = new Set<string>()
   const ajouter = (cell: FigureCell): void => {
-    const key = `${cell.resource}|${JSON.stringify(cell.coordinates)}`
+    const key = cellKey(cell)
     if (seen.has(key)) return
     seen.add(key)
     out.push(cell)
@@ -66,44 +67,20 @@ export function cellulesDesAnneaux(spec: FigureAnneauSpec): FigureCell[] {
 
 /** Les sources servies d'une Figure Anneau, une fois chacune. */
 export function sourcesDesAnneaux(spec: import('../types').CahierFigureSpec, cohorts: readonly AdmittedCohort[]): CohortSource[] {
-  const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  const seen = new Set<string>()
-  const sources: CohortSource[] = []
-  const ajoute = (liste: CohortSource[]) => {
-    for (const source of liste) {
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      sources.push(source)
-    }
-  }
-  const couleur = spec.encodings.colour
-  const couleurCellule = couleur && !('kind' in couleur) ? couleur : null
+  const unites: UniteSourceFigure[] = []
   for (const anneau of spec.anneau?.rings ?? []) {
     for (const part of anneau.parts) {
-      const niveau = niveauLecteurBinding(part.territory, spec.rows.level)
-      ajoute(sourcesOfCells([part.cell], niveau, byKey))
-      if (couleurCellule) ajoute(sourcesOfCells([couleurCellule], niveau, byKey))
-      ajoute(sourcesOfReads([
-        ...lecturesFiltre(spec.filtre),
-        ...lecturesFiltre(part.filtre),
-        ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: part.cell, level: niv })),
-        ...niveauxMembresFiltre(part.filtre, niveau).map((niv) => ({ cell: part.cell, level: niv })),
-        ...(couleurCellule ? niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: couleurCellule, level: niv })) : []),
-        ...(couleurCellule ? niveauxMembresFiltre(part.filtre, niveau).map((niv) => ({ cell: couleurCellule, level: niv })) : []),
-      ], byKey))
+      unites.push({
+        cell: part.cell,
+        territory: part.territory,
+        ...(part.filtre ? { filtre: part.filtre } : {}),
+      })
     }
     if (anneau.tourComplet.kind === 'cellule') {
-      const tour = anneau.tourComplet
-      const niveau = niveauLecteurBinding(tour.territory, spec.rows.level)
-      ajoute(sourcesOfCells([tour.cell], niveau, byKey))
-      ajoute(sourcesOfReads([
-        ...lecturesFiltre(spec.filtre),
-        ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: tour.cell, level: niv })),
-      ], byKey))
+      unites.push({ cell: anneau.tourComplet.cell, territory: anneau.tourComplet.territory })
     }
   }
-  return sources
+  return collecterSourcesSegments(spec, unites, cohorts)
 }
 
 interface PartEvaluee {
@@ -157,14 +134,13 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
 
   // Unités des anneaux (une par anneau, lue sur la première part écrite).
   const unitesParAnneau = anneauSpec.rings.map((anneau) => unitePremierSegment(anneau.parts, discovery))
-  const unitesAvecParts: Array<string | null> = []
-  for (const [indexAnneau, anneau] of anneauSpec.rings.entries()) {
-    if (anneau.parts.length) unitesAvecParts.push(unitesParAnneau[indexAnneau] ?? null)
-  }
-  const unitesPartagees = unitesAvecParts.length > 0
-    && unitesAvecParts.every((unite) => unite === unitesAvecParts[0])
-  const uniteFigure = unitesPartagees ? unitesAvecParts[0]! : null
-  const echelleCommun = anneauSpec.echelle === 'commun' && (unitesAvecParts.length === 0 || unitesPartagees)
+  const partage = unitesPartageesAnneau(anneauSpec, discovery)
+  const uniteFigure = partage.partage ? partage.unite : null
+  const echelleEffective: FigureAnneauEchelle = anneauSpec.echelle === 'commun'
+    && (anneauSpec.rings.every((ring) => ring.parts.length === 0) || partage.partage)
+    ? 'commun'
+    : 'chacun-le-sien'
+  const echelleCommun = echelleEffective === 'commun'
 
   const ringsEvalues: Array<{
     ring: FigureAnneauRing
@@ -189,7 +165,7 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     const parts: PartEvaluee[] = []
     let occurrenceOrdinal = 0
     for (const [writtenIndex, writtenPart] of ring.parts.entries()) {
-      const sourceKey = `${ringId}::${writtenIndex}`
+      const sourceKey = clePartAnneau(ringId, writtenIndex)
       const expanded: Array<{ segment: FigureSegment; suffixe: string }> = []
       if (writtenPart.territory.kind === 'generator') {
         const binding = writtenPart.territory
@@ -215,7 +191,7 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
         expanded.push({ segment: writtenPart, suffixe: '' })
       }
       for (const { segment, suffixe } of expanded) {
-        const evaluation = evaluerSegmentFigure(segment, contexteEvaluation, { mode: 'barres' })
+        const evaluation = evaluerSegmentFigure(segment, contexteEvaluation)
         const value = evaluation.value
         const missing = value === null
         const alpha = alphaModele(segment.alpha)
@@ -270,9 +246,10 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
     const missingParts = parts.filter((p) => p.missing)
     const missingLabels = missingParts.map((p) => p.cellLabel || p.key)
     const totalConnu = parts.reduce((somme, p) => somme + (p.value ?? 0), 0)
-    const propre = resoudreTourPropre(ring.tourComplet, parts, contexteEvaluation)
+    const tourEffectif = tourCompletEffectif(ring.tourComplet, unit)
+    const propre = resoudreTourPropre(tourEffectif, parts, contexteEvaluation, unit)
     ringsEvalues.push({
-      ring, id: ringId, index: ringIndex, unit, parts, tourKind: ring.tourComplet.kind,
+      ring, id: ringId, index: ringIndex, unit, parts, tourKind: tourEffectif.kind,
       tourCellule: propre.tourCellule, propreTour: propre.tour, propreRaison: propre.raison,
       missingParts, missingLabels, totalConnu, aDesParts: parts.length > 0,
     })
@@ -322,6 +299,8 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
       reason = figureAnneauTotalIndisponibleLabel(r.tourCellule.label, r.tourCellule.reason)
     } else if (r.propreRaison) {
       reason = r.propreRaison
+    } else if (tourEffectif === null) {
+      reason = FIGURE_ANNEAU_TOUR_NUL_TEXT
     } else if (tourEffectif !== null && r.totalConnu > tourEffectif + EPSILON) {
       reason = figureAnneauDepassementLabel(formatNombre(r.totalConnu), formatNombre(tourEffectif))
     }
@@ -504,14 +483,14 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
       visible: spec.display.legend,
       entries: colourLegend
         ? colourLegend.bands.map((band) => ({ key: band.key, label: band.label, marker: 'dot' as const, color: band.color }))
-        : legend.map((e) => ({ key: e.key, label: e.missing ? `${e.label} (non disponible)` : e.label, marker: 'square' as const, color: e.color, ...(e.alpha !== undefined ? { alpha: e.alpha } : {}) })),
+        : legend.map((e) => ({ key: e.key, label: e.missing ? figureLegendeNonDisponibleLabel(e.label) : e.label, marker: 'square' as const, color: e.color, ...(e.alpha !== undefined ? { alpha: e.alpha } : {}) })),
     },
     ...(colourLegend ? { colourLegend } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText,
     anneau: {
       disposition: anneauSpec.disposition,
-      echelle: anneauSpec.echelle,
+      echelle: echelleEffective,
       tri: anneauSpec.tri,
       unit: uniteFigure,
       colourSource: modeCouleurSource,
@@ -526,10 +505,12 @@ export function composeFigureAnneau(input: ComposeFigureInput): FigureModel {
 
 /** Le tour complet propre d'un anneau (avant échelle commune). */
 function resoudreTourPropre(
-  tour: FigureAnneauTourComplet,
+  tourBrut: FigureAnneauTourComplet,
   parts: readonly PartEvaluee[],
   evaluationCtx: ContexteEvaluationSegment,
+  unite: string | null,
 ): { tour: number | null; raison: string | null; tourCellule?: { value: number | null; reason: string | null; label: string } } {
+  const tour = tourCompletEffectif(tourBrut, unite)
   if (tour.kind === 'somme') {
     if (parts.some((p) => p.missing)) return { tour: null, raison: null }
     return { tour: parts.reduce((somme, p) => somme + (p.value ?? 0), 0), raison: null }
@@ -542,7 +523,7 @@ function resoudreTourPropre(
   }
   // Tout un indicateur : la Cellule lue à son propre rattachement, par la même évaluation de segment.
   const segmentTour = { ...segmentDe(tour.cell), territory: tour.territory }
-  const evaluation = evaluerSegmentFigure(segmentTour, evaluationCtx, { mode: 'barres' })
+  const evaluation = evaluerSegmentFigure(segmentTour, evaluationCtx)
   const label = celluleTexte(evaluation.resource, tour.cell) || tour.cell.resource
   const tourCellule = { value: evaluation.value, reason: evaluation.reason, label }
   return {
@@ -550,11 +531,6 @@ function resoudreTourPropre(
     raison: null,
     tourCellule,
   }
-}
-
-/** Le nombre de parts écrites d'un Anneau. */
-export function nombrePartsAnneau(spec: FigureAnneauSpec): number {
-  return spec.rings.reduce((somme, anneau) => somme + anneau.parts.length, 0)
 }
 
 export type { FigureAnneauRing, FigureAnneauSpec, FigureAnneauTourComplet }

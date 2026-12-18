@@ -18,10 +18,12 @@ import type {
   FigureAnneauPart, FigureAnneauRing, FigureAnneauSpec, FigureAnneauTourComplet,
 } from '../cahier/figure/anneau/types'
 import {
-  ajouterAnneauParts, anneauVide, appliquerFiltrePartsAnneau, clePartAnneau, definirAlphaPart,
-  definirDispositionAnneau, definirEchelleAnneau, definirTerritoirePart, definirTourComplet,
-  definirTriAnneau, retirerPartAnneau, unitesPartageesAnneau, uniteEffectiveAnneau,
+  ajouterAnneauParts, anneauVide, appliquerFiltrePartsAnneau, clePartAnneau, coherencerEchelleAnneau,
+  definirAlphaPart, definirDispositionAnneau, definirEchelleAnneau, definirTerritoirePart,
+  definirTourComplet, definirTriAnneau, retirerPartAnneau, unitesPartageesAnneau, uniteEffectiveAnneau,
 } from '../cahier/figure/anneau/brouillon'
+import { normaliserPartieAnneau } from '../cahier/figure/anneau/persistance'
+import { FIGURE_ANNEAU_TOUR_NUL_TEXT } from '../cahier/content'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
 const cellA = { resource: 'part_a', coordinates: { mode: 'a' } }
@@ -380,6 +382,68 @@ describe('Anneau — couleur par la loi unique des Barres', () => {
   })
 })
 
+describe('Anneau — invariants de tour complet et d’échelle (revue 2)', () => {
+  it('un tour complet nul donne une raison explicite : l’anneau n’est jamais écarté en silence', () => {
+    // Cohorte dont toutes les valeurs sont zéro : somme des parts = 0.
+    const zeroCohorts: AdmittedCohort[] = [
+      cohorte(cellA, 'commune', [['22001', 0]]),
+    ]
+    const modele = composeFigure({
+      spec: spec(anneau([ring([part(cellA)], { kind: 'somme' }, 'r1')])),
+      reference: atelierReferenceFixture,
+      cohorts: zeroCohorts,
+      discovery,
+      cahierTerritory: cahier,
+    })
+    const r = modele.anneau!.rings[0]!
+    expect(r.drawn).toBe(false)
+    expect(r.reason).toBe(FIGURE_ANNEAU_TOUR_NUL_TEXT)
+    expect(modele.nonTracees.rows.some((row) => row.reasons.includes(FIGURE_ANNEAU_TOUR_NUL_TEXT))).toBe(true)
+  })
+
+  it('100 % sur une unité non en pourcentage : traité honnêtement comme la somme des parts, jamais un 100 inventé', () => {
+    const modele = compose(spec(anneau([ring([part(cellC)], { kind: 'pour-cent' }, 'r1')])))
+    const r = modele.anneau!.rings[0]!
+    expect(r.unit).toBe('ans')
+    expect(r.tourComplet).toBe(10)
+    expect(r.parts[0]!.fraction).toBe(1)
+    expect(r.drawn).toBe(true)
+
+    // L'opération refuse d'écrire un « 100 % » sur une unité non en pourcentage.
+    const ans = anneau([ring([part(cellC)], { kind: 'somme' }, 'r1')])
+    expect(definirTourComplet(ans, 'r1', { kind: 'pour-cent' }, discovery).rings[0]!.tourComplet)
+      .toEqual({ kind: 'somme' })
+    // Et la normalisation de persistance d'un stock obsolète le ramène à la somme.
+    const stocke = spec(anneau([ring([part(cellC)], { kind: 'pour-cent' }, 'r1')]))
+    expect(normaliserPartieAnneau(stocke, discovery).anneau!.rings[0]!.tourComplet).toEqual({ kind: 'somme' })
+    // Tandis qu'un « 100 % » sur une unité en pourcentage reste écrit tel quel.
+    const pourcent = anneau([ring([part(cellA)], { kind: 'pour-cent' }, 'r1')])
+    expect(definirTourComplet(pourcent, 'r1', { kind: 'pour-cent' }, discovery).rings[0]!.tourComplet)
+      .toEqual({ kind: 'pour-cent' })
+  })
+
+  it('échelle commun : jamais de repli silencieux alors que la figure est rapportée commun', () => {
+    const mixte = anneau([ring([part(cellA)], { kind: 'somme' }, 'r1'), ring([part(cellC)], { kind: 'somme' }, 'r2')])
+    // L'opération refuse l'échelle commune sur des unités mélangées.
+    expect(definirEchelleAnneau(mixte, 'commun', discovery).echelle).toBe('chacun-le-sien')
+    // Une échelle commune stockée par un ancien état est éteinte par cohérence ou par la persistance.
+    const stockée = { ...mixte, echelle: 'commun' as const }
+    expect(coherencerEchelleAnneau(stockée, discovery).echelle).toBe('chacun-le-sien')
+    expect(normaliserPartieAnneau(spec(stockée), discovery).anneau!.echelle).toBe('chacun-le-sien')
+    // Une échelle commune valide reste commune tant que toutes les parts partagent leur unité.
+    const commun = anneau([
+      ring([part(cellA, { kind: 'cahier' })], { kind: 'somme' }, 'r1'),
+      ring([part(cellB, { kind: 'cahier' })], { kind: 'somme' }, 'r2'),
+    ], { echelle: 'commun' })
+    expect(commun.echelle).toBe('commun')
+    // L'ajout d'une part d'une autre unité éteint l'échelle commune (jamais un repli silencieux).
+    const ajoute = ajouterAnneauParts(commun, { kind: 'anneau', anneauId: 'r2' }, [part(cellC)], discovery)
+    expect(ajoute.echelle).toBe('chacun-le-sien')
+    // Et le modèle ne rapporte jamais « commun » sur une échelle commune incohérente.
+    expect(compose(spec(stockée)).anneau!.echelle).toBe('chacun-le-sien')
+  })
+})
+
 describe('Anneau — ordre, disposition, opérations et filtre', () => {
   it('tri écrit, descendant, ascendant ; absents toujours en dernier', () => {
     const parts = [part(cellA), part(cellB), part(cellC)]
@@ -405,30 +469,30 @@ describe('Anneau — ordre, disposition, opérations et filtre', () => {
 
   it('opérations : ajouter des parts crée un anneau puis empile dans l’anneau visé', () => {
     let an = anneauVide()
-    an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA), part(cellB)])
+    an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA), part(cellB)], discovery)
     expect(an.rings).toHaveLength(1)
     expect(an.rings[0]!.parts).toHaveLength(2)
     const id = an.rings[0]!.id!
-    an = ajouterAnneauParts(an, { kind: 'anneau', anneauId: id }, [part(cellA, { kind: 'cahier' }, { alpha: 45 })])
+    an = ajouterAnneauParts(an, { kind: 'anneau', anneauId: id }, [part(cellA, { kind: 'cahier' }, { alpha: 45 })], discovery)
     expect(an.rings[0]!.parts).toHaveLength(3)
     expect(an.rings[0]!.parts[2]!.alpha).toBe(45)
-    an = retirerPartAnneau(an, id, 2)
+    an = retirerPartAnneau(an, id, 2, discovery)
     expect(an.rings[0]!.parts).toHaveLength(2)
     an = definirAlphaPart(an, id, 0, 45)
     expect(an.rings[0]!.parts[0]!.alpha).toBe(45)
-    an = definirTerritoirePart(an, id, 0, { kind: 'fixed', type: 'departement', id: '22' })
+    an = definirTerritoirePart(an, id, 0, { kind: 'fixed', type: 'departement', id: '22' }, discovery)
     expect(an.rings[0]!.parts[0]!.territory).toEqual({ kind: 'fixed', type: 'departement', id: '22' })
-    an = definirTourComplet(an, id, { kind: 'nombre', valeur: 300 })
+    an = definirTourComplet(an, id, { kind: 'nombre', valeur: 300 }, discovery)
     expect(an.rings[0]!.tourComplet).toEqual({ kind: 'nombre', valeur: 300 })
     an = definirTriAnneau(an, 'descendant')
     expect(an.tri).toBe('descendant')
-    an = definirEchelleAnneau(an, 'commun')
+    an = definirEchelleAnneau(an, 'commun', discovery)
     expect(an.echelle).toBe('commun')
   })
 
   it('filtre de part : filtre par part puis retrait par la même opération', () => {
     let an = anneauVide()
-    an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA), part(cellB)])
+    an = ajouterAnneauParts(an, { kind: 'nouvelle' }, [part(cellA), part(cellB)], discovery)
     const id = an.rings[0]!.id!
     const cle = clePartAnneau(id, 1)
     const filtre = { conditions: {}, expression: '', auto: true, extra: undefined } as unknown as import('../cahier/figure/core/filtre').FiltreSpecData

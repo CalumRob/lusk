@@ -12,23 +12,23 @@ import { ref } from 'vue'
 
 import {
   FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT, FIGURE_ENCODING_COURT_LABELS,
-  FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_ANNEAU_SECTION_LABEL, FIGURE_SECTION_FILTRE_LABEL,
+  FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_ANNEAU_SECTION_LABEL,
+  FIGURE_SECTION_FILTRE_LABEL, FIGURE_SECTION_TERRITOIRE_LABEL,
   FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT, FIGURE_VALIDER_LABEL,
   figureAnneauAjouterDansAnneauLabel, figureAnneauAjouterPartsLabel,
-  figureAnneauAnneauxCountLabel,
+  figureAnneauAnneauxCountLabel, figureAnneauPartsCountLabel,
 } from '@/cahier/content'
 import { type FiltreSpecData } from '../core/filtre'
+import { raisonUniteDifferente, uniteIndicateur } from '../core/unite'
 import {
-  ajouterAnneauParts, anneauVide, appliquerFiltrePartsAnneau, assurerIdsAnneau, idAnneau,
-  partAnneauDe, parserClePartAnneau, type CibleAnneau, uniteVerrouilleeAnneau,
+  ajouterAnneauParts, anneauVide, clePartAnneau, idAnneau,
+  partAnneauDe, parserClePartAnneau, type CibleAnneau, uniteEffectiveAnneau,
   unitesPartageesAnneau,
 } from './brouillon'
-import { definirPartieAnneau, changerPrereglage } from '../operations'
+import { appliquerFiltresPartsAnneau, definirPartieAnneau, changerPrereglage } from '../operations'
+import { normaliserPartieAnneau } from './persistance'
 import type { FigurePrereglage } from '../prereglages'
 import { descripteurAnneau } from './descripteur'
-import {
-  raisonUniteDifferente, uniteIndicateur,
-} from '../barres/brouillon'
 import {
   aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
   coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
@@ -50,6 +50,7 @@ export interface ControleurPanneauAnneau extends ControleurPanneau {
   surPartieAnneau(anneau: FigureAnneauSpec): void
   celluleCourante(): FigureCell | null
   surSelectionToile(cles: readonly string[]): void
+  surSelectionTerritoireFiltre(cles: readonly string[]): void
   surSelectionTerritoireParts(cles: readonly string[]): void
   raisonIndisponible(resource: FigureDiscoveryResource): string | null
 }
@@ -94,7 +95,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     if (existant) return copieFiltre(existant)
     const cible = parserClePartAnneau(cle)
     const anneau = anneauActif()
-    const ring = cible ? anneau.rings.find((candidat, index) => (candidat.id?.trim() || `anneau-${index + 1}`) === cible.anneauId) : undefined
+    const ring = cible ? anneau.rings.find((candidat, index) => idAnneau(candidat, index) === cible.anneauId) : undefined
     const stocke = cible ? ring?.parts[cible.partIndex]?.filtre : undefined
     const initial = stocke ? copieFiltre(stocke) : filtreVide()
     brouillonsFiltreParts.value = { ...brouillonsFiltreParts.value, [cle]: copieFiltre(initial) }
@@ -114,6 +115,9 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
   function surSelectionTerritoireParts(cles: readonly string[]): void {
     surSelectionToile(cles)
   }
+  function surSelectionTerritoireFiltre(cles: readonly string[]): void {
+    surSelectionToile(cles)
+  }
   function filtresPartsEffectifs(): Record<string, FiltreSpecData> {
     const effectifs: Record<string, FiltreSpecData> = {}
     for (const sourceKey of Object.keys(filtresPartsModifies.value)) {
@@ -123,12 +127,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     return effectifs
   }
   function appliquerFiltresParts(spec: CahierFigureSpec): CahierFigureSpec {
-    if (!spec.anneau) return spec
-    let anneau = spec.anneau
-    for (const [sourceKey, filtre] of Object.entries(filtresPartsEffectifs())) {
-      anneau = appliquerFiltrePartsAnneau(anneau, [sourceKey], filtre)
-    }
-    return anneau === spec.anneau ? spec : { ...spec, anneau }
+    return appliquerFiltresPartsAnneau(spec, filtresPartsEffectifs())
   }
   function erreurFiltreSupplementaire(): { message: string } | null {
     if (sourcesSelectionnees().length) {
@@ -158,9 +157,9 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     const lecture = { reference: env.reference(), territoire: env.territoire() }
     const anneau = anneauActif()
     anneau.rings.forEach((ring, index) => {
-      const anneauId = ring.id?.trim() || `anneau-${index + 1}`
+      const anneauId = idAnneau(ring, index)
       ring.parts.forEach((part, partIndex) => {
-        if (filtre && !filtre.has(`${anneauId}::${partIndex}`)) return
+        if (filtre && !filtre.has(clePartAnneau(anneauId, partIndex))) return
         resolus.push(...territoiresDeBinding(part.territory, lecture))
       })
     })
@@ -203,7 +202,7 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     let anneauCree: string | null = null
     env.appliquerAuBrouillon((spec) => {
       const base = spec.anneau ?? anneauVide()
-      const next = ajouterAnneauParts(base, cible, parts)
+      const next = ajouterAnneauParts(base, cible, parts, env.discovery())
       if (cible.kind === 'nouvelle' && next.rings.length > base.rings.length) {
         anneauCree = next.rings[next.rings.length - 1]?.id ?? null
       }
@@ -236,19 +235,17 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
   function verrouUniteCible(): { verrou: string | null; aDesElements: boolean } {
     const anneau = anneauActif()
     const cible = cibleAnneau.value
+    const verrou = uniteEffectiveAnneau(anneau, cible, env.discovery())
     if (cible.kind === 'anneau') {
       const ring = anneau.rings.find((candidat, index) => idAnneau(candidat, index) === cible.anneauId)
-      const aDesParts = Boolean(ring?.parts.length)
-      return {
-        verrou: aDesParts ? uniteVerrouilleeAnneau(anneau, cible.anneauId, env.discovery()) : null,
-        aDesElements: aDesParts,
-      }
+      return { verrou, aDesElements: Boolean(ring?.parts.length) }
     }
     // Un nouvel anneau est libre en échelle « chacun le sien » ; en échelle
     // « commun », tous les anneaux restent sous l'unité partagée de la figure.
-    if (anneau.echelle !== 'commun') return { verrou: null, aDesElements: false }
-    const partage = unitesPartageesAnneau(anneau, env.discovery())
-    return { verrou: partage.partage ? partage.unite : null, aDesElements: partage.partage }
+    return {
+      verrou,
+      aDesElements: anneau.echelle === 'commun' && unitesPartageesAnneau(anneau, env.discovery()).partage,
+    }
   }
 
   function raisonIndisponibleAvec(resource: FigureDiscoveryResource, ignorerSelection: boolean): string | null {
@@ -303,6 +300,12 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
         label: FIGURE_ANNEAU_SECTION_LABEL,
         choix: figureAnneauAnneauxCountLabel(anneau.rings.length),
         actif: env.onglet() === 'donnees' && actif !== 'colour',
+      },
+      {
+        id: 'territoire',
+        label: FIGURE_SECTION_TERRITOIRE_LABEL,
+        choix: figureAnneauPartsCountLabel(anneau.rings.reduce((nombre, ring) => nombre + ring.parts.length, 0)),
+        actif: env.onglet() === 'territoire',
       },
       {
         id: 'colour',
@@ -438,11 +441,12 @@ export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneau
     },
     celluleCourante,
     surSelectionToile,
+    surSelectionTerritoireFiltre,
     surSelectionTerritoireParts,
     reinitialiser,
     reinitialiserDetail(): void { valeursDetail.vider() },
     normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
-      return spec.anneau ? { ...spec, anneau: assurerIdsAnneau(spec.anneau) } : spec
+      return normaliserPartieAnneau(spec, env.discovery())
     },
     signatureApercu(): string {
       return JSON.stringify([

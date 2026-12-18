@@ -12,6 +12,7 @@ import type { ComposeFigureInput, FigureModel } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureLevel } from '../types'
 import { FIGURE_FILTRE_ANNEAU_SANS_EFFET_TEXT } from '../../content'
+import { clePartAnneau, idAnneau } from './brouillon'
 import { cellulesDesAnneaux, composeFigureAnneau, sourcesDesAnneaux } from './modele'
 import type { FigureAnneauSpec } from './types'
 
@@ -43,6 +44,7 @@ function lecturesAnneaux(
 
 export const compositionAnneau: DescripteurCompositionMarque = {
   mark: 'arc',
+  part: 'anneau',
 
   cellulesBase(spec) {
     return spec.anneau ? cellulesDesAnneaux(spec.anneau) : []
@@ -56,20 +58,14 @@ export const compositionAnneau: DescripteurCompositionMarque = {
   lectures(spec, niveauCahier, _discovery) {
     if (!spec.anneau) return []
     const niveauDefaut = niveauCahier ?? 'region'
-    const seen = new Set<string>()
-    const reads: CelluleRefRead[] = []
+    const lectures = lecturesAnneaux(spec.anneau, niveauDefaut)
+    const seen = new Set(lectures.map((lecture) => `${cellKey(lecture.cell)}|${lecture.level}`))
+    const reads: CelluleRefRead[] = [...lectures]
     const cellulesRecalcul: Array<{ cell: { resource: string; coordinates: Record<string, string> }; niveauCible: FigureLevel }> = []
     const couchesParts: Array<{
       filtre: FigureAnneauSpec['rings'][number]['parts'][number]['filtre']
       cellulesRecalcul: typeof cellulesRecalcul
     }> = []
-    for (const lecture of lecturesAnneaux(spec.anneau, niveauDefaut)) {
-      const key = `${cellKey(lecture.cell)}|${lecture.level}`
-      if (!seen.has(key)) {
-        seen.add(key)
-        reads.push(lecture)
-      }
-    }
     const couleur = spec.encodings.colour
     const couleurCellule = couleur && !estChoixSourceCouleur(couleur) && !estReferenceCouleur(couleur) ? couleur : null
     for (const anneau of spec.anneau.rings) {
@@ -122,11 +118,11 @@ export const compositionAnneau: DescripteurCompositionMarque = {
     if (!spec.anneau) return []
     const parties: string[] = []
     spec.anneau.rings.forEach((anneau, anneauIndex) => {
-      const anneauId = anneau.id?.trim() || `anneau-${anneauIndex + 1}`
+      const anneauId = idAnneau(anneau, anneauIndex)
       anneau.parts.forEach((part, partIndex) => {
         const verbalisation = verbaliserFiltre(part.filtre, ctx)
         if (!verbalisation) return
-        const sourceKey = `${anneauId}::${partIndex}`
+        const sourceKey = clePartAnneau(anneauId, partIndex)
         const libelleEcrit = libellesUnites?.get(sourceKey)?.trim()
         const libelleAuto = celluleTexte(resourceForCell(ctx.discovery, part.cell.resource), part.cell)
           || resourceForCell(ctx.discovery, part.cell.resource)?.label?.trim()

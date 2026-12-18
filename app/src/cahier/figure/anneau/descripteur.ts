@@ -1,4 +1,4 @@
-import { FIGURE_ANNEAU_VIDE_TEXT, FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import { FIGURE_ANNEAU_VIDE_TEXT, figureLegendeNonDisponibleLabel } from '@/cahier/content'
 import { estChoixSourceCouleur } from '../core/source'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
@@ -47,7 +47,7 @@ export const descripteurAnneau: DescripteurMarque = {
       entrees: model.anneau.legend.map((entree) => ({
         key: entree.key,
         categoryKey: entree.categoryKey,
-        label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+        label: entree.missing ? figureLegendeNonDisponibleLabel(entree.label) : entree.label,
       })),
     }
   },

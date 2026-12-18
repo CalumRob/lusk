@@ -15,6 +15,7 @@ import { texteApercuFiltreUnites } from '../core/filtreNotions'
 
 export const compositionCourbe: DescripteurCompositionMarque = {
   mark: 'line',
+  part: 'courbe',
 
   cellulesBase(spec) {
     return spec.courbe ? cellulesDesCourbes(spec.courbe) : []

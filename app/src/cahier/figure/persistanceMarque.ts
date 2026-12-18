@@ -1,8 +1,14 @@
+import type { FigureDiscoveryResource } from './discovery'
 import type { FigureMark } from './types'
 import { persistanceNuage } from './nuage/persistance'
 import { persistanceBarres } from './barres/persistance'
 import { persistanceCourbe } from './courbe/persistance'
 import { persistanceAnneau } from './anneau/persistance'
+
+/** Contexte optionnel de normalisation à la lecture (découverte pour résoudre les unités). */
+export interface ContexteNormalisationFigure {
+  discovery?: readonly FigureDiscoveryResource[]
+}
 
 /** Contexte de validation partagé, fourni par document.ts pour éviter un cycle. */
 export interface ContexteValidationFigure {
@@ -39,7 +45,7 @@ export interface DescripteurPersistanceMarque {
    * Normalise/migre la spec brute à la lecture. Retourne la spec (même objet
    * si rien ne change).
    */
-  normaliserSpec(spec: Record<string, unknown>): Record<string, unknown>
+  normaliserSpec(spec: Record<string, unknown>, contexte?: ContexteNormalisationFigure): Record<string, unknown>
 }
 
 /** Registre des facettes de persistance, clé = mark. */
@@ -78,11 +84,15 @@ export function descripteurPersistancePourValidation(mark: FigureMark): Descript
  * préserver la normalisation des parts présentes même sur une spec invalide,
  * comme avant. Chaque normaliserSpec de facette doit rester gardé par la présence de sa part et idempotent (il s'exécute sur toute spec).
  */
-export function normaliserSpecFigure(spec: Record<string, unknown>): Record<string, unknown> {
+export function normaliserSpecFigure(
+  spec: Record<string, unknown>,
+  discovery?: readonly FigureDiscoveryResource[],
+): Record<string, unknown> {
   let courant = spec
+  const contexte: ContexteNormalisationFigure = { ...(discovery ? { discovery } : {}) }
   for (const facet of Object.values(REGISTRE_PERSISTANCE_MARQUES)) {
     if (!facet) continue
-    courant = facet.normaliserSpec(courant)
+    courant = facet.normaliserSpec(courant, contexte)
   }
   return courant
 }

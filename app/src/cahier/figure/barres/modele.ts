@@ -19,17 +19,17 @@ import {
 import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
 import { estChoixSourceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
-import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells, sourcesOfReads } from '../core/cohortes'
+import { domaineIncluantZero, indexCohorts, resolveCohortValue } from '../core/cohortes'
 import { evaluerSegmentFigure, type ContexteEvaluationSegment } from '../core/segmentEvaluation'
+import { collecterSourcesSegments, type UniteSourceFigure } from '../core/sourcesFigure'
 import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
 import {
-  analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
-  resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
+  analyserFiltrePourCible, recalculerValeurSurPassants, resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
 } from '../core/filtre'
 import type { CahierFigureSpec, FigureCell } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
-import { deployerBarres, niveauLecteurBinding, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
+import { deployerBarres, regionDeLaReference, resoudreTerritoire, totaliserComptesGenerateurs } from '../core/generateur'
 import { prefixeCommun, resoudreNoms, sansPrefixe } from '../core/noms'
 import { trierParValeur } from '../core/tri'
 import type { FigureBarGroupModel, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory, FigureBarsSpec } from './types'
@@ -113,7 +113,7 @@ export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
   for (const groupe of groupesDesBarres(spec)) {
     for (const barre of groupe.barres) {
       for (const segment of barre.segments) {
-        const key = `${segment.cell.resource}|${JSON.stringify(segment.cell.coordinates)}`
+        const key = cellKey(segment.cell)
         if (seen.has(key)) continue
         seen.add(key)
         out.push(segment.cell)
@@ -125,39 +125,13 @@ export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
 
 /** Les sources servies d'une Figure de Barres, une fois chacune. */
 export function sourcesDesBarres(spec: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): CohortSource[] {
-  const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  const seen = new Set<string>()
-  const sources: CohortSource[] = []
-  const ajoute = (liste: CohortSource[]) => {
-    for (const source of liste) {
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      sources.push(source)
-    }
-  }
-  const couleur = spec.encodings.colour
-  const couleurCellule = couleur && !('kind' in couleur) ? couleur : null
+  const unites: UniteSourceFigure[] = []
   for (const groupe of spec.bars ? groupesDesBarres(spec.bars) : []) {
     for (const barre of groupe.barres) {
-      for (const segment of barre.segments) {
-      const niveau = niveauLecteurBinding(segment.territory, spec.rows.level)
-      ajoute(sourcesOfCells([segment.cell], niveau, byKey))
-      if (couleurCellule) ajoute(sourcesOfCells([couleurCellule], niveau, byKey))
-      // Filtre de population (#1089) : prédicat et lectures de recalcul à leurs niveaux.
-      ajoute(sourcesOfReads([
-        ...lecturesFiltre(spec.filtre),
-        // Filtre du segment (#1488) : prédicat et recalcul à leurs niveaux, par ce segment.
-        ...lecturesFiltre(segment.filtre),
-        ...niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...niveauxMembresFiltre(segment.filtre, niveau).map((niv) => ({ cell: segment.cell, level: niv })),
-        ...(couleurCellule ? niveauxMembresFiltre(spec.filtre, niveau).map((niv) => ({ cell: couleurCellule, level: niv })) : []),
-        ...(couleurCellule ? niveauxMembresFiltre(segment.filtre, niveau).map((niv) => ({ cell: couleurCellule, level: niv })) : []),
-      ], byKey))
-      }
+      for (const segment of barre.segments) unites.push(segment)
     }
   }
-  return sources
+  return collecterSourcesSegments(spec, unites, cohorts)
 }
 
 /** Compose une Figure de Barres : une barre par Cellule ou pile, jamais un zéro inventé. */
@@ -239,10 +213,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     let territoireBarre: FigureBarTerritory | null = null
     for (const [segmentIndex, segment] of barre.segments.entries()) {
       const compteGenere = comptesSegments?.[segmentIndex]
-      const evaluation = evaluerSegmentFigure(segment, contexteEvaluation, {
-        mode: 'barres',
-        ...(compteGenere ? { compteGenere } : {}),
-      })
+      const evaluation = evaluerSegmentFigure(segment, contexteEvaluation, compteGenere ? { compteGenere } : {})
       const { resolu, resource, uniteCellule, value, reason, passingMembers, memberTotal,
         memberLevel, membresRetenus, membresTotal, analyseFiltreCouleur, nomTerritoire } = evaluation
       if (unite === null && uniteCellule) unite = uniteCellule

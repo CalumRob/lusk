@@ -22,7 +22,8 @@ import {
   analyserFiltrePourCible, combinerFiltresEt, recalculerValeurSurPassants, resoudreFiltre,
   type AnalyseFiltreCible, type ContexteFiltre, type FiltreSpecData,
 } from './filtre'
-import { niveauLecteurBinding, resoudreTerritoire } from './generateur'
+import { resoudreTerritoire } from './generateur'
+import { ajouterSourcesCohorte } from './sourcesFigure'
 import type { FigureSegment } from './segment'
 
 export interface ContexteEvaluationSegment {
@@ -62,34 +63,16 @@ export interface ResultatEvaluationSegment {
   readonly effetMembres: { readonly candidats: number; readonly passants: number } | null
 }
 
-/** Les sources servies d'une cohorte lue, ajoutées une seule fois par clé. */
-function ajouterSourcesLecture(
-  cohort: AdmittedCohort | undefined,
-  sources: CohortSource[],
-  sourcesVues: Set<string>,
-): void {
-  if (!cohort || cohort.availability.status !== 'available') return
-  for (const ligne of cohort.values) {
-    for (const source of ligne.sources) {
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (sourcesVues.has(key)) continue
-      sourcesVues.add(key)
-      sources.push(source)
-    }
-  }
-}
-
 /**
  * Lit un segment : rattachement résolu, valeur ou raison, comptes de filtre et
- * l'analyse de filtre pour la Couleur. `mode` reste la loi de lecture des
- * marques (`barres` pour les Barres et l'Anneau, `courbe` pour la Courbe).
+ * l'analyse de filtre pour la Couleur. Le mode de lecture est celui de la loi
+ * des Barres et de l'Anneau (les seuls appelants).
  */
 export function evaluerSegmentFigure(
   segment: FigureSegment,
   ctx: ContexteEvaluationSegment,
-  options: { mode?: 'barres' | 'courbe'; compteGenere?: CompteGenereSegment } = {},
+  options: { compteGenere?: CompteGenereSegment } = {},
 ): ResultatEvaluationSegment {
-  const mode = options.mode ?? 'barres'
   const resource = resourceForCell(ctx.discovery, segment.cell.resource)
   const uniteCellule = celluleUnit(resource, segment.cell)
   const resolu = resoudreTerritoire(segment.territory, ctx.cahier, ctx.reference)
@@ -118,7 +101,7 @@ export function evaluerSegmentFigure(
     const filtreSegmentResolu = resoudreFiltre(segment.filtre)
     const erreurEffective = filtreFigureResolu.erreur ?? filtreSegmentResolu.erreur
     const arbreEffectif = combinerFiltresEt(filtreFigureResolu.arbre, filtreSegmentResolu.arbre)
-    const analyseFiltre = analyserFiltrePourCible(arbreEffectif, territoire, mode, ctx.contexteFiltre)
+    const analyseFiltre = analyserFiltrePourCible(arbreEffectif, territoire, 'barres', ctx.contexteFiltre)
     analyseFiltreCouleur = analyseFiltre
     if (erreurEffective) {
       passingMembers = 0
@@ -147,7 +130,7 @@ export function evaluerSegmentFigure(
       if (lecture.value !== null) { value = lecture.value; reason = null }
     }
     const cohort = ctx.parCle.get(`${cellKey(segment.cell)}|${resolu.niveau}`)
-    ajouterSourcesLecture(cohort, ctx.sources, ctx.sourcesVues)
+    ajouterSourcesCohorte(cohort, ctx.sources, ctx.sourcesVues)
   }
 
   return {
@@ -159,7 +142,3 @@ export function evaluerSegmentFigure(
   }
 }
 
-/** Le niveau de lecture d'un segment (pour les lectures et les filtres). */
-export function niveauSegment(segment: FigureSegment, niveauCahier: FigureLevel): FigureLevel {
-  return niveauLecteurBinding(segment.territory, niveauCahier)
-}

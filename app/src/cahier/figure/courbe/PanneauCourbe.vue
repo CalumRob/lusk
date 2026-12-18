@@ -29,7 +29,7 @@ import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe,
   raisonAxeDifferent, serieDe, uniteCourbeVerrouillee, uniteSerie,
 } from './brouillon'
-import { raisonUniteDifferente, uniteIndicateur } from '../barres/brouillon'
+import { raisonUniteDifferente, uniteIndicateur } from '../core/unite'
 import { changerPrereglage, definirPartieCourbe } from '../operations'
 import type { FigurePrereglage } from '../prereglages'
 import type { FigureDiscoveryResource } from '../discovery'

@@ -3,7 +3,9 @@
  * garde l'ordre écrit ; « descendant » / « ascendant » trient sur la clé,
  * les absents (clé nulle) toujours en dernier, égalités dans l'ordre écrit.
  */
-import type { FigureBarSort } from '../barres/types'
+
+export const FIGURE_SORTS = ['manuel', 'descendant', 'ascendant'] as const
+export type FigureSort = (typeof FIGURE_SORTS)[number]
 
 export interface ElementTrie<T> {
   element: T
@@ -13,7 +15,7 @@ export interface ElementTrie<T> {
   sourceIndex: number
 }
 
-export function trierParValeur<T>(elements: readonly ElementTrie<T>[], sort: FigureBarSort): T[] {
+export function trierParValeur<T>(elements: readonly ElementTrie<T>[], sort: FigureSort): T[] {
   if (sort === 'manuel') return elements.map(({ element }) => element)
   const direction = sort === 'descendant' ? -1 : 1
   return [...elements]

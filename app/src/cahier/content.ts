@@ -331,6 +331,31 @@ export function figureUniteDifferenteSansUniteLabel(): string {
 export const FIGURE_ANNEAU_LABEL = 'Anneau'
 export const FIGURE_ANNEAU_DESCRIPTION = 'Comparer des parts en anneaux : un anneau par lecture, ou plusieurs anneaux concentriques.'
 export const FIGURE_ANNEAU_VIDE_TEXT = 'Aucun anneau : ajoutez un indicateur.'
+export const FIGURE_ANNEAU_TOUR_NUL_TEXT = 'Tour complet nul : l’anneau ne peut pas être dessiné.'
+export function figureValeurIndisponibleLabel(raison?: string | null): string {
+  return `${FIGURE_BARRES_NON_DISPONIBLE_LABEL}${raison ? ` : ${raison}` : ''}`
+}
+export function figureLegendeNonDisponibleLabel(label: string): string {
+  return `${label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})`
+}
+export function figurePourcentageLabel(texte: string): string {
+  return `${texte} %`
+}
+export function figureDonutPartAriaLabel(anneau: string, part: string, partDuTour: string): string {
+  return `${anneau} — ${part} : ${partDuTour}`
+}
+export function figureTerritoireAriaLabel(libelle: string): string {
+  return `Territoire : ${libelle}`
+}
+export function figureTerritoireCahierLabel(nom?: string | null): string {
+  return `${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${nom ? ` (${nom})` : ''}`
+}
+export function figureTerritoireListePartsLabel(): string {
+  return 'Parts de la figure'
+}
+export function figureTerritoireSelectionPartsLabel(nombre: number): string {
+  return `${nombre} part${nombre > 1 ? 's' : ''} sélectionnée${nombre > 1 ? 's' : ''}`
+}
 export const FIGURE_ANNEAU_NOUVEL_ANNEAU_LABEL = 'Nouvel anneau'
 export const FIGURE_ANNEAU_RETIRER_PART_LABEL = 'Retirer la part'
 export const FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL = 'Retirer l’anneau'

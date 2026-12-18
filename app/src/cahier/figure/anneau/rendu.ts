@@ -1,4 +1,4 @@
-import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import { figureLegendeNonDisponibleLabel } from '@/cahier/content'
 import type { DescripteurRenduMarque } from '../renduMarque'
 import CahierAnneauChart from './CahierAnneauChart.vue'
 
@@ -32,7 +32,7 @@ export const renduAnneau: DescripteurRenduMarque = {
       formeGlyphe: 'square',
       repli: modele.anneau.legend.map((entree) => ({
         key: entree.key,
-        label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+        label: entree.missing ? figureLegendeNonDisponibleLabel(entree.label) : entree.label,
       })),
       sourceCouleur: modele.anneau.colourSource ?? null,
     }

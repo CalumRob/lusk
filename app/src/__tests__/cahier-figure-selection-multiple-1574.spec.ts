@@ -571,7 +571,8 @@ describe('Revue standards (#1574)', () => {
     expect(barres, 'Barres : un seul libellé d’ajout').not.toContain('libelleAjoutSelection')
     expect(outils, 'outils : plus de second wrapper d’unité').not.toContain('uniteDeCellule')
     expect(outils, 'outils : détail multi-valeurs défini une fois').toMatch(/export function creerValeursDetailMulti\(/)
-    expect(lire('barres/brouillon.ts').match(/export function uniteIndicateur\(/g)).toHaveLength(1)
+    expect(lire('core/unite.ts').match(/export function uniteIndicateur\(/g)).toHaveLength(1)
+    expect(lire('barres/brouillon.ts')).not.toContain('function uniteIndicateur(')
   })
 
   it('verrouUniteEffectif choisit le verrou de la figure, sinon celui de la sélection, sinon figure vide', () => {

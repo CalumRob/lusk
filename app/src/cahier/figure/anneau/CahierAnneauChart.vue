@@ -12,8 +12,9 @@ import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import {
   FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL, FIGURE_ANNEAU_LEGENDE_PARTS_LABEL,
   FIGURE_ANNEAU_PARTS_SANS_VALEUR_LABEL, FIGURE_ANNEAU_RESTE_AVEC_ABSENCE_LABEL,
-  FIGURE_ANNEAU_RESTE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL,
-  figureAnneauDescriptionLabel, figureAnneauPartDuTourLabel,
+  FIGURE_ANNEAU_RESTE_LABEL,
+  figureAnneauDescriptionLabel, figureAnneauPartDuTourLabel, figureLegendeNonDisponibleLabel,
+  figurePourcentageLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
 import type {
   FigureAnneauModel, FigureAnneauPartModel, FigureAnneauRingModel,
@@ -46,13 +47,11 @@ const emit = defineEmits<{
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const percent = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function valeurTexte(valeur: number | null, unite: string | null, raison: string | null): string {
-  if (valeur === null) {
-    return `${FIGURE_BARRES_NON_DISPONIBLE_LABEL}${raison ? ` : ${raison}` : ''}`
-  }
+  if (valeur === null) return figureValeurIndisponibleLabel(raison)
   return `${decimal.format(valeur)}${unite ? ` ${unite}` : ''}`
 }
 function pourcentageTexte(part: number | null): string {
-  return part === null ? '' : `${percent.format(part)} %`
+  return part === null ? '' : figurePourcentageLabel(percent.format(part))
 }
 
 const ringsDessines = computed<CahierDonutRing[]>(() => props.anneau.rings
@@ -135,7 +134,7 @@ const legendes = computed<CahierDonutLegend[]>(() => {
   if (parts.length) {
     const entries = parts.map((entree) => ({
       key: entree.key,
-      label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+      label: entree.missing ? figureLegendeNonDisponibleLabel(entree.label) : entree.label,
       marker: 'square' as const,
     }))
     const markColors: Record<string, string> = Object.fromEntries(parts.map((entree) => [entree.key, entree.color]))

@@ -22,11 +22,13 @@ import {
   FIGURE_ANNEAU_TOUR_NOMBRE_PLACEHOLDER, FIGURE_ANNEAU_TOUR_POURCENT_LABEL,
   FIGURE_ANNEAU_TOUR_SOMME_LABEL, FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT,
   FIGURE_ANNEAU_TOUR_TERRITOIRE_LABEL, FIGURE_ANNEAU_TOUR_UTILISER_CHOISI_LABEL,
+  FIGURE_ANNEAU_LABEL,
   FIGURE_ANNEAU_TRI_LABEL, FIGURE_BARRES_FILTRE_RETIRER_LABEL,
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TRI_ASCENDANT_LABEL,
   FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_TRIER_LABEL, FIGURE_TERRITOIRE_ALPHA_LABEL,
   figureAnneauCibleAnneauLabel, figureAnneauLabel, figureAnneauPartLabel,
+  figureTerritoireAriaLabel, figureTerritoireCahierLabel, figureValeurIndisponibleLabel,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import { celluleTexte, resourceForCell } from '@/atelier/celluleLabels'
@@ -38,15 +40,15 @@ import {
 import {
   definirAlphaPart, definirLibelleAnneau, definirTerritoirePart, definirTourComplet,
   definirDispositionAnneau, definirEchelleAnneau, definirTriAnneau, idAnneau,
-  retirerAnneau, retirerFiltrePart, retirerPartAnneau, uniteVerrouilleeAnneau,
-  unitesPartageesAnneau, parserClePartAnneau,
+  retirerAnneau, retirerFiltrePart, retirerPartAnneau, tourCompletEffectif,
+  uniteVerrouilleeAnneau, unitesPartageesAnneau, parserClePartAnneau,
 } from './brouillon'
 import {
   FIGURE_ANNEAU_MAX_CONCENTRIQUES,
   type FigureAnneauModel, type FigureAnneauPartModel, type FigureAnneauRing,
   type FigureAnneauSpec, type FigureAnneauTourComplet,
 } from './types'
-import type { FigureBarSort } from '../barres/types'
+import type { FigureSort } from '../core/tri'
 import type { FigureCell } from '../types'
 import { libelleTerritoireBinding } from '../core/generateur'
 import { verbaliserFiltre } from '../core/filtre'
@@ -77,7 +79,7 @@ const emit = defineEmits<{
   ajouter: []
 }>()
 
-const optionsTri: ReadonlyArray<{ valeur: FigureBarSort; label: string; icone: Component }> = [
+const optionsTri: ReadonlyArray<{ valeur: FigureSort; label: string; icone: Component }> = [
   { valeur: 'descendant', label: FIGURE_BARRES_TRI_DESCENDANT_LABEL, icone: ArrowDownWideNarrow },
   { valeur: 'ascendant', label: FIGURE_BARRES_TRI_ASCENDANT_LABEL, icone: ArrowUpNarrowWide },
   { valeur: 'manuel', label: FIGURE_BARRES_TRI_MANUEL_LABEL, icone: GripVertical },
@@ -114,7 +116,7 @@ function nomPart(part: FigureAnneauSpec['rings'][number]['parts'][number], model
 function valeurAffichee(modelePart: FigureAnneauPartModel | null): string {
   if (!modelePart) return props.loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL
   if (modelePart.value === null) {
-    return props.loading ? '…' : `${FIGURE_BARRES_NON_DISPONIBLE_LABEL}${modelePart.reason ? ` : ${modelePart.reason}` : ''}`
+    return props.loading ? '…' : figureValeurIndisponibleLabel(modelePart.reason)
   }
   return `${format(modelePart.value)}${modelePart.unit ? ` ${modelePart.unit}` : ''}`
 }
@@ -130,12 +132,12 @@ function surAlpha(anneauId: string, partIndex: number, valeur: number): void {
 }
 
 function surTerritoirePart(anneauId: string, partIndex: number, binding: FigureTerritoryBinding): void {
-  const next = definirTerritoirePart(props.spec, anneauId, partIndex, binding)
+  const next = definirTerritoirePart(props.spec, anneauId, partIndex, binding, props.discovery)
   if (next !== props.spec) emit('update:spec', next)
 }
 
 function surRetraitPart(anneauId: string, partIndex: number): void {
-  const next = retirerPartAnneau(props.spec, anneauId, partIndex)
+  const next = retirerPartAnneau(props.spec, anneauId, partIndex, props.discovery)
   if (next !== props.spec) emit('update:spec', next)
 }
 
@@ -166,10 +168,13 @@ function unitAnneau(_anneau: FigureAnneauRing, anneauId: string): string | null 
   return ringModele(anneauId)?.unit ?? uniteVerrouilleeAnneau(props.spec, anneauId, props.discovery)
 }
 function proposePourCent(anneau: FigureAnneauRing, anneauId: string): boolean {
-  return unitAnneau(anneau, anneauId) === '%' || anneau.tourComplet.kind === 'pour-cent'
+  return unitAnneau(anneau, anneauId) === '%'
+}
+function tourAffiche(anneau: FigureAnneauRing, anneauId: string): FigureAnneauTourComplet {
+  return tourCompletEffectif(anneau.tourComplet, unitAnneau(anneau, anneauId))
 }
 function choisirTour(_anneau: FigureAnneauRing, anneauId: string, tour: FigureAnneauTourComplet): void {
-  const next = definirTourComplet(props.spec, anneauId, tour)
+  const next = definirTourComplet(props.spec, anneauId, tour, props.discovery)
   if (next !== props.spec) emit('update:spec', next)
 }
 function choisirTourCellule(anneau: FigureAnneauRing, anneauId: string): void {
@@ -223,15 +228,15 @@ function choisirDisposition(disposition: FigureAnneauSpec['disposition']): void 
 }
 function choisirEchelle(echelle: FigureAnneauSpec['echelle']): void {
   if (echelle === 'commun' && !echelleCommuneOfferte.value && props.spec.echelle !== 'commun') return
-  const next = definirEchelleAnneau(props.spec, echelle)
+  const next = definirEchelleAnneau(props.spec, echelle, props.discovery)
   if (next !== props.spec) emit('update:spec', next)
 }
-function choisirTri(tri: FigureBarSort): void {
+function choisirTri(tri: FigureSort): void {
   const next = definirTriAnneau(props.spec, tri)
   if (next !== props.spec) emit('update:spec', next)
 }
 function surRetirerAnneau(anneauId: string): void {
-  const next = retirerAnneau(props.spec, anneauId)
+  const next = retirerAnneau(props.spec, anneauId, props.discovery)
   if (next !== props.spec) emit('update:spec', next)
 }
 function surLibelleAnneau(anneauId: string, libelle: string | null): void {
@@ -367,7 +372,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
     <div v-if="props.modele" class="anneau-canvas__dessin" data-dessin contenteditable="false">
       <CahierAnneauChart
         :anneau="props.modele"
-        :title="props.modele ? '' : 'Anneau'"
+        :title="props.modele ? '' : FIGURE_ANNEAU_LABEL"
         selectable
         :selected-keys="selection.cles"
         :loading="props.loading"
@@ -411,7 +416,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
             type="button"
             class="anneau-canvas__bouton"
             data-tour-anneau="somme"
-            :aria-pressed="ringEcrit.anneau.tourComplet.kind === 'somme'"
+            :aria-pressed="tourAffiche(ringEcrit.anneau, ringEcrit.id).kind === 'somme'"
             @click="choisirTour(ringEcrit.anneau, ringEcrit.id, { kind: 'somme' })"
           >{{ FIGURE_ANNEAU_TOUR_SOMME_LABEL }}</button>
           <button
@@ -419,22 +424,22 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
             type="button"
             class="anneau-canvas__bouton"
             data-tour-anneau="pour-cent"
-            :aria-pressed="ringEcrit.anneau.tourComplet.kind === 'pour-cent'"
+            :aria-pressed="tourAffiche(ringEcrit.anneau, ringEcrit.id).kind === 'pour-cent'"
             @click="choisirTour(ringEcrit.anneau, ringEcrit.id, { kind: 'pour-cent' })"
           >{{ FIGURE_ANNEAU_TOUR_POURCENT_LABEL }}</button>
           <button
             type="button"
             class="anneau-canvas__bouton"
             data-tour-anneau="cellule"
-            :aria-pressed="ringEcrit.anneau.tourComplet.kind === 'cellule'"
-            :disabled="ringEcrit.anneau.tourComplet.kind !== 'cellule' && !props.celluleCourante && !ringEcrit.anneau.parts[0]"
+            :aria-pressed="tourAffiche(ringEcrit.anneau, ringEcrit.id).kind === 'cellule'"
+            :disabled="tourAffiche(ringEcrit.anneau, ringEcrit.id).kind !== 'cellule' && !props.celluleCourante && !ringEcrit.anneau.parts[0]"
             @click="choisirTourCellule(ringEcrit.anneau, ringEcrit.id)"
           >{{ FIGURE_ANNEAU_TOUR_CELLULE_LABEL }}</button>
           <button
             type="button"
             class="anneau-canvas__bouton"
             data-tour-anneau="nombre"
-            :aria-pressed="ringEcrit.anneau.tourComplet.kind === 'nombre'"
+            :aria-pressed="tourAffiche(ringEcrit.anneau, ringEcrit.id).kind === 'nombre'"
             @click="choisirTourNombre(ringEcrit.anneau, ringEcrit.id)"
           >{{ FIGURE_ANNEAU_TOUR_NOMBRE_LABEL }}</button>
         </div>
@@ -450,7 +455,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
             @change="surNombreTour(ringEcrit.anneau, ringEcrit.id, Number(($event.target as HTMLInputElement).value))"
           />
         </div>
-        <div v-if="ringEcrit.anneau.tourComplet.kind === 'cellule'" class="anneau-canvas__tour-detail">
+        <div v-if="tourAffiche(ringEcrit.anneau, ringEcrit.id).kind === 'cellule' && ringEcrit.anneau.tourComplet.kind === 'cellule'" class="anneau-canvas__tour-detail">
           <span data-tour-cellule-label>{{ tourCelluleLabel(ringEcrit.anneau.tourComplet) }}</span>
           <span class="anneau-canvas__territoire">
             <button
@@ -467,7 +472,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
               :territoires="props.reference"
               teleporte
               :ancre="menuAncre"
-              :libelle-cahier="`Territoire du Cahier${props.cahier ? ` (${props.cahier.nom})` : ''}`"
+              :libelle-cahier="figureTerritoireCahierLabel(props.cahier?.nom)"
               :cahier-actif="ringEcrit.anneau.tourComplet.territory.kind === 'cahier'"
               :actif="ringEcrit.anneau.tourComplet.territory.kind === 'fixed' ? ringEcrit.anneau.tourComplet.territory.id : null"
               @choisir-cahier="surTerritoireTourCahier(ringEcrit.anneau, ringEcrit.id)"
@@ -504,7 +509,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
               data-territoire-declencheur
               aria-haspopup="menu"
               :aria-expanded="menuOuvert === `part:${sourceKeyDe(ringEcrit.id, partIndex)}`"
-              :aria-label="`Territoire : ${libelleTerritoireBinding(part.territory, props.reference)}`"
+              :aria-label="figureTerritoireAriaLabel(libelleTerritoireBinding(part.territory, props.reference))"
               @click="basculerMenu(`part:${sourceKeyDe(ringEcrit.id, partIndex)}`, $event)"
             >{{ libelleTerritoireBinding(part.territory, props.reference) }}</button>
             <MenuTerritoire
@@ -512,7 +517,7 @@ function partSelectionnee(anneauId: string, partIndex: number): boolean {
               :territoires="props.reference"
               teleporte
               :ancre="menuAncre"
-              :libelle-cahier="`Territoire du Cahier${props.cahier ? ` (${props.cahier.nom})` : ''}`"
+              :libelle-cahier="figureTerritoireCahierLabel(props.cahier?.nom)"
               :cahier-actif="part.territory.kind === 'cahier'"
               :actif="part.territory.kind === 'fixed' ? part.territory.id : null"
               @choisir-cahier="surTerritoirePartCahier(ringEcrit.id, partIndex)"

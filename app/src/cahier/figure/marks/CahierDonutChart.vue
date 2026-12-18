@@ -20,6 +20,10 @@ import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import {
+  FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL, FIGURE_ANNEAU_LEGENDE_PARTS_LABEL,
+  figureDonutPartAriaLabel, figurePourcentageLabel,
+} from '@/cahier/content'
+import {
   CAHIER_DONUT_DIM_OPACITY,
   type CahierDonutLegend, type CahierDonutReading, type CahierDonutRing,
 } from './cahierDonut'
@@ -159,7 +163,7 @@ function arcsDeZone(
       mid: { x: CENTER + rMid * Math.sin(mid), y: CENTER - rMid * Math.cos(mid) },
       share,
       dimmed: ring.dimmed === true,
-      ariaLabel: `${ring.label} · ${segment.label} : ${percent.format(share)} %`,
+      ariaLabel: figureDonutPartAriaLabel(ring.label, segment.label, figurePourcentageLabel(percent.format(share))),
     })
   }
   const reste = positif + 1e-9 < total
@@ -366,7 +370,7 @@ const legendsParDefaut = computed<CahierDonutLegend[]>(() => {
       ring.key,
       ring.dimmed ? `color-mix(in srgb, ${INK} ${CAHIER_DONUT_DIM_OPACITY * 100}%, transparent)` : INK,
     ]))
-    legendes.push({ entries, markColors, label: props.ringLegendLabel ?? 'Anneaux' })
+    legendes.push({ entries, markColors, label: props.ringLegendLabel ?? FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL })
   }
   const premier = props.rings.find((ring) => !ring.dimmed) ?? props.rings[0]!
   const parts = premier.segments.filter((segment) => segment.value > 0)
@@ -375,7 +379,7 @@ const legendsParDefaut = computed<CahierDonutLegend[]>(() => {
       key: segment.key, label: segment.label, marker: 'square' as const,
     }))
     const markColors: Record<string, string> = Object.fromEntries(parts.map((segment) => [segment.key, segment.color]))
-    legendes.push({ entries, markColors, label: props.legendLabel ?? 'Parts' })
+    legendes.push({ entries, markColors, label: props.legendLabel ?? FIGURE_ANNEAU_LEGENDE_PARTS_LABEL })
   }
   return legendes
 })
