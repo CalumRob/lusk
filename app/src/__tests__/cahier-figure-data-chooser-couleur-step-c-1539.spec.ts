@@ -247,4 +247,124 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     expect(wrapper.emitted('save') ?? []).toHaveLength(0)
     wrapper.unmount()
   })
+
+  it('Barres: source par defaut (cellule) -> aucun bouton Retirer (onglet + panneau)', async () => {
+    const wrapper = mountChooser(specBarres(), 'bar') // couleur = source/cellule (defaut)
+    await clickTab(wrapper, 'Couleur')
+    const retirer = wrapper.findAll('button').filter((b) => b.text().trim().includes('Retirer'))
+    expect(retirer.map((b) => b.text().trim())).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('Barres: "Par territoire" (non defaut) -> Retirer visible et revient au defaut', async () => {
+    const base = specBarres()
+    base.encodings.colour = { kind: 'source', par: 'territoire' } as any
+    const wrapper = mountChooser(base, 'bar')
+    await clickTab(wrapper, 'Couleur')
+    const retirer = wrapper.findAll('button').find((b) => b.text().trim().includes('Retirer'))
+    expect(retirer, `boutons: ${JSON.stringify(wrapper.findAll('button').map((b) => b.text().trim()).filter(Boolean))}`).toBeTruthy()
+    await retirer!.trigger('click')
+    await clickButtonByText(wrapper, 'Valider')
+    const saved = (wrapper.emitted('save')?.at(-1)?.[0] as any)
+    expect(saved.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
+    wrapper.unmount()
+  })
+
+  it('Barres: Cellule couleur -> Retirer visible et revient au defaut', async () => {
+    const base = specBarres()
+    base.encodings.colour = cellNum
+    const wrapper = mountChooser(base, 'bar')
+    await clickTab(wrapper, 'Couleur')
+    const retirer = wrapper.findAll('button').find((b) => b.text().trim().includes('Retirer'))
+    expect(retirer).toBeTruthy()
+    await retirer!.trigger('click')
+    await clickButtonByText(wrapper, 'Valider')
+    const saved = (wrapper.emitted('save')?.at(-1)?.[0] as any)
+    expect(saved.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
+    wrapper.unmount()
+  })
+
+  it('Courbe: source par defaut (cellule) -> aucun bouton Retirer', async () => {
+    const wrapper = mountChooser(specCourbe(), 'line')
+    await clickTab(wrapper, 'Couleur')
+    const retirer = wrapper.findAll('button').filter((b) => b.text().trim().includes('Retirer'))
+    expect(retirer.map((b) => b.text().trim())).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('References Couleur (barres, EPCI-only): commune-only desactivees avec raison, Departement disponible', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const ref = [refCommune, refEpci, refDept]
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'epci' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'epci', id: 'E1' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'epci', discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    const btn = (attr: string) => wrapper.find(`[data-reference-attribute="${attr}"]`)
+    for (const attr of ['classe-densite', 'littoral', 'epci']) {
+      expect(btn(attr).exists(), attr).toBe(true)
+      expect(btn(attr).attributes('disabled'), attr).toBeDefined()
+      expect(btn(attr).attributes('title') ?? '', attr).toMatch(/Sans objet pour ces territoires/)
+      expect(btn(attr).text(), attr).toMatch(/Sans objet/)
+    }
+    expect(btn('departement').exists()).toBe(true)
+    expect(btn('departement').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('References Couleur (barres, commune): toutes disponibles', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const ref = [refCommune, refEpci, refDept]
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, spec: specBarres(), prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    for (const attr of ['classe-densite', 'littoral', 'epci', 'departement']) {
+      const el = wrapper.find(`[data-reference-attribute="${attr}"]`)
+      expect(el.exists(), attr).toBe(true)
+      expect(el.attributes('disabled'), attr).toBeUndefined()
+    }
+    wrapper.unmount()
+  })
+
+  it('References Couleur (barres, mix region+commune): attributs commune disponibles', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const refRegion = { territoire: 'R1', type: 'region', nom: 'Region 1' } as any
+    const ref = [refCommune, refEpci, refDept, refRegion]
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      bars: { bars: [
+        { segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'region', id: 'R1' } }] },
+        { segments: [{ cell: cellB, territory: { kind: 'fixed', type: 'commune', id: 'C1' } }] },
+      ], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    for (const attr of ['classe-densite', 'littoral', 'epci', 'departement']) {
+      const el = wrapper.find(`[data-reference-attribute="${attr}"]`)
+      expect(el.exists(), attr).toBe(true)
+      expect(el.attributes('disabled'), attr).toBeUndefined()
+    }
+    wrapper.unmount()
+  })
 })

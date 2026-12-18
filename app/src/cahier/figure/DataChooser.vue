@@ -12,7 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/cellules'
-import { compterMembresGenerateur, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { compterMembresGenerateur, niveauLecteurBinding, sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -27,6 +27,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
+  figureReferenceIndisponiblePourNiveauxText,
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL,
   FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
@@ -45,7 +46,7 @@ import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
-import { attributReference, attributsDisponibles } from './referencesCouleur'
+import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { appliquerFiltreSegmentsBarres, changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, definirPartieBarres, definirPartieCourbe, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
@@ -683,7 +684,7 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     actif: activeEncoding.value === 'colour' && onglet.value !== 'filtre',
     requis: false,
     rempli: Boolean(encodagesActifs.value.colour),
-    retirerLabel: encodagesActifs.value.colour != null ? FIGURE_RETIRER_VARIABLE_LABEL : null,
+    retirerLabel: encodagesActifs.value.colour != null && !couleurEstDefautMarque.value ? FIGURE_RETIRER_VARIABLE_LABEL : null,
   },
   {
     id: 'filtre',
@@ -724,7 +725,7 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
     actif: activeEncoding.value === 'colour' && onglet.value !== 'filtre',
     requis: false,
     rempli: Boolean(encodagesActifs.value.colour),
-    retirerLabel: encodagesActifs.value.colour != null ? FIGURE_RETIRER_VARIABLE_LABEL : null,
+    retirerLabel: encodagesActifs.value.colour != null && !couleurEstDefautMarque.value ? FIGURE_RETIRER_VARIABLE_LABEL : null,
   },
   {
     id: 'filtre',
@@ -1091,7 +1092,46 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
 }
 
 /** Les attributs de référence offerts pour la Couleur au niveau courant (#1369 r17). */
-const referencesDisponibles = computed(() => attributsDisponibles(props.reference, niveauActif.value))
+/** Niveaux des cibles de couleur du brouillon actif (union, comme la loi de couleur). */
+function niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[] {
+  const niveauCahier = spec.rows.level
+  if (spec.mark === 'point') return [niveauCahier]
+  if (spec.mark === 'bar') {
+    const niveaux = new Set<FigureLevel>()
+    for (const sous of sousBarres(spec.bars ?? barresVides())) {
+      for (const segment of sous.barre.segments) {
+        niveaux.add(niveauLecteurBinding(segment.territory, niveauCahier))
+      }
+    }
+    return [...(niveaux.size ? niveaux : [niveauCahier])]
+  }
+  if (spec.mark === 'line') {
+    const niveaux = new Set<FigureLevel>()
+    for (const serie of (spec.courbe?.series ?? [])) {
+      niveaux.add(niveauLecteurBinding(serie.territory, niveauCahier))
+    }
+    return [...(niveaux.size ? niveaux : [niveauCahier])]
+  }
+  return [niveauCahier]
+}
+
+/**
+ * Attributs de reference pour la Couleur : disponibles quand ils portent un
+ * sens pour au moins un niveau cible du brouillon actif (union, loi #1539).
+ * Les attributs sans objet restent visibles, grises, avec une raison.
+ */
+const referencesCouleur = computed(() => {
+  const niveaux = niveauxCiblesCouleur(brouillonActif.value)
+  return ATTRIBUTS_REFERENCE.map((attribut) => {
+    const disponible = attributDisponiblePourNiveaux(attribut, props.reference, niveaux)
+    return {
+      key: attribut.key,
+      label: attribut.label,
+      disponible,
+      raison: disponible ? null : figureReferenceIndisponiblePourNiveauxText(attribut.niveaux),
+    }
+  })
+})
 const referenceChoisie = computed(() => {
   const cell = encodagesActifs.value.colour
   return cell && 'kind' in cell && cell.kind === 'reference' ? (cell as { attribute: string }).attribute : null
@@ -1392,10 +1432,20 @@ function setCoord(name: string, value: string): void {
   draftCoords.value = { ...draftCoords.value, [name]: value }
 }
 
-function sourceCouleurDefaut(_mark: CahierFigureSpec['mark']): FigureColourSource {
+function sourceCouleurDefaut(_mark: CahierFigureSpec['mark']): Extract<FigureColourSource, { kind: 'source' }> {
   // Défaut historique (#1539) : par indicateur pour Barres comme pour Courbe.
   return { kind: 'source', par: 'cellule' }
 }
+
+function estSourceCouleurDefaut(mark: CahierFigureSpec['mark'], colour: FigureColourSource | undefined): boolean {
+  if (mark !== 'bar' && mark !== 'line') return false
+  if (!colour || !('kind' in colour)) return false
+  const c = colour as { kind: string; par?: string }
+  if (c.kind !== 'source') return false
+  return c.par === sourceCouleurDefaut(mark).par
+}
+
+const couleurEstDefautMarque = computed(() => estSourceCouleurDefaut(marqueActive.value, encodagesActifs.value.colour))
 
 function clearEncoding(enc: FigureEncoding): void {
   const mark = marqueActive.value
@@ -1842,18 +1892,22 @@ function onLevelChange(next: FigureLevel): void {
               <span class="choix-donnees__item-label">{{ FIGURE_COULEUR_PAR_INDICATEUR_LABEL }}</span>
             </button>
           </div>
-          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
+          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && props.reference.length > 0 && referencesCouleur.length" class="choix-donnees__references">
             <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
             <button
-              v-for="attribut in referencesDisponibles"
-              :key="attribut.key"
+              v-for="ref in referencesCouleur"
+              :key="ref.key"
               type="button"
               class="choix-donnees__item"
-              :data-reference-attribute="attribut.key"
-              :aria-pressed="referenceChoisie === attribut.key"
-              @click="choisirReference(attribut.key)"
+              :class="{ 'choix-donnees__item--grise': !ref.disponible }"
+              :data-reference-attribute="ref.key"
+              :aria-pressed="referenceChoisie === ref.key"
+              :disabled="!ref.disponible"
+              :title="ref.raison ?? undefined"
+              @click="ref.disponible && choisirReference(ref.key)"
             >
-              <span class="choix-donnees__item-label">{{ attribut.label }}</span>
+              <span class="choix-donnees__item-label">{{ ref.label }}</span>
+              <span v-if="ref.raison" class="choix-donnees__item-raison">{{ ref.raison }}</span>
             </button>
           </div>
           <label class="choix-donnees__recherche">
@@ -1869,7 +1923,7 @@ function onLevelChange(next: FigureLevel): void {
 
           <div class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL">
             <button
-              v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding]"
+              v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)"
               type="button"
               class="choix-donnees__item choix-donnees__item--aucune"
               @click="retirerEncodage(activeEncoding!)"
@@ -1954,13 +2008,13 @@ function onLevelChange(next: FigureLevel): void {
             <div class="choix-donnees__detail-actions">
               <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
               <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
-              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(encodagesActifs[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(encodagesActifs[activeEncoding]) && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
             </div>
           </template>
 
           <template v-else>
             <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
-            <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding]" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+            <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
           </template>
         </div>
       </template>

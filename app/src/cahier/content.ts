@@ -290,6 +290,19 @@ export const FIGURE_REFERENCE_RELATIF_CLASSE_DENSITE_LABEL = 'Même classe de de
 export const FIGURE_REFERENCE_RELATIF_LITTORAL_LABEL = 'Littoral comme le territoire'
 export const FIGURE_REFERENCE_RELATIF_EPCI_LABEL = 'Même EPCI que le territoire'
 export const FIGURE_REFERENCE_RELATIF_DEPARTEMENT_LABEL = 'Même département que le territoire'
+
+const NOMS_NIVEAUX_REFERENCE_PLURIEL: Record<string, string> = {
+  commune: 'communes',
+  epci: 'EPCI',
+  departement: 'départements',
+  region: 'régions',
+}
+
+export function figureReferenceIndisponiblePourNiveauxText(niveaux: readonly string[]): string {
+  const liste = niveaux.map((n) => NOMS_NIVEAUX_REFERENCE_PLURIEL[n] ?? n)
+  if (liste.length === 1) return `Sans objet pour ces territoires : attribut des ${liste[0]}.`
+  return `Sans objet pour ces territoires : attribut des ${liste.join(', des ')}.`
+}
 export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
 export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
 export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
