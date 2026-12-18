@@ -367,4 +367,20 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
     }
     wrapper.unmount()
   })
+
+  it('References Couleur (barres): attribut non porte par la reference -> masque (pas grise)', async () => {
+    // pas de littoral_code dans la reference -> attribut cache (comportement historique)
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const ref = [refCommune, refEpci, refDept]
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, spec: specBarres(), prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    expect(wrapper.find('[data-reference-attribute="littoral"]').exists()).toBe(false)
+    expect(wrapper.find('[data-reference-attribute="classe-densite"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })

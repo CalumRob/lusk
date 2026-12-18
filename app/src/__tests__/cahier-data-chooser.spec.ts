@@ -379,13 +379,11 @@ describe('DataChooser (#1327)', () => {
       const saved = (w.emitted('save')![0][0] as CahierFigureSpec)
       expect(saved.encodings.colour).toEqual({ kind: 'reference', attribute: 'classe-densite' })
 
-      // Sans donnée portée (aucun littoral), l'attribut reste visible mais désactivé avec raison (#1539).
+      // Sans donnée portée (aucun littoral), l'attribut n'est pas offert.
       const sansLittoral = reference.map((t: any) => ({ ...t, littoral_code: null }))
       const w2 = mountChooser({ spec: specNuage, targetEncoding: 'colour', reference: sansLittoral })
-      const littoral = w2.find('[data-reference-attribute="littoral"]')
-      expect(littoral.exists()).toBe(true)
-      expect(littoral.attributes('disabled')).toBeDefined()
-      expect(littoral.attributes('title') ?? '').toMatch(/Sans objet pour ces territoires/)
+      expect(w2.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))
+        .not.toContain('littoral')
     })
 
     it('mode variable : ni type, ni bande d’encodages, ni « Couleur » ; Valider rend la seule Cellule (#1369 r18)', async () => {

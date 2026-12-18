@@ -46,7 +46,7 @@ import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
-import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributReference } from './referencesCouleur'
+import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { appliquerFiltreSegmentsBarres, changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, definirPartieBarres, definirPartieCourbe, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
@@ -1116,21 +1116,24 @@ function niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[] {
 }
 
 /**
- * Attributs de reference pour la Couleur : disponibles quand ils portent un
- * sens pour au moins un niveau cible du brouillon actif (union, loi #1539).
- * Les attributs sans objet restent visibles, grises, avec une raison.
+ * Attributs de reference pour la Couleur.
+ * - non porte par la reference/donnee : masque (comportement historique).
+ * - porte mais sans objet pour les niveaux cibles du brouillon actif : visible,
+ *   grise, avec raison (union des cibles, loi #1539).
  */
 const referencesCouleur = computed(() => {
   const niveaux = niveauxCiblesCouleur(brouillonActif.value)
-  return ATTRIBUTS_REFERENCE.map((attribut) => {
-    const disponible = attributDisponiblePourNiveaux(attribut, props.reference, niveaux)
-    return {
-      key: attribut.key,
-      label: attribut.label,
-      disponible,
-      raison: disponible ? null : figureReferenceIndisponiblePourNiveauxText(attribut.niveaux),
-    }
-  })
+  return ATTRIBUTS_REFERENCE
+    .filter((attribut) => attributPorteParReference(attribut, props.reference))
+    .map((attribut) => {
+      const disponible = attributDisponiblePourNiveaux(attribut, props.reference, niveaux)
+      return {
+        key: attribut.key,
+        label: attribut.label,
+        disponible,
+        raison: disponible ? null : figureReferenceIndisponiblePourNiveauxText(attribut.niveaux),
+      }
+    })
 })
 const referenceChoisie = computed(() => {
   const cell = encodagesActifs.value.colour
