@@ -26,6 +26,7 @@ import CahierLineChart from '@/cahier/figure/marks/CahierLineChart.vue'
 import {
   definirLibelleSerie, definirTerritoireSerie, deplacerSerie, retirerSerie,
 } from '@/cahier/figure/courbe/brouillon'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureCourbeModel, FigureCourbeSerieModel, FigureCourbeSpec } from '@/cahier/figure/courbe/types'
 import { idSerie } from '@/cahier/figure/courbe/types'
 import type { FigureTerritoryBinding } from '@/cahier/figure/barres/types'
@@ -37,6 +38,7 @@ const props = defineProps<{
   modele: FigureCourbeModel | null
   reference: readonly Territoire[]
   cahier: Territoire | null
+  discovery?: readonly FigureDiscoveryResource[]
   unite: string | null
   axeLibelle: string | null
   loading: boolean
@@ -84,6 +86,7 @@ const modeleChoisi = computed(() => (selection.value === null || !props.modele
 const nomChoisi = computed(() => (selection.value === null
   ? { nom: '', nomAutomatique: '' }
   : nomSerieEcrite(props.spec, props.modele, selection.value, {
+    discovery: props.discovery,
     repli: figureCourbeSerieLabel(Math.max(1, indexChoisi.value + 1)),
   })))
 const membresGeneres = computed<FigureCourbeSerieModel[]>(() => (selection.value === null
@@ -117,7 +120,10 @@ const valeurEntete = computed<string>(() => resumeDeveloppe.value
 
 function nomListeSerie(serie: FigureCourbeSpec['series'][number], index: number): string {
   const id = idSerie(serie, index)
-  return nomSerieEcrite(props.spec, props.modele, id, { repli: serie.cell.resource }).nom || serie.cell.resource
+  return nomSerieEcrite(props.spec, props.modele, id, {
+    discovery: props.discovery,
+    repli: serie.cell.resource,
+  }).nom || serie.cell.resource
 }
 
 function surSelection(id: string): void {

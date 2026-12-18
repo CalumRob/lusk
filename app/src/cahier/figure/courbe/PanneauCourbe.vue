@@ -392,6 +392,7 @@ const ctl = computed(() => props.controleur as ControleurPanneauCourbe)
       :modele="props.modele?.courbe ?? null"
       :reference="props.reference"
       :cahier="props.territoire"
+      :discovery="props.discovery"
       :unite="ctl.uniteCourbe"
       :axe-libelle="ctl.axeLibelle"
       :loading="props.loading"

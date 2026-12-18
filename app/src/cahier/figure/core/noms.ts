@@ -117,24 +117,18 @@ interface NomUniteResolu {
   nomAutomatique: string
 }
 
-function baseSansSuffixeTerritoire(nom: string, territoire?: string | null): string {
-  const nomTerritoire = territoire?.trim()
-  if (!nomTerritoire) return nom
-  const suffixe = ` · ${nomTerritoire}`
-  return nom.endsWith(suffixe) ? nom.slice(0, -suffixe.length).trim() : nom
-}
-
 /**
  * Le nom affiché d'une unité écrite (sous-barre ou série) : son libellé écrit
  * s'il existe, sinon le nom automatique du modèle — de l'unité elle-même ou,
- * pour un générateur développé, de ses membres (sans leur suffixe de
- * territoire) — jamais son id.
+ * pour un générateur développé (absent du modèle déployé), la part commune
+ * (`sharedName`) ou à défaut le libellé de sa Cellule parente — jamais le nom
+ * d'un membre ni son id.
  */
 function resoudreNomUnite(
   id: string,
   labelEcrit: string | undefined | null,
   modele: readonly UniteModeleNommable[] | null | undefined,
-  options: { repli?: string; libelleCellule?: string } = {},
+  options: { repli?: string; libelleCellule?: string; nomPartage?: string } = {},
 ): NomUniteResolu {
   const label = labelEcrit?.trim() ?? ''
   const unites = modele ?? []
@@ -142,15 +136,12 @@ function resoudreNomUnite(
   const membres = unites.filter((unite) => unite.generatedBy === id)
   const nomDirect = directe ? (directe.name?.trim() || directe.defaultName?.trim() || '') : ''
   const autoDirect = directe ? (directe.defaultName?.trim() || directe.name?.trim() || '') : ''
-  const premierMembre = membres[0]
-  const autoMembre = premierMembre
-    ? baseSansSuffixeTerritoire(
-      premierMembre.defaultName?.trim() || premierMembre.name?.trim() || '',
-      premierMembre.territory?.nom,
-    )
+  const libelle = options.libelleCellule?.trim() ?? ''
+  const autoGenere = !directe && membres.length > 0
+    ? (options.nomPartage?.trim() || libelle)
     : ''
-  const nomAutomatique = autoDirect || autoMembre || ''
-  const nom = label || nomDirect || autoMembre || options.libelleCellule?.trim() || options.repli?.trim() || ''
+  const nomAutomatique = autoDirect || autoGenere || ''
+  const nom = label || nomDirect || autoGenere || libelle || options.repli?.trim() || ''
   return { nom, nomAutomatique: nomAutomatique || nom }
 }
 
@@ -200,6 +191,7 @@ export function nomBarreEcrite(
   return resoudreNomUnite(barId, spec.labels?.[barId], modele?.bars, {
     repli: options.repli,
     libelleCellule: libelleCellule(sous?.barre.segments[0]?.cell, options.discovery),
+    nomPartage: modele?.sharedName,
   })
 }
 
@@ -213,5 +205,6 @@ export function nomSerieEcrite(
   return resoudreNomUnite(serieId, spec.labels?.[serieId], modele?.series, {
     repli: options.repli,
     libelleCellule: libelleCellule(serie?.cell, options.discovery),
+    nomPartage: modele?.sharedName,
   })
 }
