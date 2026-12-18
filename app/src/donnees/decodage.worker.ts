@@ -32,30 +32,41 @@ export type ReponseDecodage =
     readonly message: string
   }
 
-const portee = self as unknown as {
-  onmessage: ((event: MessageEvent<RequeteDecodage>) => void) | null
-  postMessage(message: ReponseDecodage): void
-}
-
-portee.onmessage = (event) => {
-  const { id, texte, options } = event.data
+/** Decode one request; pure so tests can run it without a real Worker (#1561). */
+export function traiterRequeteDecodage(requete: RequeteDecodage): ReponseDecodage {
+  const { id, texte, options } = requete
   let brut: unknown
   try {
     brut = JSON.parse(texte)
   } catch {
-    portee.postMessage({ id, ok: false, message: 'Réponse JSON v2 illisible.' })
-    return
+    return { id, ok: false, message: 'Réponse JSON v2 illisible.' }
   }
   try {
     const version = lireVersionBrute(brut, options.chemin)
     const lue = decoderRessourceLue(brut, options)
     const { lecture: _lecture, ...donnees } = lue
-    portee.postMessage({ id, ok: true, version, donnees })
+    return { id, ok: true, version, donnees }
   } catch (error) {
-    portee.postMessage({
+    return {
       id,
       ok: false,
       message: error instanceof Error ? error.message : String(error),
-    })
+    }
+  }
+}
+
+interface PorteeWorker {
+  onmessage: ((event: MessageEvent<RequeteDecodage>) => void) | null
+  postMessage(message: ReponseDecodage): void
+}
+
+const estContexteWorker = typeof window === 'undefined'
+  && typeof self !== 'undefined'
+  && typeof (self as unknown as Partial<PorteeWorker>).postMessage === 'function'
+
+if (estContexteWorker) {
+  const portee = self as unknown as PorteeWorker
+  portee.onmessage = (event) => {
+    portee.postMessage(traiterRequeteDecodage(event.data))
   }
 }

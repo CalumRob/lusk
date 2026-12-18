@@ -79,6 +79,8 @@ interface SessionDonnees {
   readonly ressources: Map<string, Promise<RessourceLue>>
   versionReference: string | null
   invalidee: boolean
+  /** `undefined` = not tried; `null` = unavailable for this session (fallback to main thread). */
+  decodeur?: EtatDecodeur | null
 }
 
 /**
@@ -241,20 +243,55 @@ function lireTexte(session: SessionDonnees, chemin: string): Promise<string> {
   return lireReponse(session, chemin, (reponse) => reponse.text())
 }
 
+const DELAI_DECODAGE_MS = 15_000
+
+interface AttenteDecodage {
+  readonly resolve: (reponse: ReponseDecodage) => void
+  readonly reject: (error: Error) => void
+  readonly minuteur: ReturnType<typeof setTimeout>
+}
+
 interface EtatDecodeur {
   readonly worker: Worker
-  readonly attente: Map<number, { resolve: (reponse: ReponseDecodage) => void; reject: (error: Error) => void }>
+  readonly attente: Map<number, AttenteDecodage>
   prochainId: number
 }
 
-let etatDecodeur: EtatDecodeur | null | undefined
-
 function decodageHorsThreadDisponible(): boolean {
-  return typeof Worker !== 'undefined' && import.meta.env.MODE !== 'test'
+  return typeof Worker !== 'undefined'
 }
 
-function obtenirDecodeur(): EtatDecodeur | null {
-  if (etatDecodeur !== undefined) return etatDecodeur
+function journaliserRepli(raison: string): void {
+  console.warn(
+    `[lusk] Décodage des ressources hors thread indisponible (${raison}) ; repli sur le thread principal.`,
+  )
+}
+
+function signalerRepli(session: SessionDonnees, raison: string): void {
+  if (session.decodeur === null) return
+  session.decodeur = null
+  journaliserRepli(raison)
+}
+
+/** Drop the session Worker once (never respawn); every pending read falls back. */
+function abandonnerDecodeur(session: SessionDonnees, etat: EtatDecodeur, raison: string): void {
+  if (session.decodeur !== etat) return
+  session.decodeur = null
+  for (const pending of etat.attente.values()) {
+    clearTimeout(pending.minuteur)
+    pending.reject(new Error(`Décodage hors thread interrompu : ${raison}.`))
+  }
+  etat.attente.clear()
+  etat.worker.terminate()
+  journaliserRepli(raison)
+}
+
+function obtenirDecodeur(session: SessionDonnees): EtatDecodeur | null {
+  if (session.decodeur !== undefined) return session.decodeur
+  if (typeof Worker === 'undefined') {
+    session.decodeur = null
+    return null
+  }
   try {
     const worker = new Worker(new URL('./decodage.worker.ts', import.meta.url), { type: 'module' })
     const etat: EtatDecodeur = { worker, attente: new Map(), prochainId: 1 }
@@ -263,63 +300,79 @@ function obtenirDecodeur(): EtatDecodeur | null {
       const pending = etat.attente.get(reponse.id)
       if (!pending) return
       etat.attente.delete(reponse.id)
+      clearTimeout(pending.minuteur)
       pending.resolve(reponse)
     })
     worker.addEventListener('error', () => {
-      for (const pending of etat.attente.values()) {
-        pending.reject(new Error('Décodage en arrière-plan interrompu.'))
-      }
-      etat.attente.clear()
-      worker.terminate()
-      if (etatDecodeur === etat) etatDecodeur = null
+      abandonnerDecodeur(session, etat, 'erreur du worker')
     })
-    etatDecodeur = etat
+    session.decodeur = etat
     return etat
-  } catch {
-    etatDecodeur = null
+  } catch (error) {
+    signalerRepli(
+      session,
+      `création impossible : ${error instanceof Error ? error.message : String(error)}`,
+    )
     return null
   }
 }
 
-function decoderSurMain(
+/** Main-thread fallback: same version-first error precedence as the plain path. */
+function decoderDepuisTexteSurMain(
+  session: SessionDonnees,
   texte: string,
   options: OptionsDecoderRessource,
   chemin: string,
-): { version: string; donnees: RessourceLueDonnees } {
+): RessourceLue {
   let brut: unknown
   try {
     brut = JSON.parse(texte)
   } catch {
     throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
   }
-  const version = lireVersionBrute(brut, chemin)
-  const { lecture: _lecture, ...donnees } = decoderRessourceLue(brut, options)
-  return { version, donnees }
+  verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
+  const lue = decoderRessourceLue(brut, options)
+  verifierSession(session, chemin)
+  return lue
 }
 
+/**
+ * Ask the session Worker to decode; null means it failed or is unavailable, so
+ * the caller decodes the same text on the main thread. A contract error is a
+ * real answer and is thrown, never retried.
+ */
 async function decoderTexteRessource(
+  session: SessionDonnees,
   texte: string,
   options: OptionsDecoderRessource,
   chemin: string,
-): Promise<{ version: string; donnees: RessourceLueDonnees }> {
-  const etat = obtenirDecodeur()
-  if (etat !== null) {
-    const id = etat.prochainId
-    etat.prochainId += 1
-    try {
-      const reponse = await new Promise<ReponseDecodage>((resolve, reject) => {
-        etat.attente.set(id, { resolve, reject })
+): Promise<{ version: string; donnees: RessourceLueDonnees } | null> {
+  const etat = obtenirDecodeur(session)
+  if (etat === null) return null
+  const id = etat.prochainId
+  etat.prochainId += 1
+  try {
+    const reponse = await new Promise<ReponseDecodage>((resolve, reject) => {
+      const minuteur = setTimeout(() => {
+        if (!etat.attente.has(id)) return
+        abandonnerDecodeur(session, etat, 'délai de décodage dépassé')
+      }, DELAI_DECODAGE_MS)
+      etat.attente.set(id, { resolve, reject, minuteur })
+      try {
         etat.worker.postMessage({ id, texte, options } satisfies RequeteDecodage)
-      })
-      if (!reponse.ok) throw new ErreurContrat(chemin, reponse.message)
-      return { version: reponse.version, donnees: reponse.donnees }
-    } catch (error) {
-      etat.attente.delete(id)
-      if (error instanceof ErreurContrat) throw error
-      // The Worker failed after start: decode on the main thread rather than fail the read.
-    }
+      } catch (error) {
+        clearTimeout(minuteur)
+        etat.attente.delete(id)
+        abandonnerDecodeur(session, etat, 'envoi impossible')
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+    if (!reponse.ok) throw new ErreurContrat(chemin, reponse.message)
+    return { version: reponse.version, donnees: reponse.donnees }
+  } catch (error) {
+    if (error instanceof ErreurContrat) throw error
+    return null
   }
-  return decoderSurMain(texte, options, chemin)
 }
 
 function referenceDeSession(session: SessionDonnees): Promise<Reference> {
@@ -474,10 +527,13 @@ async function chargerRessource(
   }
   if (decodageHorsThreadDisponible()) {
     const texte = await lireTexte(session, chemin)
-    const decode = await decoderTexteRessource(texte, options, chemin)
-    verifierVersion(session, decode.version, chemin)
-    verifierSession(session, chemin)
-    return attacherLectureRessource(decode.donnees)
+    const decode = await decoderTexteRessource(session, texte, options, chemin)
+    if (decode !== null) {
+      verifierVersion(session, decode.version, chemin)
+      verifierSession(session, chemin)
+      return attacherLectureRessource(decode.donnees)
+    }
+    return decoderDepuisTexteSurMain(session, texte, options, chemin)
   }
   const brut = await lireJson(session, chemin)
   verifierVersion(session, lireVersionBrute(brut, chemin), chemin)
