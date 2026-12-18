@@ -190,6 +190,16 @@ type Brut = Record<string, unknown>
 const estObjet = (valeur: unknown): valeur is Brut =>
   typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
 
+/** The reference version of any v2 response payload; the one parser for layer and Worker (#1561). */
+export function lireVersionBrute(brut: unknown, chemin: string): string {
+  if (!estObjet(brut)) throw new ErreurContrat(chemin, 'Réponse v2 inattendue : objet attendu.')
+  const version = brut['reference_version']
+  if (typeof version !== 'string' || version.length === 0) {
+    throw new ErreurContrat(chemin, 'Réponse v2 sans reference_version.')
+  }
+  return version
+}
+
 function exiger(condition: unknown, chemin: string, message: string): asserts condition {
   if (!condition) throw new ErreurContrat(chemin, message)
 }

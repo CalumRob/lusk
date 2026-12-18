@@ -37,6 +37,7 @@ import {
   decoderCatalogue,
   decoderReference,
   decoderRessourceLue,
+  lireVersionBrute,
   type Catalogue,
   type FiltreRessource,
   type OptionsDecoderRessource,
@@ -179,20 +180,23 @@ function erreurPourReponse(chemin: string, statut: number, detail: DetailApi): E
 }
 
 /**
- * One bounded GET under the shared transport deadline: headers and JSON body
+ * One bounded GET under the shared transport deadline: headers and body read
  * are inside the deadline, the stalled socket is aborted on timeout, and a
  * timeout is a failed request (never an empty result). The URL is plain so
  * the browser HTTP cache keeps the API's ETag / Cache-Control policy; the
  * catalogue adds `cache: 'no-cache'` so a fresh session always revalidates it.
+ * `extraire` chooses the body representation (parsed JSON or raw text for the
+ * Worker, #1561) without duplicating the transport/error contract.
  */
-async function lireJson(
+async function lireReponse<T>(
   session: SessionDonnees,
   chemin: string,
+  extraire: (reponse: Response) => Promise<T>,
   cache?: RequestCache,
-): Promise<unknown> {
+): Promise<T> {
   verifierSession(session, chemin)
   const fetchImpl = session.fetchImpl
-  const brut = await withTransportDeadline(
+  const corps = await withTransportDeadline(
     async (signal) => {
       let reponse: Response
       try {
@@ -210,7 +214,7 @@ async function lireJson(
         throw erreur
       }
       try {
-        return await reponse.json()
+        return await extraire(reponse)
       } catch {
         throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
       }
@@ -221,47 +225,20 @@ async function lireJson(
     ),
   )
   verifierSession(session, chemin)
-  return brut
+  return corps
 }
 
-/**
- * Same bounded GET as `lireJson`, returning the raw body text so the Worker
- * can parse it off the main thread (#1561). Typed errors and the session
- * revalidation stay identical.
- */
-async function lireTexte(session: SessionDonnees, chemin: string): Promise<string> {
-  verifierSession(session, chemin)
-  const fetchImpl = session.fetchImpl
-  const texte = await withTransportDeadline(
-    async (signal) => {
-      let reponse: Response
-      try {
-        reponse = await fetchImpl(chemin, { signal })
-      } catch (cause) {
-        throw new ErreurReseau(
-          chemin,
-          `La lecture v2 est impossible : ${cause instanceof Error ? cause.message : String(cause)}.`,
-        )
-      }
-      if (!reponse.ok) {
-        const detail = await lireDetailErreur(reponse)
-        const erreur = erreurPourReponse(chemin, reponse.status, detail)
-        if (reponse.status === 409) marquerMiseAJour(session)
-        throw erreur
-      }
-      try {
-        return await reponse.text()
-      } catch {
-        throw new ErreurContrat(chemin, 'Réponse JSON v2 illisible.')
-      }
-    },
-    () => new ErreurDelaiDepasse(
-      chemin,
-      `Aucune réponse v2 après ${Math.round(TRANSPORT_DEADLINE_MS / 1000)} s.`,
-    ),
-  )
-  verifierSession(session, chemin)
-  return texte
+function lireJson(
+  session: SessionDonnees,
+  chemin: string,
+  cache?: RequestCache,
+): Promise<unknown> {
+  return lireReponse(session, chemin, (reponse) => reponse.json() as Promise<unknown>, cache)
+}
+
+/** Raw body text for the Worker path (#1561); same transport and error contract. */
+function lireTexte(session: SessionDonnees, chemin: string): Promise<string> {
+  return lireReponse(session, chemin, (reponse) => reponse.text())
 }
 
 interface EtatDecodeur {
@@ -343,15 +320,6 @@ async function decoderTexteRessource(
     }
   }
   return decoderSurMain(texte, options, chemin)
-}
-
-function lireVersionBrute(brut: unknown, chemin: string): string {
-  if (!estObjet(brut)) throw new ErreurContrat(chemin, 'Réponse v2 inattendue : objet attendu.')
-  const version = brut['reference_version']
-  if (typeof version !== 'string' || version.length === 0) {
-    throw new ErreurContrat(chemin, 'Réponse v2 sans reference_version.')
-  }
-  return version
 }
 
 function referenceDeSession(session: SessionDonnees): Promise<Reference> {

@@ -14,6 +14,7 @@ import type { AedarTimeRampValues } from './aedarTimeRampFacts'
 import type { ComparisonRank, TerritoryIdentity } from './territoryFacts'
 import { emphasis, link, modeEmphasis, text, territoryLead, territoryTypeLabel } from './themeContent'
 import { uniqueSources } from './sourceRegister'
+import { formaterNombreFR } from '@/payload/selectors'
 import type { AedarAccessSection, AedarCarAccessOverviewSection, AedarDiversityLossSection, AedarEquipmentExplorerSection, AedarEquipmentProfileSection, AedarEvidenceSource, AedarRampMode, AedarTimeRampEvidence, TextBlock } from './themeContent'
 
 /** Blank map slots and the highlighted ramp horizon share the provisional AEDAR15 horizon. */
@@ -328,7 +329,7 @@ function carOverviewUnitIntroduction(
 ): readonly TextBlock[] {
   return [
     [
-      text(`Cette page présente l’accès aux équipements issus de la Base permanente des équipements (BPE ${AEDAR_TYPEQU_BPE_YEAR}, INSEE) selon le mode de déplacement depuis les adresses résidentielles de la Base de données nationale des bâtiments (BDNB${nAddresses !== null ? `, ${new Intl.NumberFormat('fr-FR').format(nAddresses)} adresses résidentielles ${territoryLead(territory, false)}` : ''}). Elle s’appuie sur les jeux de données `),
+      text(`Cette page présente l’accès aux équipements issus de la Base permanente des équipements (BPE ${AEDAR_TYPEQU_BPE_YEAR}, INSEE) selon le mode de déplacement depuis les adresses résidentielles de la Base de données nationale des bâtiments (BDNB${nAddresses !== null ? `, ${formaterNombreFR(nAddresses, 0)} adresses résidentielles ${territoryLead(territory, false)}` : ''}). Elle s’appuie sur les jeux de données `),
       ...(sourceUrl ? [link('AEDAR', sourceUrl)] : [text('AEDAR')]),
       text('.'),
     ],

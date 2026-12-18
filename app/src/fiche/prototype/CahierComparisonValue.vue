@@ -3,7 +3,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import { RouterLink } from 'vue-router'
 
 import { libelleStatistiqueReference, type NumericFact, type TerritorialScalarReference } from '@/fiche/content/territoryFacts'
-import { formatNombreFr } from '@/fiche/content/nombreFr'
+import { formaterNombreFR } from '@/payload/selectors'
 import CahierRank from './CahierRank.vue'
 import { comparisonRank } from '@/fiche/content/comparisonRank'
 import { puceRangDirection } from '@/fiche/figureGrammaire'
@@ -30,7 +30,7 @@ function closeExplanation(event: KeyboardEvent): void {
 }
 
 function formatNumber(value: number, maximumFractionDigits = 1): string {
-  return formatNombreFr(value, maximumFractionDigits)
+  return formaterNombreFR(value, maximumFractionDigits)
 }
 
 function comparisonText(): string | null {

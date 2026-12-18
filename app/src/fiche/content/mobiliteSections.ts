@@ -1,5 +1,5 @@
 import { comparisonScopeLabel } from './comparisonScopeLabel'
-import { formatNombreFr } from './nombreFr'
+import { formaterNombreFR } from '@/payload/selectors'
 import { LIBELLES_STATISTIQUE_REFERENCE, MOBILITE_RESEAU_MODE_LABELS, libelleStatistiqueReference } from './territoryFacts'
 import type {
   ComparisonReference,
@@ -93,7 +93,7 @@ function text(value: string): TextSegment {
 }
 
 function formatNumber(value: number, maximumFractionDigits = 1): string {
-  return formatNombreFr(value, maximumFractionDigits)
+  return formaterNombreFR(value, maximumFractionDigits)
 }
 
 function numericValue(fact: NumericFact): number | null {

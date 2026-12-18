@@ -8,6 +8,7 @@
  */
 import {
   decoderRessourceLue,
+  lireVersionBrute,
   type OptionsDecoderRessource,
   type RessourceLueDonnees,
 } from './contrat'
@@ -31,17 +32,6 @@ export type ReponseDecodage =
     readonly message: string
   }
 
-function lireVersionBrute(brut: unknown): { readonly ok: true; readonly version: string } | { readonly ok: false; readonly message: string } {
-  if (typeof brut !== 'object' || brut === null || Array.isArray(brut)) {
-    return { ok: false, message: 'Réponse v2 inattendue : objet attendu.' }
-  }
-  const version = (brut as Record<string, unknown>)['reference_version']
-  if (typeof version !== 'string' || version.length === 0) {
-    return { ok: false, message: 'Réponse v2 sans reference_version.' }
-  }
-  return { ok: true, version }
-}
-
 const portee = self as unknown as {
   onmessage: ((event: MessageEvent<RequeteDecodage>) => void) | null
   postMessage(message: ReponseDecodage): void
@@ -56,15 +46,11 @@ portee.onmessage = (event) => {
     portee.postMessage({ id, ok: false, message: 'Réponse JSON v2 illisible.' })
     return
   }
-  const version = lireVersionBrute(brut)
-  if (!version.ok) {
-    portee.postMessage({ id, ok: false, message: version.message })
-    return
-  }
   try {
+    const version = lireVersionBrute(brut, options.chemin)
     const lue = decoderRessourceLue(brut, options)
     const { lecture: _lecture, ...donnees } = lue
-    portee.postMessage({ id, ok: true, version: version.version, donnees })
+    portee.postMessage({ id, ok: true, version, donnees })
   } catch (error) {
     portee.postMessage({
       id,
