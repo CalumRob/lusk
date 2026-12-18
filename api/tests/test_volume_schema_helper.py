@@ -9,14 +9,29 @@ and the helper installs the v2 schema only through its one applier
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 HELPER = REPO / "pipeline" / "scripts" / "volume-schema.py"
 CANONICAL_DSN = "postgresql://lusk_it_volume@127.0.0.1:5432/lusk_it_volume"
+
+
+def _load_helper():
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location("lusk_volume_schema_helper", HELPER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = previous
 
 
 def _run(arguments, dsn=None):
@@ -39,6 +54,48 @@ def test_volume_helper_installs_the_v2_schema_through_its_one_applier():
     # One implementation of "build v2-schema.sql into a private schema".
     assert "SCHEMA_SQL" not in source
     assert "read_text" not in source
+
+
+def test_install_schema_v2_delegates_to_the_r_applier_with_the_target_env(monkeypatch):
+    helper = _load_helper()
+    captured = {}
+
+    class Result:
+        returncode = 0
+        stdout = "install-schema : schema v2 installe\n"
+        stderr = ""
+
+    def fake_run(arguments, **kwargs):
+        captured["arguments"] = arguments
+        captured["kwargs"] = kwargs
+        return Result()
+
+    monkeypatch.setattr(helper.subprocess, "run", fake_run)
+    helper._install_schema_v2("vol_1_abcdef01")
+
+    assert captured["arguments"] == [
+        "Rscript", "scripts/publication_v2.R", "install-schema"]
+    kwargs = captured["kwargs"]
+    assert Path(kwargs["cwd"]) == REPO / "pipeline"
+    environment = kwargs["env"]
+    assert environment["LUSK_V2_HOST"] == "127.0.0.1"
+    assert environment["LUSK_V2_PORT"] == "5432"
+    assert environment["LUSK_V2_DB"] == "lusk_it_volume"
+    assert environment["LUSK_V2_USER"] == "lusk_it_volume"
+    assert environment["LUSK_V2_SCHEMA"] == "vol_1_abcdef01"
+
+
+def test_install_schema_v2_refuses_when_the_r_applier_fails(monkeypatch):
+    helper = _load_helper()
+
+    class Result:
+        returncode = 1
+        stdout = ""
+        stderr = "publication v2 refuse"
+
+    monkeypatch.setattr(helper.subprocess, "run", lambda *args, **kwargs: Result())
+    with pytest.raises(SystemExit, match="v2 schema install failed: publication v2 refuse"):
+        helper._install_schema_v2("vol_1_abcdef01")
 
 
 def test_volume_helper_refuses_a_missing_dsn():
