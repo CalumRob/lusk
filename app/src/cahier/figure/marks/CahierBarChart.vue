@@ -315,6 +315,69 @@ const zone = computed(() => ({
 }))
 /** La largeur d'un CRÉNEAU (l'emplacement d'un groupe) sur l'axe des catégories. */
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
+
+/**
+ * Quand les étiquettes ne tiennent pas toutes sans se chevaucher, on en dessine
+ * un pas régulier qui tient — la première et la dernière comprises quand la
+ * place le permet (#1564). Un seul algorithme pour Colonnes et Lignes.
+ */
+function indicesEtiquettesDessinees(
+  visibles: readonly number[],
+  espacement: number,
+  requis: number,
+): Set<number> {
+  if (!visibles.length) return new Set()
+  if (visibles.length === 1 || requis <= 0) return new Set(visibles)
+  const pas = Math.max(1, Math.ceil(requis / Math.max(espacement, 1e-9)))
+  if (pas <= 1) return new Set(visibles)
+  const premier = visibles[0]!
+  const dernier = visibles[visibles.length - 1]!
+  const intervalles = Math.floor((dernier - premier) / pas)
+  if (intervalles <= 0) return new Set([premier])
+  const choisis = new Set<number>()
+  for (let j = 0; j <= intervalles; j += 1) {
+    const cible = premier + Math.round((j * (dernier - premier)) / intervalles)
+    let meilleur = premier
+    let ecart = Infinity
+    for (const indice of visibles) {
+      const distance = Math.abs(indice - cible)
+      if (distance < ecart) { ecart = distance; meilleur = indice }
+    }
+    choisis.add(meilleur)
+  }
+  const out = new Set<number>()
+  let precedent: number | null = null
+  for (const indice of [...choisis].sort((a, b) => a - b)) {
+    if (precedent === null || indice - precedent >= pas) {
+      out.add(indice)
+      precedent = indice
+    }
+  }
+  return out
+}
+
+/**
+ * Les créneaux dont le nom est réellement dessiné : visibles, puis éclaircis
+ * quand leur espacement ne suffit pas à les loger sans chevauchement. En
+ * Colonnes inclinées, l'espacement utile est perpendiculaire à l'étiquette à
+ * 45° ; en Lignes, il vaut la hauteur de la plus haute étiquette enroulée.
+ */
+const indicesDessines = computed<Set<number>>(() => {
+  const visibles = groupesDessines.value.flatMap((_, index) => (nomVisible(index) ? [index] : []))
+  if (!visibles.length) return new Set<number>()
+  if (horizontale.value) {
+    const hauteur = Math.max(...visibles.map((index) => lignesNom(index).length * INTERLIGNE))
+    return indicesEtiquettesDessinees(visibles, creneau.value, hauteur)
+  }
+  if (tourner.value) {
+    return indicesEtiquettesDessinees(visibles, creneau.value, INTERLIGNE / Math.SQRT1_2)
+  }
+  return new Set(visibles)
+})
+
+function etiquetteDessinee(indexGroupe: number): boolean {
+  return indicesDessines.value.has(indexGroupe)
+}
 /**
  * La disposition des sous-barres de chaque créneau (#1452, #1482) : rectangles
  * dessinés, zones de survol étendues et découpage pointeur dérivés de la même
@@ -930,7 +993,9 @@ const description = computed(() => {
               class="cahier-barres__groupe"
               :data-groupe="groupe.id"
               :data-groupe-index="indexGroupe"
+              :aria-label="groupe.name"
             >
+              <title v-if="!etiquetteDessinee(indexGroupe)">{{ groupe.name }}</title>
               <!-- Aucun crochet statique dans la figure rendue (#1452 revue) : il ne paraît que
                    comme aperçu du geste de regroupement dans la toile, sur le créneau visé au centre. -->
               <path
@@ -953,7 +1018,7 @@ const description = computed(() => {
                 :data-indisponible="barre.missing ? '' : undefined"
                 :tabindex="interactive ? 0 : undefined"
                 :role="interactive ? 'button' : undefined"
-                :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
+                :aria-label="`${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}`"
                 :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
@@ -1005,7 +1070,7 @@ const description = computed(() => {
               </g>
 
               <text
-                v-if="nomVisible(indexGroupe)"
+                v-if="etiquetteDessinee(indexGroupe)"
                 class="cahier-barres__nom cahier-figure-tick-label"
                 :class="{ 'cahier-barres__nom--editable': peutEditerNom }"
                 :data-nom-barre="groupe.barres.length === 1 && !groupe.customLabel ? (groupe.barres[0]!.id ?? groupe.barres[0]!.key) : undefined"

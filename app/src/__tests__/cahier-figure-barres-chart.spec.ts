@@ -409,8 +409,11 @@ describe('CahierBarChart', () => {
     const largeur = viewBox[2]!
     const hauteur = viewBox[3]!
     const etiquettes = wrapper.findAll('.cahier-barres__nom')
-    expect(etiquettes).toHaveLength(61)
+    // Les étiquettes trop serrées sont éclaircies : aucune ne chevauche sa voisine.
+    expect(etiquettes.length).toBeLessThan(61)
+    expect(etiquettes.length).toBeGreaterThan(0)
     let tronquee = false
+    const abscisses: number[] = []
     for (const etiquette of etiquettes) {
       const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
       if (texte.includes('…')) tronquee = true
@@ -424,6 +427,23 @@ describe('CahierBarChart', () => {
       }
       expect(x).toBeLessThanOrEqual(largeur)
       expect(etiquette.find('title').text()).toContain(long)
+      abscisses.push(x)
+    }
+    abscisses.sort((a, b) => a - b)
+    for (let i = 1; i < abscisses.length; i += 1) {
+      expect((abscisses[i]! - abscisses[i - 1]!) * Math.SQRT1_2).toBeGreaterThanOrEqual(11)
+    }
+    // Chaque barre garde son nom complet en titre ou aria, même sans étiquette dessinée.
+    const groupes = wrapper.findAll('[data-groupe]')
+    expect(groupes).toHaveLength(61)
+    for (const groupe of groupes) {
+      expect(groupe.attributes('aria-label')).toContain(long)
+      expect(groupe.find('title').text()).toContain(long)
+    }
+    const barresRendues = wrapper.findAll('.cahier-barres__barre')
+    expect(barresRendues).toHaveLength(61)
+    for (const barre of barresRendues) {
+      expect(barre.attributes('aria-label')).toContain(long)
     }
     expect(tronquee).toBe(true)
   })
@@ -438,7 +458,10 @@ describe('CahierBarChart', () => {
     })
     const [, , , hauteur] = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number) as [number, number, number, number]
     const etiquettes = wrapper.findAll('.cahier-barres__nom')
-    expect(etiquettes).toHaveLength(61)
+    // Les étiquettes trop serrées sont éclaircies pour ne plus se chevaucher.
+    expect(etiquettes.length).toBeLessThan(61)
+    expect(etiquettes.length).toBeGreaterThan(0)
+    const boites: Array<{ centre: number; hauteur: number; x: number; lignes: number }> = []
     for (const etiquette of etiquettes) {
       const x = Number(etiquette.attributes('x'))
       const y = Number(etiquette.attributes('y'))
@@ -446,6 +469,31 @@ describe('CahierBarChart', () => {
       const plusLongue = Math.max(...lignes.map((ligne) => ligne.text().length))
       expect(x - plusLongue * 7.4).toBeGreaterThanOrEqual(0)
       expect(y + (lignes.length - 1) * 13).toBeLessThanOrEqual(hauteur)
+      boites.push({
+        centre: y - 4 + (lignes.length - 1) * 6.5,
+        hauteur: (lignes.length - 1) * 13 + 11,
+        x,
+        lignes: lignes.length,
+      })
+    }
+    boites.sort((a, b) => a.centre - b.centre)
+    for (let i = 1; i < boites.length; i += 1) {
+      expect(boites[i]!.centre - boites[i - 1]!.centre)
+        .toBeGreaterThanOrEqual((boites[i]!.hauteur + boites[i - 1]!.hauteur) / 2)
+    }
+    for (const groupe of wrapper.findAll('[data-groupe]')) {
+      expect(groupe.attributes('aria-label')).toContain(long)
+      expect(groupe.find('title').text()).toContain(long)
+    }
+  })
+
+  it('avec 5 barres, toutes les étiquettes ordinaires sont dessinées (#1564)', () => {
+    const barres = Array.from({ length: 5 }, (_, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `Territoire ${i + 1}`,
+    }))
+    for (const orientation of ['colonnes', 'lignes'] as const) {
+      const wrapper = mount(CahierBarChart, { props: { bars: modele({ bars: barres, orientation }) } })
+      expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(5)
     }
   })
 
