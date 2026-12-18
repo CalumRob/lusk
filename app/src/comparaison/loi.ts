@@ -951,40 +951,7 @@ function indexParCleCohorte(values: readonly ValeurCohorteLoi[]): ReadonlyMap<st
   return index
 }
 
-interface IndexNiveauReference {
-  readonly count: number
-  readonly parPosition: Int32Array
-  readonly premierId: string
-  readonly dernierId: string
-}
 
-const indexNiveauxParReference = new WeakMap<Reference, Map<TypeTerritoire, IndexNiveauReference>>()
-
-/** Reference position -> index among the level's members, in reference order. */
-function indexNiveau(reference: Reference, level: TypeTerritoire): IndexNiveauReference {
-  let parNiveau = indexNiveauxParReference.get(reference)
-  if (parNiveau === undefined) {
-    parNiveau = new Map()
-    indexNiveauxParReference.set(reference, parNiveau)
-  }
-  const existant = parNiveau.get(level)
-  if (existant) return existant
-  const parPosition = new Int32Array(reference.membres.length)
-  parPosition.fill(-1)
-  let count = 0
-  let premierId = ''
-  let dernierId = ''
-  reference.membres.forEach((membre, position) => {
-    if (membre.type !== level) return
-    if (count === 0) premierId = membre.id
-    dernierId = membre.id
-    parPosition[position] = count
-    count += 1
-  })
-  const index: IndexNiveauReference = { count, parPosition, premierId, dernierId }
-  parNiveau.set(level, index)
-  return index
-}
 
 /** Result of the one law for a group over acquired cohortes. */
 export interface ResultatStatistiqueCohortes {
@@ -1014,17 +981,7 @@ export function statistiqueCohortes(
   groupe: Groupe,
 ): ResultatStatistiqueCohortes {
   const values = cohorte.values
-  const niveau = indexNiveau(reference, cohorte.level)
-  const aligneNiveau = values.length === niveau.count && niveau.count > 0
-    && (niveau.count === 1 || (values[0]!.territory === niveau.premierId
-      && values[values.length - 1]!.territory === niveau.dernierId))
-  const indexDe = (position: number, membre: MembreReference): number | undefined => {
-    if (aligneNiveau) {
-      const index = niveau.parPosition[position] ?? -1
-      return index >= 0 ? index : undefined
-    }
-    return indexParCleCohorte(values).get(`${membre.type}:${membre.id}`)
-  }
+  const indexParCle = indexParCleCohorte(values)
   const indicesGroupe: number[] = []
   const membresEligibles: string[] = []
   for (const position of groupe) {
@@ -1032,7 +989,9 @@ export function statistiqueCohortes(
     if (!membre) {
       throw new RangeError(`Position de groupe hors référence : ${position}.`)
     }
-    const index = indexDe(position, membre)
+    // Cohorts may arrive aligned to the reference or to an ordered `cibles`
+    // list: key every member by its territory identity, never by array order.
+    const index = indexParCle.get(`${membre.type}:${membre.id}`)
     if (index === undefined) continue
     indicesGroupe.push(index)
     const value = values[index]!

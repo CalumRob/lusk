@@ -95,6 +95,22 @@ describe('comparerCohorte — la loi au-dessus des Cellules acquises', () => {
     expect(meilleur.rang).toEqual({ position: 3, size: 3, ties: null })
   })
 
+  it('clé les membres par territoire même pour une cohorte ordonnée par cibles (#1561)', () => {
+    const quatreCommunes = [
+      membre('commune', 'A'), membre('commune', 'B'),
+      membre('commune', 'C'), membre('commune', 'D'),
+    ]
+    const ref = reference(quatreCommunes)
+    // Même longueur et mêmes extrémités que la référence, ordre différent au milieu.
+    const ciblesOrdonnees = cohorte([
+      valeur('A', 1), valeur('C', 10), valeur('B', 100), valeur('D', 1000),
+    ], { combinaison: 'somme' })
+    const sousGroupe = comparerCohorte({
+      cohorte: ciblesOrdonnees, reference: ref, groupe: [0, 2], focal: { type: 'commune', id: 'A' },
+    })
+    expect(sousGroupe.statistique).toMatchObject({ valeur: 11, eligibles: 2 })
+  })
+
   it('applique la Combinaison déclarée d’une ressource valeur (somme, min, max, moyenne)', () => {
     const ref = reference(troisCommunes)
     const somme = cohorte([
