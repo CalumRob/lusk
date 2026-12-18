@@ -17,6 +17,8 @@ const srcRoot = existsSync(resolve(process.cwd(), 'src/cellules'))
 const ALLOWED_FILES = new Set([
   // The layer's own tests exercise its direct value reads.
   'src/__tests__/donnees-v2.spec.ts',
+  // The layer's background-decoder tests exercise its direct value reads.
+  'src/__tests__/donnees-decoder-worker.spec.ts',
   // The one shared acquisition reading is allowed to call the layer.
   'src/cellules/acquisition.ts',
 ])
