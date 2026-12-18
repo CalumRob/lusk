@@ -467,10 +467,10 @@ app sends (`contract: semantic-read-batch-v2` and the request-correlated ids
 `semantic-<index>-<resource>`), so every artefact is the real API answer and the specs replay it
 verbatim: no v1 → v2 conversion and no body the API did not produce.
 
-- `native-scalar-<scenario>-api.json` and `native-state-calendar-boundary.json` are tracked under
-  `app/src/__tests__/fixtures/`. Regenerate them by running the modules through the guarded
-  runner with `PYTEST_ADDOPTS=--basetemp=<directory outside the repository, forward slashes>`
-  and copying the written files unchanged (never edit a captured body by hand).
+- `native-scalar-<scenario>-api.json` and `native-state-calendar-boundary.json` are written to the
+  pytest temp directory (`--basetemp`). Regenerate them by running the modules through the guarded
+  runner with `PYTEST_ADDOPTS=--basetemp=<directory outside the repository, forward slashes>`,
+  then copy the written files unchanged where needed (never edit a captured body by hand).
 - The family captures are not tracked: `npm --prefix app run verify:series-native-bridge --
   <external-output-directory>` produces fresh ones and runs `native-series-semantic-bridge.spec.ts`
   against them.

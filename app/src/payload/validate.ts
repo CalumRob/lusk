@@ -23,7 +23,7 @@ import type {
   TerritoryMetadata,
 } from './types'
 
-export type PayloadErrorKind = 'fetch' | 'validation'
+type PayloadErrorKind = 'fetch' | 'validation'
 
 /** The typed error for the UI's error state — a file that failed to load or to validate. */
 export class PayloadError extends Error {

@@ -7,7 +7,7 @@
  * (`territoires-metadata.json`, classes 1 à 7).
  */
 
-export interface LibelleDensiteV2 {
+interface LibelleDensiteV2 {
   readonly insee: string
   readonly public: string
 }

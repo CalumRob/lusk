@@ -104,13 +104,13 @@ export interface FiltreSpecData {
   auto: boolean
 }
 
-export interface ErreurExpressionFiltre {
+interface ErreurExpressionFiltre {
   message: string
   /** Indice (0-based) dans le texte tapé où le problème se situe. */
   position: number
 }
 
-export type ResultatParserFiltre =
+type ResultatParserFiltre =
   | { ok: true; arbre: FiltreExpression }
   | { ok: false; erreur: ErreurExpressionFiltre }
 
@@ -312,7 +312,7 @@ export function combinerFiltresEt(
 }
 
 /** Les prédicats des conditions stockées, dans l'ordre des lettres — jamais conditionnés par la validité de l'expression. */
-export function predicatsSpecFiltre(filtre: FiltreSpecData | null | undefined): FiltrePredicat[] {
+function predicatsSpecFiltre(filtre: FiltreSpecData | null | undefined): FiltrePredicat[] {
   if (!filtre) return []
   return Object.keys(filtre.conditions).sort()
     .map((lettre) => {
@@ -857,11 +857,11 @@ export function filtreActif(filtre: FiltreSpecData | null | undefined): boolean 
 }
 
 /** Vrai quand la raison est une exclusion par filtre (compte 0 ou non calculable). */
-export function raisonExclusionFiltre(raison: string | null): raison is string {
+function raisonExclusionFiltre(raison: string | null): raison is string {
   return raison === FIGURE_REASON_FILTRE_AUCUN_MEMBRE || raison === FIGURE_REASON_FILTRE_NON_CALCULABLE
 }
 
-export interface ItemApercuFiltre {
+interface ItemApercuFiltre {
   reason: string | null
   membresRetenus?: number
   membresTotal?: number

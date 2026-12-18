@@ -17,10 +17,10 @@ export const LINK_PARAM = CAHIER_URL_KEY
 
 // Le transport de compression appartient au codec partagé (#1271) : l'ancien
 // lien `?c=` et le fragment du Cahier emploient le même, sans recopie.
-export { defaultCodec }
+
 export type { Codec }
 
-export interface DecodedAtelierLink {
+interface DecodedAtelierLink {
   state: AtelierState
   notice?: string
 }

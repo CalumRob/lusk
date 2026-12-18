@@ -127,7 +127,7 @@ not a site-wide accessibility waiver and real content still needs to meet normal
 contrast rules. The documented brand-200 comparison exception (2.49:1 on white)
 is untouched.
 
-With the dev server running, `node scripts/verify-homepage.mjs` checks real
+The former `scripts/verify-homepage.mjs` browser check (retired by #1557) covered real
 committed territory assets, long labels, fixed geometry, empty/loading/error and
 retry states, intentional cross-tab expansion/contraction, brand area/size,
 bounded intro spacing, balanced above/below gaps in both tabs, absent divider,
@@ -194,7 +194,7 @@ can be supplied through the invoking process environment.
   read-model manifest gate — are removed at their proven final callers; the
   fiche and standalone map stopped reading the switch in #868/#627.
 - Every canonical `/indicateurs/:theme/:indicator` route first discovers its
-  producer-owned resource classification through `/api/resources`. A fresh
+  producer-owned resource classification through the v2 catalogue (`/api/v2/catalogue`). A fresh
   discovery outage is retryable for all indicator pages. Since #871 the
   read-model manifest is never consulted: unknown and owner-retired URLs render
   the honest unknown-indicator state with zero `/data/modeles-lecture/`

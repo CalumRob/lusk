@@ -9,17 +9,17 @@
  * dropped the moment a new critical demand appears.
  */
 
-export type DemandPriority = 'critical' | 'deferred' | 'idle'
+type DemandPriority = 'critical' | 'deferred' | 'idle'
 
 /** One unit of background work: one semantic chapter pass or one theme warm. */
-export interface DemandUnit {
+interface DemandUnit {
   /** Coalescing identity. Two pending units with the same key run once. */
   key: string
   priority: Exclude<DemandPriority, 'critical'>
   run: () => Promise<unknown>
 }
 
-export interface DemandSnapshot {
+interface DemandSnapshot {
   running: string | null
   queued: string[]
   idleUnlocked: boolean
@@ -27,7 +27,7 @@ export interface DemandSnapshot {
   idleBudget: number
 }
 
-export interface DemandSchedulerOptions {
+interface DemandSchedulerOptions {
   /** Unrelated-theme warming batch budget (#986: at most five coalesced batches). */
   maxIdleUnits?: number
 }

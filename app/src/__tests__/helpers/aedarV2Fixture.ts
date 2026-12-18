@@ -7,15 +7,15 @@
  */
 import type { RessourceV2Fixture, ValeurCelluleV2 } from './v2ApiFixture'
 
-export const AEDAR_SOURCE = {
+const AEDAR_SOURCE = {
   source_id: 'aedar_aggregate_commune', vintage_id: '2026-v1', observation_date: null,
   publication_date: '2026-09-30', license: 'odbl',
   attribution: 'Lusk, d’après la BPE (INSEE), © les contributeurs d’OpenStreetMap',
   url: 'https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne',
 } as const
-export const HORIZONS_AEDAR = ['5', '10', '15', '20'] as const
-export const MODES_AEDAR = ['walk', 'transit', 'transit_gain', 'bike_lts2', 'bike_lts4', 'car'] as const
-export const MODES_AEDAR_SYNTHESE = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'] as const
+const HORIZONS_AEDAR = ['5', '10', '15', '20'] as const
+const MODES_AEDAR = ['walk', 'transit', 'transit_gain', 'bike_lts2', 'bike_lts4', 'car'] as const
+const MODES_AEDAR_SYNTHESE = ['walk', 'transit', 'bike_lts2', 'bike_lts4', 'car'] as const
 export const STATS_AEDAR = ['min', 'decile1', 'decile2', 'decile3', 'decile4', 'decile5',
   'decile6', 'decile7', 'decile8', 'decile9', 'max'] as const
 

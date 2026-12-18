@@ -11,8 +11,6 @@ export const COMPARISON_MODE_DESCRIPTIONS: Readonly<Partial<Record<TerritoryComp
  */
 export const COMPARAISON_INDISPONIBLE_TITRE = 'Comparaison non disponible'
 export const COMPARAISON_INDISPONIBLE_RAISON = 'l’identité du groupe comparé n’a pas pu être résolue.'
-export const NUAGE_COMPARAISON_INDISPONIBLE_TITRE = 'Nuage du groupe comparé indisponible'
-export const NUAGE_COMPARAISON_INDISPONIBLE_RAISON = 'la lecture du groupe comparé n’a pas fourni son nuage.'
 
 /** Owner wording for a compared figure reading: bare, no colon and no repeated scope. */
 export const GROUPE_COMPARE_LABEL = 'Groupe comparé'
@@ -23,15 +21,8 @@ export function groupeCompareAria(value: string, rank?: string | null, scope?: s
   return `${reading}${rank ? `, rang ${rank}` : ''}`
 }
 
-const BUILDING_SCOPE_PREFIX = 'bâtiments des '
 
-export function buildingScopeLabel(label: string): string {
-  return label.startsWith(BUILDING_SCOPE_PREFIX) ? label : `${BUILDING_SCOPE_PREFIX}${label}`
-}
 
-export function buildingScopeParts(label: string): { fixed: string; scope: string } {
-  return { fixed: BUILDING_SCOPE_PREFIX, scope: label }
-}
 
 /**
  * Copy partagée de la note de portée des rangs publiés par l'API (#892) :

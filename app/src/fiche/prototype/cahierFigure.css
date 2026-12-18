@@ -393,14 +393,6 @@
   letter-spacing: normal;
 }
 
-.cahier-figure-tooltip--anchored {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  width: min(330px, calc(100% - 24px));
-}
-
 .cahier-figure-tooltip--chart {
   top: var(--cahier-figure-tooltip-anchor-y, 8px);
   left: var(--cahier-figure-tooltip-anchor-x, 50%);

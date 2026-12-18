@@ -27,7 +27,7 @@ import type {
 } from './filtreNotions'
 
 export * from './filtreNotions'
-export { markPourModeFiltre } from './registreCompositions'
+
 
 function compositionPourMode(mode: 'nuage' | 'barres' | 'courbe') {
   return compositionMarqueOuNuage(markPourModeFiltre(mode))
@@ -138,7 +138,7 @@ export function resolutionSousTitreFiltre(
 }
 
 /** Un filtre actif quelque part sur la spec : figure, ou l'un de ses segments de Barres (#1488). */
-export function specAvecFiltreActif(
+function specAvecFiltreActif(
   spec: CahierFigureSpec | null | undefined,
 ): boolean {
   if (!spec) return false

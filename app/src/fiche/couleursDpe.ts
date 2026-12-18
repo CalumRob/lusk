@@ -11,7 +11,7 @@
 export const ORDRE_DPE = ['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const
 
 /** Une étiquette DPE valide. */
-export type EtiquetteDpe = (typeof ORDRE_DPE)[number]
+type EtiquetteDpe = (typeof ORDRE_DPE)[number]
 
 /** La couleur officielle de chaque étiquette (nouvelle échelle 2021). */
 export const COULEURS_DPE: Readonly<Record<EtiquetteDpe, string>> = {

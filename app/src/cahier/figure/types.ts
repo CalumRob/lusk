@@ -101,7 +101,6 @@ export type FigureColourScaleMode = (typeof FIGURE_COLOUR_SCALE_MODES)[number]
 export const FIGURE_COLOUR_SCALE_CLASSES = [3, 4, 5, 6, 7, 8, 9, 10] as const
 export type FigureColourScaleClasses = (typeof FIGURE_COLOUR_SCALE_CLASSES)[number]
 
-export const FIGURE_COLOUR_SCALE_CENTRE_KINDS = ['milieu', 'zero', 'value'] as const
 export type FigureColourScaleCenter =
   | { kind: 'milieu' }
   | { kind: 'zero' }
@@ -148,23 +147,15 @@ export interface FigureAlignments {
 /* ------------------------------------------------------- Barres (#1369) */
 
 // La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
-export {
-  FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_PLACEMENTS, FIGURE_BAR_SORTS,
-} from './barres/types'
-export type {
-  FigureBar, FigureBarGroup, FigureBarNameSource, FigureBarOrientation, FigureBarPlacement,
-  FigureBarSegment, FigureBarSort, FigureBarsSpec, FigureTerritoryBinding, FigureTerritorySource,
-} from './barres/types'
-export { groupesDesBarres, idBarre, idGroupe, normaliserPartBarres, sousBarres } from './barres/types'
-export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'
+
+export type { FigureBar, FigureBarGroup, FigureBarsSpec } from './barres/types'
+
+export type { FigureReperes } from './repere/types'
 /* ------------------------------------------------------ Courbe (#1471) */
 
 // La part Courbe vit dans son module ; la spec de Figure ne fait que la nommer.
-export type {
-  FigureCourbeAxe, FigureCourbeAxeValeur, FigureCourbeLegendEntry, FigureCourbeModel,
-  FigureCourbePointModel, FigureCourbeSerie, FigureCourbeSerieModel, FigureCourbeSpec,
-} from './courbe/types'
-export { idSerie } from './courbe/types'
+export type { FigureCourbeSpec } from './courbe/types'
+
 import type { FigureBarsSpec } from './barres/types'
 import type { FigureCourbeSpec } from './courbe/types'
 import type { FiltreSpecData } from './core/filtreNotions'

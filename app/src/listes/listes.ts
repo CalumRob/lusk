@@ -19,10 +19,10 @@ import type { Territoire, TerritoireType } from '../payload/types'
 /** A sortable column of a data list. */
 export type CleColonne = 'nom' | 'code' | 'epci' | 'departement'
 
-export type SensTri = 'asc' | 'desc'
+type SensTri = 'asc' | 'desc'
 
 /** The active sort — which column, which direction. */
-export interface TriListe {
+interface TriListe {
   cle: CleColonne
   sens: SensTri
 }

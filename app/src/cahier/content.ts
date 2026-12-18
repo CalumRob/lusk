@@ -29,25 +29,21 @@ export const MES_CAHIERS_LABEL = 'Mes cahiers'
 export const MES_CAHIERS_VIDE_TEXT = 'Aucun cahier sur cet appareil pour l’instant.'
 
 /** Les libellés d'édition du Cahier et de ses Pages. */
-export const TITRE_CAHIER_LABEL = 'Titre du cahier'
-export const TITRE_PAGE_LABEL = 'Titre de la page'
 
 /** Les commandes du sommaire, seul gestionnaire des Pages. */
 export const AJOUTER_PAGE_LABEL = 'Ajouter une page'
-export const MONTER_PAGE_LABEL = 'Monter la page'
-export const DESCENDRE_PAGE_LABEL = 'Descendre la page'
-export const RETIRER_PAGE_LABEL = 'Retirer la page'
+const MONTER_PAGE_LABEL = 'Monter la page'
+const DESCENDRE_PAGE_LABEL = 'Descendre la page'
+const RETIRER_PAGE_LABEL = 'Retirer la page'
 export const SOURCES_LABEL = 'Sources'
 export const NOUVEAU_CAHIER_LABEL = 'Nouveau cahier'
 export const NAVIGATION_PAGES_LABEL = 'Navigation entre les pages'
 
 /** Les commandes d'insertion d'une Page. */
-export const AJOUTER_TEXTE_LABEL = 'Ajouter un texte'
 export const AJOUTER_FIGURE_LABEL = 'Ajouter une figure'
 
 /** L'état vide de la partie Sources. */
 export const SOURCES_VIDE_TEXT = 'Les sources apparaîtront ici dès qu’une figure sera ajoutée.'
-export const FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT = 'Les sources déclarées de ce cahier ne sont pas disponibles.'
 
 /** Nommer la Page visée rend chaque commande utilisable hors contexte visuel. */
 export function monterPageLabel(titre: string): string {
@@ -84,12 +80,8 @@ export function pageSuivanteLabel(titre: string): string {
  * Les figures sont offertes depuis #1272 : « Ajouter une figure » ouvre les
  * Préréglages, et l'état vide les nomme. Le drapeau reste le seul commutateur.
  */
-export const CAHIER_FIGURES_ENABLED = true
 
 /** L'état vide dit exactement ce que cette tranche permet. */
-export const EMPTY_PAGE_TEXT = CAHIER_FIGURES_ENABLED
-  ? 'Cette page est vide : ajoutez un texte ou une figure.'
-  : 'Cette page est vide : ajoutez un texte.'
 
 /** La confirmation de suppression d'une Page, nommée par son titre. */
 export function titreSuppressionPage(titre: string): string {
@@ -97,12 +89,6 @@ export function titreSuppressionPage(titre: string): string {
 }
 
 /** Le compte de Blocs seulement quand il y en a. */
-export function detailSuppressionPage(nombreBlocs: number): string | null {
-  if (nombreBlocs <= 0) return null
-  return nombreBlocs === 1
-    ? 'Cette page contient 1 bloc.'
-    : `Cette page contient ${nombreBlocs} blocs.`
-}
 
 /** La confirmation de suppression d'un Cahier de l'appareil. */
 export function titreSuppressionCahier(titre: string): string {
@@ -240,9 +226,6 @@ export const FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL = 'Plusieurs valeur
 export const FIGURE_TERRITOIRE_ALPHA_MIXTE_PLACEHOLDER = 'Mixte'
 /** Unité affichée contre la saisie numérique d'alpha. */
 export const FIGURE_TERRITOIRE_ALPHA_UNITE_LABEL = '%'
-export function figureTerritoireAlphaValeurLabel(valeur: number | null): string {
-  return valeur === null ? FIGURE_TERRITOIRE_ALPHA_PLUSIEURS_VALEURS_LABEL : `${valeur} %`
-}
 export const FIGURE_BARRES_LIBELLE_CRENEAU_LABEL = 'Libellé du créneau'
 export const FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL = 'Nom de la barre'
 /** Panneau collectif de la toile : plusieurs sous-barres sélectionnées (#1453). */
@@ -309,7 +292,7 @@ export const FIGURE_COULEUR_PAR_INDICATEUR_LABEL = 'Par indicateur'
 export const FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL = 'Variable'
 export const FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL = 'Territoire du Cahier'
 /** Libellé d'un rattachement générateur (#1487) : source lisible + niveau membre. */
-export const FIGURE_TERRITOIRE_DEVELOPPE_LABEL = 'Développé'
+const FIGURE_TERRITOIRE_DEVELOPPE_LABEL = 'Développé'
 export function figureTerritoireDeveloppeLabel(source: string, niveau: FigureLevel): string {
   return `${FIGURE_TERRITOIRE_DEVELOPPE_LABEL} — ${source} · ${PLURIELS_NIVEAUX[niveau].toLocaleLowerCase('fr-FR')}`
 }
@@ -352,16 +335,14 @@ export function figureCourbeAjouterSeriesLabel(nombre: number): string {
 export const FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT = 'Plusieurs valeurs peuvent être choisies : chacune devient une série.'
 /** Le réglage d'affichage des marqueurs de points d'une Courbe (#1471). */
 export const FIGURE_POINTS_LABEL = 'Points'
-export const FIGURE_COURBE_RETIRER_LABEL = 'Retirer'
 export const FIGURE_COURBE_CHANGER_CELLULE_LABEL = 'Changer l’indicateur'
 export const FIGURE_COURBE_REMPLACER_LABEL = 'Remplacer l’indicateur'
 export const FIGURE_COURBE_MONTER_LABEL = 'Monter la série'
 export const FIGURE_COURBE_DESCENDRE_LABEL = 'Descendre la série'
 export const FIGURE_COURBE_LIBELLE_SERIE_LABEL = 'Nom de la série'
 export const FIGURE_COURBE_HINT_TEXT = 'Sélectionnez une série du dessin pour régler son indicateur.'
-export const FIGURE_COURBE_SANS_AXE_TEXT = 'L’axe se choisit avec la première série.'
 export const FIGURE_SECTION_COURBE_LABEL = 'Courbes'
-export const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
+const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
 export const FIGURE_COURBE_NOM_SOURCE_LABEL = 'Nom des séries'
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
@@ -398,7 +379,7 @@ export function figureCourbeCibleRemplacementText(nom?: string | null): string {
     : 'Le prochain indicateur choisi remplacera la série choisie.'
 }
 /** Le préfixe du libellé d'unité, partagé par les toiles (#1369, #1471). */
-export const FIGURE_UNITE_LABEL = 'Unité'
+const FIGURE_UNITE_LABEL = 'Unité'
 /** Le libellé d'unité d'une toile : « Unité : % » ou « Unité : Sans unité ». */
 export function figureUniteLabel(unite: string | null | undefined): string {
   return `${FIGURE_UNITE_LABEL} : ${unite ?? FIGURE_BARRES_SANS_UNITE_LABEL}`
@@ -502,12 +483,9 @@ export const FIGURE_SECTION_FILTRE_LABEL = 'Filtre'
 export const FIGURE_FILTRE_PORTEE_LABEL = 'Portée du filtre'
 export const FIGURE_FILTRE_PORTEE_FIGURE_LABEL = 'Figure entière'
 export const FIGURE_FILTRE_PORTEE_AIDE_TEXT = 'Cliquez un segment pour filtrer ce segment ; « Figure entière » revient à la figure.'
-export const FIGURE_FILTRE_AUCUN_TEXT = 'Aucun filtre'
 export const FIGURE_FILTRE_AUCUN_LABEL = 'aucun'
 export const FIGURE_FILTRE_AJOUTER_CONDITION_LABEL = '+ Condition'
-export const FIGURE_FILTRE_RETIRER_LABEL = 'Retirer'
 export const FIGURE_FILTRE_RETIRER_CONDITION_LABEL = 'Retirer la condition'
-export const FIGURE_FILTRE_CONDITION_LABEL = 'Condition'
 export const FIGURE_FILTRE_CONDITIONS_LABEL = 'Conditions'
 export const FIGURE_FILTRE_EXPRESSION_LABEL = 'Expression'
 export const FIGURE_FILTRE_EXPRESSION_AIDE_OPERATEURS = 'ET/OU/NON ou AND/OR/NOT. Parenthèses acceptées.'
@@ -543,11 +521,11 @@ export const FIGURE_FILTRE_NIVEAU_PLURIEL_ARTICULE: Record<FigureLevel, string> 
   commune: 'les communes', epci: 'les EPCI', departement: 'les départements', region: 'les régions',
 }
 /** L'article d'un niveau au singulier, pour « dont l'EPCI la valide » (#1089 revue nits). */
-export const FIGURE_FILTRE_NIVEAU_ARTICLE: Record<FigureLevel, string> = {
+const FIGURE_FILTRE_NIVEAU_ARTICLE: Record<FigureLevel, string> = {
   commune: 'la commune', epci: 'l’EPCI', departement: 'le département', region: 'la région',
 }
 /** Le nom pluriel du niveau en minuscule de phrase (« communes », « EPCI ») (#1089 revue nits). */
-export function figureFiltreNomPluriel(niveau: FigureLevel): string {
+function figureFiltreNomPluriel(niveau: FigureLevel): string {
   return niveau === 'epci'
     ? 'EPCI'
     : PLURIELS_NIVEAUX[niveau].charAt(0).toLocaleLowerCase('fr-FR') + PLURIELS_NIVEAUX[niveau].slice(1)
@@ -571,19 +549,12 @@ export function figureFiltreEffetInclusionAutreNiveauLabel(niveauLignes: FigureL
 }
 /** Phrase d'absence du compte d'aperçu (#1089 revue) : sa propre ligne, jamais jointe par un tiret. */
 export const FIGURE_FILTRE_ABSENT_SENTENCE = 'Valeur non calculable : les composantes nécessaires ne sont pas publiées.'
-export const FIGURE_FILTRE_AU_MOINS_LABEL = 'au moins'
-export const FIGURE_FILTRE_AU_PLUS_LABEL = 'au plus'
-export const FIGURE_FILTRE_ENTRE_LABEL = 'entre'
-export const FIGURE_FILTRE_DANS_LABEL = 'dans'
 /** Le compte retenu au niveau de la figure : « 737 communes retenues sur 1 202 ». */
-export function figureFiltreRetenuLabel(retenues: number, total: number, niveau: FigureLevel = 'commune'): string {
-  return figureFiltreRetenusLabel(retenues, total, niveau)
-}
 
 /** Repli honnête quand aucun libellé lecteur ne se résout (#1089 revue item 6) : jamais un code. */
 export const FIGURE_FILTRE_VARIABLE_INDISPONIBLE_LABEL = 'variable indisponible'
 
-export const FIGURE_FILTRE_NIVEAU_SINGULIER = {
+const FIGURE_FILTRE_NIVEAU_SINGULIER = {
   commune: 'commune', epci: 'EPCI', departement: 'département', region: 'région',
 } as const
 const FORMAT_COMPTE_FILTRE = new Intl.NumberFormat('fr-FR')
@@ -611,15 +582,7 @@ export function figureFiltreRetientLabel(retenues: number, total: number, niveau
 }
 
 /** Le libellé de chaque encodage demandé par un style de figure. */
-export const FIGURE_ENCODING_LABELS = {
-  x: 'Axe des abscisses',
-  y: 'Axe des ordonnées',
-  size: 'Taille',
-  colour: 'Couleur',
-} as const
 
-export const FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT =
-  'Cet indicateur n’est pas publié à ce niveau : il a été retiré.'
 
 /** La description accessible du nuage, sans valeur métier. */
 export function figurePlotLabel(nombrePoints: number, titre: string): string {
@@ -646,7 +609,6 @@ export const FIGURE_REFERENCE_INDISPONIBLE_TEXT =
 export const FIGURE_VALEURS_INDISPONIBLES_TEXT =
   'Les valeurs de la figure sont indisponibles.'
 export const FIGURE_RETENTER_LABEL = 'Réessayer'
-export const FIGURE_CHARGEMENT_TEXT = 'Chargement des variables publiées…'
 export const FIGURE_VALEURS_CHARGEMENT_TEXT = 'Chargement des valeurs…'
 
 /* ---------------------------------------------------- Choix des données (#1327) */
@@ -665,7 +627,6 @@ export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
 export const FIGURE_ECHELLE_SEQUENTIELLE_LABEL = 'Séquentielle'
 export const FIGURE_ECHELLE_DIVERGENTE_LABEL = 'Divergente'
-export const FIGURE_PALETTES_LABEL = 'Palettes'
 export const FIGURE_PERSONNALISE_LABEL = 'Personnalisé…'
 export const FIGURE_TEINTES_PANEL_LABEL = 'Teintes de l’échelle'
 export const FIGURE_CATEGORIES_LABEL = 'Catégories'
@@ -678,7 +639,6 @@ export const FIGURE_TEINTES_LABEL = 'Teintes'
 export const FIGURE_TEINTE_DEBUT_LABEL = 'Début'
 export const FIGURE_TEINTE_FIN_LABEL = 'Fin'
 export const FIGURE_TEINTE_BAS_LABEL = 'Bas'
-export const FIGURE_TEINTE_MILIEU_LABEL = 'Milieu'
 export const FIGURE_TEINTE_HAUT_LABEL = 'Haut'
 /** L'arrêt médian d'une séquentielle composée (#1391). */
 export const FIGURE_TEINTE_ARRET_LABEL = 'Arrêt'
@@ -687,15 +647,12 @@ export const FIGURE_AJOUTER_ARRET_LABEL = 'Ajouter un arrêt'
 export const FIGURE_ARRETS_MAX_LABEL = 'Maximum : 5 arrêts'
 export const FIGURE_RETIRER_ARRET_LABEL = 'Retirer l’arrêt'
 /** Les trois niveaux d'un atome de couleur (#1391). */
-export const FIGURE_ATOME_PALE_LABEL = 'Pâle'
-export const FIGURE_ATOME_MOYENNE_LABEL = 'Moyenne'
-export const FIGURE_ATOME_FORTE_LABEL = 'Forte'
 export const FIGURE_MILIEU_LABEL = 'Centre'
 export const FIGURE_MILIEU_ETENDUE_LABEL = 'Milieu de l’étendue'
 export const FIGURE_MILIEU_ZERO_LABEL = 'Zéro'
 export const FIGURE_MILIEU_VALEUR_LABEL = 'Valeur'
 export const FIGURE_REGLAGES_AVANCES_LABEL = 'Réglages avancés'
-export const FIGURE_SEUIL_CHOISI_PREFIX = 'Seuil choisi :'
+const FIGURE_SEUIL_CHOISI_PREFIX = 'Seuil choisi :'
 export const FIGURE_VALEUR_SEUIL_LABEL = 'Valeur du seuil'
 /** L'action qui retire une variable d'une Figure (la Couleur comprise). */
 export const FIGURE_RETIRER_VARIABLE_LABEL = '× Retirer'
@@ -743,7 +700,6 @@ export const FIGURE_THEME_AUTRES_LABEL = 'Autres'
 export const FIGURE_INDICATEUR_LABEL = 'Indicateur'
 export const FIGURE_DETAILS_LABEL = 'Détails'
 export const FIGURE_RESULTAT_LABEL = 'Résultat'
-export const FIGURE_REQUIS_LABEL = 'requis'
 
 /** Le libellé court d'un encodage dans la rangée « Données ». */
 export const FIGURE_ENCODING_COURT_LABELS = {
@@ -766,11 +722,7 @@ export const FIGURE_LEGENDE_LABEL = 'Légende'
 export const FIGURE_LEGENDE_LIBELLE_LABEL = 'Libellé de la légende'
 export const FIGURE_ELEMENT_TITRE_LABEL = 'Titre'
 export const FIGURE_ELEMENT_SOUS_TITRE_LABEL = 'Sous-titre'
-export const FIGURE_ELEMENT_AXES_LABEL = 'Titres d’axes'
-export const FIGURE_ALIGNEMENT_TITRE_LABEL = 'Alignement du titre'
-export const FIGURE_ALIGNEMENT_SOUS_TITRE_LABEL = 'Alignement du sous-titre'
 export const FIGURE_ALIGNER_GAUCHE_LABEL = 'Aligner à gauche'
-export const FIGURE_CENTRER_LABEL = 'Centrer'
 export const FIGURE_RETABLIR_LABEL = 'Rétablir'
 export const FIGURE_COMMANDES_LABEL = 'Commandes de la figure'
 export const FIGURE_RETIRER_LABEL = 'Retirer la figure'
@@ -790,7 +742,7 @@ export function figureTitreAxeLabel(axe: 'x' | 'y'): string {
 export const FORMAT_LABEL = 'Format'
 export const FORMAT_BIENTOT_LABEL = 'bientôt'
 
-export interface ChoixFormat {
+interface ChoixFormat {
   id: 'web' | 'a4' | 'diapositives'
   label: string
   disponible: boolean

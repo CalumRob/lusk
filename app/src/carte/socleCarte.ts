@@ -17,12 +17,12 @@ import type {
 import { NIVEAUX_MASQUE, type CollectionMasque, type FeatureTerritoire, type GeometrieMasque, type Masques, type NiveauMasque } from '@/geo/types'
 
 /** Marge (px) entre le bas du popup et le tooltip quand le popup est ouvert. */
-export const DECALAGE_SOUS_POPUP = 12
+const DECALAGE_SOUS_POPUP = 12
 
 /** Les bornes du zoom de recherche (#283) : cadrer le territoire cherché. */
-export const OPTIONS_CADRE_TERRITOIRE = Object.freeze({ padding: 80, maxZoom: 12 })
+const OPTIONS_CADRE_TERRITOIRE = Object.freeze({ padding: 80, maxZoom: 12 })
 
-export type Bornes = [[number, number], [number, number]]
+type Bornes = [[number, number], [number, number]]
 
 /** Les niveaux de masque présents dans les géométries chargées (404 = absent). */
 export function niveauxPresents(masques: Masques): NiveauMasque[] {
@@ -30,7 +30,7 @@ export function niveauxPresents(masques: Masques): NiveauMasque[] {
 }
 
 /** La boîte englobante d'une géométrie de masque (Polygon ou MultiPolygon). */
-export function bornesDeGeometrie(geometrie: GeometrieMasque): Bornes | null {
+function bornesDeGeometrie(geometrie: GeometrieMasque): Bornes | null {
   let lngMin = Infinity
   let latMin = Infinity
   let lngMax = -Infinity
@@ -68,7 +68,7 @@ export function cadrerTerritoire(carte: CarteMaple, feature: FeatureTerritoire):
   return new maplibregl.LngLat((lngMin + lngMax) / 2, (latMin + latMax) / 2)
 }
 
-export function echapperHtml(valeur: string): string {
+function echapperHtml(valeur: string): string {
   return valeur.replace(/[&<>"']/g, (caractere) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[caractere]!)
@@ -80,7 +80,7 @@ export function echapperHtml(valeur: string): string {
  * poser le tooltip sous la BASE du popup, pas sous son point d'ancrage — sinon
  * chevauchement près des bords de la carte où le popup se retourne.
  */
-export function hauteurSousAncre(popup: Popup): number {
+function hauteurSousAncre(popup: Popup): number {
   const classes = popup.getElement().classList
   const facteur = classes.contains('maplibregl-popup-anchor-top')
     ? 1
@@ -113,7 +113,7 @@ export interface ContenuSurvolCarte {
 }
 
 /** Le balisage d'un popup de territoire (nom, lignes, lien fiche), échappé. */
-export function rendrePopupCarte(contenu: ContenuPopupCarte): string {
+function rendrePopupCarte(contenu: ContenuPopupCarte): string {
   const lignes = contenu.lignes
     .map((ligne) => {
       const morceaux = [
@@ -143,14 +143,14 @@ export function rendrePopupCarte(contenu: ContenuPopupCarte): string {
 }
 
 /** Le balisage du survol (nom + valeur éventuelle), échappé. */
-export function rendreSurvolCarte(contenu: ContenuSurvolCarte): string {
+function rendreSurvolCarte(contenu: ContenuSurvolCarte): string {
   return `<div class="tooltip-carte">
     <span class="tooltip-carte-nom">${echapperHtml(contenu.nom)}</span>
     ${contenu.valeur ? `<span class="tooltip-carte-valeur">${echapperHtml(contenu.valeur)}</span>` : ''}
   </div>`
 }
 
-export interface OptionsControleurCarte {
+interface OptionsControleurCarte {
   readonly obtenirCarte: () => CarteMaple | null
   readonly idRemplissage: () => string
   readonly contenuPopup: (territoire: string, feature: MapGeoJSONFeature) => ContenuPopupCarte
@@ -158,7 +158,7 @@ export interface OptionsControleurCarte {
   readonly surClicTerritoire?: (territoire: string, feature: MapGeoJSONFeature) => void
 }
 
-export interface ControleurCarte {
+interface ControleurCarte {
   readonly surClic: (e: MapLayerMouseEvent) => void
   readonly surSurvol: (e: MapLayerMouseEvent) => void
   readonly fermerTooltip: () => void

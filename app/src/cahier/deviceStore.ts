@@ -22,7 +22,7 @@ export interface CahierSummary {
   updatedAt: string
 }
 
-export interface DeviceCahierStore {
+interface DeviceCahierStore {
   list(): CahierSummary[]
   load(id: string): Cahier | null
   save(cahier: Cahier): void

@@ -21,7 +21,7 @@ type LegacyBloc = LegacyTextBloc | LegacyFigureBloc
 interface LegacyColonne { poids: number; blocs: LegacyBloc[] }
 interface LegacyRangee { id: string; alignement: 'haut' | 'centre'; colonnes: LegacyColonne[]; encadre?: string }
 interface LegacyPage { id: string; title: string; rangees: LegacyRangee[] }
-export interface LegacyCahierV2 { schemaVersion: 2; id: string; title: string; pages: LegacyPage[] }
+interface LegacyCahierV2 { schemaVersion: 2; id: string; title: string; pages: LegacyPage[] }
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => {
@@ -207,7 +207,7 @@ function paragraphFromText(text: string): CahierNode {
   return node
 }
 
-export function markdownToBlocks(markdown: string): CahierNode[] {
+function markdownToBlocks(markdown: string): CahierNode[] {
   const src = (markdown ?? '').replace(/\r/g, '')
   if (!src.trim()) return [paragraphFromText('')]
   const lines = src.split('\n')
@@ -317,7 +317,7 @@ function rangeeToNodes(rangee: LegacyRangee): CahierNode[] {
   return [{ type: 'table', content: [row] }]
 }
 
-export function legacyPageToDocument(page: LegacyPage): CahierDocument {
+function legacyPageToDocument(page: LegacyPage): CahierDocument {
   const content: CahierNode[] = []
   for (const rangee of page.rangees) {
     content.push(...rangeeToNodes(rangee))

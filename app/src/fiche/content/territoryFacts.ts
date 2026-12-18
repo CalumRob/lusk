@@ -126,7 +126,7 @@ export interface NumericFact {
 }
 
 /** Named analytical series evidence has no territory identity and is never a focal observation. */
-export interface NamedTrajectoryReference {
+interface NamedTrajectoryReference {
   indicatorId: string
   id: string
   label: string
@@ -156,21 +156,7 @@ export interface MobilityTrajectoryContract {
   comparisonScope: 'selected_group'
 }
 
-export type MobiliteService =
-  | 'administration'
-  | 'alimentation'
-  | 'sante'
-  | 'banque'
-  | 'ecole'
-
-export type MobiliteAccessMode = 'car' | 'bike' | 'walkTransit'
-
-/** Canonical labels for the three mobility modes used throughout the fiche. */
-export const MOBILITE_MODE_LABELS: Readonly<Record<MobiliteAccessMode, string>> = {
-  car: 'Voiture',
-  bike: 'À vélo + TC',
-  walkTransit: 'À pied + TC',
-}
+type MobiliteAccessMode = 'car' | 'bike' | 'walkTransit'
 
 /** Network labels are narrower than access labels: the OSM t network is
  * pedestrian and the b network is cycling; neither carries transit data. */
@@ -180,7 +166,6 @@ export const MOBILITE_RESEAU_MODE_LABELS: Readonly<Record<MobiliteAccessMode, st
   walkTransit: 'Réseau piéton',
 }
 
-export const MOBILITE_INACCESSIBLE_LABEL = 'Inaccessible'
 /** Generic time-indexed ramp data; null values represent unavailable observations. */
 export interface TimeRampPoint {
   xValue: number
@@ -219,10 +204,10 @@ export interface TerritoryIdentity {
   densityClassCode?: string | null
 }
 
-export type MobilityResourceFailureStage = 'facts' | 'comparison'
+type MobilityResourceFailureStage = 'facts' | 'comparison'
 
 /** Explicit per-resource publication failure carried through the fact model. */
-export interface MobilityResourceFailure {
+interface MobilityResourceFailure {
   key: string
   label: string | null
   stage: MobilityResourceFailureStage

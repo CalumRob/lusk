@@ -35,7 +35,7 @@ export type CahierPdfGenerator = (
   options: { readonly signal: AbortSignal },
 ) => Promise<CahierPdfArtifact>
 
-export type CahierPdfExportState = 'idle' | 'preparing' | 'done' | 'error'
+type CahierPdfExportState = 'idle' | 'preparing' | 'done' | 'error'
 
 /**
  * The stable identity a mounted action exports. It fences an in-place route
@@ -58,7 +58,7 @@ export function identitePorteeDeCapture(capture: CahierExportCapture): CahierPdf
   }
 }
 
-export function memesIdentites(
+function memesIdentites(
   left: CahierPdfScopeIdentity | null,
   right: CahierPdfScopeIdentity | null,
 ): boolean {
@@ -74,7 +74,7 @@ export function cleIdentite(identity: CahierPdfScopeIdentity): string {
   return [identity.territoryType, identity.territoryCode, identity.unitKey, identity.sectionKey].join('\u0000')
 }
 
-export interface CahierPdfExportControllerOptions {
+interface CahierPdfExportControllerOptions {
   /** Synchronous immutable capture of the mounted section, or null when absent. */
   readonly capture: () => CahierExportCapture | null
   /**

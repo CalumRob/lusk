@@ -16,35 +16,35 @@ import { ATTRIBUTE_LABELS } from './content/atelierContent'
 import { cellKey, type AtelierLevel, type AtelierState, type AttributeBinding, type Binding, type CellRef, type FigureSpec } from './state'
 import type { AdmittedCohort, CohortSource, DiscoveryResource } from './types'
 
-export interface FigureTerritory {
+interface FigureTerritory {
   id: string
   type: string
   nom: string
 }
 
-export interface PlottedValues {
+interface PlottedValues {
   x?: number | string
   y?: number | string
   taille?: number | string
   couleur?: number | string
 }
 
-export interface PlottedPoint {
+interface PlottedPoint {
   territory: FigureTerritory
   values: PlottedValues
 }
 
-export interface NonTracee {
+interface NonTracee {
   territory: FigureTerritory
   reasons: string[]
 }
 
-export interface ExcludedPoint {
+interface ExcludedPoint {
   territory: FigureTerritory
   reason: string
 }
 
-export interface RenderedFigure {
+interface RenderedFigure {
   id: string
   type: FigureSpec['type']
   level: AtelierLevel
@@ -60,7 +60,7 @@ export interface RenderedFigure {
   sources: CohortSource[]
 }
 
-export interface JoinOptions {
+interface JoinOptions {
   state: AtelierState
   discovery: readonly DiscoveryResource[]
   reference: readonly Territoire[]

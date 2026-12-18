@@ -2,16 +2,7 @@ import type { FamilleFigure, NoeudTexteRiche, Theme } from '@/payload/types'
 import type { CahierChapter } from '@/fiche/useCahierLoading'
 
 /** Stable app labels for producer-declared axis kinds; unknown kinds stay neutral. */
-const LIBELLES_AXE_NATIF: Readonly<Record<string, string>> = {
-  year: 'Année',
-  duration_minute: 'Temps de trajet (minutes)',
-  state_role: 'État',
-  declared_detail: 'Détail',
-}
 
-export function libelleAxeNatif(axisKind: string | undefined): string {
-  return axisKind ? LIBELLES_AXE_NATIF[axisKind] ?? 'Coordonnée' : 'Coordonnée'
-}
 
 /**
  * App-owned display names shared by the fiche and Mobilité's semantic content.
@@ -33,7 +24,7 @@ export const CONTENU_SOUS_GROUPES_FICHE = {
  * distance, duration or eligibility scope) keeps `null` here and stays
  * withheld — the app freezes no factual literal in its copy.
  */
-export const CADRAGES_SOUS_GROUPES_FICHE = {
+const CADRAGES_SOUS_GROUPES_FICHE = {
   mobilite: {
     // #627 - the acces-aux-services framing described the retired building-
     // share snapshot; the production AEDAR evidence owns the unit's copy.
@@ -69,7 +60,7 @@ export const CADRAGES_SOUS_GROUPES_FICHE = {
   },
 } as const satisfies Readonly<Record<Theme, Readonly<Record<string, string | null>>>>
 
-export interface FicheReadingGrammar {
+interface FicheReadingGrammar {
   /** Template text and its presentation order; the resolved row remains API-owned. */
   readonly template: readonly NoeudTexteRiche[]
   readonly params: readonly string[]
@@ -79,7 +70,7 @@ export interface FicheReadingGrammar {
   readonly figure?: { readonly family: FamilleFigure; readonly indicator: string }
 }
 
-export interface FicheSubgroupGrammar {
+interface FicheSubgroupGrammar {
   /** Registered cahier loading capability; omitted means demand-only. */
   readonly cahier?: Omit<CahierChapter, 'key'>
   /** Structural binding to the producer's subgroup identity. */
@@ -112,7 +103,7 @@ const sources: NoeudTexteRiche = {
  * Stable presentation grammar for the shared fiche consumers. Resource keys
  * bind to producer rows; they do not promise a row, a measurement or a reading.
  */
-export const GRAMMAIRE_SOUS_GROUPES_FICHE = {
+const GRAMMAIRE_SOUS_GROUPES_FICHE = {
   mobilite: [
     {
       // #627 - structural identity only: the pagination and the production
@@ -279,7 +270,7 @@ export function sousGroupeFiche(theme: Theme, key: string): FicheSubgroupGrammar
  * eligibility or fact availability; consumers still intersect them with the
  * verified producer/API resource and map contracts.
  */
-export interface GroupeCouchesCarte {
+interface GroupeCouchesCarte {
   readonly key: string
   readonly label: string
   /** Map-display field choices; intersected with the native reading declaration. */

@@ -24,7 +24,6 @@
 
 import {
   ANCRE_CORAIL_VOITURE,
-  ANCRE_MARQUE,
   ANCRAGES_THEMES_ATOMES,
   COULEUR_ZERO_CLAIR,
   atomeForte,
@@ -36,11 +35,6 @@ export { melangerOklab }
 
 /** The theme anchors — the accepted atoms' mirror of tokens.css (§2). */
 export const ANCRAGES_THEMES: Record<Theme, string> = ANCRAGES_THEMES_ATOMES
-
-/** The programmes tab's anchor — the brand anchor
- *  (tokens.css --brand-500) : the cross-theme tab runs on the general brand
- *  ramp, like the fiche's Aperçu. */
-export const ANCRAGE_PROGRAMMES = ANCRE_MARQUE
 
 /** The neutral fill: territory masks in Aperçu + no-data territories.
  *  Un vert-gris clair — lightened (issue #68) so it sits back against the
@@ -70,15 +64,10 @@ export const LARGEUR_CONTOUR = 0.75
 const SURFACE_SECONDAIRE = '#F8FBFB' // the wash base (page background)
 const SURFACE_PRIMAIRE = '#FFFFFF' // the soft base (cards, header)
 
-/** The membership highlight (in/out categorical, #282) — the covered
- *  territories light up in the programmes anchor's strong role, the same pole
- *  the subventions ramp tops at. */
-export const COULEUR_MEMBRE = atomeForte(ANCRAGE_PROGRAMMES)
-
 /** The theme ramp's four roles (tokens.css §2, computed for the map — the
  *  exact recipes the CSS tokens declare: the fiche and the map now read the
  *  same ramp). `line` is the anchor itself. */
-export interface RolesRampesTheme {
+interface RolesRampesTheme {
   wash: string
   soft: string
   line: string

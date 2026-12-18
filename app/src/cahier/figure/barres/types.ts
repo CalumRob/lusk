@@ -147,7 +147,7 @@ export function groupesDesBarres(spec: { bars: readonly (FigureBar | FigureBarGr
 }
 
 /** Une sous-barre aplatie : son groupe, sa place dans le groupe, sa place écrite globale. */
-export interface FigureSousBarre {
+interface FigureSousBarre {
   groupe: FigureBarGroup
   indexGroupe: number
   barre: FigureBar
@@ -259,7 +259,7 @@ export function normaliserPartBarres(spec: FigureBarsSpecBrute): FigureBarsSpec 
 }
 
 /** Le tri des sous-barres d'un ancien document (un seul `sort`) : « manuel » (#1490). */
-export const FIGURE_BAR_SORT_SOUS_BARRES_MIGRATION: FigureBarSort = 'manuel'
+const FIGURE_BAR_SORT_SOUS_BARRES_MIGRATION: FigureBarSort = 'manuel'
 
 /** Le tri effectif des sous-barres dans chaque créneau : lu, absent = « manuel » (#1490). */
 export function sortSousBarresDe(spec: { sortSousBarres?: FigureBarSort }): FigureBarSort {

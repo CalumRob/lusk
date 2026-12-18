@@ -92,7 +92,6 @@ export function cahierFigureStyle(geometry: CahierFigureGeometry): Record<string
 }
 
 /** Variables CSS du cadre — les adaptateurs n'ont pas à recopier le viewBox. */
-export const CAHIER_FIGURE_STYLE = cahierFigureStyle(CAHIER_FIGURE_GEOMETRY)
 
 /** Shared map-panel geometry used by the map breakout and blank map slots. */
 export const CAHIER_MAP_LAYOUT_STYLE = {
@@ -129,7 +128,7 @@ export const CAHIER_FIGURE_AXIS = {
   yLabelBaseline: 4,
 } as const
 
-export interface CahierIntegerYAxisScale {
+interface CahierIntegerYAxisScale {
   readonly minimum: number
   readonly maximum: number
   readonly ticks: readonly number[]
@@ -209,7 +208,7 @@ export interface CahierGroupedVerticalBarFigureData {
   formatAxisTick?: (value: number) => string
 }
 
-export interface CahierFigureTickOptions {
+interface CahierFigureTickOptions {
   grading?:
     | { kind: 'adaptive'; targetCount?: number }
     | { kind: 'fixed'; step: number; maximumGap?: number }
@@ -261,7 +260,7 @@ function approximateLabelWidth(label: string): number {
 }
 
 /** Suppress only labels whose occupied box collides with protected positions. */
-export function etiquettesGraduationSansChevauchement(
+function etiquettesGraduationSansChevauchement(
   ticks: readonly CahierFigureAxisTick[],
   protectedPositions: readonly number[],
   minimumGap = 8,
@@ -310,40 +309,6 @@ export function graduationsPourDomaine(
     geometry.margin.left + (Math.max(0, Math.min(value, safeMaximum)) / safeMaximum) * plotWidth,
   ) ?? []
   return etiquettesGraduationSansChevauchement(ticks, protectedPositions, options?.labels?.minimumGap)
-}
-
-export type CahierSummaryPlotLayout = {
-  readonly geometry: CahierFigureGeometry
-  readonly groupCenters: readonly number[]
-  readonly rowPitch: number
-  readonly barHeight: number
-}
-
-const SUMMARY_PLOT_BAR_HEIGHT = 22
-const SUMMARY_PLOT_ROW_PITCH = 30
-const SUMMARY_PLOT_GROUP_GAP = 32
-const SUMMARY_PLOT_OUTER_PADDING = 24
-
-/** Build an intrinsic summary-plot geometry from its group and row counts. */
-export function layoutCahierSummaryPlot(groupCount: number, rowCount: number): CahierSummaryPlotLayout {
-  const safeGroupCount = Math.max(1, Math.floor(groupCount))
-  const safeRowCount = Math.max(1, Math.floor(rowCount))
-  const { margin, width } = CAHIER_SUMMARY_PLOT_FRAME
-  const groupHeight = SUMMARY_PLOT_BAR_HEIGHT + (safeRowCount - 1) * SUMMARY_PLOT_ROW_PITCH
-  const contentHeight = SUMMARY_PLOT_OUTER_PADDING * 2 +
-    safeGroupCount * groupHeight + (safeGroupCount - 1) * SUMMARY_PLOT_GROUP_GAP
-  const height = margin.top + contentHeight + margin.bottom
-  const firstGroupTop = margin.top + SUMMARY_PLOT_OUTER_PADDING
-  const groupCenters = Array.from({ length: safeGroupCount }, (_, index) =>
-    firstGroupTop + groupHeight / 2 + index * (groupHeight + SUMMARY_PLOT_GROUP_GAP),
-  )
-
-  return {
-    geometry: { width, height, margin },
-    groupCenters,
-    rowPitch: SUMMARY_PLOT_ROW_PITCH,
-    barHeight: SUMMARY_PLOT_BAR_HEIGHT,
-  }
 }
 
 /** A semantic legend entry declared by evidence and rendered by a figure. */

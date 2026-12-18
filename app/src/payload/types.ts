@@ -146,27 +146,10 @@ export type FamilleFigure = (typeof FAMILLES_FIGURE)[number]
  * relations) ; les familles pyramid et comparison-bars partagent la mécanique
  * composition sans ajouter de sémantique (ADR-0023).
  */
-export const FAMILLES_SEMANTIQUES = [
-  'scalar',
-  'composition',
-  'trajectory',
-  'distribution',
-  'relationship',
-  'list',
-] as const
 
-export type FamilleSemantique = (typeof FAMILLES_SEMANTIQUES)[number]
 
 /** The constrained rich-text node types — raw HTML is forbidden (parent #308). */
-export const TYPES_NOEUD_TEXTE_RICHE = [
-  'text',
-  'param',
-  'territoire',
-  'strong',
-  'link',
-] as const
 
-export type TypeNoeudTexteRiche = (typeof TYPES_NOEUD_TEXTE_RICHE)[number]
 
 /**
  * The canonical story keys per theme — the hermeticity registry (ADR-0020):
@@ -245,25 +228,6 @@ export interface NoeudLien {
 /** The constrained typed rich-text AST of a reading template. */
 export type NoeudTexteRiche = NoeudTexte | NoeudParam | NoeudTerritoire | NoeudGras | NoeudLien
 
-/** The subgroup's compact figure — a family + the indicator it renders. */
-export interface FigureSousGroupe {
-  family: FamilleFigure
-  /** An indicator the subgroup owns — the figure renders the subgroup's matter. */
-  indicator: string
-}
-
-/**
- * The resolved-histoire reading of a subgroup (parent #308): the explicit
- * story_key link (the app never infers it from names), the reading values
- * the template may reference (params) and the typed rich-text template.
- */
-export interface LectureSousGroupe {
-  story_key: string
-  params: string[]
-  template: NoeudTexteRiche[]
-  figure?: FigureSousGroupe
-}
-
 export interface SourceRecord {
   /** Stable source-record key; when nested this is the dataset anchor. */
   id?: string
@@ -305,7 +269,7 @@ export interface TerritoryMetadata {
 }
 
 /** A numeric parameter exposed by a source's methodology contract. */
-export interface SourceMethodologyFactor {
+interface SourceMethodologyFactor {
   key: string
   label: string
   value: number
@@ -313,7 +277,7 @@ export interface SourceMethodologyFactor {
 }
 
 /** Payload-owned explanation of how a source-derived measure is estimated. */
-export interface SourceMethodology {
+interface SourceMethodology {
   title: string
   summary: string
   factors: SourceMethodologyFactor[]
@@ -321,7 +285,7 @@ export interface SourceMethodology {
   notes: string[]
 }
 
-export interface SourceVintageRecord {
+interface SourceVintageRecord {
   id: string
   label: string
   version: string | null
@@ -332,7 +296,7 @@ export interface SourceVintageRecord {
   revisionHash?: string
 }
 
-export interface SourceClock {
+interface SourceClock {
   name: string
   frequency: string
   reference: string

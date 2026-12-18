@@ -16,7 +16,7 @@ const WHEEL_RATE = 0.01
 const LINE_HEIGHT = 16
 const PAGE_HEIGHT = 400
 
-export interface CahierScatterTick {
+interface CahierScatterTick {
   readonly value: number
   readonly digits: number
 }
@@ -39,7 +39,7 @@ export function visibleSpan(maximum: number, zoom: number): number {
 }
 
 /** Keep the window inside [0, maximum]. */
-export function clampOrigin(origin: number, maximum: number, span: number): number {
+function clampOrigin(origin: number, maximum: number, span: number): number {
   return Math.min(Math.max(0, origin), Math.max(0, maximum - span))
 }
 
@@ -67,7 +67,7 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
 }
 
 /** Decimal places that represent a tick step exactly (0,075 → three; 2,5 → one). */
-export function digitsForTickStep(step: number): number {
+function digitsForTickStep(step: number): number {
   if (!Number.isFinite(step) || step <= 0) return 0
   let digits = 0
   let scaled = step

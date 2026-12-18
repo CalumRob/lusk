@@ -26,7 +26,7 @@ export interface CahierPagination {
 }
 
 /** The page-sequencing fields shared by each theme's Cahier content. */
-export interface CahierPaginationContent {
+interface CahierPaginationContent {
   theme: Theme
   units: readonly { key: string; label: string }[]
 }
@@ -93,7 +93,7 @@ export interface CahierPageUnit {
   sections: readonly { key: string }[]
 }
 
-export interface CahierPageSelection {
+interface CahierPageSelection {
   /** `CahierPaginationEntry.key`, or `CAHIER_SOURCES_ENTRY_ID` for the Sources part. */
   key: string
   /** Element id to scroll to inside the Page, when the URL asks for one. */
@@ -101,7 +101,7 @@ export interface CahierPageSelection {
 }
 
 /** Le premier Page (jamais la partie Sources) quand rien n'est sélectionné. */
-export function premierePageKey(pagination: CahierPagination, units: readonly CahierPageUnit[]): string {
+function premierePageKey(pagination: CahierPagination, units: readonly CahierPageUnit[]): string {
   const first = pagination.entries.find((entry) => entry.key !== CAHIER_SOURCES_ENTRY_ID)?.key
   return first ?? units[0]?.key ?? pagination.entries[0]?.key ?? ''
 }

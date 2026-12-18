@@ -15,17 +15,17 @@
 
 import table from './libelles-v2.json'
 
-export interface LibelleAxeV2 {
+interface LibelleAxeV2 {
   readonly libelle: string
   readonly cles: Readonly<Record<string, string>>
 }
 
-export interface LibelleRessourceV2 {
+interface LibelleRessourceV2 {
   readonly libelle: string
   readonly axes: Readonly<Record<string, LibelleAxeV2>>
 }
 
-export interface LibellesV2 {
+interface LibellesV2 {
   readonly ressources: Readonly<Record<string, LibelleRessourceV2>>
 }
 

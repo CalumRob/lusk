@@ -388,7 +388,7 @@ export function deplacerBarre(spec: FigureBarsSpec, from: number, to: number): F
 }
 
 /** Le geste complet d'un glisser déposé (#1452), avec l'ordre dessiné des groupes pour partir du dessin. */
-export interface GlisserBarreSpec extends FigureBarDropGesture {
+interface GlisserBarreSpec extends FigureBarDropGesture {
   /** Les id des groupes dans l'ordre DESSINÉ (sous tri) : le glisser repart de là et bascule son niveau en manuel (#1490). */
   ordreDessineGroupes: readonly string[]
   /**
@@ -583,7 +583,7 @@ function copieBinding(territory: FigureTerritoryBinding): FigureTerritoryBinding
     : copierSource(territory)
 }
 
-export interface OptionsDevelopperSegment {
+interface OptionsDevelopperSegment {
   level: FigureLevel
   placement?: FigureBarPlacement
   source?: FigureTerritorySource

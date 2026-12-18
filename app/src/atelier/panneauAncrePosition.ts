@@ -4,7 +4,7 @@
  * place manque, toujours bornée au viewport.
  */
 
-export interface RectAncre { left: number; right: number; top: number; bottom: number }
+interface RectAncre { left: number; right: number; top: number; bottom: number }
 
 export function positionPanneau(
   a: RectAncre,

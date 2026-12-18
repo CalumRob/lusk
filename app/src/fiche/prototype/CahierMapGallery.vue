@@ -4,7 +4,7 @@ import 'viewerjs/dist/viewer.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { lockPageScroll } from './pageScrollLock'
 
-export interface CahierMapGalleryImage {
+interface CahierMapGalleryImage {
   key: string
   src: string
   alt: string

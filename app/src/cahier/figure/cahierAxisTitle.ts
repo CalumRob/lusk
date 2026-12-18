@@ -9,11 +9,11 @@
 
 export const CAHIER_AXIS_TITLE_LINE_HEIGHT = 14.4
 /** The title's left edge, in px, before its wrapped thickness. */
-export const CAHIER_AXIS_TITLE_LEFT = 8
+const CAHIER_AXIS_TITLE_LEFT = 8
 /** Gap between the title block and the axis tick labels. */
-export const CAHIER_AXIS_TITLE_GAP = 8
+const CAHIER_AXIS_TITLE_GAP = 8
 
-export interface WrappedAxisTitle {
+interface WrappedAxisTitle {
   readonly lines: readonly string[]
   readonly lineCount: number
   /** Longest line, in px — the vertical extent after rotation. */

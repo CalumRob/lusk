@@ -17,9 +17,9 @@ import { paletteCategorielleParDefaut } from './echellesCouleur'
 import { memeSourceFigure } from './core/source'
 import type { CahierFigureSpec, FigureColours, FigureEncoding } from './types'
 
-export type TypeCouleurFigure = 'numerique' | 'categoriel'
+type TypeCouleurFigure = 'numerique' | 'categoriel'
 
-export interface CategorieCouleur {
+interface CategorieCouleur {
   key: string
   label: string
   color: string

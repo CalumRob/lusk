@@ -32,7 +32,7 @@ import type { CelluleStatus } from './celluleStatus'
 /** Narrow factual descriptor copied from the validated native theme API read.
  * It is deliberately not a second metadata projection: only the producer's
  * resource label/shape/axes needed to bind already-validated rows are retained. */
-export interface NativeThemeFactAxis {
+interface NativeThemeFactAxis {
   name: string
   key: string
   label?: string
@@ -170,7 +170,7 @@ export interface Indicateur extends Omit<VintageStamp, 'vintage_version'> {
  * infers, US10), the SELECTED story key and the salience reason (`defaut` for
  * the always-on reading, the declared reason when a salience candidate fired).
  */
-export interface LectureResolueBase {
+interface LectureResolueBase {
   territoire: string
   type: TerritoireType
   theme: Theme
@@ -181,7 +181,7 @@ export interface LectureResolueBase {
   salience_reason: RaisonSaillance
 }
 
-export interface HistoireDemographie extends LectureResolueBase {
+interface HistoireDemographie extends LectureResolueBase {
   theme: 'demographie'
   story_key: 'trajectoire-demographique'
   solde_naturel: number
@@ -198,7 +198,7 @@ export interface HistoireDemographie extends LectureResolueBase {
   periode: string | null
 }
 
-export interface HistoireHabitat extends LectureResolueBase {
+interface HistoireHabitat extends LectureResolueBase {
   theme: 'habitat'
   story_key: 'etat-energetique-du-parc'
   /** Classification + parts de justification null sous le seuil n < 30 (suppression, R contract). */
@@ -219,7 +219,7 @@ export interface HistoireHabitat extends LectureResolueBase {
  * sante-et-taille). The activity label comes ALWAYS from the payload, never
  * hard-coded. Each row wears its vintage stamp (issue #74).
  */
-export interface HistoireEconomie extends LectureResolueBase, VintageStamp {
+interface HistoireEconomie extends LectureResolueBase, VintageStamp {
   theme: 'economie'
   story_key: 'ce-que-la-commune-abrite'
   /** La matière de la lecture — le top-5 replié (le rang est l'index). */
@@ -290,7 +290,7 @@ export interface HistoireEconomie extends LectureResolueBase, VintageStamp {
  * invariant holds. Classification null = incomplete window (never an
  * invented reading).
  */
-export interface HistoireMilieux extends LectureResolueBase {
+interface HistoireMilieux extends LectureResolueBase {
   theme: 'milieux'
   story_key: 'se-densifier-setaler-ou-sen-aller'
   /** La fenêtre partagée de la population (le bracket RP — "2017-2023"). */
@@ -342,7 +342,7 @@ export type Histoire = HistoireDemographie | HistoireHabitat | HistoireEconomie 
  * #162). The app's badge vocabulary (sigle → French nom) lives in the display
  * layer (fiche/apercu.ts), never here.
  */
-export const SIGLES_PROGRAMMES = [
+const SIGLES_PROGRAMMES = [
   'ACV',
   'PVD',
   'CRTE',
@@ -350,7 +350,7 @@ export const SIGLES_PROGRAMMES = [
   'ORT',
 ] as const
 
-export type SigleProgramme = (typeof SIGLES_PROGRAMMES)[number]
+type SigleProgramme = (typeof SIGLES_PROGRAMMES)[number]
 
 /**
  * One membership row (ADR-0013) — a territoire × programme at the programme's
@@ -364,19 +364,6 @@ export type SigleProgramme = (typeof SIGLES_PROGRAMMES)[number]
  * while the publication source is null by contract (the stale page metadata
  * is never cited — manifest #175).
  */
-export interface MembreProgramme {
-  territoire: string
-  type: 'commune' | 'epci'
-  sigle: SigleProgramme
-  /** Le rider « convention valant ORT » — TRUE sur les seules lignes de label ACV/PVD. */
-  convention_valant_ort: boolean
-  vintage_source: string
-  vintage_version: string
-  /** Date ISO — l'actualisation PAR LIGNE pour les lignes ORT, jamais null. */
-  vintage_date_reference: string
-  /** Date ISO, ou null pour les lignes ORT (la publication source est NA par contrat). */
-  vintage_date_publication: string | null
-}
 
 /**
  * One subvention aggregate row (ADR-0013, issue #176, contrat révisé #305) —
@@ -390,18 +377,6 @@ export interface MembreProgramme {
  * région rows the single annual total (programme_libl null). Every row wears
  * the SCDL weekly vintage stamp.
  */
-export interface SubventionProgramme {
-  territoire: string
-  type: TerritoireType
-  annee: number
-  /** Le domaine (libellé) sur les lignes communales, null sur les lignes agrégat. */
-  programme_libl: string | null
-  montant: number
-  vintage_source: string
-  vintage_version: string
-  vintage_date_reference: string
-  vintage_date_publication: string
-}
 
 /**
  * One native map membership entry (ADR-0013, #282) — acquired through the
@@ -410,7 +385,7 @@ export interface SubventionProgramme {
  * record distinct from `member: false` (the neutral no-data state, never a
  * non-member invented).
  */
-export interface MapMembershipProgramme {
+interface MapMembershipProgramme {
   territoire: string
   type: 'commune' | 'epci'
   sigle: SigleProgramme
@@ -464,75 +439,9 @@ export const territoiresFixture: Territoire[] = [
  * département: rang_dep null; région: all null). structure_age for 22001
  * exercises the multi-value key (detail = tranche d'âge).
  */
-const vintageDemographie = {
-  vintage_source: 'INSEE — Série historique du recensement',
-  vintage_version: '2023',
-  vintage_date_reference: '2023-01-01',
-  vintage_date_publication: '2026-06-30',
-}
 
 /** The ménages source — its own vintage (the reference source of taille_menages). */
-const vintageMenages = {
-  vintage_source: 'INSEE — Ménages (dossier complet)',
-  vintage_version: '2023',
-  vintage_date_reference: '2023-01-01',
-  vintage_date_publication: '2026-06-30',
-}
 
-export const indicateursDemographieFixture: Indicateur[] = [
-  // densite — 9 territoires, rangs ordinaux du R fixture (ADR-0015/0021 : une
-  // commune se classe dans SON EPCI — rang_epci ; un EPCI ou un département
-  // parmi ses pairs régionaux — rang_reg ; la région nulle part). L'ex æquo
-  // 29001/29002 (150 dans l'EPCI Y) partage la 1re place — competition ranking.
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'densite', detail: null, value: 200, unit: 'hab/km²', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22002', type: 'commune', theme: 'demographie', key: 'densite', detail: null, value: 50, unit: 'hab/km²', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '29001', type: 'commune', theme: 'demographie', key: 'densite', detail: null, value: 150, unit: 'hab/km²', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '29002', type: 'commune', theme: 'demographie', key: 'densite', detail: null, value: 150, unit: 'hab/km²', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '200000001', type: 'epci', theme: 'demographie', key: 'densite', detail: null, value: 133.33333333333334, unit: 'hab/km²', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '200000002', type: 'epci', theme: 'demographie', key: 'densite', detail: null, value: 150, unit: 'hab/km²', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '22', type: 'departement', theme: 'demographie', key: 'densite', detail: null, value: 133.33333333333334, unit: 'hab/km²', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '29', type: 'departement', theme: 'demographie', key: 'densite', detail: null, value: 150, unit: 'hab/km²', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '53', type: 'region', theme: 'demographie', key: 'densite', detail: null, value: 144.82758620689654, unit: 'hab/km²', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  // structure_age — the multi-value key (issue #390) : 14 lignes pour 22001 —
-  // 7 tranches d'âge × 2 sexes (F / M). `detail` reste la tranche ; `sex` porte
-  // le sexe. Chaque part = effectif du sexe / population (ici 0.6 F / 0.4 M par
-  // tranche, les 14 parts sommant à 1). Toutes les lignes partagent le rang du
-  // scalaire (le même motif que la machinerie).
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '<15', sex: 'F', value: 0.18, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '15-24', sex: 'F', value: 0.09, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '25-39', sex: 'F', value: 0.12, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '40-54', sex: 'F', value: 0.09, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '55-64', sex: 'F', value: 0.03, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '65-79', sex: 'F', value: 0.06, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '80+', sex: 'F', value: 0.03, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '<15', sex: 'M', value: 0.12, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '15-24', sex: 'M', value: 0.06, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '25-39', sex: 'M', value: 0.08, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '40-54', sex: 'M', value: 0.06, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '55-64', sex: 'M', value: 0.02, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '65-79', sex: 'M', value: 0.04, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'structure_age', detail: '80+', sex: 'M', value: 0.02, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  // evolution_1968 — the long-run series (1968 → 2023), a fraction with unit '%'
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.33333333333333331, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '22002', type: 'commune', theme: 'demographie', key: 'evolution_1968', detail: null, value: -0.33333333333333331, unit: '%', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '29001', type: 'commune', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.25, unit: '%', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '29002', type: 'commune', theme: 'demographie', key: 'evolution_1968', detail: null, value: -0.090909090909090912, unit: '%', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  { territoire: '200000001', type: 'epci', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.14285714285714285, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '200000002', type: 'epci', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.052631578947368418, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '22', type: 'departement', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.14285714285714285, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '29', type: 'departement', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.052631578947368418, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageDemographie },
-  { territoire: '53', type: 'region', theme: 'demographie', key: 'evolution_1968', detail: null, value: 0.076923076923076927, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageDemographie },
-  // taille_menages — its own reference source (ménages)
-  { territoire: '22001', type: 'commune', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.2941176470588234, unit: 'pers./ménage', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageMenages },
-  { territoire: '22002', type: 'commune', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.2285714285714286, unit: 'pers./ménage', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageMenages },
-  { territoire: '29001', type: 'commune', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.0857142857142859, unit: 'pers./ménage', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageMenages },
-  { territoire: '29002', type: 'commune', theme: 'demographie', key: 'taille_menages', detail: null, value: 1.9666666666666666, unit: 'pers./ménage', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageMenages },
-  { territoire: '200000001', type: 'epci', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.2829268292682925, unit: 'pers./ménage', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageMenages },
-  { territoire: '200000002', type: 'epci', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.0241379310344829, unit: 'pers./ménage', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageMenages },
-  { territoire: '22', type: 'departement', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.2829268292682925, unit: 'pers./ménage', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageMenages },
-  { territoire: '29', type: 'departement', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.0241379310344829, unit: 'pers./ménage', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageMenages },
-  { territoire: '53', type: 'region', theme: 'demographie', key: 'taille_menages', detail: null, value: 2.0917197452229299, unit: 'pers./ménage', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageMenages },
-]
 
 /**
  * Histoires — the rate-quadrant story (ADR-0011): the two annualized
@@ -540,17 +449,6 @@ export const indicateursDemographieFixture: Indicateur[] = [
  * Rates mirror the R fixture output (solde / 6 ans / population moyenne
  * × 1000, population moyenne = (pop_prec + pop) / 2).
  */
-export const histoiresDemographieFixture: Histoire[] = [
-  { territoire: '22001', type: 'commune', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 70, solde_migratoire: 30, taux_solde_naturel: 5.982905982905983, taux_solde_migratoire: 2.564102564102564, classification: 'attire-renouvelle' },
-  { territoire: '22002', type: 'commune', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: -20, solde_migratoire: -5, taux_solde_naturel: -8.080808080808081, taux_solde_migratoire: -2.02020202020202, classification: 'vide-meurt' },
-  { territoire: '29001', type: 'commune', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 20, solde_migratoire: 380, taux_solde_naturel: 1.19047619047619, taux_solde_migratoire: 22.61904761904762, classification: 'attire-renouvelle' },
-  { territoire: '29002', type: 'commune', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: -20, solde_migratoire: -380, taux_solde_naturel: -1.041666666666667, taux_solde_migratoire: -19.79166666666667, classification: 'vide-meurt' },
-  { territoire: '200000001', type: 'epci', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 50, solde_migratoire: 25, taux_solde_naturel: 3.527336860670194, taux_solde_migratoire: 1.763668430335097, classification: 'attire-renouvelle' },
-  { territoire: '200000002', type: 'epci', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 0, solde_migratoire: 0, taux_solde_naturel: 0, taux_solde_migratoire: 0, classification: 'vide-meurt' },
-  { territoire: '22', type: 'departement', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 50, solde_migratoire: 25, taux_solde_naturel: 3.527336860670194, taux_solde_migratoire: 1.763668430335097, classification: 'attire-renouvelle' },
-  { territoire: '29', type: 'departement', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 0, solde_migratoire: 0, taux_solde_naturel: 0, taux_solde_migratoire: 0, classification: 'vide-meurt' },
-  { territoire: '53', type: 'region', theme: 'demographie', story_key: 'trajectoire-demographique', groupe: 'trajectoire-demographique', salience_reason: 'defaut', periode: '2017-2023', solde_naturel: 50, solde_migratoire: 25, taux_solde_naturel: 0.9965122072700558, taux_solde_migratoire: 0.4982561036350279, classification: 'attire-renouvelle' },
-]
 
 /** Run report all-frais (the committed shape, CONTEXT.md §Run report). */
 export const runReportFraisFixture: RunReport = {
@@ -565,26 +463,8 @@ export const runReportFraisFixture: RunReport = {
 }
 
 /** Run report variant with one failed source (the freshness line's échec branch). */
-export const runReportEchecFixture: RunReport = {
-  mode: 'full',
-  timestamp: '2026-08-03T22:03:28Z',
-  statuts: [
-    { id: 'serie_historique', mode: 'cron', status: 'frais' },
-    { id: 'menages', mode: 'cron', status: 'échec' },
-    { id: 'age_detail', mode: 'cron', status: 'frais' },
-    { id: 'epci', mode: 'cron', status: 'frais' },
-  ],
-}
 
 /** Run report variant with a manual source (the freshness line's « à traiter » branch). */
-export const runReportManuelFixture: RunReport = {
-  mode: 'manuel',
-  timestamp: '2026-08-03T22:03:28Z',
-  statuts: [
-    { id: 'serie_historique', mode: 'cron', status: 'frais' },
-    { id: 'menages', mode: 'manuel', status: 'à traiter à la main' },
-  ],
-}
 
 /**
  * The shared vintage table (vintages.json) — one row per dataset of the run.
@@ -643,133 +523,16 @@ export const vintagesFixture: Vintage[] = [
  *  detail the app labels), the région 53 its scalars. DPE rows wear the
  *  rolling-base reference (null —
  *  ADR-0009), like the committed payload. */
-const vintageHabitatLogements = {
-  vintage_source: 'INSEE — Logements (dossier complet)',
-  vintage_version: '2023',
-  vintage_date_reference: '2023-01-01',
-  vintage_date_publication: '2026-06-30',
-}
 
 /** DVF — la médiane prix au m² (la référence du millésime le plus récent). */
-const vintageHabitatDvf = {
-  vintage_source: 'Étalab — DVF géolocalisées',
-  vintage_version: '2025',
-  vintage_date_reference: '2025-01-01',
-  vintage_date_publication: '2026-06-30',
-}
 
 /** DPE — la base roulante (ADR-0009) : la référence est null, jamais inventée. */
-const vintageHabitatDpe = {
-  vintage_source: 'ADEME — Observatoire DPE, logements existants',
-  vintage_version: '2024',
-  vintage_date_reference: null,
-  vintage_date_publication: '2026-06-30',
-}
 
-function ligneHabitat(
-  territoire: string,
-  type: Territoire['type'],
-  key: string,
-  detail: string | null,
-  value: number,
-  unit: string,
-  vintage: {
-    vintage_source: string
-    vintage_version: string
-    vintage_date_reference: string | null
-    vintage_date_publication: string
-  },
-): Indicateur {
-  return {
-    territoire,
-    type,
-    theme: 'habitat',
-    key,
-    detail,
-    value,
-    unit,
-    rang_epci: null,
-    rang_epci_n: null,
-    rang_dep: null,
-    rang_dep_n: null,
-    rang_reg: null,
-    rang_reg_n: null,
-    ...vintage,
-  }
-}
 
-const DETAILS_STATUT: { detail: string; valeur: number }[] = [
-  { detail: 'proprietaire', valeur: 0.62 },
-  { detail: 'hlm', valeur: 0.12 },
-  { detail: 'locataire_prive', valeur: 0.2 },
-  { detail: 'loge_gratuit', valeur: 0.06 },
-]
 
-const DETAILS_AGE_DU_BATI: { detail: string; valeur: number }[] = [
-  { detail: 'lt1919', valeur: 0.08 },
-  { detail: '1919_1945', valeur: 0.11 },
-  { detail: '1946_1970', valeur: 0.14 },
-  { detail: '1971_1990', valeur: 0.21 },
-  { detail: '1991_2005', valeur: 0.19 },
-  { detail: '2006_plus', valeur: 0.27 },
-]
 
-const DETAILS_TYPE: { detail: string; valeur: number }[] = [
-  { detail: 'maison', valeur: 0.68 },
-  { detail: 'appartement', valeur: 0.32 },
-]
 
-export const indicateursHabitatFixture: Indicateur[] = [
-  ...['principales', 'secondaires', 'vacants'].map((detail, i) =>
-    ligneHabitat('22001', 'commune', 'mix_logements', detail, [0.9, 0.07, 0.03][i]!, '%', vintageHabitatLogements),
-  ),
-  ...DETAILS_STATUT.map(({ detail, valeur }) =>
-    ligneHabitat('22001', 'commune', 'statut', detail, valeur, '%', vintageHabitatLogements),
-  ),
-  ...DETAILS_AGE_DU_BATI.map(({ detail, valeur }) =>
-    ligneHabitat('22001', 'commune', 'age_du_bati', detail, valeur, '%', vintageHabitatLogements),
-  ),
-  ...DETAILS_TYPE.map(({ detail, valeur }) =>
-    ligneHabitat('22001', 'commune', 'type', detail, valeur, '%', vintageHabitatLogements),
-  ),
-  ligneHabitat('22001', 'commune', 'prix_m2', null, 2450, '€/m²', vintageHabitatDvf),
-  ...['2021', '2022', '2023', '2024', '2025'].map((annee, i) =>
-    ligneHabitat('22001', 'commune', 'prix_m2', annee, 2100 + i * 90, '€/m²', vintageHabitatDvf),
-  ),
-  ligneHabitat('22001', 'commune', 'part_passoires', null, 0.13, '%', vintageHabitatDpe),
-  ...['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((etiquette, i) =>
-    ligneHabitat('22001', 'commune', 'distribution_dpe', etiquette, [0.05, 0.1, 0.15, 0.2, 0.2, 0.15, 0.15][i]!, '%', vintageHabitatDpe),
-  ),
-  ligneHabitat('53', 'region', 'part_passoires', null, 0.12, '%', vintageHabitatDpe),
-  ligneHabitat('53', 'region', 'prix_m2', null, 2400, '€/m²', vintageHabitatDvf),
-]
 
-export const histoiresHabitatFixture: Histoire[] = [
-  {
-    territoire: '22001',
-    type: 'commune',
-    theme: 'habitat',
-    story_key: 'etat-energetique-du-parc',
-    groupe: 'etat-energetique-du-parc',
-    salience_reason: 'defaut',
-    classification: 'parc-performant',
-    part_passoires: 0.13333333333333333,
-    part_abc: 0.5,
-    n_dpe: 90,
-  },
-  {
-    territoire: '53',
-    type: 'region',
-    theme: 'habitat',
-    story_key: 'etat-energetique-du-parc',
-    groupe: 'etat-energetique-du-parc',
-    salience_reason: 'defaut',
-    classification: 'parc-intermediaire',
-    part_passoires: 0.08704730274243572,
-    part_abc: 0.4590208416431279,
-    n_dpe: 737082,
-  },
-]
 
 /**
  * Économie fixture — the three indicator keys and the two Story keys, VALUES
@@ -781,30 +544,10 @@ export const histoiresHabitatFixture: Histoire[] = [
  */
 
 /** Flores A88 — the reference source of effectifs_salaires. */
-const vintageFlores = {
-  vintage_source:
-    "INSEE — Flores : nombre d'établissements et effectifs salariés par secteur d'activité (A88)",
-  vintage_version: '2024',
-  vintage_date_reference: '2024-12-31',
-  vintage_date_publication: '2026-03-31',
-}
 
 /** RP emploi — the reference source of chomage. */
-const vintageRpChomage = {
-  vintage_source:
-    'INSEE — Population active et chômage (dossier complet, principaux indicateurs, exploitation principale)',
-  vintage_version: '2023',
-  vintage_date_reference: '2023-01-01',
-  vintage_date_publication: '2026-07-15',
-}
 
 /** SIRENE régional — the reference source of eco_activites AND the two Stories. */
-const vintageSirene = {
-  vintage_source: 'data.bretagne.bzh — Base SIRENE — Région Bretagne',
-  vintage_version: '2026-04',
-  vintage_date_reference: '2026-03-31',
-  vintage_date_publication: '2026-05-01',
-}
 
 /**
  * The three Économie indicators (issue #131): « Taille » (effectifs_salaries,
@@ -812,25 +555,6 @@ const vintageSirene = {
  * EGSS) — FIXED multiplicity: one line per territory, the contract order
  * effectifs_salaries → chomage → eco_activites (INDICATEURS_ECONOMIE, theme_economie.R).
  */
-export const indicateursEconomieFixture: Indicateur[] = [
-  // la commune 22001 — les valeurs réelles du payload régénéré (rangs ordinaux)
-  { territoire: '22001', type: 'commune', theme: 'economie', key: 'effectifs_salaries', detail: null, value: 31, unit: 'salariés', rang_epci: 29, rang_epci_n: 38, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageFlores },
-  { territoire: '22001', type: 'commune', theme: 'economie', key: 'chomage', detail: null, value: 0.07117029606927434, unit: '%', rang_epci: 28, rang_epci_n: 38, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageRpChomage },
-  { territoire: '22001', type: 'commune', theme: 'economie', key: 'eco_activites', detail: null, value: 0.541095890410959, unit: '%', rang_epci: 2, rang_epci_n: 38, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSirene },
-  // l'EPCI (les lignes réelles de 200027027, remappées sur le 200000001 du fixture) —
-  // un EPCI se classe parmi TOUS les EPCIs bretons (rang_reg, ADR-0021)
-  { territoire: '200000001', type: 'epci', theme: 'economie', key: 'effectifs_salaries', detail: null, value: 6967, unit: 'salariés', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 40, rang_reg_n: 61, ...vintageFlores },
-  { territoire: '200000001', type: 'epci', theme: 'economie', key: 'chomage', detail: null, value: 0.08533735474411866, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 36, rang_reg_n: 61, ...vintageRpChomage },
-  { territoire: '200000001', type: 'epci', theme: 'economie', key: 'eco_activites', detail: null, value: 0.26564928642079977, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 28, rang_reg_n: 61, ...vintageSirene },
-  // le département 22 — parmi les départements (rang_reg)
-  { territoire: '22', type: 'departement', theme: 'economie', key: 'effectifs_salaries', detail: null, value: 199446, unit: 'salariés', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 4, rang_reg_n: 4, ...vintageFlores },
-  { territoire: '22', type: 'departement', theme: 'economie', key: 'chomage', detail: null, value: 0.09569409103288876, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 4, ...vintageRpChomage },
-  { territoire: '22', type: 'departement', theme: 'economie', key: 'eco_activites', detail: null, value: 0.24933991838991001, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 4, ...vintageSirene },
-  // la région 53 — aucun rang (nulle part, ADR-0015)
-  { territoire: '53', type: 'region', theme: 'economie', key: 'effectifs_salaries', detail: null, value: 1261149, unit: 'salariés', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageFlores },
-  { territoire: '53', type: 'region', theme: 'economie', key: 'chomage', detail: null, value: 0.09329395376073676, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageRpChomage },
-  { territoire: '53', type: 'region', theme: 'economie', key: 'eco_activites', detail: null, value: 0.22450225227303586, unit: '%', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSirene },
-]
 
 /**
  * The two Économie Stories (issue #120, RÉSOLUES par #312) — UNE lecture par
@@ -840,38 +564,6 @@ export const indicateursEconomieFixture: Indicateur[] = [
  * rang est l'index). Labels et nombres réels du payload reshapé — jamais codés
  * en dur.
  */
-export const histoiresEconomieFixture: Histoire[] = [
-  // 22001 — le top-5 de spécialisation (LQ) replié
-  {
-    territoire: '22001', type: 'commune', theme: 'economie', groupe: 'sante-et-taille', story_key: 'ce-que-la-commune-abrite', salience_reason: 'defaut',
-    top1_activity_code: '01.47Z', top1_activity_label: 'Élevage de volailles', top1_lq: 23.6794426899885, top1_n: 12, top1_part_parc: null,
-    top2_activity_code: '46.23Z', top2_activity_label: "Commerce de gros (commerce interentreprises) d'animaux vivants", top2_lq: 22.98966541398957, top2_n: 1, top2_part_parc: null,
-    top3_activity_code: '36.00Z', top3_activity_label: "Captage, traitement et distribution d'eau", top3_lq: 19.31473748535927, top3_n: 1, top3_part_parc: null,
-    top4_activity_code: '77.29Z', top4_activity_label: "Location et location-bail d'autres biens personnels et domestiques", top4_lq: 11.125619665014225, top4_n: 1, top4_part_parc: null,
-    top5_activity_code: '78.30Z', top5_activity_label: 'Autre mise à disposition de ressources humaines', top5_lq: 10.999995166326697, top5_n: 3, top5_part_parc: null,
-    ...vintageSirene,
-  },
-  // l'EPCI (les lignes réelles de 200027027, remappées)
-  {
-    territoire: '200000001', type: 'epci', theme: 'economie', groupe: 'sante-et-taille', story_key: 'ce-que-la-commune-abrite', salience_reason: 'defaut',
-    top1_activity_code: '08.93Z', top1_activity_label: 'Production de sel', top1_lq: 35.69822429466346, top1_n: 2, top1_part_parc: null,
-    top2_activity_code: '15.11Z', top2_activity_label: 'Apprêt et tannage des cuirs ; préparation et teinture des fourrures', top2_lq: 21.418934576798076, top2_n: 1, top2_part_parc: null,
-    top3_activity_code: '11.02B', top3_activity_label: 'Vinification', top3_lq: 17.84911214733173, top3_n: 1, top3_part_parc: null,
-    top4_activity_code: '50.30Z', top4_activity_label: 'Transports fluviaux de passagers', top4_lq: 17.84911214733173, top4_n: 1, top4_part_parc: null,
-    top5_activity_code: '25.92Z', top5_activity_label: "Fabrication d'emballages métalliques légers", top5_lq: 15.299238983427198, top5_n: 1, top5_part_parc: null,
-    ...vintageSirene,
-  },
-  // le département 22
-  {
-    territoire: '22', type: 'departement', theme: 'economie', groupe: 'sante-et-taille', story_key: 'ce-que-la-commune-abrite', salience_reason: 'defaut',
-    top1_activity_code: '01.22Z', top1_activity_label: 'Culture de fruits tropicaux et subtropicaux', top1_lq: 5.51753307681677, top1_n: 1, top1_part_parc: null,
-    top2_activity_code: '07.10Z', top2_activity_label: 'Extraction de minerais de fer', top2_lq: 5.51753307681677, top2_n: 1, top2_part_parc: null,
-    top3_activity_code: '08.91Z', top3_activity_label: "Extraction des minéraux chimiques et d'engrais minéraux", top3_lq: 5.51753307681677, top3_n: 1, top3_part_parc: null,
-    top4_activity_code: '14.20Z', top4_activity_label: "Fabrication d'articles en fourrure", top4_lq: 5.51753307681677, top4_n: 1, top4_part_parc: null,
-    top5_activity_code: '25.94Z', top5_activity_label: 'Fabrication de vis et de boulons', top5_lq: 5.51753307681677, top5_n: 1, top5_part_parc: null,
-    ...vintageSirene,
-  },
-]
 
 /**
  * Mobilité fixture (issue #142) — VALUES extracted from the REAL committed payload
@@ -950,7 +642,7 @@ const vintageStationnementVeloMobilite = {
  * dérive des lignes existantes (total_longueur ÷ reseaux.c_longueur — la
  * règle du « dans l'EPCI : X % » d'ADR-0015, jamais une seconde mesure).
  */
-export const indicateursOffreCyclableFixture: Indicateur[] = [
+const indicateursOffreCyclableFixture: Indicateur[] = [
   // ---- 22001 — la commune SANS aménagement : le zéro porté (un fait)
   { territoire: '22001', type: 'commune', theme: 'mobilite', key: 'offre_cyclable', detail: 'protege_longueur', value: 0, unit: 'km', rang_epci: 21, rang_epci_n: 38, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageReseauxMobilite },
   { territoire: '22001', type: 'commune', theme: 'mobilite', key: 'offre_cyclable', detail: 'protege_km_1000', value: 0, unit: 'km / 1 000 hab', rang_epci: 20, rang_epci_n: 38, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageReseauxMobilite },
@@ -1060,12 +752,6 @@ const DETAILS_COURBE_RACCORDEMENT_FIXTURE = [
 ] as const
 
 /** A literal raccordement fixture slice copied after artefact promotion (#487). */
-export const territoiresRaccordementFixture: Territoire[] = [
-  { territoire: '22001', type: 'commune', nom: 'Allineuc', departement: '22', epci: '200067460' },
-  { territoire: '200027027', type: 'epci', nom: 'CC Arc Sud Bretagne', departement: '56', epci: null },
-  { territoire: '22', type: 'departement', nom: 'Côtes-d’Armor', departement: '22', epci: null },
-  { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
-]
 
 /** Synthetic fixture identity derived from the current producer source record; not a new data publication. */
 const RACCORDEMENT_GTFS_FIXTURE_SOURCE = 'Lusk — matrice nationale de trajets GTFS planifiés entre arrêts communaux'
@@ -1200,13 +886,6 @@ export const indicateursRaccordementFixture: Indicateur[] = [
 export const histoiresMobiliteFixture: Histoire[] = []
 
 /** Le vintage CONSOENAF — le tampon de SA source de référence (manifest #171). */
-const vintageConsoenaf = {
-  vintage_source:
-    "Cerema — Consommation d'espaces naturels, agricoles et forestiers (CONSOENAF) 2011-2025 : indicateurs communaux (Fichiers Fonciers)",
-  vintage_version: '2025',
-  vintage_date_reference: '2025-01-01',
-  vintage_date_publication: '2026-07-24',
-}
 
 /**
  * Le vintage OCS-GE d'artificialisation — le tampon de SA source (manifest
@@ -1218,29 +897,8 @@ const vintageConsoenaf = {
  * combinée de ses deux départements (le span multi-dépt, la discipline du
  * mélange).
  */
-const vintageOcsge22 = {
-  vintage_source:
-    "IGN — OCS GE « surfaces artificialisées » v2.0 (Nouvelle Génération) — Côtes-d'Armor (22), millésime 2025",
-  vintage_version: '2025',
-  vintage_date_reference: '2025-01-01',
-  vintage_date_publication: '2026-07-03',
-}
 
-const vintageOcsge29 = {
-  vintage_source:
-    'IGN — OCS GE « surfaces artificialisées » v2.0 (Nouvelle Génération) — Finistère (29), millésime 2024',
-  vintage_version: '2024',
-  vintage_date_reference: '2024-01-01',
-  vintage_date_publication: '2026-06-12',
-}
 
-const vintageOcsgeRegion = {
-  vintage_source:
-    "IGN — OCS GE « surfaces artificialisées » v2.0 (Nouvelle Génération) — 22 (2021 · 2025) · 29 (2021 · 2024)",
-  vintage_version: '2025 · 2024',
-  vintage_date_reference: '2024-01-01',
-  vintage_date_publication: '2026-07-03',
-}
 
 /**
  * Indicateurs Milieux (issue #172 + #173, re-keyés par la spec #225) — VALUES
@@ -1255,54 +913,6 @@ const vintageOcsgeRegion = {
  * le bloc (la story porte la trajectoire). Les deux lignes de l'état partagent
  * le rang du territoire (l'état à M3, le même rang que la série annuelle).
  */
-export const indicateursMilieuxFixture: Indicateur[] = [
-  // ---- 22001 — l'état complet + la série annuelle complète. Rangs ordinaux
-  // directionnels (ADR-0015) : artif_par_habitant et conso_enaf_annuel sont
-  // low-is-good — dans l'EPCI X, 22002 (900 m²/hab) est 1er devant 22001 (2250).
-{ territoire: '22001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 2250, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-{ territoire: '22001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2025', value: 2550, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-// les autres millésimes du jeu (35 : 2020/2023 · 56 : 2022/2024) — chaque
-// détail déclaré par la métadonnée est publié quelque part (la parité #318)
-{ territoire: '22001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2020', value: 2180, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-{ territoire: '22001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2022', value: 2320, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-{ territoire: '22001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2023', value: 2410, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2011', value: 12, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2012', value: 8, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2013', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2014', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2015', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2016', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2017', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2018', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2019', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2020', value: 10, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2021', value: 6, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2022', value: 5, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2023', value: 8, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  { territoire: '22001', type: 'commune', theme: 'milieux', key: 'conso_enaf_annuel', detail: '2024', value: 4.3202, unit: 'ha', rang_epci: 1, rang_epci_n: 1, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageConsoenaf },
-  // ---- les autres communes : l'état seul (la série annuelle est exercée sur
-  // 22001 — la forme multi-lignes du contrat)
-  { territoire: '22002', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 900, unit: 'm²/hab', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-  { territoire: '22002', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2025', value: 855, unit: 'm²/hab', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge22 },
-  { territoire: '29001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 500, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge29 },
-  { territoire: '29001', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2024', value: 530, unit: 'm²/hab', rang_epci: 2, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge29 },
-  { territoire: '29002', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 400, unit: 'm²/hab', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge29 },
-  { territoire: '29002', type: 'commune', theme: 'milieux', key: 'artif_par_habitant', detail: '2024', value: 403, unit: 'm²/hab', rang_epci: 1, rang_epci_n: 2, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsge29 },
-  // ---- les agrégats (les sommes des communes — la forme du contrat) : les
-  // EPCIs se comparent entre eux (rang_reg), jamais dans un département
-  { territoire: '200000001', type: 'epci', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 1500, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageOcsge22 },
-  { territoire: '200000001', type: 'epci', theme: 'milieux', key: 'artif_par_habitant', detail: '2025', value: 1750, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageOcsge22 },
-  { territoire: '200000002', type: 'epci', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 420, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageOcsge29 },
-  { territoire: '200000002', type: 'epci', theme: 'milieux', key: 'artif_par_habitant', detail: '2024', value: 410, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageOcsge29 },
-  { territoire: '22', type: 'departement', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 1500, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageOcsge22 },
-  { territoire: '22', type: 'departement', theme: 'milieux', key: 'artif_par_habitant', detail: '2025', value: 1750, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 2, rang_reg_n: 2, ...vintageOcsge22 },
-  { territoire: '29', type: 'departement', theme: 'milieux', key: 'artif_par_habitant', detail: '2021', value: 420, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageOcsge29 },
-  { territoire: '29', type: 'departement', theme: 'milieux', key: 'artif_par_habitant', detail: '2024', value: 425, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: 1, rang_reg_n: 2, ...vintageOcsge29 },
-  // la région (53) : la fenêtre multi-dépt n'a pas de paire d'années unique —
-  // les lignes portent les noms des états (M2/M3), jamais une année inventée
-  { territoire: '53', type: 'region', theme: 'milieux', key: 'artif_par_habitant', detail: 'M2', value: 750, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsgeRegion },
-  { territoire: '53', type: 'region', theme: 'milieux', key: 'artif_par_habitant', detail: 'M3', value: 830, unit: 'm²/hab', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOcsgeRegion },
-]
 
 /**
  * Les Stories Milieux (issue #174, ADR-0014, re-keyées par la spec #225) —
@@ -1321,17 +931,6 @@ export const indicateursMilieuxFixture: Indicateur[] = [
  * grandit mais se densifie (ratio < 1, delta < 0), 200000002 se vide avec une
  * renaturation MESURÉE (artif_m3 < artif_m2, ratio < 1, delta < 0).
  */
-export const histoiresMilieuxFixture: Histoire[] = [
-  { territoire: '22001', type: 'commune', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2025', delta_population: 200, taux_variation_population: 14.4927536231884, artif_m2: 240, artif_m3: 300, artif_m2_par_habitant: 2250, artif_m3_par_habitant: 2550, trajectoire_artif_par_habitant: 1.1333333333333333, classification: 'grandir-en-setalant' },
-  { territoire: '22002', type: 'commune', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2025', delta_population: 100, taux_variation_population: 13.3333333333333, artif_m2: 120, artif_m3: 129, artif_m2_par_habitant: 900, artif_m3_par_habitant: 855, trajectoire_artif_par_habitant: 0.95, classification: 'grandir-en-se-densifiant' },
-  { territoire: '29001', type: 'commune', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2024', delta_population: -150, taux_variation_population: -8.26446280991736, artif_m2: 150, artif_m3: 155, artif_m2_par_habitant: 500, artif_m3_par_habitant: 530, trajectoire_artif_par_habitant: 1.06, classification: 'sen-aller-et-consommer-quand-meme' },
-  { territoire: '29002', type: 'commune', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2024', delta_population: -10, taux_variation_population: -1.82149362477231, artif_m2: 100, artif_m3: 100.75, artif_m2_par_habitant: 400, artif_m3_par_habitant: 403, trajectoire_artif_par_habitant: 1.0075, classification: 'sen-aller-et-consommer-quand-meme' },
-  { territoire: '200000001', type: 'epci', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2025', delta_population: 300, taux_variation_population: 14.0845070422535, artif_m2: 360, artif_m3: 435, artif_m2_par_habitant: 1500, artif_m3_par_habitant: 1750, trajectoire_artif_par_habitant: 1.1666666666666667, classification: 'grandir-en-setalant' },
-  { territoire: '200000002', type: 'epci', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2024', delta_population: -160, taux_variation_population: -6.00600600600601, artif_m2: 250, artif_m3: 246, artif_m2_par_habitant: 420, artif_m3_par_habitant: 410, trajectoire_artif_par_habitant: 0.9761904761904762, classification: 'les-departs-laissent-la-place-a-la-renaturation' },
-  { territoire: '22', type: 'departement', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2025', delta_population: 300, taux_variation_population: 14.0845070422535, artif_m2: 360, artif_m3: 435, artif_m2_par_habitant: 1500, artif_m3_par_habitant: 1750, trajectoire_artif_par_habitant: 1.1666666666666667, classification: 'grandir-en-setalant' },
-  { territoire: '29', type: 'departement', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2024', delta_population: -160, taux_variation_population: -6.00600600600601, artif_m2: 250, artif_m3: 252, artif_m2_par_habitant: 420, artif_m3_par_habitant: 425, trajectoire_artif_par_habitant: 1.011904761904762, classification: 'sen-aller-et-consommer-quand-meme' },
-  { territoire: '53', type: 'region', theme: 'milieux', story_key: 'se-densifier-setaler-ou-sen-aller', groupe: 'artificialisation', salience_reason: 'defaut', periode_pop: '2017-2023', periode_artif: '2021-2025 (22) · 2021-2024 (29)', delta_population: 140, taux_variation_population: 0.9, artif_m2: 610, artif_m3: 690, artif_m2_par_habitant: 750, artif_m3_par_habitant: 830, trajectoire_artif_par_habitant: 1.1066666666666667, classification: 'grandir-en-setalant' },
-]
 
 /**
  * Programmes canonical tables (ADR-0013) — VALUES mirror the R-side contract
@@ -1348,49 +947,15 @@ export const histoiresMilieuxFixture: Histoire[] = [
  */
 
 /** Le vintage des labels/contrats ANCT — le tampon de SA source (manifest #175). */
-const vintageAcv = {
-  vintage_source:
-    'ANCT — Programme Action cœur de ville : liste des communes sélectionnées (COG 2025)',
-  vintage_version: '2025',
-  vintage_date_reference: '2025-01-01',
-  vintage_date_publication: '2025-09-24',
-}
 
-const vintagePvd = {
-  vintage_source:
-    'ANCT — Programme Petites villes de demain : liste des communes sélectionnées (COG 2025)',
-  vintage_version: '2025',
-  vintage_date_reference: '2025-01-01',
-  vintage_date_publication: '2026-04-27',
-}
 
-const vintageCrte = {
-  vintage_source:
-    "ANCT — Contrat de relance et de transition écologique : suivi du périmètre (COG 2025), les groupements couverts par CRTE",
-  vintage_version: '2025',
-  vintage_date_reference: '2025-07-17',
-  vintage_date_publication: '2025-09-24',
-}
 
-const vintageTi = {
-  vintage_source:
-    "ANCT/Banque des Territoires — liste des Territoires d'industrie et des communes concernées (les territoires arrêtés fin 2022)",
-  vintage_version: '2022',
-  vintage_date_reference: '2022-12-31',
-  vintage_date_publication: '2025-09-30',
-}
 
 /**
  * Le vintage ORT — la version du JEU est dérivée du mois de l'actualisation
  * maximale des lignes (base `contenu_date`, #1113) ; chaque ligne garde sa date
  * de référence propre et la publication reste null (manifest #175).
  */
-const vintageOrt = {
-  vintage_source:
-    'DGALN/ANCT — Liste des communes couvertes par des opérations de revitalisation de territoire (ORT) : conventions signées (classeur XLSX, feuille « Suivi conventions »)',
-  vintage_version: '2026-07',
-  vintage_date_publication: null as string | null,
-}
 
 /**
  * Les lignes d'adhésion (ADR-0013) : ACV/PVD ancrées à la commune, CRTE/TI à
@@ -1399,28 +964,8 @@ const vintageOrt = {
  * commune 22001 (ACV) porte le rider « convention valant ORT » sur SA ligne de
  * label, jamais une seconde ligne ORT. Triées par sigle (le tri R).
  */
-export const membresProgrammesFixture: MembreProgramme[] = [
-  // ACV — 22001 lauréate, rider « convention valant ORT » true
-  { territoire: '22001', type: 'commune', sigle: 'ACV', convention_valant_ort: true, ...vintageAcv },
-  // PVD — 22002 lauréate, sans rider
-  { territoire: '22002', type: 'commune', sigle: 'PVD', convention_valant_ort: false, ...vintagePvd },
-  // CRTE — l'EPCI X signataire
-  { territoire: '200000001', type: 'epci', sigle: 'CRTE', convention_valant_ort: false, ...vintageCrte },
-  // Territoires d'industrie — l'EPCI Y
-  { territoire: '200000002', type: 'epci', sigle: "Territoires d'industrie", convention_valant_ort: false, ...vintageTi },
-  // ORT — la commune 29001 non labellisée + son EPCI, actualisation par ligne
-  { territoire: '29001', type: 'commune', sigle: 'ORT', convention_valant_ort: false, ...vintageOrt, vintage_date_reference: '2026-07-15' },
-  { territoire: '200000002', type: 'epci', sigle: 'ORT', convention_valant_ort: false, ...vintageOrt, vintage_date_reference: '2026-07-15' },
-]
 
 /** Le vintage hebdomadaire SCDL — la source de référence des agrégats (#176). */
-const vintageSubventions = {
-  vintage_source:
-    'Région Bretagne — subventions attribuées (SCDL), data.bretagne.bzh, rafraîchi chaque semaine',
-  vintage_version: '2026-08-05',
-  vintage_date_reference: '2026-08-05',
-  vintage_date_publication: '2026-08-05',
-}
 
 /**
  * Les agrégats de subventions (ADR-0013, #176, contrat révisé #305) : les
@@ -1432,13 +977,6 @@ const vintageSubventions = {
  * sont DÉLIBÉRÉMENT dans l'ordre du payload R (non triés) : le tri décroissant
  * est l'affaire de l'app (issue #305), le fixture doit pouvoir le débusquer.
  */
-export const subventionsProgrammesFixture: SubventionProgramme[] = [
-  { territoire: '22001', type: 'commune', annee: 2025, programme_libl: 'Agriculture', montant: 15000, ...vintageSubventions },
-  { territoire: '22001', type: 'commune', annee: 2025, programme_libl: 'Développement économique', montant: 30000, ...vintageSubventions },
-  { territoire: '200000001', type: 'epci', annee: 2025, programme_libl: null, montant: 45000, ...vintageSubventions },
-  { territoire: '22', type: 'departement', annee: 2025, programme_libl: null, montant: 300000, ...vintageSubventions },
-  { territoire: '53', type: 'region', annee: 2025, programme_libl: null, montant: 2000000, ...vintageSubventions },
-]
 
 /**
  * Le cohort NATIF de la carte pour l'onglet programmes (#282, #893) — la
@@ -1447,16 +985,6 @@ export const subventionsProgrammesFixture: SubventionProgramme[] = [
  * quand l'enregistrement est absent (no_record — jamais false inventé). Les
  * sigles/ancrages suivent les lignes membres ci-dessus.
  */
-export const mapMembershipsProgrammesFixture: MapMembershipProgramme[] = [
-  { territoire: '22001', type: 'commune', sigle: 'ACV', availability: 'observed', member: true, rider: 'convention valant ORT', relationships: [], summaries: [] },
-  { territoire: '22002', type: 'commune', sigle: 'PVD', availability: 'observed', member: true, rider: null, relationships: [], summaries: [] },
-  { territoire: '29001', type: 'commune', sigle: 'ORT', availability: 'observed', member: true, rider: null, relationships: [], summaries: [] },
-  // no_record : l'absence d'enregistrement reste distincte de non-membre
-  { territoire: '29002', type: 'commune', sigle: 'ACV', availability: 'no_record', member: null, rider: null, relationships: [], summaries: [] },
-  { territoire: '200000001', type: 'epci', sigle: 'CRTE', availability: 'observed', member: true, rider: null, relationships: [], summaries: [] },
-  { territoire: '200000002', type: 'epci', sigle: "Territoires d'industrie", availability: 'observed', member: true, rider: null, relationships: [], summaries: [] },
-  { territoire: '200000002', type: 'epci', sigle: 'ORT', availability: 'observed', member: true, rider: null, relationships: [], summaries: [] },
-]
 
 /**
  * Les faits natifs de subvention de la carte (#893) — les lignes
@@ -1464,13 +992,6 @@ export const mapMembershipsProgrammesFixture: MapMembershipProgramme[] = [
  * que la carte lit via `mapGrantFacts` (ordered_series). Une ligne à
  * `value: null` reste ABSENTE de la carte — jamais un zéro inventé.
  */
-export const mapGrantFactsProgrammesFixture: Indicateur[] = [
-  { territoire: '22001', type: 'commune', theme: 'programmes', key: 'subventions_annuelles', detail: '2025', dimension: '2025', value: 45000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '22002', type: 'commune', theme: 'programmes', key: 'subventions_annuelles', detail: '2025', dimension: '2025', value: null, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '200000001', type: 'epci', theme: 'programmes', key: 'subventions_annuelles', detail: '2025', dimension: '2025', value: 45000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '22', type: 'departement', theme: 'programmes', key: 'subventions_annuelles', detail: '2025', dimension: '2025', value: 300000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '53', type: 'region', theme: 'programmes', key: 'subventions_annuelles', detail: '2025', dimension: '2025', value: 2000000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-]
 
 /**
  * Les FAITS DU THÈME Programmes et subventions (#408) — le miroir app de la
@@ -1485,22 +1006,6 @@ export const mapGrantFactsProgrammesFixture: Indicateur[] = [
  * fixture — la migration ne perd aucune valeur. Aucun rang : les faits
  * d'action publique ne sont pas un classement de désirabilité.
  */
-export const indicateursProgrammesFixture: Indicateur[] = [
-  // ---- couverture_programmes : les lignes d'adhésion au niveau d'ancrage
-  { territoire: '22001', type: 'commune', theme: 'programmes', key: 'couverture_programmes', detail: 'ACV', value: 1, unit: 'adhésion', rider: 'convention valant ORT', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageAcv },
-  { territoire: '22002', type: 'commune', theme: 'programmes', key: 'couverture_programmes', detail: 'PVD', value: 1, unit: 'adhésion', rider: null, rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintagePvd },
-  { territoire: '200000001', type: 'epci', theme: 'programmes', key: 'couverture_programmes', detail: 'CRTE', value: 1, unit: 'adhésion', rider: null, rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageCrte },
-  // ORT — l'actualisation PAR LIGNE comme référence, publication null (contrat)
-  { territoire: '29001', type: 'commune', theme: 'programmes', key: 'couverture_programmes', detail: 'ORT', value: 1, unit: 'adhésion', rider: null, rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageOrt, vintage_date_reference: '2026-07-15', vintage_date_publication: null },
-  // ---- subventions_annuelles : le total annuel poolé (dimension = l'année)
-  { territoire: '22001', type: 'commune', theme: 'programmes', key: 'subventions_annuelles', detail: null, dimension: '2025', value: 45000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '200000001', type: 'epci', theme: 'programmes', key: 'subventions_annuelles', detail: null, dimension: '2025', value: 45000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '22', type: 'departement', theme: 'programmes', key: 'subventions_annuelles', detail: null, dimension: '2025', value: 300000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '53', type: 'region', theme: 'programmes', key: 'subventions_annuelles', detail: null, dimension: '2025', value: 2000000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  // ---- subventions_par_domaine : la ventilation communale COMPLÈTE (#305)
-  { territoire: '22001', type: 'commune', theme: 'programmes', key: 'subventions_par_domaine', detail: 'Agriculture', dimension: '2025', value: 15000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-  { territoire: '22001', type: 'commune', theme: 'programmes', key: 'subventions_par_domaine', detail: 'Développement économique', dimension: '2025', value: 30000, unit: '€', rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null, ...vintageSubventions },
-]
 
 /**
  * La DÉRIVATION EN ÉCHELLE (issue #181) — le fixture de l'échelle qui étend le
@@ -1529,15 +1034,6 @@ export const indicateursProgrammesFixture: Indicateur[] = [
  */
 
 /** Le référentiel de l'échelle : le fixture partagé + l'EPCI Z transversal et ses deux communes. */
-export const territoiresLadderFixture: Territoire[] = [
-  ...territoiresFixture,
-  { territoire: '22003', type: 'commune', nom: 'Commune E', departement: '22', epci: '200000003' },
-  { territoire: '29003', type: 'commune', nom: 'Commune F', departement: '29', epci: '200000003' },
-  // L'EPCI transversal — comme Redon Agglomération : son champ `departement`
-  // est SON département « maison » (le préfixe du SIREN), jamais une
-  // appartenance exclusive — la dérivation ne le lit pas.
-  { territoire: '200000003', type: 'epci', nom: 'EPCI Z', departement: '22', epci: null },
-]
 
 /**
  * The per-file charger built from a full fixture payload � the T2 test seam

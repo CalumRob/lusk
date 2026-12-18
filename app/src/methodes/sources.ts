@@ -27,7 +27,7 @@
 import type { Theme } from '@/payload/types'
 
 /** Les faits éditoriaux d'une source — la moitié « auteur » du registre. */
-export interface SourceEditoriale {
+interface SourceEditoriale {
   /** Le nom d'affichage du jeu de données (l'en-tête de la table, ADR-0022). */
   nom: string
   /** Le libellé éditorial de la ligne vintage — le label de la ligne enfant
@@ -54,11 +54,6 @@ export interface SourceEditoriale {
  */
 export function datasetDeSource(id: string): string {
   return SOURCES_METHODES[id]?.dataset ?? id
-}
-
-/** Stable editorial source descriptions keyed by producer/API source identity. */
-export const DESCRIPTIONS_SOURCES: Readonly<Record<string, string>> = {
-  subventions_scdl: 'Région Bretagne',
 }
 
 /** La fenêtre glissante des millésimes DVF — l'expansion du manifeste (dvf.R). */

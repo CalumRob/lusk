@@ -315,7 +315,7 @@ export interface CarteAcquise {
   readonly sourcesLigne: string
 }
 
-export interface OptionsAcquisitionCarte {
+interface OptionsAcquisitionCarte {
   readonly ressource: RessourceCarte
   readonly coordonnees: Readonly<Record<string, string>>
   readonly reference: Reference

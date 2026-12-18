@@ -17,7 +17,7 @@ export interface MesureTexte {
   espace(police: string, taillePt: number): number
 }
 
-export interface OptionsPliage {
+interface OptionsPliage {
   readonly police: string
   readonly taillePt: number
   readonly largeurMax: number
@@ -26,7 +26,7 @@ export interface OptionsPliage {
   readonly casserMotsLongs?: boolean
 }
 
-export interface LigneMesuree {
+interface LigneMesuree {
   readonly texte: string
   readonly largeur: number
 }
@@ -85,31 +85,12 @@ export function plierTexte(
 }
 
 /** Number of laid-out lines; does not include the line box height. */
-export function nombreLignes(
-  texte: string,
-  mesure: MesureTexte,
-  options: OptionsPliage,
-): number {
-  return plierTexte(texte, mesure, options).length
-}
 
 /**
  * Two-line test used by the approved comparison heading. The caller includes
  * the prefix width in `largeurMax` for the first line.
  */
-export function tientEnDeuxLignes(
-  texte: string,
-  mesure: MesureTexte,
-  options: OptionsPliage,
-): boolean {
-  return nombreLignes(texte, mesure, options) <= 2
-}
 
-export function largeurMaxLigne(
-  lignes: readonly LigneMesuree[],
-): number {
-  return lignes.reduce((max, ligne) => Math.max(max, ligne.largeur), 0)
-}
 
 /** Single-line measured ellipsis for the compact territory table header only. */
 export function tronquerParMesure(

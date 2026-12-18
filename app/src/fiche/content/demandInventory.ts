@@ -32,7 +32,7 @@ import { sousGroupesFiche } from './ficheGrammar'
  *  bounded read's own lifecycle. Never inferred from a missing fact. */
 export type ChapitreDemandStatus = 'idle' | 'loading' | 'ready' | 'error'
 
-export interface ChapterDemandInventory {
+interface ChapterDemandInventory {
   /** The app grammar subgroup key that owns these indicators. */
   key: string
   /** Producer indicator identities this chapter displays, in grammar order. */

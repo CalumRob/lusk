@@ -9,7 +9,7 @@
 import type { FigureBarWidth } from './types'
 
 /** L'écart entre sous-barres d'un même créneau (#1452). */
-export const ECART_SOUS_BARRES = 4
+const ECART_SOUS_BARRES = 4
 
 export interface SousBarreCreneau {
   /** Position dans le créneau (0..n-1). */

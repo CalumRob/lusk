@@ -13,7 +13,7 @@ import type { TerritoireType } from '@/payload/types'
 export const PARAM_THEME = 'theme'
 
 /** La référence minimale d'un territoire pour construire un lien de la couture. */
-export interface RefTerritoire {
+interface RefTerritoire {
   territoire: string
   type: TerritoireType
 }

@@ -42,7 +42,7 @@ export function cleLegendeAlpha(cle: string, alpha: number | undefined): string 
 }
 
 /** La part d'une entrée de légende qui la distingue à l'œil : libellé, couleur résolue, alpha effectif. */
-export interface IdentiteEntreeLegende {
+interface IdentiteEntreeLegende {
   label: string
   color: string
   alpha?: number

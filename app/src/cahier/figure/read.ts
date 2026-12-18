@@ -18,7 +18,7 @@ import { compositionMarquePourSpec } from './core/registreCompositions'
 import type { FigureDiscoveryResource } from './discovery'
 import type { CahierFigureSpec, FigureLevel } from './types'
 
-export type { AcquisitionOptions }
+
 export type { CelluleRefRead }
 
 /** Niveau de lecture effectif d'une Figure (le territoire du Cahier porte son propre type). */

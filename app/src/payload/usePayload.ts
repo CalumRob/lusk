@@ -62,14 +62,14 @@ export type ChargerFichier = (fichier: Fichier) => Promise<unknown>
 
 export const PAYLOAD_CHARGER_KEY: InjectionKey<ChargerFichier> = Symbol('payload-charger')
 
-export interface EtatPayload {
+interface EtatPayload {
   payload: Ref<Payload>
   erreur: Ref<PayloadError | null>
   chargement: Ref<boolean>
   recharger: () => void
 }
 
-export interface OptionsUsePayload {
+interface OptionsUsePayload {
   /** The wait-set — the files this consumer BLOCKS on. Default = retained files. */
   attendre?: Fichier[] | Ref<Fichier[]>
   /** Files to start for this store. Defaults to `attendre`, or retained files
@@ -269,7 +269,7 @@ function creerMagasin(chargerInjecte: ChargerFichier | null): Magasin {
 /** The one shared store for the production app — one fetch per session. */
 let magasinPartage: Magasin | null = null
 
-export interface MagasinPayload {
+interface MagasinPayload {
   payload: Ref<Payload>
   etats: Map<Fichier, EntreeFichier>
   demarrer: (fichiers?: readonly Fichier[]) => void

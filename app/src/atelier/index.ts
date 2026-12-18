@@ -6,29 +6,5 @@
  * indicator value into a fiche, a Page d'indicateur or a map.
  */
 
-export {
-  DEFAULT_TITLE, STATE_VERSION, cellKey, emptyAtelierState, isValidAtelierState, nextBlockId,
-} from './state'
-export type {
-  AtelierBlock, AtelierLevel, AtelierState, Attribute, AttributeBinding, Binding, CellRef,
-  FigureBlock, FigureSpec, FigureType, FormuleBinding, Littoral, OverlayLevel, ProseBlock,
-  ValueThreshold,
-} from './state'
-
-export { LINK_PARAM, decodeAtelierLink, defaultCodec, encodeAtelierLink } from './linkCodec'
-export type { Codec, DecodedAtelierLink } from './linkCodec'
-
-export { acquireCellules, acquireDocumentCellules, planifierLecturesPage } from './acquisition'
-export type { AcquisitionOptions } from '@/cellules'
-
-export { joinFigures } from './join'
-export type {
-  ExcludedPoint, FigureTerritory, JoinOptions, NonTracee, PlottedPoint, PlottedValues, RenderedFigure,
-} from './join'
-
-export type {
-  AdmittedCohort, CelluleDemand, CohortAvailability, CohortSource, CohortValue, DiscoveryResource,
-} from './types'
-export type {
-  CelluleCoordinate, CelluleCoordinateValue, CelluleDeclaration,
-} from '@/donnees'
+export { nextBlockId } from './state'
+export type { AtelierBlock } from './state'

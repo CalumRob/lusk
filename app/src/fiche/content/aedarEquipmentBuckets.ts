@@ -20,7 +20,7 @@ export function aedarEquipmentShareMeasureKey(horizonMinutes: number, mode: Aeda
 }
 
 export type AedarEquipmentBucketKey = typeof AEDAR_EQUIPMENT_BUCKET_ORDER[number]
-export interface AedarEquipmentType { typequ: string; label: string }
+interface AedarEquipmentType { typequ: string; label: string }
 export interface AedarEquipmentBucket {
   key: AedarEquipmentBucketKey
   label: string

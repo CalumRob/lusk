@@ -32,7 +32,7 @@ export interface CategorieReference {
   label: string
 }
 
-export interface AttributReference {
+interface AttributReference {
   key: string
   label: string
   /** Niveaux où l'attribut peut exister ; la donnée décide ensuite. */

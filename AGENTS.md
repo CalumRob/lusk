@@ -98,11 +98,10 @@ UNTRACKED — the whitelist `.gitignore` keeps them out of the repo; never commi
 Layers, cheapest first:
 
 1. **Always-on, zero tokens.** `npm --prefix app run verify:detector` (~1 s warm), which pins
-   `npx --yes impeccable@4.9.2 detect app/src`. The 11 findings below are **known debt** recorded
-   for the DESIGN.md v2 campaign (#511), not a clean result and not an acceptance waiver. A scan
-   is clean only when it reports **exactly those 11** (same file/rule/line) and no new finding;
-   a raw zero means the wrong engine ran. Pinning matters: `4.10.0` retired the `[side-tab]` regex
-   rule and reports 0, so an unpinned `npx impeccable detect` silently contradicts this baseline.
+   `npx --yes impeccable@4.9.2 detect app/src`. Clean means the command exits 0 and prints only its
+   scan header (no finding count line); any finding prints `N anti-patterns found.` and exits
+   non-zero, which blocks. Pinning matters: `4.10.0` prints the same header and also exits 0, but it
+   retired the `[side-tab]` regex rule, so only the version pin guarantees the right engine ran.
    Workers get this as a dispatch-brief line; reviewers run it scoped to the diff. It parses `.vue`
    SFCs natively.
 2. **Design standards + review.** Root `DESIGN.md` is the single source of truth for visual
@@ -132,17 +131,15 @@ by the orchestrator, never standing. `fortify` = edge-state inventory → issue 
 DESIGN.md v2 audit (#511). Mechanically checkable rules get vendored into repo docs so code-review
 can cite them; method depth stays in the skills. No intent personas/subagents.
 
-**Known baseline:** 11 detector findings on current code (mostly `[side-tab]` theme accent lines)
-are deliberately NOT ignore-listed — they open the evidence base of the DESIGN.md v2 campaign (#511).
-Count verified 2026-11-02 (#873 receipts): the 11 findings span 8 files and are byte-identical to the
-`12d18315` base by file/rule/line. **Reproduce with `npm --prefix app run verify:detector`**
-(`npx --yes impeccable@4.9.2 detect app/src`) — verified 2026-11-19 to report exactly
-`11 anti-patterns found.` The `4.9.x` line (4.9.0/4.9.1/4.9.2) all report 11; `4.10.0` retired the
-`[side-tab]` regex rule and reports 0, so it is NOT the baseline engine and must not be used for
-this gate. These 11 are **known design debt**, not a waiver: a scan is clean only when it reports
-exactly these 11 (no new file/rule/line), and the debt remains open for the #511 campaign until an
-owner actually resolves it. The default engine pass scans `.css`/`.mjs`/`.ts`/`.vue` with regex rules
-only (rendered/element rules are not exercised by that pass).
+**Known baseline:** 0 detector findings on current code (#1557 deleted the last two,
+`.carte-figure--accent-fort/faible` in `base.css`). **Reproduce with
+`npm --prefix app run verify:detector`** (pinned `npx --yes impeccable@4.9.2 detect app/src`): clean
+means exit 0 with only the scan header (no finding count line); any finding prints
+`N anti-patterns found.` and exits non-zero. The `4.9.x` line (4.9.0/4.9.1/4.9.2) enforces the rule;
+`4.10.0` prints the same header and also exits 0 but retired the `[side-tab]` regex rule, so the
+version pin — not the output — is what proves the right engine ran. The default engine pass scans
+`.css`/`.mjs`/`.ts`/`.vue` with regex rules only (rendered/element rules are not exercised by that
+pass).
 
 ### Publication rebuild (ADR-0053, owner decision 2026-12-09) — READ BEFORE ANY DATA/API WORK
 

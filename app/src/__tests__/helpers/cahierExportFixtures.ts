@@ -40,7 +40,7 @@ const page3Payload: Payload = {
   indicateurs: indicateursRaccordementFixture,
 }
 
-export interface AedarSourceFixture {
+interface AedarSourceFixture {
   source_id: string
   vintage_id: string
   source_url: string
@@ -50,7 +50,7 @@ export interface AedarSourceFixture {
   publication_date: string
 }
 
-export const aedarProvenanceFixture: AedarSourceFixture = {
+const aedarProvenanceFixture: AedarSourceFixture = {
   source_id: 'aedar_bretagne',
   vintage_id: 'test',
   source_url: 'https://example.test/aedar',
@@ -143,12 +143,6 @@ function aedarSections(
 }
 
 /** Ready AEDAR publication fixtures for the production shell (no acquisition). */
-export function aedarReadyFixtures(): {
-  summary: AedarTerritorySummary
-  detail: ReturnType<typeof aedarDetail>
-} {
-  return { summary: aedarSummary(), detail: aedarDetail() }
-}
 
 /** A served reference whose only non-null readings are the car mode. */
 function sparseCarReference(): AedarReferenceEvidence {
@@ -304,11 +298,6 @@ export function cahierExportFixture(options: {
 }
 
 /** Région content: facts exist, but no peer comparison is eligible (#768). */
-export function regionMobiliteContent(): ThemeContent {
-  const facts = territoryFactsFor(basePayload, '53')
-  if (!facts) throw new Error('Région fixture facts missing')
-  return resolveMobiliteThemeContent(facts)
-}
 
 export function sectionOf(content: ThemeContent, key: ContentSection['key']): ContentSection {
   const section = content.units

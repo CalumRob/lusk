@@ -30,26 +30,12 @@ import {
 import FigureNodeView from './FigureNodeView.vue'
 import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 
-export const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
+const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
-export interface EntreePalette { label: string; value: string }
-export const PALETTE_COULEURS: readonly EntreePalette[] = [
-  { label: 'Encre', value: 'var(--editorial-ink, var(--ink))' },
-  { label: 'Atténué', value: 'var(--editorial-muted, var(--muted))' },
-  { label: 'Accent', value: 'var(--editorial-margin, var(--red))' },
-  { label: 'Papier', value: 'var(--editorial-paper, var(--paper))' },
-  { label: 'Papier profond', value: 'var(--editorial-paper-deep, var(--paper-deep))' },
-]
-export const PALETTE_SURLIGNEUR: readonly EntreePalette[] = [
-  { label: 'Jaune', value: 'color-mix(in srgb, #f2d36b 45%, var(--editorial-paper, var(--paper)))' },
-  { label: 'Vert', value: 'color-mix(in srgb, #8fbf8a 35%, var(--editorial-paper, var(--paper)))' },
-  { label: 'Bleu', value: 'color-mix(in srgb, #8fb6d8 35%, var(--editorial-paper, var(--paper)))' },
-  { label: 'Rose', value: 'color-mix(in srgb, #d8a0a8 35%, var(--editorial-paper, var(--paper)))' },
-]
 
-export type PaddingCell = (typeof PADDINGS_CELLULE)[number]
-export type VAlignCell = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
-export { PADDINGS_CELLULE, ALIGNEMENTS_VERTICAUX_CELLULE }
+type PaddingCell = (typeof PADDINGS_CELLULE)[number]
+type VAlignCell = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
+
 
 const CELL_ATTRS = {
   background: { default: DEFAUTS_CELLULE.background as string | null },
@@ -75,10 +61,10 @@ function withoutAlign(parent: Record<string, unknown> | undefined): Record<strin
   return rest
 }
 
-export const TableCellExt = TableCell.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('td') })
-export const TableHeaderExt = TableHeader.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('th') })
+const TableCellExt = TableCell.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('td') })
+const TableHeaderExt = TableHeader.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('th') })
 
-export const TextStyleMark = Mark.create({
+const TextStyleMark = Mark.create({
   name: 'textStyle',
   addAttributes() {
     return {
@@ -113,7 +99,7 @@ declare module '@tiptap/core' {
   }
 }
 
-export const HighlightMark = Mark.create({
+const HighlightMark = Mark.create({
   name: 'highlight',
   addAttributes() {
     return {
@@ -138,13 +124,13 @@ export const HighlightMark = Mark.create({
  * entrées, dans le même nœud de légende. Marque partagée par le document et
  * les rendus (Modifier, Aperçu), jamais un drapeau par type de figure.
  */
-export const LegendTitleMark = Mark.create({
+const LegendTitleMark = Mark.create({
   name: 'figureLegendTitle',
   parseHTML() { return [{ tag: 'span[data-figure-legend-title]' }] },
   renderHTML() { return ['span', { class: 'cahier-figure-legend-title', 'data-figure-legend-title': '' }, 0] },
 })
 
-export const TextStyleCommands = Extension.create({
+const TextStyleCommands = Extension.create({
   name: 'cahierTextStyleCommands',
   addCommands() {
     return {
@@ -167,7 +153,7 @@ export const TextStyleCommands = Extension.create({
 
 const TEXT_ALIGN_TYPES = ['heading', 'paragraph', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
 
-export const TextAlignExt = Extension.create({
+const TextAlignExt = Extension.create({
   name: 'cahierTextAlign',
   addGlobalAttributes() {
     return [
@@ -223,7 +209,7 @@ export const TextAlignExt = Extension.create({
   },
 })
 
-export const ImageNode = Node.create({
+const ImageNode = Node.create({
   name: 'image',
   group: 'block',
   atom: true,
@@ -280,12 +266,12 @@ function figureTextNode(name: string, tag: string, className: string) {
   })
 }
 
-export const FigureTitleNode = figureTextNode('figureTitle', 'p', 'cahier-figure-text cahier-figure-text--title')
-export const FigureSubtitleNode = figureTextNode('figureSubtitle', 'p', 'cahier-figure-text cahier-figure-text--subtitle')
-export const FigureAxisXNode = figureTextNode('figureAxisX', 'p', 'cahier-figure-text cahier-figure-text--axis-x')
-export const FigureAxisYNode = figureTextNode('figureAxisY', 'p', 'cahier-figure-text cahier-figure-text--axis-y')
-export const FigureLegendNode = figureTextNode('figureLegend', 'p', 'cahier-figure-text cahier-figure-text--legend')
-export const FigureSourceNode = figureTextNode('figureSource', 'p', 'cahier-figure-text cahier-figure-text--source')
+const FigureTitleNode = figureTextNode('figureTitle', 'p', 'cahier-figure-text cahier-figure-text--title')
+const FigureSubtitleNode = figureTextNode('figureSubtitle', 'p', 'cahier-figure-text cahier-figure-text--subtitle')
+const FigureAxisXNode = figureTextNode('figureAxisX', 'p', 'cahier-figure-text cahier-figure-text--axis-x')
+const FigureAxisYNode = figureTextNode('figureAxisY', 'p', 'cahier-figure-text cahier-figure-text--axis-y')
+const FigureLegendNode = figureTextNode('figureLegend', 'p', 'cahier-figure-text cahier-figure-text--legend')
+const FigureSourceNode = figureTextNode('figureSource', 'p', 'cahier-figure-text cahier-figure-text--source')
 
 /**
  * Une entrée de légende (#1369) : un nœud de texte du document, inline dans
@@ -293,7 +279,7 @@ export const FigureSourceNode = figureTextNode('figureSource', 'p', 'cahier-figu
  * même loi que les autres textes de Figure. Le glyphe est hors contenu
  * (vue de nœud dédiée).
  */
-export const FigureLegendEntryNode = Node.create({
+const FigureLegendEntryNode = Node.create({
   name: 'figureLegendEntry',
   group: 'inline',
   inline: true,
@@ -323,7 +309,7 @@ export const FigureLegendEntryNode = Node.create({
   addNodeView() { return VueNodeViewRenderer(FigureLegendEntryNodeView) },
 })
 
-export const FigureNode = Node.create({
+const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
   isolating: true,
@@ -363,7 +349,7 @@ function cibleCellule(state: EditorState) {
   return { table, tableStart, cell, cellPos, rect }
 }
 
-export const TableExt = Table.extend({
+const TableExt = Table.extend({
   renderHTML({ node, HTMLAttributes }) {
     let hasHeader = false
     node.forEach((row) => row.forEach((cell) => { if (cell.type.name === 'tableHeader') hasHeader = true }))
@@ -373,7 +359,7 @@ export const TableExt = Table.extend({
   },
 })
 
-export const CommandesTable = Extension.create({
+const CommandesTable = Extension.create({
   name: 'commandesTable',
   addCommands() {
     return {
@@ -403,7 +389,7 @@ export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
 const isSuppressedFigureAuto = (tr: Transaction): boolean =>
   Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
 
-export const FigureTextAutoExt = Extension.create({
+const FigureTextAutoExt = Extension.create({
   name: 'figureTextAuto',
   addStorage() {
     return { suppress: false }

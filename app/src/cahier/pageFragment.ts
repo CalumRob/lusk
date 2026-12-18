@@ -28,7 +28,7 @@ export const CAHIER_ANCRE_SOURCES = `${CAHIER_FIGURE_PREFIX}${CAHIER_SOURCES_ENT
  * nomme cette Page `figure-lecture`. La correspondance inverse est dérivée de
  * cette même table, jamais réécrite.
  */
-export const CAHIER_ANCRES_PAGES_SPECIALES: Readonly<Record<string, string>> = {
+const CAHIER_ANCRES_PAGES_SPECIALES: Readonly<Record<string, string>> = {
   [CAHIER_PAGE_ACCES_AUX_SERVICES]: `${CAHIER_FIGURE_PREFIX}lecture`,
 }
 
@@ -53,7 +53,7 @@ export function pageDAncre(ancre: string): string {
  * nue, que l'appelant tranche selon ses identités connues (la Page l'emporte
  * sur la section, comme avant).
  */
-export interface CahierFragmentLu {
+interface CahierFragmentLu {
   /** La valeur de `p=` de la forme canonique `#p=…[&a=…]`, ou null. */
   readonly page: string | null
   /** L'id d'élément visé dans la Page (`a=`, ou une ancre `#section-…`), ou null. */

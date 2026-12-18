@@ -367,12 +367,10 @@
   transition: opacity 120ms ease-out;
 }
 .atelier-rangee__menu:hover .atelier-rangee__commandes,
-.atelier-rangee__menu:focus-within .atelier-rangee__commandes,
-.atelier-rangee__commandes--ouvert {
+.atelier-rangee__menu:focus-within .atelier-rangee__commandes {
   opacity: 1;
   pointer-events: auto;
 }
-.atelier-rangee__commande--active { color: var(--red); }
 .atelier-rangee__repartition {
   min-height: 26px;
   margin-inline: var(--space-1);
@@ -404,11 +402,8 @@
   border-radius: 0;
   pointer-events: none;
 }
-.atelier-colonne__bord--gauche { left: calc(-1 * var(--space-3)); }
-.atelier-colonne__bord--droite { right: calc(-1 * var(--space-3)); }
 .atelier-rangees--glisse .atelier-colonne__bord { pointer-events: auto; }
-.atelier-rangees--glisse .atelier-colonne__bord:hover,
-.atelier-colonne__bord--actif {
+.atelier-rangees--glisse .atelier-colonne__bord:hover {
   background: color-mix(in srgb, var(--red) 18%, transparent);
   outline: 1px dashed var(--red);
 }
@@ -428,7 +423,6 @@
 }
 .atelier-bloc-zone--depot-avant::before { top: -6px; }
 .atelier-bloc-zone--depot-apres::after { bottom: -6px; }
-.atelier-colonne__vide { min-height: var(--space-6); }
 .atelier-colonne__fin {
   position: absolute;
   inset-inline: 0;
@@ -437,8 +431,6 @@
   background: transparent;
   pointer-events: none;
 }
-.atelier-colonne__fin--actif { background: var(--red); }
-.atelier-bloc--glisse { opacity: 0.4; }
 
 
 /* Les actions d'un Bloc vivent dans sa colonne, en haut à droite : elles ne
@@ -465,43 +457,6 @@
 
 .atelier-touch-only { display: none; }
 
-/* L'annonce est lue, jamais vue. */
-.atelier-annonce {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.atelier-libelle {
-  display: block;
-  margin: 0 0 2px;
-  color: var(--muted);
-  font: var(--text-overline);
-  letter-spacing: var(--text-overline-tracking, 0.08em);
-  text-transform: uppercase;
-}
-
-.atelier-page__vide {
-  margin: var(--space-5) 0 0;
-  color: var(--muted);
-  font: var(--type-figure-legend);
-  letter-spacing: normal;
-  text-align: center;
-}
-
-.atelier-page__ajouts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-}
 .atelier-ajouter {
   display: inline-flex;
   align-items: center;
@@ -521,7 +476,6 @@
 .atelier-ajouter:disabled { opacity: 0.45; cursor: default; }
 .atelier-ajouter:disabled:hover,
 .atelier-ajouter:disabled:focus-visible { background: var(--editorial-paper); }
-.atelier-ajouter__plus { font: 400 1.25rem/1 var(--font-figure-label); }
 
 /* La pagination entre Pages est possédée par `PaginationPages.vue`. */
 
@@ -673,7 +627,6 @@ dialog.cahier-dialog.atelier-dialog-suppression {
     padding: 0;
     background: none;
   }
-  .atelier-rangee__menu--ouvert .atelier-rangee__commandes { display: flex; }
 }
 
 @media (max-width: 760px) {
@@ -700,7 +653,6 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 /* Le dialogue de territoire : le même papier que le Cahier, la recherche du site
    adaptée par un simple conteneur, et l'action de retrait en bas. */
-.atelier-territoire-dialog .global-search__dropdown { border: 1px solid var(--red-soft); background: var(--paper); }
 .atelier-page__territoire-retirer {
   justify-self: start;
   appearance: none;
@@ -715,5 +667,4 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 }
 .atelier-page__territoire-retirer:hover { background: var(--surface-tertiary); color: var(--text-primary); }
 .atelier-page__territoire-retirer:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.atelier-page__territoire-hint { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
  { color: var(--text-secondary); font: var(--type-figure-legend); }

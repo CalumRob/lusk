@@ -142,7 +142,7 @@ export interface CahierFigureTable {
   readonly unit: string | null
 }
 
-export type CahierUnavailableKind =
+type CahierUnavailableKind =
   | 'resource'
   | 'comparison'
   | 'map'
@@ -151,12 +151,12 @@ export type CahierUnavailableKind =
   | 'state'
 
 /** Typed owner explanation; never inferred by parsing a French display string. */
-export interface CahierUnavailableItem {
+interface CahierUnavailableItem {
   readonly kind: CahierUnavailableKind
   readonly message: string
 }
 
-export interface CahierFigureProjectionBase {
+interface CahierFigureProjectionBase {
   readonly family: CahierCaptureFamily
   readonly slot: string
   readonly title: string
@@ -173,7 +173,7 @@ export interface CahierFigureProjectionBase {
   readonly unavailable: readonly CahierUnavailableItem[]
 }
 
-export interface CahierMapItemProjection {
+interface CahierMapItemProjection {
   readonly id: string
   readonly label: string
   readonly declared: boolean
@@ -183,7 +183,7 @@ export interface CahierMapItemProjection {
   readonly inlineUrl: string | null
 }
 
-export interface CahierMapsProjection {
+interface CahierMapsProjection {
   readonly status: 'none' | 'unknown' | 'pending' | 'available' | 'partial' | 'unavailable'
   readonly legend: 'none' | 'unknown' | 'pending' | 'available' | 'unavailable'
   readonly items: readonly CahierMapItemProjection[]
@@ -200,7 +200,7 @@ export interface CahierMapsProjection {
   readonly groups: readonly { readonly key: string; readonly label: string }[]
 }
 
-export interface CahierRampSeriesProjection {
+interface CahierRampSeriesProjection {
   readonly key: string
   readonly label: string
   readonly points: readonly {
@@ -217,7 +217,7 @@ export interface CahierRampSeriesProjection {
   }[]
 }
 
-export interface CahierRampProjection {
+interface CahierRampProjection {
   readonly key: string
   readonly title: string
   readonly xAxis: TimeRampFigureData['xAxis']
@@ -231,7 +231,7 @@ export interface CahierRampsProjection extends CahierFigureProjectionBase {
   readonly comparisonLabel: string | null
 }
 
-export interface CahierOverviewScalarProjection {
+interface CahierOverviewScalarProjection {
   readonly key: string
   readonly label: string
   readonly value: number | null
@@ -285,7 +285,7 @@ export interface CahierProfileProjection extends CahierFigureProjectionBase {
  * directly; titles, formatters, colours, icons and ranks are not restated in a
  * second drawing shape.
  */
-export interface CahierGroupedBarsProjection {
+interface CahierGroupedBarsProjection {
   readonly figure: CahierGroupedVerticalBarFigureData
   readonly hiddenSeriesKeys: readonly string[]
 }
@@ -614,7 +614,7 @@ function rampTable(options: {
  * Family adapters
  * ------------------------------------------------------------------ */
 
-export function projectRamps(
+function projectRamps(
   capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'aedar-ramps' }>,
   request: CahierExportRequest,
@@ -691,7 +691,7 @@ export function projectRamps(
   }
 }
 
-export function projectOverview(
+function projectOverview(
   capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'aedar-car-overview' }>,
 ): CahierOverviewProjection {
@@ -805,7 +805,7 @@ function mapProjection(
   }
 }
 
-export function projectProfile(
+function projectProfile(
   _capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'aedar-equipment-profile' }>,
 ): CahierProfileProjection {
@@ -898,7 +898,7 @@ function freezeGroupedBarsProjection(
   })
 }
 
-export function projectExplorer(
+function projectExplorer(
   capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'aedar-equipment-explorer' }>,
   request: CahierExportRequest,
@@ -1108,7 +1108,7 @@ function rowLabelFor(
   return `${base}${reading.raw ? ' (valeur brute)' : ''}`
 }
 
-export function projectBars(
+function projectBars(
   capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'mobilite-bars' }>,
 ): CahierBarsProjection {
@@ -1408,7 +1408,7 @@ export function projectShare(
   }
 }
 
-export function projectCurve(
+function projectCurve(
   capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'mobilite-curve' }>,
 ): CahierCurveProjection {
@@ -1518,7 +1518,7 @@ export function projectCurve(
   }
 }
 
-export function projectMaps(
+function projectMaps(
   capture: CahierExportCapture,
   figure: Extract<CahierCaptureFigure, { family: 'aedar-diversity-loss' }>,
 ): CahierMapsFigureProjection {
@@ -1539,7 +1539,7 @@ export function projectMaps(
   }
 }
 
-export function projeterFigureExport(
+function projeterFigureExport(
   capture: CahierExportCapture,
   figure: CahierCaptureFigure,
   request: CahierExportRequest,
@@ -1569,10 +1569,3 @@ export function projeterRequeteExportFigures(
 }
 
 /** Convenience for tests/consumers that hold a capture without mode projection. */
-export function projeterCaptureExportFigures(
-  capture: CahierExportCapture,
-): readonly CahierFigureProjection[] {
-  return projeterRequeteExportFigures(
-    Object.freeze({ capture, modes: Object.freeze([]), modeIds: Object.freeze([]) }),
-  ) as readonly CahierFigureProjection[]
-}

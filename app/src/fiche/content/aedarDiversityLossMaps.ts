@@ -3,7 +3,7 @@ import type { AedarEvidenceSource, AedarDiversityLossMapMode, AedarDiversityLoss
 import type { TerritoryIdentity } from './territoryFacts'
 import { modeEmphasis, text } from './themeContent'
 
-export const AEDAR_DIVERSITY_LOSS_MAP_MODES = ['walk', 'transit', 'bike_lts2', 'bike_lts4'] as const
+const AEDAR_DIVERSITY_LOSS_MAP_MODES = ['walk', 'transit', 'bike_lts2', 'bike_lts4'] as const
 export type AedarDiversityLossMetadataState = 'loading' | 'ready' | 'unavailable'
 
 const mapLabels: Readonly<Record<AedarDiversityLossMapMode, string>> = {

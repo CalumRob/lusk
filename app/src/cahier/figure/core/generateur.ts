@@ -35,7 +35,7 @@ export function regionDeLaReference(reference: readonly Territoire[]): Territoir
   return reference.find((candidate) => candidate.type === 'region') ?? null
 }
 
-export interface TerritoireResolu {
+interface TerritoireResolu {
   territoire: Territoire
   niveau: FigureLevel
 }
@@ -115,14 +115,14 @@ export function niveauLecteurBinding(
   return niveauCahier
 }
 
-export interface OptionsMembresGenerateur {
+interface OptionsMembresGenerateur {
   cahier?: Territoire | null
   cohorts?: CohortIndexMap
   discovery?: readonly FigureDiscoveryResource[]
   territoireFocal?: Territoire | null
 }
 
-export interface MembresGenerateur {
+interface MembresGenerateur {
   eligibles: readonly Territoire[]
   retenus: readonly Territoire[]
 }
@@ -155,7 +155,7 @@ export function compterMembresGenerateur(
 
 /* --------------------------------------------------- déploiement au modèle */
 
-export interface ContexteDeploiement {
+interface ContexteDeploiement {
   reference: readonly Territoire[]
   cahier: Territoire | null
   filtreFigure: FiltreExpression | null | undefined
@@ -165,7 +165,7 @@ export interface ContexteDeploiement {
 }
 
 /** Le compte d'appartenance d'un générateur déployé (#1488) : retenus/éligibles au niveau membre. */
-export interface CompteMembresGeneres {
+interface CompteMembresGeneres {
   retenus: number
   total: number
   level: FigureLevel
@@ -187,7 +187,7 @@ export function totaliserComptesGenerateurs(
   return { retenus, total, memberLevel }
 }
 
-export interface DeploiementBarres {
+interface DeploiementBarres {
   bars: FigureBarGroup[]
   generatedBy: ReadonlyMap<string, string>
   /**
@@ -415,7 +415,7 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
   return { bars: out, generatedBy, comptesMembres, comptesGenerateurs }
 }
 
-export interface DeploiementCourbes {
+interface DeploiementCourbes {
   series: FigureCourbeSerie[]
   generatedBy: ReadonlyMap<string, string>
   /** Compte porté par chaque série membre générée (ses points en héritent). */

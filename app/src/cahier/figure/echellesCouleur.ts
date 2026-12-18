@@ -31,7 +31,7 @@ import {
 } from '@/couleurs/atomes'
 import type { FigureColourScale, FigureColourScaleKind } from './types'
 
-export interface PresetEchelleCouleur {
+interface PresetEchelleCouleur {
   id: string
   label: string
   kind: FigureColourScaleKind
@@ -67,7 +67,7 @@ const POLE_CORAL_FORT = atomeForte(ANCRE_CORAIL_VOITURE)
  * couleurs sont les chaînes équivalentes résolues depuis les atomes.
  * Le sélecteur ne les propose plus ; ils ne servent qu'à lire l'existant.
  */
-export const PRESETS_ECHELLES_SEQUENTIELLES: readonly PresetEchelleCouleur[] = [
+const PRESETS_ECHELLES_SEQUENTIELLES: readonly PresetEchelleCouleur[] = [
   { id: 'terracotta', label: 'Terracotta', kind: 'sequentielle', colors: chaineTheme('habitat') },
   { id: 'indigo', label: 'Indigo', kind: 'sequentielle', colors: chaineTheme('demographie') },
   { id: 'vert-bleu', label: 'Vert-bleu', kind: 'sequentielle', colors: chaineTheme('mobilite') },
@@ -75,7 +75,7 @@ export const PRESETS_ECHELLES_SEQUENTIELLES: readonly PresetEchelleCouleur[] = [
 ]
 
 /** Les divergentes historiques : corail fort, zéro clair historique, fort du thème. */
-export const PRESETS_ECHELLES_DIVERGENTES: readonly PresetEchelleCouleur[] = [
+const PRESETS_ECHELLES_DIVERGENTES: readonly PresetEchelleCouleur[] = [
   { id: 'corail-indigo', label: 'Corail ↔ Indigo', kind: 'divergente', colors: [POLE_CORAL_FORT, COULEUR_ZERO_CLAIR, atome('demographie', 'forte')] },
   { id: 'corail-terracotta', label: 'Corail ↔ Terracotta', kind: 'divergente', colors: [POLE_CORAL_FORT, COULEUR_ZERO_CLAIR, atome('habitat', 'forte')] },
   { id: 'corail-vert-bleu', label: 'Corail ↔ Vert-bleu', kind: 'divergente', colors: [POLE_CORAL_FORT, COULEUR_ZERO_CLAIR, atome('mobilite', 'forte')] },
@@ -235,7 +235,7 @@ export const PRESETS_PALETTES_CATEGORIELLES: readonly PresetPaletteCategorielle[
   }))
 
 /** L'ensemble catégoriel par défaut d'une figure neuve : Pale10 alterné. */
-export const ID_PALETTE_CATEGORIELLE_DEFAUT = 'pale10-alterne'
+const ID_PALETTE_CATEGORIELLE_DEFAUT = 'pale10-alterne'
 
 /** L'ensemble catégoriel par défaut, objet complet. */
 export function paletteCategorielleParDefaut(): PresetPaletteCategorielle {

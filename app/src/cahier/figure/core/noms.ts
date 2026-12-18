@@ -35,7 +35,7 @@ export function sansPrefixe(label: string, prefixe: string): string {
   return reste || label
 }
 
-export interface EntreeNom {
+interface EntreeNom {
   nom: string
   territoire?: string | null
   /** Le nom vient du parent générateur : les doublons se distinguent par le territoire, quel que soit `nameSource`. */
@@ -72,7 +72,7 @@ export function resoudreNoms(
   return { noms, prefixe }
 }
 
-export interface UniteModeleNommable {
+interface UniteModeleNommable {
   id?: string
   key?: string
   name?: string
@@ -81,7 +81,7 @@ export interface UniteModeleNommable {
   territory?: { nom?: string } | null
 }
 
-export interface NomUniteResolu {
+interface NomUniteResolu {
   nom: string
   nomAutomatique: string
 }
@@ -99,7 +99,7 @@ function baseSansSuffixeTerritoire(nom: string, territoire?: string | null): str
  * pour un générateur développé, de ses membres (sans leur suffixe de
  * territoire) — jamais son id.
  */
-export function resoudreNomUnite(
+function resoudreNomUnite(
   id: string,
   labelEcrit: string | undefined | null,
   modele: readonly UniteModeleNommable[] | null | undefined,

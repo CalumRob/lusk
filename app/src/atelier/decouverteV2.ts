@@ -6,9 +6,4 @@
  * inchangés.
  */
 
-export {
-  celluleDepuisDescripteur,
-  decouverteDepuisCatalogue,
-  sourceDepuisDescripteur,
-  territoiresDepuisReference,
-} from '@/contenu/decouverteV2'
+export { decouverteDepuisCatalogue, sourceDepuisDescripteur, territoiresDepuisReference } from '@/contenu/decouverteV2'

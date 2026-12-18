@@ -29,13 +29,13 @@
 import { POLICE_PDF } from './cahierPdfFonts'
 
 /** Approved A4 projection: 531.28 pt of content for a 1010.4 px desktop column. */
-export const ECHELLE_LECTURE_CSS_PX = 531.28 / 1010.4
+const ECHELLE_LECTURE_CSS_PX = 531.28 / 1010.4
 
 /** The owner's fixed CSS-px → pt mapping for the approved 18 px comparison names. */
-export const PT_PAR_CSS_PX_FIXE = 0.75
+const PT_PAR_CSS_PX_FIXE = 0.75
 
-export const PX_COMPARAISON = 18
-export const TAILLE_COMPARAISON_PT = PX_COMPARAISON * PT_PAR_CSS_PX_FIXE
+const PX_COMPARAISON = 18
+const TAILLE_COMPARAISON_PT = PX_COMPARAISON * PT_PAR_CSS_PX_FIXE
 
 export function ptDepuisCssPx(px: number): number {
   return px * ECHELLE_LECTURE_CSS_PX
@@ -50,9 +50,6 @@ export function mmDepuisCssPx(px: number): number {
 }
 
 /** Pointer size of an `em`-relative tracking/offset, in points. */
-export function emDepuisTaille(taillePt: number, em: number): number {
-  return taillePt * em
-}
 
 /**
  * The approved page box (points), measured on R1–R3 and set by `desktop.js`:
@@ -86,7 +83,7 @@ export const LARGEUR_CORPS_PT = PAGE_APPROUVEE.largeurUtilePt - 2 * PADDING_SECT
  * body geometry (see `largeurFigureLone` in the composer).
  */
 /** CSS owner of the standard figure frame (`cahierFigure.css`). */
-export const LARGEUR_FIGURE_STANDARD_PX = 760
+const LARGEUR_FIGURE_STANDARD_PX = 760
 export const LARGEUR_FIGURE_STANDARD_PT = ptDepuisCssPx(LARGEUR_FIGURE_STANDARD_PX)
 
 /**

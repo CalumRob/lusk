@@ -204,7 +204,7 @@ const ISO_DAY = /^(\d{4}-\d{2})-\d{2}$/u
  * instead. The factual version and both dates are never rewritten: only this
  * display precision is derived, and it is derived from the served clock.
  */
-export function compactStampVersion(version: string, referenceDate: string | null): string {
+function compactStampVersion(version: string, referenceDate: string | null): string {
   if (ISO_PERIOD.test(version)) return version.slice(0, 7)
   if (/\d{4}/u.test(version)) return version
   const month = referenceDate ? ISO_DAY.exec(referenceDate)?.[1] : null
@@ -857,9 +857,9 @@ export function buildMobiliteStationnementRavitaillementSection(
 }
 
 /** App-owned page-3 editorial presentation (#1006): stable wording, not producer facts. */
-export const MOBILITE_RACCORDEMENT_FIGURE_TITLE =
+const MOBILITE_RACCORDEMENT_FIGURE_TITLE =
   'Population bretonne joignable selon le temps de trajet'
-export const MOBILITE_TRAVEL_TIME_AXIS_TITLE = 'Temps de trajet'
+const MOBILITE_TRAVEL_TIME_AXIS_TITLE = 'Temps de trajet'
 
 /**
  * §7.5 — proximity is not service frequency, timetable amplitude or destinations.
@@ -878,7 +878,7 @@ function percentText(fact: NumericFact): string | null {
  * sentence is emitted only when the published scalar and its marker label are
  * both available; otherwise the remaining prose stays grammatical and silent.
  */
-export function raccordementProse(
+function raccordementProse(
   facts: TerritoryFacts,
   markerValue: ContentFact | null,
   markerLabel: string | null,
@@ -934,14 +934,14 @@ const TRAJECTORY_TICK_MINUTES = [0, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360]
 const MOBILE_TICK_MINUTES = new Set<number>([0, 45, 90, 180, 360])
 
 /** App-owned duration wording (tick labels and the marker), never a raw key id. */
-export function libelleDureeMinutes(minutes: number): string {
+function libelleDureeMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes}`
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
   return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, '0')}`
 }
 
-export function libelleRepereDureeMinutes(minutes: number): string {
+function libelleRepereDureeMinutes(minutes: number): string {
   return minutes < 60 ? `${minutes} min` : `${libelleDureeMinutes(minutes)} (${minutes} min)`
 }
 

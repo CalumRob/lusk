@@ -55,7 +55,7 @@ function sourcesDeclareesDe(descripteur: Descripteur): CohortSource[] {
 }
 
 /** La déclaration Cellule d'un descripteur v2 : axes, clés et libellés de la table. */
-export function celluleDepuisDescripteur(descripteur: Descripteur): CelluleDeclaration {
+function celluleDepuisDescripteur(descripteur: Descripteur): CelluleDeclaration {
   const coordinates = descripteur.axes.map((axe) => ({
     name: axe.name,
     label: libelleHumain(

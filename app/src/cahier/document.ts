@@ -34,37 +34,33 @@ export type CahierMark = { type: string; [key: string]: unknown }
 
 /** Canonical schema names (single source for validator, renderer, editor). */
 export const NOMS_NOEUDS_TEXTE_FIGURE = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'] as const
-export type NomNoeudTexteFigure = (typeof NOMS_NOEUDS_TEXTE_FIGURE)[number]
 /** `auto`: vrai tant que ce texte suit les données ; faux dès que l'auteur l'édite. */
 export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
 /** Une entrée de légende de Figure (#1369) : un nœud de texte du document, par clé. */
-export const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
-export const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
+const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
+const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
 export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight', 'figureLegendTitle'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
-export type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
+type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
 export const ALIGNEMENTS_VERTICAUX_CELLULE = ['top', 'middle', 'bottom'] as const
-export type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
+type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
 export const ALIGNEMENTS_TEXTE = ['left', 'center', 'right', 'justify'] as const
 /** L'échelle fermée des interlignes posables sur un paragraphe (#1400) ; absent = hérité. */
 export const INTERLIGNES = ['1', '1.15', '1.3', '1.5', '2'] as const
-export type Interligne = (typeof INTERLIGNES)[number]
-export const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
+const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
 export const LARGEURS_FIGURE = ['full', 'two-thirds', 'half', 'third'] as const
 export type LargeurFigure = (typeof LARGEURS_FIGURE)[number]
 export const ALIGNEMENTS_FIGURE = ['left', 'center', 'right'] as const
 export type AlignementFigure = (typeof ALIGNEMENTS_FIGURE)[number]
 export const HAUTEURS_FIGURE = ['compact', 'normal', 'tall'] as const
 export type HauteurFigure = (typeof HAUTEURS_FIGURE)[number]
-export type AlignementImage = (typeof ALIGNEMENTS_IMAGE)[number]
-export const ATTRS_IMAGE = ['src', 'alt', 'width'] as const
+type AlignementImage = (typeof ALIGNEMENTS_IMAGE)[number]
 
 export const ATTRS_CELLULE = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const
-export type AttrCellule = (typeof ATTRS_CELLULE)[number]
 
-export interface CelluleAttrs {
+interface CelluleAttrs {
   colspan?: number | null
   rowspan?: number | null
   colwidth?: number[] | null

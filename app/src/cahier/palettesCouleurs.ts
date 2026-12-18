@@ -2,13 +2,13 @@ import { THEMES_CANONIQUES, type Theme } from '@/payload/types'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { COULEUR_CYCLE_PARTAGE } from '@/styles/editorialPageRoles'
 
-export interface EntreeCouleurPreset {
+interface EntreeCouleurPreset {
   label: string
   value: string
   source: string
 }
 
-export interface GroupeCouleursPreset {
+interface GroupeCouleursPreset {
   id: string
   label: string
   couleurs: EntreeCouleurPreset[]
@@ -61,7 +61,6 @@ export const GROUPES_COULEURS_PREDEFINIES: readonly GroupeCouleursPreset[] = [
   },
 ]
 
-export const COULEURS_PREDEFINIES: readonly EntreeCouleurPreset[] = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 
 /** For tests: required group ids. */
 export const IDS_GROUPES_COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.map((g) => g.id)

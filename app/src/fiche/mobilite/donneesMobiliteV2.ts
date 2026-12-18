@@ -40,7 +40,6 @@ import type {
   ComparisonScope,
   FactComparison,
   FactProvenance,
-  MobilityResourceFailure,
   MobilityTrajectoryContract,
   NumericFact,
   SelectedTrajectoryComparison,
@@ -161,7 +160,7 @@ interface DefinitionFact {
 const DETAIL_CURVE_PATTERN = /^t(\d{4})$/u
 
 /** Minutes déclarées par la clé de l'axe `duree` de `raccordement_courbe`. */
-export function minutesDepuisCleDuree(cle: string): number {
+function minutesDepuisCleDuree(cle: string): number {
   const correspondance = DETAIL_CURVE_PATTERN.exec(cle)
   if (!correspondance) throw new Error(`Clé de durée v2 invalide : « ${cle} ».`)
   const minutes = Number(correspondance[1])
@@ -170,8 +169,8 @@ export function minutesDepuisCleDuree(cle: string): number {
 }
 
 /** La clé interne du marqueur à 90 minutes (décision #1366 : t0090). */
-export const MARQUEUR_DUREE_CLE = 't0090'
-export const MARQUEUR_DUREE_LABEL = 'Population bretonne jointe en 90 minutes en transports en commun'
+const MARQUEUR_DUREE_CLE = 't0090'
+const MARQUEUR_DUREE_LABEL = 'Population bretonne jointe en 90 minutes en transports en commun'
 
 function libelleRessourceObligatoire(id: string): string {
   const libelle = libelleRessourceV2(id)
@@ -238,12 +237,12 @@ function definitionsCourbe(descripteur: Descripteur): DefinitionFact[] {
 
 /* --------------------------------------------------------------- déclarations */
 
-export interface DeclarationsMobiliteV2 {
+interface DeclarationsMobiliteV2 {
   readonly partage: readonly CelluleRefRead[]
   readonly transit: readonly CelluleRefRead[]
 }
 
-export interface ContexteDeclarationMobilite {
+interface ContexteDeclarationMobilite {
   readonly reference: Reference
   readonly catalogue: Catalogue
   readonly resolution: ResolutionMobiliteV2
@@ -334,7 +333,7 @@ function identiteTerritoire(referenceV2: Reference, cible: MembreReference): Ter
   }
 }
 
-export interface OptionsConstructionMobiliteV2 {
+interface OptionsConstructionMobiliteV2 {
   readonly reference: Reference
   readonly catalogue: Catalogue
   readonly resolution: ResolutionMobiliteV2
@@ -549,7 +548,7 @@ export function construireTerritoireFactsV2(options: OptionsConstructionMobilite
   return factsTerritoire
 }
 
-export interface OptionsAcquisitionMobiliteV2 {
+interface OptionsAcquisitionMobiliteV2 {
   readonly type: string
   readonly id: string
   readonly demandeComparaison?: unknown
@@ -557,7 +556,7 @@ export interface OptionsAcquisitionMobiliteV2 {
   readonly catalogue?: Catalogue
 }
 
-export interface ResultatAcquisitionMobiliteV2 {
+interface ResultatAcquisitionMobiliteV2 {
   readonly facts: TerritoryFacts
   readonly resolution: ResolutionMobiliteV2
   readonly cible: MembreReference
@@ -587,5 +586,3 @@ export async function acquerirMobiliteV2(
   const facts = construireTerritoireFactsV2({ reference: referenceV2, catalogue: catalogueV2, resolution, cohorts })
   return { facts, resolution, cible, focalPos, cohorts }
 }
-
-export type { MobilityResourceFailure }

@@ -32,7 +32,7 @@ export interface EntreeSommaireBrute {
 }
 
 /** Le sommaire résolu : entrées, sélection, rang et voisines. */
-export interface SommaireCahier {
+interface SommaireCahier {
   readonly entrees: readonly EntreeSommaire[]
   readonly selection: EntreeSommaire | null
   readonly index: number

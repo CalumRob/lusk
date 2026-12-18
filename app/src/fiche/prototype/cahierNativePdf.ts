@@ -5,7 +5,6 @@ import { AEDAR_RAMP_MODES } from '@/fiche/content/aedarTimeRampFacts'
 import { CAHIER_NATIVE_RENDER, supportsStagedNativeRender } from './cahierNativeRenderContext'
 import type { CahierCaptureMapItem, CahierExportRequest } from './cahierExportCapture'
 import { evaluerDisponibiliteExportPdf } from './cahierPdfExport'
-import { chargerPolicePdf } from './cahierPdfFonts'
 import { LARGEUR_CORPS_PT, LARGEUR_FIGURE_STANDARD_PT, PAGE_APPROUVEE, ptDepuisCssPx } from './cahierPdfGrammaire'
 import { CAHIER_EXPORT_VIEWPORT, CAHIER_FIGURE_ROW } from './cahierFigureNativeGeometry'
 import { CAHIER_EXPORT_ROUTES } from './cahierExportRoutes'
@@ -535,20 +534,6 @@ async function avecCorpsNatif<T>(request: CahierExportRequest, options: NativePd
 }
 
 /** Body-only witness; the production composer does not route here. */
-export async function rendreCorpsNatifPdf(request: CahierExportRequest, options: NativePdfOptions): Promise<Blob> {
-  const [{ jsPDF }, { enregistrerPolices }] = await Promise.all([import('jspdf'), import('./cahierPdfComposer'), import('svg2pdf.js')])
-  const { insetGauchePt: side, hautContenuPt: top } = PAGE_APPROUVEE
-  const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true, putOnlyUsedFonts: true })
-  const width = doc.internal.pageSize.getWidth() - side * 2
-  return avecCorpsNatif(request, options, { widthPt: width, document: false }, async (bodies) => {
-    await enregistrerPolices(doc, chargerPolicePdf, options.signal)
-    for (const [index, body] of bodies.entries()) {
-      if (index) doc.addPage('a4', 'portrait')
-      await body.paint(doc, side + (width - body.widthPt) / 2, top)
-    }
-    return doc.output('blob')
-  })
-}
 
 /** The one document entry: one measured native body + the existing table/document grammar. */
 export async function composerCahierPdfNatif(request: CahierExportRequest, options: OptionsCompositionCahierPdf) {

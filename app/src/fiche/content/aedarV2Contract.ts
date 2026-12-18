@@ -6,7 +6,7 @@
  * n'écrit le réseau et n'importe aucun client sémantique v1 : il ne dépend que
  * des types de domaine et de la grammaire de présentation.
  */
-import type { MembreSelection, PresetComparaison, SelectionComparaison } from '../comparisonContext'
+import type { MembreSelection } from '../comparisonContext'
 import type { ComparisonRank, StatistiqueReference } from './territoryFacts'
 import { RANK_DISPLAY_MIN_SIZE } from '../figureGrammaire'
 
@@ -36,14 +36,6 @@ export interface AedarFact {
   publication_date: string | null
 }
 
-export interface AedarApiResponse {
-  territory: AedarTerritoryIdentity
-  content_version: string
-  reference_content_version: string
-  limit: number
-  offset: number
-  facts: AedarFact[]
-}
 
 export interface AedarProvenance {
   contentVersion: string
@@ -79,18 +71,6 @@ export type AedarSummaryFetchResult =
   | { status: 'ready'; summary: AedarTerritorySummary }
   | { status: 'error'; error: { code: 'unknown-territory' | 'publication-unavailable' | 'network' | 'invalid-response'; message: string } }
 
-export interface AedarFetchOptions {
-  typequ?: string[]
-  measures?: string[]
-  /** Local cache/compatibility guard; not an API request field. */
-  expectedContentVersion?: string
-  expectedReferenceContentVersion?: string
-  /**
-   * #1002 — caller-scoped demand lifetime. It never aborts the shared read, but
-   * a queued batch nobody waits on any more is not started off-screen.
-   */
-  signal?: AbortSignal
-}
 
 export type AedarComparisonIntent =
   | { kind: 'selected_comparison'; members: readonly MembreSelection[] }
@@ -102,12 +82,6 @@ export type AedarComparisonIntent =
  * A Record keyed by the closed PresetComparaison union makes a future preset a
  * compile error until its real context is declared here.
  */
-const PRESET_AEDAR_CONTEXT: Record<PresetComparaison, Extract<AedarComparisonIntent, { kind: 'fixed_comparison' }>['context']> = {
-  densite: 'density_class',
-  epci: 'epci',
-  bretagne: 'bretagne',
-  littoral: 'littoral',
-}
 
 /**
  * Resolve one typed AEDAR comparison intent from the resolved Sélection. The
@@ -117,24 +91,6 @@ const PRESET_AEDAR_CONTEXT: Record<PresetComparaison, Extract<AedarComparisonInt
  * level). The Région has no comparison, and explicit typed members are always
  * preserved verbatim. No default group or new policy is invented here.
  */
-export function aedarComparisonIntent(options: {
-  territoryType: AedarTerritoryType
-  selection: SelectionComparaison | null | undefined
-  presetDefaut: PresetComparaison | null | undefined
-}): AedarComparisonIntent | null {
-  const { territoryType, selection, presetDefaut } = options
-  if (!selection || selection.etat === 'vide') return null
-  if (selection.etat === 'membres') {
-    return selection.membres.length
-      ? { kind: 'selected_comparison', members: selection.membres } : null
-  }
-  const preset = selection.etat === 'preset' ? selection.preset : presetDefaut
-  if (!preset || territoryType === 'region') return null
-  if (territoryType === 'commune') {
-    return { kind: 'fixed_comparison', context: PRESET_AEDAR_CONTEXT[preset] }
-  }
-  return preset === 'bretagne' ? { kind: 'fixed_comparison', context: 'same_level' } : null
-}
 
 export interface AedarComparisonCell extends Omit<Pick<AedarFact, 'typequ' | 'source_id' | 'vintage_id' | 'reference_date' | 'publication_date'>, 'typequ'> {
   typequ: string | null
@@ -172,10 +128,6 @@ export interface AedarComparisonRequest {
   expectedLittoralCode?: 'C' | 'NC' | null
 }
 
-export type AedarComparisonResult = { status: 'ready'; evidence: AedarComparisonEvidence }
-  | { status: 'error'; message: string }
-  /** #1002 — the read was intentionally not started: the chapter demand left. */
-  | { status: 'deferred' }
 
 /** A missing/unknown coverage or a mismatched source clock is not comparable evidence. */
 const cellIndexes = new WeakMap<AedarComparisonEvidence, Map<string, AedarComparisonCell>>()

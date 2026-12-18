@@ -35,7 +35,7 @@ import wordmarkSvgSource from '../assets/brand/lusk-wordmark.svg?raw'
 
 export type RoleRemplissageMarqueLusk = 'ink' | 'accent'
 
-export interface CheminMarqueLusk {
+interface CheminMarqueLusk {
   readonly d: string
   readonly role: RoleRemplissageMarqueLusk
 }

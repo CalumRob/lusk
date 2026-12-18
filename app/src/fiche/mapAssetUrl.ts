@@ -1,9 +1,9 @@
 import type { AedarDiversityLossMapMode } from './content/themeContent'
 
-export type MapMode = 'car' | 'walk' | 'bike'
-export type MapProfile = 'inline' | 'inspection'
+type MapMode = 'car' | 'walk' | 'bike'
+type MapProfile = 'inline' | 'inspection'
 
-export const MAPS_PUBLIC_BASE_URL = import.meta.env.VITE_MAPS_PUBLIC_BASE_URL
+const MAPS_PUBLIC_BASE_URL = import.meta.env.VITE_MAPS_PUBLIC_BASE_URL
   ?? 'https://images.calumrobertson.fr/maps/v1/'
 
 export const AEDAR_CAR_MAP_HORIZON_MINUTES = 15

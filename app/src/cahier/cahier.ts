@@ -45,13 +45,13 @@ export interface Cahier {
   comparaison?: SelectionComparaison
 }
 
-export type CahierRejection = 'unknown-version' | 'invalid'
+type CahierRejection = 'unknown-version' | 'invalid'
 
-export type CahierValidation =
+type CahierValidation =
   | { ok: true; cahier: Cahier }
   | { ok: false; rejection: CahierRejection; detail: string }
 
-export function newCahierId(prefix: 'cahier' | 'page' | 'rangee' | 'colonne' | 'bloc' | 'encadre'): string {
+function newCahierId(prefix: 'cahier' | 'page' | 'rangee' | 'colonne' | 'bloc' | 'encadre'): string {
   return `${prefix}-${crypto.randomUUID()}`
 }
 

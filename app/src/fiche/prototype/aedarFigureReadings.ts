@@ -44,7 +44,7 @@ import type { CahierGroupedVerticalBarFigureData } from '@/fiche/cahierFigureGra
 import { AEDAR_TIME_MODE_COLORS } from './aedarTimeModeColors'
 import { AEDAR_TIME_MODE_ICONS } from './aedarTimeModeIcons'
 
-export const AEDAR_UNAVAILABLE_LABEL = 'Indisponible'
+const AEDAR_UNAVAILABLE_LABEL = 'Indisponible'
 
 /** The mechanical evidence-to-ramp conversion shared by the screen and the export. */
 export function aedarRampToTimeRampFigureData(
@@ -81,7 +81,7 @@ function formatNumber(value: number): string {
  * Equipment distribution (grouped AEDAR bars: min / deciles / max)
  * ------------------------------------------------------------------ */
 
-export interface AedarQuantileReadingInput {
+interface AedarQuantileReadingInput {
   readonly fact: AedarFact | null
   readonly horizonMinutes: AedarEquipmentHorizon
   readonly selectedModes: readonly AedarRampMode[]
@@ -105,7 +105,7 @@ export interface AedarQuantileReadingInput {
  * the shared group resolver, direct references through the owner's coverage and
  * source-clock guards. Never a second approximation.
  */
-export function aedarQuantileReferenceValue(
+function aedarQuantileReferenceValue(
   input: Pick<AedarQuantileReadingInput, 'fact' | 'horizonMinutes' | 'comparison' | 'referenceFact'>,
   mode: AedarRampMode,
   statisticKey: string,
@@ -119,7 +119,7 @@ export function aedarQuantileReferenceValue(
     ? readAedarCountMeasure(reference, input.horizonMinutes, mode, statisticKey) : null
 }
 
-export function aedarQuantileServedRank(
+function aedarQuantileServedRank(
   input: Pick<AedarQuantileReadingInput, 'fact' | 'horizonMinutes' | 'comparison'>,
   mode: AedarRampMode,
   statisticKey: string,
@@ -132,7 +132,7 @@ export function aedarQuantileServedRank(
   ))
 }
 
-export interface AedarQuantileReading {
+interface AedarQuantileReading {
   readonly figure: CahierGroupedVerticalBarFigureData
   /** Served reference exists for every acquired mode at this figure's horizon/stats. */
   readonly referenceAvailable: boolean
@@ -206,7 +206,7 @@ export function aedarQuantileReading(input: AedarQuantileReadingInput): AedarQua
  * Explorer volume ramp (selected TYPEQU, acquired detail / reference)
  * ------------------------------------------------------------------ */
 
-export interface AedarExplorerReadingInput {
+interface AedarExplorerReadingInput {
   readonly fact: AedarFact | null
   readonly baseFact: AedarFact | null
   readonly comparison: AedarComparisonEvidence | null
@@ -218,7 +218,7 @@ export interface AedarExplorerReadingInput {
 }
 
 /** The exact group resolver the volume ramp draws with. */
-export function aedarExplorerGroupValue(
+function aedarExplorerGroupValue(
   input: Pick<AedarExplorerReadingInput, 'baseFact' | 'comparison' | 'referenceDetail' | 'comparisonRequestPresent'>,
   horizon: AedarEquipmentHorizon,
   mode: AedarRampMode,
@@ -291,7 +291,7 @@ export function aedarOverviewScalarRank(scalar: AedarCarAccessOverviewScalar): C
   return formatServedRank(rank) ? rank : null
 }
 
-export function aedarOverviewScalarRankAria(scalar: AedarCarAccessOverviewScalar): string | null {
+function aedarOverviewScalarRankAria(scalar: AedarCarAccessOverviewScalar): string | null {
   const rank = aedarOverviewScalarRank(scalar)
   return rank ? formatServedRankAria(rank) : null
 }
@@ -327,7 +327,7 @@ export function aedarOverviewScalarAria(
  * Equipment waffle (current horizon)
  * ------------------------------------------------------------------ */
 
-export interface AedarWaffleReading {
+interface AedarWaffleReading {
   readonly profile: AedarEquipmentBuckets | null
   readonly summary: string
 }

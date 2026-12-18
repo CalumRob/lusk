@@ -48,7 +48,7 @@ export function serieDe(cell: FigureCell, territory: FigureTerritoryBinding = { 
  * inconnue, n'est pas une Cellule, ou quand zéro ou plusieurs coordonnées
  * restent libres — jamais une devinette.
  */
-export function axeDeSerie(
+function axeDeSerie(
   serie: FigureCourbeSerie,
   discovery: readonly DiscoveryResource[],
 ): string | null {
@@ -286,7 +286,7 @@ export function definirTerritoireSerie(
   }
 }
 
-export interface OptionsDevelopperSerie {
+interface OptionsDevelopperSerie {
   level: FigureLevel
   source?: FigureTerritorySource
 }

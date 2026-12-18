@@ -13,7 +13,7 @@ export interface CahierComparisonState {
   error?: string
   retry?: () => void
 }
-export interface CahierSectionRendererProps {
+interface CahierSectionRendererProps {
   section: ContentSection
   unit: { key: string; label: string }
   comparison: CahierComparisonState

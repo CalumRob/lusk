@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { LIENS_LISTES, NOMS_THEMES, NOMS_TYPES, THEME_DEFAUT } from '../fiche/onglets'
+import { LIENS_LISTES, NOMS_THEMES, NOMS_TYPES } from '../fiche/onglets'
 
 /**
  * The fiche's shared theme/type vocabulary. The theme tabs and their a11y
@@ -19,10 +19,6 @@ describe('onglets — the shared theme/type vocabulary', () => {
       // le libellé officiel du jeu de données — jamais « Programmes & financements »
       programmes: 'Programmes et subventions',
     })
-  })
-
-  it('defaults the fiche to Programmes without a theme parameter', () => {
-    expect(THEME_DEFAUT).toBe('programmes')
   })
 
   it('labels every territory type in French', () => {

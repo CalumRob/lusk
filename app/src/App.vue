@@ -5,9 +5,6 @@ import { computed } from 'vue'
 import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
-import { THEMES_CANONIQUES } from '@/payload/types'
-import { THEME_DEFAUT } from '@/fiche/onglets'
-import type { Theme } from '@/payload/types'
 
 const route = useRoute()
 
@@ -17,30 +14,15 @@ const afficherPied = computed(() => route.meta.sansPied !== true)
 
 /** The watermark (DESIGN.md §7) lives once here, behind every page except the
  *  landing page (named once by route meta). Keyed by the full path so it
- *  re-draws on navigation and on territory tab switches, as it did on the
- *  fiche. */
+ *  re-draws on navigation. */
 const afficherFiligrane = computed(() => route.meta.filigrane !== false)
-const cleFiligrane = computed(() => {
-  const theme = themeFiligrane.value ?? ''
-  return `${String(route.path)}|theme=${theme}`
-})
+const cleFiligrane = computed(() => String(route.path))
 const estTerritoire = computed(() => route.name === 'territoire')
-const themeFiligrane = computed<Theme | null>(() => {
-  const demande = route.query.theme
-  if (typeof demande === 'string' && (THEMES_CANONIQUES as readonly string[]).includes(demande)) {
-    return demande as Theme
-  }
-  // Territory defaults to the programmes tab when no theme is requested.
-  if (route.name === 'territoire') return THEME_DEFAUT
-  return null
-})
 /** The canvas background lives on main (the watermark's stacking context) so the
- *  z-index:-1 watermark paints above it but below page content — same layer as
- *  origin/main's territory host (transparent fiche-corps over the fiche wash). */
+ *  z-index:-1 watermark paints above it but below page content. The territory
+ *  page uses the landing page's brand-mint gradient, never a route-theme wash. */
 const fondMain = computed(() => {
-  if (estTerritoire.value) {
-    return themeFiligrane.value ? `var(--theme-${themeFiligrane.value}-wash)` : 'var(--surface-secondary)'
-  }
+  if (estTerritoire.value) return 'var(--surface-hero)'
   if (route.name === 'atelier') {
     // The Atelier uses the production fiche tint as its canvas.
     return 'var(--theme-mobilite-wash)'
@@ -57,7 +39,6 @@ const fondMain = computed(() => {
       <FiligraneFiche
         v-if="afficherFiligrane"
         :key="cleFiligrane"
-        :theme="themeFiligrane"
         :zone-selector="estTerritoire ? '.fiche-corps' : undefined"
       />
       <RouterView />
