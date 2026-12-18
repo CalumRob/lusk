@@ -1,0 +1,460 @@
+/**
+ * Contrat des panneaux du dialogue de données (#1556) : chaque panneau est
+ * monté seul, avec son environnement hôte simulé, et possède son parcours de
+ * sélection ( choisir, confirmer, sélection en attente au Valider, éligibilité ).
+ * Le dialogue n'est plus qu'un hôte : aucun parcours par marque n'y reste.
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { reactive } from 'vue'
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+
+import PanneauNuage, { creerPanneauNuage } from '@/cahier/figure/nuage/PanneauNuage.vue'
+import PanneauBarres, { creerPanneauBarres, type ControleurPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
+import PanneauCourbe, { creerPanneauCourbe, type ControleurPanneauCourbe } from '@/cahier/figure/courbe/PanneauCourbe.vue'
+import { definirEncodage } from '@/cahier/figure/operations'
+import { figurePourPrereglage, FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
+import {
+  FIGURE_ENCODINGS, type CahierFigureSpec, type FigureCell, type FigureColourSource, type FigureEncoding,
+} from '@/cahier/figure/types'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { FiltreConditionEntree, FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { cleCibleSegment, idBarre, sousBarres } from '@/cahier/figure/barres/types'
+import type { ControleurPanneau, EnvironnementPanneau, OngletPanneau, PropsPanneau } from '@/cahier/figure/panneaux'
+
+const discovery = [
+  {
+    resource_id: 'simple', theme_id: 'demographie', label: 'Simple', unit: 'hab/km2', allowed_levels: ['commune'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+  {
+    resource_id: 'detail', theme_id: 'demographie', label: 'Avec détail', unit: 'hab/km2', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [{ name: 'detail', values: [{ value: 'a', label: 'A' }] }],
+      default_point: { detail: 'a' },
+    },
+  },
+  {
+    resource_id: 'autre_unite', theme_id: 'demographie', label: 'Autre unité', unit: '%', allowed_levels: ['commune'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+  {
+    resource_id: 'acces', theme_id: 'mobilite', label: 'Accès', unit: '%', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [{ name: 'horizon', label: 'Durée', values: [{ value: '15', label: '15 min', unit: '%' }] }],
+      default_point: { horizon: '15' },
+    },
+  },
+  {
+    resource_id: 'acces_velo', theme_id: 'mobilite', label: 'Accès vélo', unit: '%', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [{ name: 'horizon', label: 'Durée', values: [{ value: '15', label: '15 min', unit: '%' }] }],
+      default_point: { horizon: '15' },
+    },
+  },
+  {
+    resource_id: 'acces_mode', theme_id: 'mobilite', label: 'Accès par mode', unit: '%', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [
+        { name: 'mode', label: 'Mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }] },
+        { name: 'horizon', label: 'Durée', values: [{ value: '15', label: '15 min', unit: '%' }] },
+      ],
+      default_point: { mode: 'voiture', horizon: '15' },
+    },
+  },
+  {
+    resource_id: 'age_moyen', theme_id: 'demographie', label: 'Âge moyen', unit: 'ans', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [{ name: 'horizon', label: 'Durée', values: [{ value: '15', label: '15 ans', unit: 'ans' }] }],
+      default_point: { horizon: '15' },
+    },
+  },
+  {
+    resource_id: 'sans_axe', theme_id: 'demographie', label: 'Sans axe', unit: '%', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [{ name: 'annee', label: 'Année', values: [{ value: '2022', label: '2022', unit: '%' }] }],
+      default_point: { annee: '2022' },
+    },
+  },
+] as unknown as FigureDiscoveryResource[]
+
+function ressource(id: string): FigureDiscoveryResource {
+  const trouve = discovery.find((r) => r.resource_id === id)
+  if (!trouve) throw new Error(`ressource ${id}`)
+  return trouve
+}
+
+function filtreVide(): FiltreSpecData {
+  return { conditions: {}, expression: '', auto: true }
+}
+
+interface EtatHoteSimule {
+  spec: CahierFigureSpec
+  selectedResourceId: string | null
+  draftCoords: Record<string, string>
+  activeEncoding: FigureEncoding | null
+  onglet: OngletPanneau
+  draftFiltre: FiltreSpecData
+  mobileStep: 'list' | 'details'
+}
+
+function celluleValide(cell: FigureColourSource | null | undefined): boolean {
+  if (!cell) return false
+  if ('kind' in cell) return true
+  const ressourceLue = discovery.find((r) => r.resource_id === cell.resource)
+  if (!ressourceLue) return false
+  return (ressourceLue.cellule?.coordinates ?? []).every((c) => Boolean(cell.coordinates[c.name]))
+}
+
+/** Un hôte minimal pour monter un panneau seul : état partagé en mémoire, mêmes règles d'encodage que le dialogue. */
+function creerHote(spec: CahierFigureSpec, required: readonly FigureEncoding[] = []) {
+  const etat = reactive<EtatHoteSimule>({
+    spec,
+    selectedResourceId: null,
+    draftCoords: {},
+    activeEncoding: null,
+    onglet: 'donnees',
+    draftFiltre: filtreVide(),
+    mobileStep: 'list',
+  })
+  const effectiveCell = (enc: FigureEncoding): FigureColourSource | null | undefined => {
+    const cell = etat.spec.encodings[enc]
+    if (cell && celluleValide(cell)) return cell
+    if (enc === etat.activeEncoding && etat.selectedResourceId) {
+      const res = discovery.find((r) => r.resource_id === etat.selectedResourceId)
+      if (res && (res.cellule?.coordinates ?? []).every((c) => Boolean(etat.draftCoords[c.name]))) {
+        return { resource: res.resource_id, coordinates: { ...etat.draftCoords } }
+      }
+    }
+    return cell
+  }
+  const ordre = [...required, ...FIGURE_ENCODINGS.filter((enc) => !required.includes(enc))]
+  const env: EnvironnementPanneau = {
+    discovery: () => discovery,
+    reference: () => [],
+    territoire: () => null,
+    targetEncoding: () => null,
+    brouillonActif: () => etat.spec,
+    selectedResourceId: () => etat.selectedResourceId,
+    setSelectedResourceId: (id) => { etat.selectedResourceId = id },
+    selectedResource: () => etat.selectedResourceId ? discovery.find((r) => r.resource_id === etat.selectedResourceId) ?? null : null,
+    draftCoords: () => etat.draftCoords,
+    setDraftCoords: (coords) => { etat.draftCoords = coords },
+    detailFiltersReset: () => {},
+    activeEncoding: () => etat.activeEncoding,
+    setActiveEncoding: (enc) => { etat.activeEncoding = enc },
+    onglet: () => etat.onglet,
+    setOnglet: (onglet) => { etat.onglet = onglet },
+    niveauActif: () => etat.spec.rows.level,
+    requiredEncodings: () => required,
+    encodagesActifs: () => etat.spec.encodings,
+    celluleValide: (cell) => celluleValide(cell),
+    etatEncodage: (enc) => etat.spec.encodings[enc] ? 'choisi' : 'Choisir',
+    resumeFiltre: () => 'Aucun',
+    draftFiltre: () => etat.draftFiltre,
+    setDraftFiltre: (filtre) => { etat.draftFiltre = filtre },
+    appliquerAuBrouillon: (operation) => { etat.spec = operation(etat.spec) },
+    resetDetail: () => { etat.selectedResourceId = null; etat.draftCoords = {} },
+    selectEncoding: (enc) => { etat.onglet = 'donnees'; etat.activeEncoding = enc },
+    nextEncoding: (after) => {
+      const debut = after ? ordre.indexOf(after) + 1 : 0
+      for (let i = debut; i < ordre.length; i++) {
+        const enc = ordre[i]!
+        if (required.includes(enc) && !celluleValide(effectiveCell(enc))) return enc
+      }
+      for (let i = debut; i < ordre.length; i++) {
+        const enc = ordre[i]!
+        if (!required.includes(enc)) return enc
+      }
+      return null
+    },
+    nextRequiredEmpty: (after) => {
+      const debut = after ? required.indexOf(after) + 1 : 0
+      for (let i = debut; i < required.length; i++) {
+        const enc = required[i]!
+        if (!celluleValide(etat.spec.encodings[enc])) return enc
+      }
+      for (let i = 0; i < Math.min(debut, required.length); i++) {
+        const enc = required[i]!
+        if (!celluleValide(etat.spec.encodings[enc])) return enc
+      }
+      return null
+    },
+    applyCurrentToEncoding: () => {
+      const enc = etat.activeEncoding
+      if (!enc || !etat.selectedResourceId) return false
+      const res = discovery.find((r) => r.resource_id === etat.selectedResourceId)
+      if (!res) return false
+      if (!(res.cellule?.coordinates ?? []).every((c) => Boolean(etat.draftCoords[c.name]))) return false
+      etat.spec = definirEncodage(etat.spec, enc, { resource: res.resource_id, coordinates: { ...etat.draftCoords } })
+      return true
+    },
+    chargerEncodageDansDetail: (enc) => {
+      etat.selectedResourceId = null
+      etat.draftCoords = {}
+      if (!enc) return
+      const cell = etat.spec.encodings[enc]
+      if (!cell || 'kind' in cell) return
+      const res = discovery.find((r) => r.resource_id === cell.resource)
+      if (!res) return
+      etat.selectedResourceId = res.resource_id
+      etat.draftCoords = { ...cell.coordinates }
+    },
+    isPhone: () => false,
+    setMobileStep: (step) => { etat.mobileStep = step },
+  }
+  return { env, etat }
+}
+
+function monterPanneau(composant: unknown, controleur: ControleurPanneau, etat: EtatHoteSimule, overrides: Partial<PropsPanneau> = {}) {
+  const props: PropsPanneau = {
+    controleur,
+    brouillon: etat.spec,
+    modele: null,
+    discovery,
+    reference: [],
+    territoire: null,
+    loading: false,
+    activeEncoding: etat.activeEncoding,
+    onglet: etat.onglet,
+    cohorts: [],
+    ...overrides,
+  }
+  return mount(composant as typeof PanneauNuage, { props })
+}
+
+const cell: FigureCell = { resource: 'simple', coordinates: {} }
+
+describe('PanneauNuage monté seul (#1556)', () => {
+  it('choisit une ressource : un encodage simple entre dans le brouillon et passe au requis suivant', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    etat.activeEncoding = 'x'
+    const controleur = creerPanneauNuage(env)
+    const w = monterPanneau(PanneauNuage, controleur, etat)
+    expect(w.find('[data-panneau-marque="nuage"]').exists()).toBe(true)
+
+    controleur.choisirRessource({ resource: ressource('simple') })
+    expect(etat.spec.encodings.x).toEqual({ resource: 'simple', coordinates: {} })
+    expect(etat.activeEncoding).toBe('y')
+  })
+
+  it('confirme une sélection avec détails : applique l’encodage puis demande l’encodage suivant', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    etat.activeEncoding = 'x'
+    const controleur = creerPanneauNuage(env)
+    monterPanneau(PanneauNuage, controleur, etat)
+
+    controleur.choisirRessource({ resource: ressource('detail') })
+    expect(etat.spec.encodings.x).toBeUndefined()
+    expect(etat.draftCoords).toEqual({ detail: 'a' })
+    expect(controleur.confirmer()).toBe('handled')
+    expect(etat.spec.encodings.x).toEqual({ resource: 'detail', coordinates: { detail: 'a' } })
+    expect(etat.activeEncoding).toBe('y')
+  })
+
+  it('au Valider : la sélection en attente complète est commitée, et la complétude suit le Préréglage', () => {
+    const spec = figurePourPrereglage('nuage', 'commune')!
+    spec.encodings.y = cell
+    const { env, etat } = creerHote(spec, ['x', 'y'])
+    etat.activeEncoding = 'x'
+    const controleur = creerPanneauNuage(env)
+    monterPanneau(PanneauNuage, controleur, etat)
+
+    controleur.choisirRessource({ resource: ressource('detail') })
+    expect(controleur.estCompletPourValider(etat.spec)).toBe(false)
+    controleur.commettreAvantValider()
+    expect(etat.spec.encodings.x).toEqual({ resource: 'detail', coordinates: { detail: 'a' } })
+    expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
+  })
+
+  it('éligibilité : le Nuage n’a pas de règle d’éligibilité (défaut neutre de l’hôte : aucun grisage)', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
+    const controleur = creerPanneauNuage(env)
+    expect(controleur.raisonIndisponible).toBeUndefined()
+    void etat
+  })
+})
+
+describe('PanneauBarres monté seul (#1556)', () => {
+  it('choisit une ressource sans détails : la barre entre dans le brouillon', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
+    const controleur = creerPanneauBarres(env) as ControleurPanneauBarres
+    const w = monterPanneau(PanneauBarres, controleur, etat)
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+
+    controleur.choisirRessource({ resource: ressource('simple') })
+    const sous = sousBarres(etat.spec.bars!)
+    expect(sous).toHaveLength(1)
+    expect(sous[0]!.barre.segments[0]!.cell.resource).toBe('simple')
+    expect(etat.selectedResourceId).toBeNull()
+  })
+
+  it('confirme une sélection avec détails : ajoute le segment et vide le détail', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
+    const controleur = creerPanneauBarres(env)
+    monterPanneau(PanneauBarres, controleur, etat)
+
+    controleur.choisirRessource({ resource: ressource('detail') })
+    expect(sousBarres(etat.spec.bars!)).toHaveLength(0)
+    expect(etat.draftCoords).toEqual({ detail: 'a' })
+    expect(controleur.confirmer()).toBe('handled')
+    expect(sousBarres(etat.spec.bars!)[0]!.barre.segments[0]!.cell).toEqual({ resource: 'detail', coordinates: { detail: 'a' } })
+    expect(etat.selectedResourceId).toBeNull()
+  })
+
+  it('au Valider : une sélection complète en attente sur Barres vide vaut contenu et s’ajoute', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
+    const controleur = creerPanneauBarres(env)
+    monterPanneau(PanneauBarres, controleur, etat)
+
+    controleur.choisirRessource({ resource: ressource('detail') })
+    expect(sousBarres(etat.spec.bars!)).toHaveLength(0)
+    expect(controleur.selectionPendanteComplete()).toBe(true)
+    expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
+    expect(controleur.libelleAction()).toBe('Ajouter')
+    controleur.commettreAvantValider()
+    expect(sousBarres(etat.spec.bars!)).toHaveLength(1)
+    expect(controleur.selectionPendanteComplete()).toBe(false)
+  })
+
+  it('éligibilité : une autre unité est grisée avec sa raison, la même unité reste disponible', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
+    const controleur = creerPanneauBarres(env)
+    controleur.choisirRessource({ resource: ressource('simple') })
+    expect(controleur.raisonIndisponible(ressource('autre_unite'))).toContain('Unité différente')
+    expect(controleur.raisonIndisponible(ressource('detail'))).toBeNull()
+    void etat
+  })
+
+  it('possède l’état du filtre de segments : brouillons, portée et validité lui appartiennent', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('barres', 'commune')!)
+    const controleur = creerPanneauBarres(env)
+    controleur.choisirRessource({ resource: ressource('simple') })
+    const sous = sousBarres(etat.spec.bars!)[0]!
+    const cle = cleCibleSegment(idBarre(sous.barre, sous.indexPlat), 0)
+    // Sélectionner le segment ouvre sa portée et charge son brouillon.
+    controleur.surSelectionTerritoireFiltre([cle])
+    expect(controleur.porteeFiltre).toBe('segments')
+    expect(controleur.segmentsFiltreChoisis).toEqual([cle])
+    // Un filtre invalide tapé dans ce segment est retenu par le panneau Barres.
+    const node: FiltreConditionEntree = {
+      source: { kind: 'cellule', cellule: cell, niveau: 'commune' },
+      condition: { kind: 'au-moins', valeur: 1 },
+    }
+    const invalide: FiltreSpecData = { conditions: { A: node }, expression: '(A', auto: false }
+    etat.draftFiltre = invalide
+    controleur.surDraftFiltre(invalide)
+    expect(controleur.erreurFiltreSupplementaire()?.message).toBeTruthy()
+    // Revenir à la portée figure : le brouillon du segment est rangé, la figure reste valide.
+    controleur.surPorteeFigure()
+    expect(controleur.porteeFiltre).toBe('figure')
+    expect(etat.draftFiltre.expression).toBe('')
+    expect(controleur.erreurFiltreSupplementaire()?.message).toBeTruthy()
+  })
+})
+
+describe('PanneauCourbe monté seul (#1556)', () => {
+  it('choisit un axe puis une ressource qui ne déclare que l’axe : une série entre dans le brouillon', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!)
+    const controleur = creerPanneauCourbe(env) as ControleurPanneauCourbe
+    const w = monterPanneau(PanneauCourbe, controleur, etat)
+    expect(w.find('[data-courbe-canvas]').exists()).toBe(true)
+
+    controleur.choisirAxe!('horizon')
+    controleur.choisirRessource({ resource: ressource('acces') })
+    expect(etat.spec.courbe?.series).toHaveLength(1)
+    expect(etat.spec.courbe?.axe).toBe('horizon')
+    expect(etat.spec.courbe?.series[0]?.cell.resource).toBe('acces')
+  })
+
+  it('confirme une sélection avec détails : ajoute la série et vide le détail', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!)
+    const controleur = creerPanneauCourbe(env)
+    monterPanneau(PanneauCourbe, controleur, etat)
+
+    controleur.choisirAxe!('horizon')
+    controleur.choisirRessource({ resource: ressource('acces_mode') })
+    expect(etat.spec.courbe?.series).toHaveLength(0)
+    expect(controleur.confirmer()).toBe('handled')
+    expect(etat.spec.courbe?.series).toHaveLength(1)
+    expect(etat.spec.courbe?.series[0]?.cell).toEqual({ resource: 'acces_mode', coordinates: { mode: 'voiture' } })
+    expect(etat.selectedResourceId).toBeNull()
+  })
+
+  it('au Valider : une sélection complète en attente sur Courbe vide vaut contenu et s’ajoute', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!)
+    const controleur = creerPanneauCourbe(env)
+    monterPanneau(PanneauCourbe, controleur, etat)
+
+    controleur.choisirAxe!('horizon')
+    controleur.choisirRessource({ resource: ressource('acces_mode') })
+    expect(etat.spec.courbe?.series).toHaveLength(0)
+    expect(controleur.selectionPendanteComplete()).toBe(true)
+    expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
+    controleur.commettreAvantValider()
+    expect(etat.spec.courbe?.series).toHaveLength(1)
+  })
+
+  it('éligibilité : axe verrouillé et unité grisent avec leur raison', () => {
+    const { env, etat } = creerHote(figurePourPrereglage('courbe', 'commune')!)
+    const controleur = creerPanneauCourbe(env)
+    controleur.choisirAxe!('horizon')
+    expect(controleur.raisonIndisponible(ressource('sans_axe'))).toContain('Axe différent')
+    expect(controleur.raisonIndisponible(ressource('acces_velo'))).toBeNull()
+    controleur.choisirRessource({ resource: ressource('acces') })
+    expect(controleur.raisonIndisponible(ressource('age_moyen'))).toContain('Unité différente')
+    expect(controleur.raisonIndisponible(ressource('acces_velo'))).toBeNull()
+    void etat
+  })
+})
+
+/** Le code seul : les commentaires (HTML, bloc, ligne) ne comptent pas dans le contrat grep. */
+function codeSansCommentaires(source: string): string {
+  return source
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+}
+
+describe('DataChooser est un hôte, pas un panneau (#1556)', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8')
+  const code = codeSansCommentaires(source)
+
+  it('ne contient aucun parcours de sélection ni logique d’axe / multi-séries / segment d’une marque', () => {
+    for (const interdit of [
+      'commettreSegment', 'commettreSerie', 'cibleBarre', 'cibleCourbe', 'draftAxe', 'draftMulti',
+      'estMulti', 'cellulesSeries', 'coordonneesSerie', 'ajouterBarre', 'ajouterSerie', 'empilerSegment',
+      'segmentDe', 'raisonAxeDifferent', 'raisonUniteDifferente',
+    ]) {
+      expect(code, `DataChooser ne doit plus porter ${interdit}`).not.toContain(interdit)
+    }
+  })
+
+  it('ne branche sur le nom du panneau que pour monter le panneau actif', () => {
+    expect(code).not.toMatch(/panelActif\s*(===|!==)/)
+    // Le seul nom de méthode historique restant est un shim d'une ligne qui délègue au panneau actif
+    // (appelé par setupState par les tests montés #1538, inchangés).
+    const shim = code.split('\n').find((ligne) => ligne.includes('function choisirAxeCourbe'))
+    expect(shim, 'shim choisirAxeCourbe').toBeDefined()
+    expect(shim!.trim()).toBe('function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?.(nom) }')
+  })
+
+  it('dérive les marques et les panneaux des descripteurs, sans liste en dur', () => {
+    const marquesEnDur = /['"](point|bar|line)['"]/
+    expect(code, 'DataChooser').not.toMatch(marquesEnDur)
+    const registre = codeSansCommentaires(readFileSync(resolve(process.cwd(), 'src/cahier/figure/panneaux/registre.ts'), 'utf8'))
+    expect(registre, 'registre des panneaux').not.toMatch(marquesEnDur)
+    expect(registre).toMatch(/type IdPanneau = DescripteurMarque\['panel'\]/)
+  })
+
+  it('chaque Préréglage de marque a son panneau dans le registre', () => {
+    for (const prereglage of FIGURE_PREREGLAGES) {
+      const { env } = creerHote(figurePourPrereglage(prereglage.id, 'commune')!)
+      const controleur = prereglage.mark === 'point'
+        ? creerPanneauNuage(env)
+        : prereglage.mark === 'bar' ? creerPanneauBarres(env) : creerPanneauCourbe(env)
+      expect(controleur.onglets.length).toBeGreaterThan(0)
+    }
+  })
+})

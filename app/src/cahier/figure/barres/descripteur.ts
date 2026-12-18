@@ -8,11 +8,7 @@ import type { DescripteurMarque } from '../operations/descripteurMarque'
 export const descripteurBarres: DescripteurMarque = {
   mark: 'bar',
   panel: 'barres',
-  filtreParSegments: true,
   aTerritoire: true,
-  multiSeries: false,
-  utiliseEncodages: false,
-  porteAxe: false,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

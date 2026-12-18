@@ -8,11 +8,7 @@ import type { DescripteurMarque } from '../operations/descripteurMarque'
 export const descripteurCourbe: DescripteurMarque = {
   mark: 'line',
   panel: 'courbe',
-  filtreParSegments: false,
   aTerritoire: true,
-  multiSeries: true,
-  utiliseEncodages: false,
-  porteAxe: true,
   brouillonVide(prereglage, level) {
     return {
       prereglage: prereglage.id,

@@ -1,0 +1,79 @@
+# Figures du Cahier — ajouter une marque
+
+Une marque (Nuage, Barres, Courbe) est répartie en facettes dans son dossier
+`app/src/cahier/figure/<marque>/` ; chaque couche a son registre et son
+interface mince (ADR-0058, décision 5 « one facet per layer » : [ADR-0058](../../../../docs/adr/0058-operations-de-figure-et-coherence-au-commit.md)).
+
+## Le dossier d'une marque
+
+```
+<marque>/
+  descripteur.ts       # facette édition
+  composition.ts       # facette composition
+  rendu.ts             # facette rendu
+  persistance.ts       # facette persistance
+  Panneau<Marque>.vue  # panneau du dialogue de données (+ sa toile)
+  brouillon.ts, modele.ts, types.ts, …  # logique interne de la marque
+```
+
+## Les quatre facettes et leur registre
+
+| Facette | Interface / registre | Fichier par marque |
+| --- | --- | --- |
+| Édition | `operations/descripteurMarque.ts`, `operations/registreMarques.ts` | `<marque>/descripteur.ts` |
+| Composition | `core/descripteurCompositionMarque.ts`, `core/registreCompositions.ts` | `<marque>/composition.ts` |
+| Rendu | `renduMarque.ts` | `<marque>/rendu.ts` |
+| Persistance | `persistanceMarque.ts` | `<marque>/persistance.ts` |
+
+Une nouvelle marque ajoute une entrée dans chaque registre ; un nouveau
+Préréglage qui réutilise une marque connue n'ajoute pas de facette.
+
+## Le panneau du dialogue de données
+
+Le dialogue `DataChooser.vue` est un **hôte** : sélecteur de type, brouillon actif,
+onglets partagés (Données / Filtre / Territoire(s) / Couleur), recherche
+catalogue et commit unique au « Valider ». Le parcours de sélection d'une marque
+vit dans son panneau `<marque>/Panneau<Marque>.vue` :
+
+- le descripteur d'édition nomme le panneau par son champ `panel` ;
+- `panneaux/registre.ts` associe ce nom au composant et à sa fabrique de
+  contrôleur (`PANNEAUX`) ;
+- `panneaux/contrat.ts` définit l'environnement fourni par l'hôte
+  (`EnvironnementPanneau`) et le contrôleur exposé par le panneau
+  (`ControleurPanneau`) ; seules les capacités communes sont obligatoires, les
+  capacités propres à une marque (axe, filtre par segments, partie de toile,
+  sources de Couleur…) sont optionnelles et appelées avec un défaut neutre par
+  l'hôte ;
+- `panneaux/outils.ts` porte les aides partagées entre panneaux (coordonnées
+  initiales, navigation d'onglets de toile, territoires d'un rattachement…).
+
+## Contenus et libellés
+
+Les libellés et textes d'interface vivent dans `app/src/cahier/content.ts` (ou
+les constantes de présentation de la marque), jamais en dur dans un rendu. Les
+faits de domaine (valeurs, unités, statuts, dates, identités) viennent des
+contrats producteur/API, jamais d'une copie dans l'application.
+
+## Règles à respecter
+
+- Un brouillon de figure ne change que par les **opérations de figure**
+  (`operations/index.ts`), jamais par mutation directe de la spec.
+- Le dialogue ne commite qu'une fois, au **« Valider »** de l'hôte.
+- L'état d'un panneau ne s'applique que tant qu'il est le panneau actif ; l'état
+  d'une marque persiste dans son propre brouillon à travers les bascules de
+  marque.
+- **La Couleur est un encodage sur chaque marque**, résolue par la loi partagée
+  `core/couleurComposition.ts` (échelle, catégories, légende) ; chaque marque ne
+  fournit que ses cibles.
+- Les migrations de format se font **à la lecture**, dans la seule facette
+  persistance de la marque.
+
+## Garde-fous
+
+- `app/src/__tests__/cahier-figure-facettes-marque.spec.ts` vérifie que chaque
+  marque d'un Préréglage a une facette dans chaque registre (édition,
+  composition, persistance, rendu) — voir ce test pour le contrat exact.
+- `app/src/__tests__/cahier-figure-panneaux-1556.spec.ts` vérifie le contrat
+  hôte ↔ panneau : chaque panneau est monté seul (choisir, confirmer, sélection
+  en attente au Valider, éligibilité) et l'hôte ne porte aucun parcours de
+  marque.
