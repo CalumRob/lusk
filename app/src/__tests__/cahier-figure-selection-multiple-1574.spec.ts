@@ -6,9 +6,13 @@
  * d'unité et d'axe se jugent dans l'ordre d'ajout ; une sélection simple se
  * comporte comme l'addition simple d'aujourd'hui ; Nuage garde son choix simple.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
+import { FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT } from '@/cahier/content'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { creerPanneauBarres } from '@/cahier/figure/barres/PanneauBarres.vue'
@@ -16,7 +20,7 @@ import { creerPanneauCourbe } from '@/cahier/figure/courbe/PanneauCourbe.vue'
 import { ajouterBarre, ajouterBarreSegments, ajouterBarreSegmentsDansGroupe, barresVides, empilerSegment, empilerSegments, segmentDe } from '@/cahier/figure/barres/brouillon'
 import { courbeVide } from '@/cahier/figure/courbe/brouillon'
 import { sousBarres } from '@/cahier/figure/barres/types'
-import { basculerValeurDeclaree, cellulesCombinees } from '@/cahier/figure/panneaux'
+import { basculerValeurDeclaree, cellulesCombinees, creerValeursDetailMulti, verrouUniteEffectif } from '@/cahier/figure/panneaux'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { ChoixRessource, EnvironnementPanneau } from '@/cahier/figure/panneaux'
@@ -73,6 +77,13 @@ const discovery = [
   {
     resource_id: 'age_moyen', theme_id: 'demographie', label: 'Âge moyen', unit: 'ans', allowed_levels: ['commune'],
     cellule: { coordinates: [{ name: 'horizon', label: 'Durée', values: HORIZONS }], default_point: { horizon: '15' } },
+  },
+  {
+    resource_id: 'sans_defaut', theme_id: 'demographie', label: 'Sans défaut', unit: '%', allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [{ name: 'detail', label: 'Tranche', values: [{ value: 'a', label: 'Choix A', unit: '%' }, { value: 'b', label: 'Choix B', unit: '%' }] }],
+      default_point: null,
+    },
   },
   {
     resource_id: 'sans_axe', theme_id: 'demographie', label: 'Sans axe', unit: '%', allowed_levels: ['commune'],
@@ -159,7 +170,7 @@ describe('Barres : ajout multiple partagé (#1574)', () => {
 
     const barre = w.find('[data-selection-multiple-barre]')
     expect(barre.text()).toContain('4 indicateurs sélectionnés')
-    expect(barre.find('[data-selection-ajouter]').text()).toBe('Ajouter')
+    expect(barre.find('[data-selection-ajouter]').text()).toBe('Ajouter 4 segments')
 
     await ajouterSelection(w)
     expect(w.find('[data-selection-multiple-barre]').exists()).toBe(false)
@@ -186,7 +197,7 @@ describe('Barres : ajout multiple partagé (#1574)', () => {
 
     for (const label of ['Beta', 'Gamma', 'Delta', 'Epsilon']) await basculer(w, label)
     const barre = w.find('[data-selection-multiple-barre]')
-    expect(barre.find('[data-selection-ajouter]').text()).toBe('Empiler')
+    expect(barre.find('[data-selection-ajouter]').text()).toBe('Empiler 4 segments')
     await ajouterSelection(w)
 
     const spec = await valider(w)
@@ -315,7 +326,7 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     expect(viaSelection.courbe?.series.map((s) => s.territory)).toEqual(viaDetail.courbe?.series.map((s) => s.territory))
   })
 
-  it('le remplacement d’une série (« Changer l’indicateur ») garde son choix simple', () => {
+  it('le remplacement d’une série change la cible sans vider la sélection en attente (#1574)', () => {
     const spec = specVide('line')
     spec.courbe!.axe = 'horizon'
     spec.courbe!.series = [{ id: 's1', cell: { resource: 'acces', coordinates: {} }, territory: { kind: 'cahier' } }]
@@ -323,8 +334,11 @@ describe('Courbe : ajout multiple partagé (#1574)', () => {
     const env = envSimule(etat, { appels: 0 })
     const controleur = creerPanneauCourbe(env)
     expect(controleur.selectionMultiple).toBeDefined()
+    controleur.selectionMultiple!.basculer(hit('acces_velo'))
     controleur.definirCibleCourbe({ kind: 'cellule', serieId: 's1' })
-    expect(controleur.selectionMultiple).toBeUndefined()
+    expect(controleur.selectionMultiple).toBeDefined()
+    expect(controleur.selectionMultiple!.nombre).toBe(1)
+    expect(controleur.selectionMultiple!.libelleAjouter()).toBe('Remplacer l’indicateur')
     expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
   })
 })
@@ -490,12 +504,223 @@ describe('Valeurs d’une coordonnée en multi-sélection (#1574)', () => {
     const controleur = creerPanneauBarres(env)
     controleur.definirCibleBarre({ kind: 'groupe', groupeId })
     for (const id of ['beta', 'gamma']) controleur.selectionMultiple!.basculer(hit(id))
-    expect(controleur.selectionMultiple!.libelleAjouter()).toBe('Ajouter dans le groupe')
+    expect(controleur.selectionMultiple!.libelleAjouter()).toBe('Ajouter 2 segments dans le groupe')
     controleur.selectionMultiple!.ajouter()
     const sous = sousBarres(etat.spec.bars!)
     expect(sous).toHaveLength(2)
     expect(sous[1]!.barre.segments.map((s) => s.cell.resource)).toEqual(['beta', 'gamma'])
     expect(sous[1]!.indexGroupe).toBe(0)
+  })
+})
+
+describe('Revue standards (#1574)', () => {
+  it('un seul chemin d’ajout et un seul libellé compté par panneau, état multi-valeurs partagé', () => {
+    const lire = (chemin: string) => readFileSync(resolve(process.cwd(), 'src/cahier/figure', chemin), 'utf8')
+    const barres = lire('barres/PanneauBarres.vue')
+    const courbe = lire('courbe/PanneauCourbe.vue')
+    const outils = lire('panneaux/outils.ts')
+    for (const [nom, source] of [['Barres', barres], ['Courbe', courbe]] as const) {
+      expect(source, `${nom} : un seul ajouterCellules`).toMatch(/^ {2}function ajouterCellules\(/m)
+      expect(source.match(/function ajouterCellules\(/g), `${nom} : ajouterCellules défini une fois`).toHaveLength(1)
+      expect(source.match(/function libelleAjout\(/g), `${nom} : libelleAjout défini une fois`).toHaveLength(1)
+      expect(source, `${nom} : état multi-valeurs partagé`).toContain('creerValeursDetailMulti(')
+      expect(source, `${nom} : pas de copie du détail multi-valeurs`).not.toContain('draftMulti')
+    }
+    expect(barres, 'Barres : un seul libellé d’ajout').not.toContain('libelleAjoutSelection')
+    expect(outils, 'outils : plus de second wrapper d’unité').not.toContain('uniteDeCellule')
+    expect(outils, 'outils : détail multi-valeurs défini une fois').toMatch(/export function creerValeursDetailMulti\(/)
+    expect(lire('barres/brouillon.ts').match(/export function uniteIndicateur\(/g)).toHaveLength(1)
+  })
+
+  it('verrouUniteEffectif choisit le verrou de la figure, sinon celui de la sélection, sinon figure vide', () => {
+    expect(verrouUniteEffectif({
+      aDesElementsFigure: true, uniteFigure: '%', aUneSelection: true, uniteSelection: 'ans',
+    })).toEqual({ verrou: '%', figureVide: false })
+    expect(verrouUniteEffectif({
+      aDesElementsFigure: false, uniteFigure: null, aUneSelection: true, uniteSelection: 'ans',
+    })).toEqual({ verrou: 'ans', figureVide: false })
+    expect(verrouUniteEffectif({
+      aDesElementsFigure: false, uniteFigure: null, aUneSelection: false, uniteSelection: null,
+    })).toEqual({ verrou: null, figureVide: true })
+  })
+
+  it('creerValeursDetailMulti : initialise, bascule en ordre déclaré, définit, retire et vide', () => {
+    const valeurs = creerValeursDetailMulti()
+    const ressourceDetail = ressource('acces_mode')
+    valeurs.initialiser(ressourceDetail, { mode: 'voiture', horizon: '15' })
+    expect(valeurs.valeursChoisies('mode')).toEqual(['voiture'])
+    expect(valeurs.valeursChoisies('horizon')).toEqual(['15'])
+    const horizons = ressourceDetail.cellule!.coordinates.find((c) => c.name === 'horizon')!.values
+    valeurs.basculer('horizon', '10', horizons)
+    expect(valeurs.valeursChoisies('horizon')).toEqual(['10', '15'])
+    valeurs.definir('mode', ['marche'])
+    expect(valeurs.valeursChoisies('mode')).toEqual(['marche'])
+    valeurs.retirer('horizon')
+    expect(valeurs.definie('horizon')).toBe(false)
+    expect(valeurs.valeursChoisies('horizon')).toEqual([])
+    valeurs.vider()
+    expect(valeurs.choisies()).toEqual({})
+  })
+
+  it('Barres : le libellé compté précède le verbe sur les trois cibles, détail comme sélection', () => {
+    const etat = { spec: specVide('bar') }
+    etat.spec.bars = ajouterBarre(barresVides(), segmentDe({ resource: 'alpha', coordinates: {} }))
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    for (const id of ['beta', 'gamma', 'delta']) selection.basculer(hit(id))
+    expect(selection.libelleAjouter()).toBe('Ajouter 3 segments')
+    const barId = sousBarres(etat.spec.bars!)[0]!.barre.id!
+    controleur.definirCibleBarre({ kind: 'segment', barId })
+    expect(selection.libelleAjouter()).toBe('Empiler 3 segments')
+    const groupeId = etat.spec.bars.bars[0]!.id!
+    controleur.definirCibleBarre({ kind: 'groupe', groupeId })
+    expect(selection.libelleAjouter()).toBe('Ajouter 3 segments dans le groupe')
+  })
+})
+
+describe('C1 : aucune bascule désactivée sans raison (#1574)', () => {
+  it('Barres : une ressource sans valeur par défaut reste ajoutable au détail ; la bascule dit pourquoi elle attend', async () => {
+    const w = monter('barres')
+    const row = ligne(w, 'Sans défaut')
+    const principal = row.find('.choix-donnees__item')
+    const toggle = row.find('[data-selection-multiple]')
+    expect(principal.attributes('disabled')).toBeUndefined()
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(principal.text()).toContain(FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT)
+    expect(toggle.attributes('title')).toBe(FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT)
+
+    // L'addition simple par le détail fonctionne toujours.
+    await principal.trigger('click')
+    await flushPromises()
+    await w.findAll('.choix-donnees__valeur').find((b) => b.text() === 'Choix A')!.trigger('click')
+    expect(w.findAll('.choix-donnees__detail-actions button').find((b) => b.text() === 'Ajouter')).toBeTruthy()
+    await w.findAll('.choix-donnees__detail-actions button').find((b) => b.text() === 'Ajouter')!.trigger('click')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell)).toEqual([
+      { resource: 'sans_defaut', coordinates: { detail: 'a' } },
+    ])
+  })
+
+  it('Barres : la bascule d’une ressource sans défaut expose sa raison dans le panneau (#1574)', () => {
+    const etat = { spec: specVide('bar') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    const sansDefaut = hit('sans_defaut')
+    expect(selection.estSelectionnable(sansDefaut)).toBe(false)
+    expect(selection.raisonNonSelectionnable(sansDefaut)).toBe(FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT)
+    selection.basculer(sansDefaut)
+    expect(selection.nombre).toBe(0)
+  })
+
+  it('Courbe : une ressource à deux coordonnées sur figure vide dit que l’axe reste à désigner, puis se sélectionne', async () => {
+    const w = monter('courbe')
+    const row = ligne(w, 'Accès par mode')
+    const principal = row.find('.choix-donnees__item')
+    const toggle = row.find('[data-selection-multiple]')
+    expect(principal.attributes('disabled')).toBeUndefined()
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(principal.text()).toContain(FIGURE_COURBE_AXE_AIDE_TEXT)
+    expect(toggle.attributes('title')).toBe(FIGURE_COURBE_AXE_AIDE_TEXT)
+
+    // Le détail désigne l'axe ; la bascule devient disponible et l'ajout multiple marche.
+    await principal.trigger('click')
+    await flushPromises()
+    await w.find('[data-choisir-axe="horizon"]').trigger('click')
+    await flushPromises()
+    const toggleApres = ligne(w, 'Accès par mode').find('[data-selection-multiple]')
+    expect(toggleApres.attributes('disabled')).toBeUndefined()
+    await toggleApres.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('1 indicateur sélectionné')
+    await ajouterSelection(w)
+    const spec = await valider(w)
+    expect(spec.courbe?.axe).toBe('horizon')
+    expect(spec.courbe?.series.map((s) => s.cell)).toEqual([
+      { resource: 'acces_mode', coordinates: { mode: 'voiture' } },
+    ])
+  })
+})
+
+describe('C2 : une sélection en attente n’est jamais vidée par une action étrangère (#1574)', () => {
+  it('Barres : reinitialiserDetail et entrerMarque conservent la sélection ; seul un ajout la vide', () => {
+    const etat = { spec: specVide('bar') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer(hit('alpha'))
+    selection.basculer(hit('beta'))
+    controleur.reinitialiserDetail?.()
+    expect(selection.nombre).toBe(2)
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['alpha', 'beta'])
+    controleur.entrerMarque(FIGURE_PREREGLAGES.find((p) => p.id === 'barres')!)
+    expect(selection.nombre).toBe(2)
+    expect(selection.ajouter()).toBe(true)
+    expect(selection.nombre).toBe(0)
+  })
+
+  it('Courbe : reinitialiserDetail et changement de cible conservent la sélection en attente', () => {
+    const etat = { spec: specVide('line') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauCourbe(env)
+    const selection = controleur.selectionMultiple!
+    selection.basculer(hit('acces'))
+    selection.basculer(hit('acces_velo'))
+    controleur.reinitialiserDetail?.()
+    expect(selection.nombre).toBe(2)
+    controleur.definirCibleCourbe({ kind: 'cellule', serieId: 's1' })
+    expect(selection.nombre).toBe(2)
+    controleur.entrerMarque(FIGURE_PREREGLAGES.find((p) => p.id === 'courbe')!)
+    expect(selection.nombre).toBe(2)
+  })
+})
+
+describe('C4 : l’identité de sélection est la Cellule, jamais la recherche (#1574)', () => {
+  it('deux recherches différentes sur la même ligne désignent le même choix (pas de doublon)', () => {
+    const etat = { spec: specVide('bar') }
+    const env = envSimule(etat, { appels: 0 })
+    const controleur = creerPanneauBarres(env)
+    const selection = controleur.selectionMultiple!
+    const sansRecherche = hit('acces_mode')
+    const avecPreselect = {
+      resource: ressource('acces_mode'),
+      preselect: { coordinate: 'mode', value: 'voiture' },
+    }
+    selection.basculer(sansRecherche)
+    expect(selection.nombre).toBe(1)
+    expect(selection.estSelectionne(avecPreselect)).toBe(true)
+    selection.basculer(avecPreselect)
+    expect(selection.nombre).toBe(0)
+    selection.basculer(avecPreselect)
+    expect(selection.nombre).toBe(1)
+  })
+
+  it('vider la recherche garde la ligne sélectionnée et l’ajout n’a qu’une Cellule', async () => {
+    const w = monter('barres')
+    const recherche = w.find('.choix-donnees__recherche input')
+    await recherche.setValue('Voiture')
+    await flushPromises()
+    const row = ligne(w, 'Accès par mode')
+    const toggle = row.find('[data-selection-multiple]')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('1 indicateur sélectionné')
+
+    await recherche.setValue('')
+    await flushPromises()
+    const rowApres = ligne(w, 'Accès par mode')
+    expect(rowApres.find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-selection-multiple-barre]').text()).toContain('1 indicateur sélectionné')
+
+    await ajouterSelection(w)
+    const spec = await valider(w)
+    const sous = sousBarres(spec.bars!)
+    expect(sous).toHaveLength(1)
+    expect(sous[0]!.barre.segments.map((s) => s.cell)).toEqual([
+      { resource: 'acces_mode', coordinates: { mode: 'voiture', horizon: '15' } },
+    ])
   })
 })
 
