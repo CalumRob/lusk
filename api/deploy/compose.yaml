@@ -1,45 +1,17 @@
 services:
-  api:
-    build:
-      context: ../..
-      dockerfile: api/deploy/Dockerfile
-    image: lusk-api:local
-    restart: unless-stopped
-    env_file:
-      - /srv/lusk-private/api.env
-    expose:
-      - "8000"
-    networks:
-      edge:
-        aliases:
-          - lusk-api
-      data: {}
-    healthcheck:
-      # The endpoint is part of the API contract; it is not published to the host.
-      test:
-        - CMD
-        - python
-        - -c
-        - >-
-          import urllib.request;
-          urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-  # API v2 beside v1 (same image; entrypoint override only, no Dockerfile
-  # change). Nothing here deploys itself: the owner creates database
-  # `lusk_v2` + a SELECT-only role, runs install-schema, then
-  # publish-reference, then publish resources from the PC, writes
-  # /srv/lusk-private/api-v2.env (LUSK_V2_*) and the passfile (mode 0600 --
-  # libpq ignores world-readable passfiles), then `compose up -d api-v2`.
+  # API v2 (#1357; the only API since v1 was removed by #1367). Nothing here
+  # deploys itself: the owner creates database `lusk_v2` + a SELECT-only role,
+  # runs install-schema, then publish-reference, then publish resources from
+  # the PC, writes /srv/lusk-private/api-v2.env (LUSK_V2_*) and the passfile
+  # (mode 0600 -- libpq ignores world-readable passfiles), then
+  # `compose up -d api-v2`.
   # `environment:` wins over env_file, so PGPASSFILE always points at the
   # mounted passfile even if the env file omits it. In-container
   # LUSK_V2_HOST must be the Postgres hostname on the `data` network (the
   # 127.0.0.1 default is for PC-local runs and is wrong here), and
   # LUSK_V2_USER is the SELECT-only serving role, distinct from the PC
-  # publisher role. Until then /api/v2/ 502s at the edge and v1 serves
-  # as today (#1357).
+  # publisher role. The v1 `api` service was removed in #1367; the owner
+  # stops/removes its container on the Pi after merging.
   api-v2:
     build:
       context: ../..
