@@ -221,9 +221,9 @@ actual inventory, backups, input availability and planned owner closure first.
 - Own `npm ci`: 0 vulnerabilities. Full app suite: **201 files, 2,693 passed,
   1 skipped**. TypeScript/Vite production build passed (existing chunk-size
   warning). No production app source or public presentation metadata changed.
-- Maintained `verify:aedar-demand`, `verify:aedar-layout-stability`,
-  `verify:rank-circles`, `verify:network-means` and
-  `verify:mobile-cahier-overflow` passed. Demand remains page 2 **33 items / 3
+- Maintained `verify:rank-circles`, `verify:network-means` and
+  `verify:mobile-cahier-overflow` passed (`verify:aedar-demand` and
+  `verify:aedar-layout-stability` were retired by #1557). Demand remains page 2 **33 items / 3
   requests**, page 3 **7 / 1**, with zero duplicate identities; existing guards,
   TYPEQU universe, tolerances and budgets were not changed.
 - Actual regex detector scans of current source and a private extraction of

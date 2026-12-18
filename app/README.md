@@ -127,7 +127,7 @@ not a site-wide accessibility waiver and real content still needs to meet normal
 contrast rules. The documented brand-200 comparison exception (2.49:1 on white)
 is untouched.
 
-With the dev server running, `node scripts/verify-homepage.mjs` checks real
+The former `scripts/verify-homepage.mjs` browser check (retired by #1557) covered real
 committed territory assets, long labels, fixed geometry, empty/loading/error and
 retry states, intentional cross-tab expansion/contraction, brand area/size,
 bounded intro spacing, balanced above/below gaps in both tabs, absent divider,

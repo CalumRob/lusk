@@ -780,8 +780,8 @@ unchanged by this extraction.
   in two specs; no behavioral expectation in an existing spec was changed.
 - Production TypeScript/Vite build passed; only the existing large-chunk warning.
   Generated `app/dist` and payload-copy changes are not part of the PR.
-- `verify:aedar-demand`, `verify:aedar-layout-stability` and
-  `verify:mobile-cahier-overflow` passed. The overflow verifier exercised
+- `verify:mobile-cahier-overflow` passed (the `verify:aedar-demand` and
+  `verify:aedar-layout-stability` scripts cited in the original receipt were retired by #1557). The overflow verifier exercised
   320, 360, 390, 601, 760, 761, 1440 and 1800px; all original assertions remain.
 - At **390 × 844** and **1440 × 844**, five section screenshots plus the
   post-interaction/retry explorer capture are **byte-identical in all 12
@@ -832,15 +832,12 @@ E:/Temp/opencode/956-final-controls2.log
 
 ### Detector / merge gate
 
-`npm --prefix app run verify:detector` pins `impeccable@4.9.2` and reports exactly
-**11 anti-patterns**, the documented baseline (same file/rule/line findings in the
-eight untouched files). These 11 are **known design debt** for the DESIGN.md v2
-campaign (#511), not a clean result and not an acceptance waiver; a scan is clean
-only when it reports exactly these 11 and no new finding, and the debt stays open
-until an owner resolves it. `4.10.0` retired the `[side-tab]` rule and reports
-zero, so it is not the baseline engine. The regex pass does not exercise rendered
-element rules; it is not an accessibility audit. No ignores or suppressions were
-added.
+`npm --prefix app run verify:detector` pins `npx --yes impeccable@4.9.2 detect app/src` and is clean
+when it exits 0 printing only its scan header (no finding count line); any finding prints
+`N anti-patterns found.` and exits non-zero. `4.10.0` prints the same header and also exits 0 but
+retired the `[side-tab]` rule, so only the version pin guarantees the right engine. The regex pass
+does not exercise rendered element rules; it is not an accessibility audit. No ignores or
+suppressions were added.
 
 ### Skip audit
 
