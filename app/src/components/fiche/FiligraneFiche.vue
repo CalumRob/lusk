@@ -3,21 +3,20 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import LuskErmine from '@/components/LuskErmine.vue'
 import {
+  COULEUR_FILIGRANE,
   FILIGRANE_ALEA_KEY,
   bornesLargeurFiligrane,
-  couleurFiligrane,
   tirerFiligrane,
 } from '@/fiche/filigrane'
 import type { TirageFiligrane } from '@/fiche/filigrane'
-import type { Theme } from '@/payload/types'
 
 /**
  * FiligraneFiche — the fiche watermark (DESIGN.md §7): the locked ermine
- * drawn behind the tab content, ink kept, accents in the active theme's
- * anchor. Size and position are drawn once per mount — a tab switch remounts
- * (new draw), a re-render never moves it.
+ * drawn behind the content, ink kept, accents in the brand anchor. Size and
+ * position are drawn once per mount — a navigation remounts (new draw), a
+ * re-render never moves it.
  */
-const props = defineProps<{ theme: Theme | null; zoneSelector?: string }>()
+const props = defineProps<{ zoneSelector?: string }>()
 
 const alea = inject(FILIGRANE_ALEA_KEY, Math.random)
 
@@ -115,7 +114,7 @@ onBeforeUnmount(() => observateur?.disconnect())
 
 const styleFiligrane = computed<Record<string, string>>(() => ({
   opacity: 'var(--filigrane-opacity)',
-  '--filigrane-accent': couleurFiligrane(props.theme),
+  '--filigrane-accent': COULEUR_FILIGRANE,
   ...(tirage.value
     ? {
         left: `${tirage.value.x}px`,

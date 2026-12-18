@@ -7,7 +7,7 @@ import { FILIGRANE_ALEA_KEY, RAPPORT_ERMINE } from '../fiche/filigrane'
 
 /**
  * FiligraneFiche — the fiche watermark (DESIGN.md §7): the locked ermine
- * behind the tab content, ink kept, accents in the active theme's anchor,
+ * behind the content, ink kept, accents in the landing brand anchor,
  * whole-mark opacity from the token, size/position drawn once per mount
  * (re-renders never move it; a remount re-draws).
  */
@@ -45,7 +45,6 @@ describe('FiligraneFiche — rendu', () => {
   it('renders the locked ermine from the shared brand owner as a decorative background mark', async () => {
     boite({ largeur: 1000, hauteur: 800 })
     const wrapper = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
     })
     await flushPromises()
@@ -64,7 +63,6 @@ describe('FiligraneFiche — rendu', () => {
   it('keeps the ink fills at the locked ink color', async () => {
     boite({ largeur: 1000, hauteur: 800 })
     const wrapper = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
     })
     await flushPromises()
@@ -80,29 +78,15 @@ describe('FiligraneFiche — rendu', () => {
 })
 
 describe('FiligraneFiche — couleur d’accent', () => {
-  it('uses the brand anchor on Aperçu (theme null) — the canonical lockup colors', async () => {
+  it('uses the landing brand anchor — the canonical lockup colors', async () => {
     boite({ largeur: 1000, hauteur: 800 })
     const wrapper = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
     })
     await flushPromises()
 
     expect(valeurStyle(wrapper.attributes('style'), '--filigrane-accent')).toBe(
       'var(--brand-500)',
-    )
-  })
-
-  it('uses the theme’s anchor on a theme tab', async () => {
-    boite({ largeur: 1000, hauteur: 800 })
-    const wrapper = mount(FiligraneFiche, {
-      props: { theme: 'demographie' },
-      global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
-    })
-    await flushPromises()
-
-    expect(valeurStyle(wrapper.attributes('style'), '--filigrane-accent')).toBe(
-      'var(--theme-demographie-line)',
     )
   })
 })
@@ -116,7 +100,6 @@ describe('FiligraneFiche — le tirage', () => {
 
   it('positions and sizes per the draw, inside the content area', async () => {
     const wrapper = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
     })
     await flushPromises()
@@ -136,7 +119,6 @@ describe('FiligraneFiche — le tirage', () => {
     Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true })
     boite({ largeur: 1000, hauteur: 4746 })
     const wrapper = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
     })
     await flushPromises()
@@ -172,7 +154,6 @@ describe('FiligraneFiche — le tirage', () => {
     const alea = vi.fn(() => 0.5)
     const wrapper = mount(FiligraneFiche, {
       attachTo: host,
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: alea } },
     })
     await flushPromises()
@@ -199,23 +180,21 @@ describe('FiligraneFiche — le tirage', () => {
 
   it('stays put across re-renders within the same mount (draw-once)', async () => {
     const wrapper = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
     })
     await flushPromises()
     const avant = valeurStyle(wrapper.attributes('style'), 'left')
 
-    await wrapper.setProps({ theme: 'habitat' })
+    await wrapper.setProps({ zoneSelector: '.fiche-corps' })
 
     expect(valeurStyle(wrapper.attributes('style'), 'left')).toBe(avant)
     expect(valeurStyle(wrapper.attributes('style'), '--filigrane-accent')).toBe(
-      'var(--theme-habitat-line)',
+      'var(--brand-500)',
     )
   })
 
-  it('re-draws on a fresh mount (new tab switch = new position)', async () => {
+  it('re-draws on a fresh mount (new navigation = new position)', async () => {
     const premiere = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.1, 0.1, 0.1]) } },
     })
     await flushPromises()
@@ -223,7 +202,6 @@ describe('FiligraneFiche — le tirage', () => {
     premiere.unmount()
 
     const seconde = mount(FiligraneFiche, {
-      props: { theme: null },
       global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.9, 0.9, 0.9]) } },
     })
     await flushPromises()

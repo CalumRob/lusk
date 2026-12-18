@@ -1,13 +1,11 @@
 import type { InjectionKey } from 'vue'
 
-import type { Theme } from '@/payload/types'
-
 /**
  * Le filigrane de la fiche — the pure draw behind the fiche watermark
- * (DESIGN.md §7). Size and position re-draw on each mount (tab switch),
- * constrained to the tab area between the subheader and the footer; the
- * accent color maps the active theme. The width thresholds mirror the
- * --filigrane-largeur-* tokens.
+ * (DESIGN.md §7). Size and position re-draw on each mount, constrained to the
+ * content area between the subheader and the footer; the accent always uses
+ * the brand anchor. The width thresholds mirror the --filigrane-largeur-*
+ * tokens.
  */
 
 /** Injection key for the draw's RNG — tests provide a deterministic one. */
@@ -62,7 +60,5 @@ export function tirerFiligrane(
   return { x, y, largeur, hauteur }
 }
 
-/** The accent fills' color — Aperçu falls back to the brand anchor. */
-export function couleurFiligrane(theme: Theme | null): string {
-  return theme ? `var(--theme-${theme}-line)` : 'var(--brand-500)'
-}
+/** The accent fills' color — the landing brand anchor, never a route theme. */
+export const COULEUR_FILIGRANE = 'var(--brand-500)'

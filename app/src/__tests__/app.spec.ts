@@ -87,12 +87,19 @@ describe('App shell', () => {
     expect(wrapper.find('.fiche').exists()).toBe(true)
   })
 
-  it('shows the ermine watermark on non-landing pages and draws it from the route theme', async () => {
+  it('shows the ermine watermark on non-landing pages in the brand anchor, never a route theme', async () => {
     const { wrapper } = await mountApp('/sources')
 
     const filigrane = wrapper.find('.app-main > .filigrane-fiche')
     expect(filigrane.exists()).toBe(true)
     expect(filigrane.attributes('aria-hidden')).toBe('true')
+    expect(filigrane.attributes('style')).toContain('--filigrane-accent: var(--brand-500)')
+  })
+
+  it('gives the territory page the landing brand gradient background, never a theme wash', async () => {
+    const { wrapper } = await mountApp('/territoire/commune/29002')
+
+    expect(wrapper.find('main').attributes('style')).toContain('background: var(--surface-hero)')
   })
 
   it('keeps the landing page without a watermark (named exclusion)', async () => {
@@ -115,7 +122,7 @@ describe('App shell', () => {
     expect(avant.element).not.toBe(apres.element)
   })
 
-  it('re-keys the watermark when the territory theme tab changes', async () => {
+  it('keeps the same brand watermark when only the ?theme= query changes (no route-theme colouring)', async () => {
     const { router, wrapper } = await mountApp('/territoire/commune/29002?theme=demographie')
     const avant = wrapper.find('.filigrane-fiche')
 
@@ -125,6 +132,15 @@ describe('App shell', () => {
 
     expect(avant.exists()).toBe(true)
     expect(apres.exists()).toBe(true)
-    expect(avant.element).not.toBe(apres.element)
+    expect(avant.element).toBe(apres.element)
+    expect(apres.attributes('style')).toContain('--filigrane-accent: var(--brand-500)')
+    expect(wrapper.find('main').attributes('style')).toContain('background: var(--surface-hero)')
+  })
+
+  it('accepts an unknown ?theme= value on the plain territory page', async () => {
+    const { wrapper } = await mountApp('/territoire/commune/29002?theme=logement')
+
+    expect(wrapper.find('.fiche').exists()).toBe(true)
+    expect(wrapper.find('main').attributes('style')).toContain('background: var(--surface-hero)')
   })
 })

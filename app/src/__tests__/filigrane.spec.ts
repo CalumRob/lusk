@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+  COULEUR_FILIGRANE,
   FILIGRANE_LARGEUR,
   RAPPORT_ERMINE,
   bornesLargeurFiligrane,
-  couleurFiligrane,
   tirerFiligrane,
 } from '../fiche/filigrane'
 
@@ -91,15 +91,8 @@ describe('tirerFiligrane — the draw stays inside the content area', () => {
   })
 })
 
-describe('couleurFiligrane — the accent maps to the active theme', () => {
-  it('maps Aperçu (null) to the brand anchor — the canonical lockup colors', () => {
-    expect(couleurFiligrane(null)).toBe('var(--brand-500)')
-  })
-
-  it('maps each theme to its anchor line token', () => {
-    expect(couleurFiligrane('mobilite')).toBe('var(--theme-mobilite-line)')
-    expect(couleurFiligrane('demographie')).toBe('var(--theme-demographie-line)')
-    expect(couleurFiligrane('habitat')).toBe('var(--theme-habitat-line)')
-    expect(couleurFiligrane('economie')).toBe('var(--theme-economie-line)')
+describe('COULEUR_FILIGRANE — the accent uses the landing brand anchor', () => {
+  it('is the canonical brand anchor, never a route theme', () => {
+    expect(COULEUR_FILIGRANE).toBe('var(--brand-500)')
   })
 })

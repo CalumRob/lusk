@@ -22,9 +22,6 @@ export const NOMS_THEMES: Record<Theme, string> = {
   programmes: 'Programmes et subventions',
 }
 
-/** The fiche's default tab when no theme is requested (theme= omitted). */
-export const THEME_DEFAUT: Theme = 'programmes'
-
 /** The territory types' French labels (the fiche's type chip). */
 export const NOMS_TYPES: Record<TerritoireType, string> = {
   commune: 'Commune',
