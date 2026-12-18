@@ -538,22 +538,34 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     if (!colourLegend) {
       // Référence : entrées en ordre du registre (trierCles), pas d'entrée fabriquée.
       // L'alpha d'un segment est porté par la légende comme pour le choix source (#1489, #1539 revue 2).
+      // Un seul passage sur les segments (pas de rescan par entrée) : avec un générateur
+      // (61 membres = 61 segments) le rescan O(entrées × segments²) bloquait le navigateur.
       legend = []
       for (const e of resultatCouleur.legendEntries) {
-        const matching = triees.flatMap((barre) => barre.segments.filter((s) => s.key === e.key))
-        const seen = new Set<string>()
-        for (const seg of matching) {
-          const cle = cleLegendeAlpha(e.key, seg.alpha)
-          if (seen.has(cle)) continue
-          seen.add(cle)
-          const variantes = matching.filter((s) => cleLegendeAlpha(e.key, s.alpha) === cle)
+        const byAlpha = new Map<string, { color: string; alpha?: number; missing: boolean }>()
+        const order: string[] = []
+        for (const barre of triees) {
+          for (const seg of barre.segments) {
+            if (seg.key !== e.key) continue
+            const cle = cleLegendeAlpha(e.key, seg.alpha)
+            const current = byAlpha.get(cle)
+            if (!current) {
+              byAlpha.set(cle, { color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(seg.alpha)), alpha: seg.alpha, missing: seg.value === null })
+              order.push(cle)
+            } else if (seg.value === null) {
+              current.missing = true
+            }
+          }
+        }
+        for (const cle of order) {
+          const v = byAlpha.get(cle)!
           legend.push({
             key: cle,
             categoryKey: e.key,
-            ...(seg.alpha !== undefined ? { alpha: seg.alpha } : {}),
+            ...(v.alpha !== undefined ? { alpha: v.alpha } : {}),
             label: e.label,
-            color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(seg.alpha)),
-            missing: variantes.some((s) => s.value === null),
+            color: v.color,
+            missing: v.missing,
           })
         }
       }

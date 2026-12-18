@@ -413,4 +413,47 @@ describe('loi couleur unique — Barres/Courbe alignés sur Nuage (#1539 revue)'
     } as any)
     expect(((courbe.legend?.entries ?? [])[0] as any)?.label).toContain('(non disponible)')
   })
+
+  it('référence departement sur barres générées (région -> EPCI, nouveaux créneaux) ne boucle pas (#1539)', { timeout: 5000 }, () => {
+    const DEPTS = ['22', '29', '35', '56'] as const
+    const epcis = Array.from({ length: 61 }, (_, i) => {
+      const dept = DEPTS[i % DEPTS.length]
+      const id = `2000000${String(i).padStart(2, '0')}`
+      return { territoire: id, type: 'epci', nom: `EPCI ${i}`, epci: null, departement: dept } as unknown as Territoire
+    })
+    const ref: Territoire[] = [
+      ...epcis,
+      { territoire: '22', type: 'departement', nom: "Côtes-d'Armor" } as unknown as Territoire,
+      { territoire: '29', type: 'departement', nom: 'Finistère' } as unknown as Territoire,
+      { territoire: '35', type: 'departement', nom: 'Ille-et-Vilaine' } as unknown as Territoire,
+      { territoire: '56', type: 'departement', nom: 'Morbihan' } as unknown as Territoire,
+      { territoire: '53', type: 'region', nom: 'Bretagne' } as unknown as Territoire,
+    ]
+    const cell = { resource: 'population', coordinates: { annee: '2023' } }
+    const disc: FigureDiscoveryResource[] = [{
+      resource_id: 'population', label: 'Population', payload_ref: 'population',
+      cellule_ref: { action: 'indicator', indicateur: 'population' } as any,
+      measures: [{ id: 'pop', label: 'Population', unit: 'hab' }], dimensions: [], schema: [],
+    } as any]
+    const cohorts = [cohort(cell as any, 'epci', epcis.map((e, i) => ({ territoire: e.territoire, value: 1000 + i * 100 })))]
+    const model = composeFigureBarres({
+      spec: specBase({
+        mark: 'bar' as any,
+        rows: { level: 'commune' } as any,
+        encodings: { colour: { kind: 'reference', attribute: 'departement' } as any },
+        bars: {
+          bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: cell as any, territory: { kind: 'generator', source: { kind: 'fixed', type: 'region', id: '53' }, level: 'epci' }, placement: 'nouveaux-groupes' }] }] }],
+          orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'territoire',
+        } as any,
+      }),
+      reference: ref,
+      cohorts,
+      discovery: disc,
+      cahierTerritory: { territoire: '35238', type: 'commune', nom: 'Rennes', epci: '243500139', departement: '35' } as any,
+    } as any)
+    expect(model.bars?.bars.length).toBe(61)
+    // 4 départements présents, légende de référence (pas de bandes numériques)
+    expect(model.bars?.legend.length).toBe(4)
+    expect(model.colourLegend).toBeUndefined()
+  })
 })

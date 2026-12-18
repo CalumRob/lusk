@@ -757,7 +757,9 @@ async function acquerirValeurs(): Promise<void> {
   const { missing, kept } = planifierLecturesFigures(
     [specBrouillonActif()], draftCohorts.value, props.territoire?.type ?? 'region', props.discovery,
   )
-  draftCohorts.value = kept
+  if (kept.length !== draftCohorts.value.length || kept.some((c, i) => c !== draftCohorts.value[i])) {
+    draftCohorts.value = kept
+  }
   if (!missing.length) return
   controleurValeurs?.abort()
   const controleur = new AbortController()

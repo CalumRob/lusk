@@ -419,22 +419,32 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     if (!colourLegend) {
       // Référence : entrées en ordre du registre (trierCles), pas d'entrée fabriquée.
       // L'alpha d'une série est porté par la légende comme pour le choix source (#1489, #1539 revue 2).
+      // Un seul passage sur les séries (pas de rescan par entrée) : même cause de gel que Barres
+      // avec un générateur (nombreuses séries) + une couleur de référence (#1539).
       legend = []
       for (const e of resultatCouleur.legendEntries) {
-        const matching = series.filter((serie) => serie.categoryKey === e.key)
-        const seen = new Set<string>()
-        for (const serie of matching) {
+        const byAlpha = new Map<string, { color: string; alpha?: number; missing: boolean }>()
+        const order: string[] = []
+        for (const serie of series) {
+          if (serie.categoryKey !== e.key) continue
           const cle = cleLegendeAlpha(e.key, serie.alpha)
-          if (seen.has(cle)) continue
-          seen.add(cle)
-          const variantes = matching.filter((s) => cleLegendeAlpha(e.key, s.alpha) === cle)
+          const current = byAlpha.get(cle)
+          if (!current) {
+            byAlpha.set(cle, { color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(serie.alpha)), alpha: serie.alpha, missing: serie.missing })
+            order.push(cle)
+          } else if (serie.missing) {
+            current.missing = true
+          }
+        }
+        for (const cle of order) {
+          const v = byAlpha.get(cle)!
           legend.push({
             key: cle,
             categoryKey: e.key,
-            ...(serie.alpha !== undefined ? { alpha: serie.alpha } : {}),
+            ...(v.alpha !== undefined ? { alpha: v.alpha } : {}),
             label: e.label,
-            color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(serie.alpha)),
-            missing: variantes.some((s) => s.missing),
+            color: v.color,
+            missing: v.missing,
           })
         }
       }
