@@ -127,7 +127,7 @@ const props = defineProps<{
     niveauLignes: FigureLevel
     niveauSegment: FigureLevel | null
     territoiresSegments: readonly Territoire[]
-    mode: 'barres' | 'courbe' | 'nuage'
+    mode: 'barres' | 'courbe' | 'nuage' | 'anneau'
     discovery: readonly FigureDiscoveryResource[]
     reference: readonly Territoire[]
     cohorts: readonly AdmittedCohort[]

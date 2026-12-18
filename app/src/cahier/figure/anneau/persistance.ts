@@ -1,0 +1,114 @@
+/**
+ * Facette de persistance de l'Anneau (#1575) : la part `anneau` (anneaux,
+ * parts qui sont exactement les segments partagés, tour complet, arrangement,
+ * échelle, tri) et sa normalisation à la lecture. Un document Anneau ne porte
+ * jamais `bars` ni `courbe`.
+ */
+import { FIGURE_BAR_SORTS } from '../barres/types'
+import type { ContexteValidationFigure, DescripteurPersistanceMarque } from '../persistanceMarque'
+import { assurerIdsAnneau } from './brouillon'
+import {
+  FIGURE_ANNEAU_DISPOSITIONS, FIGURE_ANNEAU_ECHELLES, FIGURE_ANNEAU_TOURS,
+  type FigureAnneauSpec,
+} from './types'
+
+function tourCompletInvalidPath(value: unknown, path: string, ctx: ContexteValidationFigure): string | null {
+  if (!ctx.isRecord(value)) return path
+  if (typeof value.kind !== 'string' || !(FIGURE_ANNEAU_TOURS as readonly string[]).includes(value.kind)) return `${path}.kind`
+  if (value.kind === 'somme' || value.kind === 'pour-cent') {
+    return ctx.hasOnlyKeys(value, ['kind']) ? null : path
+  }
+  if (value.kind === 'nombre') {
+    if (!ctx.hasOnlyKeys(value, ['kind', 'valeur'])) return path
+    if (typeof value.valeur !== 'number' || !Number.isFinite(value.valeur) || value.valeur <= 0) return `${path}.valeur`
+    return null
+  }
+  if (!ctx.hasOnlyKeys(value, ['kind', 'cell', 'territory'])) return path
+  if (!ctx.isFigureCell(value.cell)) return `${path}.cell`
+  if (!ctx.isTerritoryBinding(value.territory)) return `${path}.territory`
+  return null
+}
+
+function anneauInvalidPath(value: unknown, ctx: ContexteValidationFigure): string | null {
+  if (!ctx.isRecord(value) || !ctx.hasOnlyKeys(value, ['rings', 'disposition', 'echelle', 'tri'])) return 'anneau'
+  if (!Array.isArray(value.rings)) return 'anneau.rings'
+  const ids: string[] = []
+  for (let indexAnneau = 0; indexAnneau < value.rings.length; indexAnneau++) {
+    const anneau = value.rings[indexAnneau]
+    const chemin = `anneau.rings[${indexAnneau}]`
+    if (!ctx.isRecord(anneau) || !ctx.hasOnlyKeys(anneau, ['id', 'label', 'parts', 'tourComplet'])) return chemin
+    if (anneau.id !== undefined) {
+      if (typeof anneau.id !== 'string' || anneau.id.trim() === '' || anneau.id.length > 120) return `${chemin}.id`
+      ids.push(anneau.id)
+    }
+    if (anneau.label !== undefined
+      && (typeof anneau.label !== 'string' || anneau.label.trim() === '' || anneau.label.length > 120)) {
+      return `${chemin}.label`
+    }
+    if (!Array.isArray(anneau.parts)) return `${chemin}.parts`
+    for (let indexPart = 0; indexPart < anneau.parts.length; indexPart++) {
+      const part = anneau.parts[indexPart]
+      const cheminPart = `${chemin}.parts[${indexPart}]`
+      if (!ctx.isRecord(part) || !ctx.hasOnlyKeys(part, ['cell', 'territory', 'filtre', 'alpha'])) return cheminPart
+      if (!ctx.isFigureCell(part.cell)) return `${cheminPart}.cell`
+      if (!ctx.isTerritoryBinding(part.territory)) return `${cheminPart}.territory`
+      if (part.filtre !== undefined) {
+        const err = ctx.validateFiltreSpec(part.filtre, `${cheminPart}.filtre`)
+        if (err) return err
+      }
+      if (part.alpha !== undefined && !ctx.isFigureAlpha(part.alpha)) return `${cheminPart}.alpha`
+    }
+    const errTour = tourCompletInvalidPath(anneau.tourComplet, `${chemin}.tourComplet`, ctx)
+    if (errTour) return errTour
+  }
+  if (new Set(ids).size !== ids.length) return 'anneau.rings'
+  if (typeof value.disposition !== 'string'
+    || !(FIGURE_ANNEAU_DISPOSITIONS as readonly string[]).includes(value.disposition)) return 'anneau.disposition'
+  if (typeof value.echelle !== 'string'
+    || !(FIGURE_ANNEAU_ECHELLES as readonly string[]).includes(value.echelle)) return 'anneau.echelle'
+  if (typeof value.tri !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.tri)) return 'anneau.tri'
+  return null
+}
+
+/** Facette de persistance de l'Anneau (mark arc) : part `anneau`, sans repères d'axes. */
+export const persistanceAnneau: DescripteurPersistanceMarque = {
+  mark: 'arc',
+
+  validerSpec(value, encodings, ctx) {
+    if (value.bars !== undefined) return 'figure.bars'
+    if (value.courbe !== undefined) return 'figure.courbe'
+    if (value.anneau !== undefined) {
+      // La Couleur vit dans encodings.colour (#1539) ; les autres encodages restent interdits.
+      if (Object.keys(encodings).some((cle) => cle !== 'colour')) return 'figure.anneau'
+      const err = anneauInvalidPath(value.anneau, ctx)
+      if (err) return `figure.${err}`
+    }
+    if (value.reperes !== undefined) {
+      if (value.anneau !== undefined) return 'figure.reperes'
+      const err = ctx.validateReperesObject(value.reperes, 'figure.reperes')
+      if (err) return err
+    }
+    return null
+  },
+
+  normaliserSpec(spec) {
+    let courant = spec
+    if (courant.anneau !== undefined && typeof courant.anneau === 'object' && courant.anneau !== null) {
+      // Compatibilité #1539 : sans encodage couleur, défaut historique (source cellule).
+      const enc = (typeof courant.encodings === 'object' && courant.encodings !== null)
+        ? (courant.encodings as Record<string, unknown>) : null
+      if (!enc || enc.colour === undefined) {
+        courant = { ...courant, encodings: { ...(enc ?? {}), colour: { kind: 'source', par: 'cellule' } } }
+      }
+      const anneauCourant = courant.anneau as Record<string, unknown>
+      if (Array.isArray(anneauCourant.rings)) {
+        try {
+          const brut = courant.anneau as unknown as FigureAnneauSpec
+          const normalise = assurerIdsAnneau(brut)
+          if (normalise !== brut) courant = { ...courant, anneau: normalise }
+        } catch { /* laisse le validateur refuser la forme invalide */ }
+      }
+    }
+    return courant
+  },
+}

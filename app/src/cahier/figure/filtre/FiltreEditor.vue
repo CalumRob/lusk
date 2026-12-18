@@ -60,10 +60,11 @@ const props = withDefaults(defineProps<{
   /** Barres et Courbes : territoires résolus des segments — les candidats sont leur union au niveau mesuré (S1). */
   territoiresSegments?: readonly Territoire[]
   /**
-   * `nuage` : inclusion des lignes ; `barres` et `courbe` : appartenance
-   * seulement, avec recalcul des points/segments sur les membres passants.
+   * `nuage` : inclusion des lignes ; `barres`, `courbe` et `anneau` :
+   * appartenance seulement, avec recalcul des points/segments/parts sur les
+   * membres passants.
    */
-  mode: 'nuage' | 'barres' | 'courbe'
+  mode: 'nuage' | 'barres' | 'courbe' | 'anneau'
   discovery: readonly FigureDiscoveryResource[]
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
@@ -163,7 +164,7 @@ const phraseEffet = computed(() => {
   const effet = effetPredicatFiltre({ kind: 'predicat', ...sel.entree }, niveauEffet, props.mode)
   if (effet === 'membres') {
     if (props.mode === 'courbe') return figureFiltreEffetMembresCourbesLabel(mesure)
-    return props.mode === 'barres'
+    return props.mode === 'barres' || props.mode === 'anneau'
       ? figureFiltreEffetMembresBarresLabel(mesure)
       : figureFiltreEffetRecalculLabel(props.niveauLignes, mesure)
   }
@@ -333,7 +334,7 @@ const cacheCandidats = new WeakMap<object, Map<string, Set<string>>>()
  * mémoïsation suit la source, jamais le contenu des candidats.
  */
 function cleCandidats(): string {
-  if (props.mode === 'barres' && props.territoiresSegments?.length) {
+  if ((props.mode === 'barres' || props.mode === 'anneau') && props.territoiresSegments?.length) {
     return `segments:${props.territoiresSegments.map((t) => `${t.type}:${t.territoire}`).join(',')}`
   }
   return props.niveauLignes
@@ -352,7 +353,7 @@ function identifiantsCandidats(niveau: FigureLevel): Set<string> {
   return calcule
 }
 function calculerIdentifiantsCandidats(niveau: FigureLevel): Set<string> {
-  if (props.mode === 'barres' && props.territoiresSegments?.length) {
+  if ((props.mode === 'barres' || props.mode === 'anneau') && props.territoiresSegments?.length) {
     const ids = new Set<string>()
     for (const territoireSegment of props.territoiresSegments) {
       const typeSegment = territoireSegment.type as FigureLevel

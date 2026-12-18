@@ -4,7 +4,7 @@
  * grammaire ne change que les encodages, jamais un type de figure codé en dur.
  */
 
-import { FIGURE_BARRES_DESCRIPTION, FIGURE_BARRES_LABEL, FIGURE_COURBE_DESCRIPTION, FIGURE_COURBE_LABEL } from '../content'
+import { FIGURE_ANNEAU_DESCRIPTION, FIGURE_ANNEAU_LABEL, FIGURE_BARRES_DESCRIPTION, FIGURE_BARRES_LABEL, FIGURE_COURBE_DESCRIPTION, FIGURE_COURBE_LABEL } from '../content'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import type { FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
 
@@ -20,6 +20,7 @@ export interface FigurePrereglage {
 const PREREGLAGE_NUAGE = 'nuage'
 const PREREGLAGE_BARRES = 'barres'
 const PREREGLAGE_COURBE = 'courbe'
+const PREREGLAGE_ANNEAU = 'anneau'
 
 export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   {
@@ -41,6 +42,13 @@ export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
     label: FIGURE_COURBE_LABEL,
     description: FIGURE_COURBE_DESCRIPTION,
     mark: 'line',
+    encodings: [],
+  },
+  {
+    id: PREREGLAGE_ANNEAU,
+    label: FIGURE_ANNEAU_LABEL,
+    description: FIGURE_ANNEAU_DESCRIPTION,
+    mark: 'arc',
     encodings: [],
   },
 ]

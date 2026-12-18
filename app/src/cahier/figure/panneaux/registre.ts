@@ -1,6 +1,7 @@
 import PanneauNuage, { creerPanneauNuage } from '../nuage/PanneauNuage.vue'
 import PanneauBarres, { creerPanneauBarres } from '../barres/PanneauBarres.vue'
 import PanneauCourbe, { creerPanneauCourbe } from '../courbe/PanneauCourbe.vue'
+import PanneauAnneau, { creerPanneauAnneau } from '../anneau/PanneauAnneau.vue'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 import type { EntreeRegistrePanneau } from './contrat'
 
@@ -15,4 +16,5 @@ export const PANNEAUX: Record<IdPanneau, EntreeRegistrePanneau> = {
   nuage: { composant: PanneauNuage, creer: creerPanneauNuage },
   barres: { composant: PanneauBarres, creer: creerPanneauBarres },
   courbe: { composant: PanneauCourbe, creer: creerPanneauCourbe },
+  anneau: { composant: PanneauAnneau, creer: creerPanneauAnneau },
 }

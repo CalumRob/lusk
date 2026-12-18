@@ -326,6 +326,92 @@ export function figureUniteDifferenteSansUniteLabel(): string {
   return "Unité différente : cette figure n'a pas d'unité."
 }
 
+/* --------------------------------------------------- Anneau (#1575) */
+
+export const FIGURE_ANNEAU_LABEL = 'Anneau'
+export const FIGURE_ANNEAU_DESCRIPTION = 'Comparer des parts en anneaux : un anneau par lecture, ou plusieurs anneaux concentriques.'
+export const FIGURE_ANNEAU_VIDE_TEXT = 'Aucun anneau : ajoutez un indicateur.'
+export const FIGURE_ANNEAU_NOUVEL_ANNEAU_LABEL = 'Nouvel anneau'
+export const FIGURE_ANNEAU_RETIRER_PART_LABEL = 'Retirer la part'
+export const FIGURE_ANNEAU_RETIRER_ANNEAU_LABEL = 'Retirer l’anneau'
+export const FIGURE_ANNEAU_HINT_TEXT = 'Sélectionnez une part du dessin pour régler son indicateur.'
+export const FIGURE_ANNEAU_CIBLE_NOUVEAU_TEXT = 'Le prochain indicateur choisi créera un nouvel anneau.'
+export function figureAnneauCibleAnneauLabel(nom?: string | null): string {
+  return nom ? `Le prochain indicateur choisi s’ajoutera à « ${nom} ».` : 'Le prochain indicateur choisi s’ajoutera à l’anneau choisi.'
+}
+export function figureAnneauLabel(position: number): string {
+  return `Anneau ${position}`
+}
+export function figureAnneauPartLabel(position: number): string {
+  return `Part ${position}`
+}
+export function figureAnneauPartsCountLabel(nombre: number): string {
+  return `${nombre} part${nombre > 1 ? 's' : ''}`
+}
+export function figureAnneauAnneauxCountLabel(nombre: number): string {
+  return `${nombre} anneau${nombre > 1 ? 'x' : ''}`
+}
+export function figureAnneauAjouterPartsLabel(nombre: number): string {
+  return nombre > 1 ? `Ajouter ${nombre} parts` : FIGURE_AJOUTER_LABEL
+}
+export function figureAnneauAjouterDansAnneauLabel(nombre: number): string {
+  return nombre > 1 ? `Ajouter ${nombre} parts à l’anneau` : 'Ajouter à l’anneau'
+}
+
+export const FIGURE_ANNEAU_DISPOSITION_LABEL = 'Disposition'
+export const FIGURE_ANNEAU_CONCENTRIQUES_LABEL = 'Concentriques'
+export const FIGURE_ANNEAU_COTE_A_COTE_LABEL = 'Côte à côte'
+export const FIGURE_ANNEAU_BASCULER_COTE_A_COTE_LABEL = 'Passer côte à côte'
+export const FIGURE_ANNEAU_ECHELLE_LABEL = 'Échelle des anneaux'
+export const FIGURE_ANNEAU_ECHELLE_CHACUN_LABEL = 'Chacun le sien'
+export const FIGURE_ANNEAU_ECHELLE_COMMUN_LABEL = 'Commun'
+export const FIGURE_ANNEAU_ECHELLE_COMMUN_AIDE_TEXT = 'Chaque anneau se lit contre le plus grand tour complet.'
+export const FIGURE_ANNEAU_TRI_LABEL = 'Ordre des parts'
+
+export const FIGURE_ANNEAU_TOUR_LABEL = 'Tour complet'
+export const FIGURE_ANNEAU_TOUR_SOMME_LABEL = 'Somme des parts'
+export const FIGURE_ANNEAU_TOUR_POURCENT_LABEL = '100 %'
+export const FIGURE_ANNEAU_TOUR_CELLULE_LABEL = 'Tout un indicateur'
+export const FIGURE_ANNEAU_TOUR_NOMBRE_LABEL = 'Nombre'
+export const FIGURE_ANNEAU_TOUR_NOMBRE_PLACEHOLDER = 'Total'
+export const FIGURE_ANNEAU_TOUR_UTILISER_CHOISI_LABEL = 'Utiliser l’indicateur choisi'
+export const FIGURE_ANNEAU_TOUR_SANS_INDICATEUR_TEXT = 'Choisissez un indicateur dans la liste pour l’utiliser comme total.'
+export const FIGURE_ANNEAU_TOUR_TERRITOIRE_LABEL = 'Territoire du total'
+
+export function figureAnneauDepassementLabel(somme: string, total: string): string {
+  return `La somme des parts (${somme}) dépasse le total (${total})`
+}
+export function figureAnneauPartSansValeurLabel(part: string, raison?: string | null): string {
+  return `Part sans valeur : ${part}${raison ? ` (${raison})` : ''}`
+}
+export function figureAnneauTotalIndisponibleLabel(total: string, raison?: string | null): string {
+  return `Total indisponible : ${total}${raison ? ` (${raison})` : ''}`
+}
+export const FIGURE_ANNEAU_RESTE_LABEL = 'Reste'
+export const FIGURE_ANNEAU_RESTE_AVEC_ABSENCE_LABEL = 'Reste (dont parts sans valeur)'
+export const FIGURE_ANNEAU_PARTS_SANS_VALEUR_LABEL = 'Parts sans valeur'
+export function figureAnneauPartDuTourLabel(part: string): string {
+  return `${part} du tour complet`
+}
+export const FIGURE_ANNEAU_LEGENDE_PARTS_LABEL = 'Parts'
+export const FIGURE_ANNEAU_LEGENDE_ANNEAUX_LABEL = 'Anneaux'
+export const FIGURE_ANNEAU_SECTION_LABEL = 'Anneau'
+export const FIGURE_ANNEAU_FILTRE_PART_LABEL = 'Filtre de la part'
+export const FIGURE_FILTRE_ANNEAU_SANS_EFFET_TEXT = 'Ce filtre ne change pas les valeurs des anneaux.'
+export const FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT = 'Plusieurs valeurs peuvent être choisies : chacune devient une part.'
+export function figureAnneauDescriptionLabel(
+  titre: string,
+  nombreAnneaux: number,
+  nombreParts: number,
+  unite: string | null,
+  toutesIndisponibles: boolean,
+): string {
+  const parties = [titre || FIGURE_TITRE_VIDE, figureAnneauAnneauxCountLabel(nombreAnneaux), figureAnneauPartsCountLabel(nombreParts)]
+  if (unite) parties.push(`${FIGURE_UNITE_LABEL} ${unite}`)
+  if (toutesIndisponibles) parties.push(FIGURE_BARRES_NON_DISPONIBLE_LABEL)
+  return parties.join(' · ')
+}
+
 /* --------------------------------------------------- Courbe (#1471) */
 
 export const FIGURE_COURBE_LABEL = 'Courbes'

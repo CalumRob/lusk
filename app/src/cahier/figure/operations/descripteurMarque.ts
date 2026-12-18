@@ -35,7 +35,7 @@ export interface OptionsCompletudeFigure {
 export interface DescripteurMarque {
   readonly mark: FigureMark
   /** Panneau du dialogue (choix du rendu, pas une logique de figure). */
-  readonly panel: 'nuage' | 'barres' | 'courbe'
+  readonly panel: 'nuage' | 'barres' | 'courbe' | 'anneau'
   /** La figure porte un onglet Territoire(s). */
   readonly aTerritoire: boolean
   /** Raison de refuser une ressource à la sélection (null = sélectionnable). */

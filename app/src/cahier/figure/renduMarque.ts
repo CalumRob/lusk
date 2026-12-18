@@ -7,6 +7,7 @@ import type { CahierFigureSpec, FigureMark } from './types'
 import { renduNuage } from './nuage/rendu'
 import { renduBarres } from './barres/rendu'
 import { renduCourbe } from './courbe/rendu'
+import { renduAnneau } from './anneau/rendu'
 
 /** Contexte de rendu dans l'éditeur (FigureNodeView). */
 export interface ContexteRenduEditeur {
@@ -84,6 +85,7 @@ export const REGISTRE_RENDU_MARQUES: Partial<Record<FigureMark, DescripteurRendu
   point: renduNuage,
   bar: renduBarres,
   line: renduCourbe,
+  arc: renduAnneau,
 }
 
 /** Facette de rendu d'une marque, ou undefined si la marque n'en a pas. */

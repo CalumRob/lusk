@@ -17,6 +17,7 @@ import {
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
+import type { FigureAnneauSpec } from '../anneau/types'
 import type { FiltreSpecData } from '../core/filtre'
 import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigurePrereglage } from '../prereglages'
@@ -54,11 +55,14 @@ function sansFiltreVide(spec: CahierFigureSpec): CahierFigureSpec {
 function sansPartEtrangere(spec: CahierFigureSpec): CahierFigureSpec {
   const gardeBars = spec.mark === 'bar'
   const gardeCourbe = spec.mark === 'line'
+  const gardeAnneau = spec.mark === 'arc'
   const gardeReperes = spec.mark === 'point'
-  if ((gardeBars || !spec.bars) && (gardeCourbe || !spec.courbe) && (gardeReperes || !spec.reperes)) return spec
+  if ((gardeBars || !spec.bars) && (gardeCourbe || !spec.courbe) && (gardeAnneau || !spec.anneau)
+    && (gardeReperes || !spec.reperes)) return spec
   const next: CahierFigureSpec = { ...spec }
   if (!gardeBars) delete next.bars
   if (!gardeCourbe) delete next.courbe
+  if (!gardeAnneau) delete next.anneau
   if (!gardeReperes) delete next.reperes
   return next
 }
@@ -240,6 +244,12 @@ export function definirPartieBarres(spec: CahierFigureSpec, bars: FigureBarsSpec
 export function definirPartieCourbe(spec: CahierFigureSpec, courbe: FigureCourbeSpec): CahierFigureSpec {
   if (spec.mark !== 'line' || !spec.courbe) return spec
   return { ...spec, courbe }
+}
+
+/** Remplace la part Anneau de la spec (no-op si pas un anneau). */
+export function definirPartieAnneau(spec: CahierFigureSpec, anneau: FigureAnneauSpec): CahierFigureSpec {
+  if (spec.mark !== 'arc' || !spec.anneau) return spec
+  return { ...spec, anneau }
 }
 
 /**

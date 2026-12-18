@@ -2,6 +2,7 @@ import type { FigureMark } from './types'
 import { persistanceNuage } from './nuage/persistance'
 import { persistanceBarres } from './barres/persistance'
 import { persistanceCourbe } from './courbe/persistance'
+import { persistanceAnneau } from './anneau/persistance'
 
 /** Contexte de validation partagé, fourni par document.ts pour éviter un cycle. */
 export interface ContexteValidationFigure {
@@ -46,6 +47,7 @@ export const REGISTRE_PERSISTANCE_MARQUES: Partial<Record<FigureMark, Descripteu
   point: persistanceNuage,
   bar: persistanceBarres,
   line: persistanceCourbe,
+  arc: persistanceAnneau,
 }
 
 /** Facette de persistance d'une marque, ou undefined si la marque n'en a pas. */

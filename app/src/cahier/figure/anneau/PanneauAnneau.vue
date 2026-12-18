@@ -1,0 +1,548 @@
+<script lang="ts">
+/**
+ * Panneau Anneau du dialogue de données (#1575) : il possède le parcours de
+ * sélection de la marque (parts, anneaux, verrou d'unité par anneau ou de la
+ * figure en échelle commune, tour complet, tour entier, disposition, tri) et
+ * l'état de session du filtre par parts, comme ses sœurs Barres et Courbe.
+ *
+ * Le brouillon n'est changé que par les opérations de figure ; le dialogue
+ * ne commet qu'une fois, au « Valider » de l'hôte.
+ */
+import { ref } from 'vue'
+
+import {
+  FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT, FIGURE_ENCODING_COURT_LABELS,
+  FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_ANNEAU_SECTION_LABEL, FIGURE_SECTION_FILTRE_LABEL,
+  FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT, FIGURE_VALIDER_LABEL,
+  figureAnneauAjouterDansAnneauLabel, figureAnneauAjouterPartsLabel,
+  figureAnneauAnneauxCountLabel,
+} from '@/cahier/content'
+import { type FiltreSpecData } from '../core/filtre'
+import {
+  ajouterAnneauParts, anneauVide, appliquerFiltrePartsAnneau, assurerIdsAnneau, idAnneau,
+  partAnneauDe, parserClePartAnneau, type CibleAnneau, uniteVerrouilleeAnneau,
+  unitesPartageesAnneau,
+} from './brouillon'
+import { definirPartieAnneau, changerPrereglage } from '../operations'
+import type { FigurePrereglage } from '../prereglages'
+import { descripteurAnneau } from './descripteur'
+import {
+  raisonUniteDifferente, uniteIndicateur,
+} from '../barres/brouillon'
+import {
+  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees,
+  coordonneesInitiales, copieFiltre, couleurToileEstDefaut, creerCommandesValeursDetail,
+  creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
+  erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile, synchroniserDraftCoordonnee,
+  territoiresDeBinding, verrouUniteEffectif,
+  type ChoixRessource, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
+  type SelectionMultiplePanneau,
+} from '../panneaux'
+import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from '../types'
+import type { FigureDiscoveryResource } from '../discovery'
+import type { Territoire } from '@/payload/types'
+import type { FigureAnneauSpec } from './types'
+
+export interface ControleurPanneauAnneau extends ControleurPanneau {
+  readonly cibleAnneau: CibleAnneau
+  definirCibleAnneau(cible: CibleAnneau): void
+  readonly partieAnneau: FigureAnneauSpec
+  surPartieAnneau(anneau: FigureAnneauSpec): void
+  celluleCourante(): FigureCell | null
+  surSelectionToile(cles: readonly string[]): void
+  surSelectionTerritoireParts(cles: readonly string[]): void
+  raisonIndisponible(resource: FigureDiscoveryResource): string | null
+}
+
+export function creerPanneauAnneau(env: EnvironnementPanneau): ControleurPanneauAnneau {
+  const cibleAnneau = ref<CibleAnneau>({ kind: 'nouvelle' })
+  const draftFiltreFigure = ref<FiltreSpecData>(filtreVide())
+  const brouillonsFiltreParts = ref<Record<string, FiltreSpecData>>({})
+  const filtresPartsModifies = ref<Record<string, true>>({})
+  const clesSelectionnees = ref<string[]>([])
+  const valeursDetail = creerValeursDetailMulti({ commettre: () => commettrePart() })
+  const commandesValeurs = creerCommandesValeursDetail(env, valeursDetail)
+
+  function anneauActif(): FigureAnneauSpec {
+    return env.brouillonActif().anneau ?? anneauVide()
+  }
+
+  function sourceKeyDeCle(cle: string): string {
+    return cle.split('#')[0]!
+  }
+
+  function sourcesSelectionnees(): string[] {
+    return clesSelectionnees.value.map(sourceKeyDeCle)
+  }
+
+  /* ------------------------------------------------------- filtre par parts (portée) */
+  function clePorteeCourante(): string {
+    const premier = sourcesSelectionnees()[0]
+    return premier ?? 'figure'
+  }
+  function rangerBrouillon(cle: string, courant: FiltreSpecData): void {
+    const copie = copieFiltre(courant)
+    if (cle === 'figure') {
+      draftFiltreFigure.value = copie
+      return
+    }
+    brouillonsFiltreParts.value = { ...brouillonsFiltreParts.value, [cle]: copie }
+  }
+  function chargerBrouillon(cle: string): FiltreSpecData {
+    if (cle === 'figure') return copieFiltre(draftFiltreFigure.value)
+    const existant = brouillonsFiltreParts.value[cle]
+    if (existant) return copieFiltre(existant)
+    const cible = parserClePartAnneau(cle)
+    const anneau = anneauActif()
+    const ring = cible ? anneau.rings.find((candidat, index) => (candidat.id?.trim() || `anneau-${index + 1}`) === cible.anneauId) : undefined
+    const stocke = cible ? ring?.parts[cible.partIndex]?.filtre : undefined
+    const initial = stocke ? copieFiltre(stocke) : filtreVide()
+    brouillonsFiltreParts.value = { ...brouillonsFiltreParts.value, [cle]: copieFiltre(initial) }
+    return copieFiltre(initial)
+  }
+  function basculerContexteFiltre(cleAvant: string): void {
+    const cleApres = clePorteeCourante()
+    if (cleApres === cleAvant) return
+    rangerBrouillon(cleAvant, env.draftFiltre())
+    env.setDraftFiltre(chargerBrouillon(cleApres))
+  }
+  function surSelectionToile(cles: readonly string[]): void {
+    const cleAvant = clePorteeCourante()
+    clesSelectionnees.value = [...cles]
+    basculerContexteFiltre(cleAvant)
+  }
+  function surSelectionTerritoireParts(cles: readonly string[]): void {
+    surSelectionToile(cles)
+  }
+  function filtresPartsEffectifs(): Record<string, FiltreSpecData> {
+    const effectifs: Record<string, FiltreSpecData> = {}
+    for (const sourceKey of Object.keys(filtresPartsModifies.value)) {
+      const filtre = brouillonsFiltreParts.value[sourceKey]
+      if (filtre) effectifs[sourceKey] = copieFiltre(filtre)
+    }
+    return effectifs
+  }
+  function appliquerFiltresParts(spec: CahierFigureSpec): CahierFigureSpec {
+    if (!spec.anneau) return spec
+    let anneau = spec.anneau
+    for (const [sourceKey, filtre] of Object.entries(filtresPartsEffectifs())) {
+      anneau = appliquerFiltrePartsAnneau(anneau, [sourceKey], filtre)
+    }
+    return anneau === spec.anneau ? spec : { ...spec, anneau }
+  }
+  function erreurFiltreSupplementaire(): { message: string } | null {
+    if (sourcesSelectionnees().length) {
+      const err = erreurExpressionDeFiltre(draftFiltreFigure.value)
+      if (err) return err
+    }
+    for (const sourceKey of Object.keys(filtresPartsModifies.value)) {
+      const err = erreurExpressionDeFiltre(brouillonsFiltreParts.value[sourceKey])
+      if (err) return err
+    }
+    return null
+  }
+  function filtreFigure(): FiltreSpecData {
+    return sourcesSelectionnees().length ? draftFiltreFigure.value : env.draftFiltre()
+  }
+  function surDraftFiltre(next: FiltreSpecData): void {
+    if (!sourcesSelectionnees().length) return
+    for (const sourceKey of sourcesSelectionnees()) {
+      brouillonsFiltreParts.value = { ...brouillonsFiltreParts.value, [sourceKey]: copieFiltre(next) }
+      filtresPartsModifies.value = { ...filtresPartsModifies.value, [sourceKey]: true }
+    }
+  }
+  function territoiresSegments(): Territoire[] {
+    const resolus: Territoire[] = []
+    const choisies = sourcesSelectionnees()
+    const filtre = choisies.length ? new Set(choisies) : null
+    const lecture = { reference: env.reference(), territoire: env.territoire() }
+    const anneau = anneauActif()
+    anneau.rings.forEach((ring, index) => {
+      const anneauId = ring.id?.trim() || `anneau-${index + 1}`
+      ring.parts.forEach((part, partIndex) => {
+        if (filtre && !filtre.has(`${anneauId}::${partIndex}`)) return
+        resolus.push(...territoiresDeBinding(part.territory, lecture))
+      })
+    })
+    return resolus
+  }
+
+  /* ------------------------------------------------------- détail et ajout de parts */
+  function valeursChoisies(coordName: string): string[] {
+    if (env.activeEncoding() === 'colour') {
+      const valeur = env.draftCoords()[coordName]
+      return valeur ? [valeur] : []
+    }
+    if (valeursDetail.definie(coordName)) return valeursDetail.valeursChoisies(coordName)
+    const valeur = env.draftCoords()[coordName]
+    return valeur ? [valeur] : []
+  }
+
+  function coordonneesCompletes(res: FigureDiscoveryResource | null): boolean {
+    if (!res) return false
+    return (res.cellule?.coordinates ?? []).every((coord) => valeursChoisies(coord.name).length > 0)
+  }
+
+  function cellulesAnneauEnCours(): FigureCell[] {
+    const res = env.selectedResource()
+    if (!res || (descripteurAnneau.raisonRessourceIneligible(res) ?? null)) return []
+    const declarees = res.cellule?.coordinates ?? []
+    const choisies: Record<string, string[]> = {}
+    const noms: string[] = []
+    for (const coord of declarees) {
+      noms.push(coord.name)
+      choisies[coord.name] = valeursChoisies(coord.name)
+    }
+    return cellulesCombinees(res.resource_id, noms, declarees, choisies)
+  }
+
+  function ajouterCellules(cells: readonly FigureCell[]): boolean {
+    if (!cells.length) return false
+    const cible = cibleAnneau.value
+    const parts = cells.map((cell) => partAnneauDe(cell))
+    let anneauCree: string | null = null
+    env.appliquerAuBrouillon((spec) => {
+      const base = spec.anneau ?? anneauVide()
+      const next = ajouterAnneauParts(base, cible, parts)
+      if (cible.kind === 'nouvelle' && next.rings.length > base.rings.length) {
+        anneauCree = next.rings[next.rings.length - 1]?.id ?? null
+      }
+      return definirPartieAnneau(spec, next)
+    })
+    if (anneauCree) cibleAnneau.value = { kind: 'anneau', anneauId: anneauCree }
+    valeursDetail.vider()
+    selection.vider()
+    env.resetDetail()
+    return true
+  }
+
+  function commettrePart(): boolean {
+    const res = env.selectedResource()
+    if (!res || !coordonneesCompletes(res)) return false
+    return ajouterCellules(cellulesAnneauEnCours())
+  }
+
+  function cellulePourChoix(hit: ChoixRessource): FigureCell | null {
+    const coords = coordonneesInitiales(hit)
+    const declarees = hit.resource.cellule?.coordinates ?? []
+    if (!declarees.every((coord) => Boolean(coords[coord.name]))) return null
+    return { resource: hit.resource.resource_id, coordinates: coords }
+  }
+
+  function raisonCellule(hit: ChoixRessource): string | null {
+    return cellulePourChoix(hit) ? null : FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT
+  }
+
+  function verrouUniteCible(): { verrou: string | null; aDesElements: boolean } {
+    const anneau = anneauActif()
+    const cible = cibleAnneau.value
+    if (cible.kind === 'anneau') {
+      const ring = anneau.rings.find((candidat, index) => idAnneau(candidat, index) === cible.anneauId)
+      const aDesParts = Boolean(ring?.parts.length)
+      return {
+        verrou: aDesParts ? uniteVerrouilleeAnneau(anneau, cible.anneauId, env.discovery()) : null,
+        aDesElements: aDesParts,
+      }
+    }
+    // Un nouvel anneau est libre en échelle « chacun le sien » ; en échelle
+    // « commun », tous les anneaux restent sous l'unité partagée de la figure.
+    if (anneau.echelle !== 'commun') return { verrou: null, aDesElements: false }
+    const partage = unitesPartageesAnneau(anneau, env.discovery())
+    return { verrou: partage.partage ? partage.unite : null, aDesElements: partage.partage }
+  }
+
+  function raisonIndisponibleAvec(resource: FigureDiscoveryResource, ignorerSelection: boolean): string | null {
+    const raisonIneligible = descripteurAnneau.raisonRessourceIneligible(resource) ?? null
+    if (raisonIneligible) return raisonIneligible
+    const { verrou: verrouFigure, aDesElements } = verrouUniteCible()
+    const premiereSelection = ignorerSelection ? undefined : selection.cellules[0]
+    const ressourcePremiere = premiereSelection
+      ? env.discovery().find((r) => r.resource_id === premiereSelection.resource)
+      : undefined
+    const uniteSelection = premiereSelection
+      ? uniteIndicateur(ressourcePremiere, premiereSelection.resource, premiereSelection.coordinates)
+      : null
+    const { verrou, figureVide } = verrouUniteEffectif({
+      aDesElementsFigure: aDesElements,
+      uniteFigure: verrouFigure,
+      aUneSelection: !ignorerSelection && selection.nombre > 0,
+      uniteSelection,
+    })
+    const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
+    return raisonUniteDifferente(verrou, unite, figureVide)
+  }
+  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, false)
+  }
+  function raisonIndisponibleHorsSelection(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, true)
+  }
+
+  function libelleAjout(nombre: number): string {
+    return cibleAnneau.value.kind === 'nouvelle'
+      ? figureAnneauAjouterPartsLabel(nombre)
+      : figureAnneauAjouterDansAnneauLabel(nombre)
+  }
+
+  const selection: SelectionMultiplePanneau = creerSelectionMultiple({
+    cellule: cellulePourChoix,
+    raisonIndisponible: (hit) => raisonIndisponible(hit.resource),
+    raisonCellule,
+    ajouter: ajouterCellules,
+    libelle: libelleAjout,
+  })
+
+  function onglets(): readonly OngletDonnee[] {
+    const anneau = anneauActif()
+    const actif = env.activeEncoding()
+    const surFiltre = env.onglet() === 'filtre'
+    const colour = env.encodagesActifs().colour
+    return [
+      {
+        id: 'toile',
+        label: FIGURE_ANNEAU_SECTION_LABEL,
+        choix: figureAnneauAnneauxCountLabel(anneau.rings.length),
+        actif: env.onglet() === 'donnees' && actif !== 'colour',
+      },
+      {
+        id: 'colour',
+        label: FIGURE_ENCODING_COURT_LABELS.colour,
+        choix: env.etatEncodage('colour'),
+        actif: actif === 'colour' && !surFiltre,
+        requis: false,
+        rempli: Boolean(colour),
+        retirerLabel: colour != null && !couleurToileEstDefaut(env) ? FIGURE_RETIRER_VARIABLE_LABEL : null,
+      },
+      {
+        id: 'filtre',
+        label: FIGURE_SECTION_FILTRE_LABEL,
+        choix: env.resumeFiltre(),
+        actif: surFiltre,
+        rempli: Object.values(env.draftFiltre().conditions).some((c) => !c.libre)
+          || Object.values(draftFiltreFigure.value.conditions).some((c) => !c.libre)
+          || Object.values(brouillonsFiltreParts.value).some((filtre) =>
+            Object.values(filtre.conditions).some((c) => !c.libre))
+          || anneau.rings.some((ring) => ring.parts.some((part) =>
+            part.filtre && Object.values(part.filtre.conditions).some((c) => !c.libre))),
+      },
+    ]
+  }
+
+  function surOnglet(id: string): void {
+    basculerOngletToile(env, id)
+  }
+
+  function choisirRessource(hit: Parameters<ControleurPanneau['choisirRessource']>[0]): void {
+    const r = hit.resource
+    const coords = coordonneesInitiales(hit)
+    env.setSelectedResourceId(r.resource_id)
+    env.setDraftCoords(coords)
+    const aDetails = aDesDetails(r)
+    if (env.activeEncoding() !== 'colour') {
+      valeursDetail.initialiser(r, coords)
+      if (!aDetails || env.isPhone()) env.setMobileStep('details')
+      return
+    }
+    if (appliquerEncodageSansDetails(env, hit, coords)) return
+    if (env.isPhone()) env.setMobileStep('details')
+  }
+
+  function celluleCourante(): FigureCell | null {
+    const res = env.selectedResource()
+    if (!res) return null
+    const coords = env.draftCoords()
+    const declarees = res.cellule?.coordinates ?? []
+    if (!declarees.every((coord) => Boolean(coords[coord.name]))) return null
+    return {
+      resource: res.resource_id,
+      coordinates: Object.fromEntries(declarees.map((coord) => [coord.name, coords[coord.name]!])),
+    }
+  }
+
+  function commettreAvantValider(): void {
+    if (env.activeEncoding() !== 'colour') {
+      const res = env.selectedResource()
+      if (res && coordonneesCompletes(res)) commettrePart()
+    } else {
+      env.applyCurrentToEncoding()
+    }
+  }
+
+  function selectionPendanteComplete(): boolean {
+    if (env.activeEncoding() === 'colour') return false
+    return Boolean(env.selectedResource()) && coordonneesCompletes(env.selectedResource())
+  }
+
+  function estCompletPourValider(spec: CahierFigureSpec): boolean {
+    return descripteurAnneau.estComplet(spec, { requis: [], estValide: (c) => env.celluleValide(c) })
+      || selectionPendanteComplete()
+  }
+
+  function libelleAction(): string | undefined {
+    if (env.activeEncoding() === 'colour') return undefined
+    const res = env.selectedResource()
+    if (!res || !coordonneesCompletes(res)) return FIGURE_VALIDER_LABEL
+    return libelleAjout(cellulesAnneauEnCours().length)
+  }
+
+  function reinitialiser(): void {
+    cibleAnneau.value = { kind: 'nouvelle' }
+    draftFiltreFigure.value = filtreVide()
+    brouillonsFiltreParts.value = {}
+    filtresPartsModifies.value = {}
+    clesSelectionnees.value = []
+    valeursDetail.vider()
+    selection.vider()
+  }
+
+  function entrerMarque(): void {
+    cibleAnneau.value = { kind: 'nouvelle' }
+    clesSelectionnees.value = []
+    valeursDetail.vider()
+    selection.vider()
+    env.setActiveEncoding(null)
+    env.resetDetail()
+  }
+
+  function niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[] {
+    const niveauCahier = spec.rows.level
+    const niveaux = new Set<FigureLevel>()
+    const lecture = { reference: env.reference(), territoire: env.territoire() }
+    for (const ring of spec.anneau?.rings ?? []) {
+      for (const part of ring.parts) {
+        const binding = part.territory
+        if (binding.kind === 'generator') { niveaux.add(binding.level); continue }
+        for (const territoire of territoiresDeBinding(binding, lecture)) niveaux.add(territoire.type)
+      }
+      if (ring.tourComplet.kind === 'cellule') {
+        const binding = ring.tourComplet.territory
+        if (binding.kind === 'generator') niveaux.add(binding.level)
+        else for (const territoire of territoiresDeBinding(binding, lecture)) niveaux.add(territoire.type)
+      }
+    }
+    return [...(niveaux.size ? niveaux : [niveauCahier])]
+  }
+
+  const controleur: ControleurPanneauAnneau = {
+    get onglets() { return onglets() },
+    niveauVisible: false,
+    ariaLabelOnglets: undefined,
+    get sourcesCouleur() { return sourcesCouleurToile(env) },
+    get couleurEstDefaut() { return couleurToileEstDefaut(env) },
+    get selectionMultiple() { return selection },
+    get cibleAnneau() { return cibleAnneau.value },
+    definirCibleAnneau(cible: CibleAnneau): void { cibleAnneau.value = cible },
+    get partieAnneau() { return anneauActif() },
+    surPartieAnneau(anneau: FigureAnneauSpec): void {
+      env.appliquerAuBrouillon((spec) => definirPartieAnneau(spec, anneau))
+    },
+    celluleCourante,
+    surSelectionToile,
+    surSelectionTerritoireParts,
+    reinitialiser,
+    reinitialiserDetail(): void { valeursDetail.vider() },
+    normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
+      return spec.anneau ? { ...spec, anneau: assurerIdsAnneau(spec.anneau) } : spec
+    },
+    signatureApercu(): string {
+      return JSON.stringify([
+        sourcesSelectionnees(), draftFiltreFigure.value, brouillonsFiltreParts.value, filtresPartsModifies.value,
+      ])
+    },
+    niveauInitial(): FigureLevel { return 'commune' },
+    entrerMarque,
+    changerPrereglageAuSeinMarque(next: FigurePrereglage): void {
+      env.appliquerAuBrouillon((spec) => changerPrereglage(spec, next))
+    },
+    choisirRessource,
+    confirmer(): 'valider' | 'handled' {
+      if (env.activeEncoding() !== 'colour') commettrePart()
+      return 'handled'
+    },
+    commettreAvantValider,
+    selectionPendanteComplete,
+    estCompletPourValider,
+    raisonIndisponible,
+    raisonIndisponibleHorsSelection,
+    cellulesDetailEnCours: () => cellulesAnneauEnCours(),
+    libelleAction,
+    surCoord(name: string, value: string): void {
+      if (env.activeEncoding() !== 'colour') {
+        const res = env.selectedResource()
+        const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values ?? []
+        valeursDetail.basculer(name, value, declarees)
+        synchroniserDraftCoordonnee(env, name, valeursDetail.valeursChoisies(name))
+        return
+      }
+      env.setDraftCoords({ ...env.draftCoords(), [name]: value })
+    },
+    ...commandesValeurs,
+    valeursChoisies,
+    aideMulti(): string | null {
+      if (env.activeEncoding() === 'colour') return null
+      const res = env.selectedResource()
+      if (!res) return null
+      return (res.cellule?.coordinates ?? []).some((coord) => coord.values.length > 1)
+        ? FIGURE_ANNEAU_MULTI_VALEURS_AIDE_TEXT
+        : null
+    },
+    surOnglet,
+    filtreFigure,
+    synchroniserFiltreFigure(filtre: FiltreSpecData): void {
+      draftFiltreFigure.value = copieFiltre(filtre)
+    },
+    surDraftFiltre,
+    erreurFiltreSupplementaire,
+    appliquerApercu(spec: CahierFigureSpec): CahierFigureSpec {
+      return appliquerFiltresParts(spec)
+    },
+    appliquerFiltresSegments(spec: CahierFigureSpec): CahierFigureSpec {
+      return appliquerFiltresParts(spec)
+    },
+    filtresSegmentsTerritoire(): Record<string, FiltreSpecData> {
+      return filtresPartsEffectifs()
+    },
+    territoiresSegments,
+    effacerEncodage(enc: FigureEncoding): void {
+      effacerEncodageToile(env, enc)
+    },
+    niveauxCiblesCouleur,
+  }
+  return controleur
+}
+</script>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import AnneauCanvas from './AnneauCanvas.vue'
+import type { PropsPanneau } from '../panneaux'
+
+const props = defineProps<PropsPanneau>()
+const ctl = computed(() => props.controleur as ControleurPanneauAnneau)
+</script>
+
+<template>
+  <div class="panneau-marque" data-panneau-marque="anneau">
+    <AnneauCanvas
+      v-if="props.activeEncoding !== 'colour'"
+      class="choix-donnees__anneau"
+      :spec="ctl.partieAnneau"
+      :modele="props.modele?.anneau ?? null"
+      :reference="props.reference"
+      :cahier="props.territoire"
+      :discovery="props.discovery"
+      :cible="ctl.cibleAnneau"
+      :cellule-courante="ctl.celluleCourante()"
+      :loading="props.loading"
+      @update:spec="ctl.surPartieAnneau($event)"
+      @nouvel-anneau="ctl.definirCibleAnneau({ kind: 'nouvelle' })"
+      @cibler-anneau="(anneauId: string) => ctl.definirCibleAnneau({ kind: 'anneau', anneauId })"
+      @selection="ctl.surSelectionToile($event)"
+    />
+  </div>
+</template>
+
+<style scoped>
+.panneau-marque { display: contents; }
+.choix-donnees__anneau { grid-column: 1 / -1; }
+</style>
