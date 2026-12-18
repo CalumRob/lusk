@@ -14,7 +14,7 @@ import { FIGURE_ENCODINGS, type CahierFigureSpec, type FigureEncoding, type Figu
 import type { FigurePrereglage } from '../prereglages'
 import { descripteurNuage } from './descripteur'
 import {
-  aDesDetails, coordonneesInitiales, type ControleurPanneau, type EnvironnementPanneau,
+  appliquerEncodageSansDetails, coordonneesInitiales, type ControleurPanneau, type EnvironnementPanneau,
   type OngletDonnee,
 } from '../panneaux'
 
@@ -57,13 +57,7 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
     const coords = coordonneesInitiales(hit)
     env.setSelectedResourceId(r.resource_id)
     env.setDraftCoords(coords)
-    const aDetails = aDesDetails(r)
-    const enc = env.activeEncoding()
-    if (enc && !aDetails) {
-      env.appliquerAuBrouillon((spec) => definirEncodage(spec, enc, { resource: r.resource_id, coordinates: { ...coords } }))
-      const next = env.nextRequiredEmpty(enc)
-      if (next) { env.selectEncoding(next); return }
-    }
+    if (appliquerEncodageSansDetails(env, hit, coords)) return
     if (env.isPhone()) env.setMobileStep('details')
   }
 

@@ -34,11 +34,10 @@ import type { FigurePrereglage } from '../prereglages'
 import type { FigureDiscoveryResource } from '../discovery'
 import { descripteurCourbe } from './descripteur'
 import {
-  aDesDetails, basculerOngletToile, coordonneesInitiales, couleurToileEstDefaut,
-  effacerEncodageToile, sourcesCouleurToile, territoiresDeBinding,
+  appliquerEncodageSansDetails, basculerOngletToile, coordonneesInitiales,
+  couleurToileEstDefaut, effacerEncodageToile, sourcesCouleurToile, territoiresDeBinding,
   type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
 } from '../panneaux'
-import { definirEncodage } from '../operations'
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from '../types'
 import type { FigureCourbeSpec } from './types'
 
@@ -198,7 +197,6 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     const coords = coordonneesInitiales(hit)
     env.setSelectedResourceId(r.resource_id)
     env.setDraftCoords(coords)
-    const aDetails = aDesDetails(r)
     if (env.activeEncoding() !== 'colour') {
       const aChoisir = coordonneesSerie((r.cellule?.coordinates ?? []).map((c) => c.name))
       const multi: Record<string, string[]> = {}
@@ -212,12 +210,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       else if (env.isPhone()) env.setMobileStep('details')
       return
     }
-    const enc = env.activeEncoding()
-    if (enc && !aDetails) {
-      env.appliquerAuBrouillon((spec) => definirEncodage(spec, enc, { resource: r.resource_id, coordinates: { ...coords } }))
-      const next = env.nextRequiredEmpty(enc)
-      if (next) { env.selectEncoding(next); return }
-    }
+    if (appliquerEncodageSansDetails(env, hit, coords)) return
     if (env.isPhone()) env.setMobileStep('details')
   }
 

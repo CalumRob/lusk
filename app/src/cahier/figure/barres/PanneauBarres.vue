@@ -19,7 +19,7 @@ import { cibleModeleDepuisSegment, selectionModeleDepuisSegments } from '../core
 import { resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '../core/filtre'
 import type { FigureModel } from '../grammar'
 import {
-  appliquerFiltreSegmentsBarres, changerPrereglage, definirEncodage, definirPartieBarres,
+  appliquerFiltreSegmentsBarres, changerPrereglage, definirPartieBarres,
 } from '../operations'
 import type { FigurePrereglage } from '../prereglages'
 import {
@@ -32,9 +32,9 @@ import {
 } from './types'
 import { descripteurBarres } from './descripteur'
 import {
-  aDesDetails, basculerOngletToile, coordonneesInitiales, copieFiltre, couleurToileEstDefaut,
-  effacerEncodageToile, filtreVide, sourcesCouleurToile, territoiresDeBinding,
-  type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
+  aDesDetails, appliquerEncodageSansDetails, basculerOngletToile, coordonneesInitiales, copieFiltre,
+  couleurToileEstDefaut, effacerEncodageToile, erreurExpressionDeFiltre, filtreVide, sourcesCouleurToile,
+  territoiresDeBinding, type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
 } from '../panneaux'
 import type {
   CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel,
@@ -201,16 +201,13 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     return effectifs
   }
 
-  function erreurDe(filtre: FiltreSpecData | null | undefined): { message: string } | null {
-    return filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
-  }
   function erreurFiltreSupplementaire(): { message: string } | null {
     if (porteeFiltre.value === 'segments') {
-      const figure = erreurDe(draftFiltreFigure.value)
+      const figure = erreurExpressionDeFiltre(draftFiltreFigure.value)
       if (figure) return figure
     }
     for (const id of Object.keys(segmentsFiltreModifies.value)) {
-      const err = erreurDe(brouillonsFiltreSegments.value[id])
+      const err = erreurExpressionDeFiltre(brouillonsFiltreSegments.value[id])
       if (err) return err
     }
     return null
@@ -384,12 +381,7 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       else if (env.isPhone()) env.setMobileStep('details')
       return
     }
-    const enc = env.activeEncoding()
-    if (enc && !aDetails) {
-      env.appliquerAuBrouillon((spec) => definirEncodage(spec, enc, { resource: r.resource_id, coordinates: { ...coords } }))
-      const next = env.nextRequiredEmpty(enc)
-      if (next) { env.selectEncoding(next); return }
-    }
+    if (appliquerEncodageSansDetails(env, hit, coords)) return
     if (env.isPhone()) env.setMobileStep('details')
   }
 

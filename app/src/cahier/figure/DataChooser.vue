@@ -52,9 +52,11 @@ import FiltreEditor from './filtre/FiltreEditor.vue'
 import OngletsDonnees, { type OngletDonnee } from './OngletsDonnees.vue'
 import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
-  resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
+  texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
-import { copieFiltre, filtreVide, partieBarsVide, partieCourbeVide } from './panneaux'
+import {
+  copieFiltre, erreurExpressionDeFiltre, filtreVide, partieBarsVide, partieCourbeVide,
+} from './panneaux'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
 import type { ControleurPanneau, EnvironnementPanneau } from './panneaux'
 
@@ -195,13 +197,9 @@ function resetDetail(): void {
 
 /* ---------------------------------------------- filtre partagé */
 
-function erreurDeFiltre(filtre: FiltreSpecData | null | undefined): { message: string } | null {
-  return filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
-}
-
 /** Erreur d'expression de filtre (buffer UI) : un filtre invalide ne doit jamais être commis. */
 function erreurExpressionFiltre(): { message: string } | null {
-  const active = erreurDeFiltre(draftFiltre.value)
+  const active = erreurExpressionDeFiltre(draftFiltre.value)
   if (active) return active
   return controleurActif.value.erreurFiltreSupplementaire?.() ?? null
 }

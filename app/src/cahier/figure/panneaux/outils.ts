@@ -1,5 +1,5 @@
 import { compterMembresGenerateur, regionDeLaReference, sourceDeBinding } from '../core/generateur'
-import type { FiltreSpecData } from '../core/filtre'
+import { resoudreFiltre, type FiltreSpecData } from '../core/filtre'
 import type { FigureTerritoryBinding } from '../barres/types'
 import type { Territoire } from '@/payload/types'
 import type { ChoixRessource, EnvironnementPanneau } from './contrat'
@@ -43,6 +43,26 @@ export function coordonneesInitiales(hit: ChoixRessource): Record<string, string
 /** La lecture d'une coordonnée déclare-t-elle des valeurs (l'écran de détails a du sens) ? */
 export function aDesDetails(resource: FigureDiscoveryResource): boolean {
   return (resource.cellule?.coordinates ?? []).length > 0
+}
+
+/**
+ * Un encodage actif sans écran de détails s'applique au clic ; on passe au
+ * requis suivant s'il en reste un. Renvoie true quand la sélection a avancé
+ * vers l'encodage suivant (l'appelant n'ouvre alors pas les détails mobiles).
+ */
+export function appliquerEncodageSansDetails(env: EnvironnementPanneau, hit: ChoixRessource, coords: Record<string, string>): boolean {
+  const enc = env.activeEncoding()
+  if (!enc || aDesDetails(hit.resource)) return false
+  env.appliquerAuBrouillon((spec) => definirEncodage(spec, enc, { resource: hit.resource.resource_id, coordinates: { ...coords } }))
+  const next = env.nextRequiredEmpty(enc)
+  if (!next) return false
+  env.selectEncoding(next)
+  return true
+}
+
+/** L'erreur d'expression d'un brouillon de filtre (conditions non vides), ou null. */
+export function erreurExpressionDeFiltre(filtre: FiltreSpecData | null | undefined): { message: string } | null {
+  return filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
 }
 
 export interface LectureTerritoire {
