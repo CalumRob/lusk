@@ -48,6 +48,9 @@ import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, 
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
+import PanneauNuage from './nuage/PanneauNuage.vue'
+import PanneauBarres from './barres/PanneauBarres.vue'
+import PanneauCourbe from './courbe/PanneauCourbe.vue'
 import { appliquerFiltreSegmentsBarres, changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, definirPartieBarres, definirPartieCourbe, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
 import BarresCanvas from './barres/BarresCanvas.vue'
@@ -290,7 +293,7 @@ function basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: numb
  * portée quittée est rangé et celui de la nouvelle chargée.
  */
 function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
-  const cible = (descActif.value?.filtreParSegments ?? false) ? idsSegmentsDansLordre(clesSegments) : []
+  const cible = (panelActif.value === 'barres') ? idsSegmentsDansLordre(clesSegments) : []
   const porteeCible: 'figure' | 'segments' = cible.length ? 'segments' : 'figure'
   if (porteeFiltre.value === porteeCible && segmentsFiltreChoisis.value.join(',') === cible.join(',')) return
   const cleAvant = clePorteeCourante()
@@ -303,7 +306,7 @@ function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
 /** Édition par FiltreEditor : écrit le brouillon de la portée courante (segment par segment). */
 function surDraftFiltre(next: FiltreSpecData): void {
   draftFiltre.value = next
-  if (!(descActif.value?.filtreParSegments ?? false) || porteeFiltre.value !== 'segments') return
+  if (!(panelActif.value === 'barres') || porteeFiltre.value !== 'segments') return
   const premier = idsSegmentsChoisisDansLordre()[0]
   if (!premier) return
   brouillonsFiltreSegments.value = { ...brouillonsFiltreSegments.value, [premier]: copieFiltre(next) }
@@ -348,6 +351,11 @@ const encodagesActifs = computed(() => brouillonActif.value.encodings)
 
 const descActif = computed(() => descripteurMarqueOptionnel(marqueActive.value))
 const panelActif = computed(() => descActif.value?.panel ?? 'nuage')
+const panneauNuageRef = ref<InstanceType<typeof PanneauNuage> | null>(null)
+const panneauBarresRef = ref<InstanceType<typeof PanneauBarres> | null>(null)
+const panneauCourbeRef = ref<InstanceType<typeof PanneauCourbe> | null>(null)
+void panneauNuageRef
+void panneauCourbeRef
 /** Ce que le prochain choix de Cellule remplira : un nouveau groupe, une pile, ou une sous-barre dans un groupe (#1452). */
 const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string } | { kind: 'groupe'; groupeId: string }>({ kind: 'nouvelle' })
 /** L'axe que l'auteur désigne pour la PREMIÈRE série (avant verrouillage) : le nom de sa coordonnée. */
@@ -369,7 +377,7 @@ const uniteCourbe = computed(() => uniteCourbeVerrouillee(courbeActive.value, pr
 /** L'axe verrouillé de la Courbe (stocké dans la spec dès la première série). */
 const axeCourbe = computed(() => axeVerrouille(courbeActive.value, props.discovery))
 /** L'axe opérant de la saisie : le verrou, ou la coordonnée que l'auteur désigne pour la première série. */
-const axeSaisie = computed(() => axeCourbe.value ?? (descActif.value?.porteAxe ? draftAxeCourbe.value : null))
+const axeSaisie = computed(() => axeCourbe.value ?? (panelActif.value === 'courbe' ? draftAxeCourbe.value : null))
 const premierResourceSerie = computed(() => {
   const premiere = courbeActive.value.series[0]
   if (premiere) return props.discovery.find((r) => r.resource_id === premiere.cell.resource)
@@ -384,7 +392,7 @@ const axeLibelle = computed(() => {
 
 /** Le brouillon de filtre de la figure : celui édité, ou celui mis de côté pendant une portée segments (#1488). */
 function filtreFigureBrouillon(): FiltreSpecData {
-  return (descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments' ? draftFiltreFigure.value : draftFiltre.value
+  return (panelActif.value === 'barres') && porteeFiltre.value === 'segments' ? draftFiltreFigure.value : draftFiltre.value
 }
 
 /** Les filtres de segments effectifs de la session : brouillons modifiés + geste multi-segments explicite. */
@@ -394,7 +402,7 @@ function filtresSegmentsEffectifs(): Record<string, FiltreSpecData> {
     const filtre = brouillonsFiltreSegments.value[id]
     if (filtre) effectifs[id] = copieFiltre(filtre)
   }
-  if ((descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments') {
+  if ((panelActif.value === 'barres') && porteeFiltre.value === 'segments') {
     const choisies = idsSegmentsChoisisDansLordre()
     if (choisies.length > 1 && multiSelectionEditee.value) {
       // Geste explicite : multi-sélection PUIS édition — le brouillon courant
@@ -411,19 +419,22 @@ function filtresSegmentsEffectifs(): Record<string, FiltreSpecData> {
 }
 
 /** Erreur d'expression de filtre (buffer UI) : un filtre invalide ne doit jamais être commis. */
+/** Erreur d'expression de filtre (buffer UI) : un filtre invalide ne doit jamais être commis. */
 function erreurExpressionFiltre(): { message: string } | null {
   const erreurDe = (filtre: FiltreSpecData | null | undefined) =>
     filtre && Object.keys(filtre.conditions).length ? resoudreFiltre(filtre).erreur : null
+  // Erreur du brouillon actif (figure ou segment courant) : visible pour la marque active.
   const active = erreurDe(draftFiltre.value)
   if (active) return active
-  // En portée segment, le brouillon figure est rangé séparément et sera commis aussi.
-  if ((descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments') {
-    const figure = erreurDe(draftFiltreFigure.value)
-    if (figure) return figure
-  }
-  for (const id of Object.keys(segmentsFiltreModifies.value)) {
-    const err = erreurDe(brouillonsFiltreSegments.value[id])
-    if (err) return err
+  // La validité des filtres de segments Barres appartient au panneau Barres (#1556).
+  if (panelActif.value === 'barres') {
+    return panneauBarresRef.value?.erreurExpressionFiltre({
+      draftFiltre: draftFiltre.value,
+      porteeFiltre: porteeFiltre.value,
+      draftFiltreFigure: draftFiltreFigure.value,
+      segmentsFiltreModifies: segmentsFiltreModifies.value,
+      brouillonsFiltreSegments: brouillonsFiltreSegments.value,
+    }) ?? null
   }
   return null
 }
@@ -435,7 +446,7 @@ function commettreBufferFiltreDansBrouillon(): void {
   const filtreFigure = filtreFigureBrouillon()
   appliquerAuBrouillonActif((spec) => {
     let next = definirFiltreFigure(spec, filtreFigure)
-    if (descActif.value?.filtreParSegments) {
+    if (panelActif.value === 'barres') {
       for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
         next = appliquerFiltreSegmentsBarres(next, [cle], filtre)
       }
@@ -451,7 +462,7 @@ const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtre
  * brouillon de la session s'il existe, sinon le filtre stocké du segment.
  */
 const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() => {
-  if (!(descActif.value?.filtreParSegments ?? false)) return {}
+  if (!(panelActif.value === 'barres')) return {}
   const effectifs = filtresSegmentsEffectifs()
   const out: Record<string, FiltreSpecData> = {}
   for (const sous of sousBarres(barsActives.value)) {
@@ -470,13 +481,13 @@ function specApercu(): CahierFigureSpec {
   let spec = brouillonActif.value
   // Overlay du buffer de filtre (UI) pour l'aperçu live, sans commettre dans le brouillon.
   spec = definirFiltreFigure(spec, filtreFigureBrouillon())
-  if (descActif.value?.filtreParSegments) {
+  if (panelActif.value === 'barres') {
     for (const [cle, filtre] of Object.entries(filtresSegmentsEffectifs())) {
       spec = appliquerFiltreSegmentsBarres(spec, [cle], filtre)
     }
   }
   // Nuage : applique la sélection en cours complète comme encodage (aperçu).
-  if ((descActif.value?.utiliseEncodages ?? false) && activeEncoding.value && selectedResource.value) {
+  if ((panelActif.value === 'nuage') && activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
     const coords = res.cellule?.coordinates ?? []
     if (coords.every((c) => !!draftCoords.value[c.name])) {
@@ -538,13 +549,13 @@ const territoiresSegments = computed<Territoire[]>(() => {
   const resolus: Territoire[] = []
   // Courbe (#1471) : les candidats du filtre sont les territoires des séries,
   // exactement la résolution de la composition — jamais le niveau de lignes.
-  if ((descActif.value?.porteAxe ?? false)) {
+  if ((panelActif.value === 'courbe')) {
     for (const serie of courbeActive.value.series) {
       resolus.push(...territoiresDeBinding(serie.territory))
     }
     return resolus
   }
-  if (!(descActif.value?.filtreParSegments ?? false)) return []
+  if (!(panelActif.value === 'barres')) return []
   const idsChoisis = porteeFiltre.value === 'segments' && segmentsFiltreChoisis.value.length
     ? new Set(idsSegmentsChoisisDansLordre())
     : null
@@ -578,7 +589,7 @@ const apercuFiltreBrouillon = computed<string | null>(() => {
   const modele = modeleApercuFiltre.value
   // Portée segments (#1488) : l'aperçu ne parle que des SEGMENTS choisis —
   // même plomberie, modèle restreint à ces segments-là (jamais toute la barre).
-  if ((descActif.value?.filtreParSegments ?? false) && porteeFiltre.value === 'segments' && modele?.bars && segmentsFiltreChoisis.value.length) {
+  if ((panelActif.value === 'barres') && porteeFiltre.value === 'segments' && modele?.bars && segmentsFiltreChoisis.value.length) {
     // Erreur de figure d'abord (globale, lue sur le modèle composé)…
     if (modele.filterInfo?.erreur) return modele.filterInfo.erreur
     const cibles = idsSegmentsChoisisDansLordre()
@@ -820,7 +831,7 @@ function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string 
   // Une ressource que la marque ne peut pas porter (ex. Courbe : sans axe) est grisée.
   const raisonIneligible = descActif.value?.raisonRessourceIneligible(hit.resource) ?? null
   if (raisonIneligible) return raisonIneligible
-  if ((descActif.value?.porteAxe ?? false)) {
+  if ((panelActif.value === 'courbe')) {
     // L'axe candidat de la première série compte comme un verrou pour la liste
     // : une ressource qui ne le déclare pas est déjà grisée, avec sa raison.
     // Le verrou d'UNITÉ, lui, ne s'active qu'une fois une série commitée
@@ -833,7 +844,7 @@ function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string 
     if (raisonAxe) return raisonAxe
     return raisonUniteDifferente(uniteCourbe.value, unite, courbeActive.value.series.length === 0)
   }
-  if ((descActif.value?.filtreParSegments ?? false)) {
+  if ((panelActif.value === 'barres')) {
     return raisonUniteDifferente(uniteBarres.value, unite, sousBarres(barsActives.value).length === 0)
   }
   return null
@@ -883,12 +894,12 @@ function coordonneesSerieCompletes(): boolean {
 
 /** Courbe : une nouvelle série peut cocher plusieurs valeurs d'une même coordonnée. */
 function estMultiCourbe(): boolean {
-  return activeEncoding.value !== 'colour' && (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
+  return activeEncoding.value !== 'colour' && (panelActif.value === 'courbe') && cibleCourbe.value.kind === 'nouvelle'
 }
 
 /** Les valeurs choisies pour une coordonnée : simples hors Courbe, cochées pour la Courbe. */
 function valeursChoisies(coordName: string): string[] {
-  if (activeEncoding.value === 'colour' || !(descActif.value?.multiSeries ?? false)) {
+  if (activeEncoding.value === 'colour' || !(panelActif.value === 'courbe')) {
     const valeur = draftCoords.value[coordName]
     return valeur ? [valeur] : []
   }
@@ -971,7 +982,7 @@ function coordonneesSerie(coordNames: readonly string[]): string[] {
 
 /** Une coordonnée non-axe offre-t-elle plusieurs valeurs à cocher (#1471) ? */
 const aDesValeursMultiplesCourbe = computed(() => {
-  if (activeEncoding.value === 'colour' || !(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
+  if (activeEncoding.value === 'colour' || !(panelActif.value === 'courbe') || cibleCourbe.value.kind !== 'nouvelle') return false
   const res = selectedResource.value
   const axe = axeSaisie.value
   if (!res || !axe) return false
@@ -1314,7 +1325,7 @@ function chooseResource(hit: ResourceHit): void {
   selectedResourceId.value = r.resource_id
   // Courbe : l'axe candidat d'une ressource précédente ne suit pas si celle-ci
   // ne le déclare pas — l'auteur désigne celui de la nouvelle ressource.
-  if ((descActif.value?.porteAxe ?? false) && draftAxeCourbe.value
+  if ((panelActif.value === 'courbe') && draftAxeCourbe.value
     && !(r.cellule?.coordinates ?? []).some((coord) => coord.name === draftAxeCourbe.value)) {
     draftAxeCourbe.value = null
   }
@@ -1333,12 +1344,12 @@ function chooseResource(hit: ResourceHit): void {
   // Indicators without details: apply and move on at once.
   const hasDetails = (r.cellule?.coordinates ?? []).length > 0
   if (activeEncoding.value !== 'colour') {
-    if ((descActif.value?.filtreParSegments ?? false)) {
+    if ((panelActif.value === 'barres')) {
       if (!hasDetails) commettreSegment()
       else if (isPhone()) mobileStep.value = 'details'
       return
     }
-    if ((descActif.value?.porteAxe ?? false)) {
+    if ((panelActif.value === 'courbe')) {
       // Courbe : les coordonnées AUTRES que l'axe sont les détails à choisir ;
       // l'axe verrouillé n'est jamais une valeur par série.
       const aChoisir = coordonneesSerie(r.cellule?.coordinates.map((c) => c.name) ?? [])
@@ -1379,13 +1390,13 @@ const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (props.mode === 'variable') return FIGURE_VALIDER_LABEL
   if (activeEncoding.value !== 'colour') {
-    if ((descActif.value?.filtreParSegments ?? false)) {
+    if ((panelActif.value === 'barres')) {
       if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
       return cibleBarre.value.kind === 'nouvelle'
         ? FIGURE_AJOUTER_LABEL
         : cibleBarre.value.kind === 'groupe' ? FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL : FIGURE_BARRES_EMPILER_LABEL
     }
-    if ((descActif.value?.porteAxe ?? false)) {
+    if ((panelActif.value === 'courbe')) {
       if (!selectedResource.value || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
       return cibleCourbe.value.kind === 'nouvelle'
         ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
@@ -1412,7 +1423,7 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
-  if (activeEncoding.value !== 'colour' && (descActif.value?.multiSeries ?? false)) {
+  if (activeEncoding.value !== 'colour' && (panelActif.value === 'courbe')) {
     if (cibleCourbe.value.kind === 'cellule') {
       // Remplacement d'une série : un seul choix, comme aujourd'hui.
       draftCoords.value = { ...draftCoords.value, [name]: value }
@@ -1490,8 +1501,8 @@ function applyCurrentToEncoding(): boolean {
 
 function confirmEncoding(): void {
   if (activeEncoding.value !== 'colour') {
-    if ((descActif.value?.filtreParSegments ?? false)) { commettreSegment(); return }
-    if ((descActif.value?.porteAxe ?? false)) { commettreSerie(); return }
+    if ((panelActif.value === 'barres')) { commettreSegment(); return }
+    if ((panelActif.value === 'courbe')) { commettreSerie(); return }
   }
   if (!applyCurrentToEncoding()) return
   const next = nextEncoding(activeEncoding.value)
@@ -1522,8 +1533,8 @@ const missingRequired = computed<FigureEncoding[]>(() =>
 /** Sélection en attente complète : compte comme contenu (Barres/Courbe, même règle). */
 function selectionPendanteComplete(): boolean {
   if (activeEncoding.value === 'colour') return false
-  if ((descActif.value?.filtreParSegments ?? false)) return Boolean(selectedResource.value) && coordonneesCompletes()
-  if ((descActif.value?.multiSeries ?? false)) return Boolean(selectedResource.value) && coordonneesSerieCompletes()
+  if ((panelActif.value === 'barres')) return Boolean(selectedResource.value) && coordonneesCompletes()
+  if ((panelActif.value === 'courbe')) return Boolean(selectedResource.value) && coordonneesSerieCompletes()
   return false
 }
 
@@ -1538,11 +1549,11 @@ const canValidate = computed(() => {
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
   if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
-  if ((descActif.value?.filtreParSegments ?? false)) {
+  if ((panelActif.value === 'barres')) {
     return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
       || selectionPendanteComplete()
   }
-  if ((descActif.value?.porteAxe ?? false)) {
+  if ((panelActif.value === 'courbe')) {
     return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
       || selectionPendanteComplete()
   }
@@ -1588,9 +1599,9 @@ function validate(): void {
   // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
   if (erreurExpressionFiltre()) return
   if (selectionCouleurIncomplet.value) return
-  if (activeEncoding.value !== 'colour' && (descActif.value?.filtreParSegments ?? false)) {
+  if (activeEncoding.value !== 'colour' && (panelActif.value === 'barres')) {
     if (selectedResource.value && coordonneesCompletes()) commettreSegment()
-  } else if (activeEncoding.value !== 'colour' && (descActif.value?.porteAxe ?? false)) {
+  } else if (activeEncoding.value !== 'colour' && (panelActif.value === 'courbe')) {
     if (selectedResource.value && coordonneesSerieCompletes()) commettreSerie()
   } else if (activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
@@ -1603,7 +1614,7 @@ function validate(): void {
   commettreBufferFiltreDansBrouillon()
   const draft = brouillons.value[marqueActive.value]
   const desc = descripteurMarqueOptionnel(marqueActive.value)
-  const requis = (descActif.value?.utiliseEncodages ?? false) ? requiredEncodings.value : []
+  const requis = (panelActif.value === 'nuage') ? requiredEncodings.value : []
   if (!desc?.estComplet(draft, { requis, estValide: (c) => celluleValide(c) })) return
   emit('save', draft)
 }
@@ -1716,6 +1727,9 @@ function onLevelChange(next: FigureLevel): void {
 
 <template>
   <div v-if="open" class="choix-donnees" role="dialog" aria-modal="true" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+    <PanneauNuage ref="panneauNuageRef" />
+    <PanneauBarres ref="panneauBarresRef" />
+    <PanneauCourbe ref="panneauCourbeRef" />
     <div class="choix-donnees__entete">
       <div v-if="mode !== 'variable'" class="choix-donnees__type">
         <span class="choix-donnees__label">{{ FIGURE_TYPE_LABEL }}</span>

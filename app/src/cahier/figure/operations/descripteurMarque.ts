@@ -36,16 +36,8 @@ export interface DescripteurMarque {
   readonly mark: FigureMark
   /** Panneau du dialogue (choix du rendu, pas une logique de figure). */
   readonly panel: 'nuage' | 'barres' | 'courbe'
-  /** Le filtre de population peut porter sur des segments (Barres). */
-  readonly filtreParSegments: boolean
   /** La figure porte un onglet Territoire(s). */
   readonly aTerritoire: boolean
-  /** La saisie autorise plusieurs séries par coordonnée (Courbe). */
-  readonly multiSeries: boolean
-  /** La figure utilise des encodages x/y/couleur/taille (Nuage). */
-  readonly utiliseEncodages: boolean
-  /** La figure porte un axe de coordonnée (Courbe). */
-  readonly porteAxe: boolean
   /** Raison de refuser une ressource à la sélection (null = sélectionnable). */
   raisonRessourceIneligible(resource: FigureDiscoveryResource | undefined): string | null
   /** Brouillon vide de cette marque (ADR-0058 : la logique de départ vit ici). */
