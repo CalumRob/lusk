@@ -470,11 +470,16 @@ const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltip
   // Dans un créneau à plusieurs sous-barres, le sous-titre porte aussi le nom du créneau (#1452).
   const lieu = actif.value === null ? null : localisateur(actif.value)
   const groupe = lieu ? groupesDessines.value[lieu.indexGroupe] : null
-  const parties = [
+  const parties = [...new Set([
     groupe && groupe.barres.length > 1 ? groupe.name : null,
     barre.territory?.nom ?? null,
-  ].filter(Boolean)
-  return { title: barre.name, subtitle: parties.length ? parties.join(' · ') : undefined, rows }
+  ].filter((partie): partie is string => Boolean(partie)))]
+  const sousTitre = parties.join(' · ')
+  return {
+    title: barre.name,
+    subtitle: sousTitre && sousTitre !== barre.name ? sousTitre : undefined,
+    rows,
+  }
 })
 
 const ancre = computed(() => {

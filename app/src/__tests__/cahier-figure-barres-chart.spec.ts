@@ -342,6 +342,21 @@ describe('CahierBarChart', () => {
     expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
   })
 
+  it('l’infobulle ne répète pas le titre quand le nom est déjà le territoire (#1564)', async () => {
+    const barre = {
+      ...modele().bars[0]!,
+      name: 'Commune A',
+      territory: { id: '22001', type: 'commune', nom: 'Commune A' },
+    }
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: [barre, modele().bars[1]!] }) },
+    })
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const infobulle = wrapper.find('.cahier-figure-tooltip')
+    expect(infobulle.text()).toContain('Commune A')
+    expect(infobulle.find('.cahier-figure-tooltip-subtitle').exists()).toBe(false)
+  })
+
   it('sans noms (#1564) : aucun libellé dessiné, mais le nom reste dans l’infobulle', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ namesVisible: false }) } })
     expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(0)
