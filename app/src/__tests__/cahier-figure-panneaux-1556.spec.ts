@@ -444,11 +444,11 @@ describe('DataChooser est un hôte, pas un panneau (#1556)', () => {
 
   it('ne branche sur le nom du panneau que pour monter le panneau actif', () => {
     expect(code).not.toMatch(/panelActif\s*(===|!==)/)
-    // Le seul nom de méthode historique restant est un shim d'une ligne qui délègue au panneau actif
+    // Le seul nom de méthode historique restant est un shim qui délègue au panneau actif
     // (appelé par setupState par les tests montés #1538, inchangés).
-    const shim = code.split('\n').find((ligne) => ligne.includes('function choisirAxeCourbe'))
-    expect(shim, 'shim choisirAxeCourbe').toBeDefined()
-    expect(shim!.trim()).toBe('function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?.(nom) }')
+    const shim = code.slice(code.indexOf('function choisirAxeCourbe'))
+    expect(shim, 'shim choisirAxeCourbe').toContain('function choisirAxeCourbe(nom: string): void {')
+    expect(shim.slice(0, shim.indexOf('}') + 1), 'shim choisirAxeCourbe délègue au panneau').toContain('controleurActif.value.choisirAxe?.(nom)')
   })
 
   it('dérive les marques et les panneaux des descripteurs, sans liste en dur', () => {

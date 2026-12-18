@@ -384,13 +384,14 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
    * Le verrou d'unité inclut la sélection multiple en cours (#1574) : sur une
    * figure vide, la première Cellule retenue pose le verrou de la sélection,
    * comme le ferait son ajout, et les suivantes sont jugées dans l'ordre.
+   * `ignorerSelection` juge la figure seule (clic simple qui remplace, #1578).
    */
-  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+  function raisonIndisponibleAvec(resource: FigureDiscoveryResource, ignorerSelection: boolean): string | null {
     const raisonIneligible = descripteurBarres.raisonRessourceIneligible(resource) ?? null
     if (raisonIneligible) return raisonIneligible
     const bars = barsActives()
     const aDesBarres = sousBarres(bars).length > 0
-    const premiereSelection = selection.cellules[0]
+    const premiereSelection = ignorerSelection ? undefined : selection.cellules[0]
     const ressourcePremiere = premiereSelection
       ? env.discovery().find((r) => r.resource_id === premiereSelection.resource)
       : undefined
@@ -400,11 +401,17 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     const { verrou, figureVide } = verrouUniteEffectif({
       aDesElementsFigure: aDesBarres,
       uniteFigure: aDesBarres ? uniteVerrouillee(bars, env.discovery()) : null,
-      aUneSelection: selection.nombre > 0,
+      aUneSelection: !ignorerSelection && selection.nombre > 0,
       uniteSelection,
     })
     const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
     return raisonUniteDifferente(verrou, unite, figureVide)
+  }
+  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, false)
+  }
+  function raisonIndisponibleHorsSelection(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, true)
   }
 
   /** Le libellé compté de l'ajout de Barres, pour le détail comme la sélection multiple (#1574). */
@@ -590,6 +597,8 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     selectionPendanteComplete,
     estCompletPourValider,
     raisonIndisponible,
+    raisonIndisponibleHorsSelection,
+    cellulesDetailEnCours: () => cellulesBarresEnCours(),
     libelleAction,
     surCoord(name: string, value: string): void {
       if (env.activeEncoding() !== 'colour') {

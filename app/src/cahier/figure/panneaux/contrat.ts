@@ -65,7 +65,11 @@ export interface SelectionMultiplePanneau {
   /** Clic sur le vide, hors de tout choix : vide la sélection. */
   clicAilleurs(): void
   /** Double-clic : ce choix seul s'il ne l'est pas, puis commet la sélection. */
-  doubleClic(hit: ChoixRessource, ordre: readonly ChoixRessource[]): boolean
+  doubleClic(hit: ChoixRessource): boolean
+  /** Le prochain choix éligible dans `ordre`, ou null (#1578). */
+  voisin(hit: ChoixRessource, direction: 'ArrowUp' | 'ArrowDown', ordre: readonly ChoixRessource[]): ChoixRessource | null
+  /** Remplace les Cellules retenues d'un choix déjà sélectionné (détail édité, #1578). */
+  actualiserCellules(hit: ChoixRessource, cellules: readonly FigureCell[]): void
   /** Touche clavier de la liste : Espace bascule, Maj+Haut/Bas étend, Entrée commet. */
   touche(
     hit: ChoixRessource | null,
@@ -163,9 +167,20 @@ export interface ControleurPanneau {
   surCoord(name: string, value: string): void
   valeursChoisies(coordName: string): string[]
 
+  /** Éligibilité d'un choix contre la figure seule, sans la sélection en attente (#1578). */
+  raisonIndisponibleHorsSelection?(resource: FigureDiscoveryResource): string | null
+  /** Les Cellules que le détail ouvert produirait maintenant (même loi que son ajout). */
+  cellulesDetailEnCours?(): readonly FigureCell[]
+
   /* Capacité sélection de liste des valeurs d'une coordonnée (#1578). */
   clicValeur?(coordName: string, valeur: string, modifs: ModifsSelection, ordre: readonly string[]): void
-  doubleClicValeur?(coordName: string, valeur: string, ordre: readonly string[]): void
+  doubleClicValeur?(coordName: string, valeur: string): void
+  voisinValeur?(
+    coordName: string,
+    valeur: string,
+    direction: 'ArrowUp' | 'ArrowDown',
+    ordre: readonly string[],
+  ): string | null
   toucheValeur?(
     coordName: string,
     valeur: string | null,

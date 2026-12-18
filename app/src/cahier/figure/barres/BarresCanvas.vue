@@ -116,6 +116,7 @@ function surSelectionBar(barId: string): void {
 const modeleAffiche = computed<FigureBarsModel>(() => props.modele ?? MODELE_VIDE)
 
 /* ------------------------------------------------ sélection des segments (#1578) */
+const dessin = ref<HTMLElement | null>(null)
 const barresDessineesToile = computed(() => (
   modeleAffiche.value.bars.length
     ? modeleAffiche.value.bars
@@ -136,6 +137,13 @@ const clesSegmentsOrdonnees = computed(() => barresDessineesToile.value.flatMap(
   return barre.segments.map((_, index) => cleCibleSegment(id, index))
 }))
 watch(clesSegmentsOrdonnees, (cles) => selectionSegments.synchroniser(cles), { immediate: true })
+/** Les raisons lisibles des segments inéligibles (valeur absente, barre absente) (#1578). */
+const raisonsSegmentsIndisponibles = computed(() => barresDessineesToile.value.flatMap((barre) => {
+  if (barre.missing) return [`${barre.name} : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}`]
+  return barre.segments
+    .filter((segment) => segment.value === null)
+    .map((segment) => `${segment.cellLabel} : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}${segment.reason ? ` : ${segment.reason}` : ''}`)
+}))
 function selectionnerBarreSeule(barId: string): void {
   const cible = idParentModele(props.modele?.bars, barId)
   if (idsDesBarres().includes(cible)) selection.value = [cible]
@@ -144,6 +152,36 @@ function surSelectionSegment(barId: string, segmentIndex: number, modifs?: { ctr
   const m = { ctrl: Boolean(modifs?.ctrl), shift: Boolean(modifs?.shift) }
   selectionSegments.clic(cleCibleSegment(barId, segmentIndex), m, clesSegmentsOrdonnees.value)
   if (!m.ctrl && !m.shift) selectionnerBarreSeule(barId)
+}
+function focusSegment(barId: string, segmentIndex: number): void {
+  const segments = dessin.value?.querySelectorAll<HTMLElement>('.cahier-barres__segment') ?? []
+  for (const segment of segments) {
+    const barre = segment.closest('[data-barre-id]')
+    if (barre?.getAttribute('data-barre-id') === barId
+      && segment.getAttribute('data-segment-index') === String(segmentIndex)) {
+      segment.focus()
+      return
+    }
+  }
+}
+function surToucheSegment(
+  barId: string,
+  segmentIndex: number,
+  touche: ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown',
+  modifs: { shift: boolean },
+): void {
+  const cle = cleCibleSegment(barId, segmentIndex)
+  const ordre = clesSegmentsOrdonnees.value
+  if (touche === ' ' || touche === 'Enter') {
+    selectionSegments.touche(cle, touche, ordre)
+    if (touche === ' ' && selectionSegments.estSelectionne(cle)) selectionnerBarreSeule(barId)
+    return
+  }
+  const voisin = selectionSegments.voisin(cle, touche, ordre)
+  selectionSegments.touche(cle, touche, ordre, { shift: modifs.shift })
+  if (!voisin) return
+  const cible = parserCibleSegment(voisin)
+  if (cible) focusSegment(cible.barId, cible.segmentIndex)
 }
 function surClicDessin(e: MouseEvent): void {
   const cible = e.target as Element | null
@@ -475,7 +513,7 @@ const noteCible = computed(() => {
     </div>
 
     <!-- Même frontière que la page (#1452 revue) : le dessin est un objet, jamais un lieu de caret. -->
-    <div class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
+    <div ref="dessin" class="barres-canvas__dessin" data-dessin contenteditable="false" @click="surClicDessin">
       <CahierBarChart
         :bars="modeleAffiche"
         height="normal"
@@ -483,17 +521,27 @@ const noteCible = computed(() => {
         mode="lecteur"
         interactive
         toile
+        segments-selectionnables
         :loading="loading"
         :selected-bars="selection"
         :selected-segments="selectionSegments.cles"
         @select-bar="surSelectionBar"
         @select-segment="surSelectionSegment"
+        @touche-segment="surToucheSegment"
         @drop-bar="surGlisser"
         @edit-bar-label="surNomBarre"
         @edit-group-label="surNomGroupe"
         @add-bar="emit('ajouter')"
       />
     </div>
+    <p
+      v-if="raisonsSegmentsIndisponibles.length"
+      class="barres-canvas__raisons"
+      role="status"
+      data-raisons-segments
+    >
+      {{ raisonsSegmentsIndisponibles.join(' · ') }}
+    </p>
 
     <section
       v-if="selectionMultiple"
@@ -674,6 +722,7 @@ const noteCible = computed(() => {
 .barres-canvas__action:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
 .barres-canvas__action:disabled { opacity: 0.45; cursor: not-allowed; }
 .barres-canvas__hint, .barres-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.barres-canvas__raisons { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .barres-canvas__action[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .barres-canvas__nom, .barres-canvas__libelle-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-figure-legend); color: var(--text-secondary); }
 .barres-canvas__nom input, .barres-canvas__libelle-groupe input { flex: 1 1 10rem; min-width: 0; min-height: 1.8rem; padding: 0.15rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: inherit; font: 400 0.82rem/1.3 var(--font-body); }

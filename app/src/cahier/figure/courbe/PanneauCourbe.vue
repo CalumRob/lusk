@@ -99,9 +99,9 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     if (!coords.some((c) => c.name === axe)) return false
     return coords.every((c) => c.name === axe || valeursChoisies(c.name).length > 0)
   }
-  function cellulesSeriesEnCours(): FigureCell[] {
+  function cellulesSeriesEnCours(axeForce?: string | null): FigureCell[] {
     const res = env.selectedResource()
-    const axe = axeSaisie()
+    const axe = axeForce === undefined ? axeSaisie() : axeForce
     if (!res || !axe || (descripteurCourbe.raisonRessourceIneligible(res) ?? null)) return []
     const coords = res.cellule?.coordinates ?? []
     if (!coords.some((c) => c.name === axe)) return []
@@ -291,16 +291,16 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     return cellulePourChoix(hit) ? null : FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT
   }
 
-  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+  function raisonIndisponibleAvec(resource: FigureDiscoveryResource, ignorerSelection: boolean): string | null {
     const raisonIneligible = descripteurCourbe.raisonRessourceIneligible(resource) ?? null
     if (raisonIneligible) return raisonIneligible
     const courbe = courbeActive()
-    const axe = axeSelectionEnCours()
+    const axe = ignorerSelection ? axeCourant() : axeSelectionEnCours()
     const figureVideAxe = courbe.series.length === 0 && !axe
     const raisonAxe = raisonAxeDifferent(axe, libelleDeLaxe(axe), resource, figureVideAxe)
     if (raisonAxe) return raisonAxe
-    const premiereSelection = selection.cellules[0]
-    const premierChoix = selection.choix[0]
+    const premiereSelection = ignorerSelection ? undefined : selection.cellules[0]
+    const premierChoix = ignorerSelection ? undefined : selection.choix[0]
     const aDesSeries = courbe.series.length > 0
     let uniteSelection: string | null = null
     if (premiereSelection) {
@@ -312,11 +312,17 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     const { verrou, figureVide } = verrouUniteEffectif({
       aDesElementsFigure: aDesSeries,
       uniteFigure: aDesSeries ? uniteCourbeVerrouillee(courbe, env.discovery()) : null,
-      aUneSelection: selection.nombre > 0,
+      aUneSelection: !ignorerSelection && selection.nombre > 0,
       uniteSelection,
     })
     const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
     return raisonUniteDifferente(verrou, unite, figureVide)
+  }
+  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, false)
+  }
+  function raisonIndisponibleHorsSelection(resource: FigureDiscoveryResource): string | null {
+    return raisonIndisponibleAvec(resource, true)
   }
 
   /** Le libellé compté de l'ajout de Courbe, pour le détail comme la sélection multiple (#1574). */
@@ -418,6 +424,14 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     selectionPendanteComplete,
     estCompletPourValider,
     raisonIndisponible,
+    raisonIndisponibleHorsSelection,
+    cellulesDetailEnCours(): readonly FigureCell[] {
+      const res = env.selectedResource()
+      if (!res) return []
+      const coordonnees = res.cellule?.coordinates ?? []
+      const axe = axeSaisie() ?? (coordonnees.length === 1 ? coordonnees[0]!.name : null)
+      return cellulesSeriesEnCours(axe)
+    },
     libelleAction,
     surCoord(name: string, value: string): void {
       if (env.activeEncoding() !== 'colour') {

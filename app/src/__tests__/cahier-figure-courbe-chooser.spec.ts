@@ -158,24 +158,24 @@ describe('DataChooser — toile de Courbe (#1471)', () => {
     expect(itemParTexte(w, 'Accès à vélo')!.attributes('disabled')).toBeUndefined()
   })
 
-  it('désigner un axe candidat ne grise pas une autre unité avant la première série ; le verrou s’active après', async () => {
+  it('désigner un axe candidat laisse une autre unité cliquable pour remplacer ; le verrou s’active après la série', async () => {
     const w = monter()
     await itemParTexte(w, 'Accès aux équipements')!.trigger('click')
     await flushPromises()
     await w.find('[data-choisir-axe="horizon"]').trigger('click')
-    // La ligne cliquée est maintenant la sélection en cours (#1578) : son unité
-    // « % » grise déjà une autre unité ; vider la sélection rend le changement
-    // de premier choix possible avant toute série.
-    expect(itemParTexte(w, 'Âge moyen')!.attributes('disabled')).toBeDefined()
-    await w.find('[data-selection-vider]').trigger('click')
-    await flushPromises()
+    // La ligne cliquée est la sélection en cours (#1578), mais son éligibilité au
+    // clic simple se juge contre la figure seule : l'autre unité reste cliquable
+    // pour la remplacer ; sa bascule tactile est refusée avec sa raison.
     const autreUnite = itemParTexte(w, 'Âge moyen')!
     expect(autreUnite.attributes('disabled')).toBeUndefined()
+    expect(autreUnite.text()).toContain('Unité différente')
+    const ligneAge = w.findAll('li.choix-donnees__ligne').find((row) => row.text().includes('Âge moyen'))!
+    expect(ligneAge.find('[data-selection-multiple]').attributes('disabled')).toBeDefined()
     // Seule une ressource sans l'axe est déjà grisée par le verrou d'axe.
     expect(itemParTexte(w, 'Densité de population')!.attributes('disabled')).toBeDefined()
 
-    // Son unique coordonnée est l'axe déjà désigné : le clic la sélectionne seul,
-    // « Ajouter une série » la commet, unité « ans ».
+    // Son unique coordonnée est l'axe déjà désigné : le clic simple la
+    // sélectionne seule (remplacement), « Ajouter une série » la commet, unité « ans ».
     await autreUnite.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-serie-item]')).toHaveLength(0)

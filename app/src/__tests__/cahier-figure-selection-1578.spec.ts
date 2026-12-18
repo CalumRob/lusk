@@ -188,6 +188,9 @@ describe('Modèle de sélection partagé — catalogue (#1578)', () => {
     const { selection } = creerSelection()
     selection.clic(hit('alpha'), SANS_MODIFS, ordreCatalogue())
     selection.clic(hit('beta'), { ctrl: true }, ordreCatalogue())
+    // Cliquer un élément déjà sélectionné le garde dans la sélection (double-clic réel).
+    selection.clic(hit('beta'), SANS_MODIFS, ordreCatalogue())
+    expect(selection.nombre).toBe(2)
     selection.clic(hit('gamma'), SANS_MODIFS, ordreCatalogue())
     expect(selection.nombre).toBe(1)
     expect(selection.cellules.map((c) => c.resource)).toEqual(['gamma'])
@@ -217,13 +220,13 @@ describe('Modèle de sélection partagé — catalogue (#1578)', () => {
     const { selection, etat, compteur } = creerSelection()
     selection.clic(hit('alpha'), SANS_MODIFS, ordreCatalogue())
     selection.clic(hit('beta'), { ctrl: true }, ordreCatalogue())
-    expect(selection.doubleClic(hit('beta'), ordreCatalogue())).toBe(true)
+    expect(selection.doubleClic(hit('beta'))).toBe(true)
     expect(compteur.appels).toBe(1)
     expect(sousBarres(etat.spec.bars!)[0]!.barre.segments.map((s) => s.cell.resource))
       .toEqual(['alpha', 'beta'])
 
     const second = creerSelection()
-    expect(second.selection.doubleClic(hit('gamma'), ordreCatalogue())).toBe(true)
+    expect(second.selection.doubleClic(hit('gamma'))).toBe(true)
     expect(second.compteur.appels).toBe(1)
     expect(sousBarres(second.etat.spec.bars!)[0]!.barre.segments.map((s) => s.cell.resource))
       .toEqual(['gamma'])
@@ -469,6 +472,72 @@ describe('DataChooser — sélection des lignes du catalogue (#1578)', () => {
     expect(selectionBarre(w).exists()).toBe(false)
     expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
   })
+
+  it('clic simple sur une autre unité : elle remplace la sélection et ouvre son détail (#1578)', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+
+    const autre = ligne(w, 'Autre unité').find('.choix-donnees__item')
+    // La ligne reste cliquable pour remplacer ; le verrou d'unité ne grise que le multi-ajout.
+    expect(autre.attributes('disabled')).toBeUndefined()
+    expect(autre.text()).toContain('Unité différente')
+    expect(ligne(w, 'Autre unité').find('[data-selection-multiple]').attributes('disabled')).toBeDefined()
+
+    // Ctrl+clic reste jugé contre la sélection en cours : l'autre unité n'entre pas.
+    await autre.trigger('click', { ctrlKey: true })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+    expect(ligne(w, 'Autre unité').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+
+    // Clic simple : la sélection est remplacée par cette seule autre unité, son détail s'ouvre.
+    await autre.trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+    expect(ligne(w, 'Autre unité').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('.choix-donnees__resultat-nom').text()).toContain('Autre unité')
+    expect(w.findAll('[data-barre]')).toHaveLength(0)
+  })
+
+  it('séquence réelle clic, clic, double-clic : la sélection multiple n’est pas réduite et se commet (#1578)', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await ligne(w, 'Beta').find('.choix-donnees__item').trigger('click', { ctrlKey: true })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    const beta = ligne(w, 'Beta').find('.choix-donnees__item')
+    // Les deux clics d'un vrai double-clic ne réduisent pas la sélection multiple.
+    await beta.trigger('click', { detail: 1 })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    await beta.trigger('click', { detail: 2 })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    await beta.trigger('dblclick')
+    await flushPromises()
+    expect(selectionBarre(w).exists()).toBe(false)
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell.resource)).toEqual(['alpha', 'beta'])
+  })
+
+  it('double-clic sur un élément non sélectionné commet cet élément seul (#1578)', async () => {
+    const w = monterChoix()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    const gamma = ligne(w, 'Gamma').find('.choix-donnees__item')
+    await gamma.trigger('click', { detail: 1 })
+    await gamma.trigger('click', { detail: 2 })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    await gamma.trigger('dblclick')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell.resource)).toEqual(['gamma'])
+  })
 })
 
 describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', () => {
@@ -508,10 +577,14 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
     expect(valeur(w, '15 min').attributes('aria-pressed')).toBe('true')
     expect(valeur(w, '20 min').attributes('aria-pressed')).toBe('true')
 
-    // Clic simple sur 15 min : seule cette valeur reste sélectionnée.
+    // Clic simple sur une valeur déjà sélectionnée : la sélection multiple reste (#1578).
     await valeur(w, '15 min').trigger('click')
     expect(w.findAll('.choix-donnees__valeur').filter((b) => b.attributes('aria-pressed') === 'true')
-      .map((b) => b.text())).toEqual(['15 min'])
+      .map((b) => b.text())).toEqual(['10 min', '15 min', '20 min'])
+    // Clic simple sur une valeur non sélectionnée : elle seule reste sélectionnée.
+    await valeur(w, '5 min').trigger('click')
+    expect(w.findAll('.choix-donnees__valeur').filter((b) => b.attributes('aria-pressed') === 'true')
+      .map((b) => b.text())).toEqual(['5 min'])
 
     // Clic ailleurs dans la liste vide la sélection des valeurs.
     await w.find('.choix-donnees__valeurs').trigger('click')
@@ -547,6 +620,53 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
     const spec2 = await valider(w2)
     expect(sousBarres(spec2.bars!)[0]!.barre.segments.map((s) => s.cell))
       .toEqual([{ resource: 'acces', coordinates: { horizon: '10' } }])
+  })
+
+  it('la Cellule retenue suit la valeur choisie au détail ; « Ajouter » commet ce que la barre montre (#1578)', async () => {
+    const w = monterChoix()
+    await ouvrirDetail(w)
+    // La ligne sélectionnée porte d'abord le défaut (15 min).
+    expect(selectionBarre(w).attributes('title')).toContain('15 min')
+    await valeur(w, '5 min').trigger('click')
+    await flushPromises()
+    expect(selectionBarre(w).attributes('title')).toContain('5 min')
+    expect(selectionBarre(w).attributes('title')).not.toContain('15 min')
+    await selectionBarre(w).find('[data-selection-ajouter]').trigger('click')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell))
+      .toEqual([{ resource: 'acces', coordinates: { horizon: '5' } }])
+  })
+
+  it('Entrée sur la ligne commet aussi la valeur choisie au détail (#1578)', async () => {
+    const w = monterChoix()
+    await ouvrirDetail(w)
+    await valeur(w, '10 min').trigger('click')
+    await flushPromises()
+    await ligne(w, 'Accès aux équipements').find('.choix-donnees__item').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell))
+      .toEqual([{ resource: 'acces', coordinates: { horizon: '10' } }])
+  })
+
+  it('double-clic réel sur une valeur garde la sélection multiple et la commet (#1578)', async () => {
+    const w = monterChoix()
+    await ouvrirDetail(w)
+    await valeur(w, '5 min').trigger('click')
+    await valeur(w, '10 min').trigger('click', { ctrlKey: true })
+    const dix = valeur(w, '10 min')
+    await dix.trigger('click', { detail: 1 })
+    await dix.trigger('click', { detail: 2 })
+    expect(valeur(w, '5 min').attributes('aria-pressed')).toBe('true')
+    expect(valeur(w, '10 min').attributes('aria-pressed')).toBe('true')
+    await dix.trigger('dblclick')
+    await flushPromises()
+    const spec = await valider(w)
+    expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell)).toEqual([
+      { resource: 'acces', coordinates: { horizon: '5' } },
+      { resource: 'acces', coordinates: { horizon: '10' } },
+    ])
   })
 
   it('Espace bascule et Maj+Bas étend la sélection des valeurs', async () => {
@@ -659,5 +779,44 @@ describe('BarresCanvas — sélection des segments au clic façon bureau (#1578)
     await w.find('.barres-canvas__dessin').trigger('click')
     expect(segmentsChoisis(w)).toEqual([])
     expect(w.emitted('update:spec')).toBeUndefined()
+  })
+
+  it('clavier sur un segment focusable : Espace bascule, Maj+Bas étend, Entrée ne casse rien ; la raison est portée (#1578)', async () => {
+    const w = monterToile()
+    const a0 = rect(w, 'a', 0)
+    expect(a0.attributes('tabindex')).toBe('0')
+    expect(a0.attributes('role')).toBe('button')
+    expect(a0.attributes('aria-label')).toContain('A0')
+    expect(a0.attributes('aria-label')).toContain('30')
+    expect(a0.attributes('aria-pressed')).toBe('false')
+    ;(a0.element as HTMLElement).focus()
+
+    await a0.trigger('keydown', { key: ' ' })
+    expect(segmentsChoisis(w)).toEqual(['a::0'])
+    expect(rect(w, 'a', 0).attributes('aria-pressed')).toBe('true')
+    await a0.trigger('keydown', { key: ' ' })
+    expect(segmentsChoisis(w)).toEqual([])
+    await a0.trigger('keydown', { key: ' ' })
+    expect(segmentsChoisis(w)).toEqual(['a::0'])
+
+    // Maj+Bas saute a::1 (valeur absente) et sélectionne a::2 ; le focus suit.
+    await a0.trigger('keydown', { key: 'ArrowDown', shiftKey: true })
+    expect(segmentsChoisis(w)).toEqual(['a::0', 'a::2'])
+    await rect(w, 'a', 2).trigger('keydown', { key: 'ArrowDown', shiftKey: true })
+    expect(segmentsChoisis(w)).toEqual(['a::0', 'a::2', 'b::0'])
+
+    // Entrée passe par le modèle sans action de lot (#1577) et garde la sélection.
+    await rect(w, 'b', 0).trigger('keydown', { key: 'Enter' })
+    expect(segmentsChoisis(w)).toEqual(['a::0', 'a::2', 'b::0'])
+    // Les flèches gauche/droite restent la navigation d'infobulle existante.
+    await rect(w, 'a', 0).trigger('keydown', { key: 'ArrowRight' })
+    expect(segmentsChoisis(w)).toEqual(['a::0', 'a::2', 'b::0'])
+
+    // La raison du segment inéligible (valeur absente) est portée lisiblement.
+    const raisons = w.find('[data-raisons-segments]')
+    expect(raisons.exists()).toBe(true)
+    expect(raisons.text()).toContain('A1')
+    expect(raisons.text()).toContain('non disponible')
+    expect(w.find('[data-barre-id="a"]').attributes('aria-label')).toContain('non disponible')
   })
 })

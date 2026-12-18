@@ -62,7 +62,7 @@ import {
   copieFiltre, erreurExpressionDeFiltre, filtreVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
-import type { ControleurPanneau, EnvironnementPanneau, SelectionMultiplePanneau } from './panneaux'
+import { SANS_MODIFS, type ControleurPanneau, type EnvironnementPanneau, type SelectionMultiplePanneau } from './panneaux'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -386,21 +386,26 @@ const filteredGroups = computed(() => {
   if (!(descActif.value?.aTerritoire ?? false)) return groups
   // Barres et Courbes : les Cellules utilisables d'abord, dans leur ordre de
   // parcours habituel ; les grisées suivent dessous, avec leur raison.
+  // L'éligibilité du clic simple se juge contre la figure seule, sans la
+  // sélection en attente (#1578) : une autre unité reste cliquable pour la
+  // remplacer.
   const utilisables: typeof groups = []
   const grisees: typeof groups = []
   for (const group of groups) {
-    const ok = group.items.filter((hit) => !raisonIndisponible(hit))
-    const non = group.items.filter((hit) => raisonIndisponible(hit))
+    const ok = group.items.filter((hit) => !raisonLigne(hit))
+    const non = group.items.filter((hit) => raisonLigne(hit))
     if (ok.length) utilisables.push({ ...group, items: ok })
     if (non.length) grisees.push({ ...group, id: `${group.id}__grisees`, items: non })
   }
   return [...utilisables, ...grisees]
 })
 
-/** La raison de griser un indicateur de la liste, ou null quand il convient (règle du panneau actif). */
-function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
+/** La raison de griser un indicateur de la liste (figure seule, sans la sélection en attente). */
+function raisonLigne(hit: { resource: FigureDiscoveryResource }): string | null {
   if (activeEncoding.value === 'colour') return null
-  return controleurActif.value.raisonIndisponible?.(hit.resource) ?? null
+  const controleur = controleurActif.value
+  if (controleur.raisonIndisponibleHorsSelection) return controleur.raisonIndisponibleHorsSelection(hit.resource)
+  return controleur.raisonIndisponible?.(hit.resource) ?? null
 }
 
 /**
@@ -461,14 +466,15 @@ const groupesAffiches = computed(() => filteredGroups.value.map((group) => ({
   label: group.label,
   items: group.items.map((hit): LigneCatalogue => {
     const selection = selectionMultiple.value
-    const raisonLigne = raisonIndisponible(hit)
-    const celluleSelectionnee = selection?.cellules.find((cell) => cell.resource === hit.resource.resource_id) ?? null
-    const selectionne = celluleSelectionnee !== null
+    const raison = raisonLigne(hit)
+    const cellulesSelectionnees = selection?.cellules
+      .filter((cell) => cell.resource === hit.resource.resource_id) ?? []
+    const selectionne = cellulesSelectionnees.length > 0
     const raisonBascule = selection ? selection.raisonNonSelectionnable(hit) : null
-    const libelleBascule = selectionne && celluleSelectionnee
-      ? figureDeselectionnerLabel(libelleCelluleSelectionnee(celluleSelectionnee))
+    const libelleBascule = selectionne
+      ? figureDeselectionnerLabel(cellulesSelectionnees.map((cell) => libelleCelluleSelectionnee(cell)).join(' ; '))
       : figureSelectionnerLabel(libelleHit(hit))
-    return { hit, raisonLigne, raisonBascule, selectionne, libelleBascule }
+    return { hit, raisonLigne: raison, raisonBascule, selectionne, libelleBascule }
   }),
 })))
 
@@ -476,10 +482,19 @@ function ajouterSelection(): void {
   selectionMultiple.value?.ajouter()
 }
 
-/** Le parcours de choix simple (Nuage, Couleur, mode variable) : délègue au panneau actif. */
+/**
+ * Le clic simple d'une ligne de la liste : sélectionne seul dans le modèle
+ * partagé (#1578) si le panneau en a un, puis ouvre le détail. La garde
+ * d'éligibilité est celle du panneau (figure seule) ou du descripteur.
+ */
 function chooseResource(hit: ResourceHit): void {
-  const r = hit.resource
-  if (activeEncoding.value !== 'colour' && (descActif.value?.raisonRessourceIneligible(r) ?? null)) return
+  const selection = selectionMultiple.value
+  if (selection) {
+    if (raisonLigne(hit)) return
+    selection.clic(hit, SANS_MODIFS, ordreCatalogue.value)
+  } else if (activeEncoding.value !== 'colour' && (descActif.value?.raisonRessourceIneligible(hit.resource) ?? null)) {
+    return
+  }
   detailFilters.value = {}
   controleurActif.value.choisirRessource(hit)
 }
@@ -506,14 +521,11 @@ function surClicLigne(hit: ResourceHit, event: MouseEvent): void {
     selection.clic(hit, modifs, ordreCatalogue.value)
     return
   }
-  if (raisonIndisponible(hit)) return
-  selection.clic(hit, modifs, ordreCatalogue.value)
   // Le détail s'ouvre sur la ligne, mais un clic n'ajoute jamais au brouillon (#1578).
-  detailFilters.value = {}
-  controleurActif.value.choisirRessource(hit)
+  chooseResource(hit)
 }
 function surDoubleClicLigne(hit: ResourceHit): void {
-  selectionMultiple.value?.doubleClic(hit, ordreCatalogue.value)
+  selectionMultiple.value?.doubleClic(hit)
 }
 function surToucheLigne(hit: ResourceHit, event: KeyboardEvent): void {
   const selection = selectionMultiple.value
@@ -531,13 +543,7 @@ function surToucheLigne(hit: ResourceHit, event: KeyboardEvent): void {
   if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault()
     const ordre = ordreCatalogue.value
-    const cle = hit.resource.resource_id
-    const index = ordre.findIndex((candidat) => candidat.resource.resource_id === cle)
-    const pas = event.key === 'ArrowDown' ? 1 : -1
-    let voisin: ResourceHit | null = null
-    for (let i = index + pas; i >= 0 && i < ordre.length; i += pas) {
-      if (selection.raisonNonSelectionnable(ordre[i]!) === null) { voisin = ordre[i]!; break }
-    }
+    const voisin = selection.voisin(hit, event.key, ordre)
     if (!voisin) return
     selection.touche(hit, event.key, ordre, { shift: true })
     focusLigneCatalogue(voisin.resource.resource_id)
@@ -548,6 +554,13 @@ function surToucheTick(hit: ResourceHit, event: KeyboardEvent): void {
   event.preventDefault()
   selectionMultiple.value?.touche(hit, 'Enter', ordreCatalogue.value)
 }
+/** La Cellule retenue d'une ligne sélectionnée suit les valeurs choisies au détail (#1578). */
+function synchroniserSelectionDepuisDetail(): void {
+  const selection = selectionMultiple.value
+  const res = selectedResource.value
+  if (!selection || !res) return
+  selection.actualiserCellules({ resource: res }, controleurActif.value.cellulesDetailEnCours?.() ?? [])
+}
 function surClicAilleurs(): void {
   selectionMultiple.value?.clicAilleurs()
   controleurActif.value.clicValeursAilleurs?.()
@@ -555,6 +568,7 @@ function surClicAilleurs(): void {
 function surClicAilleursValeurs(coordName: string): void {
   if (!selectionMultiple.value) return
   controleurActif.value.clicValeursAilleurs?.(coordName)
+  synchroniserSelectionDepuisDetail()
 }
 function ordreValeurs(coordName: string): string[] {
   return detailValues(coordName).map((v) => v.value)
@@ -563,10 +577,12 @@ function surClicValeur(coordName: string, valeur: string, event: MouseEvent): vo
   if (!selectionMultiple.value) { setCoord(coordName, valeur); return }
   const modifs = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey }
   controleurActif.value.clicValeur?.(coordName, valeur, modifs, ordreValeurs(coordName))
+  synchroniserSelectionDepuisDetail()
 }
 function surDoubleClicValeur(coordName: string, valeur: string): void {
   if (!selectionMultiple.value) return
-  controleurActif.value.doubleClicValeur?.(coordName, valeur, ordreValeurs(coordName))
+  controleurActif.value.doubleClicValeur?.(coordName, valeur)
+  synchroniserSelectionDepuisDetail()
 }
 function surToucheValeur(coordName: string, valeur: string, event: KeyboardEvent): void {
   if (!selectionMultiple.value) return
@@ -574,21 +590,22 @@ function surToucheValeur(coordName: string, valeur: string, event: KeyboardEvent
   if (event.key === ' ' || event.key === 'Spacebar') {
     event.preventDefault()
     controleurActif.value.toucheValeur?.(coordName, valeur, ' ', ordre)
+    synchroniserSelectionDepuisDetail()
     return
   }
   if (event.key === 'Enter') {
     event.preventDefault()
     controleurActif.value.toucheValeur?.(coordName, valeur, 'Enter', ordre)
+    synchroniserSelectionDepuisDetail()
     return
   }
   if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault()
-    const index = ordre.indexOf(valeur)
-    const pas = event.key === 'ArrowDown' ? 1 : -1
-    const voisin = index >= 0 ? ordre[index + pas] : undefined
+    const voisin = controleurActif.value.voisinValeur?.(coordName, valeur, event.key, ordre) ?? null
     const tete = event.currentTarget as HTMLElement | null
     controleurActif.value.toucheValeur?.(coordName, valeur, event.key, ordre, { shift: true })
-    if (voisin === undefined) return
+    synchroniserSelectionDepuisDetail()
+    if (voisin === null) return
     const boutons = tete?.closest('ul')?.querySelectorAll<HTMLElement>('.choix-donnees__valeur') ?? []
     for (const bouton of boutons) {
       if (bouton.dataset.valeurCle === voisin) { bouton.focus(); return }
@@ -731,6 +748,7 @@ function detailValues(coordName: string) {
 
 function setCoord(name: string, value: string): void {
   controleurActif.value.surCoord(name, value)
+  synchroniserSelectionDepuisDetail()
 }
 
 function estValeurChoisie(coordName: string, value: string): boolean {
@@ -743,7 +761,10 @@ function estCoordAxe(coordName: string): boolean { return controleurActif.value.
 function texteCoordAxe(coordName: string): string | null { return controleurActif.value.texteCoordAxe?.(coordName) ?? null }
 function peutChoisirAxe(coordName: string): boolean { return controleurActif.value.peutChoisirAxe?.(coordName) ?? false }
 const libelleChoisirAxe = computed<string | null>(() => controleurActif.value.libelleChoisirAxe?.() ?? null)
-function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?.(nom) }
+function choisirAxeCourbe(nom: string): void {
+  controleurActif.value.choisirAxe?.(nom)
+  synchroniserSelectionDepuisDetail()
+}
 
 function encodingStateLabel(enc: FigureEncoding): string {
   const cell = encodagesActifs.value[enc]

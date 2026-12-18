@@ -4,7 +4,7 @@ import { ref, shallowRef } from 'vue'
  * Le modèle de sélection de liste « façon bureau » (#1578) : une seule
  * implémentation des règles, partagée par les listes du dialogue de données
  * (catalogue et valeurs d'une coordonnée) et par la toile des marques faites
- * partie par partie (Barres, Anneau).
+ * partie par partie (Barres ; Anneau à venir, #1575).
  *
  * - clic simple : sélectionne cet élément seul (jamais d'ajout au brouillon) ;
  * - Ctrl/Cmd + clic (ou bascule tactile) : ajoute ou retire l'élément ;
@@ -15,8 +15,9 @@ import { ref, shallowRef } from 'vue'
  *
  * L'« ancre » est le dernier élément cliqué (celui d'où part une extension par
  * Maj). La sélection retient des valeurs résolues (`R`) au moment où elles
- * entrent : le catalogue y fige la Cellule résolue (#1574), les listes de
- * valeurs et les segments retiennent leur clé.
+ * entrent : le catalogue y garde la Cellule résolue (et l'actualise quand son
+ * détail change, #1578), les listes de valeurs et les segments retiennent leur
+ * clé.
  */
 
 export interface ModifsSelection {
@@ -26,7 +27,7 @@ export interface ModifsSelection {
 
 export const SANS_MODIFS: ModifsSelection = { ctrl: false, shift: false }
 
-export type ToucheSelection = ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown' | 'Escape'
+export type ToucheSelection = ' ' | 'Enter' | 'ArrowUp' | 'ArrowDown'
 
 export interface ReglesSelectionListe<C, R> {
   /** Identité stable d'un candidat (élément désigné par l'interface). */
@@ -73,8 +74,10 @@ export interface ModeleSelectionListe<C, R> {
   /** Clic sur le vide, hors de tout élément. */
   clicAilleurs(): void
   /** Double-clic : sélectionne cet élément seul s'il ne l'est pas, puis commet. */
-  doubleClic(item: C, ordre: readonly C[]): boolean
-  /** Touche clavier : Espace bascule, Maj+Haut/Bas étend, Entrée commet, Échap vide. */
+  doubleClic(item: C): boolean
+  /** Le prochain élément éligible après `item` dans `ordre`, ou null. */
+  voisin(item: C, direction: 'ArrowUp' | 'ArrowDown', ordre: readonly C[]): C | null
+  /** Touche clavier : Espace bascule, Maj+Haut/Bas étend, Entrée commet. */
   touche(
     item: C | null,
     touche: ToucheSelection,
@@ -83,6 +86,8 @@ export interface ModeleSelectionListe<C, R> {
   ): boolean
   /** Commet la sélection courante (Entrée, Ajouter) ; la vide si appliqué. */
   commettre(): boolean
+  /** Remplace la valeur retenue d'un élément déjà sélectionné (sans déplacer son rang). */
+  remplacer(item: C, valeurs: readonly R[]): void
   /** Fixe la sélection par programme (ex. valeur initiale d'une coordonnée). */
   definir(valeurs: readonly R[]): void
   /** Vide la sélection sans commettre. */
@@ -132,7 +137,9 @@ export function creerModeleSelection<C, R>(
     const cle = cleDe(item)
     const existant = selection.value.find((entree) => cleRetenue(entree) === cle)
     if (existant !== undefined) {
-      selection.value = [existant]
+      // Cliquer un élément déjà sélectionné le garde dans la sélection
+      // (plusieurs éléments restent choisis ; un double-clic réel ne la
+      // réduit pas au premier clic) et en fait l'ancre.
       ancre.value = cle
       return
     }
@@ -192,10 +199,20 @@ export function creerModeleSelection<C, R>(
     if (applique) vider()
     return applique
   }
-  function doubleClic(item: C, _ordre: readonly C[]): boolean {
+  function doubleClic(item: C): boolean {
     if (!estSelectionne(item)) cliquer(item)
     if (!estSelectionne(item)) return false
     return commettre()
+  }
+  function voisin(item: C, direction: 'ArrowUp' | 'ArrowDown', ordre: readonly C[]): C | null {
+    const cle = cleDe(item)
+    const index = ordre.findIndex((candidat) => cleDe(candidat) === cle)
+    if (index < 0) return null
+    const pas = direction === 'ArrowDown' ? 1 : -1
+    for (let i = index + pas; i >= 0 && i < ordre.length; i += pas) {
+      if (raisonNonSelectionnable(ordre[i]!) === null) return ordre[i]!
+    }
+    return null
   }
   function touche(
     item: C | null,
@@ -203,7 +220,6 @@ export function creerModeleSelection<C, R>(
     ordre: readonly C[],
     modifs: Partial<ModifsSelection> = SANS_MODIFS,
   ): boolean {
-    if (toucheDemandee === 'Escape') { vider(); return true }
     if (toucheDemandee === 'Enter') return commettre()
     if (toucheDemandee === ' ') {
       if (!item) return false
@@ -212,20 +228,22 @@ export function creerModeleSelection<C, R>(
     }
     if (toucheDemandee === 'ArrowUp' || toucheDemandee === 'ArrowDown') {
       if (!modifs.shift || !item) return false
-      const cle = cleDe(item)
-      const index = ordre.findIndex((candidat) => cleDe(candidat) === cle)
-      if (index < 0) return false
-      const pas = toucheDemandee === 'ArrowDown' ? 1 : -1
-      let cible: C | null = null
-      for (let i = index + pas; i >= 0 && i < ordre.length; i += pas) {
-        if (raisonNonSelectionnable(ordre[i]!) === null) { cible = ordre[i]!; break }
-      }
+      const cible = voisin(item, toucheDemandee, ordre)
       if (!cible) return false
-      if (ancre.value === null) ancre.value = cle
+      if (ancre.value === null) ancre.value = cleDe(item)
       etendre(cible, ordre)
       return true
     }
     return false
+  }
+  function remplacer(item: C, valeurs: readonly R[]): void {
+    const cle = cleDe(item)
+    const index = selection.value.findIndex((entree) => cleRetenue(entree) === cle)
+    if (index < 0) return
+    const avant = selection.value.slice(0, index).filter((entree) => cleRetenue(entree) !== cle)
+    const apres = selection.value.slice(index + 1).filter((entree) => cleRetenue(entree) !== cle)
+    selection.value = [...avant, ...valeurs, ...apres]
+    if (!valeurs.length && ancre.value === cle) ancre.value = null
   }
   function definir(valeurs: readonly R[]): void {
     selection.value = [...valeurs]
@@ -251,8 +269,10 @@ export function creerModeleSelection<C, R>(
     clic,
     clicAilleurs,
     doubleClic,
+    voisin,
     touche,
     commettre,
+    remplacer,
     definir,
     vider,
     synchroniser,
