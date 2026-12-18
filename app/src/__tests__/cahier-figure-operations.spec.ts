@@ -11,6 +11,7 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { REGISTRE_MARQUES, descripteurMarque } from '@/cahier/figure/operations/registreMarques'
 import type { CahierDocument } from '@/cahier/document'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureCourbeSpec, FigureDisplay } from '@/cahier/figure/types'
 
 const cell: FigureCell = { resource: 'chomage', coordinates: { sex: 'F' } }
@@ -91,6 +92,27 @@ describe('commettreFigure (Cohérence de figure)', () => {
     // échelle/catégories (liées à la variable) sont purgées, la couleur du repère reste (règle 1).
     const coloree = spec({ colours: { categories: { A: '#111111' }, mark: '#000' } })
     expect(commettreFigure(null, coloree).colours).toEqual({ mark: '#000' })
+  })
+
+  it('conserve display.names et les surcharges showName à travers la Cohérence (#1564)', () => {
+    const avant = spec({
+      mark: 'bar',
+      prereglage: 'barres',
+      encodings: {},
+      display: { ...displayedByDefault(), names: false },
+      bars: {
+        ...barsVides,
+        bars: [{
+          id: 'g1',
+          showName: true,
+          barres: [{ id: 'b1', showName: false, segments: [{ cell, territory: { kind: 'cahier' } }] }],
+        }],
+      },
+    })
+    const apres = commettreFigure(avant, { ...avant, texts: { ...avant.texts, title: 'Titre écrit' } })
+    expect(apres.display.names).toBe(false)
+    expect(apres.bars!.bars[0]!.showName).toBe(true)
+    expect(apres.bars!.bars[0]!.barres[0]!.showName).toBe(false)
   })
 })
 

@@ -434,6 +434,13 @@ describe('Figure de Barres — noms partagés', () => {
     expect(model.bars[1]!.name).toBe('Commune B')
   })
 
+  it('des indicateurs différents sur le même territoire gardent leurs noms (pas de bascule au territoire seul)', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) })).bars!
+    expect(model.sharedName).toBe('Accès')
+    expect(model.bars.map((b) => b.name)).toEqual(['en voiture · Voiture', 'à vélo · Vélo'])
+    expect(model.bars.map((b) => b.territory?.nom)).toEqual(['Commune A', 'Commune A'])
+  })
+
   it('tronque un libellé trop long avec une ellipse, sous la longueur maximale', () => {
     expect(tronquerLibelle('Court')).toBe('Court')
     const long = 'a'.repeat(LONGUEUR_MAX_LIBELLE + 10)

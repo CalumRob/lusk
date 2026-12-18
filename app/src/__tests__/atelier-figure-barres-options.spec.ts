@@ -324,8 +324,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         bars: [{
           id: 'g1',
           barres: [
-            { id: 'ba', segments: [{ cell, territory: { kind: 'cahier' } }] },
-            { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
+            { id: 'ba', segments: [{ cell, territory: { kind: 'fixed', type: 'commune', id: '35238' } }] },
+            { id: 'bb', segments: [{ cell, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
           ],
         }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
@@ -339,6 +339,13 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         if (n.type.name === 'figure') libelle = n.attrs.spec.bars.bars[0].libelle
       })
       return libelle
+    }
+    const titreFigure = () => {
+      let titre = ''
+      vm.editor.state.doc.descendants((n: any) => {
+        if (n.type.name === 'figureTitle') titre = n.textContent
+      })
+      return titre.trim()
     }
     // Le mousedown réel du navigateur passe par shouldSelectFigure : l'étiquette de créneau y est exemptée.
     await wrapper.find('[data-nom-groupe="g1"]').trigger('mousedown')
@@ -357,8 +364,10 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     await champ2.trigger('keydown', { key: 'Enter' })
     await settle()
     expect(libelleDe()).toBeUndefined()
-    // La part commune (l'indicateur) monte au titre : le nom auto du créneau ne garde que le territoire (#1564).
-    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Bretagne')
+    // La part commune (l'indicateur) monte au titre : le nom auto du créneau ne garde que son territoire (#1564).
+    expect(titreFigure()).toBe('Indicateur A')
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Rennes')
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).not.toContain('Indicateur A')
     wrapper.unmount()
   })
 
