@@ -44,7 +44,7 @@ export interface ContexteRenduLecteur {
 }
 
 /** Entrée de légende documentaire (couleur par clé). */
-interface EntreeLegendeRendu {
+export interface EntreeLegendeRendu {
   key: string
   color?: string
 }
@@ -80,7 +80,7 @@ export interface DescripteurRenduMarque {
 }
 
 /** Registre des facettes de rendu, clé = mark. */
-const REGISTRE_RENDU_MARQUES: Partial<Record<FigureMark, DescripteurRenduMarque>> = {
+export const REGISTRE_RENDU_MARQUES: Partial<Record<FigureMark, DescripteurRenduMarque>> = {
   point: renduNuage,
   bar: renduBarres,
   line: renduCourbe,
