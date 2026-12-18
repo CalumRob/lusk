@@ -393,6 +393,71 @@ async function readMapLabelSurface(page, surface, selector) {
   }, { surface, selector })
 }
 
+// #1561 — la page visible (Accès aux services, page 1) lit ses propres
+// Cellules AEDAR d'abord ; les pages 2/3 partent ensuite en précharge
+// silencieuse (#1544). Les ressources AEDAR n'appartiennent qu'à la page 1 :
+// les autres ressources v2 viennent de la précharge des pages 2/3.
+const PAGE_ONE_V2_RESOURCES = new Set([
+  'aedar_diversite', 'aedar_volume', 'aedar_part', 'aedar_moyenne', 'aedar_distribution',
+])
+const V2_VALUES_PREFIX = '/api/v2/values/'
+
+/** Ressource v2 lue par une URL de valeurs (/api/v2/values/<id>?…), sinon null. */
+function v2ValueResource(url) {
+  const { pathname } = new URL(url, 'http://lusk.test')
+  if (!pathname.startsWith(V2_VALUES_PREFIX)) return null
+  return decodeURIComponent(pathname.slice(V2_VALUES_PREFIX.length))
+}
+
+/** Compte les requêtes en vol de la page pour attendre le réseau au repos. */
+function installNetworkIdleTracker(page) {
+  const listeners = new Set()
+  let inFlight = 0
+  const notify = () => { for (const listener of listeners) listener() }
+  page.on('request', () => { inFlight += 1; notify() })
+  page.on('requestfinished', () => { inFlight = Math.max(0, inFlight - 1); notify() })
+  page.on('requestfailed', () => { inFlight = Math.max(0, inFlight - 1); notify() })
+  return {
+    inFlight: () => inFlight,
+    onActivity(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+/**
+ * Attend le repos du réseau (aucune requête en vol pendant 500 ms, la
+ * définition de `networkidle`) une fois `isReady` vrai — jamais un sleep fixe.
+ */
+function waitForNetworkIdle(network, isReady, { timeout = 20000, quietMs = 500 } = {}) {
+  return new Promise((resolve, reject) => {
+    let quietTimer = null
+    let timeoutTimer = null
+    let unsubscribe = () => {}
+    const cleanup = () => {
+      clearTimeout(quietTimer)
+      clearTimeout(timeoutTimer)
+      unsubscribe()
+    }
+    const arm = () => {
+      clearTimeout(quietTimer)
+      if (network.inFlight() > 0 || !isReady()) return
+      quietTimer = setTimeout(() => {
+        if (network.inFlight() > 0 || !isReady()) return
+        cleanup()
+        resolve()
+      }, quietMs)
+    }
+    unsubscribe = network.onActivity(arm)
+    timeoutTimer = setTimeout(() => {
+      cleanup()
+      reject(new Error(`Timed out after ${timeout}ms waiting for the background prefetch to settle`))
+    }, timeout)
+    arm()
+  })
+}
+
 const server = await createServer({
   configFile: resolve(appRoot, 'vite.config.ts'),
   plugins: receiptBaseline ? [{
@@ -717,6 +782,7 @@ try {
   const reports = []
   for (const width of [320, 360, 390, 601, 760, 761, 1440, 1800]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 1 })
+    const network = installNetworkIdleTracker(page)
     const readCalls = { v2Requests: [] }
     page.on('pageerror', (error) => console.error(`[browser pageerror ${width}px]`, error))
     // installApiRoutes enregistre la table DANS L'ORDRE (catch-all fail-closed
@@ -734,7 +800,25 @@ try {
       throw error
     }
     await page.locator('#section-aedar-equipment-explorer').waitFor({ state: 'visible' })
+    // #1561 : la page visible lit ses Cellules d'abord, puis les pages 2/3
+    // partent en précharge silencieuse. On attend que cette précharge se pose
+    // (réseau au repos) avant de figer les lectures du chargement initial.
+    assert(readCalls.v2Requests.length > 0, `Expected v2 layer reads at ${width}px`)
+    await waitForNetworkIdle(network, () => readCalls.v2Requests.some((url) => {
+      const resource = v2ValueResource(url)
+      return resource !== null && !PAGE_ONE_V2_RESOURCES.has(resource)
+    }))
     const landingV2Requests = [...readCalls.v2Requests]
+    const landingValueReads = landingV2Requests.filter((url) => v2ValueResource(url) !== null)
+    const firstOtherPageRead = landingValueReads.findIndex((url) =>
+      !PAGE_ONE_V2_RESOURCES.has(v2ValueResource(url)))
+    assert(firstOtherPageRead > 0,
+      `Expected page 1 reads before the prefetched pages at ${width}px: ${JSON.stringify(landingValueReads)}`)
+    for (const id of PAGE_ONE_V2_RESOURCES) {
+      const position = landingValueReads.findIndex((url) => v2ValueResource(url) === id)
+      assert(position >= 0 && position < firstOtherPageRead,
+        `Visible page 1 resource ${id} must be read before the prefetched pages at ${width}px: ${JSON.stringify(landingValueReads)}`)
+    }
 
     // Optional extraction receipt: the same populated, synthetic read-only
     // fixtures at both review widths, before later checks change the controls.
@@ -1589,8 +1673,10 @@ try {
     // #1505 — toutes les lectures passent par la couche v2 (fixture hermétique
     // /api/v2/* par défaut, API v2 locale seulement derrière
     // LUSK_OVERFLOW_LOCAL_API=1) : synthèses entières, part par cibles à
-    // l'horizon choisi, détail TYPEQU du Bac à sable. Une seule requête par
-    // (ressource, requête) ; chaque URL de valeurs porte `version=`.
+    // l'horizon choisi, détail TYPEQU du Bac à sable. Depuis #1561, la page
+    // visible est lue d'abord, puis les autres pages sont préchargées : le jeu
+    // complet est figé après le repos du réseau de cette précharge. Une seule
+    // requête par (ressource, requête) ; chaque URL de valeurs porte `version=`.
     assert(landingV2Requests.length > 0, `Expected v2 layer reads at ${width}px`)
     for (const url of landingV2Requests) {
       assert(url.startsWith('/api/v2/'), `Unexpected non-v2 read at ${width}px: ${url}`)
@@ -1796,12 +1882,24 @@ try {
     // overflow/AEDAR metrics describe the page-1 landing, so return to it.
     await page.goto(`${baseUrl}territoire/commune/35238?theme=mobilite`, { waitUntil: 'networkidle' })
     await page.locator('#section-aedar-car-overview').waitFor({ state: 'visible', timeout: 10000 })
+    // #1561 : la structure et les chargements sont peints avant les Cellules ;
+    // #section-aedar-car-overview visible ne prouve donc plus que la page 1 est
+    // peuplée (les réponses servies depuis le cache ne repassent pas par le
+    // réseau). On attend le signal de chargement de l'app : les cinq sections
+    // AEDAR rendues, sans coquille de chargement, avant de mesurer.
+    await page.locator('.cahier-page').waitFor({ state: 'visible', timeout: 10000 })
+    await page.waitForFunction(() => {
+      const page = document.querySelector('.cahier-page')
+      if (!page) return false
+      if (page.querySelector('.evidence-placeholder, .cahier-section-state') !== null) return false
+      return ['aedar-car-overview', 'aedar-diversity-loss', 'aedar-access', 'aedar-equipment-profile',
+        'aedar-equipment-explorer'].every((key) => page.querySelector(`#section-${key}`) !== null)
+    }, null, { timeout: 20000 })
     // Les cartes et légendes AEDAR sont des actifs publiés (images WebP et
     // sidecars JSON) : attendre leur résolution avant de mesurer l'état au repos.
     await page.waitForFunction(() => document.querySelectorAll('.map-loading').length === 0 &&
       !document.body.innerText.includes('Chargement des métadonnées de légende AEDAR'), null, { timeout: 30000 })
       .catch(() => {})
-
     const metrics = await page.evaluate(async () => {
       const html = document.documentElement
       const body = document.body
