@@ -63,6 +63,8 @@ export interface FigureLegendEntry {
   label: string
   marker: 'dot' | 'square' | 'line'
   color?: string
+  /** Alpha effectif porté par l'entrée (#1489, #1539) ; absent = pleine couleur. */
+  alpha?: number
 }
 
 export interface FigureColourBand {

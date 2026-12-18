@@ -281,7 +281,6 @@ export interface FigureBarsSpec {
   /** Échelle fixée 0–100 %, offerte seulement pour une unité « % ». */
   percentScale: boolean
   nameSource: FigureBarNameSource
-  colourSource: FigureBarNameSource
   /**
    * Les noms écrits par l'auteur, par id de barre (#1369) : absent tant qu'une
    * barre n'a pas été nommée à la main — elle reste alors en « auto ».
@@ -403,7 +402,8 @@ export interface FigureBarsModel {
   barWidth: FigureBarWidth
   repere: { value: number; label?: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
-  colourSource: FigureBarNameSource
+  /** Source de la couleur : par territoire/indicateur, ou null quand une variable de Couleur pilote la couleur (#1539). */
+  colourSource?: FigureBarNameSource | null
   /** La part commune des noms, portée par le titre de l'axe des catégories. */
   sharedName: string
   unit: string | null

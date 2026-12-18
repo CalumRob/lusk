@@ -109,7 +109,7 @@ describe('couleurFigure (#1336)', () => {
       bars: {
         bars: [{ barres: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false,
-        nameSource: 'cellule', colourSource: 'cellule',
+        nameSource: 'cellule',
       },
     })
     const model = modele({
@@ -131,7 +131,7 @@ describe('couleurFigure (#1336)', () => {
 
     const apresBascule = spec({
       ...barresSpec,
-      bars: { ...barresSpec.bars!, colourSource: 'territoire' },
+      bars: { ...barresSpec.bars! },
       colours: { categories: { '35238': '#654321' } },
     })
     const modeleCellules = modele({

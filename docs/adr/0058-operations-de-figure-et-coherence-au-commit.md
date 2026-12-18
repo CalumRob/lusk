@@ -97,8 +97,8 @@ and both paths follow it. "No visible change" does not protect a mistake.
    migrates parts). A Couleur variable on Barres or Courbe is read at the territory
    of each bar segment or series: a numeric Cellule gets a scale, a categorical one
    gets category colours. Stacked segments that share a colour are told apart by
-   the existing per-segment shading (demi-teinte). The Barres/Courbe toolbox colour
-   switch goes; the dialog has a Couleur tab for every mark.
+   the existing per-segment alpha set by the author (formerly demi-teinte, #1489); nothing automatic. The Barres/Courbe toolbox colour
+   switch goes; the dialog has a Couleur tab for every mark. Each mark's model builds its own colour targets (resolved territories, generated members, filters); the colour composition law itself (scale, categories, legend entries) is shared, not re-implemented per mark.
 
 ## Consequences
 

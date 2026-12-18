@@ -6,6 +6,8 @@ import type { DescripteurCompositionMarque } from '../core/descripteurCompositio
 import { ajouteLecturesFiltre } from '../core/cohortes'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import type { FigureDiscoveryResource } from '../discovery'
+import { niveauLecteurBinding } from '../core/generateur'
+import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import type { FigureLevel } from '../types'
 import { composeFigureCourbe, cellulesDesCourbes, lecturesDesCourbes, sourcesDesCourbes } from './modele'
 import { FIGURE_FILTRE_COURBE_SANS_EFFET_TEXT } from '../../content'
@@ -39,6 +41,20 @@ export const compositionCourbe: DescripteurCompositionMarque = {
     const repereVariable = spec.courbe.reperes?.y
     if (repereVariable && 'cellule' in repereVariable) {
       cellulesRecalcul.push({ cell: repereVariable.cellule, niveauCible: niveauDefaut })
+    }
+    // Variable de Couleur (#1539) : lue au territoire de chaque série.
+    const couleur = spec.encodings.colour
+    const couleurCellule = couleur && !estChoixSourceCouleur(couleur) && !estReferenceCouleur(couleur) ? couleur : null
+    if (couleurCellule) {
+      for (const serie of spec.courbe.series) {
+        const level = niveauLecteurBinding(serie.territory, niveauDefaut)
+        const keyCouleur = `${cellKey(couleurCellule)}|${level}`
+        if (!seen.has(keyCouleur)) {
+          seen.add(keyCouleur)
+          reads.push({ cell: couleurCellule, level })
+        }
+        cellulesRecalcul.push({ cell: couleurCellule, niveauCible: level })
+      }
     }
     ajouteLecturesFiltre(reads, seen, [{ filtre: spec.filtre, cellulesRecalcul }])
     if (repereVariable && 'cellule' in repereVariable) {

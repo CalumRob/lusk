@@ -14,11 +14,24 @@ export function trouverTerritoire(payload: Payload, id: string): Territoire | nu
   return payload.territoires.find((t) => t.territoire === id) ?? null
 }
 
-/** French number: comma decimal separator, thin-space thousands, zeros trimmed. */
-export function formaterNombreFR(x: number, decimalesMax: number): string {
-  const fixe = x.toFixed(decimalesMax)
-  const [entiers, decPart = ''] = fixe.split('.')
-  const decs = decPart.replace(/0+$/, '')
-  const groupes = entiers.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-  return decs ? `${groupes},${decs}` : groupes
+const formateursNombreFR = new Map<string, Intl.NumberFormat>()
+
+/** The one French number formatter of the app; its Intl instance is cached per precision. */
+export function formaterNombreFR(
+  x: number,
+  decimalesMax = 1,
+  options: { readonly minimumFractionDigits?: number } = {},
+): string {
+  const minimum = options.minimumFractionDigits ?? 0
+  const maximum = Math.max(minimum, decimalesMax)
+  const cle = `${minimum}|${maximum}`
+  let formateur = formateursNombreFR.get(cle)
+  if (formateur === undefined) {
+    formateur = new Intl.NumberFormat('fr-FR', {
+      minimumFractionDigits: minimum,
+      maximumFractionDigits: maximum,
+    })
+    formateursNombreFR.set(cle, formateur)
+  }
+  return formateur.format(x)
 }

@@ -7,6 +7,7 @@ import { AEDAR_EQUIPMENT_BUCKET_HORIZONS } from '@/fiche/content/aedarEquipmentB
 import { aedarWaffleTitre } from '@/fiche/content/aedarAccessSection'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import type { AedarEquipmentBucketKey, AedarEquipmentModeKey } from '@/fiche/content/aedarEquipmentBuckets'
+import { AEDAR_EQUIPMENT_MODES, aedarEquipmentShareMeasureKey } from '@/fiche/content/aedarEquipmentBuckets'
 import type { FigureLegendEntry, CahierFigureTooltipAnchor } from '@/fiche/cahierFigureGrammaire'
 import { AEDAR_TIME_MODE_COLORS, AEDAR_TIME_MODE_LABEL_INKS } from './aedarTimeModeColors'
 import { waffleGridPosition } from './cahierFigureNativeGeometry'
@@ -48,11 +49,32 @@ const tooltipAnchor = computed(() => hoveredType.value ? hoveredAnchor.value : f
 const tableScroll = ref<HTMLElement | null>(null)
 const canScrollTable = ref(false)
 let tableResizeObserver: ResizeObserver | null = null
-const waffle = computed(() => aedarWaffleReading({
-  facts: props.evidence.facts,
-  threshold: props.evidence.threshold,
-  horizonMinutes: horizonMinutes.value,
-}))
+function aDesMesuresPour(horizon: AedarEquipmentHorizon): boolean {
+  return props.evidence.facts.some((fact) => AEDAR_EQUIPMENT_MODES.some((mode) =>
+    typeof fact.measures[aedarEquipmentShareMeasureKey(horizon, mode.key)] === 'number'))
+}
+/** Horizon carried by the evidence facts, or null when no share is measured yet. */
+const horizonDesFaits = computed<AedarEquipmentHorizon | null>(() => {
+  if (aDesMesuresPour(horizonMinutes.value)) return horizonMinutes.value
+  for (const horizon of AEDAR_EQUIPMENT_BUCKET_HORIZONS) {
+    if (aDesMesuresPour(horizon)) return horizon
+  }
+  return null
+})
+const waffle = computed(() => {
+  const donneesHorizon = horizonDesFaits.value
+  if (donneesHorizon !== null && donneesHorizon !== horizonMinutes.value) {
+    return {
+      profile: null,
+      summary: `Chargement de la répartition pour ${horizonMinutes.value} minutes…`,
+    }
+  }
+  return aedarWaffleReading({
+    facts: props.evidence.facts,
+    threshold: props.evidence.threshold,
+    horizonMinutes: horizonMinutes.value,
+  })
+})
 const profile = computed(() => waffle.value.profile)
 const summary = computed(() => waffle.value.summary)
 const modeIcons: Readonly<Record<string, Component>> = {
@@ -260,6 +282,7 @@ watch(horizonMinutes, (horizon) => {
 
     <CahierDialog
       v-if="profile?.status === 'complete'"
+      v-memo="[profile?.status === 'complete', dialogOpen ? filteredTypes : null, dialogOpen ? selectedMode : null, dialogOpen ? search : null, dialogOpen ? horizonMinutes : null, dialogOpen ? canScrollTable : null]"
       :open="dialogOpen"
       :title="title ?? aedarWaffleTitre(horizonMinutes)"
       labelled-by="aedar-waffle-dialog-title"

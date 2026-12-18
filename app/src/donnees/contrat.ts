@@ -190,6 +190,16 @@ type Brut = Record<string, unknown>
 const estObjet = (valeur: unknown): valeur is Brut =>
   typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)
 
+/** The reference version of any v2 response payload; the one parser for layer and Worker (#1561). */
+export function lireVersionBrute(brut: unknown, chemin: string): string {
+  if (!estObjet(brut)) throw new ErreurContrat(chemin, 'Réponse v2 inattendue : objet attendu.')
+  const version = brut['reference_version']
+  if (typeof version !== 'string' || version.length === 0) {
+    throw new ErreurContrat(chemin, 'Réponse v2 sans reference_version.')
+  }
+  return version
+}
+
 function exiger(condition: unknown, chemin: string, message: string): asserts condition {
   if (!condition) throw new ErreurContrat(chemin, message)
 }
@@ -652,7 +662,7 @@ export function decoderRessourceLue(
     }
   })
 
-  return {
+  return attacherLectureRessource({
     id: resourceId,
     contentHash,
     referenceVersion,
@@ -660,6 +670,21 @@ export function decoderRessourceLue(
     descripteur,
     cibles,
     lignes,
+  })
+}
+
+/** The decoded value fields of a resource read (everything but its read helper). */
+export type RessourceLueDonnees = Omit<RessourceLue, 'lecture'>
+
+/**
+ * Re-attaches the layer's read helper to decoded resource data: the decoder
+ * calls it too, and a payload decoded off the main thread (#1561) arrives
+ * without functions and is completed here.
+ */
+export function attacherLectureRessource(lue: RessourceLueDonnees): RessourceLue {
+  const { id: resourceId, lignes } = lue
+  return {
+    ...lue,
     lecture(ligneIndex: number, position: number): LectureCellule {
       const ligne = lignes[ligneIndex]
       if (ligne === undefined) {

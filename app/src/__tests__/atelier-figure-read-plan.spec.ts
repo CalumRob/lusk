@@ -61,7 +61,7 @@ describe('planifierLecturesFigures', () => {
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
       bars: {
         bars: [{ barres: [{ segments: [{ cell: { resource: 'a', coordinates: {} }, territory: { kind: 'cahier' } }] }] }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
         reperes: { y: { cellule: celluleRepere } },
       },
     }

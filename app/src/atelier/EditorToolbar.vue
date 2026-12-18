@@ -38,14 +38,14 @@ import {
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL, FIGURE_SECTION_FILTRE_LABEL, FIGURE_FILTRE_AUCUN_LABEL,
   FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
-  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
+  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
   FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
   FIGURE_SECTION_COURBE_LABEL, FIGURE_POINTS_LABEL,
-  FIGURE_COURBE_NOM_SOURCE_LABEL, FIGURE_COURBE_COULEUR_SOURCE_LABEL,
+  FIGURE_COURBE_NOM_SOURCE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import {
@@ -277,8 +277,8 @@ const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? nul
 const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const echelleKind = computed(() => echelle.value.kind ?? 'sequentielle')
-/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. Une Figure de Barres est toujours catégorielle (#1369). */
-const categoriel = computed(() => props.figureColourType === 'categoriel' || estFigureBarres.value || estFigureCourbe.value)
+/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste (#1369, #1539). */
+const categoriel = computed(() => props.figureColourType === 'categoriel')
 const teintesPerso = computed(() => teintesDeLaChaine(echelle.value))
 /** L'arrêt dont la grille d'atomes est dépliée sous sa rangée (#1391). */
 const arretOuvert = ref<number | null>(null)
@@ -474,7 +474,8 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 const encodingLabel = (enc: FigureEncoding): string => {
   const cell = figureSpec.value?.encodings?.[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
-  if ('kind' in cell) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if ('kind' in cell && (cell as { kind: string }).kind === 'reference') return attributReference((cell as { attribute: string }).attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if ('kind' in cell) return FIGURE_CHOISIR_LABEL
   const res = (props.figureDiscovery ?? []).find((r) => r.resource_id === cell.resource)
   const lbl = celluleLabel(res as any, cell)
   return [lbl.resourceLabel, ...lbl.coordinateLabels].filter(Boolean).join(' · ') || FIGURE_CHOISIR_LABEL
@@ -658,14 +659,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="barsSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerBarres({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
                 </div>
               </div>
-
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_BARRES_COULEUR_SOURCE_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_COULEUR_SOURCE_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="cellule" :aria-pressed="barsSpec?.colourSource === 'cellule'" @mousedown.prevent @click="changerBarres({ colourSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="barsSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerBarres({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -683,13 +676,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="courbeSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
                 </div>
               </div>
-              <div class="ed-field">
-                <span class="ed-panel__label">{{ FIGURE_COURBE_COULEUR_SOURCE_LABEL }}</span>
-                <div class="ed-segmented" role="group" :aria-label="FIGURE_COURBE_COULEUR_SOURCE_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="cellule" :aria-pressed="courbeSpec?.colourSource === 'cellule'" @mousedown.prevent @click="changerCourbe({ colourSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="courbeSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerCourbe({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
-                </div>
-              </div>
+
               <button type="button" class="ed-btn ed-btn--text" data-etiquettes-inclinees :aria-pressed="courbeSpec?.inclineLabels ?? false" @mousedown.prevent @click="changerCourbe({ inclineLabels: !courbeSpec?.inclineLabels })">{{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}</button>
             </div>
           </div>

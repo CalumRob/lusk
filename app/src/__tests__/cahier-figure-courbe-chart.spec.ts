@@ -92,7 +92,7 @@ function modele(series: FigureCourbeSerieModel[], extra: Partial<FigureCourbeMod
   return {
     axe: 'horizon', axeLabel: 'Durée', axeUnit: 'minutes',
     axisValues: HORIZONS.map((h) => h.value), axisLabels: HORIZONS.map((h) => h.label),
-    inclineLabels: false, repere: null, nameSource: 'cellule', colourSource: 'cellule', points: false,
+    inclineLabels: false, repere: null, nameSource: 'cellule', points: false,
     sharedName: 'Accès', unit: '%', minimum: 0, maximum: 100, ticks: [0, 25, 50, 75, 100],
     series, legend: [], emptyText: null, toutesIndisponibles: false, ...extra,
   }
@@ -254,7 +254,7 @@ describe('Aperçu — la Courbe se rend depuis le document (#1471)', () => {
     prereglage: 'courbe',
     mark: 'line',
     rows: { kind: 'level', level: 'commune' },
-    encodings: {},
+    encodings: { colour: { kind: 'source', par: 'cellule' } },
     display: displayedByDefault(),
     texts: {},
     courbe: {

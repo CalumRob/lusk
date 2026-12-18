@@ -34,7 +34,7 @@ export type ChangementCourbe = Partial<Omit<FigureCourbeSpec, 'reperes'>> & {
 
 /** La part Courbe d'une nouvelle Figure : vide, nommée et colorée par la Cellule. */
 export function courbeVide(): FigureCourbeSpec {
-  return { series: [], nameSource: 'cellule', colourSource: 'cellule' }
+  return { series: [], nameSource: 'cellule' }
 }
 
 /** La série par défaut d'une Cellule : le territoire du Cahier. */

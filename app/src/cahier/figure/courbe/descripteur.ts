@@ -1,5 +1,6 @@
 import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT } from '@/cahier/content'
 import { changerCourbe, courbeVide, raisonCourbeIneligible } from './brouillon'
+import { estChoixSourceCouleur } from '../core/source'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 
@@ -17,7 +18,7 @@ export const descripteurCourbe: DescripteurMarque = {
       prereglage: prereglage.id,
       mark: 'line',
       rows: { kind: 'level', level },
-      encodings: {},
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
       display: displayedByDefault(),
       texts: {},
       courbe: courbeVide(),
@@ -39,12 +40,13 @@ export const descripteurCourbe: DescripteurMarque = {
     if (!spec.courbe) return spec
     return { ...spec, courbe: changerCourbe(spec.courbe, { reperes: { [axe]: repere } }) }
   },
-  natureCouleur: 'toujours-categorielle',
+  natureCouleur: 'variable',
   legendeDepuisModelePropre: true,
   legendeDocument(spec, model) {
     if (!spec.courbe || !model.courbe) return null
+    const source = spec.encodings.colour
     return {
-      sourceCouleur: spec.courbe.colourSource,
+      sourceCouleur: estChoixSourceCouleur(source) ? source.par : undefined,
       entrees: model.courbe.legend.map((entree) => ({
         key: entree.key,
         categoryKey: entree.categoryKey,

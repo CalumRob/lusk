@@ -63,11 +63,17 @@ interface ResultatComparaisonCohorte {
   readonly rang: ComparisonRank | null
 }
 
+const valeursAligneesMemoisees = new WeakMap<AdmittedCohort['values'], ValeursAlignees>()
+
 function valeursAlignees(cohorte: AdmittedCohort): ValeursAlignees {
-  return {
+  const existantes = valeursAligneesMemoisees.get(cohorte.values)
+  if (existantes) return existantes
+  const alignees: ValeursAlignees = {
     valeurs: cohorte.values.map((value) => (aValeur(value.status, value.value) ? value.value : null)),
     statuts: cohorte.values.map((value) => value.status),
   }
+  valeursAligneesMemoisees.set(cohorte.values, alignees)
+  return alignees
 }
 
 function cohorteAlignee(cohorte: AdmittedCohort): CohorteAlignee {
@@ -85,7 +91,8 @@ function cohorteAlignee(cohorte: AdmittedCohort): CohorteAlignee {
 export function comparerCohorte(entree: EntreeComparaisonCohorte): ResultatComparaisonCohorte {
   const { cohorte, reference, groupe, focal } = entree
   const direction = entree.direction ?? 'plus-est-mieux'
-  const valeurFocale = cohorte.values.find((value) => value.type === focal.type && value.territory === focal.id) ?? null
+  const indexFocal = cohorte.values.findIndex((value) => value.type === focal.type && value.territory === focal.id)
+  const valeurFocale = indexFocal >= 0 ? cohorte.values[indexFocal]! : null
   const focalLu = {
     value: valeurFocale !== null && aValeur(valeurFocale.status, valeurFocale.value) ? valeurFocale.value : null,
     status: valeurFocale?.status ?? null,
@@ -116,9 +123,6 @@ export function comparerCohorte(entree: EntreeComparaisonCohorte): ResultatCompa
     officiel: resultatLoi.officiel,
     genre: resultatLoi.genre,
   }
-  const indexFocal = valeurFocale === null
-    ? -1
-    : cohorte.values.findIndex((value) => value.type === focal.type && value.territory === focal.id)
   const rang = indexFocal >= 0 && focalLu.value !== null
     ? rangOrienteDeValeurs(valeursAlignees(cohorte), resultatLoi.indicesGroupe, indexFocal, direction)
     : null

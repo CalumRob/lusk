@@ -25,11 +25,15 @@ function libelleHumain(libelle: string | undefined, contexte: string): string {
   return ''
 }
 
+const sourcesDepuisDescripteur = new WeakMap<SourceDescripteur, CohortSource>()
+
 /** Une source déclarée du descripteur devient la provenance lecteur d'une Cellule. */
 export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource {
+  const existante = sourcesDepuisDescripteur.get(source)
+  if (existante) return existante
   const attribution = source.attribution?.trim()
   const url = source.url?.trim()
-  return {
+  const lue: CohortSource = {
     sourceId: source.source_id,
     // L'identifiant technique n'est jamais un nom lecteur : sans attribution
     // humaine, la source n'est pas nommée (sa version et ses dates restent).
@@ -42,6 +46,8 @@ export function sourceDepuisDescripteur(source: SourceDescripteur): CohortSource
     ...(attribution ? { attribution } : {}),
     ...(url ? { url } : {}),
   }
+  sourcesDepuisDescripteur.set(source, lue)
+  return lue
 }
 
 function sourcesDeclareesDe(descripteur: Descripteur): CohortSource[] {

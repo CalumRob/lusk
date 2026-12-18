@@ -32,7 +32,7 @@ function groupeModele(id: string, barres: FigureBarModel[]): FigureBarGroupModel
 function modele(groupes: FigureBarGroupModel[]): FigureBarsModel {
   return {
     orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne',
-    repere: null, nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: '%',
+    repere: null, nameSource: 'cellule', sharedName: '', unit: '%',
     minimum: 0, maximum: 100, ticks: [0, 50, 100],
     bars: groupes.flatMap((g) => g.barres), groupes, legend: [], emptyText: null, toutesIndisponibles: false,
   }
@@ -50,7 +50,7 @@ function specSimple(): FigureBarsSpec {
       { id: 'ga', barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }] },
       { id: 'gb', barres: [{ id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] }] },
     ],
-    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
   }
 }
 
@@ -140,7 +140,7 @@ describe('toile de Barres groupées (#1452)', () => {
         },
         { id: 'g2', barres: [{ id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] }] },
       ],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const wrapper = monter(spec, modele([
       groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
@@ -164,7 +164,7 @@ describe('toile de Barres groupées (#1452)', () => {
         ],
       }],
       orientation: 'colonnes', sort: 'descendant', sortSousBarres: 'ascendant',
-      percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      percentScale: false, nameSource: 'cellule',
     }
     const wrapper = monter(spec, modele([
       groupeModele('g1', [sousBarreModele('b', 20, 'g1'), sousBarreModele('a', 50, 'g1'), sousBarreModele('c', 70, 'g1')]),
@@ -193,7 +193,7 @@ describe('toile de Barres groupées (#1452)', () => {
           ],
         }],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const segmentModele = (cellLabel: string, value: number | null, unit = '%'): FigureBarModel['segments'][number] => ({
       key: `seg-${cellLabel}`, cellLabel, value, reason: value === null ? 'Absence.' : null, unit, fill: '#111111', fraction: 1,
@@ -259,7 +259,7 @@ describe('toile de Barres groupées (#1452)', () => {
           }],
         }],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const membre = { ...sousBarreModele('b1::22001', 50, 'g1'), generatedBy: 'b1' }
     const membreB = { ...sousBarreModele('b1::22002', 60, 'g1'), generatedBy: 'b1' }
@@ -330,7 +330,7 @@ describe('toile de Barres groupées (#1452)', () => {
           { id: 'c', segments: [{ cell: cellule('c'), territory: { kind: 'cahier' } }] },
         ],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const modeleTrois = () => modele([
       groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1'), sousBarreModele('c', 30, 'g1')]),
@@ -363,7 +363,7 @@ describe('toile de Barres groupées (#1452)', () => {
           { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
         ],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const wrapper = monter(spec, modele([
       groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),
@@ -393,7 +393,7 @@ describe('toile de Barres groupées (#1452)', () => {
         id: 'g1',
         barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const modeleFigure = modele([groupeModele('g1', [sousBarreModele('a', 50, 'g1')])])
     modeleFigure.bars[0]!.name = 'Nom auto'
@@ -425,7 +425,7 @@ describe('toile de Barres groupées (#1452)', () => {
         id: 'g1', libelle: 'Ancien libellé',
         barres: [{ id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] }],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const wrapper = monter(spec, modele([
       { ...groupeModele('g1', [sousBarreModele('a', 50, 'g1')]), name: 'Ancien libellé', customLabel: true },
@@ -448,7 +448,7 @@ describe('toile de Barres groupées (#1452)', () => {
           { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
         ],
       }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     }
     const wrapper = monter(spec, modele([
       groupeModele('g1', [sousBarreModele('a', 50, 'g1'), sousBarreModele('b', 20, 'g1')]),

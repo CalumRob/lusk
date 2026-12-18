@@ -89,7 +89,7 @@ function barsDoc(bars: unknown): Record<string, unknown> {
     bars: {
       bars,
       orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     },
   })
 }
@@ -98,14 +98,14 @@ function courbeDoc(series: unknown[]): Record<string, unknown> {
   return docFigure({
     prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {},
     display: displayedByDefault(), texts: {},
-    courbe: { series, axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule' },
+    courbe: { series, axe: 'horizon', nameSource: 'cellule' },
   })
 }
 
 function barsSpec(groupes: FigureBarsSpec['bars']): FigureBarsSpec {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
-    nameSource: 'cellule', colourSource: 'cellule',
+    nameSource: 'cellule',
   }
 }
 
@@ -149,7 +149,7 @@ describe('alpha — migration des anciens documents (#1489)', () => {
         },
       ],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const migre = normaliserPartBarres(ancien as never)
     const [empilee, claire, neuve] = migre.bars[0]!.barres
@@ -180,7 +180,7 @@ describe('alpha — migration des anciens documents (#1489)', () => {
             bars: {
               bars: [{ id: 'b', demiTeinte: true, segments: [{ cell: CELL, territory: { kind: 'cahier' } }] }],
               orientation: 'colonnes', sort: 'manuel', percentScale: false,
-              nameSource: 'cellule', colourSource: 'cellule',
+              nameSource: 'cellule',
             },
           },
         },
@@ -212,7 +212,7 @@ describe('alpha — migration des anciens documents (#1489)', () => {
         { id: 's2', cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' }, demiTeinte: false },
         { id: 's3', cell: CELL, territory: { kind: 'cahier' } },
       ],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
+      axe: 'horizon', nameSource: 'cellule',
       labels: { s2: 'Ma série' },
     }
     const migre = normaliserPartCourbe(ancienne as never)
@@ -270,7 +270,7 @@ describe('alpha — modèle, fill, légende (#1489)', () => {
     // Parité migration : l'ancien document migré dessine exactement la même teinte.
     const migre = normaliserPartBarres({
       bars: [{ id: 'b1', demiTeinte: true, segments: [{ cell: voiture, territory: { kind: 'cahier' } }] }],
-      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
     } as never)
     expect(compose(docDe(migre)).bars[0]!.segments[0]!.fill).toBe(attenuée)
     // Alpha explicite 100 = rendu pleine couleur.
@@ -327,7 +327,7 @@ describe('alpha — modèle, fill, légende (#1489)', () => {
         { id: 's2', cell: { resource: 'indicateur', coordinates: {} }, territory: { kind: 'cahier' }, alpha: 45 },
         { id: 's3', cell: { resource: 'indicateur', coordinates: {} }, territory: { kind: 'cahier' }, alpha: 100 },
       ],
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const doc = {
       prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {},
@@ -381,7 +381,7 @@ describe('alpha — générateurs (#1489)', () => {
         territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' },
         alpha: 45,
       }],
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     }
     const model = composeFigure({
       spec: {
@@ -421,7 +421,6 @@ describe('alpha — légende dédupliquée (#1489 ronde 2)', () => {
         },
       ],
       nameSource: 'cellule',
-      colourSource: 'cellule',
       labels: { gen: 'Hommes', total: 'Ensemble' },
     }
     const model = composeFigure({
@@ -454,13 +453,12 @@ describe('alpha — légende dédupliquée (#1489 ronde 2)', () => {
         { id: 's2', cell: velo, territory: { kind: 'fixed', type: 'commune', id: '22002' } },
       ],
       nameSource: 'territoire',
-      colourSource: 'territoire',
       labels: { s1: 'Hommes', s2: 'Hommes' },
     }
     const model = composeFigure({
       spec: {
         prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const },
-        encodings: {}, display: displayedByDefault(), texts: {},
+        encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {},
         colours: { categories: { '22001': '#101010', '22002': '#202020' } }, courbe: spec,
       },
       reference: atelierReferenceFixture, cohorts: [], discovery,
@@ -486,12 +484,12 @@ describe('alpha — légende dédupliquée (#1489 ronde 2)', () => {
         ],
       }],
       orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
-      nameSource: 'territoire', colourSource: 'territoire',
+      nameSource: 'territoire',
     }
     const model = composeFigure({
       spec: {
         prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const },
-        encodings: {}, display: displayedByDefault(), texts: {},
+        encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {},
         colours: { categories: { '41001': '#123456', '41002': '#123456' } }, bars: spec,
       },
       reference, cohorts: [], discovery,
@@ -526,7 +524,7 @@ describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
         { id: 'gen', cell, territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' } },
         { id: 'total', cell, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
       ],
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
       labels: { gen: 'Femmes', total: 'Ensemble' },
     }
     const membres43 = reference43.filter((r) => r.epci === '200000001')
@@ -561,7 +559,7 @@ describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
       series: [
         { id: 'gen', cell, territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' } },
       ],
-      nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Femmes' },
+      nameSource: 'cellule', labels: { gen: 'Femmes' },
     }
     const membres43 = reference43.filter((r) => r.epci === '200000001')
     const emptyCohorts = [cohorte(voiture, 'commune', membres43.map((r) => [r.territoire, null]))]
@@ -590,10 +588,10 @@ describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
         { id: 'gen', cell: CELL, territory: { kind: 'generator', source: { kind: 'fixed', type: 'epci', id: '200000001' }, level: 'commune' } },
         { id: 'total', cell: CELL, territory: { kind: 'fixed', type: 'epci', id: '200000001' } },
       ],
-      nameSource: 'territoire', colourSource: 'territoire',
+      nameSource: 'territoire',
     }
     const model = composeFigure({
-      spec: { prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, courbe: spec },
+      spec: { prereglage: 'courbe', mark: 'line' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {}, courbe: spec },
       reference: reference43, cohorts: cohorts43, discovery,
       cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
     })
@@ -630,10 +628,10 @@ describe('alpha — légende générateur structurelle (#1489 ronde 5)', () => {
     const spec: FigureBarsSpec = {
       bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: gen }] }] }],
       orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
-      nameSource: 'territoire', colourSource: 'territoire',
+      nameSource: 'territoire',
     }
     const model = composeFigure({
-      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: {}, display: displayedByDefault(), texts: {}, bars: spec },
+      spec: { prereglage: 'barres', mark: 'bar' as const, rows: { kind: 'level' as const, level: 'commune' as const }, encodings: { colour: { kind: 'source', par: 'territoire' } }, display: displayedByDefault(), texts: {}, bars: spec },
       reference: reference43, cohorts: cohorts43, discovery,
       cahierTerritory: reference43.find((t) => t.territoire === '22001')!,
     })

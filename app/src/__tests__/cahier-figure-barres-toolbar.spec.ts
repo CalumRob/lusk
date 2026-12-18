@@ -25,7 +25,7 @@ function specBarres(bars: Partial<NonNullable<CahierFigureSpec['bars']>> = {}): 
     bars: {
       bars: [{ barres: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule', ...bars,
+      nameSource: 'cellule', ...bars,
     },
   }
 }
@@ -117,7 +117,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).not.toContain('Trier par valeur')
     expect(w.text()).toContain('Ligne de repère')
     expect(w.text()).toContain('Nom des barres')
-    expect(w.text()).toContain('Couleur des barres')
+    // #1539: sélecteur de source couleur retiré (Couleur = onglet du dialogue).
+    expect(w.text()).not.toContain('Couleur des barres')
     expect(w.text()).not.toContain('X :')
     expect(w.text()).toContain('Échelle 0–100 %')
   })
@@ -248,16 +249,16 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['subtitle', true])
   })
 
-  it('le nom et la couleur des barres se choisissent par boutons segmentés, sans liste native', async () => {
+  it('le nom des barres se choisit par boutons segmentés, sans liste native (#1539: source couleur retirée, Couleur = encodage)', async () => {
     const w = monter(specBarres())
     await ouvrirSection(w, 'Données')
     await ouvrirSection(w, 'Barres')
     await ouvrirSection(w, 'Ligne de repère')
     expect(w.find('[data-section-barres] select').exists()).toBe(false)
     await w.find('[data-nom-source="territoire"]').trigger('click')
-    await w.find('[data-couleur-source="territoire"]').trigger('click')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ nameSource: 'territoire' }])
-    expect(w.emitted('setFigureBars')![1]).toEqual([{ colourSource: 'territoire' }])
+    // #1539: plus de sélecteur de source couleur (onglet Couleur du dialogue).
+    expect(w.find('[data-couleur-source="territoire"]').exists()).toBe(false)
     expect(w.find('[data-nom-source="cellule"]').attributes('aria-pressed')).toBe('true')
   })
 

@@ -93,7 +93,6 @@ function bars(override: BarsOverride = {}): FigureBarsSpec {
     sort: 'manuel',
     percentScale: false,
     nameSource: 'cellule',
-    colourSource: 'cellule',
     ...reste,
   }
 }
@@ -221,18 +220,21 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
     expect(compose(spec({}, { inclineLabels: true })).bars!.inclineLabels).toBe(true)
   })
 
-  it('le nom vient de la Cellule ou du Territoire, la couleur suit la même source', () => {
+  it('le nom vient de la Cellule ou du Territoire ; la couleur suit encodings.colour (#1539)', () => {
     const deux = [barre(voiture), barre(velo)]
-    const parCellule = compose(spec({ bars: bars({ bars: deux, nameSource: 'cellule', colourSource: 'cellule' }) })).bars!
-    const parTerritoire = compose(spec({ bars: bars({ bars: deux, nameSource: 'territoire', colourSource: 'territoire' }) })).bars!
+    const parCellule = compose(spec({ bars: bars({ bars: deux, nameSource: 'cellule' }) })).bars!
+    const parTerritoireNom = compose(spec({ bars: bars({ bars: deux, nameSource: 'territoire' }) })).bars!
     // La part commune des noms monte dans le titre d'axe ; chaque barre garde la sienne.
     expect(parCellule.sharedName).toBe('Accès')
     expect(parCellule.bars[0]!.name).toBe('en voiture · Voiture')
     expect(parCellule.bars[1]!.name).toBe('à vélo · Vélo')
-    expect(parTerritoire.bars[0]!.name).toBe('Commune A')
-    // Source Cellule : deux Cellules, deux couleurs. Source Territoire : même territoire, même couleur.
-    expect(parCellule.bars[0]!.segments[0]!.fill).not.toBe(parCellule.bars[1]!.segments[0]!.fill)
-    expect(parTerritoire.bars[0]!.segments[0]!.fill).toBe(parTerritoire.bars[1]!.segments[0]!.fill)
+    expect(parTerritoireNom.bars[0]!.name).toBe('Commune A')
+    // #1539: couleur découplée du nom — portée par encodings.colour.
+    const couleurCellule = compose(spec({ encodings: { colour: { kind: 'source', par: 'cellule' } }, bars: bars({ bars: deux, nameSource: 'territoire' }) })).bars!
+    const couleurTerritoire = compose(spec({ encodings: { colour: { kind: 'source', par: 'territoire' } }, bars: bars({ bars: deux, nameSource: 'cellule' }) })).bars!
+    // Source indicateur : deux Cellules, deux couleurs. Source territoire : même territoire, même couleur.
+    expect(couleurCellule.bars[0]!.segments[0]!.fill).not.toBe(couleurCellule.bars[1]!.segments[0]!.fill)
+    expect(couleurTerritoire.bars[0]!.segments[0]!.fill).toBe(couleurTerritoire.bars[1]!.segments[0]!.fill)
   })
 
   it('les couleurs par défaut sont celles du Nuage, et une couleur enregistrée par catégorie s’applique barre et légende (#1369)', () => {
@@ -258,8 +260,10 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
       barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
     ]
     const specTerritoire = spec({
+      // #1539: source de couleur portée par encodings.colour.
+      encodings: { colour: { kind: 'source', par: 'territoire' } },
       colours: { categories: { '22001': '#123456' } },
-      bars: bars({ bars: deuxTerritoires, colourSource: 'territoire' }),
+      bars: bars({ bars: deuxTerritoires }),
     })
     const modelTerritoire = compose(specTerritoire)
     expect(modelTerritoire.bars!.legend.map((e) => [e.categoryKey, e.label])).toEqual([
@@ -273,7 +277,7 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
 
     const specIndicateur = spec({
       colours: { categories: { '22001': '#123456' } },
-      bars: bars({ bars: deuxTerritoires, colourSource: 'cellule' }),
+      bars: bars({ bars: deuxTerritoires }),
     })
     const modelIndicateur = compose(specIndicateur)
     const categories = categoriesFigure(specIndicateur, modelIndicateur)

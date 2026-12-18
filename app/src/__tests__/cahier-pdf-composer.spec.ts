@@ -111,7 +111,7 @@ describe('scènes natives peuplées — géométrie partagée écran/PDF', () =>
           }],
         }],
         orientation: 'colonnes', sort: 'manuel', sortSousBarres: 'manuel', percentScale: false,
-        nameSource: 'cellule', colourSource: 'cellule',
+        nameSource: 'cellule',
       },
     })
     const fillPour = (alpha?: number): string => {

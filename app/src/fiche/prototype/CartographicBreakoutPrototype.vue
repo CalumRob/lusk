@@ -16,6 +16,7 @@ import { CAHIER_MAP_LAYOUT_STYLE } from '@/fiche/cahierFigureGrammaire'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { LIBELLES_DIRECTION } from '@/methodes/indicateurs'
 import { comparaisonSansStatistique, libelleStatistiqueReference } from '@/fiche/content/territoryFacts'
+import { formaterNombreFR } from '@/payload/selectors'
 import { formatServedRank, formatServedRankAria, puceRangDirection } from '@/fiche/figureGrammaire'
 import type { ContentFact, MobiliteNetworksEvidence } from '@/fiche/content/themeContent'
 import CahierFigureFrame from './CahierFigureFrame.vue'
@@ -57,7 +58,7 @@ function categoryLabel(mode: ModeKey): string {
 }
 
 function formatNumber(value: number, maximumFractionDigits = 1): string {
-  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits }).format(value)
+  return formaterNombreFR(value, maximumFractionDigits)
 }
 
 function numericContentFact(fact: { fact: { value: number | null } } | null): number | null {

@@ -79,7 +79,7 @@ defineExpose({ ouvrir })
             :aria-pressed="selection.etat === 'vide'" @click="appliquer({ etat: 'vide' })">Aucune comparaison</button>
         </div>
       </template>
-      <div class="constructeur-comparaison__contenu">
+      <div v-if="ouvert" class="constructeur-comparaison__contenu">
         <MembresComparaison :focal="focal" :territoires="territoires" :membres="membres" @choisir="appliquer" />
       </div>
     </CahierDialog>

@@ -26,7 +26,7 @@ const SPEC_BARRES = {
   texts: {},
   bars: {
     bars: [{ segments: [{ cell: cell('ra'), territory: { kind: 'cahier' } }] }],
-    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
   },
 }
 const SPEC_NUAGE = {
@@ -83,7 +83,7 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
     expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
     expect(vm.toolbarState.isFigure).toBe(true)
     expect(vm.toolbarState.figureSpec.bars.nameSource).toBe('territoire')
-    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    // #1539: couleur portée par encodings.colour (plus setFigureBars.colourSource).
     vm.toolbarActions.setFigureBars({ sort: 'descendant' })
     await settle()
     expect(vm.toolbarState.isFigure).toBe(true)

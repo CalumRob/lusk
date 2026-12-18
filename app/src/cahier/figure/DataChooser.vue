@@ -23,10 +23,13 @@ import {
   FIGURE_CHARGEMENT_COURT_TEXT,
 
   FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
+  FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
+  figureReferenceIndisponiblePourNiveauxText,
   FIGURE_AJOUTER_LABEL, FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_EMPILER_LABEL,
+  FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, FIGURE_COULEUR_PAR_INDICATEUR_LABEL,
   FIGURE_COURBE_AXE_AIDE_TEXT, FIGURE_COURBE_CHOISIR_AXE_LABEL, FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
   FIGURE_COURBE_REMPLACER_LABEL,
   figureCourbeAjouterSeriesLabel, figureCourbeAxeLabel, figureCourbeSeriesCountLabel,
@@ -43,7 +46,7 @@ import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
-import { attributReference, attributsDisponibles } from './referencesCouleur'
+import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
 import { descripteurMarqueOptionnel } from './operations/registreMarques'
 import { appliquerFiltreSegmentsBarres, changerPrereglage, definirEncodage, definirFiltreFigure, definirNiveau, definirPartieBarres, definirPartieCourbe, reporterVersMarque, retirerEncodage as retirerEncodageSpec } from './operations'
 import { composeFigure, type FigureModel } from './grammar'
@@ -664,7 +667,7 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     id: 'toile',
     label: FIGURE_SECTION_BARRES_LABEL,
     choix: `${sousBarres(barsActives.value).length} barre${sousBarres(barsActives.value).length > 1 ? 's' : ''}`,
-    actif: onglet.value === 'donnees',
+    actif: onglet.value === 'donnees' && activeEncoding.value !== 'colour',
   },
   {
     id: 'territoire',
@@ -675,11 +678,19 @@ const ongletsBarres = computed<OngletDonnee[]>(() => [
     actif: onglet.value === 'territoire',
   },
   {
+    id: 'colour',
+    label: FIGURE_ENCODING_COURT_LABELS.colour,
+    choix: encodingStateLabel('colour'),
+    actif: activeEncoding.value === 'colour' && onglet.value !== 'filtre',
+    requis: false,
+    rempli: Boolean(encodagesActifs.value.colour),
+    retirerLabel: encodagesActifs.value.colour != null && !couleurEstDefautMarque.value ? FIGURE_RETIRER_VARIABLE_LABEL : null,
+  },
+  {
     id: 'filtre',
     label: FIGURE_SECTION_FILTRE_LABEL,
     choix: resumeFiltreBrouillon.value,
     actif: onglet.value === 'filtre',
-    // Rempli dès qu'un filtre de figure OU de segment (#1488) est en cours.
     rempli: Object.values(draftFiltre.value.conditions).some((c) => !c.libre)
       || Object.values(draftFiltreFigure.value.conditions).some((c) => !c.libre)
       || Object.values(brouillonsFiltreSegments.value).some((filtre) =>
@@ -699,13 +710,22 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
     id: 'toile',
     label: FIGURE_SECTION_COURBE_LABEL,
     choix: String(courbeActive.value.series.length),
-    actif: onglet.value === 'donnees',
+    actif: onglet.value === 'donnees' && activeEncoding.value !== 'colour',
   },
   {
     id: 'territoire',
     label: FIGURE_SECTION_TERRITOIRE_LABEL,
     choix: figureCourbeSeriesCountLabel(courbeActive.value.series.length),
     actif: onglet.value === 'territoire',
+  },
+  {
+    id: 'colour',
+    label: FIGURE_ENCODING_COURT_LABELS.colour,
+    choix: encodingStateLabel('colour'),
+    actif: activeEncoding.value === 'colour' && onglet.value !== 'filtre',
+    requis: false,
+    rempli: Boolean(encodagesActifs.value.colour),
+    retirerLabel: encodagesActifs.value.colour != null && !couleurEstDefautMarque.value ? FIGURE_RETIRER_VARIABLE_LABEL : null,
   },
   {
     id: 'filtre',
@@ -716,7 +736,19 @@ const ongletsCourbe = computed<OngletDonnee[]>(() => [
   },
 ])
 function surOngletToile(id: string): void {
-  onglet.value = id === 'filtre' ? 'filtre' : id === 'territoire' ? 'territoire' : 'donnees'
+  const quitteCouleur = activeEncoding.value === 'colour' && id !== 'colour'
+  if (id === 'colour') {
+    onglet.value = 'donnees'
+    activeEncoding.value = 'colour'
+    resetDetail()
+    loadEncodingIntoDetail('colour')
+    return
+  }
+  if (quitteCouleur) resetDetail()
+  if (id === 'filtre') { onglet.value = 'filtre'; activeEncoding.value = null; return }
+  if (id === 'territoire') { onglet.value = 'territoire'; activeEncoding.value = null; return }
+  onglet.value = 'donnees'
+  activeEncoding.value = null
 }
 
 let controleurValeurs: AbortController | null = null
@@ -726,7 +758,9 @@ async function acquerirValeurs(): Promise<void> {
   const { missing, kept } = planifierLecturesFigures(
     [specBrouillonActif()], draftCohorts.value, props.territoire?.type ?? 'region', props.discovery,
   )
-  draftCohorts.value = kept
+  if (kept.length !== draftCohorts.value.length || kept.some((c, i) => c !== draftCohorts.value[i])) {
+    draftCohorts.value = kept
+  }
   if (!missing.length) return
   controleurValeurs?.abort()
   const controleur = new AbortController()
@@ -781,6 +815,7 @@ watch(
  * mécanisme `raisonUniteDifferente` que les Barres.
  */
 function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
+  if (activeEncoding.value === 'colour') return null
   const unite = uniteIndicateur(hit.resource, hit.resource.resource_id, hit.resource.cellule?.default_point)
   // Une ressource que la marque ne peut pas porter (ex. Courbe : sans axe) est grisée.
   const raisonIneligible = descActif.value?.raisonRessourceIneligible(hit.resource) ?? null
@@ -848,12 +883,12 @@ function coordonneesSerieCompletes(): boolean {
 
 /** Courbe : une nouvelle série peut cocher plusieurs valeurs d'une même coordonnée. */
 function estMultiCourbe(): boolean {
-  return (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
+  return activeEncoding.value !== 'colour' && (descActif.value?.multiSeries ?? false) && cibleCourbe.value.kind === 'nouvelle'
 }
 
 /** Les valeurs choisies pour une coordonnée : simples hors Courbe, cochées pour la Courbe. */
 function valeursChoisies(coordName: string): string[] {
-  if (!(descActif.value?.multiSeries ?? false)) {
+  if (activeEncoding.value === 'colour' || !(descActif.value?.multiSeries ?? false)) {
     const valeur = draftCoords.value[coordName]
     return valeur ? [valeur] : []
   }
@@ -936,7 +971,7 @@ function coordonneesSerie(coordNames: readonly string[]): string[] {
 
 /** Une coordonnée non-axe offre-t-elle plusieurs valeurs à cocher (#1471) ? */
 const aDesValeursMultiplesCourbe = computed(() => {
-  if (!(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
+  if (activeEncoding.value === 'colour' || !(descActif.value?.multiSeries ?? false) || cibleCourbe.value.kind !== 'nouvelle') return false
   const res = selectedResource.value
   const axe = axeSaisie.value
   if (!res || !axe) return false
@@ -1057,13 +1092,66 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
 }
 
 /** Les attributs de référence offerts pour la Couleur au niveau courant (#1369 r17). */
-const referencesDisponibles = computed(() => attributsDisponibles(props.reference, niveauActif.value))
+/** Niveaux des cibles de couleur du brouillon actif (union, comme la loi de couleur). */
+function niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[] {
+  const niveauCahier = spec.rows.level
+  if (spec.mark === 'point') return [niveauCahier]
+  const niveaux = new Set<FigureLevel>()
+  if (spec.mark === 'bar') {
+    for (const sous of sousBarres(spec.bars ?? barresVides())) {
+      for (const segment of sous.barre.segments) {
+        const binding = segment.territory
+        if (binding.kind === 'generator') { niveaux.add(binding.level); continue }
+        // Même résolution que la composition (resoudreTerritoire/territoiresDeBinding), pas rows.level.
+        for (const t of territoiresDeBinding(binding)) niveaux.add(t.type)
+      }
+    }
+  } else if (spec.mark === 'line') {
+    for (const serie of (spec.courbe?.series ?? [])) {
+      const binding = serie.territory
+      if (binding.kind === 'generator') { niveaux.add(binding.level); continue }
+      for (const t of territoiresDeBinding(binding)) niveaux.add(t.type)
+    }
+  }
+  return [...(niveaux.size ? niveaux : [niveauCahier])]
+}
+
+/**
+ * Attributs de reference pour la Couleur.
+ * - non porte par la reference/donnee : masque (comportement historique).
+ * - porte mais sans objet pour les niveaux cibles du brouillon actif : visible,
+ *   grise, avec raison (union des cibles, loi #1539).
+ */
+const referencesCouleur = computed(() => {
+  const niveaux = niveauxCiblesCouleur(brouillonActif.value)
+  return ATTRIBUTS_REFERENCE
+    .filter((attribut) => attributPorteParReference(attribut, props.reference))
+    .map((attribut) => {
+      const disponible = attributDisponiblePourNiveaux(attribut, props.reference, niveaux)
+      return {
+        key: attribut.key,
+        label: attribut.label,
+        disponible,
+        raison: disponible ? null : figureReferenceIndisponiblePourNiveauxText(attribut.niveaux),
+      }
+    })
+})
 const referenceChoisie = computed(() => {
   const cell = encodagesActifs.value.colour
-  return cell && 'kind' in cell ? cell.attribute : null
+  return cell && 'kind' in cell && cell.kind === 'reference' ? (cell as { attribute: string }).attribute : null
 })
 function choisirReference(attribute: string): void {
   appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', { kind: 'reference', attribute }))
+  resetDetail()
+}
+
+function estCouleurSource(par: 'territoire' | 'cellule'): boolean {
+  const cell = encodagesActifs.value.colour
+  return Boolean(cell && 'kind' in cell && (cell as { kind: string }).kind === 'source' && (cell as { par?: string }).par === par)
+}
+
+function choisirCouleurSource(par: 'territoire' | 'cellule'): void {
+  appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', { kind: 'source', par }))
   resetDetail()
 }
 
@@ -1137,9 +1225,11 @@ function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
 
 function celluleValide(cell: FigureColourSource | null | undefined, niveau: FigureLevel = niveauActif.value): boolean {
   if (!cell) return false
+  // Choix par territoire / indicateur (#1539) : toujours valide.
+  if ('kind' in cell && (cell as { kind: string }).kind === 'source') return true
   // Une référence vaut par son attribut du registre, au niveau courant (#1369 r17).
   if ('kind' in cell) {
-    const attribut = attributReference(cell.attribute)
+    const attribut = attributReference((cell as { attribute?: string }).attribute ?? '')
     return Boolean(attribut && attribut.niveaux.includes(niveau))
   }
   const resource = props.discovery.find((r) => r.resource_id === cell.resource)
@@ -1220,7 +1310,7 @@ const filteredGroups = computed(() => {
 
 function chooseResource(hit: ResourceHit): void {
   const r = hit.resource
-  if (descActif.value?.raisonRessourceIneligible(r)) return
+  if (activeEncoding.value !== 'colour' && descActif.value?.raisonRessourceIneligible(r)) return
   selectedResourceId.value = r.resource_id
   // Courbe : l'axe candidat d'une ressource précédente ne suit pas si celle-ci
   // ne le déclare pas — l'auteur désigne celui de la nouvelle ressource.
@@ -1242,26 +1332,28 @@ function chooseResource(hit: ResourceHit): void {
   // Indicators with details: stay and show details (declared defaults preselected).
   // Indicators without details: apply and move on at once.
   const hasDetails = (r.cellule?.coordinates ?? []).length > 0
-  if ((descActif.value?.filtreParSegments ?? false)) {
-    if (!hasDetails) commettreSegment()
-    else if (isPhone()) mobileStep.value = 'details'
-    return
-  }
-  if ((descActif.value?.porteAxe ?? false)) {
-    // Courbe : les coordonnées AUTRES que l'axe sont les détails à choisir ;
-    // l'axe verrouillé n'est jamais une valeur par série.
-    const aChoisir = coordonneesSerie(r.cellule?.coordinates.map((c) => c.name) ?? [])
-    // Un défaut déclaré démarre coché une fois ; l'auteur peut en cocher d'autres.
-    const multi: Record<string, string[]> = {}
-    for (const coord of r.cellule?.coordinates ?? []) {
-      if ((axeCourbe.value ?? draftAxeCourbe.value) === coord.name) continue
-      const choisi = coords[coord.name]
-      multi[coord.name] = choisi ? [choisi] : []
+  if (activeEncoding.value !== 'colour') {
+    if ((descActif.value?.filtreParSegments ?? false)) {
+      if (!hasDetails) commettreSegment()
+      else if (isPhone()) mobileStep.value = 'details'
+      return
     }
-    draftMultiCourbe.value = multi
-    if (!aChoisir.length) commettreSerie()
-    else if (isPhone() && aChoisir.length) mobileStep.value = 'details'
-    return
+    if ((descActif.value?.porteAxe ?? false)) {
+      // Courbe : les coordonnées AUTRES que l'axe sont les détails à choisir ;
+      // l'axe verrouillé n'est jamais une valeur par série.
+      const aChoisir = coordonneesSerie(r.cellule?.coordinates.map((c) => c.name) ?? [])
+      // Un défaut déclaré démarre coché une fois ; l'auteur peut en cocher d'autres.
+      const multi: Record<string, string[]> = {}
+      for (const coord of r.cellule?.coordinates ?? []) {
+        if ((axeCourbe.value ?? draftAxeCourbe.value) === coord.name) continue
+        const choisi = coords[coord.name]
+        multi[coord.name] = choisi ? [choisi] : []
+      }
+      draftMultiCourbe.value = multi
+      if (!aChoisir.length) commettreSerie()
+      else if (isPhone() && aChoisir.length) mobileStep.value = 'details'
+      return
+    }
   }
   const enc = activeEncoding.value
   if (enc && !hasDetails) {
@@ -1286,17 +1378,19 @@ const selectedLabel = computed(() => {
 const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (props.mode === 'variable') return FIGURE_VALIDER_LABEL
-  if ((descActif.value?.filtreParSegments ?? false)) {
-    if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
-    return cibleBarre.value.kind === 'nouvelle'
-      ? FIGURE_AJOUTER_LABEL
-      : cibleBarre.value.kind === 'groupe' ? FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL : FIGURE_BARRES_EMPILER_LABEL
-  }
-  if ((descActif.value?.porteAxe ?? false)) {
-    if (!selectedResource.value || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
-    return cibleCourbe.value.kind === 'nouvelle'
-      ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
-      : FIGURE_COURBE_REMPLACER_LABEL
+  if (activeEncoding.value !== 'colour') {
+    if ((descActif.value?.filtreParSegments ?? false)) {
+      if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
+      return cibleBarre.value.kind === 'nouvelle'
+        ? FIGURE_AJOUTER_LABEL
+        : cibleBarre.value.kind === 'groupe' ? FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL : FIGURE_BARRES_EMPILER_LABEL
+    }
+    if ((descActif.value?.porteAxe ?? false)) {
+      if (!selectedResource.value || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
+      return cibleCourbe.value.kind === 'nouvelle'
+        ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
+        : FIGURE_COURBE_REMPLACER_LABEL
+    }
   }
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
@@ -1318,7 +1412,7 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
-  if ((descActif.value?.multiSeries ?? false)) {
+  if (activeEncoding.value !== 'colour' && (descActif.value?.multiSeries ?? false)) {
     if (cibleCourbe.value.kind === 'cellule') {
       // Remplacement d'une série : un seul choix, comme aujourd'hui.
       draftCoords.value = { ...draftCoords.value, [name]: value }
@@ -1342,8 +1436,28 @@ function setCoord(name: string, value: string): void {
   draftCoords.value = { ...draftCoords.value, [name]: value }
 }
 
+function sourceCouleurDefaut(_mark: CahierFigureSpec['mark']): Extract<FigureColourSource, { kind: 'source' }> {
+  // Défaut historique (#1539) : par indicateur pour Barres comme pour Courbe.
+  return { kind: 'source', par: 'cellule' }
+}
+
+function estSourceCouleurDefaut(mark: CahierFigureSpec['mark'], colour: FigureColourSource | undefined): boolean {
+  if (mark !== 'bar' && mark !== 'line') return false
+  if (!colour || !('kind' in colour)) return false
+  const c = colour as { kind: string; par?: string }
+  if (c.kind !== 'source') return false
+  return c.par === sourceCouleurDefaut(mark).par
+}
+
+const couleurEstDefautMarque = computed(() => estSourceCouleurDefaut(marqueActive.value, encodagesActifs.value.colour))
+
 function clearEncoding(enc: FigureEncoding): void {
-  appliquerAuBrouillonActif((spec) => retirerEncodageSpec(spec, enc))
+  const mark = marqueActive.value
+  if (enc === 'colour' && (mark === 'bar' || mark === 'line')) {
+    appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', sourceCouleurDefaut(mark)))
+  } else {
+    appliquerAuBrouillonActif((spec) => retirerEncodageSpec(spec, enc))
+  }
   if (activeEncoding.value === enc) {
     resetDetail()
   }
@@ -1375,8 +1489,10 @@ function applyCurrentToEncoding(): boolean {
 }
 
 function confirmEncoding(): void {
-  if ((descActif.value?.filtreParSegments ?? false)) { commettreSegment(); return }
-  if ((descActif.value?.porteAxe ?? false)) { commettreSerie(); return }
+  if (activeEncoding.value !== 'colour') {
+    if ((descActif.value?.filtreParSegments ?? false)) { commettreSegment(); return }
+    if ((descActif.value?.porteAxe ?? false)) { commettreSerie(); return }
+  }
   if (!applyCurrentToEncoding()) return
   const next = nextEncoding(activeEncoding.value)
   if (next) {
@@ -1405,14 +1521,22 @@ const missingRequired = computed<FigureEncoding[]>(() =>
 
 /** Sélection en attente complète : compte comme contenu (Barres/Courbe, même règle). */
 function selectionPendanteComplete(): boolean {
+  if (activeEncoding.value === 'colour') return false
   if ((descActif.value?.filtreParSegments ?? false)) return Boolean(selectedResource.value) && coordonneesCompletes()
   if ((descActif.value?.multiSeries ?? false)) return Boolean(selectedResource.value) && coordonneesSerieCompletes()
   return false
 }
 
+/** Couleur : une ressource est choisie mais ses coordonnées ne sont pas toutes fixées. */
+const selectionCouleurIncomplet = computed(() => {
+  if (activeEncoding.value !== 'colour' || !selectedResource.value) return false
+  return !(selectedResource.value.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
+})
+
 const canValidate = computed(() => {
   const expressionDansLaBorne = (draftFiltre.value.expression?.length ?? 0) <= FIGURE_FILTRE_EXPRESSION_MAX_LENGTH
   if (erreurFiltreBrouillon.value || !expressionDansLaBorne) return false
+  if (selectionCouleurIncomplet.value) return false
   if (props.mode === 'variable') return celluleValide(effectiveCell('colour'))
   if ((descActif.value?.filtreParSegments ?? false)) {
     return (descripteurMarqueOptionnel(marqueActive.value)?.estComplet(brouillonActif.value, { requis: [], estValide: (c) => celluleValide(c) }) ?? false)
@@ -1427,7 +1551,11 @@ const canValidate = computed(() => {
 })
 
 const validationReason = computed(() => {
-  if (props.mode === 'variable') return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
+  if (props.mode === 'variable') {
+    if (selectionCouleurIncomplet.value) return FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL
+    return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
+  }
+  if (selectionCouleurIncomplet.value) return FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL
   const draft = specBrouillonActif()
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   const raisonVide = desc?.raisonVide(draft) ?? null
@@ -1442,8 +1570,9 @@ const validationReason = computed(() => {
 
 function validate(): void {
   // Mode variable (#1369 r18) : la sélection en cours s'applique, puis la
-  // Cellule choisie seule est rendue — jamais une Figure.
+  // Cellule choisie seule est rendue - jamais une Figure.
   if (props.mode === 'variable') {
+    if (selectionCouleurIncomplet.value) return
     if (activeEncoding.value && selectedResource.value) {
       const res = selectedResource.value
       const coords = res.cellule?.coordinates ?? []
@@ -1458,9 +1587,10 @@ function validate(): void {
   }
   // Le buffer de filtre est de l'UI : commit unique dans le brouillon au moment de Valider.
   if (erreurExpressionFiltre()) return
-  if ((descActif.value?.filtreParSegments ?? false)) {
+  if (selectionCouleurIncomplet.value) return
+  if (activeEncoding.value !== 'colour' && (descActif.value?.filtreParSegments ?? false)) {
     if (selectedResource.value && coordonneesCompletes()) commettreSegment()
-  } else if ((descActif.value?.porteAxe ?? false)) {
+  } else if (activeEncoding.value !== 'colour' && (descActif.value?.porteAxe ?? false)) {
     if (selectedResource.value && coordonneesSerieCompletes()) commettreSerie()
   } else if (activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
@@ -1550,7 +1680,12 @@ function onPrereglageChange(id: string): void {
 function encodingStateLabel(enc: FigureEncoding): string {
   const cell = encodagesActifs.value[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
-  if ('kind' in cell) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if ('kind' in cell && (cell as { kind: string }).kind === 'reference') return attributReference((cell as { attribute: string }).attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if ('kind' in cell && (cell as { kind: string }).kind === 'source') {
+    const par = (cell as { kind: 'source'; par: string }).par
+    return par === 'territoire' ? FIGURE_COULEUR_PAR_TERRITOIRE_LABEL : FIGURE_COULEUR_PAR_INDICATEUR_LABEL
+  }
+  if ('kind' in cell) return FIGURE_CHOISIR_LABEL
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res) return FIGURE_CHOISIR_LABEL
   const lbl = celluleLabel(res, cell)
@@ -1608,12 +1743,14 @@ function onLevelChange(next: FigureLevel): void {
         v-if="panelActif === 'barres' && mode !== 'variable'"
         :onglets="ongletsBarres"
         @select="surOngletToile"
+        @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
       />
 
       <OngletsDonnees
         v-if="panelActif === 'courbe' && mode !== 'variable'"
         :onglets="ongletsCourbe"
         @select="surOngletToile"
+        @retirer="(id: string) => retirerEncodage(id as FigureEncoding)"
       />
 
       <label v-if="panelActif === 'nuage' && mode !== 'variable'" class="choix-donnees__niveau">
@@ -1708,7 +1845,7 @@ function onLevelChange(next: FigureLevel): void {
 
       <template v-else>
         <BarresCanvas
-          v-if="panelActif === 'barres'"
+          v-if="panelActif === 'barres' && activeEncoding !== 'colour'"
           class="choix-donnees__barres"
           :spec="barsActives"
           :modele="modeleBrouillon?.bars ?? null"
@@ -1724,7 +1861,7 @@ function onLevelChange(next: FigureLevel): void {
           @ajouter-dans-groupe="(groupeId: string) => (cibleBarre = { kind: 'groupe', groupeId })"
         />
         <CourbeCanvas
-          v-if="panelActif === 'courbe'"
+          v-if="panelActif === 'courbe' && activeEncoding !== 'colour'"
           class="choix-donnees__barres"
           :spec="courbeActive"
           :modele="modeleBrouillon?.courbe ?? null"
@@ -1739,18 +1876,42 @@ function onLevelChange(next: FigureLevel): void {
           @changer-cellule="(serieId: string) => (cibleCourbe = { kind: 'cellule', serieId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
-          <div v-if="panelActif !== 'barres' && mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
-            <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
+          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && (marqueActive === 'bar' || marqueActive === 'line')" class="choix-donnees__references" data-couleur-source-choix>
             <button
-              v-for="attribut in referencesDisponibles"
-              :key="attribut.key"
               type="button"
               class="choix-donnees__item"
-              :data-reference-attribute="attribut.key"
-              :aria-pressed="referenceChoisie === attribut.key"
-              @click="choisirReference(attribut.key)"
+              data-couleur-source="territoire"
+              :aria-pressed="estCouleurSource('territoire')"
+              @click="choisirCouleurSource('territoire')"
             >
-              <span class="choix-donnees__item-label">{{ attribut.label }}</span>
+              <span class="choix-donnees__item-label">{{ FIGURE_COULEUR_PAR_TERRITOIRE_LABEL }}</span>
+            </button>
+            <button
+              type="button"
+              class="choix-donnees__item"
+              data-couleur-source="cellule"
+              :aria-pressed="estCouleurSource('cellule')"
+              @click="choisirCouleurSource('cellule')"
+            >
+              <span class="choix-donnees__item-label">{{ FIGURE_COULEUR_PAR_INDICATEUR_LABEL }}</span>
+            </button>
+          </div>
+          <div v-if="mode !== 'variable' && activeEncoding === 'colour' && props.reference.length > 0 && referencesCouleur.length" class="choix-donnees__references">
+            <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
+            <button
+              v-for="ref in referencesCouleur"
+              :key="ref.key"
+              type="button"
+              class="choix-donnees__item"
+              :class="{ 'choix-donnees__item--grise': !ref.disponible }"
+              :data-reference-attribute="ref.key"
+              :aria-pressed="referenceChoisie === ref.key"
+              :disabled="!ref.disponible"
+              :title="ref.raison ?? undefined"
+              @click="ref.disponible && choisirReference(ref.key)"
+            >
+              <span class="choix-donnees__item-label">{{ ref.label }}</span>
+              <span v-if="ref.raison" class="choix-donnees__item-raison">{{ ref.raison }}</span>
             </button>
           </div>
           <label class="choix-donnees__recherche">
@@ -1766,7 +1927,7 @@ function onLevelChange(next: FigureLevel): void {
 
           <div class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL">
             <button
-              v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding]"
+              v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)"
               type="button"
               class="choix-donnees__item choix-donnees__item--aucune"
               @click="retirerEncodage(activeEncoding!)"
@@ -1809,13 +1970,13 @@ function onLevelChange(next: FigureLevel): void {
 
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
-              <p v-if="panelActif === 'courbe' && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
+              <p v-if="activeEncoding !== 'colour' && panelActif === 'courbe' && !axeCourbe" class="choix-donnees__axe-aide" data-aide-axe>{{ FIGURE_COURBE_AXE_AIDE_TEXT }}</p>
               <p v-if="aDesValeursMultiplesCourbe" class="choix-donnees__axe-aide" data-aide-multi>{{ FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT }}</p>
               <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
-                <label v-if="!(panelActif === 'courbe' && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
+                <label v-if="!(activeEncoding !== 'colour' && panelActif === 'courbe' && coord.name === axeSaisie)" class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <span v-else class="choix-donnees__detail-label">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</span>
                 <!-- Courbe (#1471) : la coordonnée d'axe est celle de la FIGURE, jamais une valeur par série. -->
-                <template v-if="panelActif === 'courbe' && coord.name === axeSaisie">
+                <template v-if="activeEncoding !== 'colour' && panelActif === 'courbe' && coord.name === axeSaisie">
                   <p class="choix-donnees__axe" data-axe-serie>{{ figureCourbeAxeLabel(celluleCoordinateName(selectedResource, coord.name) || coord.name) }}</p>
                 </template>
                 <template v-else>
@@ -1839,7 +2000,7 @@ function onLevelChange(next: FigureLevel): void {
                   </ul>
                   </template>
                 <button
-                  v-if="panelActif === 'courbe' && !axeCourbe && coord.name !== draftAxeCourbe"
+                  v-if="activeEncoding !== 'colour' && panelActif === 'courbe' && !axeCourbe && coord.name !== draftAxeCourbe"
                   type="button"
                   class="choix-donnees__valeur choix-donnees__valeur--axe"
                   :data-choisir-axe="coord.name"
@@ -1851,13 +2012,13 @@ function onLevelChange(next: FigureLevel): void {
             <div class="choix-donnees__detail-actions">
               <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
               <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
-              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(encodagesActifs[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(encodagesActifs[activeEncoding]) && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
             </div>
           </template>
 
           <template v-else>
             <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
-            <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding]" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+            <button v-if="activeEncoding && !isRequired(activeEncoding) && encodagesActifs[activeEncoding] && !(activeEncoding === 'colour' && couleurEstDefautMarque)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
           </template>
         </div>
       </template>

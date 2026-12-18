@@ -5,6 +5,7 @@ import type { CelluleRefRead } from '@/cellules'
 
 import type { DescripteurCompositionMarque } from '../core/descripteurCompositionMarque'
 import { ajouteLecturesFiltre } from '../core/cohortes'
+import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import { texteApercuFiltreUnites, verbaliserFiltre, type ContexteVerbalisationFiltre } from '../core/filtreNotions'
 import type { ComposeFigureInput, FigureModel } from '../core/types'
 import { niveauLecteurBinding } from '../core/generateur'
@@ -35,6 +36,8 @@ export const compositionBarres: DescripteurCompositionMarque = {
     // Recalculs du filtre de chaque SEGMENT (#1488), dans l'ordre écrit : le
     // filtre d'un segment ne concerne que SA Cellule, jamais celles de la barre.
     const couchesBarres: Array<{ filtre: typeof spec.filtre; cellulesRecalcul: typeof cellulesRecalcul }> = []
+    const couleur = spec.encodings.colour
+    const couleurCellule = couleur && !estChoixSourceCouleur(couleur) && !estReferenceCouleur(couleur) ? couleur : null
     for (const sous of sousBarres(spec.bars)) {
       for (const segment of sous.barre.segments) {
         const level = niveauLecteurBinding(segment.territory, niveauDefaut)
@@ -45,6 +48,15 @@ export const compositionBarres: DescripteurCompositionMarque = {
         }
         const cellule = { cell: segment.cell, niveauCible: level }
         cellulesRecalcul.push(cellule)
+        // La variable de Couleur (#1539) est lue au territoire du segment.
+        if (couleurCellule) {
+          const keyCouleur = `${cellKey(couleurCellule)}|${level}`
+          if (!seen.has(keyCouleur)) {
+            seen.add(keyCouleur)
+            reads.push({ cell: couleurCellule, level })
+          }
+          cellulesRecalcul.push({ cell: couleurCellule, niveauCible: level })
+        }
         couchesBarres.push({ filtre: segment.filtre, cellulesRecalcul: [cellule] })
       }
     }

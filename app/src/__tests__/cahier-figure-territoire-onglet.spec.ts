@@ -129,7 +129,7 @@ const aucun: FiltreSpecData = {
 function barreSpec(groupes: FigureBarGroup[]): FigureBarsSpec {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
-    nameSource: 'cellule', colourSource: 'cellule',
+    nameSource: 'cellule',
   }
 }
 
@@ -148,7 +148,7 @@ function docCourbe(series: FigureCourbeSerie[], filtre?: FiltreSpecData): Cahier
     encodings: {}, display: displayedByDefault(), texts: {},
     ...(filtre ? { filtre } : {}),
     courbe: {
-      series, axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
+      series, axe: 'horizon', nameSource: 'cellule',
     },
   }
 }
@@ -317,7 +317,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
   it('assigner/développer/replier collectif Courbe : seules les séries choisies changent', () => {
     const spec: FigureCourbeSpec = {
       series: [serie('s1', FIXED_EPCI_X), serie('s2', FIXED_EPCI_Y), serie('s3', FIXED_COMMUNE)],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
+      axe: 'horizon', nameSource: 'cellule',
     }
     const assigne = assignerTerritoireSeries(spec, ['s1', 's2'], FIXED_REGION)
     expect(assigne.series.map((s) => s.territory)).toEqual([FIXED_REGION, FIXED_REGION, FIXED_COMMUNE])
@@ -375,7 +375,7 @@ describe('Territoire(s) - logique pure (#1488)', () => {
 
     const courbeSpec: FigureCourbeSpec = {
       series: [serie('s1', { kind: 'generator', source: FIXED_EPCI_X, level: 'commune' })],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
+      axe: 'horizon', nameSource: 'cellule',
     }
     const courbeDoc: CahierFigureSpec = {
       prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
@@ -1246,7 +1246,7 @@ describe('Territoire(s) — alpha par segment/série (#1489)', () => {
 
     const courbe: FigureCourbeSpec = {
       series: [serie('s1', FIXED_REGION), serie('s2', FIXED_REGION)],
-      axe: 'horizon', nameSource: 'cellule', colourSource: 'cellule',
+      axe: 'horizon', nameSource: 'cellule',
     }
     const apres = assignerAlphaSeries(courbe, ['s1'], 70)
     expect(apres.series[0]!.alpha).toBe(70)

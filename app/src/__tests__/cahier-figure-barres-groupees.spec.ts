@@ -78,7 +78,7 @@ function groupe(...barres: FigureBar[]): FigureBarGroup {
 function barsSpec(groupes: FigureBarGroup[], override: Partial<FigureBarsSpec> = {}): FigureBarsSpec {
   return {
     bars: groupes, orientation: 'colonnes', sort: 'manuel', percentScale: false,
-    nameSource: 'cellule', colourSource: 'cellule', ...override,
+    nameSource: 'cellule', ...override,
   }
 }
 
@@ -129,7 +129,7 @@ describe('migration des anciens documents (#1452)', () => {
         { segments: [{ cell: velo, territory: { kind: 'cahier' as const } }] },
       ],
       orientation: 'colonnes' as const, sort: 'manuel' as const, percentScale: false,
-      nameSource: 'cellule' as const, colourSource: 'cellule' as const,
+      nameSource: 'cellule' as const,
       labels: { alpha: 'Nom alpha', 'barre-1': 'Nom dérivé' },
     }
     const migre = normaliserPartBarres(ancien)
