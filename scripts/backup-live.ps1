@@ -83,7 +83,7 @@ function Assert-PiTarget {
 function Assert-IdentityFile {
   param([Parameter(Mandatory = $true)][string]$Path)
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-    throw "Refusing: dedicated backup key not found at $Path. Run the one-time lusk_backup key setup."
+    throw "Refusing: dedicated backup key not found at $Path. Run the one-time lusk_backup key setup (see the docs pass of #1367)."
   }
 }
 
