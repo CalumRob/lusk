@@ -7,6 +7,8 @@ import { ref, shallowRef } from 'vue'
  * partie par partie (Barres ; Anneau à venir, #1575).
  *
  * - clic simple : sélectionne cet élément seul (jamais d'ajout au brouillon) ;
+ *   cliquer un membre d'une sélection multiple la réduit à lui (la liste qui
+ *   distingue le double-clic diffère cette réduction, #1578) ;
  * - Ctrl/Cmd + clic (ou bascule tactile) : ajoute ou retire l'élément ;
  * - Maj + clic : remplit la sélection de l'ancre au cliqué, dans l'ordre fourni,
  *   en sautant les éléments inéligibles ;
@@ -63,7 +65,10 @@ export interface ModeleSelectionListe<C, R> {
   estSelectionne(item: C): boolean
   estSelectionnable(item: C): boolean
   raisonNonSelectionnable(item: C): string | null
-  /** Clic simple : cet élément seul (une seule valeur retenue). */
+  /**
+   * Clic simple : cet élément seul (une sélection multiple se réduit à lui,
+   * en gardant sa valeur retenue déjà résolue).
+   */
   cliquer(item: C): void
   /** Bascule : ajoute, ou retire s'il est déjà sélectionné (tick tactile, Espace, Ctrl+clic). */
   basculer(item: C): void
@@ -137,9 +142,9 @@ export function creerModeleSelection<C, R>(
     const cle = cleDe(item)
     const existant = selection.value.find((entree) => cleRetenue(entree) === cle)
     if (existant !== undefined) {
-      // Cliquer un élément déjà sélectionné le garde dans la sélection
-      // (plusieurs éléments restent choisis ; un double-clic réel ne la
-      // réduit pas au premier clic) et en fait l'ancre.
+      // Cliquer un élément déjà sélectionné ne garde que lui (« clic → seul ») :
+      // la sélection multiple se réduit à cet élément.
+      selection.value = [existant]
       ancre.value = cle
       return
     }

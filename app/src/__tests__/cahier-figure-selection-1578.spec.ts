@@ -121,6 +121,12 @@ function monterChoix(props: Record<string, unknown> = {}) {
   return wrapper
 }
 
+/** Fake timers limités à setTimeout/clearTimeout : le double-clic différé, sans gêner les microtâches Vue. */
+async function avecTempsFictifs<T>(fn: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try { return await fn() } finally { vi.useRealTimers() }
+}
+
 function ligne(wrapper: ReturnType<typeof monterChoix>, label: string) {
   const li = wrapper.findAll('li.choix-donnees__ligne')
     .find((row) => row.find('.choix-donnees__item-label').text().includes(label))
@@ -188,9 +194,11 @@ describe('Modèle de sélection partagé — catalogue (#1578)', () => {
     const { selection } = creerSelection()
     selection.clic(hit('alpha'), SANS_MODIFS, ordreCatalogue())
     selection.clic(hit('beta'), { ctrl: true }, ordreCatalogue())
-    // Cliquer un élément déjà sélectionné le garde dans la sélection (double-clic réel).
+    // Cliquer un membre déjà sélectionné réduit la sélection multiple à lui.
     selection.clic(hit('beta'), SANS_MODIFS, ordreCatalogue())
-    expect(selection.nombre).toBe(2)
+    expect(selection.nombre).toBe(1)
+    expect(selection.cellules.map((c) => c.resource)).toEqual(['beta'])
+    // Cliquer un autre élément remplace la sélection.
     selection.clic(hit('gamma'), SANS_MODIFS, ordreCatalogue())
     expect(selection.nombre).toBe(1)
     expect(selection.cellules.map((c) => c.resource)).toEqual(['gamma'])
@@ -502,7 +510,7 @@ describe('DataChooser — sélection des lignes du catalogue (#1578)', () => {
     expect(w.findAll('[data-barre]')).toHaveLength(0)
   })
 
-  it('séquence réelle clic, clic, double-clic : la sélection multiple n’est pas réduite et se commet (#1578)', async () => {
+  it('séquence réelle clic, clic, double-clic : la sélection multiple n’est pas réduite et se commet (#1578)', () => avecTempsFictifs(async () => {
     const w = monterChoix()
     await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
     await flushPromises()
@@ -520,9 +528,50 @@ describe('DataChooser — sélection des lignes du catalogue (#1578)', () => {
     await beta.trigger('dblclick')
     await flushPromises()
     expect(selectionBarre(w).exists()).toBe(false)
+    // Le double-clic a annulé la réduction différée : elle ne se produit jamais.
+    vi.advanceTimersByTime(500)
+    await flushPromises()
+    expect(selectionBarre(w).exists()).toBe(false)
     const spec = await valider(w)
     expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell.resource)).toEqual(['alpha', 'beta'])
-  })
+  }))
+
+  it('clic simple sur un membre d’une sélection multiple la réduit à lui et ouvre son détail (#1578)', () => avecTempsFictifs(async () => {
+    const w = monterChoix()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await ligne(w, 'Beta').find('.choix-donnees__item').trigger('click', { ctrlKey: true })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    await ligne(w, 'Beta').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    // Avant la fenêtre de double-clic, la sélection multiple reste intacte.
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    vi.advanceTimersByTime(500)
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+    expect(ligne(w, 'Beta').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('.choix-donnees__resultat-nom').text()).toContain('Beta')
+    expect(w.findAll('[data-barre]')).toHaveLength(0)
+  }))
+
+  it('clic simple sur un élément non sélectionné le sélectionne et ouvre son détail immédiatement (#1578)', () => avecTempsFictifs(async () => {
+    const w = monterChoix()
+    await ligne(w, 'Alpha').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    await ligne(w, 'Beta').find('.choix-donnees__item').trigger('click', { ctrlKey: true })
+    await flushPromises()
+    expect(selectionBarre(w).text()).toContain('2 indicateurs sélectionnés')
+    await ligne(w, 'Gamma').find('.choix-donnees__item').trigger('click')
+    await flushPromises()
+    // Sans avancer le temps : un clic sur un non-sélectionné remplace tout de suite.
+    expect(selectionBarre(w).text()).toContain('1 indicateur sélectionné')
+    expect(ligne(w, 'Gamma').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('true')
+    expect(ligne(w, 'Alpha').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+    expect(ligne(w, 'Beta').find('[data-selection-multiple]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('.choix-donnees__resultat-nom').text()).toContain('Gamma')
+  }))
 
   it('double-clic sur un élément non sélectionné commet cet élément seul (#1578)', async () => {
     const w = monterChoix()
@@ -556,7 +605,7 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
     return li!
   }
 
-  it('clic seul, Ctrl, Maj, remplacement, clic ailleurs, tick tactile', async () => {
+  it('clic seul, Ctrl, Maj, remplacement, clic ailleurs, tick tactile', () => avecTempsFictifs(async () => {
     const w = monterChoix()
     await ouvrirDetail(w)
     // La valeur par défaut (15 min) est présélectionnée.
@@ -577,11 +626,17 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
     expect(valeur(w, '15 min').attributes('aria-pressed')).toBe('true')
     expect(valeur(w, '20 min').attributes('aria-pressed')).toBe('true')
 
-    // Clic simple sur une valeur déjà sélectionnée : la sélection multiple reste (#1578).
+    // Clic simple sur une valeur déjà sélectionnée d'une sélection multiple :
+    // la sélection reste entière avant la fenêtre de double-clic, puis se
+    // réduit à cette valeur seule (#1578).
     await valeur(w, '15 min').trigger('click')
     expect(w.findAll('.choix-donnees__valeur').filter((b) => b.attributes('aria-pressed') === 'true')
       .map((b) => b.text())).toEqual(['10 min', '15 min', '20 min'])
-    // Clic simple sur une valeur non sélectionnée : elle seule reste sélectionnée.
+    vi.advanceTimersByTime(500)
+    await flushPromises()
+    expect(w.findAll('.choix-donnees__valeur').filter((b) => b.attributes('aria-pressed') === 'true')
+      .map((b) => b.text())).toEqual(['15 min'])
+    // Clic simple sur une valeur non sélectionnée : elle seule reste sélectionnée, immédiatement.
     await valeur(w, '5 min').trigger('click')
     expect(w.findAll('.choix-donnees__valeur').filter((b) => b.attributes('aria-pressed') === 'true')
       .map((b) => b.text())).toEqual(['5 min'])
@@ -601,7 +656,7 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
     await flushPromises()
     expect(valeur(w, '15 min').attributes('aria-pressed')).toBe('false')
     expect(valeur(w, '5 min').attributes('aria-pressed')).toBe('true')
-  })
+  }))
 
   it('double-clic sur une valeur commet la sélection en un changement ; Entrée aussi', async () => {
     const w = monterChoix()
@@ -650,7 +705,7 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
       .toEqual([{ resource: 'acces', coordinates: { horizon: '10' } }])
   })
 
-  it('double-clic réel sur une valeur garde la sélection multiple et la commet (#1578)', async () => {
+  it('double-clic réel sur une valeur garde la sélection multiple et la commet (#1578)', () => avecTempsFictifs(async () => {
     const w = monterChoix()
     await ouvrirDetail(w)
     await valeur(w, '5 min').trigger('click')
@@ -662,12 +717,15 @@ describe('DataChooser — sélection des valeurs d’une coordonnée (#1578)', (
     expect(valeur(w, '10 min').attributes('aria-pressed')).toBe('true')
     await dix.trigger('dblclick')
     await flushPromises()
+    // Le double-clic a annulé la réduction différée : elle ne se produit jamais.
+    vi.advanceTimersByTime(500)
+    await flushPromises()
     const spec = await valider(w)
     expect(sousBarres(spec.bars!)[0]!.barre.segments.map((s) => s.cell)).toEqual([
       { resource: 'acces', coordinates: { horizon: '5' } },
       { resource: 'acces', coordinates: { horizon: '10' } },
     ])
-  })
+  }))
 
   it('Espace bascule et Maj+Bas étend la sélection des valeurs', async () => {
     const w = monterChoix()

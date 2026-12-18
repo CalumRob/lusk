@@ -10,7 +10,7 @@
  * recherche partagée du catalogue. Le choix n'entre dans le document qu'au
  * « Valider ».
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Check, Plus } from 'lucide-vue-next'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel, celluleTexte } from '@/atelier/celluleLabels'
@@ -191,6 +191,7 @@ const selectedLabel = computed(() => {
 })
 
 function resetDetail(): void {
+  annulerClicDiffere()
   selectedResourceId.value = null
   draftCoords.value = {}
   searchQuery.value = ''
@@ -418,6 +419,28 @@ const selectionMultiple = computed<SelectionMultiplePanneau | null>(() => {
   return controleurActif.value.selectionMultiple ?? null
 })
 
+/**
+ * Fenêtre de double-clic (#1578) : cliquer un membre déjà sélectionné d'une
+ * sélection multiple attend cette fenêtre avant de réduire la sélection à lui
+ * (et d'ouvrir son détail), pour qu'un vrai double-clic (clic, clic, dblclick)
+ * commette la sélection entière ; le dblclick annule la réduction.
+ */
+const DELAI_DOUBLE_CLIC_MS = 500
+let minuteurClicDiffere: ReturnType<typeof setTimeout> | undefined
+function annulerClicDiffere(): void {
+  if (minuteurClicDiffere === undefined) return
+  clearTimeout(minuteurClicDiffere)
+  minuteurClicDiffere = undefined
+}
+function différerApresDoubleClic(action: () => void): void {
+  annulerClicDiffere()
+  minuteurClicDiffere = setTimeout(() => {
+    minuteurClicDiffere = undefined
+    if (props.open) action()
+  }, DELAI_DOUBLE_CLIC_MS)
+}
+onBeforeUnmount(annulerClicDiffere)
+
 /** Le nom lecteur d'un choix catalogue : le libellé de la Cellule à ses valeurs par défaut. */
 function libelleHit(hit: ResourceHit): string {
   const lbl = celluleLabel(hit.resource, {
@@ -479,7 +502,16 @@ const groupesAffiches = computed(() => filteredGroups.value.map((group) => ({
 })))
 
 function ajouterSelection(): void {
+  annulerClicDiffere()
   selectionMultiple.value?.ajouter()
+}
+function viderSelection(): void {
+  annulerClicDiffere()
+  selectionMultiple.value?.vider()
+}
+function basculerLigne(hit: ResourceHit): void {
+  annulerClicDiffere()
+  selectionMultiple.value?.basculer(hit)
 }
 
 /**
@@ -512,6 +544,7 @@ function focusLigneCatalogue(cle: string): void {
 }
 function surClicLigne(hit: ResourceHit, event: MouseEvent): void {
   const selection = selectionMultiple.value
+  annulerClicDiffere()
   if (!selection) {
     chooseResource(hit)
     return
@@ -521,13 +554,21 @@ function surClicLigne(hit: ResourceHit, event: MouseEvent): void {
     selection.clic(hit, modifs, ordreCatalogue.value)
     return
   }
-  // Le détail s'ouvre sur la ligne, mais un clic n'ajoute jamais au brouillon (#1578).
+  // Un clic simple sur un membre d'une sélection multiple la réduit à lui et
+  // ouvre son détail ; s'il fait partie d'un double-clic réel, la réduction
+  // attend la fenêtre de double-clic, que dblclick annule (#1578).
+  if (selection.estSelectionne(hit) && selection.nombre > 1) {
+    différerApresDoubleClic(() => chooseResource(hit))
+    return
+  }
   chooseResource(hit)
 }
 function surDoubleClicLigne(hit: ResourceHit): void {
+  annulerClicDiffere()
   selectionMultiple.value?.doubleClic(hit)
 }
 function surToucheLigne(hit: ResourceHit, event: KeyboardEvent): void {
+  annulerClicDiffere()
   const selection = selectionMultiple.value
   if (!selection) return
   if (event.key === ' ' || event.key === 'Spacebar') {
@@ -552,6 +593,7 @@ function surToucheLigne(hit: ResourceHit, event: KeyboardEvent): void {
 function surToucheTick(hit: ResourceHit, event: KeyboardEvent): void {
   if (event.key !== 'Enter') return
   event.preventDefault()
+  annulerClicDiffere()
   selectionMultiple.value?.touche(hit, 'Enter', ordreCatalogue.value)
 }
 /** La Cellule retenue d'une ligne sélectionnée suit les valeurs choisies au détail (#1578). */
@@ -562,10 +604,12 @@ function synchroniserSelectionDepuisDetail(): void {
   selection.actualiserCellules({ resource: res }, controleurActif.value.cellulesDetailEnCours?.() ?? [])
 }
 function surClicAilleurs(): void {
+  annulerClicDiffere()
   selectionMultiple.value?.clicAilleurs()
   controleurActif.value.clicValeursAilleurs?.()
 }
 function surClicAilleursValeurs(coordName: string): void {
+  annulerClicDiffere()
   if (!selectionMultiple.value) return
   controleurActif.value.clicValeursAilleurs?.(coordName)
   synchroniserSelectionDepuisDetail()
@@ -573,18 +617,38 @@ function surClicAilleursValeurs(coordName: string): void {
 function ordreValeurs(coordName: string): string[] {
   return detailValues(coordName).map((v) => v.value)
 }
-function surClicValeur(coordName: string, valeur: string, event: MouseEvent): void {
-  if (!selectionMultiple.value) { setCoord(coordName, valeur); return }
-  const modifs = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey }
-  controleurActif.value.clicValeur?.(coordName, valeur, modifs, ordreValeurs(coordName))
+function appliquerClicValeur(
+  coordName: string,
+  valeur: string,
+  modifs: { ctrl: boolean; shift: boolean },
+  ordre: readonly string[],
+): void {
+  controleurActif.value.clicValeur?.(coordName, valeur, modifs, ordre)
   synchroniserSelectionDepuisDetail()
 }
+function surClicValeur(coordName: string, valeur: string, event: MouseEvent): void {
+  annulerClicDiffere()
+  if (!selectionMultiple.value) { setCoord(coordName, valeur); return }
+  const modifs = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey }
+  if (!modifs.ctrl && !modifs.shift) {
+    const choisies = controleurActif.value.valeursChoisies(coordName)
+    if (choisies.includes(valeur) && choisies.length > 1) {
+      différerApresDoubleClic(() => appliquerClicValeur(
+        coordName, valeur, modifs, ordreValeurs(coordName),
+      ))
+      return
+    }
+  }
+  appliquerClicValeur(coordName, valeur, modifs, ordreValeurs(coordName))
+}
 function surDoubleClicValeur(coordName: string, valeur: string): void {
+  annulerClicDiffere()
   if (!selectionMultiple.value) return
   controleurActif.value.doubleClicValeur?.(coordName, valeur)
   synchroniserSelectionDepuisDetail()
 }
 function surToucheValeur(coordName: string, valeur: string, event: KeyboardEvent): void {
+  annulerClicDiffere()
   if (!selectionMultiple.value) return
   const ordre = ordreValeurs(coordName)
   if (event.key === ' ' || event.key === 'Spacebar') {
@@ -747,6 +811,7 @@ function detailValues(coordName: string) {
 }
 
 function setCoord(name: string, value: string): void {
+  annulerClicDiffere()
   controleurActif.value.surCoord(name, value)
   synchroniserSelectionDepuisDetail()
 }
@@ -762,6 +827,7 @@ function texteCoordAxe(coordName: string): string | null { return controleurActi
 function peutChoisirAxe(coordName: string): boolean { return controleurActif.value.peutChoisirAxe?.(coordName) ?? false }
 const libelleChoisirAxe = computed<string | null>(() => controleurActif.value.libelleChoisirAxe?.() ?? null)
 function choisirAxeCourbe(nom: string): void {
+  annulerClicDiffere()
   controleurActif.value.choisirAxe?.(nom)
   synchroniserSelectionDepuisDetail()
 }
@@ -1142,11 +1208,24 @@ watch(
   () => { if (props.open && props.mode === 'figure') programmerApercu() },
 )
 
-watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: true })
+watch(() => props.open, (open) => {
+  if (open) initFromProps()
+  else annulerClicDiffere()
+}, { immediate: true })
 </script>
 
 <template>
-  <div v-if="open" class="choix-donnees" role="dialog" aria-modal="true" :aria-label="FIGURE_SECTION_DONNEES_LABEL" @click.self="surClicAilleurs">
+  <div
+    v-if="open"
+    class="choix-donnees"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="FIGURE_SECTION_DONNEES_LABEL"
+    @click.capture="annulerClicDiffere"
+    @input.capture="annulerClicDiffere"
+    @keydown.capture="annulerClicDiffere"
+    @click.self="surClicAilleurs"
+  >
     <div class="choix-donnees__entete">
       <div v-if="mode !== 'variable'" class="choix-donnees__type">
         <span class="choix-donnees__label">{{ FIGURE_TYPE_LABEL }}</span>
@@ -1305,7 +1384,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                 type="button"
                 class="choix-donnees__btn choix-donnees__btn--secondaire"
                 data-selection-vider
-                @click="selectionMultiple.vider()"
+                @click="viderSelection"
               >{{ FIGURE_SELECTION_VIDER_LABEL }}</button>
               <button
                 type="button"
@@ -1359,7 +1438,7 @@ watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: tr
                     :aria-label="ligne.libelleBascule"
                     :title="ligne.raisonBascule ?? undefined"
                     :disabled="ligne.raisonBascule !== null"
-                    @click.stop="selectionMultiple.basculer(ligne.hit)"
+                    @click.stop="basculerLigne(ligne.hit)"
                     @keydown="surToucheTick(ligne.hit, $event)"
                   >
                     <Check v-if="ligne.selectionne" :size="14" aria-hidden="true" />
