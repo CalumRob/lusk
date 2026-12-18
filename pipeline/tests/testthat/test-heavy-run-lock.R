@@ -84,7 +84,7 @@ test_that("the PowerShell 5.1 heavy wrapper executes R on an isolated test lock"
   expect_true(echec$status != 0L, info = paste(echec$output, collapse = "\n"))
   expect_true(any(grepl("heavy wrapper failure", echec$output, fixed = TRUE)))
 
-  withr::local_envvar(LUSK_SCALAR_TEST_DATABASE = "lusk_it_contract")
+  withr::local_envvar(LUSK_SCALAR_TEST_DATABASE = "lusk_it_other")
   refus <- executer('cat("must not run")')
   expect_true(refus$status != 0L)
   expect_false(any(grepl("must not run", refus$output, fixed = TRUE)))

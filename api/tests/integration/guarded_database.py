@@ -1,4 +1,4 @@
-"""Shared process mutex and retention policy for guarded PostgreSQL tests."""
+"""Shared process mutex for guarded PostgreSQL tests."""
 
 from __future__ import annotations
 
@@ -10,13 +10,6 @@ import os
 MUTEX_NAME = r"Local\LuskIntegrationContractDb"
 MUTEX_TIMEOUT_MS = 600_000
 _current_mutex = ContextVar("lusk_guarded_database_mutex", default=None)
-
-
-def guarded_configuration_present():
-    return all(os.environ.get(name) for name in (
-        "LUSK_TEST_PUBLISH_DSN", "LUSK_TEST_READ_DSN",
-        "LUSK_TEST_DATABASE_NAME", "LUSK_TEST_DATABASE_PREFIX",
-    ))
 
 
 def acquire_mutex():
@@ -39,8 +32,3 @@ def release_mutex(handle):
     kernel32 = ctypes.windll.kernel32
     kernel32.ReleaseMutex(handle)
     kernel32.CloseHandle(handle)
-
-
-def retain_schema():
-    """Inspection retention is explicit and off in every documented command."""
-    return os.environ.get("LUSK_TEST_RETAIN_SCHEMA") == "1"

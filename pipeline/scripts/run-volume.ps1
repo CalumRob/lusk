@@ -121,14 +121,63 @@ $python = (Get-Command python -CommandType Application -ErrorAction SilentlyCont
   Select-Object -First 1)
 $schemaHelper = Join-Path $PSScriptRoot 'volume-schema.py'
 
-function Invoke-VolumeSchema {
-  param([Parameter(Mandatory = $true)][string[]]$Arguments)
+function Test-RenvLockChanged {
+  # AGENTS.md renv exception: a branch that changes renv.lock runs WITHOUT
+  # RENV_PATHS_LIBRARY (its own copied worktree library is used). Compare the
+  # merge base to HEAD (committed branch changes) plus uncommitted changes; on
+  # ANY git failure return $true (skip the override = safe side) with a warning.
+  param([Parameter(Mandatory = $true)][string]$Repository)
+  $lock = 'pipeline/renv.lock'
   try {
     $ErrorActionPreference = 'Continue'
-    $output = & $python.Source $schemaHelper @Arguments 2>&1
-    $code = $LASTEXITCODE
+    $mergeBase = @(& git -C $Repository merge-base HEAD origin/main 2>$null |
+      Select-Object -First 1)
+    $mergeBaseCode = $LASTEXITCODE
+    $base = if ($mergeBase.Count -gt 0) { [string]$mergeBase[0] } else { '' }
+    if ($mergeBaseCode -ne 0 -or -not $base.Trim()) {
+      Write-Warning 'volume runner: cannot resolve merge base for renv.lock check; skipping RENV_PATHS_LIBRARY override.'
+      return $true
+    }
+
+    $committed = @(& git -C $Repository diff --name-only $base -- $lock 2>$null)
+    $committedCode = $LASTEXITCODE
+    $unstaged = @(& git -C $Repository diff --name-only -- $lock 2>$null)
+    $unstagedCode = $LASTEXITCODE
+    $staged = @(& git -C $Repository diff --name-only --cached -- $lock 2>$null)
+    $stagedCode = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = 'Stop'
+  }
+
+  if ($committedCode -ne 0 -or $unstagedCode -ne 0 -or $stagedCode -ne 0) {
+    Write-Warning 'volume runner: git diff failed for renv.lock check; skipping RENV_PATHS_LIBRARY override.'
+    return $true
+  }
+
+  $changed = @($committed) + @($unstaged) + @($staged) |
+    Where-Object { $_ -and $_.Trim() }
+  return ($changed.Count -gt 0)
+}
+
+function Invoke-VolumeSchema {
+  param([Parameter(Mandatory = $true)][string[]]$Arguments)
+  # Scope RENV_PATHS_LIBRARY to this helper call only (the Python helper runs
+  # Rscript scripts/publication_v2.R install-schema for `build`): restored after.
+  $previousRenv = $env:RENV_PATHS_LIBRARY
+  if ($Arguments.Count -gt 0 -and $Arguments[0] -eq 'build' -and
+      -not $previousRenv -and -not (Test-RenvLockChanged -Repository $repo)) {
+    $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+  }
+  try {
+    try {
+      $ErrorActionPreference = 'Continue'
+      $output = & $python.Source $schemaHelper @Arguments 2>&1
+      $code = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = 'Stop'
+    }
+  } finally {
+    [Environment]::SetEnvironmentVariable('RENV_PATHS_LIBRARY', $previousRenv, 'Process')
   }
   $text = (@($output) | ForEach-Object { "$_" }) -join "`n"
   if ($code -ne 0) { throw "volume schema helper failed: $text" }
@@ -261,8 +310,11 @@ try {
     Write-Output ('Running: {0} {1} {2}' -f $runtime, $volumeScript, ($ScriptArgs -join ' ')).TrimEnd()
     if ($runtime -eq 'Rscript') {
       # R runs from pipeline/ so the project .Rprofile activates renv; the
-      # library resolves to the main checkout's per AGENTS.md.
-      $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+      # library resolves to the main checkout's per AGENTS.md (a branch that
+      # changes renv.lock runs WITHOUT this override).
+      if (-not $env:RENV_PATHS_LIBRARY -and -not (Test-RenvLockChanged -Repository $repo)) {
+        $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+      }
       Push-Location (Join-Path $repo 'pipeline')
       try {
         try {

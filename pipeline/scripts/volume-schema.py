@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 """One ``vol_*`` schema on the local volume-experiment database (#1253).
 
-``pipeline/scripts/run-volume.ps1`` is the only caller. The install step is the
-guarded schema-template install
-(:func:`api.tests.integration.schema_template.install_schema`), so a volume
-experiment and a guarded test have ONE way to build ``api/schema.sql``.
+``pipeline/scripts/run-volume.ps1`` is the only caller. The schema install
+delegates to the one v2 applier
+(``Rscript scripts/publication_v2.R install-schema`` in ``pipeline/``), so a
+volume experiment and a v2 publication use the same ``v2-schema.sql`` install.
+Since API v1 and its schema were removed (#1367), no v1 schema remains.
 
 Every run owns exactly one ``vol_<epoch>_<hex>`` schema. ``build`` re-verifies
 the target (from ``LUSK_VOLUME_DSN`` and from the server itself), sweeps every
@@ -20,15 +21,12 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parents[2]
-if str(REPO) not in sys.path:
-    sys.path.insert(0, str(REPO))
-
-from api.tests.integration.schema_template import install_schema  # noqa: E402
 
 TARGET_HOST = "127.0.0.1"
 TARGET_PORT = 5432
@@ -129,6 +127,32 @@ def _sweep(connection):
     return names
 
 
+def _install_schema_v2(name):
+    """Apply ``v2-schema.sql`` through its one applier into ``name``.
+
+    ``publication_v2.R install-schema`` reads LUSK_V2_HOST/PORT/DB/USER/SCHEMA;
+    the target is the already-verified local volume database and the schema
+    ``name`` must exist first (the R connection sets ``search_path`` to it).
+    """
+    environment = dict(os.environ)
+    environment.update({
+        "LUSK_V2_HOST": TARGET_HOST,
+        "LUSK_V2_PORT": str(TARGET_PORT),
+        "LUSK_V2_DB": TARGET_DATABASE,
+        "LUSK_V2_USER": TARGET_USER,
+        "LUSK_V2_SCHEMA": name,
+        "PYTHONIOENCODING": "utf-8",
+    })
+    result = subprocess.run(
+        ["Rscript", "scripts/publication_v2.R", "install-schema"],
+        cwd=str(REPO / "pipeline"), env=environment, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=300,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        raise SystemExit(f"Refusing: v2 schema install failed: {detail}")
+
+
 def _build(name):
     dsn = _dsn()
     name = _schema_name(name)
@@ -136,7 +160,16 @@ def _build(name):
         identity = _identity(connection)
         swept = _sweep(connection)
         before = _database_size(connection)
-        install_schema(connection, name)
+        connection.execute(f'CREATE SCHEMA "{name}"')
+        _install_schema_v2(name)
+        installed = connection.execute(
+            "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema = %s AND table_name = 'reference_info'",
+            (name,),
+        ).fetchone()
+        if installed is None:
+            raise SystemExit(
+                f"Refusing: v2 schema install created no reference_info in {name}.")
         identity.update(schema=name, swept_schemas=swept,
                         database_size_bytes_before=before,
                         database_size_bytes=_database_size(connection))
