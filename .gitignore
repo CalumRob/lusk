@@ -90,6 +90,8 @@
 # Implementation note for the aedar Bloc layout and its read path (#1219): the
 # evidence for the ADR-0050 amendment, versioned like the ADRs it feeds.
 !/docs/cellule-aedar-blocs-1219.md
+# Guide to adding a source, resource or indicator in v2 (#1495): versioned like the contracts it links.
+!/docs/adding-a-resource.md
 # Local PDF review receipts: generated PNGs/PDFs and harness logs, never versioned.
 /evidence-1034-*/
 /tmp-*.log
