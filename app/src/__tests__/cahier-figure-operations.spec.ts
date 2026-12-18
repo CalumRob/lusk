@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
+  definirNomBarreVisible, definirNomGroupeVisible, definirNomsVisibles,
   definirRepere, repereDe, retirerEncodage, retirerFiltre,
 } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
@@ -10,6 +11,7 @@ import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { REGISTRE_MARQUES, descripteurMarque } from '@/cahier/figure/operations/registreMarques'
 import type { CahierDocument } from '@/cahier/document'
 import type { FiltreSpecData } from '@/cahier/figure/core/filtre'
+import { displayedByDefault } from '@/cahier/figure/types'
 import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureCourbeSpec, FigureDisplay } from '@/cahier/figure/types'
 
 const cell: FigureCell = { resource: 'chomage', coordinates: { sex: 'F' } }
@@ -91,6 +93,27 @@ describe('commettreFigure (Cohérence de figure)', () => {
     const coloree = spec({ colours: { categories: { A: '#111111' }, mark: '#000' } })
     expect(commettreFigure(null, coloree).colours).toEqual({ mark: '#000' })
   })
+
+  it('conserve display.names et les surcharges showName à travers la Cohérence (#1564)', () => {
+    const avant = spec({
+      mark: 'bar',
+      prereglage: 'barres',
+      encodings: {},
+      display: { ...displayedByDefault(), names: false },
+      bars: {
+        ...barsVides,
+        bars: [{
+          id: 'g1',
+          showName: true,
+          barres: [{ id: 'b1', showName: false, segments: [{ cell, territory: { kind: 'cahier' } }] }],
+        }],
+      },
+    })
+    const apres = commettreFigure(avant, { ...avant, texts: { ...avant.texts, title: 'Titre écrit' } })
+    expect(apres.display.names).toBe(false)
+    expect(apres.bars!.bars[0]!.showName).toBe(true)
+    expect(apres.bars!.bars[0]!.barres[0]!.showName).toBe(false)
+  })
 })
 
 describe('insererFigureDansDocument (enregistrerFigure hors « modifier »)', () => {
@@ -146,6 +169,31 @@ describe('opérations de figure', () => {
     const suivant = definirAffichage(spec(), 'legend', false)
     expect(suivant.display.legend).toBe(false)
     expect(suivant.display.title).toBe(true)
+  })
+
+  it('les opérations de noms (#1564) : défaut de figure, surcharge de barre ou de groupe, retour au défaut', () => {
+    const base = spec({
+      mark: 'bar',
+      prereglage: 'barres',
+      encodings: {},
+      bars: {
+        ...barsVides,
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
+      },
+    })
+    const sansNoms = definirNomsVisibles(base, false)
+    expect(sansNoms.display.names).toBe(false)
+    expect(sansNoms.bars).toBe(base.bars)
+    const barreMasquee = definirNomBarreVisible(base, 'b1', false)
+    expect(barreMasquee.bars!.bars[0]!.barres[0]!.showName).toBe(false)
+    expect(definirNomBarreVisible(barreMasquee, 'b1', true).bars!.bars[0]!.barres[0]!.showName).toBe(true)
+    expect(definirNomBarreVisible(barreMasquee, 'b1', null).bars!.bars[0]!.barres[0]!.showName).toBeUndefined()
+    const groupeMasque = definirNomGroupeVisible(base, 'g1', false)
+    expect(groupeMasque.bars!.bars[0]!.showName).toBe(false)
+    expect(definirNomGroupeVisible(groupeMasque, 'g1', null).bars!.bars[0]!.showName).toBeUndefined()
+    expect(definirNomBarreVisible(base, 'inconnue', false)).toBe(base)
+    const nuage = spec()
+    expect(definirNomBarreVisible(nuage, 'b1', false)).toBe(nuage)
   })
 
   it('retirerFiltre retire le filtre de figure', () => {

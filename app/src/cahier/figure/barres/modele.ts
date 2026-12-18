@@ -360,6 +360,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     barres.push({
       id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex,
       groupeId: idGroupe(sous.groupe, sous.indexGroupe),
+      ...(sous.barre.showName !== undefined ? { showName: sous.barre.showName } : {}),
       ...(parentGenere ? { generatedBy: parentGenere } : {}),
     })
   }
@@ -369,12 +370,15 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
 
   // Les créneaux écrits (#1452), dans l'ordre d'écriture des groupes.
-  const groupesEcrits: Array<{ id: string; libelle?: string; barres: FigureBarModel[]; sourceIndex: number }> = []
+  const groupesEcrits: Array<{ id: string; libelle?: string; showName?: boolean; barres: FigureBarModel[]; sourceIndex: number }> = []
   for (const sous of platsEcrits) {
     const gid = idGroupe(sous.groupe, sous.indexGroupe)
     let courant = groupesEcrits[groupesEcrits.length - 1]
     if (!courant || courant.id !== gid) {
-      courant = { id: gid, libelle: sous.groupe.libelle, barres: [], sourceIndex: sous.indexGroupe }
+      courant = {
+        id: gid, libelle: sous.groupe.libelle, barres: [], sourceIndex: sous.indexGroupe,
+        ...(sous.groupe.showName !== undefined ? { showName: sous.groupe.showName } : {}),
+      }
       groupesEcrits.push(courant)
     }
     courant.barres.push(barres[sous.indexPlat]!)
@@ -431,6 +435,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       name: libelleEcrit || premier.name,
       defaultName: premier.name,
       customLabel: Boolean(libelleEcrit),
+      ...(groupe.showName !== undefined ? { showName: groupe.showName } : {}),
       barres: groupe.barres,
       sourceIndex: groupe.sourceIndex,
       missing: premier.missing,
@@ -685,6 +690,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       nameSource: barsSpec.nameSource,
       colourSource: modeCouleurSource,
       sharedName: prefixeBarres,
+      namesVisible: spec.display.names !== false,
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,

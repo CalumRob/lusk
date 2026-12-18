@@ -28,11 +28,33 @@ export function prefixeCommun(labels: readonly string[]): string {
   return n ? premier.slice(0, n).join(' ').replace(/[\s·—–,:-]+$/, '') : ''
 }
 
+/** Le libellé sans son préfixe partagé, séparateurs de tête retirés (vide si tout était partagé). */
+function resteSansPrefixe(label: string, prefixe: string): string {
+  if (!prefixe || !label.startsWith(prefixe)) return label
+  return label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
+}
+
 /** Le libellé sans son préfixe partagé, séparateurs de tête retirés. */
 export function sansPrefixe(label: string, prefixe: string): string {
-  if (!prefixe || !label.startsWith(prefixe)) return label
-  const reste = label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
-  return reste || label
+  return resteSansPrefixe(label, prefixe) || label
+}
+
+/**
+ * Longueur maximale d'un nom de barre ou de série affiché sur le dessin : au-delà,
+ * le libellé est tronqué avec une ellipse sur tous les rendus (aperçu, page,
+ * lecteur), quel que soit l'espace disponible (#1564).
+ */
+export const LONGUEUR_MAX_LIBELLE = 30
+
+/**
+ * Tronque un libellé affiché à `max` caractères, ellipse comprise. Le nom
+ * complet reste porté par le modèle (infobulle, légende, lecture).
+ */
+export function tronquerLibelle(texte: string, max: number = LONGUEUR_MAX_LIBELLE): string {
+  if (max <= 0) return ''
+  if (texte.length <= max) return texte
+  if (max === 1) return '…'
+  return `${texte.slice(0, max - 1).trimEnd()}…`
 }
 
 interface EntreeNom {
@@ -56,7 +78,20 @@ export function resoudreNoms(
   const noms = entrees.map((entree) => entree.nom)
   const prefixe = nameSource === 'cellule' ? prefixeCommun(noms) : ''
   if (prefixe) {
-    for (let i = 0; i < noms.length; i += 1) noms[i] = sansPrefixe(noms[i]!, prefixe)
+    const restes = noms.map((nom) => resteSansPrefixe(nom, prefixe))
+    // Quand TOUS les noms se réduisent à la part commune (même indicateur et
+    // mêmes coordonnées), ce qui distingue les barres est leur territoire :
+    // la part commune reste au titre, jamais répétée devant chaque territoire.
+    const tousPartages = restes.every((reste) => reste.length === 0)
+    for (let i = 0; i < noms.length; i += 1) {
+      const reste = restes[i]!
+      if (reste) {
+        noms[i] = reste
+      } else if (tousPartages) {
+        const territoire = entrees[i]?.territoire?.trim()
+        if (territoire) noms[i] = territoire
+      }
+    }
   }
   const occurrences = new Map<string, number>()
   for (const nom of noms) occurrences.set(nom, (occurrences.get(nom) ?? 0) + 1)
@@ -64,7 +99,7 @@ export function resoudreNoms(
     const entree = entrees[i]!
     const nom = noms[i]!
     const territoire = entree.territoire?.trim()
-    if ((occurrences.get(nom) ?? 0) > 1 && territoire
+    if ((occurrences.get(nom) ?? 0) > 1 && territoire && nom !== territoire
       && (nameSource === 'cellule' || entree.etiquetteHeritee)) {
       noms[i] = `${nom} · ${territoire}`
     }
@@ -86,24 +121,18 @@ interface NomUniteResolu {
   nomAutomatique: string
 }
 
-function baseSansSuffixeTerritoire(nom: string, territoire?: string | null): string {
-  const nomTerritoire = territoire?.trim()
-  if (!nomTerritoire) return nom
-  const suffixe = ` · ${nomTerritoire}`
-  return nom.endsWith(suffixe) ? nom.slice(0, -suffixe.length).trim() : nom
-}
-
 /**
  * Le nom affiché d'une unité écrite (sous-barre ou série) : son libellé écrit
  * s'il existe, sinon le nom automatique du modèle — de l'unité elle-même ou,
- * pour un générateur développé, de ses membres (sans leur suffixe de
- * territoire) — jamais son id.
+ * pour un générateur développé (absent du modèle déployé), la part commune
+ * (`sharedName`) ou à défaut le libellé de sa Cellule parente — jamais le nom
+ * d'un membre ni son id.
  */
 function resoudreNomUnite(
   id: string,
   labelEcrit: string | undefined | null,
   modele: readonly UniteModeleNommable[] | null | undefined,
-  options: { repli?: string; libelleCellule?: string } = {},
+  options: { repli?: string; libelleCellule?: string; nomPartage?: string } = {},
 ): NomUniteResolu {
   const label = labelEcrit?.trim() ?? ''
   const unites = modele ?? []
@@ -111,15 +140,12 @@ function resoudreNomUnite(
   const membres = unites.filter((unite) => unite.generatedBy === id)
   const nomDirect = directe ? (directe.name?.trim() || directe.defaultName?.trim() || '') : ''
   const autoDirect = directe ? (directe.defaultName?.trim() || directe.name?.trim() || '') : ''
-  const premierMembre = membres[0]
-  const autoMembre = premierMembre
-    ? baseSansSuffixeTerritoire(
-      premierMembre.defaultName?.trim() || premierMembre.name?.trim() || '',
-      premierMembre.territory?.nom,
-    )
+  const libelle = options.libelleCellule?.trim() ?? ''
+  const autoGenere = !directe && membres.length > 0
+    ? (options.nomPartage?.trim() || libelle)
     : ''
-  const nomAutomatique = autoDirect || autoMembre || ''
-  const nom = label || nomDirect || autoMembre || options.libelleCellule?.trim() || options.repli?.trim() || ''
+  const nomAutomatique = autoDirect || autoGenere || ''
+  const nom = label || nomDirect || autoGenere || libelle || options.repli?.trim() || ''
   return { nom, nomAutomatique: nomAutomatique || nom }
 }
 
@@ -129,6 +155,34 @@ function libelleCellule(
 ): string {
   if (!cell || !discovery?.length) return ''
   return celluleTexte(resourceForCell(discovery, cell.resource), cell).trim()
+}
+
+/**
+ * Un nom d'unité est-il dessiné ? La surcharge de l'unité prime sur le défaut
+ * de la figure (#1564).
+ */
+export function nomUniteAffiche(showName: boolean | undefined, defaut: boolean): boolean {
+  return showName ?? defaut
+}
+
+/**
+ * Le libellé d'un créneau est-il dessiné ? La surcharge du créneau prime ;
+ * à défaut, une barre du créneau qui porte une surcharge la porte au créneau
+ * quand elle le nomme (créneau singleton, ou toutes ses barres d'accord).
+ */
+export function nomGroupeAffiche(
+  groupe: { showName?: boolean; barres: readonly { showName?: boolean }[] },
+  defaut: boolean,
+): boolean {
+  if (groupe.showName !== undefined) return groupe.showName
+  const barres = groupe.barres
+  if (barres.length) {
+    const premier = barres[0]?.showName
+    if (premier !== undefined && (barres.length === 1 || barres.every((barre) => barre.showName === premier))) {
+      return premier
+    }
+  }
+  return defaut
 }
 
 export function nomBarreEcrite(
@@ -141,6 +195,7 @@ export function nomBarreEcrite(
   return resoudreNomUnite(barId, spec.labels?.[barId], modele?.bars, {
     repli: options.repli,
     libelleCellule: libelleCellule(sous?.barre.segments[0]?.cell, options.discovery),
+    nomPartage: modele?.sharedName,
   })
 }
 
@@ -154,5 +209,6 @@ export function nomSerieEcrite(
   return resoudreNomUnite(serieId, spec.labels?.[serieId], modele?.series, {
     repli: options.repli,
     libelleCellule: libelleCellule(serie?.cell, options.discovery),
+    nomPartage: modele?.sharedName,
   })
 }

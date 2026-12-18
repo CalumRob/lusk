@@ -354,10 +354,15 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
           const barreMembre: FigureBar = {
             id,
             segments: segmentsMembre,
+            ...(barre.showName !== undefined ? { showName: barre.showName } : {}),
           }
           if (pile.placement === 'nouveaux-groupes') {
             const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
-            out.push({ id: idGroupeMembre, barres: [barreMembre] })
+            out.push({
+              id: idGroupeMembre,
+              barres: [barreMembre],
+              ...(groupe.showName !== undefined ? { showName: groupe.showName } : {}),
+            })
           } else {
             barresEnCours.push(barreMembre)
           }
@@ -399,10 +404,15 @@ export function deployerBarres(spec: FigureBarsSpec, ctx: ContexteDeploiement): 
           const barreMembre: FigureBar = {
             id,
             segments: [membreSegment],
+            ...(barre.showName !== undefined ? { showName: barre.showName } : {}),
           }
           if (placement === 'nouveaux-groupes') {
             const idGroupeMembre = idLibre(`${groupeId}::${parentId}::${membre.territoire}`, pris)
-            out.push({ id: idGroupeMembre, barres: [barreMembre] })
+            out.push({
+              id: idGroupeMembre,
+              barres: [barreMembre],
+              ...(groupe.showName !== undefined ? { showName: groupe.showName } : {}),
+            })
           } else {
             barresEnCours.push(barreMembre)
           }

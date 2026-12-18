@@ -13,6 +13,7 @@ import type { Component } from 'vue'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartBar, ChartColumn, GripVertical } from 'lucide-vue-next'
 
 import {
+  FIGURE_BARRES_AFFICHER_LIBELLE_CRENEAU_LABEL, FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL,
   FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL, FIGURE_BARRES_COLONNES_LABEL,
   FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_HORS_GROUPE_LABEL, FIGURE_BARRES_LIBELLE_CRENEAU_LABEL,
   FIGURE_BARRES_LIBELLE_SOUS_BARRE_LABEL,
@@ -28,8 +29,9 @@ import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import {
-  appliquerGlisserBarre, definirLibelleBarre, definirLibelleGroupe, definirTerritoire,
-  definirTerritoireBarres, degagerBarre, retirerFiltreSegment, retirerSegment,
+  appliquerGlisserBarre, definirLibelleBarre, definirLibelleGroupe, definirNomVisibleBarre,
+  definirNomVisibleGroupe, definirTerritoire, definirTerritoireBarres, degagerBarre, retirerFiltreSegment,
+  retirerSegment,
 } from '@/cahier/figure/barres/brouillon'
 import { cleCibleSegment, idBarre, idGroupe, sortSousBarresDe, sousBarres } from '@/cahier/figure/barres/types'
 import type {
@@ -39,7 +41,9 @@ import type {
 import { verbaliserFiltre } from '@/cahier/figure/core/filtre'
 import { idParentModele, libelleTerritoireBinding } from '@/cahier/figure/core/generateur'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import { nomBarreEcrite } from '@/cahier/figure/core/noms'
+import {
+  nomBarreEcrite, nomGroupeAffiche as nomGroupeAfficheLoi, nomUniteAffiche,
+} from '@/cahier/figure/core/noms'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
@@ -131,8 +135,25 @@ const modeleChoisi = computed(() => (selectionUnique.value === null
 const nomChoisi = computed(() => (selectionUnique.value === null
   ? { nom: '', nomAutomatique: '' }
   : nomBarreEcrite(props.spec, props.modele, selectionUnique.value, {
+    discovery: props.discovery,
     repli: figureBarresSousBarreLabel(Math.max(1, indexChoisi.value + 1)),
   })))
+/**
+ * Le défaut de la figure et les surcharges de nom des unités (#1564) : lues
+ * sur la spec écrite (une barre génératrice ou un créneau « nouveaux créneaux »
+ * n'existe pas dans le modèle déployé), via la loi partagée des noms.
+ */
+const nomsAffichesDefaut = computed(() => props.modele?.namesVisible !== false)
+const nomBarreAffiche = computed(() => nomUniteAffiche(barreChoisie.value?.showName, nomsAffichesDefaut.value))
+const nomGroupeChoisiAffiche = computed(() => nomGroupeAfficheLoi(
+  groupeChoisi.value ?? { barres: [] },
+  nomsAffichesDefaut.value,
+))
+/** Le nom de la barre est ce que le dessin trace : créneau singleton sans libellé de créneau. */
+const barreNomDessine = computed(() => {
+  const groupe = groupeChoisi.value
+  return Boolean(groupe && groupe.barres.length === 1 && !groupe.libelle?.trim())
+})
 /** Les membres déployés d'une sous-barre génératrice, dans l'ordre du modèle (#1488). */
 const membresGeneres = computed<FigureBarModel[]>(() => (selectionUnique.value === null
   ? []
@@ -272,6 +293,18 @@ function surRetrait(barId: string, segmentIndex: number): void {
 
 function surNomBarre(barId: string, libelle: string | null): void {
   emit('update:spec', definirLibelleBarre(props.spec, barId, libelle))
+}
+
+function surVisibiliteNomBarre(): void {
+  const id = selectionUnique.value
+  if (id === null) return
+  emit('update:spec', definirNomVisibleBarre(props.spec, id, !nomBarreAffiche.value))
+}
+
+function surVisibiliteNomGroupe(): void {
+  const id = idGroupeChoisi.value
+  if (id === null) return
+  emit('update:spec', definirNomVisibleGroupe(props.spec, id, !nomGroupeChoisiAffiche.value))
 }
 
 function surNomGroupe(groupeId: string, libelle: string | null): void {
@@ -474,6 +507,14 @@ const noteCible = computed(() => {
           @change="surNomBarre(selectionUnique!, ($event.target as HTMLInputElement).value)"
         />
       </label>
+      <button
+        v-if="barreNomDessine"
+        type="button"
+        class="barres-canvas__action"
+        data-afficher-nom-barre
+        :aria-pressed="nomBarreAffiche"
+        @click="surVisibiliteNomBarre"
+      >{{ FIGURE_BARRES_AFFICHER_NOM_BARRE_LABEL }}</button>
       <label v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null" class="barres-canvas__libelle-groupe">
         <span>{{ FIGURE_BARRES_LIBELLE_CRENEAU_LABEL }}</span>
         <input
@@ -486,6 +527,14 @@ const noteCible = computed(() => {
           @change="surNomGroupe(idGroupeChoisi!, ($event.target as HTMLInputElement).value)"
         />
       </label>
+      <button
+        v-if="groupeChoisi !== null && (groupeChoisi.barres.length > 1 || groupeChoisi.libelle) && idGroupeChoisi !== null"
+        type="button"
+        class="barres-canvas__action"
+        data-afficher-nom-groupe
+        :aria-pressed="nomGroupeChoisiAffiche"
+        @click="surVisibiliteNomGroupe"
+      >{{ FIGURE_BARRES_AFFICHER_LIBELLE_CRENEAU_LABEL }}</button>
       <ul class="barres-canvas__segments">
         <li
           v-for="(segment, segmentIndex) in barreChoisie.segments"

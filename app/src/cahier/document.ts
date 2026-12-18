@@ -390,10 +390,11 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   if (errMarque) return errMarque
   const display = value.display
   if (!isRecord(display) ||
-      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources', 'points']) ||
+      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources', 'points', 'names']) ||
       !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean') ||
       (display.subtitle !== undefined && typeof display.subtitle !== 'boolean') ||
-      (display.points !== undefined && typeof display.points !== 'boolean')) {
+      (display.points !== undefined && typeof display.points !== 'boolean') ||
+      (display.names !== undefined && typeof display.names !== 'boolean')) {
     return 'figure.display'
   }
   const texts = value.texts

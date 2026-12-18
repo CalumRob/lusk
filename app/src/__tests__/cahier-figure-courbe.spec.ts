@@ -232,7 +232,7 @@ describe('Figure Courbe — l’axe et les points', () => {
 })
 
 describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
-  it('deux séries de la même Cellule ajoutent leur territoire à TOUS les noms en double', () => {
+  it('deux séries de la même Cellule ne montrent que leur territoire ; la part commune reste au titre', () => {
     const modele = compose(specCourbe({}, {
       series: [
         serie(CELLULE_ACCES),
@@ -245,7 +245,7 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
       ],
     })
     const noms = modele.courbe!.series.map((s) => s.name)
-    expect(noms).toEqual(['Accès aux équipements · Commune A', 'Accès aux équipements · Bretagne'])
+    expect(noms).toEqual(['Commune A', 'Bretagne'])
     // La légende porte la part qui distingue chaque série (la part commune monte
     // au titre, comme aux Barres) : ici, le territoire.
     expect(modele.courbe!.sharedName).toBe('Accès aux équipements')
@@ -277,11 +277,11 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
       ],
     })
     const [a, b] = modele.courbe!.series
-    expect(a!.name).toBe('Accès aux équipements · Commune A')
+    expect(a!.name).toBe('Commune A')
     expect(a!.customLabel).toBeUndefined()
     expect(b!.name).toBe('Ma série maison')
     expect(b!.customLabel).toBe(true)
-    expect(b!.defaultName).toBe('Accès aux équipements · Bretagne')
+    expect(b!.defaultName).toBe('Bretagne')
     expect(modele.courbe!.legend.map((l) => l.label)).toContain('Ma série maison')
   })
 
@@ -315,7 +315,7 @@ describe('Figure Courbe — noms, couleurs et demi-teinte', () => {
     expect(b!.customLabel).toBe(true)
     expect(modele.courbe!.legend.map((l) => l.label)).toEqual(['Commune A', nomEcrit])
     // La part commune monte toujours au titre pour les noms automatiques.
-    expect(a!.name).toBe('Accès aux équipements · Commune A')
+    expect(a!.name).toBe('Commune A')
   })
 
   it('la couleur suit la source : par Cellule, ou par Territoire ; la teinte enregistrée s’applique', () => {

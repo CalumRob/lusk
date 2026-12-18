@@ -8,8 +8,9 @@ function figureBarInvalidPath(value: unknown, path: string, ctx: ContexteValidat
   // est refusée en nommant son chemin (les anciens documents la migrent via
   // `normaliserPartBarres` avant validation).
   if ('filtre' in value) return `${path}.filtre`
-  if (!ctx.hasOnlyKeys(value, ['id', 'segments'])) return path
+  if (!ctx.hasOnlyKeys(value, ['id', 'segments', 'showName'])) return path
   if (value.id !== undefined && (typeof value.id !== 'string' || value.id.trim() === '' || value.id.length > 120)) return path
+  if (value.showName !== undefined && typeof value.showName !== 'boolean') return `${path}.showName`
   if (!Array.isArray(value.segments) || value.segments.length === 0) return path
   for (const [segmentIndex, segment] of value.segments.entries()) {
     const segmentPath = `${path}.segments[${segmentIndex}]`
@@ -41,9 +42,10 @@ function figureBarsInvalidPath(value: unknown, ctx: ContexteValidationFigure): s
     if (!ctx.isRecord(entree)) return 'bars.bars'
     if ('barres' in entree) {
       if ('filtre' in entree) return `bars.bars[${indexEntree}].filtre`
-      if (!ctx.hasOnlyKeys(entree, ['id', 'libelle', 'barres'])) return 'bars.bars'
+      if (!ctx.hasOnlyKeys(entree, ['id', 'libelle', 'barres', 'showName'])) return 'bars.bars'
       if (entree.id !== undefined && (typeof entree.id !== 'string' || entree.id.trim() === '' || entree.id.length > 120)) return 'bars.bars'
       if (entree.libelle !== undefined && (typeof entree.libelle !== 'string' || entree.libelle.trim() === '' || entree.libelle.length > 120)) return 'bars.bars'
+      if (entree.showName !== undefined && typeof entree.showName !== 'boolean') return 'bars.bars'
       if (!Array.isArray(entree.barres) || entree.barres.length === 0) return 'bars.bars'
       if (typeof entree.id === 'string') idsGroupes.push(entree.id)
       for (let indexBarre = 0; indexBarre < entree.barres.length; indexBarre++) {

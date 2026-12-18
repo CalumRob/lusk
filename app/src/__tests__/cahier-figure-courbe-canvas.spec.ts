@@ -64,10 +64,10 @@ function specSimple(): FigureCourbeSpec {
 
 function modeleSimple(): FigureCourbeModel {
   const [a, b] = [
-    serieModele('s1', 'Accès aux équipements · Commune A', [10, 20, 30, 40]),
-    serieModele('s2', 'Accès aux équipements · Bretagne', [60, 70, 80, 90], '#222222'),
+    serieModele('s1', 'Commune A', [10, 20, 30, 40]),
+    serieModele('s2', 'Bretagne', [60, 70, 80, 90], '#222222'),
   ]
-  return modele([a!, b!])
+  return { ...modele([a!, b!]), sharedName: 'Accès aux équipements' }
 }
 
 function monter(spec: FigureCourbeSpec = specSimple(), model: FigureCourbeModel = modeleSimple()) {
@@ -102,7 +102,7 @@ describe('toile de Courbe (#1471)', () => {
     const panneau = () => w.find('[data-panneau]')
     expect(panneau().exists()).toBe(true)
     expect(panneau().attributes('aria-label')).toBe('Série 2')
-    expect(panneau().text()).toContain('Accès aux équipements · Bretagne')
+    expect(panneau().text()).toContain('Bretagne')
     expect(panneau().find('[data-demi-teinte]').exists()).toBe(false)
     expect(panneau().find('[data-alpha-plage]').exists()).toBe(false)
 
@@ -191,7 +191,7 @@ describe('toile de Courbe (#1471)', () => {
       ...serieModele('gen::22002', 'Mon nom', [null, null, null, null]),
       generatedBy: 'gen', defaultName: 'Accès aux équipements · Commune B', missing: true,
     }
-    const w = monter(specGen, modele([membreA, membreB]))
+    const w = monter(specGen, { ...modele([membreA, membreB]), sharedName: 'Accès aux équipements' })
     await w.find('[data-serie-item="gen"]').trigger('click')
     const panneau = w.find('[data-panneau]')
     expect(panneau.find('.courbe-canvas__panneau-titre').text()).toBe('Mon nom')

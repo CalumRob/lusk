@@ -123,6 +123,18 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('« Noms des barres » (display.names) recompose la figure montée : les noms disparaissent puis reviennent (#1564)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(2)
+    vm.toolbarActions.setFigureDisplay('names', false)
+    await settle()
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(0)
+    vm.toolbarActions.setFigureDisplay('names', true)
+    await settle()
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
   it('les repères du Nuage branchés sur la page se dessinent par axe, indépendamment (#1369 r15)', async () => {
     const { wrapper, vm } = await monter([figureNuage])
     expect(wrapper.find('[data-repere]').exists()).toBe(false)
@@ -312,8 +324,8 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         bars: [{
           id: 'g1',
           barres: [
-            { id: 'ba', segments: [{ cell, territory: { kind: 'cahier' } }] },
-            { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
+            { id: 'ba', segments: [{ cell, territory: { kind: 'fixed', type: 'commune', id: '35238' } }] },
+            { id: 'bb', segments: [{ cell, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
           ],
         }],
         orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
@@ -327,6 +339,13 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
         if (n.type.name === 'figure') libelle = n.attrs.spec.bars.bars[0].libelle
       })
       return libelle
+    }
+    const titreFigure = () => {
+      let titre = ''
+      vm.editor.state.doc.descendants((n: any) => {
+        if (n.type.name === 'figureTitle') titre = n.textContent
+      })
+      return titre.trim()
     }
     // Le mousedown réel du navigateur passe par shouldSelectFigure : l'étiquette de créneau y est exemptée.
     await wrapper.find('[data-nom-groupe="g1"]').trigger('mousedown')
@@ -345,7 +364,10 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     await champ2.trigger('keydown', { key: 'Enter' })
     await settle()
     expect(libelleDe()).toBeUndefined()
-    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Indicateur A')
+    // La part commune (l'indicateur) monte au titre : le nom auto du créneau ne garde que son territoire (#1564).
+    expect(titreFigure()).toBe('Indicateur A')
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).toContain('Rennes')
+    expect(wrapper.find('[data-nom-groupe="g1"]').text()).not.toContain('Indicateur A')
     wrapper.unmount()
   })
 

@@ -127,6 +127,58 @@ describe('persistance Figure : aller-retour identique (pin du comportement pré-
     expect(JSON.stringify(spec2)).toBe(attendu)
   })
 
+  it('Barres avec noms masqués (#1564) : défaut de figure et surcharges survivent à l’aller-retour', () => {
+    const barres = {
+      prereglage: 'barres',
+      mark: 'bar',
+      rows: { kind: 'level', level: 'region' },
+      encodings: {},
+      display: { ...displayedByDefault(), names: false },
+      texts: {},
+      bars: {
+        bars: [{
+          id: 'g1',
+          libelle: 'Groupe 1',
+          showName: false,
+          barres: [{ id: 'b1', showName: true, segments: [{ cell: CELL, territory: { kind: 'cahier' } }] }],
+        }],
+        orientation: 'colonnes',
+        sort: 'manuel',
+        percentScale: false,
+        nameSource: 'cellule',
+      },
+    }
+    const { spec, err } = normaliser(barres)
+    expect(err).toBeNull()
+    expect(spec).toMatchObject({
+      display: { names: false },
+      bars: { bars: [{ showName: false, barres: [{ id: 'b1', showName: true }] }] },
+    })
+    const { spec: spec2, err: err2 } = normaliser(spec)
+    expect(err2).toBeNull()
+    expect(JSON.stringify(spec2)).toBe(JSON.stringify(spec))
+  })
+
+  it('rejette une surcharge de nom non booléenne (#1564)', () => {
+    const barres = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'region' }, encodings: {},
+      display: displayedByDefault(), texts: {},
+      bars: {
+        bars: [{ id: 'g1', showName: 'oui', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'cahier' } }] }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+      },
+    }
+    expect(normaliser(barres).err).toContain('figure.bars.bars')
+    const valide = {
+      ...barres,
+      bars: {
+        ...barres.bars,
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'cahier' } }] }] }],
+      },
+    }
+    expect(normaliser({ ...valide, display: { ...displayedByDefault(), names: 'non' } }).err).toContain('figure.display')
+  })
+
   it('Courbe avec plusieurs séries (dont une demiTeinte legacy) : migration puis byte-identique', () => {
     const courbe = {
       prereglage: 'courbe',

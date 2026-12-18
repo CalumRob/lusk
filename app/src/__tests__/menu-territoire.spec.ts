@@ -61,6 +61,33 @@ describe('MenuTerritoire (#1369)', () => {
     wrapper.unmount(); hote.remove()
   })
 
+  it('avec la référence complète (1 655 territoires), taper « Bretagne » clavier par clavier filtre sans bloquer le champ', async () => {
+    const complet: Territoire[] = [
+      ...territoires,
+      ...Array.from({ length: 1652 }, (_, i) => ({
+        territoire: `9${String(i).padStart(4, '0')}`, type: 'commune', nom: `Commune ${i}`, departement: '56', epci: null,
+      }) as Territoire),
+    ]
+    expect(complet).toHaveLength(1655)
+    const hote = document.createElement('div')
+    document.body.appendChild(hote)
+    const wrapper = mount(MenuTerritoire, {
+      props: { territoires: complet, libelleCahier: 'Territoire du Cahier (Rennes)', cahierActif: true },
+      attachTo: hote,
+    })
+    const champ = wrapper.get('.bouton-comparaison__champ')
+    for (const lettre of 'Bretagne') {
+      await champ.setValue((champ.element as HTMLInputElement).value + lettre)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    await wrapper.vm.$nextTick()
+    expect((champ.element as HTMLInputElement).value).toBe('Bretagne')
+    const options = wrapper.findAll('.bouton-territoire__resultats .bouton-comparaison__option')
+    expect(options).toHaveLength(1)
+    expect(options[0]!.text()).toContain('Bretagne')
+    wrapper.unmount(); hote.remove()
+  })
+
   it('ferme sur Échap', async () => {
     const { wrapper, hote } = monter()
     await wrapper.get('.bouton-comparaison__champ').trigger('keydown', { key: 'Escape' })

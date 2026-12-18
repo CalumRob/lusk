@@ -12,6 +12,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import { entreesLegendeBarres, prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
+import { LONGUEUR_MAX_LIBELLE, tronquerLibelle } from '../cahier/figure/core/noms'
 import { paletteCategorielleFigure } from '../cahier/figure/couleurFigure'
 import { categoriesFigure } from '../cahier/figure/couleurFigure'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
@@ -409,6 +410,60 @@ describe('Figure de Barres — échelle, repère et options', () => {
 })
 
 describe('Figure de Barres — noms partagés', () => {
+  it('quand tous les bars partagent la même Cellule, le nom généré ne garde que le territoire', () => {
+    const model = compose(spec({ bars: bars({ bars: [
+      barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+      barre(voiture, { kind: 'fixed', type: 'commune', id: '22002' }),
+    ] }) })).bars!
+    const commun = 'Accès en voiture · Voiture'
+    expect(model.sharedName).toBe(commun)
+    expect(model.bars.map((b) => b.name)).toEqual(['Bretagne', 'Commune B'])
+    expect(model.bars.map((b) => b.defaultName)).toEqual(['Bretagne', 'Commune B'])
+  })
+
+  it('un nom écrit par l’auteur reste verbatim quand les noms générés tombent à la partie commune', () => {
+    const model = compose(spec({ bars: bars({
+      bars: [
+        barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+        barre(voiture, { kind: 'fixed', type: 'commune', id: '22002' }),
+      ],
+      labels: { 'barre-0': 'Mon nom à moi' },
+    }) })).bars!
+    expect(model.bars[0]!.name).toBe('Mon nom à moi')
+    expect(model.bars[0]!.customLabel).toBe(true)
+    expect(model.bars[1]!.name).toBe('Commune B')
+  })
+
+  it('des indicateurs différents sur le même territoire gardent leurs noms (pas de bascule au territoire seul)', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) })).bars!
+    expect(model.sharedName).toBe('Accès')
+    expect(model.bars.map((b) => b.name)).toEqual(['en voiture · Voiture', 'à vélo · Vélo'])
+    expect(model.bars.map((b) => b.territory?.nom)).toEqual(['Commune A', 'Commune A'])
+  })
+
+  it('tronque un libellé trop long avec une ellipse, sous la longueur maximale', () => {
+    expect(tronquerLibelle('Court')).toBe('Court')
+    const long = 'a'.repeat(LONGUEUR_MAX_LIBELLE + 10)
+    const coupe = tronquerLibelle(long)
+    expect(coupe.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+    expect(coupe.endsWith('…')).toBe(true)
+    expect(tronquerLibelle(long, 8)).toBe('aaaaaaa…')
+  })
+
+  it('le défaut de figure et les surcharges de nom se rendent dans le modèle (#1564)', () => {
+    const model = compose(spec({
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, names: false },
+    }, { bars: [{ ...barre(voiture), showName: true }] })).bars!
+    expect(model.namesVisible).toBe(false)
+    expect(model.bars[0]!.showName).toBe(true)
+    const avecGroupe = compose({
+      ...spec(),
+      bars: { ...bars(), bars: [{ id: 'g1', showName: false, barres: [barre(voiture)] }] },
+    }).bars!
+    expect(avecGroupe.namesVisible).toBe(true)
+    expect(avecGroupe.groupes[0]!.showName).toBe(false)
+  })
+
   it('le préfixe commun se calcule mot à mot, jamais au caractère près', () => {
     expect(prefixeCommun([
       'Réseaux à pied / vélo / voiture · Longueur — à pied ou en transports en commun',

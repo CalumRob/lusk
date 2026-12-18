@@ -73,6 +73,11 @@ export interface FigureBar {
    * (le tri peut la déplacer). Absent dans les anciens documents : dérivé.
    */
   id?: string
+  /**
+   * Le nom de la barre est-il affiché sur le dessin ? Absent = suit le défaut
+   * de la figure (`display.names`) ; prime sur ce défaut (#1564).
+   */
+  showName?: boolean
   segments: FigureBarSegment[]
 }
 
@@ -90,6 +95,11 @@ export interface FigureBarGroup {
    * Absent = le nom automatique de la première sous-barre.
    */
   libelle?: string
+  /**
+   * Le libellé du créneau est-il affiché sur le dessin ? Absent = suit le
+   * défaut de la figure (`display.names`) ; prime sur ce défaut (#1564).
+   */
+  showName?: boolean
   barres: FigureBar[]
 }
 
@@ -332,6 +342,8 @@ export interface FigureBarModel {
   defaultName?: string
   /** Vrai quand l'auteur a écrit le nom de cette barre. */
   customLabel?: boolean
+  /** Nom affiché sur le dessin ? Absent = suit le défaut de la figure (#1564). */
+  showName?: boolean
   territory: FigureBarTerritory | null
   segments: FigureBarSegmentModel[]
   /** Somme des segments disponibles ; null quand rien ne l'est. */
@@ -357,6 +369,8 @@ export interface FigureBarGroupModel {
   defaultName?: string
   /** Vrai quand l'auteur a écrit le libellé de ce créneau. */
   customLabel?: boolean
+  /** Libellé du créneau affiché sur le dessin ? Absent = suit le défaut de la figure (#1564). */
+  showName?: boolean
   barres: FigureBarModel[]
   /** L'index écrit du groupe : le tri ne le perd jamais. */
   sourceIndex: number
@@ -406,6 +420,8 @@ export interface FigureBarsModel {
   colourSource?: FigureBarNameSource | null
   /** La part commune des noms, portée par le titre de l'axe des catégories. */
   sharedName: string
+  /** Les noms de barres sont-ils affichés par défaut ? Absent = oui (#1564). */
+  namesVisible?: boolean
   unit: string | null
   minimum: number
   maximum: number

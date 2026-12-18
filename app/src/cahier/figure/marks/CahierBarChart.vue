@@ -33,7 +33,7 @@ import {
   FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_MODIFIER_NOM_LABEL, FIGURE_BARRES_NOM_AUTO_LABEL,
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
-import { sansPrefixe } from '@/cahier/figure/barres/modele'
+import { LONGUEUR_MAX_LIBELLE, nomGroupeAffiche, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
@@ -196,61 +196,148 @@ const titreTourne = computed(() => wrapRotatedAxisTitle(
 /** La part gauche des noms (Lignes) : de quoi enrouler, jamais une ellipse. */
 const zoneNoms = computed(() => Math.min(180, Math.max(104, Math.round(largeur.value * 0.34))))
 
-const creneauColonnes = computed(() => {
-  const gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
-  return Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
+/** Marge gauche d'un créneau de Colonnes : la base, ou celle qui accueille les noms inclinés à 45°. */
+function margeGaucheColonnes(inclinee: boolean): number {
+  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
+  if (!inclinee) return gauche
+  // La première étiquette inclinée file vers la gauche : sa marge lui laisse
+  // la place de s'étendre dans la Figure.
+  const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
+  for (let passe = 0; passe < 2; passe++) {
+    const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
+    gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
+  }
+  return gauche
+}
+
+/** Le créneau de Colonnes à marge gauche de base (sans l'élargissement des noms inclinés). */
+const creneauColonnes = computed(() => Math.max(
+  1,
+  largeur.value - margeGaucheColonnes(false) - MARGE.right,
+) / emplacements.value)
+
+/** Le créneau qu'aurait le même dessin avec des noms inclinés à 45°, marge élargie comprise. */
+const creneauColonnesIncline = computed(() => Math.max(
+  1,
+  largeur.value - margeGaucheColonnes(true) - MARGE.right,
+) / emplacements.value)
+
+/**
+ * Comment les noms de Colonnes sont posés : enroulés, inclinés à 45° ou
+ * verticaux. En densité automatique, les étiquettes inclinées ne sont gardées
+ * que si l'espacement perpendiculaire qu'elles auront VRAIMENT — marge gauche
+ * élargie comprise — suffit (≥ hauteur d'une ligne) ; sans cela elles passent
+ * verticales, où tout l'espace horizontal du créneau sépare les lignes : aucune
+ * étiquette n'est éclaircie silencieusement (#1564).
+ */
+type RotationNoms = 'aucune' | 'inclinee' | 'verticale'
+const rotationColonnes = computed<RotationNoms>(() => {
+  if (horizontale.value) return 'aucune'
+  // Choix explicite de l'auteur : inclinées à 45°, jamais retournées.
+  if (props.bars.inclineLabels) return 'inclinee'
+  if (creneauColonnes.value >= 52) return 'aucune'
+  return creneauColonnesIncline.value >= INTERLIGNE * Math.SQRT2 ? 'inclinee' : 'verticale'
 })
-const tourner = computed(() => !horizontale.value && (props.bars.inclineLabels || creneauColonnes.value < 52))
+/** Les noms sont tournés (inclinés ou verticaux), pas enroulés horizontalement. */
+const tourner = computed(() => rotationColonnes.value !== 'aucune')
+const inclinees = computed(() => rotationColonnes.value === 'inclinee')
+const verticales = computed(() => rotationColonnes.value === 'verticale')
 
 const maxLignes = computed(() => (horizontale.value
   ? Math.max(6, Math.floor((zoneNoms.value - 16) / LARGEUR_CARACTERE))
   : Math.max(4, Math.floor((creneauColonnes.value - 12) / LARGEUR_CARACTERE))))
 
-function couper(texte: string, max: number): string {
-  if (texte.length <= max) return texte
-  return `${texte.slice(0, Math.max(1, max - 1)).trimEnd()}…`
-}
-
 /** Enroule un nom ; au-delà du maximum, la dernière ligne est coupée. */
 function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[] {
+  const borne = Math.max(1, maxChars)
   const mots = texte.split(/\s+/).filter(Boolean)
+  // Un mot plus long que la ligne est découpé pour ne jamais déborder du cadre.
+  const morceaux: string[] = []
+  for (const mot of mots) {
+    if (mot.length <= borne) { morceaux.push(mot); continue }
+    for (let i = 0; i < mot.length; i += borne) morceaux.push(mot.slice(i, i + borne))
+  }
   const lignes: string[] = []
   let courant = ''
-  for (const mot of mots) {
+  for (const mot of morceaux) {
     const essai = courant ? `${courant} ${mot}` : mot
-    if (essai.length <= maxChars || !courant) { courant = essai; continue }
+    if (essai.length <= borne || !courant) { courant = essai; continue }
     lignes.push(courant)
     courant = mot
   }
   if (courant) lignes.push(courant)
+  if (!lignes.length) return ['']
   if (lignes.length <= maxLignesNom) return lignes
   const garde = lignes.slice(0, maxLignesNom - 1)
-  garde.push(couper(lignes.slice(maxLignesNom - 1).join(' '), maxChars))
+  garde.push(tronquerLibelle(lignes.slice(maxLignesNom - 1).join(' '), borne))
   return garde
 }
 
 /**
- * Inclinées à 45°, les étiquettes se montrent ENTIÈRES (#1369) : ni ellipse ni
- * coupe — la marge du bas (et celle de gauche pour la première barre) grandit
- * de la projection du plus long libellé, dans la Figure.
+ * La place d'une étiquette inclinée à 45° : la marge du bas (et celle de
+ * gauche) grandit de la projection du plus long libellé, dans la limite de la
+ * Figure ; au-delà, l'étiquette est tronquée pour rester dans son cadre.
  */
-const plusLongNom = computed(() => groupesDessines.value.reduce((maximum, groupe) => Math.max(maximum, groupe.name.length), 0))
+const nomsAffichesDefaut = computed(() => props.bars.namesVisible !== false)
+
+/** Le libellé d'un créneau est-il dessiné (#1564) ? */
+function nomVisible(indexGroupe: number): boolean {
+  const groupe = groupesDessines.value[indexGroupe]
+  return groupe ? nomGroupeAffiche(groupe, nomsAffichesDefaut.value) : false
+}
+
+const plusLongNom = computed(() => groupesDessines.value.reduce(
+  (maximum, groupe, index) => (nomVisible(index)
+    ? Math.max(maximum, Math.min(groupe.name.length, LONGUEUR_MAX_LIBELLE))
+    : maximum),
+  0,
+))
 const debordementIncline = computed(() => plusLongNom.value * LARGEUR_CARACTERE * Math.SQRT1_2)
+
+/** Longueur maximale d'une étiquette inclinée qui reste dans la boîte de la Figure. */
+function longueurMaxIncline(indexGroupe: number): number {
+  const y = yNom(indexGroupe)
+  const x = xNom(indexGroupe)
+  const parBas = Math.max(0, hauteurTotale.value - y - 2)
+  const parGauche = Math.max(0, x - 2)
+  const caracteres = Math.floor(Math.min(parBas, parGauche) / (LARGEUR_CARACTERE * Math.SQRT1_2))
+  return Math.max(1, Math.min(LONGUEUR_MAX_LIBELLE, caracteres))
+}
+
+/**
+ * La place maximale réservée aux noms sous le tracé : le bas de la Figure peut
+ * grandir jusqu'à cette limite, jamais écraser le tracé.
+ */
+const reserveNoms = computed(() => Math.max(96, hauteurTotale.value - HAUT - 64))
+
+/**
+ * Longueur d'un nom vertical : la hauteur du bas de Figure disponible, plafonnée
+ * par la longueur maximale d'un libellé affiché (#1564).
+ */
+const longueurMaxVerticale = computed(() => Math.max(
+  1,
+  Math.min(LONGUEUR_MAX_LIBELLE, Math.floor((reserveNoms.value - 24) / LARGEUR_CARACTERE)),
+))
 
 function lignesNom(indexGroupe: number): string[] {
   const nom = groupesDessines.value[indexGroupe]?.name ?? ''
-  if (horizontale.value) return envelopper(nom, maxLignes.value, 3)
-  if (tourner.value) return [nom]
-  return envelopper(nom, maxLignes.value, 3)
+  if (horizontale.value) return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
+  if (verticales.value) return [tronquerLibelle(nom, longueurMaxVerticale.value)]
+  if (inclinees.value) return [tronquerLibelle(nom, longueurMaxIncline(indexGroupe))]
+  return envelopper(tronquerLibelle(nom), maxLignes.value, 3)
 }
 
 const basNoms = computed(() => {
   if (horizontale.value) return MARGE.bottom
-  if (tourner.value) {
-    const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
-    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
+  if (!groupesDessines.value.some((_, i) => nomVisible(i))) return MARGE.bottom
+  if (verticales.value) {
+    return Math.min(reserveNoms.value, 24 + longueurMaxVerticale.value * LARGEUR_CARACTERE)
   }
-  const lignes = Math.max(1, ...groupesDessines.value.map((_, i) => lignesNom(i).length))
+  if (inclinees.value) {
+    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserveNoms.value)
+  }
+  const lignes = Math.max(0, ...groupesDessines.value.map((_, i) => (nomVisible(i) ? lignesNom(i).length : 0)))
+  if (!lignes) return MARGE.bottom
   return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
 })
 
@@ -259,21 +346,11 @@ const marges = computed<CahierFigureGeometry['margin']>(() => {
     const rail = rotatedAxisTitleRail(titreTourne.value, 0)
     return { top: HAUT, right: MARGE.right, bottom: MARGE.bottom, left: zoneNoms.value + rail }
   }
-  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
-  if (tourner.value) {
-    // La première étiquette inclinée file vers la gauche : sa marge lui laisse
-    // la place de s'étendre entière dans la Figure.
-    const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
-    for (let passe = 0; passe < 2; passe++) {
-      const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
-      gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
-    }
-  }
   return {
     top: HAUT,
     right: MARGE.right,
     bottom: basNoms.value,
-    left: gauche,
+    left: margeGaucheColonnes(inclinees.value),
   }
 })
 const geometrie = computed<CahierFigureGeometry>(() => ({
@@ -287,6 +364,75 @@ const zone = computed(() => ({
 }))
 /** La largeur d'un CRÉNEAU (l'emplacement d'un groupe) sur l'axe des catégories. */
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
+
+/**
+ * Quand les étiquettes ne tiennent pas toutes sans se chevaucher, on en dessine
+ * un pas régulier qui tient — la première et la dernière comprises quand la
+ * place le permet (#1564). Un seul algorithme pour Colonnes et Lignes.
+ */
+function indicesEtiquettesDessinees(
+  visibles: readonly number[],
+  espacement: number,
+  requis: number,
+): Set<number> {
+  if (!visibles.length) return new Set()
+  if (visibles.length === 1 || requis <= 0) return new Set(visibles)
+  const pas = Math.max(1, Math.ceil(requis / Math.max(espacement, 1e-9)))
+  if (pas <= 1) return new Set(visibles)
+  const premier = visibles[0]!
+  const dernier = visibles[visibles.length - 1]!
+  const intervalles = Math.floor((dernier - premier) / pas)
+  if (intervalles <= 0) return new Set([premier])
+  const choisis = new Set<number>()
+  for (let j = 0; j <= intervalles; j += 1) {
+    const cible = premier + Math.round((j * (dernier - premier)) / intervalles)
+    let meilleur = premier
+    let ecart = Infinity
+    for (const indice of visibles) {
+      const distance = Math.abs(indice - cible)
+      if (distance < ecart) { ecart = distance; meilleur = indice }
+    }
+    choisis.add(meilleur)
+  }
+  const out = new Set<number>()
+  let precedent: number | null = null
+  for (const indice of [...choisis].sort((a, b) => a - b)) {
+    if (precedent === null || indice - precedent >= pas) {
+      out.add(indice)
+      precedent = indice
+    }
+  }
+  return out
+}
+
+/**
+ * Les créneaux dont le nom est réellement dessiné : tous les visibles, sauf en
+ * Lignes ou en Colonnes si l'espacement ne suffit pas même à une police de
+ * labellisation (11 px) ; un éclaircissement régulier garde alors les premiers,
+ * les derniers et un pas qui ne se chevauche pas. En Colonnes, le mode
+ * automatique choisit la rotation qui permet de tout dessiner (`verticales`
+ * quand 45° ne tient pas) ; l'éclaircissement n'y est qu'un dernier recours
+ * quand même les noms verticaux sont plus serrés que la police (#1564).
+ */
+const indicesDessines = computed<Set<number>>(() => {
+  const visibles = groupesDessines.value.flatMap((_, index) => (nomVisible(index) ? [index] : []))
+  if (!visibles.length) return new Set<number>()
+  if (horizontale.value) {
+    const hauteur = Math.max(...visibles.map((index) => lignesNom(index).length * INTERLIGNE))
+    return indicesEtiquettesDessinees(visibles, creneau.value, hauteur)
+  }
+  if (verticales.value) {
+    return indicesEtiquettesDessinees(visibles, creneau.value, INTERLIGNE)
+  }
+  if (inclinees.value) {
+    return indicesEtiquettesDessinees(visibles, creneau.value, INTERLIGNE * Math.SQRT2)
+  }
+  return new Set(visibles)
+})
+
+function etiquetteDessinee(indexGroupe: number): boolean {
+  return indicesDessines.value.has(indexGroupe)
+}
 /**
  * La disposition des sous-barres de chaque créneau (#1452, #1482) : rectangles
  * dessinés, zones de survol étendues et découpage pointeur dérivés de la même
@@ -410,6 +556,11 @@ function yNom(indexGroupe: number): number {
 function xNom(indexGroupe: number): number {
   return horizontale.value ? marges.value.left - 14 : centre(indexGroupe)
 }
+/** Rotation d'un nom de Colonne : -45° incliné (vers la gauche), -90° vertical (vers le bas). */
+function transformNom(indexGroupe: number): string | undefined {
+  if (horizontale.value || !tourner.value) return undefined
+  return `${inclinees.value ? 'rotate(-45' : 'rotate(-90'} ${xNom(indexGroupe)} ${yNom(indexGroupe)})`
+}
 
 /** Le crochet d'un créneau multi-sous-barres (#1452) : sous le tracé (Colonnes) ou à gauche des noms (Lignes). */
 function crochet(indexGroupe: number): string {
@@ -442,11 +593,16 @@ const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltip
   // Dans un créneau à plusieurs sous-barres, le sous-titre porte aussi le nom du créneau (#1452).
   const lieu = actif.value === null ? null : localisateur(actif.value)
   const groupe = lieu ? groupesDessines.value[lieu.indexGroupe] : null
-  const parties = [
+  const parties = [...new Set([
     groupe && groupe.barres.length > 1 ? groupe.name : null,
     barre.territory?.nom ?? null,
-  ].filter(Boolean)
-  return { title: barre.name, subtitle: parties.length ? parties.join(' · ') : undefined, rows }
+  ].filter((partie): partie is string => Boolean(partie)))]
+  const sousTitre = parties.join(' · ')
+  return {
+    title: barre.name,
+    subtitle: sousTitre && sousTitre !== barre.name ? sousTitre : undefined,
+    rows,
+  }
 })
 
 const ancre = computed(() => {
@@ -897,7 +1053,9 @@ const description = computed(() => {
               class="cahier-barres__groupe"
               :data-groupe="groupe.id"
               :data-groupe-index="indexGroupe"
+              :aria-label="groupe.name"
             >
+              <title v-if="!etiquetteDessinee(indexGroupe)">{{ groupe.name }}</title>
               <!-- Aucun crochet statique dans la figure rendue (#1452 revue) : il ne paraît que
                    comme aperçu du geste de regroupement dans la toile, sur le créneau visé au centre. -->
               <path
@@ -920,7 +1078,7 @@ const description = computed(() => {
                 :data-indisponible="barre.missing ? '' : undefined"
                 :tabindex="interactive ? 0 : undefined"
                 :role="interactive ? 'button' : undefined"
-                :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
+                :aria-label="`${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}`"
                 :aria-pressed="interactive ? estSelectionnee(barre) : undefined"
                 @keydown.enter.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
                 @keydown.space.prevent="selectionner(indexPlat(indexGroupe, indexSousBarre))"
@@ -972,17 +1130,18 @@ const description = computed(() => {
               </g>
 
               <text
+                v-if="etiquetteDessinee(indexGroupe)"
                 class="cahier-barres__nom cahier-figure-tick-label"
                 :class="{ 'cahier-barres__nom--editable': peutEditerNom }"
                 :data-nom-barre="groupe.barres.length === 1 && !groupe.customLabel ? (groupe.barres[0]!.id ?? groupe.barres[0]!.key) : undefined"
                 :data-nom-groupe="groupe.barres.length > 1 || groupe.customLabel ? groupe.id : undefined"
                 :tabindex="peutEditerNom ? 0 : undefined"
                 :role="peutEditerNom ? 'button' : undefined"
-                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${groupe.name}` : undefined"
+                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${groupe.name}` : groupe.name"
                 :x="xNom(indexGroupe)"
                 :y="yNom(indexGroupe)"
                 :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
-                :transform="!horizontale && tourner ? `rotate(-45 ${centre(indexGroupe)} ${yNom(indexGroupe)})` : undefined"
+                :transform="transformNom(indexGroupe)"
                 @pointerdown="onTickPointerDown"
                 @click.stop="debuterEditionGroupe(indexGroupe)"
                 @keydown.stop.enter.prevent="debuterEditionGroupe(indexGroupe)"

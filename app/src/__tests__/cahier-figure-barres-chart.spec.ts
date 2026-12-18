@@ -5,11 +5,52 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import type { FigureBarGroupModel, FigureBarModel, FigureBarsModel } from '@/cahier/figure/barres/types'
+import { LONGUEUR_MAX_LIBELLE, tronquerLibelle } from '@/cahier/figure/core/noms'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
+import { cellKey } from '@/atelier/state'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { domRect } from './helpers/domRect'
+
+/** Rend une largeur mesurée réelle à un composant dont la toile lit `clientWidth`. */
+async function avecLargeur<T>(largeur: number, fn: () => Promise<T> | T): Promise<T> {
+  const proto = HTMLElement.prototype as unknown as { clientWidth?: number }
+  const desc = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => largeur })
+  try {
+    return await fn()
+  } finally {
+    if (desc) Object.defineProperty(proto, 'clientWidth', desc)
+    else delete proto.clientWidth
+  }
+}
+
+/** `nombre` barres dont le nom fait exactement `longueur` caractères (plafond affiché). */
+function barresEnNombre(nombre: number, longueur = LONGUEUR_MAX_LIBELLE): FigureBarModel[] {
+  return Array.from({ length: nombre }, (_, i) => ({
+    ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i,
+    name: `Territoire ${String(i).padStart(2, '0')} ${'é'.repeat(longueur)}`.slice(0, longueur),
+  }))
+}
+
+async function monterBarres(bars: readonly FigureBarModel[], largeur: number, heightPx?: number) {
+  return avecLargeur(largeur, async () => {
+    const w = mount(CahierBarChart, {
+      props: {
+        bars: modele({ bars: [...bars] }),
+        height: 'normal',
+        ...(heightPx === undefined ? {} : { heightPx }),
+      },
+    })
+    await nextTick()
+    return w
+  })
+}
 
 function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
   const fusionne: FigureBarsModel = {
@@ -342,7 +383,318 @@ describe('CahierBarChart', () => {
     expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
   })
 
-  it('inclinée, une étiquette longue se montre entière : la marge du bas grandit, jamais d’ellipse', () => {
+  it('en lecteur, chaque étiquette dessinée porte son nom complet en aria-label (#1564)', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele() } })
+    expect(wrapper.find('[data-nom-barre="b1"]').attributes('aria-label')).toBe('Accès en voiture')
+    const modeleVue = mount(CahierBarChart, { props: { bars: modele(), editableLabels: true } })
+    expect(modeleVue.find('[data-nom-barre="b1"]').attributes('aria-label')).toContain('Accès en voiture')
+  })
+
+  it('l’infobulle ne répète pas le titre quand le nom est déjà le territoire (#1564)', async () => {
+    const barre = {
+      ...modele().bars[0]!,
+      name: 'Commune A',
+      territory: { id: '22001', type: 'commune', nom: 'Commune A' },
+    }
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: [barre, modele().bars[1]!] }) },
+    })
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const infobulle = wrapper.find('.cahier-figure-tooltip')
+    expect(infobulle.text()).toContain('Commune A')
+    expect(infobulle.find('.cahier-figure-tooltip-subtitle').exists()).toBe(false)
+  })
+
+  it('sans noms (#1564) : aucun libellé dessiné, mais le nom reste dans l’infobulle', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele({ namesVisible: false }) } })
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(0)
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain('Accès en voiture')
+  })
+
+  it('une surcharge de barre prime sur le défaut de figure, et une surcharge de créneau prime sur ses barres', () => {
+    const barres = [{ ...modele().bars[0]!, showName: true }, modele().bars[1]!]
+    const seule = mount(CahierBarChart, { props: { bars: modele({ namesVisible: false, bars: barres }) } })
+    expect(seule.findAll('.cahier-barres__nom')).toHaveLength(1)
+    expect(seule.find('[data-nom-barre="b1"]').exists()).toBe(true)
+    const base = modele()
+    const groupes = base.groupes.map((groupe, i) => (i === 0 ? { ...groupe, showName: false } : groupe))
+    const masque = mount(CahierBarChart, { props: { bars: modele({ groupes, bars: barres }) } })
+    expect(masque.find('[data-nom-barre="b1"]').exists()).toBe(false)
+    expect(masque.find('[data-nom-barre="b2"]').exists()).toBe(true)
+  })
+
+  it('un nom très long est tronqué avec une ellipse, et son nom complet reste dans l’infobulle et le titre SVG', async () => {
+    const long = 'Résidences principales dans la commune et ses alentours immédiats'
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: [{ ...modele().bars[0]!, name: long }, modele().bars[1]!] }) },
+    })
+    const etiquette = wrapper.find('[data-nom-barre="b1"]')
+    const texteAffiche = etiquette.findAll('tspan').map((tspan) => tspan.text()).join(' ')
+    expect(texteAffiche).toContain('…')
+    expect(texteAffiche.length).toBeLessThan(long.length)
+    expect(etiquette.find('title').text()).toBe(long)
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain(long)
+  })
+
+  it('avec 61 barres dans un aperçu bas, les étiquettes inclinées restent dans la boîte de la figure', () => {
+    const long = 'CA de la Presqu’île de Guérande'
+    const barres = Array.from({ length: 61 }, (_, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `${long} ${i}`,
+    }))
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: barres, inclineLabels: true }), height: 'normal', heightPx: 170 },
+    })
+    const viewBox = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number)
+    const largeur = viewBox[2]!
+    const hauteur = viewBox[3]!
+    const etiquettes = wrapper.findAll('.cahier-barres__nom')
+    // Les étiquettes trop serrées sont éclaircies : aucune ne chevauche sa voisine.
+    expect(etiquettes.length).toBeLessThan(61)
+    expect(etiquettes.length).toBeGreaterThan(0)
+    let tronquee = false
+    const abscisses: number[] = []
+    for (const etiquette of etiquettes) {
+      const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+      if (texte.includes('…')) tronquee = true
+      const x = Number(etiquette.attributes('x'))
+      const y = Number(etiquette.attributes('y'))
+      const transform = etiquette.attributes('transform') ?? ''
+      if (transform.includes('rotate(-45')) {
+        const longeurPx = texte.length * 7.4 * Math.SQRT1_2
+        expect(x - longeurPx).toBeGreaterThanOrEqual(0)
+        expect(y + longeurPx).toBeLessThanOrEqual(hauteur)
+      }
+      expect(x).toBeLessThanOrEqual(largeur)
+      expect(etiquette.find('title').text()).toContain(long)
+      abscisses.push(x)
+    }
+    abscisses.sort((a, b) => a - b)
+    for (let i = 1; i < abscisses.length; i += 1) {
+      expect((abscisses[i]! - abscisses[i - 1]!) * Math.SQRT1_2).toBeGreaterThanOrEqual(11)
+    }
+    // Chaque barre garde son nom complet en titre ou aria, même sans étiquette dessinée.
+    const groupes = wrapper.findAll('[data-groupe]')
+    expect(groupes).toHaveLength(61)
+    for (const groupe of groupes) {
+      expect(groupe.attributes('aria-label')).toContain(long)
+      expect(groupe.find('title').text()).toContain(long)
+    }
+    const barresRendues = wrapper.findAll('.cahier-barres__barre')
+    expect(barresRendues).toHaveLength(61)
+    for (const barre of barresRendues) {
+      expect(barre.attributes('aria-label')).toContain(long)
+    }
+    expect(tronquee).toBe(true)
+  })
+
+  it('en Lignes avec 61 barres, les noms restent dans la boîte de la figure', () => {
+    const long = 'CA de la Presqu’île de Guérande et alentours'
+    const barres = Array.from({ length: 61 }, (_, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `${long} ${i}`,
+    }))
+    const wrapper = mount(CahierBarChart, {
+      props: { bars: modele({ bars: barres, orientation: 'lignes' }), height: 'normal', heightPx: 170 },
+    })
+    const [, , , hauteur] = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number) as [number, number, number, number]
+    const etiquettes = wrapper.findAll('.cahier-barres__nom')
+    // Les étiquettes trop serrées sont éclaircies pour ne plus se chevaucher.
+    expect(etiquettes.length).toBeLessThan(61)
+    expect(etiquettes.length).toBeGreaterThan(0)
+    const boites: Array<{ centre: number; hauteur: number; x: number; lignes: number }> = []
+    for (const etiquette of etiquettes) {
+      const x = Number(etiquette.attributes('x'))
+      const y = Number(etiquette.attributes('y'))
+      const lignes = etiquette.findAll('tspan')
+      const plusLongue = Math.max(...lignes.map((ligne) => ligne.text().length))
+      expect(x - plusLongue * 7.4).toBeGreaterThanOrEqual(0)
+      expect(y + (lignes.length - 1) * 13).toBeLessThanOrEqual(hauteur)
+      boites.push({
+        centre: y - 4 + (lignes.length - 1) * 6.5,
+        hauteur: (lignes.length - 1) * 13 + 11,
+        x,
+        lignes: lignes.length,
+      })
+    }
+    boites.sort((a, b) => a.centre - b.centre)
+    for (let i = 1; i < boites.length; i += 1) {
+      expect(boites[i]!.centre - boites[i - 1]!.centre)
+        .toBeGreaterThanOrEqual((boites[i]!.hauteur + boites[i - 1]!.hauteur) / 2)
+    }
+    for (const groupe of wrapper.findAll('[data-groupe]')) {
+      expect(groupe.attributes('aria-label')).toContain(long)
+      expect(groupe.find('title').text()).toContain(long)
+    }
+  })
+
+  it('sur une figure large, les 61 noms de Colonnes sont tous dessinés, verticaux et sans chevauchement (#1564)', async () => {
+    const noms = Array.from({ length: 61 }, (_, i) => `CA de la Presqu'île de Guérande ${i}`)
+    const barres = noms.map((name, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name,
+    }))
+    // Aperçu de dialogue (996 × 170) et figure de page / lecteur (1010 × 340).
+    const cas = [
+      { largeur: 996, hauteur: 170, heightPx: 170 },
+      { largeur: 1010, hauteur: 340, heightPx: undefined },
+    ] as const
+    for (const { largeur, hauteur, heightPx } of cas) {
+      const wrapper = await avecLargeur(largeur, async () => {
+        const w = mount(CahierBarChart, {
+          props: {
+            bars: modele({ bars: barres }),
+            height: 'normal',
+            ...(heightPx === undefined ? {} : { heightPx }),
+          },
+        })
+        await nextTick()
+        return w
+      })
+      const viewBox = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number)
+      expect(viewBox[2]).toBe(largeur)
+      expect(viewBox[3]).toBe(hauteur)
+      const etiquettes = wrapper.findAll('.cahier-barres__nom')
+      // Aucun éclaircissement silencieux : les 61 EPCI ont leur nom.
+      expect(etiquettes).toHaveLength(61)
+      const abscisses: number[] = []
+      for (const etiquette of etiquettes) {
+        expect(etiquette.attributes('transform')).toContain('rotate(-90')
+        const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+        expect(texte.endsWith('…')).toBe(true)
+        expect(texte.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+        expect(etiquette.find('title').text()).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
+        expect(etiquette.attributes('aria-label')).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
+        const x = Number(etiquette.attributes('x'))
+        const y = Number(etiquette.attributes('y'))
+        // Le nom vertical descend dans la marge du bas, jamais hors figure.
+        expect(x - 11).toBeGreaterThanOrEqual(0)
+        expect(y).toBeGreaterThan(0)
+        expect(y + texte.length * 7.4).toBeLessThanOrEqual(hauteur)
+        abscisses.push(x)
+      }
+      abscisses.sort((a, b) => a - b)
+      for (let i = 1; i < abscisses.length; i += 1) {
+        expect(abscisses[i]! - abscisses[i - 1]!).toBeGreaterThanOrEqual(11)
+      }
+      expect(wrapper.findAll('[data-groupe]')).toHaveLength(61)
+      expect(wrapper.findAll('[data-barre]')).toHaveLength(61)
+      expect(wrapper.find('[data-groupe]').attributes('aria-label')).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
+      wrapper.unmount()
+    }
+  })
+
+  it('rotation automatique : 44 à 61 barres de 30 caractères dessinent tous les noms, contenus, en 996 et 1010 px (#1564)', async () => {
+    const cas = [
+      { largeur: 996, hauteur: 170, heightPx: 170 },
+      { largeur: 1010, hauteur: 340, heightPx: undefined },
+    ] as const
+    for (const { largeur, hauteur, heightPx } of cas) {
+      for (const nombre of [44, 45, 46, 48, 50, 51, 61]) {
+        const barres = barresEnNombre(nombre)
+        expect(barres[0]!.name).toHaveLength(LONGUEUR_MAX_LIBELLE)
+        const wrapper = await monterBarres(barres, largeur, heightPx)
+        const etiquettes = wrapper.findAll('.cahier-barres__nom')
+        // La rotation choisie est celle qui tient réellement : aucun éclaircissement.
+        expect(etiquettes, `${nombre} barres à ${largeur}px`).toHaveLength(nombre)
+        expect(wrapper.findAll('[data-groupe]')).toHaveLength(nombre)
+        for (const etiquette of etiquettes) {
+          const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+          expect(texte.length).toBeGreaterThan(0)
+          expect(texte.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+          const x = Number(etiquette.attributes('x'))
+          const y = Number(etiquette.attributes('y'))
+          const transform = etiquette.attributes('transform') ?? ''
+          if (transform.includes('rotate(-90')) {
+            expect(x - 11).toBeGreaterThanOrEqual(0)
+            expect(y + texte.length * 7.4).toBeLessThanOrEqual(hauteur)
+          } else {
+            expect(transform).toContain('rotate(-45')
+            const longueur = texte.length * 7.4 * Math.SQRT1_2
+            expect(x - longueur).toBeGreaterThanOrEqual(-0.5)
+            expect(y + longueur).toBeLessThanOrEqual(hauteur + 0.5)
+          }
+        }
+        wrapper.unmount()
+      }
+    }
+  })
+
+  it('invariant : en Colonnes automatiques, aucun nom n’est éclairci tant que le créneau vertical tient la hauteur de ligne (#1564)', async () => {
+    const tailles = [30, 40, 44, 45, 46, 48, 50, 51, 55, 61, 68, 69, 70, 71]
+    for (const [largeur, hauteur] of [[996, 170], [1010, 340]] as const) {
+      for (const nombre of tailles) {
+        const wrapper = await monterBarres(barresEnNombre(nombre), largeur, hauteur === 170 ? 170 : undefined)
+        const etiquettes = wrapper.findAll('.cahier-barres__nom')
+        // Créneau vertical réalisé = largeur utile (marge gauche de base 64, droite 26) / emplacements.
+        const creneauVertical = (largeur - 64 - 26) / nombre
+        if (creneauVertical >= 13) {
+          expect(etiquettes, `${nombre} barres à ${largeur}px`).toHaveLength(nombre)
+        } else {
+          expect(etiquettes.length, `${nombre} barres à ${largeur}px`).toBeLessThan(nombre)
+        }
+        wrapper.unmount()
+      }
+    }
+  })
+
+  it('figure publiée (lecteur, DocumentRenderer) : les noms longs sont tronqués comme dans l’éditeur (#1564)', () => {
+    const long1 = 'CC Auray Quiberon Terre Atlantique'
+    const long2 = "CC de l'Oust à Brocéliande Communauté"
+    const reference: Territoire[] = [
+      { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001' },
+      { territoire: '22002', type: 'commune', nom: 'Commune B', departement: '22', epci: '200000001' },
+    ]
+    const CELL = { resource: 'indicateur', coordinates: {} }
+    const discovery = [{ resource_id: 'indicateur', label: 'Indicateur', unit: '', cellule: { coordinates: [] } }]
+    const cohorts = [{
+      key: `${cellKey(CELL)}|commune`, cell: CELL, level: 'commune',
+      availability: { status: 'available' },
+      values: [
+        { territory: '22001', type: 'commune', nom: 'Commune A', value: 10, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'Commune B', value: 20, status: 'measured', sources: [] },
+      ],
+    }]
+    const spec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+      texts: {},
+      bars: {
+        bars: [
+          { id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'commune', id: '22001' } }] }] },
+          { id: 'g2', barres: [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] }] },
+        ],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+        labels: { b1: long1, b2: long2 },
+      },
+    } as CahierFigureSpec
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'figure', attrs: { id: 'f1', spec, width: 'full', height: 'normal' }, content: [] }],
+    } as any
+    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts: cohorts as any, discovery: discovery as any } })
+    for (const [barId, long] of [['b1', long1], ['b2', long2]] as const) {
+      const etiquette = wrapper.find(`[data-nom-barre="${barId}"]`)
+      const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join(' ')
+      expect(texte).toBe(tronquerLibelle(long))
+      expect(texte.endsWith('…')).toBe(true)
+      expect(etiquette.find('title').text()).toBe(long)
+      expect(etiquette.attributes('aria-label')).toBe(long)
+    }
+    expect(wrapper.find('[data-barre="0"]').attributes('aria-label')).toBe(long1)
+    wrapper.unmount()
+  })
+
+  it('avec 5 barres, toutes les étiquettes ordinaires sont dessinées (#1564)', () => {
+    const barres = Array.from({ length: 5 }, (_, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `Territoire ${i + 1}`,
+    }))
+    for (const orientation of ['colonnes', 'lignes'] as const) {
+      const wrapper = mount(CahierBarChart, { props: { bars: modele({ bars: barres, orientation }) } })
+      expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(5)
+    }
+  })
+
+  it('inclinée, une étiquette longue est tronquée au maximum affiché : la marge du bas grandit pour la loger', () => {
     const long = 'Résidences principales dans la commune'
     const incline = mount(CahierBarChart, {
       props: {
@@ -353,8 +705,11 @@ describe('CahierBarChart', () => {
       },
     })
     const etiquette = incline.find('[data-nom-barre="b1"]')
-    expect(etiquette.text()).toContain(long)
-    expect(etiquette.text()).not.toContain('…')
+    const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+    expect(texte).toBe(tronquerLibelle(long))
+    expect(texte.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+    expect(texte.endsWith('…')).toBe(true)
+    expect(etiquette.find('title').text()).toBe(long)
     const boite = incline.emitted('geometry')!.at(-1)![0] as { bottomMargin: number }
     expect(boite.bottomMargin).toBeGreaterThan(96)
   })

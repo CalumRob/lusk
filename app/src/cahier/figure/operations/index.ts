@@ -10,7 +10,10 @@
 import { specAvecCouleurs, specSansEncodage, specApresEditionFigure } from '../couleurFigure'
 import { avecSousTitreActiveSiFiltreAjoute } from '../core/filtre'
 import { memeSourceFigure } from '../core/source'
-import { appliquerFiltreSegments, changerBarres, type ChangementBarres } from '../barres/brouillon'
+import {
+  appliquerFiltreSegments, changerBarres, definirNomVisibleBarre, definirNomVisibleGroupe,
+  type ChangementBarres,
+} from '../barres/brouillon'
 import { changerCourbe, type ChangementCourbe } from '../courbe/brouillon'
 import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
@@ -163,6 +166,33 @@ export function definirAffichage(
   valeur: boolean,
 ): CahierFigureSpec {
   return { ...spec, display: { ...spec.display, [cle]: valeur } }
+}
+
+/** Affiche ou masque tous les noms de barres de la figure (#1564). */
+export function definirNomsVisibles(spec: CahierFigureSpec, visible: boolean): CahierFigureSpec {
+  return definirAffichage(spec, 'names', visible)
+}
+
+/** Affiche ou masque le nom d'une barre (#1564) ; `null` rend au défaut de la figure. */
+export function definirNomBarreVisible(
+  spec: CahierFigureSpec,
+  barId: string,
+  visible: boolean | null,
+): CahierFigureSpec {
+  if (spec.mark !== 'bar' || !spec.bars) return spec
+  const bars = definirNomVisibleBarre(spec.bars, barId, visible)
+  return bars === spec.bars ? spec : { ...spec, bars }
+}
+
+/** Affiche ou masque le libellé d'un créneau (#1564) ; `null` rend au défaut de la figure. */
+export function definirNomGroupeVisible(
+  spec: CahierFigureSpec,
+  groupeId: string,
+  visible: boolean | null,
+): CahierFigureSpec {
+  if (spec.mark !== 'bar' || !spec.bars) return spec
+  const bars = definirNomVisibleGroupe(spec.bars, groupeId, visible)
+  return bars === spec.bars ? spec : { ...spec, bars }
 }
 
 /** Retire le filtre de figure entier (les filtres de segments restent). */

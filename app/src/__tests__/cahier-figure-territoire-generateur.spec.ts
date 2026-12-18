@@ -10,6 +10,7 @@ import { documentInvalidPath } from '@/cahier/document'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { compterMembresGenerateur, libelleTerritoireBinding, resoudreTerritoire, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { nomBarreEcrite, nomSerieEcrite } from '@/cahier/figure/core/noms'
 import { figureReads, planFigureReads } from '@/cahier/figure/read'
 import { combinerFiltresEt, resoudreFiltre, texteAppercuFiltre, type FiltreSpecData } from '@/cahier/figure/core/filtre'
 import { definirTerritoire, definirTerritoireBarres, developperSegment, replierSegment } from '@/cahier/figure/barres/brouillon'
@@ -789,11 +790,48 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
     expect(bars.bars.every((b) => b.segments[0]!.alpha === 45)).toBe(true)
     expect(bars.bars.every((b) => b.segments[0]!.fill.includes(' 45%, transparent)'))).toBe(true)
-    // Même Cellule sur deux membres : les noms se distinguent par leur territoire.
-    expect(bars.bars.map((b) => b.name)).toEqual([
-      'Indicateur · Commune A',
-      'Indicateur · Commune B',
-    ])
+    // Même Cellule sur deux membres : la part commune monte au titre, chaque membre montre son territoire.
+    expect(bars.bars.map((b) => b.name)).toEqual(['Commune A', 'Commune B'])
+  })
+
+  it('le nom auto d’une unité génératrice vient de la part commune ou de sa Cellule parente, jamais d’un membre (#1564)', () => {
+    const spec = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
+      {},
+      { nameSource: 'cellule' },
+    )
+    const bars = composerBarres(spec)
+    expect(bars.sharedName).toBe('Indicateur')
+    expect(nomBarreEcrite(spec.bars!, bars, 'b1')).toEqual({ nom: 'Indicateur', nomAutomatique: 'Indicateur' })
+    // Source Territoire : part commune vide, repli sur le libellé de la Cellule parente.
+    const parTerritoire = figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
+      {},
+      { nameSource: 'territoire' },
+    )
+    const barsTerritoire = composerBarres(parTerritoire)
+    expect(barsTerritoire.sharedName).toBe('')
+    expect(nomBarreEcrite(parTerritoire.bars!, barsTerritoire, 'b1', { discovery: DISCOVERY }))
+      .toEqual({ nom: 'Indicateur', nomAutomatique: 'Indicateur' })
+    const specCourbe = figureCourbe(
+      [{ id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }],
+      {},
+      { nameSource: 'cellule' },
+    )
+    const courbe = composerCourbe(specCourbe)
+    expect(courbe.sharedName).toBe('Accès aux équipements')
+    expect(nomSerieEcrite(specCourbe.courbe!, courbe, 'gen'))
+      .toEqual({ nom: 'Accès aux équipements', nomAutomatique: 'Accès aux équipements' })
+  })
+
+  it('une barre génératrice qui masque son nom (#1564) le transmet à ses membres', () => {
+    const bars = composerBarres(figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { showName: false })])],
+      {},
+      { nameSource: 'cellule' },
+    ))
+    expect(bars.bars).toHaveLength(2)
+    expect(bars.bars.every((b) => b.showName === false)).toBe(true)
   })
 
   it('renommer une sous-barre génératrice propage son nom écrit tel quel à ses membres, sans suffixe ; créneau auto et auto restent (#1488)', () => {
@@ -805,7 +843,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const bars = composerBarres(base)
     expect(bars.bars.map((b) => b.name)).toEqual(['Mon nom', 'Mon nom'])
     expect(bars.bars.every((b) => b.customLabel)).toBe(true)
-    expect(bars.bars.map((b) => b.defaultName)).toEqual(['Indicateur · Commune A', 'Indicateur · Commune B'])
+    expect(bars.bars.map((b) => b.defaultName)).toEqual(['Commune A', 'Commune B'])
     // #1452 : le nom auto du créneau suit sa première sous-barre.
     expect(bars.groupes![0]!.name).toBe(bars.bars[0]!.name)
     // Un libellé de créneau écrit reste maître du nom du créneau.
@@ -816,7 +854,7 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(composerBarres({ ...base, bars: avecCreneau }).groupes![0]!.name).toBe('Mon créneau')
     // Sans nom écrit sur le parent, les membres reprennent leurs noms automatiques.
     const auto = composerBarres({ ...base, bars: { ...base.bars!, labels: undefined } })
-    expect(auto.bars.map((b) => b.name)).toEqual(['Indicateur · Commune A', 'Indicateur · Commune B'])
+    expect(auto.bars.map((b) => b.name)).toEqual(['Commune A', 'Commune B'])
     expect(auto.groupes![0]!.name).toBe(auto.bars[0]!.name)
     // Source Territoire : le nom écrit reste tel quel sur chaque membre, jamais suffixé.
     const parTerritoire = composerBarres(figureBarres(
@@ -905,10 +943,7 @@ describe('expansion modèle Courbes (#1487)', () => {
     expect(courbe.legend.map((e) => e.label)).toEqual(['Mon nom'])
     expect(courbe.sharedName).toBe('Mon nom')
     expect(courbe.series.every((s) => s.customLabel)).toBe(true)
-    expect(courbe.series.map((s) => s.defaultName)).toEqual([
-      'Accès aux équipements · Commune A',
-      'Accès aux équipements · Commune B',
-    ])
+    expect(courbe.series.map((s) => s.defaultName)).toEqual(['Commune A', 'Commune B'])
     // Filtré à une seule commune membre : le nom écrit reste tel quel.
     const seule = composerCourbe(figureCourbe([gen], { filtre: rural }, {
       nameSource: 'cellule', labels: { gen: 'Mon nom' },
