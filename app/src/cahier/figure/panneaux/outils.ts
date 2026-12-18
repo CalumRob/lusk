@@ -1,4 +1,5 @@
 import { compterMembresGenerateur, regionDeLaReference, sourceDeBinding } from '../core/generateur'
+import { estChoixSourceCouleur } from '../core/source'
 import { resoudreFiltre, type FiltreSpecData } from '../core/filtre'
 import type { FigureTerritoryBinding } from '../barres/types'
 import type { Territoire } from '@/payload/types'
@@ -90,17 +91,13 @@ export function basculerOngletToile(env: EnvironnementPanneau, id: string): void
 /** La Couleur d'une marque à toile est-elle restée sur son défaut ({ kind: 'source', par: 'cellule' }) ? */
 export function couleurToileEstDefaut(env: EnvironnementPanneau): boolean {
   const colour = env.encodagesActifs().colour
-  if (!colour || !('kind' in colour)) return false
-  const c = colour as { kind: string; par?: string }
-  return c.kind === 'source' && c.par === 'cellule'
+  return estChoixSourceCouleur(colour) && colour.par === 'cellule'
 }
 
 /** Les deux choix « par territoire » / « par indicateur » de la Couleur d'une marque à toile. */
 export function sourcesCouleurToile(env: EnvironnementPanneau): readonly { par: FigureCouleurSourcePar; label: string; actif: boolean }[] {
-  const cell = env.encodagesActifs().colour
-  const sourcePar = cell && 'kind' in cell && (cell as { kind: string }).kind === 'source'
-    ? (cell as { par?: string }).par
-    : null
+  const colour = env.encodagesActifs().colour
+  const sourcePar = estChoixSourceCouleur(colour) ? colour.par : null
   return [
     { par: 'territoire', label: FIGURE_COULEUR_PAR_TERRITOIRE_LABEL, actif: sourcePar === 'territoire' },
     { par: 'cellule', label: FIGURE_COULEUR_PAR_INDICATEUR_LABEL, actif: sourcePar === 'cellule' },

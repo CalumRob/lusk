@@ -54,6 +54,7 @@ import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
+import { estChoixSourceCouleur, estReferenceCouleur } from './core/source'
 import {
   copieFiltre, erreurExpressionDeFiltre, filtreVide, partieBarsVide, partieCourbeVide,
 } from './panneaux'
@@ -448,10 +449,10 @@ function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
 function celluleValide(cell: FigureColourSource | null | undefined, niveau: FigureLevel = niveauActif.value): boolean {
   if (!cell) return false
   // Choix par territoire / indicateur (#1539) : toujours valide.
-  if ('kind' in cell && (cell as { kind: string }).kind === 'source') return true
+  if (estChoixSourceCouleur(cell)) return true
   // Une référence vaut par son attribut du registre, au niveau courant (#1369 r17).
-  if ('kind' in cell) {
-    const attribut = attributReference((cell as { attribute?: string }).attribute ?? '')
+  if (estReferenceCouleur(cell)) {
+    const attribut = attributReference(cell.attribute)
     return Boolean(attribut && attribut.niveaux.includes(niveau))
   }
   const resource = props.discovery.find((r) => r.resource_id === cell.resource)
@@ -479,7 +480,7 @@ const referencesCouleur = computed(() => {
 })
 const referenceChoisie = computed(() => {
   const cell = encodagesActifs.value.colour
-  return cell && 'kind' in cell && cell.kind === 'reference' ? (cell as { attribute: string }).attribute : null
+  return estReferenceCouleur(cell) ? cell.attribute : null
 })
 function choisirReference(attribute: string): void {
   appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', { kind: 'reference', attribute }))
@@ -523,7 +524,7 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
   resetDetail()
   if (!enc) return
   const cell = encodagesActifs.value[enc]
-  if (!cell || 'kind' in cell) return
+  if (!cell || estChoixSourceCouleur(cell) || estReferenceCouleur(cell)) return
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res || !niveauAutorise(res, niveauActif.value)) return
   selectedResourceId.value = res.resource_id
@@ -558,12 +559,10 @@ function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?
 function encodingStateLabel(enc: FigureEncoding): string {
   const cell = encodagesActifs.value[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
-  if ('kind' in cell && (cell as { kind: string }).kind === 'reference') return attributReference((cell as { attribute: string }).attribute)?.label ?? FIGURE_CHOISIR_LABEL
-  if ('kind' in cell && (cell as { kind: string }).kind === 'source') {
-    const par = (cell as { kind: 'source'; par: string }).par
-    return par === 'territoire' ? FIGURE_COULEUR_PAR_TERRITOIRE_LABEL : FIGURE_COULEUR_PAR_INDICATEUR_LABEL
+  if (estReferenceCouleur(cell)) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
+  if (estChoixSourceCouleur(cell)) {
+    return cell.par === 'territoire' ? FIGURE_COULEUR_PAR_TERRITOIRE_LABEL : FIGURE_COULEUR_PAR_INDICATEUR_LABEL
   }
-  if ('kind' in cell) return FIGURE_CHOISIR_LABEL
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res) return FIGURE_CHOISIR_LABEL
   const lbl = celluleLabel(res, cell)
@@ -676,7 +675,7 @@ function validate(): void {
       }
     }
     const cell = brouillons.value[MARQUE_DEFAUT].encodings.colour
-    if (!cell || 'kind' in cell || !celluleValide(cell)) return
+    if (!cell || estChoixSourceCouleur(cell) || estReferenceCouleur(cell) || !celluleValide(cell)) return
     emit('choisirVariable', cell)
     return
   }
