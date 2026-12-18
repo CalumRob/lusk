@@ -56,7 +56,8 @@ restore test runs on the PC into `lusk_it_backup_check`, never on the Pi.
 `lusk_it_v2` and `lusk_it_volume` roles on `127.0.0.1`), so a connection that forgets to set
 `PGPASSFILE`, or names the wrong database, can never authenticate to `lusk_v2`. The serving
 credential(s) for `lusk_v2` only live alone in `%APPDATA%\PostgreSQL\pgpass-prod.conf` (the v1
-`lusk:lusk_publisher` line was removed by the owner on 2026-12-18). Only the owner points
+`lusk:lusk_publisher` line may remain in it: it is inert since database `lusk` and role
+`lusk_publisher` were dropped on 2026-12-18; the serving credential in use is `lusk_v2`'s). Only the owner points
 `PGPASSFILE` at it, process-scoped, in the window doing owner-only work (publication, Pi
 operations). Agents never set `PGPASSFILE` to `pgpass-prod.conf`, never read it, and never add a
 `lusk_v2` line to the default file. Never persist `PGPASSFILE` as a user or machine variable.
@@ -164,8 +165,9 @@ and `lusk_it_contract` were dropped (`lusk_rehearsal` did not exist); roles `lus
 `lusk_publisher`, `lusk_it_contract_read`, `lusk_it_contract_pub` were dropped. Remaining on
 the Pi: `lusk_v2` (owner `lusk_v2_publisher`), roles `lusk_v2_publisher`, `lusk_v2_reader`,
 `postgres`; health check 200 on `/api/v2/catalogue` and `/`. The final v1 backup is kept on
-the owner's PC at `E:\Backups\lusk\lusk-20261207-1733.dump`. The `lusk:lusk_publisher` line
-was removed from `pgpass-prod.conf` (owner-only file — never read it).
+the owner's PC at `E:\Backups\lusk\lusk-20261207-1733.dump`. The v1 `lusk:lusk_publisher` line
+may remain in `pgpass-prod.conf` (owner-only file — never read it): it is inert since `lusk` and
+role `lusk_publisher` were dropped, and the serving credential in use is `lusk_v2`'s.
 
 **Adding a source, resource or indicator:** follow [`docs/adding-a-resource.md`](docs/adding-a-resource.md) — the v2 path step by step, with the file to touch and the test that catches a mistake at each step.
 
