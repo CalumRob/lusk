@@ -1,190 +1,428 @@
-<script setup lang="ts">
+<script lang="ts">
+/**
+ * Panneau Courbe du dialogue de données (#1556) : il possède le parcours de
+ * sélection de la marque line — axe verrouillé ou désigné, séries, sélection
+ * multi-valeurs, cibles, éligibilité (axe + unité) et libellés. Le brouillon
+ * n'est changé que par les opérations de figure.
+ */
 import { ref } from 'vue'
 
-import { FIGURE_COURBE_REMPLACER_LABEL, FIGURE_VALIDER_LABEL, figureCourbeAjouterSeriesLabel } from '@/cahier/content'
-import { definirPartieCourbe } from '../operations'
-import { ajouterSerie, axeVerrouille, courbeVide, definirCelluleSerie, serieDe } from './brouillon'
-import type { ChoixRessource, ContextePanneau, ResultatChoixRessource } from '../panneaux/contrat'
-import type { FigureCell } from '../types'
+import { celluleCoordinateName } from '@/atelier/celluleLabels'
+import {
+  FIGURE_COURBE_AXE_AIDE_TEXT,
+  FIGURE_COURBE_CHOISIR_AXE_LABEL,
+  FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT,
+  FIGURE_COURBE_REMPLACER_LABEL,
+  FIGURE_ENCODING_COURT_LABELS,
+  FIGURE_RETIRER_VARIABLE_LABEL,
+  FIGURE_SECTION_COURBE_LABEL,
+  FIGURE_SECTION_FILTRE_LABEL,
+  FIGURE_SECTION_TERRITOIRE_LABEL,
+  FIGURE_VALIDER_LABEL,
+  figureCourbeAjouterSeriesLabel,
+  figureCourbeAxeLabel,
+  figureCourbeSeriesCountLabel,
+} from '@/cahier/content'
+import type { Territoire } from '@/payload/types'
+import {
+  ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe,
+  raisonAxeDifferent, serieDe, uniteCourbeVerrouillee,
+} from './brouillon'
+import { barresVides, raisonUniteDifferente, uniteIndicateur } from '../barres/brouillon'
+import { changerPrereglage, definirPartieCourbe } from '../operations'
+import type { FigurePrereglage } from '../prereglages'
+import type { FigureDiscoveryResource } from '../discovery'
+import { descripteurCourbe } from './descripteur'
+import {
+  aDesDetails, basculerOngletToile, coordonneesInitiales, couleurToileEstDefaut,
+  effacerEncodageToile, sourcesCouleurToile, territoiresDeBinding,
+  type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
+} from '../panneaux'
+import { definirEncodage } from '../operations'
+import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from '../types'
+import type { FigureCourbeSpec } from './types'
 
 export type CibleCourbe = { kind: 'nouvelle' } | { kind: 'cellule'; serieId: string }
 
-const cibleCourbe = ref<CibleCourbe>({ kind: 'nouvelle' })
-const draftAxeCourbe = ref<string | null>(null)
+export interface ControleurPanneauCourbe extends ControleurPanneau {
+  readonly cibleCourbe: CibleCourbe
+  definirCibleCourbe(cible: CibleCourbe): void
+  readonly uniteCourbe: string | null
+  readonly axeLibelle: string | null
+}
 
-function coordonneesSerie(coordNames: readonly string[], axe: string | null): string[] {
-  return coordNames.filter((name) => name !== axe)
-}
-function axeSaisie(ctx: ContextePanneau): string | null {
-  const axe = axeVerrouille(ctx.spec.courbe ?? courbeVide(), ctx.discovery)
-  return axe ?? draftAxeCourbe.value
-}
-function coordonneesSerieCompletes(ctx: ContextePanneau): boolean {
-  const res = ctx.selectedResource
-  if (!res) return false
-  return coordonneesSerie(res.cellule?.coordinates.map((c) => c.name) ?? [], axeSaisie(ctx)).every((name) => !!ctx.draftCoords[name])
-}
-function estMulti(ctx: ContextePanneau): boolean {
-  return ctx.activeEncoding !== 'colour' && cibleCourbe.value.kind === 'nouvelle'
-}
-function valeursChoisies(coordName: string, ctx: ContextePanneau): string[] {
-  if (!estMulti(ctx)) {
-    const valeur = ctx.draftCoords[coordName]
-    return valeur ? [valeur] : []
+export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneauCourbe {
+  const cibleCourbe = ref<CibleCourbe>({ kind: 'nouvelle' })
+  const draftAxeCourbe = ref<string | null>(null)
+  const draftMultiCourbe = ref<Record<string, string[]>>({})
+
+  function courbeActive(): FigureCourbeSpec { return env.brouillonActif().courbe ?? courbeVide() }
+  function axeVerrouilleCourant(): string | null { return axeVerrouille(courbeActive(), env.discovery()) }
+  function axeCourant(): string | null { return axeVerrouilleCourant() ?? draftAxeCourbe.value }
+  function axeSaisie(): string | null { return axeVerrouilleCourant() ?? draftAxeCourbe.value }
+  function uniteCourbe(): string | null { return uniteCourbeVerrouillee(courbeActive(), env.discovery()) }
+  function premierResourceSerie(): FigureDiscoveryResource | undefined {
+    const premiere = courbeActive().series[0]
+    if (premiere) return env.discovery().find((r) => r.resource_id === premiere.cell.resource)
+    return env.selectedResource() ?? undefined
   }
-  const explicite = ctx.draftMultiCourbe[coordName]
-  if (explicite) return explicite
-  const valeur = ctx.draftCoords[coordName]
-  return valeur ? [valeur] : []
-}
-
-function cellulesSeriesEnCours(ctx: ContextePanneau): FigureCell[] {
-  const res = ctx.selectedResource
-  if (!res) return []
-  const coords = res.cellule?.coordinates ?? []
-  if (!coords.every((coord) => !!ctx.draftCoords[coord.name])) return []
-  if (ctx.activeEncoding === 'colour') return [{ resource: res.resource_id, coordinates: { ...ctx.draftCoords } }]
-  const axe = axeSaisie(ctx)
-  const aChoisir = coordonneesSerie(coords.map((coord) => coord.name), axe)
-  let combinaisons: Record<string, string>[] = [{}]
-  for (const name of aChoisir) {
-    const valeurs = valeursChoisies(name, ctx)
-    combinaisons = combinaisons.flatMap((base) => valeurs.map((value) => ({ ...base, [name]: value })))
+  function axeLibelle(): string | null {
+    const axe = axeSaisie()
+    if (!axe) return null
+    const res = premierResourceSerie()
+    return res ? libelleAxe(res, axe) : axe
   }
-  return combinaisons.map((combo) => {
-    const coordinates = { ...combo }
-    if (axe && ctx.draftCoords[axe]) coordinates[axe] = ctx.draftCoords[axe]
-    return { resource: res.resource_id, coordinates }
-  })
-}
 
-function commettreSerie(ctx: ContextePanneau): boolean {
-  const res = ctx.selectedResource
-  if (!res) return false
-  if (!coordonneesSerieCompletes(ctx)) return false
-  const cells = cellulesSeriesEnCours(ctx)
-  if (!cells.length) return false
-  const courbe = ctx.spec.courbe ?? courbeVide()
-  const axe = axeSaisie(ctx) ?? ''
-  let nextCourbe = courbe
-  if (cibleCourbe.value.kind === 'cellule') {
-    nextCourbe = definirCelluleSerie(courbe, cibleCourbe.value.serieId, cells[0]!)
-  } else {
-    for (const cell of cells) nextCourbe = ajouterSerie(nextCourbe, serieDe(cell), axe)
+  function coordonneesSerie(coordNames: readonly string[]): string[] {
+    return coordNames.filter((name) => name !== axeSaisie())
   }
-  if (nextCourbe === courbe) return false
-  ctx.appliquer((spec) => definirPartieCourbe(spec, nextCourbe))
-  draftAxeCourbe.value = axeSaisie(ctx)
-  cibleCourbe.value = { kind: 'nouvelle' }
-  ctx.resetDetail()
-  return true
-}
-
-function choisirRessource(hit: ChoixRessource, ctx: ContextePanneau): ResultatChoixRessource {
-  const r = hit.resource
-  if (draftAxeCourbe.value && !(r.cellule?.coordinates ?? []).some((coord) => coord.name === draftAxeCourbe.value)) {
+  function valeursChoisies(coordName: string): string[] {
+    if (env.activeEncoding() === 'colour') {
+      const valeur = env.draftCoords()[coordName]
+      return valeur ? [valeur] : []
+    }
+    return draftMultiCourbe.value[coordName] ?? []
+  }
+  function coordonneesSerieCompletes(): boolean {
+    const res = env.selectedResource()
+    const axe = axeSaisie()
+    if (!res || !axe || (descripteurCourbe.raisonRessourceIneligible(res) ?? null)) return false
+    const coords = res.cellule?.coordinates ?? []
+    if (!coords.some((c) => c.name === axe)) return false
+    return coords.every((c) => c.name === axe || valeursChoisies(c.name).length > 0)
+  }
+  function cellulesSeriesEnCours(): FigureCell[] {
+    const res = env.selectedResource()
+    const axe = axeSaisie()
+    if (!res || !axe || (descripteurCourbe.raisonRessourceIneligible(res) ?? null)) return []
+    const coords = res.cellule?.coordinates ?? []
+    if (!coords.some((c) => c.name === axe)) return []
+    let combinaisons: Array<Record<string, string>> = [{}]
+    for (const coord of coords) {
+      if (coord.name === axe) continue
+      const choisies = new Set(valeursChoisies(coord.name))
+      const valeurs = coord.values.map((v) => v.value).filter((v) => choisies.has(v))
+      if (!valeurs.length) return []
+      combinaisons = combinaisons.flatMap((combo) => valeurs.map((v) => ({ ...combo, [coord.name]: v })))
+    }
+    return combinaisons.map((coordinates) => ({ resource: res.resource_id, coordinates }))
+  }
+  function commettreSerie(): boolean {
+    const cells = cellulesSeriesEnCours()
+    const axe = axeCourant()
+    if (!cells.length || !axe) return false
+    const cible = cibleCourbe.value
+    env.appliquerAuBrouillon((spec) => {
+      const courbe = spec.courbe ?? courbeVide()
+      let nextCourbe = courbe
+      if (cible.kind === 'cellule') {
+        nextCourbe = definirCelluleSerie(courbe, cible.serieId, cells[0]!)
+      } else {
+        for (const cell of cells) nextCourbe = ajouterSerie(nextCourbe, serieDe(cell), axe)
+      }
+      return definirPartieCourbe(spec, nextCourbe)
+    })
     draftAxeCourbe.value = null
+    cibleCourbe.value = { kind: 'nouvelle' }
+    env.resetDetail()
+    return true
   }
-  const coords: Record<string, string> = {}
-  for (const coord of r.cellule?.coordinates ?? []) {
-    const fromSearch = hit.preselect && hit.preselect.coordinate === coord.name ? hit.preselect.value : null
-    const fromDefault = r.cellule?.default_point?.[coord.name]
-    const chosen = fromSearch ?? fromDefault ?? null
-    if (chosen) coords[coord.name] = chosen
+  function choisirAxe(nom: string): void {
+    draftAxeCourbe.value = nom
+    const coords = env.draftCoords()
+    if (coords[nom] !== undefined) {
+      const next = { ...coords }
+      delete next[nom]
+      env.setDraftCoords(next)
+    }
+    if (draftMultiCourbe.value[nom] !== undefined) {
+      const nextMulti = { ...draftMultiCourbe.value }
+      delete nextMulti[nom]
+      draftMultiCourbe.value = nextMulti
+    }
   }
-  const axe = axeSaisie({ ...ctx, draftCoords: coords })
-  const multi: Record<string, string[]> = {}
-  for (const coord of r.cellule?.coordinates ?? []) {
-    if (axe === coord.name) continue
-    const choisi = coords[coord.name]
-    multi[coord.name] = choisi ? [choisi] : []
+  function aDesValeursMultiples(): boolean {
+    if (env.activeEncoding() === 'colour' || cibleCourbe.value.kind !== 'nouvelle') return false
+    const res = env.selectedResource()
+    const axe = axeSaisie()
+    if (!res || !axe) return false
+    return (res.cellule?.coordinates ?? []).some((coord) => coord.name !== axe && coord.values.length > 1)
   }
-  const aChoisir = coordonneesSerie(r.cellule?.coordinates.map((c) => c.name) ?? [], axe)
-  if (ctx.activeEncoding !== 'colour') {
-    if (!aChoisir.length) return { draftCoords: coords, draftMultiCourbe: multi, appliqueSansDetails: true, mobileDetails: false }
-    return { draftCoords: coords, draftMultiCourbe: multi, mobileDetails: true }
+
+  function onglets(): readonly OngletDonnee[] {
+    const courbe = courbeActive()
+    const actif = env.activeEncoding()
+    const surFiltre = env.onglet() === 'filtre'
+    const colour = env.encodagesActifs().colour
+    return [
+      {
+        id: 'toile',
+        label: FIGURE_SECTION_COURBE_LABEL,
+        choix: String(courbe.series.length),
+        actif: env.onglet() === 'donnees' && actif !== 'colour',
+      },
+      {
+        id: 'territoire',
+        label: FIGURE_SECTION_TERRITOIRE_LABEL,
+        choix: figureCourbeSeriesCountLabel(courbe.series.length),
+        actif: env.onglet() === 'territoire',
+      },
+      {
+        id: 'colour',
+        label: FIGURE_ENCODING_COURT_LABELS.colour,
+        choix: env.etatEncodage('colour'),
+        actif: actif === 'colour' && !surFiltre,
+        requis: false,
+        rempli: Boolean(colour),
+        retirerLabel: colour != null && !couleurToileEstDefaut(env) ? FIGURE_RETIRER_VARIABLE_LABEL : null,
+      },
+      {
+        id: 'filtre',
+        label: FIGURE_SECTION_FILTRE_LABEL,
+        choix: env.resumeFiltre(),
+        actif: surFiltre,
+        rempli: Object.values(env.draftFiltre().conditions).some((c) => !c.libre),
+      },
+    ]
   }
-  return { draftCoords: coords, draftMultiCourbe: multi, mobileDetails: (r.cellule?.coordinates ?? []).length > 0 }
-}
 
-function confirmer(ctx: ContextePanneau): 'valider' | 'continue' | 'handled' {
-  if (ctx.activeEncoding === 'colour') return 'valider'
-  commettreSerie(ctx)
-  return 'handled'
-}
-
-function commettreAvantValider(ctx: ContextePanneau): void {
-  if (ctx.activeEncoding === 'colour') return
-  if (ctx.selectedResource && coordonneesSerieCompletes(ctx)) commettreSerie(ctx)
-}
-
-function selectionPendanteComplete(ctx: ContextePanneau): boolean {
-  if (ctx.activeEncoding === 'colour') return false
-  return Boolean(ctx.selectedResource) && coordonneesSerieCompletes(ctx)
-}
-
-function raisonBlocage(): string | null { return null }
-
-function libelleAction(ctx: ContextePanneau): string | null {
-  if (ctx.activeEncoding === 'colour') return null
-  if (!ctx.selectedResource || !coordonneesSerieCompletes(ctx)) return FIGURE_VALIDER_LABEL
-  return cibleCourbe.value.kind === 'nouvelle'
-    ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours(ctx).length)
-    : FIGURE_COURBE_REMPLACER_LABEL
-}
-
-function reinitialiser(): void { cibleCourbe.value = { kind: 'nouvelle' }; draftAxeCourbe.value = null }
-function onCoordChange(name: string, value: string, ctx: ContextePanneau): { draftCoords: Record<string, string>; draftMultiCourbe?: Record<string, string[]> } | null {
-  if (ctx.activeEncoding === 'colour') return null
-  if (cibleCourbe.value.kind === 'cellule') {
-    const nextCoords = { ...ctx.draftCoords, [name]: value }
-    const nextMulti = { ...ctx.draftMultiCourbe, [name]: [value] }
-    return { draftCoords: nextCoords, draftMultiCourbe: nextMulti }
+  function choisirRessource(hit: Parameters<ControleurPanneau['choisirRessource']>[0]): void {
+    const r = hit.resource
+    if (draftAxeCourbe.value && !(r.cellule?.coordinates ?? []).some((coord) => coord.name === draftAxeCourbe.value)) {
+      draftAxeCourbe.value = null
+    }
+    const coords = coordonneesInitiales(hit)
+    env.setSelectedResourceId(r.resource_id)
+    env.setDraftCoords(coords)
+    const aDetails = aDesDetails(r)
+    if (env.activeEncoding() !== 'colour') {
+      const aChoisir = coordonneesSerie((r.cellule?.coordinates ?? []).map((c) => c.name))
+      const multi: Record<string, string[]> = {}
+      for (const coord of r.cellule?.coordinates ?? []) {
+        if ((axeVerrouilleCourant() ?? draftAxeCourbe.value) === coord.name) continue
+        const choisi = coords[coord.name]
+        multi[coord.name] = choisi ? [choisi] : []
+      }
+      draftMultiCourbe.value = multi
+      if (!aChoisir.length) commettreSerie()
+      else if (env.isPhone()) env.setMobileStep('details')
+      return
+    }
+    const enc = env.activeEncoding()
+    if (enc && !aDetails) {
+      env.appliquerAuBrouillon((spec) => definirEncodage(spec, enc, { resource: r.resource_id, coordinates: { ...coords } }))
+      const next = env.nextRequiredEmpty(enc)
+      if (next) { env.selectEncoding(next); return }
+    }
+    if (env.isPhone()) env.setMobileStep('details')
   }
-  const res = ctx.selectedResource
-  const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values.map((v) => v.value) ?? []
-  const choisies = new Set(valeursChoisies(name, ctx))
-  if (choisies.has(value)) choisies.delete(value)
-  else choisies.add(value)
-  const ordonnees = declarees.filter((v) => choisies.has(v))
-  const nextCoords = { ...ctx.draftCoords }
-  if (ordonnees.length) nextCoords[name] = ordonnees[0]!
-  else delete nextCoords[name]
-  const nextMulti = { ...ctx.draftMultiCourbe, [name]: ordonnees }
-  return { draftCoords: nextCoords, draftMultiCourbe: nextMulti }
-}
-function aDesValeursMultiples(ctx: ContextePanneau): boolean {
-  if (ctx.activeEncoding === 'colour') return false
-  if (cibleCourbe.value.kind !== 'nouvelle') return false
-  return Object.values(ctx.draftMultiCourbe).some((vals) => vals.length > 1)
-}
 
-function choisirAxeCourbe(nom: string): void { draftAxeCourbe.value = nom }
+  function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
+    const raisonIneligible = descripteurCourbe.raisonRessourceIneligible(resource) ?? null
+    if (raisonIneligible) return raisonIneligible
+    const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
+    const courbe = courbeActive()
+    const axe = axeVerrouilleCourant() ?? draftAxeCourbe.value
+    const figureVide = courbe.series.length === 0 && !draftAxeCourbe.value
+    const raisonAxe = raisonAxeDifferent(axe, axeLibelle(), resource, figureVide)
+    if (raisonAxe) return raisonAxe
+    return raisonUniteDifferente(uniteCourbe(), unite, courbe.series.length === 0)
+  }
 
-defineExpose({
-  choisirRessource,
-  confirmer,
-  commettreAvantValider,
-  selectionPendanteComplete,
-  raisonBlocage,
-  libelleAction,
-  reinitialiser,
-  onCoordChange,
-  aDesValeursMultiples,
-  valeursChoisies,
-  // courbe-specific
-  cibleCourbe,
-  draftAxeCourbe,
-  choisirAxeCourbe,
-  axeSaisie,
-  coordonneesSerie,
-  coordonneesSerieCompletes,
-  commettreSerie,
-  cellulesSeriesEnCours,
-  estMulti,
-})
+  function libelleAction(): string | undefined {
+    if (env.activeEncoding() === 'colour') return undefined
+    const res = env.selectedResource()
+    if (!res || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
+    return cibleCourbe.value.kind === 'nouvelle'
+      ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
+      : FIGURE_COURBE_REMPLACER_LABEL
+  }
+
+  function commettreAvantValider(): void {
+    if (env.activeEncoding() !== 'colour') {
+      if (env.selectedResource() && coordonneesSerieCompletes()) commettreSerie()
+    } else {
+      env.applyCurrentToEncoding()
+    }
+  }
+
+  function selectionPendanteComplete(): boolean {
+    if (env.activeEncoding() === 'colour') return false
+    return Boolean(env.selectedResource()) && coordonneesSerieCompletes()
+  }
+
+  function estCompletPourValider(spec: CahierFigureSpec): boolean {
+    return descripteurCourbe.estComplet(spec, { requis: [], estValide: (c) => env.celluleValide(c) })
+      || selectionPendanteComplete()
+  }
+
+  function reinitialiser(): void {
+    cibleCourbe.value = { kind: 'nouvelle' }
+    draftAxeCourbe.value = null
+    draftMultiCourbe.value = {}
+  }
+
+  function entrerMarque(): void {
+    cibleCourbe.value = { kind: 'nouvelle' }
+    draftAxeCourbe.value = null
+    env.setActiveEncoding(null)
+    env.resetDetail()
+  }
+
+  const controleur: ControleurPanneauCourbe = {
+    get onglets() { return onglets() },
+    niveauVisible: false,
+    ariaLabelOnglets: undefined,
+    modeFiltre: 'courbe',
+    modeTerritoire: 'courbe',
+    get partieBars() { return env.brouillonActif().bars ?? barresVides() },
+    get partieCourbe() { return courbeActive() },
+    get sourcesCouleur() { return sourcesCouleurToile(env) },
+    get couleurEstDefaut() { return couleurToileEstDefaut(env) },
+    get cibleCourbe() { return cibleCourbe.value },
+    definirCibleCourbe(cible: CibleCourbe): void { cibleCourbe.value = cible },
+    get uniteCourbe() { return uniteCourbe() },
+    get axeLibelle() { return axeLibelle() },
+    reinitialiser,
+    reinitialiserDetail(): void { draftMultiCourbe.value = {} },
+    normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
+      return spec.courbe ? { ...spec, courbe: assurerIdsCourbe(spec.courbe) } : spec
+    },
+    signatureApercu(): string { return '' },
+    niveauInitial(): FigureLevel { return 'commune' },
+    encodageInitial(): FigureEncoding | null { return null },
+    quitterMarque(): void {},
+    entrerMarque,
+    changerPrereglageAuSeinMarque(next: FigurePrereglage): void {
+      env.appliquerAuBrouillon((spec) => changerPrereglage(spec, next))
+    },
+    choisirRessource,
+    confirmer(): 'valider' | 'handled' {
+      if (env.activeEncoding() !== 'colour') commettreSerie()
+      return 'handled'
+    },
+    commettreAvantValider,
+    selectionPendanteComplete,
+    estCompletPourValider,
+    raisonIndisponible,
+    libelleAction,
+    surCoord(name: string, value: string): void {
+      if (env.activeEncoding() !== 'colour') {
+        if (cibleCourbe.value.kind === 'cellule') {
+          env.setDraftCoords({ ...env.draftCoords(), [name]: value })
+          draftMultiCourbe.value = { ...draftMultiCourbe.value, [name]: [value] }
+          return
+        }
+        const res = env.selectedResource()
+        const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values.map((v) => v.value) ?? []
+        const choisies = new Set(valeursChoisies(name))
+        if (choisies.has(value)) choisies.delete(value)
+        else choisies.add(value)
+        const ordonnees = declarees.filter((v) => choisies.has(v))
+        const nextCoords = { ...env.draftCoords() }
+        if (ordonnees.length) nextCoords[name] = ordonnees[0]!
+        else delete nextCoords[name]
+        env.setDraftCoords(nextCoords)
+        draftMultiCourbe.value = { ...draftMultiCourbe.value, [name]: ordonnees }
+        return
+      }
+      env.setDraftCoords({ ...env.draftCoords(), [name]: value })
+    },
+    valeursChoisies,
+    aDesValeursMultiples,
+    aideAxe(): string | null {
+      if (env.activeEncoding() === 'colour' || axeVerrouilleCourant()) return null
+      return FIGURE_COURBE_AXE_AIDE_TEXT
+    },
+    aideMulti(): string | null {
+      return aDesValeursMultiples() ? FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT : null
+    },
+    estCoordAxe(coordName: string): boolean {
+      return env.activeEncoding() !== 'colour' && coordName === axeSaisie()
+    },
+    texteCoordAxe(coordName: string): string | null {
+      const res = env.selectedResource()
+      if (!res) return null
+      return figureCourbeAxeLabel(celluleCoordinateName(res, coordName) || coordName)
+    },
+    peutChoisirAxe(coordName: string): boolean {
+      return env.activeEncoding() !== 'colour' && !axeVerrouilleCourant() && coordName !== draftAxeCourbe.value
+    },
+    libelleChoisirAxe(): string | null { return FIGURE_COURBE_CHOISIR_AXE_LABEL },
+    choisirAxe,
+    surOnglet(id: string): void {
+      basculerOngletToile(env, id)
+    },
+    filtreFigure() { return env.draftFiltre() },
+    surDraftFiltre(): void {},
+    erreurFiltreSupplementaire(): { message: string } | null { return null },
+    appliquerApercu(spec) { return spec },
+    appliquerFiltresSegments(spec) { return spec },
+    filtresSegmentsTerritoire(): Record<string, never> { return {} },
+    territoiresSegments(): Territoire[] {
+      const resolus: Territoire[] = []
+      const lecture = { reference: env.reference(), territoire: env.territoire() }
+      for (const serie of courbeActive().series) {
+        resolus.push(...territoiresDeBinding(serie.territory, lecture))
+      }
+      return resolus
+    },
+    apercuFiltre(): string | null | undefined { return undefined },
+    surSelectionTerritoireFiltre(): void {},
+    surPartieBars(): void {},
+    surPartieCourbe(courbe: FigureCourbeSpec): void {
+      env.appliquerAuBrouillon((spec) => definirPartieCourbe(spec, courbe))
+    },
+    effacerEncodage(enc: FigureEncoding): void {
+      effacerEncodageToile(env, enc)
+    },
+    niveauxCiblesCouleur(spec): FigureLevel[] {
+      const niveauCahier = spec.rows.level
+      const niveaux = new Set<FigureLevel>()
+      const lecture = { reference: env.reference(), territoire: env.territoire() }
+      for (const serie of spec.courbe?.series ?? []) {
+        const binding = serie.territory
+        if (binding.kind === 'generator') { niveaux.add(binding.level); continue }
+        for (const t of territoiresDeBinding(binding, lecture)) niveaux.add(t.type)
+      }
+      return [...(niveaux.size ? niveaux : [niveauCahier])]
+    },
+  }
+  return controleur
+}
+</script>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import CourbeCanvas from './CourbeCanvas.vue'
+import type { PropsPanneau } from '../panneaux'
+
+const props = defineProps<PropsPanneau>()
+const ctl = computed(() => props.controleur as ControleurPanneauCourbe)
 </script>
 
 <template>
-  <span data-panneau-marque="courbe" style="display:none" />
+  <div class="panneau-marque">
+    <CourbeCanvas
+      v-if="props.onglet === 'donnees' && props.activeEncoding !== 'colour'"
+      class="choix-donnees__barres"
+      :spec="ctl.partieCourbe"
+      :modele="props.modele?.courbe ?? null"
+      :reference="props.reference"
+      :cahier="props.territoire"
+      :unite="ctl.uniteCourbe"
+      :axe-libelle="ctl.axeLibelle"
+      :loading="props.loading"
+      :cible="ctl.cibleCourbe"
+      @update:spec="ctl.surPartieCourbe($event)"
+      @ajouter="ctl.definirCibleCourbe({ kind: 'nouvelle' })"
+      @changer-cellule="(serieId: string) => ctl.definirCibleCourbe({ kind: 'cellule', serieId })"
+    />
+  </div>
 </template>
+
+<style scoped>
+.panneau-marque { display: contents; }
+.choix-donnees__barres { grid-column: 1 / -1; }
+</style>

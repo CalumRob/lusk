@@ -3,8 +3,8 @@ import { mount } from '@vue/test-utils'
 
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import FiltreEditor from '@/cahier/figure/filtre/FiltreEditor.vue'
+import OngletTerritoire from '@/cahier/figure/territoire/OngletTerritoire.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
-import { barresVides, ajouterBarre, segmentDe, assurerIdsBarres } from '@/cahier/figure/barres/brouillon'
 import { idBarre, sousBarres, cleCibleSegment } from '@/cahier/figure/barres/types'
 import type { CahierFigureSpec, FigureCell } from '@/cahier/figure/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -31,9 +31,23 @@ function filtreInvalide(): FiltreSpecData {
   return { conditions: { A: node }, expression: '(A', auto: false }
 }
 
-function specBarres(): CahierFigureSpec {
-  const bars = assurerIdsBarres(ajouterBarre(barresVides(), segmentDe(cell)))
-  return { prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, bars }
+function specNuage(): CahierFigureSpec {
+  return {
+    prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+    encodings: { x: cell, y: cell },
+    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    texts: {},
+  }
+}
+
+function specCourbe(): CahierFigureSpec {
+  return {
+    prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+    encodings: { colour: { kind: 'source', par: 'cellule' } },
+    display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+    texts: {},
+    courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', axe: 'detail' },
+  }
 }
 
 function mountChooser(props: Record<string, unknown> = {}) {
@@ -55,50 +69,81 @@ function mountChooser(props: Record<string, unknown> = {}) {
   return w
 }
 
-async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, label: string) {
-  const btn = wrapper.findAll('button').find((b) => b.text().trim() === label)
-  expect(btn, `préréglage ${label}`).toBeTruthy()
+async function cliquerPrereglage(wrapper: ReturnType<typeof mount>, markId: 'point' | 'bar' | 'line') {
+  const p = FIGURE_PREREGLAGES.find((x) => x.mark === markId)!
+  const btn = wrapper.findAll('button').find((b) => b.text().trim() === p.label)
+  expect(btn, `préréglage ${p.label}`).toBeTruthy()
   await btn!.trigger('click')
+  await wrapper.vm.$nextTick()
+  await wrapper.vm.$nextTick()
 }
 
-describe('DataChooser #1556 - validité filtre segment appartient au panneau Barres', () => {
-  it("un filtre de segment invalide en Barres ne bloque pas Valider après bascule vers Nuage", async () => {
-    const w = mountChooser({ spec: specBarres() })
+async function bouton(wrapper: ReturnType<typeof mount>, texte: string) {
+  return wrapper.findAll('button').find((b) => b.text().trim() === texte || b.text().includes(texte))
+}
 
-    // Ouvrir l'onglet Filtre
-    const ongletFiltre = w.findAll('button').find((b) => b.text().includes('Filtre'))
-    expect(ongletFiltre, 'onglet Filtre').toBeTruthy()
-    await ongletFiltre!.trigger('click')
+/**
+ * Pose un filtre de SEGMENT invalide dans Barres : sélection du segment via
+ * l'onglet Territoire(s), puis saisie d'une expression invalide dans le
+ * FiltreEditor. Retourne le bouton Valider (bloqué tant que Barres est active).
+ */
+async function poserFiltreSegmentInvalide(wrapper: ReturnType<typeof mount>) {
+  // Ajoute une barre (ressource sans coordonnées : auto-commit au clic).
+  const res = wrapper.findAll('.choix-donnees__item').find((b) => b.text().includes('Densité'))!
+  await res.trigger('click')
+  await wrapper.vm.$nextTick()
+  // Sélectionne le segment par l'onglet Territoire(s) (même portée que la toile).
+  const ongletTerritoire = (await bouton(wrapper, 'Territoire'))!
+  await ongletTerritoire.trigger('click')
+  await wrapper.vm.$nextTick()
+  const territoireTab = wrapper.findComponent(OngletTerritoire)
+  expect(territoireTab.exists(), 'OngletTerritoire').toBe(true)
+  const barsRendus = territoireTab.props('bars') as Parameters<typeof sousBarres>[0]
+  const sous = sousBarres(barsRendus)
+  const barId = idBarre(sous[0]!.barre, sous[0]!.indexPlat)
+  const cle = cleCibleSegment(barId, 0)
+  await territoireTab.vm.$emit('maj-portee-filtre', [cle])
+  await wrapper.vm.$nextTick()
+  // Saisit le filtre invalide dans la portée du segment.
+  await (await bouton(wrapper, 'Filtre'))!.trigger('click')
+  await wrapper.vm.$nextTick()
+  const editor = wrapper.findComponent(FiltreEditor)
+  expect(editor.exists(), 'FiltreEditor').toBe(true)
+  editor.vm.$emit('update:modelValue', filtreInvalide())
+  await wrapper.vm.$nextTick()
+  await wrapper.vm.$nextTick()
+  const validerBarres = wrapper.findAll('button').find((b) => b.text().trim() === 'Valider')!
+  // En Barres, le filtre de segment invalide est bien visible et bloque Valider.
+  expect(validerBarres.attributes('disabled')).toBeDefined()
+  return validerBarres
+}
 
-    // Passer en portée segment en sélectionnant le segment sur la toile
-    const bars = specBarres().bars!
-    const sous = sousBarres(bars)[0]!
-    const barId = idBarre(sous.barre, sous.indexPlat)
-    void cleCibleSegment(barId, 0)
-    const chart = w.findComponent({ name: 'CahierBarChart' })
-    if (chart.exists()) {
-      chart.vm.$emit('select-segment', barId, 0)
-      await w.vm.$nextTick()
-    }
+describe('DataChooser #1556 - la validité du filtre de segment appartient au panneau Barres', () => {
+  it.each([
+    ['Nuage de points', 'point', 'bar', specNuage],
+    ['Courbes', 'line', 'bar', specCourbe],
+  ] as const)("un filtre de segment invalide en Barres ne bloque pas Valider après bascule vers %s", async (_nom, marqueCible, _marqueBarres, fabriqueSpec) => {
+    const w = mountChooser({ spec: fabriqueSpec() })
 
-    // Injecter un filtre invalide via le FiltreEditor
-    const editor = w.findComponent(FiltreEditor)
-    expect(editor.exists()).toBe(true)
-    editor.vm.$emit('update:modelValue', filtreInvalide())
+    // Barres : un segment de la figure, puis un filtre de segment invalide.
+    await cliquerPrereglage(w, 'bar')
+    await poserFiltreSegmentInvalide(w)
+
+    // Bascule vers l'autre marque : son propre brouillon (Cellules / séries) est intact.
+    await cliquerPrereglage(w, marqueCible)
+
+    // Valider n'est plus bloqué par le filtre de segment resté dans Barres.
+    const btnValider = w.findAll('button').find((b) => b.text().trim() === 'Valider')!
+    expect(btnValider.attributes('disabled')).toBeUndefined()
+    await btnValider.trigger('click')
     await w.vm.$nextTick()
 
-    // Basculer vers Nuage
-    await cliquerPrereglage(w, 'Nuage de points')
-
-    // Valider ne doit pas être bloqué par le filtre de segment Barres
-    const btnValider = w.findAll('button').find((b) => b.text().trim() === 'Valider')
-    expect(btnValider, 'bouton Valider').toBeTruthy()
-    expect(btnValider!.attributes('disabled')).toBeUndefined()
-
-    await btnValider!.trigger('click')
     const saves = w.emitted('save')
-    expect(saves).toBeTruthy()
+    expect(saves, 'save émis').toBeTruthy()
     const saved = saves![0]![0] as CahierFigureSpec
-    expect(saved.mark).toBe('point')
+    expect(saved.mark).toBe(marqueCible === 'point' ? 'point' : 'line')
+    // Le filtre invalide n'a jamais atteint le brouillon.
+    expect(saved.filtre).toBeUndefined()
+    expect(JSON.stringify(saved)).not.toContain('(A')
   })
 })
