@@ -45,7 +45,11 @@ vit dans son panneau `<marque>/Panneau<Marque>.vue` :
   sources de Couleur…) sont optionnelles et appelées avec un défaut neutre par
   l'hôte ;
 - `panneaux/outils.ts` porte les aides partagées entre panneaux (coordonnées
-  initiales, navigation d'onglets de toile, territoires d'un rattachement…).
+  initiales, navigation d'onglets de toile, territoires d'un rattachement,
+  sélection multiple du catalogue `creerSelectionMultiple` — bascules, compte,
+  ordre de sélection et ajout en un changement — que l'hôte affiche pour tout
+  panneau exposant `selectionMultiple`, et l'état multi-valeurs du détail
+  `creerValeursDetailMulti` partagé par Barres et Courbe).
 
 ## Contenus et libellés
 

@@ -18,6 +18,7 @@ import {
   FIGURE_SECTION_COURBE_LABEL,
   FIGURE_SECTION_FILTRE_LABEL,
   FIGURE_SECTION_TERRITOIRE_LABEL,
+  FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT,
   FIGURE_VALIDER_LABEL,
   figureCourbeAjouterSeriesLabel,
   figureCourbeAxeLabel,
@@ -26,7 +27,7 @@ import {
 import type { Territoire } from '@/payload/types'
 import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe,
-  raisonAxeDifferent, serieDe, uniteCourbeVerrouillee,
+  raisonAxeDifferent, serieDe, uniteCourbeVerrouillee, uniteSerie,
 } from './brouillon'
 import { raisonUniteDifferente, uniteIndicateur } from '../barres/brouillon'
 import { changerPrereglage, definirPartieCourbe } from '../operations'
@@ -34,9 +35,11 @@ import type { FigurePrereglage } from '../prereglages'
 import type { FigureDiscoveryResource } from '../discovery'
 import { descripteurCourbe } from './descripteur'
 import {
-  appliquerEncodageSansDetails, basculerOngletToile, coordonneesInitiales,
-  couleurToileEstDefaut, effacerEncodageToile, sourcesCouleurToile, territoiresDeBinding,
+  appliquerEncodageSansDetails, basculerOngletToile, cellulesCombinees, coordonneesInitiales,
+  couleurToileEstDefaut, creerSelectionMultiple, creerValeursDetailMulti, effacerEncodageToile,
+  sourcesCouleurToile, territoiresDeBinding, verrouUniteEffectif, type ChoixRessource,
   type ControleurPanneau, type EnvironnementPanneau, type OngletDonnee,
+  type SelectionMultiplePanneau,
 } from '../panneaux'
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from '../types'
 import type { FigureCourbeSpec } from './types'
@@ -57,7 +60,8 @@ export interface ControleurPanneauCourbe extends ControleurPanneau {
 export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneauCourbe {
   const cibleCourbe = ref<CibleCourbe>({ kind: 'nouvelle' })
   const draftAxeCourbe = ref<string | null>(null)
-  const draftMultiCourbe = ref<Record<string, string[]>>({})
+  /** Les valeurs retenues par coordonnée du détail (état partagé, #1574). */
+  const valeursDetail = creerValeursDetailMulti()
 
   function courbeActive(): FigureCourbeSpec { return env.brouillonActif().courbe ?? courbeVide() }
   function axeVerrouilleCourant(): string | null { return axeVerrouille(courbeActive(), env.discovery()) }
@@ -67,13 +71,15 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
   function premierResourceSerie(): FigureDiscoveryResource | undefined {
     const premiere = courbeActive().series[0]
     if (premiere) return env.discovery().find((r) => r.resource_id === premiere.cell.resource)
-    return env.selectedResource() ?? undefined
+    return env.selectedResource() ?? selection.choix[0]?.resource ?? undefined
   }
-  function axeLibelle(): string | null {
-    const axe = axeSaisie()
+  function libelleDeLaxe(axe: string | null): string | null {
     if (!axe) return null
     const res = premierResourceSerie()
     return res ? libelleAxe(res, axe) : axe
+  }
+  function axeLibelle(): string | null {
+    return libelleDeLaxe(axeSaisie())
   }
 
   function coordonneesSerie(coordNames: readonly string[]): string[] {
@@ -84,7 +90,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       const valeur = env.draftCoords()[coordName]
       return valeur ? [valeur] : []
     }
-    return draftMultiCourbe.value[coordName] ?? []
+    return valeursDetail.valeursChoisies(coordName)
   }
   function coordonneesSerieCompletes(): boolean {
     const res = env.selectedResource()
@@ -100,26 +106,34 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     if (!res || !axe || (descripteurCourbe.raisonRessourceIneligible(res) ?? null)) return []
     const coords = res.cellule?.coordinates ?? []
     if (!coords.some((c) => c.name === axe)) return []
-    let combinaisons: Array<Record<string, string>> = [{}]
+    const choisies: Record<string, string[]> = {}
+    const noms: string[] = []
     for (const coord of coords) {
       if (coord.name === axe) continue
-      const choisies = new Set(valeursChoisies(coord.name))
-      const valeurs = coord.values.map((v) => v.value).filter((v) => choisies.has(v))
-      if (!valeurs.length) return []
-      combinaisons = combinaisons.flatMap((combo) => valeurs.map((v) => ({ ...combo, [coord.name]: v })))
+      noms.push(coord.name)
+      choisies[coord.name] = valeursChoisies(coord.name)
     }
-    return combinaisons.map((coordinates) => ({ resource: res.resource_id, coordinates }))
+    return cellulesCombinees(res.resource_id, noms, coords, choisies)
   }
-  function commettreSerie(): boolean {
-    const cells = cellulesSeriesEnCours()
-    const axe = axeCourant()
-    if (!cells.length || !axe) return false
+  /**
+   * Ajoute au brouillon les Cellules de Courbe en UN changement, quelle que
+   * soit leur provenance (détail ou sélection multiple du catalogue) : une
+   * nouvelle série par Cellule, dans l'ordre reçu, ou le remplacement de la
+   * série ciblée. Une série ne porte qu'une Cellule : plus d'une Cellule pour
+   * un remplacement est une erreur de programmation, jamais une troncature
+   * silencieuse. Vide la sélection, le détail et l'axe désigné.
+   */
+  function ajouterCellules(cells: readonly FigureCell[], axe: string | null): boolean {
+    if (!cells.length) return false
     const cible = cibleCourbe.value
+    if (cible.kind === 'cellule' && cells.length > 1) {
+      throw new Error('Une série de Courbe ne remplace qu’une seule Cellule')
+    }
+    if (!axe) return false
     env.appliquerAuBrouillon((spec) => {
-      const courbe = spec.courbe ?? courbeVide()
-      let nextCourbe = courbe
+      let nextCourbe = spec.courbe ?? courbeVide()
       if (cible.kind === 'cellule') {
-        nextCourbe = definirCelluleSerie(courbe, cible.serieId, cells[0]!)
+        nextCourbe = definirCelluleSerie(nextCourbe, cible.serieId, cells[0]!)
       } else {
         for (const cell of cells) nextCourbe = ajouterSerie(nextCourbe, serieDe(cell), axe)
       }
@@ -127,8 +141,15 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     })
     draftAxeCourbe.value = null
     cibleCourbe.value = { kind: 'nouvelle' }
+    valeursDetail.vider()
+    selection.vider()
     env.resetDetail()
     return true
+  }
+
+  /** L'ajout du détail : une série par combinaison des valeurs retenues. */
+  function commettreSerie(): boolean {
+    return ajouterCellules(cellulesSeriesEnCours(), axeCourant())
   }
   function choisirAxe(nom: string): void {
     draftAxeCourbe.value = nom
@@ -138,11 +159,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       delete next[nom]
       env.setDraftCoords(next)
     }
-    if (draftMultiCourbe.value[nom] !== undefined) {
-      const nextMulti = { ...draftMultiCourbe.value }
-      delete nextMulti[nom]
-      draftMultiCourbe.value = nextMulti
-    }
+    valeursDetail.retirer(nom)
   }
   function aDesValeursMultiples(): boolean {
     if (env.activeEncoding() === 'colour' || cibleCourbe.value.kind !== 'nouvelle') return false
@@ -198,14 +215,9 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     env.setSelectedResourceId(r.resource_id)
     env.setDraftCoords(coords)
     if (env.activeEncoding() !== 'colour') {
+      const axe = axeVerrouilleCourant() ?? draftAxeCourbe.value
       const aChoisir = coordonneesSerie((r.cellule?.coordinates ?? []).map((c) => c.name))
-      const multi: Record<string, string[]> = {}
-      for (const coord of r.cellule?.coordinates ?? []) {
-        if ((axeVerrouilleCourant() ?? draftAxeCourbe.value) === coord.name) continue
-        const choisi = coords[coord.name]
-        multi[coord.name] = choisi ? [choisi] : []
-      }
-      draftMultiCourbe.value = multi
+      valeursDetail.initialiser(r, coords, (coordName) => coordName === axe)
       if (!aChoisir.length) commettreSerie()
       else if (env.isPhone()) env.setMobileStep('details')
       return
@@ -214,25 +226,126 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     if (env.isPhone()) env.setMobileStep('details')
   }
 
+  /** L'axe qu'une ressource à coordonnée unique impose : sa seule coordonnée déclarée, sinon null. */
+  function axeDeChoix(hit: ChoixRessource | undefined): string | null {
+    if (!hit) return null
+    const coords = hit.resource.cellule?.coordinates ?? []
+    return coords.length === 1 ? coords[0]!.name : null
+  }
+
+  /**
+   * L'axe effectif, sélection multiple comprise (#1574) : l'axe verrouillé de
+   * la figure, sinon celui désigné au détail, sinon celui qu'impose la première
+   * Cellule retenue (sa seule coordonnée déclarée) ou le choix candidat.
+   */
+  function axeEffectif(candidat?: ChoixRessource): string | null {
+    return axeVerrouilleCourant()
+      ?? draftAxeCourbe.value
+      ?? axeDeChoix(selection.choix[0])
+      ?? axeDeChoix(candidat)
+  }
+
+  /**
+   * La Cellule d'un choix catalogue pour la sélection multiple (#1574) : ses
+   * coordonnées initiales SAUF celle de l'axe, comme la série qu'une addition
+   * simple produirait ; null quand aucune coordonnée d'axe n'est résolue ou
+   * qu'une coordonnée déclarée hors axe n'a pas de valeur initiale.
+   */
+  function cellulePourChoix(hit: ChoixRessource): FigureCell | null {
+    const resource = hit.resource
+    if (descripteurCourbe.raisonRessourceIneligible(resource) ?? null) return null
+    const axe = axeEffectif(hit)
+    if (!axe) return null
+    const declarees = resource.cellule?.coordinates ?? []
+    if (!declarees.some((coord) => coord.name === axe)) return null
+    const initiales = coordonneesInitiales(hit)
+    const coordinates: Record<string, string> = {}
+    for (const coord of declarees) {
+      if (coord.name === axe) continue
+      const valeur = initiales[coord.name]
+      if (!valeur) return null
+      coordinates[coord.name] = valeur
+    }
+    return { resource: resource.resource_id, coordinates }
+  }
+
+  /** L'axe contre lequel l'éligibilité d'un choix est jugée : verrou, détail, puis première Cellule retenue. */
+  function axeSelectionEnCours(): string | null {
+    return axeVerrouilleCourant() ?? draftAxeCourbe.value ?? axeDeChoix(selection.choix[0])
+  }
+
+  /**
+   * Pourquoi la Cellule de ce choix n'est pas résoluble d'un clic multiple,
+   * alors que la ligne reste disponible pour l'addition simple par le détail
+   * (#1574) : axe à désigner, ou coordonnées hors axe sans valeur initiale.
+   */
+  function raisonCellule(hit: ChoixRessource): string | null {
+    const resource = hit.resource
+    const raisonIneligible = descripteurCourbe.raisonRessourceIneligible(resource) ?? null
+    if (raisonIneligible) return raisonIneligible
+    const axe = axeEffectif(hit)
+    if (!axe) return FIGURE_COURBE_AXE_AIDE_TEXT
+    const declarees = resource.cellule?.coordinates ?? []
+    if (!declarees.some((coord) => coord.name === axe)) {
+      return raisonAxeDifferent(axe, libelleDeLaxe(axe), resource, false) ?? FIGURE_COURBE_AXE_AIDE_TEXT
+    }
+    return cellulePourChoix(hit) ? null : FIGURE_SELECTION_DETAIL_INCOMPLET_TEXT
+  }
+
   function raisonIndisponible(resource: FigureDiscoveryResource): string | null {
     const raisonIneligible = descripteurCourbe.raisonRessourceIneligible(resource) ?? null
     if (raisonIneligible) return raisonIneligible
-    const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
     const courbe = courbeActive()
-    const axe = axeVerrouilleCourant() ?? draftAxeCourbe.value
-    const figureVide = courbe.series.length === 0 && !draftAxeCourbe.value
-    const raisonAxe = raisonAxeDifferent(axe, axeLibelle(), resource, figureVide)
+    const axe = axeSelectionEnCours()
+    const figureVideAxe = courbe.series.length === 0 && !axe
+    const raisonAxe = raisonAxeDifferent(axe, libelleDeLaxe(axe), resource, figureVideAxe)
     if (raisonAxe) return raisonAxe
-    return raisonUniteDifferente(uniteCourbe(), unite, courbe.series.length === 0)
+    const premiereSelection = selection.cellules[0]
+    const premierChoix = selection.choix[0]
+    const aDesSeries = courbe.series.length > 0
+    let uniteSelection: string | null = null
+    if (premiereSelection) {
+      uniteSelection = uniteSerie(serieDe(premiereSelection), env.discovery(), axe)
+    } else if (premierChoix) {
+      const cellule = cellulePourChoix(premierChoix)
+      if (cellule) uniteSelection = uniteSerie(serieDe(cellule), env.discovery(), axe)
+    }
+    const { verrou, figureVide } = verrouUniteEffectif({
+      aDesElementsFigure: aDesSeries,
+      uniteFigure: aDesSeries ? uniteCourbeVerrouillee(courbe, env.discovery()) : null,
+      aUneSelection: selection.nombre > 0,
+      uniteSelection,
+    })
+    const unite = uniteIndicateur(resource, resource.resource_id, resource.cellule?.default_point)
+    return raisonUniteDifferente(verrou, unite, figureVide)
   }
+
+  /** Le libellé compté de l'ajout de Courbe, pour le détail comme la sélection multiple (#1574). */
+  function libelleAjout(nombre: number): string {
+    return cibleCourbe.value.kind === 'nouvelle'
+      ? figureCourbeAjouterSeriesLabel(nombre)
+      : FIGURE_COURBE_REMPLACER_LABEL
+  }
+
+  /**
+   * La sélection multiple de Courbe (#1574) : chaque Cellule retenue devient
+   * une nouvelle série, dans l'ordre de sélection, en UN changement du
+   * brouillon. Les verrous d'axe et d'unité se jugent sur la sélection en
+   * cours comme sur une figure déjà commencée.
+   */
+  const selection: SelectionMultiplePanneau = creerSelectionMultiple({
+    cellule: cellulePourChoix,
+    raisonIndisponible: (hit) => raisonIndisponible(hit.resource),
+    raisonCellule,
+    ajouter: (cells) => ajouterCellules(cells, axeSelectionEnCours()),
+    libelle: libelleAjout,
+  })
 
   function libelleAction(): string | undefined {
     if (env.activeEncoding() === 'colour') return undefined
     const res = env.selectedResource()
     if (!res || !coordonneesSerieCompletes()) return FIGURE_VALIDER_LABEL
-    return cibleCourbe.value.kind === 'nouvelle'
-      ? figureCourbeAjouterSeriesLabel(cellulesSeriesEnCours().length)
-      : FIGURE_COURBE_REMPLACER_LABEL
+    return libelleAjout(cellulesSeriesEnCours().length)
   }
 
   function commettreAvantValider(): void {
@@ -256,12 +369,14 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
   function reinitialiser(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
     draftAxeCourbe.value = null
-    draftMultiCourbe.value = {}
+    valeursDetail.vider()
+    selection.vider()
   }
 
   function entrerMarque(): void {
     cibleCourbe.value = { kind: 'nouvelle' }
     draftAxeCourbe.value = null
+    valeursDetail.vider()
     env.setActiveEncoding(null)
     env.resetDetail()
   }
@@ -273,12 +388,20 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     get partieCourbe() { return courbeActive() },
     get sourcesCouleur() { return sourcesCouleurToile(env) },
     get couleurEstDefaut() { return couleurToileEstDefaut(env) },
+    // Une série ne prend qu'une Cellule : le mode remplacement garde son choix
+    // simple (pas de bascules, ni compte, ni ajout multiple), mais la sélection
+    // en attente reste intacte pour réapparaître en sortant du remplacement.
+    get selectionMultiple() {
+      return cibleCourbe.value.kind === 'cellule' ? undefined : selection
+    },
     get cibleCourbe() { return cibleCourbe.value },
-    definirCibleCourbe(cible: CibleCourbe): void { cibleCourbe.value = cible },
+    definirCibleCourbe(cible: CibleCourbe): void {
+      cibleCourbe.value = cible
+    },
     get uniteCourbe() { return uniteCourbe() },
     get axeLibelle() { return axeLibelle() },
     reinitialiser,
-    reinitialiserDetail(): void { draftMultiCourbe.value = {} },
+    reinitialiserDetail(): void { valeursDetail.vider() },
     normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
       return spec.courbe ? { ...spec, courbe: assurerIdsCourbe(spec.courbe) } : spec
     },
@@ -301,20 +424,17 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       if (env.activeEncoding() !== 'colour') {
         if (cibleCourbe.value.kind === 'cellule') {
           env.setDraftCoords({ ...env.draftCoords(), [name]: value })
-          draftMultiCourbe.value = { ...draftMultiCourbe.value, [name]: [value] }
+          valeursDetail.definir(name, [value])
           return
         }
         const res = env.selectedResource()
-        const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values.map((v) => v.value) ?? []
-        const choisies = new Set(valeursChoisies(name))
-        if (choisies.has(value)) choisies.delete(value)
-        else choisies.add(value)
-        const ordonnees = declarees.filter((v) => choisies.has(v))
+        const declarees = res?.cellule?.coordinates.find((c) => c.name === name)?.values ?? []
+        valeursDetail.basculer(name, value, declarees)
+        const ordonnees = valeursDetail.valeursChoisies(name)
         const nextCoords = { ...env.draftCoords() }
         if (ordonnees.length) nextCoords[name] = ordonnees[0]!
         else delete nextCoords[name]
         env.setDraftCoords(nextCoords)
-        draftMultiCourbe.value = { ...draftMultiCourbe.value, [name]: ordonnees }
         return
       }
       env.setDraftCoords({ ...env.draftCoords(), [name]: value })
