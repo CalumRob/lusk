@@ -1,9 +1,11 @@
 import PanneauNuage, { creerPanneauNuage } from '../nuage/PanneauNuage.vue'
 import PanneauBarres, { creerPanneauBarres } from '../barres/PanneauBarres.vue'
 import PanneauCourbe, { creerPanneauCourbe } from '../courbe/PanneauCourbe.vue'
+import type { DescripteurMarque } from '../operations/descripteurMarque'
 import type { EntreeRegistrePanneau } from './contrat'
 
-export type IdPanneau = 'nuage' | 'barres' | 'courbe'
+/** Le nom de panneau est celui du descripteur de marque : une seule liste, jamais dupliquée ici. */
+export type IdPanneau = DescripteurMarque['panel']
 
 /**
  * Registre des panneaux du dialogue de données (#1556), clé = nom de panneau

@@ -16,6 +16,18 @@ export function descripteurMarqueOptionnel(mark: FigureMark): DescripteurMarque 
   return REGISTRE_MARQUES[mark]
 }
 
+/** Les descripteurs enregistrés, dans l'ordre du registre : source unique des marques connues. */
+export function descripteursMarques(): DescripteurMarque[] {
+  return Object.values(REGISTRE_MARQUES).filter((descripteur): descripteur is DescripteurMarque => descripteur !== undefined)
+}
+
+/** Le descripteur de repli des marques inconnues (premier enregistré). */
+export function descripteurMarqueParDefaut(): DescripteurMarque {
+  const premier = descripteursMarques()[0]
+  if (!premier) throw new Error('registre des marques vide')
+  return premier
+}
+
 /** Le descripteur d'une marque ; erreur explicite si la marque n'en a pas. Réservé aux contrôles d'enregistrement/contrat ; la prod utilise descripteurMarqueOptionnel. */
 export function descripteurMarque(mark: FigureMark): DescripteurMarque {
   const descripteur = descripteurMarqueOptionnel(mark)

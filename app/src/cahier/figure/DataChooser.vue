@@ -43,7 +43,7 @@ import type {
 } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS } from './types'
 import { ATTRIBUTS_REFERENCE, attributDisponiblePourNiveaux, attributPorteParReference, attributReference } from './referencesCouleur'
-import { descripteurMarqueOptionnel } from './operations/registreMarques'
+import { descripteurMarqueOptionnel, descripteurMarqueParDefaut, descripteursMarques } from './operations/registreMarques'
 import {
   definirEncodage, definirFiltreFigure, definirNiveau, reporterVersMarque, retirerEncodage as retirerEncodageSpec,
 } from './operations'
@@ -94,27 +94,39 @@ const emit = defineEmits<{
 
 /* ---------------------------------------------- état du brouillon */
 
-type MarqueBrouillon = 'point' | 'bar' | 'line'
+type MarqueBrouillon = FigureMark
+
+/** Le descripteur de repli (premier enregistré) : aucune liste de marques en dur dans l'hôte. */
+const DESCRIPTEUR_DEFAUT = descripteurMarqueParDefaut()
+const MARQUE_DEFAUT = DESCRIPTEUR_DEFAUT.mark
+const PANEL_DEFAUT = DESCRIPTEUR_DEFAUT.panel
+
+function prereglagePourMarque(mark: FigureMark): FigurePrereglage {
+  return FIGURE_PREREGLAGES.find((p) => p.mark === mark) ?? FIGURE_PREREGLAGES[0]!
+}
+
+/** Une marque inconnue du registre retombe sur la marque par défaut. */
+function marqueConnue(mark: FigureMark): FigureMark {
+  return descripteurMarqueOptionnel(mark) ? mark : MARQUE_DEFAUT
+}
 
 function brouillonVidePour(prereglage: FigurePrereglage, level: FigureLevel): CahierFigureSpec {
   const d = descripteurMarqueOptionnel(prereglage.mark)
   if (d) return d.brouillonVide(prereglage, level)
-  // Marque inconnue : délègue au descripteur point (jamais de literal de spec).
-  const point = descripteurMarqueOptionnel('point')
-  if (point) return point.brouillonVide(prereglage, level)
-  throw new Error('registre des marques vide')
+  // Marque inconnue : délègue au descripteur par défaut (jamais de literal de spec).
+  return DESCRIPTEUR_DEFAUT.brouillonVide(prereglage, level)
 }
 
-const prereglagePoint = FIGURE_PREREGLAGES.find((p) => p.mark === 'point') ?? FIGURE_PREREGLAGES[0]!
-const prereglageBar = FIGURE_PREREGLAGES.find((p) => p.mark === 'bar') ?? FIGURE_PREREGLAGES[0]!
-const prereglageLine = FIGURE_PREREGLAGES.find((p) => p.mark === 'line') ?? FIGURE_PREREGLAGES[0]!
+function brouillonsInitiaux(): Record<MarqueBrouillon, CahierFigureSpec> {
+  const out = {} as Record<MarqueBrouillon, CahierFigureSpec>
+  for (const desc of descripteursMarques()) {
+    out[desc.mark] = brouillonVidePour(prereglagePourMarque(desc.mark), 'commune')
+  }
+  return out
+}
 
-const brouillons = ref<Record<MarqueBrouillon, CahierFigureSpec>>({
-  point: brouillonVidePour(prereglagePoint, 'commune'),
-  bar: brouillonVidePour(prereglageBar, 'commune'),
-  line: brouillonVidePour(prereglageLine, 'commune'),
-})
-const marqueActive = ref<MarqueBrouillon>('point')
+const brouillons = ref<Record<MarqueBrouillon, CahierFigureSpec>>(brouillonsInitiaux())
+const marqueActive = ref<MarqueBrouillon>(MARQUE_DEFAUT)
 const brouillonActif = computed(() => brouillons.value[marqueActive.value])
 
 /** Écrit le brouillon actif via une opération nommée (jamais de mutation directe). */
@@ -155,7 +167,7 @@ const niveauActif = computed<FigureLevel>(() => brouillonActif.value.rows.level)
 const encodagesActifs = computed(() => brouillonActif.value.encodings)
 
 const descActif = computed(() => descripteurMarqueOptionnel(marqueActive.value))
-const panelActif = computed<IdPanneau>(() => descActif.value?.panel ?? 'nuage')
+const panelActif = computed<IdPanneau>(() => descActif.value?.panel ?? PANEL_DEFAUT)
 
 const draftCohorts = ref<AdmittedCohort[]>([])
 const valeursChargement = ref(false)
@@ -178,7 +190,7 @@ function resetDetail(): void {
   searchQuery.value = ''
   detailFilters.value = {}
   mobileStep.value = 'list'
-  for (const c of Object.values(controleurs)) c.reinitialiserDetail()
+  for (const c of controleurs.values()) c.reinitialiserDetail()
 }
 
 /* ---------------------------------------------- filtre partagé */
@@ -665,7 +677,7 @@ function validate(): void {
         appliquerAuBrouillonActif((spec) => definirEncodage(spec, 'colour', { resource: res.resource_id, coordinates: { ...draftCoords.value } }))
       }
     }
-    const cell = brouillons.value.point.encodings.colour
+    const cell = brouillons.value[MARQUE_DEFAUT].encodings.colour
     if (!cell || 'kind' in cell || !celluleValide(cell)) return
     emit('choisirVariable', cell)
     return
@@ -701,14 +713,14 @@ function retirerEncodage(enc: FigureEncoding): void {
 function brouillonDepuisSpec(spec: CahierFigureSpec): CahierFigureSpec {
   const copie = JSON.parse(JSON.stringify(spec)) as CahierFigureSpec
   // Restaure les ids stables des parts Barres/Courbe (parité main / S2c), dans le panneau de la marque.
-  const mark = (copie.mark === 'bar' || copie.mark === 'line' || copie.mark === 'point') ? copie.mark : 'point'
+  const mark = marqueConnue(copie.mark)
   return controleurPourMarque(mark).normaliserBrouillon(copie)
 }
 
 function onPrereglageChange(id: string): void {
   const next = props.prereglages.find((p) => p.id === id) ?? props.prereglages[0]!
   const markAvant = marqueActive.value
-  const markApres = (next.mark === 'bar' || next.mark === 'line' || next.mark === 'point') ? next.mark : 'point'
+  const markApres = marqueConnue(next.mark)
 
   if (markApres !== markAvant) {
     // Quitter la portée segments AVANT le report : le panneau range son buffer.
@@ -721,7 +733,7 @@ function onPrereglageChange(id: string): void {
     brouillons.value = { ...brouillons.value, [markApres]: cible }
     marqueActive.value = markApres
     draftFiltre.value = copieFiltre(filtreCourant)
-    for (const c of Object.values(controleurs)) c.synchroniserFiltreFigure(copieFiltre(filtreCourant))
+    for (const c of controleurs.values()) c.synchroniserFiltreFigure(copieFiltre(filtreCourant))
     // Entrée dans la marque : resets d'UI et encodage initial appartiennent au panneau.
     controleurActif.value.entrerMarque(next)
     return
@@ -789,38 +801,51 @@ const env: EnvironnementPanneau = {
   setMobileStep: (step) => { mobileStep.value = step },
 }
 
-const controleurs: Record<IdPanneau, ControleurPanneau> = {
-  nuage: PANNEAUX.nuage.creer(env),
-  barres: PANNEAUX.barres.creer(env),
-  courbe: PANNEAUX.courbe.creer(env),
+/** Un contrôleur par marque enregistrée, construit en itérant le registre des descripteurs. */
+const controleurs = new Map<FigureMark, ControleurPanneau>()
+for (const desc of descripteursMarques()) {
+  controleurs.set(desc.mark, PANNEAUX[desc.panel].creer(env))
 }
 
 function controleurPourMarque(mark: FigureMark): ControleurPanneau {
-  const desc = descripteurMarqueOptionnel(mark)
-  return controleurs[desc?.panel ?? 'nuage']
+  if (descripteurMarqueOptionnel(mark)) {
+    const controleur = controleurs.get(mark)
+    if (controleur) return controleur
+  }
+  const defaut = controleurs.get(DESCRIPTEUR_DEFAUT.mark)
+  if (!defaut) throw new Error('registre des panneaux vide')
+  return defaut
 }
 const controleurActif = computed<ControleurPanneau>(() => controleurPourMarque(marqueActive.value))
 
 /* ---------------------------------------------- ouverture du dialogue */
 
+/** Les brouillons frais des marques enregistrées, niveau initial donné par le panneau de chacun. */
+function creerBrouillons(niveau: FigureLevel): Record<MarqueBrouillon, CahierFigureSpec> {
+  const out = {} as Record<MarqueBrouillon, CahierFigureSpec>
+  for (const desc of descripteursMarques()) {
+    out[desc.mark] = brouillonVidePour(
+      prereglagePourMarque(desc.mark),
+      controleurPourMarque(desc.mark).niveauInitial(niveau),
+    )
+  }
+  return out
+}
+
 function initFromProps(): void {
   const s = props.spec
   const niveauInitial = props.level ?? 'commune'
-  for (const c of Object.values(controleurs)) c.reinitialiser()
+  for (const c of controleurs.values()) c.reinitialiser()
   // Brouillons frais par marque (session de dialogue).
-  brouillons.value = {
-    point: brouillonVidePour(prereglagePoint, niveauInitial),
-    bar: brouillonVidePour(prereglageBar, 'commune'),
-    line: brouillonVidePour(prereglageLine, 'commune'),
-  }
+  brouillons.value = creerBrouillons(niveauInitial)
 
   // Mode variable (#1369 r18) : une seule Cellule, aucun type ni encodage montré.
   if (props.mode === 'variable') {
-    const pPoint = props.prereglages.find((p) => p.mark === 'point') ?? prereglagePoint
-    let draftPoint = brouillonVidePour(pPoint, props.level)
-    if (props.initiale) draftPoint = definirEncodage(draftPoint, 'colour', props.initiale)
-    brouillons.value = { ...brouillons.value, point: draftPoint }
-    marqueActive.value = 'point'
+    const pVariable = props.prereglages.find((p) => p.mark === MARQUE_DEFAUT) ?? prereglagePourMarque(MARQUE_DEFAUT)
+    let draftVariable = brouillonVidePour(pVariable, props.level)
+    if (props.initiale) draftVariable = definirEncodage(draftVariable, 'colour', props.initiale)
+    brouillons.value = { ...brouillons.value, [MARQUE_DEFAUT]: draftVariable }
+    marqueActive.value = MARQUE_DEFAUT
     draftFiltre.value = filtreVide()
     onglet.value = 'donnees'
     activeEncoding.value = 'colour'
@@ -830,16 +855,16 @@ function initFromProps(): void {
   }
 
   draftFiltre.value = props.spec?.filtre ? copieFiltre(props.spec.filtre) : filtreVide()
-  for (const c of Object.values(controleurs)) c.synchroniserFiltreFigure(copieFiltre(draftFiltre.value))
+  for (const c of controleurs.values()) c.synchroniserFiltreFigure(copieFiltre(draftFiltre.value))
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   if (s) {
-    const mark = (s.mark === 'bar' || s.mark === 'line' || s.mark === 'point') ? s.mark : 'point'
+    const mark = marqueConnue(s.mark)
     marqueActive.value = mark
     brouillons.value = { ...brouillons.value, [mark]: brouillonDepuisSpec(s) }
     activeEncoding.value = controleurActif.value.encodageInitial(s, prereglage.value)
   } else {
     const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
-    const mark = (first.mark === 'bar' || first.mark === 'line' || first.mark === 'point') ? first.mark : 'point'
+    const mark = marqueConnue(first.mark)
     marqueActive.value = mark
     brouillons.value = {
       ...brouillons.value,
