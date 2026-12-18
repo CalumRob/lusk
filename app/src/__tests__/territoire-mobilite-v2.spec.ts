@@ -656,6 +656,35 @@ describe('TerritoireView — Cahier Mobilité v2 + lien Atelier (#1505)', () => 
     wrapper.unmount()
   })
 
+  it('honore un changement d’horizon fait avant la fin des synthèses (#1561)', async () => {
+    const { fetchMock, libererTout } = installerFetchAvecAttente((url) =>
+      url.startsWith('/api/v2/values/aedar_diversite?'))
+    const { wrapper } = await monter('/territoire/commune/22001?theme=mobilite')
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.aedar-waffle-grid').exists()) break
+    }
+    expect(wrapper.find('.aedar-waffle-grid').exists()).toBe(true)
+    expect(wrapper.find('[data-section="aedar-access"] .evidence-placeholder').exists()).toBe(true)
+    await wrapper.get('.aedar-travel-time-selector button[aria-label="20 minutes"]').trigger('click')
+    for (let tour = 0; tour < 40; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.aedar-waffle-grid').exists()) break
+    }
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(urls.some((url) => url.startsWith('/api/v2/values/aedar_part?') && url.includes('horizon=20'))).toBe(true)
+    const grille = wrapper.get('.aedar-waffle-grid')
+    expect(grille.attributes('aria-label')).toMatch(/20 minutes/i)
+
+    libererTout()
+    for (let tour = 0; tour < 80; tour += 1) {
+      await flushPromises()
+      if (wrapper.find('.summary-metrics').exists()) break
+    }
+    expect(wrapper.find('.summary-metrics').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('passe la comparaison en chargement sans bloquer la structure ni afficher « indisponible » (#1561)', async () => {
     installerFetch()
     const { router, wrapper } = await monter('/territoire/commune/22001?theme=mobilite')

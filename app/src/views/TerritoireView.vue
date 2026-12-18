@@ -670,7 +670,10 @@ watch(horizonAedar, async (horizon) => {
   const reference = referenceV2.value
   const catalogue = catalogueV2.value
   const res = resolution.value
-  if (!reference || !catalogue || !res?.cible || !pagePrete.value) return
+  // The waffle selector is live as soon as the share Cellules exist, even while
+  // the page-1 syntheses are still resolving: guard on that readiness, not on
+  // `pagePrete` (#1561).
+  if (!reference || !catalogue || !res?.cible || cohortesPart.value === null) return
   const sequence = sequenceContexte
   const horizonSequence = ++sequenceHorizon
   const groupe = groupesDeclarationPage1(reference, catalogue, res, horizon)
