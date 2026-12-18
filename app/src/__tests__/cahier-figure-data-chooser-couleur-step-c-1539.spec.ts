@@ -44,7 +44,7 @@ function mountChooser(spec: CahierFigureSpec, mark: 'bar' | 'line') {
     ? { id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }
     : { id: 'courbe', label: 'Courbe', mark: 'line', encodings: [] }
   return mount(DataChooser, {
-    props: { open: true, loading: false, spec, prereglages: [prereglage], level: 'commune', discovery, reference } as any,
+    props: { open: true, loading: false, error: null, spec, prereglages: [prereglage], level: 'commune', discovery, reference } as any,
     global: { stubs: { teleport: true } },
   })
 }
@@ -305,7 +305,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
       bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'fixed', type: 'epci', id: 'E1' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any
     const wrapper = mount(DataChooser, {
-      props: { open: true, loading: false, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'epci', discovery, reference: ref } as any,
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'epci', discovery, reference: ref } as any,
       global: { stubs: { teleport: true } },
     })
     await clickTab(wrapper, 'Couleur')
@@ -356,7 +356,7 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
       ], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
     } as any
     const wrapper = mount(DataChooser, {
-      props: { open: true, loading: false, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference: ref } as any,
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', discovery, reference: ref } as any,
       global: { stubs: { teleport: true } },
     })
     await clickTab(wrapper, 'Couleur')
@@ -365,6 +365,133 @@ describe('#1539 step C - onglet Couleur Barres/Courbe', () => {
       expect(el.exists(), attr).toBe(true)
       expect(el.attributes('disabled'), attr).toBeUndefined()
     }
+    wrapper.unmount()
+  })
+
+  it('References Couleur (barres, page region + binding cahier): niveaux cibles resolus comme le modele -> commune-only et departement desactives', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const refRegion = { territoire: 'R1', type: 'region', nom: 'Region 1' } as any
+    const ref = [refCommune, refEpci, refDept, refRegion]
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'cahier' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', territoire: refRegion, discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    // cible resolue = region (territoire du cahier), pas rows.level commune
+    for (const attr of ['classe-densite', 'littoral', 'epci', 'departement']) {
+      const el = wrapper.find(`[data-reference-attribute="${attr}"]`)
+      expect(el.exists(), attr).toBe(true)
+      expect(el.attributes('disabled'), attr).toBeDefined()
+    }
+    wrapper.unmount()
+  })
+
+  it('References Couleur (barres, page commune + binding cahier): toutes disponibles', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const ref = [refCommune, refEpci, refDept]
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'cahier' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', territoire: refCommune, discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    for (const attr of ['classe-densite', 'littoral', 'epci', 'departement']) {
+      const el = wrapper.find(`[data-reference-attribute="${attr}"]`)
+      expect(el.exists(), attr).toBe(true)
+      expect(el.attributes('disabled'), attr).toBeUndefined()
+    }
+    wrapper.unmount()
+  })
+
+  it('References Couleur (courbe, page region + binding cahier): desactivees (cible region)', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const refRegion = { territoire: 'R1', type: 'region', nom: 'Region 1' } as any
+    const ref = [refCommune, refEpci, refDept, refRegion]
+    const spec: CahierFigureSpec = {
+      prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      courbe: { series: [{ cell: cellA, territory: { kind: 'cahier' } }], axe: 'annee', nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'courbe', label: 'Courbe', mark: 'line', encodings: [] }], level: 'commune', territoire: refRegion, discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    for (const attr of ['classe-densite', 'littoral', 'epci', 'departement']) {
+      expect(wrapper.find(`[data-reference-attribute="${attr}"]`).attributes('disabled'), attr).toBeDefined()
+    }
+    wrapper.unmount()
+  })
+
+  it('References Couleur (barres, generateur region->EPCI): niveau membre = EPCI (commune-only grise, departement dispo)', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const refRegion = { territoire: 'R1', type: 'region', nom: 'Region 1' } as any
+    const ref = [refCommune, refEpci, refDept, refRegion]
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'generator', source: { kind: 'fixed', type: 'region', id: 'R1' }, level: 'epci' } as any }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', territoire: refRegion, discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    for (const attr of ['classe-densite', 'littoral', 'epci']) {
+      expect(wrapper.find(`[data-reference-attribute="${attr}"]`).attributes('disabled'), attr).toBeDefined()
+    }
+    expect(wrapper.find('[data-reference-attribute="departement"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('References Couleur: selectionnee mais devenue indisponible -> reste pressed+disabled', async () => {
+    const refCommune = { territoire: 'C1', type: 'commune', nom: 'Commune 1', departement: 'D1', epci: 'E1', region: 'R1', classe_densite_code: '2', classe_densite_libelle_public: 'Bourgs', littoral_code: 'NC' } as any
+    const refEpci = { territoire: 'E1', type: 'epci', nom: 'EPCI 1', departement: 'D1', region: 'R1' } as any
+    const refDept = { territoire: 'D1', type: 'departement', nom: 'Dept 1', region: 'R1' } as any
+    const refRegion = { territoire: 'R1', type: 'region', nom: 'Region 1' } as any
+    const ref = [refCommune, refEpci, refDept, refRegion]
+    // Couleur = littoral (reference), mais cible = region (cahier) -> littoral indisponible
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: { colour: { kind: 'reference', attribute: 'littoral' } as any },
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false },
+      texts: {},
+      bars: { bars: [{ segments: [{ cell: cellA, territory: { kind: 'cahier' } }] }], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule' },
+    } as any
+    const wrapper = mount(DataChooser, {
+      props: { open: true, loading: false, error: null, spec, prereglages: [{ id: 'barres', label: 'Barres', mark: 'bar', encodings: [] }], level: 'commune', territoire: refRegion, discovery, reference: ref } as any,
+      global: { stubs: { teleport: true } },
+    })
+    await clickTab(wrapper, 'Couleur')
+    const littoral = wrapper.find('[data-reference-attribute="littoral"]')
+    expect(littoral.exists()).toBe(true)
+    expect(littoral.attributes('disabled')).toBeDefined()
+    expect(littoral.attributes('aria-pressed')).toBe('true')
     wrapper.unmount()
   })
 

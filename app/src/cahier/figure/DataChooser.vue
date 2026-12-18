@@ -12,7 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import { acquireCelluleRefs } from '@/cellules'
-import { compterMembresGenerateur, niveauLecteurBinding, sourceDeBinding } from '@/cahier/figure/core/generateur'
+import { compterMembresGenerateur, sourceDeBinding } from '@/cahier/figure/core/generateur'
 import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -1096,23 +1096,24 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
 function niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[] {
   const niveauCahier = spec.rows.level
   if (spec.mark === 'point') return [niveauCahier]
+  const niveaux = new Set<FigureLevel>()
   if (spec.mark === 'bar') {
-    const niveaux = new Set<FigureLevel>()
     for (const sous of sousBarres(spec.bars ?? barresVides())) {
       for (const segment of sous.barre.segments) {
-        niveaux.add(niveauLecteurBinding(segment.territory, niveauCahier))
+        const binding = segment.territory
+        if (binding.kind === 'generator') { niveaux.add(binding.level); continue }
+        // Même résolution que la composition (resoudreTerritoire/territoiresDeBinding), pas rows.level.
+        for (const t of territoiresDeBinding(binding)) niveaux.add(t.type)
       }
     }
-    return [...(niveaux.size ? niveaux : [niveauCahier])]
-  }
-  if (spec.mark === 'line') {
-    const niveaux = new Set<FigureLevel>()
+  } else if (spec.mark === 'line') {
     for (const serie of (spec.courbe?.series ?? [])) {
-      niveaux.add(niveauLecteurBinding(serie.territory, niveauCahier))
+      const binding = serie.territory
+      if (binding.kind === 'generator') { niveaux.add(binding.level); continue }
+      for (const t of territoiresDeBinding(binding)) niveaux.add(t.type)
     }
-    return [...(niveaux.size ? niveaux : [niveauCahier])]
   }
-  return [niveauCahier]
+  return [...(niveaux.size ? niveaux : [niveauCahier])]
 }
 
 /**

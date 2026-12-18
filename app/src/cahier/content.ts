@@ -291,12 +291,9 @@ export const FIGURE_REFERENCE_RELATIF_LITTORAL_LABEL = 'Littoral comme le territ
 export const FIGURE_REFERENCE_RELATIF_EPCI_LABEL = 'Même EPCI que le territoire'
 export const FIGURE_REFERENCE_RELATIF_DEPARTEMENT_LABEL = 'Même département que le territoire'
 
-const NOMS_NIVEAUX_REFERENCE_PLURIEL: Record<string, string> = {
-  commune: 'communes',
-  epci: 'EPCI',
-  departement: 'départements',
-  region: 'régions',
-}
+const NOMS_NIVEAUX_REFERENCE_PLURIEL: Record<string, string> = Object.fromEntries(
+  Object.entries(PLURIELS_NIVEAUX).map(([k, v]) => [k, k === 'epci' ? v : v.toLocaleLowerCase('fr-FR')]),
+)
 
 export function figureReferenceIndisponiblePourNiveauxText(niveaux: readonly string[]): string {
   const liste = niveaux.map((n) => NOMS_NIVEAUX_REFERENCE_PLURIEL[n] ?? n)
