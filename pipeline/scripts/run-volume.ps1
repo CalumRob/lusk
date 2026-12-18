@@ -123,16 +123,40 @@ $schemaHelper = Join-Path $PSScriptRoot 'volume-schema.py'
 
 function Test-RenvLockChanged {
   # AGENTS.md renv exception: a branch that changes renv.lock runs WITHOUT
-  # RENV_PATHS_LIBRARY (its own copied worktree library is used).
+  # RENV_PATHS_LIBRARY (its own copied worktree library is used). Compare the
+  # merge base to HEAD (committed branch changes) plus uncommitted changes; on
+  # ANY git failure return $true (skip the override = safe side) with a warning.
   param([Parameter(Mandatory = $true)][string]$Repository)
+  $lock = 'pipeline/renv.lock'
   try {
     $ErrorActionPreference = 'Continue'
-    $changed = @(& git -C $Repository diff --name-only origin/main -- pipeline/renv.lock 2>$null)
-    $code = $LASTEXITCODE
+    $mergeBase = @(& git -C $Repository merge-base HEAD origin/main 2>$null |
+      Select-Object -First 1)
+    $mergeBaseCode = $LASTEXITCODE
+    $base = if ($mergeBase.Count -gt 0) { [string]$mergeBase[0] } else { '' }
+    if ($mergeBaseCode -ne 0 -or -not $base.Trim()) {
+      Write-Warning 'volume runner: cannot resolve merge base for renv.lock check; skipping RENV_PATHS_LIBRARY override.'
+      return $true
+    }
+
+    $committed = @(& git -C $Repository diff --name-only $base -- $lock 2>$null)
+    $committedCode = $LASTEXITCODE
+    $unstaged = @(& git -C $Repository diff --name-only -- $lock 2>$null)
+    $unstagedCode = $LASTEXITCODE
+    $staged = @(& git -C $Repository diff --name-only --cached -- $lock 2>$null)
+    $stagedCode = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = 'Stop'
   }
-  return ($code -eq 0 -and @($changed | Where-Object { $_ -and $_.Trim() }).Count -gt 0)
+
+  if ($committedCode -ne 0 -or $unstagedCode -ne 0 -or $stagedCode -ne 0) {
+    Write-Warning 'volume runner: git diff failed for renv.lock check; skipping RENV_PATHS_LIBRARY override.'
+    return $true
+  }
+
+  $changed = @($committed) + @($unstaged) + @($staged) |
+    Where-Object { $_ -and $_.Trim() }
+  return ($changed.Count -gt 0)
 }
 
 function Invoke-VolumeSchema {
