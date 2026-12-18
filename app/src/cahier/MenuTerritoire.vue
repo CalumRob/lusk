@@ -67,7 +67,7 @@ const placement = ref<'bas' | 'haut'>('bas')
 const espaceListe = ref(256)
 let minuteur: ReturnType<typeof setTimeout> | null = null
 
-const resultats = computed(() => rechercherTerritoires([...props.territoires], debouncee.value, 10))
+const resultats = computed(() => rechercherTerritoires(props.territoires, debouncee.value, 10))
 
 const options = computed(() => [
   ...(props.libelleCahier !== null ? [{ kind: 'cahier' as const }] : []),
@@ -127,6 +127,7 @@ onMounted(async () => {
   champ.value?.focus()
 })
 onBeforeUnmount(() => {
+  if (minuteur) clearTimeout(minuteur)
   document.removeEventListener('scroll', mesurer, true)
   window.removeEventListener('resize', mesurer)
 })
