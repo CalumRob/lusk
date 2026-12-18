@@ -39,8 +39,12 @@ export function sansPrefixe(label: string, prefixe: string): string {
   return resteSansPrefixe(label, prefixe) || label
 }
 
-/** Longueur maximale d'un nom de barre ou de série affiché sur le dessin. */
-export const LONGUEUR_MAX_LIBELLE = 40
+/**
+ * Longueur maximale d'un nom de barre ou de série affiché sur le dessin : au-delà,
+ * le libellé est tronqué avec une ellipse sur tous les rendus (aperçu, page,
+ * lecteur), quel que soit l'espace disponible (#1564).
+ */
+export const LONGUEUR_MAX_LIBELLE = 30
 
 /**
  * Tronque un libellé affiché à `max` caractères, ellipse comprise. Le nom

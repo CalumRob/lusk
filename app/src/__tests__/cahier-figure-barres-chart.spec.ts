@@ -5,11 +5,30 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import type { FigureBarGroupModel, FigureBarModel, FigureBarsModel } from '@/cahier/figure/barres/types'
+import { LONGUEUR_MAX_LIBELLE, tronquerLibelle } from '@/cahier/figure/core/noms'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
+import { cellKey } from '@/atelier/state'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { domRect } from './helpers/domRect'
+
+/** Rend une largeur mesurée réelle à un composant dont la toile lit `clientWidth`. */
+async function avecLargeur<T>(largeur: number, fn: () => Promise<T> | T): Promise<T> {
+  const proto = HTMLElement.prototype as unknown as { clientWidth?: number }
+  const desc = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => largeur })
+  try {
+    return await fn()
+  } finally {
+    if (desc) Object.defineProperty(proto, 'clientWidth', desc)
+    else delete proto.clientWidth
+  }
+}
 
 function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
   const fusionne: FigureBarsModel = {
@@ -487,6 +506,108 @@ describe('CahierBarChart', () => {
     }
   })
 
+  it('sur une figure large, les 61 noms de Colonnes sont tous dessinés, verticaux et sans chevauchement (#1564)', async () => {
+    const noms = Array.from({ length: 61 }, (_, i) => `CA de la Presqu'île de Guérande ${i}`)
+    const barres = noms.map((name, i) => ({
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name,
+    }))
+    // Aperçu de dialogue (996 × 170) et figure de page / lecteur (1010 × 340).
+    const cas = [
+      { largeur: 996, hauteur: 170, heightPx: 170 },
+      { largeur: 1010, hauteur: 340, heightPx: undefined },
+    ] as const
+    for (const { largeur, hauteur, heightPx } of cas) {
+      const wrapper = await avecLargeur(largeur, async () => {
+        const w = mount(CahierBarChart, {
+          props: {
+            bars: modele({ bars: barres }),
+            height: 'normal',
+            ...(heightPx === undefined ? {} : { heightPx }),
+          },
+        })
+        await nextTick()
+        return w
+      })
+      const viewBox = wrapper.find('svg').attributes('viewBox')!.split(' ').map(Number)
+      expect(viewBox[2]).toBe(largeur)
+      expect(viewBox[3]).toBe(hauteur)
+      const etiquettes = wrapper.findAll('.cahier-barres__nom')
+      // Aucun éclaircissement silencieux : les 61 EPCI ont leur nom.
+      expect(etiquettes).toHaveLength(61)
+      const abscisses: number[] = []
+      for (const etiquette of etiquettes) {
+        expect(etiquette.attributes('transform')).toContain('rotate(-90')
+        const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+        expect(texte.endsWith('…')).toBe(true)
+        expect(texte.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+        expect(etiquette.find('title').text()).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
+        expect(etiquette.attributes('aria-label')).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
+        const x = Number(etiquette.attributes('x'))
+        const y = Number(etiquette.attributes('y'))
+        // Le nom vertical descend dans la marge du bas, jamais hors figure.
+        expect(x - 11).toBeGreaterThanOrEqual(0)
+        expect(y).toBeGreaterThan(0)
+        expect(y + texte.length * 7.4).toBeLessThanOrEqual(hauteur)
+        abscisses.push(x)
+      }
+      abscisses.sort((a, b) => a - b)
+      for (let i = 1; i < abscisses.length; i += 1) {
+        expect(abscisses[i]! - abscisses[i - 1]!).toBeGreaterThanOrEqual(11)
+      }
+      expect(wrapper.findAll('[data-groupe]')).toHaveLength(61)
+      expect(wrapper.findAll('[data-barre]')).toHaveLength(61)
+      expect(wrapper.find('[data-groupe]').attributes('aria-label')).toMatch(/^CA de la Presqu'île de Guérande \d+$/)
+      wrapper.unmount()
+    }
+  })
+
+  it('figure publiée (lecteur, DocumentRenderer) : les noms longs sont tronqués comme dans l’éditeur (#1564)', () => {
+    const long1 = 'CC Auray Quiberon Terre Atlantique'
+    const long2 = "CC de l'Oust à Brocéliande Communauté"
+    const reference: Territoire[] = [
+      { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001' },
+      { territoire: '22002', type: 'commune', nom: 'Commune B', departement: '22', epci: '200000001' },
+    ]
+    const CELL = { resource: 'indicateur', coordinates: {} }
+    const discovery = [{ resource_id: 'indicateur', label: 'Indicateur', unit: '', cellule: { coordinates: [] } }]
+    const cohorts = [{
+      key: `${cellKey(CELL)}|commune`, cell: CELL, level: 'commune',
+      availability: { status: 'available' },
+      values: [
+        { territory: '22001', type: 'commune', nom: 'Commune A', value: 10, status: 'measured', sources: [] },
+        { territory: '22002', type: 'commune', nom: 'Commune B', value: 20, status: 'measured', sources: [] },
+      ],
+    }]
+    const spec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' },
+      encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true },
+      texts: {},
+      bars: {
+        bars: [
+          { id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'commune', id: '22001' } }] }] },
+          { id: 'g2', barres: [{ id: 'b2', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] }] },
+        ],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
+        labels: { b1: long1, b2: long2 },
+      },
+    } as CahierFigureSpec
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'figure', attrs: { id: 'f1', spec, width: 'full', height: 'normal' }, content: [] }],
+    } as any
+    const wrapper = mount(DocumentRenderer, { props: { document: doc, reference, cohorts: cohorts as any, discovery: discovery as any } })
+    for (const [barId, long] of [['b1', long1], ['b2', long2]] as const) {
+      const etiquette = wrapper.find(`[data-nom-barre="${barId}"]`)
+      const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join(' ')
+      expect(texte).toBe(tronquerLibelle(long))
+      expect(texte.endsWith('…')).toBe(true)
+      expect(etiquette.find('title').text()).toBe(long)
+      expect(etiquette.attributes('aria-label')).toBe(long)
+    }
+    expect(wrapper.find('[data-barre="0"]').attributes('aria-label')).toBe(long1)
+    wrapper.unmount()
+  })
+
   it('avec 5 barres, toutes les étiquettes ordinaires sont dessinées (#1564)', () => {
     const barres = Array.from({ length: 5 }, (_, i) => ({
       ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i, name: `Territoire ${i + 1}`,
@@ -497,7 +618,7 @@ describe('CahierBarChart', () => {
     }
   })
 
-  it('inclinée, une étiquette longue se montre entière : la marge du bas grandit, jamais d’ellipse', () => {
+  it('inclinée, une étiquette longue est tronquée au maximum affiché : la marge du bas grandit pour la loger', () => {
     const long = 'Résidences principales dans la commune'
     const incline = mount(CahierBarChart, {
       props: {
@@ -508,8 +629,11 @@ describe('CahierBarChart', () => {
       },
     })
     const etiquette = incline.find('[data-nom-barre="b1"]')
-    expect(etiquette.text()).toContain(long)
-    expect(etiquette.text()).not.toContain('…')
+    const texte = etiquette.findAll('tspan').map((tspan) => tspan.text()).join('')
+    expect(texte).toBe(tronquerLibelle(long))
+    expect(texte.length).toBeLessThanOrEqual(LONGUEUR_MAX_LIBELLE)
+    expect(texte.endsWith('…')).toBe(true)
+    expect(etiquette.find('title').text()).toBe(long)
     const boite = incline.emitted('geometry')!.at(-1)![0] as { bottomMargin: number }
     expect(boite.bottomMargin).toBeGreaterThan(96)
   })
