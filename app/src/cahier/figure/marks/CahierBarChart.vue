@@ -255,7 +255,7 @@ const debordementIncline = computed(() => plusLongNom.value * LARGEUR_CARACTERE 
 
 /** Longueur maximale d'une étiquette inclinée qui reste dans la boîte de la Figure. */
 function longueurMaxIncline(indexGroupe: number): number {
-  const y = marges.value.top + zone.value.hauteur + 18
+  const y = yNom(indexGroupe)
   const x = xNom(indexGroupe)
   const parBas = Math.max(0, hauteurTotale.value - y - 2)
   const parGauche = Math.max(0, x - 2)
@@ -1012,7 +1012,7 @@ const description = computed(() => {
                 :data-nom-groupe="groupe.barres.length > 1 || groupe.customLabel ? groupe.id : undefined"
                 :tabindex="peutEditerNom ? 0 : undefined"
                 :role="peutEditerNom ? 'button' : undefined"
-                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${groupe.name}` : undefined"
+                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${groupe.name}` : groupe.name"
                 :x="xNom(indexGroupe)"
                 :y="yNom(indexGroupe)"
                 :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"

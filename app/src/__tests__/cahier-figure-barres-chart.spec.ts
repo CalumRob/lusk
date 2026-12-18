@@ -342,6 +342,13 @@ describe('CahierBarChart', () => {
     expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
   })
 
+  it('en lecteur, chaque étiquette dessinée porte son nom complet en aria-label (#1564)', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele() } })
+    expect(wrapper.find('[data-nom-barre="b1"]').attributes('aria-label')).toBe('Accès en voiture')
+    const modeleVue = mount(CahierBarChart, { props: { bars: modele(), editableLabels: true } })
+    expect(modeleVue.find('[data-nom-barre="b1"]').attributes('aria-label')).toContain('Accès en voiture')
+  })
+
   it('l’infobulle ne répète pas le titre quand le nom est déjà le territoire (#1564)', async () => {
     const barre = {
       ...modele().bars[0]!,
