@@ -294,12 +294,18 @@ const sectionsChargement = computed<readonly string[]>(() => {
   if (!reference || !catalogue || !res?.cible) return []
   const aedarPresent = ['aedar_diversite', 'aedar_volume', 'aedar_part'].some((id) => catalogue.parId.has(id))
   const list: string[] = []
-  if (aedarPresent) {
+  if (aedarPresent && !pagesEnEchec.has(PAGE_ACCES)) {
     if (cohortesSyntheses.value === null) list.push('aedar-car-overview', 'aedar-access')
     if (cohortesPart.value === null) list.push('aedar-equipment-profile', 'aedar-equipment-explorer')
   }
-  if (!pageChargee(PAGE_PARTAGE)) list.push('reseaux', 'stationnement-ravitaillement')
-  if (!pageChargee(PAGE_TRANSIT)) list.push('couverture-du-territoire', 'visiter-la-bretagne')
+  // A failed page keeps its error presentation; only a page still loading is
+  // marked « Chargement des données… » (never mask a failure as loading).
+  if (!pagesEnEchec.has(PAGE_PARTAGE) && !pageChargee(PAGE_PARTAGE)) {
+    list.push('reseaux', 'stationnement-ravitaillement')
+  }
+  if (!pagesEnEchec.has(PAGE_TRANSIT) && !pageChargee(PAGE_TRANSIT)) {
+    list.push('couverture-du-territoire', 'visiter-la-bretagne')
+  }
   return list
 })
 
