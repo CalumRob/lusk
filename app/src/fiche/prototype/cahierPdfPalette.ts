@@ -69,11 +69,6 @@ export const PALETTE_PDF = {
   shareTrackEmptyBorder: couleurPdf(CAHIER_SHARE_COLOUR.filetVide),
 } as const
 
-
-/** Mode colours used by the native AEDAR figures, resolved for PDF fills. */
-
-/** Native Mobilité tone inks for compared category bars. */
-
 function melange(percent: number, a: string, b: string): string {
   const [r1, g1, b1] = hexVersRgb(a)
   const [r2, g2, b2] = hexVersRgb(b)

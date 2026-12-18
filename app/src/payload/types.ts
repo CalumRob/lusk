@@ -228,14 +228,6 @@ export interface NoeudLien {
 /** The constrained typed rich-text AST of a reading template. */
 export type NoeudTexteRiche = NoeudTexte | NoeudParam | NoeudTerritoire | NoeudGras | NoeudLien
 
-/** The subgroup's compact figure — a family + the indicator it renders. */
-
-/**
- * The resolved-histoire reading of a subgroup (parent #308): the explicit
- * story_key link (the app never infers it from names), the reading values
- * the template may reference (params) and the typed rich-text template.
- */
-
 export interface SourceRecord {
   /** Stable source-record key; when nested this is the dataset anchor. */
   id?: string

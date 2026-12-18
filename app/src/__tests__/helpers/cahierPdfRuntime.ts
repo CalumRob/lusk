@@ -36,13 +36,6 @@ export const chargeurPoliceTest: ChargeurPolicePdf = async (face: PdfFontFace) =
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
 }
 
-// TEST-ONLY 2×2 colour block. It proves the image decode/embed path (and the
-// abort/cleanup path) only: it is NOT map fidelity evidence and is never part
-// of the approval PDF set. Production converts the real inline WebP/PNG assets.
-
-/** @deprecated Name kept for the bounded loader tests; see the comment above. */
-
-
 /**
  * The production measurement seam (`MesureJsPdf`) over the committed faces.
  * Tests measure table/figure boxes with the painter's own class, never with a

@@ -22,17 +22,19 @@
  * reading never depends on color perception alone.
  */
 
-import { ANCRE_CORAIL_VOITURE, ANCRAGES_THEMES_ATOMES, COULEUR_ZERO_CLAIR, atomeForte, melangerOklab } from '@/couleurs/atomes'
+import {
+  ANCRE_CORAIL_VOITURE,
+  ANCRAGES_THEMES_ATOMES,
+  COULEUR_ZERO_CLAIR,
+  atomeForte,
+  melangerOklab,
+} from '@/couleurs/atomes'
 import type { Theme } from '../payload/types'
 
 export { melangerOklab }
 
 /** The theme anchors — the accepted atoms' mirror of tokens.css (§2). */
 export const ANCRAGES_THEMES: Record<Theme, string> = ANCRAGES_THEMES_ATOMES
-
-/** The programmes tab's anchor — the brand anchor
- *  (tokens.css --brand-500) : the cross-theme tab runs on the general brand
- *  ramp, like the fiche's Aperçu. */
 
 /** The neutral fill: territory masks in Aperçu + no-data territories.
  *  Un vert-gris clair — lightened (issue #68) so it sits back against the
@@ -61,10 +63,6 @@ export const LARGEUR_CONTOUR = 0.75
  *  dark pole is the atoms' strong recipe, shared verbatim. */
 const SURFACE_SECONDAIRE = '#F8FBFB' // the wash base (page background)
 const SURFACE_PRIMAIRE = '#FFFFFF' // the soft base (cards, header)
-
-/** The membership highlight (in/out categorical, #282) — the covered
- *  territories light up in the programmes anchor's strong role, the same pole
- *  the subventions ramp tops at. */
 
 /** The theme ramp's four roles (tokens.css §2, computed for the map — the
  *  exact recipes the CSS tokens declare: the fiche and the map now read the

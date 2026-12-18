@@ -100,5 +100,3 @@ export const chargerPolicePdf: ChargeurPolicePdf = async (face, { signal }) => {
   return bytes
 }
 
-/** Test/SSR helper: reads the exact same bundled bytes from disk. */
-

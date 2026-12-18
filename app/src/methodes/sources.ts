@@ -56,8 +56,6 @@ export function datasetDeSource(id: string): string {
   return SOURCES_METHODES[id]?.dataset ?? id
 }
 
-/** Stable editorial source descriptions keyed by producer/API source identity. */
-
 /** La fenêtre glissante des millésimes DVF — l'expansion du manifeste (dvf.R). */
 const ANNEES_DVF = [2021, 2022, 2023, 2024, 2025] as const
 const DEPARTEMENTS_BRETAGNE = ['22', '29', '35', '56'] as const

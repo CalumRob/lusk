@@ -27,8 +27,6 @@ export function membresConstructeur(
   return [membreTerritoire(focal)]
 }
 
-/** Recherche locale sur la référence validée, pas de nouvelle source d'identités. */
-
 export function modifierMembres(
   membres: readonly MembreSelection[], membre: MembreSelection, action: 'ajouter' | 'retirer',
 ): SelectionComparaison {
