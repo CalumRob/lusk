@@ -342,6 +342,25 @@ describe('CahierBarChart', () => {
     expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
   })
 
+  it('sans noms (#1564) : aucun libellé dessiné, mais le nom reste dans l’infobulle', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele({ namesVisible: false }) } })
+    expect(wrapper.findAll('.cahier-barres__nom')).toHaveLength(0)
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain('Accès en voiture')
+  })
+
+  it('une surcharge de barre prime sur le défaut de figure, et une surcharge de créneau prime sur ses barres', () => {
+    const barres = [{ ...modele().bars[0]!, showName: true }, modele().bars[1]!]
+    const seule = mount(CahierBarChart, { props: { bars: modele({ namesVisible: false, bars: barres }) } })
+    expect(seule.findAll('.cahier-barres__nom')).toHaveLength(1)
+    expect(seule.find('[data-nom-barre="b1"]').exists()).toBe(true)
+    const base = modele()
+    const groupes = base.groupes.map((groupe, i) => (i === 0 ? { ...groupe, showName: false } : groupe))
+    const masque = mount(CahierBarChart, { props: { bars: modele({ groupes, bars: barres }) } })
+    expect(masque.find('[data-nom-barre="b1"]').exists()).toBe(false)
+    expect(masque.find('[data-nom-barre="b2"]').exists()).toBe(true)
+  })
+
   it('un nom très long est tronqué avec une ellipse, et son nom complet reste dans l’infobulle et le titre SVG', async () => {
     const long = 'Résidences principales dans la commune et ses alentours immédiats'
     const wrapper = mount(CahierBarChart, {

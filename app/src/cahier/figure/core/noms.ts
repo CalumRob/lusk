@@ -162,6 +162,34 @@ function libelleCellule(
   return celluleTexte(resourceForCell(discovery, cell.resource), cell).trim()
 }
 
+/**
+ * Un nom d'unité est-il dessiné ? La surcharge de l'unité prime sur le défaut
+ * de la figure (#1564).
+ */
+export function nomUniteAffiche(showName: boolean | undefined, defaut: boolean): boolean {
+  return showName ?? defaut
+}
+
+/**
+ * Le libellé d'un créneau est-il dessiné ? La surcharge du créneau prime ;
+ * à défaut, une barre du créneau qui porte une surcharge la porte au créneau
+ * quand elle le nomme (créneau singleton, ou toutes ses barres d'accord).
+ */
+export function nomGroupeAffiche(
+  groupe: { showName?: boolean; barres: readonly { showName?: boolean }[] },
+  defaut: boolean,
+): boolean {
+  if (groupe.showName !== undefined) return groupe.showName
+  const barres = groupe.barres
+  if (barres.length) {
+    const premier = barres[0]?.showName
+    if (premier !== undefined && (barres.length === 1 || barres.every((barre) => barre.showName === premier))) {
+      return premier
+    }
+  }
+  return defaut
+}
+
 export function nomBarreEcrite(
   spec: FigureBarsSpec,
   modele: FigureBarsModel | null | undefined,

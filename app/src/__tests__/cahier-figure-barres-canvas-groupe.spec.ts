@@ -233,6 +233,30 @@ describe('toile de Barres groupées (#1452)', () => {
     expect(avecNom.find('[data-libelle-barre]').attributes('placeholder')).toBe('Indicateur')
   })
 
+  it('le panneau règle l’affichage du nom de la barre et du libellé du créneau (#1564)', async () => {
+    const wrapper = monter(specSimple(), modeleSimple())
+    await wrapper.find('[data-barre-id="a"]').trigger('click')
+    expect(wrapper.find('[data-afficher-nom-barre]').attributes('aria-pressed')).toBe('true')
+    await wrapper.find('[data-afficher-nom-barre]').trigger('click')
+    const apresBarre = wrapper.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(apresBarre.bars[0]!.barres[0]!.showName).toBe(false)
+    expect(apresBarre.bars[1]!.barres[0]!.showName).toBeUndefined()
+    // Un créneau multiple expose aussi sa propre surcharge.
+    const spec: FigureBarsSpec = {
+      ...specSimple(),
+      bars: [{ id: 'ga', barres: [
+        { id: 'a', segments: [{ cell: cellule('a'), territory: { kind: 'cahier' } }] },
+        { id: 'b', segments: [{ cell: cellule('b'), territory: { kind: 'cahier' } }] },
+      ] }],
+    }
+    const groupe = monter(spec, modele([groupeModele('ga', [sousBarreModele('a', 50, 'ga'), sousBarreModele('b', 20, 'ga')])]))
+    await groupe.find('[data-barre-id="a"]').trigger('click')
+    expect(groupe.find('[data-afficher-nom-groupe]').attributes('aria-pressed')).toBe('true')
+    await groupe.find('[data-afficher-nom-groupe]').trigger('click')
+    const apresGroupe = groupe.emitted('update:spec')!.at(-1)![0] as FigureBarsSpec
+    expect(apresGroupe.bars[0]!.showName).toBe(false)
+  })
+
   it('le panneau de Barres et celui de Courbe ont le même squelette : nom sous l’en-tête, actions dans leur rangée (#1488)', async () => {
     const wrapper = monter(specSimple(), modeleSimple())
     await wrapper.find('[data-barre-id="a"]').trigger('click')

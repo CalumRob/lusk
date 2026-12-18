@@ -443,6 +443,20 @@ describe('Figure de Barres — noms partagés', () => {
     expect(tronquerLibelle(long, 8)).toBe('aaaaaaa…')
   })
 
+  it('le défaut de figure et les surcharges de nom se rendent dans le modèle (#1564)', () => {
+    const model = compose(spec({
+      display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, names: false },
+    }, { bars: [{ ...barre(voiture), showName: true }] })).bars!
+    expect(model.namesVisible).toBe(false)
+    expect(model.bars[0]!.showName).toBe(true)
+    const avecGroupe = compose({
+      ...spec(),
+      bars: { ...bars(), bars: [{ id: 'g1', showName: false, barres: [barre(voiture)] }] },
+    }).bars!
+    expect(avecGroupe.namesVisible).toBe(true)
+    expect(avecGroupe.groupes[0]!.showName).toBe(false)
+  })
+
   it('le préfixe commun se calcule mot à mot, jamais au caractère près', () => {
     expect(prefixeCommun([
       'Réseaux à pied / vélo / voiture · Longueur — à pied ou en transports en commun',

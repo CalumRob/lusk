@@ -39,7 +39,7 @@ import {
   FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
-  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL, FIGURE_BARRES_NOMS_LABEL,
   FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
@@ -262,6 +262,7 @@ const figureDisplay = computed(() => {
     legend: d.legend !== false,
     sources: d.sources !== false,
     points: d.points === true,
+    names: d.names !== false,
   }
 })
 
@@ -694,6 +695,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">{{ FIGURE_LEGENDE_LABEL }}</button>
               <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">{{ SOURCES_LABEL }}</button>
               <button v-if="estFigureCourbe" type="button" class="ed-btn ed-btn--text" data-afficher="points" :aria-pressed="figureDisplay.points" @mousedown.prevent @click="emit('setFigureDisplay', 'points', !figureDisplay.points)">{{ FIGURE_POINTS_LABEL }}</button>
+              <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text" data-afficher="names" :aria-pressed="figureDisplay.names" @mousedown.prevent @click="emit('setFigureDisplay', 'names', !figureDisplay.names)">{{ FIGURE_BARRES_NOMS_LABEL }}</button>
             </div>
           </div>
 

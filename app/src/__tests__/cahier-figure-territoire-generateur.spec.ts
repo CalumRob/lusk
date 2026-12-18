@@ -793,6 +793,16 @@ describe('expansion modèle Barres (#1487)', () => {
     expect(bars.bars.map((b) => b.name)).toEqual(['Commune A', 'Commune B'])
   })
 
+  it('une barre génératrice qui masque son nom (#1564) le transmet à ses membres', () => {
+    const bars = composerBarres(figureBarres(
+      [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { showName: false })])],
+      {},
+      { nameSource: 'cellule' },
+    ))
+    expect(bars.bars).toHaveLength(2)
+    expect(bars.bars.every((b) => b.showName === false)).toBe(true)
+  })
+
   it('renommer une sous-barre génératrice propage son nom écrit tel quel à ses membres, sans suffixe ; créneau auto et auto restent (#1488)', () => {
     const base = figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],

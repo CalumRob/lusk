@@ -33,7 +33,7 @@ import {
   FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_MODIFIER_NOM_LABEL, FIGURE_BARRES_NOM_AUTO_LABEL,
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
-import { LONGUEUR_MAX_LIBELLE, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
+import { LONGUEUR_MAX_LIBELLE, nomGroupeAffiche, sansPrefixe, tronquerLibelle } from '@/cahier/figure/core/noms'
 import { idParentModele } from '@/cahier/figure/core/generateur'
 import { cleCibleSegment, parserCibleSegment } from '@/cahier/figure/core/territoireOnglet'
 import {
@@ -237,8 +237,19 @@ function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[]
  * gauche) grandit de la projection du plus long libellé, dans la limite de la
  * Figure ; au-delà, l'étiquette est tronquée pour rester dans son cadre.
  */
+const nomsAffichesDefaut = computed(() => props.bars.namesVisible !== false)
+
+/** Le libellé d'un créneau est-il dessiné (#1564) ? */
+function nomVisible(indexGroupe: number): boolean {
+  const groupe = groupesDessines.value[indexGroupe]
+  return groupe ? nomGroupeAffiche(groupe, nomsAffichesDefaut.value) : false
+}
+
 const plusLongNom = computed(() => groupesDessines.value.reduce(
-  (maximum, groupe) => Math.max(maximum, Math.min(groupe.name.length, LONGUEUR_MAX_LIBELLE)), 0,
+  (maximum, groupe, index) => (nomVisible(index)
+    ? Math.max(maximum, Math.min(groupe.name.length, LONGUEUR_MAX_LIBELLE))
+    : maximum),
+  0,
 ))
 const debordementIncline = computed(() => plusLongNom.value * LARGEUR_CARACTERE * Math.SQRT1_2)
 
@@ -262,10 +273,12 @@ function lignesNom(indexGroupe: number): string[] {
 const basNoms = computed(() => {
   if (horizontale.value) return MARGE.bottom
   if (tourner.value) {
+    if (!groupesDessines.value.some((_, i) => nomVisible(i))) return MARGE.bottom
     const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
     return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
   }
-  const lignes = Math.max(1, ...groupesDessines.value.map((_, i) => lignesNom(i).length))
+  const lignes = Math.max(0, ...groupesDessines.value.map((_, i) => (nomVisible(i) ? lignesNom(i).length : 0)))
+  if (!lignes) return MARGE.bottom
   return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
 })
 
@@ -987,6 +1000,7 @@ const description = computed(() => {
               </g>
 
               <text
+                v-if="nomVisible(indexGroupe)"
                 class="cahier-barres__nom cahier-figure-tick-label"
                 :class="{ 'cahier-barres__nom--editable': peutEditerNom }"
                 :data-nom-barre="groupe.barres.length === 1 && !groupe.customLabel ? (groupe.barres[0]!.id ?? groupe.barres[0]!.key) : undefined"

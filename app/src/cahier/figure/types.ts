@@ -75,6 +75,8 @@ export interface FigureDisplay {
   sources: boolean
   /** Marqueurs de points d'une Courbe (#1471) : absent = masqués (défaut). */
   points?: boolean
+  /** Noms des barres sur le dessin (#1564) : absent = affichés (défaut). */
+  names?: boolean
 }
 
 /** Les textes de l'auteur ; absents, l'élément est généré depuis ses variables. */

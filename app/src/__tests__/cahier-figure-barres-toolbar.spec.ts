@@ -247,6 +247,9 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureDisplay')![0]).toEqual(['title', false])
     await w.find('[data-afficher="subtitle"]').trigger('click')
     expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['subtitle', true])
+    expect(w.find('[data-afficher="names"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-afficher="names"]').trigger('click')
+    expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['names', false])
   })
 
   it('le nom des barres se choisit par boutons segmentés, sans liste native (#1539: source couleur retirée, Couleur = encodage)', async () => {

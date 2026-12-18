@@ -245,6 +245,52 @@ export function definirLibelleGroupe(spec: FigureBarsSpec, groupeId: string, lib
   }
 }
 
+/** Pose, retire ou rend au défaut de la figure la surcharge `showName` d'une unité (#1564). */
+function avecNomVisible<T extends { showName?: boolean }>(unite: T, visible: boolean | null): T {
+  const suivant = { ...unite }
+  if (visible === null) delete suivant.showName
+  else suivant.showName = visible
+  return suivant
+}
+
+/**
+ * Affiche ou masque le nom d'une sous-barre (#1564), par son id : `null`
+ * retire la surcharge (la barre suit le défaut de la figure). La surcharge
+ * d'une barre prime sur le défaut de la figure.
+ */
+export function definirNomVisibleBarre(spec: FigureBarsSpec, barId: string, visible: boolean | null): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const lieu = localiser(base, barId)
+  if (!lieu) return spec
+  const actuelle = base.bars[lieu.indexGroupe]!.barres[lieu.indexBarre]!
+  if ((actuelle.showName ?? undefined) === (visible ?? undefined)) return base
+  return {
+    ...base,
+    bars: base.bars.map((groupe, i) => (i === lieu.indexGroupe
+      ? {
+        ...groupe,
+        barres: groupe.barres.map((barre, j) => (j === lieu.indexBarre ? avecNomVisible(barre, visible) : barre)),
+      }
+      : groupe)),
+  }
+}
+
+/**
+ * Affiche ou masque le libellé d'un créneau (#1564), par son id : `null`
+ * retire la surcharge (le créneau suit le défaut de la figure).
+ */
+export function definirNomVisibleGroupe(spec: FigureBarsSpec, groupeId: string, visible: boolean | null): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  const index = base.bars.findIndex((groupe, i) => idGroupe(groupe, i) === groupeId)
+  if (index < 0) return spec
+  const actuel = base.bars[index]!
+  if ((actuel.showName ?? undefined) === (visible ?? undefined)) return base
+  return {
+    ...base,
+    bars: base.bars.map((groupe, i) => (i === index ? avecNomVisible(groupe, visible) : groupe)),
+  }
+}
+
 /** Une copie profonde du filtre stocké : barres et figure ne partagent jamais un objet. */
 function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {
   return JSON.parse(JSON.stringify(filtre)) as FiltreSpecData

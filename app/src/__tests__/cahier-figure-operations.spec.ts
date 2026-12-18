@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changerPartieBarres, changerPartieCourbe, commettreFigure,
   definirAffichage, definirCouleurCategorie, definirCouleurMarque, definirCouleurs,
+  definirNomBarreVisible, definirNomGroupeVisible, definirNomsVisibles,
   definirRepere, repereDe, retirerEncodage, retirerFiltre,
 } from '@/cahier/figure/operations'
 import { insererFigureDansDocument } from '@/atelier/insertionFigure'
@@ -146,6 +147,31 @@ describe('opérations de figure', () => {
     const suivant = definirAffichage(spec(), 'legend', false)
     expect(suivant.display.legend).toBe(false)
     expect(suivant.display.title).toBe(true)
+  })
+
+  it('les opérations de noms (#1564) : défaut de figure, surcharge de barre ou de groupe, retour au défaut', () => {
+    const base = spec({
+      mark: 'bar',
+      prereglage: 'barres',
+      encodings: {},
+      bars: {
+        ...barsVides,
+        bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell, territory: { kind: 'cahier' } }] }] }],
+      },
+    })
+    const sansNoms = definirNomsVisibles(base, false)
+    expect(sansNoms.display.names).toBe(false)
+    expect(sansNoms.bars).toBe(base.bars)
+    const barreMasquee = definirNomBarreVisible(base, 'b1', false)
+    expect(barreMasquee.bars!.bars[0]!.barres[0]!.showName).toBe(false)
+    expect(definirNomBarreVisible(barreMasquee, 'b1', true).bars!.bars[0]!.barres[0]!.showName).toBe(true)
+    expect(definirNomBarreVisible(barreMasquee, 'b1', null).bars!.bars[0]!.barres[0]!.showName).toBeUndefined()
+    const groupeMasque = definirNomGroupeVisible(base, 'g1', false)
+    expect(groupeMasque.bars!.bars[0]!.showName).toBe(false)
+    expect(definirNomGroupeVisible(groupeMasque, 'g1', null).bars!.bars[0]!.showName).toBeUndefined()
+    expect(definirNomBarreVisible(base, 'inconnue', false)).toBe(base)
+    const nuage = spec()
+    expect(definirNomBarreVisible(nuage, 'b1', false)).toBe(nuage)
   })
 
   it('retirerFiltre retire le filtre de figure', () => {
