@@ -409,8 +409,17 @@ describe('PanneauCourbe monté seul (#1556)', () => {
   })
 })
 
+/** Le code seul : les commentaires (HTML, bloc, ligne) ne comptent pas dans le contrat grep. */
+function codeSansCommentaires(source: string): string {
+  return source
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+}
+
 describe('DataChooser est un hôte, pas un panneau (#1556)', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/cahier/figure/DataChooser.vue'), 'utf8')
+  const code = codeSansCommentaires(source)
 
   it('ne contient aucun parcours de sélection ni logique d’axe / multi-séries / segment d’une marque', () => {
     for (const interdit of [
@@ -418,14 +427,25 @@ describe('DataChooser est un hôte, pas un panneau (#1556)', () => {
       'estMulti', 'cellulesSeries', 'coordonneesSerie', 'ajouterBarre', 'ajouterSerie', 'empilerSegment',
       'segmentDe', 'raisonAxeDifferent', 'raisonUniteDifferente',
     ]) {
-      expect(source, `DataChooser ne doit plus porter ${interdit}`).not.toContain(interdit)
+      expect(code, `DataChooser ne doit plus porter ${interdit}`).not.toContain(interdit)
     }
   })
 
   it('ne branche sur le nom du panneau que pour monter le panneau actif', () => {
-    expect(source).not.toMatch(/panelActif\s*(===|!==)/)
-    // Le seul nom de méthode historique restant est le shim de setupState appelé par les tests montés (#1538).
-    expect(source.match(/choisirAxeCourbe/g)?.length).toBe(2)
+    expect(code).not.toMatch(/panelActif\s*(===|!==)/)
+    // Le seul nom de méthode historique restant est un shim d'une ligne qui délègue au panneau actif
+    // (appelé par setupState par les tests montés #1538, inchangés).
+    const shim = code.split('\n').find((ligne) => ligne.includes('function choisirAxeCourbe'))
+    expect(shim, 'shim choisirAxeCourbe').toBeDefined()
+    expect(shim!.trim()).toBe('function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?.(nom) }')
+  })
+
+  it('dérive les marques et les panneaux des descripteurs, sans liste en dur', () => {
+    const marquesEnDur = /['"](point|bar|line)['"]/
+    expect(code, 'DataChooser').not.toMatch(marquesEnDur)
+    const registre = codeSansCommentaires(readFileSync(resolve(process.cwd(), 'src/cahier/figure/panneaux/registre.ts'), 'utf8'))
+    expect(registre, 'registre des panneaux').not.toMatch(marquesEnDur)
+    expect(registre).toMatch(/type IdPanneau = DescripteurMarque\['panel'\]/)
   })
 
   it('chaque Préréglage de marque a son panneau dans le registre', () => {
