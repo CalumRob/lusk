@@ -28,7 +28,7 @@ import {
   ajouterSerie, assurerIdsCourbe, axeVerrouille, courbeVide, definirCelluleSerie, libelleAxe,
   raisonAxeDifferent, serieDe, uniteCourbeVerrouillee,
 } from './brouillon'
-import { barresVides, raisonUniteDifferente, uniteIndicateur } from '../barres/brouillon'
+import { raisonUniteDifferente, uniteIndicateur } from '../barres/brouillon'
 import { changerPrereglage, definirPartieCourbe } from '../operations'
 import type { FigurePrereglage } from '../prereglages'
 import type { FigureDiscoveryResource } from '../discovery'
@@ -49,6 +49,10 @@ export interface ControleurPanneauCourbe extends ControleurPanneau {
   definirCibleCourbe(cible: CibleCourbe): void
   readonly uniteCourbe: string | null
   readonly axeLibelle: string | null
+  readonly partieCourbe: FigureCourbeSpec
+  surPartieCourbe(courbe: FigureCourbeSpec): void
+  raisonIndisponible(resource: FigureDiscoveryResource): string | null
+  selectionPendanteComplete(): boolean
 }
 
 export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneauCourbe {
@@ -273,9 +277,6 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
-    modeFiltre: 'courbe',
-    modeTerritoire: 'courbe',
-    get partieBars() { return env.brouillonActif().bars ?? barresVides() },
     get partieCourbe() { return courbeActive() },
     get sourcesCouleur() { return sourcesCouleurToile(env) },
     get couleurEstDefaut() { return couleurToileEstDefaut(env) },
@@ -288,10 +289,7 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
       return spec.courbe ? { ...spec, courbe: assurerIdsCourbe(spec.courbe) } : spec
     },
-    signatureApercu(): string { return '' },
     niveauInitial(): FigureLevel { return 'commune' },
-    encodageInitial(): FigureEncoding | null { return null },
-    quitterMarque(): void {},
     entrerMarque,
     changerPrereglageAuSeinMarque(next: FigurePrereglage): void {
       env.appliquerAuBrouillon((spec) => changerPrereglage(spec, next))
@@ -329,7 +327,6 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       env.setDraftCoords({ ...env.draftCoords(), [name]: value })
     },
     valeursChoisies,
-    aDesValeursMultiples,
     aideAxe(): string | null {
       if (env.activeEncoding() === 'colour' || axeVerrouilleCourant()) return null
       return FIGURE_COURBE_AXE_AIDE_TEXT
@@ -353,13 +350,6 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
     surOnglet(id: string): void {
       basculerOngletToile(env, id)
     },
-    filtreFigure() { return env.draftFiltre() },
-    synchroniserFiltreFigure(): void {},
-    surDraftFiltre(): void {},
-    erreurFiltreSupplementaire(): { message: string } | null { return null },
-    appliquerApercu(spec) { return spec },
-    appliquerFiltresSegments(spec) { return spec },
-    filtresSegmentsTerritoire(): Record<string, never> { return {} },
     territoiresSegments(): Territoire[] {
       const resolus: Territoire[] = []
       const lecture = { reference: env.reference(), territoire: env.territoire() }
@@ -368,9 +358,6 @@ export function creerPanneauCourbe(env: EnvironnementPanneau): ControleurPanneau
       }
       return resolus
     },
-    apercuFiltre(): string | null | undefined { return undefined },
-    surSelectionTerritoireFiltre(): void {},
-    surPartieBars(): void {},
     surPartieCourbe(courbe: FigureCourbeSpec): void {
       env.appliquerAuBrouillon((spec) => definirPartieCourbe(spec, courbe))
     },

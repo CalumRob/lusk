@@ -9,12 +9,9 @@ import {
   FIGURE_ENCODING_COURT_LABELS, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_FILTRE_LABEL,
 } from '@/cahier/content'
-import { barresVides } from '../barres/brouillon'
-import { courbeVide } from '../courbe/brouillon'
 import { changerPrereglage, definirEncodage, retirerEncodage as retirerEncodageSpec } from '../operations'
 import { FIGURE_ENCODINGS, type CahierFigureSpec, type FigureEncoding, type FigureLevel } from '../types'
 import type { FigurePrereglage } from '../prereglages'
-import type { FigureDiscoveryResource } from '../discovery'
 import { descripteurNuage } from './descripteur'
 import {
   aDesDetails, coordonneesInitiales, type ControleurPanneau, type EnvironnementPanneau,
@@ -81,17 +78,11 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
     env.applyCurrentToEncoding()
   }
 
-  function selectionPendanteComplete(): boolean { return false }
-
   function estCompletPourValider(spec: CahierFigureSpec): boolean {
     return descripteurNuage.estComplet(spec, {
       requis: env.requiredEncodings(),
       estValide: (c) => env.celluleValide(c),
     })
-  }
-
-  function raisonIndisponible(_resource: FigureDiscoveryResource): string | null {
-    return null
   }
 
   function surCoord(name: string, value: string): void {
@@ -136,42 +127,17 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
     get onglets() { return onglets() },
     niveauVisible: true,
     ariaLabelOnglets: FIGURE_SECTION_DONNEES_LABEL,
-    modeFiltre: 'nuage',
-    modeTerritoire: 'courbe',
-    get partieBars() { return env.brouillonActif().bars ?? barresVides() },
-    get partieCourbe() { return env.brouillonActif().courbe ?? courbeVide() },
-    sourcesCouleur: [],
-    couleurEstDefaut: false,
-    reinitialiser(): void {},
-    reinitialiserDetail(): void {},
-    normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec { return spec },
-    signatureApercu(): string { return '' },
     niveauInitial(level: FigureLevel): FigureLevel { return level },
     encodageInitial,
-    quitterMarque(): void {},
     entrerMarque,
     changerPrereglageAuSeinMarque,
     choisirRessource,
     confirmer,
     commettreAvantValider,
-    selectionPendanteComplete,
     estCompletPourValider,
-    raisonIndisponible,
-    libelleAction(): string | undefined { return undefined },
     surCoord,
     valeursChoisies,
-    aDesValeursMultiples(): boolean { return false },
-    aideAxe(): string | null { return null },
-    aideMulti(): string | null { return null },
-    estCoordAxe(): boolean { return false },
-    texteCoordAxe(): string | null { return null },
-    peutChoisirAxe(): boolean { return false },
-    libelleChoisirAxe(): string | null { return null },
     surOnglet,
-    filtreFigure() { return env.draftFiltre() },
-    synchroniserFiltreFigure(): void {},
-    surDraftFiltre(): void {},
-    erreurFiltreSupplementaire(): { message: string } | null { return null },
     appliquerApercu(spec: CahierFigureSpec): CahierFigureSpec {
       const enc = env.activeEncoding()
       const res = env.selectedResource()
@@ -183,13 +149,6 @@ export function creerPanneauNuage(env: EnvironnementPanneau): ControleurPanneau 
       }
       return spec
     },
-    appliquerFiltresSegments(spec: CahierFigureSpec): CahierFigureSpec { return spec },
-    filtresSegmentsTerritoire(): Record<string, never> { return {} },
-    territoiresSegments() { return [] },
-    apercuFiltre(): string | null | undefined { return undefined },
-    surSelectionTerritoireFiltre(): void {},
-    surPartieBars(): void {},
-    surPartieCourbe(): void {},
     effacerEncodage(enc: FigureEncoding): void {
       env.appliquerAuBrouillon((spec) => retirerEncodageSpec(spec, enc))
     },

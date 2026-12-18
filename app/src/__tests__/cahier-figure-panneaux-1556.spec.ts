@@ -268,10 +268,10 @@ describe('PanneauNuage monté seul (#1556)', () => {
     expect(controleur.estCompletPourValider(etat.spec)).toBe(true)
   })
 
-  it('éligibilité : le Nuage ne grise aucune unité', () => {
+  it('éligibilité : le Nuage n’a pas de règle d’éligibilité (défaut neutre de l’hôte : aucun grisage)', () => {
     const { env, etat } = creerHote(figurePourPrereglage('nuage', 'commune')!, ['x', 'y'])
     const controleur = creerPanneauNuage(env)
-    expect(controleur.raisonIndisponible(ressource('autre_unite'))).toBeNull()
+    expect(controleur.raisonIndisponible).toBeUndefined()
     void etat
   })
 })

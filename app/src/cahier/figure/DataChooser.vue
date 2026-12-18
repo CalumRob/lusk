@@ -54,7 +54,7 @@ import OngletTerritoire from './territoire/OngletTerritoire.vue'
 import {
   resoudreFiltre, texteAppercuFiltre, verbaliserFiltre, type FiltreSpecData,
 } from './core/filtre'
-import { copieFiltre, filtreVide } from './panneaux'
+import { copieFiltre, filtreVide, partieBarsVide, partieCourbeVide } from './panneaux'
 import { PANNEAUX, type IdPanneau } from './panneaux/registre'
 import type { ControleurPanneau, EnvironnementPanneau } from './panneaux'
 
@@ -190,7 +190,7 @@ function resetDetail(): void {
   searchQuery.value = ''
   detailFilters.value = {}
   mobileStep.value = 'list'
-  for (const c of controleurs.values()) c.reinitialiserDetail()
+  for (const c of controleurs.values()) c.reinitialiserDetail?.()
 }
 
 /* ---------------------------------------------- filtre partagé */
@@ -203,12 +203,12 @@ function erreurDeFiltre(filtre: FiltreSpecData | null | undefined): { message: s
 function erreurExpressionFiltre(): { message: string } | null {
   const active = erreurDeFiltre(draftFiltre.value)
   if (active) return active
-  return controleurActif.value.erreurFiltreSupplementaire()
+  return controleurActif.value.erreurFiltreSupplementaire?.() ?? null
 }
 
 /** Le brouillon du filtre de la figure : celui du panneau (portée segments) ou le buffer courant. */
 function filtreFigureActif(): FiltreSpecData {
-  return controleurActif.value.filtreFigure()
+  return controleurActif.value.filtreFigure?.() ?? draftFiltre.value
 }
 
 /** Commit le buffer de filtre dans le brouillon actif (figure, puis segments du panneau actif). */
@@ -218,7 +218,7 @@ function commettreBufferFiltreDansBrouillon(): void {
   const filtreFigure = filtreFigureActif()
   appliquerAuBrouillonActif((spec) => {
     const next = definirFiltreFigure(spec, filtreFigure)
-    return controleurActif.value.appliquerFiltresSegments(next)
+    return controleurActif.value.appliquerFiltresSegments?.(next) ?? next
   })
 }
 
@@ -226,9 +226,9 @@ function commettreBufferFiltreDansBrouillon(): void {
 const filtreFigureTerritoire = computed<FiltreSpecData>(() => copieFiltre(filtreFigureActif()))
 /** Le filtre effectif de chaque segment (Barres) pour l'aperçu du dialogue Développer. */
 const filtresSegmentsTerritoire = computed<Record<string, FiltreSpecData>>(() =>
-  controleurActif.value.filtresSegmentsTerritoire())
+  controleurActif.value.filtresSegmentsTerritoire?.() ?? {})
 /** Les territoires résolus des segments (Barres) ou séries (Courbe), jamais le niveau de lignes. */
-const territoiresSegments = computed<Territoire[]>(() => controleurActif.value.territoiresSegments())
+const territoiresSegments = computed<Territoire[]>(() => controleurActif.value.territoiresSegments?.() ?? [])
 /** Le niveau commun des segments, s'il est unique : celui contre lequel l'effet se juge ; null = mixte. */
 const niveauSegmentBarres = computed<FigureLevel | null>(() => {
   const niveaux = new Set(territoiresSegments.value.map((t) => t.type as FigureLevel))
@@ -240,7 +240,7 @@ function specApercu(): CahierFigureSpec {
   let spec = brouillonActif.value
   // Overlay du buffer de filtre (UI) pour l'aperçu live, sans commettre dans le brouillon.
   spec = definirFiltreFigure(spec, filtreFigureActif())
-  return controleurActif.value.appliquerApercu(spec)
+  return controleurActif.value.appliquerApercu?.(spec) ?? spec
 }
 
 /** Le brouillon actif (source unique). */
@@ -273,7 +273,7 @@ const modeleApercuFiltre = computed<FigureModel | null>(() => {
 })
 const apercuFiltreBrouillon = computed<string | null>(() => {
   const modele = modeleApercuFiltre.value
-  const special = controleurActif.value.apercuFiltre(modele, brouillonApercu.value)
+  const special = controleurActif.value.apercuFiltre?.(modele, brouillonApercu.value)
   if (special !== undefined) return special
   return texteAppercuFiltre(modele)
 })
@@ -305,11 +305,11 @@ const contexteFiltreTerritoire = computed(() => ({
 const ongletsActifs = computed<readonly OngletDonnee[]>(() => controleurActif.value.onglets)
 const ariaLabelOnglets = computed<string | undefined>(() => controleurActif.value.ariaLabelOnglets)
 const niveauVisible = computed(() => controleurActif.value.niveauVisible)
-const modeTerritoireActif = computed<'barres' | 'courbe'>(() => controleurActif.value.modeTerritoire)
-const partieBarsActive = computed<FigureBarsSpec>(() => controleurActif.value.partieBars)
-const partieCourbeActive = computed<FigureCourbeSpec>(() => controleurActif.value.partieCourbe)
-const sourcesCouleur = computed(() => controleurActif.value.sourcesCouleur)
-const couleurEstDefautMarque = computed(() => controleurActif.value.couleurEstDefaut)
+const modeTerritoireActif = computed<'barres' | 'courbe'>(() => panelActif.value as 'barres' | 'courbe')
+const partieBarsActive = computed<FigureBarsSpec>(() => controleurActif.value.partieBars ?? partieBarsVide())
+const partieCourbeActive = computed<FigureCourbeSpec>(() => controleurActif.value.partieCourbe ?? partieCourbeVide())
+const sourcesCouleur = computed(() => controleurActif.value.sourcesCouleur ?? [])
+const couleurEstDefautMarque = computed(() => controleurActif.value.couleurEstDefaut ?? false)
 const panneauComposantActif = computed(() => PANNEAUX[panelActif.value].composant)
 
 function surOnglet(id: string): void {
@@ -317,16 +317,16 @@ function surOnglet(id: string): void {
 }
 function surDraftFiltre(next: FiltreSpecData): void {
   draftFiltre.value = next
-  controleurActif.value.surDraftFiltre(next)
+  controleurActif.value.surDraftFiltre?.(next)
 }
 function surSelectionTerritoireFiltre(clesSegments: readonly string[]): void {
-  controleurActif.value.surSelectionTerritoireFiltre(clesSegments)
+  controleurActif.value.surSelectionTerritoireFiltre?.(clesSegments)
 }
 function surBars(bars: FigureBarsSpec): void {
-  controleurActif.value.surPartieBars(bars)
+  controleurActif.value.surPartieBars?.(bars)
 }
 function surCourbe(courbe: FigureCourbeSpec): void {
-  controleurActif.value.surPartieCourbe(courbe)
+  controleurActif.value.surPartieCourbe?.(courbe)
 }
 
 /* ---------------------------------------------- indicateurs (navigation) */
@@ -398,7 +398,7 @@ const filteredGroups = computed(() => {
 /** La raison de griser un indicateur de la liste, ou null quand il convient (règle du panneau actif). */
 function raisonIndisponible(hit: { resource: FigureDiscoveryResource }): string | null {
   if (activeEncoding.value === 'colour') return null
-  return controleurActif.value.raisonIndisponible(hit.resource)
+  return controleurActif.value.raisonIndisponible?.(hit.resource) ?? null
 }
 
 function chooseResource(hit: ResourceHit): void {
@@ -549,12 +549,12 @@ function estValeurChoisie(coordName: string, value: string): boolean {
   return controleurActif.value.valeursChoisies(coordName).includes(value)
 }
 
-const aideAxe = computed<string | null>(() => controleurActif.value.aideAxe())
-const aideMulti = computed<string | null>(() => controleurActif.value.aideMulti())
-function estCoordAxe(coordName: string): boolean { return controleurActif.value.estCoordAxe(coordName) }
-function texteCoordAxe(coordName: string): string | null { return controleurActif.value.texteCoordAxe(coordName) }
-function peutChoisirAxe(coordName: string): boolean { return controleurActif.value.peutChoisirAxe(coordName) }
-const libelleChoisirAxe = computed<string | null>(() => controleurActif.value.libelleChoisirAxe())
+const aideAxe = computed<string | null>(() => controleurActif.value.aideAxe?.() ?? null)
+const aideMulti = computed<string | null>(() => controleurActif.value.aideMulti?.() ?? null)
+function estCoordAxe(coordName: string): boolean { return controleurActif.value.estCoordAxe?.(coordName) ?? false }
+function texteCoordAxe(coordName: string): string | null { return controleurActif.value.texteCoordAxe?.(coordName) ?? null }
+function peutChoisirAxe(coordName: string): boolean { return controleurActif.value.peutChoisirAxe?.(coordName) ?? false }
+const libelleChoisirAxe = computed<string | null>(() => controleurActif.value.libelleChoisirAxe?.() ?? null)
 function choisirAxeCourbe(nom: string): void { controleurActif.value.choisirAxe?.(nom) }
 
 function encodingStateLabel(enc: FigureEncoding): string {
@@ -592,7 +592,7 @@ const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (props.mode === 'variable') return FIGURE_VALIDER_LABEL
   if (activeEncoding.value !== 'colour') {
-    const libellePanneau = controleurActif.value.libelleAction()
+    const libellePanneau = controleurActif.value.libelleAction?.()
     if (libellePanneau !== undefined) return libellePanneau
   }
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
@@ -658,7 +658,7 @@ const validationReason = computed(() => {
   const desc = descripteurMarqueOptionnel(marqueActive.value)
   const raisonVide = desc?.raisonVide(draft) ?? null
   if (raisonVide) {
-    if (!controleurActif.value.selectionPendanteComplete()) return raisonVide
+    if (!(controleurActif.value.selectionPendanteComplete?.() ?? false)) return raisonVide
   }
   const m = missingRequired.value[0]
   if (m) return figureManqueLabel(m)
@@ -714,7 +714,7 @@ function brouillonDepuisSpec(spec: CahierFigureSpec): CahierFigureSpec {
   const copie = JSON.parse(JSON.stringify(spec)) as CahierFigureSpec
   // Restaure les ids stables des parts Barres/Courbe (parité main / S2c), dans le panneau de la marque.
   const mark = marqueConnue(copie.mark)
-  return controleurPourMarque(mark).normaliserBrouillon(copie)
+  return controleurPourMarque(mark).normaliserBrouillon?.(copie) ?? copie
 }
 
 function onPrereglageChange(id: string): void {
@@ -724,7 +724,7 @@ function onPrereglageChange(id: string): void {
 
   if (markApres !== markAvant) {
     // Quitter la portée segments AVANT le report : le panneau range son buffer.
-    controleurActif.value.quitterMarque()
+    controleurActif.value.quitterMarque?.()
     const filtreCourant = copieFiltre(filtreFigureActif())
     // Changement de marque (ADR-0058 décision 8) : report via opération nommée.
     const source = brouillons.value[markAvant]
@@ -733,7 +733,7 @@ function onPrereglageChange(id: string): void {
     brouillons.value = { ...brouillons.value, [markApres]: cible }
     marqueActive.value = markApres
     draftFiltre.value = copieFiltre(filtreCourant)
-    for (const c of controleurs.values()) c.synchroniserFiltreFigure(copieFiltre(filtreCourant))
+    for (const c of controleurs.values()) c.synchroniserFiltreFigure?.(copieFiltre(filtreCourant))
     // Entrée dans la marque : resets d'UI et encodage initial appartiennent au panneau.
     controleurActif.value.entrerMarque(next)
     return
@@ -835,7 +835,7 @@ function creerBrouillons(niveau: FigureLevel): Record<MarqueBrouillon, CahierFig
 function initFromProps(): void {
   const s = props.spec
   const niveauInitial = props.level ?? 'commune'
-  for (const c of controleurs.values()) c.reinitialiser()
+  for (const c of controleurs.values()) c.reinitialiser?.()
   // Brouillons frais par marque (session de dialogue).
   brouillons.value = creerBrouillons(niveauInitial)
 
@@ -855,13 +855,13 @@ function initFromProps(): void {
   }
 
   draftFiltre.value = props.spec?.filtre ? copieFiltre(props.spec.filtre) : filtreVide()
-  for (const c of controleurs.values()) c.synchroniserFiltreFigure(copieFiltre(draftFiltre.value))
+  for (const c of controleurs.values()) c.synchroniserFiltreFigure?.(copieFiltre(draftFiltre.value))
   onglet.value = props.targetEncoding === 'filtre' ? 'filtre' : 'donnees'
   if (s) {
     const mark = marqueConnue(s.mark)
     marqueActive.value = mark
     brouillons.value = { ...brouillons.value, [mark]: brouillonDepuisSpec(s) }
-    activeEncoding.value = controleurActif.value.encodageInitial(s, prereglage.value)
+    activeEncoding.value = controleurActif.value.encodageInitial?.(s, prereglage.value) ?? null
   } else {
     const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
     const mark = marqueConnue(first.mark)
@@ -870,7 +870,7 @@ function initFromProps(): void {
       ...brouillons.value,
       [mark]: brouillonVidePour(first, controleurPourMarque(mark).niveauInitial(niveauInitial)),
     }
-    activeEncoding.value = controleurActif.value.encodageInitial(null, first)
+    activeEncoding.value = controleurActif.value.encodageInitial?.(null, first) ?? null
   }
   resetDetail()
   // if editing, load the active encoding's current cell into detail
@@ -930,7 +930,7 @@ watch(
     JSON.stringify(brouillonActif.value), JSON.stringify(draftFiltre.value), JSON.stringify(Object.fromEntries(
       Object.entries(encodagesActifs.value).map(([enc, cell]) => [enc, cell && 'resource' in cell ? cell : null]),
     )), niveauActif.value, props.open,
-    controleurActif.value.signatureApercu(),
+    controleurActif.value.signatureApercu?.() ?? '',
   ] as const,
   () => { if (props.open && props.mode === 'figure') programmerApercu() },
 )

@@ -65,65 +65,70 @@ export interface EnvironnementPanneau {
 }
 
 /**
- * Le contrôleur d'un panneau de marque : son état de session (cible, axe,
- * brouillons de filtres de segments), son parcours de sélection, ses libellés
- * et ses règles d'éligibilité. Le composant `Panneau*.vue` est sa vue.
+ * Le contrôleur d'un panneau de marque : son état de session, son parcours de
+ * sélection, ses libellés et ses règles d'éligibilité. Le composant
+ * `Panneau*.vue` est sa vue.
+ *
+ * Seul le socle est obligatoire ; une capacité propre à une marque (axe,
+ * filtre par segments, partie de toile, sources de Couleur…) est optionnelle.
+ * L'hôte les appelle avec `?.` et un défaut neutre : aucune marque n'implémente
+ * le contrat d'une autre avec des constantes vides.
  */
 export interface ControleurPanneau {
   readonly onglets: readonly OngletDonnee[]
   readonly niveauVisible: boolean
   readonly ariaLabelOnglets: string | undefined
-  readonly modeFiltre: 'nuage' | 'barres' | 'courbe'
-  readonly modeTerritoire: 'barres' | 'courbe'
-  readonly partieBars: FigureBarsSpec
-  readonly partieCourbe: FigureCourbeSpec
-  readonly sourcesCouleur: readonly { par: FigureCouleurSourcePar; label: string; actif: boolean }[]
-  readonly couleurEstDefaut: boolean
+  readonly sourcesCouleur?: readonly { par: FigureCouleurSourcePar; label: string; actif: boolean }[]
+  readonly couleurEstDefaut?: boolean
 
-  reinitialiser(): void
-  reinitialiserDetail(): void
-  normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec
-  signatureApercu(): string
+  reinitialiser?(): void
+  reinitialiserDetail?(): void
+  normaliserBrouillon?(spec: CahierFigureSpec): CahierFigureSpec
+  signatureApercu?(): string
   niveauInitial(level: FigureLevel): FigureLevel
-  encodageInitial(spec: CahierFigureSpec | null, prereglage: FigurePrereglage): FigureEncoding | null
-  quitterMarque(): void
+  encodageInitial?(spec: CahierFigureSpec | null, prereglage: FigurePrereglage): FigureEncoding | null
+  quitterMarque?(): void
   entrerMarque(prereglage: FigurePrereglage): void
   changerPrereglageAuSeinMarque(next: FigurePrereglage): void
 
   choisirRessource(hit: ChoixRessource): void
   confirmer(): 'valider' | 'handled'
   commettreAvantValider(): void
-  selectionPendanteComplete(): boolean
+  selectionPendanteComplete?(): boolean
   estCompletPourValider(spec: CahierFigureSpec): boolean
-  raisonIndisponible(resource: FigureDiscoveryResource): string | null
-  libelleAction(): string | undefined
+  raisonIndisponible?(resource: FigureDiscoveryResource): string | null
+  libelleAction?(): string | undefined
   surCoord(name: string, value: string): void
   valeursChoisies(coordName: string): string[]
-  aDesValeursMultiples(): boolean
 
-  aideAxe(): string | null
-  aideMulti(): string | null
-  estCoordAxe(coordName: string): boolean
-  texteCoordAxe(coordName: string): string | null
-  peutChoisirAxe(coordName: string): boolean
-  libelleChoisirAxe(): string | null
+  /* Capacité axe (Courbe). */
+  aideAxe?(): string | null
+  aideMulti?(): string | null
+  estCoordAxe?(coordName: string): boolean
+  texteCoordAxe?(coordName: string): string | null
+  peutChoisirAxe?(coordName: string): boolean
+  libelleChoisirAxe?(): string | null
   choisirAxe?(nom: string): void
 
   surOnglet(id: string): void
 
-  filtreFigure(): FiltreSpecData
-  synchroniserFiltreFigure(filtre: FiltreSpecData): void
-  surDraftFiltre(next: FiltreSpecData): void
-  erreurFiltreSupplementaire(): { message: string } | null
-  appliquerApercu(spec: CahierFigureSpec): CahierFigureSpec
-  appliquerFiltresSegments(spec: CahierFigureSpec): CahierFigureSpec
-  filtresSegmentsTerritoire(): Record<string, FiltreSpecData>
-  territoiresSegments(): Territoire[]
-  apercuFiltre(modele: FigureModel | null, specApercu: CahierFigureSpec | null): string | null | undefined
-  surSelectionTerritoireFiltre(cles: readonly string[]): void
+  /* Capacité filtre / segments (Barres, ou parties d'onglet Territoire). */
+  filtreFigure?(): FiltreSpecData
+  synchroniserFiltreFigure?(filtre: FiltreSpecData): void
+  surDraftFiltre?(next: FiltreSpecData): void
+  erreurFiltreSupplementaire?(): { message: string } | null
+  appliquerApercu?(spec: CahierFigureSpec): CahierFigureSpec
+  appliquerFiltresSegments?(spec: CahierFigureSpec): CahierFigureSpec
+  filtresSegmentsTerritoire?(): Record<string, FiltreSpecData>
+  territoiresSegments?(): Territoire[]
+  apercuFiltre?(modele: FigureModel | null, specApercu: CahierFigureSpec | null): string | null | undefined
+  surSelectionTerritoireFiltre?(cles: readonly string[]): void
 
-  surPartieBars(bars: FigureBarsSpec): void
-  surPartieCourbe(courbe: FigureCourbeSpec): void
+  /* Capacité partie de toile / Territoire(s) (Barres ou Courbe). */
+  partieBars?: FigureBarsSpec
+  partieCourbe?: FigureCourbeSpec
+  surPartieBars?(bars: FigureBarsSpec): void
+  surPartieCourbe?(courbe: FigureCourbeSpec): void
 
   effacerEncodage(enc: FigureEncoding): void
   niveauxCiblesCouleur(spec: CahierFigureSpec): FigureLevel[]

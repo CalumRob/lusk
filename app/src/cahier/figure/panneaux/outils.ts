@@ -6,7 +6,16 @@ import type { ChoixRessource, EnvironnementPanneau } from './contrat'
 import type { FigureDiscoveryResource } from '../discovery'
 import type { FigureCouleurSourcePar, FigureEncoding } from '../types'
 import { definirEncodage, retirerEncodage as retirerEncodageSpec } from '../operations'
+import { barresVides } from '../barres/brouillon'
+import { courbeVide } from '../courbe/brouillon'
 import { FIGURE_COULEUR_PAR_INDICATEUR_LABEL, FIGURE_COULEUR_PAR_TERRITOIRE_LABEL } from '@/cahier/content'
+import type { FigureBarsSpec } from '../barres/types'
+import type { FigureCourbeSpec } from '../courbe/types'
+
+/** Partie Barres neutre (vide) pour l'hôte quand le panneau actif n'en porte pas. */
+export function partieBarsVide(): FigureBarsSpec { return barresVides() }
+/** Partie Courbe neutre (vide) pour l'hôte quand le panneau actif n'en porte pas. */
+export function partieCourbeVide(): FigureCourbeSpec { return courbeVide() }
 
 /** Copie profonde d'un brouillon de filtre (jamais partagé entre portées). */
 export function copieFiltre(filtre: FiltreSpecData): FiltreSpecData {

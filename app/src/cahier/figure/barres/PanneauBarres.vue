@@ -26,7 +26,6 @@ import {
   ajouterBarre, ajouterBarreDansGroupe, assurerIdsBarres, barresVides, empilerSegment, raisonUniteDifferente,
   segmentDe, uniteIndicateur, uniteVerrouillee,
 } from './brouillon'
-import { courbeVide } from '../courbe/brouillon'
 import {
   cleCibleSegment, idBarre, parserCibleSegment, sousBarres, type FigureBarsModel,
   type FigureBarsSpec,
@@ -51,8 +50,16 @@ export interface ControleurPanneauBarres extends ControleurPanneau {
   readonly uniteBarres: string | null
   readonly porteeFiltre: 'figure' | 'segments'
   readonly segmentsFiltreChoisis: readonly string[]
+  readonly partieBars: FigureBarsSpec
+  surPartieBars(bars: FigureBarsSpec): void
   surPorteeFigure(): void
   basculerSegmentModeleFiltre(modelBarId: string, modelSegmentIndex: number, modeleBars: FigureBarsModel | null): void
+  raisonIndisponible(resource: FigureDiscoveryResource): string | null
+  libelleAction(): string | undefined
+  selectionPendanteComplete(): boolean
+  surSelectionTerritoireFiltre(clesSegments: readonly string[]): void
+  surDraftFiltre(next: FiltreSpecData): void
+  erreurFiltreSupplementaire(): { message: string } | null
 }
 
 export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneauBarres {
@@ -437,10 +444,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     get onglets() { return onglets() },
     niveauVisible: false,
     ariaLabelOnglets: undefined,
-    modeFiltre: 'barres',
-    modeTerritoire: 'barres',
-    get partieBars() { return barsActives() },
-    get partieCourbe() { return env.brouillonActif().courbe ?? courbeVide() },
     get sourcesCouleur() { return sourcesCouleurToile(env) },
     get couleurEstDefaut() { return couleurToileEstDefaut(env) },
     get cibleBarre() { return cibleBarre.value },
@@ -448,10 +451,13 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     get uniteBarres() { return uniteVerrouillee(barsActives(), env.discovery()) },
     get porteeFiltre() { return porteeFiltre.value },
     get segmentsFiltreChoisis() { return segmentsFiltreChoisis.value },
+    get partieBars() { return barsActives() },
+    surPartieBars(bars: FigureBarsSpec): void {
+      env.appliquerAuBrouillon((spec) => definirPartieBarres(spec, bars))
+    },
     surPorteeFigure,
     basculerSegmentModeleFiltre,
     reinitialiser,
-    reinitialiserDetail(): void {},
     normaliserBrouillon(spec: CahierFigureSpec): CahierFigureSpec {
       return spec.bars ? { ...spec, bars: assurerIdsBarres(spec.bars) } : spec
     },
@@ -462,7 +468,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       ])
     },
     niveauInitial(): FigureLevel { return 'commune' },
-    encodageInitial(): FigureEncoding | null { return null },
     quitterMarque(): void {
       if (porteeFiltre.value === 'segments') surPorteeFigure()
     },
@@ -487,13 +492,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
       const valeur = env.draftCoords()[coordName]
       return valeur ? [valeur] : []
     },
-    aDesValeursMultiples(): boolean { return false },
-    aideAxe(): string | null { return null },
-    aideMulti(): string | null { return null },
-    estCoordAxe(): boolean { return false },
-    texteCoordAxe(): string | null { return null },
-    peutChoisirAxe(): boolean { return false },
-    libelleChoisirAxe(): string | null { return null },
     surOnglet,
     filtreFigure,
     synchroniserFiltreFigure(filtre: FiltreSpecData): void {
@@ -509,10 +507,6 @@ export function creerPanneauBarres(env: EnvironnementPanneau): ControleurPanneau
     territoiresSegments,
     apercuFiltre,
     surSelectionTerritoireFiltre,
-    surPartieBars(bars: FigureBarsSpec): void {
-      env.appliquerAuBrouillon((spec) => definirPartieBarres(spec, bars))
-    },
-    surPartieCourbe(): void {},
     effacerEncodage(enc: FigureEncoding): void {
       effacerEncodageToile(env, enc)
     },
