@@ -339,6 +339,18 @@ export function figureCourbeAjouterSeriesLabel(nombre: number): string {
 }
 /** Aide du détail quand une coordonnée offre plusieurs valeurs à cocher (#1471). */
 export const FIGURE_COURBE_MULTI_VALEURS_AIDE_TEXT = 'Plusieurs valeurs peuvent être choisies : chacune devient une série.'
+/** Aide du détail Barres quand une coordonnée offre plusieurs valeurs à cocher (#1574). */
+export const FIGURE_BARRES_MULTI_VALEURS_AIDE_TEXT = 'Plusieurs valeurs peuvent être choisies : chacune devient un segment.'
+/** Le libellé du bouton d'ajout multiple de Barres : le compte précède le verbe (#1574). */
+export function figureBarresAjouterSegmentsLabel(nombre: number): string {
+  return nombre > 1 ? `Ajouter ${nombre} segments` : FIGURE_AJOUTER_LABEL
+}
+export function figureBarresEmpilerSegmentsLabel(nombre: number): string {
+  return nombre > 1 ? `Empiler ${nombre} segments` : FIGURE_BARRES_EMPILER_LABEL
+}
+export function figureBarresAjouterDansGroupeSegmentsLabel(nombre: number): string {
+  return nombre > 1 ? `Ajouter ${nombre} segments dans le groupe` : FIGURE_BARRES_AJOUTER_DANS_GROUPE_LABEL
+}
 /** Le réglage d'affichage des marqueurs de points d'une Courbe (#1471). */
 export const FIGURE_POINTS_LABEL = 'Points'
 export const FIGURE_COURBE_CHANGER_CELLULE_LABEL = 'Changer l’indicateur'
@@ -668,6 +680,19 @@ export function figureSeuilChoisiLabel(valeur: string): string {
 }
 export const FIGURE_CHOISIR_LABEL = 'Choisir…'
 export const FIGURE_AJOUTER_LABEL = 'Ajouter'
+
+/** Sélection multiple du catalogue (#1574) : compte visible avant « Ajouter », bascule et vidage. */
+export const FIGURE_SELECTION_MULTIPLE_LABEL = 'Sélection multiple'
+export const FIGURE_SELECTION_VIDER_LABEL = 'Tout désélectionner'
+export function figureSelectionNombreLabel(nombre: number): string {
+  return `${nombre} indicateur${nombre > 1 ? 's' : ''} sélectionné${nombre > 1 ? 's' : ''}`
+}
+export function figureSelectionnerLabel(indicateur: string): string {
+  return `Sélectionner ${indicateur}`
+}
+export function figureDeselectionnerLabel(indicateur: string): string {
+  return `Désélectionner ${indicateur}`
+}
 export const FIGURE_AUCUNE_LABEL = 'Aucune'
 export const FIGURE_VALIDER_LABEL = 'Valider'
 export const FIGURE_SUIVANT_LABEL = 'Suivant'

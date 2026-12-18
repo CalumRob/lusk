@@ -10,7 +10,7 @@ import type { FigureBarsSpec } from '../barres/types'
 import type { FigureCourbeSpec } from '../courbe/types'
 import type { OngletDonnee } from '../OngletsDonnees.vue'
 import type {
-  CahierFigureSpec, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
+  CahierFigureSpec, FigureCell, FigureColourSource, FigureCouleurSourcePar, FigureEncoding, FigureLevel,
 } from '../types'
 
 /** Un clic dans la liste des indicateurs (la ressource, et la valeur de détail qui a matché). */
@@ -20,6 +20,38 @@ export type ChoixRessource = {
 }
 
 export type OngletPanneau = 'donnees' | 'filtre' | 'territoire'
+
+/**
+ * La sélection multiple du catalogue de Cellules (#1574) : une capacité
+ * partagée par les panneaux qui ajoutent plusieurs Cellules d'un coup (Barres,
+ * Courbe, Anneau). L'hôte ne connaît que ce contrat et affiche la bascule de
+ * chaque choix, le compte et l'action « Ajouter » ; chaque panneau la construit
+ * avec `creerSelectionMultiple` (outils.ts) en fournissant sa conversion en
+ * Cellule et son unique ajout au brouillon.
+ *
+ * La sélection est un état de session : elle n'entre dans le Brouillon de
+ * figure qu'au seul `ajouter()`, en un changement de la part de la marque.
+ */
+export interface SelectionMultiplePanneau {
+  /** Le nombre de Cellules sélectionnées, dans l'ordre de sélection. */
+  readonly nombre: number
+  /** Les choix catalogue sélectionnés, dans leur ordre de sélection. */
+  readonly choix: readonly ChoixRessource[]
+  /** Les Cellules dérivées des choix sélectionnés, dans l'ordre de sélection. */
+  readonly cellules: readonly FigureCell[]
+  /** Ce choix catalogue est-il sélectionné ? */
+  estSelectionne(hit: ChoixRessource): boolean
+  /** Ce choix peut-il entrer dans la sélection (Cellule complète et éligible) ? */
+  estSelectionnable(hit: ChoixRessource): boolean
+  /** Ajoute ou retire un choix de la sélection (dans l'ordre des sélections). */
+  basculer(hit: ChoixRessource): void
+  /** Vide la sélection sans toucher au brouillon. */
+  vider(): void
+  /** Le libellé de l'action « Ajouter » pour la sélection courante. */
+  libelleAjouter(): string
+  /** Ajoute toutes les Cellules sélectionnées au brouillon en un seul changement. */
+  ajouter(): boolean
+}
 
 /**
  * Le pont entre le dialogue (hôte) et le panneau d'une marque (#1556) : état
@@ -80,6 +112,8 @@ export interface ControleurPanneau {
   readonly ariaLabelOnglets: string | undefined
   readonly sourcesCouleur?: readonly { par: FigureCouleurSourcePar; label: string; actif: boolean }[]
   readonly couleurEstDefaut?: boolean
+  /** La sélection multiple du catalogue, si la marque prend plusieurs Cellules à la fois (#1574). */
+  readonly selectionMultiple?: SelectionMultiplePanneau
 
   reinitialiser?(): void
   reinitialiserDetail?(): void

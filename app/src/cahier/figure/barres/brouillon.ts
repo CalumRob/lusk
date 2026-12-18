@@ -140,28 +140,58 @@ function sansLibelleSiSingleton(groupe: FigureBarGroup): FigureBarGroup {
 
 /** Ajoute une barre comme NOUVEAU groupe à la fin de l'axe, avec des id stables neufs (#1452). */
 export function ajouterBarre(spec: FigureBarsSpec, segment: FigureBarSegment): FigureBarsSpec {
+  return ajouterBarreSegments(spec, [segment])
+}
+
+/**
+ * Ajoute une barre comme NOUVEAU groupe à la fin de l'axe, portant TOUS ses
+ * segments dans l'ordre donné (#1574) : l'ajout multiple reste une seule
+ * écriture de la part Barres.
+ */
+export function ajouterBarreSegments(spec: FigureBarsSpec, segments: readonly FigureBarSegment[]): FigureBarsSpec {
+  if (!segments.length) return spec
   const base = assurerIdsBarres(spec)
   return {
     ...base,
-    bars: [...base.bars, { id: nouvelIdGroupe(base), barres: [{ id: nouvelIdBarre(base), segments: [segment] }] }],
+    bars: [...base.bars, { id: nouvelIdGroupe(base), barres: [{ id: nouvelIdBarre(base), segments: [...segments] }] }],
   }
 }
 
 /** Ajoute une sous-barre DANS le groupe nommé par son id (#1452, le geste « dans le groupe »). */
 export function ajouterBarreDansGroupe(spec: FigureBarsSpec, groupeId: string, segment: FigureBarSegment): FigureBarsSpec {
+  return ajouterBarreSegmentsDansGroupe(spec, groupeId, [segment])
+}
+
+/** Ajoute une sous-barre portant TOUS ses segments dans le groupe nommé par son id (#1574). */
+export function ajouterBarreSegmentsDansGroupe(
+  spec: FigureBarsSpec,
+  groupeId: string,
+  segments: readonly FigureBarSegment[],
+): FigureBarsSpec {
+  if (!segments.length) return spec
   const base = assurerIdsBarres(spec)
   const index = base.bars.findIndex((groupe, i) => idGroupe(groupe, i) === groupeId)
   if (index < 0) return spec
   return {
     ...base,
     bars: base.bars.map((groupe, i) => (i === index
-      ? { ...groupe, barres: [...groupe.barres, { id: nouvelIdBarre(base), segments: [segment] }] }
+      ? { ...groupe, barres: [...groupe.barres, { id: nouvelIdBarre(base), segments: [...segments] }] }
       : groupe)),
   }
 }
 
 /** Empile un segment sur la sous-barre nommée par son id. */
 export function empilerSegment(spec: FigureBarsSpec, barId: string, segment: FigureBarSegment): FigureBarsSpec {
+  return empilerSegments(spec, barId, [segment])
+}
+
+/** Empile TOUS les segments sur la sous-barre nommée par son id, dans l'ordre donné (#1574). */
+export function empilerSegments(
+  spec: FigureBarsSpec,
+  barId: string,
+  segments: readonly FigureBarSegment[],
+): FigureBarsSpec {
+  if (!segments.length) return spec
   const base = assurerIdsBarres(spec)
   const lieu = localiser(base, barId)
   if (!lieu) return spec
@@ -170,7 +200,7 @@ export function empilerSegment(spec: FigureBarsSpec, barId: string, segment: Fig
     bars: base.bars.map((groupe, i) => (i === lieu.indexGroupe
       ? {
         ...groupe,
-        barres: groupe.barres.map((barre, j) => (j === lieu.indexBarre ? { ...barre, segments: [...barre.segments, segment] } : barre)),
+        barres: groupe.barres.map((barre, j) => (j === lieu.indexBarre ? { ...barre, segments: [...barre.segments, ...segments] } : barre)),
       }
       : groupe)),
   }
