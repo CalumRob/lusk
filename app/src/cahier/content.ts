@@ -277,6 +277,7 @@ export const FIGURE_REPERE_AXE_Y_LABEL = 'Axe Y'
 export const FIGURE_REPERE_SOURCE_FIXE_LABEL = 'Fixe'
 export const FIGURE_REPERE_SOURCE_VARIABLE_LABEL = 'Variable'
 export const FIGURE_REPERE_CHOISIR_VARIABLE_LABEL = 'Choisir une variable…'
+export const FIGURE_COULEUR_COORDONNEES_INCOMPLETES_LABEL = 'Choisissez une valeur pour chaque coordonnée de la couleur.'
 export const FIGURE_REPERE_CHANGER_LABEL = 'Changer'
 export const FIGURE_REFERENCES_LABEL = 'Références'
 export const FIGURE_REFERENCE_CLASSE_DENSITE_LABEL = 'Classe de densité'
@@ -289,11 +290,22 @@ export const FIGURE_REFERENCE_RELATIF_CLASSE_DENSITE_LABEL = 'Même classe de de
 export const FIGURE_REFERENCE_RELATIF_LITTORAL_LABEL = 'Littoral comme le territoire'
 export const FIGURE_REFERENCE_RELATIF_EPCI_LABEL = 'Même EPCI que le territoire'
 export const FIGURE_REFERENCE_RELATIF_DEPARTEMENT_LABEL = 'Même département que le territoire'
+
+const NOMS_NIVEAUX_REFERENCE_PLURIEL: Record<string, string> = Object.fromEntries(
+  Object.entries(PLURIELS_NIVEAUX).map(([k, v]) => [k, k === 'epci' ? v : v.toLocaleLowerCase('fr-FR')]),
+)
+
+export function figureReferenceIndisponiblePourNiveauxText(niveaux: readonly string[]): string {
+  const liste = niveaux.map((n) => NOMS_NIVEAUX_REFERENCE_PLURIEL[n] ?? n)
+  if (liste.length === 1) return `Sans objet pour ces territoires : attribut des ${liste[0]}.`
+  return `Sans objet pour ces territoires : attribut des ${liste.join(', des ')}.`
+}
 export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
 export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
-export const FIGURE_BARRES_COULEUR_SOURCE_LABEL = 'Couleur des barres'
 export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
+export const FIGURE_COULEUR_PAR_TERRITOIRE_LABEL = 'Par territoire'
+export const FIGURE_COULEUR_PAR_INDICATEUR_LABEL = 'Par indicateur'
 export const FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL = 'Variable'
 export const FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL = 'Territoire du Cahier'
 /** Libellé d'un rattachement générateur (#1487) : source lisible + niveau membre. */
@@ -351,7 +363,6 @@ export const FIGURE_COURBE_SANS_AXE_TEXT = 'L’axe se choisit avec la première
 export const FIGURE_SECTION_COURBE_LABEL = 'Courbes'
 export const FIGURE_COURBE_AXE_LABEL = 'Axe des courbes'
 export const FIGURE_COURBE_NOM_SOURCE_LABEL = 'Nom des séries'
-export const FIGURE_COURBE_COULEUR_SOURCE_LABEL = 'Couleur des séries'
 /** La coordonnée que la courbe suit, dite par son intitulé lecteur. */
 export function figureCourbeAxeLabel(libelle: string): string {
   return `${FIGURE_COURBE_AXE_LABEL} : ${libelle}`

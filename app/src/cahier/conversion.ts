@@ -54,6 +54,7 @@ function legacyFigureInvalidPath(value: unknown): string | null {
     if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
   }
   // Parité avec le schéma courant : la Couleur admet un attribut de référence (#1369 r17).
+  // Les choix de source ({kind:'source', par:...}) n'apparaissent jamais dans les payloads legacy : ils sont produits par la migration de colourSource après conversion.
   const colour = encodings.colour
   if (colour !== undefined && !isFigureCell(colour)
     && !(isRecord(colour) && hasOnlyKeys(colour, ['kind', 'attribute']) && colour.kind === 'reference'

@@ -112,11 +112,37 @@ export function attributReference(key: string): AttributReference | undefined {
 }
 
 /** Les attributs réellement offerts pour un niveau : applicables ET portés par la donnée. */
+function attributDisponiblePourNiveau(
+  attribut: AttributReference,
+  parId: Map<string, Territoire>,
+  reference: readonly Territoire[],
+  niveau: FigureLevel,
+): boolean {
+  return attribut.niveaux.includes(niveau)
+    && reference.some((t) => t.type === niveau && attribut.resolve(t, parId) !== null)
+}
+
+/** Les attributs reellement offerts pour un niveau : applicables ET portes par la donnee. */
 export function attributsDisponibles(reference: readonly Territoire[], niveau: FigureLevel): AttributReference[] {
   const parId = indexReference(reference)
-  return ATTRIBUTS_REFERENCE.filter((attribut) =>
-    attribut.niveaux.includes(niveau)
-    && reference.some((t) => t.type === niveau && attribut.resolve(t, parId) !== null))
+  return ATTRIBUTS_REFERENCE.filter((attribut) => attributDisponiblePourNiveau(attribut, parId, reference, niveau))
+}
+
+/** Vrai quand l'attribut est reellement porte par la reference (au moins un niveau declare). */
+export function attributPorteParReference(attribut: AttributReference, reference: readonly Territoire[]): boolean {
+  const parId = indexReference(reference)
+  return attribut.niveaux.some((niveau) =>
+    reference.some((t) => t.type === niveau && attribut.resolve(t, parId) !== null))
+}
+
+/** Vrai quand l'attribut est reellement porte pour au moins un des niveaux (union). */
+export function attributDisponiblePourNiveaux(
+  attribut: AttributReference,
+  reference: readonly Territoire[],
+  niveaux: readonly FigureLevel[],
+): boolean {
+  const parId = indexReference(reference)
+  return niveaux.some((niveau) => attributDisponiblePourNiveau(attribut, parId, reference, niveau))
 }
 
 /**

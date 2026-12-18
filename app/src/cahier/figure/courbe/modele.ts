@@ -22,10 +22,11 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_COURBE_VIDE_TEXT, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT,
   FIGURE_REASON_FILTRE_AUCUN_MEMBRE, FIGURE_REASON_MISSING_ROW, FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
-import { paletteCategorielleFigure } from '../couleurFigure'
-import { alphaModele, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
+import { alphaModele, cleLegendeAlpha, couleurAvecAlpha, dedupliquerEntreesLegende } from '../core/alpha'
+import { estChoixSourceCouleur, estReferenceCouleur } from '../core/source'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfReads } from '../core/cohortes'
+import { composerCouleur, couleurChoixSource, type CibleCouleur } from '../core/couleurComposition'
 import {
   analyserFiltrePourCible, lecturesFiltre, niveauxMembresFiltre, recalculerValeurSurPassants,
   resolutionSousTitreFiltre, resoudreFiltre, verbaliserFiltre,
@@ -101,6 +102,17 @@ export function sourcesDesCourbes(
     ...lectures.flatMap((lecture) =>
       niveauxMembresFiltre(spec.filtre, lecture.level).map((niveau) => ({ cell: lecture.cell, level: niveau }))),
   ]
+  // Variable de Couleur (#1539) : lue au territoire de chaque série.
+  // Couleur (#1539) : encodage partagé (source par territoire/indicateur, référence, ou Cellule numérique).
+  const couleur = spec.encodings.colour ?? { kind: 'source' as const, par: 'cellule' as const }
+  const couleurCellule = couleur && !estChoixSourceCouleur(couleur) && !estReferenceCouleur(couleur) ? couleur : null
+  if (couleurCellule) {
+    for (const serie of courbe.series) {
+      const level = niveauLecteurBinding(serie.territory, spec.rows.level)
+      reads.push({ cell: couleurCellule, level })
+      reads.push(...niveauxMembresFiltre(spec.filtre, level).map((niveau) => ({ cell: couleurCellule, level: niveau })))
+    }
+  }
   return sourcesOfReads(reads, byKey)
 }
 
@@ -132,6 +144,7 @@ export function entreesLegendeCourbes(legend: readonly FigureCourbeLegendEntry[]
     label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
     marker: 'line' as const,
     color: entree.color,
+    ...(entree.alpha !== undefined ? { alpha: entree.alpha } : {}),
   }))
 }
 
@@ -151,6 +164,13 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const contexteFiltre = { reference, cohorts: index, discovery, territoireFocal: cahier }
   const filtreResolu = resoudreFiltre(spec.filtre)
   const erreurFiltre = filtreResolu.erreur?.message ?? null
+  // Couleur (#1539) : le choix source (territoire/indicateur) est géré ici ;
+  // la Cellule numérique et la référence passent par la loi unique `composerCouleur`.
+  const sourceCouleur = spec.encodings.colour ?? { kind: 'source' as const, par: 'cellule' as const }
+  const choixSource = estChoixSourceCouleur(sourceCouleur) ? sourceCouleur.par : null
+  const couleurEstLoi = !choixSource // Cellule numérique ou référence => composerCouleur
+  const modeCouleurSource = choixSource ?? (couleurEstLoi ? null : 'cellule')
+  const ciblesCouleur: CibleCouleur[] = []
   // Générateurs (#1487) : séries déployées avant la composition ordinaire ;
   // sans générateur, la part traverse le déploiement inchangée.
   const {
@@ -192,8 +212,12 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     if (unite === null && uniteCellule) unite = uniteCellule
     const points: FigureCourbePointModel[] = []
     let territoireSerie: FigureBarTerritory | null = null
+    let analyseFiltreSerie: ReturnType<typeof analyserFiltrePourCible> | null = null
     if (resolu) {
       territoireSerie = { id: resolu.territoire.territoire, type: resolu.territoire.type, nom: resolu.territoire.nom }
+      if (!erreurFiltre) {
+        analyseFiltreSerie = analyserFiltrePourCible(filtreResolu.arbre, resolu.territoire, 'courbe', contexteFiltre)
+      }
     }
     for (const valeur of valeursAxe) {
       const cell = axe ? celluleDeSerie(serie, axe, valeur.value) : serie.cell
@@ -270,18 +294,31 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
         : reference.find((candidat) => candidat.territoire === resolu.territoire.territoire)?.nom ?? resolu.territoire.nom)
       : null
     const name = courbe.nameSource === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel)
-    const categoryKey = courbe.colourSource === 'cellule'
-      ? cellKey(serie.cell)
-      : (resolu?.territoire.territoire ?? cellKey(serie.cell))
-    const rangs = courbe.colourSource === 'cellule' ? couleurCellule : couleurTerritoire
-    if (!rangs.has(categoryKey)) rangs.set(categoryKey, rangs.size)
-    const palette = paletteCategorielleFigure()
-    let color = spec.colours?.categories?.[categoryKey]
-      ?? palette[rangs.get(categoryKey)! % Math.max(1, palette.length)]
-      ?? 'currentColor'
-    // Alpha de la série (#1489) : même teinte éclaircie sur la couleur résolue, jamais une autre palette.
+    // Couleur (#1539) : choix source géré ici ; Cellule/référence via loi unique.
+    let categoryKey: string
+    let color = 'currentColor'
     const alpha = alphaModele(serie.alpha)
-    color = couleurAvecAlpha(color, alpha)
+    if (couleurEstLoi) {
+      ciblesCouleur.push({
+        key: id,
+        territory: resolu?.territoire ?? null,
+        level: resolu?.niveau ?? spec.rows.level,
+        analyseFiltre: analyseFiltreSerie,
+      })
+      categoryKey = resolu?.territoire.territoire ?? cellKey(serie.cell)
+    } else {
+      const par = choixSource ?? 'cellule'
+      const source = couleurChoixSource({
+        par,
+        cell: serie.cell,
+        territoireId: resolu?.territoire.territoire,
+        rangs: par === 'cellule' ? couleurCellule : couleurTerritoire,
+        categories: spec.colours?.categories,
+        alpha,
+      })
+      categoryKey = source.key
+      color = source.fill
+    }
     series.push({
       id,
       key: id,
@@ -366,9 +403,53 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
   const domaine = domaineIncluantZero(valeursTracees)
   const ticks = Array.from({ length: 5 }, (_, i) => domaine.minimum + ((domaine.maximum - domaine.minimum) * i) / 4)
 
+  // Variable de Couleur (#1539) : loi unique pour Cellule numérique / référence.
+  let colourLegend: FigureModel['colourLegend'] | undefined
   let legend: FigureCourbeLegendEntry[] = []
   const seriesPourPrefixe: FigureCourbeSerieModel[] = []
-  const generatricesVues = new Set<string>()
+  if (couleurEstLoi) {
+    const resultatCouleur = composerCouleur({ spec, reference, index, discovery, contexteFiltre, cibles: ciblesCouleur })
+    for (const serie of series) {
+      const color = resultatCouleur.fillByKey.get(serie.id)
+      if (color) serie.color = couleurAvecAlpha(color, alphaModele(serie.alpha))
+      const colourKey = resultatCouleur.colourKeyByKey.get(serie.id)
+      if (colourKey) serie.categoryKey = colourKey
+    }
+    colourLegend = resultatCouleur.colourLegend
+    if (!colourLegend) {
+      // Référence : entrées en ordre du registre (trierCles), pas d'entrée fabriquée.
+      // L'alpha d'une série est porté par la légende comme pour le choix source (#1489, #1539 revue 2).
+      // Un seul passage sur les séries (pas de rescan par entrée) : même cause de gel que Barres
+      // avec un générateur (nombreuses séries) + une couleur de référence (#1539).
+      legend = []
+      for (const e of resultatCouleur.legendEntries) {
+        const byAlpha = new Map<string, { color: string; alpha?: number; missing: boolean }>()
+        const order: string[] = []
+        for (const serie of series) {
+          if (serie.categoryKey !== e.key) continue
+          const cle = cleLegendeAlpha(e.key, serie.alpha)
+          const current = byAlpha.get(cle)
+          if (!current) {
+            byAlpha.set(cle, { color: couleurAvecAlpha(e.color ?? 'currentColor', alphaModele(serie.alpha)), alpha: serie.alpha, missing: serie.missing })
+            order.push(cle)
+          } else if (serie.missing) {
+            current.missing = true
+          }
+        }
+        for (const cle of order) {
+          const v = byAlpha.get(cle)!
+          legend.push({
+            key: cle,
+            categoryKey: e.key,
+            ...(v.alpha !== undefined ? { alpha: v.alpha } : {}),
+            label: e.label,
+            color: v.color,
+            missing: v.missing,
+          })
+        }
+      }
+    }
+  }
   const pousserLegendeCourbe = (serie: FigureCourbeSerieModel, label: string, key = serie.id): void => {
     legend.push({
       key,
@@ -380,13 +461,16 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     })
     seriesPourPrefixe.push(serie)
   }
+  const generatricesVues = new Set<string>()
+  const parSource = choixSource ?? 'cellule'
+  if (!couleurEstLoi) {
   for (const serie of series) {
     if (!serie.generatedBy) {
       pousserLegendeCourbe(serie, serie.name)
       continue
     }
     const parentId = serie.generatedBy
-    if (courbe.colourSource === 'territoire') {
+    if (parSource === 'territoire') {
       // Légende Territoire : chaque membre est un territoire distinct (couleur/identité propres).
       pousserLegendeCourbe(serie, serie.name)
       continue
@@ -424,7 +508,8 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     // Le préfixe commun ne doit pas rogner un nom écrit (verbatim).
     seriesPourPrefixe.push({ ...premier, customLabel: Boolean(ecrit) })
   }
-  const prefixeLegende = courbe.colourSource === 'cellule' ? prefixeCommun(legend.map((e) => e.label)) : ''
+  }
+  const prefixeLegende = (!couleurEstLoi && parSource === 'cellule') ? prefixeCommun(legend.map((e) => e.label)) : ''
   if (prefixeLegende) {
     // Un nom écrit reste verbatim dans la légende aussi (#1488) : seule la part
     // automatique en est retirée.
@@ -504,10 +589,13 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
       visible: spec.display.legend,
-      entries: legend.length
-        ? entreesLegendeCourbes(legend)
-        : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'line' as const }],
+      entries: colourLegend
+        ? colourLegend.bands.map((band) => ({ key: band.key, label: band.label, marker: 'dot' as const, color: band.color }))
+        : legend.length
+          ? entreesLegendeCourbes(legend)
+          : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'line' as const }],
     },
+    ...(colourLegend ? { colourLegend } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: texteVide,
     courbe: {
@@ -519,7 +607,7 @@ export function composeFigureCourbe(input: ComposeFigureInput): FigureModel {
       inclineLabels: courbe.inclineLabels ?? false,
       repere,
       nameSource: courbe.nameSource,
-      colourSource: courbe.colourSource,
+      colourSource: modeCouleurSource,
       points: spec.display.points === true,
       sharedName: prefixeSeries,
       unit: unite,

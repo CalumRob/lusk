@@ -48,7 +48,8 @@ function specBarres(): CahierFigureSpec {
 }
 
 function specCourbe(): CahierFigureSpec {
-  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: {}, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', colourSource: 'cellule', axe: 'detail' } }
+  // #1539: couleur portée par encodings.colour (plus courbe.colourSource).
+  return { prereglage: 'courbe', mark: 'line', rows: { kind: 'level', level: 'commune' }, encodings: { colour: { kind: 'source', par: 'cellule' } }, display: { title: true, subtitle: false, axisTitles: true, legend: true, sources: true, points: false }, texts: {}, courbe: { series: [{ id: 's1', cell, territory: { kind: 'cahier' } }], nameSource: 'cellule', axe: 'detail' } }
 }
 
 function mountChooser(props: Record<string, unknown> = {}) {

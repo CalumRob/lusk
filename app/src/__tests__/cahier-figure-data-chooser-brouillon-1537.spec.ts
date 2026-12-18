@@ -235,7 +235,8 @@ describe('DataChooser brouillon nuage (#1537)', () => {
     // Pas de Cellules/repères du Nuage, part barres présente
     expect(committed.encodings.x).toBeUndefined()
     expect(committed.encodings.y).toBeUndefined()
-    expect(committed.encodings.colour).toBeUndefined()
+    // #1539: Couleur unifiée — la barre reçoit son défaut (source cellule), jamais la cellule Couleur du Nuage.
+    expect(committed.encodings.colour).toEqual({ kind: 'source', par: 'cellule' })
     expect(committed.reperes).toBeUndefined()
     expect(committed.bars?.bars.length).toBeGreaterThan(0)
     expect(committed.mark).toBe('bar')

@@ -93,11 +93,10 @@ describe('EditorToolbar — Figure Courbe (#1471)', () => {
     expect(w.find('[data-section-courbe]').exists()).toBe(true)
     expect(w.find('[data-section-courbe] .ed-btn--section').text()).toContain('Courbes')
     expect(w.find('[data-section-courbe]').text()).toContain('Nom des séries')
-    expect(w.find('[data-section-courbe]').text()).toContain('Couleur des séries')
+    // #1539: sélecteur de source couleur retiré (Couleur = onglet du dialogue).
+    expect(w.find('[data-section-courbe] [data-couleur-source="territoire"]').exists()).toBe(false)
     await w.find('[data-section-courbe] [data-nom-source="territoire"]').trigger('click')
     expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ nameSource: 'territoire' })
-    await w.find('[data-section-courbe] [data-couleur-source="territoire"]').trigger('click')
-    expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ colourSource: 'territoire' })
     await w.find('[data-section-courbe] [data-etiquettes-inclinees]').trigger('click')
     expect(w.emitted('setFigureCourbe')!.at(-1)![0]).toEqual({ inclineLabels: true })
   })

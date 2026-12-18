@@ -44,7 +44,6 @@ export interface FigureCourbeSpec {
    */
   axe?: string
   nameSource: FigureBarNameSource
-  colourSource: FigureBarNameSource
   /** Les noms écrits par l'auteur, par id de série : absent = nom automatique. */
   labels?: Record<string, string>
   /** Étiquettes de l'axe des valeurs inclinées à 45°, quand elles sont denses. */
@@ -175,7 +174,8 @@ export interface FigureCourbeModel {
   inclineLabels: boolean
   repere: { value: number; label?: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
-  colourSource: FigureBarNameSource
+  /** Source de la couleur : par territoire/indicateur, ou null quand une variable de Couleur pilote la couleur (#1539). */
+  colourSource?: FigureBarNameSource | null
   /** Marqueurs de points affichés (#1471) : `display.points`, défaut faux. */
   points: boolean
   /** La part commune des noms, portée par le titre de la Figure. */

@@ -1,5 +1,6 @@
 import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_VIDE_TEXT } from '@/cahier/content'
 import { barresVides, changerBarres } from './brouillon'
+import { estChoixSourceCouleur } from '../core/source'
 import { displayedByDefault } from '../types'
 import type { DescripteurMarque } from '../operations/descripteurMarque'
 
@@ -17,7 +18,7 @@ export const descripteurBarres: DescripteurMarque = {
       prereglage: prereglage.id,
       mark: 'bar',
       rows: { kind: 'level', level },
-      encodings: {},
+      encodings: { colour: { kind: 'source', par: 'cellule' } },
       display: displayedByDefault(),
       texts: {},
       bars: barresVides(),
@@ -39,12 +40,13 @@ export const descripteurBarres: DescripteurMarque = {
     if (!spec.bars) return spec
     return { ...spec, bars: changerBarres(spec.bars, { reperes: { [axe]: repere } }) }
   },
-  natureCouleur: 'toujours-categorielle',
+  natureCouleur: 'variable',
   legendeDepuisModelePropre: true,
   legendeDocument(spec, model) {
     if (!spec.bars || !model.bars) return null
+    const source = spec.encodings.colour
     return {
-      sourceCouleur: spec.bars.colourSource,
+      sourceCouleur: estChoixSourceCouleur(source) ? source.par : undefined,
       entrees: model.bars.legend.map((entree) => ({
         key: entree.key,
         categoryKey: entree.categoryKey,

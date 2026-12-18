@@ -58,7 +58,7 @@ export interface DescripteurMarque {
   repereDe(spec: CahierFigureSpec, axe: FigureRepereAxis): FigureRepere | undefined
   /** Pose ou retire le repère d'un axe (null = retrait). */
   definirRepere(spec: CahierFigureSpec, axe: FigureRepereAxis, repere: FigureRepere | null): CahierFigureSpec
-  /** Nature de la Couleur : Barres et Courbe sont toujours catégorielles. */
+  /** Nature de la Couleur : 'variable' (numérique ou catégorielle selon les données) ou 'toujours-categorielle'. */
   readonly natureCouleur: 'toujours-categorielle' | 'variable'
   /** Les entrées de légende viennent du modèle propre de la marque (barres/courbe). */
   readonly legendeDepuisModelePropre: boolean

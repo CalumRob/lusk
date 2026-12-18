@@ -41,13 +41,11 @@ const barsVides: FigureBarsSpec = {
   sort: 'manuel',
   percentScale: false,
   nameSource: 'cellule',
-  colourSource: 'cellule',
 }
 
 const courbeVide: FigureCourbeSpec = {
   series: [],
   nameSource: 'cellule',
-  colourSource: 'cellule',
 }
 
 describe('commettreFigure (Cohérence de figure)', () => {
@@ -216,9 +214,10 @@ describe('registre des descripteurs de marque', () => {
   })
 
   it('barres et courbe sont toujours catégorielles et ont une légende de modèle propre', () => {
-    expect(descripteurMarque('bar').natureCouleur).toBe('toujours-categorielle')
+    // #1539: Barres/Courbe supportent une Couleur variable (numérique/catégorielle).
+    expect(descripteurMarque('bar').natureCouleur).toBe('variable')
     expect(descripteurMarque('bar').legendeDepuisModelePropre).toBe(true)
-    expect(descripteurMarque('line').natureCouleur).toBe('toujours-categorielle')
+    expect(descripteurMarque('line').natureCouleur).toBe('variable')
     expect(descripteurMarque('line').legendeDepuisModelePropre).toBe(true)
     expect(descripteurMarque('point').natureCouleur).toBe('variable')
     expect(descripteurMarque('point').legendeDepuisModelePropre).toBe(false)

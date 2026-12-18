@@ -4,9 +4,11 @@ import type { DescripteurPersistanceMarque } from '../persistanceMarque'
 export const persistanceNuage: DescripteurPersistanceMarque = {
   mark: 'point',
 
-  validerSpec(value, _encodings, ctx) {
+  validerSpec(value, encodings, ctx) {
     if (value.bars !== undefined) return 'figure.bars'
     if (value.courbe !== undefined) return 'figure.courbe'
+    const colour = encodings.colour
+    if (ctx.isRecord(colour) && colour.kind === 'source') return 'figure.encodings.colour'
     if (value.reperes !== undefined) {
       const err = ctx.validateReperesObject(value.reperes, 'figure.reperes')
       if (err) return err

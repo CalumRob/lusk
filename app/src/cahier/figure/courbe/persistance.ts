@@ -5,7 +5,7 @@ import type { ContexteValidationFigure, DescripteurPersistanceMarque } from '../
 
 function figureCourbeInvalidPath(value: unknown, ctx: ContexteValidationFigure): string | null {
   if (!ctx.isRecord(value) ||
-      !ctx.hasOnlyKeys(value, ['series', 'axe', 'nameSource', 'colourSource', 'labels', 'inclineLabels', 'reperes'])) return 'courbe'
+      !ctx.hasOnlyKeys(value, ['series', 'axe', 'nameSource', 'labels', 'inclineLabels', 'reperes'])) return 'courbe'
   if (!Array.isArray(value.series)) return 'courbe.series'
   const ids: string[] = []
   for (let index = 0; index < value.series.length; index++) {
@@ -26,7 +26,6 @@ function figureCourbeInvalidPath(value: unknown, ctx: ContexteValidationFigure):
     if (typeof value.axe !== 'string' || value.axe.trim() === '' || value.axe.length > 120) return 'courbe.axe'
   }
   if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'courbe.nameSource'
-  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'courbe.colourSource'
   if (value.labels !== undefined) {
     if (!ctx.isRecord(value.labels)) return 'courbe.labels'
     for (const [cle, libelle] of Object.entries(value.labels)) {
@@ -52,7 +51,9 @@ export const persistanceCourbe: DescripteurPersistanceMarque = {
   validerSpec(value, encodings, ctx) {
     if (value.bars !== undefined) return 'figure.bars'
     if (value.courbe !== undefined) {
-      if (Object.keys(encodings).length > 0) return 'figure.courbe'
+      // La Couleur vit dans encodings.colour (#1539) ; les autres encodages restent interdits.
+      const clesEncodages = Object.keys(encodings)
+      if (clesEncodages.some((k) => k !== 'colour')) return 'figure.courbe'
       const courbeErr = figureCourbeInvalidPath(value.courbe, ctx)
       if (courbeErr) return `figure.${courbeErr}`
     }
@@ -66,16 +67,43 @@ export const persistanceCourbe: DescripteurPersistanceMarque = {
   },
 
   normaliserSpec(spec) {
-    if (spec.courbe !== undefined && typeof spec.courbe === 'object' && spec.courbe !== null) {
-      const courbe = spec.courbe as Record<string, unknown>
-      if (Array.isArray(courbe.series)) {
+    let courant = spec
+    if (courant.courbe !== undefined && typeof courant.courbe === 'object' && courant.courbe !== null) {
+      const courbe = courant.courbe as Record<string, unknown>
+      // Migration #1539 : colourSource (part Courbe) -> encodings.colour (spec),
+      // au seul chemin de normalisation, puis jamais réécrit.
+      if (typeof courbe.colourSource === 'string' && (courbe.colourSource === 'territoire' || courbe.colourSource === 'cellule')) {
+        const encodings = (typeof courant.encodings === 'object' && courant.encodings !== null)
+          ? { ...(courant.encodings as Record<string, unknown>) }
+          : {}
+        if (encodings.colour === undefined) {
+          encodings.colour = { kind: 'source', par: courbe.colourSource }
+        }
+        const { colourSource: _ancien, ...reste } = courbe
+        courant = { ...courant, encodings, courbe: reste }
+      }
+      // Retire toujours colourSource hérité (ne jamais réécrire).
+      if ('colourSource' in (courant.courbe as Record<string, unknown>)) {
+        const { colourSource: _ancien2, ...reste2 } = courant.courbe as Record<string, unknown>
+        courant = { ...courant, courbe: reste2 }
+      }
+      // #1539 compat: absence d'encodage couleur sur une Figure Courbe = défaut historique (source cellule).
+      {
+        const enc = (typeof courant.encodings === 'object' && courant.encodings !== null)
+          ? (courant.encodings as Record<string, unknown>) : null
+        if (!enc || enc.colour === undefined) {
+          courant = { ...courant, encodings: { ...(enc ?? {}), colour: { kind: 'source', par: 'cellule' } } }
+        }
+      }
+      const courbeCourant = courant.courbe as Record<string, unknown>
+      if (Array.isArray(courbeCourant.series)) {
         try {
-          const brut = spec.courbe as unknown as FigureCourbeSpecBrute
+          const brut = courant.courbe as unknown as FigureCourbeSpecBrute
           const normalise = normaliserPartCourbe(brut)
-          if (normalise !== brut) return { ...spec, courbe: normalise }
+          if (normalise !== brut) courant = { ...courant, courbe: normalise }
         } catch { /* laisse le validateur refuser la forme invalide */ }
       }
     }
-    return spec
+    return courant
   },
 }

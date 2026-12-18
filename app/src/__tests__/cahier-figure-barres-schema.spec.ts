@@ -28,7 +28,6 @@ function spec(override: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
       sort: 'manuel',
       percentScale: false,
       nameSource: 'cellule',
-      colourSource: 'cellule',
     },
     ...override,
   }
@@ -66,7 +65,6 @@ describe('schéma Figure Barres (#1369)', () => {
         sort: 'descendant',
         percentScale: true,
         nameSource: 'territoire',
-        colourSource: 'territoire',
         reperes: { x: { value: 42, label: 'Moyenne' } },
       },
     })
@@ -222,7 +220,7 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avec({ ...spec().bars!, orientation: 'diagonale' })).toContain('figure.bars.orientation')
     expect(avec({ ...spec().bars!, sort: 'aleatoire' })).toContain('figure.bars.sort')
     expect(avec({ ...spec().bars!, nameSource: 'couleur' })).toContain('figure.bars.nameSource')
-    expect(avec({ ...spec().bars!, colourSource: 'couleur' })).toContain('figure.bars.colourSource')
+    // #1539: colourSource migré vers encodings.colour (plus de champ bars.colourSource).
     expect(avec({ ...spec().bars!, percentScale: 'oui' })).toContain('figure.bars.percentScale')
     expect(avec({ ...spec().bars!, reperes: { y: { value: 'moyenne' } } })).toContain('figure.bars.reperes')
     expect(avec({ ...spec().bars!, reperes: { y: { value: 3, label: 'x'.repeat(81) } } })).toContain('figure.bars.reperes')

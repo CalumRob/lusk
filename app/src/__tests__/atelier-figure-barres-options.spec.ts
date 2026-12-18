@@ -15,15 +15,16 @@ import DocumentEditor from '../atelier/DocumentEditor.vue'
 import { cellKey } from '../atelier/state'
 
 const cell = { resource: 'ra', coordinates: {} }
+// #1539: couleur portée par encodings.colour (plus bars.colourSource).
 const SPEC = {
   prereglage: 'barres', mark: 'bar',
   rows: { kind: 'level', level: 'commune' },
-  encodings: {},
+  encodings: { colour: { kind: 'source', par: 'cellule' } },
   display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
   texts: {},
   bars: {
     bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }, { segments: [{ cell, territory: { kind: 'cahier' } }] }],
-    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
   },
 }
 const textes = () => ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
@@ -42,7 +43,8 @@ function entreesLegende(ed: any) {
 const specTerritoires = {
   prereglage: 'barres', mark: 'bar',
   rows: { kind: 'level', level: 'commune' },
-  encodings: {},
+  // #1539: couleur par territoire via encodage partagé (anciennement bars.colourSource).
+  encodings: { colour: { kind: 'source', par: 'territoire' } },
   display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
   texts: {},
   bars: {
@@ -50,7 +52,7 @@ const specTerritoires = {
       { segments: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
       { segments: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '35238' } }] },
     ],
-    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'territoire',
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
   },
 }
 const figureTerritoires = { type: 'figure', attrs: { spec: specTerritoires, width: 'full', align: 'left', height: 'normal', id: 'fig-t' }, content: textes() }
@@ -184,8 +186,9 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     // Source Cellule par défaut (SPEC) : titre « Variable ».
     expect(titreLegende()).toBe('Variable')
     expect(entreesLegende(vm.editor).length).toBeGreaterThan(0)
-    // Basculer la source met à jour le titre auto.
-    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    // Basculer la source met à jour le titre auto. #1539: via encodage couleur partagé.
+    const specCourante = (): any => { let s: any; vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') s = n.attrs.spec }); return s }
+    vm.toolbarActions.applyFigureSpec({ ...specCourante(), encodings: { ...specCourante().encodings, colour: { kind: 'source', par: 'territoire' } } })
     await settle()
     expect(titreLegende()).toBe('Territoire')
     // Éditer le titre le fige (auto: false par le plugin), puis la source ne l'écrase plus.
@@ -196,7 +199,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     vm.editor.view.dispatch(vm.editor.state.tr.insertText('Mes modes', posLegende + 1))
     await settle()
     expect(titreLegende()).toContain('Mes modes')
-    vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
+    vm.toolbarActions.applyFigureSpec({ ...specCourante(), encodings: { ...specCourante().encodings, colour: { kind: 'source', par: 'cellule' } } })
     await settle()
     expect(titreLegende()).toContain('Mes modes')
     expect(titreLegende()).not.toBe('Variable')
@@ -313,7 +316,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
             { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
           ],
         }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }
     const figureGroupe = { type: 'figure', attrs: { spec: specGroupe, width: 'full', align: 'left', height: 'normal', id: 'fig-g' }, content: textes() }
@@ -418,7 +421,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
             { id: 'bb', segments: [{ cell, territory: { kind: 'cahier' } }] },
           ],
         }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }
     // Nœud hérité (ancienne clé = catégorie) édité par l'auteur, avant toute synchronisation.
@@ -531,13 +534,15 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
     expect(entreesLegende(ed).find((e) => e.key === '53')!.texte).toBe('Bretagne !')
 
-    vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
+    // #1539: la source de couleur est l'encodage partagé (plus bars.colourSource).
+    const specCourante = (): any => { let s: any; ed.state.doc.descendants((n: any) => { if (n.type.name === 'figure') s = n.attrs.spec }); return s }
+    vm.toolbarActions.applyFigureSpec({ ...specCourante(), encodings: { ...specCourante().encodings, colour: { kind: 'source', par: 'cellule' } } })
     await settle()
     expect(entreesLegende(ed).map((e) => [e.key, e.auto, e.texte])).toEqual([
       [cellKey({ resource: 'ra', coordinates: {} }), true, 'Indicateur A'],
     ])
 
-    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    vm.toolbarActions.applyFigureSpec({ ...specCourante(), encodings: { ...specCourante().encodings, colour: { kind: 'source', par: 'territoire' } } })
     await settle()
     expect(entreesLegende(ed).map((e) => [e.key, e.auto, e.texte])).toEqual([
       ['53', true, 'Bretagne'],

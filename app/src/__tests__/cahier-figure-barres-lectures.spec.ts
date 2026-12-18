@@ -23,7 +23,7 @@ function spec(bars: Array<Array<{ cell: typeof voiture; territory: { kind: 'cahi
     bars: {
       bars: bars.map((segments) => ({ barres: [{ segments }] })),
       orientation: 'colonnes', sort: 'manuel', percentScale: false,
-      nameSource: 'cellule', colourSource: 'cellule',
+      nameSource: 'cellule',
     },
   }
 }

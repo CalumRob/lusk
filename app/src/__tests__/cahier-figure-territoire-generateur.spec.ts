@@ -110,7 +110,6 @@ function specBarres(territory: FigureTerritoryBinding, extra: Record<string, unk
     sort: 'manuel',
     percentScale: false,
     nameSource: 'cellule',
-    colourSource: 'cellule',
     ...extra,
   }
 }
@@ -120,7 +119,6 @@ function specCourbe(territory: FigureTerritoryBinding): FigureCourbeSpec {
     series: [{ id: 'serie-a', cell: CELL, territory }],
     axe: 'horizon',
     nameSource: 'cellule',
-    colourSource: 'cellule',
   }
 }
 
@@ -156,7 +154,6 @@ function docBarres(bars: unknown): unknown {
       sort: 'manuel',
       percentScale: false,
       nameSource: 'cellule',
-      colourSource: 'cellule',
     },
   })
 }
@@ -173,7 +170,6 @@ function docCourbe(territory: unknown): unknown {
       series: [{ id: 'serie-a', cell: CELL, territory }],
       axe: 'horizon',
       nameSource: 'cellule',
-      colourSource: 'cellule',
     },
   })
 }
@@ -196,7 +192,6 @@ function figureBarres(
       sort: 'manuel',
       percentScale: false,
       nameSource: 'territoire',
-      colourSource: 'territoire',
       ...barsExtra,
     },
     ...override,
@@ -297,7 +292,6 @@ function figureCourbe(
       series,
       axe: 'horizon',
       nameSource: 'territoire',
-      colourSource: 'territoire',
       ...courbeExtra,
     },
     ...override,
@@ -329,7 +323,7 @@ describe('schéma — rattachement générateur partagé (#1487)', () => {
       display: displayedByDefault(), texts: {},
       bars: {
         bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: fixe, placement: 'dans-groupe' }] }] }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }))).toBeNull()
     expect(documentInvalidPath(docFigure({
@@ -337,7 +331,7 @@ describe('schéma — rattachement générateur partagé (#1487)', () => {
       display: displayedByDefault(), texts: {},
       bars: {
         bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: fixe, placement: 'nouveaux-groupes' }] }] }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }))).toBeNull()
   })
@@ -362,7 +356,7 @@ describe('schéma — rattachement générateur partagé (#1487)', () => {
       display: displayedByDefault(), texts: {},
       bars: {
         bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'fixed', type: 'region', id: '53' }, placement: 'dans-groupe' }] }] }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }))).toContain('figure.bars.bars[0].barres[0]')
     expect(documentInvalidPath(docFigure({
@@ -370,7 +364,7 @@ describe('schéma — rattachement générateur partagé (#1487)', () => {
       display: displayedByDefault(), texts: {},
       bars: {
         bars: [{ id: 'g1', barres: [{ id: 'b1', segments: [{ cell: CELL, territory: { kind: 'cahier' }, placement: 'autre' }] }] }],
-        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule',
       },
     }))).toContain('figure.bars.bars[0].barres[0]')
   })
@@ -789,7 +783,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const spec = figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe', { alpha: 45 })])],
       {},
-      { nameSource: 'cellule', colourSource: 'cellule' },
+      { nameSource: 'cellule' },
     )
     const bars = composerBarres(spec)
     expect(bars.bars.map((b) => b.id)).toEqual(['b1::22001', 'b1::22002'])
@@ -806,7 +800,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const base = figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
       {},
-      { nameSource: 'cellule', colourSource: 'cellule', labels: { b1: 'Mon nom' } },
+      { nameSource: 'cellule', labels: { b1: 'Mon nom' } },
     )
     const bars = composerBarres(base)
     expect(bars.bars.map((b) => b.name)).toEqual(['Mon nom', 'Mon nom'])
@@ -828,7 +822,7 @@ describe('expansion modèle Barres (#1487)', () => {
     const parTerritoire = composerBarres(figureBarres(
       [groupe('g1', [barreGen('b1', GEN_EPCI_X, 'dans-groupe')])],
       {},
-      { nameSource: 'territoire', colourSource: 'territoire', labels: { b1: 'Mon nom' } },
+      { nameSource: 'territoire', labels: { b1: 'Mon nom' } },
     ))
     expect(parTerritoire.bars.map((b) => b.name)).toEqual(['Mon nom', 'Mon nom'])
   })
@@ -875,7 +869,8 @@ describe('expansion modèle Courbes (#1487)', () => {
 
   it('hérite de l’alpha parent ; noms et couleurs gardent les lois existantes', () => {
     const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X, alpha: 45 }
-    const courbe = composerCourbe(figureCourbe([gen]))
+    // #1539: couleur explicite par territoire (ancien défaut colourSource='territoire').
+    const courbe = composerCourbe(figureCourbe([gen], { encodings: { colour: { kind: 'source', par: 'territoire' } } }))
     expect(courbe.series.map((s) => s.id)).toEqual(['gen::22001', 'gen::22002'])
     expect(courbe.series.every((s) => s.alpha === 45)).toBe(true)
     expect(courbe.series.every((s) => s.color.includes(' 45%, transparent)'))).toBe(true)
@@ -885,7 +880,7 @@ describe('expansion modèle Courbes (#1487)', () => {
 
   it('série génératrice + filtre de figure : points membres comptés, aperçu retenu jamais sans effet (#1488)', () => {
     const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }
-    const spec = figureCourbe([gen], { filtre: rural }, { nameSource: 'cellule', colourSource: 'cellule' })
+    const spec = figureCourbe([gen], { filtre: rural }, { nameSource: 'cellule' })
     const modele = composeFigure({
       spec, reference, cohorts: COURBE_COHORTES, discovery: COURBE_DISCOVERY, cahierTerritory: null,
     })
@@ -902,7 +897,7 @@ describe('expansion modèle Courbes (#1487)', () => {
   it('renommer une série génératrice nomme ses lignes générées tel quel, sans suffixe ; auto garde ses lois (#1488)', () => {
     const gen: FigureCourbeSerie = { id: 'gen', cell: COURBE_CELL, territory: GEN_EPCI_X }
     const courbe = composerCourbe(figureCourbe([gen], {}, {
-      nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Mon nom' },
+      nameSource: 'cellule', labels: { gen: 'Mon nom' },
     }))
     expect(courbe.series.map((s) => s.name)).toEqual(['Mon nom', 'Mon nom'])
     // Les deux lignes membres partagent nom, couleur et alpha : la légende
@@ -916,7 +911,7 @@ describe('expansion modèle Courbes (#1487)', () => {
     ])
     // Filtré à une seule commune membre : le nom écrit reste tel quel.
     const seule = composerCourbe(figureCourbe([gen], { filtre: rural }, {
-      nameSource: 'cellule', colourSource: 'cellule', labels: { gen: 'Mon nom' },
+      nameSource: 'cellule', labels: { gen: 'Mon nom' },
     }))
     expect(seule.series.map((s) => s.name)).toEqual(['Mon nom'])
   })

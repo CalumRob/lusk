@@ -137,6 +137,12 @@ const isColourReference = (value: unknown): boolean => {
   return value.kind === 'reference' && typeof value.attribute === 'string' && attributReference(value.attribute) !== undefined
 }
 
+/** Le choix de source par territoire / par indicateur (#1539). */
+const isColourSourceChoice = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'par'])) return false
+  return value.kind === 'source' && (value.par === 'territoire' || value.par === 'cellule')
+}
+
 const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
 
 /** L'alpha d'une unité de Figure (#1489) : un pourcentage fini de 0 à 100. */
@@ -370,7 +376,7 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
   }
   // La Couleur admet aussi un attribut de référence (#1369 r17), fermé par le registre.
-  if (encodings.colour !== undefined && !isFigureCell(encodings.colour) && !isColourReference(encodings.colour)) {
+  if (encodings.colour !== undefined && !isFigureCell(encodings.colour) && !isColourReference(encodings.colour) && !isColourSourceChoice(encodings.colour)) {
     return 'figure.encodings.colour'
   }
   // Contraintes propres à la marque (part, encodages, repères) : délégation à la facette de persistance.
